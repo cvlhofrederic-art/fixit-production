@@ -22,6 +22,11 @@ const eslintConfig = defineConfig([
     "**/.next/**",
     // Vendored/minified third-party bundles — not source code
     "public/**",
+    // Applications mobiles autonomes (apps/equipe) : projets Vite + React, hors du graphe Next. Les règles
+    // d'eslint-config-next ne s'y appliquent pas, et `npm run lint` tourne avec un plafond d'avertissements
+    // exact (--max-warnings), que du code étranger au site ferait sauter. Chaque sous-projet porte son propre
+    // tsconfig.json et se vérifie par `npx tsc --noEmit -p apps/<nom>`.
+    "apps/**",
   ]),
   // Relax rules for existing codebase
   {
