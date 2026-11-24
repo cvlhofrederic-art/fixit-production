@@ -1,0 +1,161 @@
+// @vitest-environment node
+// tests/mobile/app-equipe-isolee.test.ts — invariants de « Vitfix Equipa » (apps/equipe), l'application des
+// salariés d'une société BTP.
+//
+// Elle est volontairement bâtie à l'opposé de l'appli Vitfix Pro de la racine : ses écrans sont DANS le binaire,
+// alors que Vitfix Pro affiche le site (server.url). Trois choses doivent rester vraies, et aucune ne se verrait
+// avant un rejet d'Apple ou un téléphone en main :
+//
+//  1. le site ne doit JAMAIS importer ce sous-projet : sinon son code entrerait dans le bundle du Worker
+//     Cloudflare, qui est à 84 % de sa limite de 64 Mio ;
+//  2. son capacitor.config.ts ne doit JAMAIS prendre de server.url : c'est ce qui la ferait retomber sous la
+//     règle 4.2 d'Apple (« not sufficiently different from a web browsing experience ») ;
+//  3. CapacitorHttp doit rester activé : le dépôt n'expose aucun en-tête CORS, donc sans lui le téléphone
+//     bloquerait chaque appel à vitfix.io avant même qu'il parte.
+//
+// Et l'écran de connexion ne doit offrir ni fournisseur tiers (règle 4.8), ni inscription (règle 5.1.1(v)).
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import configEquipe from '@/apps/equipe/capacitor.config'
+import configPro from '@/capacitor.config'
+
+const racine = process.cwd()
+const lire = (chemin: string) => readFileSync(join(racine, chemin), 'utf8')
+
+/**
+ * Code d'un fichier sans ses commentaires. Indispensable ici : les commentaires de ces fichiers EXPLIQUENT
+ * justement ce qui n'y est pas (« aucun Continuer avec Google », « pas d'inscription »), et une recherche de
+ * texte brut les prendrait pour du code. Fait ligne à ligne, sans expression régulière à retour arrière.
+ */
+const lireCode = (chemin: string): string =>
+  lire(chemin)
+    .split('\n')
+    .filter(ligne => {
+      const nue = ligne.trim()
+      return !nue.startsWith('//') && !nue.startsWith('*') && !nue.startsWith('/*')
+    })
+    .join('\n')
+
+/** Fichiers TypeScript d'un dossier du site, en chemins relatifs à la racine. */
+function fichiersDuSite(dossier: string): string[] {
+  const entrees = readdirSync(join(racine, dossier), { recursive: true, encoding: 'utf8' })
+  return entrees
+    .filter(nom => nom.endsWith('.ts') || nom.endsWith('.tsx'))
+    .map(nom => join(dossier, nom).replace(/\\/g, '/'))
+}
+
+/** Le site ne doit pas tirer le sous-projet mobile : ni par l'alias « @/apps », ni par un chemin relatif. */
+const IMPORTE_APPS = /(?:from|import|require)\s*\(?\s*['"](?:@\/apps\/|(?:\.\.\/)+apps\/)/
+
+describe('apps/equipe reste hors du site, donc hors du Worker', () => {
+  it('aucun fichier de app, lib, components ou hooks n’importe apps/', () => {
+    const fautifs: string[] = []
+    for (const dossier of ['app', 'lib', 'components', 'hooks']) {
+      for (const fichier of fichiersDuSite(dossier)) {
+        if (IMPORTE_APPS.test(lire(fichier))) fautifs.push(fichier)
+      }
+    }
+    expect(fautifs).toEqual([])
+  })
+
+  it('middleware.ts n’importe pas apps/', () => {
+    expect(IMPORTE_APPS.test(lire('middleware.ts'))).toBe(false)
+  })
+
+  it('le bundle de l’appli n’est pas servi par le site : rien sous public/', () => {
+    const sousPublic = readdirSync(join(racine, 'public'), { encoding: 'utf8' })
+    // public/** est recopié dans les assets du site, téléchargeables par n'importe qui.
+    expect(sousPublic).not.toContain('equipe')
+  })
+
+  it('tsconfig.json de la racine exclut apps, et ESLint l’ignore', () => {
+    expect(JSON.parse(lire('tsconfig.json')).exclude).toContain('apps')
+    expect(lire('eslint.config.mjs')).toContain('"apps/**"')
+  })
+
+  it('les sorties de build de apps/* sont ignorées par git', () => {
+    expect(lire('.gitignore')).toContain('apps/*/dist/')
+  })
+})
+
+describe('apps/equipe/capacitor.config.ts — une vraie application, pas une fenêtre sur le site', () => {
+  it('ne déclare aucun server.url : les écrans sont dans le binaire', () => {
+    expect(configEquipe.server?.url).toBeUndefined()
+  })
+
+  it('sert son propre bundle (webDir dist)', () => {
+    expect(configEquipe.webDir).toBe('dist')
+  })
+
+  it('active CapacitorHttp, sans quoi aucun appel à l’API ne passerait', () => {
+    expect(configEquipe.plugins?.CapacitorHttp).toEqual({ enabled: true })
+  })
+
+  it('porte un identifiant et un nom distincts de l’appli Vitfix Pro', () => {
+    expect(configEquipe.appId).toBe('io.vitfix.equipe')
+    expect(configEquipe.appId).not.toBe(configPro.appId)
+    expect(configEquipe.appName).not.toBe(configPro.appName)
+  })
+
+  it('ne restreint pas la navigation aux domaines de l’app : elle ne navigue vers aucun site', () => {
+    expect(configEquipe.ios?.limitsNavigationsToAppBoundDomains).toBeUndefined()
+  })
+
+  it('laisse l’appli Vitfix Pro inchangée : elle affiche toujours le site', () => {
+    expect(configPro.server?.url).toBe('https://vitfix.io')
+    expect(configPro.server?.appStartPath).toBe('/pro/mobile/')
+  })
+})
+
+describe('apps/equipe — l’écran de connexion ne déclenche aucun grief d’Apple', () => {
+  const connexion = lireCode('apps/equipe/src/ecrans/Connexion.tsx')
+
+  it('n’offre aucun fournisseur de connexion tiers (règle 4.8)', () => {
+    expect(connexion).not.toContain('signInWithOAuth')
+    expect(connexion).not.toContain('provider')
+    expect(connexion.toLowerCase()).not.toContain('google')
+  })
+
+  it('n’offre aucune inscription (règle 5.1.1(v) : sinon suppression du compte obligatoire dans l’appli)', () => {
+    expect(connexion).not.toContain('/auth/register')
+    expect(connexion).not.toContain('/pro/register')
+    expect(connexion).not.toContain('signUp')
+  })
+
+  it('mène à la politique de confidentialité depuis l’appli (règle 5.1.1(i))', () => {
+    expect(connexion).toContain('LIEN_CONFIDENTIALITE')
+    expect(connexion).toContain('/pt/privacidade')
+  })
+
+  it('se connecte par mot de passe, sur Supabase directement', () => {
+    expect(connexion).toContain('signInWithPassword')
+  })
+})
+
+describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle 5.1.2(i))', () => {
+  const position = lireCode('apps/equipe/src/position.ts')
+  const pointage = lireCode('apps/equipe/src/ecrans/Pointage.tsx')
+
+  it('suit la position pour situer les chantiers', () => {
+    expect(position).toContain('watchPosition')
+    expect(position).toContain('haversineDistance')
+  })
+
+  it('pointe en mode manuel : le serveur n’a besoin d’aucune coordonnée', () => {
+    expect(pointage).toContain("mode: 'manuel'")
+    expect(pointage).not.toContain("mode: 'geo_auto'")
+  })
+
+  it('dit quoi faire quand la position est refusée, au lieu d’empêcher le pointage', () => {
+    expect(pointage).toContain('positionRefusee')
+    expect(lire('apps/equipe/src/textes.ts')).toContain('positionRefusee')
+  })
+
+  it('le bouton de pointage ne dépend pas de l’état de la position', () => {
+    // Le bouton n'est désactivé que pendant l'envoi : aucune condition sur `position`.
+    expect(pointage).toContain('disabled={envoi}')
+    expect(pointage).not.toContain("disabled={position.etat !== 'connue'}")
+  })
+})

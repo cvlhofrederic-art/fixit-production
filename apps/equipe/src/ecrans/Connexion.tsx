@@ -1,0 +1,116 @@
+// Écran de connexion de l'application des salariés.
+//
+// Ce qu'il n'y a PAS ici, et pourquoi — chacun de ces points est un motif de rejet d'Apple que l'écran de connexion
+// du site, lui, déclenche :
+//   • aucun « Continuer avec Google » : la règle 4.8 obligerait alors à offrir aussi « Se connecter avec Apple »,
+//     l'exception ne valant que si l'application « exclusively uses your company's own account setup and sign-in » ;
+//   • aucune inscription : la règle 5.1.1(v) impose d'offrir la suppression du compte DANS l'application dès
+//     qu'elle permet d'en créer un. Un salarié est invité par son gérant, jamais inscrit ici ;
+//   • aucun tarif ni lien d'abonnement : la règle 3.1.3(c) renverrait à l'achat intégré.
+//
+// Le lien vers la politique de confidentialité, lui, est obligatoire (règle 5.1.1(i)) : il doit être atteignable
+// depuis l'application, pas seulement depuis la fiche de l'App Store. Il s'ouvre dans le navigateur du système,
+// comme « mot de passe oublié » — le lien de réinitialisation arrive par courrier électronique et doit s'ouvrir
+// dans le navigateur qui l'a demandé (correctif PKCE, PR #667).
+import { useState, type FormEvent } from 'react'
+import { Browser } from '@capacitor/browser'
+import { supabase } from '../supabase'
+import { texte, type Langue } from '../textes'
+
+const LIEN_MOT_DE_PASSE_OUBLIE = `${__BASE_API__}/pt/auth/forgot-password`
+const LIEN_CONFIDENTIALITE = `${__BASE_API__}/pt/privacidade`
+
+interface Props {
+  langue: Langue
+}
+
+export function Connexion({ langue }: Props) {
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [envoi, setEnvoi] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  const entrer = async (evenement: FormEvent) => {
+    evenement.preventDefault()
+    if (envoi) return
+    setEnvoi(true)
+    setErreur(null)
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password: motDePasse,
+      })
+      // Le changement de session est écouté par App : rien à faire de plus ici en cas de succès.
+      if (error !== null) {
+        setErreur(texte(error.status === undefined ? 'sansReseau' : 'identifiantsRefuses', langue))
+      }
+    } catch {
+      setErreur(texte('sansReseau', langue))
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  const ouvrir = (url: string) => {
+    void Browser.open({ url }).catch(() => {
+      // Navigateur du système indisponible : l'écran reste utilisable, le salarié peut demander à son responsable.
+    })
+  }
+
+  return (
+    <main className="ecran ecran-connexion">
+      <header className="connexion-entete">
+        <h1>{texte('titreConnexion', langue)}</h1>
+        <p className="connexion-sous-titre">{texte('sousTitreConnexion', langue)}</p>
+      </header>
+
+      <form onSubmit={entrer} className="connexion-formulaire">
+        <label className="champ">
+          <span className="champ-libelle">{texte('champEmail', langue)}</span>
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            autoComplete="username"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+        </label>
+
+        <label className="champ">
+          <span className="champ-libelle">{texte('champMotDePasse', langue)}</span>
+          <input
+            type="password"
+            value={motDePasse}
+            onChange={e => setMotDePasse(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </label>
+
+        {erreur !== null && (
+          <p className="message message-erreur" role="alert">
+            {erreur}
+          </p>
+        )}
+
+        <button type="submit" className="bouton bouton-principal" disabled={envoi}>
+          {envoi ? texte('connexionEnCours', langue) : texte('boutonEntrer', langue)}
+        </button>
+      </form>
+
+      <p className="connexion-aide">{texte('aideCompte', langue)}</p>
+
+      <nav className="connexion-liens">
+        <button type="button" className="lien" onClick={() => ouvrir(LIEN_MOT_DE_PASSE_OUBLIE)}>
+          {texte('motDePasseOublie', langue)}
+        </button>
+        <button type="button" className="lien" onClick={() => ouvrir(LIEN_CONFIDENTIALITE)}>
+          {texte('confidentialite', langue)}
+        </button>
+      </nav>
+    </main>
+  )
+}

@@ -1,0 +1,341 @@
+/* Présentation de l'application des salariés. Pensée pour un téléphone tenu d'une main sur un chantier :
+   gros boutons, fort contraste, aucun geste fin. Les couleurs sont celles de Vitfix (jaune #FFC107).
+   Les marges de sécurité (env(safe-area-inset-*)) tiennent compte de l'encoche et de la barre du bas de l'iPhone :
+   index.html déclare viewport-fit=cover. */
+
+:root {
+  --jaune: #ffc107;
+  --jaune-fonce: #c79100;
+  --encre: #1a1a1a;
+  --encre-douce: #555555;
+  --fond: #f7f7f5;
+  --carte: #ffffff;
+  --bord: #e2e2dd;
+  --vert: #157f3d;
+  --rouge: #b3261e;
+  --rayon: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--fond);
+  color: var(--encre);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  /* Pas de sélection ni de loupe sur un écran que l'on touche avec des gants. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ecran {
+  min-height: 100vh;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.ecran-attente {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--encre-douce);
+}
+
+/* ── Connexion ───────────────────────────────────────────────────────────── */
+
+.ecran-connexion {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+.connexion-entete h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.5px;
+}
+
+.connexion-sous-titre {
+  margin: 4px 0 0;
+  color: var(--encre-douce);
+}
+
+.connexion-formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.champ-libelle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--encre-douce);
+}
+
+.champ input {
+  /* 17 px minimum : en dessous, iOS agrandit la page à la mise au point du champ. */
+  font-size: 17px;
+  padding: 14px;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  background: var(--carte);
+  color: var(--encre);
+}
+
+.champ input:focus {
+  outline: 2px solid var(--jaune-fonce);
+  outline-offset: 1px;
+}
+
+.connexion-aide {
+  margin: 0;
+  font-size: 15px;
+  color: var(--encre-douce);
+}
+
+.connexion-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+/* ── Boutons et liens ────────────────────────────────────────────────────── */
+
+.bouton {
+  font-size: 18px;
+  font-weight: 700;
+  padding: 16px;
+  border: none;
+  border-radius: var(--rayon);
+  /* 44 px : taille de cible recommandée par Apple. */
+  min-height: 52px;
+  cursor: pointer;
+}
+
+.bouton-principal {
+  background: var(--jaune);
+  color: var(--encre);
+}
+
+.bouton-principal:disabled {
+  opacity: 0.6;
+}
+
+.bouton-depart {
+  background: var(--encre);
+  color: #ffffff;
+}
+
+.lien {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: 15px;
+  color: var(--encre-douce);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── Onglets ─────────────────────────────────────────────────────────────── */
+
+.onglets {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.onglet {
+  flex: 1;
+  padding: 12px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  background: var(--carte);
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+.onglet-actif {
+  background: var(--jaune);
+  border-color: var(--jaune);
+  color: var(--encre);
+}
+
+/* ── Cartes et listes ────────────────────────────────────────────────────── */
+
+.entete h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.carte {
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.carte-sur-place {
+  border-color: var(--vert);
+  border-width: 2px;
+}
+
+.carte-en-cours {
+  border-color: var(--jaune);
+  border-width: 2px;
+}
+
+.carte-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.carte-detail {
+  margin: 0;
+  color: var(--encre-douce);
+  font-size: 15px;
+}
+
+.carte-distance {
+  margin: 0;
+  font-weight: 600;
+  color: var(--vert);
+}
+
+.bloc {
+  margin-top: 24px;
+}
+
+.bloc-titre {
+  margin: 0 0 10px;
+  font-size: 16px
+}
+
+.pointages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pointage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px;
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.pointage-date {
+  font-weight: 700;
+}
+
+.pointage-chantier {
+  color: var(--encre-douce);
+  flex: 1;
+}
+
+.pointage-heures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Messages ────────────────────────────────────────────────────────────── */
+
+.message {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--rayon);
+  font-size: 16px;
+}
+
+.message-erreur {
+  background: #fdecea;
+  color: var(--rouge);
+}
+
+.message-attention {
+  background: #fff4d6;
+  color: #7a4f00;
+}
+
+.message-info {
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  color: var(--encre-douce);
+}
+
+.message-discret {
+  padding: 0;
+  color: var(--encre-douce);
+  font-size: 15px;
+}
+
+/* ── Pied ────────────────────────────────────────────────────────────────── */
+
+.pied {
+  margin-top: 32px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --encre: #f2f2f0;
+    --encre-douce: #b4b4ae;
+    --fond: #141413;
+    --carte: #1f1f1e;
+    --bord: #34342f;
+  }
+
+  .bouton-depart {
+    background: #3a3a37;
+  }
+
+  .message-erreur {
+    background: #3a1a17;
+    color: #ff9b92;
+  }
+
+  .message-attention {
+    background: #3a2e12;
+    color: #ffd27a;
+  }
+}
