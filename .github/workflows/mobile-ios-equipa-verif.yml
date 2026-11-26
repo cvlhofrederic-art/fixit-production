@@ -1,0 +1,93 @@
+# ── App iPhone Vitfix Equipa — vérification sur macOS (PR) ─────────────────────
+# Le projet iOS d'Equipa (apps/equipe/ios) se règle sous Windows, sans Xcode, et l'envoi vers App Store Connect
+# (mobile-ios-equipa.yml) ne peut tourner qu'après la fusion dans main. Ce workflow attrape AVANT la fusion ce qui
+# a coûté deux envois ratés de Vitfix Pro les 22-23/11/2026 : projet Xcode illisible, plist invalide, archive
+# impossible. Il ne signe rien, ne dépose rien et ne lit aucun secret : l'adresse et la clé de Supabase sont
+# factices (elles ne servent qu'à l'exécution, pas à la compilation).
+
+name: "App iPhone Vitfix Equipa — vérification macOS"
+
+on:
+  pull_request:
+    paths:
+      - "apps/equipe/**"
+      - ".github/workflows/mobile-ios-equipa*.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: mobile-ios-equipa-verif-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verification:
+    name: "Types, écrans, plist et archive non signée"
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Installer les dépendances
+        run: npm ci --ignore-scripts
+
+      # Le tsc de la racine exclut « apps » : sans cette étape, aucune CI ne contrôlerait les types de l'appli.
+      - name: Contrôler les types de l'appli
+        run: ./node_modules/.bin/tsc -p apps/equipe/tsconfig.json
+
+      - name: Construire les écrans (valeurs factices)
+        working-directory: apps/equipe
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://verification.invalid
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: verification
+          NEXT_PUBLIC_APP_URL: https://vitfix.io
+        run: |
+          ../../node_modules/.bin/vite build
+          test -f dist/index.html
+
+      - name: Synchroniser Capacitor (iOS)
+        working-directory: apps/equipe
+        run: |
+          ../../node_modules/.bin/cap sync ios
+          test -f ios/App/App/public/index.html
+
+      - name: Valider les plist et les textes localisés
+        working-directory: apps/equipe/ios/App/App
+        run: |
+          plutil -lint Info.plist PrivacyInfo.xcprivacy pt-PT.lproj/InfoPlist.strings fr.lproj/InfoPlist.strings
+
+      - name: Archiver sans signature
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project apps/equipe/ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/VitfixEquipa.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      # Ce que l'archive contient vraiment : textes localisés et manifeste de confidentialité dans le bundle.
+      - name: Contrôler le contenu de l'archive
+        run: |
+          app="$RUNNER_TEMP/VitfixEquipa.xcarchive/Products/Applications/App.app"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$app/pt-PT.lproj/InfoPlist.strings"
+          test -f "$app/fr.lproj/InfoPlist.strings"
+          test -f "$app/public/index.html"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" | grep -qx 'io.vitfix.equipe'
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$app/Info.plist"
+          echo "Archive conforme."
