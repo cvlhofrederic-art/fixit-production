@@ -177,7 +177,8 @@ export function OngletPointer({ contexte, isPt, envoyer, recharger }: Props) {
     void manuel(corps, isPt ? 'Saída registada' : 'Départ pointé')
   }
 
-  const notice = noticePointage(isPt)
+  // Appli Android : le téléphone en poche en est retiré, l'information ne l'annonce pas.
+  const notice = noticePointage(isPt, !arrierePlan.retireIci)
 
   if (contexte.rattachement !== 'relie') {
     return (
