@@ -13,10 +13,12 @@
 // Les données sont relues quand l'appli revient au premier plan (visibilitychange) et quand le réseau revient :
 // rouverte le lendemain, elle ne doit pas afficher « A trabalhar desde » de la veille.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Browser } from '@capacitor/browser'
 import type { ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
 import { appelApi, fuseauDuTelephone } from '../api'
 import { echecApi, type EchecLisible } from '../erreurs'
 import { dateLisible, dureeLisible, heureCourte } from '../format'
+import { lienConfidentialite } from '../liens'
 import { supabase } from '../supabase'
 import { distanceLisible, situerChantiers, suivrePosition, type EtatPosition } from '../position'
 import { texte, type Langue } from '../textes'
@@ -114,6 +116,8 @@ export function Pointage({ langue }: Props) {
     }
   }
 
+  const signalerErreur = (message: string) => setEchec({ message, reconnexion: false })
+
   if (chargement) {
     return (
       <main className="ecran ecran-attente">
@@ -135,6 +139,7 @@ export function Pointage({ langue }: Props) {
           surRafraichir={charger}
           rafraichissement={rafraichissement}
           reconnexion={echec?.reconnexion === true}
+          surErreur={signalerErreur}
         />
       </main>
     )
@@ -148,7 +153,13 @@ export function Pointage({ langue }: Props) {
         <p className="message message-attention">
           {texte(contexte.rattachement === 'ambigu' ? 'rattachementAmbigu' : 'pasRelie', langue)}
         </p>
-        <PiedDePage langue={langue} surRafraichir={charger} rafraichissement={rafraichissement} reconnexion={false} />
+        <PiedDePage
+          langue={langue}
+          surRafraichir={charger}
+          rafraichissement={rafraichissement}
+          reconnexion={false}
+          surErreur={signalerErreur}
+        />
       </main>
     )
   }
@@ -270,6 +281,7 @@ export function Pointage({ langue }: Props) {
         surRafraichir={charger}
         rafraichissement={rafraichissement}
         reconnexion={echec?.reconnexion === true}
+        surErreur={signalerErreur}
       />
     </main>
   )
@@ -289,9 +301,15 @@ interface PropsPied {
   rafraichissement: boolean
   /** Session expirée : « Entrer de novo » ramène à la connexion. */
   reconnexion: boolean
+  /** Affiche un message d'échec (navigateur du système indisponible). */
+  surErreur: (message: string) => void
 }
 
-function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion }: PropsPied) {
+function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion, surErreur }: PropsPied) {
+  // Politique de confidentialité atteignable une fois connecté (règle 5.1.1(i)), dans le navigateur du système.
+  const ouvrirConfidentialite = () => {
+    void Browser.open({ url: lienConfidentialite(langue) }).catch(() => surErreur(texte('navigateurIndisponible', langue)))
+  }
   return (
     <footer className="pied">
       {!reconnexion && (
@@ -299,6 +317,9 @@ function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion }: Pr
           {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
         </button>
       )}
+      <button type="button" className="lien" onClick={ouvrirConfidentialite}>
+        {texte('confidentialite', langue)}
+      </button>
       <button type="button" className="lien" onClick={seDeconnecter}>
         {reconnexion ? texte('reconnexion', langue) : texte('deconnexion', langue)}
       </button>

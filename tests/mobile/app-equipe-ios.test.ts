@@ -211,4 +211,19 @@ describe('mobile-ios-equipa-verif.yml — vérification de PR sans aucun secret'
     expect(workflow).toContain('tsc -p apps/equipe/tsconfig.json')
     expect(workflow).toContain('plutil -lint')
   })
+
+  it('se déclenche aussi quand change un module du site que l’appli importe, ou le serveur du pointage', () => {
+    // Chaque iPhone garde ses écrans : une rupture de /api/btp/pointage casserait les versions installées.
+    // On relève les imports « @/… » réels de l'appli : chacun doit être couvert par un chemin du filtre.
+    const imports = new Set<string>()
+    for (const fichier of ['erreurs.ts', 'format.ts', 'position.ts', 'ecrans/Pointage.tsx']) {
+      for (const m of lire(`apps/equipe/src/${fichier}`).matchAll(/from '@\/([^']+)'/g)) imports.add(m[1])
+    }
+    expect(imports.size).toBeGreaterThan(0)
+    for (const module of imports) {
+      const chemin = module.endsWith('.ts') ? module : `${module}.ts`
+      expect(workflow, `${chemin} n'est pas dans le filtre paths`).toContain(`"${chemin}"`)
+    }
+    expect(workflow).toContain('"app/api/btp/pointage/**"')
+  })
 })

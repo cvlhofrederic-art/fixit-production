@@ -310,12 +310,24 @@ le premier envoi suit donc la fusion de la PR.
    Portugais (Portugal), identifiant `io.vitfix.equipe`, UGS `VITFIXEQUIPA01`. Sans cette fiche, le dépôt
    échoue (« No suitable application records were found »).
 
-**Avant de soumettre à la revue** : essai du build sur un iPhone (le même build sert à l'essai et à la revue) ;
-compte de démonstration d'un **salarié de terrain** d'une société de démonstration, avec au moins une obra
-« En cours » affectée et géolocalisée (jamais les données d'une société cliente) ; questionnaire « Confidentialité
-de l'app » (e-mail, identifiant, registos de horas ; localisation **non** collectée ; aucun suivi) ; captures en
-1179 × 2556 ou 1206 × 2622. La soumission, puis la demande de distribution **non répertoriée**
-(https://developer.apple.com/contact/request/unlisted-app/, après l'approbation), sont les clics de Frédéric.
+**Avant de soumettre à la revue** :
+- un essai du build sur un iPhone, par le groupe de test interne TestFlight de la fiche Equipa (le seul moyen sans
+  Mac ; Apple demande une appli « tested on-device », règle 2.1(a)) : connexion, pointage, demande de localisation
+  et refus, « mot de passe oublié ». Le même build est ensuite soumis ;
+- un compte de démonstration d'un **salarié de terrain** d'une société de démonstration, avec au moins une obra
+  « En cours » affectée et géolocalisée (jamais les données d'une société cliente) ;
+- le questionnaire « Confidentialité de l'app » (e-mail, identifiant, registos de horas ; localisation **non**
+  collectée ; aucun suivi) ;
+- les captures, **deux tailles** : « iPhone avec Dynamic Island, écran moyen » (1179 × 2556 ou 1206 × 2622) et, faute
+  de « Dynamic Island, grand écran », « Face ID, grand écran » (1284 × 2778 ou 1242 × 2688). Pas d'iPad (iPhone seul),
+  mais l'appli s'installe sur iPad en mode compatibilité : la vérifier aussi pendant l'essai.
+
+**Soumission et distribution non répertoriée** (clics de Frédéric) : régler la version sur **« Publier manuellement
+cette version »** AVANT de soumettre (sinon une approbation arrivée avant l'accord d'Apple publierait Equipa en
+public), écrire « unlisted distribution » dans les notes de revue, soumettre, puis envoyer le formulaire
+https://developer.apple.com/contact/request/unlisted-app/ juste après la soumission (Apple le refuse avant). Après
+l'accord, la méthode de distribution passe à « App non répertoriée » pour toutes les versions ; publier alors la
+version, et donner le lien direct aux salariés.
 
 ## Icônes et écran de démarrage
 

@@ -7,11 +7,20 @@
 
 name: "App iPhone Vitfix Equipa — vérification macOS"
 
+# Les iPhone gardent les écrans d'Equipa : un changement du serveur du pointage, ou d'un module du site que l'appli
+# importe, peut casser les versions déjà installées sans mise à jour possible avant une nouvelle revue d'Apple.
+# Ces chemins déclenchent donc aussi la vérification (le tsc de la racine exclut « apps »).
 on:
   pull_request:
     paths:
       - "apps/equipe/**"
       - ".github/workflows/mobile-ios-equipa*.yml"
+      - "app/api/btp/pointage/**"
+      - "lib/btp/pointage-regles.ts"
+      - "lib/btp/pointage-geo.ts"
+      - "lib/geo.ts"
+      - "components/dashboard/btp/pointage/textes.ts"
+      - "components/dashboard/btp/pointage/positionSurPlace.ts"
   workflow_dispatch:
 
 permissions: {}

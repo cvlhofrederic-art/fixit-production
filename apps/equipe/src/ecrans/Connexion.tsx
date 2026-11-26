@@ -12,23 +12,13 @@
 // depuis l'application, pas seulement depuis la fiche de l'App Store. Il s'ouvre dans le navigateur du système,
 // comme « mot de passe oublié ». Ce dernier mène à la page de demande de réinitialisation du site, la même que celle
 // de sa page de connexion ; le lien reçu par courrier électronique s'ouvre ensuite sur n'importe quel appareil
-// (lien par token_hash, lib/auth/lien-email.ts, PR #667). Adresses vérifiées le 26/11/2026 : 200 en pt comme en fr
-// (l'ancienne adresse « /auth/forgot-password » répond 404). Barre finale : le site est en trailingSlash.
+// (lien par token_hash, lib/auth/lien-email.ts, PR #667). Adresses : liens.ts.
 import { useState, type FormEvent } from 'react'
 import { Browser } from '@capacitor/browser'
 import { supabase } from '../supabase'
 import { echecConnexion } from '../erreurs'
+import { lienConfidentialite, lienMotDePasseOublie } from '../liens'
 import { texte, type Langue } from '../textes'
-
-/** Page de demande de réinitialisation du mot de passe, dans la langue de l'appli. */
-export function lienMotDePasseOublie(langue: Langue): string {
-  return `${__BASE_API__}/${langue}/auth/reset-password/`
-}
-
-/** Politique de confidentialité, dans la langue de l'appli. */
-export function lienConfidentialite(langue: Langue): string {
-  return `${__BASE_API__}${langue === 'pt' ? '/pt/privacidade/' : '/fr/confidentialite/'}`
-}
 
 interface Props {
   langue: Langue

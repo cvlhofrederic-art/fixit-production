@@ -124,17 +124,24 @@ describe('apps/equipe — l’écran de connexion ne déclenche aucun grief d’
     expect(connexion).not.toContain('signUp')
   })
 
+  const liens = lireCode('apps/equipe/src/liens.ts')
+
   it('mène à la politique de confidentialité depuis l’appli (règle 5.1.1(i)), dans la langue du téléphone', () => {
     expect(connexion).toContain('lienConfidentialite(langue)')
-    expect(connexion).toContain("'/pt/privacidade/'")
-    expect(connexion).toContain("'/fr/confidentialite/'")
+    expect(liens).toContain("'/pt/privacidade/'")
+    expect(liens).toContain("'/fr/confidentialite/'")
+  })
+
+  it('la confidentialité reste atteignable une fois connecté (pied de l’écran de pointage)', () => {
+    // « within the app in an easily accessible manner » : l'examinateur, connecté, doit encore la trouver.
+    expect(lireCode('apps/equipe/src/ecrans/Pointage.tsx')).toContain('lienConfidentialite(langue)')
   })
 
   it('« mot de passe oublié » mène à une page qui existe (reset-password, 200 le 26/11/2026)', () => {
     // L'ancienne adresse /auth/forgot-password répond 404 en production : un lien cassé sur l'écran de connexion
     // est un motif de rejet (règle 2.1).
-    expect(connexion).toContain('/auth/reset-password/')
-    expect(connexion).not.toContain('forgot-password')
+    expect(liens).toContain('/auth/reset-password/')
+    expect(liens).not.toContain('forgot-password')
     expect(connexion).toContain('lienMotDePasseOublie(langue)')
   })
 
