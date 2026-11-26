@@ -14,6 +14,8 @@
   --vert: #157f3d;
   --rouge: #b3261e;
   --rayon: 14px;
+  /* Texte posé sur le jaune : toujours sombre, même en mode sombre (où --encre devient presque blanc). */
+  --encre-sur-jaune: #1a1a1a;
 }
 
 * {
@@ -49,6 +51,8 @@ input {
 
 .ecran-attente {
   display: flex;
+  flex-direction: column;
+  gap: 16px;
   align-items: center;
   justify-content: center;
   color: var(--encre-douce);
@@ -134,7 +138,7 @@ input {
 
 .bouton-principal {
   background: var(--jaune);
-  color: var(--encre);
+  color: var(--encre-sur-jaune);
 }
 
 .bouton-principal:disabled {
@@ -150,6 +154,8 @@ input {
   background: none;
   border: none;
   padding: 4px 0;
+  /* Cible tactile de 44 points au moins (recommandation d'Apple), sans changer l'apparence du lien. */
+  min-height: 44px;
   font-size: 15px;
   color: var(--encre-douce);
   text-decoration: underline;
@@ -180,7 +186,7 @@ input {
 .onglet-actif {
   background: var(--jaune);
   border-color: var(--jaune);
-  color: var(--encre);
+  color: var(--encre-sur-jaune);
 }
 
 /* ── Cartes et listes ────────────────────────────────────────────────────── */
@@ -226,6 +232,9 @@ input {
   margin: 0;
   color: var(--encre-douce);
   font-size: 15px;
+  /* L'adresse d'une obra se copie (pour la coller dans un GPS). */
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .carte-distance {
@@ -323,6 +332,8 @@ input {
     --fond: #141413;
     --carte: #1f1f1e;
     --bord: #34342f;
+    /* Vert lisible sur fond sombre (contraste ≥ 4,5:1 sur --carte ; #157f3d n'atteignait que 3,2:1). */
+    --vert: #6fdc8c;
   }
 
   .bouton-depart {

@@ -10,15 +10,25 @@
 //
 // Le lien vers la politique de confidentialité, lui, est obligatoire (règle 5.1.1(i)) : il doit être atteignable
 // depuis l'application, pas seulement depuis la fiche de l'App Store. Il s'ouvre dans le navigateur du système,
-// comme « mot de passe oublié » — le lien de réinitialisation arrive par courrier électronique et doit s'ouvrir
-// dans le navigateur qui l'a demandé (correctif PKCE, PR #667).
+// comme « mot de passe oublié ». Ce dernier mène à la page de demande de réinitialisation du site, la même que celle
+// de sa page de connexion ; le lien reçu par courrier électronique s'ouvre ensuite sur n'importe quel appareil
+// (lien par token_hash, lib/auth/lien-email.ts, PR #667). Adresses vérifiées le 26/11/2026 : 200 en pt comme en fr
+// (l'ancienne adresse « /auth/forgot-password » répond 404). Barre finale : le site est en trailingSlash.
 import { useState, type FormEvent } from 'react'
 import { Browser } from '@capacitor/browser'
 import { supabase } from '../supabase'
+import { echecConnexion } from '../erreurs'
 import { texte, type Langue } from '../textes'
 
-const LIEN_MOT_DE_PASSE_OUBLIE = `${__BASE_API__}/pt/auth/forgot-password`
-const LIEN_CONFIDENTIALITE = `${__BASE_API__}/pt/privacidade`
+/** Page de demande de réinitialisation du mot de passe, dans la langue de l'appli. */
+export function lienMotDePasseOublie(langue: Langue): string {
+  return `${__BASE_API__}/${langue}/auth/reset-password/`
+}
+
+/** Politique de confidentialité, dans la langue de l'appli. */
+export function lienConfidentialite(langue: Langue): string {
+  return `${__BASE_API__}${langue === 'pt' ? '/pt/privacidade/' : '/fr/confidentialite/'}`
+}
 
 interface Props {
   langue: Langue
@@ -41,20 +51,17 @@ export function Connexion({ langue }: Props) {
         password: motDePasse,
       })
       // Le changement de session est écouté par App : rien à faire de plus ici en cas de succès.
-      if (error !== null) {
-        setErreur(texte(error.status === undefined ? 'sansReseau' : 'identifiantsRefuses', langue))
-      }
-    } catch {
-      setErreur(texte('sansReseau', langue))
+      if (error !== null) setErreur(echecConnexion(error, langue))
+    } catch (cause) {
+      setErreur(echecConnexion(cause, langue))
     } finally {
       setEnvoi(false)
     }
   }
 
   const ouvrir = (url: string) => {
-    void Browser.open({ url }).catch(() => {
-      // Navigateur du système indisponible : l'écran reste utilisable, le salarié peut demander à son responsable.
-    })
+    // Navigateur du système indisponible : le dire, l'écran reste utilisable.
+    void Browser.open({ url }).catch(() => setErreur(texte('navigateurIndisponible', langue)))
   }
 
   return (
@@ -104,10 +111,10 @@ export function Connexion({ langue }: Props) {
       <p className="connexion-aide">{texte('aideCompte', langue)}</p>
 
       <nav className="connexion-liens">
-        <button type="button" className="lien" onClick={() => ouvrir(LIEN_MOT_DE_PASSE_OUBLIE)}>
+        <button type="button" className="lien" onClick={() => ouvrir(lienMotDePasseOublie(langue))}>
           {texte('motDePasseOublie', langue)}
         </button>
-        <button type="button" className="lien" onClick={() => ouvrir(LIEN_CONFIDENTIALITE)}>
+        <button type="button" className="lien" onClick={() => ouvrir(lienConfidentialite(langue))}>
           {texte('confidentialite', langue)}
         </button>
       </nav>

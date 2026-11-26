@@ -9,9 +9,14 @@
 // Rien n'est calculé ici sur les heures : le serveur horodate à la réception et c'est lui qui ferme les pointages
 // (app/api/btp/pointage/route.ts). L'écran ne montre donc que ce que le serveur lui rend — jamais une durée qu'il
 // aurait devinée lui-même.
+//
+// Les données sont relues quand l'appli revient au premier plan (visibilitychange) et quand le réseau revient :
+// rouverte le lendemain, elle ne doit pas afficher « A trabalhar desde » de la veille.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
-import { appelApi, ErreurApi, fuseauDuTelephone } from '../api'
+import { appelApi, fuseauDuTelephone } from '../api'
+import { echecApi, type EchecLisible } from '../erreurs'
+import { dateLisible, dureeLisible, heureCourte } from '../format'
 import { supabase } from '../supabase'
 import { distanceLisible, situerChantiers, suivrePosition, type EtatPosition } from '../position'
 import { texte, type Langue } from '../textes'
@@ -22,30 +27,56 @@ interface Props {
   langue: Langue
 }
 
+/**
+ * Déconnexion de CE téléphone seulement (scope « local ») : sans cette option, Supabase ferme les sessions du
+ * salarié partout (site, appli Vitfix Pro), et sur une erreur réseau n'efface même pas la session locale — le
+ * bouton « Sair » ne faisait alors rien.
+ */
+function seDeconnecter(): void {
+  void supabase.auth.signOut({ scope: 'local' })
+}
+
 export function Pointage({ langue }: Props) {
   const [contexte, setContexte] = useState<ContextePointage | null>(null)
   const [chargement, setChargement] = useState(true)
-  const [erreur, setErreur] = useState<string | null>(null)
+  const [rafraichissement, setRafraichissement] = useState(false)
+  const [echec, setEchec] = useState<EchecLisible | null>(null)
   const [envoi, setEnvoi] = useState(false)
   const [position, setPosition] = useState<EtatPosition>({ etat: 'inconnue' })
   const [onglet, setOnglet] = useState<Onglet>('heures')
 
   const charger = useCallback(async () => {
-    setErreur(null)
+    setRafraichissement(true)
     try {
       const recu = await appelApi<ContextePointage>('/api/btp/pointage', {
         requete: { fuseau: fuseauDuTelephone() },
       })
       setContexte(recu)
+      setEchec(null)
     } catch (cause) {
-      setErreur(cause instanceof ErreurApi ? cause.message : texte('erreurChargement', langue))
+      setEchec(echecApi(cause, 'chargement', langue))
     } finally {
       setChargement(false)
+      setRafraichissement(false)
     }
   }, [langue])
 
   useEffect(() => {
     void charger()
+  }, [charger])
+
+  // Retour au premier plan et retour du réseau : relire.
+  useEffect(() => {
+    const auRetour = () => {
+      if (document.visibilityState === 'visible') void charger()
+    }
+    const auReseau = () => void charger()
+    document.addEventListener('visibilitychange', auRetour)
+    window.addEventListener('online', auReseau)
+    return () => {
+      document.removeEventListener('visibilitychange', auRetour)
+      window.removeEventListener('online', auReseau)
+    }
   }, [charger])
 
   useEffect(() => suivrePosition(navigator.geolocation, setPosition), [])
@@ -58,7 +89,7 @@ export function Pointage({ langue }: Props) {
   const pointer = async (action: 'arrivee' | 'depart', chantierId?: string) => {
     if (envoi) return
     setEnvoi(true)
-    setErreur(null)
+    setEchec(null)
     try {
       await appelApi('/api/btp/pointage', {
         methode: 'POST',
@@ -73,7 +104,11 @@ export function Pointage({ langue }: Props) {
       })
       await charger()
     } catch (cause) {
-      setErreur(cause instanceof ErreurApi ? cause.message : texte('erreurChargement', langue))
+      // Refus (chantier retiré, pointage déjà fermé ailleurs…) : l'écran affichait un état périmé, on le relit,
+      // puis on dit pourquoi le pointage n'est pas passé.
+      const lisible = echecApi(cause, 'pointage', langue)
+      if (!lisible.reconnexion) await charger()
+      setEchec(lisible)
     } finally {
       setEnvoi(false)
     }
@@ -87,20 +122,38 @@ export function Pointage({ langue }: Props) {
     )
   }
 
+  // Lecture impossible : l'échec seul, sans la liste vide qui ferait croire à « aucune obra ».
+  if (contexte === null) {
+    return (
+      <main className="ecran">
+        <EnTete langue={langue} />
+        <p className="message message-erreur" role="alert">
+          {echec?.message ?? texte('chargement', langue)}
+        </p>
+        <PiedDePage
+          langue={langue}
+          surRafraichir={charger}
+          rafraichissement={rafraichissement}
+          reconnexion={echec?.reconnexion === true}
+        />
+      </main>
+    )
+  }
+
   // Compte qui n'est relié à aucune fiche employé, ou à deux : le dire, au lieu d'un écran vide.
-  if (contexte !== null && contexte.rattachement !== 'relie') {
+  if (contexte.rattachement !== 'relie') {
     return (
       <main className="ecran">
         <EnTete langue={langue} />
         <p className="message message-attention">
           {texte(contexte.rattachement === 'ambigu' ? 'rattachementAmbigu' : 'pasRelie', langue)}
         </p>
-        <PiedDePage langue={langue} surRafraichir={charger} />
+        <PiedDePage langue={langue} surRafraichir={charger} rafraichissement={rafraichissement} reconnexion={false} />
       </main>
     )
   }
 
-  const enCours = contexte?.pointageEnCours ?? null
+  const enCours = contexte.pointageEnCours
 
   return (
     <main className="ecran">
@@ -127,9 +180,9 @@ export function Pointage({ langue }: Props) {
         </button>
       </nav>
 
-      {erreur !== null && (
+      {echec !== null && (
         <p className="message message-erreur" role="alert">
-          {erreur}
+          {echec.message}
         </p>
       )}
 
@@ -142,7 +195,7 @@ export function Pointage({ langue }: Props) {
             <section className="carte carte-en-cours">
               <p className="carte-titre">{enCours.chantierNom}</p>
               <p className="carte-detail">
-                {texte('enCoursDepuis', langue)} <strong>{enCours.heureArrivee}</strong>
+                {texte('enCoursDepuis', langue)} <strong>{heureCourte(enCours.heureArrivee)}</strong>
               </p>
               <button
                 type="button"
@@ -179,14 +232,14 @@ export function Pointage({ langue }: Props) {
             </section>
           )}
 
-          {contexte !== null && contexte.pointagesOublies.length > 0 && (
+          {contexte.pointagesOublies.length > 0 && (
             <section className="bloc">
               <h2 className="bloc-titre">{texte('oublies', langue)}</h2>
               <ListePointages lignes={contexte.pointagesOublies} langue={langue} />
             </section>
           )}
 
-          {contexte !== null && contexte.historique.length > 0 && (
+          {contexte.historique.length > 0 && (
             <section className="bloc">
               <h2 className="bloc-titre">{texte('historique', langue)}</h2>
               <ListePointages lignes={contexte.historique} langue={langue} />
@@ -212,7 +265,12 @@ export function Pointage({ langue }: Props) {
         </section>
       )}
 
-      <PiedDePage langue={langue} surRafraichir={charger} />
+      <PiedDePage
+        langue={langue}
+        surRafraichir={charger}
+        rafraichissement={rafraichissement}
+        reconnexion={echec?.reconnexion === true}
+      />
     </main>
   )
 }
@@ -225,14 +283,24 @@ function EnTete({ langue }: { langue: Langue }) {
   )
 }
 
-function PiedDePage({ langue, surRafraichir }: { langue: Langue; surRafraichir: () => Promise<void> }) {
+interface PropsPied {
+  langue: Langue
+  surRafraichir: () => Promise<void>
+  rafraichissement: boolean
+  /** Session expirée : « Entrer de novo » ramène à la connexion. */
+  reconnexion: boolean
+}
+
+function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion }: PropsPied) {
   return (
     <footer className="pied">
-      <button type="button" className="lien" onClick={() => void surRafraichir()}>
-        {texte('rafraichir', langue)}
-      </button>
-      <button type="button" className="lien" onClick={() => void supabase.auth.signOut()}>
-        {texte('deconnexion', langue)}
+      {!reconnexion && (
+        <button type="button" className="lien" onClick={() => void surRafraichir()} disabled={rafraichissement}>
+          {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
+        </button>
+      )}
+      <button type="button" className="lien" onClick={seDeconnecter}>
+        {reconnexion ? texte('reconnexion', langue) : texte('deconnexion', langue)}
       </button>
     </footer>
   )
@@ -243,12 +311,12 @@ function ListePointages({ lignes, langue }: { lignes: readonly PointageEcran[]; 
     <ul className="pointages">
       {lignes.map(ligne => (
         <li key={ligne.id} className="pointage">
-          <span className="pointage-date">{ligne.date}</span>
+          <span className="pointage-date">{dateLisible(ligne.date, langue)}</span>
           <span className="pointage-chantier">{ligne.chantierNom}</span>
           <span className="pointage-heures">
-            {ligne.heureArrivee}
-            {ligne.heureDepart === null ? ' — …' : ` — ${ligne.heureDepart}`}
-            {ligne.heureDepart !== null && ` (${ligne.heuresTravaillees} ${texte('heures', langue)})`}
+            {heureCourte(ligne.heureArrivee)}
+            {ligne.heureDepart === null ? ' — …' : ` — ${heureCourte(ligne.heureDepart)}`}
+            {ligne.heureDepart !== null && ` (${dureeLisible(ligne.heuresTravaillees)})`}
           </span>
         </li>
       ))}

@@ -20,25 +20,34 @@ const urlSupabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
 const cleSupabase = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
 const baseApi = process.env.NEXT_PUBLIC_APP_URL ?? 'https://vitfix.io'
 
-export default defineConfig({
-  plugins: [react()],
-  // Chemins relatifs : une WebView `capacitor://` ne résout pas les chemins absolus.
-  base: './',
-  resolve: {
-    alias: {
-      // Partage des modules du dépôt (règles de pointage, textes) sans les recopier.
-      '@': racineDepot,
+export default defineConfig(({ command }) => {
+  // Un build sans ces deux valeurs donnerait une appli qui s'ouvre sur un écran blanc (supabase.ts lève une erreur
+  // au lancement) : un tel binaire ne doit jamais partir en revue. Le build échoue donc ici, tout de suite.
+  if (command === 'build' && (urlSupabase === '' || cleSupabase === '')) {
+    throw new Error(
+      'Vitfix Equipa : NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY sont obligatoires pour le build.',
+    )
+  }
+  return {
+    plugins: [react()],
+    // Chemins relatifs : une WebView `capacitor://` ne résout pas les chemins absolus.
+    base: './',
+    resolve: {
+      alias: {
+        // Partage des modules du dépôt (règles de pointage, textes) sans les recopier.
+        '@': racineDepot,
+      },
     },
-  },
-  define: {
-    __SUPABASE_URL__: JSON.stringify(urlSupabase),
-    __SUPABASE_ANON_KEY__: JSON.stringify(cleSupabase),
-    __BASE_API__: JSON.stringify(baseApi),
-  },
-  build: {
-    // iOS 15 minimum (ios/App/App.xcodeproj, IPHONEOS_DEPLOYMENT_TARGET = 15.0).
-    target: 'es2020',
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
+    define: {
+      __SUPABASE_URL__: JSON.stringify(urlSupabase),
+      __SUPABASE_ANON_KEY__: JSON.stringify(cleSupabase),
+      __BASE_API__: JSON.stringify(baseApi),
+    },
+    build: {
+      // iOS 15 minimum (IPHONEOS_DEPLOYMENT_TARGET du projet iOS).
+      target: 'es2020',
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
+  }
 })

@@ -9,24 +9,19 @@
 //
 // L'adresse de base est ABSOLUE (__BASE_API__) : une adresse relative se résoudrait en
 // « capacitor://localhost/api/... », qui n'existe pas.
+//
+// Les échecs sont typés (erreurs.ts) : une coupure réseau (ErreurReseau) ne doit jamais se lire comme une session
+// expirée ou un refus, et l'écran traduit le code renvoyé par la route au lieu de l'afficher brut.
 import { supabase } from './supabase'
-
-export class ErreurApi extends Error {
-  constructor(
-    readonly statut: number,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'ErreurApi'
-  }
-}
+import { ErreurApi, ErreurReseau, erreurDeReseau, STATUT_SESSION } from './erreurs'
 
 /** Jeton de la session en cours, rafraîchi au besoin par le client Supabase. */
 async function jetonActuel(): Promise<string> {
   const { data, error } = await supabase.auth.getSession()
-  if (error !== null) throw new ErreurApi(401, error.message)
+  // Jeton expiré et serveur injoignable : la session n'est pas perdue, elle sera rafraîchie au retour du réseau.
+  if (error !== null && erreurDeReseau(error)) throw new ErreurReseau()
   const jeton = data.session?.access_token
-  if (jeton === undefined) throw new ErreurApi(401, 'Session absente')
+  if (jeton === undefined) throw new ErreurApi(STATUT_SESSION, 'session_absente')
   return jeton
 }
 
@@ -37,22 +32,28 @@ interface Options {
 }
 
 /**
- * Appelle une route de vitfix.io au nom du salarié connecté. Lève une ErreurApi portant le statut HTTP et le
- * message du serveur, pour que l'écran puisse distinguer « pas relié à une fiche employé » (403) d'une panne.
+ * Appelle une route de vitfix.io au nom du salarié connecté. Lève une ErreurReseau si le serveur est injoignable,
+ * une ErreurApi portant le statut HTTP et le code renvoyé par la route sinon.
  */
 export async function appelApi<T>(chemin: string, options: Options = {}): Promise<T> {
   const { methode = 'GET', corps, requete } = options
   const parametres = requete === undefined ? '' : `?${new URLSearchParams(requete).toString()}`
   const jeton = await jetonActuel()
 
-  const reponse = await fetch(`${__BASE_API__}${chemin}${parametres}`, {
-    method: methode,
-    headers: {
-      Authorization: `Bearer ${jeton}`,
-      ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    body: corps === undefined ? undefined : JSON.stringify(corps),
-  })
+  let reponse: Response
+  try {
+    reponse = await fetch(`${__BASE_API__}${chemin}${parametres}`, {
+      method: methode,
+      headers: {
+        Authorization: `Bearer ${jeton}`,
+        ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+    })
+  } catch {
+    // fetch ne rejette que si la requête n'a pas abouti (pas de réseau, coupure, délai) : jamais sur un statut HTTP.
+    throw new ErreurReseau()
+  }
 
   const texte = await reponse.text()
   let charge: unknown = null
@@ -66,11 +67,11 @@ export async function appelApi<T>(chemin: string, options: Options = {}): Promis
   }
 
   if (!reponse.ok) {
-    const message =
+    const code =
       charge !== null && typeof charge === 'object' && 'error' in charge && typeof charge.error === 'string'
         ? charge.error
-        : `Erreur ${reponse.status}`
-    throw new ErreurApi(reponse.status, message)
+        : ''
+    throw new ErreurApi(reponse.status, code)
   }
 
   return charge as T

@@ -10,7 +10,7 @@
 // Le calcul de distance est celui du dépôt (lib/geo, haversineDistance) et la validation des coordonnées celle du
 // pointage (lib/btp/pointage-geo) : une seule vérité, partagée avec le tableau de bord.
 import { haversineDistance } from '@/lib/geo'
-import { coordonneesValides } from '@/lib/btp/pointage-geo'
+import { coordonneesValides, PRECISION_MAX_M } from '@/lib/btp/pointage-geo'
 import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
 
 /** Code « autorisation refusée » de l'API de géolocalisation. */
@@ -66,7 +66,12 @@ export function suivrePosition(
   return () => geo.clearWatch(surveillance)
 }
 
-/** Situe chaque chantier par rapport au téléphone. Le plus proche d'abord ; sans position, l'ordre d'origine. */
+/**
+ * Situe chaque chantier par rapport au téléphone. Le plus proche d'abord ; sans position, l'ordre d'origine.
+ * « Sur place » exige une position assez précise (PRECISION_MAX_M, la règle du tableau de bord) : avec la position
+ * approximative d'iOS (plusieurs kilomètres), l'appli dirait sinon « Está na obra » à tort. La distance, elle, reste
+ * affichée.
+ */
 export function situerChantiers(
   chantiers: readonly ChantierDuTelephone[],
   position: EtatPosition,
@@ -77,7 +82,8 @@ export function situerChantiers(
     }
     const km = haversineDistance(position.latitude, position.longitude, chantier.latitude, chantier.longitude)
     const distanceM = Math.round(km * 1000)
-    return { chantier, distanceM, surPlace: distanceM <= chantier.rayonM }
+    const precise = position.precisionM <= PRECISION_MAX_M
+    return { chantier, distanceM, surPlace: precise && distanceM <= chantier.rayonM }
   })
 
   if (position.etat !== 'connue') return situes

@@ -34,12 +34,11 @@ const config: CapacitorConfig = {
       splashImmersive: true,
     },
     StatusBar: {
-      style: 'DARK',
+      // « DEFAULT » suit l'apparence du téléphone, comme les écrans (styles.css, prefers-color-scheme) : texte
+      // sombre sur le fond clair, texte clair en mode sombre. « DARK » (texte clair) rendait l'heure et la batterie
+      // illisibles sur le fond clair de l'appli.
+      style: 'DEFAULT',
       backgroundColor: '#FFC107',
-    },
-    LocalNotifications: {
-      iconColor: '#FFC107',
-      sound: 'default',
     },
   },
   ios: {

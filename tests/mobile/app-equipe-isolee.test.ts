@@ -124,9 +124,18 @@ describe('apps/equipe — l’écran de connexion ne déclenche aucun grief d’
     expect(connexion).not.toContain('signUp')
   })
 
-  it('mène à la politique de confidentialité depuis l’appli (règle 5.1.1(i))', () => {
-    expect(connexion).toContain('LIEN_CONFIDENTIALITE')
-    expect(connexion).toContain('/pt/privacidade')
+  it('mène à la politique de confidentialité depuis l’appli (règle 5.1.1(i)), dans la langue du téléphone', () => {
+    expect(connexion).toContain('lienConfidentialite(langue)')
+    expect(connexion).toContain("'/pt/privacidade/'")
+    expect(connexion).toContain("'/fr/confidentialite/'")
+  })
+
+  it('« mot de passe oublié » mène à une page qui existe (reset-password, 200 le 26/11/2026)', () => {
+    // L'ancienne adresse /auth/forgot-password répond 404 en production : un lien cassé sur l'écran de connexion
+    // est un motif de rejet (règle 2.1).
+    expect(connexion).toContain('/auth/reset-password/')
+    expect(connexion).not.toContain('forgot-password')
+    expect(connexion).toContain('lienMotDePasseOublie(langue)')
   })
 
   it('se connecte par mot de passe, sur Supabase directement', () => {
@@ -157,5 +166,48 @@ describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle
     // Le bouton n'est désactivé que pendant l'envoi : aucune condition sur `position`.
     expect(pointage).toContain('disabled={envoi}')
     expect(pointage).not.toContain("disabled={position.etat !== 'connue'}")
+  })
+})
+
+describe('apps/equipe — défauts relevés avant la première soumission (26/11/2026)', () => {
+  const pointage = lireCode('apps/equipe/src/ecrans/Pointage.tsx')
+
+  it('« Sair » déconnecte ce téléphone seulement, et marche hors réseau (scope local)', () => {
+    expect(pointage).toContain("signOut({ scope: 'local' })")
+    expect(pointage).not.toContain('signOut()')
+  })
+
+  it('aucun message du serveur affiché brut : tout passe par echecApi', () => {
+    expect(pointage).toContain('echecApi(')
+    expect(pointage).not.toContain('cause.message')
+  })
+
+  it('relit les données au retour au premier plan et au retour du réseau', () => {
+    expect(pointage).toContain("'visibilitychange'")
+    expect(pointage).toContain("'online'")
+  })
+
+  it('barre d’état qui suit l’apparence du téléphone (DARK rendait l’heure illisible sur fond clair)', () => {
+    expect((configEquipe.plugins?.StatusBar as { style?: string } | undefined)?.style).toBe('DEFAULT')
+  })
+
+  it('aucun module natif déclaré sans usage (moins de surface pour la revue)', () => {
+    const dependances = Object.keys(JSON.parse(lire('apps/equipe/package.json')).dependencies)
+    expect(dependances).not.toContain('@capacitor/haptics')
+    expect(dependances).not.toContain('@capacitor/local-notifications')
+    expect(configEquipe.plugins?.LocalNotifications).toBeUndefined()
+  })
+
+  it('le build échoue sans l’adresse ou la clé publique de Supabase (sinon écran blanc au lancement)', () => {
+    const vite = lireCode('apps/equipe/vite.config.ts')
+    expect(vite).toContain("command === 'build'")
+    expect(vite).toContain('throw new Error(')
+  })
+
+  it('texte sombre sur le jaune, même en mode sombre', () => {
+    const styles = lire('apps/equipe/src/styles.css')
+    expect(styles).toContain('--encre-sur-jaune: #1a1a1a')
+    expect(styles).not.toMatch(/\.bouton-principal \{[^}]*color: var\(--encre\);/)
+    expect(styles).not.toMatch(/\.onglet-actif \{[^}]*color: var\(--encre\);/)
   })
 })
