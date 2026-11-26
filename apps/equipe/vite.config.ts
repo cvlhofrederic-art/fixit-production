@@ -16,11 +16,12 @@ const racineDepot = fileURLToPath(new URL('../..', import.meta.url))
 // L'URL et la clé anonyme de Supabase ne sont PAS écrites dans le dépôt (il est public) : elles arrivent par
 // l'environnement, comme pour le site (.github/workflows/deploy-cloudflare.yml). La clé anonyme est publique par
 // conception — elle vit déjà dans le JavaScript du site — mais elle n'a pas à être versionnée.
-const urlSupabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
-const cleSupabase = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
-const baseApi = process.env.NEXT_PUBLIC_APP_URL ?? 'https://vitfix.io'
-
+// Lues à chaque appel de la configuration (et non au chargement du module) : tests/mobile/app-equipe-isolee.test.ts
+// l'appelle avec et sans ces variables.
 export default defineConfig(({ command }) => {
+  const urlSupabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
+  const cleSupabase = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
+  const baseApi = process.env.NEXT_PUBLIC_APP_URL ?? 'https://vitfix.io'
   // Un build sans ces deux valeurs donnerait une appli qui s'ouvre sur un écran blanc (supabase.ts lève une erreur
   // au lancement) : un tel binaire ne doit jamais partir en revue. Le build échoue donc ici, tout de suite.
   if (command === 'build' && (urlSupabase === '' || cleSupabase === '')) {

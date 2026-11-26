@@ -17,7 +17,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import configEquipe from '@/apps/equipe/capacitor.config'
 import configPro from '@/capacitor.config'
 
@@ -198,10 +198,26 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     expect(configEquipe.plugins?.LocalNotifications).toBeUndefined()
   })
 
-  it('le build échoue sans l’adresse ou la clé publique de Supabase (sinon écran blanc au lancement)', () => {
-    const vite = lireCode('apps/equipe/vite.config.ts')
-    expect(vite).toContain("command === 'build'")
-    expect(vite).toContain('throw new Error(')
+  it('le build échoue sans l’adresse ou la clé publique de Supabase (sinon écran blanc au lancement)', async () => {
+    // La configuration est réellement appelée : une garde neutralisée (« if (false && …) ») ne passerait pas.
+    const { default: configurer } = await import('@/apps/equipe/vite.config')
+    const appeler = (command: 'build' | 'serve') =>
+      (configurer as (env: { command: 'build' | 'serve'; mode: string }) => unknown)({ command, mode: 'production' })
+    try {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '')
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'cle')
+      expect(() => appeler('build')).toThrow(/obligatoires/)
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://exemple.supabase.co')
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '')
+      expect(() => appeler('build')).toThrow(/obligatoires/)
+      // Le serveur de développement, lui, démarre sans (l'écran le dira au lancement).
+      expect(() => appeler('serve')).not.toThrow()
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'cle')
+      const config = appeler('build') as { define: Record<string, string> }
+      expect(config.define.__SUPABASE_URL__).toBe(JSON.stringify('https://exemple.supabase.co'))
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('texte sombre sur le jaune, même en mode sombre', () => {
