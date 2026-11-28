@@ -96,7 +96,8 @@ describe('Devis Fournisseurs — liste illisible pendant une panne (28/11/2026)'
   it('tout autre échec de la liste : l’écran d’avant, sans ce message', async () => {
     repondre = () => ({ statut: 500, corps: { error: 'Erreur serveur' } })
     await ouvrir('fr')
-    await vi.waitFor(() => expect(appels.filter(a => a.url === '/api/rfq')).toHaveLength(1))
+    // Fin du chargement (réponse lue, état posé) avant d'affirmer l'absence du message.
+    expect(await screen.findByText('Aucune demande de devis')).toBeInTheDocument()
     expect(screen.queryByText(MESSAGES_REFUS_DOCUMENTS.perimetre_illisible.fr)).toBeNull()
   })
 })

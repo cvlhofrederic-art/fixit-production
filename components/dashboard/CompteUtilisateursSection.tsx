@@ -168,11 +168,14 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       } else {
         // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
         // motif traduit, qui dit de réessayer.
+        // Le cache de 30 s n'est plus sûr : revenir sur l'écran relirait la liste au lieu de rouvrir l'ancienne.
+        delete (window as any)[CACHE_KEY]
         const corps = await res.json().catch(() => ({})) as { code?: string }
         const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
         toast.error(isPt ? message.pt : message.fr)
       }
     } catch {
+      delete (window as any)[CACHE_KEY]
       toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
     } finally {
       setLoading(false)
@@ -357,6 +360,13 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         }),
       })
       if (res.ok) {
+        // La liste suit ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir
+        // « Modifier » sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
+        if (derogationsModifiees) {
+          const id = showPermsModal.id
+          setMembers(prev => prev.map(m => (m.id === id ? { ...m, permission_overrides: overrides } : m)))
+        }
+        delete (window as any)[CACHE_KEY]
         toast.success(isPt ? 'Alterações guardadas' : 'Modifications enregistrées')
         setShowPermsModal(null)
         fetchMembers(true)

@@ -111,3 +111,16 @@ export function messageRefusDocuments(refus: { message: string; code?: string },
   if (!connu) return refus.message
   return estPt ? connu.pt : connu.fr
 }
+
+/**
+ * Motif d'une réponse en échec dans la langue de l'écran ; '' quand elle n'en porte pas (l'écran garde alors son propre
+ * message). 403 (rôle) et 409 (société non résolue) ; 503 seulement pour la panne de lecture des droits d'un compte
+ * invité, reconnue à son code `perimetre_illisible` (28/11/2026) : un autre 503 garde le message de l'écran, pour
+ * l'artisan comme pour le gérant.
+ */
+export async function motifDeLaReponse(res: Response, estPt: boolean): Promise<string> {
+  if (res.status !== 403 && res.status !== 409 && res.status !== 503) return ''
+  const corps = await res.json().catch(() => null) as { error?: string; code?: string } | null
+  if (!corps || (res.status === 503 && corps.code !== 'perimetre_illisible')) return ''
+  return messageRefusDocuments({ message: corps.error || '', code: corps.code }, estPt)
+}

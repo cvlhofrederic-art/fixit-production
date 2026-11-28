@@ -215,6 +215,19 @@ describe('GET /api/btp — ligne d’équipe d’un compte invité illisible (si
     expect(res.json).toEqual({ chantiers: [], restreint: true })
   })
 
+  it('deux lignes actives dans la même société, société gardée en mémoire : refus durable (200 sans droit), pas un 503 sans fin', async () => {
+    const id = invite('OUVRIER')
+    // Première requête : resolveCompanyId lit la société et la garde 60 s ; la lecture des dérogations voit ensuite
+    // deux lignes (PGRST116), un état durable que « réessayez » ne résoudrait jamais.
+    expect((await lire('?table=chantiers')).status).toBe(200)
+    h.base.lignes[MEMBRES].push({ id: `double-${id}`, user_id: id, company_id: SOCIETE, is_active: true })
+
+    const res = await lire('?table=chantiers')
+
+    expect(res.status).toBe(200)
+    expect(res.json).toEqual({ chantiers: [], restreint: true })
+  })
+
   it('ligne active vers le compte lui-même (ancienne société fantôme) : refus durable, pas un 500', async () => {
     const id = invite('OUVRIER')
     h.base.lignes[MEMBRES] = [{ id: `fantome-${id}`, user_id: id, company_id: id, is_active: true }]

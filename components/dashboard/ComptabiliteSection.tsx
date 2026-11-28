@@ -8,25 +8,13 @@ import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
-import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
 interface Expense { id?: string; label?: string; amount?: number | string; category?: string; date?: string; notes?: string }
-
-/**
- * Motif d'un refus de /api/comptable-ai dans la langue de l'écran ; '' si la réponse n'en porte pas. 403 (rôle) et 409
- * (société non résolue) ; 503 seulement pour la panne de lecture des droits d'un compte invité, reconnue à son code
- * `perimetre_illisible` (28/11/2026) : un autre 503 garde « Erreur serveur (503) », pour l'artisan comme pour le gérant.
- */
-async function motifDuRefus(res: Response, isPt: boolean): Promise<string> {
-  if (res.status !== 403 && res.status !== 409 && res.status !== 503) return ''
-  const corps = await res.json().catch(() => null) as { error?: string; code?: string } | null
-  if (!corps || (res.status === 503 && corps.code !== 'perimetre_illisible')) return ''
-  return messageRefusDocuments({ message: corps.error || '', code: corps.code }, isPt)
-}
 
 function AgentComptable({ bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, formatEur, orgRole }: {
   bookings: import('@/lib/types').Booking[]; artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
@@ -172,7 +160,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         // `messageRefusDocuments`, comme le fait déjà le tableau de bord — deux sociétés BTP portugaises sont en
         // production. « Erreur serveur (403) » n'apprendrait rien à l'utilisateur, qui n'a aucun moyen de deviner
         // que c'est son rôle qui ferme la porte.
-        const ditParLeServeur = await motifDuRefus(res, isPt)
+        const ditParLeServeur = await motifDeLaReponse(res, isPt)
         const errMsg = ditParLeServeur || (res.status === 401
           ? (isPt ? '🔒 Sessão expirada. Reconecte-se.' : '🔒 Session expirée. Reconnectez-vous.')
           : res.status === 429
