@@ -5,7 +5,8 @@
 //
 // Entrées, toutes par variables d'environnement (jamais en argument : la ligne de commande est lisible
 // par les autres processus du runner) :
-//   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  clé JSON du compte de service, avec le rôle « Release manager »
+//   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  clé JSON du compte de service invité dans la Play Console
+//                                     (autorisations à lui donner : MOBILE_GUIDE.md)
 //   PLAY_PACKAGE_NAME                 identifiant de l'appli, par exemple io.vitfix.pro
 //   PLAY_AAB                          chemin du fichier .aab signé
 //   PLAY_TRACK                        canal visé : internal, alpha, beta ou production
