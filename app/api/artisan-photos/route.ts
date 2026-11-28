@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import type { User } from '@supabase/supabase-js'
 import { getAuthUser, getUserRole, verifyArtisanOwnership } from '@/lib/auth-helpers'
-import { ficheSocieteDuSousCompte } from '@/lib/btp/fiche-societe'
+import { ficheSocieteDuSousCompte, reponsePanneDeLaFiche } from '@/lib/btp/fiche-societe'
 import { niveauSur } from '@/lib/btp/perimetre-compte'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
@@ -40,14 +40,19 @@ async function avecLiensFrais<T extends { url?: unknown }>(
  * voulu sur le module photos_chantier (lecture : READ ou FULL ; écriture : FULL) ? Toujours faux pour un autre compte,
  * qui garde le contrôle de propriétaire d'origine. Les photos de la société sont rangées sous sa fiche : le dossier du
  * seau et les liens signés suivent, sans autre changement.
+ *
+ * null quand l'accès est accordé ; sinon la réponse à rendre : le 403 « Accès refusé » d'origine, ou 503
+ * `perimetre_illisible` (« réessayez ») quand sa ligne d'équipe ou ses droits sont momentanément illisibles.
  */
-async function ficheDeLaSocieteAutorisee(user: User, ficheId: string, ecriture: boolean): Promise<boolean> {
-  if (getUserRole(user) !== 'pro_societe') return false
-  const fiche = await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) => {
-    const niveau = niveauSur(perimetre, 'photos_chantier')
-    return ecriture ? niveau === 'FULL' : niveau !== 'NONE'
-  })
-  return !!fiche?.ok && fiche.ficheId === ficheId
+async function refusHorsDeSaFiche(user: User, ficheId: string, ecriture: boolean): Promise<NextResponse | null> {
+  const fiche = getUserRole(user) === 'pro_societe'
+    ? await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) => {
+      const niveau = niveauSur(perimetre, 'photos_chantier')
+      return ecriture ? niveau === 'FULL' : niveau !== 'NONE'
+    })
+    : null
+  if (fiche?.ok && fiche.ficheId === ficheId) return null
+  return reponsePanneDeLaFiche(fiche) ?? NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
 }
 
 const artisanPhotosFormSchema = z.object({
@@ -84,8 +89,9 @@ export async function GET(request: NextRequest) {
 
   // Les photos portent la date, le libellé et la position des chantiers : la fiche demandée doit être
   // celle du compte connecté.
-  if (!(await verifyArtisanOwnership(user.id, artisanId, supabaseAdmin)) && !(await ficheDeLaSocieteAutorisee(user, artisanId, false))) {
-    return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+  if (!(await verifyArtisanOwnership(user.id, artisanId, supabaseAdmin))) {
+    const refus = await refusHorsDeSaFiche(user, artisanId, false)
+    if (refus) return refus
   }
 
   let query = supabaseAdmin
@@ -167,8 +173,10 @@ export async function POST(request: NextRequest) {
       .select('id, user_id')
       .eq('id', artisanId)
       .single()
-    if (!artisanProfile || (artisanProfile.user_id !== user.id && !(await ficheDeLaSocieteAutorisee(user, artisanId, true)))) {
-      return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+    if (!artisanProfile) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+    if (artisanProfile.user_id !== user.id) {
+      const refus = await refusHorsDeSaFiche(user, artisanId, true)
+      if (refus) return refus
     }
 
     // Vérifier type MIME image
@@ -309,8 +317,10 @@ export async function PATCH(request: NextRequest) {
       .select('user_id')
       .eq('id', photo.artisan_id)
       .single()
-    if (!artisanProfile || (artisanProfile.user_id !== user.id && !(await ficheDeLaSocieteAutorisee(user, photo.artisan_id, true)))) {
-      return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+    if (!artisanProfile) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+    if (artisanProfile.user_id !== user.id) {
+      const refus = await refusHorsDeSaFiche(user, photo.artisan_id, true)
+      if (refus) return refus
     }
 
     const updatePayload: Record<string, unknown> = {}
@@ -377,8 +387,10 @@ export async function DELETE(request: NextRequest) {
     .select('user_id')
     .eq('id', photo.artisan_id)
     .single()
-  if (!artisanProfile || (artisanProfile.user_id !== user.id && !(await ficheDeLaSocieteAutorisee(user, photo.artisan_id, true)))) {
-    return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+  if (!artisanProfile) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+  if (artisanProfile.user_id !== user.id) {
+    const refus = await refusHorsDeSaFiche(user, photo.artisan_id, true)
+    if (refus) return refus
   }
 
   // Supprimer le fichier storage si possible (best-effort : la ligne reste la source de vérité).

@@ -16,6 +16,7 @@ import { texteSurUneLigne } from '@/lib/sanitize'
 import { normaliserCategorie, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
 import { resoudreSocieteDuCompte } from '@/lib/btp/perimetre-compte'
 import { ENTETES_PERIMETRE_ILLISIBLE } from '@/lib/btp/titulaire-documents'
+import { messageRefusFr } from '@/lib/documents/messages-refus'
 
 // ── Co-gérant (25/11/2026) ───────────────────────────────────────────────────
 // Un gérant invité dans la société d'un autre compte (societeDunAutreCompte) gère l'équipe de CETTE société, jamais
@@ -31,6 +32,7 @@ const REFUS_EQUIPE = {
   gerant_lie: 'Un gérant ne se supprime pas : désactivez-le (la désactivation se défait, la suppression non).',
   gerant_tous_droits: 'Un gérant a tous les droits : ses permissions ne se restreignent pas module par module.',
   perimetre_illisible: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
+  droits_equipe_illisibles: messageRefusFr('droits_equipe_illisibles'),
 } as const
 const refusEquipe = (code: keyof typeof REFUS_EQUIPE, status: number) =>
   NextResponse.json(
@@ -81,6 +83,34 @@ const INVITATIONS_MAX_PAR_JOUR = 40
 const JOUR_MS = 24 * 60 * 60 * 1000
 /** Longueur maximale du nom de société repris dans l'e-mail (celle du champ de la fiche, lib/validation.ts). */
 const LONGUEUR_MAX_NOM_SOCIETE = 200
+
+type DerogationsParMembre = Record<string, { module_id: string; access_level: string }[]>
+
+/**
+ * Dérogations des membres, par membre ; null si elles sont illisibles (panne). Une liste rendue sans elles montrait
+ * chaque membre aux défauts de son rôle : « Modifier » partait de ces défauts, et « Enregistrer les permissions »
+ * effaçait toutes les dérogations réelles du membre sauf celle changée (relecture adverse du 28/11/2026).
+ *
+ * Bornées à la société : une dérogation d'une autre company_id n'a pas été posée par le serveur (migration
+ * 20261125b) et ne doit ni s'afficher ni être réécrite comme légitime par « Enregistrer les permissions ».
+ */
+async function derogationsDesMembres(memberIds: string[], companyId: string): Promise<DerogationsParMembre | null> {
+  if (memberIds.length === 0) return {}
+  const { data: overrides, error } = await supabaseAdmin
+    .from('pro_role_permissions')
+    .select('member_id, module_id, access_level')
+    .in('member_id', memberIds)
+    .eq('company_id', companyId)
+  if (error) {
+    logger.error('[PRO_TEAM] GET : dérogations de l’équipe illisibles', { code: error.code })
+    return null
+  }
+  return (overrides ?? []).reduce((acc, ov) => {
+    if (!acc[ov.member_id]) acc[ov.member_id] = []
+    acc[ov.member_id].push({ module_id: ov.module_id, access_level: ov.access_level })
+    return acc
+  }, {} as DerogationsParMembre)
+}
 
 // ── GET /api/pro/team ────────────────────────────────────────────────────────
 // List team members for the authenticated company
@@ -154,26 +184,8 @@ export async function GET(request: NextRequest) {
 
   // Fetch permission overrides for each member
   const membres = (data ?? []) as unknown as Array<Record<string, unknown> & { id: string }>
-  const memberIds = membres.map(m => m.id)
-  let overridesMap: Record<string, { module_id: string; access_level: string }[]> = {}
-
-  if (memberIds.length > 0) {
-    // Bornées à la société : une dérogation d'une autre company_id n'a pas été posée par le serveur (migration
-    // 20261125b) et ne doit ni s'afficher ni être réécrite comme légitime par « Enregistrer les permissions ».
-    const { data: overrides } = await supabaseAdmin
-      .from('pro_role_permissions')
-      .select('member_id, module_id, access_level')
-      .in('member_id', memberIds)
-      .eq('company_id', companyId)
-
-    if (overrides) {
-      overridesMap = overrides.reduce((acc, ov) => {
-        if (!acc[ov.member_id]) acc[ov.member_id] = []
-        acc[ov.member_id].push({ module_id: ov.module_id, access_level: ov.access_level })
-        return acc
-      }, {} as Record<string, { module_id: string; access_level: string }[]>)
-    }
-  }
+  const overridesMap = await derogationsDesMembres(membres.map(m => m.id), companyId)
+  if (!overridesMap) return refusEquipe('droits_equipe_illisibles', 503)
 
   const members = membres.map(m => ({
     ...m,

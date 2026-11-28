@@ -15,6 +15,7 @@ export type CodeRefusDocuments =
   | 'aucun_droit_fiche'
   | 'aucun_droit_liaison'
   | 'aucun_droit_paiement'
+  | 'droits_equipe_illisibles'
   | 'formulaire_perime'
   | 'lecture_impossible'
   | 'perimetre_illisible'
@@ -54,6 +55,12 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   aucun_droit_paiement: {
     fr: "Votre rôle dans l'entreprise ne donne pas accès aux modes de paiement de la société.",
     pt: 'A sua função na empresa não dá acesso aos modos de pagamento da empresa.',
+  },
+  // Écran Comptes utilisateurs du gérant : droits de l'équipe illisibles (panne, 503). Une liste sans ses dérogations
+  // aurait ouvert « Modifier » sur les défauts du rôle, et l'enregistrement aurait effacé les autres (28/11/2026).
+  droits_equipe_illisibles: {
+    fr: "Les droits de l'équipe n'ont pas pu être lus pour le moment. Réessayez dans un instant.",
+    pt: 'Não foi possível ler as permissões da equipa neste momento. Tente novamente dentro de instantes.',
   },
   // Mon profil d'un compte invité ouvert avant sa correction : un formulaire vide qui effacerait la fiche de la société.
   formulaire_perime: {

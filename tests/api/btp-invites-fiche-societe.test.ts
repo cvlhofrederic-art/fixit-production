@@ -109,7 +109,7 @@ const appeler = async (route: { POST?: unknown; GET?: unknown }, methode: 'GET' 
   return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
-const enregistrerProfil =(corps: Record<string, unknown>) => appeler(reglages, 'POST', '/api/artisan-settings', corps)
+const enregistrerProfil = (corps: Record<string, unknown>) => appeler(reglages, 'POST', '/api/artisan-settings', corps)
 const enregistrerLogo = () => appeler(logo, 'POST', '/api/save-logo', { base64: 'data:image/webp;base64,AAAAAAAAAAAA', field: 'logo_url' })
 const lirePaiement = () => appeler(paiement, 'GET', '/api/artisan-payment-info')
 const enregistrerPaiement = () => appeler(paiement, 'POST', '/api/artisan-payment-info', {
@@ -512,6 +512,19 @@ describe('Compte invité dont l’équipe ou les droits sont illisibles (panne P
     expect(retryAfter).toBe('5')
     expect(ecrituresProfils()).toHaveLength(0)
     expect(fiche().phone).toBe('+351 200 000 000')
+  })
+
+  it.each(PANNES)('identité d’un rapport (/api/artisan-company), %s : 503 perimetre_illisible, pas « Accès refusé »', async (_cas, programmerPanne) => {
+    const id = invite('OUVRIER')
+    h.base.lignes.pro_role_permissions = [{ member_id: `membre-${id}`, company_id: SOCIETE, module_id: 'rapports', access_level: 'FULL' }]
+    programmerPanne()
+
+    const { status, json, retryAfter } = await appeler(identite, 'GET', `/api/artisan-company?artisan_id=${FICHE}`)
+
+    expect(status).toBe(503)
+    expect(json).toEqual({ error: messageRefusFr('perimetre_illisible'), code: 'perimetre_illisible' })
+    expect(retryAfter).toBe('5')
+    expect(ecrituresProfils()).toHaveLength(0)
   })
 
   it.each(PANNES)('modes de paiement de la secrétaire, %s : 503 perimetre_illisible, sans l’IBAN de la société', async (_cas, programmerPanne) => {

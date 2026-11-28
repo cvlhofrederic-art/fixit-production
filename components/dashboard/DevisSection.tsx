@@ -29,6 +29,7 @@ import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import {
   BoutonsTelechargementGroupe, CelluleSelection, EnteteSelection, FiltreStatut, IndiceResultat,
   cleDocumentBtp, useRechercheDocuments, useSelectionDocuments, useTelechargementGroupe,
@@ -656,7 +657,8 @@ function DevisSectionV5({
       })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data?.error || (isPt ? 'Erro' : 'Erreur'))
+        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro' : 'Erreur'), code: data?.code }, isPt))
         return
       }
       // Sync localStorage

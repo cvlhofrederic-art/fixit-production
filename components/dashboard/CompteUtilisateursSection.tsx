@@ -17,6 +17,7 @@ import {
 } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
 import { CATEGORIES_PROPOSEES, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
+import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 
 type ContractType = 'cdi' | 'cdd' | 'sous_traitant' | 'interim' | 'stagiaire' | 'apprenti'
 
@@ -77,6 +78,7 @@ const MESSAGES_EQUIPE: Record<string, { pt: string; fr: string }> = {
     pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
     fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
   },
+  droits_equipe_illisibles: MESSAGES_REFUS_DOCUMENTS.droits_equipe_illisibles,
   gerant_reserve: {
     pt: 'Só o gerente titular da empresa pode criar, alterar ou retirar um gerente.',
     fr: 'Seul le gérant titulaire de la société peut créer, modifier ou retirer un gérant.',
@@ -104,6 +106,7 @@ function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, 
 }
 
 const ERREUR = { pt: 'Erro. Tente novamente.', fr: 'Erreur. Réessayez.' }
+const ERREUR_CHARGEMENT_EQUIPE = { pt: 'Erro ao carregar a equipa', fr: 'Erreur lors du chargement de l\'équipe' }
 
 /** Mêmes dérogations (module et niveau), dans n'importe quel ordre. */
 function memesDerogations(a: { module_id: string; access_level: string }[], b: { module_id: string; access_level: string }[]): boolean {
@@ -163,11 +166,14 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         setMembers(list)
         ;(window as any)[CACHE_KEY] = { data: list, at: Date.now() }
       } else {
-        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide.
-        toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
+        // motif traduit, qui dit de réessayer.
+        const corps = await res.json().catch(() => ({})) as { code?: string }
+        const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
+        toast.error(isPt ? message.pt : message.fr)
       }
     } catch {
-      toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+      toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
     } finally {
       setLoading(false)
     }

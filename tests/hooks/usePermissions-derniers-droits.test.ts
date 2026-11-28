@@ -4,7 +4,7 @@
 // Sur un échec de /api/pro/team/permissions?self=true (503 `perimetre_illisible`, coupure réseau), le menu retombait
 // sur les défauts du rôle : les rapports que le gérant avait ouverts à un ouvrier disparaissaient, et un écran qu'il
 // avait fermé revenait. Il garde désormais les derniers droits connus de CE compte sur ce navigateur
-// (localStorage `fixit_pro_derogations:<userId>`), mémorisés à chaque lecture réussie. Le serveur, lui, applique
+// (localStorage `vitfix_derogations_v1:<userId>`), mémorisés à chaque lecture réussie. Le serveur, lui, applique
 // toujours les vrais droits. Comptes et identifiants fictifs.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ import { derogationsConnues, derogationsValides, usePermissions } from '@/hooks/
 const COMPTE = 'aaaaaaaa-0000-4000-8000-000000000001'
 const AUTRE_COMPTE = 'aaaaaaaa-0000-4000-8000-000000000002'
 const SOCIETE = 'bbbbbbbb-0000-4000-8000-000000000001'
-const CLE = `fixit_pro_derogations:${COMPTE}`
+const CLE = `vitfix_derogations_v1:${COMPTE}`
 const artisan = { id: 'fiche-societe' } as unknown as Artisan
 
 /** Droits posés par le gérant : les rapports ouverts en lecture, la météo fermée (l'ouvrier a l'inverse par défaut). */
@@ -129,7 +129,7 @@ describe('usePermissions — derniers droits connus du compte', () => {
 
   it('droits connus d’un autre compte sur ce navigateur : jamais repris', async () => {
     ouvrierConnecte()
-    localStorage.setItem(`fixit_pro_derogations:${AUTRE_COMPTE}`, JSON.stringify([{ module_id: 'devis', access_level: 'FULL' }]))
+    localStorage.setItem(`vitfix_derogations_v1:${AUTRE_COMPTE}`, JSON.stringify([{ module_id: 'devis', access_level: 'FULL' }]))
     reponse = async () => new Response('{}', { status: 503 })
 
     expect((await menu()).permissions).toEqual(DEFAUTS_OUVRIER)
@@ -137,7 +137,7 @@ describe('usePermissions — derniers droits connus du compte', () => {
 
   it('gérant (aucun rôle d’équipe posé à la connexion) : tout FULL, sans lecture des droits (inchangé)', async () => {
     h.session = { user: { id: SOCIETE }, access_token: 'jeton-de-test' }
-    localStorage.setItem(`fixit_pro_derogations:${SOCIETE}`, JSON.stringify([{ module_id: 'devis', access_level: 'NONE' }]))
+    localStorage.setItem(`vitfix_derogations_v1:${SOCIETE}`, JSON.stringify([{ module_id: 'devis', access_level: 'NONE' }]))
 
     const { permissions, proTeamRole } = await menu()
 

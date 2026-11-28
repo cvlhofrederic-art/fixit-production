@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
+import { messageRefusFr } from '@/lib/documents/messages-refus'
 
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
@@ -162,5 +163,42 @@ describe('GET /api/pro/team — ligne d’équipe du compte illisible', () => {
 
     expect(status).toBe(200)
     expect(lignesRendues(json)).toEqual(['ligne-titulaire'])
+  })
+})
+
+describe('GET /api/pro/team — dérogations de l’équipe illisibles (relecture adverse du 28/11/2026)', () => {
+  // Avant : l'erreur de lecture de pro_role_permissions était ignorée et chaque membre arrivait sans dérogation.
+  // « Modifier » partait alors des défauts du rôle, et « Enregistrer les permissions » effaçait toutes les dérogations
+  // réelles du membre sauf celle changée. Désormais : 503 `droits_equipe_illisibles`, à réessayer.
+  const titulaireEtOuvrier = () => {
+    h.user = { id: SOCIETE, email: 'titulaire@exemple.test', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
+    h.base.lignes[TABLE] = [
+      { id: 'ligne-titulaire', company_id: SOCIETE, user_id: SOCIETE, email: 'titulaire@exemple.test', role: 'GERANT', is_active: true },
+      { id: 'ligne-ouvrier', company_id: SOCIETE, user_id: 'compte-ouvrier', email: 'ouvrier@exemple.test', role: 'OUVRIER', is_active: true },
+    ]
+    h.base.lignes.pro_role_permissions = [{ member_id: 'ligne-ouvrier', company_id: SOCIETE, module_id: 'rapports', access_level: 'READ' }]
+  }
+
+  it('gérant titulaire : 503 à réessayer, jamais une équipe aux défauts du rôle', async () => {
+    titulaireEtOuvrier()
+    h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: PANNE })
+
+    const res = await GET(new NextRequest('https://vitfix.io/api/pro/team', { headers: { Authorization: 'Bearer tok' } }))
+
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: messageRefusFr('droits_equipe_illisibles'), code: 'droits_equipe_illisibles' })
+    expect(requetes(h.base, TABLE, 'insert')).toHaveLength(0)
+  })
+
+  it('sans panne : chaque membre avec ses dérogations (inchangé)', async () => {
+    titulaireEtOuvrier()
+
+    const { status, json } = await lire()
+
+    expect(status).toBe(200)
+    const membres = json.members as { id: string; permission_overrides: unknown }[]
+    expect(membres.find(m => m.id === 'ligne-ouvrier')?.permission_overrides).toEqual([{ module_id: 'rapports', access_level: 'READ' }])
+    expect(membres.find(m => m.id === 'ligne-titulaire')?.permission_overrides).toEqual([])
   })
 })

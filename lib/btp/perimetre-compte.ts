@@ -292,6 +292,9 @@ async function lireDerogations(
     const { data: membre, error: erreurMembre } = await admin
       .from('pro_team_members').select('id').eq('user_id', userId).eq('company_id', societeId).eq('is_active', true)
       .maybeSingle()
+    // Deux lignes actives dans la même société (PGRST116) : état durable, pas une panne — « réessayez » ne finirait
+    // jamais. Traité comme relireRattachement (sans rattachement) : aucun droit, jamais les défauts du rôle seuls.
+    if (erreurMembre?.code === 'PGRST116') return null
     if (erreurMembre) throw new Error(erreurMembre.message)
     const membreId = (membre as { id?: string } | null)?.id
     if (!membreId) return null

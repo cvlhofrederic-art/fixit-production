@@ -114,11 +114,23 @@ export async function ficheSocieteOuRefus(
   if (getUserRole(user) !== 'pro_societe') return null
   const fiche = await ficheSocieteDuSousCompte(user, admin, droit, colonnes, codeRefus)
   if (!fiche) return null
-  if (!fiche.ok) {
-    return NextResponse.json(
-      { error: fiche.message, code: fiche.code },
-      { status: fiche.status, ...(fiche.status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
-    )
-  }
+  if (!fiche.ok) return reponseRefusFiche(fiche)
   return fiche
+}
+
+/** Réponse d'un refus de fiche : code, texte français, et Retry-After quand il faut réessayer (503). */
+function reponseRefusFiche(fiche: Extract<FicheDuSousCompte, { ok: false }>): NextResponse {
+  return NextResponse.json(
+    { error: fiche.message, code: fiche.code },
+    { status: fiche.status, ...(fiche.status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
+  )
+}
+
+/**
+ * Routes qui gardent leur propre refus (« Accès refusé », 403 d'origine) : la réponse 503 `perimetre_illisible` quand
+ * la ligne d'équipe ou les droits du compte sont momentanément illisibles, sinon null. Une panne n'est ni un refus ni
+ * un retrait : l'écran doit dire « réessayez » (28/11/2026).
+ */
+export function reponsePanneDeLaFiche(fiche: FicheDuSousCompte | null): NextResponse | null {
+  return fiche && !fiche.ok && fiche.status === 503 ? reponseRefusFiche(fiche) : null
 }

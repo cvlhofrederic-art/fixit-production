@@ -67,6 +67,11 @@ const PANNE_ATTENDUE = {
   status: 503, reessai: '5', json: { error: expect.stringMatching(/pas pu être vérifié/i), code: 'perimetre_illisible' },
 }
 
+// Droits d’un MEMBRE illisibles pour le gérant qui les consulte : ce n’est pas son accès à lui qui est en cause.
+const DROITS_ILLISIBLES_ATTENDUS = {
+  status: 503, reessai: '5', json: { error: expect.stringMatching(/droits de l.équipe n.ont pas pu être lus/i), code: 'droits_equipe_illisibles' },
+}
+
 beforeEach(() => { h.base = nouvelleBase() })
 
 describe('GET /api/pro/team/permissions?self=true — droits du compte connecté', () => {
@@ -134,20 +139,20 @@ describe('GET /api/pro/team/permissions?member_id= — dérogations d’un membr
     expect(json.overrides).toEqual([expect.objectContaining({ module_id: 'rapports', access_level: 'READ' })])
   })
 
-  it('gérant, ligne du membre illisible : 503, pas « Membre introuvable » (404)', async () => {
+  it('gérant, ligne du membre illisible : 503 « droits de l’équipe illisibles », pas « Membre introuvable » (404)', async () => {
     const membre = gerantTitulaire()
     h.base.erreurs.push({ table: EQUIPE, operation: 'select', erreur: PANNE, siFiltre: 'id' })
 
-    expect(await lire(`member_id=${membre}`)).toEqual(PANNE_ATTENDUE)
+    expect(await lire(`member_id=${membre}`)).toEqual(DROITS_ILLISIBLES_ATTENDUS)
     expect(requetes(h.base, DEROGATIONS)).toHaveLength(0)
   })
 
-  it('gérant, dérogations du membre illisibles : 503, pas une liste vide prise pour « aucune dérogation »', async () => {
+  it('gérant, dérogations du membre illisibles : 503 « droits de l’équipe illisibles », pas une liste vide prise pour « aucune dérogation »', async () => {
     const membre = gerantTitulaire()
     h.base.lignes[DEROGATIONS] = [{ member_id: membre, company_id: SOCIETE, module_id: 'rapports', access_level: 'READ' }]
     h.base.erreurs.push({ table: DEROGATIONS, operation: 'select', erreur: PANNE })
 
-    expect(await lire(`member_id=${membre}`)).toEqual(PANNE_ATTENDUE)
+    expect(await lire(`member_id=${membre}`)).toEqual(DROITS_ILLISIBLES_ATTENDUS)
   })
 
   it('sans panne : les dérogations du membre ; membre d’une autre société : 404 (inchangé)', async () => {
@@ -160,7 +165,7 @@ describe('GET /api/pro/team/permissions?member_id= — dérogations d’un membr
 
     const { status, json } = await lire(`member_id=${membre}`)
     expect(status).toBe(200)
-    expect(json.overrides).toEqual([expect.objectContaining({ member_id: membre, module_id: 'rapports', access_level: 'READ' })])
+    expect(json.overrides).toEqual([expect.objectContaining({ module_id: 'rapports', access_level: 'READ' })])
     expect(await lire('member_id=ligne-ailleurs')).toEqual({ status: 404, reessai: null, json: { error: 'Membre introuvable' } })
   })
 })

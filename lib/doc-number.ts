@@ -56,6 +56,21 @@ export function localFallbackDocNumber(artisanId: string | undefined, docType: D
 }
 
 /**
+ * Refus de /api/doc-number définitif pour ce document : 403 (rôle insuffisant), 409 (société non résolue), ou 503
+ * `perimetre_illisible` (droits d'un compte invité momentanément invérifiables, 28/11/2026). Aucun repli ne doit alors
+ * délivrer de numéro : le RPC n'inspecte aucun rôle et incrémenterait le compteur de la société pour un document jamais
+ * enregistré (un trou dans sa série légale), ou tirerait le numéro d'une autre série. Le 503 est reconnu à son code :
+ * un 503 d'une autre cause garde le repli d'avant, pour l'artisan comme pour le gérant. Partagé avec la copie de
+ * components/DevisFactureFormBTP.tsx (fetchDocNumber).
+ */
+export async function refusDeNumerotation(res: Response): Promise<boolean> {
+  if (res.status === 403 || res.status === 409) return true
+  if (res.status !== 503) return false
+  const corps = await res.json().catch(() => null) as { code?: unknown } | null
+  return corps?.code === 'perimetre_illisible'
+}
+
+/**
  * Prochain numéro légal via la séquence atomique serveur. 3 niveaux de fallback :
  *   1. API HTTP /api/doc-number (rate limit + auth Bearer)
  *   2. RPC Supabase next_doc_number (SECURITY DEFINER)
@@ -102,14 +117,7 @@ export async function fetchNextDocNumber(
       const { number } = await res.json()
       if (number) return String(number)
     }
-    if (res.status === 403 || res.status === 409) refuseParLeServeur = true
-    // Droits d'un compte invité momentanément invérifiables (503 `perimetre_illisible`, 28/11/2026) : aucun repli (RPC,
-    // numéro du navigateur) ne doit délivrer un numéro à la place de la série de la société. Reconnu à son code : un
-    // 503 d'une autre cause garde le repli d'avant, pour l'artisan comme pour le gérant.
-    if (res.status === 503) {
-      const corps = await res.json().catch(() => null) as { code?: unknown } | null
-      if (corps?.code === 'perimetre_illisible') refuseParLeServeur = true
-    }
+    refuseParLeServeur = await refusDeNumerotation(res)
   } catch { /* fallthrough */ }
 
   if (refuseParLeServeur) throw new NumerotationIndisponibleError()
