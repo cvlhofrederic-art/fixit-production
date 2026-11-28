@@ -36,8 +36,8 @@ function valeursAdmises(migration: string): string[] {
   const liste = sql.match(/statut_juridique\s+in\s*\(([^)]*)\)/i)?.[1] ?? ''
   return [...liste.matchAll(/'([a-z_]+)'/g)].map(m => m[1])
 }
-const AVANT_20261128M = valeursAdmises('030_compta_btp_avancee.sql')
-const APRES_20261128M = valeursAdmises('20261128m_settings_btp_types_societe.sql')
+const AVANT_20261128N = valeursAdmises('030_compta_btp_avancee.sql')
+const APRES_20261128N = valeursAdmises('20261128n_settings_btp_types_societe.sql')
 
 let envois: Array<{ table: string; action: string; data: Record<string, unknown> }>
 /** Contrainte appliquée par le faux serveur, comme la base (la route traduit son refus 23514 en 400). */
@@ -48,7 +48,7 @@ beforeAll(async () => { await import('@/components/dashboard/ComptaBTPSection') 
 
 beforeEach(() => {
   envois = []
-  admises = APRES_20261128M
+  admises = APRES_20261128N
   vi.resetModules() // le cache des réglages vit dans le module : chaque cas repart de zéro
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (init?.method === 'POST') {
@@ -131,9 +131,9 @@ describe('Contabilidade IA — profil fiscal d’une société portugaise', () =
     expect(type).toHaveValue('lda_unipessoal')
   })
 
-  it('base sans la migration 20261128m (contrainte de la 030) : refus affiché, la forme d’avant revient', async () => {
+  it('base sans la migration 20261128n (contrainte de la 030) : refus affiché, la forme d’avant revient', async () => {
     ecran.langue = 'pt'
-    admises = AVANT_20261128M
+    admises = AVANT_20261128N
     expect(admises).not.toContain('lda_unipessoal')
     const { type } = await ouvrirProfil(SOCIETE_PT)
     const { toast } = await import('sonner')

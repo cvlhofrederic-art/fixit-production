@@ -122,8 +122,8 @@ describe('reglagesDuPays', () => {
   })
 })
 
-describe('settings_btp.statut_juridique admet chaque type proposé (migration 20261128m)', () => {
-  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261128m_settings_btp_types_societe.sql'), 'utf8')
+describe('settings_btp.statut_juridique admet chaque type proposé (migration 20261128n)', () => {
+  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261128n_settings_btp_types_societe.sql'), 'utf8')
   const liste = sql.match(/statut_juridique in \(([^)]*)\)/)?.[1] ?? ''
   const admises = [...liste.matchAll(/'([a-z_]+)'/g)].map(m => m[1])
 

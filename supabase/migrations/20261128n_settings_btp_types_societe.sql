@@ -1,4 +1,4 @@
--- 20261128m — settings_btp.statut_juridique : tous les types de société du profil fiscal (France ET Portugal).
+-- 20261128n — settings_btp.statut_juridique : tous les types de société du profil fiscal (France ET Portugal).
 --
 -- La migration 030 limitait la colonne aux formes françaises (sarl, sas, eurl, sasu, ei, micro, sa, scop). Le profil
 -- fiscal de Contabilidade IA propose les types de lib/config/companyTypes.ts : une société portugaise qui choisissait
