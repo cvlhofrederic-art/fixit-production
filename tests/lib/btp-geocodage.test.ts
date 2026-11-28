@@ -955,6 +955,15 @@ describe('geocoderAdresse — voie saisie retrouvée dans la réponse de la BAN 
       expect(await geocoderAdresse(saisie(adresse), 'FR'), adresse).toEqual({ latitude: 43.294159, longitude: 5.376388, precise: true })
       expect(appels.map(rechercheBan), adresse).not.toContain('3 rue Thubaneau 13001 Marseille')
     }
+    // Quinzième relecture : complément après le numéro, ou voie sans numéro, avant l'accès ; la BAN rend le n° 3 rue
+    // Thubaneau sur la saisie entière : imprécis, plutôt que l'accès (399 m).
+    reponses.ban = ban('housenumber', 0.62, { postcode: '13001', housenumber: '3', street: 'Rue thubaneau', lat: 43.29752, lng: 5.37851 })
+    for (const adresse of ['Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau', 'Résidence Le Parc, rue Paradis, accès par le 3 rue Thubaneau']) {
+      appels = []
+      expect((await geocoderAdresse(saisie(adresse), 'FR'))?.precise, adresse).toBe(false)
+      expect(appels.map(rechercheBan), adresse).not.toContain('3 rue Thubaneau 13001 Marseille')
+    }
+    reponses.ban = ban('street', 0.493, { postcode: '13001', street: 'Rue paradis', lat: 43.293468, lng: 5.376757 })
     // « 45, RN 7 route de Lyon » (84000 Avignon) : la BAN rend le n° 7 à 0,7433 ; le n° 45 existe (0,979).
     appels = []
     reponses.ban = ban('housenumber', 0.7433, { postcode: '84000', city: 'Avignon', housenumber: '7', street: 'Route de lyon', lat: 43.95037, lng: 4.82238 })
@@ -1411,6 +1420,9 @@ describe('numeroEtVoieSaisis', () => {
       'Résidence Les Pins code 1234 rue Paradis', '12 3e étage rue Paradis, Cité Bellevue', '12 2e étage Résidence du 8 Mai 1945, rue Paradis',
       // Quatorzième relecture du 28/11/2026 : numéro d'une route en abrégé, sans numéro de rue.
       'RN 7 route de Lyon', 'CR 12 chemin des Vignes', 'RD 559',
+      // Quinzième relecture : un numéro au milieu écrit après la voie du chantier est celui d'un accès (refus du côté sûr).
+      'Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau', 'Rue Paradis 12 2e étage, accès par le 3 rue Thubaneau',
+      'Résidence Le Parc, rue Paradis, accès par le 3 rue Thubaneau', 'rue Paradis, accès par le 3 rue Thubaneau',
     ]) expect(numeroEtVoieSaisis(rue), rue.slice(0, 60)).toBeNull()
     // Témoins : préposition d'un seul numéro, singuliers en s ou x, zones nommées (voies de la BAN), zone numérotée sautée.
     for (const [rue, texte] of <Array<[string, string]>>[

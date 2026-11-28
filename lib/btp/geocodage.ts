@@ -697,14 +697,16 @@ function lireAdresse(rue: string): Lecture | null {
 }
 
 /**
- * 2 et 3 : numéro au milieu d'un morceau, sinon après la voie ; la voie écrite avec son numéro AVANT le morceau d'un numéro au
- * milieu l'emporte (« Rue Paradis 12, accès par le 3 rue Thubaneau », « Rue Paradis, 12, accès par le 3 rue Thubaneau » :
- * précis à l'accès, à 399 m ; quatorzième relecture du 28/11/2026).
+ * 2 et 3 : numéro au milieu d'un morceau, sinon après la voie. Un numéro au milieu écrit APRÈS un morceau qui commence par
+ * une voie n'est jamais celui du chantier : c'est un accès, une livraison ou une autre adresse (« Rue Paradis 12, accès par
+ * le 3 rue Thubaneau » : le 12 ; « Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau », « Résidence Le Parc, rue Paradis,
+ * accès par le 3 rue Thubaneau » : aucune lecture). Ces adresses étaient précises à l'accès, à 399 m (quatorzième et
+ * quinzième relectures du 28/11/2026).
  */
 function numeroAuMilieuOuApres(morceaux: Morceaux): Lecture | null {
   const milieu = numeroAuMilieu(morceaux)
-  const apres = numeroApres(morceaux)
-  return apres && milieu && Math.max(...apres.morceaux) < milieu.morceaux[0] ? apres : milieu ?? apres
+  const apresUneVoie = milieu !== null && morceaux.slice(0, milieu.morceaux[0]).some(commenceParUneVoie)
+  return (apresUneVoie ? null : milieu) ?? numeroApres(morceaux)
 }
 
 /** Morceau qui finit par le numéro d'un complément (« rue Paradis lot 12 », « rue Paradis Bât 3 »). */
