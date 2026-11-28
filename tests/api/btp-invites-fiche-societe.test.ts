@@ -16,9 +16,10 @@
 //   - un sous-compte qui a SA fiche garde le chemin d'origine (c'est elle que son tableau de bord affiche) ;
 //   - l'artisan et le gérant titulaire ne lisent même pas l'équipe : chemin d'origine, règle n° 1.
 
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase, Ligne } from '../helpers/faux-supabase-btp'
+import { consoleErreurMuette, pannesDuPerimetre } from '../helpers/pannes-perimetre-btp'
 
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
@@ -496,16 +497,8 @@ describe('Compte invité dont l’équipe ou les droits sont illisibles (panne P
   // l'équipe, 409 « aucune société active » ; des dérogations illisibles laissaient les défauts du rôle s'appliquer
   // seuls, et le co-gérant écrivait sur la fiche avec des droits que le gérant avait pu lui retirer. Désormais : 503
   // `perimetre_illisible`, à réessayer, et rien n'est écrit ni lu de la fiche.
-  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
-  const PANNES: Array<[string, () => void]> = [
-    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
-    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
-    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
-  ]
-  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
-  let consoleErreur: MockInstance<typeof console.error>
-  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
-  afterEach(() => { consoleErreur.mockRestore() })
+  const PANNES = pannesDuPerimetre(() => h.base)
+  consoleErreurMuette()
 
   it.each(PANNES)('Mon profil du co-gérant, %s : 503 perimetre_illisible, rien d’écrit sur la fiche', async (_cas, programmerPanne) => {
     invite('GERANT')

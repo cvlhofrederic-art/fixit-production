@@ -8,9 +8,10 @@
 //   - la liaison exige d'écrire les devis ET les chantiers, borne le devis et le chantier à la société, et une liaison
 //     qui ne touche aucune ligne est un 404, jamais un succès.
 
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
+import { consoleErreurMuette, pannesDuPerimetre } from '../helpers/pannes-perimetre-btp'
 
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
@@ -178,16 +179,8 @@ describe('Compte invité dont l’équipe ou les droits sont illisibles (panne P
   // Avant : la ligne d'équipe illisible rendait 409 `societe_non_resolue` (« aucune société active ») ; des dérogations
   // illisibles laissaient les défauts du rôle s'appliquer seuls (le co-gérant liait un devis avec des droits que le
   // gérant avait pu lui retirer). Désormais : 503 `perimetre_illisible`, à réessayer, ni lecture ni écriture.
-  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
-  const PANNES: Array<[string, () => void]> = [
-    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
-    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
-    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
-  ]
-  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
-  let consoleErreur: MockInstance<typeof console.error>
-  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
-  afterEach(() => { consoleErreur.mockRestore() })
+  const PANNES = pannesDuPerimetre(() => h.base)
+  consoleErreurMuette()
 
   it.each(PANNES)('GET, %s : 503 perimetre_illisible, et aucun document lu', async (_cas, programmerPanne) => {
     invite('SECRETAIRE')
