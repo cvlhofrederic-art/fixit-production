@@ -868,6 +868,7 @@ describe('geocoderAdresse — voie saisie retrouvée dans la réponse de la BAN 
     // « 12 1er étage gauche rue Paradis » : la BAN rend le 12 à 0,5762 sur la saisie entière ; la seconde recherche porte sur
     // le numéro et la voie, sans l'étage (0,969).
     reponses.ban = ban('housenumber', 0.5762, { postcode: '13001', housenumber: '12', street: 'Rue paradis' })
+    appels = []
     expect((await geocoderAdresse(saisie('12 1er étage gauche rue Paradis'), 'FR'))?.precise).toBe(true)
     expect(appels.map(rechercheBan)).toContain('12 rue Paradis 13001 Marseille')
     // « 3 1re Avenue », Gentilly : la BAN rend « 1ère Avenue » (0,779) ; « 1re » et « 1ère » sont le même ordinal.
@@ -889,6 +890,48 @@ describe('geocoderAdresse — voie saisie retrouvée dans la réponse de la BAN 
     reponses.ban = ban('housenumber', 0.969, { postcode: '13001', housenumber: '12', street: 'Rue paradis' })
     banSelonRecherche.paradis = voies(['Rue paradis'])
     expect((await geocoderAdresse({ adresse: '12 rue Paradis (13001)' }, 'FR'))?.precise).toBe(true)
+  })
+
+  it('treizième relecture : voie dans un nom de résidence après un numéro seul, voie écrite ailleurs, côté « D », code d’accès', async () => {
+    // Réponses de la vraie BAN relevées le 28/11/2026 (13001 Marseille).
+    const point = (housenumber: string, street: string, score: number, lng: number, lat: number) =>
+      ({ geometry: { coordinates: [lng, lat] }, properties: { type: 'housenumber', score, housenumber, name: `${housenumber} ${street}`, street, postcode: '13001', city: 'Marseille' } })
+    const douzeParadis = { corps: { features: [point('12', 'Rue paradis', 0.9695, 5.376388, 43.294159)] } }
+    banSelonRecherche['12 rue Paradis 13001 Marseille'] = douzeParadis
+    banSelonRecherche['12 Rue Paradis 13001 Marseille'] = douzeParadis
+    banSelonRecherche['1 Cours Saint-Louis 13001 Marseille'] = { corps: { features: [point('1', 'Cours saint louis', 0.9643, 5.378138, 43.296335)] } }
+    banSelonRecherche['12 Le Cours Saint-Louis 13001 Marseille'] = { corps: { features: [point('12', 'Cours saint louis', 0.8088, 5.377901, 43.295791)] } }
+    banSelonRecherche['5 rue Paradis 13001 Marseille'] = { corps: { features: [point('5', 'Rue paradis', 0.9695, 5.376453, 43.294391)] } }
+    // « 1, Résidence Cours Saint-Louis, 12 rue Paradis » : le 1 était lu avec « Cours Saint-Louis », précis au 1 cours
+    // Saint-Louis à 280 m du chantier. Le 12 rue Paradis est le seul numéro suivi de sa voie.
+    reponses.ban = ban('street', 0.4209, { postcode: '13001', street: 'Rue paradis', lat: 43.293468, lng: 5.376757 })
+    expect(await geocoderAdresse(saisie('1, Résidence Cours Saint-Louis, 12 rue Paradis'), 'FR')).toEqual({ latitude: 43.294159, longitude: 5.376388, precise: true })
+    expect(appels.map(rechercheBan)).not.toContain('1 Cours Saint-Louis 13001 Marseille')
+    // « 12, Le Cours Saint-Louis, 5 rue Paradis » : précis au 12 cours Saint-Louis à 195 m ; c'est le 5 rue Paradis.
+    appels = []
+    reponses.ban = ban('housenumber', 0.501, { postcode: '13001', housenumber: '5', street: 'Rue paradis', lat: 43.294391, lng: 5.376453 })
+    expect(await geocoderAdresse(saisie('12, Le Cours Saint-Louis, 5 rue Paradis'), 'FR')).toEqual({ latitude: 43.294391, longitude: 5.376453, precise: true })
+    expect(appels.map(rechercheBan)).not.toContain('12 Le Cours Saint-Louis 13001 Marseille')
+    // « Rue Paradis, 12, Résidence Cours Saint-Louis » : la BAN rend elle-même le 12 cours Saint-Louis (0,5576), refusé ; le
+    // numéro suit la rue Paradis (avant : précis au 12 cours Saint-Louis, à 219 m).
+    reponses.ban = ban('housenumber', 0.5576, { postcode: '13001', housenumber: '12', street: 'Cours saint louis', lat: 43.295791, lng: 5.377901 })
+    expect(await geocoderAdresse(saisie('Rue Paradis, 12, Résidence Cours Saint-Louis'), 'FR')).toEqual({ latitude: 43.294159, longitude: 5.376388, precise: true })
+    // Côté « D » ou « dr » d'un étage, avant ou après la voie : la BAN rend le 12 rue Paradis à 0,7583 (avant : imprécis).
+    reponses.ban = ban('housenumber', 0.7583, { postcode: '13001', housenumber: '12', street: 'Rue paradis' })
+    for (const adresse of ['12 2e D rue Paradis', '12 rue Paradis 3e D', '12 rue Paradis 2e dr', '12 3e étage D rue Paradis']) {
+      expect((await geocoderAdresse(saisie(adresse), 'FR'))?.precise, adresse).toBe(true)
+    }
+    // Nombre du nom d'une résidence après l'étage ; code d'accès : la seconde recherche porte sur le 12 rue Paradis.
+    reponses.ban = ban('housenumber', 0.4431, { postcode: '13001', housenumber: '12', street: 'Rue paradis' })
+    for (const adresse of ['12 2e étage Résidence Les 4 Saisons, rue Paradis', '12 3e étage code 1234 rue Paradis']) {
+      appels = []
+      expect((await geocoderAdresse(saisie(adresse), 'FR'))?.precise, adresse).toBe(true)
+      expect(appels.map(rechercheBan), adresse).toContain('12 rue Paradis 13001 Marseille')
+      expect(appels.map(rechercheBan), adresse).not.toContain('1234 rue Paradis 13001 Marseille')
+    }
+    // Deux voies autour d'un numéro seul : aucune lecture, donc imprécis même si la BAN rend un numéro.
+    reponses.ban = ban('housenumber', 0.6, { postcode: '13001', housenumber: '12', street: 'Rue paradis' })
+    expect((await geocoderAdresse(saisie('Avenue du Prado, 12, rue Paradis'), 'FR'))?.precise).toBe(false)
   })
 
   it('seconde recherche : un numéro seulement, jamais la rue entière (comme avant le 26/11 ; quatrième relecture)', async () => {
@@ -1322,6 +1365,10 @@ describe('numeroEtVoieSaisis', () => {
       // sûr) ; ordinal sans type de voie ; tiret de tête dans la voie.
       '12 2e étage rue Paradis, Cours Saint-Louis', '12, 2e étage rue Paradis, Cours Saint-Louis', '12, Bât B rue Paradis, Cours Saint-Louis',
       '12 1er Mai', '12, -14 rue Paradis', '12 -14 -16 rue Paradis',
+      // Treizième relecture du 28/11/2026 : nom de résidence qui contient un type de voie, sans autre voie (refus du côté sûr) ;
+      // deux voies autour d'un numéro seul ; code d'accès sans voie lisible ; deux voies après un étage ; année d'un nom.
+      '12, Résidence Cours Saint-Louis', '12, Immeuble Quai Rive Neuve', 'Avenue du Prado, 12, rue Paradis', 'rue Paradis, 12, avenue du Prado',
+      'Résidence Les Pins code 1234 rue Paradis', '12 3e étage rue Paradis, Cité Bellevue', '12 2e étage Résidence du 8 Mai 1945, rue Paradis',
     ]) expect(numeroEtVoieSaisis(rue), rue.slice(0, 60)).toBeNull()
     // Témoins : préposition d'un seul numéro, singuliers en s ou x, zones nommées (voies de la BAN), zone numérotée sautée.
     for (const [rue, texte] of <Array<[string, string]>>[
@@ -1362,6 +1409,18 @@ describe('numeroEtVoieSaisis', () => {
       ['12 1er étage, 3 rue Paradis', '3 rue Paradis'], ['12 2ème gauche, 41 rue Paradis', '41 rue Paradis'], ['12 3e droite rue Paradis', '12 rue Paradis'],
       ['12 2e gauche, rue Paradis', '12 rue Paradis'], ['3 1re Avenue', '3 1re Avenue'], ['12 2ième étage rue Paradis', '12 rue Paradis'],
       ['12 rue Paradis • Bât B', '12 rue Paradis'], ['12 rue Paradis | Bât B', '12 rue Paradis'],
+      // Treizième relecture : voie dans un nom de résidence ou d'immeuble après un numéro seul (la voie numérotée l'emporte) ;
+      // voie écrite avant le numéro ; nom de lieu suivi d'une voie numérotée ; côté « D » ; nombre d'un nom ; code d'accès.
+      ['1, Résidence Cours Saint-Louis, 12 rue Paradis', '12 rue Paradis'], ['12, Immeuble Cours Julien, 5 rue des Trois Rois', '5 rue des Trois Rois'],
+      ['12, Le Cours Saint-Louis, 5 rue Paradis', '5 rue Paradis'], ['2, Immeuble Quai Rive Neuve, 12 rue Paradis', '12 rue Paradis'],
+      ['Rue Paradis, 12, Résidence Cours Saint-Louis', '12 Rue Paradis'], ['Rue Paradis, 12, face à la mairie', '12 Rue Paradis'],
+      ['Rue Paradis, 12, Le Mail', '12 Rue Paradis'], ['12 Villa Les Roses, 5 rue Paradis', '5 rue Paradis'],
+      ['12 Résidence Les Pins, 5 rue Paradis', '5 rue Paradis'], ['12 Villa Les Roses', '12 Villa Les Roses'],
+      ['12 2e D rue Paradis', '12 rue Paradis'], ['12 3e étage D rue Paradis', '12 rue Paradis'], ['12 2e étage porte D rue Paradis', '12 rue Paradis'],
+      ['12, Bât D rue Paradis', '12 rue Paradis'], ['12 2e étage Résidence Les 4 Saisons, rue Paradis', '12 rue Paradis'],
+      ['12 3e étage Les 3 Fontaines, avenue du Prado', '12 avenue du Prado'], ['12 1er étage Bât 2 Résidence Les 2 Moulins, rue Paradis', '12 rue Paradis'],
+      ['12 3e étage code 1234 rue Paradis', '12 rue Paradis'], ['12 3e étage, code 1234, rue Paradis', '12 rue Paradis'],
+      ['12, digicode 4521, avenue du Prado', '12 avenue du Prado'],
     ]) expect(numeroEtVoieSaisis(rue)?.texte, rue).toBe(texte)
     // Témoins : au singulier, le numéro qui suit celui du complément est celui de la rue.
     expect(numeroEtVoieSaisis('Lot 5 12 rue des Lilas')?.texte).toBe('12 rue des Lilas')

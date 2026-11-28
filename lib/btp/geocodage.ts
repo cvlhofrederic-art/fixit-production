@@ -171,14 +171,22 @@ const LOCAUX = [
 const ZONES = new Set(['zone', 'secteur', 'terrain'])
 /** Zone suivie d'un numéro ou d'une lettre seule (« Zone 3 », « Zone B ») : un complément, pas une voie. */
 const zoneNumerotee = (mots: readonly string[]) => ZONES.has(normaliserLieu(mots[0] ?? '')) && /^(?:\d{1,4}|\p{L})$/u.test(mots[1] ?? '')
+/**
+ * Codes d'accès écrits dans l'adresse (« code 1234 », « digicode 4521 ») : leur numéro n'est pas celui de la rue (« 12 3e étage
+ * code 1234 rue Paradis » était lu 1234 ; treizième relecture du 28/11/2026).
+ */
+const CODES_ACCES = ['code', 'digicode', 'interphone']
 /** Premier mot d'un complément qui suit parfois un numéro (« 2 étage », « 3 bât. B ») : ce numéro n'est pas celui de la rue. */
-const MOTS_COMPLEMENT = new Set([...LOCAUX, 'etage', 'bat', 'batiment', 'escalier', 'esc', 'bloc', 'lot', 'niveau', 'case', 'bp', 'cs', 'n', 'bis', 'ter', 'quater'])
+const MOTS_COMPLEMENT = new Set([
+  ...LOCAUX, ...CODES_ACCES, 'etage', 'bat', 'batiment', 'escalier', 'esc', 'bloc', 'lot', 'niveau', 'case', 'bp', 'cs', 'n', 'bis', 'ter',
+  'quater',
+])
 /**
  * Mot qui fait d'un numéro celui d'un complément (« Bât 3 », « Lot 12 », « Étage 2 », « Ét. 2 », « Local commercial 3 »,
  * « km 5 »), pas celui de la rue, même séparé de lui par un « n° » ou une ponctuation (« Lot n° 12 », « Lot : 12 »).
  */
 const MOTS_AVANT_NUMERO = new Set([
-  ...LOCAUX, ...ZONES, 'bat', 'bt', 'bats', 'batiment', 'batiments', 'lot', 'lots', 'lotissement', 'villa', 'villas', 'maison', 'maisons',
+  ...LOCAUX, ...ZONES, ...CODES_ACCES, 'bat', 'bt', 'bats', 'batiment', 'batiments', 'lot', 'lots', 'lotissement', 'villa', 'villas', 'maison', 'maisons',
   'chalet', 'studio', 'escalier', 'esc', 'bloc', 'niveau', 'niv', 'etage', 'etg', 'et', 'residence', 'res', 'immeuble', 'imm',
   'bp', 'cs', 'case', 'commercial', 'commerce', 'cave', 'caves', 'parking', 'emplacement', 'atelier', 'bureau', 'bureaux',
   'hangar', 'entrepot', 'entree', 'tour', 'parcelle', 'cedex', 'km', 'pk',
@@ -270,6 +278,17 @@ const finitPar = (mots: readonly string[], fin: readonly string[]) =>
   mots.length > fin.length && fin.every((mot, i) => mots[mots.length - fin.length + i] === mot)
 
 /**
+ * Voie sans l'étage et le côté écrits après elle (« rue Paradis 2e gauche », « rue Paradis 3e D », « rue Paradis 2e dr ») ;
+ * null sans eux. Le côté suit un ordinal (« rue de la Rive Gauche » garde son nom) et se lit avant le retrait des articles
+ * (« d ») et des abréviations (« dr » : docteur) ; treizième relecture du 28/11/2026.
+ */
+function sansEtageNiCote(voie: string): string | null {
+  const mots = normaliserLieu(voie.split('(')[0]).split(' ')
+  const ordinal = mots.findIndex((mot, i) => i > 0 && ORDINAL.test(mot) && COTES.has(mots[i + 1] ?? ''))
+  return ordinal > 0 ? mots.slice(0, ordinal).join(' ') : null
+}
+
+/**
  * Formes de la voie saisie : entière ; coupée avant un complément collé (« rue de la République Bât B ») ; sans le pays
  * ni la ville recopiés à la fin (`villes` : celle saisie, celle de la réponse, qui couvre « Marseille 6e »). Les formes sont toutes essayées :
  * « avenue de France » ou « route d'Aubagne » à Aubagne restent entières.
@@ -277,10 +296,10 @@ const finitPar = (mots: readonly string[], fin: readonly string[]) =>
 function formesSaisie(voie: string, villes: readonly unknown[]): string[][] {
   const mots = motsVoie(voie)
   const formes = [mots]
-  // Le côté d'un étage seulement après un ordinal (« rue Paradis 2e gauche » ; « rue de la Rive Gauche » garde son nom).
-  const complement = mots.findIndex((mot, i) => COMPLEMENT_FINAL.has(mot) || ((DEBUT_COMPLEMENT.has(mot) || ZONES.has(mot)) && i < mots.length - 1)
-    || (COTES.has(mot) && i > 0 && ORDINAL.test(mots[i - 1])))
+  const complement = mots.findIndex((mot, i) => COMPLEMENT_FINAL.has(mot) || ((DEBUT_COMPLEMENT.has(mot) || ZONES.has(mot)) && i < mots.length - 1))
   if (complement > 0) formes.push(mots.slice(0, complement > 1 && ORDINAL.test(mots[complement - 1]) ? complement - 1 : complement))
+  const avantLeCote = sansEtageNiCote(voie)
+  if (avantLeCote) formes.push(motsVoie(avantLeCote))
   const finales = villes.filter((v): v is string => typeof v === 'string').map(motsVoie).filter(v => v.length > 0)
   for (const forme of [...formes]) {
     const sansPays = forme.at(-1) === 'france' ? forme.slice(0, -1) : forme
@@ -695,17 +714,19 @@ function numeroDevant(morceaux: Morceaux): Lecture | null {
  * relecture du 28/11/2026) : un numéro écrit devant la voie est le sien (« 5 3e étage 41 rue X » : le 41, lu ailleurs) ; une
  * voie dans un nom (« Résidence Cours Saint-Louis ») n'est pas la voie, et deux voies possibles ne donnent aucune lecture
  * (« 12 2e étage rue X, Cours Y » ; « 12 2e étage Résidence Cours Saint-Louis, rue Paradis » était précis au 12 cours
- * Saint-Louis, à 219 m) ; la seconde recherche porte sur le numéro et la voie, sans l'étage.
+ * Saint-Louis, à 219 m) ; la seconde recherche porte sur le numéro et la voie, sans l'étage. Un nom de lieu (« Villa Les
+ * Roses », « Résidence Les Pins ») suivi d'une voie numérotée n'est pas la voie (« 12 Villa Les Roses, 5 rue Paradis » : le 5
+ * rue Paradis ; treizième relecture du 28/11/2026).
  */
 function voieDuMorceau(numero: NumeroLu, morceaux: Morceaux, k: number): Lecture | null {
   const mots = morceaux[k]
   const voie = texte(mots.slice(numero.fin))
-  if (voieApresNumero(voie)) return lecture(numero, voie, texte(mots), [k])
+  if (voieApresNumero(voie)) return nomSuiviDUneVoieNumerotee(voie, morceaux, k) ? null : lecture(numero, voie, texte(mots), [k])
   const reste = mots.slice(numero.fin)
   if (!etageEnTete(reste)) return null
   const tete = texte(mots.slice(0, numero.fin))
   for (let p = 1; p < reste.length; p += 1) {
-    if (lireNumero(reste, p) !== null && !precedeParUnComplement(reste, p)) return null
+    if (numeroDeLaVoie(reste, p)) return null
     if (!ouvreUneVoie(reste, p) || !estUneVoieNommee(reste.slice(p))) continue
     return morceaux.slice(k + 1).some(estUneVoieNommee) ? null : lecture(numero, texte(reste.slice(p)), `${tete} ${texte(reste.slice(p))}`, [k])
   }
@@ -714,9 +735,44 @@ function voieDuMorceau(numero: NumeroLu, morceaux: Morceaux, k: number): Lecture
   return voieDesMorceauxSuivants(numero, morceaux.map((morceau, j) => (j === k ? mots.slice(0, numero.fin) : morceau)), k)
 }
 
+/**
+ * Numéro de rue au mot `p` après un étage : suivi de sa voie ou en fin de morceau (« 5 3e étage 41 rue X », « 5 3e étage 41,
+ * rue X »), pas le numéro d'un complément ; un nombre du nom d'une résidence n'en est pas un (« 12 2e étage Résidence Les 4
+ * Saisons, rue Paradis » : le 12 ; treizième relecture du 28/11/2026).
+ */
+function numeroDeLaVoie(mots: readonly string[], p: number): boolean {
+  const numero = lireNumero(mots, p)
+  return numero !== null && !precedeParUnComplement(mots, p) && (numero.fin === mots.length || suiviDUneVoie(mots, numero.fin))
+}
+
+/**
+ * Article devant un type de voie, qui en fait un nom (« Les Allées du Parc ») ; pas une lettre écrite seule, côté d'un étage
+ * ou lettre d'un bâtiment (« 12 2e D rue Paradis », « Bât D rue Paradis » : treizième relecture du 28/11/2026).
+ */
+const articleDevant = (mot: string | undefined) => ARTICLES.has(motComplement(mot)) && !/^[dl]$/iu.test(mot ?? '')
+
 /** Type de voie au mot `p`, ni après un article ni après un début de complément (« Résidence Cours Saint-Louis » : un nom). */
 const ouvreUneVoie = (mots: readonly string[], p: number) =>
-  suiviDUneVoie(mots, p) && !ARTICLES.has(motComplement(mots[p - 1])) && !DEBUT_COMPLEMENT.has(motComplement(mots[p - 1]))
+  suiviDUneVoie(mots, p) && !articleDevant(mots[p - 1]) && !DEBUT_COMPLEMENT.has(motComplement(mots[p - 1]))
+
+/** Morceau qui commence par un numéro suivi d'une voie nommée (« 12 rue Paradis »). */
+function voieNumerotee(mots: readonly string[]): boolean {
+  const numero = lireNumero(mots, 0)
+  return numero !== null && estUneVoieNommee(mots.slice(numero.fin))
+}
+
+/** Voie lue après un numéro qui commence par un nom de lieu (« Villa Les Roses »), alors qu'une voie numérotée suit. */
+const nomSuiviDUneVoieNumerotee = (voie: string, morceaux: Morceaux, k: number) =>
+  DEBUT_COMPLEMENT.has(premierMot(voie, false)) && morceaux.slice(k + 1).some(voieNumerotee)
+
+/**
+ * Le numéro seul du morceau `k` n'est pas lu avec le morceau `indice` : une voie est écrite juste avant lui (« Rue Paradis,
+ * 12, Résidence Cours Saint-Louis » : numeroApres la lit), ou une voie numérotée suit un morceau qui n'est pas une voie
+ * (« 1, Résidence Cours Saint-Louis, 12 rue Paradis », « 12, Le Cours Saint-Louis, 5 rue Paradis » : la voie numérotée).
+ * Ces adresses étaient précises au 1 ou au 12 cours Saint-Louis, entre 195 et 280 m (treizième relecture du 28/11/2026).
+ */
+const voieEcriteAilleurs = (morceaux: Morceaux, k: number, indice: number) =>
+  (k > 0 && estUneVoieNommee(morceaux[k - 1])) || (!estUneVoieNommee(morceaux[indice]) && morceaux.slice(indice + 1).some(voieNumerotee))
 
 /** Complément qui porte une voie collée (« 2e étage rue X », « Bât B rue X »). */
 const voieColleeAUnComplement = (mots: readonly string[]) =>
@@ -745,6 +801,7 @@ function voieDesMorceauxSuivants(numero: NumeroLu, morceaux: Morceaux, k: number
     return voieApresNumero(voie) ? lecture(plage, voie, `${texte(morceaux[k])} ${texte(suite)}`, [k, k + 1]) : null
   }
   for (let indice = k + 1; indice < morceaux.length; indice += 1) {
+    if (voieEcriteAilleurs(morceaux, k, indice)) return null
     const enSuite = morceaux.slice(indice + 1).some(estUneVoieNommee)
     if (enSuite && voieColleeAUnComplement(morceaux[indice])) return null
     const voie = voieDuMorceauSuivant(morceaux[indice], enSuite)
@@ -757,13 +814,14 @@ function voieDesMorceauxSuivants(numero: NumeroLu, morceaux: Morceaux, k: number
  * Voie d'un morceau qui suit un numéro seul : le morceau entier ; d'un complément (« Bât B », « 2e étage »), seulement la
  * voie collée à lui (« Bât B rue Paradis »), et si aucun morceau suivant n'est une voie nommée (« 12, Résidence Villa
  * Médicis, rue Paradis » : la rue Paradis ; « 12, Résidence Le Parc rue Paradis, Allée B » : aussi) ; un type de voie précédé
- * d'un article est un nom (« Résidence Les Allées du Parc »). Null : morceau à sauter.
+ * d'un article ou d'un début de complément est un nom (« Résidence Les Allées du Parc », « Résidence Cours Saint-Louis » :
+ * treizième relecture du 28/11/2026). Null : morceau à sauter.
  */
 function voieDuMorceauSuivant(mots: readonly string[], voieEnSuite: boolean): string | null {
   if (!estUnComplement(mots)) return texte(mots)
   if (voieEnSuite) return null
   for (let p = 1; p < mots.length; p += 1) {
-    if (suiviDUneVoie(mots, p) && !ARTICLES.has(motComplement(mots[p - 1]))) return texte(mots.slice(p))
+    if (ouvreUneVoie(mots, p)) return texte(mots.slice(p))
   }
   return null
 }
@@ -796,8 +854,10 @@ const suiviDUneVoie = (mots: readonly string[], fin: number) => fin < mots.lengt
  */
 function numeroApres(morceaux: Morceaux): Lecture | null {
   for (const [k, mots] of morceaux.entries()) {
-    // Pas après un numéro de complément (« rue Paradis lot 12, 13, 14 », « rue Paradis Bât 3, 12 » : sixième relecture).
-    const voie = k > 0 && commenceParUneVoie(morceaux[k - 1]) && !finitParUnComplement(morceaux[k - 1]) ? morceaux[k - 1] : null
+    // Pas après un numéro de complément (« rue Paradis lot 12, 13, 14 », « rue Paradis Bât 3, 12 » : sixième relecture) ;
+    // pas entre deux voies (« avenue du Prado, 12, rue Paradis » : aucune lecture ; treizième relecture du 28/11/2026).
+    const voie = k > 0 && commenceParUneVoie(morceaux[k - 1]) && !finitParUnComplement(morceaux[k - 1])
+      && !morceaux.slice(k + 1).some(estUneVoieNommee) ? morceaux[k - 1] : null
     const seul = voie ? lireNumero(mots, 0) : null
     if (voie && seul?.fin === mots.length) return lecture(seul, texte(voie), `${texte(voie)} ${texte(mots)}`, [k - 1, k], true)
   }
