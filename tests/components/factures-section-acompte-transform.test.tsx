@@ -140,7 +140,8 @@ describe('FacturesSection — « → Acompte » dans la langue de la société (
     await waitFor(() => expect(screen.getByText('FACT-2026-009')).toBeInTheDocument())
     fireEvent.click(screen.getByTitle('proDash.factures.toAcompteTitle'))
     fireEvent.click(screen.getByRole('button', { name: '30 %' }))
-    fireEvent.click(screen.getByText("Émettre l'acompte"))
+    // Bouton dans la langue de l'écran ; le document, lui, suit la fiche.
+    fireEvent.click(screen.getByText(ecran.locale === 'pt' ? 'Emitir o adiantamento' : "Émettre l'acompte"))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
     const emitted = (setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[])([])[0] as Record<string, unknown>
     return (emitted.lines as { description: string }[]).map((l) => l.description)
