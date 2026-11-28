@@ -673,7 +673,8 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     const chantiers = /update public\.chantiers_btp set ([\s\S]*?)\nwhere owner_id = '<compte>';/.exec(r7)?.[1] ?? ''
     const chantiersVides = [...chantiers.matchAll(/([a-z_]+) = default/g)].map(([, colonne]) => colonne)
     expect(chantiersVides).toEqual([
-      'client', 'adresse', 'ville', 'code_postal', 'description', 'sous_taches', 'equipe', 'membres_ids', 'latitude', 'longitude',
+      'client', 'adresse', 'ville', 'code_postal', 'description', 'sous_taches', 'equipe', 'membres_ids', 'equipe_par_jour',
+      'latitude', 'longitude', 'alerte_meteo',
     ])
     expect(chantiers.replace(/[a-z_]+ = default/g, '').replace(/[,\s]/g, '')).toBe('')
     const noteChantiers = note.slice(note.indexOf('Chantiers gardés'))
@@ -683,7 +684,9 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     const partition = [...chantiersVides, ...chantiersGardes, ...chantiersTechniques]
     expect(new Set(partition).size).toBe(partition.length)
     expect([...partition].sort()).toEqual([...COLONNES_CHANTIERS_BTP_PRODUCTION].sort())
-    for (const colonne of ['ville', 'code_postal', 'membres_ids', 'sous_taches']) expect(noteChantiers, colonne).toContain(`\`${colonne}\``)
+    for (const colonne of ['ville', 'code_postal', 'membres_ids', 'sous_taches', 'equipe_par_jour', 'alerte_meteo']) {
+      expect(noteChantiers, colonne).toContain(`\`${colonne}\``)
+    }
   })
 
   it('cas B, étape 4 : fermer le compte efface aussi ses identités de connexion (Google…), avec leur contrôle', () => {

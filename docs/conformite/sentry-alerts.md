@@ -469,8 +469,8 @@ update public.profiles_artisan set active = false,
   tva_notified_level = default, type_activite = default, verified = default, zone_radius_km = default
 where id = '<fiche>';
 update public.chantiers_btp set client = default, adresse = default, ville = default, code_postal = default,
-  description = default, sous_taches = default, equipe = default, membres_ids = default, latitude = default,
-  longitude = default
+  description = default, sous_taches = default, equipe = default, membres_ids = default, equipe_par_jour = default,
+  latitude = default, longitude = default, alerte_meteo = default
 where owner_id = '<compte>';
 ```
 (Colonnes gardées : `company_name`, `legal_form`, `company_address`, `company_city`, `company_postal_code`, `siret`,
@@ -480,7 +480,10 @@ ajoutée à la fiche depuis le relevé du 31/10/2026 : la ranger parmi les gard�
 requête. Chantiers gardés, colonnes de la production au relevé du 28/11/2026 : vidées, le client, l'adresse (`ville` et
 `code_postal` en font partie), la description, les sous-tâches (`sous_taches` : le détail du travail, comme la
 description), l'équipe et les employés affectés (`membres_ids` : identifiants de l'équipe de la société, dont aucun
-document conservé ne dépend), la position ; gardées, celles que les documents conservés et la comptabilité lisent :
+document conservé ne dépend ; `equipe_par_jour`, l'équipe jour par jour, migration 20261128f), la position, et l'alerte
+météo (`alerte_meteo`, migration 20261126b : un réglage dont aucun document ne dépend, remis à faux pour que la tâche
+de l'alerte ne lise plus ce chantier ; colonnes relues le 28/11/2026 après la fusion de #870) ; gardées, celles que les
+documents conservés et la comptabilité lisent :
 `titre`, `date_debut`, `date_fin`, `budget`, `statut`, `marge_prevue_pct`, `tva_taux`, `montant_facture`,
 `acompte_recu`, `penalite_retard_jour`, et `geo_rayon_m` (rayon du pointage, sans la position il ne désigne plus rien) ;
 techniques : `id`, `owner_id`, `created_at`, `updated_at`.)

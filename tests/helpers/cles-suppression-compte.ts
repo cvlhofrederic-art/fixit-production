@@ -112,6 +112,9 @@ export const COLONNES_CHANTIERS_BTP_PRODUCTION: readonly string[] = [
   'id', 'owner_id', 'titre', 'client', 'adresse', 'latitude', 'longitude', 'geo_rayon_m', 'date_debut', 'date_fin', 'budget',
   'statut', 'description', 'equipe', 'created_at', 'updated_at', 'marge_prevue_pct', 'tva_taux', 'montant_facture',
   'acompte_recu', 'penalite_retard_jour', 'ville', 'code_postal', 'sous_taches', 'membres_ids',
+  // Relue le 28/11/2026 après la fusion de #870 : migrations 20261126b (alerte météo) et 20261128f (équipe jour par
+  // jour), appliquées en production le même jour (27 colonnes).
+  'alerte_meteo', 'equipe_par_jour',
 ]
 
 /** La clé que change la migration 20261128b : profiles_artisan.user_id vers le compte. */
