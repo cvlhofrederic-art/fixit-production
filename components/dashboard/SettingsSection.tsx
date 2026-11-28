@@ -13,6 +13,7 @@ import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
+import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
 
 interface SettingsSectionProps {
   artisan: Artisan
@@ -994,6 +995,11 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
           >
             {saving ? `⏳ ${t('proDash.settings.pwdSaving')}` : `🔑 ${t('proDash.settings.pwdUpdate')}`}
           </button>
+        </div>
+        {/* Suppression du compte (exigence Google Play), pour tout compte qui ouvre « Mon profil » (artisan, société BTP,
+            salarié de terrain compris) : la page « Mes données », où elle se confirme. */}
+        <div style={{ borderTop: `1px solid ${tv.border}`, marginTop: 16, paddingTop: 12 }}>
+          <LienSuppressionCompte langue={isPt ? 'pt' : 'fr'} style={{ fontSize: 12, color: tv.textSecondary, textDecoration: 'underline' }} />
         </div>
       </div>
     </div>
