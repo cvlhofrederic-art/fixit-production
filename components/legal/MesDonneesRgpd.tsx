@@ -4,12 +4,30 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { MOT_CONFIRMATION_SUPPRESSION, suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 
 // Page « mes données » du RGPD (consulter, exporter, supprimer le compte), commune à /fr/confidentialite/mes-donnees/
-// (app/(commun)), /pt/privacidade/meus-dados/ et /en/privacy/my-data/. Les textes viennent de locales/*.json ; seuls les
-// libellés écrits dans le code (mot de confirmation, rôles, messages d'erreur) changent avec la variante : FR pour les
-// pages FR et PT, EN pour la page EN.
+// (app/(commun)), /pt/privacidade/meus-dados/ et /en/privacy/my-data/. Les textes viennent de locales/*.json ; les
+// libellés écrits dans le code (mot de confirmation, rôles, messages d'erreur) suivent la page : français pour la page
+// FR, portugais pour la page PT (variante fr en langue pt, depuis la mise en production de ce correctif : elle
+// affichait le français), anglais pour la page EN (ses refus aussi, depuis la mise en production de ce correctif). Le
+// mot de confirmation de la page PT est ELIMINAR, celui que sa consigne demande d'écrire (rgpd.deleteConfirmPrompt de
+// locales/pt.json).
 export type VarianteMesDonnees = 'fr' | 'en'
+
+/**
+ * Refus de la route DELETE /api/user/delete-account reconnus par leur code (corps { error, code }) ;
+ * fichiers_non_verifies (503) : le relevé des fichiers du compte a échoué, rien n'a été effacé ;
+ * suppression_en_ligne_fermee (403) : syndic, super admin ou « vue en tant que », refusés par la route elle-même
+ * (décision C16), rien n'a été effacé ;
+ * suppression_non_confirmee (500) : ni la réponse de la suppression du compte ni sa relecture ne sont arrivées, le
+ * compte a peut-être été supprimé (le support en est prévenu).
+ */
+const CODES_REFUS = [
+  'documents_a_conserver', 'suppression_impossible', 'fichiers_non_verifies', 'suppression_en_ligne_fermee', 'suppression_non_confirmee',
+] as const
+type CodeRefus = (typeof CODES_REFUS)[number]
+const estCodeRefus = (code: unknown): code is CodeRefus => (CODES_REFUS as readonly unknown[]).includes(code)
 
 type TextesCode = {
   nonAuthentifie: string
@@ -18,6 +36,12 @@ type TextesCode = {
   motConfirmation: string
   aideConfirmation: string
   roles: Record<string, string>
+  /**
+   * Page dont la langue n'est pas celle des messages de la route (en français) : texte de chaque refus reconnu (dont celui
+   * d'un compte AJ Signalement géré par son cabinet, demande_au_cabinet), et texte de tout autre échec. Absent : le
+   * message de la route est affiché tel quel.
+   */
+  refus?: Readonly<Record<CodeRefus | 'demande_au_cabinet' | 'autre', string>>
 }
 
 const TEXTES_CODE: Record<VarianteMesDonnees, TextesCode> = {
@@ -25,18 +49,69 @@ const TEXTES_CODE: Record<VarianteMesDonnees, TextesCode> = {
     nonAuthentifie: 'Non authentifie',
     erreurExport: "Erreur lors de l'export",
     erreur: 'Erreur',
-    motConfirmation: 'SUPPRIMER',
-    aideConfirmation: 'Tapez SUPPRIMER pour confirmer',
+    motConfirmation: MOT_CONFIRMATION_SUPPRESSION.fr,
+    aideConfirmation: `Tapez ${MOT_CONFIRMATION_SUPPRESSION.fr} pour confirmer`,
     roles: { particulier: 'Particulier', artisan: 'Artisan', syndic: 'Syndic / Gestionnaire', pro_societe: 'Professionnel' },
   },
   en: {
     nonAuthentifie: 'Not authenticated',
     erreurExport: 'Export failed',
     erreur: 'Error',
-    motConfirmation: 'DELETE',
-    aideConfirmation: 'Type DELETE to confirm',
+    motConfirmation: MOT_CONFIRMATION_SUPPRESSION.en,
+    aideConfirmation: `Type ${MOT_CONFIRMATION_SUPPRESSION.en} to confirm`,
     roles: { particulier: 'Individual', artisan: 'Artisan', syndic: 'Property Manager', pro_societe: 'Professional' },
+    // Refus de la route, traduits (la page EN les affichait en français), le support étant joint par contact@vitfix.io.
+    refus: {
+      documents_a_conserver: 'Your account holds accounting documents (quotes or invoices) that the law requires us to keep: contact support to delete your account.',
+      suppression_impossible: 'Your account could not be deleted and no data has been erased: contact support.',
+      fichiers_non_verifies: 'Your files could not be checked and no data has been erased: try again in a few minutes or contact support.',
+      suppression_en_ligne_fermee: 'Online deletion is not available for this account and no data has been erased: contact support to delete your account.',
+      suppression_non_confirmee: 'We could not confirm that your account was deleted: it may already have been. Contact support, who will check and complete the deletion if needed.',
+      demande_au_cabinet: 'Your AJ Signalement account is managed by your employer: send your request to the firm.',
+      autre: 'Error while deleting your account.',
+    },
   },
+}
+
+// Page PT (variante fr en langue pt). Mot de confirmation : sa consigne dit « Escreva ELIMINAR… » ; elle attendait
+// SUPPRIMER, et le bouton de confirmation restait grisé pour qui suivait la consigne. Types de compte : ceux de l'écran de
+// connexion PT (auth.espaceParticulier, auth.espaceArtisan, auth.espacePro de locales/pt.json). Refus : ceux de la route,
+// traduits (la page PT les affichait en français), le support étant joint par contact@vitfix.io (page publique
+// /pt/privacidade/eliminar-conta/).
+const TEXTES_PT: TextesCode = {
+  nonAuthentifie: 'Sessão não iniciada',
+  erreurExport: 'Erro na exportação',
+  erreur: 'Erro',
+  motConfirmation: MOT_CONFIRMATION_SUPPRESSION.pt,
+  aideConfirmation: `Escreva ${MOT_CONFIRMATION_SUPPRESSION.pt} para confirmar`,
+  roles: { particulier: 'Particular', artisan: 'Profissional', syndic: 'Gestor de condomínio', pro_societe: 'Empresa' },
+  refus: {
+    documents_a_conserver: 'A sua conta contém documentos contabilísticos (orçamentos ou faturas) que a lei obriga a conservar: contacte o suporte para eliminar a sua conta.',
+    suppression_impossible: 'Não foi possível concluir a eliminação da sua conta e nenhum dado foi apagado: contacte o suporte.',
+    fichiers_non_verifies: 'Não foi possível verificar os seus ficheiros e nenhum dado foi apagado: tente novamente dentro de alguns minutos ou contacte o suporte.',
+    suppression_en_ligne_fermee: 'A eliminação online não está disponível para esta conta e nenhum dado foi apagado: contacte o suporte para eliminar a sua conta.',
+    suppression_non_confirmee: 'Não foi possível confirmar a eliminação da sua conta: pode já ter sido concluída. Contacte o suporte, que verifica e conclui a eliminação, se necessário.',
+    demande_au_cabinet: 'A sua conta AJ Signalement é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.',
+    autre: 'Erro ao eliminar a conta.',
+  },
+}
+
+/**
+ * Message d'un refus de la route : texte de la langue de la page pour un refus reconnu (sinon son texte « autre »), ou
+ * le message de la route. Compte AJ Signalement géré par son cabinet (403) : la route met son code dans « error », sans
+ * « code », et son texte (en français) dans « message » ; il est lu avant la table des refus, qui le rendrait « autre ».
+ */
+function messageRefus(corps: unknown, textes: TextesCode): string {
+  const reponse = (corps !== null && typeof corps === 'object' ? corps : {}) as Record<string, unknown>
+  const code = reponse.code
+  if (reponse.error === 'demande_au_cabinet') {
+    if (textes.refus) return textes.refus.demande_au_cabinet
+    if (typeof reponse.message === 'string') return reponse.message
+  }
+  if (textes.refus) {
+    return estCodeRefus(code) ? textes.refus[code] : textes.refus.autre
+  }
+  return typeof reponse.error === 'string' && reponse.error !== '' ? reponse.error : textes.erreur
 }
 
 type UserData = {
@@ -51,8 +126,8 @@ type UserData = {
 
 export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?: VarianteMesDonnees }>) {
   const { t } = useTranslation()
-  const textes = TEXTES_CODE[variante]
   const locale = useLocale()
+  const textes: TextesCode = variante === 'fr' && locale === 'pt' ? TEXTES_PT : TEXTES_CODE[variante]
   const dateFmtLocale = locale === 'en' ? 'en-GB' : locale === 'pt' ? 'pt-PT' : 'fr-FR'
   const [user, setUser] = useState<UserData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -131,10 +206,13 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) throw new Error(textes.nonAuthentifie)
 
-      // Société BTP (pro_societe), hors « vue en tant que » d'un administrateur : la route exige la confirmation dans le
-      // corps de la requête. Les autres rôles gardent leur requête (règle n° 1 artisan / BTP).
-      const confirmationBtp = user?.role === 'pro_societe' && !user.vueEnTantQue
-      const res = await fetch('/api/user/delete-account', confirmationBtp
+      // La route exige la confirmation dans le corps de la requête. Elle part pour tout compte ouvert à la suppression en
+      // ligne (lib/suppression-compte.ts) : artisan, particulier, société BTP et ses salariés… (sociétés BTP depuis le
+      // 15/11/2026, tous ces comptes depuis la mise en production de ce correctif). Syndic, super admin et « vue en tant
+      // que » d'un administrateur gardent la requête sans confirmation, que la route refuse elle-même (403
+      // suppression_en_ligne_fermee, même règle), le message affiché dans la langue de la page.
+      const confirmation = user !== null && suppressionEnLigneOuverte(user.role, user.vueEnTantQue)
+      const res = await fetch('/api/user/delete-account', confirmation
         ? {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
@@ -146,8 +224,9 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
         })
 
       if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error || textes.erreur)
+        // Corps illisible (page d'erreur d'un intermédiaire) : message générique de la page.
+        const data: unknown = await res.json().catch(() => null)
+        throw new Error(messageRefus(data, textes))
       }
 
       // Sign out and redirect
@@ -262,7 +341,8 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
             {t('rgpd.deleteTitle', 'Supprimer mon compte')}
           </h2>
           <p className="text-sm text-gray-600 mb-4">
-            {t('rgpd.deleteDesc', 'Cette action est irr\u00e9versible. Toutes vos donn\u00e9es personnelles seront d\u00e9finitivement supprim\u00e9es conform\u00e9ment au RGPD Art. 17 (Droit \u00e0 l\'effacement).')}
+            {/* Ce que la suppression garde, comme la page publique (components/legal/SuppressionCompte.tsx). */}
+            {t('rgpd.deleteDesc', 'Cette action est irr\u00e9versible. Votre compte et vos donn\u00e9es personnelles sont supprim\u00e9s, sauf ce que la loi ou la s\u00e9curit\u00e9 du service obligent \u00e0 garder : le journal de s\u00e9curit\u00e9 (1 an), et les documents comptables, dont les devis et les factures (10 ans), qui emp\u00eachent la suppression en ligne.')}
           </p>
 
           {!showDeleteConfirm ? (

@@ -36,10 +36,13 @@ const {
 } = await import('../helpers/aj-signalement-bureaux')
 
 const CLIENT = { id: '0c000000-0000-4000-8000-000000000001', email: 'client@exemple.test', app_metadata: { role: 'client' } }
-/** Clés de l'export tel qu'il est rendu à tout compte avant la PR 2. */
+/**
+ * Clés de l'export tel qu'il est rendu à tout compte avant la PR 2, et les favoris (relecture adverse du 28/11/2026,
+ * cinquième passe : client_favorites n'était pas exporté).
+ */
 const CLES_EXPORT = [
   'artisan_photos', 'artisan_profile', 'bookings_as_artisan', 'bookings_as_client', 'client_profile', 'devis', 'exported_at', 'factures',
-  'messages', 'pt_fiscal_documents', 'pt_fiscal_series', 'rgpd_article', 'services', 'subscription', 'syndic', 'user',
+  'favorites', 'messages', 'pt_fiscal_documents', 'pt_fiscal_series', 'rgpd_article', 'services', 'subscription', 'syndic', 'user',
 ]
 /** Fiche de G1 dans la section aj_signalement (sans bureau). */
 const FICHE_G1_EXPORTEE = {
@@ -294,5 +297,77 @@ describe('autres comptes : export inchangé', () => {
     expect(status).toBe(200)
     expect(trie(Object.keys(corps))).toEqual(CLES_EXPORT)
     expect(baseQr.table('signalements_qr_journal').filter((l) => l.action === 'gestionnaire.exporte')).toEqual([])
+  })
+})
+
+// Défaut relevé à la quatrième passe (relevé de la production du 28/11/2026) : en production, la fiche d'un particulier
+// a pour id le compte et un user_id vide (/api/bookings la crée ainsi) ; l'export la lisait par user_id et rendait
+// client_profile vide. Elle est lue par son id, user_id en repli (forme des migrations).
+describe('fiche de particulier (profiles_client) dans l’export', () => {
+  const ficheDe = (id: string, userId: string | null) => ({ id, user_id: userId, first_name: 'Prénom', last_name: 'Exemple', phone: '0000000000', address: '1 rue de l’Exemple' })
+  const AUTRE = '0c000000-0000-4000-8000-000000000002'
+
+  it('fiche à la forme de la production (id = le compte, user_id vide) : exportée, et rien de celle d’un autre', async () => {
+    A.connecterQr(CLIENT)
+    baseQr.etat.tables.profiles_client = [ficheDe(AUTRE, null), ficheDe(CLIENT.id, null)]
+    const { status, corps } = await exporter()
+    expect(status).toBe(200)
+    expect(corps.client_profile).toEqual(ficheDe(CLIENT.id, null))
+    expect(JSON.stringify(corps)).not.toContain(AUTRE)
+  })
+
+  it('fiche reliée par user_id seulement (forme des migrations) : exportée en repli', async () => {
+    A.connecterQr(CLIENT)
+    const fiche = ficheDe('0c000000-0000-4000-8000-0000000000c1', CLIENT.id)
+    baseQr.etat.tables.profiles_client = [fiche, ficheDe(AUTRE, AUTRE)]
+    const { corps } = await exporter()
+    expect(corps.client_profile).toEqual(fiche)
+  })
+
+  it('aucune fiche : client_profile vide', async () => {
+    A.connecterQr(CLIENT)
+    baseQr.etat.tables.profiles_client = [ficheDe(AUTRE, AUTRE)]
+    const { corps } = await exporter()
+    expect(corps.client_profile).toBeNull()
+  })
+})
+
+// Relecture adverse du 28/11/2026, cinquième passe : les favoris d'un particulier (client_favorites, client_id = le compte)
+// n'étaient pas exportés ; les séries et documents fiscaux portugais n'étaient lus que par la fiche, alors que
+// /api/portugal-fiscal/series crée les séries avec artisan_id = le compte.
+describe('favoris et documents fiscaux portugais dans l’export', () => {
+  const ARTISAN = { id: '0a000000-0000-4000-8000-000000000001', email: 'artisan@exemple.test', app_metadata: { role: 'artisan' } }
+  const FICHE = '0a000000-0000-4000-8000-0000000000f1'
+  const AUTRE = '0b000000-0000-4000-8000-000000000001'
+
+  it('particulier : ses favoris, et ceux d’aucun autre client', async () => {
+    A.connecterQr(CLIENT)
+    baseQr.etat.tables.client_favorites = [
+      { id: 'fav1', client_id: CLIENT.id, artisan_id: FICHE }, { id: 'fav2', client_id: AUTRE, artisan_id: FICHE },
+    ]
+    const { status, corps } = await exporter()
+    expect(status).toBe(200)
+    expect(corps.favorites).toEqual([{ id: 'fav1', client_id: CLIENT.id, artisan_id: FICHE }])
+  })
+
+  it('artisan : les séries et les documents fiscaux de son compte et de sa fiche, et ceux d’aucun autre', async () => {
+    A.connecterQr(ARTISAN)
+    baseQr.etat.tables.profiles_artisan = [{ id: FICHE, user_id: ARTISAN.id, company_name: 'Artisan Exemple' }]
+    baseQr.etat.tables.pt_fiscal_series = [
+      { id: 's1', artisan_id: ARTISAN.id, series_prefix: 'VTF' }, { id: 's2', artisan_id: FICHE, series_prefix: 'VTF' },
+      { id: 's3', artisan_id: AUTRE, series_prefix: 'VTF' },
+    ]
+    baseQr.etat.tables.pt_fiscal_documents = [{ id: 'd1', artisan_id: ARTISAN.id, series_id: 's1' }, { id: 'd2', artisan_id: AUTRE, series_id: 's3' }]
+    const { status, corps } = await exporter()
+    expect(status).toBe(200)
+    expect((corps.pt_fiscal_series as Array<{ id: string }>).map((s) => s.id).sort()).toEqual(['s1', 's2'])
+    expect((corps.pt_fiscal_documents as Array<{ id: string }>).map((d) => d.id)).toEqual(['d1'])
+  })
+
+  it('compte sans fiche : ses séries par son compte', async () => {
+    A.connecterQr(CLIENT)
+    baseQr.etat.tables.pt_fiscal_series = [{ id: 's1', artisan_id: CLIENT.id, series_prefix: 'VTF' }, { id: 's3', artisan_id: AUTRE, series_prefix: 'VTF' }]
+    const { corps } = await exporter()
+    expect((corps.pt_fiscal_series as Array<{ id: string }>).map((s) => s.id)).toEqual(['s1'])
   })
 })
