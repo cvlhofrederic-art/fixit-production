@@ -34,8 +34,8 @@
 --     la moyenne reste entre 1 et 5 et revient à 0, valeur d'une fiche sans avis, avec le dernier avis. SECURITY DEFINER,
 --     search_path vide : un déclencheur s'exécute sous un rôle qui peut n'avoir aucun droit sur profiles_artisan (celui
 --     de qui efface l'avis ; dans la cascade du compte, selon la version de PostgreSQL, celui de l'auth de Supabase,
---     supabase_auth_admin, ou le propriétaire de la table) ; il s'exécute ainsi toujours sous le propriétaire de la
---     fonction. Le garde des colonnes de la fiche (20261023) ne retient que les rôles anon et authenticated. Une erreur
+--     supabase_auth_admin, ou le propriétaire de la table, postgres en production, PostgreSQL 17.6 au relevé du
+--     28/11/2026) ; il s'exécute ainsi toujours sous le propriétaire de la fonction. Le garde des colonnes de la fiche (20261023) ne retient que les rôles anon et authenticated. Une erreur
 --     n'empêche jamais l'effacement de l'avis ni la suppression du compte : un avertissement au journal de la base, la
 --     note reste. Exécution retirée à public, anon et authenticated.
 -- Ce qui ne change pas : rapports_btp.chantier_id (vers chantiers_btp, que chantiers_btp.owner_id efface en cascade
