@@ -3,20 +3,26 @@
 # « test interne » par défaut : les employés invités l'installent alors depuis le Play Store.
 # Le workflow « App Android — APK de test » reste à côté pour essayer l'appli sans passer par Google.
 #
+# Premier envoi (entrée premier_envoi) : l'API Google Play ne modifie qu'une appli dont un premier bundle a
+# été déposé à la main dans la Play Console. Ce run-là fabrique le même bundle signé, ne l'envoie pas, et le
+# laisse un jour en artefact pour ce dépôt manuel.
+#
 # Rien de secret n'est écrit dans le dépôt : la clé d'envoi et le compte de service viennent des secrets,
-# sont posés dans le dossier temporaire du runner et effacés en fin de job. L'AAB signé n'est jamais publié
-# en artefact : sur un dépôt public, tout le monde pourrait le télécharger.
+# sont posés dans le dossier temporaire du runner et effacés en fin de job. Hors premier envoi, l'AAB signé
+# n'est jamais publié en artefact : sur un dépôt public, tout le monde pourrait le télécharger.
 #
 # Secrets à créer par Frédéric (Settings → Secrets and variables → Actions) :
-#   ANDROID_KEYSTORE_BASE64           clé d'envoi (.p12 ou .jks) encodée en base64
+#   ANDROID_KEYSTORE_BASE64           clé d'envoi (magasin PKCS12, .p12) encodée en base64
 #   ANDROID_KEYSTORE_PASSWORD         mot de passe du magasin
 #   ANDROID_KEY_ALIAS                 alias de la clé dans le magasin
-#   ANDROID_KEY_PASSWORD              mot de passe de la clé (souvent le même que le magasin)
-#   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  clé JSON d'un compte de service « Release manager »
+#   ANDROID_KEY_PASSWORD              mot de passe de la clé : le même que celui du magasin
+#   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  clé JSON du compte de service invité dans la Play Console
+#                                     (inutile au premier envoi)
 # Procédure détaillée : MOBILE_GUIDE.md, section « Publication sur les stores ».
 #
-# La clé d'envoi ne se remplace pas : la perdre interdit toute mise à jour de l'appli. En garder une copie
-# hors du poste et hors du dépôt.
+# Perdre la clé d'envoi bloque toute mise à jour jusqu'à ce que Google en enregistre une nouvelle : avec la
+# signature d'application Play, la clé d'importation se réinitialise sur demande depuis la Play Console. En
+# garder une copie hors du poste et hors du dépôt.
 
 name: "App Android — envoi Play"
 
@@ -39,6 +45,11 @@ on:
         description: "Notes de version (fr-FR), facultatives"
         required: false
         type: string
+      premier_envoi:
+        description: "Premier envoi : bundle signé laissé un jour en artefact, à déposer à la main dans la Play Console, sans appel à l'API (canal, statut et notes ignorés)"
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -62,8 +73,10 @@ jobs:
           persist-credentials: false
 
       # Échouer ici, avec un message lisible, plutôt qu'au milieu de Gradle sur une erreur de signature.
+      # Le compte de service ne sert qu'à l'appel de l'API : il n'est pas exigé au premier envoi.
       - name: Vérifier les secrets
         env:
+          PREMIER_ENVOI: ${{ inputs.premier_envoi }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -75,7 +88,9 @@ jobs:
           [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || manquants="$manquants ANDROID_KEYSTORE_PASSWORD"
           [ -n "$ANDROID_KEY_ALIAS" ] || manquants="$manquants ANDROID_KEY_ALIAS"
           [ -n "$ANDROID_KEY_PASSWORD" ] || manquants="$manquants ANDROID_KEY_PASSWORD"
-          [ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ] || manquants="$manquants GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
+          if [ "$PREMIER_ENVOI" != "true" ]; then
+            [ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ] || manquants="$manquants GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
+          fi
           if [ -n "$manquants" ]; then
             echo "::error::Secrets absents :$manquants — voir MOBILE_GUIDE.md, « Publication sur les stores »."
             exit 1
@@ -107,6 +122,47 @@ jobs:
             exit 1
           fi
 
+      # Ouvrir le magasin avant Gradle, qui n'échouerait qu'au bout de plusieurs minutes, sur un message obscur.
+      # keytool est celui du JDK 21 du runner. Le mot de passe lui parvient par -storepass:env, jamais par la
+      # ligne de commande, et sa sortie reste dans une variable : seuls les messages écrits ici s'affichent, et
+      # aucun ne contient de secret. Un magasin PKCS12 protège la clé par le mot de passe du magasin (keytool
+      # ignore d'ailleurs -keypass pour ce format), d'où l'égalité exigée entre les deux secrets.
+      - name: Contrôler la clé d'envoi
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "${JAVA_HOME_21_X64:-}" ]; then
+            echo "::error::JDK 21 introuvable sur le runner (JAVA_HOME_21_X64)."
+            exit 1
+          fi
+          keytool="$JAVA_HOME_21_X64/bin/keytool"
+          magasin="$RUNNER_TEMP/upload.keystore"
+          if [ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEY_PASSWORD et ANDROID_KEYSTORE_PASSWORD diffèrent : un magasin .p12 protège la clé par le mot de passe du magasin, mettre le même dans les deux secrets."
+            exit 1
+          fi
+          if ! sortie=$("$keytool" -list -storetype PKCS12 -keystore "$magasin" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1); then
+            case "$sortie" in
+              *"password was incorrect"*|*"Integrity check failed"*)
+                echo "::error::ANDROID_KEYSTORE_PASSWORD n'ouvre pas le magasin : ce n'est pas le mot de passe donné à openssl pkcs12 -export." ;;
+              *)
+                echo "::error::ANDROID_KEYSTORE_BASE64 ne contient pas un magasin PKCS12 (.p12) lisible : refaire le fichier .p12 puis son base64 (MOBILE_GUIDE.md)." ;;
+            esac
+            exit 1
+          fi
+          if ! sortie=$("$keytool" -list -storetype PKCS12 -keystore "$magasin" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1) \
+            || [[ "$sortie" != *PrivateKeyEntry* ]]; then
+            echo "::error::Le magasin s'ouvre, mais ANDROID_KEY_ALIAS n'y désigne aucune clé privée : y mettre le nom passé à -name lors de openssl pkcs12 -export."
+            exit 1
+          fi
+          # Empreinte publique du certificat, à comparer à celle notée à la création de la clé et à celle que la
+          # Play Console montre pour la clé d'importation.
+          if [[ "$sortie" =~ ([0-9A-F]{2}(:[0-9A-F]{2}){31}) ]]; then
+            echo "::notice::Empreinte SHA-256 du certificat d'envoi : ${BASH_REMATCH[1]}"
+          fi
+
       # Capacitor 8 exige le JDK 21, installé sur les runners Ubuntu mais pas par défaut.
       # Le versionCode vient du numéro de run : Google Play refuse un numéro déjà envoyé.
       - name: Construire le bundle signé
@@ -127,6 +183,7 @@ jobs:
           ./gradlew bundleRelease --no-daemon --stacktrace
 
       - name: Envoyer sur la Play Console
+        if: ${{ !inputs.premier_envoi }}
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_PACKAGE_NAME: io.vitfix.pro
@@ -135,6 +192,20 @@ jobs:
           PLAY_STATUS: ${{ inputs.statut }}
           PLAY_NOTES: ${{ inputs.notes }}
         run: node scripts/mobile/publier-play.mjs
+
+      # SEULE exception à la règle « aucun binaire signé en artefact » (.claude/rules/github-actions.md). L'API
+      # Google Play ne modifie qu'une appli dont un premier bundle a été déposé à la main dans la Play Console
+      # (https://developers.google.com/android-publisher/edits) : ce bundle-là doit donc sortir du runner. Il ne
+      # contient rien de plus que le code public du dépôt, et sa signature ne permet pas de signer à la place de
+      # Vitfix : la clé privée reste dans les secrets. Gardé un jour seulement, le temps du dépôt manuel.
+      - name: Publier le bundle du premier envoi
+        if: ${{ inputs.premier_envoi }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitfix-pro-aab-premier-envoi
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Effacer la clé d'envoi
         if: always()
