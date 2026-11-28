@@ -6,8 +6,10 @@
 //     (lib/security/tracking-token.ts) sinon 400 avant toute construction de chemin ; le compte qui alimente
 //     la session (artisan_user_id) n'est jamais renvoyé ;
 //   - POST /api/tracking/update : compte connecté, jeton validé par le schéma Zod ; la session enregistre
-//     le compte qui l'alimente et refuse (403) qu'un autre compte l'écrase ;
-//   - DELETE /api/tracking/[token] : même règle de propriété.
+//     le compte qui l'alimente et refuse (403) qu'un autre compte l'écrase ; l'entrée du compte dans l'index
+//     (proprietaires/{compte}/{jeton}) est écrite AVANT la session, et sans elle rien n'est écrit : c'est par elle
+//     que la suppression du compte retrouve ses sessions sans lire celles des autres (27/11/2026) ;
+//   - DELETE /api/tracking/[token] : même règle de propriété ; la session part avec son entrée d'index.
 // Storage simulé en mémoire (objets par chemin).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -19,6 +21,10 @@ const h = vi.hoisted(() => ({
   limiteOk: true,
   clesLimite: [] as string[],
   suppressions: [] as string[][],
+  /** Chemins envoyés (upload), dans l'ordre. */
+  envois: [] as string[],
+  /** Préfixe des chemins dont l'envoi échoue (null : aucun). */
+  echecEnvoi: null as string | null,
   loggerWarn: vi.fn(),
   loggerError: vi.fn(),
 }))
@@ -43,6 +49,8 @@ vi.mock('@/lib/supabase-server', () => ({
             return { data: { text: async () => json }, error: null }
           },
           upload: async (chemin: string, corps: Buffer) => {
+            if (h.echecEnvoi !== null && chemin.startsWith(h.echecEnvoi)) return { data: null, error: { message: 'Erreur simulée du stockage' } }
+            h.envois.push(chemin)
             h.objets.set(chemin, corps.toString('utf8'))
             return { data: { path: chemin }, error: null }
           },
@@ -64,6 +72,8 @@ const TOKEN = 'TRK-MH6V0ABC-X9ZQ' // gitleaks:allow — jeton de suivi factice (
 const OBJET = `${TOKEN}.json`
 const ARTISAN = '550e8400-e29b-41d4-a716-446655440000'
 const AUTRE = 'ffffffff-0000-4000-8000-000000000001'
+/** Entrée du compte dans l'index des sessions. */
+const INDEX = `proprietaires/${ARTISAN}/${TOKEN}`
 
 const session = (surcharge: Record<string, unknown> = {}) => JSON.stringify({
   token: TOKEN, lat: 43.29, lng: 5.37, status: 'en_route', artisan_nom: 'Paul Durand', artisan_initiales: 'PD',
@@ -90,6 +100,8 @@ beforeEach(() => {
   h.limiteOk = true
   h.clesLimite = []
   h.suppressions = []
+  h.envois = []
+  h.echecEnvoi = null
   h.loggerWarn.mockClear()
   h.loggerError.mockClear()
 })
@@ -139,21 +151,35 @@ describe('POST /api/tracking/update — écriture de la session', () => {
     expect(await res.json()).toEqual({ success: true })
     const ecrit = JSON.parse(h.objets.get(OBJET)!)
     expect(ecrit).toMatchObject({ token: TOKEN, lat: 43.3, lng: 5.38, status: 'sur_place', artisan_nom: 'Paul Durand', artisan_user_id: ARTISAN })
+    // Entrée du compte dans l'index, écrite avant la session.
+    expect(h.envois).toEqual([INDEX, OBJET])
   })
 
-  it('session déjà alimentée par un autre compte → 403, objet inchangé', async () => {
+  it('entrée d’index non écrite (stockage en erreur) → la session n’est pas écrite, échec journalisé', async () => {
+    h.echecEnvoi = 'proprietaires/'
+    const res = await mettreAJour(miseAJour())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: false, error: 'Suivi non enregistré' })
+    expect(h.objets.size).toBe(0)
+    expect(h.loggerError).toHaveBeenCalledWith('[tracking/update] Index de la session non écrit', { message: 'Erreur simulée du stockage' })
+  })
+
+  it('session déjà alimentée par un autre compte → 403, objet inchangé, aucune entrée d’index', async () => {
     const avant = session({ artisan_user_id: AUTRE })
     h.objets.set(OBJET, avant)
     const res = await mettreAJour(miseAJour())
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'Non autorisé' })
     expect(h.objets.get(OBJET)).toBe(avant)
+    expect(h.envois).toEqual([])
   })
 
-  it('session alimentée par le même compte → 200, mise à jour, propriétaire conservé', async () => {
+  it('session alimentée par le même compte → 200, mise à jour, propriétaire conservé, entrée d’index réécrite', async () => {
     h.objets.set(OBJET, session({ status: 'en_route' }))
     expect((await mettreAJour(miseAJour({ status: 'termine' }))).status).toBe(200)
     expect(JSON.parse(h.objets.get(OBJET)!)).toMatchObject({ status: 'termine', artisan_user_id: ARTISAN })
+    // Une session écrite avant l'index reçoit son entrée à sa première mise à jour.
+    expect(h.envois).toEqual([INDEX, OBJET])
   })
 
   it('session écrite avant ce contrôle (sans propriétaire) → reprise par le premier compte qui la met à jour', async () => {
@@ -177,12 +203,14 @@ describe('POST /api/tracking/update — écriture de la session', () => {
 })
 
 describe('DELETE /api/tracking/[token] — fin de session', () => {
-  it('par le compte qui alimente la session → 200, objet supprimé', async () => {
+  it('par le compte qui alimente la session → 200, objet supprimé avec son entrée d’index, en un appel', async () => {
     h.objets.set(OBJET, session())
+    h.objets.set(INDEX, '{}')
     const res = await supprimer(TOKEN)
     expect(res.status).toBe(200)
-    expect(h.suppressions).toEqual([[OBJET]])
+    expect(h.suppressions).toEqual([[OBJET, INDEX]])
     expect(h.objets.has(OBJET)).toBe(false)
+    expect(h.objets.has(INDEX)).toBe(false)
   })
 
   it('par un autre compte → 403, objet conservé', async () => {

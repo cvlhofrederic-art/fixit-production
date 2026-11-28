@@ -4,6 +4,8 @@
     <string name="title_activity_main">Vitfix Pro</string>
     <string name="package_name">io.vitfix.pro</string>
     <string name="custom_url_scheme">io.vitfix.pro</string>
-    <!-- Canal de notification que @capgo/background-geolocation crée au lancement (« Background Tracking » sinon). -->
+    <!-- Nom du canal de notification que @capgo/background-geolocation crée au lancement (« Background Tracking » sinon).
+         Sans effet depuis le 26/11/2026 : le module n'est plus compilé dans l'appli Android (android.includePlugins de
+         capacitor.config.ts) ; gardé pour le retour du pointage « téléphone en poche » par une mise à jour. -->
     <string name="capacitor_background_geolocation_notification_channel_name">Pointage téléphone en poche</string>
 </resources>
