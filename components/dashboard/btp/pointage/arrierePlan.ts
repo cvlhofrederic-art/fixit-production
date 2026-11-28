@@ -4,7 +4,9 @@
 // téléphone. Seuls le chantier, le sens et l'heure partent : la position ne quitte pas le téléphone.
 // Ce fichier enveloppe le module ; useArrierePlan.ts décide quand l'appeler. Comme lib/auth/google-app-mobile.ts, le
 // module n'est chargé que dans l'appli (import dynamique) : sur le site, rien n'est chargé ni appelé ; dans une appli
-// installée avant l'ajout du module (sans son code natif), le mode n'est pas proposé.
+// installée avant l'ajout du module (sans son code natif), le mode n'est pas proposé. Retiré de l'appli Android pour
+// sa première version publiée sur Google Play (26/11/2026, voir arrierePlanRetireIci) : il n'y reste proposé que sur
+// iPhone, et le module n'est plus compilé dans l'appli Android (android.includePlugins de capacitor.config.ts).
 // Tests : tests/components/btp-pointage-arriere-plan.test.tsx.
 
 import type { BackgroundGeolocationPermissionStatus, BackgroundGeolocationPlugin } from '@capgo/background-geolocation'
@@ -51,6 +53,28 @@ export function appliNative(): boolean {
 export function plateformeNative(): 'android' | 'ios' | null {
   const plateforme = pont()?.getPlatform?.()
   return plateforme === 'android' || plateforme === 'ios' ? plateforme : null
+}
+
+/**
+ * Appli Android, d'où le pointage téléphone en poche est retiré pour la première version publiée sur Google Play
+ * (décision de Frédéric du 26/11/2026, « sans pour la v1 » : la localisation en arrière-plan n'y est acceptée qu'après
+ * déclaration et examen). Ni carte, ni demande ou lecture de l'autorisation « Toujours », ni texte qui promet ce mode ;
+ * le manifeste retire ACCESS_BACKGROUND_LOCATION, et ce qu'une version de test de l'appli avait activé est coupé
+ * (useArrierePlan). Le pointage appli ouverte et le pointage à la main restent. Le site et l'iPhone ne changent pas.
+ * Retour prévu par une mise à jour de l'appli (module rendu à android.includePlugins de capacitor.config.ts, permission
+ * rendue au manifeste, déclaration dans la Play Console) : une version installée sans le module ni la permission ne
+ * pourra jamais accorder « Toujours », cette condition devra la reconnaître.
+ */
+export function arrierePlanRetireIci(): boolean {
+  return estAppMobile() && plateformeNative() === 'android'
+}
+
+/**
+ * Zones à reposer toutes d'office (Android seulement, voir REPOSE_ANDROID_MS) : dernière repose plus vieille que ce
+ * délai, ou jamais faite. Sans effet tant que le mode est retiré de l'appli Android (arrierePlanRetireIci).
+ */
+export function reposeDue(plateforme: 'android' | 'ios' | null, reposeLe: number | undefined, maintenant: number): boolean {
+  return plateforme === 'android' && maintenant - (reposeLe ?? 0) > REPOSE_ANDROID_MS
 }
 
 let chargement: Promise<{ geo: BackgroundGeolocationPlugin }> | null = null

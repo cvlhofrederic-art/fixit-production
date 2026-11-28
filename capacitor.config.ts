@@ -8,6 +8,22 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // mises à jour sont celles du site, sans repasser par les stores. Capacitor présente `server.url` comme prévu pour le
 // rechargement à chaud : limites (hors ligne, revue Apple) dans MOBILE_GUIDE.md. Invariants gardés par
 // tests/mobile/capacitor-config.test.ts.
+
+// Plugins compilés dans l'appli Android (liste fermée, lue par `cap sync android`, que lancent les deux workflows Android
+// avant Gradle) : tous ceux du package.json sauf @capgo/background-geolocation, le pointage BTP « téléphone en poche »,
+// retiré de la première version publiée sur Google Play (décision de Frédéric du 26/11/2026, « sans pour la v1 ») :
+// sans son code natif, ni récepteurs de zones, ni service, ni canal de notification créé au lancement. L'iPhone le garde
+// (pas de liste pour iOS). Un plugin ajouté au package.json doit l'être ici aussi, sinon il manque à l'appli Android
+// (tests/mobile/capacitor-config.test.ts le vérifie). Retour du mode : remettre le module dans cette liste.
+const PLUGINS_ANDROID = [
+  '@capacitor/app',
+  '@capacitor/browser',
+  '@capacitor/haptics',
+  '@capacitor/local-notifications',
+  '@capacitor/splash-screen',
+  '@capacitor/status-bar',
+];
+
 const config: CapacitorConfig = {
   appId: 'io.vitfix.pro',
   appName: 'Vitfix Pro',
@@ -52,6 +68,7 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
+    includePlugins: PLUGINS_ANDROID,
   },
 };
 
