@@ -9,12 +9,15 @@
 //   LIAISON du trigger trg_signalements_qr_invitations_liaison de la 20261112 rejouée après chaque écriture des envois
 //   (la base simulée ne joue aucun trigger) : mêmes gardes que le corps SQL ; liaison.active = false la coupe ;
 // - simulerEnvoiAccesQr, simulerContestationAccesQr : corps SQL de signalements_qr_envoyer_acces et du nouveau corps de
-//   signalements_qr_contester_adresse (20261112), au plus près du texte.
+//   signalements_qr_contester_adresse (20261112), au plus près du texte ;
+// - clientInvitationQr.storage : le stockage simulé (tests/helpers/stockage-simule.ts), dont seule la suppression du
+//   compte se sert (fichiers du compte, 27/11/2026).
 // Aucune donnée réelle : adresses en @exemple.test.
 // Usage :
 //   vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/aj-signalement-invitation')).clientInvitationQr }))
 
 import { baseQr, type Ligne } from './aj-signalement-base'
+import { clientStockageQr } from './stockage-simule'
 
 export interface CompteSimule {
   id: string
@@ -181,6 +184,7 @@ export const clientInvitationQr = {
   from: (table: string) => (table === 'signalements_qr_invitations' ? baseQr.client.from(table, lierComptesQr) : baseQr.client.from(table)),
   rpc: (nom: string, args: Record<string, unknown> = {}) => baseQr.client.rpc(nom, args),
   auth: { admin: adminAuthQr },
+  storage: clientStockageQr,
 }
 
 // ── Fonctions SQL de la 20261112 ─────────────────────────────────────────────
