@@ -25,17 +25,17 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 | Catégorie | Données | Durée de conservation | Base légale | Mécanisme de suppression |
 |---|---|---|---|---|
 | Comptes utilisateurs | Profils, credentials, préférences | Durée du compte actif | Contrat (Art. 6(1)(b)) | Suppression immédiate sur demande utilisateur |
-| Réservations | Bookings, messages associés, historique | 3 ans après complétion | Intérêt légitime (Art. 6(1)(f)) | Anonymisation des données personnelles |
-| Factures / Devis | PDF, montants, SIRET, NIF, numérotation (`doc_sequences`) ; pour une société, ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) | 10 ans (FR, Code de commerce L123-22 : documents comptables et pièces justificatives) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Archivage séparé puis suppression à expiration ; un compte qui en détient n'est pas supprimé en ligne (refus 409, ou 500 de la base) et la suppression faite par le support les garde |
+| Réservations | Bookings, messages associés, historique | 3 ans après complétion | Intérêt légitime (Art. 6(1)(f)) | Anonymisation des données personnelles prévue (section 3.3), non planifiée : aucune tâche `anonymize-old-bookings` en production (relevé du 28/11/2026), décision de Frédéric |
+| Factures / Devis | PDF, montants, SIRET, NIF, numérotation (`doc_sequences`) ; pour une société, ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) | 10 ans (FR, Code de commerce L123-22 : documents comptables et pièces justificatives) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Aucune suppression à expiration aujourd'hui : la migration 083 anonymise, au bout de 11 ans, le client des devis et des factures en base (tâches `anonymize_old_devis_monthly` et `anonymize_old_factures_monthly`), sans rien supprimer ; l'identité de l'émetteur, les documents de `user_storage` et les autres pièces comptables restent tels quels (durée réelle, et fin de la conservation, à décider par Frédéric avec son comptable) ; un compte qui en détient n'est pas supprimé en ligne (refus 409, ou 500 de la base) et la suppression faite par le support les garde |
 | Données fiscales PT | Fichiers SAF-T, numéros ATCUD, séries | 10 ans (Portaria 363/2010) | Obligation légale (Art. 6(1)(c)) | Archivage longue durée, suppression à expiration |
 | Paiements Stripe | Transactions, refunds, disputes | 7 ans | Obligation fiscale | Géré par Stripe (hors de notre contrôle direct) |
-| Audit logs | Actions utilisateur, adresses IP, user_agent | 1 an | RGPD Art. 30 (registre des traitements) | Suppression automatique via `pg_cron` |
-| Analytics events | Page views, clics, événements custom | 90 jours | Consentement (Art. 6(1)(a)) | Suppression automatique via `pg_cron` |
+| Audit logs | Actions utilisateur, adresses IP, user_agent | 1 an | RGPD Art. 30 (registre des traitements) | Purge à un an par la tâche `pg_cron` `audit_logs_cleanup` de la migration `20261128_audit_logs_cleanup.sql`, à appliquer en production : aucune tâche ne purge `audit_logs` le 28/11/2026 (section 3.1) |
+| Analytics events | Page views, clics, événements custom | 90 jours | Consentement (Art. 6(1)(a)) | Tâche `pg_cron` `analytics_events_cleanup`, présente en production le 28/11/2026 (section 3.1) |
 | Photos / Documents | Fichiers dans les Storage buckets Supabase (photo de profil, logo, photos de chantier, Conformité, Références chantiers, pièces d'inscription, sessions de suivi GPS) | Durée du compte actif | Contrat (Art. 6(1)(b)) | Effacés avec le compte par `DELETE /api/user/delete-account` (dossiers du compte et de sa fiche, sessions de suivi par l'index du compte) ; fichiers « à vérifier » (hors de ces dossiers, désignés par une colonne du compte) et restes d'une réponse 207, signalés au support par e-mail, effacés à la main sous 30 jours, après vérification ; même effacement à la main pour une suppression faite par le support (section 3.2). Ce qui est à la société d'un salarié reste à la société. Une copie en cache peut rester servie à l'ancienne adresse 24 heures au plus (un an pour une photo ou un logo envoyé avec un cache d'un an, avant la mise en production de ce correctif) |
 | Logs Sentry | Erreurs, stack traces, breadcrumbs | 90 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Sentry (rétention configurée dans le projet) |
 | Logs Langfuse | Traces IA, prompts, réponses | 30 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Langfuse (rétention configurée côté service) |
 | Emails (Resend) | Corps des emails, destinataires, statuts | 30 jours | Contrat (Art. 6(1)(b)) | Géré par Resend (suppression automatique) |
-| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables (ligne « Factures / Devis », 10 ans) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
+| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables (ligne « Factures / Devis », 10 ans), avec, pour un compte qui en garde, l'identité de l'émetteur dans sa fiche (nom, adresse, identifiants légaux : 10 ans, comme eux ; la fiche est dépubliée et le compte fermé sans être supprimé) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
 | Signalements de suppression incomplète | E-mail au support (`contact@vitfix.io`) : identifiants du compte supprimé, de sa fiche et, pour un salarié, de sa société ; tables et chemins des fichiers restés (jamais l'adresse e-mail ni le nom) | Jusqu'à la fin de la suppression, au plus tard 30 jours après celle du compte | Obligation légale (Art. 17 : mener l'effacement à son terme) | Effacé par le support une fois la suppression terminée ; copie chez Resend 30 jours (ligne « Emails ») |
 
 ---
@@ -44,25 +44,26 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 
 ### 3.1 Suppressions automatiques (pg_cron)
 
-Les jobs `pg_cron` suivants tournent sur la base Supabase PostgreSQL :
+Relevé de la production du 28/11/2026 (lecture seule) : `pg_cron` 1.6.4 est installé ; quatre tâches sont actives.
 
-```sql
--- Audit logs : suppression des entrées de plus d'1 an
-SELECT cron.schedule(
-  'cleanup-audit-logs',
-  '0 3 * * 0',  -- chaque dimanche à 3h
-  $$DELETE FROM audit_logs WHERE created_at < NOW() - INTERVAL '1 year'$$
-);
+| Tâche (`cron.job.jobname`) | Planification | Rôle |
+|---|---|---|
+| `analytics_events_cleanup` | `0 4 * * 0` (dimanche, 4 h) | Purge des événements d'analyse anciens (ligne « Analytics events ») |
+| `anonymize_old_devis_monthly` | `0 4 1 * *` (le 1er du mois, 4 h) | Anonymisation des devis anciens |
+| `anonymize_old_factures_monthly` | `5 4 1 * *` (le 1er du mois, 4 h 05) | Anonymisation des factures anciennes |
+| `cleanup-idempotency` | `17 * * * *` (chaque heure) | Purge des clés d'idempotence de plus de 24 heures (migration 058) |
 
--- Analytics events : suppression des entrées de plus de 90 jours
-SELECT cron.schedule(
-  'cleanup-analytics',
-  '0 4 * * 0',  -- chaque dimanche à 4h
-  $$DELETE FROM analytics_events WHERE created_at < NOW() - INTERVAL '90 days'$$
-);
-```
+Ce que les tâches ne couvrent pas encore :
 
-Ces jobs doivent être vérifiés mensuellement via `SELECT * FROM cron.job;` pour confirmer qu'ils sont actifs.
+- **Journal de sécurité (`public.audit_logs`)** : aucune tâche ne le purge. La tâche `audit_logs_cleanup` de la migration
+  042 n'existe pas en production. Le 28/11/2026, la table compte 10 lignes ; la plus ancienne date du 19/03/2026, aucune
+  n'a plus d'un an. La migration `supabase/migrations/20261128_audit_logs_cleanup.sql` crée la purge à un an que la page
+  publique de suppression du compte promet (`audit_logs_cleanup`, chaque dimanche à 3 h). **À appliquer par Frédéric en
+  production avant de donner l'adresse de cette page à Google Play, et au plus tard avant le 19/03/2027.**
+- **Réservations (`anonymize-old-bookings`)** : aucune tâche en production ; l'anonymisation de la section 3.3 n'est pas
+  planifiée. Décision de Frédéric.
+
+Vérification, chaque mois (lecture seule) : `select jobname, schedule, active from cron.job order by jobname;`.
 
 ### 3.2 Suppression de compte utilisateur
 
@@ -76,24 +77,46 @@ Ces jobs doivent être vérifiés mensuellement via `SELECT * FROM cron.job;` po
 3. **Relevé des fichiers, en lecture seule** : dossiers du compte et de sa fiche dans les seaux de dépôt, sessions de
    suivi GPS de son index (`lib/suppression-compte-fichiers.ts`).
 4. **Journal de sécurité** (`audit_logs`), puis **suppression du compte Auth** (`supabase.auth.admin.deleteUser`), en
-   premier : si la base la refuse, rien n'est effacé (500).
-5. **Tables sans lien de cascade** (phase 3 de la route : fiche, réservations, équipe d'une société…), jamais un devis ni
-   une facture.
+   premier : si la base la refuse, rien n'est effacé (500 `suppression_impossible`). Elle la refuse tant qu'une clé
+   sans action ou en `restrict` désigne le compte (relevé de la production du 28/11/2026 ; détail :
+   `docs/conformite/sentry-alerts.md`, sous la requête 4 bis) : devis et factures (refusés avant, 409), numérotation et
+   pièces comptables d'une société, DC4, pointages, charges fixes, offre ou candidature de la Bourse aux Marchés, avis
+   laissé par un client (`booking_reviews.client_id`), rapports de chantier d'une société (`rapports_btp.owner_id`, et
+   `rapports_btp.chantier_id` vers ses chantiers, effacés en cascade avec le compte), message envoyé par le compte
+   dans une conversation, même la sienne (`conversation_messages.sender_id`, vérifiée avant la cascade des
+   conversations). La page publique nomme chacun de ces refus ;
+   le support les traite à la main (cas A de la procédure). Le relevé ne donne pas l'action de
+   `profiles_artisan.user_id` ni d'une éventuelle clé de `profiles_client.id` vers le compte : si la fiche, ou la fiche de
+   particulier, part en cascade avec le compte, ce qui la désigne sans action (réservations, avis, déclarations sociales,
+   filleuls) fait aussi refuser la suppression, un refus que la page ne nomme pas (à relever par la requête 4 de la
+   procédure ; décision de Frédéric). Une suppression restée sans réponse (coupure réseau, passerelle en échec : 502,
+   503 ou 504, exception) est vérifiée en relisant le compte : disparu, la suppression continue ; présent, rien n'est
+   effacé ; impossible à relire, réponse 500 `suppression_non_confirmee` et e-mail au support, qui vérifie et termine.
+5. **Tables sans lien de cascade** (phase 3 de la route : fiche et ce qui la désigne sans action, avis reçus,
+   déclarations sociales, journal du parrainage, lien des filleuls retiré, fiche de particulier par son identifiant,
+   réservations, équipe d'une société…), jamais un devis ni une facture.
 6. **Fichiers relevés**, effacés seau par seau. Ce qui reste (lot refusé, plafond d'appels, fichier « à vérifier » hors
    des dossiers du compte) rend une réponse 207 ; avant de répondre, la route le signale au support par e-mail
    (`lib/suppression-compte-signalement.ts`), qui l'efface à la main sous 30 jours (`docs/conformite/sentry-alerts.md`,
    alerte 8). Même e-mail après une erreur inattendue survenue une fois le compte supprimé. L'alerte Sentry part aussi du
    journal, mais le SDK serveur de Sentry ne sait pas envoyer depuis le Worker : elle ne suffit pas.
 
+Les étapes 5 et 6, et l'e-mail au support, tournent dans une promesse confiée à `after()` de `next/server` (OpenNext la
+passe à `ctx.waitUntil` du Worker) et attendue par la réponse : une connexion coupée par l'appli ne les arrête pas.
+
 **Suppression faite par le support** (demande par e-mail, compte refusé en ligne) : même périmètre, à la main, sous 30
 jours, documents comptables exceptés ; les fichiers sont relevés avant la suppression du compte, puis effacés par
-l'interface Storage de Supabase ; un compte qui détient des documents à conserver n'est pas supprimé mais fermé (forme à
-décider par Frédéric) (`docs/conformite/sentry-alerts.md`, « Suppression faite à la main »).
+l'interface Storage de Supabase ; un compte qui détient des documents à conserver n'est pas supprimé mais fermé, et sa
+fiche, que ces documents désignent, est gardée, dépubliée et réduite à l'identité de l'émetteur (forme à décider par
+Frédéric, avec son comptable) (`docs/conformite/sentry-alerts.md`, « Suppression faite à la main », cas B).
 
 Aucun e-mail de confirmation n'est envoyé à l'utilisateur. Le délai maximal est de 30 jours après la demande (politique
 de confidentialité) ; en ligne, la suppression est immédiate, sauf les restes signalés par une réponse 207.
 
 ### 3.3 Anonymisation des réservations
+
+**Prévue, non planifiée** : la tâche ci-dessous n'existe pas en production (relevé du 28/11/2026, section 3.1) ; sa
+mise en place, et les colonnes réelles qu'elle viserait, sont à la décision de Frédéric.
 
 Après 3 ans, les réservations ne sont pas supprimées mais anonymisées :
 
@@ -152,6 +175,10 @@ Cache de diffusion : en offre FREE, l'effacement d'un fichier n'invalide pas le 
 ### 4.3 Demandes d'effacement et backups
 
 En cas de demande d'effacement (Art. 17), la suppression est effectuée sur la base de production : aussitôt en ligne, dans les 30 jours à la main. En offre FREE, aucune sauvegarde de Supabase ne la retarde (section 4.1) ; si une sauvegarde est faite un jour (export, offre payante), sa durée devra être annoncée au demandeur sur la page publique de suppression du compte.
+
+### 4.4 Journal d'authentification de Supabase
+
+Supabase Auth peut écrire son journal d'audit (connexions, rafraîchissements de session, déconnexions : adresse e-mail ou téléphone, nom, parfois adresse IP) dans la table `auth.audit_log_entries`, sans durée ni purge (réglage « Write audit logs to the database », Authentication → Configuration → Audit Logs ; https://supabase.com/docs/guides/auth/audit-logs). Le 28/11/2026, cette table était vide (0 ligne, relevé en lecture seule) : Supabase Auth n'écrit pas son journal d'audit dans la base de production, et rien n'y reste après la suppression d'un compte. Si l'écriture du journal d'audit dans la base était activée un jour, il faudrait revoir la page publique de suppression du compte (« Votre compte : adresse e-mail, mot de passe et nom » effacés ; « Journal de sécurité » sans les connexions) et prévoir une purge, avec sa durée annoncée.
 
 ---
 

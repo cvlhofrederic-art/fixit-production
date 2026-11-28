@@ -10,12 +10,13 @@
 //   déconnexion) ;
 // - syndic, super admin, administrateur en « vue en tant que » : requête sans confirmation, que la route refuse elle-même
 //   (décision C16 : la comptabilité des syndics n'est pas encore couverte par le contrôle des documents ; 403
-//   suppression_en_ligne_fermee depuis le 27/11/2026), son message affiché (FR, PT), rien d'effacé, aucun appel au
-//   stockage ;
+//   suppression_en_ligne_fermee, ajouté par cette branche), son message affiché (FR, PT), rien d'effacé, aucun appel
+//   au stockage ;
 // - fichiers du compte (27/11/2026) : artisan (sa fiche) et particulier (sans fiche, sa photo sous clients/{compte}/)
 //   sans document, la route efface leurs fichiers du stockage avant la déconnexion ; relevé des fichiers impossible :
 //   refus affiché (FR, PT), rien d'effacé ;
-// - page PT : les refus de la route s'affichent en portugais ;
+// - pages PT et EN : les refus de la route s'affichent dans la langue de la page (EN : quatrième passe du 28/11/2026),
+//   suppression non confirmée comprise (500 suppression_non_confirmee : le compte a peut-être été supprimé) ;
 // - texte au-dessus du bouton (relecture adverse du 28/11/2026) : ce que la suppression garde, journal de sécurité et
 //   documents comptables avec leur durée, en FR, PT et EN, plus jamais une suppression « totale ».
 // Données fictives : @exemple.test.
@@ -24,7 +25,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextRequest } from 'next/server'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import en from '@/locales/en.json'
 import fr from '@/locales/fr.json'
 import pt from '@/locales/pt.json'
@@ -72,7 +73,8 @@ const { default: MesDonneesRgpd } = await import('@/components/legal/MesDonneesR
 const { DELETE } = await import('@/app/api/user/delete-account/route')
 const { baseQr } = await import('../helpers/aj-signalement-base')
 const { reinitialiserSimulQr, simulQr } = await import('../helpers/aj-signalement-routes')
-const { authQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { authQr, clientInvitationQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { AuthRetryableFetchError } = await import('@supabase/supabase-js')
 const { appelsStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
 const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
 const { suppressionEnLigneOuverte } = await import('@/lib/suppression-compte')
@@ -104,13 +106,15 @@ function connecter(role: string, roleOriginal: string | null = null): void {
 const PARCOURS = {
   fr: { bouton: fr.rgpd.deleteButton, champ: `Tapez ${MOT_CONFIRMATION_SUPPRESSION.fr} pour confirmer`, mot: MOT_CONFIRMATION_SUPPRESSION.fr, confirmer: fr.rgpd.confirmDelete },
   pt: { bouton: pt.rgpd.deleteButton, champ: `Escreva ${MOT_CONFIRMATION_SUPPRESSION.pt} para confirmar`, mot: MOT_CONFIRMATION_SUPPRESSION.pt, confirmer: pt.rgpd.confirmDelete },
+  // Page EN (/en/privacy/my-data/) : variante « en » du composant.
+  en: { bouton: en.rgpd.deleteButton, champ: `Type ${MOT_CONFIRMATION_SUPPRESSION.en} to confirm`, mot: MOT_CONFIRMATION_SUPPRESSION.en, confirmer: en.rgpd.confirmDelete },
 } as const
 
 async function demanderLaSuppression(langue: keyof typeof PARCOURS = 'fr'): Promise<void> {
   const p = PARCOURS[langue]
   render(
     <LanguageProvider initialLocale={langue}>
-      <MesDonneesRgpd />
+      <MesDonneesRgpd variante={langue === 'en' ? 'en' : 'fr'} />
     </LanguageProvider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: p.bouton }))
@@ -324,6 +328,114 @@ describe('MesDonneesRgpd — page PT : les refus de la route en portugais', () =
     )
     expect(await screen.findByText('Profissional')).toBeTruthy()
     expect(screen.queryByText('Artisan')).toBeNull()
+  })
+})
+
+// ── Quatrième passe du 28/11/2026 : page EN, et suppression du compte non confirmée ──
+// La page EN (variante « en ») affichait en français les refus de la route ; une suppression du compte restée sans
+// réponse et impossible à relire rend 500 suppression_non_confirmee (le compte a peut-être été supprimé) : chaque page
+// le dit dans sa langue, sans dire que rien n'a été effacé.
+
+const MESSAGE_NON_CONFIRMEE = 'Nous n’avons pas pu confirmer la suppression de votre compte : elle a peut-être abouti. Contactez le support, qui vérifie et termine la suppression si besoin.'
+const MESSAGE_NON_CONFIRMEE_PT = 'Não foi possível confirmar a eliminação da sua conta: pode já ter sido concluída. Contacte o suporte, que verifica e conclui a eliminação, se necessário.'
+const MESSAGE_NON_CONFIRMEE_EN = 'We could not confirm that your account was deleted: it may already have been. Contact support, who will check and complete the deletion if needed.'
+
+/** Suppression du compte sans réponse (coupure réseau : AuthRetryableFetchError, statut 0), relecture du compte refusée. */
+function couperSuppressionEtRelecture(): void {
+  const espion = vi.spyOn(clientInvitationQr.auth.admin, 'deleteUser').mockImplementation(async (id: string) => {
+    authQr.appels.push({ methode: 'deleteUser', args: [id] })
+    authQr.comptes = authQr.comptes.filter((c) => c.id !== id)
+    return { data: null, error: new AuthRetryableFetchError('fetch failed', 0) }
+  })
+  authQr.echecs.getUserById = 'fetch failed'
+  onTestFinished(() => espion.mockRestore())
+}
+
+describe('MesDonneesRgpd — page EN : les refus de la route en anglais', () => {
+  it('artisan qui détient une facture : le refus de la route, traduit', async () => {
+    connecter('artisan')
+    await demanderLaSuppression('en')
+    expect(await screen.findByText('Your account holds accounting documents (quotes or invoices) that the law requires us to keep: contact support to delete your account.')).toBeTruthy()
+    expect(screen.queryByText(MESSAGE_DOCUMENTS)).toBeNull()
+    attendreRequeteConfirmee()
+    expect(appelsSuppressionCompte()).toEqual([])
+  })
+
+  it('référence restante (la base refuse la suppression du compte) : texte anglais, rien n’est effacé', async () => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    authQr.echecs.deleteUser = 'Database error deleting user'
+    await demanderLaSuppression('en')
+    expect(await screen.findByText('Your account could not be deleted and no data has been erased: contact support.')).toBeTruthy()
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+  })
+
+  it('relevé des fichiers impossible : texte anglais, jamais le message français, rien n’est effacé', async () => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    poserObjetQr('artisan-photos', `${FICHE}/chantier.jpg`)
+    stockageQr.echecs.push({ op: 'list', seau: 'artisan-photos' })
+    await demanderLaSuppression('en')
+    expect(await screen.findByText('Your files could not be checked and no data has been erased: try again in a few minutes or contact support.')).toBeTruthy()
+    expect(screen.queryByText(MESSAGE_FICHIERS)).toBeNull()
+    expect(objetsQr('artisan-photos')).toEqual([`${FICHE}/chantier.jpg`])
+  })
+
+  it.each([
+    ['syndic', 'syndic', null],
+    ['administrateur en « vue en tant que » artisan', 'artisan', 'super_admin'],
+  ])('%s, suppression en ligne fermée : texte anglais, jamais le message français', async (_cas, role, roleOriginal) => {
+    connecter(role, roleOriginal)
+    await demanderLaSuppression('en')
+    expect(await screen.findByText('Online deletion is not available for this account and no data has been erased: contact support to delete your account.')).toBeTruthy()
+    expect(screen.queryByText(MESSAGE_FERMEE)).toBeNull()
+    expect(appelsSuppressionCompte()).toEqual([])
+  })
+
+  it('autre refus (trop de demandes) : texte anglais générique, jamais le message de la route', async () => {
+    connecter('artisan')
+    simulQr.refuser = ['delete_account_']
+    await demanderLaSuppression('en')
+    expect(await screen.findByText('Error while deleting your account.')).toBeTruthy()
+    expect(screen.queryByText('trop_de_demandes')).toBeNull()
+  })
+})
+
+// Relecture adverse du 28/11/2026 (reprise de la quatrième passe) : depuis que la page EN a sa table des refus, le refus
+// d'un gestionnaire AJ Signalement (403, { error: 'demande_au_cabinet', message }, sans code) y rendait le texte
+// générique, comme sur la page PT ; avant, la page EN affichait le message de la route. Chaque page dit à ce
+// gestionnaire de s'adresser à son cabinet, dans sa langue.
+describe('MesDonneesRgpd — compte AJ Signalement géré par son cabinet (403 demande_au_cabinet)', () => {
+  it.each([
+    ['fr', 'Votre compte AJ Signalement est géré par votre employeur : adressez votre demande au cabinet.'],
+    ['pt', 'A sua conta AJ Signalement é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.'],
+    ['en', 'Your AJ Signalement account is managed by your employer: send your request to the firm.'],
+  ] as const)('%s : le message dit de s’adresser au cabinet, jamais le texte générique ; rien n’est supprimé', async (langue, attendu) => {
+    baseQr.etat.tables.factures = []
+    connecter('gestionnaire_signalement')
+    await demanderLaSuppression(langue)
+    expect(await screen.findByText(attendu)).toBeTruthy()
+    for (const generique of ['Erro ao eliminar a conta.', 'Error while deleting your account.']) expect(screen.queryByText(generique)).toBeNull()
+    attendreRequeteConfirmee()
+    expect(appelsSuppressionCompte()).toEqual([])
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+  })
+})
+
+describe('MesDonneesRgpd — suppression du compte non confirmée (500 suppression_non_confirmee)', () => {
+  it.each([
+    ['fr', MESSAGE_NON_CONFIRMEE],
+    ['pt', MESSAGE_NON_CONFIRMEE_PT],
+    ['en', MESSAGE_NON_CONFIRMEE_EN],
+  ] as const)('%s : le message de la page dit que la suppression a peut-être abouti, jamais que rien n’a été effacé ; pas de déconnexion', async (langue, attendu) => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    couperSuppressionEtRelecture()
+    await demanderLaSuppression(langue)
+    expect(await screen.findByText(attendu)).toBeTruthy()
+    expect(attendu).not.toMatch(/aucune donnée|nenhum dado|no data/)
+    attendreRequeteConfirmee()
+    expect(sessionSimulee.deconnexions).toBe(0)
   })
 })
 

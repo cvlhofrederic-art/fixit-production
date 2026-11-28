@@ -46,14 +46,27 @@
 
 ### 8. Suppression de compte RGPD incomplète
 - **Trigger** : `DELETE /api/user/delete-account` a supprimé le compte, mais des lignes ou des fichiers restent (réponse
-  207), ou une erreur inattendue l'a interrompue après la suppression du compte (réponse 500).
+  207), ou une erreur inattendue l'a interrompue après la suppression du compte (réponse 500), ou la suppression du
+  compte n'a pas pu être confirmée : sa réponse n'est pas arrivée (coupure réseau, passerelle en échec : 502, 503 ou
+  504, exception) et la relecture du compte non plus (réponse 500 `suppression_non_confirmee` : le compte a peut-être
+  été supprimé).
 - **Signalement au support (le canal dont dépend la promesse des 30 jours)** : un e-mail à `contact@vitfix.io`, envoyé
   par la route AVANT sa réponse (`lib/suppression-compte-signalement.ts`, par Resend), objet « [RGPD] Suppression de
   compte incomplète : à effacer au plus tard le JJ/MM/AAAA » (30 jours après la suppression). Il donne le compte, la
   fiche, la société d'un salarié, les tables et chaque reste de fichiers sous ce qu'il faut en faire ; après une erreur
-  inattendue, il dit que ce qui reste n'est pas connu (requête 1 de la section suivante). Un envoi manqué est journalisé
-  (« Signalement au support non envoyé… », ligne JSON des journaux du Worker, avec le compte). **Effacer l'e-mail une fois
-  la suppression terminée** : il porte les identifiants d'un compte supprimé (`docs/data-retention-policy.md`).
+  inattendue, il dit que ce qui reste n'est pas connu (requête 1 de la section suivante) ; pour une suppression non
+  confirmée, il dit de vérifier d'abord si le compte existe encore (Authentication → Users) : s'il existe, rien n'a été
+  effacé et la demande se reprend comme une suppression faite à la main ; sinon, les requêtes 3 et 1 de la section
+  suivante, et les restes de fichiers qu'il liste (fichiers à vérifier, dossiers non parcourus, sessions de suivi non
+  vérifiées), que la requête 1 ne retrouve pas une fois le compte supprimé. Un envoi manqué est journalisé (« Signalement au support non envoyé… », ligne JSON des journaux du Worker,
+  avec le compte). **Effacer l'e-mail une fois la suppression terminée** : il porte les identifiants d'un compte
+  supprimé (`docs/data-retention-policy.md`).
+- **Suppression interrompue** : la fin de la suppression (tables sans lien de cascade, fichiers, e-mail au support)
+  tourne dans une promesse confiée à `after()` de `next/server` (OpenNext la passe à `ctx.waitUntil` du Worker) et
+  attendue par la réponse : une connexion que l'appli coupe ne l'arrête pas. Son début est journalisé (« Compte
+  supprimé : effacement de ses données et de ses fichiers commencé », ligne JSON des journaux du Worker, avec `compte` et
+  `fiche`) : cette ligne sans « Account deletion completed » ensuite désigne une suppression arrêtée en cours de route,
+  à reprendre par les requêtes 3 et 1 de la section suivante pour ce compte et cette fiche.
 - **Sentry, en double seulement** : la route journalise aussi l'erreur « Suppression de compte RGPD incomplète »
   (message « Compte supprimé, données restantes non effacées »), mais le SDK serveur de Sentry ne sait pas l'envoyer
   depuis le Worker : il passe par `node:https.request`, et le Worker (`wrangler.toml` : `compatibility_date` 2024-09-23,
@@ -81,7 +94,8 @@
   - `compte`, `fiche` : identifiants complets du compte supprimé et de sa fiche (`null` sans fiche) ;
   - `societe` : pour un salarié d'une société seulement, le compte du gérant, dont les fiches désignent ce qui reste à
     la société ;
-  - `tables` : tables restées en échec, à vider pour ce compte (colonnes de la phase 3 de la route) ;
+  - `tables` : tables restées en échec, à vider pour ce compte (colonnes de la phase 3 de la route) ; pour une
+    suppression non confirmée, toutes celles de la requête 3, si le compte n'existe plus ;
   - `fichiersRestants` : objets restés dans le stockage (un dossier non parcouru compte pour un, une session de suivi
     non vérifiée pour deux : elle et son entrée d'index) ;
   - `fichiersEnEchec`, `fichiersHorsPlafond` : fichiers du compte (`seau/chemin`), à effacer tels quels ; une session de
@@ -124,11 +138,13 @@ La route est seule à relever et effacer les fichiers d'un compte et ses tables 
 depuis le tableau de bord de Supabase (Authentication → Users) laisse tous ses fichiers et ces tables (fiche publique,
 réservations, services, disponibilités, absences, abonnement, suivi, équipe…). Quand le support supprime un compte
 lui-même — demande reçue par e-mail (page publique, « Ou par e-mail »), compte refusé par la route (409
-`documents_a_conserver`, 500 `suppression_impossible`) —, il efface ses données et ses fichiers **dans les 30 jours** qui
-suivent la demande (promesse de la page publique), sauf ce que la page dit conservé : devis et factures et leur
-numérotation, et les autres pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie),
-10 ans. Un compte syndic ou super admin (403 `suppression_en_ligne_fermee`, décision C16) est hors de cette procédure :
-la comptabilité des copropriétés n'y est pas couverte, Frédéric le traite à part.
+`documents_a_conserver`, 500 `suppression_impossible`), suppression non confirmée (500 `suppression_non_confirmee`, le
+compte existe encore) —, il efface ses données et ses fichiers **dans les 30 jours** qui suivent la demande (promesse de
+la page publique), sauf ce que la page dit conservé : devis et factures et leur numérotation, le profil professionnel
+qu'ils désignent réduit à l'identité de l'émetteur (cas B), et les autres pièces comptables d'une société (dépenses,
+situations de travaux, retenues de garantie), 10 ans. Un compte syndic ou super admin (403
+`suppression_en_ligne_fermee`, décision C16) est hors de cette procédure : la comptabilité des copropriétés n'y est pas
+couverte, Frédéric le traite à part.
 
 **Dossiers du compte** : mêmes règles que `dossiersDuCompte` de `lib/suppression-compte-fichiers.ts`, pour `<compte>`
 (`auth.users.id`) et `<fiche>` (`profiles_artisan.id` de sa fiche, s'il en a une) :
@@ -150,28 +166,67 @@ Société (le compte du gérant) : ses dossiers et ceux de sa fiche, jamais ceux
 **Marche à suivre** (les requêtes de lecture se lancent dans l'éditeur SQL de Supabase ; une requête d'écriture, Frédéric
 clique lui-même Run)
 1. Vérifier que la demande vient de l'adresse e-mail du compte (demande par e-mail).
-2. **Avant toute suppression** (la fiche et ses colonnes partent avec le compte), relever et garder le résultat des
-   requêtes 0, 1 et 2 ci-dessous (lecture seule).
+2. **Avant toute suppression** (la requête 3, ou la cascade du compte, effacent la fiche et ses colonnes), relever et
+   garder le résultat des requêtes 0, 1 et 2 ci-dessous (lecture seule).
 3. **Cas A — rien à conserver** (la requête 0 ne compte rien) :
-   1. supprimer le compte : Supabase → Authentication → Users → le compte → Delete user ; ses données rattachées par
+   1. requête 3 (écriture) : les tables sans lien de cascade, celles de la phase 3 de la route, dans son ordre, fiche
+      comprise. Elle passe avant « Delete user » : si la fiche, ou la fiche de particulier, part en cascade avec le
+      compte (action de `profiles_artisan.user_id` et clé de `profiles_client.id`, absentes du relevé du 28/11/2026 :
+      voir sous la requête 4 bis), ce qui la désigne sans action (réservations, avis, déclarations sociales, filleuls)
+      ferait refuser la suppression du compte ;
+   2. supprimer le compte : Supabase → Authentication → Users → le compte → Delete user ; ses données rattachées par
       cascade partent avec lui. Si Supabase refuse, une référence le retient : la requête 4 (lecture) donne les tables
-      en `restrict` ou `aucune action` ; une ligne à conserver (devis, facture, numérotation, pièce comptable) mène au
-      cas B, une autre (charges fixes, offre ou candidature de la Bourse aux Marchés) s'efface d'abord, puis on recommence ;
-   2. requête 3 (écriture) : les tables sans lien de cascade, celles de la phase 3 de la route, dans son ordre ;
+      en `restrict` ou `aucune action` (relevé du 28/11/2026 sous la requête 4 bis) ; une ligne à conserver (devis,
+      facture, numérotation, pièce comptable) mène au cas B ; les autres s'effacent d'abord (requête 3 bis pour celles
+      qu'elle couvre), puis on recommence : charges fixes (`charges_fixes.owner_id`), pointages et DC4 d'une société
+      (`pointages_btp.owner_id`, `dc4_btp.owner_id`, en `restrict`), offre ou candidature de la Bourse aux Marchés
+      (`marches.publisher_user_id`, `marches_candidatures.artisan_user_id`), avis laissé par le compte sur un
+      professionnel (`booking_reviews.client_id`), rapports de chantier d'une société (`rapports_btp.owner_id`, et
+      `rapports_btp.chantier_id` vers ses chantiers, que `chantiers_btp.owner_id` efface en cascade avec le compte),
+      message envoyé par le compte (`conversation_messages.sender_id`), même dans ses propres conversations : PostgreSQL
+      vérifie cette clé sans action avant que la cascade des conversations n'efface leurs messages ; dans la
+      conversation d'une autre partie (celle d'une société, pour un salarié), cette partie perd le message ;
    3. étape 5 ci-dessous.
 4. **Cas B — documents à conserver** (la requête 0 compte au moins une ligne ; refus 409, ou 500 de la base) :
-   **proposition à valider par Frédéric avant le premier usage**. Le compte n'est pas supprimé : ses devis, factures,
-   numérotation et pièces comptables le désignent (clés sans action ou en `restrict` vers `auth.users`), et sa
-   suppression effacerait par cascade `user_storage`, où vivent les devis et les factures d'un artisan.
-   1. requête 3 (écriture), sans la ligne `pt_fiscal_series` (séries de la numérotation portugaise, gardées avec elle) ;
-   2. pour chaque autre table que donne la requête 4 : effacer les lignes du compte, sauf `devis`, `factures`,
-      `factures_recues`, `pt_fiscal_documents`, `doc_sequences`, `situations_btp`, `retenues_btp`, `depenses_btp` ;
-      dans `user_storage`, garder seulement les clés `fixit_documents_*` et `fixit_drafts_*` ; `dc4_btp`,
-      `pointages_btp`, `charges_fixes` et la Bourse aux Marchés s'effacent ;
-   3. fermer le compte sans le supprimer (forme à décider par Frédéric : adresse e-mail remplacée, nom et métadonnées
-      vidés, mot de passe et sessions retirés, connexion bloquée), pour que la page reste vraie (« Votre compte :
-      adresse e-mail, mot de passe et nom » effacés) ;
-   4. étape 5 ci-dessous.
+   **proposition à valider par Frédéric, avec son comptable, avant le premier usage**. Ni le compte ni sa fiche ne sont
+   supprimés : les documents conservés les désignent. Les devis et les factures désignent la fiche (`devis.artisan_id`
+   et `factures.artisan_id`, en `restrict`) et le compte (`devis.artisan_user_id` et `factures.artisan_user_id`, sans
+   action) ; la numérotation et les pièces comptables d'une société désignent le compte (`doc_sequences`,
+   `situations_btp`, `retenues_btp`, `depenses_btp`, en `restrict`) ; supprimer le compte effacerait en outre par
+   cascade `factures_recues` et `user_storage`, où vivent les devis et les factures d'un artisan.
+   Tables conservées, jamais touchées dans ce cas : `devis`, `factures`, `factures_recues`, `pt_fiscal_documents`,
+   `pt_fiscal_series`, `doc_sequences`, `situations_btp`, `retenues_btp`, `depenses_btp`.
+   Lignes qu'une table conservée désigne, jamais effacées dans ce cas : la fiche (`profiles_artisan`), le compte
+   (`auth.users`), les séries (`pt_fiscal_series`, par `pt_fiscal_documents.series_id`) et les chantiers qu'un document
+   conservé désigne (`chantiers_btp`, par `chantier_id` de `devis`, `factures`, `situations_btp`, `retenues_btp` et
+   `depenses_btp`, d'après les migrations 029, 060 et 061 : à relever en production par la requête 4 bis sur
+   `public.chantiers_btp`).
+   1. requête 3 (écriture), sans ses lignes marquées « sauf cas B » (`pt_fiscal_series`, `profiles_artisan`) ;
+   2. requête 5 (écriture) : ce que la cascade du compte et de la fiche aurait effacé (clés du relevé du 28/11/2026),
+      hors des tables conservées et des lignes qu'elles désignent ; dans `user_storage`, elle garde seulement les clés
+      `fixit_documents_*` et `fixit_drafts_*` ; `dc4_btp`, `pointages_btp`, `charges_fixes` (requête 3) et les
+      candidatures de la Bourse aux Marchés s'effacent, une offre publiée après avoir vu ce qui en dépend (Table Editor
+      de Supabase). Puis la requête 6 (lecture) : pour toute autre ligne qu'elle compte hors des tables conservées et
+      des lignes qu'elles désignent, faire à la main ce que la suppression aurait fait : effacer les lignes (cascade,
+      `restrict`, aucune action) ou vider la colonne (`set null`) ;
+   3. requête 7 (écriture) : garder la fiche, dépubliée (`active` à false) et vidée de ce que les documents conservés
+      n'exigent pas : en garder l'identité de l'émetteur, que ces documents portent (raison sociale `company_name`, forme
+      juridique `legal_form`, adresse `company_address`, `company_city` et `company_postal_code`, identifiants légaux
+      `siret`, `siren`, `rcs_number`, `tva_intra`, `nif_encrypted`, `siret_encrypted` avec `pii_encryption_version`,
+      capital `share_capital`), vider le reste (présentation, coordonnées, photos et logo, pièces, zones, réglages,
+      parrainage, contrôles : chaque autre colonne de la fiche reprend sa valeur par défaut) ; les mentions d'assurance
+      (`insurance_name`, `insurance_number`, `insurance_coverage`) et du médiateur (`mediator_name`, `mediator_url`), que
+      la requête 7 ne touche pas, sont à trancher avec le comptable. La page publique l'annonce (« Profil professionnel
+      d'un compte dont les devis et factures sont conservés » : 10 ans, comme eux). La même requête vide les chantiers
+      gardés de leur client, de leur adresse, de leur description, de leur équipe et de leur position, qu'aucune ligne de
+      « Ce qui est conservé » n'annonce ;
+   4. fermer le compte sans le supprimer (forme à décider par Frédéric : adresse e-mail remplacée, nom et métadonnées
+      vidés, mot de passe et sessions retirés, identités de connexion effacées, connexion bloquée), pour que la page
+      reste vraie (« Votre compte : adresse e-mail, mot de passe et nom » effacés). Une identité de connexion par Google
+      garde, dans `identity_data`, ce que le fournisseur a transmis (nom, adresse e-mail) :
+      `delete from auth.identities where user_id = '<compte>';` (écriture ; contrôle :
+      `select count(*) from auth.identities where user_id = '<compte>';` rend 0) ;
+   5. étape 5 ci-dessous.
 5. Effacer par l'interface Storage de Supabase (Storage → seau → dossier → cocher → Delete ; une suppression SQL
    directe dans `storage.objects` est refusée par Supabase) : les fichiers de la requête 1, sessions de suivi comprises
    après le contrôle de leur champ `artisan_user_id` ; puis, parmi les fichiers que désigne la requête 2 hors de ces
@@ -198,28 +253,142 @@ union all select 'user_storage (documents)', count(*) from public.user_storage u
 (Un salarié d'une société : ses devis et factures sont à la société, seule la base compte pour lui, pas `user_storage`.)
 
 Requête 3 — tables sans lien de cascade (ÉCRITURE : Frédéric clique Run ; les mêmes que la phase 3 de la route, dans
-son ordre ; sans fiche, retirer le bloc « fiche ») :
+son ordre ; sans fiche, retirer le bloc « fiche » ; cas B : retirer les lignes marquées « sauf cas B ») :
 ```sql
 delete from public.booking_messages where sender_id = '<compte>';
 delete from public.bookings where client_id = '<compte>';
 -- fiche
-delete from public.pt_fiscal_series where artisan_id = '<fiche>';
+delete from public.pt_fiscal_series where artisan_id = '<fiche>'; -- sauf cas B
 delete from public.artisan_photos where artisan_id = '<fiche>';
-delete from public.availability_services where artisan_id = '<fiche>';
+delete from public.availability where artisan_id = '<fiche>';
 delete from public.artisan_absences where artisan_id = '<fiche>';
-delete from public.artisan_notifications where artisan_id = '<fiche>';
+delete from public.booking_reviews where artisan_id = '<fiche>';
+delete from public.reviews where artisan_id = '<fiche>';
 delete from public.bookings where artisan_id = '<fiche>';
 delete from public.services where artisan_id = '<fiche>';
-delete from public.profiles_artisan where id = '<fiche>';
+delete from public.declarations_sociales where artisan_id = '<fiche>';
+delete from public.referral_risk_log where artisan_id = '<fiche>';
+update public.profiles_artisan set referral_parrain_id = null where referral_parrain_id = '<fiche>';
+delete from public.profiles_artisan where id = '<fiche>'; -- sauf cas B
 -- compte
+delete from public.reviews where client_id = '<compte>';
+delete from public.profiles_client where id = '<compte>';
 delete from public.profiles_client where user_id = '<compte>';
 delete from public.subscriptions where user_id = '<compte>';
+delete from public.artisan_notifications where artisan_id = '<compte>';
 delete from public.tracking_sessions where artisan_id = '<compte>';
 delete from public.pro_team_members where company_id = '<compte>';
 delete from public.charges_fixes where owner_id = '<compte>';
 ```
 (Une table absente de la production : retirer sa ligne. Les tables syndic de la route ne concernent que les comptes
-syndic, hors de cette procédure.)
+syndic, hors de cette procédure. La ligne `update` retire le lien des filleuls de la fiche vers elle : ils gardent leur
+compte et leur fiche. En production, la fiche d'un particulier a pour `id` le compte et un `user_id` vide : relevé du
+28/11/2026. Les disponibilités désignent la fiche, les notifications le compte : relevé du 28/11/2026.)
+
+Requête 3 bis — lignes qui retiennent le compte (ÉCRITURE : Frédéric clique Run ; cas A seulement, quand la suppression
+du compte est refusée et que la requête 4 désigne ces tables ; les mêmes effacements qu'annonce la page publique) :
+```sql
+delete from public.booking_reviews where client_id = '<compte>';
+delete from public.rapports_btp where owner_id = '<compte>';
+delete from public.rapports_btp where chantier_id in (select id from public.chantiers_btp where owner_id = '<compte>');
+delete from public.conversation_messages where sender_id = '<compte>';
+delete from public.charges_fixes where owner_id = '<compte>';
+delete from public.pointages_btp where owner_id = '<compte>';
+delete from public.dc4_btp where owner_id = '<compte>';
+```
+(Offre ou candidature de la Bourse aux Marchés : à effacer après avoir vu ce qui en dépend, Table Editor de Supabase.)
+
+Requête 5 — cas B, ce que la cascade du compte et de la fiche aurait effacé (ÉCRITURE : Frédéric clique Run ; après la
+requête 3 sans ses lignes « sauf cas B » ; clés du relevé du 28/11/2026, hors des tables conservées et des lignes
+qu'elles désignent ; une table ou une colonne absente de la production : retirer sa ligne) :
+```sql
+-- fiche
+delete from public.photos where artisan_id = '<fiche>';
+delete from public.credits_log where artisan_id = '<fiche>';
+delete from public.marches_candidatures where artisan_id = '<fiche>';
+delete from public.referrals where parrain_id = '<fiche>';
+update public.referrals set filleul_id = null where filleul_id = '<fiche>';
+-- compte
+delete from public.marches_candidatures where artisan_user_id = '<compte>';
+delete from public.booking_reviews where client_id = '<compte>';
+delete from public.rapports_btp where owner_id = '<compte>';
+delete from public.rapports_btp where chantier_id in (select id from public.chantiers_btp where owner_id = '<compte>');
+delete from public.conversation_messages where sender_id = '<compte>';
+delete from public.conversations where artisan_id = '<compte>' or contact_id = '<compte>';
+delete from public.pointages_btp where owner_id = '<compte>';
+delete from public.dc4_btp where owner_id = '<compte>';
+delete from public.chantiers_btp where owner_id = '<compte>'
+  and not exists (select 1 from public.devis d where d.chantier_id = chantiers_btp.id)
+  and not exists (select 1 from public.factures f where f.chantier_id = chantiers_btp.id)
+  and not exists (select 1 from public.situations_btp s where s.chantier_id = chantiers_btp.id)
+  and not exists (select 1 from public.retenues_btp r where r.chantier_id = chantiers_btp.id)
+  and not exists (select 1 from public.depenses_btp e where e.chantier_id = chantiers_btp.id);
+delete from public.user_storage where user_id = '<compte>'
+  and key not like 'fixit\_documents\_%' and key not like 'fixit\_drafts\_%';
+update public.analytics_events set user_id = null where user_id = '<compte>';
+update public.audit_logs set user_id = null where user_id = '<compte>';
+update public.data_requests set user_id = null where user_id = '<compte>';
+```
+(Les journaux du parrainage partent avec les parrainages de la fiche (`referral_risk_log.referral_id`, en cascade). Si la
+base refuse l'effacement de ces parrainages à cause de `credits_log.referral_id` (le crédit d'un filleul, migration 010),
+retirer d'abord ce lien : `update public.credits_log set referral_id = null where referral_id in (select id from
+public.referrals where parrain_id = '<fiche>');`. Le journal de sécurité reste, sans lien avec le compte, comme après
+une suppression.)
+
+Requête 6 — inventaire des lignes qui désignent le compte ou la fiche (lecture seule ; chaque clé étrangère vers
+`auth.users` ou `public.profiles_artisan` hors du schéma auth, avec son action et son nombre de lignes, les clés qui ont
+des lignes en tête). Cas B : après les requêtes 3, 5 et 7, il ne doit plus rester de ligne que dans les tables
+conservées, pour les chantiers gardés et pour ce qui reste à effacer à la main (une offre publiée sur la Bourse aux
+Marchés, par exemple). Elle donne aussi l'action de `profiles_artisan.user_id`, absente du relevé du 28/11/2026.
+```sql
+with p as (select '<compte>'::uuid as compte, nullif('<fiche>', '')::uuid as fiche)
+select c.conrelid::regclass::text as table_, a.attname as colonne,
+       case c.confdeltype when 'c' then 'cascade' when 'n' then 'set null' when 'r' then 'restrict'
+                          when 'a' then 'aucune action' else c.confdeltype::text end as a_la_suppression,
+       substring(query_to_xml(format('select count(*) as n from %s where %I = %L', c.conrelid::regclass, a.attname,
+         case when c.confrelid = 'auth.users'::regclass then p.compte else p.fiche end), false, true, '')::text
+         from '<n>([0-9]+)</n>')::int as lignes
+from pg_constraint c
+join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+cross join p
+where c.contype = 'f' and c.confrelid in ('auth.users'::regclass, 'public.profiles_artisan'::regclass)
+  and c.connamespace <> 'auth'::regnamespace
+order by 4 desc, 1, 2;
+```
+
+Requête 7 — cas B, fiche gardée et chantiers gardés (ÉCRITURE : Frédéric clique Run ; après les requêtes 3 et 5 ; la
+fiche garde l'identité de l'émetteur et, à trancher avec le comptable, les mentions d'assurance et du médiateur, que la
+requête ne touche pas ; chaque autre colonne de la fiche en production, relevé du 31/10/2026, reprend sa valeur par
+défaut ; une colonne obligatoire sans valeur par défaut que la base refuse : lui donner une valeur vide de son type) :
+```sql
+update public.profiles_artisan set active = false,
+  acre_actif = default, acre_date_fin = default, ape_code = default, auto_accept = default,
+  auto_block_duration_minutes = default, auto_reply_message = default, bio = default, categories = default,
+  certidao_extracted = default, credit_mois_gratuits = default, decennale_valid = default,
+  declaration_configuree = default, email = default, hourly_rate = default, id_document_verso_url = default,
+  insurance_expiry = default, insurance_scan_data = default, insurance_type = default, insurance_url = default,
+  insurance_verified = default, intervention_zones = default, kbis_extracted = default,
+  kbis_extracted_encrypted = default, kbis_url = default, kyc_checks = default, kyc_market = default,
+  kyc_rejection_reason = default, kyc_reviewed_at = default, kyc_reviewed_by = default, kyc_score = default,
+  kyc_status = default, kyc_verified_at = default, last_seen_at = default, latitude = default, logo_url = default,
+  longitude = default, marches_categories = default, marches_description = default, marches_opt_in = default,
+  marches_tarif_horaire = default, marches_tarif_journalier = default, marches_work_mode = default,
+  naf_code = default, naf_label = default, paiement_mention_devis = default, paiement_mention_facture = default,
+  paiement_modes = default, periodicite_declaration = default, phone = default, profile_photo_url = default,
+  qualibat_valid = default, rating_avg = default, rating_count = default, rc_pro_valid = default,
+  referral_code = default, referral_flagged = default, referral_parrain_id = default, rge_valid = default,
+  slug = default, subscription_tier = default, total_parrainages_reussis = default, tva_auto_activate = default,
+  tva_notified_level = default, type_activite = default, verified = default, zone_radius_km = default
+where id = '<fiche>';
+update public.chantiers_btp set client = default, adresse = default, description = default, equipe = default,
+  latitude = default, longitude = default
+where owner_id = '<compte>';
+```
+(Colonnes gardées : `company_name`, `legal_form`, `company_address`, `company_city`, `company_postal_code`, `siret`,
+`siren`, `rcs_number`, `tva_intra`, `nif_encrypted`, `siret_encrypted`, `pii_encryption_version`, `share_capital` ;
+techniques : `id`, `user_id`, `created_at`, `updated_at`, `language` (langue des documents conservés). Une colonne
+ajoutée à la fiche depuis le relevé du 31/10/2026 : la ranger parmi les gardées ou les vidées avant de lancer la
+requête.)
 
 Requête 4 — tables qui désignent un compte (lecture seule) :
 ```sql
@@ -231,6 +400,50 @@ join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
 where c.contype = 'f' and c.confrelid = 'auth.users'::regclass
 order by 1, 2;
 ```
+
+Requête 4 bis — tables qui désignent une fiche (lecture seule ; la requête 4 sur `public.profiles_artisan` ; la même
+sur `public.chantiers_btp` ou `public.pt_fiscal_series` pour les clés vers les chantiers et les séries du cas B) :
+```sql
+select c.conrelid::regclass as table_, a.attname as colonne,
+       case c.confdeltype when 'c' then 'cascade' when 'n' then 'set null' when 'r' then 'restrict'
+                          when 'a' then 'aucune action' else c.confdeltype::text end as a_la_suppression
+from pg_constraint c
+join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+where c.contype = 'f' and c.confrelid = 'public.profiles_artisan'::regclass
+order by 1, 2;
+```
+
+Relevé de la production du 28/11/2026 (requêtes 4 et 4 bis, lecture seule) : clés qui retiennent une fiche ou un compte,
+c'est-à-dire que la base refuse d'effacer tant qu'une ligne les désigne :
+- vers la fiche (`public.profiles_artisan`) : aucune action, `bookings.artisan_id`, `declarations_sociales.artisan_id`,
+  `profiles_artisan.referral_parrain_id`, `referral_risk_log.artisan_id` et `reviews.artisan_id` (la route et la
+  requête 3 les effacent, ou les détachent, avant la fiche) ; `restrict`, `devis.artisan_id` et `factures.artisan_id`
+  (cas B) ;
+- vers le compte (`auth.users`, hors du schéma auth) : aucune action, `booking_reviews.client_id`,
+  `charges_fixes.owner_id`, `conversation_messages.sender_id`, `devis.artisan_user_id`, `factures.artisan_user_id`,
+  `marches.publisher_user_id`, `marches_candidatures.artisan_user_id`, `rapports_btp.owner_id`, `ref_taux.updated_by`,
+  `ref_taux_audit.modifie_par`, `syndic_documents.uploaded_by`, `syndic_emails_analysed.response_approved_by`,
+  `syndic_pdf_generated.generated_by` et `syndic_pdf_templates.created_by` ; `restrict`, `dc4_btp.owner_id`,
+  `depenses_btp.owner_id`, `doc_sequences.artisan_user_id`, `pointages_btp.owner_id`, `retenues_btp.owner_id` et
+  `situations_btp.owner_id` ;
+- par une cascade : `rapports_btp.chantier_id` (aucune action) retient les chantiers, que `chantiers_btp.owner_id`
+  efface en cascade avec le compte ; `bookings.client_id` et `reviews.client_id` (aucune action) retiennent la fiche de
+  particulier (`profiles_client`) ; `bookings.service_id` (aucune action) retient les services de la fiche.
+- un message envoyé par le compte retient le compte même dans ses propres conversations : PostgreSQL vérifie
+  `conversation_messages.sender_id` (aucune action) avant que la cascade `conversations` → `conversation_messages`
+  n'efface ses messages (essai du 28/11/2026 sur un vrai PostgreSQL : refus quel que soit l'ordre des clés ; avec
+  `ON DELETE SET NULL` ou `CASCADE` sur cette colonne, la suppression passe).
+- absentes du relevé (il ne nomme que 6 des 82 clés en cascade vers le compte et 10 des 11 en `set null`), et qui
+  décident du succès de « Delete user » : l'action de `profiles_artisan.user_id` vers le compte (la migration 052 la
+  déclare en cascade) et une éventuelle clé de `profiles_client.id` vers le compte. Si la fiche, ou la fiche de
+  particulier, part en cascade avec le compte, ce qui la désigne sans action (réservations, avis, déclarations
+  sociales, filleuls) fait refuser la suppression du compte, en ligne (500 `suppression_impossible`) comme à la main :
+  d'où, au cas A, la requête 3 avant « Delete user ». La requête 4 donne ces deux clés.
+Les autres clés relevées (en cascade ou en `set null`, dont 82 en cascade vers le compte) ne retiennent rien par
+elles-mêmes ; une cascade fait toutefois refuser la suppression quand une clé sans action désigne ce qu'elle emporte :
+ci-dessus, et `profiles_client.user_id` (en cascade), pour une fiche de particulier dont `user_id` est le compte et que
+des réservations désignent (en production, aucune fiche n'a de `user_id` : relevé du 28/11/2026). Copie du relevé, que
+les tests confrontent à la route, à la page et à cette procédure : `tests/helpers/cles-suppression-compte.ts`.
 
 Requête 1 — fichiers rangés sous les dossiers du compte (lecture seule ; remplacer `<compte>`, `<fiche>` (`''` sans
 fiche) et `<societe>` (`''` hors salarié)). Elle sert aussi après un 207 : `compte`, `fiche` et `societe` de l'alerte
@@ -303,6 +516,54 @@ where o.bucket_id = 'profile-photos'
   and not exists (select 1 from public.user_storage s where position(o.name in coalesce(s.value::text, '')) > 0)
 order by o.created_at;
 ```
+Seconde requête du même relevé (lecture seule) : les fichiers rangés sous le dossier d'un compte ou d'une fiche qui
+n'existe plus. Jusqu'à la mise en production de cette version, la route ne supprime aucun fichier : un compte supprimé en
+ligne (société BTP et salarié depuis le 15/11/2026) laisse ses fichiers sous `{compte}/…`, `{racine}/{compte}/…`,
+`wallet/{fiche}/…`, `portfolio/{fiche}/…`, `artisan-photos/{fiche}/…`, `{profiles|logos}/{fiche}/…`, et son index de
+suivi `tracking/proprietaires/{compte}/…`, que plus rien ne retrouverait ensuite. Sont relevés : dans
+`artisan-documents`, `profile-photos` et `artisan-photos`, les objets dont le premier ou le deuxième dossier est un
+identifiant absent de `auth.users` et de `profiles_artisan` (le deuxième seulement sous une racine des dépôts d'un compte,
+jamais sous celles des cabinets de syndic, `syndic-ged/`, `syndic-interventions/` et `syndic-logos/`, ni sous le
+dossier d'un compte ou d'une fiche), sauf ceux qu'une fiche, un compte ou une sauvegarde
+désigne encore (logo d'une société déposé par un salarié parti) ; dans `tracking`, les entrées
+`proprietaires/{compte}/{jeton}` d'un compte disparu et les sessions `{jeton}.json` qu'elles désignent (n'effacer une
+session qu'après avoir vérifié que son champ `artisan_user_id` est ce compte). Leurs lignes rejoignent la même liste
+que Frédéric efface à la main.
+```sql
+with candidats as (
+  select o.bucket_id, o.name, o.created_at, d.dossier
+  from storage.objects o
+  cross join lateral (values
+    (case when split_part(o.name, '/', 2) <> '' then split_part(o.name, '/', 1) end),
+    (case when split_part(o.name, '/', 3) <> ''
+               and split_part(o.name, '/', 1) in ('misc', 'profiles', 'kbis', 'insurance', 'logos', 'messages', 'clients',
+                                                  'portfolio', 'wallet', 'en-quotes')
+          then split_part(o.name, '/', 2) end)
+  ) as d(dossier)
+  where o.bucket_id in ('artisan-documents', 'profile-photos', 'artisan-photos')
+  union all
+  select o.bucket_id, o.name, o.created_at, split_part(o.name, '/', 2)
+  from storage.objects o
+  where o.bucket_id = 'tracking' and split_part(o.name, '/', 1) = 'proprietaires' and split_part(o.name, '/', 3) <> ''
+), orphelins as (
+  select distinct c.bucket_id, c.name, c.created_at
+  from candidats c
+  where c.dossier ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and not exists (select 1 from auth.users u where u.id::text = lower(c.dossier))
+    and not exists (select 1 from public.profiles_artisan p where p.id::text = lower(c.dossier))
+)
+select f.bucket_id as seau, f.name as chemin, f.created_at::date as cree
+from orphelins f
+where not exists (select 1 from public.profiles_artisan p where position(f.name in p::text) > 0)
+  and not exists (select 1 from auth.users u where position(f.name in coalesce(u.raw_user_meta_data::text, '')) > 0)
+  and not exists (select 1 from public.user_storage s where position(f.name in coalesce(s.value::text, '')) > 0)
+union all
+select s.bucket_id, s.name, s.created_at::date
+from orphelins f
+join storage.objects s on s.bucket_id = 'tracking' and s.name = split_part(f.name, '/', 3) || '.json'
+where f.bucket_id = 'tracking'
+order by 1, 2;
+```
 
 ## Configuration recommandée
 
@@ -343,7 +604,20 @@ order by o.created_at;
   le KYC) ; traiter chaque signalement sous 30 jours, puis effacer l'e-mail. La règle Sentry (« An event or issue
   activity is captured », filtre `exception.value`) peut être créée, sans que la promesse en dépende
 - [ ] Après la mise en production de l'effacement des fichiers, avant de donner la page publique à Google Play : relevé
-  unique des images remplacées restées à la racine de `profile-photos` (section « Relevé unique… » ci-dessus)
+  unique des images remplacées restées à la racine de `profile-photos` et des fichiers des comptes supprimés avant
+  (section « Relevé unique… » ci-dessus, ses deux requêtes)
+- [ ] Avant de donner l'adresse de la page publique à Google Play, et au plus tard avant le 19/03/2027 : appliquer en
+  production `supabase/migrations/20261128_audit_logs_cleanup.sql` (purge à un an du journal de sécurité `audit_logs`,
+  que la page promet ; la tâche de la migration 042 n'existe pas en production, relevé du 28/11/2026 ; Frédéric clique
+  Run), puis la contrôler : `select jobname, schedule, active from cron.job where jobname = 'audit_logs_cleanup';`
+- [ ] Avant de donner l'adresse de la page publique à Google Play : relever (lecture seule, requête 4 de la procédure)
+  l'action de `profiles_artisan.user_id` et une éventuelle clé de `profiles_client.id` vers le compte, absentes du
+  relevé du 28/11/2026. Si l'une est en cascade, la suppression en ligne est refusée (500) à tout professionnel qui a
+  une réservation, un avis reçu, une déclaration sociale ou un filleul, ou à tout particulier qui a une réservation :
+  décision de Frédéric (changer la clé par une migration, ou nommer ce refus sur la page)
+- [ ] Avant de donner l'adresse de la page publique à Google Play : décider, avec le comptable, de la durée réelle de
+  conservation des devis, des factures et du profil de leur émetteur. La page dit 10 ans ; aucune tâche ne les supprime
+  (la migration 083 anonymise le client des devis et des factures en base à 11 ans, sans rien supprimer)
 - [ ] Tester l'alerte #1 en simulant un mass cancel sur un user de test
 - [ ] Documenter le destinataire `conformite@vitfix.io` dans le DPIA
 - [ ] Programmer un rappel trimestriel pour vérifier que les alertes fonctionnent encore (drift de format Sentry possible sur évolutions)

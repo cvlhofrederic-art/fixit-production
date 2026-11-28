@@ -21,7 +21,7 @@
 //   accepte que le compte connecté ou sa fiche ;
 // - pour la fiche du compte : artisan-photos/{fiche}/… (photos de chantier, /api/artisan-photos, celles qu'un salarié a
 //   prises pour sa société comprises : elles sont à la société) et profile-photos/{profiles|logos}/{fiche}/… (photo de
-//   profil et logo, /api/save-logo, depuis le 27/11/2026) ;
+//   profil et logo, /api/save-logo, depuis la mise en production de ce correctif) ;
 // - suivi GPS (seau tracking) : l'index du compte, proprietaires/{compte}/{jeton}, que /api/tracking/update écrit avant
 //   chaque session (lib/tracking/session-suivi.ts), et chaque session {jeton}.json qu'il désigne et dont le contenu, écrit
 //   par le serveur (artisan_user_id), dit qu'elle est au compte, quel que soit son âge. Les sessions des autres comptes
@@ -40,7 +40,7 @@
 // format des noms du stockage (jamais une valeur quelconque d'une colonne), hors des fichiers de la société d'un
 // sous-compte (`protegees`) et de ceux qu'une autre fiche désigne par la même adresse. Ce sont surtout les fichiers
 // enregistrés avant que le serveur ne les range sous le dossier du compte (dépôts de /api/upload et pièces d'inscription
-// avant le 28/10/2026, photo de profil et logo de /api/save-logo avant le 27/11/2026).
+// avant le 28/10/2026, photo de profil et logo de /api/save-logo avant la mise en production de ce correctif).
 //
 // Sous-compte d'une société BTP SANS fiche à lui (salarié, co-gérant invité) : ses dépôts profile-photos/{profiles|logos}/
 // {compte}/… ne sont pas parcourus (quand il change le logo ou la photo de la SOCIÉTÉ par /api/upload, le fichier est

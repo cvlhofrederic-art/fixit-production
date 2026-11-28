@@ -43,11 +43,39 @@
 //   salarié ; erreur inattendue après la suppression du compte comprise), jamais quand rien ne reste ni rien n'est
 //   supprimé : l'alerte Sentry ne part pas du Worker ;
 // - le rôle se lit dans app_metadata seulement, jamais dans user_metadata, que le navigateur modifie.
+// Relevé de la production du 28/11/2026 (quatrième passe ; tests/helpers/cles-suppression-compte.ts) :
+// - la fiche d'un particulier (profiles_client : id = le compte, user_id vide en production) est effacée par son
+//   identifiant, après ses réservations et ses avis, qui la désignent sans action (particulier et artisan) ;
+// - avant la fiche artisan ou société : ses avis reçus, déclarations sociales et journal du parrainage effacés, ses
+//   filleuls détachés (ils gardent compte et fiche) ; une table ou une colonne absente ignorée, une erreur rend 207 ;
+// - la fin de la suppression (phases 3 et 4, e-mail au support) tourne dans une promesse confiée à after() (ctx.waitUntil
+//   du Worker) dès la suppression du compte, et attendue par la réponse ; after() qui lève ne change pas la réponse ;
+// - une suppression du compte sans réponse (erreur sans statut, exception) est vérifiée en relisant le compte : disparu,
+//   la suppression continue ; présent, rien n'est effacé ; relecture impossible, 500 suppression_non_confirmee et
+//   e-mail au support. Un refus avec un statut reste un 500 suppression_impossible, sans relecture.
 // Données fictives : @exemple.test.
 
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
-import { createClient } from '@supabase/supabase-js'
+import { AuthRetryableFetchError, createClient } from '@supabase/supabase-js'
 
+/** after() de next/server simulé : garde la tâche confiée (ctx.waitUntil du Worker), ou lève comme hors d'une requête. */
+const afterSimule = vi.hoisted(() => ({
+  taches: [] as unknown[],
+  lever: false,
+  /** Rappel joué à chaque appel d'after(), avant qu'il ne garde la tâche ou ne lève. */
+  aLAppel: null as null | (() => void),
+}))
+vi.mock('next/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/server')>()
+  return {
+    ...actual,
+    after: (tache: unknown) => {
+      afterSimule.aLAppel?.()
+      if (afterSimule.lever) throw new Error('`after` was called outside a request scope.')
+      afterSimule.taches.push(tache)
+    },
+  }
+})
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/aj-signalement-invitation')).clientInvitationQr }))
 vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/aj-signalement-routes')).mockCookies())
@@ -81,6 +109,9 @@ beforeEach(() => {
   reinitialiserAuthQr()
   baseQr.reinitialiser()
   reinitialiserStockageQr()
+  afterSimule.taches = []
+  afterSimule.lever = false
+  afterSimule.aLAppel = null
   vi.unstubAllEnvs()
   vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.test')
   vi.stubEnv('ADMIN_EMAIL_2', '')
@@ -485,12 +516,12 @@ describe('lot RGPD du BTP pro : aucun devis ni aucune facture effacé, jamais un
     })
 
     it('table restante absente de la base (migration non appliquée) : rien à y effacer, suppression complète (200), aucune alerte', async () => {
-      baseQr.etat.tablesAbsentes = ['availability_services', 'tracking_sessions']
+      baseQr.etat.tablesAbsentes = ['availability', 'tracking_sessions']
       baseQr.etat.codeTableAbsente = 'PGRST205'
       const res = await supprimer()
       expect(res.status).toBe(200)
       expect((await res.json()).success).toBe(true)
-      expect(baseQr.etat.tablesAbsentesLues).toEqual(['availability_services', 'tracking_sessions'])
+      expect(baseQr.etat.tablesAbsentesLues).toEqual(['availability', 'tracking_sessions'])
       expect(simulQr.logger.error).not.toHaveBeenCalled()
     })
   })
@@ -1051,23 +1082,24 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
 // société BTP, salarié), et aussi après une erreur inattendue survenue une fois le compte supprimé ; jamais quand rien ne
 // reste, ni quand rien n'a été supprimé.
 
-describe('signalement au support : un e-mail, envoyé avant la réponse, dès que des données restent d’un compte supprimé', () => {
-  type MessageTexte = { to: string | string[]; subject: string; html: string; text?: string }
-  const signalements = () => simulQr.emailsSimples as MessageTexte[]
-  const texteSignale = () => signalements()[0]?.text ?? ''
-  /** Prochain envoi lent (20 ms) : rend un drapeau levé à la fin de l'envoi, pour vérifier que la route l'attend. */
-  async function envoiLent(): Promise<{ fini: boolean }> {
-    const { sendEmail } = await import('@/lib/email')
-    const etat = { fini: false }
-    vi.mocked(sendEmail).mockImplementationOnce(async (message) => {
-      await new Promise((resoudre) => { setTimeout(resoudre, 20) })
-      simulQr.emailsSimples.push(message as MessageTexte)
-      etat.fini = true
-      return { success: true, id: 'mail-lent' }
-    })
-    return etat
-  }
+type MessageTexte = { to: string | string[]; subject: string; html: string; text?: string }
+/** E-mails envoyés au support (sendEmail simulé), et le texte du premier. */
+const signalements = () => simulQr.emailsSimples as MessageTexte[]
+const texteSignale = () => signalements()[0]?.text ?? ''
+/** Prochain envoi lent (20 ms) : rend un drapeau levé à la fin de l'envoi, pour vérifier que la route l'attend. */
+async function envoiLent(): Promise<{ fini: boolean }> {
+  const { sendEmail } = await import('@/lib/email')
+  const etat = { fini: false }
+  vi.mocked(sendEmail).mockImplementationOnce(async (message) => {
+    await new Promise((resoudre) => { setTimeout(resoudre, 20) })
+    simulQr.emailsSimples.push(message as MessageTexte)
+    etat.fini = true
+    return { success: true, id: 'mail-lent' }
+  })
+  return etat
+}
 
+describe('signalement au support : un e-mail, envoyé avant la réponse, dès que des données restent d’un compte supprimé', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', PROJET)
     connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
@@ -1178,5 +1210,468 @@ describe('signalement au support : un e-mail, envoyé avant la réponse, dès qu
     expect(res.status).toBe(500)
     expect(effacements()).toEqual([])
     expect(signalements()).toEqual([])
+  })
+})
+
+// ── Relevé de la production du 28/11/2026 : fiche de particulier, tables qui retiennent la fiche ──
+// tests/helpers/cles-suppression-compte.ts : profiles_client a id = le compte et user_id vide (5 fiches sur 5) ;
+// bookings.client_id et reviews.client_id la désignent sans action ; reviews, declarations_sociales et referral_risk_log
+// désignent la fiche artisan sans action, comme profiles_artisan.referral_parrain_id (le parrain d'un filleul).
+
+const ordreDesEcritures = () => baseQr.etat.ecritures.map((e) => `${e.op} ${e.table} ${e.filtres.join(' ')}`)
+
+describe('fiche de particulier (profiles_client) : effacée par son identifiant, comme en production', () => {
+  /** Fiche de particulier à la forme de la production : id = le compte, user_id vide (créée par /api/bookings). */
+  const ficheParticulier = (compte: string) => ({ id: compte, user_id: null, first_name: 'Prénom', last_name: 'Exemple', phone: '0000000000', address: '1 rue de l’Exemple' })
+  const AUTRE_CLIENT = '0c000000-0000-4000-8000-000000000002'
+
+  /** Fiches de particulier du compte et d'un autre, avec une réservation et un avis de chacun. */
+  function poserParticuliers(compte: string): void {
+    const t = baseQr.etat.tables
+    t.profiles_client = [ficheParticulier(compte), ficheParticulier(AUTRE_CLIENT)]
+    t.bookings = [
+      { id: 'b1', client_id: compte, artisan_id: '0b000000-0000-4000-8000-0000000000f1', status: 'completed' },
+      { id: 'b2', client_id: AUTRE_CLIENT, artisan_id: '0b000000-0000-4000-8000-0000000000f1', status: 'completed' },
+    ]
+    t.reviews = [
+      { id: 'r1', client_id: compte, artisan_id: '0b000000-0000-4000-8000-0000000000f1', rating: 5 },
+      { id: 'r2', client_id: AUTRE_CLIENT, artisan_id: '0b000000-0000-4000-8000-0000000000f1', rating: 4 },
+    ]
+  }
+
+  /** Ses réservations et ses avis sont effacés AVANT sa fiche, qu'ils désignent sans action à la suppression. */
+  function attendreFicheParticulierEffacee(compte: string): void {
+    expect(baseQr.table('profiles_client').map((l) => l.id)).toEqual([AUTRE_CLIENT])
+    expect(baseQr.table('bookings').map((l) => l.id)).toEqual(['b2'])
+    expect(baseQr.table('reviews').map((l) => l.id)).toEqual(['r2'])
+    const ordre = ordreDesEcritures()
+    const fiche = ordre.indexOf(`delete profiles_client id=eq.${compte}`)
+    expect(fiche).toBeGreaterThan(-1)
+    expect(ordre.indexOf(`delete bookings client_id=eq.${compte}`)).toBeLessThan(fiche)
+    expect(ordre.indexOf(`delete reviews client_id=eq.${compte}`)).toBeGreaterThan(-1)
+    expect(ordre.indexOf(`delete reviews client_id=eq.${compte}`)).toBeLessThan(fiche)
+    // L'effacement par user_id (forme des migrations) reste.
+    expect(ordre).toContain(`delete profiles_client user_id=eq.${compte}`)
+  }
+
+  it('particulier : sa fiche (id = le compte, user_id vide), ses réservations et ses avis sont effacés ; ceux d’un autre client restent (200)', async () => {
+    A.connecterQr(CLIENT)
+    authQr.comptes = [{ id: CLIENT.id, email: CLIENT.email, app_metadata: { role: 'client' }, user_metadata: {} }]
+    baseQr.etat.tables.profiles_artisan = []
+    poserParticuliers(CLIENT.id)
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    attendreFicheParticulierEffacee(CLIENT.id)
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('artisan qui a réservé comme client : sa fiche de particulier part avec sa fiche artisan (200)', async () => {
+    connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
+    poserParticuliers(ARTISAN.id)
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    attendreFicheParticulierEffacee(ARTISAN.id)
+    expect(baseQr.table('profiles_artisan')).toEqual([])
+  })
+
+  it('effacement de la fiche de particulier en échec : 207, la table est signalée au support', async () => {
+    A.connecterQr(CLIENT)
+    authQr.comptes = [{ id: CLIENT.id, email: CLIENT.email, app_metadata: { role: 'client' }, user_metadata: {} }]
+    baseQr.etat.tables.profiles_artisan = []
+    poserParticuliers(CLIENT.id)
+    authQr.avant.deleteUser = () => { baseQr.etat.erreursPonctuelles.profiles_client = { code: '23503', message: 'violation de clé étrangère' } }
+    const res = await supprimer()
+    expect(res.status).toBe(207)
+    expect(contexteAlerte()).toMatchObject({ compte: CLIENT.id, tables: ['profiles_client'] })
+    expect((simulQr.emailsSimples[0] as { text?: string }).text).toContain('Tables à vider pour ce compte : profiles_client')
+  })
+})
+
+describe('tables qui retiennent la fiche : effacées, ou détachées, avant elle (artisan et société BTP)', () => {
+  const FILLEUL = '0b000000-0000-4000-8000-0000000000f2'
+  const AUTRE_PARRAIN = '0b000000-0000-4000-8000-0000000000f3'
+
+  /** Lignes de la fiche, et d'une autre fiche, dans chaque table qui la désigne ; un filleul et la fiche d'un autre parrainage. */
+  function poserLiens(fiche: string): void {
+    const t = baseQr.etat.tables
+    t.reviews = [{ id: 'av1', artisan_id: fiche, rating: 5 }, { id: 'av2', artisan_id: FICHE_AUTRE, rating: 3 }]
+    t.booking_reviews = [{ id: 'ab1', artisan_id: fiche, client_id: CLIENT.id, rating: 4 }, { id: 'ab2', artisan_id: FICHE_AUTRE, client_id: CLIENT.id, rating: 2 }]
+    t.declarations_sociales = [{ id: 'ds1', artisan_id: fiche, ca_periode: 1000 }, { id: 'ds2', artisan_id: FICHE_AUTRE, ca_periode: 2000 }]
+    t.referral_risk_log = [{ id: 'rl1', artisan_id: fiche, type_evenement: 'meme_ip' }, { id: 'rl2', artisan_id: FICHE_AUTRE, type_evenement: 'meme_ip' }]
+    t.profiles_artisan.push(
+      { id: FILLEUL, user_id: AUTRE_ARTISAN, company_name: 'Filleul Exemple', referral_parrain_id: fiche },
+      { id: AUTRE_PARRAIN, user_id: '0b000000-0000-4000-8000-000000000002', company_name: 'Autre Exemple', referral_parrain_id: FICHE_AUTRE },
+    )
+  }
+
+  it.each([
+    ['artisan', ARTISAN, FICHE_ARTISAN],
+    ['société BTP', SOCIETE, FICHE],
+  ] as const)('%s : avis reçus, déclarations sociales et journal du parrainage effacés, filleuls détachés (ils gardent compte et fiche), puis la fiche (200)', async (_cas, compte, fiche) => {
+    connecterAvecFiche(compte, fiche)
+    poserLiens(fiche)
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    for (const table of ['reviews', 'booking_reviews', 'declarations_sociales', 'referral_risk_log']) {
+      expect(baseQr.table(table).map((l) => l.artisan_id), table).toEqual([FICHE_AUTRE])
+    }
+    // Le filleul garde sa fiche (et son compte), sans parrain ; l'autre parrainage n'est pas touché.
+    expect(baseQr.table('profiles_artisan')).toEqual([
+      expect.objectContaining({ id: FILLEUL, user_id: AUTRE_ARTISAN, referral_parrain_id: null }),
+      expect.objectContaining({ id: AUTRE_PARRAIN, referral_parrain_id: FICHE_AUTRE }),
+    ])
+    // Chacune AVANT l'effacement de la fiche, que la base refuserait sinon (clés sans action à la suppression).
+    const ordre = ordreDesEcritures()
+    const effacementFiche = ordre.indexOf(`delete profiles_artisan id=eq.${fiche}`)
+    expect(effacementFiche).toBeGreaterThan(-1)
+    for (const ecriture of [
+      `delete reviews artisan_id=eq.${fiche}`, `delete booking_reviews artisan_id=eq.${fiche}`, `delete declarations_sociales artisan_id=eq.${fiche}`,
+      `delete referral_risk_log artisan_id=eq.${fiche}`, `update profiles_artisan referral_parrain_id=eq.${fiche}`,
+    ]) {
+      const rang = ordre.indexOf(ecriture)
+      expect(rang, ecriture).toBeGreaterThan(-1)
+      expect(rang, ecriture).toBeLessThan(effacementFiche)
+    }
+    // Les avis reçus, avant les réservations de la fiche (une réservation peut porter un avis).
+    expect(ordre.indexOf(`delete booking_reviews artisan_id=eq.${fiche}`)).toBeLessThan(ordre.indexOf(`delete bookings artisan_id=eq.${fiche}`))
+    expect(baseQr.ecrituresDe('profiles_artisan', 'update')).toEqual([
+      expect.objectContaining({ valeurs: { referral_parrain_id: null }, filtres: [`referral_parrain_id=eq.${fiche}`] }),
+    ])
+  })
+
+  it.each([
+    ['declarations_sociales', 'declarations_sociales'],
+    ['reviews', 'reviews'],
+    ['profiles_artisan', 'profiles_artisan.referral_parrain_id'],
+  ])('écriture de %s en échec après la suppression du compte : 207, signalée au support', async (table, signalee) => {
+    connecterAvecFiche(SOCIETE, FICHE)
+    poserLiens(FICHE)
+    authQr.avant.deleteUser = () => { baseQr.etat.erreursPonctuelles[table] = { code: 'XX000', message: 'panne' } }
+    const res = await supprimer()
+    expect(res.status).toBe(207)
+    expect((contexteAlerte()?.tables as string[])[0]).toBe(signalee)
+    expect((simulQr.emailsSimples[0] as { text?: string }).text).toContain(`Tables à vider pour ce compte : ${signalee}`)
+  })
+
+  it('table ou colonne absente (migration non appliquée) : rien à y effacer ni à détacher, suppression complète (200), aucune alerte', async () => {
+    connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
+    poserLiens(FICHE_ARTISAN)
+    baseQr.etat.codeTableAbsente = 'PGRST205'
+    baseQr.etat.tablesAbsentes = ['declarations_sociales', 'referral_risk_log', 'booking_reviews']
+    // Colonne absente : reviews.artisan_id (42703 au filtre) et profiles_artisan.referral_parrain_id (PGRST204 à la mise à jour).
+    baseQr.etat.colonnesAbsentes.profiles_artisan = ['referral_parrain_id']
+    authQr.avant.deleteUser = () => { baseQr.etat.erreursPonctuelles.reviews = { code: '42703', message: 'column reviews.artisan_id does not exist' } }
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect(baseQr.etat.tablesAbsentesLues).toEqual(['booking_reviews', 'declarations_sociales', 'referral_risk_log'])
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+    expect(signalements()).toEqual([])
+  })
+})
+
+describe('fin de la suppression confiée à after() (ctx.waitUntil du Worker) et attendue par la réponse', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', PROJET)
+  })
+
+  it('artisan : la promesse est confiée à after() juste après la suppression du compte, avant la phase 3 ; la réponse est celle de cette promesse (200)', async () => {
+    connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
+    fichiersArtisan()
+    const alAppel: Array<{ comptesSupprimes: number; suppressions: number; effacements: number }> = []
+    afterSimule.aLAppel = () => alAppel.push({ comptesSupprimes: appelsSuppressionCompte().length, suppressions: suppressions().length, effacements: effacements().length })
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    // Confiée une fois, compte déjà supprimé, aucune ligne ni aucun fichier encore effacé : avant d'être attendue.
+    expect(alAppel).toEqual([{ comptesSupprimes: 1, suppressions: 0, effacements: 0 }])
+    expect(afterSimule.taches).toHaveLength(1)
+    const [tache] = afterSimule.taches as Array<Promise<{ statut: number; corps: Record<string, unknown> }>>
+    expect(typeof tache.then).toBe('function')
+    const fin = await tache
+    expect(fin.statut).toBe(200)
+    expect(await res.json()).toEqual(fin.corps)
+    // Début de la phase 3 au journal, avec les identifiants complets (une coupure s'y voit).
+    expect(simulQr.logger.info).toHaveBeenCalledWith('Compte supprimé : effacement de ses données et de ses fichiers commencé', {
+      userId: ARTISAN.id.substring(0, 8), compte: ARTISAN.id, fiche: FICHE_ARTISAN,
+    })
+  })
+
+  it('salarié d’une société, lot refusé (207) : la même promesse porte l’e-mail au support, envoyé avant la réponse', async () => {
+    connecterSalarie()
+    baseQr.etat.tables.profiles_artisan = [{ id: FICHE, user_id: SOCIETE.id }]
+    poser({ [AD]: [`wallet/${SOUS_COMPTE}/carte_btp/carte.pdf`] })
+    stockageQr.echecs.push({ op: 'remove', seau: AD })
+    const res = await supprimer()
+    expect(res.status).toBe(207)
+    expect(afterSimule.taches).toHaveLength(1)
+    expect(await (afterSimule.taches[0] as Promise<{ statut: number }>)).toMatchObject({ statut: 207 })
+    expect(signalements()).toHaveLength(1)
+    expect(simulQr.logger.info).toHaveBeenCalledWith('Compte supprimé : effacement de ses données et de ses fichiers commencé', {
+      userId: SOUS_COMPTE.substring(0, 8), compte: SOUS_COMPTE, fiche: null, societe: SOCIETE.id,
+    })
+  })
+
+  it.each([200, 207])('after() qui lève (hors d’une requête de Next) : la réponse reste %i, la suppression va à son terme', async (statut) => {
+    connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
+    fichiersArtisan()
+    // 207 : un lot refusé par le stockage, que la route signale au support.
+    if (statut === 207) stockageQr.echecs.push({ op: 'remove', seau: AP })
+    afterSimule.lever = true
+    const res = await supprimer()
+    expect(res.status).toBe(statut)
+    expect(baseQr.table('profiles_artisan')).toEqual([])
+    expect(signalements()).toHaveLength(statut === 207 ? 1 : 0)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith('after() indisponible : la fin de la suppression tourne dans la requête seule', {
+      message: '`after` was called outside a request scope.',
+    })
+  })
+})
+
+describe('suppression du compte sans réponse : le compte est relu avant de conclure', () => {
+  const MESSAGE_NON_CONFIRMEE = 'Nous n’avons pas pu confirmer la suppression de votre compte : elle a peut-être abouti. Contactez le support, qui vérifie et termine la suppression si besoin.'
+  const appelsRelecture = () => authQr.appels.filter((a) => a.methode === 'getUserById')
+
+  /**
+   * deleteUser coupé : la base exécute (ou non) la suppression, mais sa réponse n'arrive pas : erreur sans statut HTTP
+   * (AuthRetryableFetchError, statut 0, comme une coupure réseau dans @supabase/auth-js) ou exception.
+   */
+  function couperSuppression(executee: boolean, forme: 'sans-statut' | 'exception'): void {
+    const espion = vi.spyOn(clientInvitationQr.auth.admin, 'deleteUser').mockImplementation(async (id: string) => {
+      authQr.appels.push({ methode: 'deleteUser', args: [id] })
+      if (executee) authQr.comptes = authQr.comptes.filter((c) => c.id !== id)
+      if (forme === 'exception') throw new TypeError('fetch failed')
+      return { data: null, error: new AuthRetryableFetchError('fetch failed', 0) }
+    })
+    onTestFinished(() => espion.mockRestore())
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', PROJET)
+    connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
+  })
+
+  it.each(['sans-statut', 'exception'] as const)('%s, compte disparu à la relecture : la suppression se poursuit, fiche et fichiers effacés (200)', async (forme) => {
+    const { autres } = fichiersArtisan()
+    couperSuppression(true, forme)
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect(appelsRelecture()).toEqual([{ methode: 'getUserById', args: [ARTISAN.id] }])
+    expect(baseQr.table('profiles_artisan')).toEqual([])
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, autres))
+    expect(simulQr.logger.info).toHaveBeenCalledWith('Compte supprimé : effacement de ses données et de ses fichiers commencé', {
+      userId: ARTISAN.id.substring(0, 8), compte: ARTISAN.id, fiche: FICHE_ARTISAN, suppressionRelue: true,
+    })
+  })
+
+  it('sans statut, compte disparu, lot refusé : 207 et e-mail au support, comme une suppression qui a répondu', async () => {
+    fichiersArtisan()
+    stockageQr.echecs.push({ op: 'remove', seau: AP })
+    couperSuppression(true, 'sans-statut')
+    const res = await supprimer()
+    expect(res.status).toBe(207)
+    expect(signalements()).toHaveLength(1)
+    expect(texteSignale()).toContain('le compte est supprimé')
+  })
+
+  it('sans statut, compte présent à la relecture : 500 suppression_impossible, rien n’est effacé, aucun e-mail', async () => {
+    const { siens, autres } = fichiersArtisan()
+    couperSuppression(false, 'sans-statut')
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: MESSAGE_IMPOSSIBLE, code: 'suppression_impossible' })
+    expect(appelsRelecture()).toHaveLength(1)
+    expect(suppressions()).toEqual([])
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, siens, autres))
+    expect(signalements()).toEqual([])
+  })
+
+  it('exception, compte présent à la relecture : 500 (erreur inattendue), rien n’est effacé, aucun e-mail', async () => {
+    fichiersArtisan()
+    couperSuppression(false, 'exception')
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'Erreur serveur' })
+    expect(appelsRelecture()).toHaveLength(1)
+    expect(suppressions()).toEqual([])
+    expect(effacements()).toEqual([])
+    expect(signalements()).toEqual([])
+  })
+
+  it.each([
+    ['sans statut, relecture refusée', 'sans-statut', () => { authQr.echecs.getUserById = 'fetch failed' }],
+    ['exception, relecture qui lève', 'exception', () => {
+      const espion = vi.spyOn(clientInvitationQr.auth.admin, 'getUserById').mockRejectedValue(new TypeError('fetch failed'))
+      onTestFinished(() => espion.mockRestore())
+    }],
+  ] as const)('%s : 500 suppression_non_confirmee, e-mail au support, rien d’autre effacé, message qui ne dit pas « aucune donnée n’a été effacée »', async (_cas, forme, relecture) => {
+    const { siens, autres } = fichiersArtisan()
+    couperSuppression(true, forme)
+    relecture()
+    const envoi = await envoiLent()
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    const corps = await res.json()
+    expect(corps).toEqual({ error: MESSAGE_NON_CONFIRMEE, code: 'suppression_non_confirmee' })
+    expect(corps.error).not.toMatch(/aucune donnée/)
+    // Le support est prévenu avant la réponse (le compte a pu être supprimé), par une promesse confiée à after().
+    expect(envoi.fini).toBe(true)
+    expect(afterSimule.taches).toHaveLength(1)
+    expect(signalements()).toHaveLength(1)
+    for (const attendu of [`Compte : ${ARTISAN.id}`, `Fiche : ${FICHE_ARTISAN}`, 'Suppression de compte RGPD non confirmée', 'vérifier d’abord si le compte existe encore']) {
+      expect(texteSignale(), attendu).toContain(attendu)
+    }
+    expect(texteSignale()).not.toContain('le compte est supprimé')
+    // Ni la phase 3 ni la phase 4 : la fiche et les fichiers restent.
+    expect(suppressions()).toEqual([])
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, siens, autres))
+    expect(simulQr.logger.error).toHaveBeenCalledWith('Suppression du compte non confirmée : ni sa réponse ni sa relecture ne sont arrivées',
+      { userId: ARTISAN.id.substring(0, 8), compte: ARTISAN.id, fiche: FICHE_ARTISAN }, expect.any(Error))
+  })
+
+  it('refus de la base (erreur avec un statut) : 500 suppression_impossible, sans relecture du compte', async () => {
+    authQr.echecs.deleteUser = 'Database error deleting user'
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect((await res.json()).code).toBe('suppression_impossible')
+    expect(appelsRelecture()).toEqual([])
+    expect(signalements()).toEqual([])
+  })
+
+  // Relecture adverse du 28/11/2026 (reprise de la quatrième passe) : @supabase/auth-js rend une réponse 502, 503 ou 504
+  // de la passerelle en AuthRetryableFetchError AVEC son statut (lib/fetch.js, NETWORK_ERROR_CODES) ; elle ne dit pas si
+  // la base a exécuté la suppression. Elle est relue comme une coupure, jamais tenue pour un refus.
+  /** deleteUser répond par la passerelle en échec ; `executee` : la base a supprimé le compte quand même. */
+  function passerelleEnEchec(statut: number, executee: boolean, classe: 'retryable' | 'objet'): void {
+    const espion = vi.spyOn(clientInvitationQr.auth.admin, 'deleteUser').mockImplementation(async (id: string) => {
+      authQr.appels.push({ methode: 'deleteUser', args: [id] })
+      if (executee) authQr.comptes = authQr.comptes.filter((c) => c.id !== id)
+      const error = classe === 'retryable' ? new AuthRetryableFetchError('Bad Gateway', statut) : { name: 'AuthApiError', message: 'Service Unavailable', status: statut }
+      return { data: null, error } as unknown as Awaited<ReturnType<typeof clientInvitationQr.auth.admin.deleteUser>>
+    })
+    onTestFinished(() => espion.mockRestore())
+  }
+
+  it.each([
+    [502, 'retryable'], [503, 'retryable'], [504, 'retryable'], [504, 'objet'],
+  ] as const)('passerelle en échec (%i, %s), compte disparu à la relecture : la suppression se poursuit, fiche et fichiers effacés (200)', async (statut, classe) => {
+    const { autres } = fichiersArtisan()
+    passerelleEnEchec(statut, true, classe)
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect(appelsRelecture()).toEqual([{ methode: 'getUserById', args: [ARTISAN.id] }])
+    expect(baseQr.table('profiles_artisan')).toEqual([])
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, autres))
+  })
+
+  it.each([
+    [504, 'retryable'], [503, 'objet'],
+  ] as const)('passerelle en échec (%i, %s), compte présent à la relecture : 500 suppression_impossible, rien n’est effacé, aucun e-mail', async (statut, classe) => {
+    const { siens, autres } = fichiersArtisan()
+    passerelleEnEchec(statut, false, classe)
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: MESSAGE_IMPOSSIBLE, code: 'suppression_impossible' })
+    expect(appelsRelecture()).toHaveLength(1)
+    expect(suppressions()).toEqual([])
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, siens, autres))
+    expect(signalements()).toEqual([])
+  })
+
+  // Relecture adverse du 28/11/2026 (reprise) : seule la réponse « compte introuvable » de l'auth (404, code
+  // user_not_found que GoTrue renvoie, ou son message) vaut compte disparu. Un autre 404 (route inconnue de la passerelle)
+  // ou une relecture qui rend un autre compte laisse le doute : rien n'est effacé, le support est prévenu.
+  function relireAvec(reponse: { data: { user: { id: string } | null }; error: { status: number; message: string; code?: string } | null }): void {
+    const espion = vi.spyOn(clientInvitationQr.auth.admin, 'getUserById').mockImplementation(async (id: string) => {
+      authQr.appels.push({ methode: 'getUserById', args: [id] })
+      return reponse as unknown as Awaited<ReturnType<typeof clientInvitationQr.auth.admin.getUserById>>
+    })
+    onTestFinished(() => espion.mockRestore())
+  }
+
+  it.each([
+    ['404 d’une autre origine', { data: { user: null }, error: { status: 404, message: 'no Route matched with those values' } }],
+    ['relecture qui rend un autre compte', { data: { user: { id: AUTRE_ARTISAN } }, error: null }],
+  ] as const)('%s : 500 suppression_non_confirmee, rien d’autre effacé, e-mail au support', async (_cas, reponse) => {
+    const { siens, autres } = fichiersArtisan()
+    couperSuppression(true, 'sans-statut')
+    relireAvec(reponse)
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: MESSAGE_NON_CONFIRMEE, code: 'suppression_non_confirmee' })
+    expect(appelsRelecture()).toHaveLength(1)
+    expect(suppressions()).toEqual([])
+    expect(baseQr.table('profiles_artisan')).toHaveLength(1)
+    for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, siens, autres))
+    expect(signalements()).toHaveLength(1)
+  })
+
+  it('relecture « compte introuvable » par son code (user_not_found), quel que soit son message : la suppression se poursuit (200)', async () => {
+    fichiersArtisan()
+    couperSuppression(true, 'sans-statut')
+    relireAvec({ data: { user: null }, error: { status: 404, code: 'user_not_found', message: 'Not Found' } })
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect(baseQr.table('profiles_artisan')).toEqual([])
+  })
+
+  // Relecture adverse du 28/11/2026 (reprise) : l'e-mail d'une suppression non confirmée ne portait pas le relevé des
+  // fichiers. Si le compte est en fait supprimé, ses métadonnées (et, par cascade, sa fiche) ont disparu avec lui : un
+  // fichier rangé hors de ses dossiers, que seules elles désignaient, n'était plus retrouvable par la procédure.
+  it.each([
+    ['particulier, ancienne photo de profil désignée par user_metadata', 'particulier'],
+    ['artisan, ancien logo désigné par sa fiche', 'artisan'],
+  ] as const)('%s : l’e-mail donne le fichier à vérifier, et toutes les tables de la requête 3 à vider', async (_cas, cote) => {
+    const photo = 'clients/1771000000000_abc123.jpg'
+    const logo = 'logos/1764000000001_ffffffff.png'
+    if (cote === 'particulier') {
+      const userMetadata = { profile_photo_url: urlPublique(PP, photo) }
+      simulQr.user = { ...CLIENT, user_metadata: userMetadata } as typeof simulQr.user
+      authQr.comptes = [{ id: CLIENT.id, email: CLIENT.email, app_metadata: { role: 'client' }, user_metadata: { ...userMetadata } }]
+      baseQr.etat.tables.profiles_artisan = []
+      poser({ [PP]: [photo] })
+    } else {
+      Object.assign(baseQr.etat.tables.profiles_artisan[0], { logo_url: urlPublique(PP, logo) })
+      poser({ [PP]: [logo] })
+    }
+    couperSuppression(true, 'sans-statut')
+    authQr.echecs.getUserById = 'fetch failed'
+    const res = await supprimer()
+    expect(res.status).toBe(500)
+    expect((await res.json()).code).toBe('suppression_non_confirmee')
+    // La base a bien supprimé le compte : plus aucune métadonnée ne désigne le fichier.
+    expect(authQr.comptes).toEqual([])
+    const attendu = cote === 'particulier' ? `- ${PP}/${photo} (user_metadata.profile_photo_url)` : `- ${PP}/${logo} (logo_url)`
+    expect(texteSignale().split('\n')).toContain(attendu)
+    expect(texteSignale()).toContain('Tables à vider pour ce compte : toutes celles de la requête 3, si le compte n’existe plus')
+    expect(texteSignale()).not.toContain('Tables à vider pour ce compte : aucune')
+    // Rien n'a été effacé du stockage.
+    expect(effacements()).toEqual([])
+  })
+})
+
+// ── Relevé de la production du 28/11/2026 : disponibilités et notifications (relecture adverse, reprise) ──
+// availability.artisan_id désigne la fiche (en cascade), artisan_notifications.artisan_id le compte (en cascade) ; la
+// route effaçait availability_services, que le code n'écrit jamais (clé du stockage du navigateur), et les notifications
+// par la fiche. En ligne, les cascades les rattrapaient ; au cas B de la procédure, où ni le compte ni la fiche ne sont
+// supprimés, la requête 3 (identique à la phase 3) les laissait.
+describe('disponibilités par la fiche, notifications par le compte (artisan et société BTP)', () => {
+  it.each([
+    ['artisan', ARTISAN, FICHE_ARTISAN],
+    ['société BTP', SOCIETE, FICHE],
+  ] as const)('%s : ses disponibilités et ses notifications sont effacées, celles des autres restent (200)', async (_cas, compte, fiche) => {
+    connecterAvecFiche(compte, fiche)
+    const t = baseQr.etat.tables
+    t.availability = [{ id: 'dispo1', artisan_id: fiche, day_of_week: 1 }, { id: 'dispo2', artisan_id: FICHE_AUTRE, day_of_week: 1 }]
+    t.artisan_notifications = [{ id: 'n1', artisan_id: compte.id, type: 'new_booking' }, { id: 'n2', artisan_id: AUTRE_ARTISAN, type: 'new_booking' }]
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect(baseQr.table('availability').map((l) => l.id)).toEqual(['dispo2'])
+    expect(baseQr.table('artisan_notifications').map((l) => l.id)).toEqual(['n2'])
+    const ordre = ordreDesEcritures()
+    expect(ordre).toContain(`delete availability artisan_id=eq.${fiche}`)
+    expect(ordre).toContain(`delete artisan_notifications artisan_id=eq.${compte.id}`)
+    expect(ordre.filter((e) => e.includes('availability_services') || e === `delete artisan_notifications artisan_id=eq.${fiche}`)).toEqual([])
   })
 })

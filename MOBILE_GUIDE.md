@@ -346,19 +346,34 @@ relancer en `draft`.
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
   Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
   la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison, et rien d'autre :
-  devis et factures et leur numérotation, et les autres pièces comptables d'une société (10 ans, la loi), ce qu'un
-  salarié a fait pour sa société (à elle, qui le gère : pointages et leur position compris) et le journal de sécurité
-  (1 an : export des données et demande de suppression). Une copie d'un fichier effacé peut rester dans un cache
-  24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre FREE
-  de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de suivi,
-  aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page ne
-  dépend pas ; après la mise en production, relancer le relevé des images remplacées restées à la racine
-  (docs/conformite/sentry-alerts.md, « Relevé unique… ») avant de donner l'adresse.
+  devis et factures et leur numérotation, avec le profil professionnel qu'ils désignent réduit à l'identité de
+  l'émetteur (nom, adresse, identifiants légaux), et les autres pièces comptables d'une société (10 ans, la loi), ce
+  qu'un salarié a fait pour sa société (à elle, qui le gère : pointages et leur position compris) et le journal de
+  sécurité (1 an : export des données et demande de suppression). Une copie d'un fichier effacé peut rester dans un
+  cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
+  FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
+  suivi, aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page
+  ne dépend pas ; après la mise en production, relancer le relevé unique (images remplacées restées à la racine, et
+  fichiers des comptes supprimés avant : docs/conformite/sentry-alerts.md, « Relevé unique… », ses deux requêtes)
+  avant de donner l'adresse.
+- **Avant de donner l'adresse de la page à Google Play, et au plus tard avant le 19/03/2027** : appliquer en production
+  `supabase/migrations/20261128_audit_logs_cleanup.sql` (Frédéric clique Run dans l'éditeur SQL de Supabase). La page
+  promet un journal de sécurité gardé 1 an ; le 28/11/2026, aucune tâche ne purge `audit_logs` en production (la tâche
+  de la migration 042 n'y existe pas ; plus ancienne ligne du 19/03/2026). Contrôle :
+  `select jobname, schedule, active from cron.job where jobname = 'audit_logs_cleanup';`.
+- **Avant de donner l'adresse de la page à Google Play** : relever (lecture seule, requête 4 de
+  docs/conformite/sentry-alerts.md) l'action de `profiles_artisan.user_id` et une éventuelle clé de `profiles_client.id`
+  vers le compte, absentes du relevé du 28/11/2026 ; en cascade, elles font refuser la suppression en ligne d'un
+  professionnel qui a une réservation, un avis reçu, une déclaration sociale ou un filleul (ou d'un particulier qui a
+  une réservation), un refus que la page ne nomme pas. Et décider, avec le comptable, de la durée réelle de
+  conservation des devis et des factures : la page dit 10 ans, aucune tâche ne les supprime (la migration 083
+  anonymise le client à 11 ans).
+- Fin de la suppression du compte : les phases 3 (tables sans cascade) et 4 (fichiers) de
+  `DELETE /api/user/delete-account`, et l'e-mail au support, tournent dans une promesse confiée à `after()` (OpenNext la
+  passe à `ctx.waitUntil` du Worker) et attendue par la réponse : si l'appli est fermée pendant la suppression, le
+  Worker la mène à son terme. Son début est journalisé avec le compte : une suppression arrêtée en cours de route se
+  voit au journal du Worker (docs/conformite/sentry-alerts.md, alerte 8).
 - Limites connues de la suppression du compte (à reprendre avant ou après la publication, sans changer la page) :
-  - les phases 3 (tables sans cascade) et 4 (fichiers) de `DELETE /api/user/delete-account` tournent après la
-    suppression du compte, dans la requête elle-même, sans `waitUntil` : si l'appli est fermée pendant la suppression,
-    Cloudflare peut couper l'exécution ; lignes et fichiers restent alors sans réponse 207 ni e-mail au support (le
-    support les retrouve par la requête 1 de la procédure, s'il sait quel compte chercher) ;
   - Sentry serveur muet depuis le Worker : son SDK envoie par `node:https`, que le Worker (`compatibility_date`
     2024-09-23, sans `enable_nodejs_http_modules`) remplace par le module d'unenv, dont `request` lève ; les alertes des
     routes serveur n'arrivent pas (à confirmer en lecture dans Sentry ; correctif global à décider à part) ;

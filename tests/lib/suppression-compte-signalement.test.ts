@@ -7,7 +7,9 @@
 // - le canal marche avec le Worker tel que wrangler.toml le configure : node:https et node:http sont ceux que wrangler
 //   4.149 y met (unenv defineEnv et preset Cloudflare, avec la date et les drapeaux de compatibilité lus dans
 //   wrangler.toml : aujourd'hui le module de remplacement d'unenv, dont request lève) ; le VRAI lib/email.ts et le VRAI
-//   client Resend envoient alors le signalement par fetch (simulé, aucune requête réseau) ;
+//   client Resend envoient alors le signalement par fetch (simulé, aucune requête réseau) ; ce Worker est bien celui du
+//   déploiement : unenv et @cloudflare/unenv-preset aux versions que déclare wrangler, et le wrangler de l'étape de
+//   déploiement (wranglerVersion de deploy-cloudflare.yml) celui de package.json ;
 // - contre-épreuve : avec ces mêmes modules, le transport serveur de Sentry (makeNodeTransport de @sentry/node, celui
 //   de sentry.server.config.ts) ne peut rien envoyer : l'enveloppe est perdue ;
 // - le message : identifiants, échéance des 30 jours, chaque reste avec ce qu'il faut en faire, jamais rien d'autre ;
@@ -106,6 +108,28 @@ describe('canal du signalement, avec le Worker de wrangler.toml', () => {
     expect(compatibilite.compatibilityDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(compatibilite.compatibilityFlags).toContain('nodejs_compat')
     expect(typeof httpsDuWorker.request).toBe('function')
+  })
+
+  // Contrôle final du 28/11/2026 : ce test reconstruit le Worker avec unenv et @cloudflare/unenv-preset, que package.json
+  // ne déclare pas (dépendances de wrangler). S'ils, ou le wrangler du déploiement, changeaient, il simulerait un autre
+  // Worker que celui qui tourne, sans échouer.
+  it('simule le Worker du déploiement : unenv et le preset aux versions de wrangler, wrangler du déploiement = celui du dépôt', () => {
+    const json = (chemin: string) => JSON.parse(readFileSync(join(process.cwd(), chemin), 'utf8')) as {
+      version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>
+    }
+    const wrangler = json('node_modules/wrangler/package.json')
+    for (const paquet of ['unenv', '@cloudflare/unenv-preset']) {
+      const attendue = wrangler.dependencies?.[paquet]
+      expect(attendue, paquet).toMatch(/^\d+\.\d+\.\d+/)
+      expect(json(`node_modules/${paquet}/package.json`).version, paquet).toBe(attendue)
+    }
+    // wranglerVersion de l'étape de déploiement : la version de wrangler de package.json, celle qu'installe le dépôt.
+    const workflow = readFileSync(join(process.cwd(), '.github/workflows/deploy-cloudflare.yml'), 'utf8')
+    const deploiement = /^\s*wranglerVersion:\s*"([^"]+)"/m.exec(workflow)?.[1]
+    const declaree = json('package.json').devDependencies?.wrangler ?? json('package.json').dependencies?.wrangler
+    expect(declaree).toMatch(/^\^?\d+\.\d+\.\d+$/)
+    expect(deploiement).toBe(declaree?.replace(/^\^/, ''))
+    expect(wrangler.version).toBe(deploiement)
   })
 
   it('le signalement part par fetch vers l’API de Resend, au support, avec son texte ; node:https et node:http jamais appelés', async () => {
@@ -220,5 +244,48 @@ describe('message au support', () => {
     const { texte } = messageSignalement(signalement({ fichiers: undefined, erreurInattendue: true }))
     expect(texte).toContain('Tables à vider pour ce compte : aucune')
     expect(texte).toContain('Erreur inattendue après la suppression du compte : ce qui reste n’est pas connu. Relancer la requête 1')
+  })
+
+  // Quatrième passe du 28/11/2026 : ni la réponse de la suppression du compte ni sa relecture ne sont arrivées ; le compte
+  // a peut-être été supprimé, rien d'autre ne l'est. Le message ne dit jamais que le compte est supprimé.
+  it('suppression non confirmée : vérifier d’abord si le compte existe encore, puis les requêtes 3 et 1 ; jamais « le compte est supprimé »', () => {
+    const { sujet, texte } = messageSignalement(signalement({ fichiers: undefined, suppressionNonConfirmee: true }))
+    expect(sujet).toBe('[RGPD] Suppression de compte incomplète : à effacer au plus tard le 28/12/2026')
+    const lignes = texte.split('\n')
+    expect(lignes[0]).toMatch(/^Suppression de compte RGPD non confirmée : /)
+    expect(texte).not.toContain('le compte est supprimé')
+    expect(lignes).toContain('Demande de suppression : 28/11/2026 à 10:15 (UTC)')
+    expect(lignes).toContain(`Compte : ${COMPTE}`)
+    expect(texte).toContain('Suppression non confirmée : vérifier d’abord si le compte existe encore (Supabase → Authentication → Users).')
+    expect(texte).toContain('requête 3 (tables sans lien de cascade), requête 1 (fichiers restés sous les dossiers du compte)')
+    // Le message par défaut, lui, reste celui d'un compte supprimé.
+    expect(messageSignalement(signalement()).texte.split('\n')[0]).toMatch(/^Suppression de compte RGPD incomplète : le compte est supprimé/)
+  })
+
+  // Relecture adverse du 28/11/2026 (reprise de la quatrième passe) : l'e-mail d'une suppression non confirmée disait
+  // « Tables à vider pour ce compte : aucune » puis demandait la requête 3, et ne portait pas le relevé des fichiers : un
+  // fichier à vérifier que seules les métadonnées du compte désignaient n'était plus retrouvable si le compte était parti.
+  it('suppression non confirmée : toutes les tables de la requête 3 à vider, aucun fichier effacé, et les restes que la requête 1 ne retrouve pas', () => {
+    const { texte } = messageSignalement(signalement({
+      tables: [],
+      suppressionNonConfirmee: true,
+      fichiers: {
+        fichiersRestants: 3,
+        fichiersAVerifier: ['profile-photos/clients/1771000000000_abc123.jpg (user_metadata.profile_photo_url)'],
+        fichiersDossiersNonParcourus: ['artisan-photos/d/'],
+        fichiersSessionsSuiviNonVerifiees: ['tracking/TRK-1.json'],
+      },
+    }))
+    const lignes = texte.split('\n')
+    expect(lignes).toContain('Tables à vider pour ce compte : toutes celles de la requête 3, si le compte n’existe plus')
+    expect(lignes).toContain('Fichiers du compte : aucun n’a été effacé ; la requête 1 retrouve ceux de ses dossiers')
+    expect(texte).not.toContain('Tables à vider pour ce compte : aucune')
+    // Le nombre des restes ne compte pas les fichiers des dossiers du compte, tous restés : il n'est pas donné.
+    expect(texte).not.toContain('Fichiers restés dans le stockage')
+    const titreDe = (entree: string) => lignes[lignes.indexOf(entree) - 1]
+    expect(titreDe('- profile-photos/clients/1771000000000_abc123.jpg (user_metadata.profile_photo_url)')).toMatch(/ne jamais les effacer sans la vérification de la procédure :$/)
+    expect(lignes).toContain('- artisan-photos/d/')
+    expect(lignes).toContain('- tracking/TRK-1.json')
+    expect(texte).toContain('et les restes de fichiers listés ci-dessus, s’il y en a.')
   })
 })

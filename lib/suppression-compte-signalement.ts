@@ -1,6 +1,7 @@
 // Signalement au support d'une suppression de compte incomplète : DELETE /api/user/delete-account a supprimé le compte,
 // mais des lignes ou des fichiers restent (réponse 207), ou une erreur inattendue l'a interrompue après la suppression du
-// compte. La route envoie alors un e-mail à l'adresse du support, AVANT de répondre.
+// compte, ou la suppression du compte n'a pas pu être confirmée (ni sa réponse ni la relecture du compte ne sont
+// arrivées : le compte a pu être supprimé). La route envoie alors un e-mail à l'adresse du support, AVANT de répondre.
 //
 // Pourquoi un e-mail, et non l'alerte Sentry seule (relectures adverses du 28/11/2026) : la page publique de suppression
 // du compte promet que l'équipe efface à la main, dans les 30 jours, ce que la suppression en ligne n'a pas pu effacer ;
@@ -38,11 +39,20 @@ export interface SignalementSuppression {
   societe?: string
   /** Tables restées en échec, à vider pour ce compte (colonnes de la phase 3 de la route). */
   tables: readonly string[]
-  /** Restes de fichiers (restesFichiers(…).journal) ; absent : aucun reste connu. */
+  /**
+   * Restes de fichiers (restesFichiers(…).journal) ; absent : aucun reste connu. Suppression non confirmée : ce que le
+   * relevé a trouvé et que la requête 1 de la procédure ne retrouve pas une fois le compte supprimé (fichiers à vérifier,
+   * dossiers non parcourus, sessions de suivi non vérifiées) ; aucun fichier n'a été effacé.
+   */
   fichiers?: JournalRestes
   /** Erreur inattendue après la suppression du compte : ce qui reste n'est pas connu. */
   erreurInattendue?: boolean
-  /** Date de la suppression du compte. */
+  /**
+   * Suppression du compte non confirmée : ni sa réponse ni la relecture du compte ne sont arrivées. Le compte a pu être
+   * supprimé ; rien d'autre ne l'est (les phases 3 et 4 de la route n'ont pas tourné).
+   */
+  suppressionNonConfirmee?: boolean
+  /** Date de la suppression du compte (ou de la demande, si elle n'est pas confirmée). */
   supprimeLe: Date
 }
 
@@ -76,21 +86,31 @@ const RUBRIQUES: ReadonlyArray<{ cle: Exclude<keyof JournalRestes, 'fichiersRest
 
 /** Objet et texte de l'e-mail au support. */
 export function messageSignalement(signalement: SignalementSuppression): { sujet: string; texte: string } {
-  const { compte, fiche, societe, tables, fichiers, erreurInattendue, supprimeLe } = signalement
+  const { compte, fiche, societe, tables, fichiers, erreurInattendue, suppressionNonConfirmee, supprimeLe } = signalement
   const echeance = dateJour(echeanceEffacement(supprimeLe))
   const heure = `${deuxChiffres(supprimeLe.getUTCHours())}:${deuxChiffres(supprimeLe.getUTCMinutes())}`
   const lignes = [
-    'Suppression de compte RGPD incomplète : le compte est supprimé, mais une partie de ses données ou de ses fichiers n’a pas pu être effacée par la suppression en ligne (DELETE /api/user/delete-account).',
+    suppressionNonConfirmee
+      ? 'Suppression de compte RGPD non confirmée : ni la réponse de la suppression du compte (DELETE /api/user/delete-account) ni sa relecture ne sont arrivées. Le compte a peut-être été supprimé, avec ce que la base efface en cascade ; ses tables sans lien de cascade et ses fichiers, eux, ne l’ont pas été.'
+      : 'Suppression de compte RGPD incomplète : le compte est supprimé, mais une partie de ses données ou de ses fichiers n’a pas pu être effacée par la suppression en ligne (DELETE /api/user/delete-account).',
     '',
     `À effacer à la main au plus tard le ${echeance} : ${DELAI_EFFACEMENT_JOURS} jours après la suppression, délai promis par la page publique de suppression du compte et par la politique de confidentialité.`,
     'Marche à suivre : docs/conformite/sentry-alerts.md, alerte 8, et « Suppression faite à la main » (requête 1 : fichiers restés sous les dossiers du compte).',
     '',
-    `Suppression du compte : ${dateJour(supprimeLe)} à ${heure} (UTC)`,
+    `${suppressionNonConfirmee ? 'Demande de suppression' : 'Suppression du compte'} : ${dateJour(supprimeLe)} à ${heure} (UTC)`,
     `Compte : ${compte}`,
     `Fiche : ${fiche ?? 'aucune'}`,
     ...(societe ? [`Société du salarié (compte du gérant) : ${societe}`] : []),
-    `Tables à vider pour ce compte : ${tables.length > 0 ? tables.join(', ') : 'aucune'}`,
-    ...(fichiers ? [`Fichiers restés dans le stockage : ${fichiers.fichiersRestants}`] : []),
+    ...(suppressionNonConfirmee
+      // Rien n'a été effacé hors de la cascade du compte : ni les tables de la phase 3, ni aucun fichier.
+      ? [
+        'Tables à vider pour ce compte : toutes celles de la requête 3, si le compte n’existe plus',
+        'Fichiers du compte : aucun n’a été effacé ; la requête 1 retrouve ceux de ses dossiers',
+      ]
+      : [
+        `Tables à vider pour ce compte : ${tables.length > 0 ? tables.join(', ') : 'aucune'}`,
+        ...(fichiers ? [`Fichiers restés dans le stockage : ${fichiers.fichiersRestants}`] : []),
+      ]),
     ...(fichiers?.fichiersNomsRefusesNombre ? [`Objets au nom refusé par le contrôle des chemins : ${fichiers.fichiersNomsRefusesNombre}`] : []),
   ]
   for (const { cle, titre } of RUBRIQUES) {
@@ -101,6 +121,12 @@ export function messageSignalement(signalement: SignalementSuppression): { sujet
     lignes.push(
       '',
       'Erreur inattendue après la suppression du compte : ce qui reste n’est pas connu. Relancer la requête 1 de la procédure pour ce compte et cette fiche, et vérifier chaque table de la phase 3 de la route.',
+    )
+  }
+  if (suppressionNonConfirmee) {
+    lignes.push(
+      '',
+      'Suppression non confirmée : vérifier d’abord si le compte existe encore (Supabase → Authentication → Users). S’il existe, rien n’a été effacé : reprendre la demande comme une suppression faite à la main. S’il n’existe plus, tout ce que la suppression en ligne efface reste à effacer : requête 3 (tables sans lien de cascade), requête 1 (fichiers restés sous les dossiers du compte) et les restes de fichiers listés ci-dessus, s’il y en a.',
     )
   }
   lignes.push('', 'Ce message porte les identifiants d’un compte supprimé : effacez-le une fois la suppression terminée.')

@@ -1,11 +1,11 @@
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, after, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { refusEffacementGestionnaireQr } from '@/lib/aj-signalement/serveur-compte'
-import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/aj-signalement/serveur'
+import { colonneInconnue, lireParValeursQr, lirePagesQr, tableAbsenteQr, type ErreurBase } from '@/lib/aj-signalement/serveur'
 import { suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 import {
   cheminsDesignesParFiches,
@@ -37,6 +37,12 @@ const MESSAGE_SUPPRESSION_EN_LIGNE_FERMEE =
 const MESSAGE_SUPPRESSION_IMPOSSIBLE =
   'La suppression de votre compte n’a pas pu aboutir et aucune donnée n’a été effacée : contactez le support.'
 /**
+ * Ni la réponse de la suppression du compte ni sa relecture ne sont arrivées : la base a pu supprimer le compte sans que
+ * sa réponse n'arrive. Le support en est prévenu ; le message ne dit pas que rien n'a été effacé.
+ */
+const MESSAGE_SUPPRESSION_NON_CONFIRMEE =
+  'Nous n’avons pas pu confirmer la suppression de votre compte : elle a peut-être abouti. Contactez le support, qui vérifie et termine la suppression si besoin.'
+/**
  * Le relevé des fichiers du compte a échoué (stockage indisponible) : rien n'a été effacé, et un nouvel essai a des
  * chances d'aboutir, d'où le statut 503 plutôt que le 500 de suppression_impossible (que réessayer ne change pas).
  */
@@ -52,6 +58,86 @@ function porteDesDocuments(valeur: unknown): boolean {
   if (Array.isArray(valeur)) return valeur.length > 0
   if (typeof valeur === 'string') return !['', '[]'].includes(valeur.trim())
   return true
+}
+
+/**
+ * Table ou colonne absente de la base (migration non appliquée) : elle ne contient rien qui désigne le compte ou sa
+ * fiche. Pour les tables de la phase 3 ajoutées d'après le relevé de la production du 28/11/2026 (avis, déclarations
+ * sociales, parrainage) ; les autres ne tolèrent qu'une table absente, comme avant.
+ */
+const tableOuColonneAbsente = (erreur: ErreurBase): boolean => tableAbsenteQr(erreur) || colonneInconnue(erreur)
+
+/**
+ * Réponses de la passerelle que l'auth de Supabase rend en AuthRetryableFetchError avec leur statut
+ * (@supabase/auth-js, lib/fetch.js, NETWORK_ERROR_CODES) : elles ne disent pas si la suppression a été exécutée.
+ */
+const STATUTS_PASSERELLE = [502, 503, 504]
+
+/**
+ * Statut HTTP d'un refus de l'auth de Supabase ; null quand la réponse ne dit pas si la suppression a eu lieu : sans
+ * statut (coupure réseau : AuthRetryableFetchError, statut 0) ou passerelle en échec (502, 503, 504 :
+ * AuthRetryableFetchError avec son statut).
+ */
+function statutDuRefus(erreur: { status?: unknown }): number | null {
+  if (typeof erreur.status !== 'number' || erreur.status < 100 || STATUTS_PASSERELLE.includes(erreur.status)) return null
+  return erreur.status
+}
+
+/**
+ * Le compte existe-t-il encore ? Relu après une suppression restée sans réponse. 'absent' seulement sur la réponse
+ * « compte introuvable » de l'auth (404, user_not_found) ; toute autre réponse, ou une exception, rend 'inconnu'.
+ */
+async function relireCompte(userId: string): Promise<'present' | 'absent' | 'inconnu'> {
+  try {
+    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId)
+    if (!error) return data?.user?.id === userId ? 'present' : 'inconnu'
+    const introuvable = error.status === 404 && (error.code === 'user_not_found' || /user not found/i.test(error.message))
+    return introuvable ? 'absent' : 'inconnu'
+  } catch (e: unknown) {
+    log.warn('Relecture du compte impossible après sa suppression', { message: e instanceof Error ? e.name : 'inconnue' })
+    return 'inconnu'
+  }
+}
+
+type IssueSuppressionCompte =
+  /** Compte supprimé ; `relu` : la suppression n'a pas répondu, la relecture ne l'a plus trouvé. */
+  | { etat: 'supprime'; relu: boolean }
+  /**
+   * Refus de la base (réponse avec un statut), ou réponse sans statut ou de la passerelle et compte relu présent : rien
+   * n'est effacé.
+   */
+  | { etat: 'refuse'; statut: number | null }
+  /** Exception, compte relu présent : rien n'est effacé, l'exception suit son cours. */
+  | { etat: 'exception'; erreur: unknown }
+  /** Ni la réponse de la suppression ni la relecture : le compte a pu être supprimé. */
+  | { etat: 'non_confirme' }
+
+/**
+ * Supprime le compte (auth), en une seule opération de la base. Une erreur avec un statut HTTP est un refus (une
+ * référence restante : rien n'est effacé). Une erreur sans statut (coupure réseau), une réponse de la passerelle en échec
+ * (502, 503, 504) ou une exception laisse le doute : la base a pu exécuter la suppression sans que sa réponse n'arrive.
+ * Le compte est alors relu (getUserById).
+ */
+async function supprimerCompteAuth(userId: string): Promise<IssueSuppressionCompte> {
+  let exception: { erreur: unknown } | null = null
+  try {
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
+    if (!error) return { etat: 'supprime', relu: false }
+    const statut = statutDuRefus(error)
+    if (statut !== null) return { etat: 'refuse', statut }
+  } catch (e: unknown) {
+    exception = { erreur: e }
+  }
+  const compte = await relireCompte(userId)
+  if (compte === 'absent') return { etat: 'supprime', relu: true }
+  if (compte === 'present') return exception ? { etat: 'exception', erreur: exception.erreur } : { etat: 'refuse', statut: null }
+  return { etat: 'non_confirme' }
+}
+
+/** Réponse de la fin de la suppression (phases 3 et 4), calculée dans la promesse confiée à after(). */
+interface FinSuppression {
+  statut: 200 | 207 | 500
+  corps: Record<string, unknown>
 }
 
 type VerificationDocuments = { ok: true; documents: boolean } | { ok: false }
@@ -132,13 +218,17 @@ async function compteDetientDesDocuments(
 // Références chantiers, pièces d'inscription, sessions de suivi GPS de son index) sont relevés AVANT toute suppression,
 // en lecture seule (lib/suppression-compte-fichiers.ts) : un relevé impossible refuse la suppression (503
 // fichiers_non_verifies), rien n'est effacé. Le compte (auth) est supprimé EN PREMIER, en une seule opération de la
-// base : si une référence restante l'en empêche, rien n'est effacé (jamais un compte à moitié vidé) ; ses données sans
-// lien de cascade (fiche, réservations, tables syndic, équipe d'une société BTP…) sont effacées ensuite, puis ses
-// fichiers relevés ; un échec à ce stade, ou un fichier qui reste (lot refusé, plafond d'appels, fichier ancien hors des
-// dossiers du compte, à vérifier avant effacement), rend 207. Le support en est prévenu par un e-mail envoyé AVANT la
-// réponse, avec de quoi agir (lib/suppression-compte-signalement.ts ; docs/conformite/sentry-alerts.md, alerte 8) ; même
-// e-mail après une erreur inattendue survenue une fois le compte supprimé. L'alerte du journal d'erreur (Sentry) part
-// aussi, mais le SDK serveur de Sentry ne sait pas envoyer depuis le Worker (node:https d'unenv) : elle ne suffit pas.
+// base : si une référence restante l'en empêche, rien n'est effacé (jamais un compte à moitié vidé) ; une suppression
+// restée sans réponse (coupure réseau, passerelle en échec, exception) est vérifiée en relisant le compte : disparu, la
+// suppression continue ; présent, rien n'est effacé ; impossible à relire, réponse 500 suppression_non_confirmee et
+// e-mail au support. Ses données sans lien de cascade (fiche et ce qui la désigne sans action, fiche de particulier, réservations, tables
+// syndic, équipe d'une société BTP…) sont effacées ensuite, puis ses fichiers relevés, dans une promesse confiée à
+// after() (ctx.waitUntil du Worker, par OpenNext) et attendue par la réponse : une connexion coupée ne l'arrête pas. Un
+// échec à ce stade, ou un fichier qui reste (lot refusé, plafond d'appels, fichier ancien hors des dossiers du compte, à
+// vérifier avant effacement), rend 207. Le support en est prévenu par un e-mail envoyé AVANT la réponse, avec de quoi
+// agir (lib/suppression-compte-signalement.ts ; docs/conformite/sentry-alerts.md, alerte 8) ; même e-mail après une
+// erreur inattendue survenue une fois le compte supprimé. L'alerte du journal d'erreur (Sentry) part aussi, mais le SDK
+// serveur de Sentry ne sait pas envoyer depuis le Worker (node:https d'unenv) : elle ne suffit pas.
 // Règle n° 1 : la route est commune à tous les comptes ; deux cas propres à un rôle : le sous-compte d'une société BTP,
 // qui ne fait jamais effacer ce qui est à la société, et les comptes fermés à la suppression en ligne (décision C16 :
 // syndic, super admin, « vue en tant que »), refusés avant toute lecture ou écriture (403 suppression_en_ligne_fermee).
@@ -178,8 +268,6 @@ export async function DELETE(request: NextRequest) {
   const userId = user.id
   const errors: string[] = []
   const deleted: string[] = []
-  // Compte supprimé (phase 2 passée) : ce qui reste ensuite à effacer est signalé au support, erreur inattendue comprise.
-  let compteSupprime: Pick<SignalementSuppression, 'compte' | 'fiche' | 'societe' | 'supprimeLe'> | null = null
 
   /**
    * Prévient le support, par e-mail et AVANT la réponse, de ce qui reste à effacer d'un compte supprimé
@@ -193,18 +281,45 @@ export async function DELETE(request: NextRequest) {
     }, new Error('Signalement de suppression RGPD non envoyé'))
   }
 
+  /**
+   * Confie une promesse déjà lancée à after() de next/server : OpenNext la passe à ctx.waitUntil du Worker, qui la mène à
+   * son terme même si l'appli coupe la connexion ; la réponse attend la même promesse. after() indisponible (hors d'une
+   * requête de Next, tests) : la promesse continue dans la requête seule.
+   */
+  const confierAuWorker = (promesse: Promise<unknown>) => {
+    try {
+      after(promesse)
+    } catch (e: unknown) {
+      log.warn('after() indisponible : la fin de la suppression tourne dans la requête seule', {
+        message: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+
   // Helper : supprime de manière sécurisée et log le résultat. Une table absente de la base (migration non appliquée)
   // ne contient rien : ce n'est pas un échec (sinon chaque suppression finirait en 207 et l'alerte perdrait son sens).
-  const safeDelete = async (table: string, column: string, id: string) => {
+  // `absente` : ce qui vaut absence (table absente ; table ou colonne absente pour tableOuColonneAbsente).
+  const safeDelete = async (table: string, column: string, id: string, absente: (e: ErreurBase) => boolean = tableAbsenteQr) => {
     try {
       const { error } = await supabaseAdmin.from(table).delete().eq(column, id)
       if (!error) {
         deleted.push(table)
-      } else if (!tableAbsenteQr(error)) {
+      } else if (!absente(error)) {
         errors.push(`${table}: ${error.message}`)
       }
     } catch (e: unknown) {
       errors.push(`${table}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  // Retire, dans les lignes d'autres comptes, le lien vers la fiche supprimée (filleuls d'un parrain) : la colonne est
+  // remise à null, la ligne reste. Une table ou une colonne absente ne contient aucun lien ; une autre erreur rend 207.
+  const safeDetacher = async (table: string, column: string, id: string) => {
+    try {
+      const { error } = await supabaseAdmin.from(table).update({ [column]: null }).eq(column, id)
+      if (error && !tableOuColonneAbsente(error)) errors.push(`${table}.${column}: ${error.message}`)
+    } catch (e: unknown) {
+      errors.push(`${table}.${column}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
@@ -280,13 +395,17 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Une seule opération de la base, qui emporte les données rattachées au compte par cascade : si une référence
-    // restante l'en empêche (charges fixes, candidatures…), rien n'est effacé.
-    const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(userId)
-    if (authErr) {
-      log.warn('Suppression du compte refusée par la base : aucune donnée effacée', { userId: userId.substring(0, 8), status: authErr.status })
+    // restante l'en empêche (charges fixes, candidatures, avis laissé, rapports de chantier, message envoyé… ; et, si la
+    // fiche ou la fiche de particulier partent en cascade avec le compte, ce qui les désigne sans action : action de
+    // profiles_artisan.user_id et de profiles_client.id absente du relevé du 28/11/2026, docs/conformite/sentry-alerts.md,
+    // sous la requête 4 bis), rien n'est effacé.
+    const suppression = await supprimerCompteAuth(userId)
+    // Exception de la suppression, compte relu présent : rien n'est effacé, réponse d'une erreur inattendue (ci-dessous).
+    if (suppression.etat === 'exception') throw suppression.erreur
+    if (suppression.etat === 'refuse') {
+      log.warn('Suppression du compte refusée par la base : aucune donnée effacée', { userId: userId.substring(0, 8), status: suppression.statut })
       return NextResponse.json({ error: MESSAGE_SUPPRESSION_IMPOSSIBLE, code: 'suppression_impossible' }, { status: 500 })
     }
-    deleted.push('auth.users')
     const identifiants = {
       compte: userId,
       fiche: artisanId,
@@ -295,122 +414,182 @@ export async function DELETE(request: NextRequest) {
       ...(sousCompteSociete ? { societe: String(rattachement) } : {}),
     }
     const supprimeLe = new Date()
-    compteSupprime = { ...identifiants, supprimeLe }
 
-    // ── Phase 3 : données sans lien de cascade avec le compte (jamais un devis ni une facture : il n'y en a aucun) ──
-
-    // 3a. Messages de booking
-    await safeDelete('booking_messages', 'sender_id', userId)
-
-    // 3b. Bookings (en tant que client)
-    await safeDelete('bookings', 'client_id', userId)
-
-    // 3c. Tables de la fiche artisan ou société (fiche lue en phase 1)
-    if (artisanId) {
-      await safeDelete('pt_fiscal_series', 'artisan_id', artisanId)
-
-      // Photos artisan
-      await safeDelete('artisan_photos', 'artisan_id', artisanId)
-
-      // Disponibilité et absences
-      await safeDelete('availability_services', 'artisan_id', artisanId)
-      await safeDelete('artisan_absences', 'artisan_id', artisanId)
-      await safeDelete('artisan_notifications', 'artisan_id', artisanId)
-
-      // Bookings (en tant qu'artisan), avant les services : une réservation pointe son service
-      await safeDelete('bookings', 'artisan_id', artisanId)
-
-      // Services, après les réservations et avant la fiche
-      await safeDelete('services', 'artisan_id', artisanId)
-
-      // Profil artisan, par son identifiant (lu en phase 1 : retrouvé même si son lien au compte a été vidé)
-      await safeDelete('profiles_artisan', 'id', artisanId)
-    }
-
-    // 3d. Profil client
-    await safeDelete('profiles_client', 'user_id', userId)
-
-    // 3e. Syndic tables (si syndic/admin)
-    // Supprimer d'abord les tables dépendantes
-    await safeDelete('syndic_signalement_messages', 'syndic_id', userId)
-    await safeDelete('syndic_signalements', 'cabinet_id', userId)
-    await safeDelete('syndic_missions', 'cabinet_id', userId)
-    await safeDelete('syndic_messages', 'cabinet_id', userId)
-    await safeDelete('syndic_planning_events', 'cabinet_id', userId)
-    await safeDelete('syndic_notifications', 'syndic_id', userId)
-    await safeDelete('syndic_artisans', 'cabinet_id', userId)
-    await safeDelete('syndic_immeubles', 'cabinet_id', userId)
-    await safeDelete('syndic_team_members', 'cabinet_id', userId)
-
-    // Tokens OAuth et emails analysés
-    await safeDelete('syndic_oauth_tokens', 'syndic_id', userId)
-    await safeDelete('syndic_emails_analysed', 'syndic_id', userId)
-
-    // 3f. Subscriptions
-    await safeDelete('subscriptions', 'user_id', userId)
-
-    // 3g. Tracking sessions
-    await safeDelete('tracking_sessions', 'artisan_id', userId)
-
-    // 3h. BTP : équipe de la société (company_id n'a aucun lien vers le compte) et charges fixes restantes
-    await safeDelete('pro_team_members', 'company_id', userId)
-    await safeDelete('charges_fixes', 'owner_id', userId)
-
-    // ── Phase 4 : fichiers relevés en phase 1 bis, effacés seau par seau, par lots (le compte n'existe plus) ──
-    const effacement = await effacerFichiersReleves(supabaseAdmin, releve.releve, budgetStockage)
-    const restes = restesFichiers(releve.releve, effacement)
-
-    log.info('Account deletion completed', {
-      userId: userId.substring(0, 8),
-      deletedTables: deleted.length,
-      errors: errors.length,
-      deletedFiles: effacement.effaces,
-      remainingFiles: restes?.restants ?? 0,
-    })
-
-    if (errors.length > 0 || restes) {
-      // Le compte est supprimé ; les tables restées en échec et les fichiers restés dans le stockage sont à effacer par
-      // le support (docs/conformite/sentry-alerts.md, alerte 8), qui l'apprend par l'e-mail de prevenirSupport, attendu
-      // avant la réponse. Le journal d'erreur garde le même contexte (ligne JSON du Worker) ; l'objet Error (sans donnée
-      // personnelle) fait aussi partir l'alerte Sentry de lib/logger.ts, que le Worker ne sait pas envoyer aujourd'hui.
-      // Contexte : identifiants complets du compte et de sa fiche (une fois le compte supprimé, plus rien d'autre ne
-      // relie à lui les lignes et les fichiers restés), noms des tables et, s'il en reste, les fichiers (seau/chemin,
-      // colonnes, dossiers, sessions de suivi), jamais l'adresse e-mail ni le nom du compte. À plat (journal de
-      // restesFichiers étalé) : une liste de chaînes par clé, que Sentry garderait entière et lisible
-      // (tests/api/user-delete-account-sentry.test.ts).
-      const tables = errors.map((e) => e.split(':')[0])
-      log.error('Compte supprimé, données restantes non effacées', {
+    if (suppression.etat === 'non_confirme') {
+      // Le compte a pu être supprimé : le support vérifie et termine la suppression (requêtes 3 et 1 de la procédure).
+      // L'e-mail porte aussi ce que le relevé a trouvé et que la requête 1 ne retrouve pas une fois le compte supprimé
+      // (fichiers à vérifier, que seules ses colonnes et ses métadonnées désignaient ; dossiers non parcourus ; sessions
+      // de suivi non vérifiées) : rien n'a été effacé du stockage.
+      log.error('Suppression du compte non confirmée : ni sa réponse ni sa relecture ne sont arrivées', {
         userId: userId.substring(0, 8),
         ...identifiants,
-        tables,
-        ...restes?.journal,
-      }, new Error('Suppression de compte RGPD incomplète'))
-      await prevenirSupport({ ...identifiants, supprimeLe, tables, fichiers: restes?.journal })
-      return NextResponse.json({
-        success: false,
-        message: 'Compte supprimé ; certaines données n’ont pas pu être effacées (suppression partielle)',
-        deleted,
-        errors,
-        deleted_files: effacement.effaces,
-        fichiers_restants: restes?.restants ?? 0,
-      }, { status: 207 })
+      }, new Error('Suppression de compte RGPD non confirmée'))
+      const fichiers = restesFichiers(releve.releve, { effaces: 0, enEchec: [], horsPlafond: [] })?.journal
+      const signalement = prevenirSupport({ ...identifiants, supprimeLe, tables: [], fichiers, suppressionNonConfirmee: true })
+      confierAuWorker(signalement)
+      await signalement
+      return NextResponse.json({ error: MESSAGE_SUPPRESSION_NON_CONFIRMEE, code: 'suppression_non_confirmee' }, { status: 500 })
     }
+    deleted.push('auth.users')
 
-    return NextResponse.json({
-      success: true,
-      // Même réserve que rgpd.deleteDesc et la page publique : le journal de sécurité reste (1 an).
-      message: 'Votre compte et vos données personnelles ont été supprimés (RGPD art. 17), sauf ce que la loi ou la sécurité du service obligent à garder',
-      deleted_at: new Date().toISOString(),
-      deleted_tables: deleted.length,
-      deleted_files: effacement.effaces,
-    })
+    // Fin de la suppression (phases 3 et 4, signalement au support) : une promesse lancée ici, confiée à after() puis
+    // attendue par la réponse. Elle ne rejette jamais : une erreur inattendue y est journalisée et signalée au support.
+    const fin = (async (): Promise<FinSuppression> => {
+      try {
+        // Début de la phase 3, avec les identifiants complets : une suppression interrompue se voit au journal du Worker
+        // (cette ligne sans « Account deletion completed » ensuite ; docs/conformite/sentry-alerts.md, alerte 8).
+        log.info('Compte supprimé : effacement de ses données et de ses fichiers commencé', {
+          userId: userId.substring(0, 8),
+          ...identifiants,
+          ...(suppression.relu ? { suppressionRelue: true } : {}),
+        })
+
+        // ── Phase 3 : données sans lien de cascade avec le compte (jamais un devis ni une facture : il n'y en a aucun) ──
+
+        // 3a. Messages de booking
+        await safeDelete('booking_messages', 'sender_id', userId)
+
+        // 3b. Bookings (en tant que client), avant sa fiche de particulier (bookings.client_id la désigne, sans action)
+        await safeDelete('bookings', 'client_id', userId)
+
+        // 3c. Tables de la fiche artisan ou société (fiche lue en phase 1)
+        if (artisanId) {
+          await safeDelete('pt_fiscal_series', 'artisan_id', artisanId)
+
+          // Photos artisan
+          await safeDelete('artisan_photos', 'artisan_id', artisanId)
+
+          // Disponibilités (availability.artisan_id : la fiche, en cascade d'après le relevé du 28/11/2026 ; effacées ici
+          // aussi pour le cas B de la procédure, où la fiche reste) et absences
+          await safeDelete('availability', 'artisan_id', artisanId)
+          await safeDelete('artisan_absences', 'artisan_id', artisanId)
+
+          // Avis reçus par la fiche, avant ses réservations : ceux qu'écrit /api/reviews (booking_reviews, sans clé vers la
+          // fiche) et ceux de reviews (artisan_id vers la fiche, sans action à la suppression)
+          await safeDelete('booking_reviews', 'artisan_id', artisanId, tableOuColonneAbsente)
+          await safeDelete('reviews', 'artisan_id', artisanId, tableOuColonneAbsente)
+
+          // Bookings (en tant qu'artisan), avant les services : une réservation pointe son service
+          await safeDelete('bookings', 'artisan_id', artisanId)
+
+          // Services, après les réservations et avant la fiche
+          await safeDelete('services', 'artisan_id', artisanId)
+
+          // Tables qui désignent la fiche sans action à la suppression (relevé de la production du 28/11/2026) : sans
+          // elles, la base refuserait d'effacer la fiche. Déclarations sociales, journal anti-fraude du parrainage.
+          await safeDelete('declarations_sociales', 'artisan_id', artisanId, tableOuColonneAbsente)
+          await safeDelete('referral_risk_log', 'artisan_id', artisanId, tableOuColonneAbsente)
+
+          // Filleuls de la fiche : ils gardent leur compte et leur fiche, leur lien vers ce parrain est retiré
+          await safeDetacher('profiles_artisan', 'referral_parrain_id', artisanId)
+
+          // Profil artisan, par son identifiant (lu en phase 1 : retrouvé même si son lien au compte a été vidé)
+          await safeDelete('profiles_artisan', 'id', artisanId)
+        }
+
+        // 3d. Fiche de particulier : d'abord ses avis (reviews.client_id la désigne, sans action), puis la fiche, par son
+        // identifiant (en production, id = le compte et user_id vide : relevé du 28/11/2026) et par user_id
+        await safeDelete('reviews', 'client_id', userId, tableOuColonneAbsente)
+        await safeDelete('profiles_client', 'id', userId)
+        await safeDelete('profiles_client', 'user_id', userId)
+
+        // 3e. Syndic tables (si syndic/admin)
+        // Supprimer d'abord les tables dépendantes
+        await safeDelete('syndic_signalement_messages', 'syndic_id', userId)
+        await safeDelete('syndic_signalements', 'cabinet_id', userId)
+        await safeDelete('syndic_missions', 'cabinet_id', userId)
+        await safeDelete('syndic_messages', 'cabinet_id', userId)
+        await safeDelete('syndic_planning_events', 'cabinet_id', userId)
+        await safeDelete('syndic_notifications', 'syndic_id', userId)
+        await safeDelete('syndic_artisans', 'cabinet_id', userId)
+        await safeDelete('syndic_immeubles', 'cabinet_id', userId)
+        await safeDelete('syndic_team_members', 'cabinet_id', userId)
+
+        // Tokens OAuth et emails analysés
+        await safeDelete('syndic_oauth_tokens', 'syndic_id', userId)
+        await safeDelete('syndic_emails_analysed', 'syndic_id', userId)
+
+        // 3f. Subscriptions, et notifications (artisan_notifications.artisan_id : le compte, en cascade d'après le relevé
+        // du 28/11/2026 ; effacées ici aussi pour le cas B de la procédure, où le compte reste)
+        await safeDelete('subscriptions', 'user_id', userId)
+        await safeDelete('artisan_notifications', 'artisan_id', userId)
+
+        // 3g. Tracking sessions
+        await safeDelete('tracking_sessions', 'artisan_id', userId)
+
+        // 3h. BTP : équipe de la société (company_id n'a aucun lien vers le compte) et charges fixes restantes
+        await safeDelete('pro_team_members', 'company_id', userId)
+        await safeDelete('charges_fixes', 'owner_id', userId)
+
+        // ── Phase 4 : fichiers relevés en phase 1 bis, effacés seau par seau, par lots (le compte n'existe plus) ──
+        const effacement = await effacerFichiersReleves(supabaseAdmin, releve.releve, budgetStockage)
+        const restes = restesFichiers(releve.releve, effacement)
+
+        log.info('Account deletion completed', {
+          userId: userId.substring(0, 8),
+          deletedTables: deleted.length,
+          errors: errors.length,
+          deletedFiles: effacement.effaces,
+          remainingFiles: restes?.restants ?? 0,
+        })
+
+        if (errors.length > 0 || restes) {
+          // Le compte est supprimé ; les tables restées en échec et les fichiers restés dans le stockage sont à effacer
+          // par le support (docs/conformite/sentry-alerts.md, alerte 8), qui l'apprend par l'e-mail de prevenirSupport,
+          // attendu avant la réponse. Le journal d'erreur garde le même contexte (ligne JSON du Worker) ; l'objet Error
+          // (sans donnée personnelle) fait aussi partir l'alerte Sentry de lib/logger.ts, que le Worker ne sait pas
+          // envoyer aujourd'hui. Contexte : identifiants complets du compte et de sa fiche (une fois le compte supprimé,
+          // plus rien d'autre ne relie à lui les lignes et les fichiers restés), noms des tables et, s'il en reste, les
+          // fichiers (seau/chemin, colonnes, dossiers, sessions de suivi), jamais l'adresse e-mail ni le nom du compte.
+          // À plat (journal de restesFichiers étalé) : une liste de chaînes par clé, que Sentry garderait entière et
+          // lisible (tests/api/user-delete-account-sentry.test.ts).
+          const tables = errors.map((e) => e.split(':')[0])
+          log.error('Compte supprimé, données restantes non effacées', {
+            userId: userId.substring(0, 8),
+            ...identifiants,
+            tables,
+            ...restes?.journal,
+          }, new Error('Suppression de compte RGPD incomplète'))
+          await prevenirSupport({ ...identifiants, supprimeLe, tables, fichiers: restes?.journal })
+          return {
+            statut: 207,
+            corps: {
+              success: false,
+              message: 'Compte supprimé ; certaines données n’ont pas pu être effacées (suppression partielle)',
+              deleted,
+              errors,
+              deleted_files: effacement.effaces,
+              fichiers_restants: restes?.restants ?? 0,
+            },
+          }
+        }
+
+        return {
+          statut: 200,
+          corps: {
+            success: true,
+            // Même réserve que rgpd.deleteDesc et la page publique : le journal de sécurité reste (1 an).
+            message: 'Votre compte et vos données personnelles ont été supprimés (RGPD art. 17), sauf ce que la loi ou la sécurité du service obligent à garder',
+            deleted_at: new Date().toISOString(),
+            deleted_tables: deleted.length,
+            deleted_files: effacement.effaces,
+          },
+        }
+      } catch (err: unknown) {
+        log.error('Account deletion failed', { userId: userId.substring(0, 8) }, err instanceof Error ? err : new Error(String(err)))
+        // Erreur après la suppression du compte (phases 3 et 4) : ce qui reste n'est pas connu, le support le recherche.
+        await prevenirSupport({ ...identifiants, supprimeLe, tables: errors.map((e) => e.split(':')[0]), erreurInattendue: true })
+        return { statut: 500, corps: { error: 'Erreur serveur' } }
+      }
+    })()
+    confierAuWorker(fin)
+    const { statut, corps } = await fin
+    return NextResponse.json(corps, { status: statut })
 
   } catch (err: unknown) {
+    // Erreur avant la suppression du compte, ou exception de sa suppression avec le compte relu présent : rien n'est
+    // effacé, aucun signalement.
     log.error('Account deletion failed', { userId: userId.substring(0, 8) }, err instanceof Error ? err : new Error(String(err)))
-    // Erreur après la suppression du compte (phases 3 et 4) : ce qui reste n'est pas connu, le support le recherche.
-    if (compteSupprime) {
-      await prevenirSupport({ ...compteSupprime, tables: errors.map((e) => e.split(':')[0]), erreurInattendue: true })
-    }
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
   }
 }

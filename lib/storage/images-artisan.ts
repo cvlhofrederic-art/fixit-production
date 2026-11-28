@@ -6,10 +6,11 @@
  * L'image part maintenant dans le bucket public « profile-photos », celui que /api/upload utilise pour ces
  * deux champs (profiles/ pour la photo, logos/ pour le logo), et la colonne reçoit l'URL https publique.
  *
- * Chemin : {profiles|logos}/{fiche}/{horodatage}_{suffixe}.{extension} depuis le 27/11/2026. L'image est rangée sous
- * la fiche qu'elle illustre : la suppression du compte (lib/suppression-compte-fichiers.ts) la retrouve, avec toutes
- * celles qu'elle a remplacées, par ce seul dossier. Avant, {profiles|logos}/{horodatage}_{suffixe}.{extension} : seule
- * la colonne de la fiche, que l'artisan peut réécrire lui-même, rattachait le fichier à son compte.
+ * Chemin : {profiles|logos}/{fiche}/{horodatage}_{suffixe}.{extension} depuis la mise en production de ce correctif.
+ * L'image est rangée sous la fiche qu'elle illustre : la suppression du compte (lib/suppression-compte-fichiers.ts) la
+ * retrouve, avec toutes celles qu'elle a remplacées, par ce seul dossier. Avant, {profiles|logos}/{horodatage}_
+ * {suffixe}.{extension} : seule la colonne de la fiche, que l'artisan peut réécrire lui-même, rattachait le fichier à
+ * son compte.
  *
  * Utilisé par app/api/save-logo/route.ts et par la migration des lignes existantes
  * (lib/storage/migrer-images-artisan.ts, scripts/migrer-images-artisans-storage.ts) : aucun alias « @/ »
@@ -22,9 +23,9 @@ import { buildStoragePath } from '../security/storage-path'
 export const BUCKET_IMAGES_ARTISAN = 'profile-photos'
 
 /**
- * Durée de cache d'une image envoyée (secondes) : 24 heures (un an avant le correctif du 28/11/2026). Le fichier ne change
- * jamais (chemin unique à chaque envoi), mais il s'efface avec le compte : en offre FREE, l'effacement n'invalide pas
- * le cache du CDN de Supabase (invalidation automatique, Smart CDN, et purge : « Pro Plan and above »,
+ * Durée de cache d'une image envoyée (secondes) : 24 heures (un an avant la mise en production de ce correctif). Le
+ * fichier ne change jamais (chemin unique à chaque envoi), mais il s'efface avec le compte : en offre FREE, l'effacement
+ * n'invalide pas le cache du CDN de Supabase (invalidation automatique, Smart CDN, et purge : « Pro Plan and above »,
  * https://supabase.com/docs/guides/storage/cdn/smart-cdn et /purge-cdn-cache), ni celui d'un navigateur. Une copie
  * peut donc rester servie à l'ancienne adresse jusqu'à cette durée : la page publique de suppression du compte
  * (components/legal/SuppressionCompte.tsx) l'annonce.
