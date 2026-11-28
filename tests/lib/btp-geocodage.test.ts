@@ -1477,6 +1477,8 @@ describe('numeroEtVoieSaisis', () => {
       ['12 Villa Seurat, accès par le 101 rue de la Tombe-Issoire', '12 Villa Seurat'],
       ['40, Résidence Les Pins, Allée 3 rue Paradis', '40 Allée 3 rue Paradis'], ['12, Portail 2 rue Paradis', '12 Portail 2 rue Paradis'],
       ['45, RN 7 route de Lyon', '45 route de Lyon'], ['45, Bât B, RN 7 route de Lyon', '45 route de Lyon'],
+      // Un numéro au milieu écrit AVANT une voie suivie de son numéro garde la lecture (la première adresse).
+      ['Résidence Les Pins 10 rue Paradis, rue Thubaneau 3', '10 rue Paradis'],
     ]) expect(numeroEtVoieSaisis(rue)?.texte, rue).toBe(texte)
     // Témoins : au singulier, le numéro qui suit celui du complément est celui de la rue.
     expect(numeroEtVoieSaisis('Lot 5 12 rue des Lilas')?.texte).toBe('12 rue des Lilas')
