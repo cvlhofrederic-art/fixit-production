@@ -30,7 +30,7 @@ const CLES_EXPORT = [
 ]
 const SECTIONS_BTP = [
   'chantiers', 'charges_fixes', 'dc4', 'dce_analyses', 'depenses', 'dpgf', 'equipe_membres', 'equipes', 'marches_candidatures', 'membres',
-  'outillage', 'pointage_reglages', 'pointages', 'rapports', 'retenues', 'settings', 'situations', 'team', 'verifications_outillage',
+  'outillage', 'pointage_reglages', 'pointages', 'points_outillage', 'rapports', 'retenues', 'settings', 'situations', 'team', 'verifications_outillage',
 ]
 const trie = (v: string[]) => [...v].sort((a, b) => a.localeCompare(b))
 
