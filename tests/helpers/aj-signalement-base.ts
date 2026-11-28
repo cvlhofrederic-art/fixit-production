@@ -7,6 +7,9 @@
 // Une colonne déclarée absente donne 42703 en lecture et PGRST204 en écriture ; une table déclarée absente, 42P01 par
 // défaut, ou PGRST205 (« Could not find the table … in the schema cache ») avec etat.codeTableAbsente = 'PGRST205' :
 // c'est ce que répond la production (PostgREST 13) ; une fonction non simulée, PGRST202 (migration non appliquée).
+// etat.colonnesConnues (vide par défaut) : schéma d'une table, comme la production ; toute autre colonne, sélectionnée,
+// FILTRÉE (eq, or(…)…) ou triée, fait échouer la requête entière (42703), et écrite, PGRST204 (relevé du 28/11/2026 :
+// un filtre sur id_document_url, absente de la production, est refusé).
 // etat.tablesAbsentesLues garde chaque table absente qu'une requête a nommée : preuve que la branche a été prise.
 // Aucune donnée réelle : exemples en @exemple.test.
 // À utiliser dans une fabrique vi.mock asynchrone :
@@ -89,6 +92,25 @@ function arbre(expression: string, mode: 'and' | 'or'): Comparateur {
 
 const colonnesDe = (selection: string): string[] => selection.split(',').map((c) => c.trim()).filter(Boolean)
 
+/** Colonnes qu'une expression or(…) de PostgREST filtre (« colonne.opérateur.valeur », and(…) et or(…) imbriqués). */
+function colonnesDeLExpression(expression: string): string[] {
+  return decouper(expression).flatMap((terme) => {
+    const m = /^(and|or)\((.*)\)$/.exec(terme)
+    return m ? colonnesDeLExpression(m[2]) : [terme.slice(0, terme.indexOf('.'))]
+  })
+}
+
+/**
+ * Colonnes d'une sélection, hors des ressources jointes (« services(*) ») ; sans alias (« alias:colonne »), conversion
+ * (« colonne::text ») ni chemin JSON (« colonne->>cle »).
+ */
+const colonnesSelectionnees = (selection: string): string[] => colonnesDe(selection)
+  .filter((c) => c !== '*' && !c.includes('('))
+  .map((c) => {
+    const sansConversion = c.split('::')[0]
+    return sansConversion.slice(sansConversion.lastIndexOf(':') + 1).split('->')[0].trim()
+  })
+
 let compteurIds = 0
 const nouvelId = (): string => {
   compteurIds += 1
@@ -112,6 +134,8 @@ export function creerBaseQr() {
     /** Tables absentes nommées par une requête, dans l'ordre (chaque requête refusée en ajoute une). */
     tablesAbsentesLues: [] as string[],
     colonnesAbsentes: {} as Record<string, string[]>,
+    /** Schéma d'une table (colonnes de la production) : toute autre colonne lue, filtrée ou triée rend 42703. */
+    colonnesConnues: {} as Record<string, readonly string[]>,
     /** Erreur forcée à la prochaine requête sur la table (puis effacée). */
     erreursPonctuelles: {} as Record<string, ErreurSimulee>,
     fonctions: {} as Record<string, FonctionSimulee>,
@@ -139,12 +163,19 @@ export function creerBaseQr() {
     let valeurs: Ligne | Ligne[] | null = null
     const filtres: Comparateur[] = []
     const textesFiltres: string[] = []
+    /** Colonnes nommées par les filtres et les tris (comparées à etat.colonnesConnues). */
+    const colonnesNommees: string[] = []
     const ordres: Array<{ colonne: string; croissant: boolean }> = []
     let limite: number | null = null
     let debut = 0
     let unique: 'single' | 'maybe' | null = null
 
-    const filtrer = (texte: string, f: Comparateur) => { filtres.push(f); textesFiltres.push(texte); return q }
+    const filtrer = (texte: string, f: Comparateur, colonnes: readonly string[] = [texte.slice(0, texte.indexOf('='))]) => {
+      filtres.push(f)
+      textesFiltres.push(texte)
+      colonnesNommees.push(...colonnes)
+      return q
+    }
 
     const executer = (): ReponseSimulee => {
       const ponctuelle = etat.erreursPonctuelles[nomTable]
@@ -155,6 +186,17 @@ export function creerBaseQr() {
       if (etat.tablesAbsentes.includes(nomTable)) {
         etat.tablesAbsentesLues.push(nomTable)
         return { data: null, error: erreurTableAbsente(nomTable, etat.codeTableAbsente) }
+      }
+      const connues = etat.colonnesConnues[nomTable]
+      if (connues) {
+        const lues = [...(selection ? colonnesSelectionnees(selection) : []), ...colonnesNommees, ...ordres.map((o) => o.colonne)]
+        const inconnueLue = lues.find((c) => !connues.includes(c))
+        if (inconnueLue) return { data: null, error: { code: '42703', message: `column ${nomTable}.${inconnueLue} does not exist` } }
+        const ecrites = op === 'insert' || op === 'update' ? (Array.isArray(valeurs) ? valeurs : [valeurs ?? {}]) : []
+        const inconnueEcrite = ecrites.flatMap((l) => Object.keys(l)).find((c) => !connues.includes(c))
+        if (inconnueEcrite) {
+          return { data: null, error: { code: 'PGRST204', message: `Could not find the '${inconnueEcrite}' column of '${nomTable}' in the schema cache` } }
+        }
       }
       const absentes = etat.colonnesAbsentes[nomTable] ?? []
       if (op === 'insert' || op === 'update') {
@@ -231,7 +273,7 @@ export function creerBaseQr() {
       },
       in: (c: string, v: unknown[]) => filtrer(`${c}=in.(${v.join(',')})`, (l) => v.includes(l[c])),
       contains: (c: string, v: unknown[]) => filtrer(`${c}=cs.{${v.join(',')}}`, (l) => Array.isArray(l[c]) && v.every((x) => (l[c] as unknown[]).includes(x))),
-      or: (expression: string) => filtrer(`or=(${expression})`, arbre(expression, 'or')),
+      or: (expression: string) => filtrer(`or=(${expression})`, arbre(expression, 'or'), colonnesDeLExpression(expression)),
       order(c: string, o: { ascending?: boolean } = {}) { ordres.push({ colonne: c, croissant: o.ascending !== false }); return q },
       limit(n: number) { limite = n; return q },
       range(de: number, a: number) { debut = de; limite = a - de + 1; return q },
@@ -266,6 +308,7 @@ export function creerBaseQr() {
     etat.codeTableAbsente = '42P01'
     etat.tablesAbsentesLues = []
     etat.colonnesAbsentes = {}
+    etat.colonnesConnues = {}
     etat.erreursPonctuelles = {}
     etat.fonctions = {}
     etat.appelsRpc = []

@@ -5,7 +5,8 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { logger } from '@/lib/logger'
 import { validateBody, trackingUpdatePostSchema } from '@/lib/validation'
 import { buildStoragePath } from '@/lib/security/storage-path'
-import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, proprietaireSessionSuivi } from '@/lib/tracking/session-suivi'
+import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, cheminIndexSuivi, proprietaireSessionSuivi } from '@/lib/tracking/session-suivi'
+import { DUREE_CACHE_DEPOT } from '@/lib/storage/dossiers-depot'
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,6 +38,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
     }
 
+    // Entrée du compte dans l'index (proprietaires/{compte}/{jeton}), écrite AVANT la session et à chaque mise à jour :
+    // toute session enregistrée a la sienne, par laquelle la suppression du compte la retrouve sans lire les sessions des
+    // autres comptes (lib/suppression-compte-fichiers.ts). Sans elle, la session n'est pas écrite.
+    const { error: erreurIndex } = await supabaseAdmin.storage
+      .from(BUCKET_SUIVI)
+      .upload(cheminIndexSuivi(user.id, token), Buffer.from('{}'), {
+        contentType: 'application/json',
+        upsert: true,
+        cacheControl: DUREE_CACHE_DEPOT,
+      })
+    if (erreurIndex) {
+      logger.error('[tracking/update] Index de la session non écrit', { message: erreurIndex.message })
+      return NextResponse.json({ success: false, error: 'Suivi non enregistré' }, { status: 200 })
+    }
+
     const trackingData = {
       token,
       lat: lat ?? null,
@@ -58,6 +74,8 @@ export async function POST(request: NextRequest) {
       .upload(chemin, Buffer.from(jsonStr), {
         contentType: 'application/json',
         upsert: true,
+        // Une heure au plus en cache : la copie qui peut rester après l'effacement du compte (DUREE_CACHE_DEPOT).
+        cacheControl: DUREE_CACHE_DEPOT,
       })
 
     if (error) {

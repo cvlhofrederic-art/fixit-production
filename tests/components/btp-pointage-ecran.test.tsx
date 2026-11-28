@@ -110,7 +110,18 @@ beforeEach(() => {
     return new Response(JSON.stringify(contexte), { status: 200 })
   })
 })
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => {
+  vi.restoreAllMocks()
+  delete (window as Window & { Capacitor?: unknown }).Capacitor
+})
+
+/**
+ * Pont de l'appli Android, d'où le pointage téléphone en poche est retiré (26/11/2026). Module natif absent de ce banc :
+ * seuls les textes sont regardés ici (le module est essayé dans btp-pointage-arriere-plan.test.tsx).
+ */
+const appliAndroid = () => Object.assign(window, {
+  Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => false },
+})
 
 const afficher = async () => {
   const rendu = render(<PointageGeoSection artisan={artisan} orgRole="pro_societe" />)
@@ -273,6 +284,36 @@ describe('gérant — affectations', () => {
     await act(async () => { fireEvent.click(activer) })
     expect(envois).toEqual([{ action: 'reglage_auto', actif: true, confirmation: true, fuseau: expect.any(String) }])
     expect(toast.success).toHaveBeenCalledWith('Pointage automatique activé')
+  })
+
+  it('rappel avant l’activation : le téléphone en poche y figure sur le site, plus dans l’appli Android qui ne le propose pas', async () => {
+    const site = await afficher()
+    fireEvent.click(screen.getByRole('button', { name: 'Affectations' }))
+    expect(screen.getByText(/Consultez le CSE/).closest('ul')?.querySelectorAll('li')).toHaveLength(5)
+    expect(screen.getByText(/chaque salarié peut en plus choisir le pointage téléphone en poche/)).toBeTruthy()
+    site.unmount()
+
+    appliAndroid()
+    await ouvrirAffectations()
+    // Les quatre autres obligations restent, mot pour mot.
+    expect(screen.getByText(/Consultez le CSE/).closest('ul')?.querySelectorAll('li')).toHaveLength(4)
+    expect(screen.getByText('Les pointages ne doivent servir ni à mesurer la performance ni à sanctionner.')).toBeTruthy()
+    expect(screen.queryByText(/en poche|« Toujours »/)).toBeNull()
+  })
+
+  it('mode activé : l’état rappelle la coupure du téléphone en poche sur le site, pas dans l’appli Android', async () => {
+    contexte.pointageAutoActive = true
+    const site = await afficher()
+    fireEvent.click(screen.getByRole('button', { name: 'Affectations' }))
+    expect(screen.getByText(/La désactiver coupe aussi le pointage téléphone en poche de tous/)).toBeTruthy()
+    site.unmount()
+
+    appliAndroid()
+    etat.locale = 'pt'
+    render(<PointageGeoSection artisan={artisan} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Atribuições' }))
+    expect(screen.getByText('Cada colaborador pode ativá-lo no seu telemóvel, no separador Registar ponto.')).toBeTruthy()
+    expect(screen.queryByText(/no bolso/)).toBeNull()
   })
 
   it('activation refusée par le serveur : l’erreur est affichée', async () => {

@@ -460,7 +460,7 @@
     "exportCSVButton": "Export as CSV",
     "exporting": "Exporting...",
     "deleteTitle": "Delete my account",
-    "deleteDesc": "Permanently delete your account and all associated data. This action is irreversible.",
+    "deleteDesc": "This action is irreversible. Your account and your personal data are deleted, except what the law or the security of the service requires us to keep: the security log (1 year), and accounting documents, including quotes and invoices (10 years), which prevent online deletion.",
     "deleteButton": "Delete my account",
     "deleting": "Deleting...",
     "confirmDelete": "Type DELETE to confirm",
