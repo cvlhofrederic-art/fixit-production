@@ -66,9 +66,8 @@
 // - compte qui a laissé un avis, écrit un rapport ou envoyé un message : sans action d'après le relevé de la production
 //   du 28/11/2026, booking_reviews.client_id, rapports_btp.owner_id (et rapports_btp.chantier_id vers ses chantiers) et
 //   conversation_messages.sender_id (vérifiée avant que la cascade des conversations n'efface leurs messages) font
-//   refuser la suppression (500) jusqu'à la migration 20261128c, qui efface avis et rapports avec le compte, retire
-//   l'expéditeur de ses messages et retire chaque avis effacé de la note de sa fiche (déclencheur
-//   retirer_avis_de_la_note ; tests/migrations/suppression_compte_avis_rapports_messages.execution.test.ts) ; la
+//   refuser la suppression (500) jusqu'à la migration 20261128c, qui efface avis et rapports avec le compte et retire
+//   l'expéditeur de ses messages (tests/migrations/suppression_compte_avis_rapports_messages.execution.test.ts) ; la
 //   page ne nomme plus ce refus : la migration s'applique avant de donner l'adresse à Google Play (MOBILE_GUIDE.md) ;
 // - professionnel qui a reçu une réservation, un avis, une déclaration sociale ou un filleul : sa fiche et ce qui la
 //   désigne sont effacés en ligne (phase 3 de la route, fiche dépubliée d'abord, par la base puis par la route) une fois
@@ -225,8 +224,8 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'chantiers',
-    fr: '**Pour une société, les chantiers auxquels se rattachent ces documents** : leur titre, leurs dates, leur budget, leur statut, leurs montants (marge prévue, TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage, sans client, adresse, description, équipe ni position : 10 ans, comme ces documents.',
-    pt: '**No caso de uma empresa, as obras a que esses documentos se referem**: o título, as datas, o valor previsto, o estado, os montantes (margem prevista, IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto, sem cliente, morada, descrição, equipa nem localização: 10 anos, tal como esses documentos.',
+    fr: '**Pour une société, les chantiers auxquels se rattachent ces devis, factures et autres pièces comptables** : leur titre, leurs dates, leur budget, leur statut, leurs taux et montants (marge prévue, taux de TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage, sans client, adresse, description, équipe ni position : 10 ans, comme ces documents.',
+    pt: '**No caso de uma empresa, as obras a que se referem esses orçamentos, faturas e outros documentos contabilísticos**: o título, as datas, o valor previsto, o estado, as taxas e os montantes (margem prevista, taxa de IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto, sem cliente, morada, descrição, equipa nem localização: 10 anos, tal como esses documentos.',
   },
   {
     id: 'salarie',

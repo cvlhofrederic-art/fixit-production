@@ -349,7 +349,7 @@ relancer en `draft`.
   factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
   médiateur), et les autres pièces comptables d'une société (10 ans, la loi), les chantiers auxquels ces documents se
-  rattachent (titre, dates, budget, statut, montants et rayon du pointage, sans client, adresse, description, équipe ni
+  rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
   position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
   elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
   demande de suppression). Une copie d'un fichier effacé peut rester dans un
@@ -398,11 +398,11 @@ relancer en `draft`.
   juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
   28/11/2026 : un avis laissé (`booking_reviews.client_id`), un rapport (`rapports_btp.owner_id`) ou un message envoyé
   (`conversation_messages.sender_id`) font refuser la suppression en ligne (500, rien n'est effacé), un refus que la
-  page ne nomme plus ; la migration passe les deux premières clés en cascade et la troisième en `set null`, et pose le
-  déclencheur `retirer_avis_de_la_note` : un avis effacé quitte la note de sa fiche, sans jamais recalculer une note
-  d'import ni empêcher l'effacement. Contrôle : la première requête de l'en-tête de la migration rend trois lignes
-  (`booking_reviews client_id c true true`, `conversation_messages sender_id n true false`, `rapports_btp owner_id c
-  true true`) ; la seconde, une ligne (`retirer_avis_de_la_note O true`).
+  page ne nomme plus ; la migration passe les deux premières clés en cascade et la troisième en `set null`. Contrôle :
+  la requête de l'en-tête de la migration rend trois lignes (`booking_reviews client_id c true true`,
+  `conversation_messages sender_id n true false`, `rapports_btp owner_id c true true`). La note des fiches n'est pas
+  corrigée quand un avis part avec le compte : à décider avec la fermeture des écritures directes de `booking_reviews`,
+  ouvertes à tout compte connecté (docs/conformite/sentry-alerts.md, liste d'actions).
 - Journal anti-fraude du parrainage, décidé le 28/11/2026 (effacer) : quand un filleul supprime son compte, la route et
   la requête 3 effacent le journal anti-fraude de son parrainage, vident ce que celui-ci a noté de son inscription
   (adresses IP, dates du clic et de l'inscription, identifiants de paiement) et retirent sa fiche de la description du

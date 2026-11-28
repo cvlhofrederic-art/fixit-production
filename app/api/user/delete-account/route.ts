@@ -633,10 +633,12 @@ export async function DELETE(request: NextRequest) {
         // 28/11/2026) : ils sont déjà partis avec lui ; la ligne vaut pour une base sans cette clé et pour le cas B.
         await safeDelete('client_favorites', 'client_id', userId)
 
-        // 3e. Syndic tables (si syndic/admin). Les messages des signalements (syndic_signalement_messages) n'ont aucune
-        // colonne qui désigne un compte (migrations 001 et 039) : ils partent en cascade avec leur signalement
-        // (signalement_id, relevé du 28/11/2026). Un filtre sur une colonne absente rendrait 42703, donc une fausse alerte
-        // au support à chaque suppression.
+        // 3e. Syndic tables (si syndic/admin). syndic_signalement_messages n'a aucune colonne qui porte l'identifiant d'un
+        // compte (migrations 001 et 039 : auteur est un nom ou une adresse e-mail, et aucun code n'écrit deleted_by) : les
+        // messages des signalements du syndic partent en cascade avec eux (signalement_id, relevé du 28/11/2026). Ceux
+        // d'un copropriétaire ou d'un locataire (auteur : son nom tiré de la fiche du syndic, ou son e-mail) restent dans
+        // le dossier de son syndic, comme ses demandes (demandeur_nom, demandeur_email, demandeur_telephone). Un filtre
+        // sur une colonne absente rendrait 42703, donc une fausse alerte au support à chaque suppression.
         await safeDelete('syndic_signalements', 'cabinet_id', userId)
         await safeDelete('syndic_missions', 'cabinet_id', userId)
         await safeDelete('syndic_messages', 'cabinet_id', userId)

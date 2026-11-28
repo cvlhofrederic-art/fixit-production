@@ -162,8 +162,10 @@ lui-même — demande reçue par e-mail (page publique, « Ou par e-mail »), co
 `documents_a_conserver`, 500 `suppression_impossible`), suppression non confirmée (500 `suppression_non_confirmee`, le
 compte existe encore) —, il efface ses données et ses fichiers **dans les 30 jours** qui suivent la demande (promesse de
 la page publique), sauf ce que la page dit conservé : devis et factures, leur numérotation et leurs brouillons, le
-profil professionnel qu'ils désignent réduit aux mentions de l'émetteur que portent ces documents (cas B), et les autres
-pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie), 10 ans. Un compte syndic ou
+profil professionnel qu'ils désignent réduit aux mentions de l'émetteur que portent ces documents (cas B), les autres
+pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie) et, pour une société, les
+chantiers auxquels ces documents se rattachent, réduits aux colonnes que garde la requête 7 (cas B), 10 ans ; et le
+journal de sécurité, sans lien avec le compte, 1 an. Un compte syndic ou
 super admin (403
 `suppression_en_ligne_fermee`, décision C16) est hors de cette procédure : la comptabilité des copropriétés n'y est pas
 couverte, Frédéric le traite à part.
@@ -254,9 +256,10 @@ clique lui-même Run)
       ce qui reste, mentions d'assurance et du médiateur comprises (« Profil professionnel d'un compte dont les devis,
       les factures ou leur numérotation sont conservés » : 10 ans, comme eux). La même requête vide les chantiers
       gardés de leur client, de leur adresse (ville et code postal compris), de leur description et de leurs sous-tâches,
-      de leur équipe (avec la liste des employés affectés, `membres_ids`) et de leur position, que la page ne dit pas
-      conservés ; elle annonce les chantiers gardés avec les colonnes qu'ils gardent (« Pour une société, les chantiers
-      auxquels se rattachent ces documents » : 10 ans, comme ces documents) ;
+      de leur équipe (avec la liste des employés affectés, `membres_ids`, et l'équipe jour par jour, `equipe_par_jour`),
+      de leur position et de leur alerte météo, que la page ne dit pas conservés ; elle annonce les chantiers gardés avec
+      les colonnes qu'ils gardent (« Pour une société, les chantiers auxquels se rattachent ces devis, factures et autres
+      pièces comptables » : 10 ans, comme ces documents) ;
    4. fermer le compte sans le supprimer (forme à décider par Frédéric : adresse e-mail remplacée, nom et métadonnées
       vidés, mot de passe et sessions retirés, identités de connexion effacées, connexion bloquée), pour que la page
       reste vraie (« Votre compte : adresse e-mail, mot de passe et nom » effacés). Une identité de connexion par Google
@@ -362,10 +365,7 @@ un salarié a agi reste à elle.)
 Requête 3 bis — lignes qui retiennent le compte (ÉCRITURE : Frédéric clique Run ; cas A seulement, quand la suppression
 du compte est refusée et que la requête 4 désigne ces tables ; les mêmes effacements qu'annonce la page publique ; les
 quatre premières lignes seulement tant que la migration 20261128c n'est pas appliquée : ensuite, la suppression du
-compte efface avis et rapports, et garde ses messages dans la conversation d'une autre partie, sans expéditeur ; un avis
-effacé, par elle ou par une requête de cette procédure, quitte alors la note de sa fiche, déclencheur
-`retirer_avis_de_la_note` de la migration ; avant elle, la ligne `booking_reviews` laisse cette note inchangée :
-appliquer d'abord la migration, qui ne dépend d'aucune version du site) :
+compte efface avis et rapports, et garde ses messages dans la conversation d'une autre partie, sans expéditeur) :
 ```sql
 delete from public.booking_reviews where client_id = '<compte>'; -- avant la migration 20261128c
 delete from public.rapports_btp where owner_id = '<compte>'; -- avant la migration 20261128c
@@ -415,9 +415,8 @@ lien. Le parrainage par lequel la fiche s'est inscrite reste à son parrain, san
 désigne : la requête 3 a effacé son journal anti-fraude et vidé ce qu'il avait noté de son inscription. Ses conversations
 partent avec leurs messages ; un message qu'il a envoyé dans la conversation d'une autre partie y reste, sans expéditeur,
 comme après une suppression (la ligne `update` de `conversation_messages` exige la migration 20261128c, qui rend
-`sender_id` nullable ; avant elle, un `delete` de ces messages). Un avis effacé quitte la note de sa fiche (déclencheur
-`retirer_avis_de_la_note`, même migration). Le journal de sécurité reste, sans lien avec le compte, comme après une
-suppression.)
+`sender_id` nullable ; avant elle, un `delete` de ces messages). Le journal de sécurité reste, sans lien avec le compte,
+comme après une suppression.)
 
 Requête 6 — inventaire des lignes qui désignent le compte ou la fiche (lecture seule ; chaque clé étrangère vers
 `auth.users` ou `public.profiles_artisan` hors du schéma auth, avec son action et son nombre de lignes, les clés qui ont
@@ -804,12 +803,14 @@ order by o.bucket_id, o.name;
   28/11/2026 : `booking_reviews.client_id`, `rapports_btp.owner_id` et `conversation_messages.sender_id` sont sans
   action, si bien que la suppression en ligne est refusée (500, rien n'est effacé) à tout compte qui a laissé un avis,
   écrit un rapport ou envoyé un message ; la page ne nomme plus ce refus. La migration passe les deux premières en
-  cascade et la troisième en `set null` (colonne rendue nullable). Elle pose aussi le déclencheur
-  `retirer_avis_de_la_note` : un avis effacé quitte la note de sa fiche (`rating_avg`, `rating_count`), à l'inverse de
-  son ajout par `POST /api/reviews`, sans jamais recalculer une note d'import ni empêcher l'effacement. Contrôle (lecture
-  seule) : la première requête de l'en-tête de la migration rend trois lignes, `booking_reviews client_id c true true`,
-  `conversation_messages sender_id n true false`, `rapports_btp owner_id c true true` ; la seconde, une ligne,
-  `retirer_avis_de_la_note O true`
+  cascade et la troisième en `set null` (colonne rendue nullable). Contrôle (lecture seule) : la requête de l'en-tête de
+  la migration rend trois lignes, `booking_reviews client_id c true true`, `conversation_messages sender_id n true
+  false`, `rapports_btp owner_id c true true`. Elle ne touche pas la note des fiches (`rating_avg`, `rating_count`, que
+  seul `POST /api/reviews` tient) : un avis qui part avec le compte y reste compté (aucun avis Vitfix au relevé du
+  28/11/2026). La corriger exige d'abord de fermer les écritures directes de `booking_reviews`, ouvertes en production à
+  tout compte connecté (politique `reviews_client_insert`, droits des rôles anon et authenticated, lecture du
+  28/11/2026) : sinon, un compte pourrait fausser la note d'une fiche avec des avis jamais comptés (relecture adverse du
+  28/11/2026, déclencheur écarté)
 - [x] Journal anti-fraude du parrainage, décidé le 28/11/2026 (Frédéric : effacer). Quand un professionnel inscrit par
   le lien d'un parrain supprime son compte, la route (phase 3, avant la fiche) et la requête 3 effacent le journal
   anti-fraude de ce parrainage (`referral_risk_log`, écrit aussi au nom du parrain : clic avec adresse IP, navigateur et

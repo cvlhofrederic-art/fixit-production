@@ -240,8 +240,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'Devis et factures, avec leur numérotation et leurs brouillons', 'que nous appliquons aussi aux brouillons',
       'Pour une société : ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie)',
       // Chantiers que désigne un document conservé (requêtes 5 et 7 de la procédure, cas B) et leurs colonnes gardées.
-      'Pour une société, les chantiers auxquels se rattachent ces documents',
-      'leur titre, leurs dates, leur budget, leur statut, leurs montants (marge prévue, TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage',
+      'Pour une société, les chantiers auxquels se rattachent ces devis, factures et autres pièces comptables',
+      'leur titre, leurs dates, leur budget, leur statut, leurs taux et montants (marge prévue, taux de TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage',
       'sans client, adresse, description, équipe ni position',
       // Ce que garde la requête 7 de la procédure (cas B), assurance et médiateur compris tant que le comptable ne les a
       // pas tranchés ; la requête 0 mène au cas B un compte qui n'a que la numérotation.
@@ -330,8 +330,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     conserve: [
       'Orçamentos e faturas, com a respetiva numeração e os respetivos rascunhos', 'que aplicamos também aos rascunhos',
       'No caso de uma empresa: os seus outros documentos contabilísticos (despesas, autos de medição, retenções de garantia)',
-      'No caso de uma empresa, as obras a que esses documentos se referem',
-      'o título, as datas, o valor previsto, o estado, os montantes (margem prevista, IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto',
+      'No caso de uma empresa, as obras a que se referem esses orçamentos, faturas e outros documentos contabilísticos',
+      'o título, as datas, o valor previsto, o estado, as taxas e os montantes (margem prevista, taxa de IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto',
       'sem cliente, morada, descrição, equipa nem localização',
       'Perfil profissional de uma conta cujos orçamentos, faturas ou respetiva numeração são conservados',
       'o nome, a forma jurídica, o capital social, a morada e os números de identificação legal do emitente',

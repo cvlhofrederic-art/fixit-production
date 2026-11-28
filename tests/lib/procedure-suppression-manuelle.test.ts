@@ -55,8 +55,8 @@
 // - journal anti-fraude du parrainage, effacer : la requête 3 et la phase 3 de la route vident ce que le code note de
 //   l'inscription d'un filleul (lu dans le clic, l'inscription et le webhook Stripe), effacent son journal et retirent
 //   sa fiche du crédit du parrain, avant elle ; nouvelles formes d'écriture lues des deux côtés (aucune ligne ignorée) ;
-// - avis laissés, rapports et messages : migration 20261128c dans les deux listes d'actions, avec son déclencheur de la
-//   note et ses deux contrôles ; 25 clés retiennent encore le compte après les deux migrations ; requêtes 3 bis et 5
+// - avis laissés, rapports et messages : migration 20261128c dans les deux listes d'actions, avec son contrôle et la
+//   limite de la note des fiches ; 25 clés retiennent encore le compte après les deux migrations ; requêtes 3 bis et 5
 //   alignées ; chantiers gardés au cas B parmi les points à valider avec le comptable.
 
 import { readdirSync, readFileSync } from 'node:fs'
@@ -539,10 +539,11 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
       expect(texte, nom).toContain('`supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql`')
       expect(texte, nom).toContain('juste après la 20261128b')
       expect(texte, nom).toContain('`conversation_messages sender_id n true false`')
-      // Relecture adverse du 28/11/2026 : le déclencheur de la note et son contrôle ; les chantiers gardés au cas B parmi
-      // les points à valider avec le comptable.
-      expect(texte, nom).toContain('un avis effacé quitte la note de sa fiche')
-      expect(texte, nom).toContain('`retirer_avis_de_la_note O true`')
+      // Relectures adverses du 28/11/2026 : la note des fiches, non corrigée tant que les écritures directes de
+      // booking_reviews restent ouvertes (déclencheur écarté), est dite ; les chantiers gardés au cas B figurent parmi les
+      // points à valider avec le comptable.
+      expect(texte, nom).toContain('écritures directes de `booking_reviews`')
+      expect(texte, nom).not.toContain('retirer_avis_de_la_note O true')
       expect(texte, nom).toContain('colonnes gardées des chantiers que désignent les documents conservés')
     }
     const r3bis = blocSql('Requête 3 bis —').split('\n')
@@ -686,6 +687,18 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     expect([...partition].sort()).toEqual([...COLONNES_CHANTIERS_BTP_PRODUCTION].sort())
     for (const colonne of ['ville', 'code_postal', 'membres_ids', 'sous_taches', 'equipe_par_jour', 'alerte_meteo']) {
       expect(noteChantiers, colonne).toContain(`\`${colonne}\``)
+    }
+  })
+
+  // Relecture adverse du 28/11/2026 : la règle générale d'une suppression faite par le support reprend tout ce que la page
+  // dit conservé, chantiers gardés au cas B et journal de sécurité compris.
+  it('suppression faite à la main : la règle générale garde ce que la page dit conservé, chantiers et journal compris', () => {
+    const regle = passage('sauf ce que la page dit conservé', 'Un compte syndic ou').replace(/\s+/g, ' ')
+    for (const mot of [
+      'devis et factures', 'numérotation', 'brouillons', 'profil professionnel', 'pièces comptables',
+      'chantiers auxquels ces documents se rattachent', 'requête 7', 'journal de sécurité',
+    ]) {
+      expect(regle, mot).toContain(mot)
     }
   })
 
