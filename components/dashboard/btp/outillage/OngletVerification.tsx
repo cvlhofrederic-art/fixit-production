@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { ChantierOutillage, ContexteOutillage, LigneVerifieeSaisie, OutilEcran } from '@/lib/btp/outillage-regles'
 import { LIMITES_VERIFICATION, correspondRecherche, groupeDe, parGroupe } from '@/lib/btp/outillage-regles'
+import { surLeChantier } from '@/lib/btp/outillage-emplacements'
 import type { EnvoyerOutillage } from './useOutillage'
 import { badgeVerification, dateEtHeure, iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage, resumeVerification } from './textes'
 
@@ -12,6 +13,8 @@ import { badgeVerification, dateEtHeure, iconeGroupe, jourEtDate, libelleGroupe,
 // panne — avec ce qu'il veut signaler en plus. La liste est rangée par catégorie ; au-delà de quelques éléments, une
 // recherche par nom aide à en retrouver un (elle ne fait que masquer : la validation porte toujours sur toute la liste).
 // La validation est envoyée à /api/btp/outillage, qui vérifie que la liste est bien celle du chantier à cet instant.
+// Depuis le 28/11/2026, la liste d'un chantier comprend les ferramentas rangées dans une viatura qui s'y trouve (elles
+// suivent la viatura) ; chacune dit dans quelle viatura elle est.
 
 const GRIS = '#555'
 /** Au-delà de ce nombre d'éléments sur le chantier, le champ de recherche apparaît. */
@@ -26,9 +29,11 @@ interface Props {
   recharger: () => Promise<void>
 }
 
-function Formulaire({ chantier, outils, isPt, envoyer, onFini }: Readonly<{
+function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Readonly<{
   chantier: ChantierOutillage
   outils: OutilEcran[]
+  /** Nom de la viatura où une ferramenta est rangée. */
+  nomViatura: (id: string) => string
   isPt: boolean
   envoyer: EnvoyerOutillage
   onFini: (rechargerSeulement: boolean) => void
@@ -128,6 +133,11 @@ function Formulaire({ chantier, outils, isPt, envoyer, onFini }: Readonly<{
                         {o.quantite > 1 && <span style={{ color: GRIS, fontWeight: 400 }}> × {o.quantite}</span>}
                       </div>
                       {o.reference && <div style={{ fontSize: 12, color: GRIS }}>{o.reference}</div>}
+                      {o.viaturaId && (
+                        <div style={{ fontSize: 12, color: GRIS }}>
+                          <span aria-hidden="true">🚐 </span>{isPt ? `Na viatura ${nomViatura(o.viaturaId)}` : `Dans le véhicule ${nomViatura(o.viaturaId)}`}
+                        </div>
+                      )}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       {o.quantite === 1 ? (
@@ -204,15 +214,13 @@ function Formulaire({ chantier, outils, isPt, envoyer, onFini }: Readonly<{
 
 export function OngletVerification({ contexte, isPt, envoyer, recharger }: Readonly<Props>) {
   const [ouvert, setOuvert] = useState<string | null>(null)
-  const outilsPar = useMemo(() => {
-    const carte = new Map<string, OutilEcran[]>()
-    for (const o of contexte.outils) {
-      if (!o.chantierId) continue
-      carte.set(o.chantierId, [...(carte.get(o.chantierId) ?? []), o])
-    }
-    // Même ordre que l'écran (catégories, puis nom) : la liste envoyée suit celle que le responsable a sous les yeux.
-    for (const [id, liste] of carte) carte.set(id, parGroupe(liste).flatMap(g => g.outils))
-    return carte
+  // Ce qui est sur chaque chantier (ferramentas des viaturas qui y sont comprises), dans l'ordre de l'écran (catégories,
+  // puis nom) : la liste envoyée suit celle que le responsable a sous les yeux.
+  const outilsPar = useMemo(() => new Map(contexte.chantiers.map(c => [c.id, parGroupe(surLeChantier(contexte.outils, c.id)).flatMap(g => g.outils)])),
+    [contexte.chantiers, contexte.outils])
+  const nomViatura = useMemo(() => {
+    const noms = new Map(contexte.outils.filter(o => o.type === 'vehicule').map(o => [o.id, o.nom]))
+    return (id: string) => noms.get(id) ?? '?'
   }, [contexte.outils])
 
   const faites = contexte.chantiers.filter(c => c.etat === 'faite')
@@ -272,7 +280,7 @@ export function OngletVerification({ contexte, isPt, envoyer, recharger }: Reado
             )}
             {ouvert === c.id ? (
               <Formulaire
-                chantier={c} outils={outils} isPt={isPt} envoyer={envoyer}
+                chantier={c} outils={outils} nomViatura={nomViatura} isPt={isPt} envoyer={envoyer}
                 onFini={(rechargerSeulement) => {
                   if (!rechargerSeulement) setOuvert(null)
                   void recharger()
