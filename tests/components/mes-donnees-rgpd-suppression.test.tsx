@@ -8,14 +8,27 @@
 // - compte BTP, artisan, particulier : la confirmation part dans le corps, la route l'accepte et applique ses contrôles
 //   (refus d'un compte qui détient une facture, message affiché, rien d'effacé ; sans document, compte supprimé, puis
 //   déconnexion) ;
-// - syndic, super admin, administrateur en « vue en tant que » : requête sans confirmation, refusée, rien d'effacé
-//   (décision C16 : la comptabilité des syndics n'est pas encore couverte par le contrôle des documents) ;
-// - page PT : les refus de la route s'affichent en portugais.
+// - syndic, super admin, administrateur en « vue en tant que » : requête sans confirmation, que la route refuse elle-même
+//   (décision C16 : la comptabilité des syndics n'est pas encore couverte par le contrôle des documents ; 403
+//   suppression_en_ligne_fermee depuis le 27/11/2026), son message affiché (FR, PT), rien d'effacé, aucun appel au
+//   stockage ;
+// - fichiers du compte (27/11/2026) : artisan (sa fiche) et particulier (sans fiche, sa photo sous clients/{compte}/)
+//   sans document, la route efface leurs fichiers du stockage avant la déconnexion ; relevé des fichiers impossible :
+//   refus affiché (FR, PT), rien d'effacé ;
+// - page PT : les refus de la route s'affichent en portugais ;
+// - texte au-dessus du bouton (relecture adverse du 28/11/2026) : ce que la suppression garde, journal de sécurité et
+//   documents comptables avec leur durée, en FR, PT et EN, plus jamais une suppression « totale ».
 // Données fictives : @exemple.test.
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import en from '@/locales/en.json'
+import fr from '@/locales/fr.json'
+import pt from '@/locales/pt.json'
+import { MOT_CONFIRMATION_SUPPRESSION } from '@/lib/suppression-compte'
 
 const sessionSimulee = vi.hoisted(() => ({ id: '', role: 'pro_societe', roleOriginal: null as string | null, deconnexions: 0 }))
 
@@ -60,11 +73,15 @@ const { DELETE } = await import('@/app/api/user/delete-account/route')
 const { baseQr } = await import('../helpers/aj-signalement-base')
 const { reinitialiserSimulQr, simulQr } = await import('../helpers/aj-signalement-routes')
 const { authQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { appelsStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
 const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
 const { suppressionEnLigneOuverte } = await import('@/lib/suppression-compte')
 
 const MESSAGE_DOCUMENTS = 'Votre compte détient des documents comptables (devis ou factures) que la loi impose de conserver : contactez le support pour supprimer votre compte.'
 const MESSAGE_DOCUMENTS_PT = 'A sua conta contém documentos contabilísticos (orçamentos ou faturas) que a lei obriga a conservar: contacte o suporte para eliminar a sua conta.'
+const MESSAGE_FICHIERS = 'Vos fichiers n’ont pas pu être vérifiés et aucune donnée n’a été effacée : réessayez dans quelques minutes ou contactez le support.'
+const MESSAGE_FERMEE = 'La suppression en ligne n’est pas ouverte à ce compte et aucune donnée n’a été effacée : contactez le support pour supprimer votre compte.'
+const MESSAGE_FERMEE_PT = 'A eliminação online não está disponível para esta conta e nenhum dado foi apagado: contacte o suporte para eliminar a sua conta.'
 const SOCIETE = '0d000000-0000-4000-8000-000000000001'
 const FICHE = '0d000000-0000-4000-8000-0000000000f1'
 const CORPS_CONFIRMATION = JSON.stringify({ confirmation: 'DELETE_MY_ACCOUNT' })
@@ -80,10 +97,13 @@ function connecter(role: string, roleOriginal: string | null = null): void {
   authQr.comptes = [{ id: SOCIETE, email: 'societe@exemple.test', app_metadata: { role }, user_metadata: {} }]
 }
 
-/** Libellés de la page (locales/*.json et lib/suppression-compte.ts), par langue. */
+/**
+ * Libellés de la page, par langue : boutons lus dans locales/*.json (rgpd.deleteButton, rgpd.confirmDelete), mot de
+ * confirmation dans lib/suppression-compte.ts ; seule la consigne du champ (aria-label) est le texte du composant.
+ */
 const PARCOURS = {
-  fr: { bouton: 'Supprimer mon compte', champ: 'Tapez SUPPRIMER pour confirmer', mot: 'SUPPRIMER', confirmer: 'Confirmer la suppression' },
-  pt: { bouton: 'Eliminar a minha conta', champ: 'Escreva ELIMINAR para confirmar', mot: 'ELIMINAR', confirmer: 'Confirmar eliminação' },
+  fr: { bouton: fr.rgpd.deleteButton, champ: `Tapez ${MOT_CONFIRMATION_SUPPRESSION.fr} pour confirmer`, mot: MOT_CONFIRMATION_SUPPRESSION.fr, confirmer: fr.rgpd.confirmDelete },
+  pt: { bouton: pt.rgpd.deleteButton, champ: `Escreva ${MOT_CONFIRMATION_SUPPRESSION.pt} para confirmar`, mot: MOT_CONFIRMATION_SUPPRESSION.pt, confirmer: pt.rgpd.confirmDelete },
 } as const
 
 async function demanderLaSuppression(langue: keyof typeof PARCOURS = 'fr'): Promise<void> {
@@ -115,6 +135,7 @@ beforeEach(() => {
   reinitialiserReplisQr()
   reinitialiserAuthQr()
   baseQr.reinitialiser()
+  reinitialiserStockageQr()
   requetes.length = 0
   sessionSimulee.deconnexions = 0
   baseQr.etat.tables.profiles_artisan = [{ id: FICHE, user_id: SOCIETE }]
@@ -161,20 +182,84 @@ describe('MesDonneesRgpd — suppression du compte reliée à la route', () => {
     expect(screen.queryByText(/Données invalides|Erreur/)).toBeNull()
   })
 
+  const AUTRE = '0b000000-0000-4000-8000-0000000000f1'
+
+  it('compte artisan sans document, avec des fichiers : la route efface ceux de son compte et de sa fiche après le compte, puis déconnexion', async () => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    for (const [seau, chemin] of [
+      ['artisan-photos', `${FICHE}/chantier.jpg`],
+      ['profile-photos', `logos/${FICHE}/1764200000000_aaaaaaaa.png`],
+      ['artisan-documents', `wallet/${FICHE}/rc_pro/attestation.pdf`],
+      ['artisan-documents', `${SOCIETE}/kbis/piece-kbis.pdf`],
+      ['artisan-photos', `${AUTRE}/chantier.jpg`],
+    ]) poserObjetQr(seau, chemin)
+    let appelsAvantLeCompte = -1
+    authQr.avant.deleteUser = () => { appelsAvantLeCompte = stockageQr.appels.length }
+    await demanderLaSuppression()
+    await vi.waitFor(() => expect(sessionSimulee.deconnexions).toBe(1))
+    attendreRequeteConfirmee()
+    expect(objetsQr('artisan-photos')).toEqual([`${AUTRE}/chantier.jpg`])
+    expect(objetsQr('profile-photos')).toEqual([])
+    expect(objetsQr('artisan-documents')).toEqual([])
+    expect(appelsStockageQr('remove').length).toBeGreaterThan(0)
+    expect(stockageQr.appels.slice(appelsAvantLeCompte).every((a) => a.op === 'remove')).toBe(true)
+  })
+
+  it('compte particulier (sans fiche) sans document, avec sa photo de profil : la route efface clients/{compte}/, rien d’autre, puis déconnexion', async () => {
+    baseQr.etat.tables.factures = []
+    baseQr.etat.tables.profiles_artisan = []
+    connecter('client')
+    for (const [seau, chemin] of [
+      ['profile-photos', `clients/${SOCIETE}/photo.jpg`],
+      ['profile-photos', `clients/${AUTRE}/photo.jpg`],
+      ['artisan-photos', `${FICHE}/chantier.jpg`], // dossier d'une fiche qui n'est pas la sienne
+    ]) poserObjetQr(seau, chemin)
+    let appelsAvantLeCompte = -1
+    authQr.avant.deleteUser = () => { appelsAvantLeCompte = stockageQr.appels.length }
+    await demanderLaSuppression()
+    await vi.waitFor(() => expect(sessionSimulee.deconnexions).toBe(1))
+    attendreRequeteConfirmee()
+    expect(objetsQr('profile-photos')).toEqual([`clients/${AUTRE}/photo.jpg`])
+    expect(objetsQr('artisan-photos')).toEqual([`${FICHE}/chantier.jpg`])
+    expect(appelsStockageQr('remove').flatMap((a) => (a.chemins ?? []).map((c) => `${a.seau}/${c}`))).toEqual([`profile-photos/clients/${SOCIETE}/photo.jpg`])
+    // Sans fiche, aucun dossier de fiche n'est parcouru : seulement ceux de son compte.
+    expect(appelsStockageQr('list').every((a) => (a.chemin ?? '').includes(SOCIETE))).toBe(true)
+    expect(stockageQr.appels.slice(appelsAvantLeCompte).every((a) => a.op === 'remove')).toBe(true)
+  })
+
   it.each([
     ['compte syndic', 'syndic', null],
     ['collaborateur d’un syndic', 'syndic_admin', null],
     ['super admin', 'super_admin', null],
     ['administrateur en « vue en tant que » société BTP', 'pro_societe', 'super_admin'],
     ['administrateur en « vue en tant que » artisan', 'artisan', 'super_admin'],
-  ])('%s : requête sans confirmation, refusée, rien n’est supprimé', async (_cas, role, roleOriginal) => {
+  ])('%s : requête sans confirmation, refusée par la route (suppression en ligne fermée), son message affiché, rien n’est supprimé', async (_cas, role, roleOriginal) => {
     connecter(role, roleOriginal)
     await demanderLaSuppression()
-    expect(await screen.findByText('Données invalides')).toBeTruthy()
+    expect(await screen.findByText(MESSAGE_FERMEE)).toBeTruthy()
     expect(requetes).toHaveLength(1)
     expect(requetes[0].init).toEqual({ method: 'DELETE', headers: { Authorization: 'Bearer jeton' } })
+    expect(baseQr.etat.lectures).toEqual([])
     expect(baseQr.etat.ecritures).toEqual([])
     expect(appelsSuppressionCompte()).toEqual([])
+    expect(sessionSimulee.deconnexions).toBe(0)
+    // Refus avant toute lecture : ni limiteur, ni stockage.
+    expect(simulQr.limites).toEqual([])
+    expect(stockageQr.appels).toEqual([])
+  })
+
+  it('relevé des fichiers impossible (stockage en panne) : le refus de la route s’affiche, rien n’est effacé', async () => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    poserObjetQr('artisan-photos', `${FICHE}/chantier.jpg`)
+    stockageQr.echecs.push({ op: 'list', seau: 'artisan-photos' })
+    await demanderLaSuppression()
+    expect(await screen.findByText(MESSAGE_FICHIERS)).toBeTruthy()
+    attendreRequeteConfirmee()
+    expect(appelsSuppressionCompte()).toEqual([])
+    expect(baseQr.etat.ecritures).toEqual([])
+    expect(objetsQr('artisan-photos')).toEqual([`${FICHE}/chantier.jpg`])
     expect(sessionSimulee.deconnexions).toBe(0)
   })
 })
@@ -198,11 +283,36 @@ describe('MesDonneesRgpd — page PT : les refus de la route en portugais', () =
     expect(baseQr.table('profiles_artisan')).toHaveLength(1)
   })
 
-  it('autre refus (syndic, requête sans confirmation) : texte portugais générique, jamais le message français', async () => {
-    connecter('syndic')
+  it('relevé des fichiers impossible : texte portugais, jamais le message français, rien n’est effacé', async () => {
+    baseQr.etat.tables.factures = []
+    connecter('artisan')
+    poserObjetQr('artisan-photos', `${FICHE}/chantier.jpg`)
+    stockageQr.echecs.push({ op: 'list', seau: 'artisan-photos' })
+    await demanderLaSuppression('pt')
+    expect(await screen.findByText('Não foi possível verificar os seus ficheiros e nenhum dado foi apagado: tente novamente dentro de alguns minutos ou contacte o suporte.')).toBeTruthy()
+    expect(screen.queryByText(MESSAGE_FICHIERS)).toBeNull()
+    expect(appelsSuppressionCompte()).toEqual([])
+    expect(objetsQr('artisan-photos')).toEqual([`${FICHE}/chantier.jpg`])
+  })
+
+  it.each([
+    ['syndic', 'syndic', null],
+    ['administrateur en « vue en tant que » artisan', 'artisan', 'super_admin'],
+  ])('%s, suppression en ligne fermée : texte portugais, jamais le message français', async (_cas, role, roleOriginal) => {
+    connecter(role, roleOriginal)
+    await demanderLaSuppression('pt')
+    expect(await screen.findByText(MESSAGE_FERMEE_PT)).toBeTruthy()
+    expect(screen.queryByText(MESSAGE_FERMEE)).toBeNull()
+    expect(appelsSuppressionCompte()).toEqual([])
+  })
+
+  it('autre refus (trop de demandes) : texte portugais générique, jamais le message de la route', async () => {
+    connecter('artisan')
+    simulQr.refuser = ['delete_account_']
     await demanderLaSuppression('pt')
     expect(await screen.findByText('Erro ao eliminar a conta.')).toBeTruthy()
-    expect(screen.queryByText('Données invalides')).toBeNull()
+    expect(screen.queryByText('trop_de_demandes')).toBeNull()
+    expect(appelsSuppressionCompte()).toEqual([])
   })
 
   it('type de compte en portugais', async () => {
@@ -214,6 +324,38 @@ describe('MesDonneesRgpd — page PT : les refus de la route en portugais', () =
     )
     expect(await screen.findByText('Profissional')).toBeTruthy()
     expect(screen.queryByText('Artisan')).toBeNull()
+  })
+})
+
+// Relecture adverse du 28/11/2026 : au-dessus du bouton, rgpd.deleteDesc promettait « Toutes vos données personnelles
+// seront définitivement supprimées », quand la page publique dit garder le journal de sécurité (1 an) et les documents
+// comptables (10 ans). Même réserve dans les trois langues de la page, et dans le texte de repli du composant.
+describe('MesDonneesRgpd — ce que la suppression garde, dit au-dessus du bouton', () => {
+  const DESCRIPTIONS = {
+    fr: { texte: fr.rgpd.deleteDesc, garde: ['journal de sécurité (1 an)', 'les devis et les factures (10 ans)'], total: /Toutes vos données/ },
+    pt: { texte: pt.rgpd.deleteDesc, garde: ['registo de segurança (1 ano)', 'os orçamentos e as faturas (10 anos)'], total: /Todos os seus dados/ },
+    en: { texte: en.rgpd.deleteDesc, garde: ['security log (1 year)', 'quotes and invoices (10 years)'], total: /all associated data/ },
+  } as const
+
+  it.each(['fr', 'pt', 'en'] as const)('%s : plus de suppression « totale », le journal de sécurité et les documents comptables nommés avec leur durée', async (langue) => {
+    const attendu = DESCRIPTIONS[langue]
+    connecter('artisan')
+    render(
+      <LanguageProvider initialLocale={langue}>
+        <MesDonneesRgpd variante={langue === 'en' ? 'en' : 'fr'} />
+      </LanguageProvider>,
+    )
+    expect(await screen.findByText(attendu.texte)).toBeTruthy()
+    expect(attendu.texte).not.toMatch(attendu.total)
+    for (const mention of attendu.garde) expect(attendu.texte, mention).toContain(mention)
+  })
+
+  it('texte de repli du composant : celui de locales/fr.json', () => {
+    const source = readFileSync(join(process.cwd(), 'components/legal/MesDonneesRgpd.tsx'), 'utf8')
+    const repli = /t\('rgpd\.deleteDesc', '((?:[^'\\]|\\.)*)'\)/.exec(source)?.[1] ?? ''
+    // Échappements du source (é, \') décodés : la chaîne telle que JavaScript la lit.
+    const decode = repli.replace(/\\u([0-9a-fA-F]{4})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16))).replace(/\\'/g, '\'')
+    expect(decode).toBe(fr.rgpd.deleteDesc)
   })
 })
 

@@ -6,6 +6,17 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { refusEffacementGestionnaireQr } from '@/lib/aj-signalement/serveur-compte'
 import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/aj-signalement/serveur'
+import { suppressionEnLigneOuverte } from '@/lib/suppression-compte'
+import {
+  cheminsDesignesParFiches,
+  creerBudgetStockage,
+  effacerFichiersReleves,
+  referencesDuCompte,
+  releverFichiersDuCompte,
+  restesFichiers,
+  retirerFichiersDesignesAilleurs,
+} from '@/lib/suppression-compte-fichiers'
+import { signalerSuppressionIncomplete, type SignalementSuppression } from '@/lib/suppression-compte-signalement'
 
 const log = logger.withTenant('api/user/delete-account')
 
@@ -16,9 +27,21 @@ const deleteAccountSchema = z.object({
 /** Refus d'un compte qui détient des devis ou des factures : la loi impose de les conserver dix ans. */
 const MESSAGE_DOCUMENTS_A_CONSERVER =
   'Votre compte détient des documents comptables (devis ou factures) que la loi impose de conserver : contactez le support pour supprimer votre compte.'
+/**
+ * Compte fermé à la suppression en ligne (décision C16 : syndic, super admin, administrateur en « vue en tant que ») :
+ * refusé avant toute lecture ou écriture.
+ */
+const MESSAGE_SUPPRESSION_EN_LIGNE_FERMEE =
+  'La suppression en ligne n’est pas ouverte à ce compte et aucune donnée n’a été effacée : contactez le support pour supprimer votre compte.'
 /** La base a refusé de supprimer le compte (une référence l'en empêche) : rien n'a été effacé. */
 const MESSAGE_SUPPRESSION_IMPOSSIBLE =
   'La suppression de votre compte n’a pas pu aboutir et aucune donnée n’a été effacée : contactez le support.'
+/**
+ * Le relevé des fichiers du compte a échoué (stockage indisponible) : rien n'a été effacé, et un nouvel essai a des
+ * chances d'aboutir, d'où le statut 503 plutôt que le 500 de suppression_impossible (que réessayer ne change pas).
+ */
+const MESSAGE_FICHIERS_NON_VERIFIES =
+  'Vos fichiers n’ont pas pu être vérifiés et aucune donnée n’a été effacée : réessayez dans quelques minutes ou contactez le support.'
 
 /** Clés de la sauvegarde du stockage du navigateur (user_storage) qui portent des devis et des factures, brouillons compris. */
 const PREFIXES_DOCUMENTS_STOCKAGE = ['fixit_documents_', 'fixit_drafts_']
@@ -105,14 +128,37 @@ async function compteDetientDesDocuments(
 // RGPD Art. 17 — Droit à l'effacement
 // Supprime les données personnelles de l'utilisateur connecté, sauf les documents que la loi impose de conserver : un
 // compte qui détient au moins un devis ou une facture est refusé AVANT toute suppression (409), et la route n'efface
-// jamais un devis ni une facture. Le compte (auth) est supprimé EN PREMIER, en une seule opération de la base : si une
-// référence restante l'en empêche, rien n'est effacé (jamais un compte à moitié vidé) ; ses données sans lien de
-// cascade (fiche, réservations, tables syndic, équipe d'une société BTP…) sont effacées ensuite, et un échec à ce stade
-// rend 207 avec une alerte au journal d'erreur (Sentry).
+// jamais un devis ni une facture. Ses fichiers du stockage (photo de profil, logo, photos de chantier, Conformité,
+// Références chantiers, pièces d'inscription, sessions de suivi GPS de son index) sont relevés AVANT toute suppression,
+// en lecture seule (lib/suppression-compte-fichiers.ts) : un relevé impossible refuse la suppression (503
+// fichiers_non_verifies), rien n'est effacé. Le compte (auth) est supprimé EN PREMIER, en une seule opération de la
+// base : si une référence restante l'en empêche, rien n'est effacé (jamais un compte à moitié vidé) ; ses données sans
+// lien de cascade (fiche, réservations, tables syndic, équipe d'une société BTP…) sont effacées ensuite, puis ses
+// fichiers relevés ; un échec à ce stade, ou un fichier qui reste (lot refusé, plafond d'appels, fichier ancien hors des
+// dossiers du compte, à vérifier avant effacement), rend 207. Le support en est prévenu par un e-mail envoyé AVANT la
+// réponse, avec de quoi agir (lib/suppression-compte-signalement.ts ; docs/conformite/sentry-alerts.md, alerte 8) ; même
+// e-mail après une erreur inattendue survenue une fois le compte supprimé. L'alerte du journal d'erreur (Sentry) part
+// aussi, mais le SDK serveur de Sentry ne sait pas envoyer depuis le Worker (node:https d'unenv) : elle ne suffit pas.
+// Règle n° 1 : la route est commune à tous les comptes ; deux cas propres à un rôle : le sous-compte d'une société BTP,
+// qui ne fait jamais effacer ce qui est à la société, et les comptes fermés à la suppression en ligne (décision C16 :
+// syndic, super admin, « vue en tant que »), refusés avant toute lecture ou écriture (403 suppression_en_ligne_fermee).
 export async function DELETE(request: NextRequest) {
   const user = await getAuthUser(request)
   if (!user) {
     return NextResponse.json({ error: 'Authentification requise' }, { status: 401 })
+  }
+
+  // Décision C16 (17/11/2026), appliquée aussi ici et non par la seule page « Mes données » (défense en profondeur) : un
+  // syndic (rôles « syndic… »), le super admin et un administrateur en « vue en tant que » ne suppriment pas leur compte
+  // en ligne, même en appelant la route avec la confirmation ; la suppression emporterait la comptabilité des
+  // copropriétés, que le contrôle des documents ne couvre pas. Même règle que la page (suppressionEnLigneOuverte), lue
+  // dans app_metadata, que seul le serveur écrit : getAuthUser rend l'utilisateur de supabase.auth.getUser, son rôle
+  // (role) et, pendant une « vue en tant que » de /api/admin/impersonate, le rôle d'origine (_original_role). Refus
+  // AVANT toute lecture ou écriture (limiteur compris), rien n'est effacé.
+  const metadonnees: Record<string, unknown> = user.app_metadata ?? {}
+  const role = typeof metadonnees.role === 'string' ? metadonnees.role : ''
+  if (!suppressionEnLigneOuverte(role, Boolean(metadonnees._original_role))) {
+    return NextResponse.json({ error: MESSAGE_SUPPRESSION_EN_LIGNE_FERMEE, code: 'suppression_en_ligne_fermee' }, { status: 403 })
   }
 
   // Rate limit par user (pas IP) — un seul user ne peut tenter que 3 suppressions/min
@@ -132,6 +178,20 @@ export async function DELETE(request: NextRequest) {
   const userId = user.id
   const errors: string[] = []
   const deleted: string[] = []
+  // Compte supprimé (phase 2 passée) : ce qui reste ensuite à effacer est signalé au support, erreur inattendue comprise.
+  let compteSupprime: Pick<SignalementSuppression, 'compte' | 'fiche' | 'societe' | 'supprimeLe'> | null = null
+
+  /**
+   * Prévient le support, par e-mail et AVANT la réponse, de ce qui reste à effacer d'un compte supprimé
+   * (lib/suppression-compte-signalement.ts) ; un envoi manqué est journalisé, avec le compte.
+   */
+  const prevenirSupport = async (signalement: SignalementSuppression) => {
+    if (await signalerSuppressionIncomplete(signalement)) return
+    log.error('Signalement au support non envoyé : suppression incomplète à reprendre depuis ce journal', {
+      userId: signalement.compte.substring(0, 8),
+      compte: signalement.compte,
+    }, new Error('Signalement de suppression RGPD non envoyé'))
+  }
 
   // Helper : supprime de manière sécurisée et log le résultat. Une table absente de la base (migration non appliquée)
   // ne contient rien : ce n'est pas un échec (sinon chaque suppression finirait en 207 et l'alerte perdrait son sens).
@@ -150,9 +210,11 @@ export async function DELETE(request: NextRequest) {
 
   try {
     // ── Phase 1 : lecture seule, AVANT toute suppression ──
+    // '*' : les colonnes de fichiers de la fiche servent au relevé (phase 1 bis), sans échouer sur une colonne absente
+    // du schéma de production (id_document_verso_url, portfolio_photos).
     const { data: artisan, error: erreurFiche } = await supabaseAdmin
       .from('profiles_artisan')
-      .select('id')
+      .select('*')
       .eq('user_id', userId)
       .maybeSingle()
     if (erreurFiche) {
@@ -171,6 +233,37 @@ export async function DELETE(request: NextRequest) {
     if (verification.documents) {
       return NextResponse.json({ error: MESSAGE_DOCUMENTS_A_CONSERVER, code: 'documents_a_conserver' }, { status: 409 })
     }
+
+    // ── Phase 1 bis : relevé des fichiers du compte dans le stockage, en lecture seule ──
+    // Sous-compte d'une société : tout fichier que désigne une fiche de la société reste à la société, même rangé sous
+    // son compte (logo ou photo de la société changés par /api/upload). Fiche de la société illisible : refus.
+    const refusFichiersNonVerifies = () =>
+      NextResponse.json({ error: MESSAGE_FICHIERS_NON_VERIFIES, code: 'fichiers_non_verifies' }, { status: 503 })
+    let protegees = new Map<string, Set<string>>()
+    if (sousCompteSociete) {
+      const fichesSociete = await lirePagesQr<Record<string, unknown>>(() => supabaseAdmin
+        .from('profiles_artisan').select('*').eq('user_id', String(rattachement)).order('id', { ascending: true }))
+      if (!fichesSociete.ok) {
+        log.warn('Fiches de la société non relues : suppression refusée, rien n’est effacé', { code: fichesSociete.erreur.code })
+        return refusFichiersNonVerifies()
+      }
+      protegees = cheminsDesignesParFiches(fichesSociete.valeur)
+    }
+    // Un seul budget d'appels au stockage pour le relevé et l'effacement (sous-requêtes du Worker Cloudflare).
+    const budgetStockage = creerBudgetStockage()
+    const releve = await releverFichiersDuCompte(supabaseAdmin, { userId, ficheId: artisanId, sousCompteSociete }, budgetStockage, {
+      references: referencesDuCompte(artisan ?? null, user.user_metadata),
+      protegees,
+    })
+    if (!releve.ok) {
+      log.warn('Fichiers du compte non relevés : suppression refusée, rien n’est effacé', {
+        seau: releve.seau, operation: releve.operation, statut: releve.statut,
+      })
+      return refusFichiersNonVerifies()
+    }
+    // Fichiers à vérifier (désignés par une colonne du compte, hors de ses dossiers) qu'une autre fiche désigne encore :
+    // ils ne sont pas à lui, le support n'a pas à les effacer. Lecture seule, avant toute écriture.
+    await retirerFichiersDesignesAilleurs(supabaseAdmin, releve.releve, artisanId)
 
     // ── Phase 2 : journal d'audit (avant que le compte n'existe plus), puis suppression du compte EN PREMIER ──
     try {
@@ -194,6 +287,15 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: MESSAGE_SUPPRESSION_IMPOSSIBLE, code: 'suppression_impossible' }, { status: 500 })
     }
     deleted.push('auth.users')
+    const identifiants = {
+      compte: userId,
+      fiche: artisanId,
+      // Salarié d'une société : le compte du gérant, dont les fiches désignent ce qui reste à la société (requête 1 de
+      // la procédure du support) ; plus rien d'autre ne le relie au compte supprimé.
+      ...(sousCompteSociete ? { societe: String(rattachement) } : {}),
+    }
+    const supprimeLe = new Date()
+    compteSupprime = { ...identifiants, supprimeLe }
 
     // ── Phase 3 : données sans lien de cascade avec le compte (jamais un devis ni une facture : il n'y en a aucun) ──
 
@@ -254,36 +356,61 @@ export async function DELETE(request: NextRequest) {
     await safeDelete('pro_team_members', 'company_id', userId)
     await safeDelete('charges_fixes', 'owner_id', userId)
 
+    // ── Phase 4 : fichiers relevés en phase 1 bis, effacés seau par seau, par lots (le compte n'existe plus) ──
+    const effacement = await effacerFichiersReleves(supabaseAdmin, releve.releve, budgetStockage)
+    const restes = restesFichiers(releve.releve, effacement)
+
     log.info('Account deletion completed', {
       userId: userId.substring(0, 8),
       deletedTables: deleted.length,
       errors: errors.length,
+      deletedFiles: effacement.effaces,
+      remainingFiles: restes?.restants ?? 0,
     })
 
-    if (errors.length > 0) {
-      // Le compte est supprimé ; les tables restées en échec sont à effacer par le support. L'objet Error (sans donnée
-      // personnelle) fait partir l'alerte Sentry de lib/logger.ts ; seuls les noms des tables vont au contexte.
+    if (errors.length > 0 || restes) {
+      // Le compte est supprimé ; les tables restées en échec et les fichiers restés dans le stockage sont à effacer par
+      // le support (docs/conformite/sentry-alerts.md, alerte 8), qui l'apprend par l'e-mail de prevenirSupport, attendu
+      // avant la réponse. Le journal d'erreur garde le même contexte (ligne JSON du Worker) ; l'objet Error (sans donnée
+      // personnelle) fait aussi partir l'alerte Sentry de lib/logger.ts, que le Worker ne sait pas envoyer aujourd'hui.
+      // Contexte : identifiants complets du compte et de sa fiche (une fois le compte supprimé, plus rien d'autre ne
+      // relie à lui les lignes et les fichiers restés), noms des tables et, s'il en reste, les fichiers (seau/chemin,
+      // colonnes, dossiers, sessions de suivi), jamais l'adresse e-mail ni le nom du compte. À plat (journal de
+      // restesFichiers étalé) : une liste de chaînes par clé, que Sentry garderait entière et lisible
+      // (tests/api/user-delete-account-sentry.test.ts).
+      const tables = errors.map((e) => e.split(':')[0])
       log.error('Compte supprimé, données restantes non effacées', {
         userId: userId.substring(0, 8),
-        tables: errors.map((e) => e.split(':')[0]),
+        ...identifiants,
+        tables,
+        ...restes?.journal,
       }, new Error('Suppression de compte RGPD incomplète'))
+      await prevenirSupport({ ...identifiants, supprimeLe, tables, fichiers: restes?.journal })
       return NextResponse.json({
         success: false,
         message: 'Compte supprimé ; certaines données n’ont pas pu être effacées (suppression partielle)',
         deleted,
         errors,
+        deleted_files: effacement.effaces,
+        fichiers_restants: restes?.restants ?? 0,
       }, { status: 207 })
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Toutes vos données personnelles ont été supprimées conformément au RGPD Art. 17',
+      // Même réserve que rgpd.deleteDesc et la page publique : le journal de sécurité reste (1 an).
+      message: 'Votre compte et vos données personnelles ont été supprimés (RGPD art. 17), sauf ce que la loi ou la sécurité du service obligent à garder',
       deleted_at: new Date().toISOString(),
       deleted_tables: deleted.length,
+      deleted_files: effacement.effaces,
     })
 
   } catch (err: unknown) {
     log.error('Account deletion failed', { userId: userId.substring(0, 8) }, err instanceof Error ? err : new Error(String(err)))
+    // Erreur après la suppression du compte (phases 3 et 4) : ce qui reste n'est pas connu, le support le recherche.
+    if (compteSupprime) {
+      await prevenirSupport({ ...compteSupprime, tables: errors.map((e) => e.split(':')[0]), erreurInattendue: true })
+    }
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
   }
 }

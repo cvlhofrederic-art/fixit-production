@@ -1,0 +1,224 @@
+// @vitest-environment node
+// tests/lib/suppression-compte-signalement.test.ts
+//
+// Signalement au support d'une suppression de compte incomplète (lib/suppression-compte-signalement.ts), relectures
+// adverses du 28/11/2026 : l'alerte Sentry de la réponse 207 ne part pas du Worker, et la page publique promet pourtant
+// que l'équipe efface à la main, dans les 30 jours, ce qui reste. Vérifié ici :
+// - le canal marche avec le Worker tel que wrangler.toml le configure : node:https et node:http sont ceux que wrangler
+//   4.149 y met (unenv defineEnv et preset Cloudflare, avec la date et les drapeaux de compatibilité lus dans
+//   wrangler.toml : aujourd'hui le module de remplacement d'unenv, dont request lève) ; le VRAI lib/email.ts et le VRAI
+//   client Resend envoient alors le signalement par fetch (simulé, aucune requête réseau) ;
+// - contre-épreuve : avec ces mêmes modules, le transport serveur de Sentry (makeNodeTransport de @sentry/node, celui
+//   de sentry.server.config.ts) ne peut rien envoyer : l'enveloppe est perdue ;
+// - le message : identifiants, échéance des 30 jours, chaque reste avec ce qu'il faut en faire, jamais rien d'autre ;
+// - un envoi refusé, sans clé ou trop long rend false (la route le journalise), sans jamais faire attendre la réponse
+//   plus que le délai.
+// Données fictives.
+
+import https from 'node:https'
+import http from 'node:http'
+import { readFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
+
+const {
+  DELAI_EFFACEMENT_JOURS,
+  dateJour,
+  echeanceEffacement,
+  messageSignalement,
+  signalerSuppressionIncomplete,
+} = await import('@/lib/suppression-compte-signalement')
+type Signalement = Parameters<typeof messageSignalement>[0]
+
+// ── Le Worker tel que wrangler.toml le configure ──
+const toml = readFileSync(join(process.cwd(), 'wrangler.toml'), 'utf8')
+const compatibilite = {
+  compatibilityDate: /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml)?.[1] ?? '',
+  compatibilityFlags: JSON.parse(/^compatibility_flags\s*=\s*(\[[^\]]*\])/m.exec(toml)?.[1] ?? '[]') as string[],
+}
+const { defineEnv } = await import('unenv')
+const { getCloudflarePreset } = await import('@cloudflare/unenv-preset')
+// Même composition que wrangler 4.149 (plugin hybrid-nodejs_compat) : le module que le Worker reçoit pour chaque nom.
+const { alias } = defineEnv({ presets: [getCloudflarePreset(compatibilite)], npmShims: true }).env
+type ModuleHttp = Pick<typeof https, 'request' | 'get'>
+const charger = async (nom: string): Promise<ModuleHttp> => {
+  const charge = await import(/* @vite-ignore */ alias[nom] ?? nom) as ModuleHttp & { default?: ModuleHttp }
+  return charge.default ?? charge
+}
+const httpsDuWorker = await charger('node:https')
+const httpDuWorker = await charger('node:http')
+/** node:https du Worker natif (date ≥ 2025-08-15 ou drapeau enable_nodejs_http_modules) : rien à remplacer. */
+const httpsNatif = httpsDuWorker.request === https.request
+
+/**
+ * Remplace request et get de node:https et node:http par ceux du Worker, pour tout le processus : modules CommonJS, et
+ * liaisons des modules ES (import * as https, comme le SDK de Sentry) par syncBuiltinESMExports.
+ */
+function simulerLeWorker(): void {
+  for (const [natif, duWorker] of [[https, httpsDuWorker], [http, httpDuWorker]] as const) {
+    for (const methode of ['request', 'get'] as const) {
+      if (duWorker[methode] !== natif[methode]) vi.spyOn(natif, methode).mockImplementation(duWorker[methode] as never)
+    }
+  }
+  syncBuiltinESMExports()
+}
+
+const SUPPRIME_LE = new Date('2026-11-28T10:15:00Z')
+const COMPTE = '0a000000-0000-4000-8000-000000000001'
+const FICHE = '0a000000-0000-4000-8000-0000000000f1'
+const SOCIETE = '0d000000-0000-4000-8000-000000000001'
+
+const signalement = (surcharge: Partial<Signalement> = {}): Signalement => ({
+  compte: COMPTE,
+  fiche: FICHE,
+  tables: [],
+  fichiers: { fichiersRestants: 1, fichiersEnEchec: [`artisan-photos/${FICHE}/chantier.jpg`] },
+  supprimeLe: SUPPRIME_LE,
+  ...surcharge,
+})
+
+/** Appels faits à fetch : adresse, méthode et corps JSON. */
+const appelsFetch: Array<{ adresse: string; methode: string; corps: Record<string, unknown> }> = []
+let reponseResend: () => Promise<Response> = async () => Response.json({ id: 'courriel-exemple' })
+
+beforeEach(() => {
+  appelsFetch.length = 0
+  reponseResend = async () => Response.json({ id: 'courriel-exemple' })
+  vi.stubEnv('RESEND_API_KEY', 're_cle_de_test')
+  vi.stubGlobal('fetch', vi.fn(async (adresse: string | URL, init?: RequestInit) => {
+    appelsFetch.push({ adresse: String(adresse), methode: init?.method ?? 'GET', corps: JSON.parse(String(init?.body ?? '{}')) })
+    return reponseResend()
+  }))
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  syncBuiltinESMExports()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('canal du signalement, avec le Worker de wrangler.toml', () => {
+  it('le preset de wrangler est bien lu : date et drapeaux de wrangler.toml', () => {
+    expect(compatibilite.compatibilityDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(compatibilite.compatibilityFlags).toContain('nodejs_compat')
+    expect(typeof httpsDuWorker.request).toBe('function')
+  })
+
+  it('le signalement part par fetch vers l’API de Resend, au support, avec son texte ; node:https et node:http jamais appelés', async () => {
+    simulerLeWorker()
+    expect(await signalerSuppressionIncomplete(signalement())).toBe(true)
+    expect(appelsFetch).toHaveLength(1)
+    const [appel] = appelsFetch
+    expect(appel.adresse).toBe('https://api.resend.com/emails')
+    expect(appel.methode).toBe('POST')
+    expect(appel.corps.to).toEqual(['contact@vitfix.io'])
+    expect(appel.corps.subject).toBe('[RGPD] Suppression de compte incomplète : à effacer au plus tard le 28/12/2026')
+    expect(String(appel.corps.text)).toContain(`Compte : ${COMPTE}`)
+    expect(String(appel.corps.text)).toContain(`- artisan-photos/${FICHE}/chantier.jpg`)
+    expect(String(appel.corps.html)).toContain(`Compte : ${COMPTE}`)
+    if (!httpsNatif) {
+      for (const methode of ['request', 'get'] as const) {
+        expect(vi.mocked(https[methode]), `https.${methode}`).not.toHaveBeenCalled()
+        expect(vi.mocked(http[methode]), `http.${methode}`).not.toHaveBeenCalled()
+      }
+    }
+  })
+
+  it.skipIf(httpsNatif)('contre-épreuve : avec le même node:https, le transport serveur de Sentry ne peut rien envoyer', async () => {
+    simulerLeWorker()
+    const { makeNodeTransport } = await import('@sentry/node')
+    const { createEnvelope } = await import('@sentry/core')
+    const pertes: string[] = []
+    // Adresse locale : même si la simulation ne prenait pas, aucune requête ne sortirait du poste.
+    const transport = makeNodeTransport({
+      url: 'https://127.0.0.1:9/api/0/envelope/?sentry_key=0123456789abcdef0123456789abcdef&sentry_version=7',
+      recordDroppedEvent: (raison: string, categorie: string) => { pertes.push(`${raison}/${categorie}`) },
+    } as Parameters<typeof makeNodeTransport>[0])
+    const enveloppe = createEnvelope({ event_id: '0'.repeat(32), sent_at: SUPPRIME_LE.toISOString() }, [
+      [{ type: 'event' }, { event_id: '0'.repeat(32), message: 'Suppression de compte RGPD incomplète' }],
+    ] as never)
+    await expect(transport.send(enveloppe)).rejects.toThrow('[unenv] https.request is not implemented yet!')
+    expect(pertes).toEqual(['network_error/error'])
+  })
+})
+
+describe('envoi : refusé, sans clé ou trop long → false, sans attendre plus que le délai', () => {
+  it('service d’e-mail qui refuse (500) : false', async () => {
+    reponseResend = async () => Response.json({ name: 'application_error', message: 'panne' }, { status: 500 })
+    expect(await signalerSuppressionIncomplete(signalement())).toBe(false)
+    expect(appelsFetch).toHaveLength(1)
+  })
+
+  it('clé du service d’e-mail absente : false, aucun appel', async () => {
+    vi.stubEnv('RESEND_API_KEY', '')
+    expect(await signalerSuppressionIncomplete(signalement())).toBe(false)
+    expect(appelsFetch).toEqual([])
+  })
+
+  it('service d’e-mail qui ne répond pas : false au bout du délai', async () => {
+    reponseResend = () => new Promise<Response>(() => undefined)
+    const debut = Date.now()
+    expect(await signalerSuppressionIncomplete(signalement(), 40)).toBe(false)
+    expect(Date.now() - debut).toBeLessThan(2_000)
+  })
+})
+
+describe('message au support', () => {
+  it('objet et échéance : 30 jours après la suppression, en JJ/MM/AAAA', () => {
+    expect(DELAI_EFFACEMENT_JOURS).toBe(30)
+    expect(dateJour(echeanceEffacement(SUPPRIME_LE))).toBe('28/12/2026')
+    expect(messageSignalement(signalement()).sujet).toBe('[RGPD] Suppression de compte incomplète : à effacer au plus tard le 28/12/2026')
+  })
+
+  it('identifiants, tables, chaque liste de restes sous ce qu’il faut en faire, et la consigne d’effacer le message', () => {
+    const { texte } = messageSignalement(signalement({
+      societe: SOCIETE,
+      fiche: null,
+      tables: ['services', 'bookings'],
+      fichiers: {
+        fichiersRestants: 9,
+        fichiersEnEchec: ['artisan-documents/a.pdf'],
+        fichiersHorsPlafond: ['artisan-photos/b.jpg'],
+        fichiersAVerifier: ['profile-photos/logos/c.png (logo_url)'],
+        fichiersDossiersNonParcourus: ['artisan-photos/d/'],
+        fichiersNomsRefusesNombre: 2,
+        fichiersNomsRefusesDossiers: ['artisan-photos/e/'],
+        fichiersSessionsSuiviNonVerifiees: ['tracking/TRK-1.json'],
+      },
+    }))
+    const lignes = texte.split('\n')
+    for (const attendue of [
+      `Compte : ${COMPTE}`, 'Fiche : aucune', `Société du salarié (compte du gérant) : ${SOCIETE}`,
+      'Tables à vider pour ce compte : services, bookings', 'Fichiers restés dans le stockage : 9',
+      'Objets au nom refusé par le contrôle des chemins : 2', 'Suppression du compte : 28/11/2026 à 10:15 (UTC)',
+      '- artisan-documents/a.pdf', '- artisan-photos/b.jpg', '- profile-photos/logos/c.png (logo_url)', '- artisan-photos/d/',
+      '- artisan-photos/e/', '- tracking/TRK-1.json',
+      'Ce message porte les identifiants d’un compte supprimé : effacez-le une fois la suppression terminée.',
+    ]) expect(lignes, attendue).toContain(attendue)
+    // Chaque liste sous son titre : la consigne qui précède dit quoi faire de ces chemins.
+    const titreDe = (entree: string) => lignes[lignes.indexOf(entree) - 1]
+    expect(titreDe('- artisan-documents/a.pdf')).toMatch(/à effacer tels quels :$/)
+    expect(titreDe('- profile-photos/logos/c.png (logo_url)')).toMatch(/ne jamais les effacer sans la vérification de la procédure :$/)
+    expect(titreDe('- tracking/TRK-1.json')).toMatch(/n’effacer une session que si son champ artisan_user_id est le compte, puis son entrée :$/)
+    expect(texte).not.toMatch(/undefined|null|\[object/)
+    expect(texte).not.toContain('Erreur inattendue')
+  })
+
+  it('sans société, sans reste de fichier, avec une fiche : ni ligne de société, ni ligne de fichiers', () => {
+    const { texte } = messageSignalement(signalement({ tables: ['services'], fichiers: undefined }))
+    expect(texte).toContain(`Fiche : ${FICHE}`)
+    expect(texte).toContain('Tables à vider pour ce compte : services')
+    expect(texte).not.toContain('Société du salarié')
+    expect(texte).not.toContain('Fichiers restés')
+  })
+
+  it('erreur inattendue : le message dit que ce qui reste n’est pas connu, et comment le retrouver', () => {
+    const { texte } = messageSignalement(signalement({ fichiers: undefined, erreurInattendue: true }))
+    expect(texte).toContain('Tables à vider pour ce compte : aucune')
+    expect(texte).toContain('Erreur inattendue après la suppression du compte : ce qui reste n’est pas connu. Relancer la requête 1')
+  })
+})

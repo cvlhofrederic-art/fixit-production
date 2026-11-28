@@ -4,17 +4,32 @@
  * Depuis mars 2026, /api/save-logo enregistrait l'image en data: URL base64 dans la colonne : environ
  * 370 Ko de texte relus par tout ce qui lit la fiche (la page publique d'un artisan pesait 3 Mo de HTML).
  * L'image part maintenant dans le bucket public « profile-photos », celui que /api/upload utilise pour ces
- * deux champs (même schéma de chemin : profiles/ pour la photo, logos/ pour le logo, puis
- * {horodatage}_{suffixe}.{extension}), et la colonne reçoit l'URL https publique.
+ * deux champs (profiles/ pour la photo, logos/ pour le logo), et la colonne reçoit l'URL https publique.
+ *
+ * Chemin : {profiles|logos}/{fiche}/{horodatage}_{suffixe}.{extension} depuis le 27/11/2026. L'image est rangée sous
+ * la fiche qu'elle illustre : la suppression du compte (lib/suppression-compte-fichiers.ts) la retrouve, avec toutes
+ * celles qu'elle a remplacées, par ce seul dossier. Avant, {profiles|logos}/{horodatage}_{suffixe}.{extension} : seule
+ * la colonne de la fiche, que l'artisan peut réécrire lui-même, rattachait le fichier à son compte.
  *
  * Utilisé par app/api/save-logo/route.ts et par la migration des lignes existantes
  * (lib/storage/migrer-images-artisan.ts, scripts/migrer-images-artisans-storage.ts) : aucun alias « @/ »
  * ni dépendance à Next, le script tourne sous tsx.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { buildStoragePath } from '../security/storage-path'
 
 /** Bucket public des photos de profil et logos (sondé le 23/10/2026 : il existe et il est public). */
 export const BUCKET_IMAGES_ARTISAN = 'profile-photos'
+
+/**
+ * Durée de cache d'une image envoyée (secondes) : 24 heures (un an avant le correctif du 28/11/2026). Le fichier ne change
+ * jamais (chemin unique à chaque envoi), mais il s'efface avec le compte : en offre FREE, l'effacement n'invalide pas
+ * le cache du CDN de Supabase (invalidation automatique, Smart CDN, et purge : « Pro Plan and above »,
+ * https://supabase.com/docs/guides/storage/cdn/smart-cdn et /purge-cdn-cache), ni celui d'un navigateur. Une copie
+ * peut donc rester servie à l'ancienne adresse jusqu'à cette durée : la page publique de suppression du compte
+ * (components/legal/SuppressionCompte.tsx) l'annonce.
+ */
+export const DUREE_CACHE_IMAGE_ARTISAN = '86400'
 
 export type ChampImageArtisan = 'profile_photo_url' | 'logo_url'
 
@@ -134,24 +149,28 @@ export async function supprimerImageArtisan(client: ClientStockage, chemin: stri
 }
 
 /**
- * Envoie l'image dans le bucket et renvoie son URL https publique, vérifiée. En cas d'échec, rien ne reste dans
- * le bucket (sauf si la suppression échoue elle aussi, ce que le message indique) et l'appelant garde la
- * data: URL.
+ * Envoie l'image dans le bucket, sous le dossier de la fiche `ficheId` (profiles_artisan.id de la ligne qui recevra
+ * l'URL), et renvoie son URL https publique, vérifiée. En cas d'échec, rien ne reste dans le bucket (sauf si la
+ * suppression échoue elle aussi, ce que le message indique) et l'appelant garde la data: URL.
  */
 export async function envoyerImageArtisan(
   client: ClientStockage,
   champ: ChampImageArtisan,
   image: ImageArtisan,
+  ficheId: string,
 ): Promise<ResultatEnvoiImage> {
   const fichiers = client.storage.from(BUCKET_IMAGES_ARTISAN)
-  const chemin = `${DOSSIER_IMAGE_ARTISAN[champ]}/${Date.now()}_${suffixeAleatoire()}.${image.extension}`
   let cheminEnvoye: string
   try {
+    // Segments vérifiés (identifiant de fiche, nom généré) : jamais de « / » ni de « .. » dans le chemin.
+    const chemin = buildStoragePath(
+      DOSSIER_IMAGE_ARTISAN[champ], ficheId, `${Date.now()}_${suffixeAleatoire()}.${image.extension}`,
+    )
     const { data, error } = await fichiers.upload(chemin, image.octets, {
       contentType: image.type,
       upsert: false,
-      // Chemin unique à chaque envoi : le fichier ne change jamais, il peut rester en cache.
-      cacheControl: '31536000',
+      // 24 heures au plus : la copie qu'un cache peut garder après l'effacement du compte (DUREE_CACHE_IMAGE_ARTISAN).
+      cacheControl: DUREE_CACHE_IMAGE_ARTISAN,
     })
     if (error || !data) return { ok: false, etape: 'envoi', message: error?.message ?? 'réponse vide du Storage' }
     cheminEnvoye = data.path

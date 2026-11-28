@@ -28,7 +28,9 @@ export function langueSuppression(locale: string | null | undefined): LangueSupp
  * - un administrateur en « vue en tant que » (app_metadata._original_role) : ce n'est pas son compte ;
  * - un syndic (rôles « syndic… ») et le super admin : la suppression emporterait la comptabilité des copropriétés, que le
  *   contrôle des documents de la route ne couvre pas encore (décision C16 du 17/11/2026, à traiter dans un lot à part).
- * Pour ceux-là, la demande part sans confirmation et la route la refuse (400) : rien n'est effacé.
+ * Pour ceux-là, la demande part sans confirmation, et la route applique elle-même la même règle (depuis le 27/11/2026) :
+ * elle les refuse avant toute lecture ou écriture, confirmation ou non (403 suppression_en_ligne_fermee), rien n'est
+ * effacé. `role` : app_metadata.role (chaîne vide sans rôle) ; `vueEnTantQue` : app_metadata._original_role présent.
  * Ouverte aux sociétés BTP le 15/11/2026, puis à tous ces comptes le 26/11/2026 avec le lien « Supprimer mon compte »
  * de l'appli Vitfix Pro : Google Play exige que la suppression aboutisse depuis l'appli, où arrivent artisans et
  * particuliers.

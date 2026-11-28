@@ -26,16 +26,17 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 |---|---|---|---|---|
 | Comptes utilisateurs | Profils, credentials, préférences | Durée du compte actif | Contrat (Art. 6(1)(b)) | Suppression immédiate sur demande utilisateur |
 | Réservations | Bookings, messages associés, historique | 3 ans après complétion | Intérêt légitime (Art. 6(1)(f)) | Anonymisation des données personnelles |
-| Factures / Devis | PDF, montants, SIRET, NIF | 6 ans (FR, Code de commerce L123-22) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Archivage séparé puis suppression à expiration |
+| Factures / Devis | PDF, montants, SIRET, NIF, numérotation (`doc_sequences`) ; pour une société, ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) | 10 ans (FR, Code de commerce L123-22 : documents comptables et pièces justificatives) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Archivage séparé puis suppression à expiration ; un compte qui en détient n'est pas supprimé en ligne (refus 409, ou 500 de la base) et la suppression faite par le support les garde |
 | Données fiscales PT | Fichiers SAF-T, numéros ATCUD, séries | 10 ans (Portaria 363/2010) | Obligation légale (Art. 6(1)(c)) | Archivage longue durée, suppression à expiration |
 | Paiements Stripe | Transactions, refunds, disputes | 7 ans | Obligation fiscale | Géré par Stripe (hors de notre contrôle direct) |
 | Audit logs | Actions utilisateur, adresses IP, user_agent | 1 an | RGPD Art. 30 (registre des traitements) | Suppression automatique via `pg_cron` |
 | Analytics events | Page views, clics, événements custom | 90 jours | Consentement (Art. 6(1)(a)) | Suppression automatique via `pg_cron` |
-| Photos / Documents | Fichiers dans les Storage buckets Supabase | Durée du compte actif | Contrat (Art. 6(1)(b)) | Suppression en cascade avec le compte |
+| Photos / Documents | Fichiers dans les Storage buckets Supabase (photo de profil, logo, photos de chantier, Conformité, Références chantiers, pièces d'inscription, sessions de suivi GPS) | Durée du compte actif | Contrat (Art. 6(1)(b)) | Effacés avec le compte par `DELETE /api/user/delete-account` (dossiers du compte et de sa fiche, sessions de suivi par l'index du compte) ; fichiers « à vérifier » (hors de ces dossiers, désignés par une colonne du compte) et restes d'une réponse 207, signalés au support par e-mail, effacés à la main sous 30 jours, après vérification ; même effacement à la main pour une suppression faite par le support (section 3.2). Ce qui est à la société d'un salarié reste à la société. Une copie en cache peut rester servie à l'ancienne adresse 24 heures au plus (un an pour une photo ou un logo envoyé avec un cache d'un an, avant la mise en production de ce correctif) |
 | Logs Sentry | Erreurs, stack traces, breadcrumbs | 90 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Sentry (rétention configurée dans le projet) |
 | Logs Langfuse | Traces IA, prompts, réponses | 30 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Langfuse (rétention configurée côté service) |
 | Emails (Resend) | Corps des emails, destinataires, statuts | 30 jours | Contrat (Art. 6(1)(b)) | Géré par Resend (suppression automatique) |
-| Comptes supprimés | Aucune donnée personnelle conservée | 0 jour (suppression immédiate) | RGPD Art. 17 (droit à l'effacement) | Nettoyage de 26 tables en cascade |
+| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables (ligne « Factures / Devis », 10 ans) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
+| Signalements de suppression incomplète | E-mail au support (`contact@vitfix.io`) : identifiants du compte supprimé, de sa fiche et, pour un salarié, de sa société ; tables et chemins des fichiers restés (jamais l'adresse e-mail ni le nom) | Jusqu'à la fin de la suppression, au plus tard 30 jours après celle du compte | Obligation légale (Art. 17 : mener l'effacement à son terme) | Effacé par le support une fois la suppression terminée ; copie chez Resend 30 jours (ligne « Emails ») |
 
 ---
 
@@ -65,15 +66,32 @@ Ces jobs doivent être vérifiés mensuellement via `SELECT * FROM cron.job;` po
 
 ### 3.2 Suppression de compte utilisateur
 
-Lorsqu'un utilisateur demande la suppression de son compte, le processus suit cet ordre :
+**Suppression en ligne** (page « Mes données », `DELETE /api/user/delete-account`, `app/api/user/delete-account/route.ts`) :
 
-1. **Vérification d'identité** : confirmation par email ou via le tableau de bord.
-2. **Suppression des fichiers** : purge des Storage buckets liés à l'utilisateur.
-3. **Nettoyage des 26 tables** : suppression en cascade via la fonction `delete_user_data(user_id)`.
-4. **Suppression du compte Auth** : appel à `supabase.auth.admin.deleteUser(uid)`.
-5. **Confirmation** : email de confirmation envoyé à l'adresse enregistrée.
+1. **Vérification d'identité** : session du compte et mot de confirmation tapé sur la page.
+2. **Refus, avant toute écriture** : compte fermé à la suppression en ligne (syndic, super admin, « vue en tant que »,
+   403) ; compte d'un gestionnaire AJ Signalement, géré par son cabinet (403) ; compte qui détient des devis ou des
+   factures (409 : le support traite la demande, devis et factures conservés 10 ans) ; fichiers impossibles à relever
+   (503).
+3. **Relevé des fichiers, en lecture seule** : dossiers du compte et de sa fiche dans les seaux de dépôt, sessions de
+   suivi GPS de son index (`lib/suppression-compte-fichiers.ts`).
+4. **Journal de sécurité** (`audit_logs`), puis **suppression du compte Auth** (`supabase.auth.admin.deleteUser`), en
+   premier : si la base la refuse, rien n'est effacé (500).
+5. **Tables sans lien de cascade** (phase 3 de la route : fiche, réservations, équipe d'une société…), jamais un devis ni
+   une facture.
+6. **Fichiers relevés**, effacés seau par seau. Ce qui reste (lot refusé, plafond d'appels, fichier « à vérifier » hors
+   des dossiers du compte) rend une réponse 207 ; avant de répondre, la route le signale au support par e-mail
+   (`lib/suppression-compte-signalement.ts`), qui l'efface à la main sous 30 jours (`docs/conformite/sentry-alerts.md`,
+   alerte 8). Même e-mail après une erreur inattendue survenue une fois le compte supprimé. L'alerte Sentry part aussi du
+   journal, mais le SDK serveur de Sentry ne sait pas envoyer depuis le Worker : elle ne suffit pas.
 
-Le délai maximal est de 72 heures après la demande. En pratique, la suppression est quasi-immédiate.
+**Suppression faite par le support** (demande par e-mail, compte refusé en ligne) : même périmètre, à la main, sous 30
+jours, documents comptables exceptés ; les fichiers sont relevés avant la suppression du compte, puis effacés par
+l'interface Storage de Supabase ; un compte qui détient des documents à conserver n'est pas supprimé mais fermé (forme à
+décider par Frédéric) (`docs/conformite/sentry-alerts.md`, « Suppression faite à la main »).
+
+Aucun e-mail de confirmation n'est envoyé à l'utilisateur. Le délai maximal est de 30 jours après la demande (politique
+de confidentialité) ; en ligne, la suppression est immédiate, sauf les restes signalés par une réponse 207.
 
 ### 3.3 Anonymisation des réservations
 
@@ -121,17 +139,19 @@ La suppression finale est déclenchée manuellement par l'équipe technique apr�
 
 ### 4.1 Backups Supabase
 
-Supabase effectue des sauvegardes automatiques avec une rétention de 7 jours (plan Pro). Les backups sont des snapshots complets de la base PostgreSQL.
+L'organisation Supabase est en offre FREE (relevé du 27/11/2026). Supabase ne sauvegarde chaque jour que les projets des offres Pro, Team et Enterprise (https://supabase.com/docs/guides/platform/backups, lue le 28/11/2026) ; pour l'offre gratuite, sa documentation recommande un export régulier (`supabase db dump`).
 
-Conséquence : une donnée supprimée de la base de production peut persister dans les backups pendant un maximum de 7 jours. Après la rotation complète des backups, la donnée est définitivement effacée.
+Conséquence : aucune sauvegarde de Supabase ne garde une donnée supprimée de la base de production. Un export fait à la main, ou le passage à une offre payante (sauvegardes quotidiennes), créerait une conservation à annoncer sur la page publique de suppression du compte, avec sa durée.
 
 ### 4.2 Backups Storage
 
 Les fichiers supprimés des Storage buckets Supabase ne sont pas inclus dans les backups point-in-time. La suppression est immédiate et définitive.
 
+Cache de diffusion : en offre FREE, l'effacement d'un fichier n'invalide pas le cache du CDN de Supabase (invalidation automatique, Smart CDN, et purge : « Pro Plan and above », https://supabase.com/docs/guides/storage/cdn/smart-cdn et https://supabase.com/docs/guides/storage/cdn/purge-cdn-cache), ni celui d'un navigateur. Une copie peut rester servie à l'ancienne adresse jusqu'à la fin de la durée de cache de l'envoi : 24 heures au plus pour les envois actuels (`lib/storage/images-artisan.ts`, `lib/storage/dossiers-depot.ts`, posée sur chaque envoi des fichiers d'un compte : `tests/lib/durees-cache-envois.test.ts`), un an pour une photo ou un logo envoyé par `/api/save-logo` avant la mise en production de ce correctif.
+
 ### 4.3 Demandes d'effacement et backups
 
-En cas de demande d'effacement (Art. 17), la suppression est effectuée immédiatement sur la base de production. Le demandeur est informé que les backups peuvent contenir ses données pendant un délai maximal de 7 jours, ce qui est conforme aux recommandations de la CNIL concernant les sauvegardes techniques.
+En cas de demande d'effacement (Art. 17), la suppression est effectuée sur la base de production : aussitôt en ligne, dans les 30 jours à la main. En offre FREE, aucune sauvegarde de Supabase ne la retarde (section 4.1) ; si une sauvegarde est faite un jour (export, offre payante), sa durée devra être annoncée au demandeur sur la page publique de suppression du compte.
 
 ---
 

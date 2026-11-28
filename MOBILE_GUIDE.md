@@ -338,9 +338,34 @@ relancer en `draft`.
 - Google Play : formulaire **Sécurité des données**, classification du contenu, statut de professionnel par appli.
   Adresse de suppression du compte : la page publique `https://vitfix.io/pt/privacidade/eliminar-conta/` (jumelle
   française `https://vitfix.io/fr/confidentialite/suppression-compte/`, chacune reliée à l'autre). Les réponses du
-  formulaire disent la même chose que cette page, notamment ce qui n'est pas encore effacé avec le compte : fichiers
-  déposés (photo, logo, photos, pièces jointes, justificatifs d'inscription) et dernière position d'un suivi GPS resté
-  ouvert.
+  formulaire disent la même chose que cette page : les fichiers du compte (photo de profil, logo, photos de chantier,
+  documents de Conformité, photos des Références chantiers, justificatifs d'inscription) et ses sessions de suivi GPS
+  (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
+  départ), quel que soit leur âge, sont effacés avec lui ; les fichiers les plus anciens, rangés hors du dossier du
+  compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
+  prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
+  Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
+  la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison, et rien d'autre :
+  devis et factures et leur numérotation, et les autres pièces comptables d'une société (10 ans, la loi), ce qu'un
+  salarié a fait pour sa société (à elle, qui le gère : pointages et leur position compris) et le journal de sécurité
+  (1 an : export des données et demande de suppression). Une copie d'un fichier effacé peut rester dans un cache
+  24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre FREE
+  de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de suivi,
+  aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page ne
+  dépend pas ; après la mise en production, relancer le relevé des images remplacées restées à la racine
+  (docs/conformite/sentry-alerts.md, « Relevé unique… ») avant de donner l'adresse.
+- Limites connues de la suppression du compte (à reprendre avant ou après la publication, sans changer la page) :
+  - les phases 3 (tables sans cascade) et 4 (fichiers) de `DELETE /api/user/delete-account` tournent après la
+    suppression du compte, dans la requête elle-même, sans `waitUntil` : si l'appli est fermée pendant la suppression,
+    Cloudflare peut couper l'exécution ; lignes et fichiers restent alors sans réponse 207 ni e-mail au support (le
+    support les retrouve par la requête 1 de la procédure, s'il sait quel compte chercher) ;
+  - Sentry serveur muet depuis le Worker : son SDK envoie par `node:https`, que le Worker (`compatibility_date`
+    2024-09-23, sans `enable_nodejs_http_modules`) remplace par le module d'unenv, dont `request` lève ; les alertes des
+    routes serveur n'arrivent pas (à confirmer en lecture dans Sentry ; correctif global à décider à part) ;
+  - ordre de mise en production : la correction future de l'espace mobile qui ajoutera l'en-tête
+    `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
+    ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
+    chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.
