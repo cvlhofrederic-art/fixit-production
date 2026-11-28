@@ -15,6 +15,8 @@ export type CodeRefusDocuments =
   | 'aucun_droit_fiche'
   | 'aucun_droit_liaison'
   | 'aucun_droit_paiement'
+  | 'aucun_droit_agenda'
+  | 'aucun_droit_horaires'
   | 'formulaire_perime'
   | 'lecture_impossible'
   | 'reseau_indisponible'
@@ -63,6 +65,16 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   aucun_droit_liaison: {
     fr: "Votre rôle dans l'entreprise ne permet pas de lier un devis à un chantier.",
     pt: 'A sua função na empresa não permite associar um orçamento a uma obra.',
+  },
+  // Absences de l'agenda d'un compte invité : module Agenda (calendar) en Complet (app/api/artisan-absences).
+  aucun_droit_agenda: {
+    fr: "Votre rôle dans l'entreprise ne permet pas de modifier l'agenda de la société.",
+    pt: 'A sua função na empresa não permite alterar a agenda da empresa.',
+  },
+  // Horaires d'un compte invité : module Horaires en Complet (app/api/availability, app/api/availability-services).
+  aucun_droit_horaires: {
+    fr: "Votre rôle dans l'entreprise ne permet pas de modifier les horaires de la société.",
+    pt: 'A sua função na empresa não permite alterar os horários da empresa.',
   },
   lecture_impossible: {
     fr: 'Les documents de la société sont momentanément illisibles. Réessayez dans un instant.',

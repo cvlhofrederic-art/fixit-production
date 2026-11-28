@@ -8,7 +8,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
-import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { useTranslation } from '@/lib/i18n/context'
 import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
@@ -20,7 +20,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -211,7 +211,11 @@ function DashboardPage() {
   const svcHook = useServices(artisan?.id, t)
   const { services, setServices, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm, savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif } = svcHook
 
-  const absHook = useAbsences(artisan?.id, isPt)
+  // Agenda et horaires d'un compte invité : ceux de la fiche de SA société (idFicheDocuments) ; le cache du navigateur
+  // reste rangé sous son propre compte. Pour un artisan ou le gérant, les deux identifiants sont les mêmes.
+  const ficheAgenda = idFicheDocuments(artisan)
+  const agendaDeLaSociete = estSousCompteSociete(artisan)
+  const absHook = useAbsences(artisan?.id, isPt, ficheAgenda)
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
@@ -554,12 +558,14 @@ function DashboardPage() {
 
   // Lazy-load calendar/horaires data when first visited
   useEffect(() => {
-    if ((activePage === 'calendar' || activePage === 'horaires') && artisan?.id) {
-      loadCalendarData(artisan.id).then((apiAbsences) => {
-        if (apiAbsences && apiAbsences.length > 0) setAbsences(apiAbsences)
+    if ((activePage === 'calendar' || activePage === 'horaires') && ficheAgenda) {
+      // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
+      void loadCalendarData(ficheAgenda, !agendaDeLaSociete).then((apiAbsences) => {
+        // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
+        if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
       })
     }
-  }, [activePage, artisan?.id, loadCalendarData, setAbsences])
+  }, [activePage, ficheAgenda, agendaDeLaSociete, loadCalendarData, setAbsences])
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
@@ -1739,14 +1745,15 @@ function DashboardPage() {
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              fetch(`/api/availability?artisan_id=${artisan.id}`),
+              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${artisan.id}`),
+              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
-              lireAbsencesArtisan(artisan.id),
+              lireAbsencesArtisan(ficheAgenda ?? artisan.id),
             ])
             const availJson = await availRes.json()
             setAvailability(availJson.data || [])
@@ -1754,13 +1761,15 @@ function DashboardPage() {
             if (bkRes.data) setBookings(bkRes.data)
             try {
               const dsJson = await dsRes.json()
-              if (dsJson.dayServices) setDayServices(dsJson.dayServices)
+              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
+              if (dsJson.data) setDayServices(dsJson.data)
             } catch { toast.error('Erreur lors du chargement des disponibilités') }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.
               const absencesLues = absencesDetaillees(absJson.data)
-              if (absencesLues) setAbsences(absencesLues)
+              // Même fusion qu'à l'ouverture de l'agenda : les saisies gardées dans le navigateur restent affichées.
+              if (absencesLues) setAbsences(prev => fusionnerAbsences(absencesLues, prev))
             } catch { toast.error('Erreur lors du chargement des absences') }
           }}
         />
