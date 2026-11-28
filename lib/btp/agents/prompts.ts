@@ -364,7 +364,8 @@ export function construirePromptAgentBtp(agent: AgentBtp, langue: LangueAgentBtp
   return [
     entete,
     `## ${pt ? 'A tua missão' : 'Ta mission'}\n${role.mission}`,
-    `## ${pt ? 'Limites' : 'Limites'}\n${role.limites}`,
+    // « Limites » s'écrit de même en français et en portugais.
+    `## Limites\n${role.limites}`,
     regles,
     agent === 'fixy' ? sectionAction(ctx, langue, aujourdhui) : '',
     `## ${pt ? 'Dados da empresa' : 'Données de l’entreprise'}\n${donnees || (pt ? '(nenhum dado transmitido a este agente)' : '(aucune donnée transmise à cet agent)')}`,
