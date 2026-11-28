@@ -4805,7 +4805,7 @@
       "withdrawalTitle": "DIREITO DE LIVRE RESOLUÇÃO — Art. 10.º do DL n.º 24/2014",
       "withdrawalText1": "O cliente dispõe de um prazo de 14 dias corridos a contar da assinatura do presente orçamento para exercer o seu direito de livre resolução, sem necessidade de indicar o motivo nem pagar qualquer penalização.",
       "withdrawalText2": "Para exercer este direito, o cliente pode utilizar o formulário de resolução abaixo ou enviar qualquer declaração inequívoca expressando a sua vontade de resolver o contrato.",
-      "withdrawalPayment": "Nenhum pagamento pode ser exigido antes do termo do prazo de 14 dias a contar da assinatura (art. 12.º do DL n.º 24/2014), exceto trabalhos urgentes de manutenção ou reparação expressamente solicitados pelo cliente.",
+      "withdrawalPayment": "Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).",
       "withdrawalFormTitle": "FORMULÁRIO DE LIVRE RESOLUÇÃO",
       "withdrawalFormTo": "À atenção de: {company}, {address}",
       "withdrawalFormNotice": "Pela presente notifico a resolução do contrato relativo à prestação de serviços acima indicada.",
@@ -4847,7 +4847,7 @@
       "executionDelay": "Prazo de execução previsto: {delay}",
       "quoteValidity": "Este orçamento é válido por {days} dias a contar da data de emissão",
       "withdrawalRight": "DIREITO DE LIVRE RESOLUÇÃO: Nos termos do art. 10.º do DL n.º 24/2014, o cliente dispõe de um prazo de 14 dias a contar da assinatura para exercer o seu direito de livre resolução, sem motivo nem penalização.",
-      "noPaymentBefore7Days": "Nenhum pagamento pode ser exigido antes do termo do prazo de 14 dias a contar da assinatura (art. 12.º do DL n.º 24/2014), exceto trabalhos urgentes expressamente solicitados pelo cliente.",
+      "noPaymentBefore7Days": "Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).",
       "mediatorWithName": "Resolução alternativa de litígios (Lei n.º 144/2015): {name}",
       "mediatorGeneric": "Resolução alternativa de litígios (Lei n.º 144/2015): em caso de litígio, o consumidor pode recorrer gratuitamente a uma entidade de resolução alternativa de litígios.",
       "headOffice": "Sede: {address} — {rcs}"

@@ -6,7 +6,7 @@
 // fatura portugaise y répétait registo et capital, déjà dans le pied légal.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
-  estAlvaraPt, generateDevisPdfV3, mentionRcsRm, mentionRegistoPt, raisonSocialeAvecForme, type PdfV3Input,
+  estAlvaraPt, generateDevisPdfV3, mentionRcsRm, mentionRegistoPt, raisonSocialeAvecForme, typographiePt, type PdfV3Input,
 } from '@/lib/pdf/devis-pdf-v3'
 import fr from '@/locales/fr.json'
 import { textesPdfV3 } from './helpers/entree-pdf-v3'
@@ -229,19 +229,44 @@ describe('PDF V3 — encadré émetteur', () => {
     expect(mentionRcsRm('RCS Marseille 123 456 789', 'sas')).toBe('RCS Marseille : 123456789')
     expect(mentionRcsRm('123 456 789 Aix-en-Provence', 'sarl')).toBe('RCS Aix-en-Provence : 123456789')
     expect(mentionRcsRm('123 456 789', 'ei')).toBe('RM : 123456789')
-    expect(mentionRcsRm('951 819 010 R.C.S. Aix-en-provence', 'sas')).toBe('951 819 010 R.C.S. Aix-en-provence')
+    expect(mentionRcsRm('123 456 789 R.C.S. Aix-en-provence', 'sas')).toBe('123 456 789 R.C.S. Aix-en-provence')
     expect(mentionRcsRm('RCS Paris B 123 456 789', 'sas')).toBe('RCS Paris B : 123456789')
     expect(mentionRcsRm('  ', 'sas')).toBe('')
+    // SIREN copié-collé avec espaces insécables, point final : même mise en forme
+    expect(mentionRcsRm(`RCS Marseille 123${String.fromCharCode(0xa0)}456${String.fromCharCode(0xa0)}789`, 'sas')).toBe('RCS Marseille : 123456789')
+    expect(mentionRcsRm('RCS Marseille B 123 456 789.', 'sas')).toBe('RCS Marseille B : 123456789')
+  })
+
+  it('typographie portugaise linéaire : une longue suite d\'espaces ne bloque pas', () => {
+    expect(typographiePt('Morada : Rua A, 1 ; NIF : 123')).toBe('Morada: Rua A, 1 ; NIF: 123')
+    expect(typographiePt('Hora 10:30 e https://exemplo.pt')).toBe('Hora 10:30 e https://exemplo.pt')
+    const debut = performance.now()
+    typographiePt(`${' '.repeat(80_000)}x`)
+    expect(performance.now() - debut).toBeLessThan(200)
+  })
+
+  it('un alvará long va à la ligne dans le cadre au lieu d\'en sortir ; un certificado IMPIC garde son libellé', async () => {
+    const alvara = 'Alvara de Empreiteiro de Obras Publicas n.o 12345-PUB, classes 1 a 4, categorias 1 e 2'
+    const page = await page1(entreePt({ companyRCS: alvara }))
+    expect(page).toMatch(/\(Alvara de Empreiteiro[^)]*\) Tj\s*T\*/)
+    const cadre = encadreEmetteur(page)
+    expect(ordonnee(page, '(CAE: 41000-R4) Tj') - cadre.bas).toBeCloseTo(26, 0)
+    expect(mentionRegistoPt('Certificado IMPIC n.o 999')).toBe('Certificado IMPIC n.o 999.')
+    expect(estAlvaraPt('Certificado IMPIC n.o 999')).toBe(true)
   })
 
   it('raison sociale : forme juridique sans doublon ni parenthèses imbriquées', () => {
     expect(raisonSocialeAvecForme('VITFIX CONSTRUÇÕES, LDA', 'lda', 'Sociedade por Quotas (Lda.)')).toBe('VITFIX CONSTRUÇÕES, LDA')
     expect(raisonSocialeAvecForme('Exemplo Unipessoal, Lda.', 'unipessoal', 'Unipessoal Lda.')).toBe('Exemplo Unipessoal, Lda.')
     expect(raisonSocialeAvecForme('Construções Exemplo', 'lda', 'Sociedade por Quotas (Lda.)')).toBe('Construções Exemplo — Sociedade por Quotas (Lda.)')
-    expect(raisonSocialeAvecForme('SUD TRAVAUX', 'sas', 'SAS')).toBe('SUD TRAVAUX (SAS)')
-    expect(raisonSocialeAvecForme('SUD TRAVAUX SAS', 'sas', 'SAS')).toBe('SUD TRAVAUX SAS')
-    expect(raisonSocialeAvecForme('Jean Martin', 'ei', 'Entreprise Individuelle (EI)')).toBe('Jean Martin — Entreprise Individuelle (EI)')
+    expect(raisonSocialeAvecForme('TRAVAUX EXEMPLE', 'sas', 'SAS')).toBe('TRAVAUX EXEMPLE (SAS)')
+    expect(raisonSocialeAvecForme('TRAVAUX EXEMPLE SAS', 'sas', 'SAS')).toBe('TRAVAUX EXEMPLE SAS')
+    expect(raisonSocialeAvecForme('Jean Martin', 'ei', 'Entreprise Individuelle (EI)')).toBe('Jean Martin EI')
     expect(raisonSocialeAvecForme('Exemplo, S.A.', 'sa', 'Sociedade Anónima (SA)')).toBe('Exemplo, S.A.')
+    // Mention légale qui ne doit pas disparaître : « Unipessoal » (art. 270.º-B CSC), « EI » (art. R. 526-27 C. com.)
+    expect(raisonSocialeAvecForme('Exemplo, Lda', 'unipessoal', 'Unipessoal Lda.')).toBe('Exemplo, Lda (Unipessoal Lda.)')
+    expect(raisonSocialeAvecForme('Jean Martin Entreprise Individuelle', 'ei', 'Entreprise Individuelle (EI)')).toBe('Jean Martin Entreprise Individuelle EI')
+    expect(raisonSocialeAvecForme('Jean Martin EI', 'ei', 'Entreprise Individuelle (EI)')).toBe('Jean Martin EI')
   })
 
   it('document français : une adresse un peu large est rétrécie sur une ligne, comme avant', async () => {

@@ -290,7 +290,7 @@ export function mentionRegistoPt(registo: string): string {
   let texte = registo.trim().replace(/^RM\s+/i, '')
   while (texte.endsWith('.')) texte = texte.slice(0, -1).trimEnd()
   if (!texte) return ''
-  if (/^(alvar[aá]|registo|conservat[oó]ria|matr[ií]cula)/i.test(texte)) return `${texte}.`
+  if (/^(alvar[aá]|certificado|registo|conservat[oó]ria|matr[ií]cula)/i.test(texte)) return `${texte}.`
   if (/alvar[aá]|impic/i.test(texte) && !/\bCRC\b|conservat/i.test(texte)) return `Alvará : ${texte}.`
   return `Registo comercial : ${texte}.`
 }
@@ -301,12 +301,13 @@ export function mentionRegistoPt(registo: string): string {
  * (Lei n.º 41/2015, art. 17.º, n.º 3) : le PDF le montre dans le cadre émetteur, le registo va au pied légal.
  */
 export function estAlvaraPt(registo: string): boolean {
-  return mentionRegistoPt(registo).startsWith('Alvar')
+  // Alvará ou certificado IMPIC (titres habilitants de la Lei 41/2015), pas le registo comercial
+  return /^(alvar[aá]|certificado)/i.test(mentionRegistoPt(registo))
 }
 
 /**
  * Mention RCS / RM d'une société française pour le pied légal (art. R. 123-237 C. com.) : « RCS Marseille :
- * 951819010 », « RM Aix-en-Provence : … ». Préfixe RCS ou RM déduit du statut quand la saisie n'en porte pas
+ * 123456789 », « RM Aix-en-Provence : … ». Préfixe RCS ou RM déduit du statut quand la saisie n'en porte pas
  * (RCS et RM s'excluent : une SAS est au RCS, une EI artisanale au RM).
  */
 export function mentionRcsRm(rcs: string, statut: string): string {
@@ -321,29 +322,34 @@ export function mentionRcsRm(rcs: string, statut: string): string {
   const type = /^(R\.?C\.?S\.?|RM)(?=\s|\d|$)/i.exec(brut)?.[1]
   if (!type) return brut
   const reste = brut.slice(type.length)
-  const numero = /\d[\d ]*\d/.exec(reste)
+  // Numéro : chiffres séparés d'espaces quelconques (insécables d'un SIREN copié-collé comprises)
+  const numero = /\d[\d\s]*\d/.exec(reste)
   if (!numero) return brut
   const ville = `${reste.slice(0, numero.index)} ${reste.slice(numero.index + numero[0].length)}`
-    .replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+    .replace(/\s+/g, ' ').trim().replace(/\.$/, '').trim()
   if (!/^[A-Za-zÀ-ÿ .-]*$/.test(ville)) return brut
-  const num = numero[0].replace(/ /g, '')
+  const num = numero[0].replace(/\s/g, '')
   return ville ? `${type} ${ville} : ${num}` : `${type} : ${num}`
 }
 
 /** Sigle de chaque forme juridique tel qu'il peut figurer dans la raison sociale (points retirés). */
+// Seuls les sigles ou mots que la loi accepte comme indication de la forme : « EI » ou « entrepreneur
+// individuel » (art. R. 526-27 C. com.), « Unipessoal » pour une sociedade unipessoal (art. 270.º-B CSC).
 const SIGLES_FORME: Readonly<Record<string, RegExp>> = {
-  lda: /\blda\b/i, unipessoal: /\blda\b/i, sa: /\bsa\b/i, sas: /\bsasu?\b/i, sarl: /\bsarl\b/i,
-  eurl: /\beurl\b/i, ei: /\bei\b|entreprise individuelle|entrepreneur individuel/i, eni: /\beni\b/i,
+  lda: /\blda\b/i, unipessoal: /\bunipessoal\b/i, sa: /\bsa\b/i, sas: /\bsasu?\b/i, sarl: /\bsarl\b/i,
+  eurl: /\beurl\b/i, ei: /\bei\b|entrepreneur individuel/i, eni: /\beni\b/i,
 }
 
 /**
  * Raison sociale suivie de sa forme juridique, sans doublon ni parenthèses imbriquées : « VITFIX CONSTRUÇÕES, LDA »
- * plutôt que « VITFIX CONSTRUÇÕES, LDA (Sociedade por Quotas (Lda.)) » (la firma porte déjà le tipo),
- * « Jean Martin — Entreprise Individuelle (EI) » plutôt que « Jean Martin (Entreprise Individuelle (EI)) ».
+ * plutôt que « VITFIX CONSTRUÇÕES, LDA (Sociedade por Quotas (Lda.)) » (la firma porte déjà le tipo). Entrepreneur
+ * individuel français : « Jean Martin EI », le sigle juste après le nom (art. R. 526-27 C. com.).
  */
 export function raisonSocialeAvecForme(nom: string, codeStatut: string, libelleStatut: string): string {
-  const sigle = SIGLES_FORME[(codeStatut || '').toLowerCase()]
+  const code = (codeStatut || '').toLowerCase()
+  const sigle = SIGLES_FORME[code]
   if (!libelleStatut || (sigle && sigle.test(nom.replace(/\./g, '')))) return nom
+  if (code === 'ei' && /\(EI\)/.test(libelleStatut)) return `${nom} EI`
   return libelleStatut.includes('(') ? `${nom} — ${libelleStatut}` : `${nom} (${libelleStatut})`
 }
 
@@ -361,7 +367,9 @@ export function penalidadesAtrasoPt(entreEmpresas: boolean): string {
 
 /** Typographie portugaise : pas d'espace avant les deux-points (« Morada: », « NIF: »). */
 export function typographiePt(texte: string): string {
-  return texte.replace(/ +:(?=\s|$)/g, ':')
+  // Le lookbehind ancre la suite d'espaces à son début : linéaire (sans lui, une longue suite d'espaces
+  // sans « : » était parcourue depuis chaque position)
+  return texte.replace(/(?<! ) +:(?=\s|$)/g, ':')
 }
 
 // ─── Main generator ──────────────────────────────────────
@@ -849,6 +857,8 @@ export async function generateDevisPdfV3(
   // légal (FR : art. R. 123-237 C. com. ; PT : art. 171.º CSC), pas répétées ici (Frédéric, 28/11/2026).
   // Exception : l'alvará d'une entreprise de construction portugaise reste en vue (voir estAlvaraPt).
   const alvaraEncadre = locale === 'pt' && estAlvaraPt(companyRCS) ? mentionRegistoPt(companyRCS).replace(/\.$/, '') : ''
+  // Coupé à la largeur du cadre comme la morada (un alvará avec classes et categorias dépasse une ligne)
+  const lignesAlvara = alvaraEncadre ? ligneAdresseEm(alvaraEncadre) : null
 
   ey += ptToMm(18)  // label ÉMETTEUR
   // Nom : lignes réellement dessinées (2 étaient toujours réservées : un vide sous le cadre pour un nom court)
@@ -857,7 +867,7 @@ export async function generateDevisPdfV3(
   if (companyPhone) ey += ptToMm(14)
   if (companyEmail) ey += ptToMm(14)
   if (companySiret) ey += ptToMm(14)
-  if (alvaraEncadre) ey += ptToMm(14)
+  if (lignesAlvara) ey += lignesAlvara.lignes.length * ptToMm(14)
   if (tvaEnabled && tvaNumber) ey += ptToMm(14)
   if (companyAPE) ey += ptToMm(14)
 
@@ -930,7 +940,7 @@ export async function generateDevisPdfV3(
   pdf.text(nameLines, emTx, ey2)
   ey2 += nameLines.length * ptToMm(14) + 1.5  // léger espace après le nom
   pdf.setFontSize(10); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
-  // Ordre : Adresse → Ville → Tél → Email → SIRET → RCS → TVA → APE → Capital
+  // Ordre : Adresse → Ville → Tél → Email → SIRET/NIF → Alvará (PT) → TVA → APE/CAE
   for (const { lignes, taille } of lignesAdresseEm) {
     pdf.setFontSize(taille)
     pdf.text(lignes.length > 1 ? lignes : lignes[0], emTx, ey2); ey2 += lignes.length * ptToMm(14)
@@ -950,7 +960,10 @@ export async function generateDevisPdfV3(
   if (companyPhone) { drawEmitterLine(`${locale === 'pt' ? 'Tel' : 'Tél'} : ${companyPhone}`) }
   if (companyEmail) { drawEmitterLine(`${locale === 'pt' ? 'Email' : 'E-mail'} : ${companyEmail}`) }
   if (companySiret) { drawEmitterLine(`${locale === 'pt' ? 'NIF' : 'SIRET'} : ${companySiret}`) }
-  if (alvaraEncadre) drawEmitterLine(alvaraEncadre)
+  if (lignesAlvara) {
+    pdf.text(lignesAlvara.lignes.length > 1 ? lignesAlvara.lignes : lignesAlvara.lignes[0], emTx, ey2)
+    ey2 += lignesAlvara.lignes.length * ptToMm(14)
+  }
   if (tvaEnabled && tvaNumber) { drawEmitterLine(`${locale === 'pt' ? 'NIF intracom.' : 'TVA Intra.'} : ${tvaNumber}`) }
   if (companyAPE) { drawEmitterLine(`${locale === 'pt' ? 'CAE' : 'APE / NAF'} : ${companyAPE}`) }
 
