@@ -11,10 +11,13 @@
 // - données effacées : celles que supprime DELETE /api/user/delete-account (app/api/user/delete-account/route.ts) : ses
 //   tables, dont la fiche de particulier (profiles_client, créée par /api/bookings : nom, téléphone, adresse ; en
 //   production id = le compte) et ses favoris (client_favorites, /api/favorites), les avis reçus par la fiche
-//   (booking_reviews, reviews), ses déclarations sociales, les parrainages qu'elle a faits (referrals en cascade avec
-//   leur journal, referral_risk_log de la fiche, lien des filleuls retiré), le journal de l'équipe d'une société
-//   (pro_team_audit_log), les avis laissés par le compte
-//   (reviews ; un avis de booking_reviews fait refuser la suppression par la base, le support l'efface), puis les
+//   (booking_reviews, reviews), ses déclarations sociales, ses parrainages (ceux qu'elle a faits : referrals en cascade
+//   avec leur journal, referral_risk_log de la fiche, lien des filleuls retiré ; celui par lequel elle s'est inscrite :
+//   son journal anti-fraude effacé, ce que le parrainage du parrain a noté de son inscription vidé, sa fiche retirée de
+//   la description du crédit du parrain, décision de Frédéric du 28/11/2026), le journal de l'équipe d'une société
+//   (pro_team_audit_log), les avis laissés par le compte (reviews ; ceux de booking_reviews, ses rapports, rapports_btp,
+//   et ses messages, conversation_messages, partent avec lui une fois appliquée la migration 20261128c : ci-dessous),
+//   puis les
 //   fichiers du stockage rangés sous les dossiers du compte (lib/suppression-compte-fichiers.ts : photo de profil et
 //   logo, photos de chantier, documents de Conformité et photos des Références chantiers, libellés des menus du tableau
 //   de bord V5 et de l'espace mobile, pièces d'inscription) et ses sessions de suivi GPS, retrouvées par son index quel
@@ -49,23 +52,20 @@
 //   production avant de donner l'adresse à Google Play : la tâche de la migration 042 n'y existe pas, relevé du
 //   28/11/2026). Relevé de la production du 27/11/2026 : aucun objet dans les seaux tracking, booking-attachments,
 //   artisan-photos ni dans aucun autre seau que profile-photos et artisan-documents ; les 9 fichiers que plus rien ne
-//   désigne y relèvent d'un effacement à la main, dont la page ne dépend pas. Une seule chose reste sans figurer sur la
-//   page, décision de Frédéric en attente (journal anti-fraude du parrainage ; docs/conformite/sentry-alerts.md, liste
-//   d'actions) : pour un professionnel inscrit par le lien d'un parrain, ce que le parrainage de ce parrain garde de son
-//   inscription (referrals : ip_clic, ip_inscription, date_inscription, stripe_customer_id_filleul) et les lignes du
-//   journal anti-fraude écrites au nom du parrain (referral_risk_log). La page dit donc effacés « les parrainages que vous
-//   avez faits », pas tous ; elle n'est pas à donner à Google Play avant cette décision ;
+//   désigne y relèvent d'un effacement à la main, dont la page ne dépend pas ;
 // - suppression faite à la main (demande par e-mail, compte refusé en ligne) : le support efface les données et les
 //   fichiers du compte dans les 30 jours, sauf ce que « conservé » garde (docs/conformite/sentry-alerts.md,
 //   « Suppression faite à la main ») ;
 // - 30 jours : privacy.retention de locales/fr.json et pt.json ; refus 500 quand la base refuse de supprimer le compte,
 //   faute de cascade (données d'une société et numérotation des devis et factures en ON DELETE RESTRICT, migration
-//   20260612000002 ; charges fixes, migration 060 ; offres et candidatures de la Bourse aux Marchés, migration 006 ; et,
-//   sans action d'après le relevé de la production du 28/11/2026 : avis laissé (booking_reviews.client_id), rapports de
-//   chantier d'une société (rapports_btp.owner_id, et rapports_btp.chantier_id vers ses chantiers), message envoyé par
-//   le compte dans une conversation (conversation_messages.sender_id : PostgreSQL vérifie cette clé avant que la
-//   cascade des conversations n'efface leurs messages, si bien qu'un message de ses propres conversations retient aussi
-//   le compte, tests/lib/procedure-suppression-manuelle.execution.test.ts) ; tests/helpers/cles-suppression-compte.ts) ;
+//   20260612000002 ; charges fixes, migration 060 ; offres et candidatures de la Bourse aux Marchés, migration 006 ;
+//   tests/helpers/cles-suppression-compte.ts, BLOQUANTES_APRES_MIGRATIONS_B_C) ;
+// - compte qui a laissé un avis, écrit un rapport ou envoyé un message : sans action d'après le relevé de la production
+//   du 28/11/2026, booking_reviews.client_id, rapports_btp.owner_id (et rapports_btp.chantier_id vers ses chantiers) et
+//   conversation_messages.sender_id (vérifiée avant que la cascade des conversations n'efface leurs messages) font
+//   refuser la suppression (500) jusqu'à la migration 20261128c, qui efface avis et rapports avec le compte et retire
+//   l'expéditeur de ses messages (tests/migrations/suppression_compte_avis_rapports_messages.execution.test.ts) ; la
+//   page ne nomme plus ce refus : la migration s'applique avant de donner l'adresse à Google Play (MOBILE_GUIDE.md) ;
 // - professionnel qui a reçu une réservation, un avis, une déclaration sociale ou un filleul : sa fiche et ce qui la
 //   désigne sont effacés en ligne (phase 3 de la route, fiche dépubliée d'abord, par la base puis par la route) une fois
 //   appliquée la migration 20261128b (profiles_artisan.user_id en set null, et déclencheur qui dépublie la fiche dont le
@@ -74,7 +74,9 @@
 //   jamais avant, et avant de donner l'adresse à Google Play (MOBILE_GUIDE.md) ;
 // - salarié d'une société : ses devis et factures appartiennent à la société (route, commentaire du 25/11/2026), comme
 //   sa fiche d'équipe (pro_team_members, membres_btp), ses pointages (pointages_btp : heures et, en mode géolocalisé,
-//   positions d'arrivée et de départ) et les fichiers de la société qu'il a déposés, que la route ne touche pas.
+//   positions d'arrivée et de départ), les rapports qu'il écrit pour elle (rapports_btp, que /api/btp range au compte
+//   de la société), ses messages dans les conversations de la société (gardés sans expéditeur, migration 20261128c) et
+//   les fichiers de la société qu'il a déposés, que la route ne touche pas.
 // Mise en page des pages légales (components/legal/PolitiqueConfidentialite.tsx). Chaque phrase est écrite dans les deux
 // langues côte à côte : la page FR et la page PT ne divergent pas sans que le test le voie
 // (tests/components/suppression-compte-page-publique.test.tsx).
@@ -176,8 +178,8 @@ const EFFACE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'activite',
-    fr: '**Votre activité** : réservations, favoris, avis laissés, messages envoyés, notifications, abonnement, déclarations sociales et les parrainages que vous avez faits.',
-    pt: '**A sua atividade**: reservas, favoritos, avaliações deixadas, mensagens enviadas, notificações, subscrição, declarações à Segurança Social e as referenciações que fez no programa de recomendação.',
+    fr: '**Votre activité** : réservations, favoris, avis laissés, messages envoyés, rapports de chantier, notifications, abonnement, déclarations sociales et vos parrainages.',
+    pt: '**A sua atividade**: reservas, favoritos, avaliações deixadas, mensagens enviadas, relatórios de obra, notificações, subscrição, declarações à Segurança Social e as suas referenciações no programa de recomendação.',
   },
   {
     id: 'societe',
@@ -219,8 +221,8 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'salarie',
-    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone) et vos pointages (heures et, pour un pointage géolocalisé, position). La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
-    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone) e os seus registos de ponto (horas e, quando o registo é feito com localização, a posição). É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
+    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
+    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
   },
   {
     id: 'journal',
@@ -235,8 +237,8 @@ const DOCUMENTS_TITRE: Bilingue = {
 }
 const DOCUMENTS: Morceaux<'avant' | 'apres'> = {
   avant: {
-    fr: 'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4, charges fixes et rapports de chantier ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés, un avis laissé sur un professionnel ou un message envoyé dans une conversation. Rien n’est alors effacé : un message vous invite à contacter le support. Écrivez-nous à ',
-    pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4, encargos fixos e relatórios de obra; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados, uma avaliação deixada a um profissional ou uma mensagem enviada numa conversa. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
+    fr: 'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés. Rien n’est alors effacé : un message vous invite à contacter le support. Écrivez-nous à ',
+    pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
   },
   apres: {
     fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',

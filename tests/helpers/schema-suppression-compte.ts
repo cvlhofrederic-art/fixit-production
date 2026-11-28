@@ -1,8 +1,8 @@
 // tests/helpers/schema-suppression-compte.ts
 //
 // Schéma réduit de la production, pour EXÉCUTER sous PGlite (vrai PostgreSQL en WebAssembly, en mémoire ; aucune base
-// distante) la procédure du support (docs/conformite/sentry-alerts.md, « Suppression faite à la main ») et la migration
-// supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql :
+// distante) la procédure du support (docs/conformite/sentry-alerts.md, « Suppression faite à la main ») et les migrations
+// supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql et 20261128c_suppression_compte_avis_rapports_messages.sql :
 // - les clés étrangères données (relevé de la production du 28/11/2026, tests/helpers/cles-suppression-compte.ts), avec
 //   leur action à la suppression ;
 // - public.profiles_artisan avec ses 90 colonnes de la production (tests/helpers/colonnes-profiles-artisan.ts) et
@@ -72,6 +72,10 @@ function typeDe(table: string, colonne: string): string {
   }
   if (table === 'user_storage') return { key: 'text', value: 'jsonb' }[colonne] ?? 'uuid'
   if (colonne === 'attachment_url') return 'text'
+  if (colonne === 'metadata') return 'jsonb' // conversation_messages.metadata (côté d'un message, lib/messagerie-pro.ts)
+  // Parrainage (migration 010 : adresses IP, identifiants de paiement, dates) et description d'un crédit, journal.
+  if (/^(ip|ip_[a-z_]+|stripe_[a-z_]+|description|detail|type_evenement|type)$/.test(colonne)) return 'text'
+  if (/^date_[a-z_]+$/.test(colonne)) return 'timestamptz'
   return 'uuid'
 }
 

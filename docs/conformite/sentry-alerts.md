@@ -107,7 +107,11 @@
     suppression non confirmée, toutes celles de la requête 3, si le compte n'existe plus. `profiles_artisan.active` : la
     route n'a pas pu dépublier la fiche (une fois la migration 20261128b appliquée, la base l'a déjà dépubliée ; si elle
     reste, la requête 3 l'efface) ; `credits_log.referral_id` : le lien des crédits d'un filleul vers les parrainages de
-    la fiche n'a pas pu être retiré (sa ligne de la requête 3) ;
+    la fiche n'a pas pu être retiré (sa ligne de la requête 3) ; `referral_risk_log.referral_id`, `referrals.filleul_id`
+    et `credits_log.description` : le parrainage par lequel la fiche s'est inscrite n'a pas pu être effacé de ce qui la
+    concerne, journal anti-fraude, traces de son inscription ou description du crédit du parrain ; la route a alors
+    gardé la fiche, dépubliée (l'effacer aurait vidé `filleul_id`, seul lien du parrainage vers elle) : la requête 3,
+    avec la fiche de l'e-mail, finit le travail, fiche comprise ;
   - `fichiersRestants` : objets restés dans le stockage (un dossier non parcouru compte pour un, une session de suivi
     non vérifiée pour deux : elle et son entrée d'index) ;
   - `fichiersEnEchec`, `fichiersHorsPlafond` : fichiers du compte (`seau/chemin`), à effacer tels quels ; une session de
@@ -159,9 +163,8 @@ lui-même — demande reçue par e-mail (page publique, « Ou par e-mail »), co
 compte existe encore) —, il efface ses données et ses fichiers **dans les 30 jours** qui suivent la demande (promesse de
 la page publique), sauf ce que la page dit conservé : devis et factures, leur numérotation et leurs brouillons, le
 profil professionnel qu'ils désignent réduit aux mentions de l'émetteur que portent ces documents (cas B), et les autres
-pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie), 10 ans. Reste aussi, sans que la
-page le dise encore, ce que le parrainage d'un parrain garde de l'inscription d'un filleul (journal anti-fraude : décision
-de Frédéric, liste d'actions en fin de document). Un compte syndic ou super admin (403
+pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie), 10 ans. Un compte syndic ou
+super admin (403
 `suppression_en_ligne_fermee`, décision C16) est hors de cette procédure : la comptabilité des copropriétés n'y est pas
 couverte, Frédéric le traite à part.
 
@@ -205,12 +208,15 @@ clique lui-même Run)
       facture, numérotation, pièce comptable) mène au cas B ; les autres s'effacent d'abord (requête 3 bis pour celles
       qu'elle couvre), puis on recommence : charges fixes (`charges_fixes.owner_id`), pointages et DC4 d'une société
       (`pointages_btp.owner_id`, `dc4_btp.owner_id`, en `restrict`), offre ou candidature de la Bourse aux Marchés
-      (`marches.publisher_user_id`, `marches_candidatures.artisan_user_id`), avis laissé par le compte sur un
-      professionnel (`booking_reviews.client_id`), rapports de chantier d'une société (`rapports_btp.owner_id`, et
-      `rapports_btp.chantier_id` vers ses chantiers, que `chantiers_btp.owner_id` efface en cascade avec le compte),
-      message envoyé par le compte (`conversation_messages.sender_id`), même dans ses propres conversations : PostgreSQL
-      vérifie cette clé sans action avant que la cascade des conversations n'efface leurs messages ; dans la
-      conversation d'une autre partie (celle d'une société, pour un salarié), cette partie perd le message ;
+      (`marches.publisher_user_id`, `marches_candidatures.artisan_user_id`) ; et, tant que la migration
+      `20261128c_suppression_compte_avis_rapports_messages.sql` n'est pas appliquée, avis laissé par le compte sur un
+      professionnel (`booking_reviews.client_id`), rapports (`rapports_btp.owner_id`, et `rapports_btp.chantier_id` vers
+      ses chantiers, que `chantiers_btp.owner_id` efface en cascade avec le compte), message envoyé par le compte
+      (`conversation_messages.sender_id`), même dans ses propres conversations : PostgreSQL vérifie cette clé sans action
+      avant que la cascade des conversations n'efface leurs messages ; dans la conversation d'une autre partie (celle
+      d'une société, pour un salarié), cette partie perd le message. Une fois la migration appliquée, ils ne retiennent
+      plus le compte : avis et rapports partent avec lui, ses messages dans la conversation d'une autre partie y restent
+      sans expéditeur ;
    3. étape 5 ci-dessous.
 4. **Cas B — documents à conserver** (la requête 0 compte au moins une ligne ; refus 409, ou 500 de la base ; y
    compris quand elle ne compte que la numérotation, `doc_sequences`, ou que des brouillons, `fixit_drafts_*` : deux cas
@@ -312,6 +318,9 @@ delete from public.bookings where artisan_id = '<fiche>';
 delete from public.services where artisan_id = '<fiche>';
 delete from public.declarations_sociales where artisan_id = '<fiche>';
 delete from public.referral_risk_log where artisan_id = '<fiche>';
+delete from public.referral_risk_log where referral_id in (select id from public.referrals where filleul_id = '<fiche>');
+update public.referrals set ip_clic = null, ip_inscription = null, date_clic = null, date_inscription = null, stripe_customer_id_filleul = null, stripe_payment_method_filleul = null where filleul_id = '<fiche>';
+update public.credits_log set description = 'Parrainage validé' where referral_id in (select id from public.referrals where filleul_id = '<fiche>');
 update public.credits_log set referral_id = null where referral_id in (select id from public.referrals where parrain_id = '<fiche>');
 update public.profiles_artisan set referral_parrain_id = null where referral_parrain_id = '<fiche>';
 delete from public.profiles_artisan where id = '<fiche>'; -- sauf cas B
@@ -332,7 +341,13 @@ delete from public.charges_fixes where owner_id = '<compte>';
 syndic, hors de cette procédure. La ligne `update` de `profiles_artisan` retire le lien des filleuls de la fiche vers
 elle : ils gardent leur compte et leur fiche. Celle de `credits_log` retire le lien des crédits qu'un filleul a reçus d'un
 parrainage de la fiche (`credits_log.referral_id`, sans action) : la fiche efface ses parrainages en cascade
-(`referrals.parrain_id`), et ces crédits, qui restent au filleul, l'en empêcheraient. En production, la fiche d'un
+(`referrals.parrain_id`), et ces crédits, qui restent au filleul, l'en empêcheraient. Les trois lignes d'avant, celles
+du parrainage par lequel la fiche s'est inscrite (`referrals.filleul_id`, en `set null` : effacer la fiche l'en
+détacherait sans rien effacer), effacent son journal anti-fraude (`referral_risk_log`, écrit aussi au nom du parrain :
+adresse IP, navigateur, page d'origine), vident ce que le parrainage a noté de son inscription (adresses IP et dates du
+clic et de l'inscription, identifiants de paiement) et retirent la fiche de la description du crédit du parrain ; le
+parrainage reste au parrain, sans rien qui la désigne (décision de Frédéric du 28/11/2026). Elles valent aussi au cas
+B. En production, la fiche d'un
 particulier a pour `id` le compte et un `user_id` vide : relevé du 28/11/2026. Les disponibilités désignent la fiche,
 les notifications le compte : relevé du 28/11/2026. Les favoris d'un particulier (`client_favorites`) désignent son
 compte (`/api/favorites`), sans clé vers la fiche mise en favori ; en production, `client_id` est en cascade vers le
@@ -344,12 +359,14 @@ cas B. Le journal de l'équipe d'une société (`pro_team_audit_log`, aucune cl�
 un salarié a agi reste à elle.)
 
 Requête 3 bis — lignes qui retiennent le compte (ÉCRITURE : Frédéric clique Run ; cas A seulement, quand la suppression
-du compte est refusée et que la requête 4 désigne ces tables ; les mêmes effacements qu'annonce la page publique) :
+du compte est refusée et que la requête 4 désigne ces tables ; les mêmes effacements qu'annonce la page publique ; les
+quatre premières lignes seulement tant que la migration 20261128c n'est pas appliquée : ensuite, la suppression du
+compte efface avis et rapports, et garde ses messages dans la conversation d'une autre partie, sans expéditeur) :
 ```sql
-delete from public.booking_reviews where client_id = '<compte>';
-delete from public.rapports_btp where owner_id = '<compte>';
-delete from public.rapports_btp where chantier_id in (select id from public.chantiers_btp where owner_id = '<compte>');
-delete from public.conversation_messages where sender_id = '<compte>';
+delete from public.booking_reviews where client_id = '<compte>'; -- avant la migration 20261128c
+delete from public.rapports_btp where owner_id = '<compte>'; -- avant la migration 20261128c
+delete from public.rapports_btp where chantier_id in (select id from public.chantiers_btp where owner_id = '<compte>'); -- avant la migration 20261128c
+delete from public.conversation_messages where sender_id = '<compte>'; -- avant la migration 20261128c
 delete from public.charges_fixes where owner_id = '<compte>';
 delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
@@ -371,8 +388,8 @@ delete from public.marches_candidatures where artisan_user_id = '<compte>';
 delete from public.booking_reviews where client_id = '<compte>';
 delete from public.rapports_btp where owner_id = '<compte>';
 delete from public.rapports_btp where chantier_id in (select id from public.chantiers_btp where owner_id = '<compte>');
-delete from public.conversation_messages where sender_id = '<compte>';
 delete from public.conversations where artisan_id = '<compte>' or contact_id = '<compte>';
+update public.conversation_messages set sender_id = null where sender_id = '<compte>';
 delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
 delete from public.chantiers_btp where owner_id = '<compte>'
@@ -390,11 +407,12 @@ update public.data_requests set user_id = null where user_id = '<compte>';
 (Les journaux du parrainage partent avec les parrainages que la fiche a faits (`referral_risk_log.referral_id`, en
 cascade), et la requête 3 a effacé ceux qui la désignent (`referral_risk_log.artisan_id`). Les crédits d'un filleul
 (`credits_log.referral_id`, sans action) ne retiennent plus ces parrainages : la requête 3, lancée avant, a retiré leur
-lien. Le parrainage par lequel la fiche s'est inscrite reste à son parrain, sans elle (`filleul_id` vidé), avec ce qu'il
-garde de son inscription (adresses IP du clic et de l'inscription, date d'inscription, identifiant client de paiement)
-et les lignes du journal anti-fraude écrites au nom du parrain (`referral_risk_log.artisan_id` = le parrain : adresse IP,
-navigateur) : ni la route ni la procédure ne les effacent, la page ne l'annonce pas encore (décision de Frédéric, liste
-d'actions en fin de document). Le journal de sécurité reste, sans lien avec le compte, comme après une suppression.)
+lien. Le parrainage par lequel la fiche s'est inscrite reste à son parrain, sans elle (`filleul_id` vidé) ni rien qui la
+désigne : la requête 3 a effacé son journal anti-fraude et vidé ce qu'il avait noté de son inscription. Ses conversations
+partent avec leurs messages ; un message qu'il a envoyé dans la conversation d'une autre partie y reste, sans expéditeur,
+comme après une suppression (la ligne `update` de `conversation_messages` exige la migration 20261128c, qui rend
+`sender_id` nullable ; avant elle, un `delete` de ces messages). Le journal de sécurité reste, sans lien avec le compte,
+comme après une suppression.)
 
 Requête 6 — inventaire des lignes qui désignent le compte ou la fiche (lecture seule ; chaque clé étrangère vers
 `auth.users` ou `public.profiles_artisan` hors du schéma auth, avec son action et son nombre de lignes, les clés qui ont
@@ -504,7 +522,9 @@ que les tests confrontent à la route, à la page, à la migration 20261128b et 
   `ref_taux_audit.modifie_par`, `syndic_documents.uploaded_by`, `syndic_emails_analysed.response_approved_by`,
   `syndic_pdf_generated.generated_by` et `syndic_pdf_templates.created_by` ; `restrict`, `dc4_btp.owner_id`,
   `depenses_btp.owner_id`, `doc_sequences.artisan_user_id`, `pointages_btp.owner_id`, `retenues_btp.owner_id` et
-  `situations_btp.owner_id` ;
+  `situations_btp.owner_id` ; la migration `20261128c_suppression_compte_avis_rapports_messages.sql` passe
+  `booking_reviews.client_id` et `rapports_btp.owner_id` en cascade, et `conversation_messages.sender_id` en `set null`
+  (colonne rendue nullable) ;
 - vers ce que le compte efface en cascade : `dc4_btp.chantier_id`, `devis.chantier_id`, `factures.chantier_id`,
   `rapports_btp.chantier_id`, `retenues_btp.chantier_id` et `situations_btp.chantier_id` (aucune action) retiennent les
   chantiers, que `chantiers_btp.owner_id` efface en cascade avec le compte (`depenses_btp.chantier_id`,
@@ -516,7 +536,10 @@ que les tests confrontent à la route, à la page, à la migration 20261128b et 
 - un message envoyé par le compte retient le compte même dans ses propres conversations : PostgreSQL vérifie
   `conversation_messages.sender_id` (aucune action) avant que la cascade `conversations` → `conversation_messages`
   n'efface ses messages (essai du 28/11/2026 sur un vrai PostgreSQL : refus quel que soit l'ordre des clés ; avec
-  `ON DELETE SET NULL` ou `CASCADE` sur cette colonne, la suppression passe) ;
+  `ON DELETE SET NULL` ou `CASCADE` sur cette colonne, la suppression passe), jusqu'à la migration 20261128c ; une fois
+  `rapports_btp.owner_id` en cascade, `rapports_btp.chantier_id` ne retient plus le compte : la base vérifie les clés
+  qui désignent ses chantiers après ses cascades, dont celle de ses rapports, et un rapport ne désigne qu'un chantier du
+  même compte (déclencheur `btp_rattachements_meme_compte`) ; même essai, quel que soit l'ordre des clés ;
 - de la fiche et de la fiche de particulier vers le compte : `profiles_artisan.user_id`, la seule clé de la fiche vers
   le compte, en cascade (colonne nullable) jusqu'à la migration `20261128b_profiles_artisan_user_id_set_null.sql`, qui la
   passe en `set null` ; `profiles_client.user_id`, la seule de la fiche de particulier, en cascade : aucune clé sur
@@ -525,11 +548,12 @@ que les tests confrontent à la route, à la page, à la migration 20261128b et 
 Fermeture des cascades depuis le compte (même relevé) : la suppression d'un compte efface en cascade 115 tables, et 104
 une fois la migration 20261128b appliquée (les 11 autres sont la fiche et ce qu'elle emporte, dont ses disponibilités,
 ses crédits, ses candidatures, ses photos, ses parrainages et leur journal, ses services et leurs étapes : la phase 3 de
-la route, ou la requête 3, les efface alors). La base refuse la suppression du compte tant qu'une clé sans action ou en
-`restrict` désigne l'une de ces tables :
-- toujours, même après la migration : les 20 clés vers le compte, les 6 des chantiers, les 2 de la fiche de
-  particulier et celle des signalements de syndic, ci-dessus (29 clés) ; la page publique nomme chaque refus d'un compte
-  ouvert à la suppression en ligne ;
+la route, ou la requête 3, les efface alors), 106 après la migration 20261128c (avis laissés et rapports en plus). La
+base refuse la suppression du compte tant qu'une clé sans action ou en `restrict` désigne l'une de ces tables :
+- toujours, même après la migration 20261128b : les 20 clés vers le compte, les 6 des chantiers, les 2 de la fiche de
+  particulier et celle des signalements de syndic, ci-dessus (29 clés) ; après la migration 20261128c, 25 : plus
+  `booking_reviews.client_id`, `conversation_messages.sender_id`, `rapports_btp.owner_id` ni `rapports_btp.chantier_id`.
+  La page publique nomme chaque refus d'un compte ouvert à la suppression en ligne qui reste après les deux migrations ;
 - seulement avant la migration, à cause de la cascade de la fiche : les 7 clés vers la fiche, `credits_log.referral_id`
   et `bookings.service_id`. Aujourd'hui, elles font refuser, en ligne (500 `suppression_impossible`, rien n'est effacé)
   comme par « Delete user », la suppression de tout professionnel qui a reçu une réservation (28 en production), un
@@ -764,16 +788,23 @@ order by o.bucket_id, o.name;
   documents ; la forme de la fermeture du compte (étape 4 du cas B). La page annonce l'état d'aujourd'hui (lignes
   « Devis et factures » et « Profil professionnel… », brouillons et mentions d'assurance et du médiateur compris) : la
   réaligner, avec la requête 7 et `tests/components/suppression-compte-page-publique.test.tsx`, sur la décision
-- [ ] Avant de donner l'adresse de la page publique à Google Play : décider du journal anti-fraude du parrainage. Quand
-  un professionnel inscrit par le lien d'un parrain supprime son compte, le parrainage de ce parrain garde ce qu'il a
-  noté de son inscription (`referrals` : `ip_clic`, `ip_inscription`, `date_inscription`, `stripe_customer_id_filleul`,
-  `stripe_payment_method_filleul`), et le journal anti-fraude garde les lignes écrites au nom du parrain
-  (`referral_risk_log` : clic avec adresse IP, navigateur et page d'origine ; revue ou blocage avec l'adresse IP) ; le
-  crédit du parrain nomme la fiche du filleul (`credits_log.description`). Ni la route ni la procédure ne les effacent, la
-  page ne l'annonce pas (elle dit effacés « les parrainages que vous avez faits »), la politique de confidentialité ne
-  parle pas de ce contrôle. Deux voies : effacer (en phase 3, avant la fiche : vider ces colonnes des parrainages où
-  `filleul_id` = la fiche et effacer leur journal ; mêmes lignes dans les requêtes 3 et 5) ; ou garder, avec une ligne
-  « Ce qui est conservé » (donnée, raison : lutte contre la fraude au parrainage, durée) et la même dans la politique
+- [ ] Avant de donner l'adresse de la page publique à Google Play : appliquer en production
+  `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
+  juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
+  28/11/2026 : `booking_reviews.client_id`, `rapports_btp.owner_id` et `conversation_messages.sender_id` sont sans
+  action, si bien que la suppression en ligne est refusée (500, rien n'est effacé) à tout compte qui a laissé un avis,
+  écrit un rapport ou envoyé un message ; la page ne nomme plus ce refus. La migration passe les deux premières en
+  cascade et la troisième en `set null` (colonne rendue nullable). Contrôle (lecture seule) : la requête de l'en-tête de
+  la migration rend trois lignes, `booking_reviews client_id c true true`, `conversation_messages sender_id n true
+  false`, `rapports_btp owner_id c true true`
+- [x] Journal anti-fraude du parrainage, décidé le 28/11/2026 (Frédéric : effacer). Quand un professionnel inscrit par
+  le lien d'un parrain supprime son compte, la route (phase 3, avant la fiche) et la requête 3 effacent le journal
+  anti-fraude de ce parrainage (`referral_risk_log`, écrit aussi au nom du parrain : clic avec adresse IP, navigateur et
+  page d'origine ; revue ou blocage avec l'adresse IP), vident ce qu'il a noté de son inscription (`referrals` :
+  `ip_clic`, `ip_inscription`, `date_clic`, `date_inscription`, `stripe_customer_id_filleul`,
+  `stripe_payment_method_filleul`) et retirent la fiche du filleul de la description du crédit du parrain
+  (`credits_log.description`) ; le parrainage reste au parrain, sans rien qui la désigne. La page dit effacés « vos
+  parrainages »
 - [x] Lecture (lecture seule) des clés du journal d'équipe, faite le 28/11/2026 : aucune clé sur `pro_team_audit_log`
   (`select conname, confdeltype from pg_constraint where conrelid = 'public.pro_team_audit_log'::regclass and contype =
   'f';` ne rend aucune ligne). La route et la requête 3 l'effacent par `company_id` : rien d'autre à faire. Même

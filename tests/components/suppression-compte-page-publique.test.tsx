@@ -34,11 +34,14 @@
 //   parmi les refus, devis et factures par le refus des documents ; les autres, hors de portée d'un compte ouvert à la
 //   suppression en ligne, chacune prouvée : tables des syndics (C16), taux de référence qu'aucun code n'écrit, fiche de
 //   particulier que la cascade du compte n'emporte jamais ;
-// - relectures adverses de la cinquième passe (28/11/2026) : dits effacés, les favoris et les seuls parrainages faits par
-//   le compte (celui par lequel il s'est inscrit garde, chez son parrain, ce qu'il a noté de son inscription : décision
-//   de Frédéric en attente, la page n'en dit rien de faux) ; dits conservés comme les garde la procédure du support (cas
-//   B, à valider avec le comptable) : les brouillons avec les documents, le profil de l'émetteur aussi pour la seule
-//   numérotation, avec la forme juridique, le capital et les mentions d'assurance et du médiateur ;
+// - relectures adverses de la cinquième passe (28/11/2026) : dits effacés, les favoris ; dits conservés comme les garde la
+//   procédure du support (cas B, à valider avec le comptable) : les brouillons avec les documents, le profil de
+//   l'émetteur aussi pour la seule numérotation, avec la forme juridique, le capital et les mentions d'assurance et du
+//   médiateur ;
+// - décisions de Frédéric du 28/11/2026 : dits effacés « vos parrainages » (celui par lequel le compte s'est inscrit
+//   reste à son parrain sans rien de lui) et les rapports ; plus parmi les refus, l'avis laissé, le rapport et le message
+//   envoyé (migration 20261128c : chaque clé qui retient encore le compte après les deux migrations est nommée) ; à la
+//   société, les rapports et les messages d'un salarié ;
 // - reliée à sa jumelle dans l'autre langue ; aperçu de partage (openGraph) propre à la page ;
 // - jamais indexée, canonical sur elle-même, sans hreflang, hors des sitemaps ;
 // - portugais européen sur la page PT.
@@ -61,7 +64,9 @@ import {
   type LangueSuppression,
 } from '@/lib/suppression-compte'
 import { BTP_TABLES_ECRIVABLES } from '@/lib/btp/schema-tables-btp'
-import { CLES_PRODUCTION_28_11_2026, FERMETURE_CASCADES_28_11_2026, nomCle } from '../helpers/cles-suppression-compte'
+import {
+  BLOQUANTES_APRES_MIGRATIONS_B_C, CLES_PRODUCTION_28_11_2026, FERMETURE_CASCADES_28_11_2026, nomCle,
+} from '../helpers/cles-suppression-compte'
 import PageFr, { metadata as metadataFr } from '@/app/(commun)/confidentialite/suppression-compte/page'
 import PagePt, { metadata as metadataPt } from '@/app/pt/privacidade/eliminar-conta/page'
 import { metadata as metadataLayoutConfidentialite } from '@/app/(commun)/confidentialite/layout'
@@ -207,7 +212,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'messages envoyés', 'notifications', 'abonnement', 'Pour une société : la liste de son équipe.',
       // Cinquième passe : les favoris (client_favorites), et seulement les parrainages faits par le compte (celui par
       // lequel il s'est inscrit reste à son parrain : décision de Frédéric en attente).
-      'favoris', 'déclarations sociales et les parrainages que vous avez faits.',
+      'favoris', 'déclarations sociales et vos parrainages.', 'messages envoyés, rapports de chantier, notifications',
     ],
     colonnesParticulier: {
       id: null, created_at: null, updated_at: null, user_id: null,
@@ -216,16 +221,15 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       postal_code: 'téléphone et adresse', avatar_url: 'photo de profil',
     },
     refusParCle: {
-      'booking_reviews.client_id': 'un avis laissé sur un professionnel', 'charges_fixes.owner_id': 'charges fixes',
-      'conversation_messages.sender_id': 'un message envoyé dans une conversation',
+      'charges_fixes.owner_id': 'charges fixes',
       'devis.artisan_user_id': 'devis ou des factures', 'factures.artisan_user_id': 'devis ou des factures',
       'marches.publisher_user_id': 'une offre publiée', 'marches_candidatures.artisan_user_id': 'une candidature déposée sur la Bourse aux Marchés',
-      'rapports_btp.owner_id': 'rapports de chantier', 'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'dépenses',
+      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'dépenses',
       'doc_sequences.artisan_user_id': 'la numérotation de ses devis et factures', 'pointages_btp.owner_id': 'pointages',
       'retenues_btp.owner_id': 'retenues de garantie', 'situations_btp.owner_id': 'situations de travaux',
       // Les chantiers du compte, effacés en cascade avec lui, retenus par ce qui les désigne sans action.
       'dc4_btp.chantier_id': 'DC4', 'devis.chantier_id': 'devis ou des factures', 'factures.chantier_id': 'devis ou des factures',
-      'rapports_btp.chantier_id': 'rapports de chantier', 'retenues_btp.chantier_id': 'retenues de garantie',
+      'retenues_btp.chantier_id': 'retenues de garantie',
       'situations_btp.chantier_id': 'situations de travaux',
     },
     cache: [
@@ -240,7 +244,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'Profil professionnel d’un compte dont les devis, les factures ou leur numérotation sont conservés',
       'le nom, la forme juridique, le capital, l’adresse et les identifiants légaux de l’émetteur',
       'les mentions de son assurance professionnelle et de son médiateur',
-      'les photos de ses chantiers', 'changés dans Mon profil', 'votre fiche dans son équipe',
+      'les photos et les rapports de ses chantiers', 'changés dans Mon profil', 'votre fiche dans son équipe',
+      'les messages que vous avez envoyés dans ses conversations',
       'vos pointages (heures et, pour un pointage géolocalisé, position)',
       'ajoutées aux Références chantiers', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
       'adresse IP',
@@ -257,13 +262,12 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     descriptionConserve: 'celles qui sont conservées',
     donneesChantier: [
       'devis ou des factures', 'pointages', 'dépenses', 'situations de travaux', 'retenues de garantie', 'DC4', 'charges fixes',
-      'la numérotation de ses devis et factures', 'Bourse aux Marchés', 'rapports de chantier',
-      'un message envoyé dans une conversation', 'un avis laissé sur un professionnel',
+      'la numérotation de ses devis et factures', 'Bourse aux Marchés',
     ],
     mentionsConservation: [
       'La suppression en ligne les efface aussitôt ; ce qu’elle ne peut pas effacer elle-même, notamment les fichiers les plus anciens, enregistrés hors du dossier de votre compte, notre équipe l’efface à la main dans ce délai, après avoir vérifié qu’il est bien à vous.',
       'Une copie d’un fichier effacé peut toutefois rester disponible à son ancienne adresse, dans le cache de notre hébergeur de fichiers ou d’un navigateur qui l’a déjà ouvert, pendant 24 heures au plus ; jusqu’à un an pour une photo de profil ou un logo plus anciens, enregistrés avec une durée de cache d’un an.',
-      'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4, charges fixes et rapports de chantier ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés, un avis laissé sur un professionnel ou un message envoyé dans une conversation.',
+      'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés.',
       'Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
     ],
     motifConservation: /conserv|gard|\brest(e|ent|er|ant)\b|sauf|except|n’efface pas|pas effac|ne peut pas effacer|ne sont pas supprim/i,
@@ -294,7 +298,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'declarações à Segurança Social', 'programa de recomendação',
       'nome da empresa', 'contactos', 'apresentação', 'serviços', 'disponibilidades', 'ausências', 'reservas',
       'mensagens enviadas', 'notificações', 'subscrição', 'No caso de uma empresa: a lista da sua equipa.',
-      'favoritos', 'declarações à Segurança Social e as referenciações que fez no programa de recomendação.',
+      'favoritos', 'declarações à Segurança Social e as suas referenciações no programa de recomendação.',
+      'mensagens enviadas, relatórios de obra, notificações',
     ],
     colonnesParticulier: {
       id: null, created_at: null, updated_at: null, user_id: null,
@@ -303,15 +308,14 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       postal_code: 'telefone e morada', avatar_url: 'fotografia de perfil',
     },
     refusParCle: {
-      'booking_reviews.client_id': 'uma avaliação deixada a um profissional', 'charges_fixes.owner_id': 'encargos fixos',
-      'conversation_messages.sender_id': 'uma mensagem enviada numa conversa',
+      'charges_fixes.owner_id': 'encargos fixos',
       'devis.artisan_user_id': 'orçamentos ou faturas', 'factures.artisan_user_id': 'orçamentos ou faturas',
       'marches.publisher_user_id': 'uma oferta publicada', 'marches_candidatures.artisan_user_id': 'uma candidatura apresentada na Bolsa de Mercados',
-      'rapports_btp.owner_id': 'relatórios de obra', 'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'despesas',
+      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'despesas',
       'doc_sequences.artisan_user_id': 'a numeração dos seus orçamentos e faturas', 'pointages_btp.owner_id': 'registos de ponto',
       'retenues_btp.owner_id': 'retenções de garantia', 'situations_btp.owner_id': 'autos de medição',
       'dc4_btp.chantier_id': 'DC4', 'devis.chantier_id': 'orçamentos ou faturas', 'factures.chantier_id': 'orçamentos ou faturas',
-      'rapports_btp.chantier_id': 'relatórios de obra', 'retenues_btp.chantier_id': 'retenções de garantia',
+      'retenues_btp.chantier_id': 'retenções de garantia',
       'situations_btp.chantier_id': 'autos de medição',
     },
     cache: [
@@ -324,7 +328,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'Perfil profissional de uma conta cujos orçamentos, faturas ou respetiva numeração são conservados',
       'o nome, a forma jurídica, o capital social, a morada e os números de identificação legal do emitente',
       'as menções do seu seguro profissional e da entidade de resolução alternativa de litígios',
-      'as fotografias das obras da empresa', 'alterou em O meu perfil', 'a sua ficha na equipa',
+      'as fotografias e os relatórios das obras da empresa', 'alterou em O meu perfil', 'a sua ficha na equipa',
+      'as mensagens que enviou nas conversas da empresa',
       'os seus registos de ponto (horas e, quando o registo é feito com localização, a posição)',
       'acrescentou às Referências de obra', 'documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta',
       'Registo de segurança', 'endereço IP',
@@ -341,13 +346,12 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     descriptionConserve: 'os que são conservados',
     donneesChantier: [
       'orçamentos ou faturas', 'registos de ponto', 'despesas', 'autos de medição', 'retenções de garantia', 'DC4', 'encargos fixos',
-      'a numeração dos seus orçamentos e faturas', 'Bolsa de Mercados', 'relatórios de obra',
-      'uma mensagem enviada numa conversa', 'uma avaliação deixada a um profissional',
+      'a numeração dos seus orçamentos e faturas', 'Bolsa de Mercados',
     ],
     mentionsConservation: [
       'A eliminação online apaga-os de imediato; o que não consegue apagar por si só, nomeadamente os ficheiros mais antigos, guardados fora da pasta da sua conta, é apagado manualmente pela nossa equipa dentro desse prazo, depois de confirmar que lhe pertence.',
       'Uma cópia de um ficheiro eliminado pode, no entanto, continuar disponível no endereço antigo do ficheiro, na cache do nosso serviço de alojamento de ficheiros ou de um navegador que já o tenha aberto, durante 24 horas, no máximo; até um ano, no caso de uma fotografia de perfil ou de um logótipo mais antigos, guardados com uma duração de cache de um ano.',
-      'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4, encargos fixos e relatórios de obra; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados, uma avaliação deixada a um profissional ou uma mensagem enviada numa conversa.',
+      'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados.',
       'Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
     ],
     motifConservation: /conserv|guard|\bfica(m|r)?\b|permanec|continua|mant[ée]m|mantid|exceto|salvo|exce[çc][ãa]o|não apaga|não consegue apagar|não (é|são) eliminad/i,
@@ -537,14 +541,29 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
   // cascade, vers la fiche de particulier, vers les signalements d'un syndic) fait refuser la suppression par la base
   // (500), rien n'est effacé ; la page nomme chacune parmi les refus (devis et factures : le refus des documents), sauf
   // celles qu'un compte ouvert à la suppression en ligne ne peut pas remplir (CLES_HORS_PAGE, chacune avec sa preuve).
-  it('refus : chaque clé qui retient le compte après la migration 20261128b est nommée, ou hors de portée d’un compte ouvert à la suppression en ligne', () => {
-    const { bloquantesApres } = FERMETURE_CASCADES_28_11_2026
-    expect(bloquantesApres).toHaveLength(29)
+  it('refus : chaque clé qui retient le compte après les migrations 20261128b et 20261128c est nommée, ou hors de portée d’un compte ouvert à la suppression en ligne', () => {
+    expect(BLOQUANTES_APRES_MIGRATIONS_B_C).toHaveLength(25)
     const nommees = Object.keys(attendu.refusParCle)
-    expect([...nommees, ...Object.keys(CLES_HORS_PAGE)].sort()).toEqual(bloquantesApres.map(nomCle).sort())
+    expect([...nommees, ...Object.keys(CLES_HORS_PAGE)].sort()).toEqual(BLOQUANTES_APRES_MIGRATIONS_B_C.map(nomCle).sort())
     expect(nommees.filter((cle) => cle in CLES_HORS_PAGE)).toEqual([])
     const documents = texte(sectionTitree(afficher(langue), attendu.documentsTitre))
     for (const [cle, libelle] of Object.entries(attendu.refusParCle)) expect(documents, cle).toContain(libelle)
+  })
+
+  // Cinquième passe (décision de Frédéric du 28/11/2026) : la migration 20261128c efface avec le compte les avis qu'il a
+  // laissés et ses rapports, et garde ses messages dans la conversation d'une autre partie, sans expéditeur. La page ne
+  // les nomme plus parmi les refus ; elle les dit effacés, ou, pour un salarié, à la société.
+  it('avis laissés, rapports et messages : plus parmi les refus (migration 20261128c) ; effacés, ou à la société pour un salarié', () => {
+    const racine = afficher(langue)
+    const documents = texte(sectionTitree(racine, attendu.documentsTitre))
+    const anciens = langue === 'fr'
+      ? ['un avis laissé', 'un message envoyé', 'rapports de chantier']
+      : ['uma avaliação deixada', 'uma mensagem enviada', 'relatórios de obra']
+    for (const ancien of anciens) expect(documents, ancien).not.toContain(ancien)
+    for (const nom of ['booking_reviews.client_id', 'conversation_messages.sender_id', 'rapports_btp.owner_id', 'rapports_btp.chantier_id']) {
+      expect(FERMETURE_CASCADES_28_11_2026.bloquantesAvantMigrationC.map(nomCle), nom).toContain(nom)
+      expect(BLOQUANTES_APRES_MIGRATIONS_B_C.map(nomCle), nom).not.toContain(nom)
+    }
   })
 
   // Relectures adverses du 28/11/2026 : une réserve écrite ailleurs que dans « Ce qui est conservé » (« sauf celles que

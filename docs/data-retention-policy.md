@@ -35,7 +35,7 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 | Logs Sentry | Erreurs, stack traces, breadcrumbs | 90 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Sentry (rétention configurée dans le projet) |
 | Logs Langfuse | Traces IA, prompts, réponses | 30 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Langfuse (rétention configurée côté service) |
 | Emails (Resend) | Corps des emails, destinataires, statuts | 30 jours | Contrat (Art. 6(1)(b)) | Géré par Resend (suppression automatique) |
-| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables, leur numérotation et leurs brouillons (ligne « Factures / Devis », 10 ans), avec, pour un compte qui en garde, les mentions de l'émetteur dans sa fiche (nom, forme juridique, capital, adresse, identifiants légaux, assurance et médiateur : 10 ans, comme eux ; la fiche est dépubliée et le compte fermé sans être supprimé ; cas B à valider par Frédéric avec son comptable) ; et, pour un professionnel inscrit par le lien d'un parrain, ce que le parrainage de ce parrain garde de son inscription (`referrals` : adresses IP du clic et de l'inscription, date d'inscription, identifiant client de paiement) et les lignes du journal anti-fraude écrites au nom du parrain (`referral_risk_log` : adresse IP, navigateur) : sans durée ni mention sur la page publique à ce jour, décision de Frédéric à prendre avant de donner la page à Google Play (`docs/conformite/sentry-alerts.md`, liste d'actions) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
+| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables, leur numérotation et leurs brouillons (ligne « Factures / Devis », 10 ans), avec, pour un compte qui en garde, les mentions de l'émetteur dans sa fiche (nom, forme juridique, capital, adresse, identifiants légaux, assurance et médiateur : 10 ans, comme eux ; la fiche est dépubliée et le compte fermé sans être supprimé ; cas B à valider par Frédéric avec son comptable). Le parrainage par lequel un professionnel s'est inscrit reste à son parrain, sans rien qui le désigne (journal anti-fraude effacé, adresses IP, dates du clic et de l'inscription et identifiants de paiement vidés : décision de Frédéric du 28/11/2026) ; le message qu'un salarié a envoyé dans une conversation de sa société y reste, sans expéditeur (à la société, comme ses autres données de travail) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
 | Signalements de suppression incomplète | E-mail au support (`contact@vitfix.io`) : identifiants du compte supprimé, de sa fiche et, pour un salarié, de sa société ; tables et chemins des fichiers restés (jamais l'adresse e-mail ni le nom) | Jusqu'à la fin de la suppression, au plus tard 30 jours après celle du compte | Obligation légale (Art. 17 : mener l'effacement à son terme) | Effacé par le support une fois la suppression terminée ; copie chez Resend 30 jours (ligne « Emails ») |
 
 ---
@@ -80,12 +80,15 @@ Vérification, chaque mois (lecture seule) : `select jobname, schedule, active f
    premier : si la base la refuse, rien n'est effacé (500 `suppression_impossible`). Elle la refuse tant qu'une clé
    sans action ou en `restrict` désigne le compte (relevé de la production du 28/11/2026 ; détail :
    `docs/conformite/sentry-alerts.md`, sous la requête 4 bis) : devis et factures (refusés avant, 409), numérotation et
-   pièces comptables d'une société, DC4, pointages, charges fixes, offre ou candidature de la Bourse aux Marchés, avis
-   laissé par un client (`booking_reviews.client_id`), rapports de chantier d'une société (`rapports_btp.owner_id`, et
-   `rapports_btp.chantier_id` vers ses chantiers, effacés en cascade avec le compte), message envoyé par le compte
-   dans une conversation, même la sienne (`conversation_messages.sender_id`, vérifiée avant la cascade des
-   conversations). La page publique nomme chacun de ces refus ;
-   le support les traite à la main (cas A de la procédure). La clé de la fiche vers le compte
+   pièces comptables d'une société, DC4, pointages, charges fixes, offre ou candidature de la Bourse aux Marchés ; et,
+   jusqu'à la migration `20261128c_suppression_compte_avis_rapports_messages.sql`, avis laissé par un client
+   (`booking_reviews.client_id`), rapports (`rapports_btp.owner_id`, et `rapports_btp.chantier_id` vers ses chantiers,
+   effacés en cascade avec le compte), message envoyé par le compte dans une conversation, même la sienne
+   (`conversation_messages.sender_id`, vérifiée avant la cascade des conversations). La migration passe les deux
+   premières en cascade et la troisième en `set null` : avis et rapports partent avec le compte, son message dans la
+   conversation d'une autre partie (celle de sa société, pour un salarié) y reste sans expéditeur ; une fois les
+   rapports en cascade, `rapports_btp.chantier_id` ne retient plus le compte. La page publique nomme chacun des refus
+   qui restent après les migrations ; le support les traite à la main (cas A de la procédure). La clé de la fiche vers le compte
    (`profiles_artisan.user_id`) est en cascade (même relevé ; aucune clé sur `profiles_client.id`) : tant que la
    migration `20261128b_profiles_artisan_user_id_set_null.sql` n'est pas appliquée, la fiche part avec le compte, et ce
    qui la désigne sans action (réservations reçues, avis, déclarations sociales, filleuls, crédit d'un filleul) fait
@@ -100,8 +103,10 @@ Vérification, chaque mois (lecture seule) : `select jobname, schedule, active f
    désigne sans action, avis reçus, déclarations sociales, journal anti-fraude des parrainages qui la désignent, lien
    des filleuls et des crédits de leurs parrainages retiré, fiche de particulier par son identifiant et favoris,
    réservations, séries fiscales portugaises, équipe d'une société et son journal…), jamais un devis ni une facture. Le
-   parrainage par lequel le compte s'est inscrit reste à son parrain, avec ce qu'il garde de cette inscription (ligne
-   « Comptes supprimés » ci-dessus).
+   parrainage par lequel le compte s'est inscrit reste à son parrain, sans rien qui le désigne : son journal
+   anti-fraude est effacé, ce qu'il a noté de l'inscription vidé (adresses IP, dates du clic et de l'inscription,
+   identifiants de paiement) et la fiche retirée de la description du crédit du parrain, avant la fiche ; si l'une de
+   ces écritures échoue, la fiche est gardée, dépubliée, et le support prévenu (207).
 6. **Fichiers relevés**, effacés seau par seau. Ce qui reste (lot refusé, plafond d'appels, fichier « à vérifier » hors
    des dossiers du compte) rend une réponse 207 ; avant de répondre, la route le signale au support par e-mail
    (`lib/suppression-compte-signalement.ts`), qui l'efface à la main sous 30 jours (`docs/conformite/sentry-alerts.md`,

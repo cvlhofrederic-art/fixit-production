@@ -9,7 +9,10 @@
 // restrict en entier ; set null : 10 des 11 nommées ; cascade : 7 des 82 nommées, dont celle de la fiche) ; clés vers
 // bookings, services, referrals, conversations, profiles_client, chantiers_btp et pt_fiscal_series (aucune) ; chaîne
 // des signalements de syndic ; fermeture des cascades depuis auth.users (FERMETURE_CASCADES_28_11_2026).
-// Après la migration supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql : CLES_APRES_MIGRATION_20261128B.
+// Après la migration supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql : CLES_APRES_MIGRATION_20261128B ;
+// après elle et supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql (avis laissés, rapports et
+// messages envoyés) : CLES_APRES_MIGRATIONS_20261128B_C, et les clés qui retiennent encore le compte :
+// BLOQUANTES_APRES_MIGRATIONS_B_C.
 
 export type ActionSuppression = 'cascade' | 'restrict' | 'aucune action' | 'set null'
 
@@ -124,11 +127,52 @@ const estCleFicheVersCompte = (c: CleEtrangere) =>
 export const CLES_APRES_MIGRATION_20261128B: readonly CleEtrangere[] = CLES_PRODUCTION_28_11_2026
   .map((c) => (estCleFicheVersCompte(c) ? { ...c, action: 'set null' as const } : c))
 
+/**
+ * Les trois clés que change la migration 20261128c_suppression_compte_avis_rapports_messages.sql, avec leur action après
+ * elle : l'avis laissé et les rapports partent avec le compte, ses messages perdent leur expéditeur (colonne rendue
+ * nullable). Sans action dans le relevé du 28/11/2026 : elles faisaient refuser la suppression du compte.
+ */
+export const CLES_MIGRATION_20261128C: readonly CleEtrangere[] = [
+  { table: 'booking_reviews', colonne: 'client_id', cible: 'auth.users', action: 'cascade', nonNulle: true },
+  { table: 'rapports_btp', colonne: 'owner_id', cible: 'auth.users', action: 'cascade', nonNulle: true },
+  { table: 'conversation_messages', colonne: 'sender_id', cible: 'auth.users', action: 'set null', nonNulle: false },
+]
+
+const changeeParMigrationC = (c: CleEtrangere) =>
+  CLES_MIGRATION_20261128C.find((m) => m.table === c.table && m.colonne === c.colonne && m.cible === c.cible)
+
+/** Clés de la production une fois appliquées les migrations 20261128b puis 20261128c (rien d'autre de changé). */
+export const CLES_APRES_MIGRATIONS_20261128B_C: readonly CleEtrangere[] = CLES_APRES_MIGRATION_20261128B
+  .map((c) => changeeParMigrationC(c) ?? c)
+
 /** Une clé qui retient la ligne qu'elle désigne : la base refuse de l'effacer tant que la clé la désigne. */
 export const retient = (cle: CleEtrangere): boolean => cle.action === 'restrict' || cle.action === 'aucune action'
 
 /** « table.colonne » d'une clé. */
 export const nomCle = (cle: Pick<CleEtrangere, 'table' | 'colonne'>): string => `${cle.table}.${cle.colonne}`
+
+/**
+ * Clés dont les lignes qui désignent une ligne effacée en cascade avec le compte sont effacées par la cascade du compte
+ * avant que la base ne vérifie la clé : rapports_btp.chantier_id, une fois rapports_btp.owner_id en cascade (migration
+ * 20261128c). Un rapport ne désigne qu'un chantier du même compte (déclencheur btp_rattachements_meme_compte, migration
+ * 20261115, présent en production : lecture du 28/11/2026 ; aucun rapport sur le chantier d'un autre compte), et la base
+ * vérifie les clés qui désignent les chantiers après les cascades du compte, dont celle des rapports (essai du 28/11/2026
+ * sur un vrai PostgreSQL, quel que soit l'ordre des clés : tests/migrations/suppression_compte_avis_rapports_messages
+ * .execution.test.ts). Ce n'est pas le cas de credits_log.referral_id : les crédits qui retiennent un parrainage de la
+ * fiche sont ceux du filleul, que la cascade de la fiche n'efface pas.
+ */
+export const VERIFIEES_APRES_LEUR_CASCADE: readonly string[] = ['rapports_btp.chantier_id']
+
+/**
+ * Clés qui font refuser la suppression d'un compte, d'après des clés : sans action ou en restrict, elles désignent une
+ * table que le compte efface en cascade (fermetureCascade), sauf celles de VERIFIEES_APRES_LEUR_CASCADE dont la table
+ * part aussi en cascade.
+ */
+export function clesBloquantes(clesConnues: readonly CleEtrangere[]): CleEtrangere[] {
+  const effacees = fermetureCascade(clesConnues, 'auth.users')
+  return clesConnues.filter((c) => retient(c) && effacees.has(c.cible)
+    && !(VERIFIEES_APRES_LEUR_CASCADE.includes(nomCle(c)) && effacees.has(c.table)))
+}
 
 /** Clé du relevé désignée par « table.colonne » et sa cible ; lève si le relevé ne l'a pas. */
 function cleDuReleve(nom: string, cible: string): CleEtrangere {
@@ -143,8 +187,12 @@ function cleDuReleve(nom: string, cible: string): CleEtrangere {
  * alors la suppression du compte : « Delete user » comme deleteUser de la route).
  */
 export const FERMETURE_CASCADES_28_11_2026 = {
-  /** Tables effacées en cascade avec un compte : avant la migration 20261128b, et après (fiche en set null). */
-  tablesEffaceesEnCascade: { avant: 115, apres: 104 },
+  /**
+   * Tables effacées en cascade avec un compte : avant la migration 20261128b, et après (fiche en set null) ; après la
+   * migration 20261128c, les avis laissés et les rapports en plus (deux tables qu'aucune clé ne désigne : lecture du
+   * 28/11/2026).
+   */
+  tablesEffaceesEnCascade: { avant: 115, apres: 104, apresMigrationC: 106 },
   /** Toujours bloquantes, même après la migration 20261128b. */
   bloquantesApres: [
     ...[
@@ -172,7 +220,20 @@ export const FERMETURE_CASCADES_28_11_2026 = {
     cleDuReleve('credits_log.referral_id', 'referrals'),
     cleDuReleve('bookings.service_id', 'services'),
   ] as readonly CleEtrangere[],
+  /**
+   * Bloquantes jusqu'à la migration 20261128c : avis laissé, rapports (par leur compte, et par leurs chantiers, que le
+   * compte efface en cascade) et messages envoyés.
+   */
+  bloquantesAvantMigrationC: [
+    ...['booking_reviews.client_id', 'conversation_messages.sender_id', 'rapports_btp.owner_id']
+      .map((nom) => cleDuReleve(nom, 'auth.users')),
+    cleDuReleve('rapports_btp.chantier_id', 'chantiers_btp'),
+  ] as readonly CleEtrangere[],
 } as const
+
+/** Toujours bloquantes une fois appliquées les migrations 20261128b et 20261128c (25 clés). */
+export const BLOQUANTES_APRES_MIGRATIONS_B_C: readonly CleEtrangere[] = FERMETURE_CASCADES_28_11_2026.bloquantesApres
+  .filter((c) => !FERMETURE_CASCADES_28_11_2026.bloquantesAvantMigrationC.some((m) => nomCle(m) === nomCle(c) && m.cible === c.cible))
 
 /**
  * Tables effacées en cascade depuis `depart`, d'après des clés : la fermeture de la cascade (le départ compris). Seules les

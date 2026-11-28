@@ -51,6 +51,16 @@ const MESSAGE_SUPPRESSION_NON_CONFIRMEE =
 const MESSAGE_FICHIERS_NON_VERIFIES =
   'Vos fichiers n’ont pas pu être vérifiés et aucune donnée n’a été effacée : réessayez dans quelques minutes ou contactez le support.'
 
+/**
+ * Ce que le parrainage d'un parrain note de l'inscription de son filleul (/api/referral/click, lib/referral-signup.ts,
+ * webhook Stripe) : vidé quand le filleul supprime son compte (décision de Frédéric du 28/11/2026).
+ */
+const TRACES_FILLEUL_PARRAINAGE = [
+  'ip_clic', 'ip_inscription', 'date_clic', 'date_inscription', 'stripe_customer_id_filleul', 'stripe_payment_method_filleul',
+] as const
+/** Description du crédit d'un parrain sans la fiche de son filleul (lib/referral.ts : « Parrainage validé — filleul <fiche> »). */
+const DESCRIPTION_CREDIT_PARRAIN = 'Parrainage validé'
+
 /** Clés de la sauvegarde du stockage du navigateur (user_storage) qui portent des devis et des factures, brouillons compris. */
 const PREFIXES_DOCUMENTS_STOCKAGE = ['fixit_documents_', 'fixit_drafts_']
 
@@ -326,25 +336,59 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
-  // Même chose pour les lignes qui désignent une ligne liée à la fiche, que la fiche efface en cascade : `colonne` de
-  // `table` remise à null pour les lignes de `tableLiee` dont `colonneLiee` vaut `id` (lues d'abord, puis mises à jour par
-  // lots). Sert aux crédits d'un filleul (credits_log.referral_id, sans action d'après le relevé du 28/11/2026) nés d'un
-  // parrainage de la fiche (referrals.parrain_id, en cascade) : sans cela, ils retiendraient le parrainage, donc la fiche.
-  const safeDetacherParLien = async (table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string) => {
+  // Lignes de `table` dont `colonne` désigne une ligne de `tableLiee` où `colonneLiee` vaut `id` : les lignes liées sont
+  // lues d'abord (par pages), puis celles de `table` écrites par lots, effacées (`ecriture` 'effacer') ou mises à jour
+  // avec `ecriture`. Une table ou une colonne absente ne contient rien ; une autre erreur compte parmi les erreurs, sous
+  // `etiquette` (207, support prévenu).
+  const safeEcrireParLien = async (
+    etiquette: string, table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string,
+    ecriture: 'effacer' | Record<string, unknown>,
+  ) => {
     try {
       const liees = await lirePagesQr<{ id: string }>(() => supabaseAdmin
         .from(tableLiee).select('id').eq(colonneLiee, id).order('id', { ascending: true }))
       if (!liees.ok) {
-        if (!tableOuColonneAbsente(liees.erreur)) errors.push(`${table}.${colonne}: ${liees.erreur.message ?? 'lecture impossible'}`)
+        if (!tableOuColonneAbsente(liees.erreur)) errors.push(`${etiquette}: ${liees.erreur.message ?? 'lecture impossible'}`)
         return
       }
       for (const lot of lotsPourFiltreQr(liees.valeur.map((ligne) => ligne.id))) {
-        const { error } = await supabaseAdmin.from(table).update({ [colonne]: null }).in(colonne, lot)
+        const requete = ecriture === 'effacer' ? supabaseAdmin.from(table).delete() : supabaseAdmin.from(table).update(ecriture)
+        const { error } = await requete.in(colonne, lot)
         if (error && !tableOuColonneAbsente(error)) {
-          errors.push(`${table}.${colonne}: ${error.message}`)
+          errors.push(`${etiquette}: ${error.message}`)
           return
         }
       }
+    } catch (e: unknown) {
+      errors.push(`${etiquette}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  // Même chose que safeDetacher pour les lignes qui désignent une ligne liée à la fiche, que la fiche efface en
+  // cascade : `colonne` remise à null. Sert aux crédits d'un filleul (credits_log.referral_id, sans action d'après le
+  // relevé du 28/11/2026) nés d'un parrainage de la fiche (referrals.parrain_id, en cascade) : sans cela, ils
+  // retiendraient le parrainage, donc la fiche.
+  const safeDetacherParLien = (table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string) =>
+    safeEcrireParLien(`${table}.${colonne}`, table, colonne, tableLiee, colonneLiee, id, { [colonne]: null })
+
+  // Lignes de `table` qui désignent une ligne liée à la fiche, effacées (le journal anti-fraude du parrainage par lequel
+  // la fiche s'est inscrite).
+  const safeEffacerParLien = (table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string) =>
+    safeEcrireParLien(`${table}.${colonne}`, table, colonne, tableLiee, colonneLiee, id, 'effacer')
+
+  // Lignes de `table` qui désignent une ligne liée à la fiche, mises à jour avec `valeurs` (le crédit d'un parrain, dont
+  // la description nomme la fiche du filleul).
+  const safeModifierParLien = (
+    table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string, valeurs: Record<string, unknown>,
+  ) => safeEcrireParLien(`${table}.${Object.keys(valeurs).join(',')}`, table, colonne, tableLiee, colonneLiee, id, valeurs)
+
+  // Colonnes `colonnes` remises à null dans les lignes de `table` dont `colonne` vaut `id` ; la ligne reste (ce que le
+  // parrainage d'un parrain a noté de l'inscription de la fiche). Seule une table absente ne contient rien : une colonne
+  // inconnue ferait échouer toute la mise à jour, et laisserait les autres colonnes pleines ; c'est une erreur.
+  const safeViderColonnes = async (table: string, colonne: string, id: string, colonnes: readonly string[]) => {
+    try {
+      const { error } = await supabaseAdmin.from(table).update(Object.fromEntries(colonnes.map((c) => [c, null]))).eq(colonne, id)
+      if (error && !tableAbsenteQr(error)) errors.push(`${table}.${colonne}: ${error.message}`)
     } catch (e: unknown) {
       errors.push(`${table}.${colonne}: ${e instanceof Error ? e.message : String(e)}`)
     }
@@ -443,8 +487,11 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Une seule opération de la base, qui emporte les données rattachées au compte par cascade : si une référence
-    // restante l'en empêche (charges fixes, candidatures, avis laissé, rapports de chantier, message envoyé…), rien n'est
-    // effacé. Relevé de la production du 28/11/2026 (docs/conformite/sentry-alerts.md, sous la requête 4 bis) : la fiche
+    // restante l'en empêche (charges fixes, pointages, candidatures…), rien n'est effacé. Avis laissés, rapports et
+    // messages envoyés : sans action dans le relevé du 28/11/2026, ils font refuser la suppression jusqu'à la migration
+    // 20261128c, qui efface les deux premiers avec le compte et retire de ses messages leur expéditeur (un message reste
+    // dans la conversation d'une autre partie, celle de sa société pour un salarié ; les siennes partent en cascade).
+    // Relevé de la production du 28/11/2026 (docs/conformite/sentry-alerts.md, sous la requête 4 bis) : la fiche
     // part aussi en cascade (profiles_artisan.user_id) tant que la migration 20261128b n'est pas appliquée, et ce qui la
     // désigne sans action (réservations reçues, avis, déclarations sociales, filleuls, crédit d'un filleul) fait alors
     // refuser la suppression ; une fois la migration appliquée (SET NULL), la fiche reste, user_id vide, dépubliée par la
@@ -550,6 +597,20 @@ export async function DELETE(request: NextRequest) {
           await safeDelete('declarations_sociales', 'artisan_id', artisanId, tableOuColonneAbsente)
           await safeDelete('referral_risk_log', 'artisan_id', artisanId, tableOuColonneAbsente)
 
+          // Parrainage par lequel la fiche s'est inscrite (referrals.filleul_id, en set null : une fois la fiche effacée,
+          // plus rien ne le relie à elle), effacé de ce qui la concerne avant la fiche (décision de Frédéric du
+          // 28/11/2026) : son journal anti-fraude (clic, revue ou blocage, écrits au nom du parrain : adresse IP,
+          // navigateur), ce que le parrainage a noté de son inscription (adresses IP, dates du clic et de l'inscription,
+          // identifiants de paiement) et sa fiche nommée dans le crédit du parrain. Le parrainage reste au parrain, sans
+          // rien qui la désigne. Si l'une de ces écritures échoue, la fiche est gardée (dépubliée) : l'effacer viderait
+          // filleul_id, et plus rien ne relierait le parrainage à elle ; le support reprend la requête 3 avec la fiche de
+          // l'e-mail (207).
+          const erreursAvantParrainage = errors.length
+          await safeEffacerParLien('referral_risk_log', 'referral_id', 'referrals', 'filleul_id', artisanId)
+          await safeViderColonnes('referrals', 'filleul_id', artisanId, TRACES_FILLEUL_PARRAINAGE)
+          await safeModifierParLien('credits_log', 'referral_id', 'referrals', 'filleul_id', artisanId, { description: DESCRIPTION_CREDIT_PARRAIN })
+          const parrainageEfface = errors.length === erreursAvantParrainage
+
           // Crédits qu'un filleul a reçus d'un parrainage de la fiche : ils restent au filleul, sans leur lien vers le
           // parrainage, que la fiche efface en cascade
           await safeDetacherParLien('credits_log', 'referral_id', 'referrals', 'parrain_id', artisanId)
@@ -557,8 +618,9 @@ export async function DELETE(request: NextRequest) {
           // Filleuls de la fiche : ils gardent leur compte et leur fiche, leur lien vers ce parrain est retiré
           await safeDetacher('profiles_artisan', 'referral_parrain_id', artisanId)
 
-          // Profil artisan, par son identifiant (lu en phase 1 : retrouvé même si son lien au compte a été vidé)
-          await safeDelete('profiles_artisan', 'id', artisanId)
+          // Profil artisan, par son identifiant (lu en phase 1 : retrouvé même si son lien au compte a été vidé), sauf si
+          // le parrainage par lequel il s'est inscrit garde encore ce qui le concerne (ci-dessus)
+          if (parrainageEfface) await safeDelete('profiles_artisan', 'id', artisanId)
         }
 
         // 3d. Fiche de particulier : d'abord ses avis (reviews.client_id la désigne, sans action), puis la fiche, par son

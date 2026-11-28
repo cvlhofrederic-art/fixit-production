@@ -350,8 +350,7 @@ relancer en `draft`.
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
   médiateur), et les autres pièces comptables d'une société (10 ans, la loi), ce qu'un salarié a fait pour sa société (à
   elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
-  demande de suppression). Reste aussi, sans que la page le dise encore, ce que le parrainage d'un parrain garde de
-  l'inscription d'un filleul (journal anti-fraude : décision ci-dessous). Une copie d'un fichier effacé peut rester dans un
+  demande de suppression). Une copie d'un fichier effacé peut rester dans un
   cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
   FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
   suivi, aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page
@@ -391,12 +390,18 @@ relancer en `draft`.
   comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
   forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
   forme de la fermeture du compte. La page annonce l'état d'aujourd'hui ; la réaligner sur la décision.
-- **Avant de donner l'adresse de la page à Google Play** : décider du journal anti-fraude du parrainage. Un filleul qui
-  supprime son compte laisse, dans le parrainage de son parrain, les adresses IP de son clic et de son inscription, sa
-  date d'inscription et son identifiant client de paiement, et les lignes du journal anti-fraude écrites au nom du
-  parrain (adresse IP, navigateur) ; ni la route ni la procédure ne les effacent, la page ne l'annonce pas. Effacer
-  (phase 3 et requêtes 3 et 5), ou garder avec une ligne « Ce qui est conservé » (raison, durée) :
-  docs/conformite/sentry-alerts.md, liste d'actions.
+- **Avant de donner l'adresse de la page à Google Play** : appliquer en production
+  `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
+  juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
+  28/11/2026 : un avis laissé (`booking_reviews.client_id`), un rapport (`rapports_btp.owner_id`) ou un message envoyé
+  (`conversation_messages.sender_id`) font refuser la suppression en ligne (500, rien n'est effacé), un refus que la
+  page ne nomme plus ; la migration passe les deux premières clés en cascade et la troisième en `set null`. Contrôle :
+  la requête de l'en-tête de la migration rend trois lignes (`booking_reviews client_id c true true`,
+  `conversation_messages sender_id n true false`, `rapports_btp owner_id c true true`).
+- Journal anti-fraude du parrainage, décidé le 28/11/2026 (effacer) : quand un filleul supprime son compte, la route et
+  la requête 3 effacent le journal anti-fraude de son parrainage, vident ce que celui-ci a noté de son inscription
+  (adresses IP, dates du clic et de l'inscription, identifiants de paiement) et retirent sa fiche de la description du
+  crédit du parrain ; le parrainage reste au parrain, sans rien qui le désigne. La page dit effacés « vos parrainages ».
 - Fin de la suppression du compte : les phases 3 (tables sans cascade) et 4 (fichiers) de
   `DELETE /api/user/delete-account`, et l'e-mail au support, tournent dans une promesse confiée à `after()` (OpenNext la
   passe à `ctx.waitUntil` du Worker) et attendue par la réponse : si l'appli est fermée pendant la suppression, le

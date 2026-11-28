@@ -51,13 +51,20 @@
 // - alerte 8 : la fiche d'une suppression non confirmée, dépubliée dès la demande ;
 // - décisions de Frédéric, textes rendus vrais sans les trancher : cas B (avec son comptable) et journal anti-fraude du
 //   parrainage, chacun dans les deux listes d'actions.
+// Cinquième passe, décisions de Frédéric du 28/11/2026 :
+// - journal anti-fraude du parrainage, effacer : la requête 3 et la phase 3 de la route vident ce que le code note de
+//   l'inscription d'un filleul (lu dans le clic, l'inscription et le webhook Stripe), effacent son journal et retirent
+//   sa fiche du crédit du parrain, avant elle ; nouvelles formes d'écriture lues des deux côtés (aucune ligne ignorée) ;
+// - avis laissés, rapports et messages : migration 20261128c dans les deux listes d'actions ; 25 clés retiennent encore
+//   le compte après les deux migrations ; requêtes 3 bis et 5 alignées.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  CLES_APRES_MIGRATION_20261128B, CLES_PRODUCTION_28_11_2026, COLONNES_CHANTIERS_BTP_PRODUCTION,
-  FERMETURE_CASCADES_28_11_2026, NOMBRE_CLES_COMPTE_28_11_2026, fermetureCascade, nomCle, retient,
+  BLOQUANTES_APRES_MIGRATIONS_B_C, CLES_APRES_MIGRATION_20261128B, CLES_APRES_MIGRATIONS_20261128B_C, CLES_PRODUCTION_28_11_2026,
+  COLONNES_CHANTIERS_BTP_PRODUCTION, FERMETURE_CASCADES_28_11_2026, NOMBRE_CLES_COMPTE_28_11_2026, clesBloquantes,
+  fermetureCascade, nomCle, retient,
 } from '../helpers/cles-suppression-compte'
 import { COLONNES_PROFILES_ARTISAN_PRODUCTION } from '../helpers/colonnes-profiles-artisan'
 import { DOSSIERS_RACINE, SEAUX_DEPOT, estRacineSyndic } from '@/lib/storage/dossiers-depot'
@@ -92,17 +99,54 @@ function passage(debut: string, fin: string): string {
 const nomsCites = (texte: string) => [...texte.matchAll(/`([a-z0-9_.]+)`/g)].map(([, nom]) => nom)
 
 /**
- * Écritures de la requête 3, chacune « effacer table.colonne = valeur », « détacher table.colonne = valeur » ou, pour
- * les lignes qui désignent une ligne liée (les crédits d'un parrainage de la fiche), « détacher table.colonne ∈
- * tableLiee.colonneLiee = valeur ».
+ * Écritures de la requête 3, une par ligne, sous une forme commune avec la phase 3 de la route (ecrituresPhase3) :
+ * « effacer table.colonne = valeur », « détacher table.colonne = valeur » (la colonne remise à null est celle du filtre),
+ * « vider table(colonnes) où colonne = valeur » et, pour les lignes qui désignent une ligne liée (un parrainage de la
+ * fiche) : « détacher table.colonne ∈ tableLiee.colonneLiee = valeur », « effacer table.colonne ∈ … » et « modifier
+ * table.colonneModifiee où colonne ∈ … ». Une ligne d'une autre forme fait échouer le test : rien n'est ignoré.
  */
 function ecrituresRequete3(lignes: string): string[] {
-  return [...lignes.matchAll(/(?:delete from public\.([a-z_]+) where ([a-z_]+) = '(<compte>|<fiche>)';|update public\.([a-z_]+) set ([a-z_]+) = null where ([a-z_]+) = '(<compte>|<fiche>)';|update public\.([a-z_]+) set ([a-z_]+) = null where ([a-z_]+) in \(select id from public\.([a-z_]+) where ([a-z_]+) = '(<compte>|<fiche>)'\);)/g)]
-    .map((m) => {
-      if (m[1]) return `effacer ${m[1]}.${m[2]} = ${m[3]}`
-      if (m[4]) return `détacher ${m[4]}.${m[5]} = ${m[7]}`
-      return `détacher ${m[8]}.${m[9]} ∈ ${m[11]}.${m[12]} = ${m[13]}`
-    })
+  const valeur = `'(<compte>|<fiche>)'`
+  const lien = `in \\(select id from public\\.([a-z_]+) where ([a-z_]+) = ${valeur}\\)`
+  const formes: ReadonlyArray<[RegExp, (m: RegExpExecArray) => string]> = [
+    [new RegExp(`^delete from public\\.([a-z_]+) where ([a-z_]+) = ${valeur};$`), (m) => `effacer ${m[1]}.${m[2]} = ${m[3]}`],
+    [new RegExp(`^delete from public\\.([a-z_]+) where ([a-z_]+) ${lien};$`), (m) => `effacer ${m[1]}.${m[2]} ∈ ${m[3]}.${m[4]} = ${m[5]}`],
+    [new RegExp(`^update public\\.([a-z_]+) set ([a-z_]+) = null where \\2 = ${valeur};$`), (m) => `détacher ${m[1]}.${m[2]} = ${m[3]}`],
+    [new RegExp(`^update public\\.([a-z_]+) set ([a-z_]+) = null where \\2 ${lien};$`), (m) => `détacher ${m[1]}.${m[2]} ∈ ${m[3]}.${m[4]} = ${m[5]}`],
+    [new RegExp(`^update public\\.([a-z_]+) set ((?:[a-z_]+ = null, )*[a-z_]+ = null) where ([a-z_]+) = ${valeur};$`),
+      (m) => `vider ${m[1]}(${[...m[2].matchAll(/([a-z_]+) = null/g)].map((c) => c[1]).join(', ')}) où ${m[3]} = ${m[4]}`],
+    [new RegExp(`^update public\\.([a-z_]+) set ([a-z_]+) = '[^']*' where ([a-z_]+) ${lien};$`),
+      (m) => `modifier ${m[1]}.${m[2]} où ${m[3]} ∈ ${m[4]}.${m[5]} = ${m[6]}`],
+  ]
+  return lignes.split('\n').map((l) => l.replace(/\s*--.*$/, '').trim()).filter(Boolean).map((ligne) => {
+    for (const [motif, forme] of formes) {
+      const m = motif.exec(ligne)
+      if (m) return forme(m)
+    }
+    throw new Error(`Écriture de la requête 3 de forme inconnue : ${ligne}`)
+  })
+}
+
+/** Colonnes d'une constante de la route (`const NOM = [...] as const`). */
+const constanteDeLaRoute = (nom: string): string[] =>
+  [...(new RegExp(`const ${nom} = \\[([\\s\\S]*?)\\] as const`).exec(route)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map(([, c]) => c)
+
+/** Écritures de la phase 3 de la route, dans son ordre, sous la forme d'ecrituresRequete3 (tables des syndics exceptées). */
+function ecrituresPhase3(): string[] {
+  const phase3 = route.slice(route.indexOf('// ── Phase 3'), route.indexOf('// ── Phase 4'))
+  const valeur = (v: string) => (v === 'userId' ? '<compte>' : '<fiche>')
+  const appel = new RegExp([
+    `safe(Delete|Detacher)\\('([a-z_]+)', '([a-z_]+)', (userId|artisanId)(?:, tableOuColonneAbsente)?\\)`,
+    `safe(DetacherParLien|EffacerParLien)\\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)', '([a-z_]+)', (userId|artisanId)\\)`,
+    `safeViderColonnes\\('([a-z_]+)', '([a-z_]+)', (userId|artisanId), ([A-Z_]+)\\)`,
+    `safeModifierParLien\\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)', '([a-z_]+)', (userId|artisanId), \\{ ([a-z_]+): [A-Z_]+ \\}\\)`,
+  ].join('|'), 'g')
+  return [...phase3.matchAll(appel)].flatMap((m) => {
+    if (m[1]) return m[2].startsWith('syndic_') ? [] : [`${m[1] === 'Delete' ? 'effacer' : 'détacher'} ${m[2]}.${m[3]} = ${valeur(m[4])}`]
+    if (m[5]) return [`${m[5] === 'DetacherParLien' ? 'détacher' : 'effacer'} ${m[6]}.${m[7]} ∈ ${m[8]}.${m[9]} = ${valeur(m[10])}`]
+    if (m[11]) return [`vider ${m[11]}(${constanteDeLaRoute(m[14]).join(', ')}) où ${m[12]} = ${valeur(m[13])}`]
+    return [`modifier ${m[15]}.${m[20]} où ${m[16]} ∈ ${m[17]}.${m[18]} = ${valeur(m[19])}`]
+  })
 }
 
 /**
@@ -133,21 +177,33 @@ function colonnesDeLaFicheNommees(): Set<string> {
 
 describe('procédure du support : données et compte', () => {
   it('requête 3 : les écritures de la phase 3 de la route, mêmes colonnes, même ordre (syndics exceptés), détachement des filleuls et des crédits de leurs parrainages compris', () => {
-    const phase3 = route.slice(route.indexOf('// ── Phase 3'), route.indexOf('// ── Phase 4'))
-    const valeur = (v: string) => (v === 'userId' ? '<compte>' : '<fiche>')
-    const attendues = [...phase3.matchAll(/safe(?:(Delete|Detacher)\('([a-z_]+)', '([a-z_]+)', (userId|artisanId)(?:, tableOuColonneAbsente)?\)|DetacherParLien\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)', '([a-z_]+)', (userId|artisanId)\))/g)]
-      .filter((m) => !(m[2] ?? m[5]).startsWith('syndic_'))
-      .map((m) => (m[1]
-        ? `${m[1] === 'Delete' ? 'effacer' : 'détacher'} ${m[2]}.${m[3]} = ${valeur(m[4])}`
-        : `détacher ${m[5]}.${m[6]} ∈ ${m[7]}.${m[8]} = ${valeur(m[9])}`))
-    expect(attendues.length).toBeGreaterThanOrEqual(23)
+    const attendues = ecrituresPhase3()
+    expect(attendues.length).toBeGreaterThanOrEqual(26)
     expect(attendues).toContain('détacher profiles_artisan.referral_parrain_id = <fiche>')
     // Relevé du 28/11/2026 : credits_log.referral_id (sans action) retiendrait les parrainages, que la fiche efface en
     // cascade ; le lien est retiré avant la fiche.
+    const fiche = attendues.indexOf('effacer profiles_artisan.id = <fiche>')
     const credits = attendues.indexOf('détacher credits_log.referral_id ∈ referrals.parrain_id = <fiche>')
     expect(credits).toBeGreaterThan(-1)
-    expect(credits).toBeLessThan(attendues.indexOf('effacer profiles_artisan.id = <fiche>'))
+    expect(credits).toBeLessThan(fiche)
+    // Décision de Frédéric du 28/11/2026 : le parrainage par lequel la fiche s'est inscrite (referrals.filleul_id, en set
+    // null) est effacé de ce qui la concerne AVANT elle : ensuite, plus rien ne le relierait à elle.
+    for (const ecriture of [
+      'effacer referral_risk_log.referral_id ∈ referrals.filleul_id = <fiche>',
+      `vider referrals(${constanteDeLaRoute('TRACES_FILLEUL_PARRAINAGE').join(', ')}) où filleul_id = <fiche>`,
+      'modifier credits_log.description où referral_id ∈ referrals.filleul_id = <fiche>',
+    ]) {
+      const rang = attendues.indexOf(ecriture)
+      expect(rang, ecriture).toBeGreaterThan(-1)
+      expect(rang, ecriture).toBeLessThan(fiche)
+    }
     expect(ecrituresRequete3(blocSql('Requête 3 —'))).toEqual(attendues)
+    // Même description dans la route et dans la requête 3.
+    const description = /const DESCRIPTION_CREDIT_PARRAIN = '([^']*)'/.exec(route)?.[1]
+    expect(description).toBe('Parrainage validé')
+    expect(blocSql('Requête 3 —')).toContain(`update public.credits_log set description = '${description}' where referral_id in`)
+    // La fiche n'est effacée que si ce parrainage a pu l'être (sinon le support la retrouve par elle).
+    expect(route).toContain("if (parrainageEfface) await safeDelete('profiles_artisan', 'id', artisanId)")
   })
 
   // Point 6 de la quatrième passe : une fois la migration 20261128b appliquée, la fiche reste après la suppression du
@@ -196,6 +252,21 @@ describe('procédure du support : données et compte', () => {
         const [, table, colonne, tableLiee, colonneLiee, valeur] = lien
         expect(CLES_PRODUCTION_28_11_2026, ecriture).toContainEqual(expect.objectContaining({ table, colonne, cible: tableLiee, action: 'aucune action' }))
         expect(CLES_PRODUCTION_28_11_2026, ecriture).toContainEqual(expect.objectContaining({ table: tableLiee, colonne: colonneLiee, cible: cibleDe(valeur), action: 'cascade' }))
+        continue
+      }
+      // Le parrainage par lequel la fiche s'est inscrite : la table liée la désigne en set null (effacer la fiche l'en
+      // détacherait sans rien effacer) ; la ligne écrite désigne la table liée.
+      const parLien = /^(?:effacer ([a-z_]+)\.([a-z_]+)|modifier ([a-z_]+)\.[a-z_]+ où ([a-z_]+)) ∈ ([a-z_]+)\.([a-z_]+) = (<compte>|<fiche>)$/.exec(ecriture)
+      if (parLien) {
+        const [, table1, colonne1, table2, colonne2, tableLiee, colonneLiee, valeur] = parLien
+        expect(CLES_PRODUCTION_28_11_2026, ecriture).toContainEqual(expect.objectContaining({ table: table1 ?? table2, colonne: colonne1 ?? colonne2, cible: tableLiee }))
+        expect(CLES_PRODUCTION_28_11_2026, ecriture).toContainEqual(expect.objectContaining({ table: tableLiee, colonne: colonneLiee, cible: cibleDe(valeur), action: 'set null' }))
+        continue
+      }
+      const vider = /^vider ([a-z_]+)\([a-z_, ]+\) où ([a-z_]+) = (<compte>|<fiche>)$/.exec(ecriture)
+      if (vider) {
+        const [, table, colonne, valeur] = vider
+        expect(CLES_PRODUCTION_28_11_2026, ecriture).toContainEqual(expect.objectContaining({ table, colonne, cible: cibleDe(valeur), action: 'set null' }))
         continue
       }
       const [, table, colonne, valeur] = /^(?:effacer|détacher) ([a-z_]+)\.([a-z_]+) = (<compte>|<fiche>)$/.exec(ecriture) ?? []
@@ -375,12 +446,22 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     const { tablesEffaceesEnCascade, bloquantesApres, bloquantesAvantSeulement } = FERMETURE_CASCADES_28_11_2026
     expect(bloquantesApres).toHaveLength(29)
     expect(bloquantesAvantSeulement).toHaveLength(9)
-    expect(tablesEffaceesEnCascade).toEqual({ avant: 115, apres: 104 })
-    const bloquantes = (cles: typeof CLES_PRODUCTION_28_11_2026) => {
-      const effacees = fermetureCascade(cles, 'auth.users')
-      return cles.filter((c) => retient(c) && effacees.has(c.cible)).map(nomCle).sort((a, b) => a.localeCompare(b))
-    }
+    expect(tablesEffaceesEnCascade).toEqual({ avant: 115, apres: 104, apresMigrationC: 106 })
+    const bloquantes = (cles: typeof CLES_PRODUCTION_28_11_2026) => clesBloquantes(cles).map(nomCle).sort((a, b) => a.localeCompare(b))
     const tri = (liste: readonly { table: string; colonne: string }[]) => liste.map(nomCle).sort((a, b) => a.localeCompare(b))
+    // Avant la migration 20261128c, la même règle que « sans action ou en restrict, vers une table effacée en cascade ».
+    for (const cles of [CLES_PRODUCTION_28_11_2026, CLES_APRES_MIGRATION_20261128B]) {
+      const effacees = fermetureCascade(cles, 'auth.users')
+      expect(bloquantes(cles)).toEqual(cles.filter((c) => retient(c) && effacees.has(c.cible)).map(nomCle).sort((a, b) => a.localeCompare(b)))
+    }
+    // Migration 20261128c : avis laissés, rapports et messages ne retiennent plus le compte (25 clés) ; les avis et les
+    // rapports partent en cascade avec lui (106 tables).
+    expect(BLOQUANTES_APRES_MIGRATIONS_B_C).toHaveLength(25)
+    expect(bloquantes(CLES_APRES_MIGRATIONS_20261128B_C)).toEqual(tri(BLOQUANTES_APRES_MIGRATIONS_B_C).filter((nom) => nom !== 'syndic_missions.signalement_id'))
+    const ajoutees = [...fermetureCascade(CLES_APRES_MIGRATIONS_20261128B_C, 'auth.users')]
+      .filter((t) => !fermetureCascade(CLES_APRES_MIGRATION_20261128B, 'auth.users').has(t)).sort((a, b) => a.localeCompare(b))
+    expect(ajoutees).toEqual(['booking_reviews', 'rapports_btp'])
+    expect(tablesEffaceesEnCascade.apresMigrationC).toBe(tablesEffaceesEnCascade.apres + ajoutees.length)
     const syndic = ['syndic_missions.signalement_id']
     expect(bloquantes(CLES_APRES_MIGRATION_20261128B)).toEqual(tri(bloquantesApres).filter((nom) => !syndic.includes(nom)))
     expect(bloquantes(CLES_PRODUCTION_28_11_2026)).toEqual([...tri(bloquantesApres), ...tri(bloquantesAvantSeulement)]
@@ -396,7 +477,9 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     // La procédure en recopie les nombres et chaque clé bloquante (relevé, sous la requête 4 bis).
     const releve = releveProcedure()
     expect(releve).toContain('efface en cascade 115 tables, et 104 une fois la migration 20261128b appliquée')
+    expect(releve).toContain('106 après la migration 20261128c')
     expect(releve).toContain('(29 clés)')
+    expect(releve).toContain('après la migration 20261128c, 25')
     const cites = new Set(nomsCites(releve))
     for (const nom of [...tri(bloquantesApres), ...tri(bloquantesAvantSeulement)]) expect([...cites], nom).toContain(nom)
   })
@@ -442,6 +525,31 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     expect(actions).toContain("select conname, confdeltype, convalidated from pg_constraint where conrelid = 'public.profiles_artisan'::regclass and contype = 'f' and confrelid = 'auth.users'::regclass;")
     expect(guide).not.toMatch(/relever \(lecture seule, requête 4 de\s+docs\/conformite\/sentry-alerts\.md\) l'action de `profiles_artisan\.user_id`/)
     expect(procedure).not.toMatch(/relever \(lecture seule, requête 4 de la procédure\)\s+l'action de `profiles_artisan\.user_id`/)
+  })
+
+  // Cinquième passe (décision de Frédéric du 28/11/2026 : ouvrir la suppression en ligne aux comptes qui ont laissé un
+  // avis, écrit un rapport ou envoyé un message) : la migration 20261128c, à appliquer avant de donner la page à Google
+  // Play, figure dans les deux listes d'actions avec son contrôle ; la requête 3 bis ne garde ses lignes que pour
+  // l'avant ; la requête 5 garde les messages d'une autre partie, sans expéditeur, comme la suppression.
+  it('migration 20261128c : dans la liste d’actions de la procédure et dans MOBILE_GUIDE.md, avec son contrôle ; requêtes 3 bis et 5 alignées', () => {
+    const actions = procedure.slice(procedure.indexOf('## Action pour FR-V3')).replace(/\s+/g, ' ')
+    const guideAplati = guide.replace(/\s+/g, ' ').replace(/\*\*/g, '')
+    for (const [nom, texte] of [['sentry-alerts.md', actions], ['MOBILE_GUIDE.md', guideAplati]] as const) {
+      expect(texte, nom).toContain('`supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql`')
+      expect(texte, nom).toContain('juste après la 20261128b')
+      expect(texte, nom).toContain('`conversation_messages sender_id n true false`')
+    }
+    const r3bis = blocSql('Requête 3 bis —').split('\n')
+    for (const table of ['booking_reviews', 'rapports_btp', 'conversation_messages']) {
+      const lignes = r3bis.filter((l) => l.includes(`public.${table} `))
+      expect(lignes.length, table).toBeGreaterThan(0)
+      for (const ligne of lignes) expect(ligne, table).toContain('-- avant la migration 20261128c')
+    }
+    const r5 = blocSql('Requête 5 —')
+    expect(r5).not.toContain('delete from public.conversation_messages')
+    expect(r5.indexOf("delete from public.conversations where artisan_id = '<compte>' or contact_id = '<compte>';"))
+      .toBeLessThan(r5.indexOf("update public.conversation_messages set sender_id = null where sender_id = '<compte>';"))
+    expect(r5).toContain("update public.conversation_messages set sender_id = null where sender_id = '<compte>';")
   })
 
   it('cas B : ni la fiche ni le compte supprimés ; la requête 3 s’y lance sans ses lignes « sauf cas B » ; aucune ligne qu’une table conservée désigne n’est effacée', () => {
@@ -674,41 +782,60 @@ describe('politique interne de conservation', () => {
     }
   })
 
-  // Décisions de Frédéric (relectures adverses de la cinquième passe), textes rendus vrais sans les trancher : le cas B,
-  // à valider avec son comptable, et le journal anti-fraude du parrainage, chacun dans les deux listes d'actions.
-  it('décisions de Frédéric : cas B avec le comptable et journal anti-fraude du parrainage, dans les deux listes d’actions', () => {
+  // Décisions de Frédéric : le cas B, à valider avec son comptable, dans les deux listes d'actions ; le journal anti-fraude
+  // du parrainage, décidé le 28/11/2026 (effacer), coché dans la procédure et dit fait dans MOBILE_GUIDE.md.
+  it('décisions de Frédéric : cas B avec le comptable dans les deux listes d’actions ; journal anti-fraude du parrainage décidé (effacer)', () => {
     const actions = procedure.slice(procedure.indexOf('## Action pour FR-V3')).replace(/\s+/g, ' ')
     const guideAplati = guide.replace(/\s+/g, ' ').replace(/\*\*/g, '')
     expect(actions).toContain('valider le cas B avec le comptable')
     expect(guideAplati).toContain('valider le cas B de la procédure du support avec le comptable')
     for (const texte of [actions, guideAplati]) {
-      expect(texte).toContain('décider du journal anti-fraude du parrainage')
       expect(texte).toMatch(/Avant de donner l'adresse de la page (publique )?à Google Play : valider le cas B/)
+      expect(texte).not.toContain('décider du journal anti-fraude du parrainage')
+      expect(texte).toContain('Journal anti-fraude du parrainage, décidé le 28/11/2026')
     }
+    expect(actions).toContain('- [x] Journal anti-fraude du parrainage, décidé le 28/11/2026 (Frédéric : effacer)')
     for (const point of ['que la requête 7 ne touche pas', '`doc_sequences`', '`fixit_drafts_*`', 'la forme de la fermeture du compte']) {
       expect(actions, point).toContain(point)
     }
-    for (const colonne of ['ip_clic', 'ip_inscription', 'date_inscription', 'stripe_customer_id_filleul']) expect(actions, colonne).toContain(`\`${colonne}\``)
+    for (const colonne of constanteDeLaRoute('TRACES_FILLEUL_PARRAINAGE')) expect(actions, colonne).toContain(`\`${colonne}\``)
   })
 
-  // Journal anti-fraude du parrainage (décision de Frédéric) : ce que le parrainage d'un parrain garde de l'inscription
-  // d'un filleul reste quand le filleul supprime son compte. Les textes le disent ; la page ne dit effacés que les
-  // parrainages que le compte a faits. Le jour où la route effacera ces données, ce test le verra.
-  it('journal anti-fraude du parrainage : ce qui reste d’un filleul est dit dans la procédure et la politique ; la page ne dit effacés que les parrainages faits', () => {
-    const clic = lire('app/api/referral/click/route.ts')
-    expect(clic).toMatch(/from\('referrals'\)\s*\.insert\(\{[\s\S]*?ip_clic: ip,/)
-    expect(clic).toMatch(/from\('referral_risk_log'\)\.insert\(\{[\s\S]*?artisan_id: parrain\.id,/)
-    expect(lire('lib/referral-signup.ts')).toMatch(/ip_inscription: ip,/)
-    // Ni la route ni les requêtes 3 et 5 n'effacent les parrainages où la fiche est filleule, ni leur journal.
-    expect(route).not.toMatch(/from\('referrals'\)\s*\.(update|delete)|'referrals', 'filleul_id'/)
-    for (const titre of ['Requête 3 —', 'Requête 5 —']) {
-      expect(blocSql(titre), titre).not.toMatch(/referral_risk_log where referral_id|set ip_clic|delete from public\.referrals where filleul_id/)
+  // Journal anti-fraude du parrainage, décision de Frédéric du 28/11/2026 (effacer) : tout ce que le code note de
+  // l'inscription d'un filleul dans le parrainage de son parrain est vidé par la route et par la requête 3, son journal
+  // effacé, sa fiche retirée du crédit du parrain ; la page dit effacés « vos parrainages ».
+  it('journal anti-fraude du parrainage : ce que le code note de l’inscription d’un filleul est vidé par la route et la requête 3 ; la page dit effacés « vos parrainages »', () => {
+    const traces = constanteDeLaRoute('TRACES_FILLEUL_PARRAINAGE')
+    expect(traces).toEqual(['ip_clic', 'ip_inscription', 'date_clic', 'date_inscription', 'stripe_customer_id_filleul', 'stripe_payment_method_filleul'])
+    // Colonnes du parrainage qu'écrivent le clic, l'inscription du filleul et son premier paiement : chacune de ses
+    // adresses IP, de ses identifiants de paiement et des dates de son clic et de son inscription est vidée.
+    const ecrites = new Set<string>()
+    for (const chemin of ['app/api/referral/click/route.ts', 'lib/referral-signup.ts', 'app/api/stripe/webhook/route.ts']) {
+      for (const [, corps] of lire(chemin).matchAll(/from\('referrals'\)\s*\.(?:insert|update)\(\{([\s\S]*?)\}\)/g)) {
+        for (const [, colonne] of corps.matchAll(/^\s*([a-z_]+):/gm)) ecrites.add(colonne)
+      }
     }
-    expect(passage('Requête 5 —', 'Requête 6 —')).toContain('Le parrainage par lequel la fiche s\'est inscrite reste à son parrain')
+    const personnelles = [...ecrites].filter((c) => /^(ip_|stripe_)|^date_(clic|inscription)$/.test(c)).sort((a, b) => a.localeCompare(b))
+    expect(personnelles).toEqual(['date_clic', 'date_inscription', 'ip_clic', 'ip_inscription', 'stripe_customer_id_filleul'])
+    for (const colonne of personnelles) expect(traces, colonne).toContain(colonne)
+    const requete3 = blocSql('Requête 3 —')
+    expect(requete3).toContain(`update public.referrals set ${traces.map((c) => `${c} = null`).join(', ')} where filleul_id = '<fiche>';`)
+    // Le journal, écrit aussi au nom du parrain (clic : adresse IP, navigateur, page d'origine), effacé par le parrainage.
+    expect(lire('app/api/referral/click/route.ts')).toMatch(/from\('referral_risk_log'\)\.insert\(\{[\s\S]*?artisan_id: parrain\.id,/)
+    expect(requete3).toContain("delete from public.referral_risk_log where referral_id in (select id from public.referrals where filleul_id = '<fiche>');")
+    // Le crédit du parrain, où lib/referral.ts nomme la fiche du filleul.
+    expect(lire('lib/referral.ts')).toContain('description: `Parrainage validé — filleul ${ref.filleul_id}`')
+    // Textes : la page dit effacés « vos parrainages » ; la politique et la procédure, le parrainage resté au parrain.
+    const page = lire('components/legal/SuppressionCompte.tsx')
+    expect(page).toContain('déclarations sociales et vos parrainages.')
+    expect(page).toContain('as suas referenciações no programa de recomendação.')
+    expect(page).not.toMatch(/parrainages que vous avez faits|referenciações que fez/)
     const comptesSupprimes = politique.split('\n').find((l) => l.startsWith('| Comptes supprimés')) ?? ''
-    expect(comptesSupprimes).toContain('ce que le parrainage de ce parrain garde de son inscription')
-    expect(comptesSupprimes).toContain('décision de Frédéric à prendre avant de donner la page à Google Play')
-    expect(lire('components/legal/SuppressionCompte.tsx')).toContain('déclarations sociales et les parrainages que vous avez faits.')
+    expect(comptesSupprimes).toContain('Le parrainage par lequel un professionnel s\'est inscrit reste à son parrain, sans rien qui le désigne')
+    expect(comptesSupprimes).not.toContain('décision de Frédéric à prendre')
+    expect(passage('Requête 5 —', 'Requête 6 —')).toContain('Le parrainage par lequel la fiche s\'est inscrite reste à son parrain, sans elle (`filleul_id` vidé) ni rien qui la désigne')
+    expect(procedure).not.toMatch(/sans que la page le dise encore/)
+    expect(guide).not.toMatch(/sans que la page le dise encore/)
   })
 
   // Relecture adverse de la cinquième passe : aucune requête ne donnait compte, fiche et société depuis l'adresse du

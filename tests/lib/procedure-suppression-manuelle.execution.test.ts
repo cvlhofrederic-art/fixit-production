@@ -28,7 +28,11 @@
 //   qui nomme public.profiles_artisan s'exécute sur ce schéma ;
 // - relevé unique : la seconde requête relève les fichiers sous le dossier d'un compte ou d'une fiche disparus, et rien
 //   d'autre (jamais ceux des cabinets de syndic, ni les sous-dossiers d'un compte présent) ; la troisième, les fichiers
-//   posés à la racine des seaux de dépôt que plus rien ne désigne.
+//   posés à la racine des seaux de dépôt que plus rien ne désigne ;
+// - cinquième passe, décisions de Frédéric du 28/11/2026 : le parrainage par lequel la fiche s'est inscrite reste à son
+//   parrain sans rien de son inscription (adresses IP, dates du clic et de l'inscription, identifiants de paiement), sans
+//   journal (lignes écrites au nom du parrain comprises), et le crédit du parrain ne nomme plus la fiche, aux cas A et B ;
+//   au cas B, le message du compte dans la conversation d'une autre partie y reste, sans expéditeur (requête 5).
 // Comptes et chemins fictifs (UUID aléatoires) ; aucune donnée réelle.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -61,6 +65,15 @@ const CLES = CLES_APRES_MIGRATION_20261128B
 const CLE_FICHE = `cle_${CLES.findIndex((c) => nomCle(c) === nomCle(CLE_FICHE_VERS_COMPTE) && c.cible === CLE_FICHE_VERS_COMPTE.cible)}`
 /** Refus d'une clé étrangère : 23503 (sans action, foreign_key_violation) ou 23001 (restrict, restrict_violation). */
 const REFUS_DE_CLE = { code: expect.stringMatching(/^23(503|001)$/) }
+
+/** Ce qu'un parrainage note de l'inscription de son filleul (/api/referral/click, lib/referral-signup.ts, webhook Stripe). */
+const TRACES_INSCRIPTION = {
+  ip_clic: '192.0.2.1', ip_inscription: '192.0.2.2', date_clic: '2026-11-01T10:00:00Z', date_inscription: '2026-11-01T10:05:00Z',
+  stripe_customer_id_filleul: 'cus_exemple', stripe_payment_method_filleul: 'pm_exemple',
+}
+/** Le parrainage reçu par la fiche, tel qu'il reste à son parrain après la requête 3 (et la suppression, ou la requête 5). */
+const LECTURE_PARRAINAGE_RECU = `SELECT parrain_id, filleul_id, ${Object.keys(TRACES_INSCRIPTION).join(', ')} FROM public.referrals`
+const PARRAINAGE_SANS_FILLEUL = { filleul_id: null, ...Object.fromEntries(Object.keys(TRACES_INSCRIPTION).map((c) => [c, null])) }
 
 describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis, 5, 6 et 7, vérification, cas A et B, relevé unique', () => {
   let db: PGlite
@@ -96,7 +109,10 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     db = await PGlite.create()
     // pt_fiscal_documents : un document fiscal portugais conservé au cas B ; sa colonne series_id n'a pas de clé en
     // production (relevé du 28/11/2026).
-    const colonnes = colonnesDuSchema(CLES, [REQUETE_3, REQUETE_3_BIS, REQUETE_5, REQUETE_7], { pt_fiscal_documents: ['series_id'] })
+    // referral_risk_log : adresse IP, navigateur et type de l'événement, que le clic écrit au nom du parrain.
+    const colonnes = colonnesDuSchema(CLES, [REQUETE_3, REQUETE_3_BIS, REQUETE_5, REQUETE_7], {
+      pt_fiscal_documents: ['series_id'], referral_risk_log: ['ip', 'detail', 'type_evenement'],
+    })
     await db.exec(schemaReduit(colonnes, CLES))
     // Le déclencheur de la migration, qui dépublie la fiche dont le compte disparaît : la production une fois la migration
     // appliquée.
@@ -141,8 +157,16 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     // retire (ceux d'une réservation partent avec elle, en cascade).
     const compteParrain = await poser('auth.users', {})
     const parrain = await poser('public.profiles_artisan', { user_id: compteParrain, company_name: 'Parrain Exemple' })
-    const parrainageRecu = await poser('public.referrals', { parrain_id: parrain, filleul_id: fiche })
+    // Ce que ce parrainage a noté de l'inscription de la fiche (clic, inscription, premier paiement), son journal écrit au
+    // nom du parrain (clic : adresse IP, navigateur ; récompense) et le crédit du parrain, qui nomme la fiche : effacés
+    // de ce qui la concerne par la requête 3 (décision de Frédéric du 28/11/2026).
+    const parrainageRecu = await poser('public.referrals', { parrain_id: parrain, filleul_id: fiche, ...TRACES_INSCRIPTION })
     await poser('public.referral_risk_log', { artisan_id: fiche, referral_id: parrainageRecu })
+    await poser('public.referral_risk_log', {
+      artisan_id: parrain, referral_id: parrainageRecu, type_evenement: 'clic', ip: '192.0.2.1', detail: '{"user_agent":"Navigateur exemple"}',
+    })
+    await poser('public.referral_risk_log', { artisan_id: parrain, referral_id: parrainageRecu, type_evenement: 'recompense_distribuee' })
+    await poser('public.credits_log', { artisan_id: parrain, referral_id: parrainageRecu, description: `Parrainage validé — filleul ${fiche}` })
     await poser('public.reviews', { artisan_id: fiche, client_id: ficheClientAutre })
     await poser('public.availability', { artisan_id: fiche })
     await poser('public.pt_fiscal_series', { artisan_id: fiche })
@@ -177,10 +201,15 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     ]) {
       expect(await compter(`public.${table}`, table === 'reviews' ? `artisan_id = '${fiche}' OR client_id = '${compte}'` : 'true'), table).toBe(0)
     }
-    // Le parrainage que la fiche a reçu reste à son parrain, sans filleul ; celui qu'elle a fait part avec elle, et le
-    // crédit que le filleul en avait reçu lui reste, sans ce lien.
-    expect((await db.query('SELECT parrain_id, filleul_id FROM public.referrals')).rows).toEqual([{ parrain_id: parrain, filleul_id: null }])
-    expect((await db.query('SELECT id, artisan_id, referral_id FROM public.credits_log')).rows).toEqual([{ id: creditFilleul, artisan_id: filleul, referral_id: null }])
+    // Le parrainage que la fiche a reçu reste à son parrain, sans filleul ni rien de son inscription, sans journal (le
+    // compte de referral_risk_log à 0, plus haut, comprend les lignes écrites au nom du parrain) ; le crédit du parrain ne
+    // nomme plus la fiche. Celui qu'elle a fait part avec elle, et le crédit que le filleul en avait reçu lui reste, sans
+    // ce lien.
+    expect((await db.query(LECTURE_PARRAINAGE_RECU)).rows).toEqual([{ parrain_id: parrain, ...PARRAINAGE_SANS_FILLEUL }])
+    expect((await db.query('SELECT id, artisan_id, referral_id, description FROM public.credits_log ORDER BY artisan_id = $1', [parrain])).rows).toEqual([
+      { id: creditFilleul, artisan_id: filleul, referral_id: null, description: null },
+      { id: expect.any(String), artisan_id: parrain, referral_id: expect.any(String), description: 'Parrainage validé' },
+    ])
     expect(await compter('public.bookings')).toBe(0)
     expect(await compter('public.conversation_messages')).toBe(0)
   })
@@ -269,7 +298,7 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
   // et de la fiche aurait effacé (disponibilités et notifications comprises : la requête 3 les effaçait par la mauvaise
   // colonne), ni la liste des colonnes de la fiche à vider, ni d'inventaire de ce qui reste.
   it('cas B : requêtes 3 (sans ses lignes « sauf cas B »), 5 et 7 : ne restent que les tables conservées, la fiche réduite à l’identité de l’émetteur et les chantiers qu’un document désigne, vidés ; l’inventaire ne compte plus que ce qui reste à faire à la main', async () => {
-    const { compte, fiche, filleul, parrain, conversation, clientAutre, creditFilleul } = await poserArtisan()
+    const { compte, fiche, filleul, autreCompte, parrain, conversation, clientAutre, creditFilleul } = await poserArtisan()
     await db.query(`UPDATE public.profiles_artisan SET bio = 'Présentation', phone = '0000000000', email = 'artisan@exemple.test', slug = 'artisan-exemple',
       siret = '00000000000000', legal_form = 'SARL', company_address = '1 rue de l’Exemple', insurance_name = 'Assureur Exemple', language = 'fr',
       logo_url = 'logos/x.png', kyc_status = 'approved' WHERE id = $1`, [fiche])
@@ -295,6 +324,9 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     await poser('public.booking_reviews', { client_id: compte })
     await poser('public.rapports_btp', { owner_id: compte, chantier_id: chantierLibre })
     await poser('public.conversation_messages', { conversation_id: conversation, sender_id: compte })
+    // Un message du compte dans la conversation d'une autre partie (celle d'une société, pour un salarié).
+    const conversationAilleurs = await poser('public.conversations', { artisan_id: autreCompte, contact_id: clientAutre })
+    const messageAilleurs = await poser('public.conversation_messages', { conversation_id: conversationAilleurs, sender_id: compte })
     await poser('public.pointages_btp', { owner_id: compte, chantier_id: chantierLibre })
     await poser('public.dc4_btp', { owner_id: compte })
     await poser('public.charges_fixes', { owner_id: compte })
@@ -333,7 +365,8 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     // Rien de ce que la cascade aurait effacé ne reste ; le journal de sécurité reste, sans lien avec le compte.
     for (const [table, condition] of [
       ['availability', 'true'], ['artisan_notifications', 'true'], ['photos', 'true'], ['credits_log', `artisan_id = '${fiche}'`], ['marches_candidatures', 'true'],
-      ['booking_reviews', 'true'], ['rapports_btp', 'true'], ['conversations', 'true'], ['conversation_messages', 'true'], ['pointages_btp', 'true'],
+      ['booking_reviews', 'true'], ['rapports_btp', 'true'], ['conversations', `artisan_id = '${compte}' OR contact_id = '${compte}'`],
+      ['conversation_messages', `sender_id = '${compte}' OR conversation_id = '${conversation}'`], ['pointages_btp', 'true'],
       ['dc4_btp', 'true'], ['charges_fixes', 'true'], ['profiles_client', `id = '${compte}'`], ['services', 'true'], ['reviews', `artisan_id = '${fiche}'`],
       ['analytics_events', 'user_id IS NOT NULL'], ['audit_logs', 'user_id IS NOT NULL'], ['data_requests', 'user_id IS NOT NULL'],
     ] as const) {
@@ -341,11 +374,18 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     }
     expect(await compter('public.audit_logs')).toBe(1)
     // Parrainages : ceux de la fiche partent (avec leur journal ; le crédit du filleul reste, sans lien) ; celui qu'elle a
-    // reçu reste à son parrain, sans filleul.
-    expect((await db.query('SELECT parrain_id, filleul_id FROM public.referrals')).rows).toEqual([{ parrain_id: parrain, filleul_id: null }])
+    // reçu reste à son parrain, sans filleul ni rien de son inscription, sans journal ; le crédit du parrain ne nomme plus
+    // la fiche.
+    expect((await db.query(LECTURE_PARRAINAGE_RECU)).rows).toEqual([{ parrain_id: parrain, ...PARRAINAGE_SANS_FILLEUL }])
+    expect(await compter('public.referral_risk_log')).toBe(0)
+    expect((await db.query('SELECT description FROM public.credits_log WHERE artisan_id = $1', [parrain])).rows).toEqual([{ description: 'Parrainage validé' }])
     expect((await db.query('SELECT referral_id FROM public.credits_log WHERE id = $1', [creditFilleul])).rows).toEqual([{ referral_id: null }])
+    // Le message que le compte a envoyé dans la conversation d'une autre partie y reste, sans expéditeur (requête 5, comme
+    // la suppression une fois la migration 20261128c appliquée).
+    expect((await db.query('SELECT id, sender_id FROM public.conversation_messages')).rows).toEqual([{ id: messageAilleurs, sender_id: null }])
     expect((await db.query('SELECT referral_parrain_id FROM public.profiles_artisan WHERE id = $1', [filleul])).rows).toEqual([{ referral_parrain_id: null }])
-    expect(await compter('public.conversations', `contact_id = '${clientAutre}'`)).toBe(0)
+    expect(await compter('public.conversations', `id = '${conversation}'`)).toBe(0)
+    expect(await compter('public.conversations', `contact_id = '${clientAutre}'`)).toBe(1)
 
     // Inventaire (requête 6, lecture seule) : seules les tables conservées, la fiche gardée, le chantier gardé et l'offre
     // publiée, à effacer à la main.

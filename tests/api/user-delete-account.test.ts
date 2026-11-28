@@ -61,6 +61,10 @@
 //   avant la fiche, qui efface ces parrainages en cascade ;
 // - le recoupement des fichiers à vérifier, joué sur le schéma de la production simulé (une colonne hors des 90 y fait
 //   échouer la requête, 42703) : un fichier qu'une autre fiche désigne par id_document_verso_url ou logo_url est retiré.
+// Cinquième passe, décision de Frédéric du 28/11/2026 (journal anti-fraude du parrainage : effacer) :
+// - le parrainage par lequel la fiche s'est inscrite reste au parrain, sans rien qui la désigne : traces de son
+//   inscription vidées, journal effacé, fiche retirée de la description du crédit du parrain, avant la fiche ; un échec
+//   garde la fiche (dépubliée) et rend 207, pour que le support retrouve le parrainage par elle.
 // Données fictives : @exemple.test.
 
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
@@ -1444,17 +1448,25 @@ describe('tables qui retiennent la fiche : effacées, ou détachées, avant elle
       expect(detachement).toBeGreaterThan(-1)
       expect(detachement).toBeLessThan(ordre.indexOf(`delete profiles_artisan id=eq.${FICHE_ARTISAN}`))
       expect(baseQr.ecrituresDe('credits_log')).toEqual([expect.objectContaining({ op: 'update', valeurs: { referral_id: null } })])
-      // Seuls les parrainages de la fiche sont lus.
-      expect(baseQr.etat.lectures.filter((l) => l.table === 'referrals')).toEqual([{ table: 'referrals', colonnes: 'id', filtres: [`parrain_id=eq.${FICHE_ARTISAN}`] }])
+      // Seuls les parrainages de la fiche sont lus : ceux où elle est filleule (son journal, le crédit de son parrain),
+      // puis ceux qu'elle a faits.
+      expect(baseQr.etat.lectures.filter((l) => l.table === 'referrals')).toEqual([
+        { table: 'referrals', colonnes: 'id', filtres: [`filleul_id=eq.${FICHE_ARTISAN}`] },
+        { table: 'referrals', colonnes: 'id', filtres: [`filleul_id=eq.${FICHE_ARTISAN}`] },
+        { table: 'referrals', colonnes: 'id', filtres: [`parrain_id=eq.${FICHE_ARTISAN}`] },
+      ])
     })
 
+    // La lecture des parrainages faits par la fiche est la quatrième requête sur referrals de la phase 3 (après les deux
+    // lectures et la mise à jour du parrainage par lequel elle s'est inscrite) ; la mise à jour des crédits, la première
+    // sur credits_log (la fiche n'est filleule d'aucun parrainage ici : rien à réécrire dans le crédit d'un parrain).
     it.each([
-      ['lecture des parrainages', 'referrals'],
-      ['mise à jour des crédits', 'credits_log'],
-    ])('%s en échec : 207, credits_log.referral_id signalée au support', async (_cas, table) => {
+      ['lecture des parrainages', 'referrals', 4],
+      ['mise à jour des crédits', 'credits_log', 1],
+    ])('%s en échec : 207, credits_log.referral_id signalée au support', async (_cas, table, rang) => {
       connecterAvecFiche(ARTISAN, FICHE_ARTISAN)
       poserParrainages(FICHE_ARTISAN)
-      authQr.avant.deleteUser = () => { baseQr.etat.erreursPonctuelles[table] = { code: 'XX000', message: 'panne' } }
+      authQr.avant.deleteUser = () => echecALaRequete(table, rang)
       const res = await supprimer()
       expect(res.status).toBe(207)
       expect(contexteAlerte()?.tables).toEqual(['credits_log.referral_id'])
@@ -1469,8 +1481,91 @@ describe('tables qui retiennent la fiche : effacées, ou détachées, avant elle
       baseQr.etat.codeTableAbsente = 'PGRST205'
       baseQr.etat.tablesAbsentes = ['referrals']
       expect((await supprimer()).status).toBe(200)
-      expect(baseQr.etat.tablesAbsentesLues).toEqual(['referrals'])
+      // Chaque requête sur referrals (lectures et mise à jour) a trouvé la table absente.
+      expect(baseQr.etat.tablesAbsentesLues.length).toBeGreaterThanOrEqual(1)
+      expect(new Set(baseQr.etat.tablesAbsentesLues)).toEqual(new Set(['referrals']))
       expect(simulQr.logger.error).not.toHaveBeenCalled()
+    })
+  })
+
+  // Décision de Frédéric du 28/11/2026 (journal anti-fraude du parrainage : effacer). Le parrainage par lequel la fiche
+  // s'est inscrite (referrals.filleul_id, en set null) appartient au parrain et lui reste ; ce qu'il a noté de
+  // l'inscription de la fiche (adresses IP, dates du clic et de l'inscription, identifiants de paiement), son journal
+  // anti-fraude (écrit au nom du parrain : clic avec adresse IP et navigateur) et la fiche nommée dans le crédit du
+  // parrain sont effacés, avant la fiche : ensuite, plus rien ne relierait ces lignes à elle.
+  describe('parrainage par lequel la fiche s’est inscrite : effacé de ce qui la concerne, avant elle', () => {
+    const PARRAIN = '0b000000-0000-4000-8000-0000000000f4'
+    const TRACES = {
+      ip_clic: '192.0.2.1', ip_inscription: '192.0.2.2', date_clic: '2026-11-01T10:00:00Z', date_inscription: '2026-11-01T10:05:00Z',
+      stripe_customer_id_filleul: 'cus_exemple', stripe_payment_method_filleul: 'pm_exemple',
+    }
+    const VIDES = Object.fromEntries(Object.keys(TRACES).map((c) => [c, null]))
+
+    /** Le parrainage reçu par la fiche, et un autre du même parrain (vers une autre fiche), avec leur journal et leurs crédits. */
+    function poserParrainageRecu(fiche: string): void {
+      const t = baseQr.etat.tables
+      t.referrals = [
+        { id: 'q1', parrain_id: PARRAIN, filleul_id: fiche, statut: 'recompense_distribuee', mois_offerts_parrain: 1, risk_score: 0, ...TRACES },
+        { id: 'q2', parrain_id: PARRAIN, filleul_id: FICHE_AUTRE, statut: 'inscrit', mois_offerts_parrain: 1, risk_score: 0, ...TRACES },
+      ]
+      t.referral_risk_log = [
+        { id: 'j1', referral_id: 'q1', artisan_id: PARRAIN, type_evenement: 'clic', ip: '192.0.2.1', detail: '{"user_agent":"Navigateur exemple"}' },
+        { id: 'j2', referral_id: 'q1', artisan_id: PARRAIN, type_evenement: 'recompense_distribuee', ip: null },
+        { id: 'j3', referral_id: 'q2', artisan_id: PARRAIN, type_evenement: 'clic', ip: '192.0.2.9' },
+      ]
+      t.credits_log = [
+        { id: 'k1', artisan_id: PARRAIN, type: 'parrainage_parrain', mois_credits: 1, referral_id: 'q1', description: `Parrainage validé — filleul ${fiche}` },
+        { id: 'k3', artisan_id: PARRAIN, type: 'parrainage_parrain', mois_credits: 1, referral_id: 'q2', description: `Parrainage validé — filleul ${FICHE_AUTRE}` },
+      ]
+      t.profiles_artisan.push({ id: PARRAIN, user_id: '0b000000-0000-4000-8000-000000000004', company_name: 'Parrain Exemple' })
+    }
+
+    it.each([
+      ['artisan', ARTISAN, FICHE_ARTISAN],
+      ['société BTP', SOCIETE, FICHE],
+    ] as const)('%s : traces de son inscription vidées, journal effacé, crédit du parrain sans sa fiche ; le parrainage reste au parrain, l’autre ne bouge pas (200)', async (_cas, compte, fiche) => {
+      connecterAvecFiche(compte, fiche)
+      poserParrainageRecu(fiche)
+      const res = await supprimer()
+      expect(res.status).toBe(200)
+      expect(baseQr.table('referrals')).toEqual([
+        expect.objectContaining({ id: 'q1', parrain_id: PARRAIN, statut: 'recompense_distribuee', mois_offerts_parrain: 1, ...VIDES }),
+        expect.objectContaining({ id: 'q2', ...TRACES }),
+      ])
+      expect(baseQr.table('referral_risk_log').map((l) => l.id)).toEqual(['j3'])
+      expect(baseQr.table('credits_log').map((l) => [l.id, l.description])).toEqual([
+        ['k1', 'Parrainage validé'], ['k3', `Parrainage validé — filleul ${FICHE_AUTRE}`],
+      ])
+      // Chacune AVANT l'effacement de la fiche (après lui, filleul_id est vide en production : set null).
+      const ordre = ordreDesEcritures()
+      const effacementFiche = ordre.indexOf(`delete profiles_artisan id=eq.${fiche}`)
+      expect(effacementFiche).toBeGreaterThan(-1)
+      for (const ecriture of ['delete referral_risk_log referral_id=in.(q1)', `update referrals filleul_id=eq.${fiche}`, 'update credits_log referral_id=in.(q1)']) {
+        const rang = ordre.indexOf(ecriture)
+        expect(rang, ecriture).toBeGreaterThan(-1)
+        expect(rang, ecriture).toBeLessThan(effacementFiche)
+      }
+      expect(baseQr.ecrituresDe('referrals')).toEqual([expect.objectContaining({ op: 'update', valeurs: VIDES, filtres: [`filleul_id=eq.${fiche}`] })])
+      expect(simulQr.logger.error).not.toHaveBeenCalled()
+    })
+
+    // Une écriture en échec : la fiche est gardée, dépubliée ; l'effacer viderait filleul_id (set null), et plus rien ne
+    // relierait le parrainage à elle. Le support reprend la requête 3 avec la fiche de l'e-mail.
+    it.each([
+      ['journal du parrainage', 'referral_risk_log', 2, 'referral_risk_log.referral_id'],
+      ['traces de son inscription', 'referrals', 2, 'referrals.filleul_id'],
+      ['crédit du parrain', 'credits_log', 1, 'credits_log.description'],
+    ])('%s en échec : 207, la fiche est gardée (dépubliée), %s signalée au support', async (_cas, table, rang, signalee) => {
+      connecterAvecFiche(SOCIETE, FICHE)
+      Object.assign(baseQr.etat.tables.profiles_artisan[0], { active: true })
+      poserParrainageRecu(FICHE)
+      authQr.avant.deleteUser = () => echecALaRequete(table, rang)
+      const res = await supprimer()
+      expect(res.status).toBe(207)
+      expect(contexteAlerte()?.tables).toEqual([signalee])
+      expect(texteSignale()).toContain(`Tables à vider pour ce compte : ${signalee}`)
+      expect(baseQr.table('profiles_artisan').find((l) => l.id === FICHE)).toEqual(expect.objectContaining({ active: false }))
+      expect(ordreDesEcritures()).not.toContain(`delete profiles_artisan id=eq.${FICHE}`)
     })
   })
 })
