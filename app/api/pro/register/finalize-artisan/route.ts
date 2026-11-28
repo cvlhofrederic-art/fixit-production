@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { runKycPipeline } from '@/lib/kyc-orchestrate'
 import { logger } from '@/lib/logger'
 import { StoragePathError, assertStoragePath, buildStoragePath } from '@/lib/security/storage-path'
+import { DUREE_CACHE_DEPOT } from '@/lib/storage/dossiers-depot'
 
 // ════════════════════════════════════════════════════════════════════════════
 // POST /api/pro/register/finalize-artisan
@@ -113,7 +114,7 @@ export async function POST(request: NextRequest) {
       const chemin = buildStoragePath(userId, f.dossier, `${crypto.randomUUID()}.${f.type.ext}`)
       const { data: depot, error: depotError } = await supabaseAdmin.storage
         .from(BUCKET)
-        .upload(chemin, f.contenu, { contentType: f.type.mime, upsert: false })
+        .upload(chemin, f.contenu, { contentType: f.type.mime, upsert: false, cacheControl: DUREE_CACHE_DEPOT })
       if (depotError || !depot) {
         logger.error('[artisan-register-finalize] storage upload error:', depotError)
         depotEchoue = true
