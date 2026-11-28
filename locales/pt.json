@@ -2645,6 +2645,12 @@
       "typeSituation": "Situação",
       "typeAcompte": "Adiantamento",
       "typeSolde": "Saldo",
+      "typeAvoir": "Nota de crédito",
+      "toAcompte": "→ Adiantamento",
+      "toAvoir": "→ Nota de crédito",
+      "toAcompteTitle": "Emitir uma fatura de adiantamento sobre esta fatura",
+      "toAvoirTitle": "Emitir uma nota de crédito sobre esta fatura",
+      "toAvoirAlreadyTitle": "Já foi emitida uma nota de crédito sobre esta fatura",
       "emailSalutation": "Olá",
       "emailCorps": "Segue em anexo a sua fatura N.º{docNumber} no valor de {montant} € s/ IVA.",
       "emailFormule": "Com os melhores cumprimentos"
