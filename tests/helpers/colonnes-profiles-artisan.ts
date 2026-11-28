@@ -32,3 +32,10 @@ export const COLONNES_PROFILES_ARTISAN_PRIVEES: readonly string[] = [
   'tva_auto_activate', 'tva_notified_level', 'type_activite', 'periodicite_declaration', 'declaration_configuree',
   'acre_actif', 'acre_date_fin', 'subscription_tier', 'last_seen_at', 'auto_reply_message',
 ]
+
+// Colonnes créées par une migration du dépôt que Frédéric n'a pas encore lancée en production. Elles ne vont JAMAIS dans
+// une sélection qui fait échouer toute la lecture si elles manquent (SELECT_FICHE_PUBLIQUE, SELECT_RECHERCHE_PUBLIQUE…) :
+// seulement dans une lecture à part qui tolère leur absence (42703). Une fois la migration lancée et vérifiée en base,
+// la colonne passe dans COLONNES_PROFILES_ARTISAN_PRODUCTION et sort d'ici.
+// - conditions_intervention : migration 20261128q (lecture à part : lib/conditions-intervention-lecture.ts).
+export const COLONNES_PROFILES_ARTISAN_EN_ATTENTE: readonly string[] = ['conditions_intervention']

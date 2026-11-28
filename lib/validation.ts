@@ -10,6 +10,7 @@ import { batimentDeLaListeQr } from './aj-signalement/batiments'
 import { validerDomaineCabinetQr } from './aj-signalement/gestionnaires'
 import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './aj-signalement/logo'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './aj-signalement/types'
+import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
 
 // ── Email strict : exige un TLD valide (rejette test@localhost, user@192.168.1.1) ──
@@ -862,7 +863,46 @@ export const devisSignSchema = z.object({
 })
 
 // ── Artisan Settings (POST) schema ───────────────────────────────────────────
+/** Plus lointaine date de début de chantier admise : trois ans (une date en 20266 est une faute de frappe). */
+const DEBUT_TRAVAUX_MAX_JOURS = 3 * 366
+
+function debutTravauxDansLesBornes(dateIso: string): boolean {
+  const ecartJours = (Date.parse(`${dateIso}T00:00:00Z`) - Date.now()) / 86_400_000
+  return ecartJours <= DEBUT_TRAVAUX_MAX_JOURS
+}
+
+/**
+ * Conditions d'intervention affichées au particulier (lib/conditions-intervention.ts) : délai de visite, visite
+ * gratuite ou payante, début possible d'un chantier, rapport technique pour l'assurance. Objet complet, clés
+ * inconnues refusées (la valeur part telle quelle dans une colonne jsonb publique). Une visite payante a un prix ;
+ * une visite gratuite ou non indiquée n'a ni prix ni déduction.
+ */
+export const conditionsInterventionSchema = z.object({
+  delai_visite: z.object({
+    valeur: z.number().int().min(1).max(DELAI_VISITE_MAX),
+    unite: z.enum(UNITES_DELAI_VISITE),
+  }).strict().nullable(),
+  visite: z.enum(['gratuite', 'payante']).nullable(),
+  visite_prix_ttc: z.number().refine(estPrixVisiteValide, { message: 'Prix de visite invalide' }).nullable(),
+  visite_deduite: z.boolean(),
+  debut_travaux: z.union([
+    z.literal('immediat'),
+    z.string().refine(estDateCalendaire, { message: 'Date invalide' })
+      .refine(debutTravauxDansLesBornes, { message: 'Date trop lointaine' }),
+  ]).nullable(),
+  rapport_assurance: z.boolean(),
+}).strict().superRefine((conditions, ctx) => {
+  if (conditions.visite === 'payante' && conditions.visite_prix_ttc === null) {
+    ctx.addIssue({ code: 'custom', path: ['visite_prix_ttc'], message: 'Prix requis pour une visite payante' })
+  }
+  if (conditions.visite !== 'payante' && (conditions.visite_prix_ttc !== null || conditions.visite_deduite)) {
+    ctx.addIssue({ code: 'custom', path: ['visite'], message: 'Prix ou déduction sans visite payante' })
+  }
+})
+
 export const artisanSettingsPostSchema = z.object({
+  // Conditions d'intervention (fiche publique et recherche) ; null : le pro retire tout.
+  conditions_intervention: conditionsInterventionSchema.nullable().optional(),
   company_name: z.string().max(200).optional(),
   bio: z.string().max(5000).optional(),
   phone: z.string().max(20).optional(),
