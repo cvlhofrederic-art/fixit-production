@@ -52,22 +52,32 @@ const demandeLaLigne = ({ proprietes, indentation }: { proprietes: string; inden
   new RegExp(`^${indentation}  controlesALaLigne$`, 'm').test(proprietes)
 
 /** En-têtes qui passent à la ligne, par fichier : avis d'appel (PR 834), puis ceux de cette PR. */
-const ATTENDUS: readonly [string, string][] = [
+const ATTENDUS: readonly [string, string | null][] = [
   ['modules/finances/appels/AvisAppelPanel.tsx', 'Avis d’appel par copropriétaire'],
   ['modules/finances/tresorerie/ComptesBancairesPanel.tsx', 'Comptes bancaires du mandat'],
   ['modules/mandat/composants/RedactionAutomatiqueJuge.tsx', 'Mode IA · rédaction automatique'],
   ['modules/mandat/HonorairesTaxation.tsx', 'Relevé des diligences'],
   ['modules/mandat/TableauDeBordModule.tsx', 'Suivi budgétaire cumulé — Exercice 2026'],
   ['modules/mandat/TableauDeBordModule.tsx', 'État des mandats'],
+  // Titre calculé (« Rapprochement au JJ/MM/AAAA » ou « Rapprochement bancaire ») : relevé par son sous-titre, test ci-dessous.
+  ['modules/finances/tresorerie/RapprochementPanel.tsx', null],
 ]
 
 describe('en-têtes coincés : le contenu de droite passe sous le titre (ct-01, ct-07)', () => {
-  for (const [fichier, titre] of ATTENDUS.slice(1))
+  for (const [fichier, titre] of ATTENDUS.slice(1).filter((a): a is [string, string] => a[1] !== null))
     it(`${fichier.split('/').at(-1)} : « ${titre} » demande le retour à la ligne`, () => {
       const panneau = ouverturesDePanel(lireSource(...fichier.split('/'))).find(({ proprietes }) => titreDe(proprietes) === titre)
       expect(panneau, `panneau « ${titre} » introuvable`).toBeDefined()
       expect(panneau && demandeLaLigne(panneau)).toBe(true)
     })
+
+  it('RapprochementPanel.tsx : l’en-tête « Rapprochement » demande le retour à la ligne (décision du 28/11/2026, #855·5 et #855·6)', () => {
+    const panneau = ouverturesDePanel(lireSource('modules', 'finances', 'tresorerie', 'RapprochementPanel.tsx')).find(({ proprietes }) =>
+      proprietes.includes('sub="Arrêtés successifs par compte'),
+    )
+    expect(panneau, 'panneau « Rapprochement » introuvable').toBeDefined()
+    expect(panneau && demandeLaLigne(panneau)).toBe(true)
+  })
 
   it('aucun autre en-tête du module ne le demande (chaque ajout est soumis avec ses captures)', () => {
     const demandes = fichiersTsx()

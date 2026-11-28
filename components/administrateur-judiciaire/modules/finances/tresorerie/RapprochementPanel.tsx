@@ -378,6 +378,7 @@ export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Re
       title={courant ? `Rapprochement au ${dateIsoVersFr(courant.dateArrete)}` : 'Rapprochement bancaire'}
       sub="Arrêtés successifs par compte : un seul en cours, clôture à l’équilibre"
       icon="check"
+      controlesALaLigne
       right={boutonEntete}
     >
       <ChoixCompteBancaire
