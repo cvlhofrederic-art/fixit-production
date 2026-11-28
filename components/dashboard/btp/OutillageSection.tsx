@@ -7,6 +7,8 @@ import { useOutillage } from './outillage/useOutillage'
 import { OngletVerification } from './outillage/OngletVerification'
 import { OngletRepertoire } from './outillage/OngletRepertoire'
 import { OngletHistorique } from './outillage/OngletHistorique'
+import { OngletViaturas } from './outillage/OngletViaturas'
+import { OngletLocais } from './outillage/OngletLocais'
 import { messageErreurOutillage } from './outillage/textes'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -15,12 +17,15 @@ import { messageErreurOutillage } from './outillage/textes'
 // et signale ce qui manque.
 //   - Vérification du vendredi : tout compte qui a accès au module (gestion : tous les chantiers en cours ; responsable :
 //     ses chantiers affectés, comme pour le pointage).
-//   - Répertoire : gestion seulement (gérant, ou compte en accès complet sur le module).
+//   - Ferramentas, Viaturas, Locais : gestion seulement (gérant, ou compte en accès complet sur le module). Depuis le
+//     28/11/2026 les viaturas sont séparées des ferramentas et peuvent en contenir ; les pontos de obra (nom et morada
+//     libres) s'ajoutent à l'armazém et aux obras comme emplacements ; une sélection se déplace d'un coup.
 //   - Historique : les vérifications des 12 dernières semaines (celles de ses chantiers pour un responsable).
 // Données : /api/btp/outillage (société et droits résolus côté serveur).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-type Onglet = 'verification' | 'repertoire' | 'historique'
+type Onglet = 'verification' | 'repertoire' | 'viaturas' | 'locais' | 'historique'
+const ONGLETS_GESTION: ReadonlySet<Onglet> = new Set(['repertoire', 'viaturas', 'locais'])
 
 export function OutillageSection() {
   const isPt = useLocale() === 'pt'
@@ -30,7 +35,13 @@ export function OutillageSection() {
 
   const onglets: Array<[Onglet, string]> = [
     ['verification', isPt ? 'Verificação de sexta-feira' : 'Vérification du vendredi'],
-    ...(gestion ? [['repertoire', isPt ? 'Inventário' : 'Répertoire'] as [Onglet, string]] : []),
+    ...(gestion
+      ? [
+          ['repertoire', isPt ? 'Ferramentas' : 'Outils'],
+          ['viaturas', isPt ? 'Viaturas' : 'Véhicules'],
+          ['locais', isPt ? 'Locais' : 'Lieux'],
+        ] as Array<[Onglet, string]>
+      : []),
     ['historique', isPt ? 'Histórico' : 'Historique'],
   ]
 
@@ -54,7 +65,7 @@ export function OutillageSection() {
   } else if (!contexte.disponible) {
     contenu = <div className="v5-al warn">{messageErreurOutillage('migration_requise', isPt)}</div>
   } else {
-    const actif = gestion || onglet !== 'repertoire' ? onglet : 'verification'
+    const actif = gestion || !ONGLETS_GESTION.has(onglet) ? onglet : 'verification'
     contenu = (
       <>
         <div className="v5-tabs" style={{ marginBottom: '.75rem' }}>
@@ -66,6 +77,8 @@ export function OutillageSection() {
         </div>
         {actif === 'verification' && <OngletVerification contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />}
         {actif === 'repertoire' && <OngletRepertoire contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />}
+        {actif === 'viaturas' && <OngletViaturas contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />}
+        {actif === 'locais' && <OngletLocais contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />}
         {actif === 'historique' && <OngletHistorique contexte={contexte} isPt={isPt} />}
       </>
     )
