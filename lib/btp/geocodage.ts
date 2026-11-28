@@ -184,6 +184,15 @@ const CODES_ACCES = ['code', 'digicode', 'interphone']
  * (« 45, RN 7 route de Lyon » était précis au n° 7, à 470 m du n° 45 ; quatorzième relecture du 28/11/2026).
  */
 const ROUTES_NUMEROTEES = ['rn', 'rd', 'cd', 'vc', 'cr']
+/**
+ * Route numérotée en toutes lettres (« Route Nationale 8 », « Route Départementale 96 », « Chemin rural 12 ») : le nombre qui
+ * suit est celui de la route, pas un numéro de rue écrit après la voie (« Route Nationale 8, Domaine Les Vignes 12 chemin de
+ * Raphèle » était précis au 8 Route Nationale, à 1 026 m ; quinzième relecture du 28/11/2026).
+ */
+const ADJECTIFS_ROUTE = new Set(['nationale', 'departementale', 'communale', 'vicinale', 'vicinal', 'rurale', 'rural'])
+/** Nombre au mot `j`, ou son « n° », écrit juste après l'adjectif d'une route numérotée (« Route Nationale 8 », « Chemin rural n° 5 »). */
+const nombreDUneRoute = (mots: readonly string[], j: number) =>
+  ADJECTIFS_ROUTE.has(motComplement(mots[j - 1])) || (PREFIXE_NUMERO.test(mots[j - 1] ?? '') && ADJECTIFS_ROUTE.has(motComplement(mots[j - 2])))
 /** Premier mot d'un complément qui suit parfois un numéro (« 2 étage », « 3 bât. B ») : ce numéro n'est pas celui de la rue. */
 const MOTS_COMPLEMENT = new Set([
   ...LOCAUX, ...CODES_ACCES, ...ROUTES_NUMEROTEES, 'etage', 'bat', 'batiment', 'escalier', 'esc', 'bloc', 'lot', 'niveau', 'case', 'bp', 'cs', 'n', 'bis', 'ter',
@@ -985,7 +994,7 @@ function numeroApres(morceaux: Morceaux): Lecture | null {
 /** Numéro qui termine un morceau commençant par une voie (« rue de la République 10 », « … n° 10 »). */
 function numeroFinal(mots: readonly string[], k: number): Lecture | null {
   for (let j = 2; j < mots.length; j += 1) {
-    const numero = precedeParUnComplement(mots, j, true) ? null : lireNumero(mots, j)
+    const numero = precedeParUnComplement(mots, j, true) || nombreDUneRoute(mots, j) ? null : lireNumero(mots, j)
     if (numero?.fin === mots.length) return lecture(numero, texte(mots.slice(0, j)), texte(mots), [k], true)
   }
   return null

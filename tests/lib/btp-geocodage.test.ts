@@ -985,12 +985,20 @@ describe('geocoderAdresse — voie saisie retrouvée dans la réponse de la BAN 
 
   it('seconde recherche : un numéro seulement, jamais la rue entière (comme avant le 26/11 ; quatrième relecture)', async () => {
     // « Chemin rural n° 5 », 76290 : la BAN rend le chemin entier à 0,757 (sous 0,8) ; la seconde recherche « 5 Chemin rural »,
-    // texte que la saisie n'a pas écrit, le rendait à 0,810, donc précis.
+    // texte que la saisie n'a pas écrit, le rendait à 0,810, donc précis. Le « n° 5 » nomme le chemin rural (quinzième
+    // relecture) : aucune lecture, donc aucune seconde recherche.
     const fontaine = { postcode: '76290', city: 'Fontaine-la-Mallet' }
     reponses.ban = ban('street', 0.757, { ...fontaine, street: 'Chemin Rural 5' })
     banSelonRecherche['5 Chemin rural 76290 Fontaine-la-Mallet'] = ban('street', 0.81, { ...fontaine, street: 'Chemin Rural 5' })
     expect((await geocoderAdresse(saisie('Chemin rural n° 5', '76290', 'Fontaine-la-Mallet'), 'FR'))?.precise).toBe(false)
-    expect(appels.map(rechercheBan)).toContain('5 Chemin rural 76290 Fontaine-la-Mallet')
+    expect(appels.map(rechercheBan)).not.toContain('5 Chemin rural 76290 Fontaine-la-Mallet')
+    // Numéro écrit après la voie : la seconde recherche « 10 cours Mirabeau » qui rend la voie entière (0,81) n'est pas précise.
+    appels = []
+    const aix = { postcode: '13100', city: 'Aix-en-Provence' }
+    reponses.ban = ban('street', 0.757, { ...aix, street: 'Cours Mirabeau' })
+    banSelonRecherche['10 cours Mirabeau 13100 Aix-en-Provence'] = ban('street', 0.81, { ...aix, street: 'Cours Mirabeau' })
+    expect((await geocoderAdresse(saisie('cours Mirabeau, 10', '13100', 'Aix-en-Provence'), 'FR'))?.precise).toBe(false)
+    expect(appels.map(rechercheBan)).toContain('10 cours Mirabeau 13100 Aix-en-Provence')
     // Plage de lots (« lots 12 à 14 ») : la seconde borne n'est pas un numéro de rue, pas de seconde recherche (BAN réelle :
     // 0,498, puis 0,969 pour « 14 rue Paradis »).
     appels = []
@@ -1429,6 +1437,9 @@ describe('numeroEtVoieSaisis', () => {
       '12 Bât B rue Paradis, accès par le 3 rue Thubaneau', '12 Lot 5 rue Paradis, accès par le 3 rue Thubaneau',
       'Facturation : 3 rue Thubaneau - Chantier : 12 rue Paradis', 'Accès par le 3 rue Thubaneau, rue Paradis 12',
       'Résidence Les Pins 10 rue Paradis, rue Thubaneau 3', '45 N 7 route de Lyon', '45 D 7 route de Lyon', '1250 D 559 route de Cassis',
+      // Route numérotée en toutes lettres : son nombre n'est pas un numéro de rue (précis au 8 Route Nationale, à 1 026 m).
+      'Route Nationale 8, Domaine Les Vignes 12 chemin de Raphèle', 'Route Nationale 8', 'Route Départementale 96, Lieu-dit Le Pin 12 chemin des Vignes',
+      'Chemin rural 12', 'Chemin rural n° 5', 'Résidence Les Pins 10 rue Paradis, rue Thubaneau, 3',
     ]) expect(numeroEtVoieSaisis(rue), rue.slice(0, 60)).toBeNull()
     // Témoins : préposition d'un seul numéro, singuliers en s ou x, zones nommées (voies de la BAN), zone numérotée sautée.
     for (const [rue, texte] of <Array<[string, string]>>[
