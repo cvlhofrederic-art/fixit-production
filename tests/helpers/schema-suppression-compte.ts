@@ -62,8 +62,12 @@ const COLONNES_FIXES: ReadonlyMap<string, readonly string[]> = new Map([
 function typeDe(table: string, colonne: string): string {
   if (table === 'profiles_artisan') {
     if (colonne === 'active') return 'boolean DEFAULT true'
+    // Note de la fiche, que tient POST /api/reviews (relevé de la production du 28/11/2026 : numeric et integer).
+    if (colonne === 'rating_avg') return 'numeric'
+    if (colonne === 'rating_count') return 'integer'
     return ['user_id', 'referral_parrain_id'].includes(colonne) ? 'uuid' : 'text'
   }
+  if (table === 'booking_reviews' && colonne === 'rating') return 'integer' // relevé du 28/11/2026 : integer NOT NULL
   if (table === 'chantiers_btp') {
     if (colonne === 'owner_id') return 'uuid'
     if (colonne === 'membres_ids') return "uuid[] NOT NULL DEFAULT '{}'::uuid[]" // migration 20261116

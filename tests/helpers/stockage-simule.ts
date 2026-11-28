@@ -8,7 +8,10 @@
 //   récentes) ou « Bucket not found » (seauxIntrouvables : versions anciennes) ;
 // - remove(chemins) : noms exacts (un dossier n'efface rien), absents ignorés en silence, plus de 1 000 noms refusés
 //   (400) ; rend les objets effacés ;
-// - download(chemin) : un objet { text } ; absent : « Object not found » (statusCode 404).
+// - download(chemin) : un objet { text } ; absent : comme storage-js 2.95.3, une StorageUnknownError de message « {} »,
+//   sans status ni statusCode, la réponse du stockage dans originalError (400, corps d'un objet introuvable :
+//   erreurTelechargementAbsentQr ; forme relevée avec la vraie bibliothèque le 28/11/2026). Seul list() rend
+//   « Object not found » en clair.
 // Chaque appel est noté, avec le nombre d'écritures de la base simulée faites à ce moment-là : preuve de l'ordre des
 // phases de la route (tout listage avant la première écriture, tout effacement après la suppression du compte).
 // Échecs programmables par opération, seau et préfixe ; un appel peut aussi lever (panne réseau).
@@ -43,7 +46,24 @@ export interface ErreurStockageSimulee {
   message: string
   status?: number
   statusCode?: string
+  name?: string
+  /** Réponse du stockage, que storage-js garde dans une StorageUnknownError. */
+  originalError?: unknown
 }
+
+/**
+ * Erreur de download() d'un objet absent avec storage-js 2.95.3 : StorageUnknownError, message « {} », la réponse du
+ * stockage dans originalError (400 par défaut, corps d'un objet introuvable). Une réponse neuve à chaque appel : son
+ * corps ne se lit qu'une fois. Autre statut ou autre corps : une autre erreur du stockage rendue sous la même forme.
+ */
+export const erreurTelechargementAbsentQr = (
+  statut = 400,
+  corps: Record<string, unknown> = { statusCode: '404', error: 'not_found', message: 'Object not found' },
+): ErreurStockageSimulee => ({
+  name: 'StorageUnknownError',
+  message: '{}',
+  originalError: new Response(JSON.stringify(corps), { status: statut, headers: { 'content-type': 'application/json' } }),
+})
 
 export interface EchecStockageSimule {
   op: OperationStockage
@@ -195,7 +215,7 @@ export const clientStockageQr = {
         if (echec?.lever) throw new TypeError('fetch failed')
         if (echec) return { data: null, error: erreurDe(echec) }
         const objet = stockageQr.seaux[seau]?.get(chemin)
-        if (!objet) return { data: null, error: { message: 'Object not found', status: 400, statusCode: '404' } }
+        if (!objet) return { data: null, error: erreurTelechargementAbsentQr() }
         const contenu = objet.contenu
         return { data: { text: async () => contenu }, error: null }
       },

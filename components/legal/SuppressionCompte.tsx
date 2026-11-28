@@ -44,7 +44,10 @@
 //   requête 0 y mène aussi un compte qui n'a que la numérotation), les autres pièces comptables d'une société
 //   (dépenses, situations de travaux, retenues de garantie :
 //   ON DELETE RESTRICT, refus de la base, gardées par le support comme les factures ; DC4, pointages et charges fixes
-//   sont, eux, effacés à la main), ce qu'un salarié a fait pour sa société (à la société, qui le gère : la route
+//   sont, eux, effacés à la main), les chantiers auxquels ces documents se rattachent (chantier_id de devis, factures,
+//   situations, retenues et dépenses : la requête 5 les garde, la requête 7 les vide de leur client, de leur adresse,
+//   de leur description, de leur équipe et de leur position ; relecture adverse du 28/11/2026), ce qu'un salarié a
+//   fait pour sa société (à la société, qui le gère : la route
 //   n'efface jamais ce qui est à la société ; ses Références chantiers et ses documents de Conformité, rangés sous son
 //   compte, partent avec lui) et le journal de sécurité (audit_logs : ligne écrite par la route avant la suppression, et
 //   par l'export des données ; les connexions n'y sont écrites que depuis la page de connexion des syndics ; user_id en
@@ -63,8 +66,9 @@
 // - compte qui a laissé un avis, écrit un rapport ou envoyé un message : sans action d'après le relevé de la production
 //   du 28/11/2026, booking_reviews.client_id, rapports_btp.owner_id (et rapports_btp.chantier_id vers ses chantiers) et
 //   conversation_messages.sender_id (vérifiée avant que la cascade des conversations n'efface leurs messages) font
-//   refuser la suppression (500) jusqu'à la migration 20261128c, qui efface avis et rapports avec le compte et retire
-//   l'expéditeur de ses messages (tests/migrations/suppression_compte_avis_rapports_messages.execution.test.ts) ; la
+//   refuser la suppression (500) jusqu'à la migration 20261128c, qui efface avis et rapports avec le compte, retire
+//   l'expéditeur de ses messages et retire chaque avis effacé de la note de sa fiche (déclencheur
+//   retirer_avis_de_la_note ; tests/migrations/suppression_compte_avis_rapports_messages.execution.test.ts) ; la
 //   page ne nomme plus ce refus : la migration s'applique avant de donner l'adresse à Google Play (MOBILE_GUIDE.md) ;
 // - professionnel qui a reçu une réservation, un avis, une déclaration sociale ou un filleul : sa fiche et ce qui la
 //   désigne sont effacés en ligne (phase 3 de la route, fiche dépubliée d'abord, par la base puis par la route) une fois
@@ -220,6 +224,11 @@ const CONSERVE: ReadonlyArray<Ligne> = [
     pt: '**No caso de uma empresa**: os seus outros documentos contabilísticos (despesas, autos de medição, retenções de garantia): 10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei. Também impedem a eliminação online (ver abaixo).',
   },
   {
+    id: 'chantiers',
+    fr: '**Pour une société, les chantiers auxquels se rattachent ces documents** : leur titre, leurs dates, leur budget, leur statut, leurs montants (marge prévue, TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage, sans client, adresse, description, équipe ni position : 10 ans, comme ces documents.',
+    pt: '**No caso de uma empresa, as obras a que esses documentos se referem**: o título, as datas, o valor previsto, o estado, os montantes (margem prevista, IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto, sem cliente, morada, descrição, equipa nem localização: 10 anos, tal como esses documentos.',
+  },
+  {
     id: 'salarie',
     fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
     pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
@@ -241,8 +250,8 @@ const DOCUMENTS: Morceaux<'avant' | 'apres'> = {
     pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
   },
   apres: {
-    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
-    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
   },
 }
 

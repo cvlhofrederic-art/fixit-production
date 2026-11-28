@@ -209,7 +209,7 @@ export interface RestesFichiers {
   journal: JournalRestes
 }
 
-type ErreurStockage = { message?: unknown; statusCode?: unknown; status?: unknown }
+type ErreurStockage = { message?: unknown; statusCode?: unknown; status?: unknown; originalError?: unknown }
 type EntreeListe = { name?: unknown; id?: unknown }
 type Tache = DossierDuCompte & { racine: string; profondeur: number; offset: number }
 type EchecReleve = Extract<ResultatReleve, { ok: false }>
@@ -226,9 +226,34 @@ const messageDe = (erreur: ErreurStockage | null | undefined) => (typeof erreur?
 const seauAbsent = (erreur: ErreurStockage) => /bucket not found/i.test(messageDe(erreur))
 const objetAbsent = (erreur: ErreurStockage) =>
   /not found/i.test(messageDe(erreur)) || String(erreur.statusCode ?? '') === '404' || erreur.status === 404
+/** Réponse du stockage que storage-js garde dans originalError (StorageUnknownError). */
+type ReponseStockage = { status?: unknown; json?: () => Promise<unknown> }
+const reponseDe = (erreur: ErreurStockage | null | undefined): ReponseStockage | null =>
+  (erreur?.originalError && typeof erreur.originalError === 'object' ? erreur.originalError as ReponseStockage : null)
 function statutDe(erreur: ErreurStockage | null | undefined): string | null {
   if (erreur?.statusCode !== undefined && erreur.statusCode !== null) return String(erreur.statusCode)
-  return typeof erreur?.status === 'number' ? String(erreur.status) : null
+  if (typeof erreur?.status === 'number') return String(erreur.status)
+  const statut = reponseDe(erreur)?.status
+  return typeof statut === 'number' ? String(statut) : null
+}
+/**
+ * L'objet téléchargé est-il absent ? Forme des versions de storage-js qui décodent l'erreur (« Object not found »,
+ * statusCode 404) ou, avec la 2.95.3 du dépôt, StorageUnknownError (message « {} », sans statut) dont originalError est
+ * la réponse du stockage : absent si elle est en 404, ou en 400 avec le corps d'un objet introuvable (statusCode « 404 »
+ * ou error « not_found »). Le stockage répond aussi 400 à d'autres erreurs (droits) : sans ce corps, l'objet n'est pas
+ * dit absent, et le relevé échoue plutôt que d'effacer l'entrée d'une session peut-être présente.
+ */
+async function telechargementAbsent(erreur: ErreurStockage): Promise<boolean> {
+  if (objetAbsent(erreur)) return true
+  const reponse = reponseDe(erreur)
+  if (reponse?.status === 404) return true
+  if (reponse?.status !== 400 || typeof reponse.json !== 'function') return false
+  try {
+    const corps = await reponse.json() as { statusCode?: unknown; error?: unknown } | null
+    return String(corps?.statusCode ?? '') === '404' || corps?.error === 'not_found'
+  } catch {
+    return false // corps illisible : rien ne prouve que l'objet est absent
+  }
 }
 /** Le stockage rend un dossier avec un identifiant nul (le type de storage-js le dit pourtant toujours rempli). */
 const estDossier = (entree: EntreeListe) => entree.id === null || entree.id === undefined
@@ -475,7 +500,7 @@ async function releverSessionsSuivi(
       return
     }
     if (reponse.error || !reponse.data) {
-      if (reponse.error && !objetAbsent(reponse.error)) {
+      if (reponse.error && !(await telechargementAbsent(reponse.error))) {
         echec = { ok: false, seau: BUCKET_SUIVI, operation: 'download', statut: statutDe(reponse.error) }
       }
       return // session déjà effacée : seule son entrée d'index reste

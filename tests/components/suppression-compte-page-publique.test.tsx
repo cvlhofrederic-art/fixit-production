@@ -239,6 +239,10 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     conserve: [
       'Devis et factures, avec leur numérotation et leurs brouillons', 'que nous appliquons aussi aux brouillons',
       'Pour une société : ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie)',
+      // Chantiers que désigne un document conservé (requêtes 5 et 7 de la procédure, cas B) et leurs colonnes gardées.
+      'Pour une société, les chantiers auxquels se rattachent ces documents',
+      'leur titre, leurs dates, leur budget, leur statut, leurs montants (marge prévue, TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage',
+      'sans client, adresse, description, équipe ni position',
       // Ce que garde la requête 7 de la procédure (cas B), assurance et médiateur compris tant que le comptable ne les a
       // pas tranchés ; la requête 0 mène au cas B un compte qui n'a que la numérotation.
       'Profil professionnel d’un compte dont les devis, les factures ou leur numérotation sont conservés',
@@ -254,6 +258,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       '10 ans, la durée de conservation des documents comptables imposée par la loi',
       'qui figurent sur ces documents : 10 ans, comme eux',
       '10 ans, la durée de conservation des pièces comptables imposée par la loi',
+      '10 ans, comme ces documents',
       'La société les gère et décide de leur durée de conservation', 'gardées pour la sécurité du service et la preuve des demandes',
     ],
     jamaisConserve: /pièces jointes|anciennes versions|Anciennes sessions|suivi GPS|18\/03\/2026|24\/04\/2026|rapports? d’intervention|syndic/i,
@@ -268,7 +273,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'La suppression en ligne les efface aussitôt ; ce qu’elle ne peut pas effacer elle-même, notamment les fichiers les plus anciens, enregistrés hors du dossier de votre compte, notre équipe l’efface à la main dans ce délai, après avoir vérifié qu’il est bien à vous.',
       'Une copie d’un fichier effacé peut toutefois rester disponible à son ancienne adresse, dans le cache de notre hébergeur de fichiers ou d’un navigateur qui l’a déjà ouvert, pendant 24 heures au plus ; jusqu’à un an pour une photo de profil ou un logo plus anciens, enregistrés avec une durée de cache d’un an.',
       'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés.',
-      'Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+      'Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
     ],
     motifConservation: /conserv|gard|\brest(e|ent|er|ant)\b|sauf|except|n’efface pas|pas effac|ne peut pas effacer|ne sont pas supprim/i,
     journalOperations: '(export de vos données, demande de suppression)',
@@ -325,6 +330,9 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     conserve: [
       'Orçamentos e faturas, com a respetiva numeração e os respetivos rascunhos', 'que aplicamos também aos rascunhos',
       'No caso de uma empresa: os seus outros documentos contabilísticos (despesas, autos de medição, retenções de garantia)',
+      'No caso de uma empresa, as obras a que esses documentos se referem',
+      'o título, as datas, o valor previsto, o estado, os montantes (margem prevista, IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto',
+      'sem cliente, morada, descrição, equipa nem localização',
       'Perfil profissional de uma conta cujos orçamentos, faturas ou respetiva numeração são conservados',
       'o nome, a forma jurídica, o capital social, a morada e os números de identificação legal do emitente',
       'as menções do seu seguro profissional e da entidade de resolução alternativa de litígios',
@@ -338,6 +346,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       '10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei',
       'que constam desses documentos: 10 anos, tal como eles',
       '10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei',
+      '10 anos, tal como esses documentos',
       'É a empresa que os gere e decide durante quanto tempo os conserva', 'guardados para a segurança do serviço e como prova dos pedidos',
     ],
     jamaisConserve: /anexos|versões antigas|Sessões de seguimento|seguimento GPS|18\/03\/2026|24\/04\/2026|relatórios de intervenção|condomínio/i,
@@ -352,7 +361,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'A eliminação online apaga-os de imediato; o que não consegue apagar por si só, nomeadamente os ficheiros mais antigos, guardados fora da pasta da sua conta, é apagado manualmente pela nossa equipa dentro desse prazo, depois de confirmar que lhe pertence.',
       'Uma cópia de um ficheiro eliminado pode, no entanto, continuar disponível no endereço antigo do ficheiro, na cache do nosso serviço de alojamento de ficheiros ou de um navegador que já o tenha aberto, durante 24 horas, no máximo; até um ano, no caso de uma fotografia de perfil ou de um logótipo mais antigos, guardados com uma duração de cache de um ano.',
       'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados.',
-      'Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+      'Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
     ],
     motifConservation: /conserv|guard|\bfica(m|r)?\b|permanec|continua|mant[ée]m|mantid|exceto|salvo|exce[çc][ãa]o|não apaga|não consegue apagar|não (é|são) eliminad/i,
     journalOperations: '(exportação dos seus dados, pedido de eliminação)',
@@ -507,11 +516,12 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
   // orphelins, que plus aucun compte ne désigne.
   // Quatrième passe du 28/11/2026 : un compte qui garde des devis et des factures n'est pas supprimé ; sa fiche, que ces
   // documents désignent (devis.artisan_id et factures.artisan_id en ON DELETE RESTRICT), reste, réduite à l'identité de
-  // l'émetteur (procédure du support, cas B) : cinquième ligne, avec sa durée.
-  it('« conservé » : devis et factures, profil de leur émetteur, pièces comptables d’une société, ce qui est à la société d’un salarié, journal de sécurité, chacun avec sa durée ou sa raison, et rien d’autre', () => {
+  // l'émetteur (procédure du support, cas B) : cinquième ligne, avec sa durée. Relecture adverse du 28/11/2026 : au cas B,
+  // les chantiers que désigne un document conservé restent aussi (requêtes 5 et 7) : sixième ligne, avec sa durée.
+  it('« conservé » : devis et factures, profil de leur émetteur, pièces comptables d’une société et leurs chantiers, ce qui est à la société d’un salarié, journal de sécurité, chacun avec sa durée ou sa raison, et rien d’autre', () => {
     const racine = afficher(langue)
     const lignes = [...sectionTitree(racine, attendu.conserveTitre).querySelectorAll('li')].map(texte)
-    expect(lignes).toHaveLength(5)
+    expect(lignes).toHaveLength(6)
     attendu.dureeOuRaison.forEach((attendue, rang) => expect(lignes[rang], attendue).toContain(attendue))
     expect(lignes.join(' ')).not.toMatch(attendu.jamaisConserve)
   })

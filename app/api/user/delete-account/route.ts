@@ -633,9 +633,10 @@ export async function DELETE(request: NextRequest) {
         // 28/11/2026) : ils sont déjà partis avec lui ; la ligne vaut pour une base sans cette clé et pour le cas B.
         await safeDelete('client_favorites', 'client_id', userId)
 
-        // 3e. Syndic tables (si syndic/admin)
-        // Supprimer d'abord les tables dépendantes
-        await safeDelete('syndic_signalement_messages', 'syndic_id', userId)
+        // 3e. Syndic tables (si syndic/admin). Les messages des signalements (syndic_signalement_messages) n'ont aucune
+        // colonne qui désigne un compte (migrations 001 et 039) : ils partent en cascade avec leur signalement
+        // (signalement_id, relevé du 28/11/2026). Un filtre sur une colonne absente rendrait 42703, donc une fausse alerte
+        // au support à chaque suppression.
         await safeDelete('syndic_signalements', 'cabinet_id', userId)
         await safeDelete('syndic_missions', 'cabinet_id', userId)
         await safeDelete('syndic_messages', 'cabinet_id', userId)

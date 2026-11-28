@@ -1211,6 +1211,19 @@ describe('signalement au support : un e-mail, envoyé avant la réponse, dès qu
     expect(signalements()).toEqual([])
   })
 
+  it('syndic_signalement_messages au schéma de la production (aucune colonne de compte) : suppression complète (200), ni alerte ni e-mail', async () => {
+    // Colonnes de la production (migrations 001 et 039) : ses messages partent en cascade avec leur signalement. Un filtre
+    // sur une colonne absente (syndic_id, jusqu'au 28/11/2026) rendait 42703, donc une fausse alerte (207) à chaque
+    // suppression.
+    baseQr.etat.colonnesConnues.syndic_signalement_messages = ['id', 'signalement_id', 'auteur', 'role', 'texte', 'created_at', 'deleted_at', 'deleted_by']
+    fichiersArtisan()
+    const res = await supprimer()
+    expect(res.status).toBe(200)
+    expect((await res.json()).success).toBe(true)
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+    expect(signalements()).toEqual([])
+  })
+
   it('envoi refusé par le service d’e-mail : la réponse reste 207, l’envoi manqué est journalisé avec le compte', async () => {
     const { sendEmail } = await import('@/lib/email')
     vi.mocked(sendEmail).mockResolvedValueOnce({ success: false, error: 'service indisponible' })

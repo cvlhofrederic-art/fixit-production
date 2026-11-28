@@ -10,7 +10,9 @@
 //   n'est pas un segment de chemin sûr est refusé ;
 // - releverFichiersDuCompte : pagination, sous-dossiers bornés en profondeur, plafond d'appels (le relevé garde la
 //   réserve de l'effacement), chemins protégés, seau absent, erreurs du stockage ; sessions de suivi retrouvées par
-//   l'index du compte seulement, quel que soit leur âge, celles des autres jamais lues ; colonnes du compte hors de ses
+//   l'index du compte seulement, quel que soit leur âge, celles des autres jamais lues ; session disparue reconnue sur
+//   la forme réelle de l'erreur de download() (storage-js 2.95.3 : « {} », réponse 400 au corps « not_found », ou
+//   404), toute autre erreur faisant échouer le relevé (relecture adverse du 28/11/2026) ; colonnes du compte hors de ses
 //   dossiers : à vérifier, avec leur colonne, seulement des objets qui existent, au format du stockage, non protégés ;
 // - retirerFichiersDesignesAilleurs : un fichier qu'une autre fiche désigne n'est plus à vérifier, recoupé sur les seules
 //   colonnes du schéma de la production (constat 2 du contrôle final de la quatrième passe : id_document_url, absente de
@@ -34,7 +36,7 @@ vi.mock('@/lib/logger', () => {
 const M = await import('@/lib/suppression-compte-fichiers')
 const { DOSSIERS_PROPRIETAIRE, DOSSIERS_RACINE, SEAUX_DEPOT } = await import('@/lib/storage/dossiers-depot')
 const { StoragePathError } = await import('@/lib/security/storage-path')
-const { appelsStockageQr, clientStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
+const { appelsStockageQr, clientStockageQr, erreurTelechargementAbsentQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
 const { baseQr } = await import('../helpers/aj-signalement-base')
 const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
 
@@ -378,6 +380,31 @@ describe('releverFichiersDuCompte', () => {
       stockageQr.echecs.push({ op: 'download', seau: SUIVI })
       expect(await M.releverFichiersDuCompte(client, ARTISAN, M.creerBudgetStockage()))
         .toEqual({ ok: false, seau: SUIVI, operation: 'download', statut: '500' })
+    })
+
+    // Forme réelle de download() avec storage-js 2.95.3 (relevée avec la vraie bibliothèque le 28/11/2026) : une
+    // StorageUnknownError « {} », sans statut, la réponse du stockage dans originalError. Seul son corps dit l'absence.
+    it('session disparue, erreur réelle de storage-js (« {} », réponse 400 au corps « not_found », ou réponse 404) : seule l’entrée part', async () => {
+      for (const i of [1, 2]) poserObjetQr(SUIVI, `proprietaires/${U}/${jeton(i)}`, { contenu: '{}' })
+      stockageQr.echecs.push({ op: 'download', seau: SUIVI, chemin: `${jeton(2)}.json`, erreur: erreurTelechargementAbsentQr(404, {}) })
+      const releve = await relever()
+      expect(aEffacer(releve, SUIVI)).toEqual([1, 2].map((i) => `proprietaires/${U}/${jeton(i)}`))
+      expect(releve.suiviNonVerifie).toEqual([])
+      expect(appelsStockageQr('download').map((a) => a.chemin)).toEqual([1, 2].map((i) => `${jeton(i)}.json`))
+    })
+
+    it('réponse 400 pour une autre raison (droits : corps statusCode « 403 ») ou corps illisible : relevé en échec, statut de la réponse, rien n’est relevé', async () => {
+      for (const corps of [{ statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' }, null]) {
+        reinitialiserStockageQr()
+        poserObjetQr(SUIVI, `${jeton(1)}.json`, { contenu: session(U) })
+        poserObjetQr(SUIVI, `proprietaires/${U}/${jeton(1)}`, { contenu: '{}' })
+        const erreur = corps
+          ? erreurTelechargementAbsentQr(400, corps)
+          : { name: 'StorageUnknownError', message: '{}', originalError: new Response('pas du json', { status: 400 }) }
+        stockageQr.echecs.push({ op: 'download', seau: SUIVI, erreur })
+        expect(await M.releverFichiersDuCompte(client, ARTISAN, M.creerBudgetStockage()), JSON.stringify(corps))
+          .toEqual({ ok: false, seau: SUIVI, operation: 'download', statut: '400' })
+      }
     })
   })
 })

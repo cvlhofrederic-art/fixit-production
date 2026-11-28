@@ -16,6 +16,13 @@
 // - rapports_btp.chantier_id, inchangée : quel que soit l'ordre de création des clés, elle ne retient plus la
 //   suppression du compte une fois ses rapports en cascade ; supprimer un chantier qui a un rapport reste refusé, avec le
 //   même message à l'écran ; un rapport ne désigne qu'un chantier du même compte (déclencheur 20261115) ;
+// - note de la fiche (déclencheur retirer_avis_de_la_note) : l'avis effacé avec le compte, sous le rôle de l'auth de
+//   Supabase et avec le garde des colonnes de la fiche (20261023), quitte la note de sa fiche à l'inverse de son ajout ;
+//   le dernier la remet à 0 ; une note d'import (compteur sans avis Vitfix, vide ou nul) n'est jamais recalculée ; un
+//   avis effacé à la main (procédure du support) la quitte aussi ; une erreur n'empêche jamais l'effacement ; SECURITY
+//   DEFINER : la note suit même sous un rôle sans droit sur les fiches (sans lui, droit refusé ; sous PGlite, le
+//   déclencheur d'une cascade s'exécute sous le propriétaire de la table, essai du 28/11/2026) ; exécution retirée à anon
+//   et authenticated ;
 // - la migration fait exactement ce changement (clés lues après elle : CLES_APRES_MIGRATIONS_20261128B_C), garde le nom
 //   des contraintes et leur validation, ne touche à aucune ligne ; rejouée, elle ne change rien ; elle passe aussi avant
 //   la migration 20261128b ; sur la base des migrations du dépôt (stub de la CI, 052, 064) comme sans table, colonne ou
@@ -41,7 +48,13 @@ import { traduireErreurBase } from '@/lib/btp/erreurs-base-btp'
 const MIGRATION = lireMigrationQr('20261128c_suppression_compte_avis_rapports_messages.sql')
 const MIGRATION_B = lireMigrationQr('20261128b_profiles_artisan_user_id_set_null.sql')
 const RATTACHEMENTS = lireMigrationQr('20261115_btp_rattachements_meme_compte.sql')
+const GARDE = lireMigrationQr('20261023_garde_profiles_artisan.sql')
 const REQUETE_3 = blocSql('Requête 3 —')
+
+/** Fonction de la note telle que la migration la crée (texte de son EXECUTE). */
+const FONCTION_NOTE = /create or replace function public\.retirer_avis_de_la_note\(\)[\s\S]*?as \$corps\$[\s\S]*?\$corps\$/.exec(MIGRATION)?.[0] ?? ''
+/** Corps de la migration hors du texte de la fonction de la note. */
+const corpsHorsFonction = (texte: string) => texte.replace(/execute \$fonction\$[\s\S]*?\$fonction\$;/, '')
 
 /** Fonction et déclencheur des rattachements BTP sur rapports_btp, lus dans la migration 20261115. */
 const FONCTION_RATTACHEMENTS = /create or replace function public\.btp_rattachements_meme_compte\(\)[\s\S]*?\n\$\$;/.exec(RATTACHEMENTS)?.[0] ?? ''
@@ -80,6 +93,13 @@ async function baseDeProduction(clesDuSchema: readonly CleEtrangere[] = CLES_APR
   for (const cle of clesDuSchema.filter((c) => c.nonNulle && TABLES_MIGRATION.includes(c.table))) {
     await db.exec(`ALTER TABLE public.${cle.table} ALTER COLUMN ${cle.colonne} SET NOT NULL;`)
   }
+  // Colonnes de la note, comme en production (relevé du 28/11/2026 : booking_reviews.rating integer NOT NULL,
+  // profiles_artisan.rating_avg numeric et rating_count integer) ; 5 par défaut pour les avis des comptes du test.
+  await db.exec(`
+    ALTER TABLE public.booking_reviews ADD COLUMN IF NOT EXISTS rating integer NOT NULL DEFAULT 5;
+    ALTER TABLE public.profiles_artisan ADD COLUMN IF NOT EXISTS rating_avg numeric DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS rating_count integer DEFAULT 0;
+  `)
   await db.exec(FONCTION_RATTACHEMENTS)
   await db.exec(DECLENCHEUR_RAPPORTS)
   await db.exec(ROLE_AUTH)
@@ -113,15 +133,24 @@ async function poser(db: PGlite, table: string, ligne: Record<string, unknown>):
 const compter = async (db: PGlite, table: string, condition = 'true') =>
   Number((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE ${condition}`)).rows[0].n)
 
-/** Suppression du compte comme l'auth de Supabase la fait : DELETE sur auth.users, sous son rôle. */
-async function supprimerLeCompte(db: PGlite, compte: string): Promise<void> {
+/**
+ * Suppression du compte comme l'auth de Supabase la fait : DELETE sur auth.users, sous son rôle. Rend les avis et
+ * avertissements de la base (« WARNING: … »).
+ */
+async function supprimerLeCompte(db: PGlite, compte: string): Promise<string[]> {
+  const avis: string[] = []
   await db.exec('SET ROLE supabase_auth_admin')
   try {
-    await db.query('DELETE FROM auth.users WHERE id = $1', [compte])
+    await db.query('DELETE FROM auth.users WHERE id = $1', [compte], { onNotice: (n) => { avis.push(`${n.severity}: ${n.message ?? ''}`) } })
   } finally {
     await db.exec('RESET ROLE')
   }
+  return avis
 }
+
+/** Note d'une fiche : moyenne et nombre d'avis comptés. */
+const note = async (db: PGlite, fiche: string) => (await db.query<{ moyenne: number | null; nombre: number | null }>(
+  'SELECT rating_avg::float8 AS moyenne, rating_count AS nombre FROM public.profiles_artisan WHERE id = $1', [fiche])).rows[0]
 
 const clesLues = async (db: PGlite) => (await db.query<{ table_: string; colonne: string; cible: string; action: string }>(LECTURE_CLES_SQL))
   .rows.map((r) => `${r.table_}.${r.colonne} → ${r.cible} (${r.action})`).sort((a, b) => a.localeCompare(b))
@@ -172,13 +201,23 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
       'Ce qui ne change pas : rapports_btp.chantier_id', 'supprimer un chantier qui a un rapport reste refusé',
       'Rejouable', 'lock_timeout', 'Potential issues detected', 'Contrôle après exécution (lecture seule)',
       'conversation_messages sender_id n true false',
+      'le déclencheur retirer_avis_de_la_note', 'à l\'inverse de son ajout par POST /api/reviews',
+      'Une fiche au compteur vide ou nul (note d\'un import, sans avis Vitfix) n\'est jamais touchée', 'SECURITY DEFINER',
+      'Une erreur n\'empêche jamais l\'effacement de l\'avis ni la suppression du compte',
+      'Exécution retirée à public, anon et authenticated', 'Le déclencheur de la note est posé s\'il manque, jamais deux fois',
+      'retirer_avis_de_la_note O true',
     ]) {
       expect(entete, passage).toContain(passage)
     }
     expect(MIGRATION).toMatch(/^set local lock_timeout = '5s';$/m)
     const corps = MIGRATION.slice(MIGRATION.indexOf('set local lock_timeout'))
-    // Ni déclencheur retiré ni ligne touchée : seulement des clés et un NOT NULL.
-    expect(corps).not.toMatch(/drop trigger|\bdelete from\b|\bupdate public\.|\binsert into\b|chantier_id/i)
+    // Ni déclencheur retiré ni ligne touchée par la migration : des clés, un NOT NULL, la fonction et le déclencheur de la
+    // note. Seule la fonction écrit, et seulement la note d'une fiche.
+    expect(FONCTION_NOTE).not.toBe('')
+    expect(corpsHorsFonction(corps)).not.toMatch(/drop trigger|\bdelete from\b|\bupdate public\.|\binsert into\b|chantier_id/i)
+    expect(FONCTION_NOTE.match(/\bupdate public\.\w+/gi)).toEqual(['update public.profiles_artisan'])
+    expect(FONCTION_NOTE).not.toMatch(/\bdelete from\b|\binsert into\b|\bdrop\b/i)
+    expect(FONCTION_NOTE).toMatch(/security definer\s+set search_path = ''/)
   })
 
   it('avant la migration : un avis laissé, un rapport ou un message envoyé (même dans sa propre conversation) font refuser la suppression du compte (23503), rien n’est effacé', async () => {
@@ -239,8 +278,10 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
       expect(refus).toMatchObject({ code: '23503' })
       expect(traduireErreurBase({ code: refus?.code, message: refus?.message, details: refus?.detail }, 'delete', 'chantiers_btp'))
         .toEqual({ status: 409, message: 'Ce chantier ne peut pas être supprimé : un rapport y est rattaché.' })
-      // Déclencheur des rattachements (20261115) : le rapport d'une autre société sur ce chantier est refusé.
-      await expect(poser(db, 'public.rapports_btp', { owner_id: randomUUID(), chantier_id: c.chantier })).rejects.toMatchObject({ code: '23503' })
+      // Déclencheur des rattachements (20261115) : le rapport d'un autre compte sur ce chantier est refusé, par lui seul
+      // (ce compte existe, la clé owner_id est satisfaite : sans le déclencheur, le rapport passerait).
+      await expect(poser(db, 'public.rapports_btp', { owner_id: c.artisan, chantier_id: c.chantier }))
+        .rejects.toMatchObject({ code: '23503', message: 'chantier_id : fiche liée hors du compte' })
       expect(await compter(db, 'public.chantiers_btp', `id = '${c.chantier}'`)).toBe(1)
     })
   })
@@ -255,6 +296,7 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
         `Migration 20261128c : ${nom('rapports_btp')} passée de ON DELETE NO ACTION à ON DELETE CASCADE.`,
         `Migration 20261128c : ${nom('conversation_messages')} passée de ON DELETE NO ACTION à ON DELETE SET NULL.`,
         'Migration 20261128c : NOT NULL retiré de conversation_messages.sender_id.',
+        'Migration 20261128c : déclencheur retirer_avis_de_la_note posé sur booking_reviews (note de la fiche).',
       ])
       expect(await clesLues(db)).toEqual(formes(CLES_APRES_MIGRATIONS_20261128B_C))
       const parNom = (liste: readonly CleEtrangere[]) => [...liste].sort((a, b) => nomCle(a).localeCompare(nomCle(b)))
@@ -265,10 +307,13 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
         expect.objectContaining({ table_: 'conversation_messages', conname: nom('conversation_messages'), suppression: 'n', mise_a_jour: 'a', reportable: false, validee: true, non_nulle: false }),
         expect.objectContaining({ table_: 'rapports_btp', conname: nom('rapports_btp'), suppression: 'c', mise_a_jour: 'a', reportable: false, validee: true, non_nulle: true }),
       ])
-      // Le contrôle de l'en-tête rend ces trois lignes.
+      // Les deux contrôles de l'en-tête : les trois clés, puis le déclencheur de la note.
       const entete = MIGRATION.slice(0, MIGRATION.indexOf('set local lock_timeout'))
-      const controle = entete.slice(entete.indexOf('--   select')).split('\n').filter((l) => l.startsWith('--   ')).map((l) => l.slice(5)).join('\n')
-      expect((await db.query(controle.replace(/;$/, ''))).rows).toEqual([
+      const controles = entete.slice(entete.indexOf('--   select')).split('\n').filter((l) => l.startsWith('--   '))
+        .map((l) => l.slice(5)).join('\n').split(/;\n?/).map((q) => q.trim()).filter(Boolean)
+      expect(controles).toHaveLength(2)
+      expect((await db.query(controles[1])).rows).toEqual([{ tgname: 'retirer_avis_de_la_note', tgenabled: 'O', prosecdef: true }])
+      expect((await db.query(controles[0])).rows).toEqual([
         { table_: 'booking_reviews', colonne: 'client_id', confdeltype: 'c', convalidated: true, attnotnull: true },
         { table_: 'conversation_messages', colonne: 'sender_id', confdeltype: 'n', convalidated: true, attnotnull: false },
         { table_: 'rapports_btp', colonne: 'owner_id', confdeltype: 'c', convalidated: true, attnotnull: true },
@@ -286,6 +331,7 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
         expect.stringMatching(/^Migration 20261128c : \S+ déjà en ON DELETE CASCADE, rien à faire\.$/),
         expect.stringMatching(/^Migration 20261128c : \S+ déjà en ON DELETE CASCADE, rien à faire\.$/),
         expect.stringMatching(/^Migration 20261128c : \S+ déjà en ON DELETE SET NULL, rien à faire\.$/),
+        'Migration 20261128c : déclencheur retirer_avis_de_la_note déjà posé, rien à faire.',
       ])
     })
     await avecBase(() => baseDeProduction(CLES_PRODUCTION_28_11_2026), async (db) => {
@@ -309,6 +355,7 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
         'Migration 20261128c : aucune clé de booking_reviews.client_id vers auth.users, rien à faire.',
         'Migration 20261128c : colonne rapports_btp.owner_id absente, rien à faire.',
         'Migration 20261128c : public.conversation_messages absente, rien à faire.',
+        'Migration 20261128c : colonnes de la note absentes (booking_reviews.artisan_id et rating, profiles_artisan.rating_avg et rating_count), déclencheur retirer_avis_de_la_note non posé.',
       ])
       expect(await clesLues(db)).toEqual([])
       expect((await db.query<{ n: boolean }>("SELECT attnotnull AS n FROM pg_attribute WHERE attrelid = 'public.booking_reviews'::regclass AND attname = 'client_id'")).rows[0].n).toBe(true)
@@ -338,7 +385,7 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
     })
   })
 
-  it('CI (code-quality.yml) : avec le stub des schémas Supabase du workflow, la baseline 052 et la migration 064, elle passe, deux fois, sans rien changer', async () => {
+  it('CI (code-quality.yml) : avec le stub des schémas Supabase du workflow, la baseline 052 et la migration 064, elle passe, deux fois, sans toucher aux clés ; le déclencheur de la note est posé une fois', async () => {
     const workflow = readFileSync(join(process.cwd(), '.github/workflows/code-quality.yml'), 'utf8').replace(/\r\n/g, '\n')
     const lignes = workflow.slice(workflow.indexOf('- name: Stub des schémas Supabase')).split('\n')
     const debut = lignes.findIndex((l) => l.includes("<<'SQL'"))
@@ -356,11 +403,15 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
       return db
     }, async (db) => {
       const avant = await clesLues(db)
-      for (let passage = 0; passage < 2; passage += 1) {
-        expect(await appliquer(db)).toEqual([
+      for (const [passage, declencheur] of [
+        'Migration 20261128c : déclencheur retirer_avis_de_la_note posé sur booking_reviews (note de la fiche).',
+        'Migration 20261128c : déclencheur retirer_avis_de_la_note déjà posé, rien à faire.',
+      ].entries()) {
+        expect(await appliquer(db), `passage ${passage + 1}`).toEqual([
           'Migration 20261128c : aucune clé de booking_reviews.client_id vers auth.users, rien à faire.',
           expect.stringMatching(/^Migration 20261128c : \S+ déjà en ON DELETE CASCADE, rien à faire\.$/),
           'Migration 20261128c : public.conversation_messages absente, rien à faire.',
+          declencheur,
         ])
       }
       expect(await clesLues(db)).toEqual(avant)
@@ -376,5 +427,132 @@ describe('migration 20261128c : avis laissés et rapports en cascade, messages e
     for (const nom of ['booking_reviews.client_id', 'conversation_messages.sender_id', 'rapports_btp.owner_id', 'rapports_btp.chantier_id']) {
       expect(tri(BLOQUANTES_APRES_MIGRATIONS_B_C), nom).not.toContain(nom)
     }
+  })
+})
+
+// La note d'une fiche (profiles_artisan.rating_avg et rating_count) n'est tenue que par POST /api/reviews, qui y ajoute
+// chaque avis : un avis effacé (cascade du compte une fois booking_reviews.client_id en cascade, procédure du support)
+// doit en sortir, sans jamais recalculer une note d'import ni empêcher l'effacement.
+describe('migration 20261128c : un avis effacé quitte la note de sa fiche (déclencheur retirer_avis_de_la_note)', () => {
+  /** Base de la production avec le garde des colonnes de la fiche (20261023). */
+  const baseAvecGarde = async () => {
+    const db = await baseDeProduction()
+    await db.exec(GARDE)
+    return db
+  }
+
+  it('l’avis effacé avec le compte, sous le rôle de l’auth de Supabase et avec le garde de la fiche, quitte la note à l’inverse de son ajout ; le dernier la remet à 0', async () => {
+    await avecBase(baseAvecGarde, async (db) => {
+      const [client, autreClient] = await Promise.all([poser(db, 'auth.users', {}), poser(db, 'auth.users', {})])
+      // Note tenue par POST /api/reviews : un avis à 5 puis un avis à 1 donnent 3.0 sur 2.
+      const fiche = await poser(db, 'public.profiles_artisan', { rating_avg: 3, rating_count: 2 })
+      await poser(db, 'public.booking_reviews', { client_id: autreClient, artisan_id: fiche, rating: 5 })
+      await poser(db, 'public.booking_reviews', { client_id: client, artisan_id: fiche, rating: 1 })
+      await appliquer(db)
+      expect(await supprimerLeCompte(db, client)).toEqual([])
+      expect(await note(db, fiche)).toEqual({ moyenne: 5, nombre: 1 })
+      expect(await supprimerLeCompte(db, autreClient)).toEqual([])
+      expect(await note(db, fiche)).toEqual({ moyenne: 0, nombre: 0 })
+      expect(await compter(db, 'public.booking_reviews')).toBe(0)
+    })
+  })
+
+  it('note d’un import : 4.8 sur 38 (37 importés et un avis Vitfix à 5) revient à 4.8 sur 37 ; compteur vide ou nul : note intacte ; un avis effacé à la main (procédure du support) la quitte aussi', async () => {
+    await avecBase(baseAvecGarde, async (db) => {
+      const [client, autreClient] = await Promise.all([poser(db, 'auth.users', {}), poser(db, 'auth.users', {})])
+      const importee = await poser(db, 'public.profiles_artisan', { rating_avg: 4.8, rating_count: 38 })
+      const sansCompteur = await poser(db, 'public.profiles_artisan', { rating_avg: 4.5, rating_count: null })
+      const compteurVide = await poser(db, 'public.profiles_artisan', { rating_avg: 0, rating_count: 0 })
+      for (const fiche of [importee, sansCompteur, compteurVide]) {
+        await poser(db, 'public.booking_reviews', { client_id: client, artisan_id: fiche, rating: 5 })
+      }
+      const effaceeALaMain = await poser(db, 'public.profiles_artisan', { rating_avg: 4, rating_count: 2 })
+      await poser(db, 'public.booking_reviews', { client_id: autreClient, artisan_id: effaceeALaMain, rating: 3 })
+      await appliquer(db)
+      await supprimerLeCompte(db, client)
+      expect(await note(db, importee)).toEqual({ moyenne: 4.8, nombre: 37 })
+      expect(await note(db, sansCompteur)).toEqual({ moyenne: 4.5, nombre: null })
+      expect(await note(db, compteurVide)).toEqual({ moyenne: 0, nombre: 0 })
+      // Procédure du support (requêtes 3 bis et 5, éditeur SQL) : l'avis effacé quitte aussi la note.
+      await db.query('DELETE FROM public.booking_reviews WHERE client_id = $1', [autreClient])
+      expect(await note(db, effaceeALaMain)).toEqual({ moyenne: 5, nombre: 1 })
+    })
+  })
+
+  it('une note qui ne suit pas n’empêche jamais l’effacement : un avertissement, le compte et l’avis effacés, la note inchangée', async () => {
+    await avecBase(baseAvecGarde, async (db) => {
+      const client = await poser(db, 'auth.users', {})
+      const fiche = await poser(db, 'public.profiles_artisan', { rating_avg: 4, rating_count: 2 })
+      await poser(db, 'public.booking_reviews', { client_id: client, artisan_id: fiche, rating: 4 })
+      await appliquer(db)
+      await db.exec(`
+        CREATE FUNCTION public.refuser_la_note() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'note refusée (essai)'; END $$;
+        CREATE TRIGGER refuser_la_note BEFORE UPDATE ON public.profiles_artisan FOR EACH ROW EXECUTE FUNCTION public.refuser_la_note();
+      `)
+      expect(await supprimerLeCompte(db, client)).toEqual([
+        `WARNING: Note de la fiche ${fiche} inchangée après l'effacement d'un avis : note refusée (essai)`,
+      ])
+      expect(await compter(db, 'auth.users', `id = '${client}'`)).toBe(0)
+      expect(await compter(db, 'public.booking_reviews')).toBe(0)
+      expect(await note(db, fiche)).toEqual({ moyenne: 4, nombre: 2 })
+    })
+  })
+
+  // Le rôle sous lequel s'exécute un déclencheur dépend de qui efface, et dans une cascade de la version de PostgreSQL
+  // (sous PGlite : le propriétaire de la table, essai du 28/11/2026). Un rôle qui peut effacer un avis sans aucun droit
+  // sur les fiches tient lieu des deux cas défavorables : l'auth de Supabase, ou qui efface à la main.
+  it('SECURITY DEFINER : la note suit même sous un rôle sans droit sur les fiches ; sans lui, droit refusé, l’effacement passant quand même', async () => {
+    await avecBase(baseAvecGarde, async (db) => {
+      const client = await poser(db, 'auth.users', {})
+      const fiche = await poser(db, 'public.profiles_artisan', { rating_avg: 4, rating_count: 3 })
+      const premier = await poser(db, 'public.booking_reviews', { client_id: client, artisan_id: fiche, rating: 4 })
+      const second = await poser(db, 'public.booking_reviews', { client_id: client, artisan_id: fiche, rating: 4 })
+      await appliquer(db)
+      await db.exec('CREATE ROLE effaceur NOLOGIN; GRANT SELECT, DELETE ON public.booking_reviews TO effaceur;')
+      const effacerSousUnRoleSansDroit = async (avis: string) => {
+        const avertissements: string[] = []
+        await db.exec('SET ROLE effaceur')
+        try {
+          await db.query('DELETE FROM public.booking_reviews WHERE id = $1', [avis], {
+            onNotice: (n) => { avertissements.push(`${n.severity}: ${n.message ?? ''}`) },
+          })
+        } finally {
+          await db.exec('RESET ROLE')
+        }
+        return avertissements
+      }
+      expect((await db.query<{ definer: boolean }>("SELECT prosecdef AS definer FROM pg_proc WHERE proname = 'retirer_avis_de_la_note'")).rows)
+        .toEqual([{ definer: true }])
+      expect(await effacerSousUnRoleSansDroit(premier)).toEqual([])
+      expect(await note(db, fiche)).toEqual({ moyenne: 4, nombre: 2 })
+      // La même fonction sans SECURITY DEFINER : droit refusé sur profiles_artisan, l'avis part, la note reste.
+      const sansDefiner = FONCTION_NOTE.replace(/\n\s*security definer/, '')
+      expect(sansDefiner).not.toMatch(/security definer/i)
+      await db.exec(sansDefiner)
+      const avertissements = await effacerSousUnRoleSansDroit(second)
+      expect(avertissements).toHaveLength(1)
+      expect(avertissements[0]).toMatch(/^WARNING: Note de la fiche \S+ inchangée après l'effacement d'un avis : permission denied/)
+      expect(await compter(db, 'public.booking_reviews')).toBe(0)
+      expect(await note(db, fiche)).toEqual({ moyenne: 4, nombre: 2 })
+    })
+  })
+
+  it('exécution retirée à anon et authenticated (droits par défaut de Supabase), gardée par le rôle qui applique la migration', async () => {
+    await avecBase(async () => {
+      const db = await baseAvecGarde()
+      await db.exec(`
+        CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated;
+      `)
+      return db
+    }, async (db) => {
+      await appliquer(db)
+      const droits = (await db.query<{ role: string; execution: boolean }>(`
+        SELECT r AS role, has_function_privilege(r, 'public.retirer_avis_de_la_note()', 'EXECUTE') AS execution
+        FROM unnest(array['anon', 'authenticated', current_user::text]) AS r ORDER BY 1`)).rows
+      expect(droits).toEqual([
+        { role: 'anon', execution: false }, { role: 'authenticated', execution: false }, { role: 'postgres', execution: true },
+      ])
+    })
   })
 })
