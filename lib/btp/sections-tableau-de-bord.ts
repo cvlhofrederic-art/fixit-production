@@ -7,6 +7,8 @@
  * Les deux listes couvrent exactement les blocs `activePage === '…'` de la page : un test les compare.
  */
 
+import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+
 /** Écrans d'autres métiers rendus par la même page, jamais ouverts à une société BTP. */
 export const SECTIONS_AUTRES_METIERS: ReadonlySet<string> = new Set([
   // Conciergerie
@@ -39,4 +41,6 @@ export const SECTIONS_SOCIETE_BTP: ReadonlySet<string> = new Set([
   'wallet', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
   'portfolio', 'parrainage',
   'settings', 'modules', 'help',
+  // Agents IA (rubrique « Agents IA » du menu, 28/11/2026) : hors matrice des droits, fermés au salarié de terrain.
+  ...SECTIONS_AGENTS_BTP,
 ])
