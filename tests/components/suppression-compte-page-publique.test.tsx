@@ -699,7 +699,9 @@ describe('page publique de suppression du compte : FR sous le layout de la polit
       .map((chemin) => `${dossier}/${chemin.replaceAll('\\', '/')}`)
       .filter((chemin) => /\.(ts|tsx)$/.test(chemin) && !chemin.startsWith('app/api/auth/')))
     expect(sources.length).toBeGreaterThan(500)
-    const appelants = sources.filter((chemin) => /\/api\/auth\/(log-attempt|login)(?![\w-])/.test(readFileSync(join(process.cwd(), chemin), 'utf8')))
+    // Un appel écrit le chemin dans une chaîne (fetch('/api/auth/log-attempt', …)) ; un commentaire qui le cite
+    // (« même clé que /api/auth/login », lib/equipe/session-invite.ts depuis #871) n'appelle rien.
+    const appelants = sources.filter((chemin) => /['"`]\/api\/auth\/(log-attempt|login)(?![\w-])/.test(readFileSync(join(process.cwd(), chemin), 'utf8')))
     expect(appelants).toEqual(['app/(commun)/syndic/login/page.tsx'])
   })
 
