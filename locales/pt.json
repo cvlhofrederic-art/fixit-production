@@ -474,7 +474,7 @@
     "exportSuccess": "Os seus dados foram descarregados com sucesso.",
     "exportError": "Erro ao exportar os seus dados.",
     "deleteTitle": "Eliminar a minha conta",
-    "deleteDesc": "Esta ação é irreversível. Todos os seus dados pessoais serão definitivamente eliminados de acordo com o RGPD Art. 17 (Direito ao apagamento).",
+    "deleteDesc": "Esta ação é irreversível. A sua conta e os seus dados pessoais são eliminados, exceto o que a lei ou a segurança do serviço obrigam a conservar: o registo de segurança (1 ano), e os documentos contabilísticos, incluindo os orçamentos e as faturas (10 anos), que impedem a eliminação online.",
     "deleteButton": "Eliminar a minha conta",
     "deleteConfirmPrompt": "Escreva ELIMINAR para confirmar a eliminação definitiva:",
     "confirmDelete": "Confirmar eliminação",
@@ -5209,7 +5209,9 @@
     },
     "retention": {
       "title": "Período de conservação",
-      "p1": "Os seus dados pessoais são conservados durante o período necessário às finalidades para as quais foram recolhidos. Os dados de conta são conservados durante toda a duração da sua inscrição e eliminados no prazo de 30 dias após a eliminação da sua conta."
+      "p1": "Os seus dados pessoais são conservados durante o período necessário às finalidades para as quais foram recolhidos. Os dados de conta são conservados durante toda a duração da sua inscrição e eliminados no prazo de 30 dias após a eliminação da sua conta.",
+      "exceptions": "Excetuam-se, nomeadamente, os orçamentos, as faturas e os outros documentos contabilísticos, conservados durante 10 anos, como exige a lei, e o registo de segurança (data e endereço IP das operações sensíveis da conta), guardado durante 1 ano. O que é eliminado e o que é conservado está descrito em pormenor na página",
+      "lienSuppression": "Eliminar a sua conta Vitfix Pro"
     },
     "contact": {
       "title": "Contacto",
