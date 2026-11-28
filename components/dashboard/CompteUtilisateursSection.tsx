@@ -106,6 +106,10 @@ function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, 
 }
 
 const ERREUR = { pt: 'Erro. Tente novamente.', fr: 'Erreur. Réessayez.' }
+/** Retire la liste de l'équipe gardée 30 s entre deux ouvertures de l'écran : elle n'est plus sûre. */
+function oublierListeEquipe(cle: string): void {
+  delete (window as unknown as Record<string, unknown>)[cle]
+}
 const ERREUR_CHARGEMENT_EQUIPE = { pt: 'Erro ao carregar a equipa', fr: 'Erreur lors du chargement de l\'équipe' }
 
 /** Mêmes dérogations (module et niveau), dans n'importe quel ordre. */
@@ -169,13 +173,13 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
         // motif traduit, qui dit de réessayer.
         // Le cache de 30 s n'est plus sûr : revenir sur l'écran relirait la liste au lieu de rouvrir l'ancienne.
-        delete (window as any)[CACHE_KEY]
+        oublierListeEquipe(CACHE_KEY)
         const corps = await res.json().catch(() => ({})) as { code?: string }
         const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
         toast.error(isPt ? message.pt : message.fr)
       }
     } catch {
-      delete (window as any)[CACHE_KEY]
+      oublierListeEquipe(CACHE_KEY)
       toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
     } finally {
       setLoading(false)
@@ -366,7 +370,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           const id = showPermsModal.id
           setMembers(prev => prev.map(m => (m.id === id ? { ...m, permission_overrides: overrides } : m)))
         }
-        delete (window as any)[CACHE_KEY]
+        oublierListeEquipe(CACHE_KEY)
         toast.success(isPt ? 'Alterações guardadas' : 'Modifications enregistrées')
         setShowPermsModal(null)
         fetchMembers(true)
