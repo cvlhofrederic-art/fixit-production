@@ -295,6 +295,75 @@ export function mentionRegistoPt(registo: string): string {
   return `Registo comercial : ${texte}.`
 }
 
+/**
+ * Le champ « RCS / RM » d'une société portugaise porte son alvará (ou certificado IMPIC), et non son registo
+ * comercial. L'alvará doit figurer sur les faturas, orçamentos et contrats d'une entreprise de construction
+ * (Lei n.º 41/2015, art. 17.º, n.º 3) : le PDF le montre dans le cadre émetteur, le registo va au pied légal.
+ */
+export function estAlvaraPt(registo: string): boolean {
+  return mentionRegistoPt(registo).startsWith('Alvar')
+}
+
+/**
+ * Mention RCS / RM d'une société française pour le pied légal (art. R. 123-237 C. com.) : « RCS Marseille :
+ * 951819010 », « RM Aix-en-Provence : … ». Préfixe RCS ou RM déduit du statut quand la saisie n'en porte pas
+ * (RCS et RM s'excluent : une SAS est au RCS, une EI artisanale au RM).
+ */
+export function mentionRcsRm(rcs: string, statut: string): string {
+  let brut = rcs.trim()
+  if (!brut) return ''
+  if (!/\b(R\.?C\.?S\.?|RM)\b/i.test(brut)) {
+    const commerciale = ['sas', 'sasu', 'sarl', 'eurl', 'sci', 'scp', 'sa', 'snc'].includes((statut || '').toLowerCase())
+    brut = commerciale ? `RCS ${brut}` : `RM ${brut}`
+  }
+  if (brut.includes(' : ')) return brut
+  // Mise en forme « RCS Ville : 123456789 » : type en tête, numéro, ville avant ou après le numéro.
+  const type = /^(R\.?C\.?S\.?|RM)(?=\s|\d|$)/i.exec(brut)?.[1]
+  if (!type) return brut
+  const reste = brut.slice(type.length)
+  const numero = /\d[\d ]*\d/.exec(reste)
+  if (!numero) return brut
+  const ville = `${reste.slice(0, numero.index)} ${reste.slice(numero.index + numero[0].length)}`
+    .replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+  if (!/^[A-Za-zÀ-ÿ .-]*$/.test(ville)) return brut
+  const num = numero[0].replace(/ /g, '')
+  return ville ? `${type} ${ville} : ${num}` : `${type} : ${num}`
+}
+
+/** Sigle de chaque forme juridique tel qu'il peut figurer dans la raison sociale (points retirés). */
+const SIGLES_FORME: Readonly<Record<string, RegExp>> = {
+  lda: /\blda\b/i, unipessoal: /\blda\b/i, sa: /\bsa\b/i, sas: /\bsasu?\b/i, sarl: /\bsarl\b/i,
+  eurl: /\beurl\b/i, ei: /\bei\b|entreprise individuelle|entrepreneur individuel/i, eni: /\beni\b/i,
+}
+
+/**
+ * Raison sociale suivie de sa forme juridique, sans doublon ni parenthèses imbriquées : « VITFIX CONSTRUÇÕES, LDA »
+ * plutôt que « VITFIX CONSTRUÇÕES, LDA (Sociedade por Quotas (Lda.)) » (la firma porte déjà le tipo),
+ * « Jean Martin — Entreprise Individuelle (EI) » plutôt que « Jean Martin (Entreprise Individuelle (EI)) ».
+ */
+export function raisonSocialeAvecForme(nom: string, codeStatut: string, libelleStatut: string): string {
+  const sigle = SIGLES_FORME[(codeStatut || '').toLowerCase()]
+  if (!libelleStatut || (sigle && sigle.test(nom.replace(/\./g, '')))) return nom
+  return libelleStatut.includes('(') ? `${nom} — ${libelleStatut}` : `${nom} (${libelleStatut})`
+}
+
+/**
+ * Intérêts de retard d'une fatura portugaise. Entre professionnels (transação comercial) : DL n.º 62/2013, taxa
+ * supletiva (taux de référence BCE + 8 points, art. 4.º) et 40 € de frais de recouvrement (art. 7.º). Avec un
+ * particulier ou un client qui n'est pas une entreprise, le DL 62/2013 ne s'applique pas : taxa legal civile
+ * (art. 806.º do Código Civil). Avant : la règle professionnelle, 40 € compris, sur toutes les faturas.
+ */
+export function penalidadesAtrasoPt(entreEmpresas: boolean): string {
+  return entreEmpresas
+    ? 'Penalidades por atraso: juros de mora à taxa supletiva das transações comerciais (taxa de referência do BCE acrescida de 8 pontos percentuais) e indemnização de 40 € pelos custos de cobrança (Decreto-Lei n.º 62/2013, art. 4.º e 7.º).'
+    : 'Penalidades por atraso: juros de mora à taxa legal em vigor (art. 806.º do Código Civil).'
+}
+
+/** Typographie portugaise : pas d'espace avant les deux-points (« Morada: », « NIF: »). */
+export function typographiePt(texte: string): string {
+  return texte.replace(/ +:(?=\s|$)/g, ':')
+}
+
 // ─── Main generator ──────────────────────────────────────
 
 export async function generateDevisPdfV3(
@@ -500,6 +569,16 @@ export async function generateDevisPdfV3(
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const pageW = pdf.internal.pageSize.getWidth()   // 210mm
   const pageH = pdf.internal.pageSize.getHeight()   // 297mm
+
+  // Document portugais : typographie portugaise, sans espace avant les deux-points (« Morada: »,
+  // « NIF: »). Les libellés du générateur et les valeurs saisies suivent l'usage français
+  // (« Morada : ») ; ils sont corrigés au moment d'écrire, une fois pour toutes. Les lignes déjà
+  // coupées à la largeur ne peuvent que raccourcir (une espace en moins).
+  if (locale === 'pt') {
+    const ecrire = pdf.text.bind(pdf) as (texte: string | string[], ...suite: unknown[]) => typeof pdf
+    pdf.text = ((texte: string | string[], ...suite: unknown[]) =>
+      ecrire(Array.isArray(texte) ? texte.map(typographiePt) : typographiePt(texte), ...suite)) as unknown as typeof pdf.text
+  }
 
   // ─── Modèle propre à Provence Pro (lib/pdf/modele-provence-pro.ts) ───
   // Seule sa fiche reçoit `modele: 'provence-pro'` : logo vectoriel centré en
@@ -746,7 +825,8 @@ export async function generateDevisPdfV3(
   const emMaxW = emBoxW - boxPadX * 2
 
   pdf.setFontSize(10); pdf.setFont('helvetica', 'bold')
-  const nameLines = pdf.splitTextToSize(`${companyName} (${getStatusLabel(companyStatus, t)})`, emMaxW) as string[]
+  const raisonSociale = raisonSocialeAvecForme(companyName, companyStatus, getStatusLabel(companyStatus, t))
+  const nameLines = pdf.splitTextToSize(raisonSociale, emMaxW) as string[]
   pdf.setFont('helvetica', 'normal')
   const ligneAdresseEm = (texte: string): { lignes: string[]; taille: number } => {
     if (locale !== 'pt') {
@@ -765,21 +845,21 @@ export async function generateDevisPdfV3(
     lignesAdresseEm.push(ligneAdresseEm(`${locale === 'pt' ? 'Morada' : 'Adresse'} : ${sp.street}`))
     if (sp.city) lignesAdresseEm.push(ligneAdresseEm(`${locale === 'pt' ? 'Cidade' : 'Ville'} : ${sp.city}`))
   }
-  // Document portugais : registo (conservatória, matrícula) et capital social sont
-  // imprimés dans le pied légal (art. 171.º CSC), pas répétés dans l'encadré.
-  const registoDansEncadre = !!companyRCS && locale !== 'pt'
-  const capitalDansEncadre = !!companyCapital && locale !== 'pt'
+  // Cadre émetteur : identité et coordonnées. Registo / RCS-RM et capital social sont des mentions du pied
+  // légal (FR : art. R. 123-237 C. com. ; PT : art. 171.º CSC), pas répétées ici (Frédéric, 28/11/2026).
+  // Exception : l'alvará d'une entreprise de construction portugaise reste en vue (voir estAlvaraPt).
+  const alvaraEncadre = locale === 'pt' && estAlvaraPt(companyRCS) ? mentionRegistoPt(companyRCS).replace(/\.$/, '') : ''
 
   ey += ptToMm(18)  // label ÉMETTEUR
-  ey += ptToMm(14) * Math.max(2, nameLines.length) + 1.5  // nom entreprise + espace après nom
+  // Nom : lignes réellement dessinées (2 étaient toujours réservées : un vide sous le cadre pour un nom court)
+  ey += ptToMm(14) * nameLines.length + 1.5  // nom entreprise + espace après nom
   for (const { lignes } of lignesAdresseEm) ey += lignes.length * ptToMm(14)  // Adresse, Ville
   if (companyPhone) ey += ptToMm(14)
   if (companyEmail) ey += ptToMm(14)
   if (companySiret) ey += ptToMm(14)
-  if (registoDansEncadre) ey += ptToMm(14)
+  if (alvaraEncadre) ey += ptToMm(14)
   if (tvaEnabled && tvaNumber) ey += ptToMm(14)
   if (companyAPE) ey += ptToMm(14)
-  if (capitalDansEncadre) ey += ptToMm(14)
 
   // ── Lignes du destinataire ──
   // La même liste sert à mesurer l'encadré et à le remplir. Avant, la mesure
@@ -870,38 +950,9 @@ export async function generateDevisPdfV3(
   if (companyPhone) { drawEmitterLine(`${locale === 'pt' ? 'Tel' : 'Tél'} : ${companyPhone}`) }
   if (companyEmail) { drawEmitterLine(`${locale === 'pt' ? 'Email' : 'E-mail'} : ${companyEmail}`) }
   if (companySiret) { drawEmitterLine(`${locale === 'pt' ? 'NIF' : 'SIRET'} : ${companySiret}`) }
-  if (registoDansEncadre) {
-    // Auto-détection RCS vs RM (mutuellement exclusifs en droit français) :
-    //   - RCS (Registre du Commerce et des Sociétés) → SAS, SARL, EURL, SASU,
-    //     SCI, SCP, SA, SNC, EI commerciale
-    //   - RM (Répertoire des Métiers) → EI artisanale, auto-entrepreneur
-    //     artisan, micro-entreprise artisanale
-    // Bug avant fix : on préfixait aveuglément "RM " si pas déjà présent →
-    // une référence "951 819 010 R.C.S. Aix-en-provence" devenait
-    // "RM 951 819 010 R.C.S. Aix-en-provence" (faux + ridicule).
-    let rmRaw = companyRCS.trim()
-    // 1. Détecte si l'utilisateur a déjà spécifié le type (RCS ou RM)
-    const hasRegistryPrefix = /\b(R\.?C\.?S\.?|RM)\b/i.test(rmRaw)
-    if (!hasRegistryPrefix) {
-      // 2. Auto-détection depuis companyStatus
-      const commercialStatuses = ['sas', 'sasu', 'sarl', 'eurl', 'sci', 'scp', 'sa', 'snc']
-      const isCommercial = commercialStatuses.includes((companyStatus || '').toLowerCase())
-      rmRaw = isCommercial ? `RCS ${rmRaw}` : `RM ${rmRaw}`
-    }
-    // 3. Mise en forme propre : "RCS Ville : 123456789" ou "RM Ville : 123456789"
-    const rmDisplay = rmRaw.includes(' : ') ? rmRaw : rmRaw.replace(
-      /^(R\.?C\.?S\.?|RM)\s*([A-Za-zÀ-ÿ\s.-]+?)?\s*(\d[\d\s]*\d)\s*([A-Za-zÀ-ÿ\s.-]+)?$/i,
-      (_match, type, cityBefore, num, cityAfter) => {
-        const city = (cityBefore || cityAfter || '').trim().replace(/\.$/, '')
-        const cleanNum = num.replace(/\s/g, '')
-        return city ? `${type} ${city} : ${cleanNum}` : `${type} : ${cleanNum}`
-      },
-    )
-    drawEmitterLine(rmDisplay)
-  }
+  if (alvaraEncadre) drawEmitterLine(alvaraEncadre)
   if (tvaEnabled && tvaNumber) { drawEmitterLine(`${locale === 'pt' ? 'NIF intracom.' : 'TVA Intra.'} : ${tvaNumber}`) }
   if (companyAPE) { drawEmitterLine(`${locale === 'pt' ? 'CAE' : 'APE / NAF'} : ${companyAPE}`) }
-  if (capitalDansEncadre) { drawEmitterLine(`Capital : ${companyCapital} EUR`) }
 
   // Destinataire
   let dy3 = boxStartY + boxPadTop
@@ -1683,7 +1734,7 @@ export async function generateDevisPdfV3(
     if (paymentMode) payLines.push(t('devis.pdf.paymentModeLabel').replace('{mode}', paymentMode))
     if (paymentDue) payLines.push(t('devis.pdf.paymentDueLabel').replace('{date}', formatPaymentDueDate(paymentDue)))
     if (iban) payLines.push(bic ? t('devis.pdf.ibanBicLabel').replace('{iban}', iban).replace('{bic}', bic) : t('devis.pdf.ibanLabel').replace('{iban}', iban))
-    payLines.push(t('devis.pdf.latePenalties'))
+    payLines.push(locale === 'pt' ? penalidadesAtrasoPt(clientType === 'professionnel') : t('devis.pdf.latePenalties'))
     if (discount) payLines.push(t('devis.pdf.earlyDiscountYes').replace('{discount}', discount))
     else if (escompteListe !== 'accorde') payLines.push(t('devis.pdf.earlyDiscountNo'))
     if (sourceDevisRef) {
@@ -1785,15 +1836,16 @@ export async function generateDevisPdfV3(
   const isPro = !isParticulier // professionnel, SCI, syndic
 
   // 1. Identification + statut juridique + forme juridique à côté du nom
-  const statusLabel = getStatusLabel(companyStatus, t)
-  let legal1 = `${companyName} (${statusLabel}).`
+  let legal1 = `${raisonSocialeAvecForme(companyName, companyStatus, getStatusLabel(companyStatus, t))}.`
   if (companyStatus === 'ei' && locale !== 'pt') legal1 += ' Loi n° 2022-172 du 14 février 2022.'
   if (companySiret) legal1 += locale === 'pt' ? ` NIF : ${companySiret}.` : ` SIRET : ${companySiret}.`
+  // Registre, ici seulement (plus dans le cadre émetteur) : RCS / RM en France (art. R. 123-237 C. com.),
+  // conservatória et n.º de matrícula au Portugal (art. 171.º CSC) ; l'alvará portugais est dans le cadre.
+  let registre = ''
+  if (locale !== 'pt') registre = mentionRcsRm(companyRCS, companyStatus)
+  else if (!estAlvaraPt(companyRCS)) registre = mentionRegistoPt(companyRCS).replace(/\.$/, '')
+  if (registre) legal1 += ` ${registre}.`
   if (companyAPE) legal1 += locale === 'pt' ? ` CAE : ${companyAPE}.` : ` APE : ${companyAPE}.`
-  // Conservatória et n.º de matrícula (art. 171.º CSC) : sur un document portugais,
-  // ici seulement (plus dans l'encadré émetteur).
-  const registoPt = locale === 'pt' ? mentionRegistoPt(companyRCS) : ''
-  if (registoPt) legal1 += ` ${registoPt}`
 
   // 2. Mention TVA / IVA — pilotée par le régime effectif et locale-aware
   // (source unique : lib/tva-calculator.ts/getMentionLegale). La mention est
@@ -1895,7 +1947,10 @@ export async function generateDevisPdfV3(
     // texte libre). Évite les « Invalid Date » sur saisies type "Comptant à réception".
     const dueDateStr = formatPaymentDueDate(paymentDue)
     if (locale === 'pt') {
-      legal2 = `Condições de pagamento : vencimento ${dueDateStr}. Modo : ${paymentMode || '---'}. Penalidades por atraso : taxa de juro legal em vigor (DL 62/2013).`
+      const juros = clientType === 'professionnel'
+        ? 'taxa supletiva das transações comerciais (DL n.º 62/2013)'
+        : 'taxa legal em vigor (art. 806.º do Código Civil)'
+      legal2 = `Condições de pagamento : vencimento ${dueDateStr}. Modo : ${paymentMode || '---'}. Penalidades por atraso : juros de mora à ${juros}.`
     } else {
       legal2 = `Conditions de paiement : date d'échéance ${dueDateStr} (art. L.441-9 C. com.). Règlement : ${paymentMode || '---'}.`
     }
@@ -2033,7 +2088,9 @@ export async function generateDevisPdfV3(
     const ptRetTexts = [
       'O cliente dispõe de um prazo de 14 dias de calendário, a contar da assinatura do presente orçamento, para exercer o seu direito de livre resolução, sem necessidade de justificação nem de pagamento de penalidades.',
       'Para exercer este direito, o cliente pode utilizar o formulário abaixo ou enviar qualquer declaração inequívoca em que manifeste a sua vontade de resolver o contrato.',
-      'Nenhum pagamento pode ser exigido antes do termo do prazo de 7 dias a contar da assinatura, salvo trabalhos urgentes expressamente solicitados pelo cliente.',
+      // Pas de délai de 7 jours sans paiement au Portugal (règle française, art. L. 221-10 C. conso.) : le
+      // DL 24/2014 prévoit le paiement proportionnel des travaux commencés à la demande du client (art. 15.º).
+      'Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).',
     ]
     ptRetTexts.forEach(txt => {
       const wrapped = pdf.splitTextToSize(txt, contentW)

@@ -5,7 +5,9 @@
 // Côté émetteur, une adresse trop longue sortait de l'encadré (28/11/2026), et une
 // fatura portugaise y répétait registo et capital, déjà dans le pied légal.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { generateDevisPdfV3, mentionRegistoPt, type PdfV3Input } from '@/lib/pdf/devis-pdf-v3'
+import {
+  estAlvaraPt, generateDevisPdfV3, mentionRcsRm, mentionRegistoPt, raisonSocialeAvecForme, type PdfV3Input,
+} from '@/lib/pdf/devis-pdf-v3'
 import fr from '@/locales/fr.json'
 import { textesPdfV3 } from './helpers/entree-pdf-v3'
 
@@ -160,14 +162,14 @@ function entreePt(surcharge: Partial<PdfV3Input> = {}): PdfV3Input {
 describe('PDF V3 — encadré émetteur', () => {
   it('une morada trop longue va à la ligne, en 10 pt, au lieu de sortir de l\'encadré', async () => {
     const page = await page1(entreePt())
-    expect(page).not.toContain(`(Morada : ${MORADA_LONGA}) Tj`)
-    expect(page).toMatch(/\(Morada : Avenida do Exemplo[^)]*\) Tj\s*T\*\s*\([^)]*Porto\) Tj/)
+    expect(page).not.toContain(`(Morada: ${MORADA_LONGA}) Tj`)
+    expect(page).toMatch(/\(Morada: Avenida do Exemplo[^)]*\) Tj\s*T\*\s*\([^)]*Porto\) Tj/)
     // Avant : rétrécie jusqu'à 8 pt, puis débordement sur la colonne du destinataire
-    expect(taillePolice(page, '(Morada : Avenida')).toBe(10)
+    expect(taillePolice(page, '(Morada: Avenida')).toBe(10)
     // La hauteur de l'encadré compte les deux lignes : la dernière ligne (CAE) garde 14 pt d'interligne
     // + 12 pt de marge au-dessus du bord bas
     const cadre = encadreEmetteur(page)
-    expect(ordonnee(page, '(CAE : 41000-R4) Tj') - cadre.bas).toBeCloseTo(26, 0)
+    expect(ordonnee(page, '(CAE: 41000-R4) Tj') - cadre.bas).toBeCloseTo(26, 0)
   })
 
   it('document portugais : ni registo ni capital dans l\'encadré, tous deux dans le pied légal', async () => {
@@ -175,15 +177,15 @@ describe('PDF V3 — encadré émetteur', () => {
     const encadre = texte.slice(texte.indexOf('EMITENTE'), texte.indexOf('DESTINAT'))
     expect(encadre).not.toContain('CRC do Porto')
     expect(encadre).not.toContain('Capital')
-    expect(encadre).toContain('NIF : 123456789')
-    expect(encadre).toContain('CAE : 41000-R4')
-    expect(texte).toContain(`Registo comercial : ${REGISTO}.`)
-    expect(texte).toContain('Capital social : 5.000,00 EUR.')
+    expect(encadre).toContain('NIF: 123456789')
+    expect(encadre).toContain('CAE: 41000-R4')
+    expect(texte).toContain(`Registo comercial: ${REGISTO}.`)
+    expect(texte).toContain('Capital social: 5.000,00 EUR.')
   })
 
   it('document portugais : le pied légal dit NIF et CAE, pas SIRET ni APE', async () => {
     const texte = await texteComplet(entreePt())
-    expect(texte).toContain(' NIF : 123456789. CAE : 41000-R4.')
+    expect(texte).toContain(` NIF: 123456789. Registo comercial: ${REGISTO}. CAE: 41000-R4.`)
     expect(texte).not.toMatch(/SIRET|APE :/)
   })
 
@@ -199,20 +201,47 @@ describe('PDF V3 — encadré émetteur', () => {
     expect(mentionRegistoPt('Conservatória do Porto 12345')).toBe('Conservatória do Porto 12345.')
     // Linéaire : une longue suite de points ne bloque pas (l'ancienne regex /\.+$/ était quadratique)
     expect(mentionRegistoPt(`${'.'.repeat(50_000)}x`)).toMatch(/^Registo comercial : \.+x\.$/)
+    expect([estAlvaraPt('Alvara n.o 12345-PUB'), estAlvaraPt('IMPIC 12345'), estAlvaraPt('CRC Lisboa, Alvara 999'), estAlvaraPt('')])
+      .toEqual([true, true, false, false])
   })
 
-  it('un alvará saisi à la place du registo garde son libellé dans le pied légal', async () => {
+  it('un alvará est imprimé dans le cadre émetteur (Lei 41/2015, art. 17.º), pas répété au pied légal', async () => {
     const texte = await texteComplet(entreePt({ companyRCS: 'Alvara n.o 12345-PUB' }))
-    expect(texte).toContain(' Alvara n.o 12345-PUB.')
-    expect(texte).not.toContain('Registo comercial :')
+    const encadre = texte.slice(texte.indexOf('EMITENTE'), texte.indexOf('DESTINAT'))
+    expect(encadre).toContain('Alvara n.o 12345-PUB')
+    expect(texte.match(/Alvara n\.o 12345-PUB/g)).toHaveLength(1)
+    expect(texte).not.toContain('Registo comercial')
   })
 
-  it('document français : RCS et capital restent dans l\'encadré, adresse courte sur une ligne', async () => {
-    const page = await page1(entree({ companyRCS: 'RCS Marseille 123 456 789', companyCapital: '10 000' }))
-    expect(page).toContain('(RCS Marseille : 123456789) Tj')
-    expect(page).toContain('(Capital : 10 000 EUR) Tj')
+  it('document français : RCS et capital au pied légal (plus dans l\'encadré), adresse courte sur une ligne', async () => {
+    const entreeFr = entree({ companyRCS: 'RCS Marseille 123 456 789', companyCapital: '10 000', companySiret: '12345678900011' })
+    const page = await page1(entreeFr)
+    expect(page).not.toContain('(RCS Marseille : 123456789) Tj')
+    expect(page).not.toContain('(Capital : 10 000 EUR) Tj')
     expect(page).toContain('(Adresse : 1 rue A) Tj')
     expect(page).toContain('(Ville : 13001 Marseille) Tj')
+    const texte = await texteComplet(entreeFr)
+    expect(texte).toContain('SIRET : 12345678900011. RCS Marseille : 123456789.')
+    expect(texte).toContain('Capital social : 10 000 EUR.')
+  })
+
+  it('mention RCS / RM : mise en forme d\'avant, préfixe déduit du statut', () => {
+    expect(mentionRcsRm('RCS Marseille 123 456 789', 'sas')).toBe('RCS Marseille : 123456789')
+    expect(mentionRcsRm('123 456 789 Aix-en-Provence', 'sarl')).toBe('RCS Aix-en-Provence : 123456789')
+    expect(mentionRcsRm('123 456 789', 'ei')).toBe('RM : 123456789')
+    expect(mentionRcsRm('951 819 010 R.C.S. Aix-en-provence', 'sas')).toBe('951 819 010 R.C.S. Aix-en-provence')
+    expect(mentionRcsRm('RCS Paris B 123 456 789', 'sas')).toBe('RCS Paris B : 123456789')
+    expect(mentionRcsRm('  ', 'sas')).toBe('')
+  })
+
+  it('raison sociale : forme juridique sans doublon ni parenthèses imbriquées', () => {
+    expect(raisonSocialeAvecForme('VITFIX CONSTRUÇÕES, LDA', 'lda', 'Sociedade por Quotas (Lda.)')).toBe('VITFIX CONSTRUÇÕES, LDA')
+    expect(raisonSocialeAvecForme('Exemplo Unipessoal, Lda.', 'unipessoal', 'Unipessoal Lda.')).toBe('Exemplo Unipessoal, Lda.')
+    expect(raisonSocialeAvecForme('Construções Exemplo', 'lda', 'Sociedade por Quotas (Lda.)')).toBe('Construções Exemplo — Sociedade por Quotas (Lda.)')
+    expect(raisonSocialeAvecForme('SUD TRAVAUX', 'sas', 'SAS')).toBe('SUD TRAVAUX (SAS)')
+    expect(raisonSocialeAvecForme('SUD TRAVAUX SAS', 'sas', 'SAS')).toBe('SUD TRAVAUX SAS')
+    expect(raisonSocialeAvecForme('Jean Martin', 'ei', 'Entreprise Individuelle (EI)')).toBe('Jean Martin — Entreprise Individuelle (EI)')
+    expect(raisonSocialeAvecForme('Exemplo, S.A.', 'sa', 'Sociedade Anónima (SA)')).toBe('Exemplo, S.A.')
   })
 
   it('document français : une adresse un peu large est rétrécie sur une ligne, comme avant', async () => {
@@ -231,10 +260,11 @@ describe('PDF V3 — encadré émetteur', () => {
 
   it('un nom de société sur trois lignes agrandit l\'encadré au lieu de déborder', async () => {
     const page = await page1(entreePt({
-      companyName: 'CONSTRUCOES E REABILITACAO DO EXEMPLO IMAGINARIO DO NORTE E CENTRO, UNIPESSOAL, LDA',
+      companyName: 'CONSTRUCOES E REABILITACAO DO EXEMPLO IMAGINARIO DO NORTE E CENTRO',
       companyAddress: 'Rua A, 1', companyPhone: '', companyEmail: '', companySiret: '', companyAPE: '41000-R4',
     }))
+    expect(page).toMatch(/Tj\s*T\*\s*\([^)]*\) Tj\s*T\*/) // au moins trois lignes de nom
     const cadre = encadreEmetteur(page)
-    expect(ordonnee(page, '(CAE : 41000-R4) Tj') - cadre.bas).toBeGreaterThanOrEqual(25.5)
+    expect(ordonnee(page, '(CAE: 41000-R4) Tj') - cadre.bas).toBeGreaterThanOrEqual(25.5)
   })
 })
