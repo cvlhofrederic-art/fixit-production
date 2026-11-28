@@ -51,6 +51,30 @@ import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux
  * courant est tenu pour un compte au nom du syndicat (auNomDuSyndicat), le titulaire d'un compte à la Caisse des dépôts
  * (R95 ci-dessus) ou d'un sous-compte du centralisateur n'étant pas établi.
  *
+ * Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : le rappel « compte repris à solder »
+ * (compte_repris_a_solder) est de nouveau lancé par l'écran pour un compte repris actif dont le solde d'ouverture est
+ * saisi (comptes-bancaires-vue.ts lui passe le solde connu du compte). Le rappel lui-même est inchangé : une alerte de
+ * gestion, sans texte cité ni délai. Textes relus sur Légifrance le 28/11/2026 (versions en vigueur à cette date) ; ce
+ * n'est pas un avis juridique :
+ * - 🟢 L. 1965 art. 18-2 (version en vigueur depuis le 11/04/2024, loi n° 2024-322 du 9 avril 2024, art. 55) : l'ancien
+ *   syndic remet, dans les quinze jours de la cessation de ses fonctions, la situation de trésorerie, les références des
+ *   comptes bancaires du syndicat et les coordonnées de la banque ; dans le mois, les documents et archives ; dans les
+ *   deux mois suivant l'expiration de ce délai, l'état des comptes des copropriétaires et du syndicat, après apurement
+ *   et clôture ; à défaut, après mise en demeure, référé sous astreinte. Le texte en vigueur ne parle pas d'une remise
+ *   de fonds, ni de la clôture d'un compte bancaire ;
+ * - 🟢 D. 1967 art. 62-6 (version en vigueur depuis le 01/09/2004) : l'ancien syndic est tenu, à l'égard de
+ *   l'administrateur provisoire, des obligations de l'art. 18-2 ; art. 47 (version en vigueur depuis le 04/07/2020) :
+ *   l'administrateur provisoire désigné faute de syndic se fait remettre les références des comptes bancaires du
+ *   syndicat et l'ensemble des documents et archives ;
+ * - 🟢 L. 1965 art. 29-1, I (version en vigueur depuis le 11/04/2024) : le mandat du syndic cesse de plein droit à la
+ *   désignation de l'administrateur provisoire ; rien sur les comptes bancaires ;
+ * - 🟢 L. 1965 art. 18, II (même version) : le compte séparé est ouvert au nom du syndicat, dans l'établissement choisi
+ *   par le syndic, l'assemblée pouvant en choisir un autre à la majorité de l'art. 25 ; rien sur son sort au changement
+ *   de syndic ;
+ * - 🔵 déduit : aucun texte lu n'impose de virer le solde du compte tenu par l'ancien gestionnaire ni de le clôturer, et
+ *   aucun ne fixe de délai pour le faire ; un compte séparé ouvert au nom du syndicat peut être conservé. Solder puis
+ *   clôturer est donc une pratique de gestion : le rappel ne cite aucun texte (fondement null) et n'annonce aucun délai.
+ *
  * 🔴 Non établi : l'articulation entre le compte au nom de l'administrateur (C. com. R. 814-41) et le compte séparé au nom
  *    du syndicat (L. 1965 art. 18, II, al. 3) : aucun texte lu ne dit si l'une cède devant l'autre ; l'intitulé exact des
  *    comptes ouverts par la Caisse des dépôts (au nom de l'administrateur « ès qualités » ?) n'est pas vérifié. D'ici là,
@@ -316,6 +340,7 @@ export function controlerComptesMandat(contexte: ContexteComptesMandat): Anomali
         fondement: null,
       })
 
+  // Rappel de gestion, sans texte cité ni délai (🔵 voir l'en-tête) ; un par compte repris actif au solde non nul.
   for (const c of actifs)
     if (c.nature === 'repris_ancien_gestionnaire' && c.soldeCentimes !== 0)
       anomalies.push({

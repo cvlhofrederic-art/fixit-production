@@ -380,7 +380,7 @@ describe('vue « Comptes bancaires du mandat » avec un solde d’ouverture', ()
     expect(vue([compte({ actif: false, soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '2026-05-01' })]).comptes[0].soldeCentimes).toBe(145_000)
   })
 
-  it('comptes repris : seuls ceux sans solde d’ouverture gardent un solde inconnu ; le contrôle « à solder » reste neutralisé, et la vue compte ceux qu’il ne lit pas', () => {
+  it('comptes repris : seuls ceux sans solde d’ouverture gardent un solde inconnu ; le contrôle « à solder » lit le solde des autres (décision du 28/11/2026, point 6)', () => {
     const repris = (id: string, surcharge: Partial<Banque> = {}) => compte({ id, nature: 'repris_ancien_gestionnaire', ...surcharge })
     const ouvert = { soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '2026-05-01' }
     const rendue = vueComptesBancaires({
@@ -392,11 +392,12 @@ describe('vue « Comptes bancaires du mandat » avec un solde d’ouverture', ()
       aujourdhui: AUJOURDHUI,
     })
     expect(rendue.reprisSansSoldeConnu).toBe(1)
-    // Non réactivé par cette PR : le compte repris au solde d'ouverture saisi (1 450,00 €) ne déclenche pas le rappel.
-    expect(rendue.controle?.anomalies.map((anomalie) => anomalie.code)).not.toContain('compte_repris_a_solder')
-    // Tant que ce rappel n'est pas lancé, l'écran doit le dire aussi pour le compte repris actif au solde pourtant connu
-    // (relecture du 27/11/2026) : ni le compte repris clôturé, ni le compte courant.
-    expect(rendue.reprisAvecSoldeOuverture).toBe(1)
+    // Rappel réactivé : le seul compte repris actif au solde d'ouverture saisi (1 450,00 €) le déclenche, une fois ; ni le
+    // compte repris sans solde d'ouverture, ni les comptes repris clôturés, ni le compte courant
+    // (rappel-compte-repris-vue.test.ts).
+    expect(rendue.controle?.anomalies.map((anomalie) => anomalie.code)).toEqual(['compte_repris_a_solder'])
+    // Le contrôle tourne : aucun compte repris au solde connu n'est laissé sans rappel.
+    expect(rendue.reprisRappelNonLance).toBe(0)
   })
 })
 

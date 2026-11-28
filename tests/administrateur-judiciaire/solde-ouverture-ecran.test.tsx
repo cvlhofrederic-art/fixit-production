@@ -309,7 +309,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(titresAlertes().filter((titre) => titre.includes('non pris en compte'))).toEqual([])
   })
 
-  it('compte repris sans solde d’ouverture : solde inconnu signalé ; avec solde d’ouverture : solde affiché, sans rappel « à solder »', async () => {
+  it('compte repris sans solde d’ouverture : solde inconnu signalé ; avec solde d’ouverture : solde affiché, rappel « à solder » lancé', async () => {
     const repris = await ajouter({ nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', iban: IBAN_B })
     await rendre()
     expect(titresAlertes()).toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
@@ -325,21 +325,19 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     await rendre()
     expect(lignesComptes()[0].textContent).toContain(euros(500))
     expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
-    // Contrôle « compte repris à solder » non réactivé par cette PR.
-    expect(panneauComptes().textContent).not.toContain('non soldé')
+    // Contrôle « compte repris à solder » réactivé (décision du 28/11/2026, point 6 ; rappel-compte-repris-ecran.test.tsx).
+    expect(titresAlertes()).toContain("Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.")
   })
 
-  it('compte repris au solde d’ouverture saisi, avec un compte courant : « Comptes conformes » jamais sans le bandeau du rappel non lancé', async () => {
+  it('compte repris au solde d’ouverture saisi, avec un compte courant : jamais « Comptes conformes » tant qu’il garde un solde', async () => {
     await ajouter()
     await ajouter({ nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', iban: IBAN_B, soldeOuverture: { montant: '500', au: '2026-05-01' } })
     await rendre()
     expect(lignesComptes()[1].textContent).toContain(euros(500))
-    // Le contrôle « compte repris à solder » ne tourne pas : sans bandeau, « Comptes conformes » couvrirait un compte repris qui garde un solde.
-    expect(titresAlertes()).toContain('Comptes conformes au mode appliqué.')
-    expect(titresAlertes()).toContain("Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.")
-    expect(panneauComptes().textContent).toContain(
-      'Le solde d’ouverture est saisi, mais ce rappel ne lit pas encore le solde du compte : un compte repris qui garde un solde n’est pas signalé ici.',
-    )
+    // Le contrôle « compte repris à solder » lit le solde du compte : son rappel remplace « Comptes conformes » et le bandeau « non lancé ».
+    expect(titresAlertes()).not.toContain('Comptes conformes au mode appliqué.')
+    expect(titresAlertes()).toContain("Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.")
+    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.")
     expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
   })
 
