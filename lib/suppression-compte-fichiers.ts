@@ -34,8 +34,8 @@
 // Ce que la route n'efface jamais, mais SIGNALE au support (aVerifier : réponse 207, e-mail au support) : un
 // fichier hors de ces dossiers que désigne une colonne du compte (logo_url, profile_photo_url, kbis_url… de sa fiche,
 // références du portfolio, user_metadata). Une colonne ne prouve pas que le fichier est à lui : le navigateur écrit
-// logo_url, profile_photo_url, id_document_url et user_metadata (toutes les colonnes avant le garde du 23/10/2026), un
-// compte pourrait y mettre l'adresse du fichier d'un autre. Le support ne l'efface qu'après avoir vérifié que rien
+// logo_url, profile_photo_url et user_metadata (toutes les colonnes avant le garde du 23/10/2026), un compte pourrait y
+// mettre l'adresse du fichier d'un autre. Le support ne l'efface qu'après avoir vérifié que rien
 // d'autre ne le désigne (docs/conformite/sentry-alerts.md, alerte 8). Ne sont signalés que des objets qui existent, au
 // format des noms du stockage (jamais une valeur quelconque d'une colonne), hors des fichiers de la société d'un
 // sous-compte (`protegees`) et de ceux qu'une autre fiche désigne par la même adresse. Ce sont surtout les fichiers
@@ -90,10 +90,12 @@ const SEGMENT_STOCKAGE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 const LONGUEUR_CHEMIN_MAX = 1024
 /**
  * Colonnes de la fiche où une AUTRE fiche peut désigner le même fichier (retirerFichiersDesignesAilleurs) : celles du
- * schéma de production. Sans id_document_verso_url, absente de la production d'après la route : une colonne absente
- * ferait échouer chaque recoupement, et le fichier resterait à vérifier.
+ * schéma de production (relevé du 28/11/2026, tests/helpers/colonnes-profiles-artisan.ts), id_document_verso_url
+ * comprise. Jamais id_document_url ni portfolio_photos, des migrations mais absentes de la production : PostgREST refuse
+ * tout le filtre pour une seule colonne inconnue (42703), le recoupement échouerait à chaque fois et chaque fichier
+ * resterait à vérifier.
  */
-const COLONNES_RECOUPEES = ['logo_url', 'profile_photo_url', 'kbis_url', 'insurance_url', 'id_document_url'] as const
+export const COLONNES_RECOUPEES = ['logo_url', 'profile_photo_url', 'kbis_url', 'insurance_url', 'id_document_verso_url'] as const
 
 export type ClientStockage = Pick<SupabaseClient, 'storage'>
 export type ClientBase = Pick<SupabaseClient, 'from'>

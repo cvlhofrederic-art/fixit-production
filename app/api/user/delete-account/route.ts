@@ -5,7 +5,9 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { refusEffacementGestionnaireQr } from '@/lib/aj-signalement/serveur-compte'
-import { colonneInconnue, lireParValeursQr, lirePagesQr, tableAbsenteQr, type ErreurBase } from '@/lib/aj-signalement/serveur'
+import {
+  colonneInconnue, lireParValeursQr, lirePagesQr, lotsPourFiltreQr, tableAbsenteQr, type ErreurBase,
+} from '@/lib/aj-signalement/serveur'
 import { suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 import {
   cheminsDesignesParFiches,
@@ -221,8 +223,9 @@ async function compteDetientDesDocuments(
 // base : si une référence restante l'en empêche, rien n'est effacé (jamais un compte à moitié vidé) ; une suppression
 // restée sans réponse (coupure réseau, passerelle en échec, exception) est vérifiée en relisant le compte : disparu, la
 // suppression continue ; présent, rien n'est effacé ; impossible à relire, réponse 500 suppression_non_confirmee et
-// e-mail au support. Ses données sans lien de cascade (fiche et ce qui la désigne sans action, fiche de particulier, réservations, tables
-// syndic, équipe d'une société BTP…) sont effacées ensuite, puis ses fichiers relevés, dans une promesse confiée à
+// e-mail au support, la fiche dépubliée dès la demande. Ses données sans lien de cascade (fiche, dépubliée d'abord, et ce
+// qui la désigne sans action, fiche de particulier et favoris, réservations, séries fiscales portugaises, tables syndic,
+// équipe d'une société BTP et son journal…) sont effacées ensuite, puis ses fichiers relevés, dans une promesse confiée à
 // after() (ctx.waitUntil du Worker, par OpenNext) et attendue par la réponse : une connexion coupée ne l'arrête pas. Un
 // échec à ce stade, ou un fichier qui reste (lot refusé, plafond d'appels, fichier ancien hors des dossiers du compte, à
 // vérifier avant effacement), rend 207. Le support en est prévenu par un e-mail envoyé AVANT la réponse, avec de quoi
@@ -323,10 +326,55 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
+  // Même chose pour les lignes qui désignent une ligne liée à la fiche, que la fiche efface en cascade : `colonne` de
+  // `table` remise à null pour les lignes de `tableLiee` dont `colonneLiee` vaut `id` (lues d'abord, puis mises à jour par
+  // lots). Sert aux crédits d'un filleul (credits_log.referral_id, sans action d'après le relevé du 28/11/2026) nés d'un
+  // parrainage de la fiche (referrals.parrain_id, en cascade) : sans cela, ils retiendraient le parrainage, donc la fiche.
+  const safeDetacherParLien = async (table: string, colonne: string, tableLiee: string, colonneLiee: string, id: string) => {
+    try {
+      const liees = await lirePagesQr<{ id: string }>(() => supabaseAdmin
+        .from(tableLiee).select('id').eq(colonneLiee, id).order('id', { ascending: true }))
+      if (!liees.ok) {
+        if (!tableOuColonneAbsente(liees.erreur)) errors.push(`${table}.${colonne}: ${liees.erreur.message ?? 'lecture impossible'}`)
+        return
+      }
+      for (const lot of lotsPourFiltreQr(liees.valeur.map((ligne) => ligne.id))) {
+        const { error } = await supabaseAdmin.from(table).update({ [colonne]: null }).in(colonne, lot)
+        if (error && !tableOuColonneAbsente(error)) {
+          errors.push(`${table}.${colonne}: ${error.message}`)
+          return
+        }
+      }
+    } catch (e: unknown) {
+      errors.push(`${table}.${colonne}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  // Dépublie la fiche (active à false) : en tête de la phase 3, et dès une suppression non confirmée. Une fois la
+  // migration 20261128b appliquée, la suppression du compte laisse la fiche, user_id vide, et une fiche active sans compte
+  // s'affiche dans la recherche comme une fiche d'annuaire, avec son téléphone (app/fr/recherche/page.tsx). La base la
+  // dépublie déjà dans la même instruction (déclencheur ab_depublier_fiche_sans_compte de la migration) ; la route le
+  // refait en défense en profondeur, et c'est elle seule qui dépublie la fiche d'un compte resté présent après une
+  // suppression non confirmée. Les pages publiques ne montrent qu'une fiche active (recherche, fiche, sitemap, artisans à
+  // proximité, simulateur ; lecture anonyme : politique « active = true ») : si la phase 3 s'arrête avant d'effacer la
+  // fiche, elle reste au moins hors de vue. Rend true si la fiche est dépubliée ; un échec compte parmi les erreurs
+  // (207 en phase 3, support prévenu).
+  const depublierFiche = async (ficheId: string) => {
+    try {
+      const { error } = await supabaseAdmin.from('profiles_artisan').update({ active: false }).eq('id', ficheId)
+      if (!error) return true
+      errors.push(`profiles_artisan.active: ${error.message}`)
+    } catch (e: unknown) {
+      errors.push(`profiles_artisan.active: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    return false
+  }
+
   try {
     // ── Phase 1 : lecture seule, AVANT toute suppression ──
-    // '*' : les colonnes de fichiers de la fiche servent au relevé (phase 1 bis), sans échouer sur une colonne absente
-    // du schéma de production (id_document_verso_url, portfolio_photos).
+    // '*' : les colonnes de fichiers de la fiche servent au relevé (phase 1 bis), sans échouer sur une colonne des
+    // migrations absente du schéma de production (id_document_url et portfolio_photos ; id_document_verso_url y est :
+    // relevé du 28/11/2026, tests/helpers/colonnes-profiles-artisan.ts).
     const { data: artisan, error: erreurFiche } = await supabaseAdmin
       .from('profiles_artisan')
       .select('*')
@@ -395,10 +443,13 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Une seule opération de la base, qui emporte les données rattachées au compte par cascade : si une référence
-    // restante l'en empêche (charges fixes, candidatures, avis laissé, rapports de chantier, message envoyé… ; et, si la
-    // fiche ou la fiche de particulier partent en cascade avec le compte, ce qui les désigne sans action : action de
-    // profiles_artisan.user_id et de profiles_client.id absente du relevé du 28/11/2026, docs/conformite/sentry-alerts.md,
-    // sous la requête 4 bis), rien n'est effacé.
+    // restante l'en empêche (charges fixes, candidatures, avis laissé, rapports de chantier, message envoyé…), rien n'est
+    // effacé. Relevé de la production du 28/11/2026 (docs/conformite/sentry-alerts.md, sous la requête 4 bis) : la fiche
+    // part aussi en cascade (profiles_artisan.user_id) tant que la migration 20261128b n'est pas appliquée, et ce qui la
+    // désigne sans action (réservations reçues, avis, déclarations sociales, filleuls, crédit d'un filleul) fait alors
+    // refuser la suppression ; une fois la migration appliquée (SET NULL), la fiche reste, user_id vide, dépubliée par la
+    // base dans la même instruction (déclencheur de la migration), et la phase 3 l'efface. Aucune clé sur
+    // profiles_client.id : la fiche de particulier reste, la phase 3 l'efface.
     const suppression = await supprimerCompteAuth(userId)
     // Exception de la suppression, compte relu présent : rien n'est effacé, réponse d'une erreur inattendue (ci-dessous).
     if (suppression.etat === 'exception') throw suppression.erreur
@@ -424,8 +475,21 @@ export async function DELETE(request: NextRequest) {
         userId: userId.substring(0, 8),
         ...identifiants,
       }, new Error('Suppression de compte RGPD non confirmée'))
+      // La fiche est dépubliée dès la demande (relecture adverse du 28/11/2026, cinquième passe) : si le compte existe
+      // encore, elle resterait sinon publique jusqu'à l'intervention du support, alors que la personne a demandé la
+      // suppression de son compte ; s'il a disparu, la base l'a déjà dépubliée (déclencheur de la migration 20261128b) ou
+      // effacée (cascade, avant elle). L'e-mail dit si elle l'est : un échec la laisse peut-être publique.
+      // Dépublication puis e-mail dans une seule promesse, confiée à after() dès son lancement (contrôle final du
+      // 28/11/2026) : une appli fermée pendant la dépublication ne fait pas perdre l'e-mail. Elle ne rejette jamais :
+      // depublierFiche et signalerSuppressionIncomplete attrapent leurs erreurs.
       const fichiers = restesFichiers(releve.releve, { effaces: 0, enEchec: [], horsPlafond: [] })?.journal
-      const signalement = prevenirSupport({ ...identifiants, supprimeLe, tables: [], fichiers, suppressionNonConfirmee: true })
+      const signalement = (async () => {
+        const ficheDepubliee = artisanId ? await depublierFiche(artisanId) : undefined
+        await prevenirSupport({
+          ...identifiants, supprimeLe, tables: [], fichiers, suppressionNonConfirmee: true,
+          ...(ficheDepubliee === undefined ? {} : { ficheDepubliee }),
+        })
+      })()
       confierAuWorker(signalement)
       await signalement
       return NextResponse.json({ error: MESSAGE_SUPPRESSION_NON_CONFIRMEE, code: 'suppression_non_confirmee' }, { status: 500 })
@@ -446,6 +510,11 @@ export async function DELETE(request: NextRequest) {
 
         // ── Phase 3 : données sans lien de cascade avec le compte (jamais un devis ni une facture : il n'y en a aucun) ──
 
+        // En tête : la fiche dépubliée (elle reste après la suppression du compte une fois la migration 20261128b
+        // appliquée, déjà dépubliée par la base ; avant elle, elle est déjà partie en cascade et la mise à jour ne touche
+        // aucune ligne)
+        if (artisanId) await depublierFiche(artisanId)
+
         // 3a. Messages de booking
         await safeDelete('booking_messages', 'sender_id', userId)
 
@@ -454,6 +523,7 @@ export async function DELETE(request: NextRequest) {
 
         // 3c. Tables de la fiche artisan ou société (fiche lue en phase 1)
         if (artisanId) {
+          // Séries fiscales portugaises que désignerait la fiche (celles du compte : 3f)
           await safeDelete('pt_fiscal_series', 'artisan_id', artisanId)
 
           // Photos artisan
@@ -480,6 +550,10 @@ export async function DELETE(request: NextRequest) {
           await safeDelete('declarations_sociales', 'artisan_id', artisanId, tableOuColonneAbsente)
           await safeDelete('referral_risk_log', 'artisan_id', artisanId, tableOuColonneAbsente)
 
+          // Crédits qu'un filleul a reçus d'un parrainage de la fiche : ils restent au filleul, sans leur lien vers le
+          // parrainage, que la fiche efface en cascade
+          await safeDetacherParLien('credits_log', 'referral_id', 'referrals', 'parrain_id', artisanId)
+
           // Filleuls de la fiche : ils gardent leur compte et leur fiche, leur lien vers ce parrain est retiré
           await safeDetacher('profiles_artisan', 'referral_parrain_id', artisanId)
 
@@ -492,6 +566,9 @@ export async function DELETE(request: NextRequest) {
         await safeDelete('reviews', 'client_id', userId, tableOuColonneAbsente)
         await safeDelete('profiles_client', 'id', userId)
         await safeDelete('profiles_client', 'user_id', userId)
+        // Favoris du particulier (/api/favorites : client_id = le compte ; aucune clé vers la fiche mise en favori dans le
+        // relevé de la production du 28/11/2026)
+        await safeDelete('client_favorites', 'client_id', userId)
 
         // 3e. Syndic tables (si syndic/admin)
         // Supprimer d'abord les tables dépendantes
@@ -513,12 +590,18 @@ export async function DELETE(request: NextRequest) {
         // du 28/11/2026 ; effacées ici aussi pour le cas B de la procédure, où le compte reste)
         await safeDelete('subscriptions', 'user_id', userId)
         await safeDelete('artisan_notifications', 'artisan_id', userId)
+        // Séries fiscales portugaises du compte : /api/portugal-fiscal/series les crée avec artisan_id = le compte (au cas B
+        // de la procédure, où le compte reste, elles sont gardées avec la numérotation)
+        await safeDelete('pt_fiscal_series', 'artisan_id', userId)
 
         // 3g. Tracking sessions
         await safeDelete('tracking_sessions', 'artisan_id', userId)
 
-        // 3h. BTP : équipe de la société (company_id n'a aucun lien vers le compte) et charges fixes restantes
+        // 3h. BTP : équipe de la société (company_id n'a aucun lien vers le compte), son journal (pro_team_audit_log :
+        // adresse e-mail et rôle de chaque invité, acceptations ; company_id sans clé, migration 048) et charges fixes
+        // restantes. Le journal d'une société où un salarié a agi reste à cette société.
         await safeDelete('pro_team_members', 'company_id', userId)
+        await safeDelete('pro_team_audit_log', 'company_id', userId)
         await safeDelete('charges_fixes', 'owner_id', userId)
 
         // ── Phase 4 : fichiers relevés en phase 1 bis, effacés seau par seau, par lots (le compte n'existe plus) ──

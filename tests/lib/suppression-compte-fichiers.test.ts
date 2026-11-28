@@ -12,7 +12,9 @@
 //   réserve de l'effacement), chemins protégés, seau absent, erreurs du stockage ; sessions de suivi retrouvées par
 //   l'index du compte seulement, quel que soit leur âge, celles des autres jamais lues ; colonnes du compte hors de ses
 //   dossiers : à vérifier, avec leur colonne, seulement des objets qui existent, au format du stockage, non protégés ;
-// - retirerFichiersDesignesAilleurs : un fichier qu'une autre fiche désigne n'est plus à vérifier ;
+// - retirerFichiersDesignesAilleurs : un fichier qu'une autre fiche désigne n'est plus à vérifier, recoupé sur les seules
+//   colonnes du schéma de la production (constat 2 du contrôle final de la quatrième passe : id_document_url, absente de
+//   la production, faisait refuser chaque filtre) ;
 // - effacerFichiersReleves et restesFichiers : lots de 100, lot refusé ou levé sans arrêter les suivants, plafond,
 //   journal borné, un reste qui n'est jamais 0 ;
 // - contrôle final du 27/11/2026 : une session de suivi qui reste (non vérifiée, lot refusé, plafond) garde son entrée
@@ -34,6 +36,7 @@ const { DOSSIERS_PROPRIETAIRE, DOSSIERS_RACINE, SEAUX_DEPOT } = await import('@/
 const { StoragePathError } = await import('@/lib/security/storage-path')
 const { appelsStockageQr, clientStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
 const { baseQr } = await import('../helpers/aj-signalement-base')
+const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
 
 const U = '0a000000-0000-4000-8000-000000000001'
 const F = '0a000000-0000-4000-8000-0000000000f1'
@@ -381,7 +384,7 @@ describe('releverFichiersDuCompte', () => {
 
 describe('retirerFichiersDesignesAilleurs', () => {
   const logo = 'logos/1764000000000_dddddddd.png'
-  const piece = `${AUTRE}/identity/piece-identite.jpg`
+  const piece = `${AUTRE}/identity-verso/piece-identite-verso.jpg`
   const releveAvec = (...fichiers: Array<[string, string, string]>) => {
     const releve = releveVide()
     for (const [seau, chemin, colonne] of fichiers) releve.aVerifier.set(`${seau}/${chemin}`, { seau, chemin, colonnes: new Set([colonne]) })
@@ -391,13 +394,41 @@ describe('retirerFichiersDesignesAilleurs', () => {
   it('désigné par une autre fiche (URL publique ou chemin nu) : retiré ; par la seule fiche du compte : reste à vérifier', async () => {
     baseQr.etat.tables.profiles_artisan = [
       { id: F, user_id: U, logo_url: urlPublique(PP, logo), kbis_url: 'kbis/1761000000000_abcd1234.pdf' },
-      { id: FICHE_AUTRE, user_id: AUTRE, logo_url: urlPublique(PP, logo), id_document_url: piece },
+      { id: FICHE_AUTRE, user_id: AUTRE, logo_url: urlPublique(PP, logo), id_document_verso_url: piece },
     ]
-    const releve = releveAvec([PP, logo, 'logo_url'], [AD, piece, 'id_document_url'], [AD, 'kbis/1761000000000_abcd1234.pdf', 'kbis_url'])
+    const releve = releveAvec([PP, logo, 'logo_url'], [AD, piece, 'id_document_verso_url'], [AD, 'kbis/1761000000000_abcd1234.pdf', 'kbis_url'])
     await M.retirerFichiersDesignesAilleurs(baseQr.client as never, releve, F)
     expect([...releve.aVerifier.keys()]).toEqual([`${AD}/kbis/1761000000000_abcd1234.pdf`])
     // Lecture seule.
     expect(baseQr.etat.ecritures).toEqual([])
+  })
+
+  // Constat 2 du contrôle final de la quatrième passe (28/11/2026) : COLONNES_RECOUPEES nommait id_document_url, absente
+  // de la production ; PostgREST refusait alors chaque filtre (42703) et aucun fichier n'était jamais retiré.
+  it('colonnes recoupées : toutes dans le schéma de la production (id_document_verso_url comprise, jamais id_document_url)', () => {
+    expect(M.COLONNES_RECOUPEES.filter((c) => !COLONNES_PROFILES_ARTISAN_PRODUCTION.includes(c))).toEqual([])
+    expect(M.COLONNES_RECOUPEES).toContain('id_document_verso_url')
+    expect(M.COLONNES_RECOUPEES).not.toContain('id_document_url')
+    // Chaque colonne de fichier de la fiche présente en production est recoupée.
+    const presentes = M.COLONNES_FICHIERS_FICHE.map((c) => c.colonne).filter((c) => COLONNES_PROFILES_ARTISAN_PRODUCTION.includes(c))
+    expect([...M.COLONNES_RECOUPEES].sort((a, b) => a.localeCompare(b))).toEqual(presentes.sort((a, b) => a.localeCompare(b)))
+  })
+
+  it('schéma de la production simulé (un filtre sur id_document_url y est refusé, 42703) : un fichier qu’une autre fiche désigne par id_document_verso_url ou logo_url est retiré', async () => {
+    baseQr.etat.colonnesConnues.profiles_artisan = COLONNES_PROFILES_ARTISAN_PRODUCTION
+    // Contre-épreuve : la base simulée refuse bien un filtre sur une colonne absente, comme PostgREST.
+    type Lecture = { select: (colonnes: string) => { or: (expression: string) => PromiseLike<{ error: { code: string } | null }> } }
+    const refus = await (baseQr.client.from('profiles_artisan') as unknown as Lecture).select('id').or('id_document_url.eq.x')
+    expect(refus.error?.code).toBe('42703')
+    baseQr.etat.tables.profiles_artisan = [
+      { id: F, user_id: U },
+      { id: FICHE_AUTRE, user_id: AUTRE, logo_url: urlPublique(PP, logo), id_document_verso_url: piece },
+    ]
+    const releve = releveAvec([PP, logo, 'logo_url'], [AD, piece, 'id_document_verso_url'], [AD, 'kbis/1761000000000_abcd1234.pdf', 'kbis_url'])
+    await M.retirerFichiersDesignesAilleurs(baseQr.client as never, releve, F)
+    expect([...releve.aVerifier.keys()]).toEqual([`${AD}/kbis/1761000000000_abcd1234.pdf`])
+    // Une lecture par fichier, chacune aboutie : aucune n'a nommé une colonne absente de la production.
+    expect(baseQr.etat.lectures.filter((l) => l.table === 'profiles_artisan')).toHaveLength(3)
   })
 
   it('compte sans fiche : toute fiche compte ; base en erreur : le fichier reste à vérifier', async () => {

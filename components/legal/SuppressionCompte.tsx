@@ -10,8 +10,10 @@
 //   de l'appli (suppressionEnLigneOuverte, lib/suppression-compte.ts, que la route applique aussi) ;
 // - données effacées : celles que supprime DELETE /api/user/delete-account (app/api/user/delete-account/route.ts) : ses
 //   tables, dont la fiche de particulier (profiles_client, créée par /api/bookings : nom, téléphone, adresse ; en
-//   production id = le compte), les avis reçus par la fiche (booking_reviews, reviews), ses déclarations sociales et son
-//   parrainage (referral_risk_log, referrals en cascade, lien des filleuls retiré), les avis laissés par le compte
+//   production id = le compte) et ses favoris (client_favorites, /api/favorites), les avis reçus par la fiche
+//   (booking_reviews, reviews), ses déclarations sociales, les parrainages qu'elle a faits (referrals en cascade avec
+//   leur journal, referral_risk_log de la fiche, lien des filleuls retiré), le journal de l'équipe d'une société
+//   (pro_team_audit_log), les avis laissés par le compte
 //   (reviews ; un avis de booking_reviews fait refuser la suppression par la base, le support l'efface), puis les
 //   fichiers du stockage rangés sous les dossiers du compte (lib/suppression-compte-fichiers.ts : photo de profil et
 //   logo, photos de chantier, documents de Conformité et photos des Références chantiers, libellés des menus du tableau
@@ -30,11 +32,14 @@
 //   une heure pour les autres envois des fichiers du compte (DUREE_CACHE_DEPOT : /api/upload, /api/artisan-photos,
 //   pièces d'inscription, suivi GPS ; chaque envoi la pose, tests/lib/durees-cache-envois.test.ts), un an pour une
 //   photo ou un logo envoyé par /api/save-logo avant la mise en production de ce correctif (depuis le 23/10/2026) ;
-// - conservé, avec sa durée et sa raison, et rien d'autre (aucune autre phrase de la page ne dit garder quoi que ce
-//   soit, sauf la copie en cache, bornée) : devis et factures et leur numérotation (10 ans ; refus 409 de la route,
-//   doc_sequences en ON DELETE RESTRICT), le profil professionnel que ces documents désignent (devis.artisan_id et
-//   factures.artisan_id en ON DELETE RESTRICT : la fiche reste, réduite à l'identité de l'émetteur, procédure du
-//   support, cas B), les autres pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie :
+// - conservé, avec sa durée et sa raison (aucune autre phrase de la page ne dit garder quoi que ce soit, sauf la copie
+//   en cache, bornée) : devis et factures, leur numérotation et leurs brouillons (10 ans ; refus 409 de la route, qui
+//   compte les brouillons, doc_sequences en ON DELETE RESTRICT ; la procédure du support garde les brouillons avec les
+//   documents), le profil professionnel que ces documents ou leur seule numérotation désignent (devis.artisan_id et
+//   factures.artisan_id en ON DELETE RESTRICT : la fiche reste, réduite aux mentions de l'émetteur que garde la
+//   requête 7 de la procédure, assurance et médiateur compris tant que le comptable ne les a pas tranchés, cas B ; la
+//   requête 0 y mène aussi un compte qui n'a que la numérotation), les autres pièces comptables d'une société
+//   (dépenses, situations de travaux, retenues de garantie :
 //   ON DELETE RESTRICT, refus de la base, gardées par le support comme les factures ; DC4, pointages et charges fixes
 //   sont, eux, effacés à la main), ce qu'un salarié a fait pour sa société (à la société, qui le gère : la route
 //   n'efface jamais ce qui est à la société ; ses Références chantiers et ses documents de Conformité, rangés sous son
@@ -44,7 +49,12 @@
 //   production avant de donner l'adresse à Google Play : la tâche de la migration 042 n'y existe pas, relevé du
 //   28/11/2026). Relevé de la production du 27/11/2026 : aucun objet dans les seaux tracking, booking-attachments,
 //   artisan-photos ni dans aucun autre seau que profile-photos et artisan-documents ; les 9 fichiers que plus rien ne
-//   désigne y relèvent d'un effacement à la main, dont la page ne dépend pas ;
+//   désigne y relèvent d'un effacement à la main, dont la page ne dépend pas. Une seule chose reste sans figurer sur la
+//   page, décision de Frédéric en attente (journal anti-fraude du parrainage ; docs/conformite/sentry-alerts.md, liste
+//   d'actions) : pour un professionnel inscrit par le lien d'un parrain, ce que le parrainage de ce parrain garde de son
+//   inscription (referrals : ip_clic, ip_inscription, date_inscription, stripe_customer_id_filleul) et les lignes du
+//   journal anti-fraude écrites au nom du parrain (referral_risk_log). La page dit donc effacés « les parrainages que vous
+//   avez faits », pas tous ; elle n'est pas à donner à Google Play avant cette décision ;
 // - suppression faite à la main (demande par e-mail, compte refusé en ligne) : le support efface les données et les
 //   fichiers du compte dans les 30 jours, sauf ce que « conservé » garde (docs/conformite/sentry-alerts.md,
 //   « Suppression faite à la main ») ;
@@ -56,6 +66,12 @@
 //   le compte dans une conversation (conversation_messages.sender_id : PostgreSQL vérifie cette clé avant que la
 //   cascade des conversations n'efface leurs messages, si bien qu'un message de ses propres conversations retient aussi
 //   le compte, tests/lib/procedure-suppression-manuelle.execution.test.ts) ; tests/helpers/cles-suppression-compte.ts) ;
+// - professionnel qui a reçu une réservation, un avis, une déclaration sociale ou un filleul : sa fiche et ce qui la
+//   désigne sont effacés en ligne (phase 3 de la route, fiche dépubliée d'abord, par la base puis par la route) une fois
+//   appliquée la migration 20261128b (profiles_artisan.user_id en set null, et déclencheur qui dépublie la fiche dont le
+//   compte disparaît) ; avant elle, la fiche part en cascade avec le compte et la base refuse la suppression (500), un
+//   refus que la page ne nomme pas : la migration s'applique une fois terminé et vérifié le déploiement de la route,
+//   jamais avant, et avant de donner l'adresse à Google Play (MOBILE_GUIDE.md) ;
 // - salarié d'une société : ses devis et factures appartiennent à la société (route, commentaire du 25/11/2026), comme
 //   sa fiche d'équipe (pro_team_members, membres_btp), ses pointages (pointages_btp : heures et, en mode géolocalisé,
 //   positions d'arrivée et de départ) et les fichiers de la société qu'il a déposés, que la route ne touche pas.
@@ -160,8 +176,8 @@ const EFFACE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'activite',
-    fr: '**Votre activité** : réservations, avis laissés, messages envoyés, notifications, abonnement, déclarations sociales et parrainages.',
-    pt: '**A sua atividade**: reservas, avaliações deixadas, mensagens enviadas, notificações, subscrição, declarações à Segurança Social e programa de recomendação.',
+    fr: '**Votre activité** : réservations, favoris, avis laissés, messages envoyés, notifications, abonnement, déclarations sociales et les parrainages que vous avez faits.',
+    pt: '**A sua atividade**: reservas, favoritos, avaliações deixadas, mensagens enviadas, notificações, subscrição, declarações à Segurança Social e as referenciações que fez no programa de recomendação.',
   },
   {
     id: 'societe',
@@ -188,13 +204,13 @@ const CONSERVE_TITRE: Bilingue = { fr: 'Ce qui est conservé, et combien de temp
 const CONSERVE: ReadonlyArray<Ligne> = [
   {
     id: 'documents',
-    fr: '**Devis et factures**, avec leur numérotation : 10 ans, la durée de conservation des documents comptables imposée par la loi. Un compte qui en contient ne peut pas être supprimé en ligne (voir ci-dessous).',
-    pt: '**Orçamentos e faturas**, com a respetiva numeração: 10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei. Uma conta que os contenha não pode ser eliminada online (ver abaixo).',
+    fr: '**Devis et factures**, avec leur numérotation et leurs brouillons : 10 ans, la durée de conservation des documents comptables imposée par la loi, que nous appliquons aussi aux brouillons. Un compte qui en contient ne peut pas être supprimé en ligne (voir ci-dessous).',
+    pt: '**Orçamentos e faturas**, com a respetiva numeração e os respetivos rascunhos: 10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei, que aplicamos também aos rascunhos. Uma conta que os contenha não pode ser eliminada online (ver abaixo).',
   },
   {
     id: 'emetteur',
-    fr: '**Profil professionnel d’un compte dont les devis et factures sont conservés** : le nom, l’adresse et les identifiants légaux de l’émetteur, qui figurent sur ces documents : 10 ans, comme eux.',
-    pt: '**Perfil profissional de uma conta cujos orçamentos e faturas são conservados**: o nome, a morada e os números de identificação legal do emitente, que constam desses documentos: 10 anos, tal como eles.',
+    fr: '**Profil professionnel d’un compte dont les devis, les factures ou leur numérotation sont conservés** : le nom, la forme juridique, le capital, l’adresse et les identifiants légaux de l’émetteur, et les mentions de son assurance professionnelle et de son médiateur, qui figurent sur ces documents : 10 ans, comme eux.',
+    pt: '**Perfil profissional de uma conta cujos orçamentos, faturas ou respetiva numeração são conservados**: o nome, a forma jurídica, o capital social, a morada e os números de identificação legal do emitente, e as menções do seu seguro profissional e da entidade de resolução alternativa de litígios, que constam desses documentos: 10 anos, tal como eles.',
   },
   {
     id: 'pieces',
@@ -223,8 +239,8 @@ const DOCUMENTS: Morceaux<'avant' | 'apres'> = {
     pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4, encargos fixos e relatórios de obra; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados, uma avaliação deixada a um profissional ou uma mensagem enviada numa conversa. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
   },
   apres: {
-    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et l’identité de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
-    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e a identificação do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
   },
 }
 

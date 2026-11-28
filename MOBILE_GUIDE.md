@@ -345,29 +345,58 @@ relancer en `draft`.
   compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
   Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
-  la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison, et rien d'autre :
-  devis et factures et leur numérotation, avec le profil professionnel qu'ils désignent réduit à l'identité de
-  l'émetteur (nom, adresse, identifiants légaux), et les autres pièces comptables d'une société (10 ans, la loi), ce
-  qu'un salarié a fait pour sa société (à elle, qui le gère : pointages et leur position compris) et le journal de
-  sécurité (1 an : export des données et demande de suppression). Une copie d'un fichier effacé peut rester dans un
+  la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
+  factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
+  l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
+  médiateur), et les autres pièces comptables d'une société (10 ans, la loi), ce qu'un salarié a fait pour sa société (à
+  elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
+  demande de suppression). Reste aussi, sans que la page le dise encore, ce que le parrainage d'un parrain garde de
+  l'inscription d'un filleul (journal anti-fraude : décision ci-dessous). Une copie d'un fichier effacé peut rester dans un
   cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
   FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
   suivi, aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page
-  ne dépend pas ; après la mise en production, relancer le relevé unique (images remplacées restées à la racine, et
-  fichiers des comptes supprimés avant : docs/conformite/sentry-alerts.md, « Relevé unique… », ses deux requêtes)
-  avant de donner l'adresse.
+  ne dépend pas ; après la mise en production, relancer le relevé unique (images remplacées restées à la racine de
+  `profile-photos`, fichiers des comptes supprimés avant, fichiers posés à la racine des seaux de dépôt que plus rien
+  ne désigne : docs/conformite/sentry-alerts.md, « Relevé unique… », ses trois requêtes) avant de donner l'adresse.
 - **Avant de donner l'adresse de la page à Google Play, et au plus tard avant le 19/03/2027** : appliquer en production
   `supabase/migrations/20261128_audit_logs_cleanup.sql` (Frédéric clique Run dans l'éditeur SQL de Supabase). La page
   promet un journal de sécurité gardé 1 an ; le 28/11/2026, aucune tâche ne purge `audit_logs` en production (la tâche
   de la migration 042 n'y existe pas ; plus ancienne ligne du 19/03/2026). Contrôle :
   `select jobname, schedule, active from cron.job where jobname = 'audit_logs_cleanup';`.
-- **Avant de donner l'adresse de la page à Google Play** : relever (lecture seule, requête 4 de
-  docs/conformite/sentry-alerts.md) l'action de `profiles_artisan.user_id` et une éventuelle clé de `profiles_client.id`
-  vers le compte, absentes du relevé du 28/11/2026 ; en cascade, elles font refuser la suppression en ligne d'un
-  professionnel qui a une réservation, un avis reçu, une déclaration sociale ou un filleul (ou d'un particulier qui a
-  une réservation), un refus que la page ne nomme pas. Et décider, avec le comptable, de la durée réelle de
+- **Une fois le déploiement de la branche feat/stores-android-v1 terminé et vérifié, jamais avant, et avant de donner
+  l'adresse de la page à Google Play** : appliquer en production
+  `supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql` (Frédéric clique Run dans l'éditeur SQL de
+  Supabase). Déploiement terminé : GitHub → **Actions** → **Deploy to Cloudflare Workers**, le run du commit de fusion
+  est vert (environ 7 minutes après la fusion ; tant qu'il tourne ou s'il échoue, c'est la route de main qui répond).
+  Relevé du 28/11/2026 : `profiles_artisan.user_id` est en cascade, si bien que la suppression du compte emporte la
+  fiche, et la base la refuse (500, rien n'est effacé) pour tout professionnel qui a reçu une réservation (28 en
+  production), un avis, une déclaration sociale ou un filleul, un refus que la page ne nomme pas ; la migration passe la
+  clé en `set null` et pose un déclencheur qui dépublie la fiche dont le compte disparaît. Jamais avant la fin du
+  déploiement : la route de main supprimerait le compte et laisserait la fiche, avec ses données et ce qui la désigne,
+  sans prévenir le support ; celle de la branche l'efface avec ce qui la désigne. Entre la fin du déploiement et la
+  migration, une demande refusée ainsi (500) se traite à la main (cas A de docs/conformite/sentry-alerts.md). Contrôle :
+  `select conname, confdeltype, convalidated from pg_constraint where conrelid = 'public.profiles_artisan'::regclass and
+  contype = 'f' and confrelid = 'auth.users'::regclass;` rend une ligne, `n`, `true` ; `select tgname from pg_trigger
+  where tgrelid = 'public.profiles_artisan'::regclass and tgname = 'ab_depublier_fiche_sans_compte';` rend une ligne.
+  Ensuite, pour une suppression faite à la main : jamais « Delete user » avant la requête 3 de
+  docs/conformite/sentry-alerts.md, sans quoi la fiche resterait, `user_id` vide, dépubliée mais avec ses données. Et
+  tant que la clé est en `set null`, jamais de retour du site à une version antérieure à cette branche (retour arrière
+  du Worker dans Cloudflare, annulation de la fusion) sans remettre d'abord la clé en cascade (Frédéric clique Run ;
+  `<nom>` : le `conname` du contrôle) : `alter table public.profiles_artisan drop constraint <nom>, add constraint <nom>
+  foreign key (user_id) references auth.users (id) on delete cascade;`.
+- **Avant de donner l'adresse de la page à Google Play** : décider, avec le comptable, de la durée réelle de
   conservation des devis et des factures : la page dit 10 ans, aucune tâche ne les supprime (la migration 083
   anonymise le client à 11 ans).
+- **Avant de donner l'adresse de la page à Google Play** : valider le cas B de la procédure du support avec le
+  comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
+  forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
+  forme de la fermeture du compte. La page annonce l'état d'aujourd'hui ; la réaligner sur la décision.
+- **Avant de donner l'adresse de la page à Google Play** : décider du journal anti-fraude du parrainage. Un filleul qui
+  supprime son compte laisse, dans le parrainage de son parrain, les adresses IP de son clic et de son inscription, sa
+  date d'inscription et son identifiant client de paiement, et les lignes du journal anti-fraude écrites au nom du
+  parrain (adresse IP, navigateur) ; ni la route ni la procédure ne les effacent, la page ne l'annonce pas. Effacer
+  (phase 3 et requêtes 3 et 5), ou garder avec une ligne « Ce qui est conservé » (raison, durée) :
+  docs/conformite/sentry-alerts.md, liste d'actions.
 - Fin de la suppression du compte : les phases 3 (tables sans cascade) et 4 (fichiers) de
   `DELETE /api/user/delete-account`, et l'e-mail au support, tournent dans une promesse confiée à `after()` (OpenNext la
   passe à `ctx.waitUntil` du Worker) et attendue par la réponse : si l'appli est fermée pendant la suppression, le

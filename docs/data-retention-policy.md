@@ -26,7 +26,7 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 |---|---|---|---|---|
 | Comptes utilisateurs | Profils, credentials, préférences | Durée du compte actif | Contrat (Art. 6(1)(b)) | Suppression immédiate sur demande utilisateur |
 | Réservations | Bookings, messages associés, historique | 3 ans après complétion | Intérêt légitime (Art. 6(1)(f)) | Anonymisation des données personnelles prévue (section 3.3), non planifiée : aucune tâche `anonymize-old-bookings` en production (relevé du 28/11/2026), décision de Frédéric |
-| Factures / Devis | PDF, montants, SIRET, NIF, numérotation (`doc_sequences`) ; pour une société, ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) | 10 ans (FR, Code de commerce L123-22 : documents comptables et pièces justificatives) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Aucune suppression à expiration aujourd'hui : la migration 083 anonymise, au bout de 11 ans, le client des devis et des factures en base (tâches `anonymize_old_devis_monthly` et `anonymize_old_factures_monthly`), sans rien supprimer ; l'identité de l'émetteur, les documents de `user_storage` et les autres pièces comptables restent tels quels (durée réelle, et fin de la conservation, à décider par Frédéric avec son comptable) ; un compte qui en détient n'est pas supprimé en ligne (refus 409, ou 500 de la base) et la suppression faite par le support les garde |
+| Factures / Devis | PDF, montants, SIRET, NIF, numérotation (`doc_sequences`), brouillons compris (garde à valider avec le comptable) ; pour une société, ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) | 10 ans (FR, Code de commerce L123-22 : documents comptables et pièces justificatives) / 10 ans (PT, Código Comercial Art. 40) | Obligation légale (Art. 6(1)(c)) | Aucune suppression à expiration aujourd'hui : la migration 083 anonymise, au bout de 11 ans, le client des devis et des factures en base (tâches `anonymize_old_devis_monthly` et `anonymize_old_factures_monthly`), sans rien supprimer ; l'identité de l'émetteur, les documents de `user_storage` et les autres pièces comptables restent tels quels (durée réelle, et fin de la conservation, à décider par Frédéric avec son comptable) ; un compte qui en détient n'est pas supprimé en ligne (refus 409, ou 500 de la base) et la suppression faite par le support les garde |
 | Données fiscales PT | Fichiers SAF-T, numéros ATCUD, séries | 10 ans (Portaria 363/2010) | Obligation légale (Art. 6(1)(c)) | Archivage longue durée, suppression à expiration |
 | Paiements Stripe | Transactions, refunds, disputes | 7 ans | Obligation fiscale | Géré par Stripe (hors de notre contrôle direct) |
 | Audit logs | Actions utilisateur, adresses IP, user_agent | 1 an | RGPD Art. 30 (registre des traitements) | Purge à un an par la tâche `pg_cron` `audit_logs_cleanup` de la migration `20261128_audit_logs_cleanup.sql`, à appliquer en production : aucune tâche ne purge `audit_logs` le 28/11/2026 (section 3.1) |
@@ -35,7 +35,7 @@ Le périmètre couvre l'ensemble des données stockées dans Supabase (PostgreSQ
 | Logs Sentry | Erreurs, stack traces, breadcrumbs | 90 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Sentry (rétention configurée dans le projet) |
 | Logs Langfuse | Traces IA, prompts, réponses | 30 jours | Intérêt légitime (Art. 6(1)(f)) | Géré par Langfuse (rétention configurée côté service) |
 | Emails (Resend) | Corps des emails, destinataires, statuts | 30 jours | Contrat (Art. 6(1)(b)) | Géré par Resend (suppression automatique) |
-| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables (ligne « Factures / Devis », 10 ans), avec, pour un compte qui en garde, l'identité de l'émetteur dans sa fiche (nom, adresse, identifiants légaux : 10 ans, comme eux ; la fiche est dépubliée et le compte fermé sans être supprimé) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
+| Comptes supprimés | Aucune donnée personnelle conservée, sauf le journal de sécurité (ligne « Audit logs », 1 an) et les documents comptables, leur numérotation et leurs brouillons (ligne « Factures / Devis », 10 ans), avec, pour un compte qui en garde, les mentions de l'émetteur dans sa fiche (nom, forme juridique, capital, adresse, identifiants légaux, assurance et médiateur : 10 ans, comme eux ; la fiche est dépubliée et le compte fermé sans être supprimé ; cas B à valider par Frédéric avec son comptable) ; et, pour un professionnel inscrit par le lien d'un parrain, ce que le parrainage de ce parrain garde de son inscription (`referrals` : adresses IP du clic et de l'inscription, date d'inscription, identifiant client de paiement) et les lignes du journal anti-fraude écrites au nom du parrain (`referral_risk_log` : adresse IP, navigateur) : sans durée ni mention sur la page publique à ce jour, décision de Frédéric à prendre avant de donner la page à Google Play (`docs/conformite/sentry-alerts.md`, liste d'actions) | 0 jour pour le reste (suppression immédiate en ligne, 30 jours au plus à la main) | RGPD Art. 17 (droit à l'effacement) | Compte, tables de la phase 3 de la route et cascades, puis fichiers (section 3.2) |
 | Signalements de suppression incomplète | E-mail au support (`contact@vitfix.io`) : identifiants du compte supprimé, de sa fiche et, pour un salarié, de sa société ; tables et chemins des fichiers restés (jamais l'adresse e-mail ni le nom) | Jusqu'à la fin de la suppression, au plus tard 30 jours après celle du compte | Obligation légale (Art. 17 : mener l'effacement à son terme) | Effacé par le support une fois la suppression terminée ; copie chez Resend 30 jours (ligne « Emails ») |
 
 ---
@@ -85,16 +85,23 @@ Vérification, chaque mois (lecture seule) : `select jobname, schedule, active f
    `rapports_btp.chantier_id` vers ses chantiers, effacés en cascade avec le compte), message envoyé par le compte
    dans une conversation, même la sienne (`conversation_messages.sender_id`, vérifiée avant la cascade des
    conversations). La page publique nomme chacun de ces refus ;
-   le support les traite à la main (cas A de la procédure). Le relevé ne donne pas l'action de
-   `profiles_artisan.user_id` ni d'une éventuelle clé de `profiles_client.id` vers le compte : si la fiche, ou la fiche de
-   particulier, part en cascade avec le compte, ce qui la désigne sans action (réservations, avis, déclarations sociales,
-   filleuls) fait aussi refuser la suppression, un refus que la page ne nomme pas (à relever par la requête 4 de la
-   procédure ; décision de Frédéric). Une suppression restée sans réponse (coupure réseau, passerelle en échec : 502,
-   503 ou 504, exception) est vérifiée en relisant le compte : disparu, la suppression continue ; présent, rien n'est
-   effacé ; impossible à relire, réponse 500 `suppression_non_confirmee` et e-mail au support, qui vérifie et termine.
-5. **Tables sans lien de cascade** (phase 3 de la route : fiche et ce qui la désigne sans action, avis reçus,
-   déclarations sociales, journal du parrainage, lien des filleuls retiré, fiche de particulier par son identifiant,
-   réservations, équipe d'une société…), jamais un devis ni une facture.
+   le support les traite à la main (cas A de la procédure). La clé de la fiche vers le compte
+   (`profiles_artisan.user_id`) est en cascade (même relevé ; aucune clé sur `profiles_client.id`) : tant que la
+   migration `20261128b_profiles_artisan_user_id_set_null.sql` n'est pas appliquée, la fiche part avec le compte, et ce
+   qui la désigne sans action (réservations reçues, avis, déclarations sociales, filleuls, crédit d'un filleul) fait
+   aussi refuser la suppression, un refus que la page ne nomme pas. La migration la passe en `set null`, et pose un
+   déclencheur qui dépublie la fiche dont le compte disparaît, une fois terminé et vérifié le déploiement de la route
+   qui efface la fiche (étape 5), jamais avant ; tant que la clé est en `set null`, aucun retour du site à une version
+   antérieure sans remettre d'abord la clé en cascade (`docs/conformite/sentry-alerts.md`, liste d'actions). Une
+   suppression restée sans réponse (coupure réseau, passerelle en échec : 502, 503 ou 504, exception) est vérifiée en
+   relisant le compte : disparu, la suppression continue ; présent, rien n'est effacé ; impossible à relire, réponse
+   500 `suppression_non_confirmee`, fiche dépubliée dès la demande et e-mail au support, qui vérifie et termine.
+5. **Tables sans lien de cascade** (phase 3 de la route : fiche, dépubliée d'abord (`active` à false), et ce qui la
+   désigne sans action, avis reçus, déclarations sociales, journal anti-fraude des parrainages qui la désignent, lien
+   des filleuls et des crédits de leurs parrainages retiré, fiche de particulier par son identifiant et favoris,
+   réservations, séries fiscales portugaises, équipe d'une société et son journal…), jamais un devis ni une facture. Le
+   parrainage par lequel le compte s'est inscrit reste à son parrain, avec ce qu'il garde de cette inscription (ligne
+   « Comptes supprimés » ci-dessus).
 6. **Fichiers relevés**, effacés seau par seau. Ce qui reste (lot refusé, plafond d'appels, fichier « à vérifier » hors
    des dossiers du compte) rend une réponse 207 ; avant de répondre, la route le signale au support par e-mail
    (`lib/suppression-compte-signalement.ts`), qui l'efface à la main sous 30 jours (`docs/conformite/sentry-alerts.md`,
@@ -107,8 +114,9 @@ passe à `ctx.waitUntil` du Worker) et attendue par la réponse : une connexion 
 **Suppression faite par le support** (demande par e-mail, compte refusé en ligne) : même périmètre, à la main, sous 30
 jours, documents comptables exceptés ; les fichiers sont relevés avant la suppression du compte, puis effacés par
 l'interface Storage de Supabase ; un compte qui détient des documents à conserver n'est pas supprimé mais fermé, et sa
-fiche, que ces documents désignent, est gardée, dépubliée et réduite à l'identité de l'émetteur (forme à décider par
-Frédéric, avec son comptable) (`docs/conformite/sentry-alerts.md`, « Suppression faite à la main », cas B).
+fiche, que ces documents désignent, est gardée, dépubliée et réduite aux mentions de l'émetteur que portent ces
+documents (forme à décider par Frédéric, avec son comptable) (`docs/conformite/sentry-alerts.md`, « Suppression faite à
+la main », cas B).
 
 Aucun e-mail de confirmation n'est envoyé à l'utilisateur. Le délai maximal est de 30 jours après la demande (politique
 de confidentialité) ; en ligne, la suppression est immédiate, sauf les restes signalés par une réponse 207.

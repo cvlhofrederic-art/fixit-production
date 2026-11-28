@@ -288,4 +288,24 @@ describe('message au support', () => {
     expect(lignes).toContain('- tracking/TRK-1.json')
     expect(texte).toContain('et les restes de fichiers listés ci-dessus, s’il y en a.')
   })
+
+  // Relecture adverse du 28/11/2026, cinquième passe : une suppression non confirmée dont le compte existe encore laissait
+  // la fiche publique, téléphone compris, jusqu'à l'intervention du support, et l'e-mail ne le disait pas. La route la
+  // dépublie dès la demande ; l'e-mail dit si c'est fait, ou comment la dépublier sans attendre.
+  it('suppression non confirmée : l’e-mail dit si la fiche est dépubliée, ou comment la dépublier sans attendre', () => {
+    const depubliee = messageSignalement(signalement({ fichiers: undefined, suppressionNonConfirmee: true, ficheDepubliee: true })).texte.split('\n')
+    expect(depubliee).toContain('Fiche dépubliée dès la demande (active à false) : la demande de suppression vaut retrait de la fiche, qui n’apparaît plus dans la recherche même si le compte existe encore ; si elle existe encore, elle reste à effacer (requête 3).')
+    expect(depubliee.join('\n')).not.toContain('Fiche encore publique')
+    const publique = messageSignalement(signalement({ fichiers: undefined, suppressionNonConfirmee: true, ficheDepubliee: false })).texte.split('\n')
+    expect(publique).toContain(`Fiche encore publique : sa dépublication (active à false) a échoué ; si le compte existe encore, elle reste visible dans la recherche. La dépublier sans attendre (éditeur SQL, écriture) : update public.profiles_artisan set active = false where id = '${FICHE}';`)
+    expect(publique.join('\n')).not.toContain('Fiche dépubliée dès la demande')
+    // Sans fiche, ou suppression confirmée (la base dépublie ou efface la fiche) : aucune de ces lignes.
+    for (const texte of [
+      messageSignalement(signalement({ fiche: null, fichiers: undefined, suppressionNonConfirmee: true, ficheDepubliee: false })).texte,
+      messageSignalement(signalement({ ficheDepubliee: false })).texte,
+      messageSignalement(signalement({ fichiers: undefined, suppressionNonConfirmee: true })).texte,
+    ]) {
+      expect(texte).not.toMatch(/Fiche dépubliée dès la demande|Fiche encore publique/)
+    }
+  })
 })

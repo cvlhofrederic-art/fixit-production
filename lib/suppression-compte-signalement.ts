@@ -52,6 +52,12 @@ export interface SignalementSuppression {
    * supprimé ; rien d'autre ne l'est (les phases 3 et 4 de la route n'ont pas tourné).
    */
   suppressionNonConfirmee?: boolean
+  /**
+   * Suppression non confirmée d'un compte qui a une fiche : true, la route l'a dépubliée dès la demande (active à
+   * false) ; false, sa dépublication a échoué, et la fiche reste publique si le compte existe encore. Absent : pas de
+   * fiche, ou suppression confirmée (la base dépublie alors la fiche, ou l'efface).
+   */
+  ficheDepubliee?: boolean
   /** Date de la suppression du compte (ou de la demande, si elle n'est pas confirmée). */
   supprimeLe: Date
 }
@@ -86,7 +92,7 @@ const RUBRIQUES: ReadonlyArray<{ cle: Exclude<keyof JournalRestes, 'fichiersRest
 
 /** Objet et texte de l'e-mail au support. */
 export function messageSignalement(signalement: SignalementSuppression): { sujet: string; texte: string } {
-  const { compte, fiche, societe, tables, fichiers, erreurInattendue, suppressionNonConfirmee, supprimeLe } = signalement
+  const { compte, fiche, societe, tables, fichiers, erreurInattendue, suppressionNonConfirmee, ficheDepubliee, supprimeLe } = signalement
   const echeance = dateJour(echeanceEffacement(supprimeLe))
   const heure = `${deuxChiffres(supprimeLe.getUTCHours())}:${deuxChiffres(supprimeLe.getUTCMinutes())}`
   const lignes = [
@@ -106,6 +112,13 @@ export function messageSignalement(signalement: SignalementSuppression): { sujet
       ? [
         'Tables à vider pour ce compte : toutes celles de la requête 3, si le compte n’existe plus',
         'Fichiers du compte : aucun n’a été effacé ; la requête 1 retrouve ceux de ses dossiers',
+        // La route dépublie la fiche dès la demande ; un échec la laisse publique si le compte existe encore.
+        ...(fiche && ficheDepubliee === true
+          ? ['Fiche dépubliée dès la demande (active à false) : la demande de suppression vaut retrait de la fiche, qui n’apparaît plus dans la recherche même si le compte existe encore ; si elle existe encore, elle reste à effacer (requête 3).']
+          : []),
+        ...(fiche && ficheDepubliee === false
+          ? [`Fiche encore publique : sa dépublication (active à false) a échoué ; si le compte existe encore, elle reste visible dans la recherche. La dépublier sans attendre (éditeur SQL, écriture) : update public.profiles_artisan set active = false where id = '${fiche}';`]
+          : []),
       ]
       : [
         `Tables à vider pour ce compte : ${tables.length > 0 ? tables.join(', ') : 'aucune'}`,
