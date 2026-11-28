@@ -127,6 +127,9 @@ function villeLisible(suite: string): string {
  */
 function rueLisible(rue: string): string {
   return rue.normalize('NFC').replace(/^[^\p{L}\d]+/u, '').replaceAll(/(\d)[.:](?=\s)/gu, '$1,')
+    // Route d'une seule lettre après un numéro (« 45, N 7 route de Lyon », « 45 D 7 route de Lyon ») : une route numérotée,
+    // comme « RN 7 » (précis au n° 7, à 470 m du n° 45 ; quinzième relecture du 28/11/2026).
+    .replaceAll(/(\d)(\s*,?\s+)([ND])(\s+)(\d{1,4})(?![\p{L}\d])/gu, '$1$2R$3$4$5')
     .replaceAll(/(?<![\p{L}\d])(\p{L}{2,})(\d{1,4})(?![\p{L}\d])/gu, (colle: string, mot: string, numero: string) =>
       estUnMotDeComplement(mot, motComplement(mot)) ? `${mot} ${numero}` : colle)
 }
@@ -697,17 +700,48 @@ function lireAdresse(rue: string): Lecture | null {
 }
 
 /**
- * 2 et 3 : numéro au milieu d'un morceau, sinon après la voie. Un numéro au milieu écrit APRÈS un morceau qui commence par
- * une voie n'est jamais celui du chantier : c'est un accès, une livraison ou une autre adresse (« Rue Paradis 12, accès par
- * le 3 rue Thubaneau » : le 12 ; « Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau », « Résidence Le Parc, rue Paradis,
- * accès par le 3 rue Thubaneau » : aucune lecture). Ces adresses étaient précises à l'accès, à 399 m (quatorzième et
- * quinzième relectures du 28/11/2026).
+ * 2 et 3 : numéro au milieu d'un morceau, sinon après la voie. Un numéro au milieu douteux (milieuDouteux : un accès, une
+ * livraison ou une autre adresse) n'est jamais celui du chantier (« Rue Paradis 12, accès par le 3 rue Thubaneau » : le 12,
+ * lu après la voie ; « Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau », « Résidence Le Parc, rue Paradis, accès par le
+ * 3 rue Thubaneau » : aucune lecture). Ces adresses étaient précises à l'accès, à 399 m (quatorzième et quinzième
+ * relectures du 28/11/2026).
  */
 function numeroAuMilieuOuApres(morceaux: Morceaux): Lecture | null {
   const milieu = numeroAuMilieu(morceaux)
-  const apresUneVoie = milieu !== null && morceaux.slice(0, milieu.morceaux[0]).some(commenceParUneVoie)
-  return (apresUneVoie ? null : milieu) ?? numeroApres(morceaux)
+  const apres = numeroApres(morceaux)
+  if (milieu === null) return apres
+  if (!milieuDouteux(morceaux, milieu.morceaux[0])) return milieu
+  // Numéro au milieu douteux : la voie écrite avec son numéro AVANT lui reste lue ; écrite après, deux adresses, aucune
+  // lecture (« Résidence Les Pins 10 rue Paradis, rue Thubaneau 3 », « Accès par le 3 rue Thubaneau, rue Paradis 12 »).
+  return apres !== null && Math.max(...apres.morceaux) < milieu.morceaux[0] ? apres : null
 }
+
+/** Morceau qui écrit une voie, en tête ou après un numéro ou un complément (« rue Paradis », « 12 Bât B rue Paradis »). */
+const ecritUneVoie = (mots: readonly string[]) => commenceParUneVoie(mots) || mots.some((_, p) => p > 0 && ouvreUneVoie(mots, p))
+
+/** Morceau réduit à un numéro (« 12 », « 12 bis »). */
+const numeroSeul = (mots: readonly string[] | undefined) => mots !== undefined && lireNumero(mots, 0)?.fin === mots.length
+
+/**
+ * Le morceau `k` porte un autre numéro de rue possible : un numéro suivi d'une voie (« 3 rue Thubaneau », « accès par le
+ * 3 rue Thubaneau »), une voie suivie de son numéro (« rue Paradis 12 »), ou un numéro seul écrit après une voie (« rue
+ * Paradis, 40 »).
+ */
+const autreNumeroDeRue = (morceaux: Morceaux, k: number) => {
+  const mots = morceaux[k]
+  return mots.some((_, p) => numeroDeLaVoie(mots, p, false)) || (commenceParUneVoie(mots) && numeroFinal(mots, k) !== null)
+    || (numeroSeul(mots) && k > 0 && commenceParUneVoie(morceaux[k - 1]))
+}
+
+/**
+ * Numéro lu au milieu du morceau `m` qui peut être celui d'un accès, d'une livraison, d'une facturation ou d'une autre
+ * adresse : une voie est écrite avant lui (« Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau », « 12 Bât B rue Paradis,
+ * accès … »), ou un autre morceau porte un numéro de rue (« Facturation : 3 rue Thubaneau - Chantier : 12 rue Paradis »,
+ * « Accès par le 3 rue Thubaneau, rue Paradis 12 »). Aucune lecture plutôt que l'accès, à 399 m (quinzième relecture du
+ * 28/11/2026). Dans son propre morceau, finDuMilieu borne déjà la lecture.
+ */
+const milieuDouteux = (morceaux: Morceaux, m: number) =>
+  morceaux.slice(0, m).some(ecritUneVoie) || morceaux.some((_, k) => k !== m && autreNumeroDeRue(morceaux, k))
 
 /** Morceau qui finit par le numéro d'un complément (« rue Paradis lot 12 », « rue Paradis Bât 3 »). */
 const finitParUnComplement = (mots: readonly string[]) => estUneBorne(mots.at(-1)) && precedeParUnComplement(mots, mots.length - 1, true)
@@ -823,9 +857,13 @@ const nomSuiviDUneVoieNumerotee = (voie: string, morceaux: Morceaux, k: number) 
  * Paradis » ; « 12, Le Cours Saint-Louis, 5 rue Paradis »). Ces adresses étaient précises au mauvais numéro ou dans la voie
  * d'un nom, entre 195 et 280 m (treizième relecture du 28/11/2026).
  */
-const voieEcriteAilleurs = (morceaux: Morceaux, k: number, indice: number) =>
-  !estUneVoieNommee(morceaux[indice]) && ((k > 0 && estUneVoieNommee(morceaux[k - 1])) || complementAvecSaVoie(morceaux[indice])
-    || avantLaProchaineVoie(morceaux, indice + 1).some(voieNumerotee))
+function voieEcriteAilleurs(morceaux: Morceaux, k: number, indice: number): boolean {
+  const voieAvant = k > 0 && estUneVoieNommee(morceaux[k - 1])
+  // Deux voies chacune avec son numéro (« rue Thubaneau, 3, rue Paradis, 40 », « rue Paradis 12, 3, rue Thubaneau ») : le
+  // numéro seul n'est pas lu avec la voie qui suit (une chimère au 3 rue Paradis ; quinzième relecture du 28/11/2026).
+  if (estUneVoieNommee(morceaux[indice])) return voieAvant && (numeroSeul(morceaux[indice + 1]) || numeroFinal(morceaux[k - 1], k - 1) !== null)
+  return voieAvant || complementAvecSaVoie(morceaux[indice]) || avantLaProchaineVoie(morceaux, indice + 1).some(voieNumerotee)
+}
 
 /** Complément qui porte une voie collée (« 2e étage rue X », « Bât B rue X »). */
 const voieColleeAUnComplement = (mots: readonly string[]) =>
@@ -887,8 +925,9 @@ function numeroAuMilieu(morceaux: Morceaux): Lecture | null {
   for (const [k, mots] of morceaux.entries()) {
     let trouve: Lecture | null = null
     const tete = continueUneSuite(morceaux, k)
+    const fin = finDuMilieu(mots)
     let i = 1
-    while (i < mots.length) {
+    while (i < fin) {
       const numero = precedeParUnComplement(mots, i, false, tete) ? null : lireNumero(mots, i)
       if (numero && suiviDUneVoie(mots, numero.fin)) trouve = lecture(numero, texte(mots.slice(numero.fin)), texte(mots.slice(i)), [k])
       i = numero ? numero.fin : i + 1
@@ -896,6 +935,28 @@ function numeroAuMilieu(morceaux: Morceaux): Lecture | null {
     if (trouve) return trouve
   }
   return null
+}
+
+/**
+ * Fin de la lecture au milieu d'un morceau qui commence par une voie : le numéro de cette voie (« Rue Paradis 12 accès par le
+ * 3 rue Thubaneau » : rien après le 12, l'accès était précis à 399 m ; quinzième relecture du 28/11/2026). Un numéro suivi
+ * d'une voie ne l'arrête pas (« Villa Les Roses 12 avenue Foch »), ni le nombre d'un nom suivi du numéro de la voie (« Cité
+ * des 4000 12 rue Paradis »), ni le numéro d'un complément écrit juste après le type (« Villa 3 5 rue Paradis », « Square 4
+ * 5 rue Paradis »).
+ */
+function finDuMilieu(mots: readonly string[]): number {
+  if (!commenceParUneVoie(mots)) return mots.length
+  const numeroDeSaVoie = mots.findIndex((_, j) => {
+    const numero = j >= 2 && !precedeParUnComplement(mots, j, true) ? lireNumero(mots, j) : null
+    return numero !== null && !suiviDUneVoie(mots, numero.fin) && !numeroSuiviDUneVoie(mots, numero.fin)
+  })
+  return numeroDeSaVoie < 0 ? mots.length : numeroDeSaVoie
+}
+
+/** Numéro de rue suivi de sa voie au mot `i` (« 12 rue Paradis »). */
+function numeroSuiviDUneVoie(mots: readonly string[], i: number): boolean {
+  const numero = lireNumero(mots, i)
+  return numero !== null && suiviDUneVoie(mots, numero.fin)
 }
 
 /** Un type de voie au mot `fin`, et au moins un mot après lui (« Les 4 Cours » est un nom de résidence). */

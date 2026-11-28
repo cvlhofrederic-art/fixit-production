@@ -1423,6 +1423,12 @@ describe('numeroEtVoieSaisis', () => {
       // Quinzième relecture : un numéro au milieu écrit après la voie du chantier est celui d'un accès (refus du côté sûr).
       'Rue Paradis 12 Bât B, accès par le 3 rue Thubaneau', 'Rue Paradis 12 2e étage, accès par le 3 rue Thubaneau',
       'Résidence Le Parc, rue Paradis, accès par le 3 rue Thubaneau', 'rue Paradis, accès par le 3 rue Thubaneau',
+      // Accès dans le même morceau que la voie du chantier ; complément après le numéro puis accès ; facturation, accès ou
+      // autre adresse écrits avant le chantier, ou après un numéro au milieu ; route d'une seule lettre après le numéro.
+      'Rue Paradis 12 accès par le 3 rue Thubaneau', 'Rue Paradis 12 / accès par le 3 rue Thubaneau', 'Rue Paradis 12 : accès par le 3 rue Thubaneau',
+      '12 Bât B rue Paradis, accès par le 3 rue Thubaneau', '12 Lot 5 rue Paradis, accès par le 3 rue Thubaneau',
+      'Facturation : 3 rue Thubaneau - Chantier : 12 rue Paradis', 'Accès par le 3 rue Thubaneau, rue Paradis 12',
+      'Résidence Les Pins 10 rue Paradis, rue Thubaneau 3', '45 N 7 route de Lyon', '45 D 7 route de Lyon', '1250 D 559 route de Cassis',
     ]) expect(numeroEtVoieSaisis(rue), rue.slice(0, 60)).toBeNull()
     // Témoins : préposition d'un seul numéro, singuliers en s ou x, zones nommées (voies de la BAN), zone numérotée sautée.
     for (const [rue, texte] of <Array<[string, string]>>[
@@ -1497,13 +1503,18 @@ describe('numeroEtVoieSaisis', () => {
       ['12 Villa Seurat, accès par le 101 rue de la Tombe-Issoire', '12 Villa Seurat'],
       ['40, Résidence Les Pins, Allée 3 rue Paradis', '40 Allée 3 rue Paradis'], ['12, Portail 2 rue Paradis', '12 Portail 2 rue Paradis'],
       ['45, RN 7 route de Lyon', '45 route de Lyon'], ['45, Bât B, RN 7 route de Lyon', '45 route de Lyon'],
-      // Un numéro au milieu écrit AVANT une voie suivie de son numéro garde la lecture (la première adresse).
-      ['Résidence Les Pins 10 rue Paradis, rue Thubaneau 3', '10 rue Paradis'],
       // Contre-épreuves de la quatorzième relecture : voie sans type après un nom (« La Canebière », un lieu-dit) ; numéro
       // en fin d'un complément (« Bât B 5 ») ; la première adresse quand une voie nommée suit un nom de lieu.
       ['12, Le Cours Saint-Louis, 5 La Canebière', '5 La Canebière'], ['12, Les Terrasses, 5 Les Granges', '5 Les Granges'],
       ['12 Villa Les Roses, 5 La Canebière', '5 La Canebière'], ['12, Bât B 5, rue Paradis', '12 rue Paradis'],
       ['12 Villa Seurat, rue de la Tombe-Issoire, 5 rue Paradis', '12 Villa Seurat'],
+      // Quinzième relecture : le chantier écrit en premier garde sa lecture ; deux voies chacune avec son numéro (pas de
+      // chimère au 3 rue Paradis) ; route d'une seule lettre après le numéro ; « N 12 » en tête reste un « n° ».
+      ['Accès par le 3 rue Thubaneau, 12 rue Paradis', '12 rue Paradis'], ['rue Thubaneau, 3, rue Paradis, 40', '40 rue Paradis'],
+      ['rue Paradis 12, 3, rue Thubaneau', '12 rue Paradis'], ['45, N 7 route de Lyon', '45 route de Lyon'], ['N 12 rue Paradis', '12 rue Paradis'],
+      ['Lieu-dit Les Granges 5 route de Lyon', '5 route de Lyon'], ['Cité des 4000 12 rue Paradis', '12 rue Paradis'],
+      ['Villa Les Mimosas 12 chemin des Vignes', '12 chemin des Vignes'], ['Square 4 5 rue Paradis', '5 rue Paradis'],
+      ['Rue Paradis 3, 12, avenue du Prado', '3 Rue Paradis'],
     ]) expect(numeroEtVoieSaisis(rue)?.texte, rue).toBe(texte)
     // Témoins : au singulier, le numéro qui suit celui du complément est celui de la rue.
     expect(numeroEtVoieSaisis('Lot 5 12 rue des Lilas')?.texte).toBe('12 rue des Lilas')
