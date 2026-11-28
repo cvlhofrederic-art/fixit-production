@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { validateBody, artisanPhotosPatchSchema } from '@/lib/validation'
 import { StoragePathError, assertStoragePath, buildStoragePath } from '@/lib/security/storage-path'
 import { DUREE_LIEN_7_JOURS_S, signerValeurs } from '@/lib/storage/liens-stockage'
+import { DUREE_CACHE_DEPOT } from '@/lib/storage/dossiers-depot'
 
 // Photos des sociétés BTP (rôle pro_societe, lu dans app_metadata, non modifiable par le client) : la ligne garde le
 // chemin du fichier et chaque lecture rend un lien frais de 7 jours (la durée d'avant, pour les photos reprises dans
@@ -219,6 +220,8 @@ export async function POST(request: NextRequest) {
       .upload(filename, buffer, {
         contentType: typeImage.mime,
         upsert: false,
+        // Une heure au plus en cache : la copie qui peut rester après l'effacement du compte (DUREE_CACHE_DEPOT).
+        cacheControl: DUREE_CACHE_DEPOT,
       })
 
     if (uploadError) {
