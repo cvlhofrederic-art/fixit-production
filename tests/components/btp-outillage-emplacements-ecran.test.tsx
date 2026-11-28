@@ -1,0 +1,239 @@
+// tests/components/btp-outillage-emplacements-ecran.test.tsx — écran « Ferramentas e viaturas » (28/11/2026) : onglets
+// Ferramentas, Viaturas et Locais séparés, ferramentas rangées dans une viatura, pontos de obra nommés, déplacement
+// d'une sélection (vers l'armazém…), et la vérification du vendredi qui compte les ferramentas de la viatura de l'obra.
+// Serveur simulé : fetch remplacé, réponses de /api/btp/outillage écrites ici. Données fictives.
+
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ContexteOutillage, OutilEcran } from '@/lib/btp/outillage-regles'
+
+const etat = vi.hoisted(() => ({ locale: 'pt' }))
+vi.mock('@/lib/i18n/context', () => ({ useLocale: () => etat.locale, useTranslation: () => ({ t: (c: string) => c }) }))
+vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: async () => 'tok' }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
+
+import { toast } from 'sonner'
+import { OutillageSection } from '@/components/dashboard/btp/OutillageSection'
+
+const VILLA = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
+const CARRINHA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e01'
+const BERBEQUIM = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e11'
+const BETONEIRA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e13'
+const ESCADOTE = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e14'
+const MARTELO = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e15'
+const AGUEDA = '8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f01'
+
+const el = (id: string, type: 'outil' | 'vehicule', nom: string, ou: Partial<Pick<OutilEcran, 'chantierId' | 'pointId' | 'viaturaId'>>): OutilEcran => ({
+  id, type, categorie: type === 'outil' ? 'main' : null, nom, reference: type === 'vehicule' ? 'AA-00-BB' : null, quantite: 1,
+  chantierId: null, pointId: null, viaturaId: null, ...ou, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20',
+})
+
+const contexteGerente = (): ContexteOutillage => ({
+  disponible: true, gestion: true, rattachement: 'aucun', aujourdhui: '2026-11-27', vendredi: '2026-11-27',
+  chantiers: [{ id: VILLA, titre: 'Moradia Gaia', adresse: 'Rua A, Gaia', etat: 'a_faire', derniere: null }],
+  lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
+  points: [{ id: AGUEDA, nom: 'Armazém Águeda', adresse: 'Rua Exemplo 1, Águeda' }],
+  pointsDisponibles: true,
+  outils: [
+    el(CARRINHA, 'vehicule', 'Carrinha Master', { chantierId: VILLA }),
+    el(BERBEQUIM, 'outil', 'Berbequim', { viaturaId: CARRINHA }),
+    el(BETONEIRA, 'outil', 'Betoneira', { chantierId: VILLA }),
+    el(ESCADOTE, 'outil', 'Escadote', { pointId: AGUEDA }),
+    el(MARTELO, 'outil', 'Martelo', {}),
+  ],
+  verifications: [],
+})
+
+let reponses: { get: ContexteOutillage; post: { status: number; corps: Record<string, unknown> } }
+let envois: Array<Record<string, unknown>>
+
+beforeEach(() => {
+  etat.locale = 'pt'
+  envois = []
+  reponses = { get: contexteGerente(), post: { status: 200, corps: {} } }
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      envois.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(reponses.post.corps), { status: reponses.post.status })
+    }
+    return new Response(JSON.stringify(reponses.get), { status: 200 })
+  }))
+})
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+const ouvrir = async (onglet: string) => {
+  render(<OutillageSection />)
+  fireEvent.click(await screen.findByRole('button', { name: onglet }))
+}
+const ligneDe = (texte: string) => screen.getAllByRole('row').find(r => r.textContent?.includes(texte)) as HTMLElement
+
+describe('onglets séparés', () => {
+  it('le gérant a Ferramentas, Viaturas et Locais ; l’encarregado ne les a pas', async () => {
+    render(<OutillageSection />)
+    for (const nom of ['Ferramentas', 'Viaturas', 'Locais']) expect(await screen.findByRole('button', { name: nom })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Inventário' })).toBeNull()
+  })
+
+  it('l’encarregado (sans gestion) ne voit ni Ferramentas, ni Viaturas, ni Locais', async () => {
+    reponses.get = { ...contexteGerente(), gestion: false, rattachement: 'relie', lieux: [], points: [], pointsDisponibles: false }
+    render(<OutillageSection />)
+    expect(await screen.findByRole('button', { name: 'Verificação de sexta-feira' })).toBeTruthy()
+    for (const nom of ['Ferramentas', 'Viaturas', 'Locais']) expect(screen.queryByRole('button', { name: nom })).toBeNull()
+  })
+})
+
+describe('Ferramentas', () => {
+  it('sans les viaturas ; dit où est chaque ferramenta (viatura et son obra, ponto de obra, armazém)', async () => {
+    await ouvrir('Ferramentas')
+    expect(screen.queryByText('Carrinha Master', { selector: 'div' })).toBeNull()
+    expect(within(ligneDe('Berbequim')).getByText('🚐 Carrinha Master · Moradia Gaia')).toBeTruthy()
+    expect(within(ligneDe('Escadote')).getByText('📍 Armazém Águeda')).toBeTruthy()
+    expect(within(ligneDe('Martelo')).getByText('Armazém')).toBeTruthy()
+  })
+
+  it('le filtre d’une obra montre aussi les ferramentas de la viatura qui y est', async () => {
+    await ouvrir('Ferramentas')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por localização' }), { target: { value: `chantier:${VILLA}` } })
+    const noms = screen.getAllByRole('row').map(r => r.textContent ?? '')
+    expect(noms.some(t => t.includes('Berbequim'))).toBe(true)
+    expect(noms.some(t => t.includes('Betoneira'))).toBe(true)
+    expect(noms.some(t => t.includes('Escadote'))).toBe(false)
+  })
+
+  it('déjà à destination : le message le dit au lieu d’annoncer un déplacement', async () => {
+    await ouvrir('Ferramentas')
+    reponses.post = { status: 200, corps: { deplaces: 0 } }
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Martelo' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Deslocar a seleção' })).getByRole('button', { name: 'Deslocar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Já estava tudo em « Armazém ».'))
+  })
+
+  it('sélectionner plusieurs ferramentas et les deslocar d’un coup vers l’armazém', async () => {
+    await ouvrir('Ferramentas')
+    reponses.post = { status: 200, corps: { deplaces: 2 } }
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Berbequim' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Escadote' }))
+    const barre = screen.getByRole('region', { name: 'Deslocar a seleção' })
+    expect(within(barre).getByText('2 selecionados')).toBeTruthy()
+    fireEvent.click(within(barre).getByRole('button', { name: 'Deslocar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toEqual({ action: 'deplacer', ids: [BERBEQUIM, ESCADOTE], chantierId: null, pointId: null, viaturaId: null })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 elementos deslocados para « Armazém ».'))
+  })
+
+  it('« Selecionar todas » puis deslocar dans un ponto de obra', async () => {
+    await ouvrir('Ferramentas')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todas as ferramentas mostradas' }))
+    const barre = screen.getByRole('region', { name: 'Deslocar a seleção' })
+    fireEvent.change(within(barre).getByRole('combobox'), { target: { value: `point:${AGUEDA}` } })
+    fireEvent.click(within(barre).getByRole('button', { name: 'Deslocar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ action: 'deplacer', chantierId: null, pointId: AGUEDA, viaturaId: null })
+    expect((envois[0].ids as string[]).sort()).toEqual([BERBEQUIM, BETONEIRA, ESCADOTE, MARTELO].sort())
+  })
+
+  it('modifier une ferramenta : la localização propose armazém, obras, pontos de obra et viaturas', async () => {
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra', 'Viaturas'])
+    fireEvent.change(local, { target: { value: `viatura:${CARRINHA}` } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ action: 'modifier', id: MARTELO, outil: { type: 'outil', chantierId: null, pointId: null, viaturaId: CARRINHA } })
+  })
+
+  it('sans la migration 20261128e : ni pontos de obra ni viaturas dans la liste des localizações', async () => {
+    reponses.get = { ...contexteGerente(), pointsDisponibles: false, points: [] }
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras'])
+  })
+})
+
+describe('Viaturas', () => {
+  it('chaque viatura dit où elle est et ce qu’elle contient ; descarregar tout vers l’armazém', async () => {
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Localização: Moradia Gaia')).toBeTruthy()
+    expect(screen.getByText('Ferramentas nesta viatura (1)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todas (para descarregar)' }))
+    const barre = screen.getByRole('region', { name: 'Deslocar a seleção' })
+    // Pas la viatura elle-même parmi les destinations.
+    expect(within(barre).queryByRole('option', { name: /Carrinha Master/ })).toBeNull()
+    fireEvent.click(within(barre).getByRole('button', { name: 'Deslocar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toEqual({ action: 'deplacer', ids: [BERBEQUIM], chantierId: null, pointId: null, viaturaId: null })
+  })
+
+  it('carregar une ferramenta dans la viatura', async () => {
+    await ouvrir('Viaturas')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ferramenta a carregar em Carrinha Master' }), { target: { value: MARTELO } })
+    fireEvent.click(screen.getByRole('button', { name: 'Carregar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toEqual({ action: 'deplacer', ids: [MARTELO], chantierId: null, pointId: null, viaturaId: CARRINHA })
+  })
+
+  it('retirar : prévient que ses ferramentas restent là où elle est', async () => {
+    await ouvrir('Viaturas')
+    fireEvent.click(screen.getByRole('button', { name: 'Retirar' }))
+    expect(screen.getByText(/A ferramenta que está nela fica em « Moradia Gaia »/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sim' }))
+    await waitFor(() => expect(envois).toEqual([{ action: 'retirer', id: CARRINHA }]))
+  })
+
+  it('nouvelle viatura : ni catégorie ni quantité, jamais dans une autre viatura', async () => {
+    await ouvrir('Viaturas')
+    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar viatura' }))
+    expect(screen.queryByRole('combobox', { name: /Categoria/ })).toBeNull()
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra'])
+  })
+})
+
+describe('Locais', () => {
+  it('crée un ponto de obra au nom et à la morada libres', async () => {
+    await ouvrir('Locais')
+    reponses.post = { status: 201, corps: { point: {} } }
+    fireEvent.click(screen.getByRole('button', { name: '+ Novo ponto de obra' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Nome/ }), { target: { value: ' Estaleiro do Porto ' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Morada/ }), { target: { value: 'Rua X, Porto' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toEqual({ action: 'creer_point', point: { nom: 'Estaleiro do Porto', adresse: 'Rua X, Porto' } })
+  })
+
+  it('compte ce qui est à chaque endroit, et apagar prévient du retour à l’armazém', async () => {
+    reponses.get = { ...contexteGerente(), outils: [...contexteGerente().outils, el('7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e16', 'outil', 'Nível', { pointId: AGUEDA })] }
+    await ouvrir('Locais')
+    // Armazém : le martelo ; Moradia Gaia : carrinha, berbequim (dans la carrinha), betoneira.
+    expect(screen.getByText('1 elemento')).toBeTruthy()
+    expect(screen.getByText('3 elementos')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
+    expect(screen.getByText(/Apagar « Armazém Águeda »\? Os 2 elementos que lá estão voltam para o Armazém\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, apagar' }))
+    await waitFor(() => expect(envois).toEqual([{ action: 'supprimer_point', id: AGUEDA }]))
+  })
+
+  it('sans la migration 20261128e : le dit, sans bouton de création', async () => {
+    reponses.get = { ...contexteGerente(), pointsDisponibles: false, points: [] }
+    await ouvrir('Locais')
+    expect(screen.getByText(/migração de 28\/11\/2026/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '+ Novo ponto de obra' })).toBeNull()
+  })
+})
+
+describe('Verificação de sexta : la viatura de l’obra et ses ferramentas', () => {
+  it('chaque ferramenta dit dans quelle viatura elle est, et part avec la vérification', async () => {
+    reponses.get = { ...contexteGerente(), outils: contexteGerente().outils.filter(o => o.id !== ESCADOTE && o.id !== MARTELO) }
+    reponses.post = { status: 201, corps: { verification: null } }
+    render(<OutillageSection />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar agora' }))
+    expect(screen.getByText('Na viatura Carrinha Master')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar tudo presente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Validar a verificação' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect((envois[0].lignes as Array<{ outilId: string }>).map(l => l.outilId).sort()).toEqual([BERBEQUIM, BETONEIRA, CARRINHA].sort())
+  })
+})
