@@ -964,6 +964,14 @@ describe('geocoderAdresse — voie saisie retrouvée dans la réponse de la BAN 
     // retiré est le dernier, pas l'ordinal du nom.
     reponses.ban = ban('housenumber', 0.7083, { postcode: '80000', city: 'Amiens', housenumber: '2', street: 'Rue de la 2ème D.B' })
     expect((await geocoderAdresse(saisie('2 rue de la 2e D.B. 1er G', '80000', 'Amiens'), 'FR'))?.precise).toBe(true)
+    // « 12, Le Cours Saint-Louis, 5 La Canebière » : la lecture « 12 Le Cours Saint-Louis » rendait le 12 cours Saint-Louis
+    // (0,8088, vraie BAN) ; la voie sans type écrite avec son numéro est celle du chantier.
+    appels = []
+    reponses.ban = ban('street', 0.45, { postcode: '13001', street: 'La Canebière', lat: 43.2971, lng: 5.3795 })
+    banSelonRecherche['12 Le Cours Saint-Louis 13001 Marseille'] = { corps: { features: [point('12', 'Cours saint louis', 0.8088, 5.377901, 43.295791)] } }
+    banSelonRecherche['5 La Canebière 13001 Marseille'] = { corps: { features: [point('5', 'La Canebière', 0.96, 5.3762, 43.2965)] } }
+    expect(await geocoderAdresse(saisie('12, Le Cours Saint-Louis, 5 La Canebière'), 'FR')).toEqual({ latitude: 43.2965, longitude: 5.3762, precise: true })
+    expect(appels.map(rechercheBan)).not.toContain('12 Le Cours Saint-Louis 13001 Marseille')
   })
 
   it('seconde recherche : un numéro seulement, jamais la rue entière (comme avant le 26/11 ; quatrième relecture)', async () => {
@@ -1479,6 +1487,11 @@ describe('numeroEtVoieSaisis', () => {
       ['45, RN 7 route de Lyon', '45 route de Lyon'], ['45, Bât B, RN 7 route de Lyon', '45 route de Lyon'],
       // Un numéro au milieu écrit AVANT une voie suivie de son numéro garde la lecture (la première adresse).
       ['Résidence Les Pins 10 rue Paradis, rue Thubaneau 3', '10 rue Paradis'],
+      // Contre-épreuves de la quatorzième relecture : voie sans type après un nom (« La Canebière », un lieu-dit) ; numéro
+      // en fin d'un complément (« Bât B 5 ») ; la première adresse quand une voie nommée suit un nom de lieu.
+      ['12, Le Cours Saint-Louis, 5 La Canebière', '5 La Canebière'], ['12, Les Terrasses, 5 Les Granges', '5 Les Granges'],
+      ['12 Villa Les Roses, 5 La Canebière', '5 La Canebière'], ['12, Bât B 5, rue Paradis', '12 rue Paradis'],
+      ['12 Villa Seurat, rue de la Tombe-Issoire, 5 rue Paradis', '12 Villa Seurat'],
     ]) expect(numeroEtVoieSaisis(rue)?.texte, rue).toBe(texte)
     // Témoins : au singulier, le numéro qui suit celui du complément est celui de la rue.
     expect(numeroEtVoieSaisis('Lot 5 12 rue des Lilas')?.texte).toBe('12 rue des Lilas')

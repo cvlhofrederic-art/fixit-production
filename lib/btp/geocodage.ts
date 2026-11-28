@@ -770,10 +770,15 @@ function numeroDeLaVoie(mots: readonly string[], p: number, enFin = true): boole
  */
 const complementAvecSaVoie = (mots: readonly string[]) => estUnComplement(mots) && mots.some((_, p) => p > 0 && numeroDeLaVoie(mots, p, false))
 
-/** Morceau qui commence par un numéro suivi d'une voie nommée (« 12 rue Paradis »). */
+/**
+ * Morceau qui commence par un numéro suivi de sa voie, avec ou sans type (« 12 rue Paradis », « 5 La Canebière », « 5 Les
+ * Granges ») ; pas d'un complément (« 3 Bât B », « 2 étage », « 3 bis »). Une voie sans type comptait pour rien :
+ * « 12, Le Cours Saint-Louis, 5 La Canebière » était lu au 12 cours Saint-Louis (contre-épreuves de la quatorzième relecture,
+ * 28/11/2026).
+ */
 function voieNumerotee(mots: readonly string[]): boolean {
   const numero = lireNumero(mots, 0)
-  return numero !== null && estUneVoieNommee(mots.slice(numero.fin))
+  return numero !== null && voieApresNumero(texte(mots.slice(numero.fin)))
 }
 
 /** Morceaux à partir de `debut`, jusqu'à la prochaine voie nommée exclue : au-delà, c'est une autre adresse (un accès, une livraison). */
