@@ -48,9 +48,9 @@ export interface PerimetreBtp {
   /** Adresse e-mail du compte, pour retrouver sa fiche employé (membres_btp) ; '' si absente. */
   email: string
   /**
-   * Présent seulement quand la ligne d'équipe du compte n'a pas pu être lue (panne, délai dépassé) : `permissions` est
-   * alors vide par prudence, mais ce n'est pas un refus. Une route qui répondrait une liste vide répond une erreur à la
-   * place (GET /api/btp).
+   * Présent seulement quand la ligne d'équipe du compte ou ses dérogations n'ont pas pu être lues (panne, délai
+   * dépassé) : `permissions` est alors vide par prudence, mais ce n'est pas un refus. Les routes répondent 503
+   * `perimetre_illisible` (refusDuPerimetre, lib/btp/titulaire-documents.ts), jamais une liste vide ni « aucun droit ».
    */
   illisible?: true
 }
@@ -165,7 +165,8 @@ export function projeter(cle: string, lignes: readonly Record<string, unknown>[]
 /**
  * Périmètre du compte connecté. Un titulaire garde exactement le comportement d'avant (sa propre société, tout
  * visible, tout écrivable). Pour un sous-compte, la société est résolue côté serveur et les permissions sont lues
- * en base ; une lecture des dérogations en échec ne donne jamais plus de droits que les défauts du rôle.
+ * en base ; une lecture en échec, de la ligne d'équipe comme des dérogations, ne donne aucun droit et rend le
+ * périmètre `illisible` : la route répond « réessayez » (refusDuPerimetre, lib/btp/titulaire-documents.ts).
  */
 export async function lirePerimetreBtp(user: User, admin: SupabaseClient): Promise<PerimetreBtp> {
   const email = typeof user.email === 'string' ? user.email : ''
@@ -201,6 +202,13 @@ export async function lirePerimetreBtp(user: User, admin: SupabaseClient): Promi
   }
 
   const derogations = await lireDerogations(user.id, societeId, admin)
+  // Droits du compte illisibles (panne de pro_team_members ou de pro_role_permissions) : aucun droit, et signalé.
+  // Jusqu'au 28/11/2026, les défauts du rôle s'appliquaient seuls : un module que le gérant avait fermé se rouvrait, et
+  // un module qu'il avait ouvert (les rapports d'un ouvrier) se lisait vide. Refus par défaut, comme pour la ligne
+  // d'équipe : la route répond « réessayez » (décision n° 7, tranchée par Frédéric : « à toi de faire au mieux »).
+  if (derogations === 'illisible') {
+    return { societeId, titulaire: false, roleEquipe, permissions: {}, email, illisible: true }
+  }
   // Société d'un autre compte résolue, mais plus de ligne d'équipe active dans cette société : compte désactivé ou
   // retiré pendant les 60 s où resolveCompanyId garde sa société en mémoire. Aucun droit : les défauts du rôle
   // s'appliquaient sans les restrictions du gérant, et le compte désactivé pouvait encore écrire les modes de paiement,
@@ -270,7 +278,7 @@ async function relireRattachement(userId: string, admin: SupabaseClient): Promis
 }
 
 /**
- * Dérogations posées par le gérant sur ce compte (pro_role_permissions) ; liste vide si la lecture échoue, null si le
+ * Dérogations posées par le gérant sur ce compte (pro_role_permissions) ; 'illisible' si une lecture échoue, null si le
  * compte n'a plus de ligne d'équipe active dans cette société. Bornées à la société du membre : une ligne dont
  * company_id diffère n'a pas été posée par le serveur (jusqu'à la migration 20261125b, toute session pouvait en insérer
  * sous son propre uid, et un salarié se donnait ainsi FULL).
@@ -279,7 +287,7 @@ async function lireDerogations(
   userId: string,
   societeId: string,
   admin: SupabaseClient,
-): Promise<{ module_id: string; access_level: AccessLevel }[] | null> {
+): Promise<{ module_id: string; access_level: AccessLevel }[] | null | 'illisible'> {
   try {
     const { data: membre, error: erreurMembre } = await admin
       .from('pro_team_members').select('id').eq('user_id', userId).eq('company_id', societeId).eq('is_active', true)
@@ -295,8 +303,7 @@ async function lireDerogations(
       .filter(ligne => ligne.access_level === 'FULL' || ligne.access_level === 'READ' || ligne.access_level === 'NONE')
       .map(ligne => ({ module_id: ligne.module_id, access_level: ligne.access_level as AccessLevel }))
   } catch (erreur) {
-    // Les défauts du rôle s'appliquent seuls : une panne ne donne jamais plus que ce que le rôle prévoit.
     logger.warn('[btp] dérogations de permissions illisibles', { error: erreur instanceof Error ? erreur.message : String(erreur) })
-    return []
+    return 'illisible'
   }
 }

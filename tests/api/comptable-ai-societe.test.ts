@@ -13,7 +13,7 @@
 // Et une garde qui manquait : le contexte financier d'une entreprise (marges, charges fixes, rentabilité par
 // chantier) n'a rien à faire entre les mains d'un rôle qui n'a pas la comptabilité.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
 
@@ -61,7 +61,7 @@ const demander = async (corps: Record<string, unknown>) => {
     headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
     body: JSON.stringify(corps),
   }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
 /**
@@ -247,6 +247,37 @@ describe('POST /api/comptable-ai — qui a droit au contexte financier', () => {
   it('refuse un compte sans session', async () => {
     const { status } = await demander({ message: 'Ma marge ?' })
     expect(status).toBe(401)
+  })
+})
+
+describe('POST /api/comptable-ai — équipe ou droits du compte illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : la ligne d'équipe illisible rendait 409 `societe_non_resolue` (« aucune société active »), et des
+  // dérogations illisibles laissaient les défauts du rôle décider seuls de l'accès au contexte financier. Désormais :
+  // 503 `perimetre_illisible`, à réessayer, sans contexte lu ni modèle appelé.
+  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const PANNES: Array<[string, () => void]> = [
+    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
+    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
+    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
+  ]
+  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
+  let consoleErreur: MockInstance<typeof console.error>
+  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleErreur.mockRestore() })
+
+  it.each(PANNES)('%s : 503 perimetre_illisible, ni contexte lu ni modèle appelé', async (_cas, programmerPanne) => {
+    salarieInvite('SECRETAIRE', { niveaux: { comptabilite: 'FULL' } })
+    h.base.lignes.devis = [{ id: 'd-1', artisan_user_id: SOCIETE }]
+    programmerPanne()
+
+    const { status, json, retryAfter } = await demander({ message: 'Quelle est la marge de la société ?' })
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(retryAfter).toBe('5')
+    expect(requetes(h.base, 'devis', 'select')).toHaveLength(0)
+    expect(requetes(h.base, 'charges_fixes', 'select')).toHaveLength(0)
+    expect(h.appelerIA).not.toHaveBeenCalled()
   })
 })
 

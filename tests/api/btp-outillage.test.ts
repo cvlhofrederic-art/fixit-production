@@ -150,6 +150,51 @@ describe('GET /api/btp/outillage — qui voit quoi', () => {
   })
 })
 
+describe('GET /api/btp/outillage — droits de l’encarregado illisibles (panne, 28/11/2026)', () => {
+  // Ligne d'équipe illisible : `permissions` vide, la route répondait 403 « Vous n'avez pas accès à ce module. Demandez-le
+  // à votre gérant. » ; dérogations seules illisibles : les défauts du rôle s'appliquaient, et l'outillage que le gérant
+  // avait fermé se rouvrait (200). Désormais 503 `perimetre_illisible`, à réessayer.
+  /** L'encarregado sous un compte neuf (resolveCompanyId garde 60 s une société lue) ; rend l'id de sa ligne d'équipe. */
+  const chefSousUnCompteNeuf = () => {
+    const id = randomUUID()
+    const ligne = randomUUID()
+    etat.user = { ...CHEF, id }
+    etat.tables.pro_team_members.push({ id: ligne, company_id: SOC_A, user_id: id, email: CHEF.email, role: 'CHEF_CHANTIER', is_active: true })
+    return ligne
+  }
+  const lireReponse = () =>
+    GET(new NextRequest('https://vitfix.io/api/btp/outillage?fuseau=Europe%2FLisbon', { headers: { Authorization: 'Bearer tok' } }))
+
+  it('ligne d’équipe illisible : 503 perimetre_illisible, pas acces_refuse ; la panne passée, son chantier revient', async () => {
+    chefSousUnCompteNeuf()
+    // resolveCompanyId puis la relecture de sa ligne : les deux échouent.
+    etat.pannes.set('pro_team_members', 2)
+    const res = await lireReponse()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: 'perimetre_illisible' })
+    expect(etat.pannes.get('pro_team_members')).toBe(0)
+    expect(ecrituresOutillage()).toEqual([])
+
+    const apres = await lire()
+    expect(apres.status).toBe(200)
+    expect(apres.json.chantiers.map((c: Ligne) => c.id)).toEqual([C_VILLA])
+  })
+
+  it('dérogations illisibles : 503, l’outillage fermé par le gérant ne se rouvre pas aux défauts du rôle', async () => {
+    const ligne = chefSousUnCompteNeuf()
+    etat.tables.pro_role_permissions.push({ id: randomUUID(), member_id: ligne, company_id: SOC_A, module_id: 'outillage', access_level: 'NONE' })
+    // Sans panne, la fermeture posée par le gérant s'applique.
+    expect(await lire()).toMatchObject({ status: 403, json: { error: 'acces_refuse' } })
+
+    etat.pannes.set('pro_role_permissions', 1)
+    const res = await lireReponse()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'perimetre_illisible' })
+    expect(etat.pannes.get('pro_role_permissions')).toBe(0)
+  })
+})
+
 describe('POST valider — la vérification du vendredi', () => {
   it('l’encarregado valide son chantier : constat signé, liste figée, pour le vendredi de la semaine', async () => {
     const corps = toutPresent()

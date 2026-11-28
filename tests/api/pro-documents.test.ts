@@ -18,7 +18,7 @@
 //     peut voir : une ligne d'équipe que `app_metadata` ne porte pas (le serveur délivrerait un numéro de la
 //     série de la société, le navigateur enregistrerait sous le salarié → 403 après consommation du numéro).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase, Ligne } from '../helpers/faux-supabase-btp'
 
@@ -317,5 +317,39 @@ describe('GET /api/pro/documents — le jeton et la base ne disent pas la même 
     expect(status).toBe(409)
     expect(json.code).toBe('fiche_societe_multiple')
     expect(requetes(h.base, 'devis', 'select')).toHaveLength(0)
+  })
+})
+
+describe('GET /api/pro/documents — équipe ou droits du compte illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : la ligne d'équipe illisible rendait 409 `societe_non_resolue` (« aucune société active »), et des
+  // dérogations illisibles laissaient les défauts du rôle ouvrir des listes que le gérant avait pu fermer. Désormais :
+  // 503 `perimetre_illisible`, à réessayer, et aucune liste.
+  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const PANNES: Array<[string, () => void]> = [
+    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
+    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
+    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
+  ]
+  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
+  let consoleErreur: MockInstance<typeof console.error>
+  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleErreur.mockRestore() })
+
+  it.each(PANNES)('%s : 503 perimetre_illisible, sans lire ni fiche ni documents', async (_cas, programmerPanne) => {
+    salarieInvite('SECRETAIRE')
+    h.base.lignes.devis = [{ id: 'd-1', artisan_user_id: SOCIETE }]
+    h.base.lignes.factures = [{ id: 'f-1', artisan_user_id: SOCIETE }]
+    programmerPanne()
+
+    const { status, json } = await lire()
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    // Une panne n'est ni une liste vide ni « aucun document ».
+    expect(json.devis).toBeUndefined()
+    expect(json.factures).toBeUndefined()
+    expect(requetes(h.base, 'profiles_artisan', 'select')).toHaveLength(0)
+    expect(requetes(h.base, 'devis', 'select')).toHaveLength(0)
+    expect(requetes(h.base, 'factures', 'select')).toHaveLength(0)
   })
 })

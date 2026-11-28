@@ -13,8 +13,7 @@ import { isStableDocId } from '@/lib/devis-utils'
 import { renduComplet } from '@/lib/version-rendu'
 import { lignesTvaCompletes, regimeTvaDocument } from '@/lib/totaux-artisan'
 import { lirePerimetreBtp } from '@/lib/btp/perimetre-compte'
-import { familleDuTypeSerie, peutEcrireDocuments, societeNonResolue } from '@/lib/btp/titulaire-documents'
-import { messageRefusFr } from '@/lib/documents/messages-refus'
+import { familleDuTypeSerie, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 
 export const maxDuration = 30
 
@@ -98,13 +97,16 @@ export async function POST(request: NextRequest) {
   // écrite est exactement celle d'avant (règle #1 — le côté artisan ne bouge pas).
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
 
-  if (societeNonResolue(user, perimetre)) {
-    logger.warn('[devis-sync] société non résolue : enregistrement refusé', {
+  // Panne de lecture du périmètre (503, à réessayer : le navigateur relance) ou société non résolue (409).
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) {
+    logger.warn('[devis-sync] périmètre refusé : enregistrement refusé', {
       compte: user.id.slice(0, 8),
       roleEquipe: perimetre.roleEquipe,
+      code: refusPerimetre.code,
       rattachementAuJeton: typeof user.app_metadata?.company_id === 'string',
     })
-    return NextResponse.json({ error: messageRefusFr('societe_non_resolue') }, { status: 409 })
+    return reponseRefusPerimetre(refusPerimetre)
   }
 
   // Droit d'écrire ce type de document. Le contrôle d'appartenance ci-dessous (« path B ») autorise tout membre

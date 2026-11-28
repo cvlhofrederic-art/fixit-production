@@ -16,7 +16,7 @@
 //   - un sous-compte qui a SA fiche garde le chemin d'origine (c'est elle que son tableau de bord affiche) ;
 //   - l'artisan et le gérant titulaire ne lisent même pas l'équipe : chemin d'origine, règle n° 1.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase, Ligne } from '../helpers/faux-supabase-btp'
 
@@ -62,6 +62,7 @@ const paiement = await import('@/app/api/artisan-payment-info/route')
 const envoi = await import('@/app/api/upload/route')
 const identite = await import('@/app/api/artisan-company/route')
 const { nouvelleBase, requetes } = await import('../helpers/faux-supabase-btp')
+const { messageRefusFr } = await import('@/lib/documents/messages-refus')
 
 const SOCIETE = '550e8400-e29b-41d4-a716-446655440000'
 const FICHE = '7cfb1e10-0000-4000-8000-000000000001'
@@ -104,10 +105,10 @@ const appeler = async (route: { POST?: unknown; GET?: unknown }, methode: 'GET' 
     headers: { Authorization: 'Bearer jeton', ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(corps === undefined ? {} : { body: JSON.stringify(corps) }),
   }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
-const enregistrerProfil = (corps: Record<string, unknown>) => appeler(reglages, 'POST', '/api/artisan-settings', corps)
+const enregistrerProfil =(corps: Record<string, unknown>) => appeler(reglages, 'POST', '/api/artisan-settings', corps)
 const enregistrerLogo = () => appeler(logo, 'POST', '/api/save-logo', { base64: 'data:image/webp;base64,AAAAAAAAAAAA', field: 'logo_url' })
 const lirePaiement = () => appeler(paiement, 'GET', '/api/artisan-payment-info')
 const enregistrerPaiement = () => appeler(paiement, 'POST', '/api/artisan-payment-info', {
@@ -487,5 +488,48 @@ describe('Mon profil d’un compte invité : ce que la route protège d’elle-m
     await enregistrerProfil({ phone: '+33 600 000 000', auto_accept: true })
 
     expect(ecrituresProfils()[0].valeur).toEqual({ phone: '+33 600 000 000' })
+  })
+})
+
+describe('Compte invité dont l’équipe ou les droits sont illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : une ligne d'équipe illisible (resolveCompanyId puis sa relecture en échec) se lisait comme un retrait de
+  // l'équipe, 409 « aucune société active » ; des dérogations illisibles laissaient les défauts du rôle s'appliquer
+  // seuls, et le co-gérant écrivait sur la fiche avec des droits que le gérant avait pu lui retirer. Désormais : 503
+  // `perimetre_illisible`, à réessayer, et rien n'est écrit ni lu de la fiche.
+  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const PANNES: Array<[string, () => void]> = [
+    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
+    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
+    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
+  ]
+  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
+  let consoleErreur: MockInstance<typeof console.error>
+  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleErreur.mockRestore() })
+
+  it.each(PANNES)('Mon profil du co-gérant, %s : 503 perimetre_illisible, rien d’écrit sur la fiche', async (_cas, programmerPanne) => {
+    invite('GERANT')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await enregistrerProfil({ phone: '+351 299 999 999' })
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(json.error).toBe(messageRefusFr('perimetre_illisible'))
+    expect(retryAfter).toBe('5')
+    expect(ecrituresProfils()).toHaveLength(0)
+    expect(fiche().phone).toBe('+351 200 000 000')
+  })
+
+  it.each(PANNES)('modes de paiement de la secrétaire, %s : 503 perimetre_illisible, sans l’IBAN de la société', async (_cas, programmerPanne) => {
+    invite('SECRETAIRE')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await lirePaiement()
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(retryAfter).toBe('5')
+    expect(JSON.stringify(json)).not.toContain('PT50')
   })
 })

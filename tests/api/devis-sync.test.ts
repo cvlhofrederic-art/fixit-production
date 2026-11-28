@@ -226,6 +226,32 @@ describe('POST /api/devis/sync', () => {
     expect(res.status).toBe(200)
   })
 
+  // Compte invité d'une société BTP dont la ligne d'équipe est illisible (panne PostgREST, 28/11/2026). Avant : 409
+  // « aucune société active », comme un compte retiré de l'équipe. Désormais : 503 `perimetre_illisible`, à réessayer,
+  // et rien n'est enregistré.
+  it('compte invité, ligne d’équipe illisible : 503 perimetre_illisible, aucun document écrit', async () => {
+    const consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const INVITE = '00000000-0000-4000-9300-000000000001'
+    const SOCIETE = '99999999-9999-4000-8000-000000000001'
+    mockGetAuthUser.mockResolvedValue({ id: INVITE, app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } })
+    mockCheckRateLimit.mockResolvedValue(true)
+    // resolveCompanyId puis sa relecture (select('company_id').eq('user_id').eq('is_active').maybeSingle()) : délai dépassé.
+    mockMembershipResult.mockReturnValue({
+      maybeSingle: async () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }),
+    })
+    const { POST } = await import('@/app/api/devis/sync/route')
+    const res = await POST(makeRequest({ docType: 'devis', artisanId: ARTISAN_ID, doc: validDoc }) as never)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    const json = await res.json()
+    expect(json.code).toBe('perimetre_illisible')
+    // La panne a bien été rencontrée, et ni la recherche du document ni son écriture n'ont eu lieu.
+    expect(mockFrom).toHaveBeenCalledWith('pro_team_members')
+    expect(mockFrom).not.toHaveBeenCalledWith('devis')
+    expect(mockUpsert).not.toHaveBeenCalled()
+    consoleErreur.mockRestore()
+  })
+
   it('returns 400 when artisanId not UUID', async () => {
     mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
     mockCheckRateLimit.mockResolvedValue(true)

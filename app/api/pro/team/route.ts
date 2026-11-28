@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import type { User } from '@supabase/supabase-js'
 import {
-  getAuthUser, isProSocieteRole, isProGerant, resolveCompanyId, societeDunAutreCompte, estTitulaireSociete,
+  getAuthUser, isProSocieteRole, isProGerant, societeDunAutreCompte, estTitulaireSociete,
 } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { templateProTeamInvite } from '@/lib/email'
@@ -15,6 +15,7 @@ import { envoyerEmailInvitation } from '@/lib/equipe/invitation-serveur'
 import { texteSurUneLigne } from '@/lib/sanitize'
 import { normaliserCategorie, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
 import { resoudreSocieteDuCompte } from '@/lib/btp/perimetre-compte'
+import { ENTETES_PERIMETRE_ILLISIBLE } from '@/lib/btp/titulaire-documents'
 
 // ── Co-gérant (25/11/2026) ───────────────────────────────────────────────────
 // Un gérant invité dans la société d'un autre compte (societeDunAutreCompte) gère l'équipe de CETTE société, jamais
@@ -29,15 +30,23 @@ const REFUS_EQUIPE = {
   sa_propre_ligne: 'Vous ne pouvez pas modifier vos propres droits ni votre propre accès.',
   gerant_lie: 'Un gérant ne se supprime pas : désactivez-le (la désactivation se défait, la suppression non).',
   gerant_tous_droits: 'Un gérant a tous les droits : ses permissions ne se restreignent pas module par module.',
+  perimetre_illisible: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
 } as const
 const refusEquipe = (code: keyof typeof REFUS_EQUIPE, status: number) =>
-  NextResponse.json({ error: REFUS_EQUIPE[code], code }, { status })
+  NextResponse.json(
+    { error: REFUS_EQUIPE[code], code },
+    { status, ...(status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
+  )
 
-/** Société gérée par ce gérant (titulaire ou co-gérant) ; null si elle ne se résout pas. */
-async function societeDuGerant(user: User): Promise<string | null> {
-  const companyId = await resolveCompanyId(user, supabaseAdmin)
-  if (!companyId) return null
-  if (societeDunAutreCompte(user) && companyId === user.id) return null
+/**
+ * Société gérée par ce gérant (titulaire ou co-gérant), ou le refus à rendre : 409 si elle ne se résout pas, 503 si
+ * la ligne d'équipe du compte est illisible (panne : à réessayer, pas « aucune société active », 28/11/2026).
+ */
+async function societeDuGerant(user: User): Promise<string | NextResponse> {
+  const resolution = await resoudreSocieteDuCompte(user, supabaseAdmin)
+  if (resolution.etat === 'illisible') return refusEquipe('perimetre_illisible', 503)
+  const companyId = resolution.etat === 'resolue' ? resolution.societeId : user.id
+  if (societeDunAutreCompte(user) && companyId === user.id) return refusEquipe('societe_non_resolue', 409)
   return companyId
 }
 
@@ -89,7 +98,7 @@ export async function GET(request: NextRequest) {
   // Comptes utilisateurs la garde 30 s (signalement du 27/11/2026).
   if (resolution.etat === 'illisible') {
     logger.error('[PRO_TEAM] GET : ligne d’équipe du compte illisible')
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return refusEquipe('perimetre_illisible', 503)
   }
   const companyId = resolution.etat === 'resolue' ? resolution.societeId : user.id
 
@@ -213,7 +222,7 @@ export async function POST(request: NextRequest) {
   }
   // Titulaire : la société, c'est lui ; co-gérant : celle de sa ligne d'équipe active.
   const companyId = await societeDuGerant(user)
-  if (!companyId) return refusEquipe('societe_non_resolue', 409)
+  if (typeof companyId !== 'string') return companyId
   const emailInvite = email.toLowerCase().trim()
 
   // Check if member already exists
@@ -375,7 +384,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   const companyId = await societeDuGerant(user)
-  if (!companyId) return refusEquipe('societe_non_resolue', 409)
+  if (typeof companyId !== 'string') return companyId
 
   // Verify member belongs to this company
   const { data: existing } = await supabaseAdmin
@@ -600,7 +609,7 @@ export async function DELETE(request: NextRequest) {
   if (!memberId) return NextResponse.json({ error: 'member_id requis' }, { status: 400 })
 
   const companyId = await societeDuGerant(user)
-  if (!companyId) return refusEquipe('societe_non_resolue', 409)
+  if (typeof companyId !== 'string') return companyId
 
   const { data: target } = await supabaseAdmin
     .from('pro_team_members')

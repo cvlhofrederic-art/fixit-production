@@ -17,6 +17,7 @@ export type CodeRefusDocuments =
   | 'aucun_droit_paiement'
   | 'formulaire_perime'
   | 'lecture_impossible'
+  | 'perimetre_illisible'
   | 'reseau_indisponible'
   | 'session_expiree'
   | 'trop_de_requetes'
@@ -67,6 +68,11 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   lecture_impossible: {
     fr: 'Les documents de la société sont momentanément illisibles. Réessayez dans un instant.',
     pt: 'Os documentos da empresa estão momentaneamente indisponíveis. Tente novamente dentro de instantes.',
+  },
+  // Panne de lecture de la ligne d'équipe ou des droits du compte (503) : ni un refus, ni un retrait (28/11/2026).
+  perimetre_illisible: {
+    fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
+    pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
   },
   // Échecs vus du navigateur (lib/documents/societe-client.ts) : aucune réponse lisible du serveur, session expirée.
   reseau_indisponible: {

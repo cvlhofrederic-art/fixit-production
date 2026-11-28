@@ -8,7 +8,7 @@
 //   - la liaison exige d'écrire les devis ET les chantiers, borne le devis et le chantier à la société, et une liaison
 //     qui ne touche aucune ligne est un 404, jamais un succès.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
 
@@ -48,7 +48,7 @@ function invite(role: string): string {
 
 const lire = async () => {
   const res = await GET(new NextRequest('https://vitfix.io/api/pro/documents/chantiers', { headers: { Authorization: 'Bearer jeton' } }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 const lier = async (devisId: string, chantierId: string) => {
   const res = await POST(new NextRequest('https://vitfix.io/api/pro/documents/chantiers', {
@@ -56,7 +56,7 @@ const lier = async (devisId: string, chantierId: string) => {
     headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
     body: JSON.stringify({ devisId, chantierId }),
   }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
 const devisEnBase = (id: string) => (h.base.lignes.devis ?? []).find(l => l.id === id)
@@ -170,6 +170,49 @@ describe('POST : lier un devis de la société à un chantier de la société', 
 
     expect(status).toBe(409)
     expect(json.code).toBe('societe_non_resolue')
+    expect(devisEnBase(DEVIS)?.chantier_id).toBeNull()
+  })
+})
+
+describe('Compte invité dont l’équipe ou les droits sont illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : la ligne d'équipe illisible rendait 409 `societe_non_resolue` (« aucune société active ») ; des dérogations
+  // illisibles laissaient les défauts du rôle s'appliquer seuls (le co-gérant liait un devis avec des droits que le
+  // gérant avait pu lui retirer). Désormais : 503 `perimetre_illisible`, à réessayer, ni lecture ni écriture.
+  const DELAI_DEPASSE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const PANNES: Array<[string, () => void]> = [
+    // Lectures filtrées par user_id seulement : resolveCompanyId et sa relecture échouent, les autres passent.
+    ['ligne d’équipe illisible', () => { h.base.erreurs.push({ table: 'pro_team_members', operation: 'select', erreur: DELAI_DEPASSE, siFiltre: 'user_id' }) }],
+    ['dérogations du gérant illisibles', () => { h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: DELAI_DEPASSE }) }],
+  ]
+  // resolveCompanyId trace son échec par console.error : rendu muet le temps de ces cas.
+  let consoleErreur: MockInstance<typeof console.error>
+  beforeEach(() => { consoleErreur = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleErreur.mockRestore() })
+
+  it.each(PANNES)('GET, %s : 503 perimetre_illisible, et aucun document lu', async (_cas, programmerPanne) => {
+    invite('SECRETAIRE')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await lire()
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(retryAfter).toBe('5')
+    expect(json.devis).toBeUndefined()
+    expect(requetes(h.base, 'devis')).toHaveLength(0)
+    expect(requetes(h.base, 'factures')).toHaveLength(0)
+  })
+
+  it.each(PANNES)('POST du co-gérant, %s : 503 perimetre_illisible, et aucune liaison écrite', async (_cas, programmerPanne) => {
+    invite('GERANT')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await lier(DEVIS, CHANTIER)
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(retryAfter).toBe('5')
+    expect(requetes(h.base, 'devis', 'update')).toHaveLength(0)
     expect(devisEnBase(DEVIS)?.chantier_id).toBeNull()
   })
 })

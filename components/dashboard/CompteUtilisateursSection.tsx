@@ -73,6 +73,10 @@ const MESSAGES_EQUIPE: Record<string, { pt: string; fr: string }> = {
     pt: 'A sua conta não está associada a nenhuma empresa ativa. Peça ao gerente titular que verifique o seu acesso.',
     fr: "Votre compte n'est rattaché à aucune société active. Demandez au gérant titulaire de vérifier votre accès.",
   },
+  perimetre_illisible: {
+    pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
+    fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
+  },
   gerant_reserve: {
     pt: 'Só o gerente titular da empresa pode criar, alterar ou retirar um gerente.',
     fr: 'Seul le gérant titulaire de la société peut créer, modifier ou retirer un gérant.',

@@ -54,6 +54,7 @@ export function resumeVerification(manquants: number, enPanne: number, isPt: boo
 export function messageErreurOutillage(code: string, isPt: boolean): string {
   const messages: Record<string, [string, string]> = {
     acces_refuse: ['Vous n’avez pas accès à ce module. Demandez-le à votre gérant.', 'Não tem acesso a este módulo. Peça acesso ao seu gerente.'],
+    perimetre_illisible: ['Votre accès n’a pas pu être vérifié pour le moment. Réessayez dans un instant.', 'Não foi possível verificar o seu acesso neste momento. Tente novamente dentro de instantes.'],
     observations_requises: ['Aucun outil sur ce chantier : écrivez une remarque pour envoyer la vérification.', 'Nenhuma ferramenta nesta obra: escreva uma observação para enviar a verificação.'],
     reserve_btp: ['Module réservé aux sociétés du BTP.', 'Módulo reservado às empresas de construção.'],
     reserve_a_la_gestion: ['Seul le gérant (ou un compte en accès complet) modifie le répertoire.', 'Só o gerente (ou uma conta com acesso total) altera o inventário.'],

@@ -6,6 +6,7 @@ import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
+import { ENTETES_PERIMETRE_ILLISIBLE } from '@/lib/btp/titulaire-documents'
 import { chantiersAffectes, fuseauValide, heureLocale, membreDuCompte, type ChantierBtp, type ResolutionMembre } from '@/lib/btp/pointage-regles'
 import { TABLE_ABSENTE, lireDonneesSociete, type Ligne } from '@/lib/btp/pointage-serveur'
 import {
@@ -84,6 +85,10 @@ async function lireAcces(user: User): Promise<Acces | NextResponse> {
   const role = getUserRole(user)
   if (role !== 'pro_societe' && role !== 'super_admin') return refus(403, 'reserve_btp')
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+  // Droits illisibles (panne) : à réessayer, jamais « vous n'avez pas accès à ce module » (28/11/2026).
+  if (perimetre.illisible) {
+    return NextResponse.json({ error: 'perimetre_illisible' }, { status: 503, headers: ENTETES_PERIMETRE_ILLISIBLE })
+  }
   const niveau = niveauSur(perimetre, 'outillage')
   if (niveau === 'NONE') return refus(403, 'acces_refuse')
   const gestion = niveau === 'FULL'

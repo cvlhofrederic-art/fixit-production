@@ -103,6 +103,13 @@ export async function fetchNextDocNumber(
       if (number) return String(number)
     }
     if (res.status === 403 || res.status === 409) refuseParLeServeur = true
+    // Droits d'un compte invité momentanément invérifiables (503 `perimetre_illisible`, 28/11/2026) : aucun repli (RPC,
+    // numéro du navigateur) ne doit délivrer un numéro à la place de la série de la société. Reconnu à son code : un
+    // 503 d'une autre cause garde le repli d'avant, pour l'artisan comme pour le gérant.
+    if (res.status === 503) {
+      const corps = await res.json().catch(() => null) as { code?: unknown } | null
+      if (corps?.code === 'perimetre_illisible') refuseParLeServeur = true
+    }
   } catch { /* fallthrough */ }
 
   if (refuseParLeServeur) throw new NumerotationIndisponibleError()

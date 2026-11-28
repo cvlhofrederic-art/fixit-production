@@ -15,7 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthUser, isProSocieteRole } from '@/lib/auth-helpers'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
-import { resoudreTitulaireDocuments } from '@/lib/btp/titulaire-documents'
+import { resoudreTitulaireDocuments, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
 
 export async function GET(request: NextRequest) {
   const user = await getAuthUser(request)
@@ -26,9 +26,7 @@ export async function GET(request: NextRequest) {
   if (!(await checkRateLimit(`pro_titulaire_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
   const titulaire = await resoudreTitulaireDocuments(user, supabaseAdmin)
-  if (!titulaire.ok) {
-    return NextResponse.json({ error: titulaire.message, code: titulaire.code }, { status: titulaire.status })
-  }
+  if (!titulaire.ok) return reponseRefusTitulaire(titulaire)
 
   return NextResponse.json({
     societeId: titulaire.societeId,
