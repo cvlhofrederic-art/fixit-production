@@ -335,10 +335,12 @@ parrainage de la fiche (`credits_log.referral_id`, sans action) : la fiche effac
 (`referrals.parrain_id`), et ces crédits, qui restent au filleul, l'en empêcheraient. En production, la fiche d'un
 particulier a pour `id` le compte et un `user_id` vide : relevé du 28/11/2026. Les disponibilités désignent la fiche,
 les notifications le compte : relevé du 28/11/2026. Les favoris d'un particulier (`client_favorites`) désignent son
-compte (`/api/favorites`), sans clé vers la fiche mise en favori. Les séries fiscales portugaises désignent le compte
+compte (`/api/favorites`), sans clé vers la fiche mise en favori ; en production, `client_id` est en cascade vers le
+compte (lecture du 28/11/2026) : ils partent avec lui, et leur ligne sert au cas B, où le compte reste. Les séries
+fiscales portugaises désignent le compte
 (`/api/portugal-fiscal/series` les crée ainsi) ou, sous une forme plus ancienne, la fiche : les deux lignes, gardées au
-cas B. Le journal de l'équipe d'une société (`pro_team_audit_log`, `company_id` sans clé d'après la migration 048 ; le
-relevé du 28/11/2026 ne lui en nomme aucune) garde l'adresse e-mail et le rôle de chaque invité ; celui d'une société où
+cas B. Le journal de l'équipe d'une société (`pro_team_audit_log`, aucune clé, en production comme dans la migration
+048 : lecture du 28/11/2026) garde l'adresse e-mail et le rôle de chaque invité ; celui d'une société où
 un salarié a agi reste à elle.)
 
 Requête 3 bis — lignes qui retiennent le compte (ÉCRITURE : Frédéric clique Run ; cas A seulement, quand la suppression
@@ -772,9 +774,11 @@ order by o.bucket_id, o.name;
   parle pas de ce contrôle. Deux voies : effacer (en phase 3, avant la fiche : vider ces colonnes des parrainages où
   `filleul_id` = la fiche et effacer leur journal ; mêmes lignes dans les requêtes 3 et 5) ; ou garder, avec une ligne
   « Ce qui est conservé » (donnée, raison : lutte contre la fraude au parrainage, durée) et la même dans la politique
-- [ ] Lecture (lecture seule) des clés du journal d'équipe : `select conname, confdeltype from pg_constraint where
-  conrelid = 'public.pro_team_audit_log'::regclass and contype = 'f';`. Aucune ligne, ou `c` : rien à faire ; `n` (set
-  null) : la route, qui supprime le compte d'abord, ne retrouverait plus le journal d'une société par `company_id`
+- [x] Lecture (lecture seule) des clés du journal d'équipe, faite le 28/11/2026 : aucune clé sur `pro_team_audit_log`
+  (`select conname, confdeltype from pg_constraint where conrelid = 'public.pro_team_audit_log'::regclass and contype =
+  'f';` ne rend aucune ligne). La route et la requête 3 l'effacent par `company_id` : rien d'autre à faire. Même
+  lecture : l'éditeur SQL (rôle `postgres`, propriétaire de `profiles_artisan`) a le droit REFERENCES sur `auth.users`,
+  qu'exige la migration 20261128b, et aucun déclencheur ni aucune fonction ne porte déjà son nom
 - [ ] Tester l'alerte #1 en simulant un mass cancel sur un user de test
 - [ ] Documenter le destinataire `conformite@vitfix.io` dans le DPIA
 - [ ] Programmer un rappel trimestriel pour vérifier que les alertes fonctionnent encore (drift de format Sentry possible sur évolutions)

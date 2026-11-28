@@ -567,7 +567,8 @@ export async function DELETE(request: NextRequest) {
         await safeDelete('profiles_client', 'id', userId)
         await safeDelete('profiles_client', 'user_id', userId)
         // Favoris du particulier (/api/favorites : client_id = le compte ; aucune clé vers la fiche mise en favori dans le
-        // relevé de la production du 28/11/2026)
+        // relevé de la production du 28/11/2026). En production, client_id est en cascade vers le compte (lecture du
+        // 28/11/2026) : ils sont déjà partis avec lui ; la ligne vaut pour une base sans cette clé et pour le cas B.
         await safeDelete('client_favorites', 'client_id', userId)
 
         // 3e. Syndic tables (si syndic/admin)
@@ -598,7 +599,8 @@ export async function DELETE(request: NextRequest) {
         await safeDelete('tracking_sessions', 'artisan_id', userId)
 
         // 3h. BTP : équipe de la société (company_id n'a aucun lien vers le compte), son journal (pro_team_audit_log :
-        // adresse e-mail et rôle de chaque invité, acceptations ; company_id sans clé, migration 048) et charges fixes
+        // adresse e-mail et rôle de chaque invité, acceptations ; aucune clé, en production comme dans la migration 048 :
+        // lecture du 28/11/2026) et charges fixes
         // restantes. Le journal d'une société où un salarié a agi reste à cette société.
         await safeDelete('pro_team_members', 'company_id', userId)
         await safeDelete('pro_team_audit_log', 'company_id', userId)
