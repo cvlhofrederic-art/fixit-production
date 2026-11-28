@@ -102,7 +102,7 @@ describe('messagerie pro : écritures réservées au serveur (20261128m)', () =>
       `INSERT INTO public.conversation_messages (id, conversation_id, sender_id, content, metadata) VALUES ($1, $2, $3, 'Je passe à 9 h', '{"cote":"artisan"}')`,
       [MSG_PRESTATAIRE, CONV, PRESTATAIRE],
     )
-  })
+  }, 120_000) // PGlite démarre lentement quand plusieurs fichiers de test tournent en même temps.
   afterAll(async () => { await db?.close() })
   // Chaque essai dans une transaction annulée ensuite : la base reste dans l'état posé par beforeAll.
   beforeEach(async () => { await db.exec('BEGIN') })
@@ -203,5 +203,5 @@ describe('messagerie pro : écritures réservées au serveur (20261128m)', () =>
     } finally {
       await vide.close()
     }
-  })
+  }, 120_000)
 })
