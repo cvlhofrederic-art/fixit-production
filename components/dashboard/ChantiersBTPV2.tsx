@@ -87,13 +87,16 @@ interface DevisSummary {
   execution_delay_days?: number; prestation_date?: string
   /** Lieu d'intervention et adresse du client tirés du contenu du devis (COLONNES_LIEU_DEVIS, lib/btp/lieu-devis.ts). */
   lieu_intervention?: string | null; adresse_client_devis?: string | null
+  /** Obra à laquelle le devis est déjà rattaché (colonne devis.chantier_id), ou null. */
+  chantier_id?: string | null
 }
 
 /**
  * Colonnes des devis proposés à l'import, avec COLONNES_LIEU_DEVIS. Repli, si la base n'a pas la colonne raw_data :
- * l'ancienne colonne client_address (que la synchronisation n'écrit plus : demandée seulement là).
+ * l'ancienne colonne client_address (que la synchronisation n'écrit plus : demandée seulement là). chantier_id : un devis
+ * déjà rattaché à une autre obra n'en est pas retiré par l'import (rattacherDevisImporte).
  */
-const COLONNES_DEVIS_IMPORT = 'id, numero, client_name, total_ht_cents, items, created_at, status'
+const COLONNES_DEVIS_IMPORT = 'id, numero, client_name, total_ht_cents, items, created_at, status, chantier_id'
 
 interface MembreSummary {
   id: string; prenom: string; nom: string; role: string
@@ -130,6 +133,48 @@ function devisALier(lignes: readonly LigneDocument[]) {
     total_ht: d.total_ht_cents != null ? d.total_ht_cents / 100 : null,
     status: d.status || '',
   }))
+}
+
+/** Issue du rattachement d'un devis à l'obra créée depuis lui. `motif` : refus du serveur, dans la langue de l'écran. */
+type IssueRattachement = { etat: 'lie' } | { etat: 'deja_rattache' } | { etat: 'refuse'; motif?: string }
+
+/**
+ * Titulaire : rattache un devis encore libre, depuis le navigateur (sous RLS). Aucune ligne touchée : la RLS a filtré,
+ * ou le devis a été rattaché entre-temps ; une relecture dit lequel (rattaché ailleurs : il y reste).
+ */
+async function rattacherDevisLibreTitulaire(devisId: string, chantierId: string): Promise<IssueRattachement> {
+  const { data, error } = await supabase.from('devis').update({ chantier_id: chantierId })
+    .eq('id', devisId).is('chantier_id', null).select('id')
+  if (error) return { etat: 'refuse' }
+  if (data && data.length > 0) return { etat: 'lie' }
+  const { data: relu } = await supabase.from('devis').select('chantier_id').eq('id', devisId).limit(1)
+  const actuel = (relu?.[0] as { chantier_id?: unknown } | undefined)?.chantier_id
+  if (actuel === chantierId) return { etat: 'lie' }
+  return typeof actuel === 'string' && actuel ? { etat: 'deja_rattache' } : { etat: 'refuse' }
+}
+
+/** Compte invité : même règle, par le serveur (la RLS ne lui rend aucun devis de la société). */
+async function rattacherDevisLibreInvite(devisId: string, chantierId: string, isPt: boolean): Promise<IssueRattachement> {
+  const envoye = await lierDevisAuChantierSociete(devisId, chantierId, { seulementSiLibre: true })
+  if (envoye.ok) return { etat: 'lie' }
+  if (envoye.code === 'devis_deja_rattache') return { etat: 'deja_rattache' }
+  return { etat: 'refuse', motif: envoye.code ? messageRefusDocuments(envoye, isPt) : undefined }
+}
+
+/** Message de l'issue ; un brouillon sans numéro se dit « o orçamento » / « le devis », sans espace en trop. */
+function messageRattachementImporte(issue: IssueRattachement, numero: string, isPt: boolean): string {
+  const ref = numero ? ` ${numero}` : ''
+  if (issue.etat === 'lie') return isPt ? `Orçamento${ref} associado à obra` : `Devis${ref} lié au chantier`
+  if (issue.etat === 'deja_rattache') {
+    return isPt
+      ? `O orçamento${ref} já está associado a outra obra e continua associado a ela.`
+      : `Le devis${ref} est déjà lié à un autre chantier : il y reste lié.`
+  }
+  // Un motif du serveur (rôle sans droit de liaison…) remplace le renvoi vers « Associar orçamento », qu'il exclurait.
+  if (issue.motif) return isPt ? `Obra criada, mas o orçamento${ref} não foi associado. ${issue.motif}` : `Chantier créé, mais le devis${ref} n’a pas été lié. ${issue.motif}`
+  return isPt
+    ? `Obra criada, mas o orçamento${ref} não foi associado: use « Associar orçamento ».`
+    : `Chantier créé, mais le devis${ref} n’a pas été lié : utilisez « Lier un devis ».`
 }
 
 function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }
@@ -586,11 +631,23 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
       const modifies = ouverte ? champsModifies(ouverte, fiche) : fiche
       enregistre = Object.keys(modifies).length === 0 || await update(editId, modifies)
     } else {
-      enregistre = (await add(fiche)) !== null
+      enregistre = await creerFiche(fiche)
     }
     setSaving(false)
     if (!enregistre) return
     setShowModal(false); setEditId(null); setForm(EMPTY_FORM)
+  }
+
+  /**
+   * Crée l'obra. Créée depuis un devis, le devis lui est rattaché (devis.chantier_id), comme par « Associar orçamento » :
+   * chantiers_btp n'a pas de colonne devis_id, et sans ce rattachement l'obra ne connaissait pas son devis (Gantt,
+   * documents liés, rentabilité).
+   */
+  const creerFiche = async (fiche: ChantierForm): Promise<boolean> => {
+    const creee = await add(fiche)
+    const idCree = (creee as { id?: unknown } | null)?.id
+    if (fiche.devis_id && typeof idCree === 'string') await rattacherDevisImporte(fiche.devis_id, idCree)
+    return creee !== null
   }
 
   const handleEdit = (c: ChantierForm & { id: string }) => {
@@ -751,6 +808,29 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
     await loadLinkedDocs(true)
   }, [loadLinkedDocs, isPt, sousCompte])
 
+  /**
+   * Rattache à l'obra qui vient d'être créée le devis dont elle a été importée. Un devis déjà rattaché à une autre obra y
+   * reste : le déplacer le retirerait de cette obra (documents liés, rentabilité), sans qu'on l'ait demandé. L'écriture
+   * ne touche qu'un devis encore libre (`chantier_id` nul), même si la liste lue à l'ouverture de la fenêtre a vieilli.
+   * L'obra est créée dans tous les cas ; un rattachement qui échoue se dit, et « Associar orçamento » reste possible.
+   */
+  const rattacherDevisImporte = useCallback(async (devisId: string, chantierId: string) => {
+    const devis = devisList.find(d => d.id === devisId)
+    const lieAilleurs = !!devis?.chantier_id && devis.chantier_id !== chantierId
+    const issue: IssueRattachement = lieAilleurs
+      ? { etat: 'deja_rattache' }
+      : await (sousCompte ? rattacherDevisLibreInvite(devisId, chantierId, isPt) : rattacherDevisLibreTitulaire(devisId, chantierId))
+    const message = messageRattachementImporte(issue, devis?.numero ?? '', isPt)
+    if (issue.etat === 'lie') {
+      toast.success(message)
+      await loadLinkedDocs(true)
+    } else if (issue.etat === 'deja_rattache') {
+      toast.info(message)
+    } else {
+      toast.warning(message)
+    }
+  }, [devisList, isPt, sousCompte, loadLinkedDocs])
+
   // ── Filter + search ──
   const filtered = useMemo(() => {
     let list = filter === 'Tous'
@@ -900,7 +980,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                           {c.titre}{isLate ? ' ⚠️' : ''}
                         </span>
                         {c.latitude && <span className={isV5 ? "v5-badge v5-badge-green" : "v22-tag v22-tag-green"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><MapPin size={9} /> GPS</span>}
-                        {c.devis_id && <span className={isV5 ? "v5-badge v5-badge-blue" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
+                        {/* Pastille « Orçamento » : un devis rattaché à l'obra (devis.chantier_id ; chantiers_btp n'a pas de devis_id). */}
+                        {(linkedDocs[c.id] ?? []).some(d => d.type === 'devis') && <span className={isV5 ? "v5-badge v5-badge-blue" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
                         {c.alerteMeteo && <PastilleAlerteMeteo latitude={c.latitude} longitude={c.longitude} isV5={isV5} isPt={isPt} />}
                       </div>
                       {c.adresse && (

@@ -14,6 +14,7 @@ export type CodeRefusDocuments =
   | 'aucun_droit_comptabilite'
   | 'aucun_droit_fiche'
   | 'aucun_droit_liaison'
+  | 'devis_deja_rattache'
   | 'aucun_droit_paiement'
   | 'formulaire_perime'
   | 'lecture_impossible'
@@ -63,6 +64,10 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   aucun_droit_liaison: {
     fr: "Votre rôle dans l'entreprise ne permet pas de lier un devis à un chantier.",
     pt: 'A sua função na empresa não permite associar um orçamento a uma obra.',
+  },
+  devis_deja_rattache: {
+    fr: 'Ce devis est déjà lié à un autre chantier : il y reste lié.',
+    pt: 'Este orçamento já está associado a outra obra e continua associado a ela.',
   },
   lecture_impossible: {
     fr: 'Les documents de la société sont momentanément illisibles. Réessayez dans un instant.',
