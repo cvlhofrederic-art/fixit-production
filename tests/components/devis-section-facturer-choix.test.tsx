@@ -102,10 +102,14 @@ const emis = (setSavedDocuments: ReturnType<typeof vi.fn>, appel = 0) =>
 const emis2 = (setSavedDocuments: ReturnType<typeof vi.fn>) =>
   emis(setSavedDocuments) as Parameters<typeof computeDocumentTotalHT>[0]
 
+// Fenêtre « Facturer » dans la langue de l'écran : « Facture totale » sur /fr, « Fatura total » sur /pt.
+const FACTURE_TOTALE = /Facture totale|Fatura total/i
+const FACTURE_ACOMPTE = /Facture d'acompte|Fatura de adiantamento/i
+
 async function cliquerFactureTotale() {
   await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
   fireEvent.click(screen.getByText('proDash.devis.facturer'))
-  fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
+  fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
 }
 
 describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () => {
@@ -423,8 +427,8 @@ describe('DevisSection — documents dans la langue de la société, pas de l\'�
     render(<DevisSection {...props(vi.fn(), setSavedDocuments)} artisan={artisan} />)
     await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.facturer'))
-    fireEvent.click(screen.getByRole('button', { name: /Facture d'acompte/i }))
-    fireEvent.click(screen.getByRole('button', { name: /Acompte 3.*20/ }))
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_ACOMPTE }))
+    fireEvent.click(screen.getByRole('button', { name: /(Acompte|Adiantamento) 3.*20/ }))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
     return emis(setSavedDocuments)
   }
@@ -470,7 +474,7 @@ describe('DevisSection — documents dans la langue de la société, pas de l\'�
     render(<DevisSection {...props(vi.fn(), vi.fn(), [], { ...DEVIS, docNumber: '', status: 'brouillon' })} artisan={FRANCAISE} />)
     await waitFor(() => expect(screen.getByText('A & W SAS')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.facturer'))
-    fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
     expect(toast.error).toHaveBeenCalledWith('Este orçamento ainda é um rascunho: valide-o antes de o faturar.')
   })
 })
