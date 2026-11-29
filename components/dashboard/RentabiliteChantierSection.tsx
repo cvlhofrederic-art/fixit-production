@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useLocale } from '@/lib/i18n/context'
-import { DollarSign, Settings, HardHat, MapPin, CheckCircle, AlertTriangle, AlertCircle, Boxes, Truck, Hourglass, SlidersHorizontal } from 'lucide-react'
+import { DollarSign, Settings, HardHat, MapPin, CheckCircle, AlertTriangle, AlertCircle, Boxes, Truck, Hourglass, SlidersHorizontal, Fuel, Milestone } from 'lucide-react'
 import { calculeRentabilite } from '@/lib/rentabilite/engine'
 import { loadRefTaux } from '@/lib/rentabilite/ref-taux'
 import { calculeQuotePartFixes } from '@/lib/rentabilite/repartition'
@@ -13,6 +13,7 @@ import type { RefTaux, ResultatRentabilite, FormeJuridique, Juridiction } from '
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { caParChantier } from '@/lib/rentabilite/ca-chantier'
 import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
+import { CATEGORIE_CARBURANT, CATEGORIE_PEAGE } from '@/lib/btp/rentabilite-obra'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENTABILITÉ CHANTIER — Module PRO BTP
@@ -72,6 +73,11 @@ interface ChantierFinancials {
   caTotal: number
   coutMainOeuvre: number
   coutMateriaux: number
+  /** Gasolina / gasóleo (dépenses « carburant »), montrée à part depuis le 29/11/2026. */
+  coutCarburant: number
+  /** Portagens (dépenses « peage »), montrées à part depuis le 29/11/2026. */
+  coutPeages: number
+  /** Les autres frais : location, transport, autres… (ni matériaux, ni carburant, ni péages). */
   coutAutres: number
   coutTotal: number
   beneficeNet: number
@@ -94,7 +100,8 @@ const DEFAULT_COUT_HORAIRE = 25
 const MOIS_JOURS_OUVRES = 22
 
 const EXPENSE_CATEGORIES_MATERIAUX = ['materiel', 'materiaux']
-const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'carburant', 'location']
+// Carburant et péages ont leurs propres lignes (CATEGORIE_CARBURANT, CATEGORIE_PEAGE) : ils ne sont plus dans « autres ».
+const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'location']
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -415,13 +422,14 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           if (rattachement) return rattachement === ch.id
           return e.chantier?.toLowerCase().trim() === titre || !!(e.notes && e.notes.toLowerCase().includes(titre))
         })
-        const coutMateriaux = expCh
-          .filter(e => EXPENSE_CATEGORIES_MATERIAUX.includes(e.category))
+        const montantDes = (garder: (categorie: string) => boolean) => expCh
+          .filter(e => garder(e.category))
           .reduce((sum, e) => sum + (typeof e.amount === 'string' ? parseFloat(e.amount) || 0 : e.amount), 0)
-        const coutAutres = expCh
-          .filter(e => EXPENSE_CATEGORIES_AUTRES.includes(e.category) || e.category === 'mainoeuvre')
-          .reduce((sum, e) => sum + (typeof e.amount === 'string' ? parseFloat(e.amount) || 0 : e.amount), 0)
-        const coutTotal = coutMainOeuvre + coutMateriaux + coutAutres
+        const coutMateriaux = montantDes(c => EXPENSE_CATEGORIES_MATERIAUX.includes(c))
+        const coutCarburant = montantDes(c => c === CATEGORIE_CARBURANT)
+        const coutPeages = montantDes(c => c === CATEGORIE_PEAGE)
+        const coutAutres = montantDes(c => EXPENSE_CATEGORIES_AUTRES.includes(c) || c === 'mainoeuvre')
+        const coutTotal = coutMainOeuvre + coutMateriaux + coutCarburant + coutPeages + coutAutres
 
         const joursPrevu = daysBetween(ch.dateDebut, ch.dateFin)
         const endDate = ch.statut === 'Terminé' ? ch.dateFin : today()
@@ -443,7 +451,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
         return {
           chantier: ch, caFacture, caDocuments, caTotal,
-          coutMainOeuvre, coutMateriaux, coutAutres, coutTotal,
+          coutMainOeuvre, coutMateriaux, coutCarburant, coutPeages, coutAutres, coutTotal,
           beneficeNet, margePercent, joursPrevu, joursReel,
           beneficeParJour, projectionMensuelle, seuilRentabiliteJours,
           score, badge, badgeColor, heuresTotal, nbOuvriers: ouvriersUniques,
@@ -499,7 +507,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           materiaux: f.coutMateriaux,
           main_oeuvre: f.coutMainOeuvre,
           sous_traitance: 0,
-          frais_annexes: f.coutAutres,
+          frais_annexes: f.coutCarburant + f.coutPeages + f.coutAutres,
         },
         masse_salariale_brute: f.coutMainOeuvre,
         juridiction,
@@ -624,6 +632,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <th>{t('Chantier', 'Obra')}</th>
                   <th>{t('Budget prévu', 'Orçamento previsto')}</th>
                   <th>{t('Réalisé', 'Realizado')}</th>
+                  <th>{t('Matériaux', 'Materiais')}</th>
+                  <th>{t('Carburant', 'Gasolina')}</th>
+                  <th>{t('Péages', 'Portagens')}</th>
                   <th>{t('Écart', 'Desvio')}</th>
                   <th>{t('Marge prév.', 'Margem prev.')}</th>
                   <th>{t('Marge réelle', 'Margem real')}</th>
@@ -640,6 +651,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                       </td>
                       <td>{fmt(parseFloat(f.chantier.budget) || 0)} &euro;</td>
                       <td>{fmt(f.coutTotal)} &euro;</td>
+                      <td>{fmt(f.coutMateriaux)} &euro;</td>
+                      <td>{fmt(f.coutCarburant)} &euro;</td>
+                      <td>{fmt(f.coutPeages)} &euro;</td>
                       <td style={{ color: isOverBudget ? '#C62828' : '#2E7D32', fontWeight: isOverBudget ? 600 : 400 }}>
                         {isOverBudget ? '+' : ''}{fmt(ecart)} &euro;{isOverBudget ? ` ${isPt ? 'excedido' : 'dépassé'}` : ''}
                       </td>
@@ -867,6 +881,16 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMateriaux / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
+                  <td><Fuel size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Carburant', 'Gasolina')}</td>
+                  <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutCarburant)} &euro;</td>
+                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutCarburant / selected.caTotal * 100) : '—'}</td>
+                </tr>
+                <tr>
+                  <td><Milestone size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Péages', 'Portagens')}</td>
+                  <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutPeages)} &euro;</td>
+                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutPeages / selected.caTotal * 100) : '—'}</td>
+                </tr>
+                <tr>
                   <td><Truck size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Autres frais', 'Outros custos')}</td>
                   <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutAutres)} &euro;</td>
                   <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutAutres / selected.caTotal * 100) : '—'}</td>
@@ -911,6 +935,17 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <div style={{ width: `${(selected.coutMateriaux / selected.coutTotal) * 100}%`, background: '#FFA726', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutMateriaux / selected.coutTotal) * 100)}%
                   </div>
+                  {/* Gasolina et portagens : un segment chacun, seulement s'il y en a (29/11/2026). */}
+                  {selected.coutCarburant > 0 && (
+                    <div style={{ width: `${(selected.coutCarburant / selected.coutTotal) * 100}%`, background: '#8D6E63', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                      {Math.round((selected.coutCarburant / selected.coutTotal) * 100)}%
+                    </div>
+                  )}
+                  {selected.coutPeages > 0 && (
+                    <div style={{ width: `${(selected.coutPeages / selected.coutTotal) * 100}%`, background: '#00897B', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                      {Math.round((selected.coutPeages / selected.coutTotal) * 100)}%
+                    </div>
+                  )}
                   <div style={{ width: `${(selected.coutAutres / selected.coutTotal) * 100}%`, background: '#AB47BC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutAutres / selected.coutTotal) * 100)}%
                   </div>
@@ -924,6 +959,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, color: '#999' }}>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#42A5F5', marginRight: 4, verticalAlign: 'middle' }} />{t("Main d'œuvre", 'Mão de obra')}</span>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#FFA726', marginRight: 4, verticalAlign: 'middle' }} />{t('Matériaux', 'Materiais')}</span>
+              {selected.coutCarburant > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#8D6E63', marginRight: 4, verticalAlign: 'middle' }} />{t('Carburant', 'Gasolina')}</span>}
+              {selected.coutPeages > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#00897B', marginRight: 4, verticalAlign: 'middle' }} />{t('Péages', 'Portagens')}</span>}
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#AB47BC', marginRight: 4, verticalAlign: 'middle' }} />{t('Autres', 'Outros')}</span>
             </div>
           </div>
