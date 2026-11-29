@@ -121,19 +121,22 @@ export function regimeTvaDuPays(enregistre: string | null | undefined, pays: Cou
  * - « lda_unipessoal » s'appelle « unipessoal_lda » dans le moteur ;
  * - société en nom collectif et société en commandite portugaises : sociétés commerciales soumises à l'IRC et à la TSU
  *   patronale sur les salaires, comme la Lda ;
- * - SA française : « sa_fr » ; EURL : « eurl_is », l'option IS que companyTypes retient pour elle (taux IS de 25 %) ;
+ * - SA française : « sa_fr » ; EURL : « eurl_ir » par défaut (IR de plein droit, CGI art. 8), « eurl_is » quand un taux
+ *   d'IS est saisi dans le profil fiscal (option pour l'IS) ;
  * - SNC et SCS françaises (IR par défaut, associés indépendants : taux IS 0 dans companyTypes) : « eurl_ir », charges
  *   sur les salaires sans IS ; SCA (IS, gérance) : « sa_fr » ; SCOP (société à l'IS) : « sarl ».
  * Toutes ces correspondances ne reprennent que des lignes déjà présentes dans ref_taux : aucun taux n'est inventé.
- * Restent sans correspondance : l'EIRL portugais (le titulaire relève de l'IRS ; le régime de l'ENI le surchargerait de
- * 21,4 % du chiffre d'affaires) et la coopérative portugaise (régimes propres, exonérations de l'EBF).
+ * - EIRL portugais : « eni » (le titulaire relève de l'IRS, catégorie B, et cotise comme indépendant sur 70 % du chiffre
+ *   d'affaires depuis la correction du moteur du 29/11/2026).
+ * Reste sans correspondance : la coopérative portugaise (régimes propres, exonérations de l'EBF).
  */
 const FORMES_MOTEUR: Readonly<Record<string, string>> = {
   lda_unipessoal: 'unipessoal_lda', snc_pt: 'lda', comandita: 'lda',
-  sa: 'sa_fr', eurl: 'eurl_is', snc: 'eurl_ir', scs: 'eurl_ir', sca: 'sa_fr', scop: 'sarl',
+  eirl_pt: 'eni', sa: 'sa_fr', snc: 'eurl_ir', scs: 'eurl_ir', sca: 'sa_fr', scop: 'sarl',
 }
 
-export function formeMoteurRentabilite(type: string): string {
+export function formeMoteurRentabilite(type: string, tauxIs?: number | null): string {
+  if (type === 'eurl') return Number(tauxIs) > 0 ? 'eurl_is' : 'eurl_ir'
   return FORMES_MOTEUR[type] ?? type
 }
 
