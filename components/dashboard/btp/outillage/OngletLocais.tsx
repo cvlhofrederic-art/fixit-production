@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { ContexteOutillage } from '@/lib/btp/outillage-regles'
 import { DEPOT, LIMITES_POINT, type Emplacement, type PointOutillage } from '@/lib/btp/outillage-emplacements'
 import type { EnvoyerOutillage } from './useOutillage'
-import { estA, nomDepot, useParId } from './emplacements'
+import { estA, nomDepot, nomObra, useParId } from './emplacements'
 import { messageErreurOutillage } from './textes'
 
 // Onglet « Locais » (gestion, 28/11/2026) : où se trouve le matériel. L'armazém (fixe), les pontos de obra que la
@@ -82,7 +82,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
   const obrasOccupees = contexte.lieux
     .map(l => ({ ...l, n: combien({ type: 'chantier', id: l.id }) }))
     .filter(l => l.n > 0)
-    .sort((a, b) => a.titre.localeCompare(b.titre, 'pt'))
+    .sort((a, b) => nomObra(a).localeCompare(nomObra(b), 'pt'))
 
   async function supprimer(p: PointOutillage) {
     if (envoi) return
@@ -183,7 +183,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {obrasOccupees.map(l => (
                 <li key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: 8, borderBottom: '1px solid #f3f3f3', fontSize: 13 }}>
-                  <span><span aria-hidden="true">🏗️ </span>{l.titre || '—'}</span>
+                  <span><span aria-hidden="true">🏗️ </span>{nomObra(l)}</span>
                   <span className="v5-badge v5-badge-gray">{elements(l.n, isPt)}</span>
                 </li>
               ))}

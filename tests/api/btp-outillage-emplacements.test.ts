@@ -104,6 +104,14 @@ describe('GET — points nommés et contenu des viaturas', () => {
     expect(parId[O_ESCADOTE]).toMatchObject({ pointId: P_AGUEDA, viaturaId: null })
   })
 
+  it('les obras arrivent avec leur client pour la gestion (jamais pour l’encarregado)', async () => {
+    expect((await lire()).json.lieux.find((l: Ligne) => l.id === C_VILLA)).toMatchObject({ titre: 'Villa', client: 'Mme X' })
+    etat.user = CHEF
+    const { json } = await lire()
+    expect(json.lieux).toEqual([])
+    expect(JSON.stringify(json)).not.toContain('Mme X')
+  })
+
   it('sans la migration 20261128e : pas de points, le reste du module marche', async () => {
     etat.tablesAbsentes = new Set(['outillage_points_btp'])
     const { status, json } = await lire()

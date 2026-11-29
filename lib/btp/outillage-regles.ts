@@ -165,8 +165,11 @@ export interface ContexteOutillage {
   /** Vendredi de la semaine en cours (AAAA-MM-JJ) : celui que la vérification du jour couvre. */
   vendredi: string
   chantiers: ChantierOutillage[]
-  /** Gestion seulement : tous les chantiers de la société (où se trouve un outil, où l'envoyer) ; vide sinon. */
-  lieux: Array<{ id: string; titre: string; statut: string }>
+  /**
+   * Gestion seulement : tous les chantiers de la société (où se trouve un outil, où l'envoyer), avec leur client pour
+   * les nommer dans les listes (29/11/2026) ; vide sinon (un responsable ne reçoit jamais le nom du client).
+   */
+  lieux: Array<{ id: string; titre: string; statut: string; client: string }>
   /** Gestion seulement : les points nommés de la société (armazém, estaleiro, ponto de obra) ; vide sinon. */
   points: PointOutillage[]
   /**

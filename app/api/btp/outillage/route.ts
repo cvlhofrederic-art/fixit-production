@@ -224,7 +224,12 @@ async function lireLieux(societeId: string): Promise<ContexteOutillage['lieux']>
     .order('created_at', { ascending: false }).limit(1000)
   if (error) throw new Error(`lecture des chantiers : ${error.message}`)
   return ((data ?? []) as Ligne[]).flatMap(c => (typeof c.id === 'string'
-    ? [{ id: c.id, titre: typeof c.titre === 'string' ? c.titre : '', statut: typeof c.statut === 'string' ? c.statut : '' }]
+    ? [{
+        id: c.id,
+        titre: typeof c.titre === 'string' ? c.titre : '',
+        statut: typeof c.statut === 'string' ? c.statut : '',
+        client: typeof c.client === 'string' ? c.client : '',
+      }]
     : []))
 }
 

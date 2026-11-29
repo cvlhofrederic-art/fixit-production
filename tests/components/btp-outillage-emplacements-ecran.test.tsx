@@ -34,7 +34,7 @@ const el = (id: string, type: 'outil' | 'vehicule', nom: string, ou: Partial<Pic
 const contexteGerente = (): ContexteOutillage => ({
   disponible: true, gestion: true, rattachement: 'aucun', aujourdhui: '2026-11-27', vendredi: '2026-11-27',
   chantiers: [{ id: VILLA, titre: 'Moradia Gaia', adresse: 'Rua A, Gaia', etat: 'a_faire', derniere: null }],
-  lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
+  lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }],
   points: [{ id: AGUEDA, nom: 'Armazém Águeda', adresse: 'Rua Exemplo 1, Águeda' }],
   pointsDisponibles: true,
   membres: [{ id: MEMBRE_ANA, nom: 'Ana Exemplo' }, { id: MEMBRE_RUI, nom: 'Rui Exemplo' }],
@@ -153,6 +153,31 @@ describe('Ferramentas', () => {
     fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
     const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
     expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras'])
+  })
+})
+
+describe('Localizações : obras par client, groupes vides (29/11/2026)', () => {
+  it('une obra se lit par son client, dans la liste et dans la colonne Localização', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Sr. Silva' }] }
+    await ouvrir('Ferramentas')
+    expect(within(ligneDe('Betoneira')).getByText('Sr. Silva · Moradia Gaia')).toBeTruthy()
+    expect(within(ligneDe('Berbequim')).getByText('🚐 Carrinha Master · Sr. Silva · Moradia Gaia')).toBeTruthy()
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.options].map(o => o.text)).toContain('Sr. Silva · Moradia Gaia')
+  })
+
+  it('sans obra, ponto ni viatura : les groupes restent visibles, grisés, et disent où les créer', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [], points: [], outils: [el(MARTELO, 'outil', 'Martelo', {})] }
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra', 'Viaturas'])
+    const grises = [...local.options].filter(o => o.disabled).map(o => o.text)
+    expect(grises).toEqual(['Nenhuma obra em curso', 'Nenhum ponto de obra: crie-o em Locais', 'Nenhuma viatura: adicione-a em Viaturas'])
+    // Le filtre, lui, ne montre que ce qui existe.
+    const filtre = screen.getByRole('combobox', { name: 'Filtrar por localização' }) as HTMLSelectElement
+    expect(filtre.querySelectorAll('optgroup')).toHaveLength(0)
   })
 })
 
