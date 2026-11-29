@@ -258,7 +258,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
     artisanId: artisan?.id || '',
     userId: artisan?.user_id || '',
   })
-  const { settings } = useBTPSettings()
+  const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   // Achats de matériaux des obras (dépenses de catégorie « materiaux », montants hors IVA). Pas de reprise des anciennes
   // dépenses du navigateur depuis cet écran : l'accueil s'en charge déjà.
   const { items: depenses, add: ajouterDepense, remove: retirerDepense } = useBTPData<DepenseObra>({

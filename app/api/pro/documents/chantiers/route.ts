@@ -21,7 +21,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
-import { famillesLisibles, peutEcrireDocuments, societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { famillesLisibles, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { COLONNES_LIEU_DEVIS } from '@/lib/btp/lieu-devis'
 import { colonneRawDataAbsente } from '@/lib/documents/champs-lecture'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
@@ -71,7 +71,8 @@ export async function GET(request: NextRequest) {
   if (!(await checkRateLimit(`pro_documents_chantiers_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-  if (societeNonResolue(user, perimetre)) return refus('societe_non_resolue', 409)
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) return reponseRefusPerimetre(refusPerimetre)
   const lisibles = new Set(famillesLisibles(perimetre))
   if (lisibles.size === 0) return refus('aucun_droit', 403)
 
@@ -106,7 +107,8 @@ export async function POST(request: NextRequest) {
   const { devisId, chantierId } = v.data
 
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-  if (societeNonResolue(user, perimetre)) return refus('societe_non_resolue', 409)
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) return reponseRefusPerimetre(refusPerimetre)
   if (!peutEcrireDocuments(perimetre, 'devis') || niveauSur(perimetre, 'chantiers') !== 'FULL') {
     return refus('aucun_droit_liaison', 403)
   }

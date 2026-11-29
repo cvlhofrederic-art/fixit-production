@@ -2,7 +2,7 @@
 // communes aux tests des routes /api/btp/pointage et /api/btp/pointage/evenement.
 //
 // Filtres eq / is / gte, tri, limite, insertion, upsert, modification, index « un pointage ouvert par employé » de la
-// migration 20261116, table absente, colonne absente à l'écriture (`etat.colonnesAbsentes`), panne passagère d'une
+// migration 20261116, table absente, colonne absente à l'écriture ou dans un filtre (`etat.colonnesAbsentes`), panne passagère d'une
 // table (`etat.pannes`). Usage dans un test :
 //   vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
 // Comptes et données fictifs.
@@ -46,7 +46,7 @@ function comparer(x: string, y: string): number {
 }
 
 export function requete(table: string) {
-  const filtres: Array<{ texte: string; test: (l: Ligne) => boolean }> = []
+  const filtres: Array<{ texte: string; test: (l: Ligne) => boolean; colonne?: string }> = []
   const tri: Array<[string, boolean]> = []
   let op: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select'
   let valeur: Ligne = {}
@@ -98,6 +98,10 @@ export function requete(table: string) {
     if (colonneAbsente) {
       return { data: null, error: { code: 'PGRST204', message: `Could not find the '${colonneAbsente}' column of '${table}' in the schema cache` } }
     }
+    const filtreAbsent = filtres.find(f => f.colonne && etat.colonnesAbsentes.has(`${table}.${f.colonne}`))
+    if (filtreAbsent) {
+      return { data: null, error: { code: '42703', message: `column ${table}.${filtreAbsent.colonne} does not exist` } }
+    }
     const pannesRestantes = etat.pannes.get(table) ?? 0
     if (pannesRestantes > 0) {
       etat.pannes.set(table, pannesRestantes - 1)
@@ -135,9 +139,9 @@ export function requete(table: string) {
 
   const b: Record<string, unknown> = {}
   b.select = (colonnes?: string) => { if (colonnes?.includes('equipe_membres_btp')) avecLiaison = true; return b }
-  b.eq = (c: string, v: unknown) => { filtres.push({ texte: `${c}=${String(v)}`, test: l => l[c] === v }); return b }
-  b.in = (c: string, v: unknown[]) => { filtres.push({ texte: `${c} in (${v.map(String).join(',')})`, test: l => v.includes(l[c]) }); return b }
-  b.is = (c: string, v: unknown) => { filtres.push({ texte: `${c} is ${String(v)}`, test: l => (l[c] ?? null) === v }); return b }
+  b.eq = (c: string, v: unknown) => { filtres.push({ texte: `${c}=${String(v)}`, test: l => l[c] === v, colonne: c }); return b }
+  b.in = (c: string, v: unknown[]) => { filtres.push({ texte: `${c} in (${v.map(String).join(',')})`, test: l => v.includes(l[c]), colonne: c }); return b }
+  b.is = (c: string, v: unknown) => { filtres.push({ texte: `${c} is ${String(v)}`, test: l => (l[c] ?? null) === v, colonne: c }); return b }
   b.gte = (c: string, v: unknown) => { filtres.push({ texte: `${c}>=${String(v)}`, test: l => String(l[c]) >= String(v) }); return b }
   b.lte = (c: string, v: unknown) => { filtres.push({ texte: `${c}<=${String(v)}`, test: l => String(l[c]) <= String(v) }); return b }
   b.order = (c: string, o?: { ascending?: boolean }) => { tri.push([c, o?.ascending !== false]); return b }
