@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import type { Absence } from '@/lib/types'
+import { cleDate } from '@/lib/agenda/dates'
 
 export function useAbsences(artisanId: string | undefined, isPt: boolean) {
   const [absences, setAbsences] = useState<any[]>([])
@@ -52,8 +53,9 @@ export function useAbsences(artisanId: string | undefined, isPt: boolean) {
     } catch { /* ignore if API fails */ }
   }, [absences, artisanId])
 
+  // Jour LOCAL (29/11/2026) : toISOString décalait d'un jour les cases du mois (0 h locale), comme useCalendar.
   const isDateAbsent = useCallback((date: Date) => {
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     const match = absences.find((a: Absence) => dateStr >= a.start_date && dateStr <= a.end_date)
     return match
       ? { absent: true, reason: match.reason || '', label: match.label || '', source: match.source || 'manual', id: match.id }
