@@ -285,13 +285,63 @@ describe('formeMoteurRentabilite : formes sans clé dans le moteur (0 € de cha
     for (const regime of ['eurl_ir', 'sa_fr', 'sarl', 'eurl_is']) expect(seed).toContain(`'${regime}'`)
   })
 
-  it('SA française : « sa_fr » ; EURL : « eurl_is », l’option IS de companyTypes', () => {
+  it('SA française : « sa_fr » ; EURL : IR par défaut (CGI art. 8), IS seulement si un taux d’IS est saisi', () => {
     expect(formeMoteurRentabilite('sa')).toBe('sa_fr')
-    expect(formeMoteurRentabilite('eurl')).toBe('eurl_is')
+    expect(formeMoteurRentabilite('eurl')).toBe('eurl_ir')
+    expect(formeMoteurRentabilite('eurl', 0)).toBe('eurl_ir')
+    expect(formeMoteurRentabilite('eurl', 25)).toBe('eurl_is')
   })
 
-  it('EIRL et coopérative portugais : aucun taux inventé (pas le régime de l’ENI, qui surchargerait l’EIRL)', () => {
-    for (const cle of ['eirl_pt', 'cooperativa']) expect(formeMoteurRentabilite(cle)).toBe(cle)
+  it('EIRL portugais : régime de l’ENI (titulaire à l’IRS, cotisations d’indépendant) ; coopérative : aucun taux inventé', () => {
+    expect(formeMoteurRentabilite('eirl_pt')).toBe('eni')
+    expect(formeMoteurRentabilite('cooperativa')).toBe('cooperativa')
+  })
+})
+
+describe('taux par défaut des formes à l’impôt sur le revenu (vérifiés le 29/11/2026)', () => {
+  it('EURL : IR de plein droit (associé unique personne physique) → taux d’IS 0 ; SNC et SCS : 0', () => {
+    expect(tauxDuType('eurl', 'FR').taux_is).toBe(0)
+    expect(tauxDuType('snc', 'FR').taux_is).toBe(0)
+    expect(tauxDuType('scs', 'FR').taux_is).toBe(0)
+  })
+
+  it('EIRL et ENI portugais : IRS du titulaire, pas d’IRC → 0 ; Lda : IRC 19 % en 2026', () => {
+    expect(tauxDuType('eirl_pt', 'PT', 2026).taux_is).toBe(0)
+    expect(tauxDuType('eni', 'PT', 2026).taux_is).toBe(0)
+    expect(tauxDuType('lda', 'PT', 2026).taux_is).toBe(19)
+  })
+
+  it('FCT et FGCT : plus rien à payer en 2026 (DL 115/2023, FGCT suspendu) dans les coûts d’équipe portugais', () => {
+    for (const t of getCompanyTypesByCountry('PT')) {
+      expect(t.btp_extra_costs.fct_pct ?? 0).toBe(0)
+      expect(t.btp_extra_costs.fgct_pct ?? 0).toBe(0)
+    }
+  })
+})
+
+describe('migration 20261129r : ref_taux d’accord avec lib/fiscalite-pt.ts', () => {
+  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261129r_ref_taux_fct_irc_2027_2028.sql'), 'utf8')
+  const ligne = (seuil: string, debut: string) => sql.split('\n').find(l => l.includes(`'irc_seuil_pme', 'all'`) && l.includes(seuil) && l.includes(`'${debut}`)) ?? ''
+
+  it('2027 : 15 % et 18 % ; à partir de 2028 : 15 % et 17 % (tauxIrc)', () => {
+    for (const [annee, debut] of [[2027, '2027-01-01'], [2028, '2028-01-01']] as const) {
+      const { reduit, general } = tauxIrc(annee)
+      expect(ligne('50000.00', debut)).toContain(`${Math.round(reduit * 100)}.0`)
+      expect(ligne('50000.01', debut)).toContain(`${Math.round(general * 100)}.0`)
+    }
+  })
+
+  it('cotisations de l’ENI : 25,2 % (art. 168.º n.º 4), comme le dirigeant de l’ENI et de l’EIRL dans companyTypes', () => {
+    const ordres = sql.split(';').map(o => o.replace(/\s+/g, ' '))
+    expect(ordres.some(o => o.includes('set taux = 25.2,') && o.includes("regime = 'eni'") && o.includes('and taux = 21.4'))).toBe(true)
+    expect(tauxDuType('eni', 'PT', 2026).taux_cotisations_patron).toBe(25)
+    expect(tauxDuType('eirl_pt', 'PT', 2026).taux_cotisations_patron).toBe(25)
+  })
+
+  it('la FCT passe à 0 et les taux d’IRC 2026 s’arrêtent au 31/12/2026', () => {
+    const ordres = sql.split(';').map(o => o.replace(/\s+/g, ' '))
+    expect(ordres.some(o => o.includes('set taux = 0,') && o.includes("type_charge = 'fct'") && o.includes('and taux = 1'))).toBe(true)
+    expect(ordres.some(o => o.includes("set date_fin_validite = '2026-12-31'") && o.includes('date_fin_validite is null'))).toBe(true)
   })
 })
 
