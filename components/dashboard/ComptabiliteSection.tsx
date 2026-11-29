@@ -8,7 +8,7 @@ import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
-import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 
@@ -160,12 +160,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         // `messageRefusDocuments`, comme le fait déjà le tableau de bord — deux sociétés BTP portugaises sont en
         // production. « Erreur serveur (403) » n'apprendrait rien à l'utilisateur, qui n'a aucun moyen de deviner
         // que c'est son rôle qui ferme la porte.
-        const ditParLeServeur = res.status === 403 || res.status === 409
-          ? await res.json()
-              .then((corps: { error?: string; code?: string }) =>
-                messageRefusDocuments({ message: corps?.error || '', code: corps?.code }, isPt))
-              .catch(() => '')
-          : ''
+        const ditParLeServeur = await motifDeLaReponse(res, isPt)
         const errMsg = ditParLeServeur || (res.status === 401
           ? (isPt ? '🔒 Sessão expirada. Reconecte-se.' : '🔒 Session expirée. Reconnectez-vous.')
           : res.status === 429

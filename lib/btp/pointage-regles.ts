@@ -111,6 +111,8 @@ export interface ContextePointage {
   reglageDisponible: boolean
   /** Gérant seulement : état du compte de connexion de chaque employé actif. */
   comptes?: Record<string, StatutCompte>
+  /** Gérant seulement : vrai quand les comptes de l'équipe n'ont pas pu être lus ; l'écran masque alors leur état. */
+  comptesIncertains?: boolean
   /** Gérant seulement : false tant que la migration 20261116 (chantiers_btp.membres_ids) n'est pas appliquée. */
   affectationIndividuelle?: boolean
   /**

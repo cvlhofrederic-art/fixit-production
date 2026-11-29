@@ -123,6 +123,26 @@ describe('GET /api/artisan-photos — compte invité dans une société BTP', ()
     expect(appelsDe(h.base, 'artisan_photos', 'delete')).toHaveLength(1)
   })
 
+  it.each([
+    ['ligne d’équipe illisible', 'pro_team_members.select'],
+    ['dérogations du gérant illisibles', 'pro_role_permissions.select'],
+  ])('%s : 503 perimetre_illisible à réessayer, pas « Accès refusé », ni photo lue ni supprimée (28/11/2026)', async (_cas, cle) => {
+    invite('SECRETAIRE')
+    h.base.erreurs[cle] = { message: 'canceling statement due to statement timeout' }
+    const erreurConsole = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await GET(new NextRequest(`https://vitfix.io/api/artisan-photos?artisan_id=${FICHE}`, { headers: { Authorization: 'Bearer jeton' } }))
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Retry-After')).toBe('5')
+      expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/i), code: 'perimetre_illisible' })
+      expect(await supprimer('photo-1')).toBe(503)
+      expect(appelsDe(h.base, 'artisan_photos', 'delete')).toHaveLength(0)
+      expect(appelsDe(h.base, 'artisan_photos').filter((a) => a.eq.some(([c]) => c === 'artisan_id'))).toHaveLength(0)
+    } finally {
+      erreurConsole.mockRestore()
+    }
+  })
+
   it('un salarié de terrain ne supprime rien', async () => {
     invite('OUVRIER')
     expect(await supprimer('photo-1')).toBe(403)
