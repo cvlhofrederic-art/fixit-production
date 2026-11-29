@@ -285,6 +285,16 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     expect(ligneDetail(carte(c, 'Armazém Maia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(1500, 'pt')}`)
   })
 
+  it('taux sous 1 % : deux décimales (100 €/an face à 40 000 € de CA = 0,25 %)', async () => {
+    etat.corpsChargesFixes = { charges_fixes: [{ id: 'f9', label: 'Domínio', montant: 100, frequence: 'annuel', categorie: 'logiciel' }] }
+    const c = monter()
+    await attendreResultats(c)
+
+    const gaia = carte(c, 'Moradia Gaia') as HTMLElement
+    expect(libelleDetail(gaia, 'Encargos fixos')).toBe('Encargos fixos (0,25% da faturação)')
+    expect(ligneDetail(gaia, 'Encargos fixos')).toBe(`-${formatPrice(75, 'pt')}`)
+  })
+
   it('en français : libellé « Charges fixes (9 % du CA) »', async () => {
     etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
     const c = render(

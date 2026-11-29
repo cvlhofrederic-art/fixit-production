@@ -1,10 +1,10 @@
 // tests/lib/rentabilite/periode-frais-structure.test.ts
 //
 // Période de référence des charges fixes de chaque obra (écran Rentabilité, décision « méthode pro » de Frédéric du
-// 29/11/2026). La période couvre les 12 mois qui se terminent à la fin de l'obra, ou part de la première obra si
-// l'historique est plus jeune. Le CA produit pendant la période est celui des obras en cours ou terminées, étalé sur leur
-// durée, plus celui de l'obra elle-même. Taux de frais de structure = charges de la période ÷ CA de la période.
-// Données fictives.
+// 29/11/2026). La période couvre les 12 mois qui se terminent à la fin de l'obra, ou aujourd'hui si elle finit plus tard ;
+// elle part de la première obra commencée si l'historique est plus jeune. Le CA produit pendant la période est celui des
+// obras commencées, étalé sur leur durée, plus celui de l'obra elle-même. Taux de frais de structure = charges de la
+// période ÷ CA de la période. Données fictives.
 
 import { describe, expect, it } from 'vitest'
 import { periodesFraisStructure, tauxFraisStructure, type ObraPourPeriode } from '@/lib/rentabilite/periode-frais-structure'
@@ -64,19 +64,48 @@ describe('periodesFraisStructure', () => {
     expect(p.get('attente')).toEqual({ mois: 12, caPeriode: 240000 })
   })
 
-  it('obra à venir datée : sa période prévue, son CA compris ; plus de quote-part démesurée', () => {
+  it('obra à venir : taux des mois écoulés, son CA compris en entier ; jamais de période sur les mois à venir', () => {
     // Société jeune : 5 000 € en cours depuis le 01/10/2026 ; 100 000 € signés du 10/01 au 30/06/2027 ; 2 000 €/mois.
     const a = obra({ id: 'a', statut: 'En cours', dateDebut: '2026-10-01', ca: 5000 })
     const b = obra({ id: 'b', statut: 'En attente', dateDebut: '2027-01-10', dateFin: '2027-06-30', ca: 100000 })
     const p = periodes([a, b])
-    expect(p.get('a')?.caPeriode).toBe(5000) // l'obra à venir n'a rien produit dans la période de A
-    expect(p.get('a')?.mois).toBeCloseTo(59 / JOURS_PAR_MOIS, 10)
-    expect(p.get('b')?.caPeriode).toBe(105000)
-    expect(p.get('b')?.mois).toBeCloseTo(272 / JOURS_PAR_MOIS, 10) // du 01/10/2026 au 30/06/2027
-    // 2 000 € × 8,94 mois = 17 872 € de charges sur la période ; B en porte 100/105, soit 17 021 €, pas 80 000 €.
-    const qB = quotePart(b, [a, b], 2000)
-    expect(qB).toBeGreaterThan(17000)
-    expect(qB).toBeLessThan(2000 * (272 / JOURS_PAR_MOIS))
+    expect(p.get('a')).toEqual({ mois: 59 / JOURS_PAR_MOIS, caPeriode: 5000 }) // B n'a rien produit dans la période de A
+    expect(p.get('b')).toEqual({ mois: 59 / JOURS_PAR_MOIS, caPeriode: 105000 }) // du 01/10 au 29/11/2026
+    // 2 000 € × 59 jours ÷ 30,44 = 3 876,80 € de charges écoulées ; B en porte 100/105, soit 3 692,19 € (et pas 80 000 €).
+    expect(quotePart(b, [a, b], 2000)).toBeCloseTo(3692.19, 2)
+  })
+
+  it('obra à venir sans aucune obra commencée : la durée prévue de l’obra elle-même', () => {
+    const b = obra({ id: 'b', statut: 'En attente', dateDebut: '2027-01-10', dateFin: '2027-06-30', ca: 100000 })
+    // Du 10/01 au 30/06/2027 : 171 jours ; elle porte les charges de sa propre durée.
+    expect(periodes([b]).get('b')).toEqual({ mois: 171 / JOURS_PAR_MOIS, caPeriode: 100000 })
+  })
+
+  it('société mûre : obra longue en cours, obra à venir, fin saisie en 2036 gardent un taux proche du taux réel (20 %)', () => {
+    // 50 000 € de CA par mois depuis décembre 2025 (une obra par mois), 10 000 €/mois de charges : 20 % du CA.
+    const mensuelles = Array.from({ length: 12 }, (_, i) => {
+      const debut = new Date(Date.UTC(2025, 11 + i, 1)), fin = new Date(Date.UTC(2025, 12 + i, 0))
+      return obra({
+        id: `m${i}`, statut: i === 11 ? 'En cours' : 'Terminé', ca: 50000,
+        dateDebut: debut.toISOString().slice(0, 10), dateFin: fin.toISOString().slice(0, 10),
+      })
+    })
+    const longue = obra({ id: 'longue', statut: 'En cours', dateDebut: '2026-11-01', dateFin: '2027-10-31', ca: 120000 })
+    const avenir = obra({ id: 'avenir', statut: 'En attente', dateDebut: '2027-08-01', dateFin: '2027-08-31', ca: 20000 })
+    const faute = obra({ id: 'faute', statut: 'En cours', dateDebut: '2026-11-01', dateFin: '2036-11-01', ca: 50000 })
+    const obras = [...mensuelles, longue, avenir, faute]
+    const p = periodes(obras)
+    for (const o of [mensuelles[10], longue, avenir, faute]) {
+      const taux = tauxFraisStructure(10000, p.get(o.id) as { mois: number; caPeriode: number })
+      expect(taux, o.id).toBeGreaterThan(0.15)
+      expect(taux, o.id).toBeLessThan(0.21)
+    }
+  })
+
+  it('obras laissées « En attente » aux dates passées : comptées comme commencées, mêmes périodes', () => {
+    const dates = [['2026-09-01', '2026-09-30'], ['2026-10-01', '2026-10-31'], ['2026-11-01', '2026-11-25']]
+    const avecStatut = (statut: string) => dates.map(([dateDebut, dateFin], i) => obra({ id: `s${i}`, statut, dateDebut, dateFin, ca: 30000 }))
+    expect(periodes(avecStatut('En attente'))).toEqual(periodes(avecStatut('Terminé')))
   })
 
   it('obra en cours dont la fin prévue est passée : elle court jusqu’à aujourd’hui', () => {
@@ -104,6 +133,9 @@ describe('periodesFraisStructure', () => {
   it('date de début absente : date de création pour une obra en cours, jamais pour une obra en attente', () => {
     const enCours = obra({ id: 'c', createdAt: '2026-10-01T09:30:00Z', ca: 30000 })
     expect(periodes([enCours]).get('c')?.mois).toBeCloseTo(59 / JOURS_PAR_MOIS, 10)
+    // En attente, créée le 01/10 sans date prévue : sans date, donc sans historique, une année pleine.
+    const attente = obra({ id: 'a', statut: 'En attente', createdAt: '2026-10-01T09:30:00Z', ca: 30000 })
+    expect(periodes([attente]).get('a')).toEqual({ mois: 12, caPeriode: 30000 })
   })
 
   it('obra terminée sans date de fin : elle s’arrête à son début', () => {
