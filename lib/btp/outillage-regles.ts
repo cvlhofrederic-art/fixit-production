@@ -177,8 +177,12 @@ export interface ContexteOutillage {
    * faux sinon, et toujours faux pour un responsable, qui ne s'en sert pas.
    */
   pointsDisponibles: boolean
-  /** Gestion seulement : les fiches employé actives de la société (responsable d'une viatura) ; vide sinon. */
-  membres: Array<{ id: string; nom: string }>
+  /**
+   * Gestion seulement : les fiches employé actives de la société (responsable d'une viatura) ; vide sinon. poste : pour
+   * départager des homonymes seulement, la fonction libre de la fiche (role_perso), sinon son type de compte (code) ;
+   * vide pour un nom unique.
+   */
+  membres: Array<{ id: string; nom: string; poste: string }>
   /** Pour un responsable : les éléments de ses chantiers, outils rangés dans un véhicule qui y est compris. */
   outils: OutilEcran[]
   verifications: VerificationEcran[]

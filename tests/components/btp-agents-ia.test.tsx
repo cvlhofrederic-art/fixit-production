@@ -156,6 +156,15 @@ describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
     expect(valeur('--v54-texte-sur-or')).toBe('#1a1a1a')
   })
 
+  it('avatar de Max (fond bleu foncé plein) : son image remplit le cadre, sans anneau blanc ; les autres inchangés', () => {
+    expect(theme).toMatch(/\.cadre\[data-agent-btp='max'\] img \{\s*padding: 0;\s*object-fit: cover;/)
+    // Seul Max est visé : aucune autre règle d'avatar par agent.
+    expect(theme.match(/data-agent-btp='/g)).toHaveLength(1)
+    render(<AgentsIaBtp agent="max" isPt={false} artisanId="fiche-1" userId="societe-1" />)
+    const avatars = document.querySelectorAll('[data-agent-btp="max"] img')
+    expect([...avatars].map((img) => img.getAttribute('src'))).toEqual(['/max-avatar.png', '/max-avatar.png'])
+  })
+
   it('toute la hauteur de la zone de contenu : conversation dans la zone étirée, notifications à côté (29/11/2026)', () => {
     render(<AgentsIaBtp agent="max" isPt={false} artisanId="fiche-1" userId="societe-1" />)
     const zone = document.querySelector('[data-zone-agent]')

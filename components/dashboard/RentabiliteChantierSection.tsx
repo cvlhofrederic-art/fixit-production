@@ -474,7 +474,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   useEffect(() => {
     if (refTaux.length === 0 || !financials.length || chargesFixesMensuel === null) return
 
-    const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
+    const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur', settings?.taux_is) as FormeJuridique
     const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
 
     const computed: Record<string, ResultatRentabilite> = {}

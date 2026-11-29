@@ -8,7 +8,7 @@ import type { EnvoyerOutillage } from './useOutillage'
 import { BarreDeplacement, nomEmplacement, ouEst, useParId } from './emplacements'
 import { FormulaireElement, brouillonNeuf } from './FormulaireElement'
 import { BadgeMention } from './OngletRepertoire'
-import { libelleGroupe, messageErreurOutillage } from './textes'
+import { libelleGroupe, libellesMembres, messageErreurOutillage } from './textes'
 
 // Onglet « Viaturas » (gestion, 28/11/2026) : les véhicules de la société, séparés des ferramentas. Pour chacun : où il
 // est, son état, sa dernière vérification, et les ferramentas rangées dedans (elles le suivent : sur une obra, son
@@ -41,7 +41,7 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
     .sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.outils, v.id])
   const ou = nomEmplacement(emplacementDe(v), contexte, isPt, parId)
   let responsable = isPt ? 'ninguém' : 'personne'
-  if (v.responsableId) responsable = contexte.membres.find(m => m.id === v.responsableId)?.nom ?? (isPt ? 'colaborador já não ativo' : 'employé qui n’est plus actif')
+  if (v.responsableId) responsable = libellesMembres(contexte.membres ?? [], isPt).get(v.responsableId) ?? (isPt ? 'colaborador já não ativo' : 'employé qui n’est plus actif')
   const selectionnes = contenu.filter(o => selection.has(o.id)).map(o => o.id)
 
   const basculer = (id: string) => setSelection(s => {
