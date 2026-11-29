@@ -262,12 +262,35 @@ const contexteVide = (acces: Acces, aujourdhui: string, vendredi: string, dispon
 /** Nom affiché d'une fiche employé : prénom et nom ; jamais l'adresse e-mail. */
 const nomDuMembre = (m: MembreBtp) => [m.prenom, m.nom].filter(Boolean).join(' ').trim()
 
-/** Fiches employé actives de la société, par nom, pour choisir le responsable d'une viatura. */
+/** Fonction d'une fiche : sa fonction libre (role_perso, 60 caractères au plus), sinon le code de son type de compte. */
+function posteDuMembre(m: MembreBtp): string {
+  const perso = (m as MembreBtp & { role_perso?: unknown }).role_perso
+  if (typeof perso === 'string' && perso.trim()) return perso.trim().slice(0, 60)
+  return typeof m.type_compte === 'string' ? m.type_compte : ''
+}
+
+const cleDeNom = (nom: string) => nom.replace(/\s+/g, ' ').trim().toLocaleLowerCase('pt')
+const creeLe = (m: MembreBtp) => {
+  const valeur = (m as MembreBtp & { created_at?: unknown }).created_at
+  return typeof valeur === 'string' ? valeur : ''
+}
+
+/**
+ * Fiches employé actives de la société, pour choisir le responsable d'une viatura : par nom (espaces et majuscules
+ * ignorés), puis la plus ancienne d'abord (numéro stable entre deux homonymes). La fonction n'est envoyée que pour
+ * départager des homonymes.
+ */
 function membresPourEcran(membres: readonly MembreBtp[]): ContexteOutillage['membres'] {
-  return membres
+  const actives = membres
     .filter(m => typeof m.id === 'string' && m.actif !== false && nomDuMembre(m))
-    .map(m => ({ id: m.id, nom: nomDuMembre(m) }))
-    .sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
+    .sort((a, b) => cleDeNom(nomDuMembre(a)).localeCompare(cleDeNom(nomDuMembre(b)), 'pt') || creeLe(a).localeCompare(creeLe(b)) || a.id.localeCompare(b.id))
+  const parNom = new Map<string, number>()
+  for (const m of actives) parNom.set(cleDeNom(nomDuMembre(m)), (parNom.get(cleDeNom(nomDuMembre(m))) ?? 0) + 1)
+  return actives.map(m => ({
+    id: m.id,
+    nom: nomDuMembre(m),
+    poste: (parNom.get(cleDeNom(nomDuMembre(m))) ?? 0) > 1 ? posteDuMembre(m) : '',
+  }))
 }
 
 /** Second filet, si la base ignorait un filtre : jamais un élément ni une vérification d'un autre chantier. */

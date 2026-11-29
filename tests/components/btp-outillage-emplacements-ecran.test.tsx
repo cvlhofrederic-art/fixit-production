@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 import { toast } from 'sonner'
 import { OutillageSection } from '@/components/dashboard/btp/OutillageSection'
 import { nomObra, triObras } from '@/components/dashboard/btp/outillage/emplacements'
+import { libellesMembres } from '@/components/dashboard/btp/outillage/textes'
 
 const VILLA = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
 const CARRINHA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e01'
@@ -38,7 +39,7 @@ const contexteGerente = (): ContexteOutillage => ({
   lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }],
   points: [{ id: AGUEDA, nom: 'Armazém Águeda', adresse: 'Rua Exemplo 1, Águeda' }],
   pointsDisponibles: true,
-  membres: [{ id: MEMBRE_ANA, nom: 'Ana Exemplo' }, { id: MEMBRE_RUI, nom: 'Rui Exemplo' }],
+  membres: [{ id: MEMBRE_ANA, nom: 'Ana Exemplo', poste: 'ouvrier' }, { id: MEMBRE_RUI, nom: 'Rui Exemplo', poste: 'chef_chantier' }],
   outils: [
     el(CARRINHA, 'vehicule', 'Carrinha Master', { chantierId: VILLA }),
     el(BERBEQUIM, 'outil', 'Berbequim', { viaturaId: CARRINHA }),
@@ -256,6 +257,45 @@ describe('Viaturas', () => {
     expect(screen.queryByRole('combobox', { name: /Categoria/ })).toBeNull()
     const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
     expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra'])
+  })
+})
+
+describe('Responsável : homónimos (29/11/2026)', () => {
+  const ANA_2 = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f23'
+  it('nom seul s’il est unique ; nom et fonction pour des homonymes ; un numéro s’ils se confondent encore', () => {
+    const libelles = libellesMembres([
+      { id: 'a', nom: 'Ana Exemplo', poste: 'ouvrier' },
+      { id: 'b', nom: 'ana  exemplo', poste: 'Pedreira' },
+      { id: 'c', nom: 'Rui Exemplo', poste: 'chef_chantier' },
+      { id: 'd', nom: 'Zé', poste: '' },
+      { id: 'e', nom: 'Zé', poste: '' },
+    ], true)
+    expect(Object.fromEntries(libelles)).toEqual({
+      a: 'Ana Exemplo (Operário)', b: 'ana exemplo (Pedreira)', c: 'Rui Exemplo', d: 'Zé (sem função, 1)', e: 'Zé (sem função, 2)',
+    })
+    expect(libellesMembres([{ id: 'a', nom: 'Ana', poste: 'gerant' }, { id: 'b', nom: 'Ana', poste: 'ouvrier' }], false).get('a')).toBe('Ana (Gérant / Patron)')
+  })
+
+  it('espaces et majuscules ne font pas deux libellés identiques ; une fonction « constructor » reste un texte', () => {
+    const libelles = libellesMembres([
+      { id: 'a', nom: 'Ana Exemplo', poste: 'Pedreiro' },
+      { id: 'b', nom: 'Ana  Exemplo', poste: 'pedreiro' },
+      { id: 'c', nom: 'Rui', poste: 'constructor' },
+      { id: 'd', nom: 'Rui', poste: 'toString' },
+    ], true)
+    expect(Object.fromEntries(libelles)).toEqual({
+      a: 'Ana Exemplo (Pedreiro, 1)', b: 'Ana Exemplo (pedreiro, 2)', c: 'Rui (constructor)', d: 'Rui (toString)',
+    })
+  })
+
+  it('dans la liste « Responsável » et sur la carte, deux Ana se distinguent', async () => {
+    const membres = [...contexteGerente().membres, { id: ANA_2, nom: 'Ana Exemplo', poste: 'Pedreira' }]
+    reponses.get = { ...contexteGerente(), membres, outils: contexteGerente().outils.map(o => (o.id === CARRINHA ? { ...o, responsableId: ANA_2 } : o)) }
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: Ana Exemplo (Pedreira)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    const choix = screen.getByRole('combobox', { name: /Responsável/ }) as HTMLSelectElement
+    expect([...choix.options].map(o => o.text)).toEqual(['Sem responsável', 'Ana Exemplo (Operário)', 'Rui Exemplo', 'Ana Exemplo (Pedreira)'])
   })
 })
 
