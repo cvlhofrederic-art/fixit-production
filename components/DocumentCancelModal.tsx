@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { supabase } from '@/lib/supabase'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 
 interface DocumentCancelModalProps {
   open: boolean
@@ -67,7 +68,8 @@ export default function DocumentCancelModal({
       })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'))
+        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'), code: data?.code }, isPt))
         setSubmitting(false)
         return
       }

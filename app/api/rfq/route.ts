@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { getUserRole, isProSocieteRole } from '@/lib/auth-helpers'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
-import { societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { PerimetreIllisible, reponsePerimetreIllisible, societeNonResolue } from '@/lib/btp/titulaire-documents'
 
 // Ce qui est saisi ici part par e-mail, depuis l'adresse d'envoi de la plateforme, à chaque fournisseur actif du
 // pays (lib/email-rfq.ts) : chaque champ a une longueur maximale, et une demande porte 100 lignes au plus.
@@ -52,6 +52,8 @@ async function proprietaireDesDemandes(user: User, admin: SupabaseClient, ecritu
   if (getUserRole(user) !== 'pro_societe') return user.id
   const perimetre = await lirePerimetreBtp(user, admin)
   if (perimetre.titulaire) return user.id
+  // Droits illisibles (panne) : ni refus de rôle, ni demandes rangées sous le compte seul ; la route répond 503.
+  if (perimetre.illisible) throw new PerimetreIllisible()
   if (societeNonResolue(user, perimetre)) return null
   const niveau = niveauSur(perimetre, 'rfq_btp')
   if (ecriture ? niveau !== 'FULL' : niveau === 'NONE') return null
@@ -92,6 +94,7 @@ export async function GET(req: NextRequest) {
     if (error) throw error
     return NextResponse.json({ rfqs })
   } catch (e) {
+    if (e instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[RFQ GET]', e)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
@@ -180,6 +183,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ rfq, itemCount: rfqItems?.length ?? 0 }, { status: 201 })
   } catch (e) {
+    if (e instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[RFQ POST]', e)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
@@ -261,6 +265,7 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (e) {
+    if (e instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[RFQ PATCH]', e)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }

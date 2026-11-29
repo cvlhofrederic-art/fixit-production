@@ -19,6 +19,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase, Ligne } from '../helpers/faux-supabase-btp'
+import { consoleErreurMuette, pannesDuPerimetre } from '../helpers/pannes-perimetre-btp'
 
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
@@ -65,6 +66,7 @@ const paiement = await import('@/app/api/artisan-payment-info/route')
 const envoi = await import('@/app/api/upload/route')
 const identite = await import('@/app/api/artisan-company/route')
 const { nouvelleBase, requetes } = await import('../helpers/faux-supabase-btp')
+const { messageRefusFr } = await import('@/lib/documents/messages-refus')
 
 const SOCIETE = '550e8400-e29b-41d4-a716-446655440000'
 const FICHE = '7cfb1e10-0000-4000-8000-000000000001'
@@ -107,7 +109,7 @@ const appeler = async (route: { POST?: unknown; GET?: unknown }, methode: 'GET' 
     headers: { Authorization: 'Bearer jeton', ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(corps === undefined ? {} : { body: JSON.stringify(corps) }),
   }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
 const enregistrerProfil = (corps: Record<string, unknown>) => appeler(reglages, 'POST', '/api/artisan-settings', corps)
@@ -494,5 +496,53 @@ describe('Mon profil d’un compte invité : ce que la route protège d’elle-m
     await enregistrerProfil({ phone: '+33 600 000 000', auto_accept: true })
 
     expect(ecrituresProfils()[0].valeur).toEqual({ phone: '+33 600 000 000' })
+  })
+})
+
+describe('Compte invité dont l’équipe ou les droits sont illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : une ligne d'équipe illisible (resolveCompanyId puis sa relecture en échec) se lisait comme un retrait de
+  // l'équipe, 409 « aucune société active » ; des dérogations illisibles laissaient les défauts du rôle s'appliquer
+  // seuls, et le co-gérant écrivait sur la fiche avec des droits que le gérant avait pu lui retirer. Désormais : 503
+  // `perimetre_illisible`, à réessayer, et rien n'est écrit ni lu de la fiche.
+  const PANNES = pannesDuPerimetre(() => h.base)
+  consoleErreurMuette()
+
+  it.each(PANNES)('Mon profil du co-gérant, %s : 503 perimetre_illisible, rien d’écrit sur la fiche', async (_cas, programmerPanne) => {
+    invite('GERANT')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await enregistrerProfil({ phone: '+351 299 999 999' })
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(json.error).toBe(messageRefusFr('perimetre_illisible'))
+    expect(retryAfter).toBe('5')
+    expect(ecrituresProfils()).toHaveLength(0)
+    expect(fiche().phone).toBe('+351 200 000 000')
+  })
+
+  it.each(PANNES)('identité d’un rapport (/api/artisan-company), %s : 503 perimetre_illisible, pas « Accès refusé »', async (_cas, programmerPanne) => {
+    const id = invite('OUVRIER')
+    h.base.lignes.pro_role_permissions = [{ member_id: `membre-${id}`, company_id: SOCIETE, module_id: 'rapports', access_level: 'FULL' }]
+    programmerPanne()
+
+    const { status, json, retryAfter } = await appeler(identite, 'GET', `/api/artisan-company?artisan_id=${FICHE}`)
+
+    expect(status).toBe(503)
+    expect(json).toEqual({ error: messageRefusFr('perimetre_illisible'), code: 'perimetre_illisible' })
+    expect(retryAfter).toBe('5')
+    expect(ecrituresProfils()).toHaveLength(0)
+  })
+
+  it.each(PANNES)('modes de paiement de la secrétaire, %s : 503 perimetre_illisible, sans l’IBAN de la société', async (_cas, programmerPanne) => {
+    invite('SECRETAIRE')
+    programmerPanne()
+
+    const { status, json, retryAfter } = await lirePaiement()
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    expect(retryAfter).toBe('5')
+    expect(JSON.stringify(json)).not.toContain('PT50')
   })
 })

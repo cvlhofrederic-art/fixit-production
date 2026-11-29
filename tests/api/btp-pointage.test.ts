@@ -524,20 +524,33 @@ describe('/api/btp/pointage — ligne d’équipe illisible (signalement du 27/1
     return id
   }
 
-  it('lecture en panne : GET répond 500 à réessayer, jamais « compte non relié »', async () => {
+  /** Réponses complètes, en-têtes compris (Retry-After d'une panne). */
+  const lireReponse = () =>
+    GET(new NextRequest('https://vitfix.io/api/btp/pointage?fuseau=Europe%2FParis', { headers: { Authorization: 'Bearer tok' } }))
+  const envoyerReponse = (corps: Record<string, unknown>) => POST(new NextRequest('https://vitfix.io/api/btp/pointage', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  }))
+
+  it('lecture en panne : GET répond 503 perimetre_illisible à réessayer, jamais « compte non relié »', async () => {
     paulSousUnCompteNeuf()
     etat.pannes.set('pro_team_members', 2)
-    const { status, json } = await lire()
-    expect(status).toBe(500)
+    const res = await lireReponse()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    const json = await res.json() as Record<string, unknown>
+    expect(json).toEqual({ error: 'perimetre_illisible' })
     expect(json).not.toHaveProperty('rattachement')
   })
 
-  it('lecture en panne : l’arrivée répond 500 (à réessayer), pas « fiche absente », et rien n’est écrit', async () => {
+  it('lecture en panne : l’arrivée répond 503 perimetre_illisible (à réessayer), pas « fiche absente », et rien n’est écrit', async () => {
     paulSousUnCompteNeuf()
     etat.pannes.set('pro_team_members', 2)
-    const { status, json } = await envoyer({ action: 'arrivee', chantierId: C_VILLA, mode: 'manuel' })
-    expect(status).toBe(500)
-    expect(json.error).not.toBe('fiche_absente')
+    const res = await envoyerReponse({ action: 'arrivee', chantierId: C_VILLA, mode: 'manuel' })
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: 'perimetre_illisible' })
     expect(etat.ecritures).toEqual([])
   })
 
@@ -580,5 +593,33 @@ describe('/api/btp/pointage — ligne d’équipe illisible (signalement du 27/1
     expect((await envoyer({ action: 'reglage_auto', actif: false })).status).toBe(403)
     expect((await envoyer({ action: 'appareil_retirer', appareil: randomUUID() })).status).toBe(403)
     expect(etat.ecritures).toEqual([])
+  })
+})
+
+describe('GET /api/btp/pointage — comptes de l’équipe illisibles pour le gérant (28/11/2026)', () => {
+  // etatDesComptes journalisait l'erreur et continuait sur une liste vide : chaque employé passait « Sans compte » à
+  // l'écran Affectations, et le gérant pouvait réinviter toute son équipe. La réponse omet désormais `comptes` et porte
+  // `comptesIncertains: true` ; l'écran n'affiche alors aucun état de compte.
+  it('lecture des comptes en panne : 200 sans `comptes`, `comptesIncertains: true`, le reste de l’écran présent', async () => {
+    etat.user = GERANT_A
+    // Le gérant titulaire ne relit pas sa ligne d'équipe : la seule lecture de pro_team_members est celle des comptes.
+    etat.pannes.set('pro_team_members', 1)
+    const { status, json } = await lire()
+    expect(status).toBe(200)
+    expect(etat.pannes.get('pro_team_members')).toBe(0)
+    expect(json).not.toHaveProperty('comptes')
+    expect(json.comptesIncertains).toBe(true)
+    expect(json).toMatchObject({
+      gerant: true, rattachement: 'aucun', moi: null, chantiers: [], historique: [], pointageEnCours: null,
+      pointageAutoActive: true, reglageDisponible: true, affectationIndividuelle: true,
+    })
+  })
+
+  it('sans panne : `comptes` comme avant, pas de `comptesIncertains`', async () => {
+    etat.user = GERANT_A
+    const { status, json } = await lire()
+    expect(status).toBe(200)
+    expect(json.comptes).toEqual({ [M_PAUL]: 'actif', [M_JEAN]: 'invitation', [M_GERANT]: 'aucun', [M_LUC]: 'aucun' })
+    expect(json).not.toHaveProperty('comptesIncertains')
   })
 })
