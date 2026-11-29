@@ -8,8 +8,8 @@ import { toast } from 'sonner'
 import { signalerChargementImpossible, signalerEcritureRefusee, signalerPlafondsAtteints, useBTPSettings, type BTPSettings, type FraiFixe } from '@/lib/hooks/use-btp-data'
 import { formatPrice } from '@/lib/utils'
 import { calculateBossCost, calculateEmployeeCost } from '@/lib/payroll/engine'
-import { getCompanyTypesByCountry, resolveCompanyType } from '@/lib/config/companyTypes'
-import { REGIMES_TVA } from '@/lib/btp/pays-societe'
+import { getCompanyTypesByCountry } from '@/lib/config/companyTypes'
+import { paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/btp/pays-societe'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
 import type { ChantierContext, ChantierCosts, ChantierProfitability, KPIAlert, WorkerDetail } from '@/lib/services/pipeline-types'
@@ -68,6 +68,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   const dl = isPt ? 'pt-PT' : 'fr-FR'
   // Pays, type de société et régime de TVA : ceux de la société (sa fiche), pas ceux de la langue de l'écran.
   const { settings, save: saveSettings, loading: loadingS } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined)
+  // Forme juridique de la fiche (déclarée à l'inscription) : elle fait foi, le sélecteur est alors verrouillé. Seulement
+  // pour une vraie fiche lue (langue connue) : la fiche de secours du tableau de bord n'en a pas, le hook ne la suit pas.
+  const typeDeLaFiche = orgRole === 'pro_societe' && paysFicheBtp(artisan) !== null
+    ? typeDeLaFicheBtp(artisan, (settings.country || 'FR') as 'FR' | 'PT')
+    : undefined
 
   const [data, setData] = useState<RentaData[]>([])
   const [loading, setLoading] = useState(true)
@@ -189,11 +194,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
       frais_fixes_mensuel: fraisFixes,
       salaire_patron_charge: salairePatronCharge,
       amortissements: settings.amortissements_mensuels || 0,
-      taux_is: (settings.taux_is || 25) / 100,
+      taux_is: (settings.taux_is ?? 25) / 100, // 0 est un vrai taux (ENI, SNC à l'IR) : ne pas retomber sur 25 %
       nb_mois: nbMois,
     })
 
-    // Simulation fiscale avec tranches (FR 15/25% — PT 17/21%)
+    // Simulation fiscale avec tranches (FR 15/25 % — PT de l'année, 2026 : 15/19 %, lib/services/tax-simulation.ts)
     const country = (settings.country || 'FR') as 'FR' | 'PT'
     const tax = simulateTax({
       country,
@@ -389,16 +394,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Tipo de empresa' : 'Type de société'}</label>
               <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.statut_juridique || settings.company_type || 'sarl'}
+                disabled={Boolean(typeDeLaFiche)}
+                title={typeDeLaFiche ? (isPt ? 'Forma jurídica da ficha da empresa, definida na inscrição' : 'Forme juridique de la fiche de la société, définie à l\'inscription') : undefined}
                 onChange={e => {
                   const ct = e.target.value
-                  const config = resolveCompanyType(ct, (settings.country || 'FR') as 'FR' | 'PT')
-                  saveSettings({
-                    company_type: ct,
-                    statut_juridique: ct,
-                    taux_is: Math.round(config.default_taux_is * 100),
-                    charges_patronales_pct: Math.round(config.employer_charge_rate * 100),
-                    taux_cotisations_patron: Math.round(config.boss_charge_rate * 100),
-                  })
+                  saveSettings({ company_type: ct, statut_juridique: ct, ...tauxDuType(ct, (settings.country || 'FR') as 'FR' | 'PT') })
                 }}>
                 {getCompanyTypesByCountry((settings.country || 'FR') as 'FR' | 'PT').map(ct => (
                   <option key={ct.key} value={ct.key}>{isPt ? ct.label_pt : ct.label_fr}</option>
@@ -414,7 +414,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Taxa de IRC' : 'Taux IS'} (%)</label>
-              <input type="number" className={isV5 ? "v5-fi" : "v22-input"} value={settings.taux_is || ''}
+              <input type="number" className={isV5 ? "v5-fi" : "v22-input"} value={settings.taux_is ?? ''}
                 onChange={e => saveSettings({ taux_is: Number(e.target.value) })}
                 placeholder="25" />
             </div>
