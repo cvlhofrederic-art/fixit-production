@@ -7,7 +7,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { ENTETES_PERIMETRE_ILLISIBLE } from '@/lib/btp/titulaire-documents'
-import { chantiersAffectes, fuseauValide, heureLocale, membreDuCompte, type ChantierBtp, type ResolutionMembre } from '@/lib/btp/pointage-regles'
+import { chantiersAffectes, fuseauValide, heureLocale, membreDuCompte, type ChantierBtp, type MembreBtp, type ResolutionMembre } from '@/lib/btp/pointage-regles'
 import { TABLE_ABSENTE, lireDonneesSociete, type Ligne } from '@/lib/btp/pointage-serveur'
 import {
   STATUT_CHANTIER_VERIFIE,
@@ -73,6 +73,8 @@ import {
 // Points nommés et outils rangés dans un véhicule (28/11/2026) : migration 20261128e ; sans elle, GET rend
 // `pointsDisponibles: false`, et ce qui en a besoin (point, véhicule) répond 409 migration_points ; le dépôt et les
 // chantiers marchent comme avant.
+// Responsable d'une viatura (29/11/2026) : colonne responsavel_id de la migration 20261129v, une fiche employé de la
+// société (relue sous la société du compte) ; sans elle, en enregistrer un répond 409 migration_responsavel.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const SEMAINES_HISTORIQUE = 12
@@ -102,7 +104,7 @@ type Corps = z.infer<typeof corpsSchema>
 const refus = (status: number, error: string) => NextResponse.json({ error }, { status })
 const SANS_CACHE = { 'Cache-Control': 'private, no-store' }
 
-type CodeMigration = 'migration_requise' | 'migration_categorie' | 'migration_points'
+type CodeMigration = 'migration_requise' | 'migration_categorie' | 'migration_points' | 'migration_responsavel'
 
 class MigrationRequise extends Error {
   constructor(quoi: string, readonly code: CodeMigration = 'migration_requise') { super(quoi) }
@@ -115,6 +117,7 @@ class MigrationRequise extends Error {
 const COLONNE_ABSENTE = new Set(['PGRST204', '42703'])
 const COLONNES_20261128D = /categorie/
 const COLONNES_20261128E = /point_id|viatura_id/
+const COLONNES_20261129V = /responsavel_id/
 
 /**
  * Erreur de lecture ou d'écriture : table ou colonne absente (migration non appliquée) ou autre panne. `siTableAbsente` :
@@ -126,6 +129,7 @@ function echec(error: { code?: unknown; message?: string }, quoi: string, siTabl
   if (COLONNE_ABSENTE.has(String(error.code))) {
     const message = error.message ?? ''
     if (COLONNES_20261128E.test(message)) return new MigrationRequise(quoi, 'migration_points')
+    if (COLONNES_20261129V.test(message)) return new MigrationRequise(quoi, 'migration_responsavel')
     if (COLONNES_20261128D.test(message)) return new MigrationRequise(quoi, 'migration_categorie')
   }
   return new Error(`${quoi} : ${error.message ?? 'erreur inconnue'}`)
@@ -140,6 +144,8 @@ interface Acces {
   resolution: ResolutionMembre
   /** Chantiers en cours que le compte vérifie : tous pour la gestion, ses chantiers affectés sinon. */
   verifiables: ChantierBtp[]
+  /** Fiches employé de la société (responsable d'une viatura). */
+  membres: MembreBtp[]
 }
 
 /** Société, niveau et chantiers du compte ; une réponse de refus si le module lui est fermé. */
@@ -160,7 +166,7 @@ async function lireAcces(user: User): Promise<Acces | NextResponse> {
   let verifiables: ChantierBtp[] = []
   if (gestion) verifiables = enCours
   else if (resolution.statut === 'relie') verifiables = chantiersAffectes(resolution.membre, enCours, donnees.equipes)
-  return { user, societeId: perimetre.societeId, titulaire: perimetre.titulaire, gestion, resolution, verifiables }
+  return { user, societeId: perimetre.societeId, titulaire: perimetre.titulaire, gestion, resolution, verifiables, membres: donnees.membres }
 }
 
 /**
@@ -236,8 +242,19 @@ const adresseDe = (c: ChantierBtp) => [c.adresse, [c.code_postal, c.ville].filte
 
 const contexteVide = (acces: Acces, aujourdhui: string, vendredi: string, disponible: boolean): ContexteOutillage => ({
   disponible, gestion: acces.gestion, rattachement: acces.resolution.statut, aujourdhui, vendredi,
-  chantiers: [], lieux: [], points: [], pointsDisponibles: false, outils: [], verifications: [],
+  chantiers: [], lieux: [], points: [], pointsDisponibles: false, membres: [], outils: [], verifications: [],
 })
+
+/** Nom affiché d'une fiche employé : prénom et nom ; jamais l'adresse e-mail. */
+const nomDuMembre = (m: MembreBtp) => [m.prenom, m.nom].filter(Boolean).join(' ').trim()
+
+/** Fiches employé actives de la société, par nom, pour choisir le responsable d'une viatura. */
+function membresPourEcran(membres: readonly MembreBtp[]): ContexteOutillage['membres'] {
+  return membres
+    .filter(m => typeof m.id === 'string' && m.actif !== false && nomDuMembre(m))
+    .map(m => ({ id: m.id, nom: nomDuMembre(m) }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
+}
 
 /** Second filet, si la base ignorait un filtre : jamais un élément ni une vérification d'un autre chantier. */
 function bornerAuxSiens(siens: readonly string[], outils: OutilEcran[], verifications: VerificationEcran[]) {
@@ -303,6 +320,7 @@ export async function GET(request: NextRequest) {
       lieux,
       points: points ?? [],
       pointsDisponibles: points !== null,
+      membres: acces.gestion ? membresPourEcran(acces.membres) : [],
       outils,
       verifications,
     }
@@ -391,6 +409,27 @@ function colonnesOutil(outil: OutilSaisi): Ligne {
   }
 }
 
+/**
+ * Colonne du responsable (migration 20261129v). Ferramenta : toujours vide. Viatura : celui du formulaire ; absent
+ * (écran d'avant le 29/11/2026) = inchangé. Une valeur vide ne s'écrit que si la base a la colonne : sans la migration,
+ * le reste s'enregistre comme avant.
+ */
+function colonnesResponsable(outil: OutilSaisi, actuel: Ligne | null): Ligne {
+  const baseAvecColonne = actuel !== null && 'responsavel_id' in actuel
+  if (outil.type === 'outil' || outil.responsableId === null) return baseAvecColonne ? { responsavel_id: null } : {}
+  return outil.responsableId === undefined ? {} : { responsavel_id: outil.responsableId }
+}
+
+/**
+ * Le responsable choisi est-il une fiche employé de la société ? Actif ou non ; et un responsable INCHANGÉ passe
+ * toujours, même si sa fiche a été supprimée depuis : sinon la viatura ne s'enregistrerait plus du tout.
+ */
+function refusDuResponsable(acces: Acces, outil: OutilSaisi, actuel: Ligne | null): Refus | null {
+  if (outil.type !== 'vehicule' || !outil.responsableId) return null
+  if (actuel?.responsavel_id === outil.responsableId) return null
+  return acces.membres.some(m => m.id === outil.responsableId) ? null : { status: 422, code: 'responsavel_inconnu' }
+}
+
 /** Refus d'une modification qui ferait d'un véhicule chargé un outil (ses outils seraient rangés dans un outil). */
 async function refusDuChangementDeType(societeId: string, actuel: Ligne, outil: OutilSaisi): Promise<Refus | null> {
   if (typeDeLigne(actuel) !== 'vehicule' || outil.type !== 'outil') return null
@@ -411,11 +450,16 @@ async function enregistrerOutil(acces: Acces, outil: OutilSaisi, id: string | nu
   if (destination === 'plusieurs') return refus(422, 'emplacement_multiple')
   if (outil.type === 'vehicule' && destination.type === 'viatura') return refus(422, 'viatura_dans_viatura')
   const deplace = avant === null || !memeEmplacement(avant, destination)
-  const blocage = (deplace ? await refusDeLaDestination(acces.societeId, destination, [{ id: id ?? '', type: outil.type }]) : null)
+  const blocage = refusDuResponsable(acces, outil, actuel)
+    ?? (deplace ? await refusDeLaDestination(acces.societeId, destination, [{ id: id ?? '', type: outil.type }]) : null)
     ?? (actuel ? await refusDuChangementDeType(acces.societeId, actuel, outil) : null)
   if (blocage) return refus(blocage.status, blocage.code)
 
-  const colonnes = { ...colonnesOutil(outil), ...colonnesEmplacement(destination, actuel !== null && aLesColonnesPoints(actuel)) }
+  const colonnes = {
+    ...colonnesOutil(outil),
+    ...colonnesEmplacement(destination, actuel !== null && aLesColonnesPoints(actuel)),
+    ...colonnesResponsable(outil, actuel),
+  }
   let requete
   if (id === null) {
     requete = supabaseAdmin.from('outillage_btp').insert({ owner_id: acces.societeId, ...colonnes })

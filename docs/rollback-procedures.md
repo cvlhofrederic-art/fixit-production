@@ -394,3 +394,18 @@ tout droit qui était déjà à `false` avant. Après le retour arrière, relanc
 GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversations TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversation_messages TO anon, authenticated;
 ```
+
+---
+
+## Migration 20261129v — Outillage BTP : responsable d'une viatura (`20261129v_btp_outillage_viatura_responsavel.sql`)
+
+Retire la colonne `responsavel_id` d'`outillage_btp`. ATTENTION : cela EFFACE le responsable choisi pour chaque viatura
+(les viaturas, leurs ferramentas, leurs emplacements et les vérifications du vendredi restent). Le code continue de
+marcher sans elle : chaque viatura s'affiche « sans responsable » et `/api/btp/outillage` refuse d'en enregistrer un
+(409 `migration_responsavel`, l'écran le dit). Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_responsavel_pour_une_viatura;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS responsavel_id;
+```

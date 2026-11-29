@@ -62,6 +62,11 @@ export const outilSchema = z.object({
   chantierId: z.string().uuid().nullable(),
   pointId: z.string().uuid().nullable().optional(),
   viaturaId: z.string().uuid().nullable().optional(),
+  /**
+   * Viatura seulement (29/11/2026) : fiche employé (membres_btp.id) de la personne responsable ; ignoré pour une
+   * ferramenta (enregistré vide). Absent (écran chargé avant le 29/11/2026) : inchangé à la modification.
+   */
+  responsableId: z.string().uuid().nullable().optional(),
   etat: z.enum(ETATS_OUTIL),
   notes: texteFacultatif(LIMITES_OUTIL.notes),
 })
@@ -98,6 +103,8 @@ export interface OutilEcran {
   pointId: string | null
   /** Véhicule dans lequel l'outil est rangé : il est là où est le véhicule. */
   viaturaId: string | null
+  /** Viatura seulement : fiche employé responsable (migration 20261129v) ; null pour une ferramenta ou sans responsable. */
+  responsableId: string | null
   etat: EtatOutil
   notes: string | null
   /** Date (AAAA-MM-JJ, UTC) d'arrivée à son emplacement actuel (chantier, point, véhicule ou dépôt). */
@@ -167,6 +174,8 @@ export interface ContexteOutillage {
    * faux sinon, et toujours faux pour un responsable, qui ne s'en sert pas.
    */
   pointsDisponibles: boolean
+  /** Gestion seulement : les fiches employé actives de la société (responsable d'une viatura) ; vide sinon. */
+  membres: Array<{ id: string; nom: string }>
   /** Pour un responsable : les éléments de ses chantiers, outils rangés dans un véhicule qui y est compris. */
   outils: OutilEcran[]
   verifications: VerificationEcran[]
@@ -272,6 +281,7 @@ export function outilPourEcran(ligne: Record<string, unknown>): OutilEcran | nul
     pointId: typeof ligne.point_id === 'string' ? ligne.point_id : null,
     // Un véhicule n'est jamais rangé dans un véhicule (contrainte de la migration 20261128e) : lu vide quoi qu'il arrive.
     viaturaId: type === 'outil' && typeof ligne.viatura_id === 'string' ? ligne.viatura_id : null,
+    responsableId: type === 'vehicule' && typeof ligne.responsavel_id === 'string' ? ligne.responsavel_id : null,
     etat: ligne.etat === 'en_panne' ? 'en_panne' : 'ok',
     notes: typeof ligne.notes === 'string' && ligne.notes ? ligne.notes : null,
     surPlaceDepuis: dateDuJour(ligne.chantier_depuis) ?? dateDuJour(ligne.created_at) ?? '1970-01-01',

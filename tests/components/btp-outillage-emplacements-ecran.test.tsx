@@ -23,10 +23,12 @@ const BETONEIRA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e13'
 const ESCADOTE = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e14'
 const MARTELO = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e15'
 const AGUEDA = '8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f01'
+const MEMBRE_ANA = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f21'
+const MEMBRE_RUI = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f22'
 
 const el = (id: string, type: 'outil' | 'vehicule', nom: string, ou: Partial<Pick<OutilEcran, 'chantierId' | 'pointId' | 'viaturaId'>>): OutilEcran => ({
   id, type, categorie: type === 'outil' ? 'main' : null, nom, reference: type === 'vehicule' ? 'AA-00-BB' : null, quantite: 1,
-  chantierId: null, pointId: null, viaturaId: null, ...ou, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20',
+  chantierId: null, pointId: null, viaturaId: null, responsableId: null, ...ou, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20',
 })
 
 const contexteGerente = (): ContexteOutillage => ({
@@ -35,6 +37,7 @@ const contexteGerente = (): ContexteOutillage => ({
   lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
   points: [{ id: AGUEDA, nom: 'Armazém Águeda', adresse: 'Rua Exemplo 1, Águeda' }],
   pointsDisponibles: true,
+  membres: [{ id: MEMBRE_ANA, nom: 'Ana Exemplo' }, { id: MEMBRE_RUI, nom: 'Rui Exemplo' }],
   outils: [
     el(CARRINHA, 'vehicule', 'Carrinha Master', { chantierId: VILLA }),
     el(BERBEQUIM, 'outil', 'Berbequim', { viaturaId: CARRINHA }),
@@ -189,6 +192,47 @@ describe('Viaturas', () => {
     expect(screen.queryByRole('combobox', { name: /Categoria/ })).toBeNull()
     const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
     expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra'])
+  })
+})
+
+describe('Viaturas : responsável (29/11/2026)', () => {
+  it('la carte dit qui est responsable ; personne par défaut', async () => {
+    reponses.get = { ...contexteGerente(), outils: contexteGerente().outils.map(o => (o.id === CARRINHA ? { ...o, responsableId: MEMBRE_RUI } : o)) }
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: Rui Exemplo')).toBeTruthy()
+  })
+
+  it('choisir le responsable dans le formulaire de la viatura : il part avec l’enregistrement', async () => {
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: ninguém')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    const choix = screen.getByRole('combobox', { name: /Responsável/ }) as HTMLSelectElement
+    expect([...choix.options].map(o => o.text)).toEqual(['Sem responsável', 'Ana Exemplo', 'Rui Exemplo'])
+    fireEvent.change(choix, { target: { value: MEMBRE_ANA } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ action: 'modifier', id: CARRINHA, outil: { type: 'vehicule', responsableId: MEMBRE_ANA } })
+  })
+
+  it('un responsable dont la fiche n’est plus active reste choisi tant qu’on ne le change pas', async () => {
+    const PARTI = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f29'
+    reponses.get = { ...contexteGerente(), outils: contexteGerente().outils.map(o => (o.id === CARRINHA ? { ...o, responsableId: PARTI } : o)) }
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: colaborador já não ativo')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    expect((screen.getByRole('combobox', { name: /Responsável/ }) as HTMLSelectElement).value).toBe(PARTI)
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ outil: { responsableId: PARTI } })
+  })
+
+  it('une ferramenta n’a pas de responsable dans son formulaire et n’en envoie pas', async () => {
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    expect(screen.queryByRole('combobox', { name: /Responsável/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect((envois[0].outil as Record<string, unknown>).responsableId).toBeUndefined()
   })
 })
 

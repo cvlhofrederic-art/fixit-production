@@ -13,7 +13,7 @@ const ID_B = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c02'
 const CHANTIER = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
 
 const outil = (id: string, quantite = 1, valeurs: Partial<OutilEcran> = {}): OutilEcran => ({
-  id, type: 'outil', categorie: null, nom: `Outil ${id.slice(-2)}`, reference: null, quantite, chantierId: CHANTIER, pointId: null, viaturaId: null, etat: 'ok', notes: null,
+  id, type: 'outil', categorie: null, nom: `Outil ${id.slice(-2)}`, reference: null, quantite, chantierId: CHANTIER, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null,
   surPlaceDepuis: '2026-11-02', ...valeurs,
 })
 
@@ -156,13 +156,16 @@ describe('formulaires reçus', () => {
 describe('lignes de la base vers l’écran', () => {
   it('outil : valeurs absentes ramenées à des valeurs sûres, type inconnu écarté', () => {
     expect(outilPourEcran({ id: ID_A, type: 'outil', nom: 'Escadote', quantite: 3, chantier_id: CHANTIER, etat: 'en_panne', created_at: '2026-11-26T10:00:00Z' }))
-      .toEqual({ id: ID_A, type: 'outil', categorie: null, nom: 'Escadote', reference: null, quantite: 3, chantierId: CHANTIER, pointId: null, viaturaId: null, etat: 'en_panne', notes: null, surPlaceDepuis: '2026-11-26' })
+      .toEqual({ id: ID_A, type: 'outil', categorie: null, nom: 'Escadote', reference: null, quantite: 3, chantierId: CHANTIER, pointId: null, viaturaId: null, responsableId: null, etat: 'en_panne', notes: null, surPlaceDepuis: '2026-11-26' })
     // L'arrivée sur le chantier (chantier_depuis) prime sur l'entrée au répertoire.
     expect(outilPourEcran({ id: ID_A, type: 'outil', nom: 'X', created_at: '2026-11-02T10:00:00Z', chantier_depuis: '2026-12-02T08:00:00Z' })?.surPlaceDepuis).toBe('2026-12-02')
     // Point et viatura (migration 20261128e) : relus ; un véhicule n'est jamais lu comme rangé dans un véhicule.
     expect(outilPourEcran({ id: ID_A, type: 'outil', nom: 'X', point_id: 'p1', viatura_id: null })).toMatchObject({ pointId: 'p1', viaturaId: null })
     expect(outilPourEcran({ id: ID_A, type: 'outil', nom: 'X', viatura_id: 'v1' })).toMatchObject({ viaturaId: 'v1' })
     expect(outilPourEcran({ id: ID_A, type: 'vehicule', nom: 'X', viatura_id: 'v1' })).toMatchObject({ viaturaId: null })
+    // Responsable (migration 20261129v) : relu pour une viatura, jamais pour une ferramenta.
+    expect(outilPourEcran({ id: ID_A, type: 'vehicule', nom: 'X', responsavel_id: 'm1' })).toMatchObject({ responsableId: 'm1' })
+    expect(outilPourEcran({ id: ID_A, type: 'outil', nom: 'X', responsavel_id: 'm1' })).toMatchObject({ responsableId: null })
     expect(outilPourEcran({ id: ID_A, type: 'grue', nom: 'X' })).toBeNull()
     expect(outilPourEcran({ id: ID_A, type: 'outil' })).toBeNull()
   })
