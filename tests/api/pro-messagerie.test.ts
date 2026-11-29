@@ -644,3 +644,68 @@ describe('Messagerie d’un compte invité dans une société BTP', () => {
   })
 })
 
+// ═══ Droits d'un compte invité illisibles (panne, 28/11/2026) ═══
+// Ligne d'équipe illisible : la société n'était pas résolue et la messagerie répondait « Accès non autorisé » (403),
+// ou « introuvable » (404) pour un ordre de mission de la société. Dérogations illisibles : les défauts du rôle
+// s'appliquaient seuls, et la messagerie que le gérant avait fermée à la secrétaire se rouvrait (200). Désormais
+// 503 `perimetre_illisible`, à réessayer, et rien n'est lu ni écrit dans la messagerie de la société.
+describe('Messagerie d’un compte invité : droits illisibles (panne)', () => {
+  const SOCIETE = AUTRE_ARTISAN
+  const PANNE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  let compteur = 0
+  /**
+   * Secrétaire invitée sous un compte neuf (resolveCompanyId garde 60 s une société lue), à qui le gérant a fermé la
+   * messagerie (dérogation NONE) ; toute lecture de `enPanne` échoue (délai dépassé).
+   */
+  const secretaireEnPanne = (enPanne: 'pro_team_members' | 'pro_role_permissions', autres: (a: Appel) => Reponse | undefined = () => undefined) => {
+    compteur += 1
+    const id = `00000000-0000-4000-9500-${String(compteur).padStart(12, '0')}`
+    h.etat.user = { id, email: 'secretaria@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }
+    h.etat.repondre = (a) => {
+      if (a.table === enPanne && a.op === 'select') return { data: null, error: PANNE }
+      if (a.table === 'pro_team_members') return { data: { id: `membre-${id}`, company_id: SOCIETE }, error: null }
+      if (a.table === 'pro_role_permissions') return { data: [{ module_id: 'messages', access_level: 'NONE' }], error: null }
+      return autres(a) ?? { data: null, error: null }
+    }
+  }
+  const attendrePanne = async (res: Response) => {
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/), code: 'perimetre_illisible' })
+  }
+  const ecritures = () => h.appels.filter(a => a.op !== 'select')
+
+  it('GET, ligne d’équipe illisible : 503 à réessayer, pas « Accès non autorisé », aucune conversation lue', async () => {
+    secretaireEnPanne('pro_team_members')
+    await attendrePanne(await GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${SOCIETE}`)))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+
+  it('GET, dérogations illisibles : 503, la messagerie fermée par le gérant ne se rouvre pas (défauts du rôle)', async () => {
+    secretaireEnPanne('pro_role_permissions', a => (a.table === 'conversations' ? { data: [{ id: CONV }], error: null } : undefined))
+    await attendrePanne(await GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${SOCIETE}`)))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(appelsSur('pro_role_permissions', 'select')).toHaveLength(1)
+  })
+
+  it('POST, ligne d’équipe illisible : 503, aucun message écrit', async () => {
+    secretaireEnPanne('pro_team_members', a =>
+      a.table === 'conversations' && a.op === 'select' ? { data: { id: CONV, contact_type: 'pro' }, error: null } : undefined)
+    await attendrePanne(await POST(requete('POST', { artisan_user_id: SOCIETE, contact_id: MOI, contact_type: 'pro', content: 'Bem recebido' })))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+
+  it.each([
+    ['sans artisan_user_id (« introuvable » avant)', {}],
+    ['au nom de la société (« Accès non autorisé » avant)', { artisan_user_id: SOCIETE }],
+  ])('PATCH d’un ordre de mission de la société, %s : 503, ni ordre, ni mission, ni message touchés', async (_cas, sur) => {
+    secretaireEnPanne('pro_team_members', a =>
+      a.table === 'conversation_messages' && a.op === 'select' ? { data: ordre('en_attente', SOCIETE), error: null } : undefined)
+    await attendrePanne(await PATCH(requete('PATCH', { message_id: MSG, action: 'accepte', arrival_time: '09:30', ...sur })))
+    expect(appelsSur('conversation_messages')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+})
+

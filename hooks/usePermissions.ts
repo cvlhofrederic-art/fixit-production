@@ -20,6 +20,84 @@ interface UsePermissionsReturn {
   canWrite: (moduleId: string) => boolean
 }
 
+type Derogation = { module_id: string; access_level: AccessLevel }
+
+// Hors préfixe `fixit_` : jamais envoyée au miroir du serveur (lib/storage-sync.ts), qui la refusait d'ailleurs à chaque
+// session avec un avertissement (caractère `:`). Propre au compte : rien n'est repris d'un autre compte du navigateur.
+const cleDerogations = (userId: string) => `vitfix_derogations_v1:${userId}`
+
+const estDerogation = (d: unknown): d is Derogation =>
+  typeof d === 'object' && d !== null && typeof (d as Derogation).module_id === 'string'
+  && ['FULL', 'READ', 'NONE'].includes((d as Derogation).access_level)
+
+/**
+ * Dérogations bien formées, ou null (donnée absente, abîmée ou d'une autre forme) : sert aux derniers droits gardés
+ * sur ce navigateur, qui se prennent entiers ou pas du tout.
+ */
+export function derogationsValides(brut: unknown): Derogation[] | null {
+  if (!Array.isArray(brut)) return null
+  const lignes = brut.filter(estDerogation)
+  return lignes.length === brut.length ? lignes.map(d => ({ module_id: d.module_id, access_level: d.access_level })) : null
+}
+
+/**
+ * Dérogations rendues par le serveur : une ligne mal formée est écartée seule. Rejeter toute la réponse ramenait le menu
+ * aux défauts du rôle, et rouvrait à l'écran un module que le gérant avait fermé.
+ */
+export function derogationsDuServeur(brut: unknown): Derogation[] {
+  if (!Array.isArray(brut)) return []
+  return brut.filter(estDerogation).map(d => ({ module_id: d.module_id, access_level: d.access_level }))
+}
+
+/** Dernières dérogations lues pour ce compte sur ce navigateur ; null s'il n'y en a pas. */
+export function derogationsConnues(userId: string): Derogation[] | null {
+  try {
+    const brut = localStorage.getItem(cleDerogations(userId))
+    return brut === null ? null : derogationsValides(JSON.parse(brut))
+  } catch (err) {
+    console.warn('[permissions] derniers droits connus illisibles', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+function memoriserDerogations(userId: string, derogations: Derogation[]): void {
+  try {
+    localStorage.setItem(cleDerogations(userId), JSON.stringify(derogations))
+  } catch (err) {
+    console.warn('[permissions] derniers droits connus non enregistrés', err instanceof Error ? err.message : err)
+  }
+}
+
+/**
+ * Droits d'un sous-compte : ses derniers droits connus sur ce navigateur d'abord, puis ceux du serveur, mémorisés.
+ * Pendant une panne (503 `perimetre_illisible`, réseau), le menu ne retombe plus sur les défauts du rôle, qui
+ * rouvraient les modules fermés par le gérant et cachaient ceux qu'il avait ouverts (28/11/2026). Le serveur, lui,
+ * applique toujours les vrais droits.
+ */
+async function appliquerDroitsDuCompte(role: ProTeamRole, appliquer: (droits: Record<string, AccessLevel>) => void): Promise<void> {
+  try {
+    const { supabase } = await import('@/lib/supabase')
+    const { data: { session } } = await supabase.auth.getSession()
+    const userId = session?.user?.id
+    const connues = userId ? derogationsConnues(userId) : null
+    if (connues) appliquer(getEffectivePermissions(role, connues))
+    if (!session?.access_token) return
+    const res = await fetch('/api/pro/team/permissions?self=true', {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+    if (!res.ok) {
+      console.warn('[permissions] droits du compte non relus (' + res.status + ') : derniers droits connus gardés')
+      return
+    }
+    const data = await res.json()
+    const overrides = derogationsDuServeur(data?.overrides)
+    appliquer(getEffectivePermissions(role, overrides))
+    if (userId) memoriserDerogations(userId, overrides)
+  } catch (err) {
+    console.warn('[permissions] droits du compte non relus : derniers droits connus gardés', err instanceof Error ? err.message : err)
+  }
+}
+
 /**
  * Hook to resolve effective permissions for the current pro_societe user.
  * - Gérant (owner, no company_id in metadata): all FULL
@@ -69,25 +147,8 @@ export function usePermissions(
         const defaults = getDefaultPermissionsForRole(role)
         setPermissions(defaults) // Instant UI with defaults
 
-        // Fetch overrides from API
-        try {
-          const { supabase } = await import('@/lib/supabase')
-          const { data: { session } } = await supabase.auth.getSession()
-          if (session?.access_token) {
-            const res = await fetch('/api/pro/team/permissions?self=true', {
-              headers: { Authorization: `Bearer ${session.access_token}` },
-            })
-            if (res.ok) {
-              const data = await res.json()
-              if (data.overrides?.length > 0) {
-                const merged = getEffectivePermissions(role, data.overrides)
-                setPermissions(merged)
-              }
-            }
-          }
-        } catch {
-          // Silently fail — defaults are already applied
-        }
+        // Fetch overrides from API (derniers droits connus d'abord)
+        await appliquerDroitsDuCompte(role, setPermissions)
       } catch {
         // Fallback: all FULL (fail open for gérant)
         const full = Object.fromEntries(ALL_PRO_MODULES.map(m => [m, 'FULL' as AccessLevel]))
