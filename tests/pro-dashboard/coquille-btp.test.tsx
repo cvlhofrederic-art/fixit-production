@@ -644,3 +644,24 @@ describe('tableau de bord — alerte météo du téléphone', () => {
     expect(mocks.annulerAlertes).not.toHaveBeenCalled()
   })
 })
+
+// Agenda de la société BTP (29/11/2026) : écran à part pour la société (plusieurs agendas, rendez-vous typés,
+// chantiers), l'agenda de l'artisan inchangé (règle n° 1) ; rappels montés hors de la zone centrale pour une société
+// qui voit l'agenda, jamais pour l'artisan.
+describe('tableau de bord — agenda de la société BTP', () => {
+  it('société BTP, ?p=calendar : AgendaBtpSection, avec la fiche et la navigation', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+    expect(proprietesRecues(mocks.etat, 'AgendaBtpSection')).toMatchObject({
+      artisan: expect.objectContaining({ id: 'fiche-1' }), onNavigate: expect.any(Function),
+    })
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).not.toBeNull()
+    expect(proprietesRecues(mocks.etat, 'RappelsAgendaBtp')).toMatchObject({ ficheId: 'fiche-1', isPt: false })
+  })
+
+  it('artisan, ?p=calendar : CalendarSection comme avant, sans rappels de l’agenda BTP', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('CalendarSection')])
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).toBeNull()
+  })
+})

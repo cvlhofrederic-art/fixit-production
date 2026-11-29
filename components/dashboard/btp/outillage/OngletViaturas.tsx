@@ -14,6 +14,7 @@ import { libelleGroupe, messageErreurOutillage } from './textes'
 // est, son état, sa dernière vérification, et les ferramentas rangées dedans (elles le suivent : sur une obra, son
 // encarregado les vérifie le vendredi avec lui). Charger une ferramenta dans la viatura, en sortir une sélection (vers
 // l'armazém, une obra, un ponto de obra ou une autre viatura). Une viatura retirée laisse ses ferramentas là où elle était.
+// Son responsable (29/11/2026) : la fiche employé choisie dans le formulaire, affichée sur la carte.
 
 const GRIS = '#555'
 
@@ -39,6 +40,8 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
   const chargeables = useMemo(() => contexte.outils.filter(o => o.type === 'outil' && o.viaturaId !== v.id)
     .sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.outils, v.id])
   const ou = nomEmplacement(emplacementDe(v), contexte, isPt, parId)
+  let responsable = isPt ? 'ninguém' : 'personne'
+  if (v.responsableId) responsable = contexte.membres.find(m => m.id === v.responsableId)?.nom ?? (isPt ? 'colaborador já não ativo' : 'employé qui n’est plus actif')
   const selectionnes = contenu.filter(o => selection.has(o.id)).map(o => o.id)
 
   const basculer = (id: string) => setSelection(s => {
@@ -96,6 +99,7 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
             {v.etat === 'en_panne' && <span className="v5-badge v5-badge-red" style={{ marginLeft: 6 }}>{isPt ? 'Avariada' : 'En panne'}</span>}
           </div>
           <div style={{ fontSize: 13, color: GRIS }}>{isPt ? `Localização: ${ouEst(v, contexte, isPt, parId)}` : `Emplacement : ${ouEst(v, contexte, isPt, parId)}`}</div>
+          <div style={{ fontSize: 13, color: GRIS }}>{isPt ? `Responsável: ${responsable}` : `Responsable : ${responsable}`}</div>
           {v.notes && <div style={{ fontSize: 12, color: GRIS }}>{v.notes}</div>}
         </div>
         <div style={{ display: 'grid', gap: 6, justifyItems: 'end' }}>

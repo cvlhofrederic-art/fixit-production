@@ -14,20 +14,23 @@ import { libelleGroupe, messageErreurOutillage } from './textes'
 // Formulaire d'une ferramenta ou d'une viatura (28/11/2026 : les viaturas ont leur onglet, séparé des ferramentas).
 // Ferramenta : catégorie obligatoire, quantité, emplacement parmi l'armazém, les obras, les pontos de obra et les
 // viaturas. Viatura : matrícula, emplacement parmi l'armazém, les obras et les pontos de obra (jamais dans une autre
-// viatura), quantité gardée telle quelle (1 pour une nouvelle).
+// viatura), quantité gardée telle quelle (1 pour une nouvelle), et depuis le 29/11/2026 son responsable : une fiche
+// employé active de la société (Equipas), ou personne.
 
 export interface Brouillon {
   categorie: CategorieOutil | null; nom: string; reference: string; quantite: string; emplacement: string; etat: EtatOutil; notes: string
+  /** Viatura : fiche employé responsable (vide = personne). */
+  responsableId: string
 }
 
 const versBrouillon = (o: OutilEcran): Brouillon => ({
   categorie: o.categorie, nom: o.nom, reference: o.reference ?? '', quantite: String(o.quantite),
-  emplacement: valeurChoix(emplacementDe(o)), etat: o.etat, notes: o.notes ?? '',
+  emplacement: valeurChoix(emplacementDe(o)), etat: o.etat, notes: o.notes ?? '', responsableId: o.responsableId ?? '',
 })
 
 /** Brouillon d'un nouvel élément, à l'emplacement et dans la catégorie proposés. */
 export function brouillonNeuf(emplacement = valeurChoix(DEPOT), categorie: CategorieOutil | null = null): Brouillon {
-  return { categorie, nom: '', reference: '', quantite: '1', emplacement, etat: 'ok', notes: '' }
+  return { categorie, nom: '', reference: '', quantite: '1', emplacement, etat: 'ok', notes: '', responsableId: '' }
 }
 
 /** Brouillon prêt à envoyer, ou null si le nom, la quantité ou l'emplacement ne vont pas. */
@@ -38,6 +41,7 @@ function versSaisie(type: TypeOutil, b: Brouillon): OutilSaisi | null {
   return {
     type, categorie: type === 'vehicule' ? null : b.categorie, nom: b.nom.trim(), reference: b.reference.trim() || null,
     quantite, ...champsDe(emplacement), etat: b.etat, notes: b.notes.trim() || null,
+    ...(type === 'vehicule' ? { responsableId: b.responsableId || null } : {}),
   }
 }
 
@@ -58,6 +62,9 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
   const [envoi, setEnvoi] = useState(false)
   const modifier = (valeur: Partial<Brouillon>) => setB(x => ({ ...x, ...valeur }))
   const vehicule = type === 'vehicule'
+  // Un responsable qui n'est plus dans la liste (fiche désactivée ou supprimée) reste choisi tant qu'on ne le change pas.
+  const membres = contexte.membres ?? []
+  const responsableHorsListe = b.responsableId !== '' && !membres.some(m => m.id === b.responsableId)
 
   async function enregistrer() {
     if (envoi) return
@@ -115,6 +122,15 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
         <label className="v5-fl">{isPt ? 'Localização' : 'Emplacement'}
           <ChoixEmplacement contexte={contexte} isPt={isPt} valeur={b.emplacement} onChange={v => modifier({ emplacement: v })} sansViaturas={vehicule} />
         </label>
+        {vehicule && (
+          <label className="v5-fl">{isPt ? 'Responsável' : 'Responsable'}
+            <select className="v5-fi" value={b.responsableId} onChange={e => modifier({ responsableId: e.target.value })}>
+              <option value="">{isPt ? 'Sem responsável' : 'Sans responsable'}</option>
+              {responsableHorsListe && <option value={b.responsableId}>{isPt ? 'Colaborador já não ativo' : 'Employé qui n’est plus actif'}</option>}
+              {membres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
+            </select>
+          </label>
+        )}
         <label className="v5-fl">{isPt ? 'Estado' : 'État'}
           <select className="v5-fi" value={b.etat} onChange={e => modifier({ etat: e.target.value as EtatOutil })}>
             <option value="ok">{isPt ? 'Operacional' : 'En état'}</option>

@@ -15,6 +15,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 
 import { toast } from 'sonner'
 import { OutillageSection } from '@/components/dashboard/btp/OutillageSection'
+import { nomObra, triObras } from '@/components/dashboard/btp/outillage/emplacements'
 
 const VILLA = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
 const CARRINHA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e01'
@@ -23,18 +24,21 @@ const BETONEIRA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e13'
 const ESCADOTE = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e14'
 const MARTELO = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e15'
 const AGUEDA = '8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f01'
+const MEMBRE_ANA = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f21'
+const MEMBRE_RUI = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f22'
 
 const el = (id: string, type: 'outil' | 'vehicule', nom: string, ou: Partial<Pick<OutilEcran, 'chantierId' | 'pointId' | 'viaturaId'>>): OutilEcran => ({
   id, type, categorie: type === 'outil' ? 'main' : null, nom, reference: type === 'vehicule' ? 'AA-00-BB' : null, quantite: 1,
-  chantierId: null, pointId: null, viaturaId: null, ...ou, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20',
+  chantierId: null, pointId: null, viaturaId: null, responsableId: null, ...ou, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20',
 })
 
 const contexteGerente = (): ContexteOutillage => ({
   disponible: true, gestion: true, rattachement: 'aucun', aujourdhui: '2026-11-27', vendredi: '2026-11-27',
   chantiers: [{ id: VILLA, titre: 'Moradia Gaia', adresse: 'Rua A, Gaia', etat: 'a_faire', derniere: null }],
-  lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
+  lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }],
   points: [{ id: AGUEDA, nom: 'Armazém Águeda', adresse: 'Rua Exemplo 1, Águeda' }],
   pointsDisponibles: true,
+  membres: [{ id: MEMBRE_ANA, nom: 'Ana Exemplo' }, { id: MEMBRE_RUI, nom: 'Rui Exemplo' }],
   outils: [
     el(CARRINHA, 'vehicule', 'Carrinha Master', { chantierId: VILLA }),
     el(BERBEQUIM, 'outil', 'Berbequim', { viaturaId: CARRINHA }),
@@ -153,6 +157,69 @@ describe('Ferramentas', () => {
   })
 })
 
+describe('Localizações : obras par client, groupes vides (29/11/2026)', () => {
+  it('une obra se lit par son client, dans la liste et dans la colonne Localização', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Sr. Silva' }] }
+    await ouvrir('Ferramentas')
+    expect(within(ligneDe('Betoneira')).getByText('Sr. Silva · Moradia Gaia')).toBeTruthy()
+    expect(within(ligneDe('Berbequim')).getByText('🚐 Carrinha Master · Sr. Silva · Moradia Gaia')).toBeTruthy()
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.options].map(o => o.text)).toContain('Sr. Silva · Moradia Gaia')
+  })
+
+  it('sans obra, ponto ni viatura : les groupes restent visibles, grisés, et disent où les créer', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [], points: [], outils: [el(MARTELO, 'outil', 'Martelo', {})] }
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
+    expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra', 'Viaturas'])
+    const grises = [...local.options].filter(o => o.disabled).map(o => o.text)
+    expect(grises).toEqual(['Nenhuma obra em curso: crie-a em Obras', 'Nenhum ponto de obra: crie-o em Locais', 'Nenhuma viatura: adicione-a em Viaturas'])
+    // Le filtre, lui, ne montre que ce qui existe.
+    const filtre = screen.getByRole('combobox', { name: 'Filtrar por localização' }) as HTMLSelectElement
+    expect(filtre.querySelectorAll('optgroup')).toHaveLength(0)
+  })
+})
+
+describe('Localizações : libellés, tri, viatura seule', () => {
+  it('nom d’une obra : client puis titre ; titre seul s’il contient déjà le client (majuscules ignorées)', () => {
+    expect(nomObra({ titre: 'Moradia Gaia', client: 'Sr. Silva' })).toBe('Sr. Silva · Moradia Gaia')
+    expect(nomObra({ titre: 'Moradia sr. silva', client: 'Sr. Silva' })).toBe('Moradia sr. silva')
+    expect(nomObra({ titre: 'Sr.  Silva', client: 'sr. silva' })).toBe('Sr.  Silva')
+    expect(nomObra({ titre: '', client: 'Sr. Silva' })).toBe('Sr. Silva')
+    expect(nomObra({ titre: '  ', client: '' })).toBe('—')
+    expect(['—', 'Zé · Casa', 'Ana · Loja'].sort(triObras)).toEqual(['Ana · Loja', 'Zé · Casa', '—'])
+  })
+
+  it('obras triées par client dans la liste, une obra sans nom en dernier', async () => {
+    const lieux = [
+      { id: '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a09', titre: '', statut: 'En cours', client: '' },
+      { id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Zé Costa' },
+      { id: '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a08', titre: 'Loja', statut: 'En cours', client: 'Ana Lopes' },
+    ]
+    reponses.get = { ...contexteGerente(), lieux }
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const obras = [...(screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement).querySelectorAll('optgroup')][0]
+    expect([...obras.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Ana Lopes · Loja', 'Zé Costa · Moradia Gaia', '—'])
+  })
+
+  it('la carte de la seule viatura : « Deslocar para » sans groupe Viaturas, pas de « Nenhuma viatura » trompeur', async () => {
+    await ouvrir('Viaturas')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todas (para descarregar)' }))
+    const choix = within(screen.getByRole('region', { name: 'Deslocar a seleção' })).getByRole('combobox') as HTMLSelectElement
+    expect([...choix.querySelectorAll('optgroup')].map(g => g.label)).not.toContain('Viaturas')
+    expect([...choix.options].map(o => o.text)).not.toContain('Nenhuma viatura: adicione-a em Viaturas')
+  })
+
+  it('onglet Locais : les obras avec du matériel se lisent par leur client', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Sr. Silva' }] }
+    await ouvrir('Locais')
+    expect(screen.getByText('Sr. Silva · Moradia Gaia')).toBeTruthy()
+  })
+})
+
 describe('Viaturas', () => {
   it('chaque viatura dit où elle est et ce qu’elle contient ; descarregar tout vers l’armazém', async () => {
     await ouvrir('Viaturas')
@@ -189,6 +256,47 @@ describe('Viaturas', () => {
     expect(screen.queryByRole('combobox', { name: /Categoria/ })).toBeNull()
     const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
     expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra'])
+  })
+})
+
+describe('Viaturas : responsável (29/11/2026)', () => {
+  it('la carte dit qui est responsable ; personne par défaut', async () => {
+    reponses.get = { ...contexteGerente(), outils: contexteGerente().outils.map(o => (o.id === CARRINHA ? { ...o, responsableId: MEMBRE_RUI } : o)) }
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: Rui Exemplo')).toBeTruthy()
+  })
+
+  it('choisir le responsable dans le formulaire de la viatura : il part avec l’enregistrement', async () => {
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: ninguém')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    const choix = screen.getByRole('combobox', { name: /Responsável/ }) as HTMLSelectElement
+    expect([...choix.options].map(o => o.text)).toEqual(['Sem responsável', 'Ana Exemplo', 'Rui Exemplo'])
+    fireEvent.change(choix, { target: { value: MEMBRE_ANA } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ action: 'modifier', id: CARRINHA, outil: { type: 'vehicule', responsableId: MEMBRE_ANA } })
+  })
+
+  it('un responsable dont la fiche n’est plus active reste choisi tant qu’on ne le change pas', async () => {
+    const PARTI = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f29'
+    reponses.get = { ...contexteGerente(), outils: contexteGerente().outils.map(o => (o.id === CARRINHA ? { ...o, responsableId: PARTI } : o)) }
+    await ouvrir('Viaturas')
+    expect(screen.getByText('Responsável: colaborador já não ativo')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    expect((screen.getByRole('combobox', { name: /Responsável/ }) as HTMLSelectElement).value).toBe(PARTI)
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ outil: { responsableId: PARTI } })
+  })
+
+  it('une ferramenta n’a pas de responsable dans son formulaire et n’en envoie pas', async () => {
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    expect(screen.queryByRole('combobox', { name: /Responsável/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect((envois[0].outil as Record<string, unknown>).responsableId).toBeUndefined()
   })
 })
 

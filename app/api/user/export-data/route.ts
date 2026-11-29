@@ -37,6 +37,9 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   ['verifications_outillage', 'verifications_outillage_btp'],
   // Points nommés de l'outillage, armazém, estaleiro, ponto de obra (migration 20261128e).
   ['points_outillage', 'outillage_points_btp'],
+  // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
+  ['agendas', 'agendas_btp'],
+  ['evenements_agenda', 'evenements_agenda_btp'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */

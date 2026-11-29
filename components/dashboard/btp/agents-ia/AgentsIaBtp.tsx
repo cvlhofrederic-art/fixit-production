@@ -71,18 +71,21 @@ export default function AgentsIaBtp({ agent, isPt, artisanId, userId }: Readonly
     <div className={styles.cadre} data-agent-btp={agent}>
       <V54LocaleProvider locale={isPt ? 'pt-PT' : 'fr-FR'}>
         <ToastProvider>
-          {/* key : un fil par agent (passer de Fixy à Max ne transmet pas la conversation de Fixy à Max). */}
-          <AgentChatPage
-            key={`${agent}-${fil}`}
-            mascot={AVATARS[agent]}
-            name={textes.name}
-            title={textes.title}
-            intro={textes.intro}
-            suggestions={textes.suggestions}
-            conversations={[]}
-            onAsk={onAsk}
-            onNewConversation={() => setFil((n) => n + 1)}
-          />
+          {/* Zone étirée sur toute la hauteur disponible (AgentsIaBtp.module.css) ; les notifications restent à côté. */}
+          <div className={styles.zone} data-zone-agent="">
+            {/* key : un fil par agent (passer de Fixy à Max ne transmet pas la conversation de Fixy à Max). */}
+            <AgentChatPage
+              key={`${agent}-${fil}`}
+              mascot={AVATARS[agent]}
+              name={textes.name}
+              title={textes.title}
+              intro={textes.intro}
+              suggestions={textes.suggestions}
+              conversations={[]}
+              onAsk={onAsk}
+              onNewConversation={() => setFil((n) => n + 1)}
+            />
+          </div>
         </ToastProvider>
       </V54LocaleProvider>
     </div>

@@ -15,6 +15,8 @@ import {
 } from '@/lib/chat-parsers'
 import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
+import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
+import { cleDate } from '@/lib/agenda/dates'
 import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
@@ -397,7 +399,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
   const processMessageWithAI = async (text: string): Promise<boolean> => {
     try {
       // Build full context for server-side execution
+      // Date du jour dans le fuseau de l'utilisateur : la route en tire l'agenda d'une société BTP (« mes rendez-vous
+      // aujourd'hui »), et les réservations envoyées sont celles à venir d'abord (lib/agenda/reservations-fixy.ts).
+      const aujourdhui = cleDate(new Date())
       const context = {
+        aujourdhui,
         artisan_name: artisan?.company_name || 'Artisan',
         services: services.map((s: ServiceItem) => ({
           id: s.id, name: s.name, active: s.active !== false,
@@ -408,7 +414,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           start_time: a.start_time, end_time: a.end_time,
         })),
         dayServices: dayServices || {},
-        bookings: bookings.slice(0, 15).map((b: BookingItem) => ({
+        bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
           status: b.status, service_name: b.services?.name || 'Intervention',
           client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
