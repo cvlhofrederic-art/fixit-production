@@ -316,6 +316,20 @@ describe('responsable d’une viatura (29/11/2026)', () => {
     expect(json.membres.map((m: Ligne) => m.id).sort()).toEqual([M_CHEF, M_PAUL, M_JEAN, M_GERANT].sort())
     expect(json.membres.map((m: Ligne) => m.nom)).toEqual([...json.membres.map((m: Ligne) => m.nom)].sort((a: string, b: string) => a.localeCompare(b, 'pt')))
     expect(JSON.stringify(json.membres)).not.toContain('@')
+    // Fonction seulement pour départager des homonymes (fonction libre, sinon type de compte), la plus ancienne d'abord ;
+    // jamais d'autre donnée de la fiche (téléphone, salaire).
+    const paul = etat.tables.membres_btp.find(m => m.id === M_PAUL) as Ligne
+    Object.assign(paul, { telephone: '+351 900 000 000', salaire_brut_mensuel: 1500, created_at: '2026-11-01T09:00:00Z' })
+    // Plus récente, et son nom (« Paul  exemple », espace en trop) passerait devant par l'ordre alphabétique brut.
+    const PAUL_2 = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f31'
+    etat.tables.membres_btp.push({ id: PAUL_2, owner_id: SOC_A, prenom: 'Paul ', nom: 'exemple', role_perso: 'Pedreiro', type_compte: 'ouvrier', actif: true, created_at: '2026-11-20T09:00:00Z' })
+    const relu = (await lire()).json.membres
+    const homonymes = relu.filter((m: Ligne) => m.id === M_PAUL || m.id === PAUL_2)
+    expect(homonymes.map((m: Ligne) => m.id)).toEqual([M_PAUL, PAUL_2])
+    expect(homonymes.map((m: Ligne) => m.poste)).toEqual(['ouvrier', 'Pedreiro'])
+    expect(relu.find((m: Ligne) => m.id === M_CHEF)).toMatchObject({ poste: '' })
+    for (const m of relu) expect(Object.keys(m).sort()).toEqual(['id', 'nom', 'poste'])
+    expect(JSON.stringify(relu)).not.toContain('900')
     expect(JSON.stringify(json.membres)).not.toContain('Homonyme')
     etat.user = CHEF
     expect((await lire()).json.membres).toEqual([])

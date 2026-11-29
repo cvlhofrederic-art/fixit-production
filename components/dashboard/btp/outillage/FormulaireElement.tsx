@@ -9,7 +9,7 @@ import {
 import { DEPOT, champsDe, emplacementDe, emplacementDuChoix, valeurChoix } from '@/lib/btp/outillage-emplacements'
 import type { EnvoyerOutillage } from './useOutillage'
 import { ChoixEmplacement } from './emplacements'
-import { libelleGroupe, messageErreurOutillage } from './textes'
+import { libelleGroupe, libellesMembres, messageErreurOutillage } from './textes'
 
 // Formulaire d'une ferramenta ou d'une viatura (28/11/2026 : les viaturas ont leur onglet, séparé des ferramentas).
 // Ferramenta : catégorie obligatoire, quantité, emplacement parmi l'armazém, les obras, les pontos de obra et les
@@ -64,6 +64,8 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
   const vehicule = type === 'vehicule'
   // Un responsable qui n'est plus dans la liste (fiche désactivée ou supprimée) reste choisi tant qu'on ne le change pas.
   const membres = contexte.membres ?? []
+  // Deux employés au même nom se distinguent par leur fonction.
+  const libelles = libellesMembres(membres, isPt)
   const responsableHorsListe = b.responsableId !== '' && !membres.some(m => m.id === b.responsableId)
 
   async function enregistrer() {
@@ -127,7 +129,7 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
             <select className="v5-fi" value={b.responsableId} onChange={e => modifier({ responsableId: e.target.value })}>
               <option value="">{isPt ? 'Sem responsável' : 'Sans responsable'}</option>
               {responsableHorsListe && <option value={b.responsableId}>{isPt ? 'Colaborador já não ativo' : 'Employé qui n’est plus actif'}</option>}
-              {membres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
+              {membres.map(m => <option key={m.id} value={m.id}>{libelles.get(m.id) ?? m.nom}</option>)}
             </select>
           </label>
         )}
