@@ -1083,8 +1083,7 @@ function DashboardPage() {
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <AgendaBtpSection
               artisan={artisan} bookings={bookings} pendingBookings={pendingBookings}
-              heuresBase={getCalendarHours()}
-              joursOuvres={availability.filter(a => a.is_available).map(a => a.day_of_week)}
+              getCalendarHours={getCalendarHours} availability={availability}
               isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
               showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
               newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}

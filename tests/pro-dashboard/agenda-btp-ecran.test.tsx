@@ -47,7 +47,8 @@ const CONTEXTE: ContexteAgenda = {
 
 const props = (): AgendaBtpSectionProps => ({
   artisan: { id: 'fiche-1' } as never,
-  bookings: [], pendingBookings: [], heuresBase: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'], joursOuvres: [1, 2, 3, 4, 5],
+  bookings: [], pendingBookings: [], getCalendarHours: () => ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'],
+  availability: [1, 2, 3, 4, 5].map(day_of_week => ({ day_of_week, is_available: true })),
   isDateAbsent: () => ({ absent: false, reason: '', label: '', source: '', id: '' }), deleteAbsence: vi.fn(),
   showAbsenceModal: false, setShowAbsenceModal: vi.fn(), newAbsence: { start_date: '', end_date: '', reason: '', label: '' }, setNewAbsence: vi.fn(), createAbsence: vi.fn(),
   updateBookingStatus: vi.fn(), openDashMessages: vi.fn(), transformBookingToDevis: vi.fn(), onNavigate: vi.fn(),

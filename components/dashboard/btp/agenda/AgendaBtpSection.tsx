@@ -73,9 +73,9 @@ export interface AgendaBtpSectionProps {
   bookings: Booking[]
   pendingBookings: Booking[]
   /** Heures pleines des horaires d'ouverture (useAvailability.getCalendarHours). */
-  heuresBase: string[]
-  /** Jours ouvrés (0 = dimanche) ; vide : du lundi au vendredi. */
-  joursOuvres: number[]
+  getCalendarHours: () => string[]
+  /** Horaires d'ouverture : jours ouvrés de la vue Semaine (aucun : du lundi au vendredi). */
+  availability: ReadonlyArray<{ day_of_week: number; is_available: boolean }>
   isDateAbsent: (date: Date) => AbsenceInfo
   deleteAbsence: (id: string) => void
   showAbsenceModal: boolean
@@ -120,7 +120,7 @@ function versEnvoi(e: EvenementEcran): EvenementAEnvoyer {
 
 export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   const {
-    artisan, bookings, pendingBookings, heuresBase, joursOuvres, isDateAbsent, deleteAbsence,
+    artisan, bookings, pendingBookings, getCalendarHours, availability, isDateAbsent, deleteAbsence,
     showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence,
     updateBookingStatus, openDashMessages, transformBookingToDevis, onNavigate,
   } = props
@@ -128,6 +128,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   const isPt = useLocale() === 'pt'
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
   const aujourdhui = cleDate(new Date())
+  const heuresBase = getCalendarHours()
+  const joursOuvres = (availability ?? []).filter(a => a.is_available).map(a => a.day_of_week)
 
   const [vue, setVue] = useState<VueAgenda>('week')
   const [reference, setReference] = useState(aujourdhui)
