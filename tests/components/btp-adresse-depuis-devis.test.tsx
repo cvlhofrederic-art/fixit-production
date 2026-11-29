@@ -18,6 +18,8 @@ const etat = vi.hoisted(() => ({
   devis: [] as Array<Record<string, unknown>>,
   /** Devis liés à un chantier par le bouton Lier (lecture des documents rattachés, colonne chantier_id). */
   liens: [] as Array<Record<string, unknown>>,
+  /** Factures rattachées à un chantier (lecture des documents liés). */
+  liensFactures: [] as Array<Record<string, unknown>>,
   /** Colonnes demandées à chaque select de la table devis. */
   selections: [] as string[],
   /** La première lecture des devis échoue (base sans colonne raw_data). */
@@ -72,6 +74,7 @@ vi.mock('@/lib/supabase', () => {
         etat.misesAJourDevis.push({ valeurs: miseAJour, filtres: { ...filtres } })
         return Promise.resolve({ data: etat.lignesLiees, error: null }).then(ok, ko)
       }
+      if (table === 'factures' && rattaches) return Promise.resolve({ data: etat.liensFactures, error: null }).then(ok, ko)
       if (table !== 'devis') return Promise.resolve({ data: [], error: null }).then(ok, ko)
       if (rattaches) return Promise.resolve({ data: etat.liens, error: null }).then(ok, ko)
       if (etat.sansRawData && colonnes.includes('raw_data')) {
@@ -133,6 +136,7 @@ beforeEach(() => {
   etat.chantiers = []
   etat.devis = [DEVIS_LILAS, BROUILLON_LYON, SANS_ADRESSE]
   etat.liens = []
+  etat.liensFactures = []
   etat.selections = []
   etat.sansRawData = false
   etat.geocodage = { latitude: 43.3, longitude: 5.38, precise: true }
@@ -702,6 +706,55 @@ describe('obra créée depuis un devis — le devis lui est rattaché', () => {
     }
     await waitFor(() => expect(pastilleDe('Villa')).toEqual(['Devis']))
     expect(pastilleDe('Mas')).toEqual([])
+  })
+})
+
+// Décision de Frédéric du 29/11/2026 : supprimer une obra délie ses devis (app/api/btp). La confirmation le dit, et
+// seulement quand l'obra a des devis liés.
+describe('supprimer une obra qui a des devis liés', () => {
+  const confirmer = async (titre: string) => {
+    const ligne = screen.getAllByRole('row').find(r => within(r).queryByText(titre, { selector: 'span' }))!
+    await act(async () => { fireEvent.click(within(ligne).getByRole('button', { name: 'Supprimer' })) })
+  }
+  const avertissement = /Les devis liés seront déliés de ce chantier \(ils ne sont pas supprimés\)\./
+
+  it('la confirmation dit que les devis seront déliés, pas supprimés ; rien de tel pour une obra sans devis', async () => {
+    const enAttente = { ...VILLA, statut: 'En attente' }
+    etat.chantiers = [enAttente, { ...enAttente, id: 'c-mas', titre: 'Mas' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+
+    await confirmer('Villa')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.getByText(avertissement)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '✕' })) })
+
+    await confirmer('Mas')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.queryByText(avertissement)).toBeNull()
+  })
+
+  it('une facture est liée aussi : pas de phrase sur les devis (la suppression sera refusée par la facture)', async () => {
+    etat.chantiers = [{ ...VILLA, statut: 'En attente' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    etat.liensFactures = [{ id: 'f-1', numero: 'FACT-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoyee', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+    await confirmer('Villa')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.queryByText(avertissement)).toBeNull()
+  })
+
+  it('en portugais', async () => {
+    etat.locale = 'pt'
+    etat.chantiers = [{ ...VILLA, statut: 'En attente' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+    const ligne = screen.getAllByRole('row').find(r => within(r).queryByText('Villa', { selector: 'span' }))!
+    await act(async () => { fireEvent.click(within(ligne).getByRole('button', { name: 'Eliminar' })) })
+    expect(screen.getByText('Os orçamentos associados ficam desassociados desta obra (não são eliminados).')).toBeTruthy()
   })
 })
 

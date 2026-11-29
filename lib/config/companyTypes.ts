@@ -3,7 +3,8 @@
  *
  * Sources:
  * FR: URSSAF 2025, Caisse des congés payés BTP, OPPBTP
- * PT: Segurança Social 2025, ACT, FCT/FGCT
+ * PT: Segurança Social 2025, ACT, FCT/FGCT ; IRC 2026 = 19 % (Lei n.º 64/2025, vérifié le 29/11/2026) ; TSU des
+ *     gérants (MOE en fonction de gérance) = 23,75 % pour la société (guide fiscal PwC 2026)
  *
  * Taux = fractions (0.22 = 22%)
  */
@@ -81,7 +82,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,       // Assimilé salarié = charges patronales + haut
+    employer_charge_rate: 0.45,       // Charges patronales des SALARIÉS : indépendantes de la forme (comme la SARL) ; le président assimilé salarié relève de boss_charge_rate
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,               // Président = assimilé salarié
@@ -94,7 +95,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -107,7 +108,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -146,7 +147,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -187,7 +188,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,       // TSU salarial
     employer_charge_rate: 0.2375,     // TSU patronal
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,            // IRC
+    default_taux_is: 0.19,            // IRC 2026, taux normal (CIRC art. 87.º n.º 1, Lei n.º 64/2025 ; 20 % en 2025)
     boss_is_tns: false,               // Gerente = MOE (Membro Órgão Estatutário)
     boss_charge_rate: 0.2375,
   },
@@ -200,7 +201,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -213,7 +214,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -239,7 +240,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: true,
     boss_charge_rate: 0.2141,
   },
@@ -252,7 +253,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -265,7 +266,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -278,7 +279,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },

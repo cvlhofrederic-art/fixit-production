@@ -6,7 +6,7 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
-import { MESSAGE_FICHE_INTROUVABLE, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import { MESSAGE_FICHE_INTROUVABLE, tableQuiRetient, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
 import { reponsePerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import {
   BTP_TABLES_ECRIVABLES, COLONNES_SYSTEME, FORMAT_UUID, dejaEnregistre, memeValeur, referencesDeLigne, valeursHorsBornes,
@@ -627,9 +627,53 @@ async function modifier(
 }
 
 async function supprimer(userId: string, table: TableEcrivable, id: string): Promise<NextResponse> {
-  const { error } = await supabaseAdmin.from(table).delete().eq('id', id).eq('owner_id', userId)
-  if (error) throw new ErreurEcriture(error)
-  return NextResponse.json({ deleted: true })
+  const supprimerLaFiche = () => supabaseAdmin.from(table).delete().eq('id', id).eq('owner_id', userId)
+  const { error } = await supprimerLaFiche()
+  if (!error) return NextResponse.json({ deleted: true })
+  if (table === 'chantiers_btp' && tableQuiRetient(error) === 'devis') return supprimerObraSansSesDevis(userId, id, supprimerLaFiche)
+  throw new ErreurEcriture(error)
+}
+
+/**
+ * Obra retenue par ses devis (décision de Frédéric du 29/11/2026). La clé étrangère devis.chantier_id n'a pas de règle
+ * de suppression (migration 060) : depuis qu'une obra créée par import est rattachée à son devis, elle ne pouvait plus
+ * être supprimée. Ses devis sont déliés (chantier_id nul ; le devis lui-même reste intact), puis la suppression est
+ * retentée. Si autre chose la retient encore (facture, pointage, dépense…), les devis sont rattachés de nouveau :
+ * l'obra reste comme avant, avec ses devis, et le refus dit ce qui la retient. La suppression est bornée à la fiche du
+ * compte (owner_id) : la base n'a pu la retenir que si cette obra est la sienne. Tous les devis qui la désignent sont
+ * déliés, quel que soit leur auteur : jusqu'au 25/11/2026, un devis émis par un salarié invité était enregistré sous
+ * son propre compte (app/api/devis/sync), et il retiendrait l'obra de la société.
+ */
+async function supprimerObraSansSesDevis(
+  userId: string,
+  id: string,
+  supprimerLaFiche: () => PromiseLike<{ error: ErreurBase | null }>,
+): Promise<NextResponse> {
+  const { data: delies, error: erreurDeliement } = await supabaseAdmin.from('devis').update({ chantier_id: null })
+    .eq('chantier_id', id).select('id')
+  if (erreurDeliement) throw new ErreurEcriture(erreurDeliement)
+  const idsDelies = ((delies ?? []) as Array<{ id: string }>).map(d => d.id)
+  // Avant la seconde suppression : si la suite n'a pas lieu (invocation interrompue), le journal dit quels devis
+  // rattacher de nouveau (« Associar orçamento »).
+  logger.info('[btp] devis déliés de l\'obra avant sa suppression', { chantierId: id, devis: idsDelies })
+
+  const { error } = await supprimerLaFiche()
+  if (!error) {
+    logger.info('[btp] obra supprimée, ses devis déliés', { chantierId: id, devis: idsDelies })
+    return NextResponse.json({ deleted: true, devisDelies: idsDelies.length })
+  }
+  if (idsDelies.length > 0) {
+    // Seuls les devis encore libres : un devis rattaché entre-temps à une autre obra (enregistrement venu d'un autre
+    // onglet) garde ce choix.
+    const { error: erreurRetour } = await supabaseAdmin.from('devis').update({ chantier_id: id })
+      .in('id', idsDelies).is('chantier_id', null)
+    if (erreurRetour) {
+      logger.error('[btp] obra non supprimée : ses devis déliés n\'ont pas pu être rattachés de nouveau', {
+        chantierId: id, devis: idsDelies, error: erreurRetour.message,
+      })
+    }
+  }
+  throw new ErreurEcriture(error)
 }
 
 async function enregistrerReglages(userId: string, donnees: unknown): Promise<NextResponse> {
