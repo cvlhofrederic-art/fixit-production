@@ -57,6 +57,16 @@ async function reponseDeSecours(message: string, contexte: Record<string, unknow
 
 const INDEPENDENTE_PT = { annualCAHT: 20_000, annualCA: 24_600, totalExpenses: 2_000, quarterData: [5_000, 5_000, 5_000, 5_000] }
 
+/** Prompt d'une société BTP portugaise (pays PT) appelée avec la langue fr, selon sa forme juridique. */
+const promptSocietePtEnFrancais = (legalForm: string) => promptEnvoye({
+  message: 'Bonjour', locale: 'fr',
+  financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm, annualCAHT: 120_000, totalExpenses: 40_000 },
+})
+
+/** Prompt d'un artisan portugais (pays PT) appelé avec la langue fr ; forme juridique facultative. */
+const promptArtisanPtEnFrancais = (legalForm?: string) =>
+  promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', legalForm, ...INDEPENDENTE_PT } })
+
 /** Valeurs périmées qui ne doivent plus revenir dans les textes portugais de Léa. */
 const PERIMEES = ['509,26', '24 444', '28 009', '11 480', '12 500', '(~25%)', 'regra geral', 'art.º 2.º-B', 'escalões 2025', 'Até 8 059', 'pagamento especial por conta (PEC)']
 
@@ -115,10 +125,7 @@ describe('Léa en portugais (locale pt) : prompt de l’IA', () => {
 
 describe('Léa, professionnel portugais sur l’interface française (pays PT)', () => {
   it('société : titre du référentiel de l’année, PEC supprimé depuis 2022', async () => {
-    const prompt = await promptEnvoye({
-      message: 'Bonjour', locale: 'fr',
-      financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'Sociedade por Quotas (Lda)', annualCAHT: 120_000, totalExpenses: 40_000 },
-    })
+    const prompt = await promptSocietePtEnFrancais('Sociedade por Quotas (Lda)')
 
     expect(prompt).toContain('REFERENCIAL FISCAL EMPRESA BTP 2026 (PT)')
     expect(prompt).toContain('pagamentos por conta (le pagamento especial por conta, PEC, est supprimé depuis 2022')
@@ -127,7 +134,7 @@ describe('Léa, professionnel portugais sur l’interface française (pays PT)',
   })
 
   it('indépendant : retenção na fonte à 23 % et dispense sous 15 000 €', async () => {
-    const prompt = await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', ...INDEPENDENTE_PT } })
+    const prompt = await promptArtisanPtEnFrancais()
 
     expect(prompt).toContain('REFERENCIAL TÉCNICO CONSTRUÇÃO PT 2026 (Independente)')
     expect(prompt).toContain('IRS retido na fonte (~23%, hipótese tabela 151.º)')
@@ -212,10 +219,7 @@ describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %
   // L'écran (ComptabiliteSection) dérive le pays de la langue : seul un appel direct de l'API atteint ces branches.
   describe('appel de l’API avec le pays PT et la langue fr (aucun écran ne l’envoie)', () => {
     it('société BTP ENI : dirigeant à 25,2 %, référentiel et verrou pays à 25,2 %, l’indépendant à 21,4 %', async () => {
-      const prompt = await promptEnvoye({
-        message: 'Bonjour', locale: 'fr',
-        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'ENI (Empresário em Nome Individual)', annualCAHT: 120_000, totalExpenses: 40_000 },
-      })
+      const prompt = await promptSocietePtEnFrancais('ENI (Empresário em Nome Individual)')
 
       expect(prompt).toContain('Gerente                   : ENI (Seg. Social 25,2%)')
       expect(prompt).toContain('  - ENI e titular de EIRL: 25,2% do rendimento relevante (Seg. Social, art.º 168.º n.º 4 CRCSPSS)')
@@ -226,26 +230,20 @@ describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %
     })
 
     it('société BTP : titulaire d’EIRL à 25,2 % ; Lda toujours à la TSU de 23,75 %', async () => {
-      const eirl = await promptEnvoye({
-        message: 'Bonjour', locale: 'fr',
-        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'EIRL (Portugal)', annualCAHT: 120_000, totalExpenses: 40_000 },
-      })
+      const eirl = await promptSocietePtEnFrancais('EIRL (Portugal)')
       expect(eirl).toContain('Gerente                   : Titular de EIRL (Seg. Social 25,2%)')
 
-      const lda = await promptEnvoye({
-        message: 'Bonjour', locale: 'fr',
-        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'Sociedade por Quotas (Lda)', annualCAHT: 120_000, totalExpenses: 40_000 },
-      })
+      const lda = await promptSocietePtEnFrancais('Sociedade por Quotas (Lda)')
       expect(lda).toContain('Gerente                   : Gerente Lda (TSU 23.75%)')
     })
 
     it('artisan ENI : estimation et trimestres à 25,2 % ; sans forme, 21,4 %', async () => {
-      const eni = await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', legalForm: 'Empresário em Nome Individual (ENI)', ...INDEPENDENTE_PT } })
+      const eni = await promptArtisanPtEnFrancais('Empresário em Nome Individual (ENI)')
       expect(eni).toContain('Seg. Social (25,2%, ENI)          : 3 528,00 €')
       expect(eni).toContain('T1 : Faturação s/IVA 5 000,00 € → SS estimada 882,00 €')
       expect(eni).toContain('**Seg. Social:** 21,4% para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); 25,2% para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4), sobre o rendimento relevante (70% serviços)')
 
-      const independente = await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', ...INDEPENDENTE_PT } })
+      const independente = await promptArtisanPtEnFrancais()
       expect(independente).toContain('Seg. Social (21,4%)          : 2 996,00 €')
       expect(independente).toContain('T1 : Faturação s/IVA 5 000,00 € → SS estimada 749,00 €')
     })
