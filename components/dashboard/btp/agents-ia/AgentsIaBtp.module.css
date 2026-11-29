@@ -59,3 +59,22 @@
   font-size: 18px;
   font-weight: 600;
 }
+
+/* Toute la hauteur de la zone de contenu (29/11/2026 : « la fenêtre ne prend pas toute la page, il y a un gros vide en
+ * bas »). La page agent du syndic a une hauteur minimale fixe (600 px) : ici, la conversation s'étire jusqu'en bas de la
+ * zone de contenu du BTP (.v5-ct, hauteur de l'écran moins l'en-tête), ses messages défilent à l'intérieur et le champ
+ * de saisie reste en bas. Au-dessous de 1 101 px, la page empile ses deux blocs : elle garde sa hauteur naturelle. */
+@media (min-width: 1101px) {
+  .cadre,
+  .zone,
+  .zone > div {
+    height: 100%;
+  }
+  /* Ni le panneau des conversations ni la zone de conversation ne débordent de la hauteur donnée (le minimum de 600 px
+   * de la page du syndic est levé) : la liste des messages (zone aria-live) défile à la place. */
+  .zone aside,
+  .zone main,
+  .zone main [aria-live] {
+    min-height: 0;
+  }
+}
