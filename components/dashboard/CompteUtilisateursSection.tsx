@@ -17,6 +17,7 @@ import {
 } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
 import { CATEGORIES_PROPOSEES, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
+import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 
 type ContractType = 'cdi' | 'cdd' | 'sous_traitant' | 'interim' | 'stagiaire' | 'apprenti'
 
@@ -73,6 +74,11 @@ const MESSAGES_EQUIPE: Record<string, { pt: string; fr: string }> = {
     pt: 'A sua conta não está associada a nenhuma empresa ativa. Peça ao gerente titular que verifique o seu acesso.',
     fr: "Votre compte n'est rattaché à aucune société active. Demandez au gérant titulaire de vérifier votre accès.",
   },
+  perimetre_illisible: {
+    pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
+    fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
+  },
+  droits_equipe_illisibles: MESSAGES_REFUS_DOCUMENTS.droits_equipe_illisibles,
   gerant_reserve: {
     pt: 'Só o gerente titular da empresa pode criar, alterar ou retirar um gerente.',
     fr: 'Seul le gérant titulaire de la société peut créer, modifier ou retirer un gérant.',
@@ -100,6 +106,11 @@ function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, 
 }
 
 const ERREUR = { pt: 'Erro. Tente novamente.', fr: 'Erreur. Réessayez.' }
+/** Retire la liste de l'équipe gardée 30 s entre deux ouvertures de l'écran : elle n'est plus sûre. */
+function oublierListeEquipe(cle: string): void {
+  delete (window as unknown as Record<string, unknown>)[cle]
+}
+const ERREUR_CHARGEMENT_EQUIPE = { pt: 'Erro ao carregar a equipa', fr: 'Erreur lors du chargement de l\'équipe' }
 
 /** Mêmes dérogations (module et niveau), dans n'importe quel ordre. */
 function memesDerogations(a: { module_id: string; access_level: string }[], b: { module_id: string; access_level: string }[]): boolean {
@@ -159,11 +170,17 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         setMembers(list)
         ;(window as any)[CACHE_KEY] = { data: list, at: Date.now() }
       } else {
-        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide.
-        toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
+        // motif traduit, qui dit de réessayer.
+        // Le cache de 30 s n'est plus sûr : revenir sur l'écran relirait la liste au lieu de rouvrir l'ancienne.
+        oublierListeEquipe(CACHE_KEY)
+        const corps = await res.json().catch(() => ({})) as { code?: string }
+        const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
+        toast.error(isPt ? message.pt : message.fr)
       }
     } catch {
-      toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+      oublierListeEquipe(CACHE_KEY)
+      toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
     } finally {
       setLoading(false)
     }
@@ -347,6 +364,13 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         }),
       })
       if (res.ok) {
+        // La liste suit ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir
+        // « Modifier » sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
+        if (derogationsModifiees) {
+          const id = showPermsModal.id
+          setMembers(prev => prev.map(m => (m.id === id ? { ...m, permission_overrides: overrides } : m)))
+        }
+        oublierListeEquipe(CACHE_KEY)
         toast.success(isPt ? 'Alterações guardadas' : 'Modifications enregistrées')
         setShowPermsModal(null)
         fetchMembers(true)

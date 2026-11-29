@@ -350,6 +350,24 @@ describe('gérant — affectations', () => {
     expect(within(villa).getByRole('button', { name: 'Relocaliser l’adresse' })).toBeTruthy()
   })
 
+  // Comptes de l'équipe illisibles côté serveur (28/11/2026) : l'écran recevait une liste vide et affichait « Sans
+  // compte » pour chaque employé, ce qui pouvait pousser le gérant à réinviter toute son équipe.
+  it('comptes de l’équipe illisibles (comptesIncertains) : aucune pastille de compte, les employés restent affectables', async () => {
+    contexte = { ...contexte, comptes: undefined, comptesIncertains: true }
+    await ouvrirAffectations()
+    const villa = carte('Villa')
+    expect((within(villa).getByLabelText(/Paul Exemple/) as HTMLInputElement).disabled).toBe(false)
+    expect(within(villa).getByLabelText(/Jean Test/)).toBeTruthy()
+    for (const pastille of ['Sans compte', 'Compte actif', 'Invitation envoyée']) expect(screen.queryByText(pastille)).toBeNull()
+  })
+
+  it('aucun compte connu (comptes vide) : « Sans compte » pour chaque employé, comme avant', async () => {
+    contexte = { ...contexte, comptes: {} }
+    await ouvrirAffectations()
+    expect(within(carte('Villa')).getAllByText('Sans compte')).toHaveLength(2)
+    expect(screen.queryByText('Compte actif')).toBeNull()
+  })
+
   it('enregistrer : employés et rayon sur le chantier, équipe déplacée vers lui', async () => {
     await ouvrirAffectations()
     const villa = carte('Villa')

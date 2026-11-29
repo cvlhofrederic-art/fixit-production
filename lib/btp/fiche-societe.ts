@@ -25,13 +25,13 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { getUserRole } from '@/lib/auth-helpers'
 import { lirePerimetreBtp, niveauSur, type PerimetreBtp } from '@/lib/btp/perimetre-compte'
-import { famillesLisibles, societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { ENTETES_PERIMETRE_ILLISIBLE, famillesLisibles, refusDuPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
 import { logger } from '@/lib/logger'
 
 export type FicheDuSousCompte =
   | { ok: true; ficheId: string; fiche: Record<string, unknown>; perimetre: PerimetreBtp }
-  | { ok: false; status: 403 | 409 | 500; code: CodeRefusDocuments; message: string }
+  | { ok: false; status: 403 | 409 | 500 | 503; code: CodeRefusDocuments; message: string }
 
 /** Modifier la fiche de la société (nom, coordonnées, mentions légales, logo, modes de paiement) : settings en FULL. */
 export function peutModifierFicheSociete(perimetre: PerimetreBtp): boolean {
@@ -47,7 +47,7 @@ export function peutLireModesPaiement(perimetre: PerimetreBtp): boolean {
   return peutModifierFicheSociete(perimetre) || famillesLisibles(perimetre).length > 0
 }
 
-function refus(status: 403 | 409 | 500, code: CodeRefusDocuments): FicheDuSousCompte {
+function refus(status: 403 | 409 | 500 | 503, code: CodeRefusDocuments): FicheDuSousCompte {
   return { ok: false, status, code, message: messageRefusFr(code) }
 }
 
@@ -77,9 +77,11 @@ export async function ficheSocieteDuSousCompte(
   }
   if ((siennes ?? []).length > 0) return null
 
-  if (societeNonResolue(user, perimetre)) {
-    logger.warn('[fiche-societe] rattachement annoncé mais société non résolue', { compte: user.id.slice(0, 8) })
-    return refus(409, 'societe_non_resolue')
+  // Panne de lecture de la ligne d'équipe ou des droits (503), ou rattachement annoncé mais non résolu (409).
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) {
+    logger.warn('[fiche-societe] périmètre du compte refusé', { compte: user.id.slice(0, 8), code: refusPerimetre.code })
+    return refus(refusPerimetre.status, refusPerimetre.code)
   }
   if (!droit(perimetre)) return refus(403, codeRefus)
 
@@ -107,8 +109,9 @@ export async function ficheSocieteDuSousCompte(
  *   null          → la route rend son refus d'origine, inchangé : compte qui n'est pas un sous-compte sans fiche à lui
  *                   (artisan, gérant titulaire, super_admin…), ou fiche qui n'est pas celle de sa société ;
  *   'autorise'    → la fiche est celle de sa société et le niveau suffit ;
- *   NextResponse  → la fiche est celle de sa société mais son rôle ne le permet pas (403, `codeRefus`), ou la société
- *                   ne se résout pas (409, 500) : le refus à rendre tel quel, avec un code que l'écran traduit.
+ *   NextResponse  → la fiche est celle de sa société mais son rôle ne le permet pas (403, `codeRefus`), la société ne
+ *                   se résout pas (409, 500), ou ses droits sont momentanément illisibles (503 « réessayez », avec
+ *                   Retry-After) : le refus à rendre tel quel, avec un code que l'écran traduit.
  *
  * La fiche de la société est lue avant le contrôle du droit : un compte sans le droit qui viserait la fiche d'une autre
  * entreprise garde le refus d'origine, au lieu d'un motif qui parlerait de « sa » société.
@@ -124,7 +127,8 @@ export async function accesSousCompteAFiche(
   if (getUserRole(user) !== 'pro_societe') return null
   const fiche = await ficheSocieteDuSousCompte(user, admin, () => true)
   if (!fiche) return null
-  if (!fiche.ok) return NextResponse.json({ error: fiche.message, code: fiche.code }, { status: fiche.status })
+  // Panne de lecture des droits : 503 « réessayez » avec Retry-After, comme les autres routes de la fiche (#877).
+  if (!fiche.ok) return reponseRefusFiche(fiche)
   if (fiche.ficheId !== ficheVisee) return null
   const niveau = niveauSur(fiche.perimetre, module)
   const permis = acces === 'ecriture' ? niveau === 'FULL' : niveau !== 'NONE'
@@ -147,6 +151,23 @@ export async function ficheSocieteOuRefus(
   if (getUserRole(user) !== 'pro_societe') return null
   const fiche = await ficheSocieteDuSousCompte(user, admin, droit, colonnes, codeRefus)
   if (!fiche) return null
-  if (!fiche.ok) return NextResponse.json({ error: fiche.message, code: fiche.code }, { status: fiche.status })
+  if (!fiche.ok) return reponseRefusFiche(fiche)
   return fiche
+}
+
+/** Réponse d'un refus de fiche : code, texte français, et Retry-After quand il faut réessayer (503). */
+function reponseRefusFiche(fiche: Extract<FicheDuSousCompte, { ok: false }>): NextResponse {
+  return NextResponse.json(
+    { error: fiche.message, code: fiche.code },
+    { status: fiche.status, ...(fiche.status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
+  )
+}
+
+/**
+ * Routes qui gardent leur propre refus (« Accès refusé », 403 d'origine) : la réponse 503 `perimetre_illisible` quand
+ * la ligne d'équipe ou les droits du compte sont momentanément illisibles, sinon null. Une panne n'est ni un refus ni
+ * un retrait : l'écran doit dire « réessayez » (28/11/2026).
+ */
+export function reponsePanneDeLaFiche(fiche: FicheDuSousCompte | null): NextResponse | null {
+  return fiche && !fiche.ok && fiche.status === 503 ? reponseRefusFiche(fiche) : null
 }

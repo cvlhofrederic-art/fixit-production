@@ -197,11 +197,15 @@ describe('absences et créneaux — ce qu’un compte invité ne peut jamais att
     expect(appelsDe(h.base, 'artisan_absences', 'insert')).toHaveLength(0)
   })
 
-  it('ligne d’équipe illisible (panne) : rien n’est ouvert ni écrit', async () => {
+  it('ligne d’équipe illisible (panne) : 503 « réessayez » avec Retry-After, rien n’est ouvert ni écrit', async () => {
     invite('SECRETAIRE')
     h.base.erreurs['pro_team_members.select'] = { message: 'délai dépassé' }
-    const res = await creerAbsence()
-    expect(res.status).not.toBe(200)
+    const res = await absences.POST(avecJeton('https://vitfix.io/api/artisan-absences', {
+      method: 'POST', body: { artisan_id: FICHE, start_date: '2026-12-01', end_date: '2026-12-05', reason: 'Vacances', label: '' },
+    }))
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect((await res.json() as Corps).code).toBe('perimetre_illisible')
     expect(appelsDe(h.base, 'artisan_absences', 'insert')).toHaveLength(0)
   })
 

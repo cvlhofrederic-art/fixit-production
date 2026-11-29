@@ -45,7 +45,8 @@ interface Brouillon { membres: string[]; equipes: string[]; rayon: number }
 interface Props {
   artisan: Artisan
   isPt: boolean
-  comptes: Record<string, StatutCompte>
+  /** null : comptes de l'équipe illisibles (panne) ; aucun état n'est affiché plutôt qu'un faux « Sans compte ». */
+  comptes: Record<string, StatutCompte> | null
   affectationIndividuelle: boolean
   pointageAutoActive: boolean
   /** Faux tant que la migration 20261116 n'est pas appliquée : l'interrupteur attend. */
@@ -397,7 +398,7 @@ export function OngletAffectations({
                         checked={b.membres.includes(m.id)}
                         onChange={() => changer(c, prev => ({ ...prev, membres: basculer(prev.membres, m.id) }))}
                       />
-                      {nomMembre(m)} {puceCompte(comptes[m.id], isPt)}
+                      {nomMembre(m)} {comptes ? puceCompte(comptes[m.id], isPt) : null}
                     </label>
                   ))}
                 </div>

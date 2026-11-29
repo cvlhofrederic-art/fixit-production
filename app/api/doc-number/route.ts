@@ -7,8 +7,7 @@ import { validateBody, docNumberSchema } from '@/lib/validation'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp } from '@/lib/btp/perimetre-compte'
-import { familleDuTypeSerie, peutEcrireDocuments, societeNonResolue } from '@/lib/btp/titulaire-documents'
-import { messageRefusFr } from '@/lib/documents/messages-refus'
+import { familleDuTypeSerie, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 
 /** Jeton de l'en-tête Authorization (même lecture que getAuthUser), ou null. */
 function jetonDeLEnTete(request: NextRequest): string | null {
@@ -78,14 +77,17 @@ export async function POST(request: NextRequest) {
   // société résolue vaut son propre identifiant : comportement inchangé.
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
 
-  if (societeNonResolue(user, perimetre)) {
-    // Refus AVANT l'appel à next_doc_number : aucun numéro n'est consommé, donc aucun trou dans la série.
-    logger.warn('[doc-number] société non résolue : aucun numéro délivré', {
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) {
+    // Refus AVANT l'appel à next_doc_number : aucun numéro n'est consommé, donc aucun trou dans la série. Panne de
+    // lecture du périmètre : 503 `perimetre_illisible` (le navigateur le reconnaît à son code, lib/doc-number.ts).
+    logger.warn('[doc-number] périmètre refusé : aucun numéro délivré', {
       compte: user.id.slice(0, 8),
       roleEquipe: perimetre.roleEquipe,
+      code: refusPerimetre.code,
       rattachementAuJeton: typeof user.app_metadata?.company_id === 'string',
     })
-    return NextResponse.json({ error: messageRefusFr('societe_non_resolue'), code: 'societe_non_resolue' }, { status: 409 })
+    return reponseRefusPerimetre(refusPerimetre)
   }
 
   // Garde de rôle : la fonction SQL accepte tout membre actif de la société sans regarder son rôle. Sans ce
