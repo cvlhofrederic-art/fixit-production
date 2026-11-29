@@ -171,7 +171,7 @@ export function colonnesEvenement(e: EvenementSaisi): Ligne {
     heure_debut: e.journeeEntiere ? null : e.heureDebut,
     heure_fin: e.journeeEntiere ? null : e.heureFin,
     interlocuteur: e.interlocuteur,
-    // Le téléphone ne sert qu'aux rendez-vous téléphoniques et aux réunions ; l'adresse, qu'aux autres.
+    // Le téléphone est gardé pour tous les types (numéro du contact) ; l'adresse n'a pas de sens pour un appel.
     telephone: e.telephone,
     adresse: e.type === 'rdv_telephone' ? null : e.adresse,
     chantier_id: e.chantierId,
@@ -194,7 +194,7 @@ export function jalonPourEcran(l: Ligne, avecClient: boolean): JalonChantier | n
   const adresse = [texte(l.adresse), texte(l.ville)].filter(Boolean).join(', ') || null
   return {
     chantierId,
-    titre: texte(l.titre) ?? 'Chantier',
+    titre: texte(l.titre) ?? '—',
     client: avecClient ? texte(l.client) : null,
     adresse,
     dateDebut,
@@ -336,37 +336,50 @@ export function interlocuteurElement(el: ElementAgenda, isPt: boolean): string {
  * téléphonique (avec le numéro), réservation d'un client, début ou fin de chantier. Fixy reprend ces lignes telles
  * quelles : il ne devine ni le type ni l'heure.
  */
+/**
+ * Champ saisi par une personne (employé, client) remis sur une seule ligne et coupé, avant d'entrer dans un prompt ou
+ * une notification : un retour à la ligne ne doit pas pouvoir y faire passer de fausses « règles » (relecture du
+ * 29/11/2026), et un texte long ne doit pas noyer le reste.
+ */
+export function surUneLigne(valeur: string | null | undefined, max = 80): string {
+  // Espaces (retours \u00e0 la ligne, U+2028/2029 compris) et caract\u00e8res de contr\u00f4le (\p{Cc}) : une espace.
+  const t = (valeur ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t
+}
+
 export function lignesDuJour(elements: readonly ElementAgenda[], isPt: boolean): string[] {
+  const c = surUneLigne
   return elements.map(el => {
     const heure = el.heure ?? (isPt ? 'dia todo' : 'journée')
     switch (el.genre) {
       case 'evenement': {
         const e = el.evenement
         const fin = e.heureFin && !e.journeeEntiere ? `–${e.heureFin}` : ''
-        const morceaux = [`${heure}${fin}`, `${libelleType(e.type, isPt)} : ${e.titre}`]
-        if (e.interlocuteur) morceaux.push(isPt ? `com ${e.interlocuteur}` : `avec ${e.interlocuteur}`)
-        if (e.type === 'rdv_telephone' && e.telephone) morceaux.push(isPt ? `ligar para ${e.telephone}` : `appeler le ${e.telephone}`)
-        if (e.type !== 'rdv_telephone' && e.adresse) morceaux.push(isPt ? `em ${e.adresse}` : `à ${e.adresse}`)
-        if (el.agenda) morceaux.push(isPt ? `agenda « ${el.agenda.nom} »` : `agenda « ${el.agenda.nom} »`)
+        const morceaux = [`${heure}${fin}`, `${libelleType(e.type, isPt)} : ${c(e.titre)}`]
+        if (e.interlocuteur) morceaux.push(isPt ? `com ${c(e.interlocuteur, 60)}` : `avec ${c(e.interlocuteur, 60)}`)
+        if (e.type === 'rdv_telephone' && e.telephone) morceaux.push(isPt ? `ligar para ${c(e.telephone, 30)}` : `appeler le ${c(e.telephone, 30)}`)
+        if (e.type !== 'rdv_telephone' && e.adresse) morceaux.push(isPt ? `em ${c(e.adresse)}` : `à ${c(e.adresse)}`)
+        if (el.agenda) morceaux.push(`agenda « ${c(el.agenda.nom, 60)} »`)
         if (e.statut === 'fait') morceaux.push(isPt ? 'já feito' : 'déjà fait')
         return `- ${morceaux.join(' · ')}`
       }
       case 'reservation': {
         const r = el.reservation
         const client = clientDeReservation(r)
-        const morceaux = [heure, `${isPt ? 'Marcação de cliente' : 'Réservation client'} : ${r.services?.name || (isPt ? 'intervenção' : 'intervention')}`]
-        if (client) morceaux.push(client)
-        if (r.address && r.address !== 'A definir') morceaux.push(isPt ? `em ${r.address}` : `à ${r.address}`)
+        const morceaux = [heure, `${isPt ? 'Marcação de cliente' : 'Réservation client'} : ${c(r.services?.name, 60) || (isPt ? 'intervenção' : 'intervention')}`]
+        // L'adresse d'une réservation, texte libre saisi par le client, n'entre pas dans le prompt (relecture du
+        // 29/11/2026) : la fiche de la réservation la montre.
+        if (client) morceaux.push(c(client, 40))
         if (r.status === 'pending') morceaux.push(isPt ? 'por confirmar' : 'à confirmer')
         return `- ${morceaux.join(' · ')}`
       }
       case 'debut_chantier':
       case 'fin_chantier': {
-        const c = el.jalon
         const quoi = el.genre === 'debut_chantier' ? (isPt ? 'Início da obra' : 'Début du chantier') : (isPt ? 'Fim da obra' : 'Fin du chantier')
-        const morceaux = [heure, `${quoi} : ${c.titre}`]
-        if (c.client) morceaux.push(c.client)
-        if (c.adresse) morceaux.push(isPt ? `em ${c.adresse}` : `à ${c.adresse}`)
+        const j = el.jalon
+        const morceaux = [heure, `${quoi} : ${c(j.titre)}`]
+        if (j.client) morceaux.push(c(j.client, 60))
+        if (j.adresse) morceaux.push(isPt ? `em ${c(j.adresse)}` : `à ${c(j.adresse)}`)
         return `- ${morceaux.join(' · ')}`
       }
     }

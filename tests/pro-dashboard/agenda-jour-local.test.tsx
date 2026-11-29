@@ -67,7 +67,7 @@ describe('rendez-vous à la demi-heure en vue Jour', () => {
 })
 
 describe('réservations envoyées à Fixy', () => {
-  it('celles à venir d’abord, de la plus proche à la plus lointaine, sans les annulées', () => {
+  it('celles à venir d’abord, de la plus proche à la plus lointaine, les annulées après les autres', () => {
     const lointaines = Array.from({ length: 20 }, (_, i) => ({ id: `l${i}`, booking_date: `2027-0${1 + (i % 9)}-1${i % 10}`, booking_time: '10:00', status: 'confirmed' }))
     const liste = [
       ...lointaines,
@@ -80,6 +80,6 @@ describe('réservations envoyées à Fixy', () => {
     expect(envoyees).toHaveLength(15)
     expect(envoyees.slice(0, 2).map(r => r.id)).toEqual(['matin', 'aujourdhui'])
     expect(envoyees.some(r => r.id === 'annulee' || r.id === 'hier')).toBe(false)
-    expect(reservationsPourFixy(liste.slice(-4), '2026-12-16').map(r => r.id)).toEqual(['matin', 'aujourdhui', 'hier'])
+    expect(reservationsPourFixy(liste.slice(-4), '2026-12-16').map(r => r.id)).toEqual(['matin', 'aujourdhui', 'annulee', 'hier'])
   })
 })

@@ -1090,6 +1090,9 @@ function DashboardPage() {
               updateBookingStatus={updateBookingStatus}
               openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
               onNavigate={navigateTo}
+              showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
+              showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
+              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking}
             />
             </SectionErrorBoundary>
           )}

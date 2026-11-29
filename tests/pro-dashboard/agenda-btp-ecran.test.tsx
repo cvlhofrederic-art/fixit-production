@@ -131,4 +131,28 @@ describe('agenda de la société BTP', () => {
       type: 'rdv_telephone', titre: 'Rappeler le fournisseur', telephone: '0611111111', rappelMinutes: 10, date: '2026-12-16', agendaId: 'a1',
     })
   })
+
+  it('« RDV » depuis la Base clients : « Nouvel événement » prérempli avec le client, drapeau remis à faux à la fermeture', async () => {
+    const setShowNewRdv = vi.fn()
+    render(<AgendaBtpSection {...props()} showNewRdv setShowNewRdv={setShowNewRdv}
+      newRdv={{ client_name: 'Mme Durand', date: '', time: '', address: '', phone: '' }} />)
+    const titre = await screen.findByLabelText('Titre *')
+    expect((screen.getByLabelText('Avec qui') as HTMLInputElement).value).toBe('Mme Durand')
+    expect(titre).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(setShowNewRdv).toHaveBeenCalledWith(false)
+  })
+
+  it('notification « nouvelle réservation » : la bulle de la réservation s’ouvre, et se referme en remettant la page à zéro', async () => {
+    const setShowBookingDetail = vi.fn()
+    const setSelectedBooking = vi.fn()
+    const resa = { id: 'b1', booking_date: '2026-12-16', booking_time: '10:30:00', status: 'pending', notes: 'Client: Mme Durand | Tél: 0611111111', services: { name: 'Diagnostic fuite' } }
+    render(<AgendaBtpSection {...props()} showBookingDetail selectedBooking={resa as never}
+      setShowBookingDetail={setShowBookingDetail} setSelectedBooking={setSelectedBooking} />)
+    const bulle = screen.getByRole('dialog', { name: 'Réservation client : Diagnostic fuite' })
+    expect(within(bulle).getByText('Mme Durand')).toBeTruthy()
+    fireEvent.click(within(bulle).getByRole('button', { name: 'Fermer' }))
+    expect(setShowBookingDetail).toHaveBeenCalledWith(false)
+    expect(setSelectedBooking).toHaveBeenCalledWith(null)
+  })
 })

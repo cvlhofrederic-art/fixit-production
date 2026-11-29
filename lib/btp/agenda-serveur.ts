@@ -115,9 +115,13 @@ export async function lireContexteAgenda(acces: AccesAgenda, du: string, au: str
   }
 }
 
-/** Fiche (profiles_artisan) de la société : les réservations clients y sont rattachées par artisan_id. */
+/**
+ * Fiche (profiles_artisan) de la société : les réservations clients y sont rattachées par artisan_id. Si le compte en a
+ * plusieurs (user_id n'est pas unique), toujours la même d'une lecture à l'autre (tri par id, colonne toujours présente).
+ */
 async function ficheDeLaSociete(societeId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('id').eq('user_id', societeId).limit(1)
+  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('id').eq('user_id', societeId)
+    .order('id', { ascending: true }).limit(1)
   if (error) throw new Error(`lecture de la fiche : ${error.message}`)
   const id = (data as Ligne[] | null)?.[0]?.id
   return typeof id === 'string' ? id : null
@@ -140,15 +144,18 @@ async function lireReservations(ficheId: string, du: string, au: string): Promis
  * Section « AGENDA » du prompt de Fixy pour un compte de société BTP : aujourd'hui, demain et les cinq jours suivants,
  * une ligne par élément qui dit ce que c'est (lignesDuJour). Null hors BTP, sans accès à l'agenda ou si la lecture
  * échoue (Fixy répond alors avec ce qu'il a, sans cette section, plutôt que pas du tout).
- * `aujourdhui` : date du jour de l'utilisateur (« AAAA-MM-JJ »), envoyée par son navigateur.
+ * `aujourdhui` : date du jour de l'utilisateur (« AAAA-MM-JJ »), envoyée par son navigateur. `ficheVerifiee` : la fiche
+ * dont l'appelant a vérifié qu'elle appartient au compte (/api/fixy-ai) ; sinon, la première fiche du compte (tri par id).
  */
-export async function agendaPourFixy(user: User, aujourdhui: string, isPt: boolean, perimetreLu?: PerimetreBtp): Promise<string | null> {
+export async function agendaPourFixy(
+  user: User, aujourdhui: string, isPt: boolean, perimetreLu?: PerimetreBtp, ficheVerifiee?: string,
+): Promise<string | null> {
   const acces = await lireAccesAgenda(user, perimetreLu)
   if ('refus' in acces) return null
   const au = ajouterJours(aujourdhui, 6)
   const [contexte, fiche] = await Promise.all([
     lireContexteAgenda(acces, aujourdhui, au),
-    ficheDeLaSociete(acces.societeId),
+    ficheVerifiee ? Promise.resolve(ficheVerifiee) : ficheDeLaSociete(acces.societeId),
   ])
   const reservations = fiche ? await lireReservations(fiche, aujourdhui, au) : []
   const jours: string[] = []

@@ -47,7 +47,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
             const pct = Math.round((l.avancement ?? 0) * 100)
             return (
               <li key={l.jalon.chantierId} style={{ padding: '8px 0', borderBottom: '1px solid #F3F4F6' }}>
-                <button type="button" onClick={ev => onOuvrir(l.jalon, ev.clientX, ev.clientY)}
+                <button type="button" onClick={ev => { const r = ev.currentTarget.getBoundingClientRect(); onOuvrir(l.jalon, r.left + 40, r.top + 10) }}
                   style={{ all: 'unset', cursor: 'pointer', display: 'grid', gridTemplateColumns: 'minmax(140px, 1.2fr) 2fr auto', gap: 12, alignItems: 'center', width: '100%' }}>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.jalon.titre}</span>

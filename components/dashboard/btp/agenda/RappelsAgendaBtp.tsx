@@ -16,8 +16,8 @@ import { estAppMobile } from '@/lib/app-mobile'
 import { cleDate, dateDeCle } from '@/lib/btp/agenda-regles'
 import { EVENEMENT_AGENDA_MODIFIE, lireAgenda } from '@/lib/btp/agenda-client'
 import {
-  JOURS_RAPPELS, lireAgendasMasques, marquerMontre, rappelsAVenir, rappelsEchus, synchroniserRappelsTelephone,
-  type RappelPrevu,
+  FENETRE_RAPPEL_ECHU_MS, JOURS_RAPPELS, generationRappels, lireAgendasMasques, marquerMontre, rappelsAVenir, rappelsEchus,
+  synchroniserRappelsTelephone, type RappelPrevu,
 } from '@/lib/btp/rappels-agenda'
 import { annulerNotification, autorisationNotifications, programmerNotification } from '@/lib/notifications'
 
@@ -43,7 +43,8 @@ function montrer(r: RappelPrevu, isPt: boolean, onOuvrirAgenda: () => void) {
   })
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
-      new Notification(r.titre, { body: r.corps, tag: r.cle })
+      const notification = new Notification(r.titre, { body: r.corps, tag: r.cle })
+      notification.onclick = () => { window.focus(); onOuvrirAgenda(); notification.close() }
     }
   } catch (err) {
     console.warn('[rappels-agenda] notification du navigateur impossible :', err instanceof Error ? err.message : err)
@@ -64,20 +65,26 @@ export default function RappelsAgendaBtp({ ficheId, isPt, onOuvrirAgenda }: Rapp
 
     const relire = () => {
       derniere = Date.now()
+      const generation = generationRappels()
       const maintenant = new Date()
       const du = cleDate(maintenant)
       const fin = dateDeCle(du)
       fin.setDate(fin.getDate() + JOURS_RAPPELS)
       void lireAgenda(du, cleDate(fin)).then(r => {
         if (!actif) return
-        if (!r.ok) { derniere = 0; return }
-        const voulus = rappelsAVenir({ ...r.valeur, agendasMasques: lireAgendasMasques(ficheId) }, new Date(), isPt)
+        // Réseau coupé ou droits momentanément illisibles : nouvel essai au passage suivant (30 s). Un refus durable
+        // (accès fermé, migration absente…) attend la relecture normale (30 min), sans interroger le serveur en boucle.
+        if (!r.ok) { if (r.code === 'reseau' || r.code === 'equipe_illisible') derniere = 0; return }
+        const maintenant = new Date()
+        const sources = { ...r.valeur, agendasMasques: lireAgendasMasques(ficheId) }
         if (appli) {
-          file = file.then(() => synchroniserRappelsTelephone(voulus, OUTILS)).catch(err => {
+          const voulus = rappelsAVenir(sources, maintenant, isPt)
+          file = file.then(() => synchroniserRappelsTelephone(voulus, OUTILS, generation)).catch(err => {
             console.warn('[rappels-agenda] programmation impossible :', err instanceof Error ? err.message : err)
           })
         } else {
-          liste = voulus
+          // Navigateur : un rappel échu depuis moins de 15 min (tableau de bord ouvert juste après) est encore montré.
+          liste = rappelsAVenir(sources, maintenant, isPt, new Date(maintenant.getTime() - FENETRE_RAPPEL_ECHU_MS))
         }
       })
     }

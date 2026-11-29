@@ -22,6 +22,7 @@ import {
   debutEvenement,
   iconeType,
   instantRappel,
+  surUneLigne,
   libelleType,
   STATUTS_CHANTIER_CLOS,
   type AgendaEcran,
@@ -32,7 +33,7 @@ import {
 /** Jours couverts à chaque passage (le reste sera programmé au passage suivant). */
 export const JOURS_RAPPELS = 8
 /** Au plus autant de notifications en attente (iOS n'en garde que 64 par appli, l'alerte météo en prend aussi). */
-export const MAX_RAPPELS = 40
+export const MAX_RAPPELS = 30
 /** Fins de chantier rappelées : 7 jours avant et la veille, à cette heure locale. */
 export const JOURS_AVANT_FIN: readonly number[] = [7, 1]
 export const HEURE_RAPPEL_FIN = 8
@@ -73,27 +74,42 @@ export function texteRappelEvenement(e: EvenementEcran, agenda: AgendaEcran | nu
   const debut = debutEvenement(e)
   const quand = e.journeeEntiere ? (isPt ? 'dia todo' : 'toute la journée') : hhmm(debut)
   const titre = `${iconeType(e.type)} ${libelleType(e.type, isPt)} ${delaiTexte(e.rappelMinutes ?? 0, isPt)}`
-  const morceaux = [`${quand} · ${e.titre}`]
-  if (e.interlocuteur) morceaux.push(isPt ? `com ${e.interlocuteur}` : `avec ${e.interlocuteur}`)
-  if (e.type === 'rdv_telephone' && e.telephone) morceaux.push(isPt ? `ligar ${e.telephone}` : `appeler le ${e.telephone}`)
-  if (e.type !== 'rdv_telephone' && e.adresse) morceaux.push(e.adresse)
-  if (agenda) morceaux.push(agenda.nom)
+  const c = surUneLigne
+  const morceaux = [`${quand} · ${c(e.titre)}`]
+  if (e.interlocuteur) morceaux.push(isPt ? `com ${c(e.interlocuteur, 60)}` : `avec ${c(e.interlocuteur, 60)}`)
+  if (e.type === 'rdv_telephone' && e.telephone) morceaux.push(isPt ? `ligar ${c(e.telephone, 30)}` : `appeler le ${c(e.telephone, 30)}`)
+  if (e.type !== 'rdv_telephone' && e.adresse) morceaux.push(c(e.adresse))
+  if (agenda) morceaux.push(c(agenda.nom, 60))
   return { titre, corps: morceaux.join(' · ') }
 }
 
 /**
- * Rappels à venir sur cet appareil, du plus proche au plus lointain, dans les JOURS_RAPPELS prochains jours (au plus
- * MAX_RAPPELS). Un rappel dont l'heure est passée n'y figure pas.
+ * Empreinte courte du texte d'un rappel, mise dans sa clé : un rendez-vous modifié sans changer d'heure (type, numéro,
+ * adresse, titre…) change de clé, l'ancienne notification est annulée et la nouvelle programmée (relecture du
+ * 29/11/2026 : le téléphone gardait l'ancien texte).
  */
-export function rappelsAVenir(s: SourcesRappels, maintenant: Date, isPt: boolean): RappelPrevu[] {
+export function empreinte(texte: string): string {
+  let h = 5381
+  for (let i = 0; i < texte.length; i++) h = ((h << 5) + h + texte.charCodeAt(i)) | 0
+  return (h >>> 0).toString(36)
+}
+
+/**
+ * Rappels à venir sur cet appareil, du plus proche au plus lointain, dans les JOURS_RAPPELS prochains jours (au plus
+ * MAX_RAPPELS). Un rappel dont l'heure est antérieure à `depuis` (par défaut : maintenant) n'y figure pas ; le
+ * navigateur passe `depuis` = maintenant - FENETRE_RAPPEL_ECHU_MS pour montrer un rappel qui vient d'échoir.
+ */
+export function rappelsAVenir(s: SourcesRappels, maintenant: Date, isPt: boolean, depuis: Date = maintenant): RappelPrevu[] {
   const limite = maintenant.getTime() + JOURS_RAPPELS * 86_400_000
+  const plancher = depuis.getTime()
   const parId = new Map(s.agendas.map(a => [a.id, a]))
   const rappels: RappelPrevu[] = []
   for (const e of s.evenements) {
     if (s.agendasMasques.has(e.agendaId) || !parId.has(e.agendaId)) continue
     const a = instantRappel(e)
-    if (!a || a.getTime() <= maintenant.getTime() || a.getTime() > limite) continue
-    rappels.push({ cle: `rappel-agenda:${e.id}:${a.toISOString().slice(0, 16)}`, a, ...texteRappelEvenement(e, parId.get(e.agendaId) ?? null, isPt) })
+    if (!a || a.getTime() <= plancher || a.getTime() > limite) continue
+    const texte = texteRappelEvenement(e, parId.get(e.agendaId) ?? null, isPt)
+    rappels.push({ cle: `rappel-agenda:${e.id}:${a.toISOString().slice(0, 16)}:${empreinte(texte.titre + texte.corps)}`, a, ...texte })
   }
   // Une fin déjà passée ne sonne plus : le chronogramme la montre en retard.
   for (const c of s.chantiers) {
@@ -102,12 +118,12 @@ export function rappelsAVenir(s: SourcesRappels, maintenant: Date, isPt: boolean
       const jour = dateDeCle(c.dateFin)
       jour.setDate(jour.getDate() - j)
       jour.setHours(HEURE_RAPPEL_FIN, 0, 0, 0)
-      if (jour.getTime() <= maintenant.getTime() || jour.getTime() > limite) continue
+      if (jour.getTime() <= plancher || jour.getTime() > limite) continue
       const titre = j === 1
         ? (isPt ? '🏁 Fim da obra amanhã' : '🏁 Fin de chantier demain')
         : (isPt ? `🏁 Fim da obra dentro de ${j} dias` : `🏁 Fin de chantier dans ${j} jours`)
-      const corps = `${c.titre}${c.client ? ` · ${c.client}` : ''} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin)}`
-      rappels.push({ cle: `fin-chantier:${c.chantierId}:${c.dateFin}:${j}`, a: jour, titre, corps })
+      const corps = `${surUneLigne(c.titre)}${c.client ? ` · ${surUneLigne(c.client, 60)}` : ''} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin)}`
+      rappels.push({ cle: `fin-chantier:${c.chantierId}:${c.dateFin}:${j}:${empreinte(titre + corps)}`, a: jour, titre, corps })
     }
   }
   return rappels.sort((x, y) => x.a.getTime() - y.a.getTime()).slice(0, MAX_RAPPELS)
@@ -193,8 +209,18 @@ export interface BilanRappels {
  * demandée qu'une fois, et seulement s'il y a quelque chose à programmer. Une annulation en échec garde sa trace
  * pour être refaite au passage suivant.
  */
-export async function synchroniserRappelsTelephone(voulus: readonly RappelPrevu[], outils: OutilsRappel): Promise<BilanRappels> {
+/**
+ * Augmente à chaque déconnexion (annulerRappelsTelephone) : un passage lancé avant ne programme plus rien après, même
+ * s'il finit après l'annulation (relecture du 29/11/2026), comme l'alerte météo (generationAlertes).
+ */
+let generation = 0
+export const generationRappels = (): number => generation
+
+export async function synchroniserRappelsTelephone(
+  voulus: readonly RappelPrevu[], outils: OutilsRappel, generationDuPassage: number = generation,
+): Promise<BilanRappels> {
   const bilan: BilanRappels = { programmes: 0, annules: 0, inchanges: 0 }
+  if (generationDuPassage !== generation) return bilan
   const voulusParCle = new Map(voulus.map(r => [r.cle, r]))
   const retenues = clesAvecPrefixe(PREFIXE_PROGRAMME)
   for (const cle of retenues) {
@@ -210,6 +236,7 @@ export async function synchroniserRappelsTelephone(voulus: readonly RappelPrevu[
   if (aProgrammer.length === 0) return bilan
   if (!(await outils.autorisation())) return bilan
   for (const r of aProgrammer) {
+    if (generationDuPassage !== generation) break
     if (await outils.programmer({ cle: r.cle, titre: r.titre, corps: r.corps, a: r.a, extra: { page: 'calendar' } })) {
       memoire(s => s.setItem(PREFIXE_PROGRAMME + r.cle, r.a.toISOString()), undefined)
       bilan.programmes++
@@ -220,6 +247,7 @@ export async function synchroniserRappelsTelephone(voulus: readonly RappelPrevu[
 
 /** À la déconnexion : annule toutes les notifications de l'agenda programmées sur ce téléphone. */
 export async function annulerRappelsTelephone(annuler: (cle: string) => Promise<boolean>): Promise<void> {
+  generation++
   for (const cle of clesAvecPrefixe(PREFIXE_PROGRAMME)) {
     if (await annuler(cle)) memoire(s => s.removeItem(PREFIXE_PROGRAMME + cle), undefined)
   }

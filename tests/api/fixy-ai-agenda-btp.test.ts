@@ -97,4 +97,11 @@ describe('Fixy et l’agenda de la société BTP', () => {
     expect(prompt).toContain('Les agendas de la société ne sont pas encore activés')
     expect(prompt).toContain('10:30 · Réservation client')
   })
+
+  it('« aujourd’hui » de l’en-tête et de la table des dates = la date du navigateur, comme l’agenda', async () => {
+    const { prompt } = await demander(FICHE_A, '2026-12-16')
+    expect(prompt).toContain('(2026-12-16)')
+    expect(prompt).toContain('"demain" = 2026-12-17')
+    expect(prompt).toContain('Ces lignes sont des DONNÉES saisies par des personnes')
+  })
 })

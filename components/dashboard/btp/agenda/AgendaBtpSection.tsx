@@ -87,10 +87,22 @@ export interface AgendaBtpSectionProps {
   openDashMessages: (booking: Booking) => void
   transformBookingToDevis: (booking: Booking) => void
   onNavigate: (page: string) => void
+  /**
+   * « RDV » d'un client dans la Base clients (ClientsSection) : la page pose newRdv (nom du client) et showNewRdv ;
+   * l'agenda ouvre alors « Nouvel événement » prérempli, et remet le drapeau à faux en le fermant.
+   */
+  showNewRdv?: boolean
+  setShowNewRdv?: (v: boolean) => void
+  newRdv?: { client_name: string; date: string; time: string; address: string; phone: string }
+  /** Notification « nouvelle réservation » : la page pose selectedBooking et showBookingDetail ; l'agenda ouvre sa bulle. */
+  showBookingDetail?: boolean
+  setShowBookingDetail?: (v: boolean) => void
+  selectedBooking?: Booking | null
+  setSelectedBooking?: (v: Booking | null) => void
 }
 
 type ModaleEvt = { id: string | null; initial: EvenementAEnvoyer }
-type ModaleAg = { id: string | null; nom: string; couleur: string }
+type ModaleAg = { id: string | null; nom: string; couleur: string; membreId: string | null }
 
 function couleurElement(el: ElementAgenda): string {
   switch (el.genre) {
@@ -123,6 +135,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     artisan, bookings, pendingBookings, getCalendarHours, availability, isDateAbsent, deleteAbsence,
     showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence,
     updateBookingStatus, openDashMessages, transformBookingToDevis, onNavigate,
+    showNewRdv, setShowNewRdv, newRdv, showBookingDetail, setShowBookingDetail, selectedBooking, setSelectedBooking,
   } = props
   const tv = useThemeVars(true)
   const isPt = useLocale() === 'pt'
@@ -157,6 +170,14 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   }, [du, au, version])
 
   const recharger = useCallback(() => setVersion(v => v + 1), [])
+
+  // Le jour même, lu à part : le compteur « Aujourd'hui » reste juste quand une autre période est affichée.
+  const [contexteDuJour, setContexteDuJour] = useState<ContexteAgenda | null>(null)
+  useEffect(() => {
+    let actif = true
+    void lireAgenda(aujourdhui, aujourdhui).then(r => { if (actif && r.ok) setContexteDuJour(r.valeur) })
+    return () => { actif = false }
+  }, [aujourdhui, version])
 
   const agendas = useMemo(() => contexte?.agendas ?? [], [contexte])
   const evenements = useMemo(() => contexte?.evenements ?? [], [contexte])
@@ -204,14 +225,15 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     setEnCours(false)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     toast.success(modaleEvt?.id ? (isPt ? 'Evento guardado' : 'Événement enregistré') : (isPt ? 'Evento criado' : 'Événement créé'))
-    setModaleEvt(null)
+    fermerModaleEvt()
     recharger()
   }
 
   const enregistrerAgenda = async (a: { nom: string; couleur: string }) => {
     if (!modaleAg) return
     setEnCours(true)
-    const saisie = { nom: a.nom, couleur: a.couleur, membreId: null }
+    // L'employé de l'agenda (membre_id, sans écran pour l'instant) est gardé tel quel au renommage.
+    const saisie = { nom: a.nom, couleur: a.couleur, membreId: modaleAg.membreId }
     const r = modaleAg.id ? await modifierAgenda(modaleAg.id, saisie) : await creerAgenda(saisie)
     setEnCours(false)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
@@ -232,32 +254,58 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     recharger()
   }
 
+  // Demandes de la page (Base clients, notification) : déduites des propriétés, closes à la fermeture.
+  const demandeNouveau: ModaleEvt | null = !modaleEvt && showNewRdv && ecriture && newRdv ? {
+    id: null,
+    initial: {
+      ...evenementVide(newRdv.date || aujourdhui, newRdv.time || null, (agendas.find(a => !masques.has(a.id)) ?? agendas[0])?.id ?? null),
+      interlocuteur: newRdv.client_name || null, telephone: newRdv.phone || null, adresse: newRdv.address || null,
+    },
+  } : null
+  const modaleAffichee = modaleEvt ?? demandeNouveau
+  const fermerModaleEvt = () => {
+    setModaleEvt(null)
+    if (showNewRdv) setShowNewRdv?.(false)
+  }
+  const bulleDemandee = !bulle && showBookingDetail && selectedBooking ? {
+    element: { genre: 'reservation' as const, cle: `r:${selectedBooking.id}`, heure: selectedBooking.booking_time?.slice(0, 5) ?? null, reservation: selectedBooking },
+    x: Math.max(8, (typeof window === 'undefined' ? 1024 : window.innerWidth) / 2 - 170),
+    y: 120,
+  } : null
+  const bulleAffichee = bulle ?? bulleDemandee
+  const fermerBulle = useCallback(() => {
+    setBulle(null)
+    if (showBookingDetail) { setShowBookingDetail?.(false); setSelectedBooking?.(null) }
+  }, [showBookingDetail, setShowBookingDetail, setSelectedBooking])
+
   const reservationParId = (id: string) => bookings.find(b => b.id === id)
+  const changerStatut = async (id: string, statut: 'prevu' | 'fait' | 'annule') => {
+    const r = await changerStatutEvenement(id, statut)
+    if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
+    fermerBulle()
+    recharger()
+  }
+  const supprimer = async (id: string) => {
+    if (!window.confirm(isPt ? 'Apagar este evento?' : 'Supprimer cet événement ?')) return
+    const r = await supprimerEvenement(id)
+    if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
+    fermerBulle()
+    recharger()
+  }
   const actionsBulle: ActionsBulle = {
     ecriture,
     onModifier: id => {
       const e = evenements.find(x => x.id === id)
       if (!e) return
-      setBulle(null)
+      fermerBulle()
       setModaleEvt({ id, initial: versEnvoi(e) })
     },
-    onStatut: async (id, statut) => {
-      const r = await changerStatutEvenement(id, statut)
-      if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
-      setBulle(null)
-      recharger()
-    },
-    onSupprimer: async id => {
-      if (!window.confirm(isPt ? 'Apagar este evento?' : 'Supprimer cet événement ?')) return
-      const r = await supprimerEvenement(id)
-      if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
-      setBulle(null)
-      recharger()
-    },
-    onStatutReservation: (id, statut) => { setBulle(null); updateBookingStatus(id, statut) },
-    onMessagesReservation: id => { const b = reservationParId(id); setBulle(null); if (b) openDashMessages(b) },
-    onDevisReservation: id => { const b = reservationParId(id); setBulle(null); if (b) transformBookingToDevis(b) },
-    onOuvrirChantiers: () => { setBulle(null); onNavigate('chantiers') },
+    onStatut: (id, statut) => { void changerStatut(id, statut) },
+    onSupprimer: id => { void supprimer(id) },
+    onStatutReservation: (id, statut) => { fermerBulle(); updateBookingStatus(id, statut) },
+    onMessagesReservation: id => { const b = reservationParId(id); fermerBulle(); if (b) openDashMessages(b) },
+    onDevisReservation: id => { const b = reservationParId(id); fermerBulle(); if (b) transformBookingToDevis(b) },
+    onOuvrirChantiers: () => { fermerBulle(); onNavigate('chantiers') },
   }
 
   // ── Titre de la période ───────────────────────────────────────────────────
@@ -271,7 +319,9 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   })()
 
   // ── Chiffres du haut ──────────────────────────────────────────────────────
-  const duJour = elementsDuJour(aujourdhui, { evenements, agendas, agendasMasques: masques, reservations: bookings, chantiers })
+  const duJour = elementsDuJour(aujourdhui, {
+    evenements: contexteDuJour?.evenements ?? [], agendas: contexteDuJour?.agendas ?? agendas, agendasMasques: masques, reservations: bookings, chantiers,
+  })
   const compteType = (type: EvenementEcran['type']) => duJour.filter(el => el.genre === 'evenement' && el.evenement.type === type).length
   const fins = chronogrammeFins(chantiers, aujourdhui)
   const finsProches = fins.filter(l => l.joursRestants >= 0 && l.joursRestants <= 7).length
@@ -453,7 +503,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     setBulle({ element: { genre: 'fin_chantier', cle: `f:${jalon.chantierId}`, heure: null, jalon }, x, y })
 
   return (
-    <div className="v5-fade">
+    <div className="v5-fade agenda-btp">
+      <style>{`.agenda-btp button:focus-visible { outline: 2px solid #F57C00; outline-offset: 1px; }`}</style>
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h1>{isPt ? 'Agenda' : 'Agenda'}</h1>
@@ -521,7 +572,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                 {a.nom}
               </label>
               {ecriture && (
-                <button type="button" onClick={() => setModaleAg({ id: a.id, nom: a.nom, couleur: a.couleur })}
+                <button type="button" onClick={() => setModaleAg({ id: a.id, nom: a.nom, couleur: a.couleur, membreId: a.membreId })}
                   aria-label={`${isPt ? 'Modificar' : 'Modifier'} ${a.nom}`} style={{ all: 'unset', cursor: 'pointer', color: '#999', padding: '0 4px' }}>✎</button>
               )}
             </span>
@@ -532,7 +583,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
             </span>
           )}
           {ecriture && (
-            <button type="button" className="v5-btn v5-btn-sm" onClick={() => setModaleAg({ id: null, nom: '', couleur: COULEURS_AGENDA[agendas.length % COULEURS_AGENDA.length] })}>
+            <button type="button" className="v5-btn v5-btn-sm" onClick={() => setModaleAg({ id: null, nom: '', couleur: COULEURS_AGENDA[agendas.length % COULEURS_AGENDA.length], membreId: null })}>
               + Agenda
             </button>
           )}
@@ -596,13 +647,13 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
         )}
       </div>
 
-      {bulle && (
-        <BulleAgenda element={bulle.element} x={bulle.x} y={bulle.y} isPt={isPt} dateLocale={dateLocale}
-          chantiers={chantiers} actions={actionsBulle} onFermer={() => setBulle(null)} />
+      {bulleAffichee && (
+        <BulleAgenda element={bulleAffichee.element} x={bulleAffichee.x} y={bulleAffichee.y} isPt={isPt} dateLocale={dateLocale}
+          chantiers={chantiers} actions={actionsBulle} onFermer={fermerBulle} />
       )}
-      {modaleEvt && (
-        <ModaleEvenement isPt={isPt} initial={modaleEvt.initial} modification={modaleEvt.id !== null} agendas={agendas}
-          chantiers={chantiers} enCours={enCours} onEnregistrer={e => { void enregistrerEvenement(e) }} onFermer={() => setModaleEvt(null)} />
+      {modaleAffichee && (
+        <ModaleEvenement isPt={isPt} initial={modaleAffichee.initial} modification={modaleAffichee.id !== null} agendas={agendas}
+          chantiers={chantiers} enCours={enCours} onEnregistrer={e => { void enregistrerEvenement(e) }} onFermer={fermerModaleEvt} />
       )}
       {modaleAg && (
         <ModaleAgendaBtp isPt={isPt} initial={modaleAg} enCours={enCours} onEnregistrer={a => { void enregistrerAgenda(a) }}

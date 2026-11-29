@@ -167,4 +167,20 @@ describe('POST /api/btp/agenda', () => {
     expect(status).toBe(400)
     expect(ecrituresAgenda()).toHaveLength(0)
   })
+
+  it('ne modifie pas un agenda de la société B, ni avec un employé d’une autre société', async () => {
+    expect((await envoyer({ action: 'modifier_agenda', id: AG_B, agenda: { nom: 'Pris', couleur: '#16A34A' } })).status).toBe(404)
+    expect(etat.tables.agendas_btp.find(a => a.id === AG_B)).toMatchObject({ nom: 'Agenda B' })
+    const membreB = etat.tables.membres_btp.find(m => m.owner_id === SOC_B) as Ligne
+    const r = await envoyer({ action: 'modifier_agenda', id: AG_A, agenda: { nom: 'Gérant', couleur: '#16A34A', membreId: membreB.id } })
+    expect(r.json.error).toBe('employe_inconnu')
+  })
+
+  it('droits du compte illisibles (panne) : 503 à réessayer, jamais un agenda vide', async () => {
+    etat.user = SECRETAIRE
+    etat.pannes.set('pro_team_members', 10)
+    const { status, json } = await lire()
+    expect(status).toBe(503)
+    expect(json.error).toBe('equipe_illisible')
+  })
 })

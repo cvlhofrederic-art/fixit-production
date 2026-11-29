@@ -47,6 +47,11 @@ interface BulleAgendaProps {
 
 const LARGEUR = 340
 
+/** Statuts des chantiers (valeurs de la base, en français) tels qu'ils s'affichent sur /pt. */
+const STATUTS_CHANTIER_PT: Record<string, string> = {
+  'En attente': 'Por iniciar', 'En cours': 'Em curso', 'Terminé': 'Concluída', 'Annulé': 'Cancelada',
+}
+
 function Ligne({ libelle, children }: { libelle: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 8, fontSize: 12, padding: '5px 0', borderBottom: '1px solid #F0F0F0' }}>
@@ -78,9 +83,11 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     el.style.top = `${top}px`
   }, [x, y, element.cle])
 
+  const fermer = useRef(onFermer)
+  useEffect(() => { fermer.current = onFermer }, [onFermer])
   useEffect(() => {
-    const clavier = (e: KeyboardEvent) => { if (e.key === 'Escape') onFermer() }
-    const clic = (e: MouseEvent) => { if (boite.current && !boite.current.contains(e.target as Node)) onFermer() }
+    const clavier = (e: KeyboardEvent) => { if (e.key === 'Escape') fermer.current() }
+    const clic = (e: MouseEvent) => { if (boite.current && !boite.current.contains(e.target as Node)) fermer.current() }
     document.addEventListener('keydown', clavier)
     // Au tour suivant : le clic qui ouvre la bulle ne la referme pas.
     const minuterie = window.setTimeout(() => document.addEventListener('mousedown', clic), 0)
@@ -90,7 +97,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
       document.removeEventListener('mousedown', clic)
       window.clearTimeout(minuterie)
     }
-  }, [onFermer])
+  }, [element.cle])
 
   const dateLongue = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -190,7 +197,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
         {c.adresse && <Ligne libelle={isPt ? 'Morada' : 'Adresse'}><a href={lienCarte(c.adresse)} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>{c.adresse}</a></Ligne>}
         <Ligne libelle={isPt ? 'Início' : 'Début'}>{c.dateDebut ? dateLongue(c.dateDebut) : '—'}</Ligne>
         <Ligne libelle={isPt ? 'Fim prevista' : 'Fin prévue'}>{c.dateFin ? dateLongue(c.dateFin) : '—'}</Ligne>
-        {c.statut && <Ligne libelle={isPt ? 'Estado' : 'Statut'}>{c.statut}</Ligne>}
+        {c.statut && <Ligne libelle={isPt ? 'Estado' : 'Statut'}>{isPt ? (STATUTS_CHANTIER_PT[c.statut] ?? c.statut) : c.statut}</Ligne>}
         {c.dateFin && c.statut !== 'Terminé' && c.statut !== 'Annulé' && (
           <Ligne libelle={isPt ? 'Prazo' : 'Échéance'}>{libelleEcheance(joursEntre(aujourdhui, c.dateFin), isPt)}</Ligne>
         )}

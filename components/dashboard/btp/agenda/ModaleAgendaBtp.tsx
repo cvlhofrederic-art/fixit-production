@@ -22,7 +22,7 @@ export default function ModaleAgendaBtp({ isPt, initial, enCours, onEnregistrer,
   const [couleur, setCouleur] = useState(initial.couleur)
   const modification = initial.id !== null
   return (
-    <div className="v5-modal-ov show" onClick={onFermer}>
+    <div className="v5-modal-ov show" onClick={onFermer} onKeyDown={ev => { if (ev.key === 'Escape') onFermer() }}>
       <div className="v5-modal" role="dialog" aria-modal="true" aria-label="Agenda" style={{ width: 420 }} onClick={ev => ev.stopPropagation()}>
         <div className="v5-modal-h">
           <span className="v5-modal-t">{modification ? (isPt ? 'Modificar a agenda' : 'Modifier l’agenda') : (isPt ? 'Nova agenda' : 'Nouvel agenda')}</span>

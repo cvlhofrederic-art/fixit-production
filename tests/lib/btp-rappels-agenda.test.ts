@@ -5,6 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   annulerRappelsTelephone,
+  generationRappels,
   ecrireAgendasMasques,
   lireAgendasMasques,
   marquerMontre,
@@ -69,11 +70,11 @@ describe('ce qui sonne', () => {
   it('rappelle la fin d’un chantier en cours 7 jours avant et la veille, à 8 h ; rien pour un chantier terminé', () => {
     const r = rappelsAVenir(sources({ chantiers: [jalon({ dateFin: '2026-12-22' }), jalon({ chantierId: 'fini', dateFin: '2026-12-22', statut: 'Terminé' })] }), new Date(2026, 11, 15, 9, 0), true)
     expect(r.map(x => [x.cle, x.a.getDate(), x.a.getHours(), x.titre])).toEqual([
-      ['fin-chantier:c1:2026-12-22:1', 21, 8, '🏁 Fim da obra amanhã'],
+      [expect.stringMatching(/^fin-chantier:c1:2026-12-22:1:[0-9a-z]+$/), 21, 8, '🏁 Fim da obra amanhã'],
     ])
     // À 6 h le 15/12, le rappel J-7 (15/12 à 8 h) est encore à venir.
     const tot = rappelsAVenir(sources({ chantiers: [jalon({ dateFin: '2026-12-22' })] }), new Date(2026, 11, 15, 6, 0), false)
-    expect(tot.map(x => x.cle)).toEqual(['fin-chantier:c1:2026-12-22:7', 'fin-chantier:c1:2026-12-22:1'])
+    expect(tot.map(x => x.cle.split(':').slice(0, 4).join(':'))).toEqual(['fin-chantier:c1:2026-12-22:7', 'fin-chantier:c1:2026-12-22:1'])
   })
 
   it('montre dans le navigateur un rappel échu depuis moins de 15 min, une seule fois', () => {
@@ -82,6 +83,14 @@ describe('ce qui sonne', () => {
     expect(rappelsEchus([r], new Date(2026, 11, 15, 8, 20))).toEqual([])
     expect(marquerMontre(r.cle, new Date(2026, 11, 15, 8, 5))).toBe(true)
     expect(marquerMontre(r.cle, new Date(2026, 11, 15, 8, 6))).toBe(false)
+  })
+
+  it('navigateur ouvert 2 min après l’heure d’un rappel : encore montré (borne basse « depuis »)', () => {
+    const evenements = [evt({ date: '2026-12-15', heureDebut: '09:00', rappelMinutes: 60 })]
+    const a852 = new Date(2026, 11, 15, 8, 2)
+    expect(rappelsAVenir(sources({ evenements }), a852, false)).toEqual([])
+    const liste = rappelsAVenir(sources({ evenements }), a852, false, new Date(a852.getTime() - 15 * 60_000))
+    expect(rappelsEchus(liste, a852)).toHaveLength(1)
   })
 
   it('retient sur l’appareil les agendas masqués de la société', () => {
@@ -131,5 +140,24 @@ describe('notifications du téléphone', () => {
     await annulerRappelsTelephone(o.annuler)
     expect(o.annuler).toHaveBeenCalledTimes(2)
     expect((await synchroniserRappelsTelephone([], o)).annules).toBe(0)
+  })
+
+  it('un rendez-vous modifié sans changer d’heure (sur place → téléphonique) remplace la notification', async () => {
+    const o = outils()
+    const avant = rappelsAVenir(sources({ evenements: [evt({ id: 'x', adresse: '1 rue A' })] }), MAINTENANT, false)
+    await synchroniserRappelsTelephone(avant, o)
+    const apres = rappelsAVenir(sources({ evenements: [evt({ id: 'x', type: 'rdv_telephone', telephone: '0611111111' })] }), MAINTENANT, false)
+    expect(apres[0].a.getTime()).toBe(avant[0].a.getTime())
+    expect(await synchroniserRappelsTelephone(apres, o)).toEqual({ programmes: 1, annules: 1, inchanges: 0 })
+    expect(o.programmer).toHaveBeenLastCalledWith(expect.objectContaining({ corps: expect.stringContaining('appeler le 0611111111') }))
+  })
+
+  it('une déconnexion pendant un passage : rien n’est programmé après l’annulation', async () => {
+    const o = outils()
+    const generation = generationRappels()
+    await annulerRappelsTelephone(o.annuler)
+    const liste = rappelsAVenir(sources({ evenements: [evt({ id: 'x' })] }), MAINTENANT, false)
+    expect(await synchroniserRappelsTelephone(liste, o, generation)).toEqual({ programmes: 0, annules: 0, inchanges: 0 })
+    expect(o.programmer).not.toHaveBeenCalled()
   })
 })
