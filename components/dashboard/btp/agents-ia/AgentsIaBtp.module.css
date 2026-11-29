@@ -1,19 +1,61 @@
-/* Cadre des pages agents IA du BTP : mêmes fond, police et marges que la zone de contenu du dashboard syndic v54
- * (components/syndic-dashboard/v54/shell/Shell.module.css, .main et .content), pour que la page de conversation
- * s'affiche à l'identique. Les variables --v54-* viennent de tokens.css, actives sous #syndic-dashboard-v54. */
+/* Pages agents IA du BTP aux couleurs du tableau de bord BTP pro (app/(commun)/pro/dashboard/dashboard-v5.css),
+ * demande de Frédéric du 29/11/2026. La page de conversation reprise du syndic v54 (AgentChatPage) lit ses couleurs,
+ * ses coins et ses polices dans des variables --v54-* : elles prennent ici les valeurs du thème BTP V5. Le syndic n'est
+ * pas touché : ses propres valeurs restent définies sous #syndic-dashboard-v54 (tokens.css). */
 
 .cadre {
-  background: var(--v54-paper);
+  /* Accent : le jaune BTP (boutons « Nouvelle conversation » et « Envoyer », badge IA, bulle de l'utilisateur). */
+  --v54-gold-700: #FFA000;
+  --v54-gold-500: #FFC107;
+  --v54-gold-100: #FFE082;
+  --v54-gold-50: #FFF8E1;
+  /* Texte posé sur le jaune : foncé, comme les boutons jaunes du BTP (le blanc y serait illisible). */
+  --v54-texte-sur-or: #1a1a1a;
+
+  /* Textes et fonds : gris du BTP. */
+  --v54-navy-900: #1a1a1a;
+  --v54-navy-700: #333333;
+  --v54-navy-500: #555555;
+  --v54-navy-400: #666666;
+  --v54-navy-300: #767676;
+  --v54-ink: #1a1a1a;
+  --v54-paper: #FFFFFF;
+  --v54-cream: #F5F5F5;
+  --v54-line: #E8E8E8;
+  --v54-line-strong: #E0E0E0;
+
+  /* États (messages de la page) : vert, rouge et orange des badges BTP. */
+  --v54-sage-700: #2E7D32;
+  --v54-sage-500: #4CAF50;
+  --v54-sage-100: #C8E6C9;
+  --v54-sage-50: #E8F5E9;
+  --v54-rust-700: #C62828;
+  --v54-rust-500: #E53935;
+  --v54-rust-100: #FFCDD2;
+  --v54-rust-50: #FFEBEE;
+  --v54-amber-700: #EF6C00;
+  --v54-amber-500: #F57C00;
+  --v54-amber-100: #FFE0B2;
+  --v54-amber-50: #FFF3E0;
+
+  /* Coins, police et animations du BTP. */
+  --v54-r-md: 4px;
+  --v54-r-lg: 6px;
+  --v54-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --v54-font-serif: var(--v54-font-sans);
+  --v54-dur: 0.2s;
+  --v54-ease-std: ease;
+  --v54-ease-out: ease-out;
+  --v54-z-toast: 1000;
+
   color: var(--v54-ink);
   font-family: var(--v54-font-sans);
-  min-height: 100%;
-  padding: 24px 32px 60px;
 }
 
-@media (max-width: 1280px) {
-  .cadre { padding: 24px; }
-}
-
-@media (max-width: 768px) {
-  .cadre { padding: 20px; }
+/* Nom de l'agent et phrase d'accueil à la taille des titres de page du BTP (gras), au lieu du serif 26 px du syndic.
+ * `main` est ici la zone de conversation de la page agent (le panneau des conversations est un `aside`). */
+.cadre main h2,
+.cadre main h3 {
+  font-size: 18px;
+  font-weight: 600;
 }
