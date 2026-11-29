@@ -16,13 +16,21 @@ const STATUTS_FERMES = new Set(['Terminé', 'Annulé'])
 
 export const nomDepot = (isPt: boolean) => (isPt ? 'Armazém' : 'Dépôt')
 
-/** Nom d'une obra dans les listes (demande du 29/11/2026) : le client d'abord, « Sr. Silva · Moradia Gaia », sinon le titre. */
+const pourComparer = (s: string) => s.toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * Nom d'une obra dans les listes (demande du 29/11/2026) : le client d'abord, « Sr. Silva · Moradia Gaia » ; le titre
+ * seul s'il n'y a pas de client ou s'il le contient déjà (« Moradia Sr. Silva »), sans tenir compte des majuscules.
+ */
 export function nomObra(l: Readonly<{ titre: string; client?: string }>): string {
   const client = (l.client ?? '').trim()
   const titre = l.titre.trim()
-  if (client && titre && client !== titre) return `${client} · ${titre}`
-  return client || titre || '—'
+  if (client && titre && !pourComparer(titre).includes(pourComparer(client))) return `${client} · ${titre}`
+  return titre || client || '—'
 }
+
+/** Tri des obras par nom affiché ; une obra sans titre ni client (« — ») en dernier. */
+export const triObras = (a: string, b: string) => Number(a === '—') - Number(b === '—') || a.localeCompare(b, 'pt')
 
 /** Éléments par identifiant (pour retrouver le véhicule d'un outil). */
 export const useParId = (outils: readonly OutilEcran[]) => useMemo(() => new Map(outils.map(o => [o.id, o])), [outils])
@@ -79,8 +87,11 @@ export function ChoixEmplacement({ contexte, isPt, valeur, onChange, sansViatura
   const obras = contexte.lieux
     .filter(l => filtre || !STATUTS_FERMES.has(l.statut) || (actuel?.type === 'chantier' && actuel.id === l.id))
     .map(l => ({ id: l.id, nom: nomObra(l) }))
-    .sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
+    .sort((a, b) => triObras(a.nom, b.nom))
   const avecViaturas = !sansViaturas && contexte.pointsDisponibles
+  // La ligne grisée « aucune viatura » seulement si la société n'en a vraiment aucune ; une liste vidée par `exclure`
+  // (la viatura qu'on décharge est la seule) cache simplement le groupe.
+  const societeSansViatura = !contexte.outils.some(o => o.type === 'vehicule')
   const viaturas = avecViaturas
     ? contexte.outils.filter(o => o.type === 'vehicule' && o.id !== exclure).sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
     : []
@@ -93,7 +104,7 @@ export function ChoixEmplacement({ contexte, isPt, valeur, onChange, sansViatura
       <option value={valeurChoix(DEPOT)}>{nomDepot(isPt)}</option>
       {montrer(obras.length) && (
         <optgroup label={isPt ? 'Obras' : 'Chantiers'}>
-          {obras.length === 0 && <option value="" disabled>{isPt ? 'Nenhuma obra em curso' : 'Aucun chantier en cours'}</option>}
+          {obras.length === 0 && <option value="" disabled>{isPt ? 'Nenhuma obra em curso: crie-a em Obras' : 'Aucun chantier en cours : créez-le dans Chantiers'}</option>}
           {obras.map(l => <option key={l.id} value={valeurChoix({ type: 'chantier', id: l.id })}>{l.nom}</option>)}
         </optgroup>
       )}
@@ -103,7 +114,7 @@ export function ChoixEmplacement({ contexte, isPt, valeur, onChange, sansViatura
           {points.map(p => <option key={p.id} value={valeurChoix({ type: 'point', id: p.id })}>{p.nom}</option>)}
         </optgroup>
       )}
-      {montrer(viaturas.length, avecViaturas) && (
+      {montrer(viaturas.length, avecViaturas && (viaturas.length > 0 || societeSansViatura)) && (
         <optgroup label={isPt ? 'Viaturas' : 'Véhicules'}>
           {viaturas.length === 0 && <option value="" disabled>{isPt ? 'Nenhuma viatura: adicione-a em Viaturas' : 'Aucun véhicule : ajoutez-le dans Véhicules'}</option>}
           {viaturas.map(v => <option key={v.id} value={valeurChoix({ type: 'viatura', id: v.id })}>{`🚐 ${v.nom}${v.reference ? ` (${v.reference})` : ''}`}</option>)}

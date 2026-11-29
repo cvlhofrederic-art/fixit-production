@@ -104,12 +104,21 @@ describe('GET — points nommés et contenu des viaturas', () => {
     expect(parId[O_ESCADOTE]).toMatchObject({ pointId: P_AGUEDA, viaturaId: null })
   })
 
-  it('les obras arrivent avec leur client pour la gestion (jamais pour l’encarregado)', async () => {
+  it('le client d’une obra : au gérant ; jamais à un compte qui a l’outillage en FULL sans voir les chantiers en entier', async () => {
     expect((await lire()).json.lieux.find((l: Ligne) => l.id === C_VILLA)).toMatchObject({ titre: 'Villa', client: 'Mme X' })
+    // L'encarregado à qui le gérant ouvre l'outillage en accès complet (ses chantiers restent en lecture restreinte).
+    const ligneEquipe = (etat.tables.pro_team_members as Ligne[]).find(m => m.user_id === U_CHEF) as Ligne
+    etat.tables.pro_role_permissions = [{ company_id: SOC_A, member_id: ligneEquipe.id, module_id: 'outillage', access_level: 'FULL' }]
     etat.user = CHEF
-    const { json } = await lire()
-    expect(json.lieux).toEqual([])
+    const { status, json } = await lire()
+    expect(status).toBe(200)
+    expect(json.gestion).toBe(true)
+    expect(json.lieux.length).toBeGreaterThan(0)
+    expect(json.lieux.every((l: Ligne) => l.client === '')).toBe(true)
     expect(JSON.stringify(json)).not.toContain('Mme X')
+    // Le même compte, s'il voit aussi les chantiers en entier, reçoit le client.
+    etat.tables.pro_role_permissions.push({ company_id: SOC_A, member_id: ligneEquipe.id, module_id: 'chantiers', access_level: 'FULL' })
+    expect((await lire()).json.lieux.find((l: Ligne) => l.id === C_VILLA)).toMatchObject({ client: 'Mme X' })
   })
 
   it('sans la migration 20261128e : pas de points, le reste du module marche', async () => {

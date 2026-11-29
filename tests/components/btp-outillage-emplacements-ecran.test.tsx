@@ -15,6 +15,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 
 import { toast } from 'sonner'
 import { OutillageSection } from '@/components/dashboard/btp/OutillageSection'
+import { nomObra, triObras } from '@/components/dashboard/btp/outillage/emplacements'
 
 const VILLA = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
 const CARRINHA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e01'
@@ -174,10 +175,48 @@ describe('Localizações : obras par client, groupes vides (29/11/2026)', () => 
     const local = screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement
     expect([...local.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Obras', 'Pontos de obra', 'Viaturas'])
     const grises = [...local.options].filter(o => o.disabled).map(o => o.text)
-    expect(grises).toEqual(['Nenhuma obra em curso', 'Nenhum ponto de obra: crie-o em Locais', 'Nenhuma viatura: adicione-a em Viaturas'])
+    expect(grises).toEqual(['Nenhuma obra em curso: crie-a em Obras', 'Nenhum ponto de obra: crie-o em Locais', 'Nenhuma viatura: adicione-a em Viaturas'])
     // Le filtre, lui, ne montre que ce qui existe.
     const filtre = screen.getByRole('combobox', { name: 'Filtrar por localização' }) as HTMLSelectElement
     expect(filtre.querySelectorAll('optgroup')).toHaveLength(0)
+  })
+})
+
+describe('Localizações : libellés, tri, viatura seule', () => {
+  it('nom d’une obra : client puis titre ; titre seul s’il contient déjà le client (majuscules ignorées)', () => {
+    expect(nomObra({ titre: 'Moradia Gaia', client: 'Sr. Silva' })).toBe('Sr. Silva · Moradia Gaia')
+    expect(nomObra({ titre: 'Moradia sr. silva', client: 'Sr. Silva' })).toBe('Moradia sr. silva')
+    expect(nomObra({ titre: 'Sr.  Silva', client: 'sr. silva' })).toBe('Sr.  Silva')
+    expect(nomObra({ titre: '', client: 'Sr. Silva' })).toBe('Sr. Silva')
+    expect(nomObra({ titre: '  ', client: '' })).toBe('—')
+    expect(['—', 'Zé · Casa', 'Ana · Loja'].sort(triObras)).toEqual(['Ana · Loja', 'Zé · Casa', '—'])
+  })
+
+  it('obras triées par client dans la liste, une obra sans nom en dernier', async () => {
+    const lieux = [
+      { id: '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a09', titre: '', statut: 'En cours', client: '' },
+      { id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Zé Costa' },
+      { id: '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a08', titre: 'Loja', statut: 'En cours', client: 'Ana Lopes' },
+    ]
+    reponses.get = { ...contexteGerente(), lieux }
+    await ouvrir('Ferramentas')
+    fireEvent.click(within(ligneDe('Martelo')).getByRole('button', { name: 'Editar' }))
+    const obras = [...(screen.getByRole('combobox', { name: /Localização/ }) as HTMLSelectElement).querySelectorAll('optgroup')][0]
+    expect([...obras.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Ana Lopes · Loja', 'Zé Costa · Moradia Gaia', '—'])
+  })
+
+  it('la carte de la seule viatura : « Deslocar para » sans groupe Viaturas, pas de « Nenhuma viatura » trompeur', async () => {
+    await ouvrir('Viaturas')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todas (para descarregar)' }))
+    const choix = within(screen.getByRole('region', { name: 'Deslocar a seleção' })).getByRole('combobox') as HTMLSelectElement
+    expect([...choix.querySelectorAll('optgroup')].map(g => g.label)).not.toContain('Viaturas')
+    expect([...choix.options].map(o => o.text)).not.toContain('Nenhuma viatura: adicione-a em Viaturas')
+  })
+
+  it('onglet Locais : les obras avec du matériel se lisent par leur client', async () => {
+    reponses.get = { ...contexteGerente(), lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: 'Sr. Silva' }] }
+    await ouvrir('Locais')
+    expect(screen.getByText('Sr. Silva · Moradia Gaia')).toBeTruthy()
   })
 })
 

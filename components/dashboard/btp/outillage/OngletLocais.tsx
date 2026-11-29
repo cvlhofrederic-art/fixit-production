@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { ContexteOutillage } from '@/lib/btp/outillage-regles'
 import { DEPOT, LIMITES_POINT, type Emplacement, type PointOutillage } from '@/lib/btp/outillage-emplacements'
 import type { EnvoyerOutillage } from './useOutillage'
-import { estA, nomDepot, nomObra, useParId } from './emplacements'
+import { estA, nomDepot, nomObra, triObras, useParId } from './emplacements'
 import { messageErreurOutillage } from './textes'
 
 // Onglet « Locais » (gestion, 28/11/2026) : où se trouve le matériel. L'armazém (fixe), les pontos de obra que la
@@ -82,7 +82,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
   const obrasOccupees = contexte.lieux
     .map(l => ({ ...l, n: combien({ type: 'chantier', id: l.id }) }))
     .filter(l => l.n > 0)
-    .sort((a, b) => nomObra(a).localeCompare(nomObra(b), 'pt'))
+    .sort((a, b) => triObras(nomObra(a), nomObra(b)))
 
   async function supprimer(p: PointOutillage) {
     if (envoi) return

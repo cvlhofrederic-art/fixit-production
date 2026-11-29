@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
-import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
+import { lirePerimetreBtp, niveauSur, visibiliteListe } from '@/lib/btp/perimetre-compte'
 import { ENTETES_PERIMETRE_ILLISIBLE } from '@/lib/btp/titulaire-documents'
 import { chantiersAffectes, fuseauValide, heureLocale, membreDuCompte, type ChantierBtp, type MembreBtp, type ResolutionMembre } from '@/lib/btp/pointage-regles'
 import { TABLE_ABSENTE, lireDonneesSociete, type Ligne } from '@/lib/btp/pointage-serveur'
@@ -146,6 +146,12 @@ interface Acces {
   verifiables: ChantierBtp[]
   /** Fiches employé de la société (responsable d'une viatura). */
   membres: MembreBtp[]
+  /**
+   * Le compte voit-il les chantiers en entier (titulaire, ou FULL sur le module chantiers) ? Sinon le nom du client ne
+   * lui est jamais envoyé, même s'il a l'outillage en FULL : la vue restreinte des chantiers le retire exprès
+   * (COLONNES_VUE_RESTREINTE de lib/btp/perimetre-compte.ts).
+   */
+  voitClients: boolean
 }
 
 /** Société, niveau et chantiers du compte ; une réponse de refus si le module lui est fermé. */
@@ -166,7 +172,10 @@ async function lireAcces(user: User): Promise<Acces | NextResponse> {
   let verifiables: ChantierBtp[] = []
   if (gestion) verifiables = enCours
   else if (resolution.statut === 'relie') verifiables = chantiersAffectes(resolution.membre, enCours, donnees.equipes)
-  return { user, societeId: perimetre.societeId, titulaire: perimetre.titulaire, gestion, resolution, verifiables, membres: donnees.membres }
+  return {
+    user, societeId: perimetre.societeId, titulaire: perimetre.titulaire, gestion, resolution, verifiables,
+    membres: donnees.membres, voitClients: visibiliteListe(perimetre, 'chantiers') === 'tout',
+  }
 }
 
 /**
@@ -219,7 +228,7 @@ async function lireVerifications(societeId: string, depuis: string, chantierIds:
 }
 
 /** Tous les chantiers de la société (où se trouve un outil, où l'envoyer), pour la gestion. */
-async function lireLieux(societeId: string): Promise<ContexteOutillage['lieux']> {
+async function lireLieux(societeId: string, voitClients: boolean): Promise<ContexteOutillage['lieux']> {
   const { data, error } = await supabaseAdmin.from('chantiers_btp').select('*').eq('owner_id', societeId)
     .order('created_at', { ascending: false }).limit(1000)
   if (error) throw new Error(`lecture des chantiers : ${error.message}`)
@@ -228,7 +237,7 @@ async function lireLieux(societeId: string): Promise<ContexteOutillage['lieux']>
         id: c.id,
         titre: typeof c.titre === 'string' ? c.titre : '',
         statut: typeof c.statut === 'string' ? c.statut : '',
-        client: typeof c.client === 'string' ? c.client : '',
+        client: voitClients && typeof c.client === 'string' ? c.client : '',
       }]
     : []))
 }
@@ -317,7 +326,7 @@ export async function GET(request: NextRequest) {
     })
 
     const [lieux, points]: [ContexteOutillage['lieux'], PointOutillage[] | null] = acces.gestion
-      ? await Promise.all([lireLieux(acces.societeId), lirePoints(acces.societeId)])
+      ? await Promise.all([lireLieux(acces.societeId, acces.voitClients), lirePoints(acces.societeId)])
       : [[], null]
     const corps: ContexteOutillage = {
       ...contexteVide(acces, aujourdhui, vendredi, true),
