@@ -1271,6 +1271,15 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               <p style={{ fontSize: 13, marginBottom: 12 }}>
                 {isPt ? 'Tem a certeza de que pretende eliminar esta obra?' : 'Voulez-vous vraiment supprimer ce chantier ?'}
               </p>
+              {/* La suppression délie les devis de l'obra (app/api/btp, décision du 29/11/2026) : le dire avant. Une facture
+                  liée la retient de toute façon (refus du serveur) : la phrase serait alors fausse. */}
+              {(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'devis') && !(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'facture') && (
+                <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
+                  {isPt
+                    ? 'Os orçamentos associados ficam desassociados desta obra (não são eliminados).'
+                    : 'Les devis liés seront déliés de ce chantier (ils ne sont pas supprimés).'}
+                </p>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className={isV5 ? "v5-btn" : "v22-btn"} style={{ flex: 1 }} onClick={() => setDeleteConfirm(null)}>
                   {isPt ? 'Cancelar' : 'Annuler'}
