@@ -9,7 +9,8 @@ import type { CompositionJour } from '@/lib/btp/rentabilite-obra'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ÉQUIPE PAR JOUR — fiche d'une obra (components/dashboard/ChantiersBTPV2.tsx), 28/11/2026
-// L'équipe habituelle (cases « Employés assignés ») travaille du lundi au vendredi, hors jours fériés ; chaque jour peut
+// L'équipe habituelle (cases « Employés assignés ») travaille les jours de travail de l'obra (du lundi au vendredi par
+// défaut, samedi et dimanche au choix, chacun ses jours : lib/btp/calendrier-obra.ts), hors jours fériés ; chaque jour peut
 // être retouché : un absent, un renfort, un samedi travaillé, un férié travaillé. Un jour passé où quelqu'un a pointé
 // sur l'obra montre les heures pointées (elles font foi et se corrigent dans l'écran Pointage) et les prévus comptés
 // faute de pointage ; « Modifier » y retouche l'équipe prévue (pour retirer un absent qui n'a pas pointé).
@@ -88,8 +89,8 @@ export function EquipeParJourEditeur({
       </div>
       <div style={{ fontSize: 11, color: '#666', marginBottom: 4 }}>
         {isPt
-          ? 'A equipa habitual trabalha de segunda a sexta, exceto feriados. Altere um dia se alguém faltar, se vierem outros, ou para um sábado. Nos dias passados com registo de ponto, conta o ponto.'
-          : 'L’équipe habituelle travaille du lundi au vendredi, hors jours fériés. Modifiez un jour si quelqu’un manque, si d’autres viennent, ou pour un samedi. Les jours passés pointés comptent le pointage.'}
+          ? 'A equipa habitual trabalha nos dias de trabalho da obra (acima), cada um nos seus dias, exceto feriados. Altere um dia se alguém faltar, se vierem outros, ou para um sábado isolado. Nos dias passados com registo de ponto, conta o ponto.'
+          : 'L’équipe habituelle travaille les jours de travail du chantier (ci-dessus), chacun ses jours, hors jours fériés. Modifiez un jour si quelqu’un manque, si d’autres viennent, ou pour un samedi isolé. Les jours passés pointés comptent le pointage.'}
       </div>
       {jours.length === 0 ? (
         <div style={{ fontSize: 11, color: '#999', padding: 6 }}>

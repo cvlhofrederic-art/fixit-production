@@ -10,6 +10,7 @@ import { paysFicheBtp, reglagesDuPays, valeursCalculeesAEnregistrer } from '@/li
 import { messagePlafondAtteint } from '@/lib/btp/plafonds-lecture'
 import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
 import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
+import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -143,6 +144,9 @@ export function mapToSupabase(table: ShortName, item: any): any {
       if ('alerteMeteo' in item) mapped.alerte_meteo = item.alerteMeteo === true
       // Équipe retouchée jour par jour (28/11/2026) : seulement quand la fiche la fournit, toujours un objet propre.
       if ('equipe_par_jour' in item) mapped.equipe_par_jour = lireEquipeParJour(item.equipe_par_jour)
+      // Semaine de travail et jours de chaque employé (29/11/2026) : seulement quand la fiche les fournit, sous la forme
+      // enregistrée (ce qui diffère du lundi au vendredi pour tout le monde ; {} sinon).
+      if ('joursTravail' in item) mapped.jours_travail = formeEnregistree(item.joursTravail)
       return mapped
     }
     case 'membres':
@@ -291,7 +295,7 @@ export const SOURCES_DES_COLONNES: Partial<Record<ShortName, Record<string, read
     latitude: ['latitude'], longitude: ['longitude'], date_debut: ['dateDebut'], date_fin: ['dateFin'], budget: ['budget'],
     statut: ['statut'], description: ['description'], equipe: ['equipe'], sous_taches: ['sous_taches', 'sousTaches'],
     geo_rayon_m: ['geoRayonM', 'geo_rayon_m'], membres_ids: ['membres_ids'], alerte_meteo: ['alerteMeteo'],
-    equipe_par_jour: ['equipe_par_jour'],
+    equipe_par_jour: ['equipe_par_jour'], jours_travail: ['joursTravail'],
   },
   membres: {
     prenom: ['prenom'], nom: ['nom'], telephone: ['telephone'], email: ['email'], type_compte: ['typeCompte'],
@@ -400,6 +404,8 @@ export function mapFromSupabase(table: ShortName, item: any): any {
         sousTaches: Array.isArray(item.sous_taches) ? item.sous_taches : [],
         alerteMeteo: item.alerte_meteo === true,
         equipe_par_jour: lireEquipeParJour(item.equipe_par_jour),
+        // Colonne absente (migration 20261129j pas encore appliquée) : {} = du lundi au vendredi, tout le monde.
+        joursTravail: formeEnregistree(item.jours_travail),
       }
     case 'membres':
       return {

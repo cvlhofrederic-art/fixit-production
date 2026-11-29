@@ -404,7 +404,9 @@ const SCENARIOS: Record<string, Scenario> = {
     cliquer(c.querySelector('.v5-search .v5-btn-p')); await pause(120)
     etape('nova', c)
     saisir(c.querySelector('div[style*="position: fixed"] select'), 'd1'); await pause()
-    cliquer(c.querySelector('div[style*="position: fixed"] input[type="checkbox"]')); await pause()
+    // Le premier employé de « Colaboradores atribuídos » (les jours de la semaine de l'obra sont aussi des cases, avant lui).
+    cliquer([...c.querySelectorAll('div[style*="position: fixed"] label')]
+      .find(l => l.textContent?.startsWith('João Silva'))?.querySelector('input[type="checkbox"]')); await pause()
     etape('nova-importada', c, etat.toasts)
     fermerModale(c); await pause()
     cliquer(c.querySelector('tbody button.v5-btn-sm:not(.v5-btn-d)')); await pause(120)
@@ -699,10 +701,11 @@ describe('modules BTP (vague 2) du tableau de bord pro en portugais (pt-PT)', ()
     expect(textes.lista).toContain('Moradia Gaia: Documentos associados')
     expect(textes.lista).toContain('Aceite')
     expect(textes.lista).toContain('Paga')
-    expect(textes.lista).toMatch(/\d+ dias de atraso = -/)
+    // Retard et durée en jours de travail (29/11/2026) : un week-end chômé n'est ni un jour de retard ni un jour prévu.
+    expect(textes.lista).toMatch(/\d+ dias úteis de atraso = -/)
     expect(textes.prolongar).toContain('A sua obra terminou?')
-    // Du 01/10 au 10/11, les deux inclus : 41 jours (l'ancien calcul oubliait le dernier jour, 28/11/2026).
-    expect(textes.prolongar).toContain('Moradia Gaia · Previsto: 41 dias')
+    // Du 01/10 au 10/11, les deux inclus : 41 jours de calendrier, 28 dias úteis (week-ends et 5 octobre, férié, exclus).
+    expect(textes.prolongar).toContain('Moradia Gaia · Previsto: 28 dias úteis')
     // Rentabilité hors IVA, détail du calcul et équipe jour par jour (28/11/2026).
     expect(textes.lista).toMatch(/Moradia Gaia: \+[\d\s]+ € s\/ IVA/)
     expect(textes.lista).toContain('Materiais 6750 € (estimativa 15%)')
@@ -713,7 +716,14 @@ describe('modules BTP (vague 2) du tableau de bord pro en portugais (pt-PT)', ()
     expect(textes.nova).toContain('Despesas da obra: crie a obra e depois abra-a')
     // Feriado nacional na obra (5 de outubro, Implantação da República) : chômé et nommé.
     expect(textes.editar).toContain('Feriado: Implantação da República')
-    expect(textes.prolongar).toContain('Prolongar por 2 dias')
+    expect(textes.prolongar).toContain('Prolongar por 2 dias úteis')
+    expect(textes.prolongar).toContain('dias úteis a mais: fim a ')
+    // Jours de travail de l'obra, durée, jours de chaque employé (29/11/2026).
+    expect(textes.nova).toContain('Dias de trabalho da obra')
+    expect(textes.nova).toContain('SegTerQuaQuiSexSábDom')
+    expect(textes.nova).toContain('Duração:')
+    expect(textes.nova).toContain('dias úteis (indique primeiro a data de início)')
+    expect(textes['nova-importada']).toContain('Vem:SegTerQuaQuiSex')
     expect(textes.eliminar).toContain('Tem a certeza de que pretende eliminar esta obra?')
     expect(textes.nova).toContain('Selecionar um orçamento...')
     expect(textes.nova).toContain('ORC-2026-014 · Ana Costa')

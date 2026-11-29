@@ -121,7 +121,8 @@ describe('Obras — équipe jour par jour', () => {
     await ouvrirFiche()
     // Décocher Jean dans « Employés assignés » (aujourd'hui : mercredi 02/12).
     const assignes = screen.getByText('Employés assignés').parentElement as HTMLElement
-    await act(async () => { fireEvent.click(within(assignes).getAllByRole('checkbox')[1]) })
+    // Par son nom : sous chaque employé coché, ses jours de la semaine sont aussi des cases (29/11/2026).
+    await act(async () => { fireEvent.click(within(assignes).getByRole('checkbox', { name: /^Jean Petit/ })) })
     const jours = within(screen.getByRole('list', { name: /Équipe par jour/ })).getAllByRole('listitem')
     expect(jours[0].textContent).toContain('Paul D., Jean P.')
     expect(jours[2].textContent).toContain('Paul D.')

@@ -221,7 +221,8 @@ describe('rentabilité d’une obra, hors IVA, équipe jour par jour', () => {
     const r = rentabiliteObra({ ...base, dateFin: VEN, aujourdhui: '2026-12-08' })!
     expect(r.enRetard).toBe(true)
     expect(r.finDepassee).toBe(true)
-    expect(r.joursRetard).toBe(4)
+    // Jours de retard en jours de travail (29/11/2026) : lundi et mardi ; le week-end chômé n'en est pas (4 avant).
+    expect(r.joursRetard).toBe(2)
     expect(r.coutRetard).toBe(500)
     expect(r.beneficeActuel).toBe(r.beneficePrevu - 500)
     // Une obra terminée n'est jamais en retard.
@@ -238,6 +239,21 @@ describe('rentabilité d’une obra, hors IVA, équipe jour par jour', () => {
     expect(dateFinProlongee(VEN, 2, MER)).toBe('2026-12-06')
     expect(dateFinProlongee(VEN, 2, '2026-12-10')).toBe('2026-12-12')
     expect(dateFinProlongee('2026-12-31', 1, MER)).toBe('2027-01-01')
+  })
+
+  it('prolonger en jours de travail (29/11/2026) : « +2 dias úteis » un vendredi mènent au mardi, fériés sautés', () => {
+    expect(dateFinProlongee(VEN, 2, MER, estJourOuvre)).toBe('2026-12-08')
+    // Au Portugal, le mardi 8/12 est férié (Imaculada Conceição) : mercredi 9/12.
+    expect(dateFinProlongee(VEN, 2, MER, jourOuvreDans('PT'))).toBe('2026-12-09')
+    // En retard (aujourd'hui jeudi 10/12) : deux jours de travail après aujourd'hui.
+    expect(dateFinProlongee(VEN, 2, '2026-12-10', estJourOuvre)).toBe('2026-12-14')
+    // Un calendrier sans aucun jour de travail ne bloque pas : la boucle s'arrête.
+    expect(jourValide(dateFinProlongee(VEN, 2, MER, () => false))).toBe(true)
+  })
+
+  it('durée prévue en jours de travail : 5 dias úteis du lundi au dimanche ; 4 au Portugal (1er décembre férié)', () => {
+    expect(rentabiliteObra(base)!.joursOuvresPrevus).toBe(5)
+    expect(rentabiliteObra({ ...base, ouvre: jourOuvreDans('PT') })!.joursOuvresPrevus).toBe(4)
   })
 })
 
