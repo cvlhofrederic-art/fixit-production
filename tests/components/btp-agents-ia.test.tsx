@@ -156,6 +156,20 @@ describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
     expect(valeur('--v54-texte-sur-or')).toBe('#1a1a1a')
   })
 
+  it('toute la hauteur de la zone de contenu : conversation dans la zone étirée, notifications à côté (29/11/2026)', () => {
+    render(<AgentsIaBtp agent="max" isPt={false} artisanId="fiche-1" userId="societe-1" />)
+    const zone = document.querySelector('[data-zone-agent]')
+    expect(zone?.querySelector('aside')).not.toBeNull()
+    expect(zone?.querySelector('main')).not.toBeNull()
+    // La zone des notifications reste hors de la zone étirée (elle ne doit pas prendre 100 % de hauteur).
+    expect(zone?.querySelector('[role="region"]')).toBeNull()
+    expect(document.querySelector('[data-agent-btp] [role="region"]')).not.toBeNull()
+    // Règles : hauteur pleine au-dessus de 1 100 px, minimum de 600 px levé, messages qui défilent dans la fenêtre.
+    const regles = theme.slice(theme.indexOf('@media (min-width: 1101px)'))
+    expect(regles).toMatch(/\.zone > div \{\s*height: 100%;/)
+    expect(regles).toMatch(/\.zone main \[aria-live\] \{\s*min-height: 0;/)
+  })
+
   it('la bulle de l’utilisateur prend la couleur de texte du thème (blanc par défaut, côté syndic)', async () => {
     render(<AgentsIaBtp agent="tempo" isPt={false} artisanId="fiche-1" userId="societe-1" />)
     await poser('Planning ?', 'Tempo')
