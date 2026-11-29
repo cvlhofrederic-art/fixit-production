@@ -90,13 +90,13 @@ describe('fiche de l’obra : saisie de la gasolina et des portagens', () => {
     return onAjouter
   }
 
-  it('société portugaise utilisée en français : IVA portugaise (23 %, gazole 50 %), libellés et rappel en français', async () => {
+  it('société portugaise utilisée en français : taux portugais (23 %, gazole 50 %), libellés et rappel en français, « TVA » et non « IVA »', async () => {
     const onAjouter = await editeur(false, [], 'PT')
     const mode = screen.getByRole('combobox', { name: 'Le montant comprend-il la TVA ?' }) as HTMLSelectElement
-    expect(within(mode).getAllByRole('option').map(o => o.textContent)[0]).toBe('TTC, IVA 23 %')
+    expect(within(mode).getAllByRole('option').map(o => o.textContent)[0]).toBe('TTC, TVA 23 %')
     fireEvent.change(screen.getByRole('combobox', { name: 'Type de dépense' }), { target: { value: 'carburant' } })
     expect(mode.value).toBe('23-50')
-    expect(screen.getByText(/Gazole : IVA déductible à 50 % pour un véhicule léger/)).toBeTruthy()
+    expect(screen.getByText(/Gazole : TVA déductible à 50 % pour un véhicule léger/)).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: 'Montant payé (€)' }), { target: { value: '123' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Ajouter/ })) })
     // Avant : taux français (20 %) appliqués selon la langue → 102,50 € au lieu de 111,50 €.

@@ -31,16 +31,17 @@ import { jourLocal } from '@/lib/btp/accueil'
 /** Façon dont le montant saisi comprend l'IVA : taux, et part de cette IVA qui se récupère (1 = toute, 0 = rien). */
 interface ModeIva { cle: string; taux: number; deductible: number; pt: string; fr: string }
 
-/** Portugal continental (IVA) et France (TVA), du cas courant aux cas particuliers ; libellés dans les deux langues. */
-const MODES_PT: readonly ModeIva[] = [
-  { cle: '23', taux: 23, deductible: 1, pt: 'com IVA 23%', fr: 'TTC, IVA 23 %' },
-  { cle: '13', taux: 13, deductible: 1, pt: 'com IVA 13%', fr: 'TTC, IVA 13 %' },
-  { cle: '6', taux: 6, deductible: 1, pt: 'com IVA 6%', fr: 'TTC, IVA 6 %' },
-  { cle: '23-50', taux: 23, deductible: 0.5, pt: 'com IVA 23%, dedutível a 50% (gasóleo de ligeiros)', fr: 'TTC, IVA 23 % déductible à 50 % (gazole d’un véhicule léger)' },
-  { cle: 'nd', taux: 0, deductible: 0, pt: 'com IVA não dedutível (conta o total)', fr: 'TTC, IVA non déductible (compte le total)' },
-  { cle: '0', taux: 0, deductible: 0, pt: 'sem IVA', fr: 'hors IVA' },
+/** Portugal continental (IVA) et France (TVA), du cas courant aux cas particuliers ; libellés dans les deux langues
+ * (tables par PAYS, pas par langue : leur nom ne finit pas par _PT, que tests/i18n/pt-pro-textes.test.ts lit comme du portugais). */
+const MODES_IVA_PORTUGAL: readonly ModeIva[] = [
+  { cle: '23', taux: 23, deductible: 1, pt: 'com IVA 23%', fr: 'TTC, TVA 23 %' },
+  { cle: '13', taux: 13, deductible: 1, pt: 'com IVA 13%', fr: 'TTC, TVA 13 %' },
+  { cle: '6', taux: 6, deductible: 1, pt: 'com IVA 6%', fr: 'TTC, TVA 6 %' },
+  { cle: '23-50', taux: 23, deductible: 0.5, pt: 'com IVA 23%, dedutível a 50% (gasóleo de ligeiros)', fr: 'TTC, TVA 23 % déductible à 50 % (gazole d’un véhicule léger)' },
+  { cle: 'nd', taux: 0, deductible: 0, pt: 'com IVA não dedutível (conta o total)', fr: 'TTC, TVA non déductible (compte le total)' },
+  { cle: '0', taux: 0, deductible: 0, pt: 'sem IVA', fr: 'hors TVA' },
 ]
-const MODES_FR: readonly ModeIva[] = [
+const MODES_IVA_FRANCE: readonly ModeIva[] = [
   { cle: '20', taux: 20, deductible: 1, pt: 'com IVA 20%', fr: 'TTC, TVA 20 %' },
   { cle: '10', taux: 10, deductible: 1, pt: 'com IVA 10%', fr: 'TTC, TVA 10 %' },
   { cle: '5.5', taux: 5.5, deductible: 1, pt: 'com IVA 5,5%', fr: 'TTC, TVA 5,5 %' },
@@ -68,7 +69,7 @@ const LIBELLES: Record<CategorieObra, { pt: string; fr: string; exemplePt: strin
 }
 
 /** Façon de compter l'IVA mise quand on choisit une catégorie (société portugaise) ; ailleurs, le choix fait reste. */
-const MODE_PAR_CATEGORIE_PT: Partial<Record<CategorieObra, string>> = { carburant: '23-50', peage: 'nd' }
+const MODE_PAR_CATEGORIE_PORTUGAL: Partial<Record<CategorieObra, string>> = { carburant: '23-50', peage: 'nd' }
 
 type Rappels = Partial<Record<CategorieObra, { pt: string; fr: string }>>
 
@@ -77,11 +78,11 @@ const RAPPELS_IVA: Record<'PT' | 'FR', Rappels> = {
   PT: {
     carburant: {
       pt: 'Gasóleo: IVA dedutível a 50% em ligeiros; a 100% em pesados (> 3 500 kg) e máquinas não matriculadas, escolha «com IVA 23%». Gasolina: IVA não dedutível, escolha «com IVA não dedutível» (CIVA art. 21.º n.º 1 b)).',
-      fr: 'Gazole : IVA déductible à 50 % pour un véhicule léger ; à 100 % pour un poids lourd (> 3 500 kg) ou un engin non immatriculé, choisir « IVA 23 % ». Essence : IVA non déductible, choisir « IVA non déductible » (CIVA art. 21.º n.º 1 b)).',
+      fr: 'Gazole : TVA déductible à 50 % pour un véhicule léger ; à 100 % pour un poids lourd (> 3 500 kg) ou un engin non immatriculé, choisir « TVA 23 % ». Essence : TVA non déductible, choisir « TVA non déductible » (CIVA art. 21.º n.º 1 b), Portugal).',
     },
     peage: {
       pt: 'Portagens: IVA em regra não dedutível (CIVA art. 21.º n.º 1 c)). Viaturas de mercadorias: confirme com o seu contabilista.',
-      fr: 'Péages : IVA en règle générale non déductible (CIVA art. 21.º n.º 1 c)). Véhicule de marchandises : voir avec le comptable.',
+      fr: 'Péages : TVA en règle générale non déductible (CIVA art. 21.º n.º 1 c), Portugal). Véhicule de marchandises : voir avec le comptable.',
     },
   },
   FR: {
@@ -129,7 +130,7 @@ interface Props {
 
 export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays, isV5, dl }: Readonly<Props>) {
   const paysIva = pays ?? (isPt ? 'PT' : 'FR')
-  const modes = paysIva === 'PT' ? MODES_PT : MODES_FR
+  const modes = paysIva === 'PT' ? MODES_IVA_PORTUGAL : MODES_IVA_FRANCE
   const euros = (n: number) => `${n.toLocaleString(dl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 
   const [categorie, setCategorie] = useState<CategorieObra>('materiaux')
@@ -156,7 +157,7 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
    * et revenir ensuite à une autre catégorie remet le cas général (modifiables l'une et l'autre). Sinon, le choix reste.
    */
   const choisirCategorie = (nouvelle: CategorieObra) => {
-    const parDefaut = (c: CategorieObra) => (paysIva === 'PT' ? MODE_PAR_CATEGORIE_PT[c] : undefined)
+    const parDefaut = (c: CategorieObra) => (paysIva === 'PT' ? MODE_PAR_CATEGORIE_PORTUGAL[c] : undefined)
     const modeSuivant = parDefaut(nouvelle) ?? (parDefaut(categorie) ? modes[0].cle : undefined)
     setCategorie(nouvelle)
     if (modeSuivant) setCleMode(modeSuivant)
