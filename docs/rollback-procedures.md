@@ -375,3 +375,22 @@ ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS viatura_id;
 ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS point_id;
 DROP TABLE IF EXISTS public.outillage_points_btp;
 ```
+
+---
+
+## Migration 20261128m — Messagerie pro : écritures réservées au serveur (`20261128m_messagerie_ecritures_serveur.sql`)
+
+Rend aux rôles `anon` et `authenticated` les droits d'écriture retirés sur `conversations` et `conversation_messages`.
+ATTENTION : ceci ROUVRE la faille (un compte connecté écrit lui-même un message marqué côté prestataire, réécrit le côté
+ou le contenu d'un message de ses conversations, change l'`artisan_id` d'une conversation). À n'employer que si une
+écriture légitime depuis le navigateur était découverte (aucune au 28/11/2026 : le code passe par les routes serveur en
+service role). Aucune policy n'a été touchée par la migration : rien à recréer. Rendre exactement les droits relevés
+par la lecture faite AVANT la migration (`supabase/tests/messagerie_ecritures_serveur.sql`, champ `droits`) : le GRANT
+ci-dessous correspond aux droits par défaut de Supabase (tout accordé à `anon` et `authenticated`) ; retirer de la liste
+tout droit qui était déjà à `false` avant. Après le retour arrière, relancer la même lecture.
+
+```sql
+-- Rollback (droits par défaut de Supabase ; à ajuster sur la lecture d'avant)
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversations TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversation_messages TO anon, authenticated;
+```
