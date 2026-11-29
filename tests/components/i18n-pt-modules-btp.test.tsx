@@ -346,6 +346,20 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
     expect(etat.toasts.at(-1)).toBe('Erro')
   })
 
+  it('Contas de utilizadores : direitos da equipa ilegíveis (503), mensagem em português e cache da lista descartada', async () => {
+    // Liste gardée par l'écran, périmée : la relecture part, tombe sur la panne, et l'ancienne liste n'est plus
+    // resservie au retour sur l'écran (« Modifier » se serait rouvert sur des dérogations fausses, 28/11/2026).
+    ;(window as unknown as Record<string, unknown>).__team_members_cache = { data: MEMBROS, at: Date.now() - 31_000 }
+    etat.routeur = async (url, init) => (url === '/api/pro/team' && !init?.method
+      ? json({ error: "Les droits de l'équipe n'ont pas pu être lus pour le moment. Réessayez dans un instant.", code: 'droits_equipe_illisibles' }, 503)
+      : json({}))
+    const c = monter('pt', <CompteUtilisateursSection artisan={{ id: 'art-1', user_id: 'u1' } as never} isGerant />)
+    await pause()
+    expect(etat.toasts).toEqual(['Não foi possível ler as permissões da equipa neste momento. Tente novamente dentro de instantes.'])
+    expect((window as unknown as Record<string, unknown>).__team_members_cache).toBeUndefined()
+    expect(ecartsPortugais(c, etat.toasts)).toEqual([])
+  })
+
   it('Contas de utilizadores : « 1 conta ativa » au singulier', async () => {
     const c = await contas('pt', [MEMBROS[0]])
     expect(texte(c.querySelector('.v5-pg-t p'))).toBe('Acessos da equipa: 1 conta ativa / 20 no máximo')

@@ -201,6 +201,70 @@ describe('compte : réservé aux sociétés', () => {
   })
 })
 
+// Droits d'un compte invité illisibles (panne, 28/11/2026). Ligne d'équipe illisible : la société n'était pas résolue
+// et la route répondait 403 « votre rôle ne donne pas accès » ; dérogations illisibles : les défauts du rôle
+// s'appliquaient seuls, et la secrétaire envoyait la demande (201, e-mails partis) sans que les droits posés par le
+// gérant aient été lus. Désormais 503 `perimetre_illisible`. Le faux client de ce fichier ne rend jamais d'erreur : la
+// panne y est une lecture de pro_team_members qui lève (client qui rejette), lue comme une panne par le code.
+describe('compte invité : droits illisibles (panne)', () => {
+  const SOCIETE = '5c4b3a29-1807-4f6e-9d5c-4b3a29180710'
+  let compteur = 0
+  /** Secrétaire invitée sous un compte neuf (resolveCompanyId garde 60 s une société lue). */
+  const secretaire = () => {
+    compteur += 1
+    h.compte = {
+      id: `6d5c4b3a-2918-4e7f-8a6b-${String(compteur).padStart(12, '0')}`, email: 'secretaria@exemple.test', user_metadata: {},
+      app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE },
+    }
+  }
+  /** Lignes d'équipe : les `reussies` premières lectures rendent sa ligne active, les suivantes lèvent. */
+  const equipeEnPanne = (reussies = 0) => {
+    const equipe: Ligne[] = []
+    let lectures = 0
+    Object.defineProperty(equipe, 0, {
+      get: () => {
+        lectures += 1
+        if (lectures > reussies) throw new Error('canceling statement due to statement timeout')
+        return { id: 'membre-secretaria', company_id: SOCIETE }
+      },
+    })
+    h.equipe = equipe
+    return () => lectures
+  }
+  const attendrePanne = async (res: Response) => {
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/), code: 'perimetre_illisible' })
+  }
+
+  it('GET, ligne d’équipe illisible : 503 à réessayer, pas 403, aucune demande lue', async () => {
+    secretaire()
+    const lectures = equipeEnPanne()
+    await attendrePanne(await GET(requete('GET')))
+    // resolveCompanyId, puis la relecture : les deux ont échoué.
+    expect(lectures()).toBe(2)
+    expect(h.filtres.filter(([table]) => table === 'rfqs')).toEqual([])
+  })
+
+  it('POST, ligne d’équipe illisible : 503, ni demande, ni ligne, ni e-mail, plafond des 24 heures intact', async () => {
+    secretaire()
+    equipeEnPanne()
+    await attendrePanne(await POST(requete('POST', corpsEcran())))
+    expect(h.insertions).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
+    expect(h.limites.filter((l) => l.cle.startsWith('rfq_post_jour_'))).toHaveLength(0)
+  })
+
+  it('POST, dérogations illisibles (société lue, ligne relue en panne) : 503, aucun e-mail aux défauts du rôle', async () => {
+    secretaire()
+    const lectures = equipeEnPanne(1)
+    await attendrePanne(await POST(requete('POST', corpsEcran())))
+    expect(lectures()).toBe(2)
+    expect(h.insertions).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
+  })
+})
+
 describe('volume : limite par minute et plafond par 24 heures, par compte', () => {
   it('les deux compteurs portent le compte', async () => {
     await creer(corpsEcran())

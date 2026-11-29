@@ -36,6 +36,7 @@ import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
   messageEmissionArretee, NumerotationIndisponibleError, placePourEmettre, StockageNavigateurPleinError,
 } from '@/lib/emission-hors-serveur'
+import { refusDeNumerotation } from '@/lib/doc-number'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import {
@@ -873,7 +874,10 @@ export default function DevisFactureFormBTP({
       : docType === 'facture' && factureSubType === 'acompte' ? 'acompte'
       : docType
 
-    // 1) API HTTP avec Bearer token
+    // 1) API HTTP avec Bearer token. Un refus de la route (rôle, société non résolue, droits momentanément illisibles)
+    // est définitif pour ce document, comme dans lib/doc-number.ts : retenu ici et relancé après le `try`, sans RPC
+    // (une exception levée dedans serait avalée par son `catch`).
+    let refuseParLeServeur = false
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const authHeader: Record<string, string> = session?.access_token
@@ -892,10 +896,14 @@ export default function DevisFactureFormBTP({
           return String(number)
         }
       }
-      console.warn('[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
+      refuseParLeServeur = await refusDeNumerotation(res)
+      console.warn(refuseParLeServeur
+        ? '[DevisBTP] /api/doc-number a refusé le numéro : le document reste un brouillon'
+        : '[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
     } catch (err) {
       console.warn('[DevisBTP] /api/doc-number injoignable, appel direct de next_doc_number', err)
     }
+    if (refuseParLeServeur) throw new NumerotationIndisponibleError()
 
     // 2) RPC Supabase direct
     // ⚠️ next_doc_number exige auth.uid() = p_artisan_user_id → UID D'AUTH

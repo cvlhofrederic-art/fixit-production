@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const simul = vi.hoisted(() => ({ jetonAcces: vi.fn<() => Promise<string | null>>() }))
 vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: simul.jetonAcces }))
 
-import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 
 const FICHE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () => Response.json({ data: [] }))
@@ -83,6 +83,32 @@ describe('absencesDetaillees — ce que l’agenda peut afficher à la place de 
   })
 })
 
+// Jusqu'au 28/11/2026, la création d'une absence échouait toujours et l'écran la gardait dans le navigateur seul : la
+// première absence vraiment enregistrée ne doit pas faire disparaître ces saisies de l'agenda.
+describe('fusionnerAbsences — absences de la base, puis les saisies gardées dans le navigateur seul', () => {
+  const EN_BASE = { id: 'abs-base', artisan_id: FICHE, start_date: '2026-12-01', end_date: '2026-12-05', reason: 'Vacances', label: '' }
+  const LOCALE = { id: 'abs-locale', artisan_id: FICHE, start_date: '2027-01-10', end_date: '2027-01-12', reason: 'Formation', label: '' }
+  const SUPPRIMEE_AILLEURS = { id: 'abs-supprimee', artisan_id: FICHE, start_date: '2026-12-24', end_date: '2026-12-26', reason: 'Personnel', label: '', enBase: true }
+
+  it('saisie gardée seulement dans le navigateur : toujours affichée, après celles de la base, qui sont repérées', () => {
+    expect(fusionnerAbsences([EN_BASE], [LOCALE])).toEqual([{ ...EN_BASE, enBase: true }, LOCALE])
+  })
+
+  it('même identifiant : la version de la base remplace celle de l’écran', () => {
+    const ancienne = { ...EN_BASE, label: 'ancien libellé' }
+    expect(fusionnerAbsences([EN_BASE], [ancienne, LOCALE])).toEqual([{ ...EN_BASE, enBase: true }, LOCALE])
+  })
+
+  it('absence venue de la base et supprimée depuis (Fixy, autre appareil, collègue) : elle ne revient pas', () => {
+    expect(fusionnerAbsences([EN_BASE], [SUPPRIMEE_AILLEURS, LOCALE])).toEqual([{ ...EN_BASE, enBase: true }, LOCALE])
+    expect(fusionnerAbsences([], [SUPPRIMEE_AILLEURS, LOCALE])).toEqual([LOCALE])
+  })
+
+  it('rien à l’écran : la liste de la base telle quelle, repérée', () => {
+    expect(fusionnerAbsences([EN_BASE], [])).toEqual([{ ...EN_BASE, enBase: true }])
+  })
+})
+
 describe('tableau de bord pro : les absences se lisent avec la session', () => {
   const lire = (chemin: string) => readFileSync(join(process.cwd(), chemin), 'utf8')
 
@@ -102,5 +128,14 @@ describe('tableau de bord pro : les absences se lisent avec la session', () => {
     const source = lire('app/(commun)/pro/dashboard/page.tsx')
     expect(source).toMatch(/absencesDetaillees\(absJson\.data\)/)
     expect(source, 'réponse des absences reportée sans contrôle').not.toMatch(/setAbsences\(absJson\.data\)/)
+  })
+
+  it('rafraîchissement après Fixy (28/11/2026) : même fusion qu’à l’ouverture, fiche affichée, prestations par jour relues', () => {
+    const source = lire('app/(commun)/pro/dashboard/page.tsx')
+    expect(source).toMatch(/setAbsences\(prev => fusionnerAbsences\(absencesLues, prev\)\)/)
+    expect(source).toMatch(/lireAbsencesArtisan\(ficheAgenda \?\? artisan\.id\)/)
+    // La route rend { data } : l'ancienne lecture de `dayServices` ne relisait jamais rien.
+    expect(source).toMatch(/setDayServices\(dsJson\.data\)/)
+    expect(source).not.toMatch(/dsJson\.dayServices/)
   })
 })

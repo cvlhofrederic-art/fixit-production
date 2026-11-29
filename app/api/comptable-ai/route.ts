@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger'
 import { validateBody, comptableAiRequestSchema } from '@/lib/validation'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
-import { societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
 import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
@@ -853,9 +853,8 @@ export async function POST(request: NextRequest) {
 
     // Titulaire des données : la société pour un salarié invité, le compte lui-même pour tous les autres.
     const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-    if (societeNonResolue(user, perimetre)) {
-      return NextResponse.json({ error: messageRefusFr('societe_non_resolue'), code: 'societe_non_resolue' }, { status: 409 })
-    }
+    const refusPerimetre = refusDuPerimetre(user, perimetre)
+    if (refusPerimetre) return reponseRefusPerimetre(refusPerimetre)
 
     // Appartenance de la fiche annoncée. Comparée au TITULAIRE, pas au compte connecté : la fiche de la société
     // d'un salarié invité appartient au gérant, et la comparer à son propre identifiant lui rendait un 403.

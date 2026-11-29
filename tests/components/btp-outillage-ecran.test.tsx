@@ -23,9 +23,11 @@ const contexteChef = (): ContexteOutillage => ({
   disponible: true, gestion: false, rattachement: 'relie', aujourdhui: '2026-11-27', vendredi: '2026-11-27',
   chantiers: [{ id: VILLA, titre: 'Moradia Gaia', adresse: 'Rua A, Gaia', etat: 'a_faire', derniere: null }],
   lieux: [],
+  points: [],
+  pointsDisponibles: false,
   outils: [
-    { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-    { id: ESCADOTES, type: 'outil', categorie: null, nom: 'Escadotes', reference: null, quantite: 4, chantierId: VILLA, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+    { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+    { id: ESCADOTES, type: 'outil', categorie: null, nom: 'Escadotes', reference: null, quantite: 4, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
   ],
   verifications: [],
 })
@@ -56,7 +58,7 @@ describe('Ferramentas e viaturas — o encarregado', () => {
     expect(screen.getByText('A verificar hoje')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Verificação de sexta-feira' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Histórico' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Inventário' })).toBeNull()
+    for (const onglet of ['Ferramentas', 'Viaturas', 'Locais', 'Inventário']) expect(screen.queryByRole('button', { name: onglet })).toBeNull()
   })
 
   it('« Validar » espera que tudo esteja marcado, e envia o que ele marcou', async () => {
@@ -154,21 +156,22 @@ describe('Ferramentas e viaturas — o encarregado', () => {
 })
 
 describe('Outillage et véhicules — le gérant', () => {
-  it('ajoute un véhicule au dépôt depuis le répertoire', async () => {
+  it('ajoute un véhicule au dépôt depuis l’onglet Véhicules, sans catégorie ni quantité à saisir', async () => {
     etat.locale = 'fr'
     reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }] }
     reponses.post = { status: 201, corps: { outil: {} } }
     render(<OutillageSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Répertoire' }))
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter' }))
-    fireEvent.change(screen.getByRole('combobox', { name: /Catégorie/ }), { target: { value: 'vehicule' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Véhicules' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter un véhicule' }))
+    expect(screen.queryByRole('combobox', { name: /Catégorie/ })).toBeNull()
+    expect(screen.queryByRole('spinbutton', { name: /Quantité/ })).toBeNull()
     fireEvent.change(screen.getByRole('textbox', { name: /Nom/ }), { target: { value: 'Camionnette Master' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Immatriculation' }), { target: { value: 'AA-00-BB' } })
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
     await waitFor(() => expect(envois).toHaveLength(1))
     expect(envois[0]).toEqual({
       action: 'creer',
-      outil: { type: 'vehicule', categorie: null, nom: 'Camionnette Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, etat: 'ok', notes: null },
+      outil: { type: 'vehicule', categorie: null, nom: 'Camionnette Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null },
     })
   })
 
@@ -183,13 +186,13 @@ describe('Outillage et véhicules — le gérant', () => {
       }],
     }
     render(<OutillageSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Répertoire' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Outils' }))
     expect(screen.getAllByText('Moradia Gaia').length).toBeGreaterThan(0)
     expect(screen.getByText(/Manquant · vendredi 20\/11/)).toBeTruthy()
   })
 })
 
-describe('Inventário por categorias e pesquisa (28/11/2026)', () => {
+describe('Ferramentas por categorias e pesquisa (28/11/2026)', () => {
   const ANDAIME = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d11'
   const CORTE = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d12'
   const MARTELO = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d13'
@@ -197,26 +200,28 @@ describe('Inventário por categorias e pesquisa (28/11/2026)', () => {
   const contexteGerente = (): ContexteOutillage => ({
     ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
     outils: [
-      { id: ANDAIME, type: 'outil', categorie: 'echafaudage', nom: 'Andaime de fachada', reference: null, quantite: 1, chantierId: VILLA, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: CORTE, type: 'outil', categorie: 'machines', nom: 'Máquina de corte', reference: 'MC-01', quantite: 1, chantierId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: MARTELO, type: 'outil', categorie: 'main', nom: 'Martelo', reference: null, quantite: 3, chantierId: VILLA, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: CARRINHA, type: 'vehicule', categorie: null, nom: 'Carrinha Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: ANDAIME, type: 'outil', categorie: 'echafaudage', nom: 'Andaime de fachada', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: CORTE, type: 'outil', categorie: 'machines', nom: 'Máquina de corte', reference: 'MC-01', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: MARTELO, type: 'outil', categorie: 'main', nom: 'Martelo', reference: null, quantite: 3, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: CARRINHA, type: 'vehicule', categorie: null, nom: 'Carrinha Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
     ],
   })
   const lignesAffichees = () => screen.getAllByRole('row').map(r => r.textContent ?? '')
   const abrirInventario = async () => {
     reponses.get = contexteGerente()
     render(<OutillageSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Inventário' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas' }))
   }
 
-  it('arruma o inventário por categoria, pela ordem fixa, viaturas e « Sem categoria » no fim', async () => {
+  it('arruma as ferramentas por categoria, pela ordem fixa, « Sem categoria » no fim ; as viaturas não estão lá', async () => {
     await abrirInventario()
     const titulos = screen.getAllByRole('rowheader').map(c => (c.textContent ?? '').trim())
     expect(titulos).toEqual([
-      '🔨 Ferramentas de mão (1)', '🏗️ Andaimes e escadas (1)', '⚙️ Máquinas e equipamentos (1)', '🚐 Viaturas (1)', '🔧 Sem categoria (1)',
+      '🔨 Ferramentas de mão (1)', '🏗️ Andaimes e escadas (1)', '⚙️ Máquinas e equipamentos (1)', '🔧 Sem categoria (1)',
     ])
+    expect(lignesAffichees().some(t => t.includes('Carrinha Master'))).toBe(false)
+    expect(screen.queryByRole('button', { name: /Viaturas \(/ })).toBeNull()
     expect(screen.getByText('1 ferramenta ainda sem categoria: escolha-a em « Editar ».')).toBeTruthy()
   })
 
@@ -226,13 +231,13 @@ describe('Inventário por categorias e pesquisa (28/11/2026)', () => {
     expect(screen.getByRole('button', { name: 'Andaimes e escadas (1)' }).getAttribute('aria-pressed')).toBe('true')
     expect(lignesAffichees().some(t => t.includes('Andaime de fachada'))).toBe(true)
     expect(lignesAffichees().some(t => t.includes('Martelo'))).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Tudo (5)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tudo (4)' }))
     expect(lignesAffichees().some(t => t.includes('Martelo'))).toBe(true)
   })
 
   it('pesquisa pelo nome sem acentos, e conta o que encontra em cada categoria', async () => {
     await abrirInventario()
-    const pesquisa = screen.getByRole('searchbox', { name: 'Procurar no inventário' })
+    const pesquisa = screen.getByRole('searchbox', { name: 'Procurar nas ferramentas' })
     fireEvent.change(pesquisa, { target: { value: 'maquina' } })
     expect(lignesAffichees().some(t => t.includes('Máquina de corte'))).toBe(true)
     expect(lignesAffichees().some(t => t.includes('Martelo'))).toBe(false)
@@ -242,13 +247,13 @@ describe('Inventário por categorias e pesquisa (28/11/2026)', () => {
     fireEvent.change(pesquisa, { target: { value: 'andaimes' } })
     expect(lignesAffichees().some(t => t.includes('Andaime de fachada'))).toBe(true)
     fireEvent.change(pesquisa, { target: { value: 'rebarbadora' } })
-    expect(screen.getByText('Nenhum elemento corresponde à pesquisa.')).toBeTruthy()
+    expect(screen.getByText('Nenhuma ferramenta corresponde à pesquisa.')).toBeTruthy()
   })
 
   it('uma ferramenta nova pede a categoria antes de guardar, e envia-a', async () => {
     await abrirInventario()
     reponses.post = { status: 201, corps: { outil: {} } }
-    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar ferramenta' }))
     fireEvent.change(screen.getByRole('textbox', { name: /Nome/ }), { target: { value: 'Nível laser' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(toast.error).toHaveBeenCalledWith('Escolha a categoria da ferramenta.')
@@ -262,7 +267,7 @@ describe('Inventário por categorias e pesquisa (28/11/2026)', () => {
   it('com uma categoria escolhida no filtro, o novo elemento já vem nela', async () => {
     await abrirInventario()
     fireEvent.click(screen.getByRole('button', { name: 'Máquinas e equipamentos (1)' }))
-    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar ferramenta' }))
     expect((screen.getByRole('combobox', { name: /Categoria/ }) as HTMLSelectElement).value).toBe('machines')
   })
 
@@ -282,7 +287,7 @@ describe('Verificação de sexta: lista por categoria, pesquisa numa obra grande
     const muitos = Array.from({ length: 9 }, (_, i) => ({
       id: `6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8e${String(i).padStart(2, '0')}`, type: 'outil' as const,
       categorie: i < 3 ? 'echafaudage' as const : 'main' as const, nom: i < 3 ? `Andaime ${i}` : `Colher ${i}`,
-      reference: null, quantite: 1, chantierId: VILLA, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
+      reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
     }))
     reponses.get = { ...contexteChef(), outils: muitos }
     render(<OutillageSection />)
@@ -314,7 +319,7 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
   const nove = () => Array.from({ length: 9 }, (_, i) => ({
     id: `6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8f${String(i).padStart(2, '0')}`, type: 'outil' as const,
     categorie: i < 3 ? 'echafaudage' as const : 'main' as const, nom: i < 3 ? `Andaime ${i}` : `Colher ${i}`,
-    reference: null, quantite: 1, chantierId: VILLA, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
+    reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
   }))
 
   it('durante uma pesquisa, o botão só marca os elementos visíveis', async () => {
@@ -346,7 +351,7 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
     reponses.get = semCategoria
     reponses.post = { status: 200, corps: { outil: {} } }
     render(<OutillageSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Inventário' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sem categoria (2)' }))
     // As duas já classificadas no servidor quando o ecrã recarrega.
     reponses.get = { ...semCategoria, outils: semCategoria.outils.map(o => ({ ...o, categorie: 'machines' as const })) }
@@ -356,14 +361,14 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Tudo (2)' }).getAttribute('aria-pressed')).toBe('true'))
     expect(screen.queryByRole('button', { name: /Sem categoria/ })).toBeNull()
-    expect(screen.queryByText('Nenhum elemento corresponde à pesquisa.')).toBeNull()
+    expect(screen.queryByText('Nenhuma ferramenta corresponde à pesquisa.')).toBeNull()
   })
 
   it('uma ferramenta antiga sem categoria pode ser editada (mudar de obra, avariada) sem escolher categoria', async () => {
     reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }] }
     reponses.post = { status: 200, corps: { outil: {} } }
     render(<OutillageSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Inventário' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas' }))
     const linha = screen.getAllByRole('row').find(r => r.textContent?.includes('Betoneira')) as HTMLElement
     fireEvent.click(within(linha).getByRole('button', { name: 'Editar' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Estado' }), { target: { value: 'en_panne' } })

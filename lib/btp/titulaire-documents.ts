@@ -34,6 +34,7 @@
 //     et un document à l'en-tête d'une autre fiche.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { NextResponse } from 'next/server'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { lirePerimetreBtp, niveauSur, type PerimetreBtp } from '@/lib/btp/perimetre-compte'
 import { logger } from '@/lib/logger'
@@ -162,6 +163,60 @@ export function societeNonResolue(user: User, perimetre: PerimetreBtp): boolean 
   return annonce === null && !perimetre.titulaire && perimetre.societeId !== user.id
 }
 
+/** Un compte qui reçoit `perimetre_illisible` peut réessayer dans quelques secondes. */
+export const ENTETES_PERIMETRE_ILLISIBLE: Readonly<Record<string, string>> = { 'Retry-After': '5' }
+
+/**
+ * Refus à rendre quand le périmètre ne désigne pas la société du compte, ou null (28/11/2026) :
+ *   - ligne d'équipe ou droits du compte illisibles (panne) : 503 `perimetre_illisible`, à réessayer ;
+ *   - rattachement annoncé mais société non résolue : 409 `societe_non_resolue`, comme avant.
+ * La panne passe en premier : elle se lisait « aucune société active », et faisait croire au salarié qu'on l'avait
+ * retiré de l'équipe.
+ */
+export function refusDuPerimetre(
+  user: User,
+  perimetre: PerimetreBtp,
+): { status: 409 | 503; code: 'societe_non_resolue' | 'perimetre_illisible' } | null {
+  if (perimetre.illisible) return { status: 503, code: 'perimetre_illisible' }
+  if (societeNonResolue(user, perimetre)) return { status: 409, code: 'societe_non_resolue' }
+  return null
+}
+
+/** Réponse d'un refus du périmètre : texte français, code traduit par l'écran, Retry-After pour une panne. */
+export function reponseRefusPerimetre(refus: { status: 409 | 503; code: CodeRefusDocuments }): NextResponse {
+  return NextResponse.json(
+    { error: messageRefusFr(refus.code), code: refus.code },
+    { status: refus.status, ...(refus.status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
+  )
+}
+
+/**
+ * Réponse d'un refus de proprietairePourEcriture ou de resoudreTitulaireDocuments : texte, code s'il y en a un, et
+ * Retry-After pour une panne (503). Les six routes des documents la partagent.
+ */
+export function reponseRefusTitulaire(refus: { status: number; message: string; code?: CodeRefusDocuments }): NextResponse {
+  return NextResponse.json(
+    { error: refus.message, ...(refus.code ? { code: refus.code } : {}) },
+    { status: refus.status, ...(refus.status === 503 ? { headers: ENTETES_PERIMETRE_ILLISIBLE } : {}) },
+  )
+}
+
+/** Réponse d'une panne de lecture du périmètre (503, `perimetre_illisible`). */
+export function reponsePerimetreIllisible(): NextResponse {
+  return reponseRefusPerimetre({ status: 503, code: 'perimetre_illisible' })
+}
+
+/**
+ * Levée par un utilitaire qui ne rend pas de réponse lui-même (messagerie, demandes de prix, pointage, équipe) quand
+ * le périmètre du compte est illisible ; la route la traduit par reponsePerimetreIllisible.
+ */
+export class PerimetreIllisible extends Error {
+  constructor() {
+    super('périmètre du compte illisible')
+    this.name = 'PerimetreIllisible'
+  }
+}
+
 /**
  * Propriétaire à viser pour MODIFIER un document, ou le refus à rendre tel quel.
  *
@@ -177,10 +232,11 @@ export async function proprietairePourEcriture(
   user: User,
   admin: SupabaseClient,
   famille: FamilleDocument,
-): Promise<{ ok: true; proprietaire: string } | { ok: false; status: 403 | 409; message: string }> {
+): Promise<{ ok: true; proprietaire: string } | { ok: false; status: 403 | 409 | 503; message: string; code?: CodeRefusDocuments }> {
   const perimetre = await lirePerimetreBtp(user, admin)
-  if (societeNonResolue(user, perimetre)) {
-    return { ok: false, status: 409, message: messageRefusFr('societe_non_resolue') }
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) {
+    return { ok: false, status: refusPerimetre.status, message: messageRefusFr(refusPerimetre.code), code: refusPerimetre.code }
   }
   if (!peutEcrireDocuments(perimetre, famille)) {
     return { ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document." }
@@ -203,7 +259,7 @@ export interface TitulaireDocuments {
 
 export interface RefusTitulaire {
   ok: false
-  status: 409 | 500
+  status: 409 | 500 | 503
   code: CodeRefusDocuments
   message: string
 }
@@ -224,6 +280,8 @@ export async function resoudreTitulaireDocuments(
 ): Promise<TitulaireDocuments | RefusTitulaire> {
   const perimetre = await lirePerimetreBtp(user, admin)
 
+  // Ligne d'équipe ou droits illisibles (panne) : à réessayer, jamais « aucune société active ».
+  if (perimetre.illisible) return refus('perimetre_illisible', 503)
   // Rattachement annoncé par le jeton mais société non résolue : ne jamais servir le compte lui-même à sa place.
   if (societeNonResolue(user, perimetre)) {
     logger.warn('[documents] rattachement annoncé mais société non résolue', {

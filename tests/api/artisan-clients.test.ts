@@ -21,6 +21,8 @@ const h = vi.hoisted(() => {
     equipe: [] as Ligne[],
     bookings: [] as Ligne[],
     utilisateurs: {} as Record<string, { id: string; email: string; user_metadata: Record<string, unknown> }>,
+    /** Tables dont toute lecture échoue (panne PostgREST, délai dépassé). */
+    pannes: new Set<string>(),
   }
   const from = (table: string) => {
     const filtres: Array<[string, unknown]> = []
@@ -35,13 +37,17 @@ const h = vi.hoisted(() => {
     b.not = () => b
     b.order = () => b
     b.limit = () => b
+    const panne = () => etat.pannes.has(table)
+      ? { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+      : null
     b.single = async () => {
+      if (panne()) return panne()
       const [premiere] = lignes()
       return premiere ? { data: premiere, error: null } : { data: null, error: { message: 'no rows' } }
     }
-    b.maybeSingle = async () => ({ data: lignes()[0] ?? null, error: null })
+    b.maybeSingle = async () => panne() ?? ({ data: lignes()[0] ?? null, error: null })
     b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
-      Promise.resolve({ data: lignes(), error: null }).then(ok, ko)
+      Promise.resolve(panne() ?? { data: lignes(), error: null }).then(ok, ko)
     return b
   }
   return { etat, from }
@@ -85,6 +91,7 @@ const appeler = async (query: string) => {
 beforeEach(() => {
   h.etat.user = { id: USER_A }
   h.etat.equipe = []
+  h.etat.pannes = new Set()
   h.etat.profils = [
     { id: ARTISAN_A, user_id: USER_A },
     { id: ARTISAN_B, user_id: USER_B },
@@ -193,6 +200,25 @@ describe('GET /api/artisan-clients — compte invité dans une société BTP', (
     const id = invite('OUVRIER')
     expect((await appeler(`?artisan_id=${id}`)).status).toBe(403)
     expect((await appeler(`?client_id=${CLIENT_1}`)).status).toBe(403)
+  })
+
+  it.each([
+    ['ligne d’équipe illisible', 'pro_team_members'],
+    ['dérogations du gérant illisibles', 'pro_role_permissions'],
+  ])('%s : 503 perimetre_illisible à réessayer, pas « Accès refusé », et aucun client rendu (28/11/2026)', async (_cas, table) => {
+    const id = invite('SECRETAIRE')
+    h.etat.pannes.add(table)
+    const erreurConsole = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const requete of [`?artisan_id=${id}`, `?client_id=${CLIENT_1}`]) {
+        const res = await GET(new NextRequest(`https://vitfix.io/api/artisan-clients${requete}`, { headers: { Authorization: 'Bearer tok' } }))
+        expect(res.status).toBe(503)
+        expect(res.headers.get('Retry-After')).toBe('5')
+        expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/i), code: 'perimetre_illisible' })
+      }
+    } finally {
+      erreurConsole.mockRestore()
+    }
   })
 
   it('pré-remplissage du devis : un client de la société est rendu à la secrétaire', async () => {

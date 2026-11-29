@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import type { User } from '@supabase/supabase-js'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
-import { societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { PerimetreIllisible, reponsePerimetreIllisible, societeNonResolue } from '@/lib/btp/titulaire-documents'
 import { proMessagerieActionSchema, proMessagerieSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
@@ -24,6 +24,8 @@ const PRO_ROLES = ['artisan', 'pro_societe', 'pro_conciergerie', 'pro_gestionnai
 async function accesMessagerieSociete(user: User): Promise<{ societeId: string; ecriture: boolean } | null> {
   if (getUserRole(user) !== 'pro_societe') return null
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+  // Droits illisibles (panne) : ni « accès non autorisé », ni la messagerie du compte seul ; la route répond 503.
+  if (perimetre.illisible) throw new PerimetreIllisible()
   if (perimetre.titulaire || societeNonResolue(user, perimetre)) return null
   const niveau = niveauSur(perimetre, 'messages')
   return niveau === 'NONE' ? null : { societeId: perimetre.societeId, ecriture: niveau === 'FULL' }
@@ -290,6 +292,7 @@ export async function GET(req: NextRequest) {
     const messages = [...(recents || [])].reverse()
     return NextResponse.json({ messages })
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[pro/messagerie/GET] Unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -406,6 +409,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ message: msg, conversation_id: conv.id })
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[pro/messagerie/POST] Unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -608,6 +612,7 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ success: true, ordre_mission: updatedOrdre })
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[pro/messagerie/PATCH] Unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

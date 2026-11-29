@@ -153,6 +153,7 @@ export function messageErreurPointage(code: string, isPt: boolean): string {
     pointage_auto_desactive: ['Le pointage automatique n’est pas activé pour votre société : pointez à la main.', 'O registo automático não está ativado para a sua empresa: registe o ponto manualmente.'],
     chantier_sans_position: ['Ce chantier n’a pas de position GPS : pointez à la main.', 'Esta obra não tem posição GPS: registe o ponto manualmente.'],
     fiche_absente: ['Votre compte n’est relié à aucune fiche employé.', 'A sua conta não está ligada a nenhuma ficha de colaborador.'],
+    perimetre_illisible: ['Votre accès n’a pas pu être vérifié pour le moment : rien n’a été enregistré. Réessayez dans un instant.', 'Não foi possível verificar o seu acesso neste momento: nada foi registado. Tente novamente dentro de instantes.'],
     fiche_ambigue: ['Plusieurs fiches employé portent votre adresse e-mail.', 'Várias fichas de colaborador têm o seu e-mail.'],
     aucun_pointage_en_cours: ['Aucun pointage en cours.', 'Nenhum registo em curso.'],
     pointage_different: ['Le pointage en cours n’a pas été commencé automatiquement sur ce chantier : terminez-le à la main.', 'O registo em curso não foi iniciado automaticamente nesta obra: termine-o manualmente.'],

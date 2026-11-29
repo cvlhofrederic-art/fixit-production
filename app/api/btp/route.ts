@@ -7,6 +7,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
 import { MESSAGE_FICHE_INTROUVABLE, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import { reponsePerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import {
   BTP_TABLES_ECRIVABLES, COLONNES_SYSTEME, FORMAT_UUID, dejaEnregistre, memeValeur, referencesDeLigne, valeursHorsBornes,
   verifierLigne, type HorsBornes, type Reference, type TableCible, type TableEcrivable,
@@ -201,10 +202,13 @@ export async function GET(request: NextRequest) {
     // Société du compte, rôle d'équipe et permissions : une seule résolution, serveur, pour la lecture comme pour
     // l'écriture. Pour un titulaire, societeId vaut user.id et rien ne change par rapport à avant ce lot.
     const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-    // Ligne d'équipe du compte illisible (panne, délai dépassé) : son périmètre vide n'est pas un refus. Répondre des
-    // listes vides montrait « aucun chantier » sans erreur, liste que le tableau de bord gardait 5 minutes en cache
-    // (signalement du 27/11/2026). Erreur, comme toute autre lecture en échec.
-    if (perimetre.illisible) return reponseLectureImpossible(new Error('périmètre du compte illisible (ligne d’équipe)'))
+    // Ligne d'équipe ou droits du compte illisibles (panne, délai dépassé) : son périmètre vide n'est pas un refus.
+    // Répondre des listes vides montrait « aucun chantier » sans erreur, liste que le tableau de bord gardait 5 minutes
+    // en cache (signalement du 27/11/2026). 503 à réessayer, code commun à toutes les routes (28/11/2026).
+    if (perimetre.illisible) {
+      logger.error('[btp] GET : périmètre du compte illisible')
+      return reponsePerimetreIllisible()
+    }
 
     if (table === 'all') {
       const visibiliteReglages = visibiliteListe(perimetre, 'settings')
@@ -737,6 +741,8 @@ export async function POST(request: NextRequest) {
     // Maintenant les écritures portent sur la société — donc seul un rôle d'équipe qui a FULL sur le module de la
     // table y touche. Un titulaire garde exactement ce qu'il avait.
     const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+    // Droits illisibles (panne) : rien n'est écrit, et le motif n'est pas « votre rôle ne permet pas » (28/11/2026).
+    if (perimetre.illisible) return reponsePerimetreIllisible()
     if (!peutEcrireTable(perimetre, table)) {
       return refus('Votre rôle dans l\'entreprise ne permet pas de modifier ces données.', 403)
     }
