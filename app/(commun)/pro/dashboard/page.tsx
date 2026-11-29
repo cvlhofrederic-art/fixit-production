@@ -37,6 +37,7 @@ import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { annulerNotification } from '@/lib/notifications'
+import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 
 // Section loading spinner — shown while JS chunks load
 const SectionLoader = () => (
@@ -103,6 +104,10 @@ const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true 
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
 // Alerte météo de la veille sur le téléphone (appli seulement, 26/11/2026) : n'affiche rien.
 const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/AlertesMeteoTelephone'), { ssr: false })
+// Agenda de la société BTP (29/11/2026) : plusieurs agendas, réunions et rendez-vous typés, chantiers, chronogramme.
+const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
+// Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
+const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
 // V5 layout components
 const V5Sidebar = dynamic(() => import('@/components/dashboard/V5Sidebar'), { loading: SectionLoader })
@@ -765,6 +770,8 @@ function DashboardPage() {
   const handleLogout = async () => {
     // Société BTP : les alertes météo programmées sur ce téléphone ne sonnent plus après la déconnexion (26/11/2026).
     if (orgRole === 'pro_societe') await annulerAlertesProgrammees(annulerNotification)
+    // Rappels de l'agenda programmés sur ce téléphone (29/11/2026) : ne sonnent plus après la déconnexion.
+    if (orgRole === 'pro_societe') await annulerRappelsTelephone(annulerNotification)
     await supabase.auth.signOut()
     window.location.href = `/${locale}/`
   }
@@ -1062,7 +1069,22 @@ function DashboardPage() {
           )}
 
           {/* ────── AGENDA ────── */}
-          {activePage === 'calendar' && (
+          {activePage === 'calendar' && orgRole === 'pro_societe' && artisan && (
+            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
+            <AgendaBtpSection
+              artisan={artisan} bookings={bookings} pendingBookings={pendingBookings}
+              heuresBase={getCalendarHours()}
+              joursOuvres={availability.filter(a => a.is_available).map(a => a.day_of_week)}
+              isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
+              showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
+              newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
+              updateBookingStatus={updateBookingStatus}
+              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              onNavigate={navigateTo}
+            />
+            </SectionErrorBoundary>
+          )}
+          {activePage === 'calendar' && orgRole !== 'pro_societe' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <CalendarSection
               artisan={artisan!} bookings={bookings} services={services}
@@ -1691,6 +1713,11 @@ function DashboardPage() {
       {/* Alerte météo des chantiers soumis à l'alerte, sur le téléphone (appli seulement) : gérant comme salariés. */}
       {orgRole === 'pro_societe' && artisan && (
         <AlertesMeteoTelephone artisanId={artisan.id} userId={artisan.user_id || ''} isPt={isPt} />
+      )}
+
+      {/* Rappels de l'agenda de la société (réunions, rendez-vous, fins de chantier) : pour les comptes qui voient l'agenda. */}
+      {orgRole === 'pro_societe' && artisan && !droitsEnChargement && (isProGerant || proCanAccess('calendar')) && (
+        <RappelsAgendaBtp ficheId={artisan.id} isPt={isPt} onOuvrirAgenda={() => navigateTo('calendar')} />
       )}
 
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de

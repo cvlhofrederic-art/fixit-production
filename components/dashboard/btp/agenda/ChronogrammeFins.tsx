@@ -1,0 +1,78 @@
+'use client'
+
+/**
+ * Chronogramme des fins de chantier (29/11/2026) : chaque chantier en attente ou en cours qui a une fin prévue, de la
+ * fin la plus proche (ou la plus dépassée) à la plus lointaine. Une barre par chantier montre le temps écoulé entre
+ * son début et sa fin prévue ; la pastille dit combien de jours il reste, ou le retard. Un clic ouvre la bulle du
+ * chantier.
+ */
+
+import { chronogrammeFins, libelleEcheance, type JalonChantier } from '@/lib/btp/agenda-regles'
+
+interface ChronogrammeFinsProps {
+  chantiers: readonly JalonChantier[]
+  aujourdhui: string
+  isPt: boolean
+  dateLocale: string
+  onOuvrir: (jalon: JalonChantier, x: number, y: number) => void
+}
+
+const MAX_LIGNES = 12
+
+function couleurEcheance(jours: number): { fond: string; texte: string; barre: string } {
+  if (jours < 0) return { fond: '#FEE2E2', texte: '#B91C1C', barre: '#DC2626' }
+  if (jours <= 7) return { fond: '#FEF3C7', texte: '#92400E', barre: '#F59E0B' }
+  return { fond: '#DCFCE7', texte: '#166534', barre: '#16A34A' }
+}
+
+export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
+  const lignes = chronogrammeFins(chantiers, aujourdhui)
+  const court = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })
+  return (
+    <div className="v5-card" style={{ marginBottom: 16 }}>
+      <div style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <span className="v5-st">{isPt ? 'Cronograma de fim das obras' : 'Chronogramme des fins de chantier'}</span>
+        <span style={{ fontSize: 11, color: '#666' }}>
+          {isPt ? 'Obras por iniciar ou em curso com data de fim prevista' : 'Chantiers en attente ou en cours ayant une fin prévue'}
+        </span>
+      </div>
+      {lignes.length === 0 ? (
+        <div style={{ padding: '16px 20px', fontSize: 12, color: '#666' }}>
+          {isPt ? 'Nenhuma obra em curso com data de fim prevista.' : 'Aucun chantier en cours avec une date de fin prévue.'}
+        </div>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: '8px 20px 14px' }}>
+          {lignes.slice(0, MAX_LIGNES).map(l => {
+            const c = couleurEcheance(l.joursRestants)
+            const pct = Math.round((l.avancement ?? 0) * 100)
+            return (
+              <li key={l.jalon.chantierId} style={{ padding: '8px 0', borderBottom: '1px solid #F3F4F6' }}>
+                <button type="button" onClick={ev => onOuvrir(l.jalon, ev.clientX, ev.clientY)}
+                  style={{ all: 'unset', cursor: 'pointer', display: 'grid', gridTemplateColumns: 'minmax(140px, 1.2fr) 2fr auto', gap: 12, alignItems: 'center', width: '100%' }}>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.jalon.titre}</span>
+                    <span style={{ display: 'block', fontSize: 11, color: '#666' }}>
+                      {l.jalon.dateDebut ? `${court(l.jalon.dateDebut)} → ` : ''}{court(l.jalon.dateFin as string)}
+                      {l.jalon.client ? ` · ${l.jalon.client}` : ''}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" style={{ position: 'relative', height: 8, background: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}>
+                    <span style={{ position: 'absolute', inset: 0, width: `${l.enRetard ? 100 : pct}%`, background: c.barre, borderRadius: 4 }} />
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: c.texte, background: c.fond, padding: '3px 8px', borderRadius: 10, whiteSpace: 'nowrap' }}>
+                    {l.enRetard ? '⚠️ ' : '🏁 '}{libelleEcheance(l.joursRestants, isPt)}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+          {lignes.length > MAX_LIGNES && (
+            <li style={{ paddingTop: 8, fontSize: 11, color: '#666' }}>
+              {isPt ? `+ ${lignes.length - MAX_LIGNES} outras obras` : `+ ${lignes.length - MAX_LIGNES} autres chantiers`}
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  )
+}

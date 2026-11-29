@@ -35,6 +35,9 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // Outillage et vérifications du vendredi (migration 20261126).
   ['outillage', 'outillage_btp'],
   ['verifications_outillage', 'verifications_outillage_btp'],
+  // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
+  ['agendas', 'agendas_btp'],
+  ['evenements_agenda', 'evenements_agenda_btp'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */
