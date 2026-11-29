@@ -1737,7 +1737,7 @@ class DocumentMethod extends MiseEnPageGabarit {
     this.paragraphes([
       [{ texte: 'O cliente dispõe de um prazo de 14 dias de calendário, a contar da assinatura do presente orçamento, para exercer o seu direito de livre resolução, sem necessidade de justificação nem de pagamento de penalidades.' }],
       [{ texte: 'Para exercer este direito, o cliente pode utilizar o formulário abaixo ou enviar qualquer declaração inequívoca em que manifeste a sua vontade de resolver o contrato.' }],
-      [{ texte: 'Nenhum pagamento pode ser exigido antes do termo do prazo de 7 dias a contar da assinatura, salvo trabalhos urgentes expressamente solicitados pelo cliente.' }],
+      [{ texte: 'Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).' }],
     ], 10)
     this.titreSection('Renúncia ao prazo de livre resolução')
     this.paragraphes([[{ texte: 'Caso o cliente solicite expressamente o início dos trabalhos antes do termo do prazo de 14 dias de livre resolução, declara reconhecer que perderá esse direito assim que o serviço for integralmente prestado (artigo 17.º, n.º 1, alínea a), do Decreto-Lei n.º 24/2014).' }]], 0)
