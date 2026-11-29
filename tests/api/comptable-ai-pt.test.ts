@@ -46,11 +46,11 @@ async function promptEnvoye(corps: Record<string, unknown>): Promise<string> {
 }
 
 /** Réponse de secours (aucune IA configurée) pour une question en portugais. */
-async function reponseDeSecours(message: string): Promise<string> {
+async function reponseDeSecours(message: string, contexte: Record<string, unknown> = {}): Promise<string> {
   remettreCles()
   retirerWorkersAI()
   remettreCles = poserCles({ groq: false, claude: false })
-  const corps = (await (await comptableAi(requete({ message, locale: 'pt', financialContext: { annualCAHT: 20_000, totalExpenses: 2_000 } }))).json()) as { response: string; fallback?: boolean }
+  const corps = (await (await comptableAi(requete({ message, locale: 'pt', financialContext: { annualCAHT: 20_000, totalExpenses: 2_000, ...contexte } }))).json()) as { response: string; fallback?: boolean }
   expect(corps.fallback).toBe(true)
   return lisible(corps.response)
 }
@@ -162,13 +162,125 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
   })
 })
 
+// Segurança Social (29/11/2026) : l'ENI et le titulaire d'EIRL cotisent à 25,2 % (Código dos Regimes Contributivos,
+// Lei n.º 110/2009, art.º 168.º n.º 4), le trabalhador independente à 21,4 % (n.º 1), sur le même rendimento relevante
+// (70 %). Léa donnait 21,4 % à l'ENI ; le moteur de rentabilité BTP est passé à 25,2 % par la PR #892.
+// Rendimento relevante des trimestres de 5 000 € : 3 500 € → 882 € à 25,2 %, 749 € à 21,4 % ; année de 20 000 € :
+// 14 000 € → 3 528 € à 25,2 %, 2 996 € à 21,4 %.
+describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %, de l’indépendant à 21,4 %', () => {
+  const REGRA_PT = '**Empresário em nome individual (ENI) e titular de EIRL:** taxa **25,2%** sobre o rendimento relevante (art.º 168.º n.º 4 CRCSPSS), e não 21,4%.'
+  const REFERENCIAL_PT = '**Seg. Social:** 21,4% para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); 25,2% para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4), × 70% rendimento serviços'
+
+  describe('prompt portugais (locale pt), celui de l’écran sur /pt', () => {
+    for (const [cas, legalForm, rotulo] of [
+      ['ENI en toutes lettres', 'Empresário em Nome Individual (ENI)', '25,2%, ENI'],
+      ['ENI, libellé français de l’inscription', 'ENI (Empresário em Nome Individual)', '25,2%, ENI'],
+      ['EIRL en toutes lettres', 'Estabelecimento Individual de Responsabilidade Limitada', '25,2%, titular de EIRL'],
+      ['EIRL seul', 'EIRL', '25,2%, titular de EIRL'],
+      ['E.I.R.L. avec points', 'E.I.R.L.', '25,2%, titular de EIRL'],
+      ['clé eni de companyTypes', 'eni', '25,2%, ENI'],
+      ['clé eirl_pt de companyTypes', 'eirl_pt', '25,2%, titular de EIRL'],
+      ['« Empresária » seule', 'Empresária', '25,2%, ENI'],
+    ] as const) {
+      it(`${cas} : estimation et trimestres à 25,2 %`, async () => {
+        const prompt = await promptEnvoye({ message: 'Quanto pago de Segurança Social?', locale: 'pt', financialContext: { ...INDEPENDENTE_PT, legalForm } })
+
+        expect(prompt).toContain(`Seg. Social estimada (${rotulo})     : 3528,00 €`)
+        expect(prompt).toContain('T1: Faturação s/IVA 5000,00 € → SS estimada 882,00 €')
+        expect(prompt).not.toContain('Seg. Social estimada (21,4%)')
+        expect(prompt).not.toContain('SS estimada 749,00 €')
+        expect(prompt).toContain(REGRA_PT)
+        expect(prompt).toContain(REFERENCIAL_PT)
+      })
+    }
+
+    it('trabalhador independente (aucune forme, ou une forme qui n’est ni ENI ni EIRL) : 21,4 %, les deux taux dits', async () => {
+      // La Lda (cas réel d'une société BTP sur /pt) : texte de l'estimation inchangé par cette correction. Le prompt pt
+      // ne distingue pas encore la société de l'indépendant (orgRole ignoré) : défaut connu, traité à part.
+      for (const legalForm of [undefined, 'Trabalhador independente', 'Sociedade por Quotas (Lda.)', 'Sociedade Unipessoal por Quotas', 'Empresarial']) {
+        const prompt = await promptEnvoye({ message: 'Quanto pago de Segurança Social?', locale: 'pt', financialContext: { ...INDEPENDENTE_PT, legalForm } })
+
+        expect(prompt).toContain('Seg. Social estimada (21,4%)     : 2996,00 €')
+        expect(prompt).toContain('T1: Faturação s/IVA 5000,00 € → SS estimada 749,00 €')
+        expect(prompt).toContain('Taxa: **21,4%** sobre o **rendimento relevante** = 70% das prestações de serviços (regime independente, art.º 168.º n.º 1 CRCSPSS).')
+        expect(prompt).toContain(REGRA_PT)
+        expect(prompt).toContain(REFERENCIAL_PT)
+      }
+    })
+  })
+
+  // L'écran (ComptabiliteSection) dérive le pays de la langue : seul un appel direct de l'API atteint ces branches.
+  describe('appel de l’API avec le pays PT et la langue fr (aucun écran ne l’envoie)', () => {
+    it('société BTP ENI : dirigeant à 25,2 %, référentiel et verrou pays à 25,2 %, l’indépendant à 21,4 %', async () => {
+      const prompt = await promptEnvoye({
+        message: 'Bonjour', locale: 'fr',
+        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'ENI (Empresário em Nome Individual)', annualCAHT: 120_000, totalExpenses: 40_000 },
+      })
+
+      expect(prompt).toContain('Gerente                   : ENI (Seg. Social 25,2%)')
+      expect(prompt).toContain('  - ENI e titular de EIRL: 25,2% do rendimento relevante (Seg. Social, art.º 168.º n.º 4 CRCSPSS)')
+      expect(prompt).toContain('  - Trabalhador independente: 21,4% do rendimento relevante (art.º 168.º n.º 1)')
+      expect(prompt).toContain('└ Contribuição Segurança Social : 25,2% du rendimento relevante (art.º 168.º n.º 4 CRCSPSS), comme le titular de EIRL ; 21,4% = trabalhador independente simple (n.º 1)')
+      expect(prompt).not.toContain('21.4%')
+      expect(prompt).not.toContain('21,4% base contributiva')
+    })
+
+    it('société BTP : titulaire d’EIRL à 25,2 % ; Lda toujours à la TSU de 23,75 %', async () => {
+      const eirl = await promptEnvoye({
+        message: 'Bonjour', locale: 'fr',
+        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'EIRL (Portugal)', annualCAHT: 120_000, totalExpenses: 40_000 },
+      })
+      expect(eirl).toContain('Gerente                   : Titular de EIRL (Seg. Social 25,2%)')
+
+      const lda = await promptEnvoye({
+        message: 'Bonjour', locale: 'fr',
+        financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'Sociedade por Quotas (Lda)', annualCAHT: 120_000, totalExpenses: 40_000 },
+      })
+      expect(lda).toContain('Gerente                   : Gerente Lda (TSU 23.75%)')
+    })
+
+    it('artisan ENI : estimation et trimestres à 25,2 % ; sans forme, 21,4 %', async () => {
+      const eni = await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', legalForm: 'Empresário em Nome Individual (ENI)', ...INDEPENDENTE_PT } })
+      expect(eni).toContain('Seg. Social (25,2%, ENI)          : 3 528,00 €')
+      expect(eni).toContain('T1 : Faturação s/IVA 5 000,00 € → SS estimada 882,00 €')
+      expect(eni).toContain('**Seg. Social:** 21,4% para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); 25,2% para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4), sobre o rendimento relevante (70% serviços)')
+
+      const independente = await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: { country: 'PT', orgRole: 'artisan', ...INDEPENDENTE_PT } })
+      expect(independente).toContain('Seg. Social (21,4%)          : 2 996,00 €')
+      expect(independente).toContain('T1 : Faturação s/IVA 5 000,00 € → SS estimada 749,00 €')
+    })
+  })
+
+  describe('réponses de secours (IA indisponible)', () => {
+    it('ENI : taux, total et résultat à 25,2 % ; tableau des formes', async () => {
+      const ss = await reponseDeSecours('Segurança Social', { legalForm: 'Empresário em Nome Individual (ENI)' })
+      expect(ss).toContain('Taxa SS (ENI): **25,2%**')
+      expect(ss).toContain('**Total SS estimado: 3 528,00 €**')
+      expect(ss).toContain('Taxas: 21,4% para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); 25,2% para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4).')
+
+      expect(await reponseDeSecours('Qual é o meu resultado líquido?', { legalForm: 'EIRL' })).toContain('− Seg. Social (~25,2%, titular de EIRL): **3 528,00 €**')
+      expect(await reponseDeSecours('Qual o melhor estatuto jurídico?')).toContain('| **ENI** | Ilimitado | SS 25,2% + IRS real | Moderada |')
+    })
+
+    it('trabalhador independente : 21,4 %, inchangé', async () => {
+      const ss = await reponseDeSecours('Segurança Social')
+      expect(ss).toContain('Taxa SS (trabalhador independente): **21,4%**')
+      expect(ss).toContain('**Total SS estimado: 2 996,00 €**')
+      expect(await reponseDeSecours('Qual é o meu resultado líquido?')).toContain('− Seg. Social (~21,4%): **2 996,00 €**')
+    })
+  })
+})
+
 // Garde : le prompt des pros français ne bouge pas (ni l'année de sa législation, ni aucun texte portugais ajouté).
 describe('Léa en français : prompt inchangé', () => {
-  const ABSENTS_FR = ['legislação portuguesa', 'REFERENCIAL', 'IAS 20', 'Mínimo de existência', 'Retenção na fonte', 'pagamento especial por conta']
+  const ABSENTS_FR = ['legislação portuguesa', 'REFERENCIAL', 'IAS 20', 'Mínimo de existência', 'Retenção na fonte', 'pagamento especial por conta', 'CRCSPSS', '25,2%', '21,4%']
 
   for (const [cas, financialContext] of [
     ['artisan', { orgRole: 'artisan', annualCAHT: 30_000, totalExpenses: 5_000 }],
     ['société', { orgRole: 'pro_societe', legalForm: 'SARL', annualCAHT: 200_000, totalExpenses: 80_000 }],
+    // EIRL française : aucun taux portugais (la détection de l'ENI et de l'EIRL ne joue que pour un pro portugais).
+    ['société EIRL', { orgRole: 'pro_societe', legalForm: 'EIRL', annualCAHT: 200_000, totalExpenses: 80_000 }],
+    ['artisan EIRL', { orgRole: 'artisan', legalForm: 'Entreprise individuelle à responsabilité limitée (EIRL)', annualCAHT: 30_000, totalExpenses: 5_000 }],
   ] as const) {
     it(`${cas} : « législation française 2026 », y compris l’année suivante, aucun texte portugais`, async () => {
       for (const date of ['2026-11-17T12:00:00Z', '2027-03-02T12:00:00Z']) {
