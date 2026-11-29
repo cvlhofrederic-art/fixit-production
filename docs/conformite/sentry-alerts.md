@@ -451,8 +451,8 @@ colonne obligatoire sans valeur par défaut que la base refuse : lui donner une 
 update public.profiles_artisan set active = false,
   acre_actif = default, acre_date_fin = default, ape_code = default, auto_accept = default,
   auto_block_duration_minutes = default, auto_reply_message = default, bio = default, categories = default,
-  certidao_extracted = default, credit_mois_gratuits = default, decennale_valid = default,
-  declaration_configuree = default, email = default, hourly_rate = default, id_document_verso_url = default,
+  certidao_extracted = default, conditions_intervention = default, credit_mois_gratuits = default,
+  decennale_valid = default, declaration_configuree = default, email = default, hourly_rate = default, id_document_verso_url = default,
   insurance_expiry = default, insurance_scan_data = default, insurance_type = default, insurance_url = default,
   insurance_verified = default, intervention_zones = default, kbis_extracted = default,
   kbis_extracted_encrypted = default, kbis_url = default, kyc_checks = default, kyc_market = default,
@@ -476,7 +476,8 @@ where owner_id = '<compte>';
 `siren`, `rcs_number`, `tva_intra`, `nif_encrypted`, `siret_encrypted`, `pii_encryption_version`, `share_capital` ;
 techniques : `id`, `user_id`, `created_at`, `updated_at`, `language` (langue des documents conservés). Une colonne
 ajoutée à la fiche depuis le relevé du 31/10/2026 : la ranger parmi les gardées ou les vidées avant de lancer la
-requête. Chantiers gardés, colonnes de la production au relevé du 28/11/2026 : vidées, le client, l'adresse (`ville` et
+requête ; `conditions_intervention` (délai de visite, visite payante, début des travaux et rapport pour l'assurance
+affichés au public, migration 20261128q appliquée le 29/11/2026) est vidée : aucun document conservé n'en dépend. Chantiers gardés, colonnes de la production au relevé du 28/11/2026 : vidées, le client, l'adresse (`ville` et
 `code_postal` en font partie), la description, les sous-tâches (`sous_taches` : le détail du travail, comme la
 description), l'équipe et les employés affectés (`membres_ids` : identifiants de l'équipe de la société, dont aucun
 document conservé ne dépend ; `equipe_par_jour`, l'équipe jour par jour, migration 20261128f), la position, et l'alerte
