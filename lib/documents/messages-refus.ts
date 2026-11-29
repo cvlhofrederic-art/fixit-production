@@ -14,6 +14,7 @@ export type CodeRefusDocuments =
   | 'aucun_droit_comptabilite'
   | 'aucun_droit_fiche'
   | 'aucun_droit_liaison'
+  | 'devis_deja_rattache'
   | 'aucun_droit_paiement'
   | 'aucun_droit_agenda'
   | 'aucun_droit_horaires'
@@ -73,6 +74,11 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   aucun_droit_liaison: {
     fr: "Votre rôle dans l'entreprise ne permet pas de lier un devis à un chantier.",
     pt: 'A sua função na empresa não permite associar um orçamento a uma obra.',
+  },
+  // Obra créée depuis un devis (écran Obras) : un devis rattaché entre-temps à une autre obra y reste (seulementSiLibre).
+  devis_deja_rattache: {
+    fr: 'Ce devis est déjà lié à un autre chantier : il y reste lié.',
+    pt: 'Este orçamento já está associado a outra obra e continua associado a ela.',
   },
   // Absences de l'agenda d'un compte invité : module Agenda (calendar) en Complet (app/api/artisan-absences).
   aucun_droit_agenda: {

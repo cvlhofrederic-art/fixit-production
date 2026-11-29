@@ -154,4 +154,26 @@ describe('formulaire BTP — rattachement à un chantier', () => {
     // route la traduit en `chantier_id: null`.
     expect((onSave.mock.calls[0][0] as { chantierId?: string }).chantierId).toBe('')
   })
+
+  // Relecture adverse du 28/11/2026 : la copie du devis lue AVANT un rattachement fait dans l'écran Obras (« Associar
+  // orçamento », obra créée depuis ce devis) ne connaît pas son chantier. Rouverte ici, elle envoyait « aucun
+  // chantier » et la synchronisation DÉLIAIT le devis, sans un clic (enregistrement automatique d'un brouillon).
+  it('copie qui ne connaît pas son chantier, sélecteur jamais touché : l’enregistrement ne parle pas de chantier', async () => {
+    const { onSave } = monter({ docTitle: 'Toiture' })
+    fireEvent.click(screen.getByText('Enregistrer brouillon'))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const enregistre = onSave.mock.calls[0][0] as Record<string, unknown>
+    // Absent du corps JSON : la route (rattachementChantier) ne touche pas la colonne.
+    expect(enregistre.chantierId).toBeUndefined()
+    expect(JSON.stringify(enregistre)).not.toContain('chantierId')
+  })
+
+  it('choisir un chantier puis revenir au vide : le vide part (choix explicite, il délie)', async () => {
+    const { onSave } = monter({ docTitle: 'Toiture' })
+    fireEvent.change(selecteur(), { target: { value: 'ch-b' } })
+    fireEvent.change(selecteur(), { target: { value: '' } })
+    fireEvent.click(screen.getByText('Enregistrer brouillon'))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect((onSave.mock.calls[0][0] as { chantierId?: string }).chantierId).toBe('')
+  })
 })
