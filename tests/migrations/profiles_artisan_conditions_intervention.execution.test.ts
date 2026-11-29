@@ -32,10 +32,10 @@ const TYPES: Record<string, string> = {
 }
 const FICHE = '4f0b7c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b'
 
-// La table d'avant la migration : les colonnes de production (conditions_intervention n'y est pas encore).
+// La table d'avant la migration : les colonnes de production, sans celle qu'elle crée.
 const TABLE_AVANT_SQL = `
 CREATE TABLE public.profiles_artisan (
-  ${COLONNES_PROFILES_ARTISAN_PRODUCTION.map((c) => `${c} ${TYPES[c] ?? 'text'}`).join(',\n  ')}
+  ${COLONNES_PROFILES_ARTISAN_PRODUCTION.filter((c) => c !== 'conditions_intervention').map((c) => `${c} ${TYPES[c] ?? 'text'}`).join(',\n  ')}
 );
 ALTER TABLE public.profiles_artisan ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Anyone can view active artisan profiles" ON public.profiles_artisan FOR SELECT USING (active = true);
