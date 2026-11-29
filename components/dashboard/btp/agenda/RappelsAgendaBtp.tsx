@@ -74,7 +74,10 @@ export default function RappelsAgendaBtp({ ficheId, isPt, onOuvrirAgenda }: Rapp
         if (!actif) return
         // Réseau coupé ou droits momentanément illisibles : nouvel essai au passage suivant (30 s). Un refus durable
         // (accès fermé, migration absente…) attend la relecture normale (30 min), sans interroger le serveur en boucle.
-        if (!r.ok) { if (r.code === 'reseau' || r.code === 'equipe_illisible') derniere = 0; return }
+        if (!r.ok) {
+          if (r.code === 'reseau' || r.code === 'equipe_illisible') derniere = 0
+          return
+        }
         const maintenant = new Date()
         const sources = { ...r.valeur, agendasMasques: lireAgendasMasques(ficheId) }
         if (appli) {

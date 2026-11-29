@@ -507,7 +507,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
       <style>{`.agenda-btp button:focus-visible { outline: 2px solid #F57C00; outline-offset: 1px; }`}</style>
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <h1>{isPt ? 'Agenda' : 'Agenda'}</h1>
+          <h1>Agenda</h1>
           <p>{isPt ? 'Reuniões, marcações presenciais e telefónicas, obras' : 'Réunions, rendez-vous sur place et téléphoniques, chantiers'}</p>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -563,7 +563,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
         {/* Agendas et calques */}
         <div className="v5-card" style={{ marginBottom: 16, padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#555', marginRight: 4 }}>{isPt ? 'Agendas' : 'Agendas'}</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#555', marginRight: 4 }}>Agendas</span>
           {agendas.map(a => (
             <span key={a.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${tv.border}`, borderRadius: 14, padding: '3px 6px 3px 10px', fontSize: 12 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

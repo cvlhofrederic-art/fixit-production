@@ -26,8 +26,9 @@ interface ModaleAbsenceProps {
 
 export default function ModaleAbsence({ isV5, isPt, tv, newAbsence, setNewAbsence, onClose, createAbsence }: ModaleAbsenceProps) {
   return (
-    <div className={isV5 ? 'v5-modal-ov show' : 'v22-modal-overlay'} onClick={onClose}>
-      <div className={isV5 ? 'v5-modal' : 'v22-modal'} style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
+    <div className={isV5 ? 'v5-modal-ov show' : 'v22-modal-overlay'} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+      <div className={isV5 ? 'v5-modal' : 'v22-modal'} style={{ width: 440 }}>
         <div className={isV5 ? 'v5-modal-h' : 'v22-modal-head'}>
           <span className={isV5 ? 'v5-modal-t' : ''} style={!isV5 ? { fontWeight: 600, fontSize: 14 } : undefined}>{isPt ? 'Adicionar ausência' : 'Ajouter une absence'}</span>
           <button onClick={onClose} className={isV5 ? 'v5-modal-x' : 'v22-btn v22-btn-sm'}>&times;</button>

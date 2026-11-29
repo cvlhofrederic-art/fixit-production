@@ -56,9 +56,10 @@ export default function ModaleEvenement({ isPt, initial, modification, agendas, 
   const chantiersOuverts = chantiers.filter(c => c.statut !== 'Annulé' && (c.statut !== 'Terminé' || c.chantierId === e.chantierId))
 
   return (
-    <div className="v5-modal-ov show" onClick={onFermer} onKeyDown={ev => { if (ev.key === 'Escape') onFermer() }}>
+    <div className="v5-modal-ov show" onClick={ev => { if (ev.target === ev.currentTarget) onFermer() }}
+      onKeyDown={ev => { if (ev.key === 'Escape') onFermer() }}>
       <div className="v5-modal" role="dialog" aria-modal="true" aria-label={modification ? (isPt ? 'Modificar' : 'Modifier') : (isPt ? 'Novo evento' : 'Nouvel événement')}
-        style={{ width: 560, maxHeight: '92vh', overflowY: 'auto' }} onClick={ev => ev.stopPropagation()}>
+        style={{ width: 560, maxHeight: '92vh', overflowY: 'auto' }}>
         <div className="v5-modal-h">
           <span className="v5-modal-t">{modification ? (isPt ? 'Modificar o evento' : 'Modifier l’événement') : (isPt ? 'Novo evento' : 'Nouvel événement')}</span>
           <button type="button" onClick={onFermer} className="v5-modal-x" aria-label={isPt ? 'Fechar' : 'Fermer'}>&times;</button>
