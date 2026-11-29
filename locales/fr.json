@@ -474,7 +474,7 @@
     "exportSuccess": "Vos données ont été téléchargées avec succès.",
     "exportError": "Erreur lors de l'export de vos données.",
     "deleteTitle": "Supprimer mon compte",
-    "deleteDesc": "Cette action est irréversible. Toutes vos données personnelles seront définitivement supprimées conformément au RGPD Art. 17 (Droit à l'effacement).",
+    "deleteDesc": "Cette action est irréversible. Votre compte et vos données personnelles sont supprimés, sauf ce que la loi ou la sécurité du service obligent à garder : le journal de sécurité (1 an), et les documents comptables, dont les devis et les factures (10 ans), qui empêchent la suppression en ligne.",
     "deleteButton": "Supprimer mon compte",
     "deleteConfirmPrompt": "Tapez SUPPRIMER pour confirmer la suppression définitive :",
     "confirmDelete": "Confirmer la suppression",
@@ -5200,7 +5200,9 @@
     },
     "retention": {
       "title": "Durée de conservation",
-      "p1": "Vos données personnelles sont conservées pendant la durée nécessaire aux finalités pour lesquelles elles ont été collectées. Les données de compte sont conservées pendant toute la durée de votre inscription et supprimées dans un délai de 30 jours après la suppression de votre compte."
+      "p1": "Vos données personnelles sont conservées pendant la durée nécessaire aux finalités pour lesquelles elles ont été collectées. Les données de compte sont conservées pendant toute la durée de votre inscription et supprimées dans un délai de 30 jours après la suppression de votre compte.",
+      "exceptions": "Font exception, notamment, les devis, les factures et les autres documents comptables, conservés 10 ans comme l’impose la loi, et le journal de sécurité (date et adresse IP des opérations sensibles du compte), gardé 1 an. Le détail de ce qui est effacé et de ce qui est conservé figure sur la page",
+      "lienSuppression": "Supprimer votre compte Vitfix Pro"
     },
     "contact": {
       "title": "Contact",

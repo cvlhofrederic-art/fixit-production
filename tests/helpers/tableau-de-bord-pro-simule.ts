@@ -84,8 +84,9 @@ export function moduleHooksDashboardSimule() {
   }
   return {
     useServices: () => services,
-    useAbsences: () => absences,
-    useAvailability: () => disponibilites,
+    // Espions : un banc peut lire avec quels identifiants la page monte l'agenda (compte, fiche affichée).
+    useAbsences: vi.fn((..._args: unknown[]) => absences),
+    useAvailability: vi.fn((..._args: unknown[]) => disponibilites),
     useCalendar: () => calendrier,
     useSettings: () => reglages,
     useBookings: () => reservations,

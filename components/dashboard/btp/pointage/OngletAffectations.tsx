@@ -9,11 +9,12 @@ import { RAYON_PAR_DEFAUT_M, RAYONS_PROPOSES_M, coordonneesValides } from '@/lib
 import { STATUT_EN_COURS, type StatutCompte } from '@/lib/btp/pointage-regles'
 import type { Artisan } from '@/lib/types'
 import type { EnvoyerPointage } from './useContextePointage'
+import { arrierePlanRetireIci } from './arrierePlan'
 import {
   arrondiCoordonnee, ecartAvecPositionEnregistreeM, mesurerPositionSurPlace, type EcartPlacement, type MesurePosition,
 } from './positionSurPlace'
 import {
-  annonceMesure, confirmationPlacement, confirmationRelocaliser, libelleBoutonPlacer, messageChantierPlace,
+  annonceMesure, confirmationPlacement, confirmationRelocaliser, libelleBoutonPlacer, messageAutoActive, messageChantierPlace,
   messageErreurPointage, messagePlacementImpossible, rappelActivation,
 } from './textes'
 
@@ -44,7 +45,8 @@ interface Brouillon { membres: string[]; equipes: string[]; rayon: number }
 interface Props {
   artisan: Artisan
   isPt: boolean
-  comptes: Record<string, StatutCompte>
+  /** null : comptes de l'équipe illisibles (panne) ; aucun état n'est affiché plutôt qu'un faux « Sans compte ». */
+  comptes: Record<string, StatutCompte> | null
   affectationIndividuelle: boolean
   pointageAutoActive: boolean
   /** Faux tant que la migration 20261116 n'est pas appliquée : l'interrupteur attend. */
@@ -77,7 +79,9 @@ function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie 
 }) {
   const [confirme, setConfirme] = useState(false)
   const [occupe, setOccupe] = useState(false)
-  const rappel = rappelActivation(isPt)
+  // Appli Android : le téléphone en poche en est retiré, ni le rappel ni l'état ne l'annoncent.
+  const enPoche = !useMemo(arrierePlanRetireIci, [])
+  const rappel = rappelActivation(isPt, enPoche)
 
   const basculer = async (valeur: boolean) => {
     setOccupe(true)
@@ -104,11 +108,7 @@ function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie 
     contenu = (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span className="v5-badge v5-badge-green">{isPt ? 'Ativado' : 'Activé'}</span>
-        <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>
-          {isPt
-            ? 'Cada colaborador pode ativá-lo no seu telemóvel, no separador Registar ponto. Desativá-lo desliga também o registo com o telemóvel no bolso de todos: cada um terá de o reativar na app.'
-            : 'Chaque employé peut l’activer sur son téléphone, dans l’onglet Pointer. La désactiver coupe aussi le pointage téléphone en poche de tous : chacun devra le réactiver dans l’appli.'}
-        </span>
+        <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>{messageAutoActive(isPt, enPoche)}</span>
         <button type="button" className="v5-btn" disabled={occupe} onClick={() => { void basculer(false) }}>
           {isPt ? 'Desativar' : 'Désactiver'}
         </button>
@@ -398,7 +398,7 @@ export function OngletAffectations({
                         checked={b.membres.includes(m.id)}
                         onChange={() => changer(c, prev => ({ ...prev, membres: basculer(prev.membres, m.id) }))}
                       />
-                      {nomMembre(m)} {puceCompte(comptes[m.id], isPt)}
+                      {nomMembre(m)} {comptes ? puceCompte(comptes[m.id], isPt) : null}
                     </label>
                   ))}
                 </div>

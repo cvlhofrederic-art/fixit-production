@@ -118,6 +118,36 @@ describe('formulaire BTP — validation sans numéro du serveur', () => {
     expect(onBack).not.toHaveBeenCalled()
   })
 
+  // Copie de lib/doc-number.ts (refusDeNumerotation, 28/11/2026) : un refus de la route est définitif pour ce document.
+  // Le repli sur next_doc_number, qui n'inspecte aucun rôle, aurait tiré le numéro de la série du compte connecté.
+  it.each([
+    ['rôle insuffisant (403)', 403, { error: 'refus', code: 'aucun_droit' }],
+    ['droits momentanément illisibles (503 perimetre_illisible)', 503, { error: 'réessayez', code: 'perimetre_illisible' }],
+  ])('route qui refuse le numéro, %s : aucun numéro par la fonction, la facture reste un brouillon', async (_cas, statut, corps) => {
+    reseau(() => Promise.resolve(new Response(JSON.stringify(corps), { status: statut, headers: { 'Content-Type': 'application/json' } })))
+    simu.rpc.mockResolvedValue({ data: `FACT-${ANNEE}-099`, error: null })
+    const onBack = monter()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Valider et enregistrer' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/numéro.*serveur.*reste en brouillon/i)))
+    expect(simu.rpc).not.toHaveBeenCalled()
+    expect(lire(CLE_DOCS)).toEqual([])
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('503 d’une autre cause (sans ce code) : le repli d’avant, numéro de la fonction next_doc_number', async () => {
+    reseau(() => Promise.resolve(new Response(JSON.stringify({ error: 'indisponible' }), { status: 503, headers: { 'Content-Type': 'application/json' } })))
+    simu.rpc.mockResolvedValue({ data: `FACT-${ANNEE}-044`, error: null })
+    const onBack = monter()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Valider et enregistrer' }))
+
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1))
+    expect(simu.rpc).toHaveBeenCalledTimes(1)
+    expect(lire(CLE_DOCS)[0]).toMatchObject({ id: BROUILLON.id, docNumber: `FACT-${ANNEE}-044`, status: 'envoye' })
+  })
+
   it('serveur disponible : la facture est validée avec le numéro du serveur (inchangé)', async () => {
     const f = reseau(() => Promise.resolve(new Response(JSON.stringify({ number: `FACT-${ANNEE}-042` }), { status: 200 })))
     const onBack = monter()

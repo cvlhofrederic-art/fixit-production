@@ -190,12 +190,15 @@ describe('Barre latérale BTP — recherche de modules', () => {
     expect(modulesAffiches()).toEqual(['Équipes', 'Pointage équipes'])
   })
 
-  it('jamais au milieu d’un mot : « ia » → Compta Intelligente, pas Estimation matériaux', async () => {
+  // Depuis le 28/11/2026, la rubrique « Agents IA » répond à « ia » par son nom (2e passe, avant les descriptions) :
+  // ses cinq agents passent devant Compta Intelligente, trouvée seulement par sa description.
+  it('jamais au milieu d’un mot : « ia » → les agents de la rubrique Agents IA, pas Estimation matériaux', async () => {
     const { champ, navigateTo } = await monter()
     saisir(champ, 'ia')
-    expect(modulesAffiches()).toEqual(['Compta Intelligente'])
+    expect(modulesAffiches()).toEqual(['Fixy', 'Max Expert', 'Léa', 'Alfredo', 'Tempo'])
+    expect(modulesAffiches()).not.toContain('Estimation matériaux')
     touche(champ, 'Enter')
-    expect(navigateTo).toHaveBeenCalledWith('compta_btp')
+    expect(navigateTo).toHaveBeenCalledWith('agent_fixy')
   })
 
   it('Entrée ouvre la meilleure correspondance ; le menu complet revient et le focus va sur l’entrée ouverte', async () => {

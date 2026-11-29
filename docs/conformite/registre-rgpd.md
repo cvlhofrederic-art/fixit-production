@@ -86,7 +86,7 @@
 | Catégories de données | Adresse IP, user-agent, timestamps, stack traces |
 | Destinataires | Sentry (sous-traitant), équipe technique Vitfix |
 | Transferts hors UE | Sentry (USA, EU region disponible et activée — Frankfurt) |
-| Durée de conservation | 1 an (cleanup auto via cron `audit_logs_cleanup` migration 042) |
+| Durée de conservation | 1 an pour le journal de sécurité (`audit_logs`) : purge par la tâche pg_cron `audit_logs_cleanup` de la migration `20261128_audit_logs_cleanup.sql`, à appliquer en production (relevé du 28/11/2026 : la tâche de la migration 042 n'y existe pas, aucune purge ne tourne ; `docs/data-retention-policy.md`, section 3.1) |
 | Mesures de sécurité | Anonymisation des données personnelles dans les logs, agrégation |
 
 ## Traitement #7 — IA assistante (Fixy AI, Materiaux AI, etc.)

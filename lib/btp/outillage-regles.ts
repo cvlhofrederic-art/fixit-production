@@ -11,12 +11,26 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { z } from 'zod'
+import type { PointOutillage } from './outillage-emplacements'
 
 export const TYPES_OUTIL = ['outil', 'vehicule'] as const
 export type TypeOutil = typeof TYPES_OUTIL[number]
 
 export const ETATS_OUTIL = ['ok', 'en_panne'] as const
 export type EtatOutil = typeof ETATS_OUTIL[number]
+
+/**
+ * Catégories d'un outil (demande de Frédéric du 28/11/2026 : « ferramentas de mão, andaimes, etc., qu'on s'y retrouve
+ * plus facilement »), dans l'ordre d'affichage. Un véhicule n'en a pas : les véhicules forment leur propre groupe.
+ * Colonne `categorie` de la migration 20261128d ; la base n'en contrôle que la forme, la liste est ici (une catégorie
+ * de plus ne demande pas de migration). Une valeur inconnue lue en base vaut « sans catégorie ».
+ */
+export const CATEGORIES_OUTIL = ['main', 'electroportatif', 'echafaudage', 'coffrage', 'machines', 'mesure', 'securite', 'autre'] as const
+export type CategorieOutil = typeof CATEGORIES_OUTIL[number]
+
+/** Groupe d'affichage : la catégorie d'un outil, `vehicule` pour un véhicule, `sans` pour un outil pas encore classé. */
+export type GroupeOutil = CategorieOutil | 'vehicule' | 'sans'
+export const ORDRE_GROUPES: readonly GroupeOutil[] = [...CATEGORIES_OUTIL, 'vehicule', 'sans']
 
 /** Bornes reprises des contraintes de la migration 20261126 : la route refuse ce que la base refuserait. */
 export const LIMITES_OUTIL = { nom: 120, reference: 80, notes: 500, quantiteMax: 999 } as const
@@ -32,11 +46,22 @@ const texteFacultatif = (max: number) => z.string().trim().max(max).nullish().tr
 
 export const outilSchema = z.object({
   type: z.enum(TYPES_OUTIL),
+  /**
+   * Catégorie d'un outil ; ignorée pour un véhicule (enregistrée vide). Absente (écran ouvert avant le 28/11/2026) :
+   * inchangée à la modification, vide à la création.
+   */
+  categorie: z.enum(CATEGORIES_OUTIL).nullable().optional(),
   nom: z.string().trim().min(1).max(LIMITES_OUTIL.nom),
   reference: texteFacultatif(LIMITES_OUTIL.reference),
   quantite: z.number().int().min(1).max(LIMITES_OUTIL.quantiteMax),
-  /** Chantier où se trouve l'outil ; null = au dépôt. */
+  /**
+   * Où se trouve l'élément (lib/btp/outillage-emplacements.ts) : un chantier, un point nommé, ou, pour un outil, un
+   * véhicule ; un seul des trois, aucun = au dépôt. pointId et viaturaId absents (écran chargé avant le 28/11/2026) :
+   * un chantierId vide laisse à son point ou dans son véhicule ce qui y est déjà.
+   */
   chantierId: z.string().uuid().nullable(),
+  pointId: z.string().uuid().nullable().optional(),
+  viaturaId: z.string().uuid().nullable().optional(),
   etat: z.enum(ETATS_OUTIL),
   notes: texteFacultatif(LIMITES_OUTIL.notes),
 })
@@ -63,13 +88,19 @@ export const verificationSchema = z.object({
 export interface OutilEcran {
   id: string
   type: TypeOutil
+  /** Catégorie d'un outil ; toujours null pour un véhicule, et pour un outil pas encore classé. */
+  categorie: CategorieOutil | null
   nom: string
   reference: string | null
   quantite: number
+  /** Emplacement : un seul des trois au plus, aucun = au dépôt (migration 20261128e pour pointId et viaturaId). */
   chantierId: string | null
+  pointId: string | null
+  /** Véhicule dans lequel l'outil est rangé : il est là où est le véhicule. */
+  viaturaId: string | null
   etat: EtatOutil
   notes: string | null
-  /** Date (AAAA-MM-JJ, UTC) d'arrivée à son emplacement actuel (chantier ou dépôt). */
+  /** Date (AAAA-MM-JJ, UTC) d'arrivée à son emplacement actuel (chantier, point, véhicule ou dépôt). */
   surPlaceDepuis: string
 }
 
@@ -129,6 +160,14 @@ export interface ContexteOutillage {
   chantiers: ChantierOutillage[]
   /** Gestion seulement : tous les chantiers de la société (où se trouve un outil, où l'envoyer) ; vide sinon. */
   lieux: Array<{ id: string; titre: string; statut: string }>
+  /** Gestion seulement : les points nommés de la société (armazém, estaleiro, ponto de obra) ; vide sinon. */
+  points: PointOutillage[]
+  /**
+   * Gestion seulement : vrai quand la migration 20261128e est appliquée (points nommés, outils rangés dans un véhicule) ;
+   * faux sinon, et toujours faux pour un responsable, qui ne s'en sert pas.
+   */
+  pointsDisponibles: boolean
+  /** Pour un responsable : les éléments de ses chantiers, outils rangés dans un véhicule qui y est compris. */
   outils: OutilEcran[]
   verifications: VerificationEcran[]
 }
@@ -221,17 +260,45 @@ export function outilPourEcran(ligne: Record<string, unknown>): OutilEcran | nul
   const { id, type, nom, quantite } = ligne
   if (typeof id !== 'string' || typeof nom !== 'string') return null
   if (!(TYPES_OUTIL as readonly unknown[]).includes(type)) return null
+  const categorie = type === 'outil' && (CATEGORIES_OUTIL as readonly unknown[]).includes(ligne.categorie) ? ligne.categorie as CategorieOutil : null
   return {
     id,
     type: type as TypeOutil,
+    categorie,
     nom,
     reference: typeof ligne.reference === 'string' && ligne.reference ? ligne.reference : null,
     quantite: typeof quantite === 'number' && quantite >= 1 ? quantite : 1,
     chantierId: typeof ligne.chantier_id === 'string' ? ligne.chantier_id : null,
+    pointId: typeof ligne.point_id === 'string' ? ligne.point_id : null,
+    // Un véhicule n'est jamais rangé dans un véhicule (contrainte de la migration 20261128e) : lu vide quoi qu'il arrive.
+    viaturaId: type === 'outil' && typeof ligne.viatura_id === 'string' ? ligne.viatura_id : null,
     etat: ligne.etat === 'en_panne' ? 'en_panne' : 'ok',
     notes: typeof ligne.notes === 'string' && ligne.notes ? ligne.notes : null,
     surPlaceDepuis: dateDuJour(ligne.chantier_depuis) ?? dateDuJour(ligne.created_at) ?? '1970-01-01',
   }
+}
+
+// ── Catégories et recherche (écran) ─────────────────────────────────────────
+
+export const groupeDe = (o: Pick<OutilEcran, 'type' | 'categorie'>): GroupeOutil =>
+  (o.type === 'vehicule' ? 'vehicule' : o.categorie ?? 'sans')
+
+/** Outils rangés par groupe (ordre de ORDRE_GROUPES, groupes vides omis), par nom dans chaque groupe. */
+export function parGroupe<T extends Pick<OutilEcran, 'type' | 'categorie' | 'nom'>>(outils: readonly T[]): Array<{ groupe: GroupeOutil; outils: T[] }> {
+  return ORDRE_GROUPES
+    .map(groupe => ({ groupe, outils: outils.filter(o => groupeDe(o) === groupe).sort((a, b) => a.nom.localeCompare(b.nom, 'pt')) }))
+    .filter(g => g.outils.length > 0)
+}
+
+/** Texte sans accents ni majuscules : « maquina » trouve « Máquina », « cofragem » trouve « COFRAGEM ». */
+export const sansAccents = (texte: string): string => texte.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase()
+
+/** Chaque mot de la recherche se trouve dans l'un des textes donnés (nom, référence, notes, catégorie…). */
+export function correspondRecherche(recherche: string, textes: ReadonlyArray<string | null | undefined>): boolean {
+  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean)
+  if (mots.length === 0) return true
+  const dans = sansAccents(textes.filter(Boolean).join(' '))
+  return mots.every(m => dans.includes(m))
 }
 
 function lignesFigees(brut: unknown): LigneVerifiee[] {

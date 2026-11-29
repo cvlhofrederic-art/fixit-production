@@ -11,6 +11,7 @@ import { formatPrice } from '@/lib/utils'
 import type { RefTaux, ResultatRentabilite, FormeJuridique, Juridiction } from '@/lib/rentabilite/types'
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { caParChantier } from '@/lib/rentabilite/ca-chantier'
+import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENTABILITÉ CHANTIER — Module PRO BTP
@@ -182,7 +183,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   const jours = (n: number) => (isPt ? `${n} dias` : `${n}j`)
 
   // ── Engine integration ─────────────────────────────────────────────────────
-  const { settings } = useBTPSettings()
+  const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   const [refTaux, setRefTaux] = useState<RefTaux[]>([])
   const [resultats, setResultats] = useState<Record<string, ResultatRentabilite>>({})
   const [chargesFixesMensuel, setChargesFixesMensuel] = useState(0)
@@ -368,12 +369,14 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         }, 0)
         const ouvriersUniques = new Set(pointCh.map(p => p.employe)).size
 
-        const expCh = expenses.filter(e =>
-          e.chantier_id === ch.id ||
-          e.chantierId === ch.id ||
-          e.chantier?.toLowerCase().trim() === titre ||
-          (e.notes && e.notes.toLowerCase().includes(titre))
-        )
+        // Une dépense rattachée à une obra (chantier_id) ne compte que pour elle. Les rapprochements par le nom ou par la
+        // note ne servent qu'aux anciennes dépenses sans rattachement : chaque achat de matériaux saisi dans une obra porte
+        // une note (« Valor pago com IVA 23%: … »), qu'une obra au titre court (« IVA ») aurait comptée une seconde fois.
+        const expCh = expenses.filter(e => {
+          const rattachement = e.chantier_id || e.chantierId
+          if (rattachement) return rattachement === ch.id
+          return e.chantier?.toLowerCase().trim() === titre || !!(e.notes && e.notes.toLowerCase().includes(titre))
+        })
         const coutMateriaux = expCh
           .filter(e => EXPENSE_CATEGORIES_MATERIAUX.includes(e.category))
           .reduce((sum, e) => sum + (typeof e.amount === 'string' ? parseFloat(e.amount) || 0 : e.amount), 0)
@@ -415,7 +418,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   useEffect(() => {
     if (refTaux.length === 0 || !financials.length) return
 
-    const formeJuridique = (settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
+    const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
     const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
     const caTotalPeriode = financials.reduce((sum, f) => sum + f.caTotal, 0)
 

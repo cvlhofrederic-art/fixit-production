@@ -499,6 +499,9 @@ describe('Orçamento au gabarit Method Soluções', () => {
     const derniere = pdf.texte[pdf.texte.length - 1]
     expect(compact(derniere)).toContain('DIREITODELIVRERESOLUÇÃO')
     expect(derniere).toContain('Artigo 10.º do Decreto-Lei n.º 24/2014')
+    // Pas de délai de 7 jours sans paiement (règle française) : paiement proportionnel, art. 15.º (28/11/2026)
+    expect(compact(derniere)).not.toContain('7dias')
+    expect(compact(derniere)).toContain('art.15.ºdoDecreto-Lein.º24/2014')
     expect(compact(derniere)).toContain('FORMULÁRIODELIVRERESOLUÇÃO')
     expect(derniere).toContain('Encomendado em / recebido em:')
     sansDebordement(pdf)

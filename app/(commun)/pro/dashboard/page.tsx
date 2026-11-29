@@ -8,7 +8,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
-import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { useTranslation } from '@/lib/i18n/context'
 import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
@@ -20,7 +20,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -33,6 +33,7 @@ import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
 import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
@@ -99,6 +100,7 @@ const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTP
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
 // Alerte météo de la veille sur le téléphone (appli seulement, 26/11/2026) : n'affiche rien.
@@ -211,7 +213,11 @@ function DashboardPage() {
   const svcHook = useServices(artisan?.id, t)
   const { services, setServices, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm, savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif } = svcHook
 
-  const absHook = useAbsences(artisan?.id, isPt)
+  // Agenda et horaires d'un compte invité : ceux de la fiche de SA société (idFicheDocuments) ; le cache du navigateur
+  // reste rangé sous son propre compte. Pour un artisan ou le gérant, les deux identifiants sont les mêmes.
+  const ficheAgenda = idFicheDocuments(artisan)
+  const agendaDeLaSociete = estSousCompteSociete(artisan)
+  const absHook = useAbsences(artisan?.id, isPt, ficheAgenda)
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
@@ -554,12 +560,14 @@ function DashboardPage() {
 
   // Lazy-load calendar/horaires data when first visited
   useEffect(() => {
-    if ((activePage === 'calendar' || activePage === 'horaires') && artisan?.id) {
-      loadCalendarData(artisan.id).then((apiAbsences) => {
-        if (apiAbsences && apiAbsences.length > 0) setAbsences(apiAbsences)
+    if ((activePage === 'calendar' || activePage === 'horaires') && ficheAgenda) {
+      // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
+      void loadCalendarData(ficheAgenda, !agendaDeLaSociete).then((apiAbsences) => {
+        // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
+        if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
       })
     }
-  }, [activePage, artisan?.id, loadCalendarData, setAbsences])
+  }, [activePage, ficheAgenda, agendaDeLaSociete, loadCalendarData, setAbsences])
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
@@ -591,6 +599,7 @@ function DashboardPage() {
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
       settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
       bibliotheque: 'Bibliothèque',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const PAGE_TITLES_PT: Record<string, string> = {
       home: 'Painel', revenus: 'Receitas', stats: 'Estatísticas', prestations: 'Serviços', motifs: 'Serviços',
@@ -606,6 +615,7 @@ function DashboardPage() {
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
       settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
       bibliotheque: 'Biblioteca',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const titles = locale === 'pt' ? PAGE_TITLES_PT : PAGE_TITLES_FR
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
@@ -1405,7 +1415,8 @@ function DashboardPage() {
           {/* ────── CHANTIERS V2 (Société BTP) — Supabase + GPS ────── */}
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
-            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')} />
+            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
+              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))} />
             </FiletSocieteBtp>
           )}
 
@@ -1413,7 +1424,7 @@ function DashboardPage() {
           {activePage === 'gantt' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no planeamento Gantt' : 'Erreur dans le planning Gantt'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} devisParLeServeur={estSousCompteSociete(artisan)} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1478,6 +1489,14 @@ function DashboardPage() {
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
             </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── AGENTS IA (Société BTP) — Fixy, Max Expert, Léa, Alfredo, Tempo, comme le dashboard syndic v54.
+              Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
+          {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
+            <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
+              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} />
             </FiletSocieteBtp>
           )}
 
@@ -1738,14 +1757,15 @@ function DashboardPage() {
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              fetch(`/api/availability?artisan_id=${artisan.id}`),
+              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${artisan.id}`),
+              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
-              lireAbsencesArtisan(artisan.id),
+              lireAbsencesArtisan(ficheAgenda ?? artisan.id),
             ])
             const availJson = await availRes.json()
             setAvailability(availJson.data || [])
@@ -1753,13 +1773,15 @@ function DashboardPage() {
             if (bkRes.data) setBookings(bkRes.data)
             try {
               const dsJson = await dsRes.json()
-              if (dsJson.dayServices) setDayServices(dsJson.dayServices)
+              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
+              if (dsJson.data) setDayServices(dsJson.data)
             } catch { toast.error('Erreur lors du chargement des disponibilités') }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.
               const absencesLues = absencesDetaillees(absJson.data)
-              if (absencesLues) setAbsences(absencesLues)
+              // Même fusion qu'à l'ouverture de l'agenda : les saisies gardées dans le navigateur restent affichées.
+              if (absencesLues) setAbsences(prev => fusionnerAbsences(absencesLues, prev))
             } catch { toast.error('Erreur lors du chargement des absences') }
           }}
         />

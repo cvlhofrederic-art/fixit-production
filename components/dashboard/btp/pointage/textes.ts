@@ -4,15 +4,33 @@ import {
   ECART_ALERTE_M, PRECISION_APPROXIMATIVE_M, PRECISION_MAX_PLACEMENT_M, type EcartPlacement, type RaisonSansMesure,
 } from './positionSurPlace'
 
-/** Information des employés sur ce que le pointage automatique enregistre (affichée avant l'activation). */
-export function noticePointage(isPt: boolean): { titre: string; points: string[] } {
+/**
+ * « Le mode automatique est facultatif » : sans le téléphone en poche là où il n'est pas proposé (`enPoche` faux : appli
+ * Android, d'où il est retiré, voir arrierePlanRetireIci).
+ */
+function pointFacultatif(isPt: boolean, enPoche: boolean): string {
+  if (isPt) {
+    return enPoche
+      ? 'O modo automático é facultativo: funciona com esta página aberta e, na app Vitfix Pro, também com o telemóvel no bolso se o ativar além disso. Pode pará-lo a qualquer momento; o registo manual tem o mesmo valor.'
+      : 'O modo automático é facultativo: funciona com esta página aberta. Pode pará-lo a qualquer momento; o registo manual tem o mesmo valor.'
+  }
+  return enPoche
+    ? 'Le mode automatique est facultatif : il fonctionne page ouverte et, dans l’appli Vitfix Pro, aussi téléphone en poche si vous l’activez en plus. Vous pouvez l’arrêter à tout moment ; le pointage à la main a la même valeur.'
+    : 'Le mode automatique est facultatif : il fonctionne page ouverte. Vous pouvez l’arrêter à tout moment ; le pointage à la main a la même valeur.'
+}
+
+/**
+ * Information des employés sur ce que le pointage automatique enregistre (affichée avant l'activation). `enPoche` faux
+ * dans l'appli Android, d'où le pointage téléphone en poche est retiré : il n'y est pas annoncé.
+ */
+export function noticePointage(isPt: boolean, enPoche: boolean): { titre: string; points: string[] } {
   return isPt
     ? {
         titre: 'Registo de horas: o que é registado',
         points: [
           'Apenas a obra, a hora de chegada, a hora de saída e o modo (automático ou manual).',
           'Em modo automático, a sua posição GPS e a distância à obra ficam no seu telemóvel: não são enviadas nem guardadas.',
-          'O modo automático é facultativo: funciona com esta página aberta e, na app Vitfix Pro, também com o telemóvel no bolso se o ativar além disso. Pode pará-lo a qualquer momento; o registo manual tem o mesmo valor.',
+          pointFacultatif(true, enPoche),
           'Estas informações são visíveis pela sua entidade empregadora, para o registo do seu tempo de trabalho.',
         ],
       }
@@ -21,7 +39,7 @@ export function noticePointage(isPt: boolean): { titre: string; points: string[]
         points: [
           'Seulement le chantier, l’heure d’arrivée, l’heure de départ et le mode (automatique ou à la main).',
           'En mode automatique, votre position GPS et la distance au chantier restent sur votre téléphone : elles ne sont ni envoyées ni conservées.',
-          'Le mode automatique est facultatif : il fonctionne page ouverte et, dans l’appli Vitfix Pro, aussi téléphone en poche si vous l’activez en plus. Vous pouvez l’arrêter à tout moment ; le pointage à la main a la même valeur.',
+          pointFacultatif(false, enPoche),
           'Ces informations sont visibles par votre employeur, pour le décompte de votre temps de travail.',
         ],
       }
@@ -30,10 +48,11 @@ export function noticePointage(isPt: boolean): { titre: string; points: string[]
 /**
  * Rappel au gérant avant d'activer le pointage automatique (recherche du 16/11/2026 sur les sources officielles :
  * Conseil d'État 15/12/2017 n° 403776, Code du travail L.1222-4 et L.2312-38, CNIL ; Código do Trabalho art. 20,
- * CNPD délibération 7680/2014 et liste des traitements soumis à analyse d'impact).
+ * CNPD délibération 7680/2014 et liste des traitements soumis à analyse d'impact). `enPoche` faux dans l'appli Android,
+ * d'où le pointage téléphone en poche est retiré (arrierePlanRetireIci) : le point qui le présente n'y est pas affiché.
  */
-export function rappelActivation(isPt: boolean): { titre: string; points: string[]; confirmation: string } {
-  return isPt
+export function rappelActivation(isPt: boolean, enPoche: boolean): { titre: string; points: string[]; confirmation: string } {
+  const { titre, points, pointEnPoche, confirmation } = isPt
     ? {
         titre: 'Antes de ativar o registo automático',
         points: [
@@ -41,8 +60,9 @@ export function rappelActivation(isPt: boolean): { titre: string; points: string
           'Peça o parecer da comissão de trabalhadores, se existir, e faça uma avaliação de impacto (AIPD).',
           'O Código do Trabalho (art. 20.º) proíbe a vigilância à distância para controlar o desempenho profissional, e a CNPD considera a geolocalização de telemóveis uma forma de vigilância à distância: em caso de dúvida, consulte o seu jurista.',
           'Os registos não podem servir para avaliar o desempenho nem para sancionar. O registo manual continua sempre disponível, com o mesmo valor.',
-          'Na app Vitfix Pro, cada trabalhador pode ainda escolher o registo com o telemóvel no bolso (localização « Sempre », zona de pelo menos 150 m à volta da obra, app fechada): só a obra e a hora lhe chegam, mas o acompanhamento é mais intrusivo; nunca o imponha. A CNPD (deliberação 7680/2014) não admite que a entidade empregadora ative o GPS dos telemóveis dos trabalhadores: peça o parecer de um advogado antes de o utilizar.',
         ],
+        pointEnPoche:
+          'Na app Vitfix Pro, cada trabalhador pode ainda escolher o registo com o telemóvel no bolso (localização « Sempre », zona de pelo menos 150 m à volta da obra, app fechada): só a obra e a hora lhe chegam, mas o acompanhamento é mais intrusivo; nunca o imponha. A CNPD (deliberação 7680/2014) não admite que a entidade empregadora ative o GPS dos telemóveis dos trabalhadores: peça o parecer de um advogado antes de o utilizar.',
         confirmation: 'Informei os meus trabalhadores e cumpri as formalidades acima.',
       }
     : {
@@ -52,10 +72,27 @@ export function rappelActivation(isPt: boolean): { titre: string; points: string
           'Consultez le CSE s’il y en a un (entreprise de 50 salariés et plus) et réalisez une analyse d’impact (AIPD).',
           'La jurisprudence n’admet le contrôle du temps de travail par géolocalisation que si aucun autre moyen ne le permet : le pointage automatique reste une aide facultative pour le salarié, le pointage à la main a toujours la même valeur.',
           'Les pointages ne doivent servir ni à mesurer la performance ni à sanctionner.',
-          'Dans l’appli Vitfix Pro, chaque salarié peut en plus choisir le pointage téléphone en poche (localisation « Toujours », zone d’au moins 150 m autour du chantier, appli fermée) : seuls le chantier et l’heure vous parviennent, mais le suivi est plus intrusif ; ne l’imposez jamais. Pour des salariés au Portugal, la CNPD (délibération 7680/2014) n’admet pas que l’employeur fasse activer le GPS de leurs téléphones : demandez l’avis d’un avocat avant de l’utiliser.',
         ],
+        pointEnPoche:
+          'Dans l’appli Vitfix Pro, chaque salarié peut en plus choisir le pointage téléphone en poche (localisation « Toujours », zone d’au moins 150 m autour du chantier, appli fermée) : seuls le chantier et l’heure vous parviennent, mais le suivi est plus intrusif ; ne l’imposez jamais. Pour des salariés au Portugal, la CNPD (délibération 7680/2014) n’admet pas que l’employeur fasse activer le GPS de leurs téléphones : demandez l’avis d’un avocat avant de l’utiliser.',
         confirmation: 'J’ai informé mes salariés et accompli les formalités ci-dessus.',
       }
+  return { titre, points: enPoche ? [...points, pointEnPoche] : points, confirmation }
+}
+
+/**
+ * Pointage automatique activé pour la société : ce qu'en lit le gérant. Sans la phrase sur le téléphone en poche dans
+ * l'appli Android, d'où il est retiré (`enPoche` faux, voir arrierePlanRetireIci).
+ */
+export function messageAutoActive(isPt: boolean, enPoche: boolean): string {
+  if (isPt) {
+    return enPoche
+      ? 'Cada colaborador pode ativá-lo no seu telemóvel, no separador Registar ponto. Desativá-lo desliga também o registo com o telemóvel no bolso de todos: cada um terá de o reativar na app.'
+      : 'Cada colaborador pode ativá-lo no seu telemóvel, no separador Registar ponto.'
+  }
+  return enPoche
+    ? 'Chaque employé peut l’activer sur son téléphone, dans l’onglet Pointer. La désactiver coupe aussi le pointage téléphone en poche de tous : chacun devra le réactiver dans l’appli.'
+    : 'Chaque employé peut l’activer sur son téléphone, dans l’onglet Pointer.'
 }
 
 /** Compte non relié à une fiche employé (ou relié à plusieurs) : ce qu'il faut faire. */
@@ -116,6 +153,7 @@ export function messageErreurPointage(code: string, isPt: boolean): string {
     pointage_auto_desactive: ['Le pointage automatique n’est pas activé pour votre société : pointez à la main.', 'O registo automático não está ativado para a sua empresa: registe o ponto manualmente.'],
     chantier_sans_position: ['Ce chantier n’a pas de position GPS : pointez à la main.', 'Esta obra não tem posição GPS: registe o ponto manualmente.'],
     fiche_absente: ['Votre compte n’est relié à aucune fiche employé.', 'A sua conta não está ligada a nenhuma ficha de colaborador.'],
+    perimetre_illisible: ['Votre accès n’a pas pu être vérifié pour le moment : rien n’a été enregistré. Réessayez dans un instant.', 'Não foi possível verificar o seu acesso neste momento: nada foi registado. Tente novamente dentro de instantes.'],
     fiche_ambigue: ['Plusieurs fiches employé portent votre adresse e-mail.', 'Várias fichas de colaborador têm o seu e-mail.'],
     aucun_pointage_en_cours: ['Aucun pointage en cours.', 'Nenhum registo em curso.'],
     pointage_different: ['Le pointage en cours n’a pas été commencé automatiquement sur ce chantier : terminez-le à la main.', 'O registo em curso não foi iniciado automaticamente nesta obra: termine-o manualmente.'],
@@ -300,6 +338,13 @@ export function messageArrierePlanEchec(isPt: boolean): string {
   return isPt
     ? 'Não foi possível ativar o registo com o telemóvel no bolso. Tente de novo.'
     : 'Le pointage téléphone en poche n’a pas pu être activé. Réessayez.'
+}
+
+/** Appli Android (mode retiré le 26/11/2026) : ce qu'une version de test de l'appli y avait activé vient d'être coupé. */
+export function messageArrierePlanRetire(isPt: boolean): string {
+  return isPt
+    ? 'O registo com o telemóvel no bolso já não está disponível na app Android: foi desligado neste telemóvel. Registe o ponto com a página aberta ou manualmente.'
+    : 'Le pointage téléphone en poche n’est plus proposé dans l’appli Android : il a été coupé sur ce téléphone. Pointez page ouverte ou à la main.'
 }
 
 /** Chantiers suivis par le téléphone (zones du système), mis à jour à chaque ouverture de l'écran. */

@@ -1,6 +1,6 @@
 // Textes de l'écran Outillage et véhicules (société BTP), en français et en portugais d'Europe.
 
-import { decalerDate, type EtatVerification, type TypeOutil } from '@/lib/btp/outillage-regles'
+import { decalerDate, type EtatVerification, type GroupeOutil, type TypeOutil } from '@/lib/btp/outillage-regles'
 
 const JOURS_PT = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
 const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
@@ -26,6 +26,24 @@ export function libelleType(type: TypeOutil, isPt: boolean, pluriel = false): st
 }
 
 export const iconeType = (type: TypeOutil) => (type === 'vehicule' ? '🚐' : '🔧')
+
+// Catégories (28/11/2026). Icônes toutes présentes dès Emoji 1.0 (2015) : lisibles aussi sur un vieux téléphone
+// Android (l'appli accepte Android 7, minSdkVersion 24).
+const GROUPES: Record<GroupeOutil, { icone: string; pt: string; fr: string }> = {
+  main: { icone: '🔨', pt: 'Ferramentas de mão', fr: 'Outillage à main' },
+  electroportatif: { icone: '🔌', pt: 'Ferramentas elétricas', fr: 'Outillage électroportatif' },
+  echafaudage: { icone: '🏗️', pt: 'Andaimes e escadas', fr: 'Échafaudages et échelles' },
+  coffrage: { icone: '🔩', pt: 'Cofragem e escoramento', fr: 'Coffrage et étaiement' },
+  machines: { icone: '⚙️', pt: 'Máquinas e equipamentos', fr: 'Machines et matériel' },
+  mesure: { icone: '📏', pt: 'Medição e nivelamento', fr: 'Mesure et nivellement' },
+  securite: { icone: '⛑️', pt: 'Segurança e EPI', fr: 'Sécurité et EPI' },
+  autre: { icone: '🔧', pt: 'Outras ferramentas', fr: 'Autres outils' },
+  vehicule: { icone: '🚐', pt: 'Viaturas', fr: 'Véhicules' },
+  sans: { icone: '🔧', pt: 'Sem categoria', fr: 'Sans catégorie' },
+}
+
+export const libelleGroupe = (groupe: GroupeOutil, isPt: boolean): string => (isPt ? GROUPES[groupe].pt : GROUPES[groupe].fr)
+export const iconeGroupe = (groupe: GroupeOutil): string => GROUPES[groupe].icone
 
 /** Badge d'état de la vérification d'un chantier : texte et couleur (classes v5-badge-*). */
 export function badgeVerification(etat: EtatVerification, vendredi: string, isPt: boolean): { texte: string; couleur: string } {
@@ -54,6 +72,7 @@ export function resumeVerification(manquants: number, enPanne: number, isPt: boo
 export function messageErreurOutillage(code: string, isPt: boolean): string {
   const messages: Record<string, [string, string]> = {
     acces_refuse: ['Vous n’avez pas accès à ce module. Demandez-le à votre gérant.', 'Não tem acesso a este módulo. Peça acesso ao seu gerente.'],
+    perimetre_illisible: ['Votre accès n’a pas pu être vérifié pour le moment. Réessayez dans un instant.', 'Não foi possível verificar o seu acesso neste momento. Tente novamente dentro de instantes.'],
     observations_requises: ['Aucun outil sur ce chantier : écrivez une remarque pour envoyer la vérification.', 'Nenhuma ferramenta nesta obra: escreva uma observação para enviar a verificação.'],
     reserve_btp: ['Module réservé aux sociétés du BTP.', 'Módulo reservado às empresas de construção.'],
     reserve_a_la_gestion: ['Seul le gérant (ou un compte en accès complet) modifie le répertoire.', 'Só o gerente (ou uma conta com acesso total) altera o inventário.'],
@@ -65,6 +84,14 @@ export function messageErreurOutillage(code: string, isPt: boolean): string {
     fiche_absente: ['Votre compte n’est relié à aucune fiche employé (même adresse e-mail que dans Équipes).', 'A sua conta não está ligada a nenhuma ficha de colaborador (o mesmo e-mail que em Equipas).'],
     fiche_ambigue: ['Plusieurs fiches employé portent votre adresse e-mail : prévenez votre gérant.', 'Várias fichas de colaborador têm o seu e-mail: avise o seu gerente.'],
     migration_requise: ['Disponible après la mise à jour de la base de données (migration du 26/11/2026).', 'Disponível após a atualização da base de dados (migração de 26/11/2026).'],
+    migration_categorie: ['Les catégories seront disponibles après la mise à jour de la base de données (migration du 28/11/2026) : rien n’a été enregistré.', 'As categorias ficam disponíveis após a atualização da base de dados (migração de 28/11/2026): nada foi guardado.'],
+    migration_points: ['Les points de chantier et le rangement des outils dans les véhicules seront disponibles après la mise à jour de la base de données (migration du 28/11/2026).', 'Os pontos de obra e as ferramentas guardadas nas viaturas ficam disponíveis após a atualização da base de dados (migração de 28/11/2026).'],
+    emplacement_multiple: ['Un élément ne peut être qu’à un seul endroit.', 'Um elemento só pode estar num sítio.'],
+    viatura_dans_viatura: ['Un véhicule ne se range pas dans un autre véhicule.', 'Uma viatura não se guarda dentro de outra viatura.'],
+    viatura_introuvable: ['Ce véhicule a été retiré ou n’existe plus. Rechargez la page.', 'Esta viatura foi retirada ou já não existe. Recarregue a página.'],
+    viatura_com_ferramentas: ['Ce véhicule contient des outils : déchargez-les avant d’en faire un outil.', 'Esta viatura tem ferramentas: descarregue-as antes de a transformar em ferramenta.'],
+    point_introuvable: ['Ce point de chantier a été supprimé. Rechargez la page.', 'Este ponto de obra foi apagado. Recarregue a página.'],
+    trop_de_points: ['Nombre maximal de points de chantier atteint (100) : supprimez-en un avant d’en créer un autre.', 'Número máximo de pontos de obra atingido (100): apague um antes de criar outro.'],
     reseau: ['Pas de réseau : rien n’a été enregistré. Réessayez.', 'Sem rede: nada foi guardado. Tente novamente.'],
   }
   const message = messages[code]
