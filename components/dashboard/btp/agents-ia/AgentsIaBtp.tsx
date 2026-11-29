@@ -2,9 +2,10 @@
 
 /**
  * Page d'un agent IA du logiciel BTP (Fixy, Max Expert, Léa, Alfredo, Tempo), rubrique « Agents IA » du menu.
- * Reprise exacte de la page agent du dashboard syndic v54 (demande du 28/11/2026) : même composant `AgentChatPage`,
- * mêmes couleurs et polices (tokens v54 sous #syndic-dashboard-v54, comme /fr/syndic/v54-fr), mêmes avatars, même
- * fonctionnement (historique envoyé à chaque question, action de Fixy exécutée seulement après « Confirmer »).
+ * Reprise de la page agent du dashboard syndic v54 (demande du 28/11/2026) : même composant `AgentChatPage`, mêmes
+ * avatars, même fonctionnement (historique envoyé à chaque question, action de Fixy exécutée seulement après
+ * « Confirmer »). Aux couleurs et à la police du tableau de bord BTP pro (29/11/2026) : AgentsIaBtp.module.css donne
+ * aux variables --v54-* de la page les valeurs du thème BTP V5 (jaune, gris, cartes blanches).
  *
  * Les réponses viennent de POST /api/btp/agent (Groq, relais Workers AI, comme les autres IA du BTP), qui lit les données de la société selon les
  * droits du compte. L'action de Fixy (créer un chantier) passe par le même chemin que l'écran Chantiers.
@@ -14,14 +15,11 @@ import { AgentChatPage } from '@/components/syndic-dashboard/v54/primitives/agen
 import type { AgentChatMessage, AgentReponse } from '@/components/syndic-dashboard/v54/primitives/agent-chat-page/AgentChatPage'
 import { ToastProvider } from '@/components/syndic-dashboard/v54/primitives/toast'
 import { V54LocaleProvider } from '@/lib/syndic/v54/i18n/context'
-import '@/components/syndic-dashboard/v54/tokens/tokens.css'
-import '@/components/syndic-dashboard/v54/tokens/fonts.css'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import type { AgentBtp, LangueAgentBtp } from '@/lib/btp/agents/agents'
 import { confirmationChantierCree, decrireActionFixyBtp } from '@/lib/btp/agents/actions-fixy'
 import { demanderAgentBtp } from './demander-agent'
 import { TEXTES_AGENTS_BTP } from './agents-btp.messages'
-import { policesAgentsBtp } from './polices'
 import styles from './AgentsIaBtp.module.css'
 
 /** Avatars des agents (public/*-avatar.png), les mêmes que côté syndic. */
@@ -70,7 +68,7 @@ export default function AgentsIaBtp({ agent, isPt, artisanId, userId }: Readonly
   }, [agent, langue, add])
 
   return (
-    <div id="syndic-dashboard-v54" className={`${policesAgentsBtp} ${styles.cadre}`} data-agent-btp={agent}>
+    <div className={styles.cadre} data-agent-btp={agent}>
       <V54LocaleProvider locale={isPt ? 'pt-PT' : 'fr-FR'}>
         <ToastProvider>
           {/* key : un fil par agent (passer de Fixy à Max ne transmet pas la conversation de Fixy à Max). */}
