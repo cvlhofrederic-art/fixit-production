@@ -247,7 +247,8 @@ export async function livrerMission(sb: SupabaseClient, m: LivraisonMission): Pr
           sender_id: m.senderId,
           type: 'ordre_mission',
           content: m.description,
-          metadata: { cote: 'donneur_ordre', ...refs, ...marque },
+          // `cote` après les étalements : aucune référence ne peut changer le côté de l'ordre.
+          metadata: { ...refs, ...marque, cote: 'donneur_ordre' },
           ordre_mission: {
             titre: m.titre,
             adresse: m.adresse,

@@ -380,6 +380,16 @@ describe('POST /api/pro/messagerie — message du prestataire', () => {
     expect(appelsSur('artisan_notifications')).toHaveLength(0)
   })
 
+  it("côté imposé : un corps qui annonce cote 'donneur_ordre' est refusé (400), rien n'est écrit", async () => {
+    h.etat.repondre = convPro
+    const res = await POST(requete('POST', {
+      artisan_user_id: MOI, contact_id: MOI, contact_type: 'pro', content: 'Ordre du syndic', type: 'text',
+      metadata: { cote: 'donneur_ordre' },
+    }))
+    expect(res.status).toBe(400)
+    expect(appelsSur('conversation_messages', 'insert')).toHaveLength(0)
+  })
+
   it('document : message text, metadata.document conservé (montant arrondi au centime)', async () => {
     h.etat.repondre = convPro
     const document = { type: 'devis', reference: 'D-2026-014', montant_ttc: 640.004, description: 'Remplacement colonne EF', date: '2026-10-12' }
