@@ -12,7 +12,9 @@
 //
 // Qui écrit la fiche de la société : le module `settings` en FULL, soit par défaut le co-gérant et la secrétaire
 // (lib/permissions.ts). Le comptable et les salariés de terrain l'ont en lecture : « Mon profil » s'ouvre pour leur mot
-// de passe, mais rien de ce qu'ils y tapent ne part sur la fiche de l'entreprise.
+// de passe, mais rien de ce qu'ils y tapent ne part sur la fiche de l'entreprise. Seule exception (28/11/2026) : les
+// prestations par jour, rangées dans un repère de la présentation (`bio`), s'écrivent avec le module `horaires` en FULL
+// (/api/availability-services, accesSousCompteAFiche).
 //
 // Un sous-compte qui a SA PROPRE fiche (compte invité qui avait déjà un profil) garde le chemin d'origine : le tableau
 // de bord lui affiche cette fiche-là (app/(commun)/pro/dashboard/page.tsx ne passe par la société que sans fiche), et
@@ -97,6 +99,41 @@ export async function ficheSocieteDuSousCompte(
   const ficheId = typeof fiche.id === 'string' ? fiche.id : ''
   if (!ficheId) return refus(409, 'fiche_societe_absente')
   return { ok: true, ficheId, fiche, perimetre }
+}
+
+/**
+ * Routes « propriétaire » de l'agenda et des horaires (absences, créneaux, prestations par jour), après l'échec de leur
+ * contrôle d'origine : la fiche visée est-elle celle de la société de ce compte invité, et son rôle a-t-il le niveau
+ * voulu sur le module (lecture : READ ou FULL ; écriture : FULL) ? Sur le modèle de /api/artisan-photos.
+ *
+ *   null          → la route rend son refus d'origine, inchangé : compte qui n'est pas un sous-compte sans fiche à lui
+ *                   (artisan, gérant titulaire, super_admin…), ou fiche qui n'est pas celle de sa société ;
+ *   'autorise'    → la fiche est celle de sa société et le niveau suffit ;
+ *   NextResponse  → la fiche est celle de sa société mais son rôle ne le permet pas (403, `codeRefus`), la société ne
+ *                   se résout pas (409, 500), ou ses droits sont momentanément illisibles (503 « réessayez », avec
+ *                   Retry-After) : le refus à rendre tel quel, avec un code que l'écran traduit.
+ *
+ * La fiche de la société est lue avant le contrôle du droit : un compte sans le droit qui viserait la fiche d'une autre
+ * entreprise garde le refus d'origine, au lieu d'un motif qui parlerait de « sa » société.
+ */
+export async function accesSousCompteAFiche(
+  user: User,
+  admin: SupabaseClient,
+  ficheVisee: string,
+  module: string,
+  acces: 'lecture' | 'ecriture',
+  codeRefus: CodeRefusDocuments,
+): Promise<'autorise' | NextResponse | null> {
+  if (getUserRole(user) !== 'pro_societe') return null
+  const fiche = await ficheSocieteDuSousCompte(user, admin, () => true)
+  if (!fiche) return null
+  // Panne de lecture des droits : 503 « réessayez » avec Retry-After, comme les autres routes de la fiche (#877).
+  if (!fiche.ok) return reponseRefusFiche(fiche)
+  if (fiche.ficheId !== ficheVisee) return null
+  const niveau = niveauSur(fiche.perimetre, module)
+  const permis = acces === 'ecriture' ? niveau === 'FULL' : niveau !== 'NONE'
+  if (!permis) return NextResponse.json({ error: messageRefusFr(codeRefus), code: codeRefus }, { status: 403 })
+  return 'autorise'
 }
 
 /**

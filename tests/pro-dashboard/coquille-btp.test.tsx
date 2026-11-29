@@ -21,7 +21,7 @@
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
  */
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 
@@ -568,6 +568,35 @@ describe('tableau de bord — identifiant donné à l’organisation du menu', (
     await ouvrir(utilisateur('artisan'))
     expect(mocks.useModuleCategories).toHaveBeenCalled()
     expect(mocks.useModuleCategories.mock.calls.every((appel) => appel[1] === undefined)).toBe(true)
+  })
+})
+
+// Agenda et horaires d'un compte invité (28/11/2026) : ceux de la fiche de SA société. La page les chargeait sous son
+// propre compte, qui n'est la ligne d'aucune fiche : créneaux vides, absences enregistrées nulle part.
+describe('tableau de bord — fiche de l’agenda et des horaires', () => {
+  type HookEspion = Mock<(...args: unknown[]) => unknown>
+  const hooksAgenda = async () => {
+    const hooks = await import('@/hooks/dashboard') as unknown as { useAbsences: HookEspion; useAvailability: HookEspion }
+    const { loadCalendarData } = hooks.useAvailability() as { loadCalendarData: HookEspion }
+    return { useAbsences: hooks.useAbsences, loadCalendarData }
+  }
+
+  it('compte invité, ?p=calendar : agenda de la fiche de la société, sans créneaux par défaut ; cache sous son compte', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('pro_societe', CO_GERANT_INVITE), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-gerant', false))
+    expect(loadCalendarData).not.toHaveBeenCalledWith('compte-1')
+    expect(useAbsences).toHaveBeenLastCalledWith('compte-1', false, 'fiche-gerant')
+  })
+
+  it('artisan, ?p=calendar : sa fiche, comme avant', async () => {
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-1', true))
+    expect(useAbsences).toHaveBeenLastCalledWith('fiche-1', false, 'fiche-1')
   })
 })
 
