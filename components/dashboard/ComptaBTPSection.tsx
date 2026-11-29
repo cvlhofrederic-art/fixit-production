@@ -9,6 +9,7 @@ import { signalerChargementImpossible, signalerEcritureRefusee, signalerPlafonds
 import { formatPrice } from '@/lib/utils'
 import { calculateBossCost, calculateEmployeeCost } from '@/lib/payroll/engine'
 import { getCompanyTypesByCountry, resolveCompanyType } from '@/lib/config/companyTypes'
+import { REGIMES_TVA } from '@/lib/btp/pays-societe'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
 import type { ChantierContext, ChantierCosts, ChantierProfitability, KPIAlert, WorkerDetail } from '@/lib/services/pipeline-types'
@@ -41,13 +42,7 @@ function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractio
 function fmtDec(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 
 // STATUT_LABELS now derived from companyTypes config (handled dynamically below)
-// Régimes de TVA français : le libellé portugais le dit, comme les types de société (« SARL (França) »).
-const TVA_LABELS: Record<string, { fr: string; pt: string }> = {
-  reel_normal: { fr: 'Réel normal', pt: 'Regime real normal (França)' },
-  reel_simplifie: { fr: 'Réel simplifié', pt: 'Regime real simplificado (França)' },
-  franchise: { fr: 'Franchise de TVA', pt: 'Franquia de IVA (França)' },
-  mini_reel: { fr: 'Mini-réel', pt: 'Mini-real (França)' },
-}
+// Régimes de TVA / IVA : ceux du pays de la société (lib/btp/pays-societe.ts, REGIMES_TVA).
 
 const ECHEC_FRAIS_FIXE = 'Le frais fixe n\'a pas été enregistré. Réessayez dans un instant.'
 const SUPPRESSION_FRAIS_FIXE_IMPOSSIBLE = 'Le frais fixe n\'a pas été supprimé. Réessayez dans un instant.'
@@ -71,7 +66,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dl = isPt ? 'pt-PT' : 'fr-FR'
-  const { settings, save: saveSettings, loading: loadingS } = useBTPSettings()
+  // Pays, type de société et régime de TVA : ceux de la société (sa fiche), pas ceux de la langue de l'écran.
+  const { settings, save: saveSettings, loading: loadingS } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined)
 
   const [data, setData] = useState<RentaData[]>([])
   const [loading, setLoading] = useState(true)
@@ -383,26 +379,16 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'País' : 'Pays'}</label>
-              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.country || 'FR'}
-                onChange={e => {
-                  const c = e.target.value as 'FR' | 'PT'
-                  const defType = c === 'FR' ? 'sarl' : 'lda'
-                  const config = resolveCompanyType(defType, c)
-                  saveSettings({
-                    country: c,
-                    company_type: defType,
-                    statut_juridique: defType,
-                    taux_is: Math.round(config.default_taux_is * 100),
-                    charges_patronales_pct: Math.round(config.employer_charge_rate * 100),
-                  })
-                }}>
+              {/* Pays de la société, tiré de sa fiche : il ne se choisit pas ici (settings_btp n'a pas de colonne pays). */}
+              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.country || 'FR'} disabled
+                title={isPt ? 'País da empresa, definido pela sua ficha' : 'Pays de la société, défini par sa fiche'}>
                 <option value="FR">{isPt ? 'França' : 'France'}</option>
                 <option value="PT">Portugal</option>
               </select>
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Tipo de empresa' : 'Type de société'}</label>
-              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.company_type || settings.statut_juridique || 'sarl'}
+              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.statut_juridique || settings.company_type || 'sarl'}
                 onChange={e => {
                   const ct = e.target.value
                   const config = resolveCompanyType(ct, (settings.country || 'FR') as 'FR' | 'PT')
@@ -423,7 +409,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Regime de IVA' : 'Régime de TVA'}</label>
               <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.regime_tva}
                 onChange={e => saveSettings({ regime_tva: e.target.value })}>
-                {Object.entries(TVA_LABELS).map(([k, v]) => <option key={k} value={k}>{isPt ? v.pt : v.fr}</option>)}
+                {REGIMES_TVA[(settings.country || 'FR') as 'FR' | 'PT'].map(r => <option key={r.cle} value={r.cle}>{isPt ? r.pt : r.fr}</option>)}
               </select>
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
