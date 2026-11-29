@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
 import { resolveCompanyType } from '@/lib/config/companyTypes'
-import { paysFicheBtp, reglagesDuPays } from '@/lib/btp/pays-societe'
+import { paysFicheBtp, reglagesDuPays, valeursCalculeesAEnregistrer } from '@/lib/btp/pays-societe'
 import { messagePlafondAtteint } from '@/lib/btp/plafonds-lecture'
 import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
 import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
@@ -1028,7 +1028,7 @@ const DEFAULT_SETTINGS_PT: BTPSettings = {
   taux_cotisations_patron: 24,
   statut_juridique: 'lda',
   regime_tva: 'reel_normal',
-  taux_is: 21,
+  taux_is: 19, // IRC 2026, taux normal (lib/config/companyTypes.ts) ; 21 avant le 29/11/2026
   frais_fixes_mensuels: [],
   objectif_marge_pct: 20,
   amortissements_mensuels: 0,
@@ -1051,7 +1051,8 @@ function getDefaultSettings(pays: 'FR' | 'PT'): BTPSettings {
 const CHAMPS_HORS_BASE = new Set<string>(['country', 'company_type'])
 
 // Settings cache (par pays : un gérant de deux sociétés ne retrouve pas les réglages de l'autre pays)
-let _settingsCache: { data: BTPSettings; at: number; pays: 'FR' | 'PT' } | null = null
+// `ligne` : la ligne settings_btp existe en base (false : elle sera créée au premier enregistrement).
+let _settingsCache: { data: BTPSettings; at: number; pays: 'FR' | 'PT'; ligne: boolean } | null = null
 const SETTINGS_CACHE_TTL = 300_000 // 5 min
 
 /**
@@ -1066,6 +1067,9 @@ export function useBTPSettings(fiche?: unknown) {
   const hasFresh = _settingsCache !== null && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages
   const [brut, setSettings] = useState<BTPSettings>(hasFresh ? _settingsCache!.data : getDefaultSettings(paysReglages))
   const [loading, setLoading] = useState(!hasFresh)
+  // Pas encore de ligne en base : le premier enregistrement la crée, et la base remplirait les colonnes non envoyées de
+  // ses défauts français (sarl, 25/45/45). Il envoie donc toutes les valeurs calculées pour la société.
+  const ligneEnBase = useRef<boolean>(hasFresh ? _settingsCache!.ligne : true)
   const settings = useMemo(
     () => (paysFiche ? reglagesDuPays(brut, paysFiche, formeFiche) : brut),
     [brut, paysFiche, formeFiche],
@@ -1079,9 +1083,11 @@ export function useBTPSettings(fiche?: unknown) {
       if (json.settings) {
         // settings_btp n'a ni pays ni type de société : ils viennent des valeurs par défaut du pays des réglages.
         const merged = { ...getDefaultSettings(paysReglages), ...json.settings }
+        ligneEnBase.current = true
         setSettings(merged)
-        _settingsCache = { data: merged, at: Date.now(), pays: paysReglages }
+        _settingsCache = { data: merged, at: Date.now(), pays: paysReglages, ligne: true }
       } else {
+        ligneEnBase.current = false
         // No saved settings yet — try to initialize from user_metadata.legal_structure
         try {
           // user_metadata est dans la session locale : pas d'aller-retour réseau ni de getUser() ici.
@@ -1125,11 +1131,15 @@ export function useBTPSettings(fiche?: unknown) {
 
   const save = useCallback(async (changes: Partial<BTPSettings>) => {
     const prev = brut
-    const updated = { ...brut, ...changes }
+    // Valeurs calculées pour la société (type, régime, taux jamais saisis : lib/btp/pays-societe.ts) enregistrées avec la
+    // modification, sinon la saisie d'un seul taux ferait revenir les autres aux défauts français de la base.
+    const ligneAvant = ligneEnBase.current
+    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? brut : {}, settings), ...changes } as Partial<BTPSettings>
+    const updated = { ...brut, ...complet }
     setSettings(updated)
-    _settingsCache = { data: updated, at: Date.now(), pays: paysReglages }
+    _settingsCache = { data: updated, at: Date.now(), pays: paysReglages, ligne: true }
     // Pays et type de société n'ont pas de colonne : envoyés, ils faisaient refuser toute la modification (400).
-    const colonnes = Object.fromEntries(Object.entries(changes).filter(([champ]) => !CHAMPS_HORS_BASE.has(champ)))
+    const colonnes = Object.fromEntries(Object.entries(complet).filter(([champ]) => !CHAMPS_HORS_BASE.has(champ)))
     if (Object.keys(colonnes).length === 0) return
     try {
       const res = await fetch('/api/btp', {
@@ -1142,13 +1152,14 @@ export function useBTPSettings(fiche?: unknown) {
         await signalerEcritureRefusee(res, MESSAGE_REGLAGES_NON_ENREGISTRES, 'btp-reglages')
         throw new EcritureRefusee(`Settings save failed: ${res.status}`)
       }
+      ligneEnBase.current = true
     } catch (err) {
       console.error('[btp] settings save failed, rolling back:', err)
       if (!(err instanceof EcritureRefusee)) toast.error(MESSAGE_REGLAGES_NON_ENREGISTRES, { id: 'btp-reglages' })
       setSettings(prev)
-      _settingsCache = { data: prev, at: Date.now(), pays: paysReglages }
+      _settingsCache = { data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }
     }
-  }, [brut, paysReglages])
+  }, [brut, settings, paysReglages])
 
   return { settings, loading, save, refresh }
 }
