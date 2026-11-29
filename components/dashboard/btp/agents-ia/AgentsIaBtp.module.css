@@ -1,0 +1,19 @@
+/* Cadre des pages agents IA du BTP : mêmes fond, police et marges que la zone de contenu du dashboard syndic v54
+ * (components/syndic-dashboard/v54/shell/Shell.module.css, .main et .content), pour que la page de conversation
+ * s'affiche à l'identique. Les variables --v54-* viennent de tokens.css, actives sous #syndic-dashboard-v54. */
+
+.cadre {
+  background: var(--v54-paper);
+  color: var(--v54-ink);
+  font-family: var(--v54-font-sans);
+  min-height: 100%;
+  padding: 24px 32px 60px;
+}
+
+@media (max-width: 1280px) {
+  .cadre { padding: 24px; }
+}
+
+@media (max-width: 768px) {
+  .cadre { padding: 20px; }
+}

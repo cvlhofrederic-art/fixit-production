@@ -33,6 +33,7 @@ import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
 import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
@@ -99,6 +100,7 @@ const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTP
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
 // Alerte météo de la veille sur le téléphone (appli seulement, 26/11/2026) : n'affiche rien.
@@ -597,6 +599,7 @@ function DashboardPage() {
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
       settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
       bibliotheque: 'Bibliothèque',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const PAGE_TITLES_PT: Record<string, string> = {
       home: 'Painel', revenus: 'Receitas', stats: 'Estatísticas', prestations: 'Serviços', motifs: 'Serviços',
@@ -612,6 +615,7 @@ function DashboardPage() {
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
       settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
       bibliotheque: 'Biblioteca',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const titles = locale === 'pt' ? PAGE_TITLES_PT : PAGE_TITLES_FR
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
@@ -1485,6 +1489,14 @@ function DashboardPage() {
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
             </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── AGENTS IA (Société BTP) — Fixy, Max Expert, Léa, Alfredo, Tempo, comme le dashboard syndic v54.
+              Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
+          {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
+            <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
+              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} />
             </FiletSocieteBtp>
           )}
 

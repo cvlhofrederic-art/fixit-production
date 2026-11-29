@@ -14,6 +14,8 @@ import { nomDeRubrique, type ModCategory } from '@/hooks/useModuleCategories'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
 import { ALL_PRO_MODULES } from '@/lib/permissions'
+import { AGENTS_BTP, sectionDeLAgent } from '@/lib/btp/agents/agents'
+import { ICONES_AGENTS_BTP, MOTS_CLES_AGENTS_BTP, RUBRIQUE_AGENTS_IA, TEXTES_AGENTS_BTP } from '@/components/dashboard/btp/agents-ia/agents-btp.messages'
 
 interface V5SidebarProps {
   activePage: string
@@ -94,13 +96,16 @@ const PREFETCH_MAP: Record<string, () => void> = {
   pipeline: () => import('@/components/dashboard/PipelineSection'),
   wallet: () => import('@/components/dashboard/WalletConformiteSection'),
   marketplace_btp: () => import('@/components/dashboard/MarketplaceProBTPSection'),
+  ...Object.fromEntries(AGENTS_BTP.map(agent => [sectionDeLAgent(agent), () => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp')])),
 }
 const prefetched = new Set<string>()
 
-function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi }: {
+function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi, pastille }: {
   icon: string; label: string; active?: boolean; badge?: number; onClick: () => void; page?: string
   /** Résultat de recherche que la touche Entrée ouvre. */
   choisi?: boolean
+  /** Pastille d'état « en service » (Fixy, comme dans le menu du syndic v54). */
+  pastille?: boolean
 }) {
   const handleHover = () => {
     if (page && !prefetched.has(page) && PREFETCH_MAP[page]) {
@@ -113,6 +118,7 @@ function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi }: {
       <span className="v5-sb-icon" aria-hidden="true">{icon}</span>
       <span className="v5-sb-label">{label}</span>
       {badge != null && badge > 0 && <span className="v5-sb-badge" aria-label={`${badge}`}>{badge}</span>}
+      {pastille && <span className="v5-sb-pastille" aria-hidden="true" />}
       {choisi && <span className="v5-sb-entree" aria-hidden="true">↵</span>}
     </button>
   )
@@ -129,6 +135,20 @@ export default function V5Sidebar({
     () => (salarieDeTerrain ? MODULES_COMPTE.filter(mod => !COMPTE_FERME_AU_TERRAIN.has(mod.id)) : MODULES_COMPTE),
     [salarieDeTerrain],
   )
+  // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54) : Fixy, Max Expert, Léa, Alfredo, Tempo.
+  // Fermée au salarié de terrain, comme la bulle Fixy : ces agents lisent les chantiers, les équipes et les heures.
+  const agentsMenu = useMemo(() => {
+    if (salarieDeTerrain) return []
+    const langue = isPt ? 'pt' : 'fr'
+    return AGENTS_BTP.map(agent => ({
+      id: sectionDeLAgent(agent),
+      icon: ICONES_AGENTS_BTP[agent],
+      libelle: TEXTES_AGENTS_BTP[langue][agent].name,
+      description: `${TEXTES_AGENTS_BTP[langue][agent].title} ${MOTS_CLES_AGENTS_BTP[langue][agent]}`,
+      pastille: agent === 'fixy',
+    }))
+  }, [isPt, salarieDeTerrain])
+  const nomRubriqueAgents = RUBRIQUE_AGENTS_IA[isPt ? 'pt' : 'fr']
 
   // ─── Recherche de modules (menu dynamique seulement) ───
   const [requete, setRequete] = useState('')
@@ -177,6 +197,9 @@ export default function V5Sidebar({
       vus.add(entree.id)
       cherchables.push(entree)
     }
+    for (const agent of agentsMenu) {
+      ajouter({ id: agent.id, libelle: agent.libelle, rubrique: nomRubriqueAgents, description: agent.description })
+    }
     for (const rubrique of rubriques) {
       for (const mod of rubrique.modules) {
         const motsCles = isPt ? MOTS_CLES[mod.id]?.pt : MOTS_CLES[mod.id]?.fr
@@ -187,7 +210,7 @@ export default function V5Sidebar({
       ajouter({ id: mod.id, libelle: isPt ? mod.pt : mod.fr, rubrique: nomCompte, description: isPt ? mod.descriptionPt : mod.descriptionFr })
     }
     return rechercherModules(requete, cherchables)
-  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte])
+  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte, agentsMenu, nomRubriqueAgents])
 
   const retenus = useMemo(() => new Set(recherche.ids), [recherche])
   // Entrées du bloc « Compte » trouvées par la recherche, sauf celles qu'une rubrique du menu affiche déjà.
@@ -197,8 +220,11 @@ export default function V5Sidebar({
     return modulesCompte.filter(mod => retenus.has(mod.id) && !dejaAuMenu.has(mod.id))
   }, [recherche.active, rubriques, retenus, modulesCompte])
   const idChoisi = choixClavier && retenus.has(choixClavier) ? choixClavier : recherche.meilleur
+  const agentsVisibles = recherche.active ? agentsMenu.filter(agent => retenus.has(agent.id)) : agentsMenu
   const libelleChoisi = useMemo(() => {
     if (!idChoisi) return ''
+    const agent = agentsMenu.find(a => a.id === idChoisi)
+    if (agent) return agent.libelle
     for (const rubrique of rubriques) {
       const mod = rubrique.modules.find(m => m.id === idChoisi)
       if (mod) return mod.name
@@ -206,7 +232,7 @@ export default function V5Sidebar({
     const compte = modulesCompte.find(m => m.id === idChoisi)
     if (!compte) return ''
     return isPt ? compte.pt : compte.fr
-  }, [idChoisi, rubriques, isPt, modulesCompte])
+  }, [idChoisi, rubriques, isPt, modulesCompte, agentsMenu])
 
   const effacerRecherche = () => {
     setRequete('')
@@ -359,6 +385,25 @@ export default function V5Sidebar({
         </div>
       )}
       <div className="v5-sb-nav" ref={zoneNavigation}>
+
+        {/* ═══ AGENTS IA — en tête, comme dans le menu du syndic v54 ═══ */}
+        {agentsVisibles.length > 0 && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{nomRubriqueAgents}</div>
+            {agentsVisibles.map(agent => (
+              <V5SidebarItem
+                key={agent.id}
+                icon={agent.icon}
+                label={agent.libelle}
+                active={activePage === agent.id}
+                onClick={() => ouvrir(agent.id)}
+                page={agent.id}
+                choisi={recherche.active && agent.id === idChoisi}
+                pastille={agent.pastille}
+              />
+            ))}
+          </div>
+        )}
 
         {/* ═══ DYNAMIC — driven by ModulesSection ═══ */}
         {rubriques.map(rubrique => {
