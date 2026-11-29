@@ -95,6 +95,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   // Dépenses des obras (29/11/2026) : la vue de rentabilité ne sépare que les matériaux ; gasolina et portagens se
   // comptent ici, obra par obra, depuis les dépenses rattachées (chantier_id).
   const [depenses, setDepenses] = useState<DepenseObra[]>([])
+  /** Liste des dépenses lue (et visible pour ce compte) : sinon gasolina et portagens sont inconnues, pas nulles. */
+  const [depensesLues, setDepensesLues] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -125,6 +127,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
         if (depensesRes.ok) {
           const j = await depensesRes.json()
           setDepenses(j.depenses || [])
+          // Liste vide et restreinte : le compte ne voit pas les dépenses (droit), ce n'est pas « aucune dépense ».
+          setDepensesLues(!(j.restreint === true && !(j.depenses?.length > 0)))
           signalerPlafondsAtteints(j) // au-delà de 500 dépenses, gasolina et portagens des vieilles obras manquent : on le dit
         }
         // Une liste non chargée s'afficherait vide comme si elle l'était : on le dit.
@@ -142,15 +146,19 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
 
   /**
    * Où est parti l'argent d'une obra : matériaux (vue de rentabilité), gasolina et portagens (dépenses rattachées), et le
-   * reste des « autres dépenses » de la vue sans elles.
+   * reste des « autres dépenses » de la vue sans elles. Dépenses non lues : gasolina et portagens inconnues (null), les
+   * « autres » de la vue restent entières.
    */
   const postesDe = useCallback((d: RentaData) => {
+    if (!depensesLues) return { materiaux: d.total_materiaux, carburant: null, peages: null, autres: d.total_autres || 0 }
     const r = repartitionDepensesObra(depenses, d.chantier_id)
     return {
       materiaux: d.total_materiaux, carburant: r.carburant, peages: r.peages,
       autres: Math.max(0, (d.total_autres || 0) - r.carburant - r.peages),
     }
-  }, [depenses])
+  }, [depenses, depensesLues])
+  /** Montant d'un poste, ou un tiret s'il est inconnu. */
+  const montantOuTiret = (n: number | null, suffixe = '') => (n === null ? '—' : `${fmt(n, dl)}${suffixe}`)
 
   // ── Calculs globaux ───────────────────────────────────────────────────────
   const fraisFixes = useMemo(() => {
@@ -781,8 +789,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                         <td style={{ color: '#EF6C00' }}>{fmt(d.cout_charges_patronales, dl)}</td>
                         <td style={{ color: '#999' }}>{fmt(d.cout_indemnites, dl)}</td>
                         <td>{fmt(postes.materiaux, dl)}</td>
-                        <td>{fmt(postes.carburant, dl)}</td>
-                        <td>{fmt(postes.peages, dl)}</td>
+                        <td>{montantOuTiret(postes.carburant)}</td>
+                        <td>{montantOuTiret(postes.peages)}</td>
                         <td style={{ color: '#EF6C00' }}>{fmt(d.total_depenses, dl)}</td>
                         <td style={{ fontWeight: 600, color: d.benefice_net >= 0 ? '#2E7D32' : '#C62828' }}>{fmt(d.benefice_net, dl)}</td>
                         <td style={{ fontWeight: 600, color: marge >= 15 ? '#2E7D32' : marge >= 0 ? '#EF6C00' : '#C62828' }}>{marge.toFixed(1)}%</td>
@@ -807,8 +815,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 <Row label={isPt ? 'Encargos patronais' : 'Charges patronales'} value={`${fmt(selected.cout_charges_patronales, dl)} €`} color="#EF6C00" />
                 <Row label={isPt ? 'Subsídios' : 'Indemnités'} value={`${fmt(selected.cout_indemnites, dl)} €`} color="#999" />
                 <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(postesDe(selected).materiaux, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={`${fmt(postesDe(selected).carburant, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Portagens' : 'Péages'} value={`${fmt(postesDe(selected).peages, dl)} €`} color="#EF6C00" />
+                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={montantOuTiret(postesDe(selected).carburant, ' €')} color="#EF6C00" />
+                <Row label={isPt ? 'Portagens' : 'Péages'} value={montantOuTiret(postesDe(selected).peages, ' €')} color="#EF6C00" />
                 <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(postesDe(selected).autres, dl)} €`} color="#666" />
                 <div style={{ borderTop: '2px solid #E8E8E8', marginTop: 8, paddingTop: 8 }}>
                   <Row label={isPt ? 'LUCRO LÍQUIDO' : 'BÉNÉFICE NET'} value={`${fmt(selected.benefice_net, dl)} €`}

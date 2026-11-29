@@ -69,17 +69,17 @@ describe('dépenses par obra et par période (écran Contabilidade d’une soci�
     expect(dansLaPeriode('30/11/2026', { annee: 2026 })).toBe(false)
   })
 
-  it('novembre 2026 : une ligne par obra, la plus dépensière d’abord, les dépenses sans obra en dernier', () => {
-    const lignes = lignesParObra(DEPENSES, titres, { annee: 2026, mois: 10 }, 'Sem obra associada')
-    expect(lignes.map(l => l.titre)).toEqual(['Moradia Lilás', 'Telhado Sé', 'Sem obra associada'])
+  it('novembre 2026 : une ligne par obra, la plus dépensière d’abord ; une dépense sans obra n’y figure pas', () => {
+    const lignes = lignesParObra(DEPENSES, titres, { annee: 2026, mois: 10 })
+    // Le transport du 12 novembre sans obra (frais général repris du navigateur, ou obra supprimée) n'est pas montré.
+    expect(lignes.map(l => l.titre)).toEqual(['Moradia Lilás', 'Telhado Sé'])
     // Le transport du 1er décembre et la portagem du 30 octobre sont hors période.
     expect(lignes[0].postes).toEqual({ materiaux: 1250.5, carburant: 111.5, peages: 12.4, autres: 300, total: 1674.4 })
     expect(lignes[1].postes).toEqual({ materiaux: 0, carburant: 80, peages: 0, autres: 0, total: 80 })
-    expect(lignes[2].postes.total).toBe(20)
   })
 
-  it('obra supprimée ou hors de la liste lue : la ligne reste, sans titre inventé', () => {
-    const lignes = lignesParObra([{ chantier_id: 'c-9', category: 'peage', amount: 5, date: '2026-11-02' }], titres, { annee: 2026 }, '—')
+  it('obra absente de la liste des titres lue (plafond, compte restreint) : la ligne reste, sans titre inventé', () => {
+    const lignes = lignesParObra([{ chantier_id: 'c-9', category: 'peage', amount: 5, date: '2026-11-02' }], titres, { annee: 2026 })
     expect(lignes).toEqual([{ cle: 'c-9', titre: '—', postes: { materiaux: 0, carburant: 0, peages: 5, autres: 0, total: 5 } }])
   })
 })

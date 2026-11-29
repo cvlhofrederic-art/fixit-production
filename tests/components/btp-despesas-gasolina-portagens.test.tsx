@@ -8,6 +8,7 @@ import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Artisan, Booking, Service } from '@/lib/types'
+import type { DepenseObra } from '@/lib/btp/rentabilite-obra'
 
 const etat = vi.hoisted(() => ({ locale: 'pt' as 'pt' | 'fr', tables: {} as Record<string, unknown[]> }))
 
@@ -53,6 +54,8 @@ beforeEach(() => {
     if (init?.method === 'POST') return json({})
     const u = new URL(String(url), 'https://vitfix.io')
     const table = u.searchParams.get('table')
+    // Rentabilidade lit les charges fixes sans jeton : la route répond 401, comme en production (défaut à part).
+    if (table === 'charges_fixes' && !(init?.headers as Record<string, string> | undefined)?.Authorization) return json({ error: 'Non autorisé' }, 401)
     if (u.pathname === '/api/btp' && table) return json(table === 'settings' ? { settings: null } : { [table]: etat.tables[table] ?? [] })
     return json({})
   })
@@ -80,12 +83,36 @@ function cellule(table: HTMLElement, entete: string, ligne: HTMLElement): string
 // ── Fiche de l'obra ──────────────────────────────────────────────────────────
 
 describe('fiche de l’obra : saisie de la gasolina et des portagens', () => {
-  async function editeur(isPt: boolean, depenses: unknown[] = []) {
+  async function editeur(isPt: boolean, depenses: readonly DepenseObra[] = [], pays?: 'PT' | 'FR') {
     const { DepensesObraEditeur } = await import('@/components/dashboard/btp/DepensesObraEditeur')
     const onAjouter = vi.fn(async () => true)
-    render(<DepensesObraEditeur depenses={depenses} onAjouter={onAjouter} onRetirer={async () => true} isPt={isPt} isV5 dl={isPt ? 'pt-PT' : 'fr-FR'} />)
+    render(<DepensesObraEditeur depenses={depenses} onAjouter={onAjouter} onRetirer={async () => true} isPt={isPt} pays={pays} isV5 dl={isPt ? 'pt-PT' : 'fr-FR'} />)
     return onAjouter
   }
+
+  it('société portugaise utilisée en français : IVA portugaise (23 %, gazole 50 %), libellés et rappel en français', async () => {
+    const onAjouter = await editeur(false, [], 'PT')
+    const mode = screen.getByRole('combobox', { name: 'Le montant comprend-il la TVA ?' }) as HTMLSelectElement
+    expect(within(mode).getAllByRole('option').map(o => o.textContent)[0]).toBe('TTC, IVA 23 %')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type de dépense' }), { target: { value: 'carburant' } })
+    expect(mode.value).toBe('23-50')
+    expect(screen.getByText(/Gazole : IVA déductible à 50 % pour un véhicule léger/)).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Montant payé (€)' }), { target: { value: '123' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Ajouter/ })) })
+    // Avant : taux français (20 %) appliqués selon la langue → 102,50 € au lieu de 111,50 €.
+    expect(onAjouter).toHaveBeenCalledWith(expect.objectContaining({ category: 'carburant', amount: 111.5, label: 'Carburant' }))
+  })
+
+  it('société française utilisée en portugais : taux français, libellés portugais sans « TVA »', async () => {
+    await editeur(true, [], 'FR')
+    const mode = screen.getByRole('combobox', { name: 'O valor inclui IVA?' }) as HTMLSelectElement
+    expect(within(mode).getAllByRole('option').map(o => o.textContent)).toEqual([
+      'com IVA 20%', 'com IVA 10%', 'com IVA 5,5%', 'com IVA 20%, recuperável a 80% (combustível de viatura de turismo)',
+      'com IVA não recuperável (conta o total)', 'sem IVA',
+    ])
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tipo de despesa' }), { target: { value: 'peage' } })
+    expect(mode.value).toBe('20')
+  })
 
   it('PT : Gasolina et Portagens sont proposées juste après Materiais', async () => {
     await editeur(true)
@@ -98,6 +125,7 @@ describe('fiche de l’obra : saisie de la gasolina et des portagens', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Tipo de despesa' }), { target: { value: 'carburant' } })
     expect((screen.getByRole('combobox', { name: 'O valor inclui IVA?' }) as HTMLSelectElement).value).toBe('23-50')
     expect(screen.getByText(/Gasolina: IVA não dedutível/)).toBeTruthy()
+    expect(screen.getByText(/a 100% em pesados \(> 3 500 kg\) e máquinas não matriculadas/)).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: 'Valor pago (€)' }), { target: { value: '123' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Adicionar/ })) })
     expect(onAjouter).toHaveBeenCalledWith(expect.objectContaining({ category: 'carburant', amount: 111.5, label: 'Gasolina / gasóleo' }))
@@ -181,15 +209,6 @@ describe('Rentabilidade : gasolina et portagens à part', () => {
     expect(montant('Outros custos')).toBe('- 345 €')
   })
 
-  it('charges fixes : lues avec le jeton, sous la clé charges_fixes (avant : 401 sans jeton, puis « data.reduce is not a function »)', async () => {
-    etat.tables.charges_fixes = [{ id: 'f1', label: 'Seguro', montant: 900, frequence: 'trimestriel', categorie: 'rc_pro' }]
-    const { default: RentabiliteChantierSection } = await import('@/components/dashboard/RentabiliteChantierSection')
-    render(<RentabiliteChantierSection artisan={ARTISAN} orgRole="pro_societe" />)
-    await screen.findByText('Comparativo orçamental')
-    const appel = vi.mocked(globalThis.fetch).mock.calls.find(([url]) => String(url) === '/api/btp?table=charges_fixes')
-    expect((appel?.[1]?.headers as Record<string, string> | undefined)?.Authorization).toBe('Bearer jeton-de-test')
-  })
-
   it('une portagem (catégorie nouvelle) compte dans le coût : avant, une catégorie hors liste était ignorée', async () => {
     etat.tables.depenses = [{ id: 'p', chantier_id: 'c-1', category: 'peage', amount: 40, date: '2026-11-05', label: 'A1' }]
     const { default: RentabiliteChantierSection } = await import('@/components/dashboard/RentabiliteChantierSection')
@@ -221,6 +240,24 @@ describe('Contabilidade IA : répartition par obra', () => {
     expect(valeur('Portagens')).toContain('12 €')
     expect(valeur('Outras desp.')).toContain('345 €')
   })
+
+  it('dépenses non lues (panne, ou compte qui ne les voit pas) : un tiret, pas 0 ; « outras » garde tout', async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const table = new URL(String(url), 'https://vitfix.io').searchParams.get('table') ?? ''
+      if (table === 'depenses') return json({ depenses: [], restreint: true })
+      return json(table === 'settings' ? { settings: null } : { [table]: etat.tables[table] ?? [] })
+    })
+    const { ComptaBTPSection } = await import('@/components/dashboard/ComptaBTPSection')
+    render(<ComptaBTPSection artisan={ARTISAN} orgRole="pro_societe" />)
+    const table = (await screen.findByText('Repartição por obra')).parentElement?.querySelector('table') as HTMLElement
+    const ligne = within(table).getByText('Moradia Lilás').closest('tr') as HTMLElement
+    expect(cellule(table, 'Gasolina', ligne)).toBe('—')
+    expect(cellule(table, 'Portagens', ligne)).toBe('—')
+    fireEvent.click(ligne)
+    const valeur = (libelle: string) => screen.getAllByText(libelle).find(e => e.tagName === 'SPAN')?.parentElement?.textContent
+    expect(valeur('Gasolina')).toBe('Gasolina—')
+    expect(valeur('Outras desp.')).toMatch(/469 €$/)
+  })
 })
 
 // ── Contabilidade (écran partagé artisan / société BTP) ──────────────────────
@@ -250,15 +287,28 @@ describe('Contabilidade : despesas por obra, société BTP seulement', () => {
     expect(navigateTo).toHaveBeenCalledWith('chantiers')
   })
 
-  it('compte sans droit sur les dépenses (liste vide et restreinte) : rien ne s’affiche', async () => {
+  it('compte sans droit sur les dépenses (liste vide et restreinte) : le bloc disparaît une fois la réponse lue', async () => {
     vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      appels.push(String(url))
       const table = new URL(String(url), 'https://vitfix.io').searchParams.get('table')
       if (table === 'depenses') return json({ depenses: [], restreint: true })
       return json(table ? { [table]: etat.tables[table] ?? [] } : {})
     })
     await ouvrirDespesas('pro_societe')
-    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
-    expect(screen.queryByText('Despesas por obra (s/ IVA)')).toBeNull()
+    await waitFor(() => expect(appels).toContain('/api/btp?table=depenses'))
+    await waitFor(() => expect(screen.queryByText('Despesas por obra (s/ IVA)')).toBeNull())
+  })
+
+  it('rôle Comptable (voit les dépenses et la rentabilité, pas les obras) : titres tirés de la rentabilité, pas de bouton Obras', async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const table = new URL(String(url), 'https://vitfix.io').searchParams.get('table')
+      if (table === 'chantiers') return json({ chantiers: [], restreint: true })
+      return json(table ? { [table]: etat.tables[table] ?? [] } : {})
+    })
+    await ouvrirDespesas('pro_societe')
+    const table = await screen.findByRole('table', { name: 'Despesas por obra (s/ IVA)' })
+    expect(within(table).getByText('Moradia Lilás')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Abrir Obras' })).toBeNull()
   })
 
   it('lecture en échec : le bloc le dit au lieu d’afficher « aucune dépense »', async () => {

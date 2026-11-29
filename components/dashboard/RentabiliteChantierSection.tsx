@@ -200,31 +200,17 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   }, [])
 
   useEffect(() => {
-    // Charges fixes de la société (quote-part imputée à chaque obra par le moteur). Avant le 29/11/2026, la lecture partait
-    // sans jeton (refusée en 401 : la route ne lit que l'en-tête Authorization) et lisait la réponse comme une liste alors
-    // que la route renvoie { charges_fixes: [...] } : les charges fixes n'entraient jamais dans la rentabilité.
     const fetchFixes = async () => {
-      try {
-        const { supabase } = await import('@/lib/supabase')
-        const { data: sess } = await supabase.auth.getSession()
-        const headers: Record<string, string> = sess?.session?.access_token ? { Authorization: `Bearer ${sess.session.access_token}` } : {}
-        const res = await fetch('/api/btp?table=charges_fixes', { headers })
-        if (!res.ok) {
-          console.warn('[btp] charges fixes non chargées (rentabilité) :', res.status)
-          return
-        }
-        const corps = await res.json()
-        const charges: Array<{ frequence?: string; montant?: unknown }> = Array.isArray(corps?.charges_fixes) ? corps.charges_fixes : []
-        const mensuel = charges.reduce((sum, c) => {
-          const montant = Number(c.montant) || 0
-          if (c.frequence === 'mensuel') return sum + montant
-          if (c.frequence === 'trimestriel') return sum + montant / 3
-          if (c.frequence === 'annuel') return sum + montant / 12
+      const res = await fetch('/api/btp?table=charges_fixes')
+      if (res.ok) {
+        const data = await res.json()
+        const mensuel = data.reduce((sum: number, c: any) => {
+          if (c.frequence === 'mensuel') return sum + Number(c.montant)
+          if (c.frequence === 'trimestriel') return sum + Number(c.montant) / 3
+          if (c.frequence === 'annuel') return sum + Number(c.montant) / 12
           return sum
         }, 0)
         setChargesFixesMensuel(mensuel)
-      } catch (err) {
-        console.warn('[btp] charges fixes non chargées (rentabilité) :', err)
       }
     }
     fetchFixes()

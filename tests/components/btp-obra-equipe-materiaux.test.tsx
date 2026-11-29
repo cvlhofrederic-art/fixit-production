@@ -269,6 +269,13 @@ describe('Obras — achats de matériaux et rentabilité hors TVA', () => {
     expect(ligne.textContent).toMatch(/Villa Lilas: \+5\s885 € HT/)
   })
 
+  it('compte qui ne voit pas les dépenses : un tiret pour le carburant et les péages, pas 0 €', async () => {
+    etat.tables.depenses = [{ id: 'd2', chantier_id: 'c-villa', category: 'carburant', amount: 150, date: '2026-11-30', label: 'Plein' }]
+    await monter({ depensesVisibles: false })
+    const ligne = screen.getByText(/Villa Lilas: \+/).closest('div')?.parentElement as HTMLElement
+    expect(ligne.textContent).toMatch(/Carburant — · Péages — · Main-d’œuvre/)
+  })
+
   it('sans carburant ni péage saisis : 0 € affiché, pas d’« autres dépenses »', async () => {
     await monter()
     const ligne = screen.getByText(/Villa Lilas: \+/).closest('div')?.parentElement as HTMLElement

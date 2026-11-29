@@ -1416,7 +1416,8 @@ function DashboardPage() {
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
             <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
-              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))} />
+              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
+              depensesVisibles={isProGerant || proCanWrite('compta_btp')} />
             </FiletSocieteBtp>
           )}
 

@@ -265,8 +265,13 @@ function sousTitreChantiers(actifs: number, isPt: boolean, lectureSeule: boolean
  * client ni montant — sans aucun bouton de création, de modification, de statut, de suppression ni de liaison de
  * devis : le serveur les lui refuserait tous (403).
  */
-export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule }: {
+export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true }: {
   artisan: Artisan; orgRole?: string; lectureSeule?: boolean
+  /**
+   * Le compte voit les dépenses des obras (module Comptabilité BTP en lecture). Sans ce droit, la ligne de chaque obra
+   * ne montre ni gasolina ni portagens : 0 € y serait lu comme un vrai montant (relecture adverse du 29/11/2026).
+   */
+  depensesVisibles?: boolean
   /**
    * Saisie des achats de matériaux dans la fiche (28/11/2026). Ils s'enregistrent comme dépenses de l'obra, qui relèvent
    * du module Comptabilité BTP (lib/btp/perimetre-compte.ts) : le tableau de bord passe le droit d'écriture sur ce module.
@@ -307,7 +312,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
   const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   // Achats de matériaux des obras (dépenses de catégorie « materiaux », montants hors IVA). Pas de reprise des anciennes
   // dépenses du navigateur depuis cet écran : l'accueil s'en charge déjà.
-  const { items: depenses, add: ajouterDepense, remove: retirerDepense } = useBTPData<DepenseObra>({
+  const { items: depenses, error: erreurDepenses, add: ajouterDepense, remove: retirerDepense } = useBTPData<DepenseObra>({
     table: 'depenses',
     artisanId: artisan?.id || '',
     userId: artisan?.user_id || '',
@@ -715,6 +720,10 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
    */
   const paysSociete: PaysObra = isPt ? 'PT' : 'FR'
   const paysObra = useCallback((codePostal: unknown): PaysObra => paysDuCodePostal(codePostal) ?? paysSociete, [paysSociete])
+  /** Pays de la SOCIÉTÉ (sa fiche, via les réglages) : taux et règles d'IVA de ses dépenses ; sans réglages, la langue. */
+  const paysIva: PaysObra = settings.country === 'PT' || settings.country === 'FR' ? settings.country : paysSociete
+  /** Dépenses lues : sinon, gasolina et portagens ne s'affichent pas en 0 € (montant inconnu). */
+  const depensesConnues = depensesVisibles && !erreurDepenses
   // Pointages de la société : une liste coupée par le plafond de lecture n'est fiable qu'après son jour le plus ancien.
   const pointagesLus = useMemo(() => lirePointages(pointages), [pointages])
   const pointagesDepuis = useMemo(
@@ -1121,8 +1130,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               {filtered.map((c: ChantierForm & { id: string; statut?: string }) => {
                 const renta = getRenta(c)
                 if (!renta) return null
-                // Gasolina et portagens montrées à part (29/11/2026) ; « autres » = location, transport, autres.
-                const postes = repartitionDepensesObra(depenses, c.id)
+                // Gasolina et portagens montrées à part (29/11/2026) ; « autres » = location, transport, autres. Dépenses
+                // non lues (droit, panne) : un tiret, pas 0 €.
+                const postes = depensesConnues ? repartitionDepensesObra(depenses, c.id) : null
                 const bgColor = renta.status === 'profit' ? '#E8F5E9' : renta.status === 'warning' ? '#FFF8E1' : '#FFEBEE'
                 const borderColor = renta.status === 'profit' ? '#4CAF50' : renta.status === 'warning' ? '#FFC107' : '#EF5350'
                 return (
@@ -1145,9 +1155,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                         {isPt ? 'Valor' : 'Budget'} {fmt(renta.valeurHT, dl)} €
                         {' · '}{isPt ? 'Materiais' : 'Matériaux'} {fmt(renta.materiauxHT, dl)} €
                         {renta.materiauxEstimes && (isPt ? ` (estimativa ${TAUX_MATERIAUX_ESTIME_PCT}%)` : ` (estimation ${TAUX_MATERIAUX_ESTIME_PCT} %)`)}
-                        {' · '}{isPt ? 'Gasolina' : 'Carburant'} {fmt(Math.round(postes.carburant), dl)} €
-                        {' · '}{isPt ? 'Portagens' : 'Péages'} {fmt(Math.round(postes.peages), dl)} €
-                        {postes.autres > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(Math.round(postes.autres), dl)} €</>}
+                        {' · '}{isPt ? 'Gasolina' : 'Carburant'} {postes ? `${fmt(Math.round(postes.carburant), dl)} €` : '—'}
+                        {' · '}{isPt ? 'Portagens' : 'Péages'} {postes ? `${fmt(Math.round(postes.peages), dl)} €` : '—'}
+                        {postes && postes.autres > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(Math.round(postes.autres), dl)} €</>}
                         {' · '}{isPt ? 'Mão de obra' : 'Main-d’œuvre'} {fmt(renta.coutMOPrevu, dl)} € ({renta.joursTravailles} {isPt ? `dia${sPt(renta.joursTravailles)} de trabalho` : `jour${sFr(renta.joursTravailles)} travaillé${sFr(renta.joursTravailles)}`}
                         {renta.joursPointes > 0 && (isPt ? `, dos quais ${renta.joursPointes} com registo de ponto` : `, dont ${renta.joursPointes} pointé${renta.joursPointes > 1 ? 's' : ''}`)}
                         {renta.equipeEstimee && (isPt ? ', equipa estimada' : ', équipe estimée')}
@@ -1523,7 +1533,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                   depenses={depensesDeLObra(depenses, editId)}
                   onAjouter={async depense => (await ajouterDepense({ ...depense, chantierId: editId })) !== null}
                   onRetirer={retirerDepense}
-                  isPt={isPt} isV5={isV5} dl={dl}
+                  isPt={isPt} pays={paysIva} isV5={isV5} dl={dl}
                 />
               ) : (
                 <div className={isV5 ? "v5-fg" : "v22-form-group"} style={{ fontSize: 11, color: '#999' }}>
