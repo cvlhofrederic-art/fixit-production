@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase'
 import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
+import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
@@ -1029,6 +1030,19 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
          ══════════════════════════════════════════════════════════════ */}
       {activeComptaTab === 'depenses' && (
         <div>
+          {/* Société BTP seulement (règle n° 1) : dépenses saisies dans chaque obra — matériaux, gasolina, portagens —
+              en lecture seule, pour la période choisie (29/11/2026). */}
+          {isEntreprise && (
+            <DepensesParObra
+              isPt={isPt}
+              periode={{
+                annee: selectedYear,
+                mois: selectedPeriod === 'mois' ? selectedMonth : undefined,
+                trimestre: selectedPeriod === 'trimestre' ? getQuarter() : undefined,
+              }}
+              onOuvrirObras={navigateTo ? () => navigateTo('chantiers') : undefined}
+            />
+          )}
           {/* Search bar */}
           <div style={{ display: 'flex', gap: 8, marginBottom: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <input
