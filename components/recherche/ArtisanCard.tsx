@@ -14,6 +14,8 @@ import {
 import { getCategoryLabel } from '@/lib/search-categories'
 import { getProfilePath } from '@/lib/utils'
 import { titleCaseName } from '@/lib/devis-utils'
+import type { ConditionsIntervention } from '@/lib/conditions-intervention'
+import { ConditionsInterventionAffichage } from '@/components/common/ConditionsInterventionAffichage'
 
 // ------------------------------------------------------------------
 // Types
@@ -51,6 +53,9 @@ export interface Artisan {
     cities?: string[]
   } | null
   display_location?: string | null  // calculé par la page recherche (zones prioritaires sur adresse)
+  // Délai de visite, visite payante, début des travaux, rapport pour l'assurance : choisis par le pro dans « Mon
+  // profil », lus à part par la recherche (lib/conditions-intervention-lecture.ts) ; absent si rien n'est indiqué.
+  conditions_intervention?: ConditionsIntervention | null
 }
 
 export interface Service {
@@ -254,6 +259,10 @@ export function ArtisanCard({
                 )
               })()}
             </div>
+
+            {!isCatalogue && !isVitfix && (
+              <ConditionsInterventionAffichage conditions={artisan.conditions_intervention} langue={locale} variante="carte" />
+            )}
 
             {badges.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2.5">
