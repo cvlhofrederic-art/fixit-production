@@ -9,8 +9,9 @@
  *   - VALEUR : « Valor s/ IVA » (colonne budget) ;
  *   - MATÉRIAUX : achats saisis pour l'obra (dépenses « materiaux », enregistrées hors IVA) ; sans aucun achat saisi,
  *     estimation de 15 % de la valeur, dite comme telle (`materiauxEstimes`) ;
- *   - AUTRES DÉPENSES : location de matériel, carburant, transport, autres (sous-traitance, déchets…) saisies pour
- *     l'obra, hors IVA ;
+ *   - AUTRES DÉPENSES : carburant (gasolina), péages (portagens), location de matériel, transport, autres
+ *     (sous-traitance, déchets…) saisies pour l'obra, hors IVA ; carburant et péages sont aussi montrés à part
+ *     (`repartitionDepensesObra`, 29/11/2026) ;
  *   - MAIN-D'ŒUVRE, jour par jour : un jour passé où quelqu'un a pointé sur l'obra compte le POINTAGE RÉEL (heures
  *     pointées × coût horaire chargé de chacun ; un pointage sans heures, une journée) ; sinon l'équipe prévue de ce jour
  *     (lib/btp/equipe-par-jour.ts) × le coût journalier de chacun. L'équipe habituelle ne travaille ni le week-end ni
@@ -35,11 +36,18 @@ export const CATEGORIES_MATERIAUX = ['materiaux', 'materiel'] as const
 /** Catégorie posée sur un achat de matériaux saisi depuis la fiche de l'obra. */
 export const CATEGORIE_MATERIAUX = 'materiaux'
 
+/** Catégorie d'une dépense de carburant (gasolina, gasóleo). */
+export const CATEGORIE_CARBURANT = 'carburant'
+
+/** Catégorie d'une dépense de péage (portagens) ; même clé que le péage des frais annexes d'un devis (lib/devis-types.ts). */
+export const CATEGORIE_PEAGE = 'peage'
+
 /**
- * Catégories proposées dans la fiche de l'obra : les matériaux, puis les autres dépenses directes. Toutes connues de
- * l'écran Rentabilité (EXPENSE_CATEGORIES_MATERIAUX / _AUTRES de components/dashboard/RentabiliteChantierSection.tsx).
+ * Catégories proposées dans la fiche de l'obra : les matériaux, la gasolina et les portagens (suivis à part depuis la
+ * demande de Frédéric du 29/11/2026 : « voir exactement où on a dépensé quoi par chantier »), puis les autres dépenses
+ * directes. Toutes connues de l'écran Rentabilité (components/dashboard/RentabiliteChantierSection.tsx).
  */
-export const CATEGORIES_DEPENSE_OBRA = ['materiaux', 'location', 'carburant', 'transport', 'autre'] as const
+export const CATEGORIES_DEPENSE_OBRA = ['materiaux', 'carburant', 'peage', 'location', 'transport', 'autre'] as const
 
 /** Heures d'une journée de travail quand le coût horaire d'un employé n'est pas connu (35 h sur 5 jours). */
 const HEURES_JOUR_PAR_DEFAUT = 7
@@ -94,9 +102,72 @@ export function totalMateriauxHT(depenses: readonly DepenseObra[], chantierId: s
   return achats.length === 0 ? null : arrondi2(achats.reduce((s, d) => s + montantDepense(d), 0))
 }
 
-/** Total hors IVA des autres dépenses de l'obra (location, carburant, transport, autres). */
+/** Total hors IVA des autres dépenses de l'obra (carburant, péages, location, transport, autres). */
 export function totalAutresDepensesHT(depenses: readonly DepenseObra[], chantierId: string): number {
   return arrondi2(depensesDeLObra(depenses, chantierId).filter(d => !estMateriau(d)).reduce((s, d) => s + montantDepense(d), 0))
+}
+
+/**
+ * Où est parti l'argent d'une obra (ou de toute liste de dépenses), hors IVA : matériaux, carburant, péages, et le
+ * reste (location, transport, autres). Les quatre postes font le total ; chacun est arrondi au centime.
+ */
+export interface RepartitionDepenses {
+  materiaux: number
+  carburant: number
+  peages: number
+  autres: number
+  total: number
+}
+
+/** Poste d'une dépense dans la répartition. */
+export type PosteDepense = Exclude<keyof RepartitionDepenses, 'total'>
+
+/** Les quatre postes, dans l'ordre d'affichage. */
+export const POSTES_DEPENSE: readonly PosteDepense[] = ['materiaux', 'carburant', 'peages', 'autres']
+
+/** Libellés courts des postes, les mêmes dans Obras, Rentabilidade, Contabilidade IA et Contabilidade. */
+export const LIBELLES_POSTES_DEPENSE: Record<PosteDepense, { pt: string; fr: string }> = {
+  materiaux: { pt: 'Materiais', fr: 'Matériaux' },
+  carburant: { pt: 'Gasolina', fr: 'Carburant' },
+  peages: { pt: 'Portagens', fr: 'Péages' },
+  autres: { pt: 'Outras despesas', fr: 'Autres dépenses' },
+}
+
+/** Poste d'une dépense : matériaux (materiaux, materiel), carburant, péages, sinon « autres ». */
+export function posteDepense(d: DepenseObra): PosteDepense {
+  if (estMateriau(d)) return 'materiaux'
+  if (d.category === CATEGORIE_CARBURANT) return 'carburant'
+  if (d.category === CATEGORIE_PEAGE) return 'peages'
+  return 'autres'
+}
+
+/** Répartition d'une liste de dépenses entre les quatre postes. */
+export function repartitionDepenses(depenses: readonly DepenseObra[]): RepartitionDepenses {
+  const somme: RepartitionDepenses = { materiaux: 0, carburant: 0, peages: 0, autres: 0, total: 0 }
+  for (const d of depenses) {
+    const montant = montantDepense(d)
+    somme[posteDepense(d)] += montant
+    somme.total += montant
+  }
+  return {
+    materiaux: arrondi2(somme.materiaux), carburant: arrondi2(somme.carburant), peages: arrondi2(somme.peages),
+    autres: arrondi2(somme.autres), total: arrondi2(somme.total),
+  }
+}
+
+/** Somme de plusieurs répartitions (ligne « Total » d'un tableau par obra). */
+export function additionnerRepartitions(liste: readonly RepartitionDepenses[]): RepartitionDepenses {
+  const somme: RepartitionDepenses = { materiaux: 0, carburant: 0, peages: 0, autres: 0, total: 0 }
+  for (const r of liste) for (const cle of [...POSTES_DEPENSE, 'total'] as const) somme[cle] += r[cle]
+  return {
+    materiaux: arrondi2(somme.materiaux), carburant: arrondi2(somme.carburant), peages: arrondi2(somme.peages),
+    autres: arrondi2(somme.autres), total: arrondi2(somme.total),
+  }
+}
+
+/** Répartition des dépenses rattachées à l'obra (chantier_id). */
+export function repartitionDepensesObra(depenses: readonly DepenseObra[], chantierId: string): RepartitionDepenses {
+  return repartitionDepenses(depenses.filter(d => deLObra(d, chantierId)))
 }
 
 /** Un pointage, réduit à ce qui compte pour le coût. */
