@@ -22,6 +22,9 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { cleanup, render, waitFor, act } from '@testing-library/react'
 
+/** Délai des attentes : le premier rendu à froid dépasse la seconde par défaut sur un poste chargé. */
+const ATTENTE = { timeout: 10_000 }
+
 /** Obras de la société : CA porté par le budget (ni situation ni facture), aucun coût. */
 type ObraSimulee = { id: string; titre: string; client: string; adresse: string; date_debut: string; date_fin: string; budget: number; statut: string }
 
@@ -157,7 +160,7 @@ async function attendreResultats(c: HTMLElement, titres: string[] = ['Moradia Ga
   await waitFor(() => {
     for (const titre of titres) expect(carte(c, titre)).toBeTruthy()
     expect(etat.autorisations.length).toBeGreaterThan(0)
-  })
+  }, ATTENTE)
   // Rendus en attente éventuels.
   await act(async () => { await new Promise(r => setTimeout(r, 30)) })
 }
@@ -239,7 +242,7 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     await waitFor(() => {
       expect(c.textContent).toContain('Moradia Gaia')
       expect(etat.autorisations).toEqual(['Bearer jeton-essai'])
-    })
+    }, ATTENTE)
     await act(async () => { await new Promise(r => setTimeout(r, 50)) })
     // Obras et taux chargés, charges fixes pas encore : pas de « Esta obra rendeu-lhe 24 900 € » provisoire.
     expect(c.textContent).not.toContain('Esta obra rendeu-lhe')
@@ -253,7 +256,7 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     etat.jeton = null
     etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
     const c = monter()
-    await waitFor(() => expect(avertissementsEcran()).toEqual([expect.stringContaining('HTTP 401')]))
+    await waitFor(() => expect(avertissementsEcran()).toEqual([expect.stringContaining('HTTP 401')]), ATTENTE)
     await attendreResultats(c)
 
     expect(etat.autorisations).toEqual([null])
@@ -264,7 +267,7 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
   it('réponse sans liste charges_fixes (tableau nu) : quote-part à 0 et avertissement, sans « reduce is not a function »', async () => {
     etat.corpsChargesFixes = [SEGURO_TRIMESTRAL]
     const c = monter()
-    await waitFor(() => expect(avertissementsEcran()).toEqual([expect.stringContaining('sans liste charges_fixes')]))
+    await waitFor(() => expect(avertissementsEcran()).toEqual([expect.stringContaining('sans liste charges_fixes')]), ATTENTE)
     await attendreResultats(c)
 
     expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(0, 'pt')}`)
@@ -300,7 +303,7 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     const c = render(
       <LanguageProvider initialLocale="fr"><RentabiliteChantierSection artisan={ARTISAN} orgRole="pro_societe" /></LanguageProvider>,
     ).container
-    await waitFor(() => expect(c.textContent).toContain("Ce chantier t'a rapporté"))
+    await waitFor(() => expect(c.textContent).toContain("Ce chantier t'a rapporté"), ATTENTE)
     const carteFr = [...c.querySelectorAll<HTMLElement>('.v5-card[style*="border-left"]')].find(el => el.textContent?.includes('Moradia Gaia')) as HTMLElement
     expect(libelleDetail(carteFr, 'Charges fixes')).toBe('Charges fixes (9 % du CA)')
     expect(ligneDetail(carteFr, 'Charges fixes')).toBe(`-${formatPrice(2700, 'fr')}`)

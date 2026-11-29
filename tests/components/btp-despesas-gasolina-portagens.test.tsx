@@ -54,7 +54,7 @@ beforeEach(() => {
     if (init?.method === 'POST') return json({})
     const u = new URL(String(url), 'https://vitfix.io')
     const table = u.searchParams.get('table')
-    // Rentabilidade lit les charges fixes sans jeton : la route répond 401, comme en production (défaut à part).
+    // Comme la vraie route : 401 sans jeton. Rentabilidade envoie le sien depuis le 29/11/2026 (fix/btp-rentabilite-charges-fixes).
     if (table === 'charges_fixes' && !(init?.headers as Record<string, string> | undefined)?.Authorization) return json({ error: 'Non autorisé' }, 401)
     if (u.pathname === '/api/btp' && table) return json(table === 'settings' ? { settings: null } : { [table]: etat.tables[table] ?? [] })
     return json({})
