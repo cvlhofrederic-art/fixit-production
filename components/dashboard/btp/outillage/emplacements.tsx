@@ -16,13 +16,32 @@ const STATUTS_FERMES = new Set(['Terminé', 'Annulé'])
 
 export const nomDepot = (isPt: boolean) => (isPt ? 'Armazém' : 'Dépôt')
 
+const pourComparer = (s: string) => s.toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * Nom d'une obra dans les listes (demande du 29/11/2026) : le client d'abord, « Sr. Silva · Moradia Gaia » ; le titre
+ * seul s'il n'y a pas de client ou s'il le contient déjà (« Moradia Sr. Silva »), sans tenir compte des majuscules.
+ */
+export function nomObra(l: Readonly<{ titre: string; client?: string }>): string {
+  const client = (l.client ?? '').trim()
+  const titre = l.titre.trim()
+  if (client && titre && !pourComparer(titre).includes(pourComparer(client))) return `${client} · ${titre}`
+  return titre || client || '—'
+}
+
+/** Tri des obras par nom affiché ; une obra sans titre ni client (« — ») en dernier. */
+export const triObras = (a: string, b: string) => Number(a === '—') - Number(b === '—') || a.localeCompare(b, 'pt')
+
 /** Éléments par identifiant (pour retrouver le véhicule d'un outil). */
 export const useParId = (outils: readonly OutilEcran[]) => useMemo(() => new Map(outils.map(o => [o.id, o])), [outils])
 
 /** Nom d'un emplacement : « Armazém », le titre de l'obra, le nom du ponto de obra ou de la viatura. */
 export function nomEmplacement(e: Emplacement, contexte: ContexteOutillage, isPt: boolean, parId: ReadonlyMap<string, OutilEcran>): string {
   if (e.type === 'depot') return nomDepot(isPt)
-  if (e.type === 'chantier') return contexte.lieux.find(l => l.id === e.id)?.titre || (isPt ? 'Obra apagada' : 'Chantier supprimé')
+  if (e.type === 'chantier') {
+    const obra = contexte.lieux.find(l => l.id === e.id)
+    return obra ? nomObra(obra) : (isPt ? 'Obra apagada' : 'Chantier supprimé')
+  }
   if (e.type === 'point') return contexte.points.find(p => p.id === e.id)?.nom || (isPt ? 'Ponto de obra apagado' : 'Point supprimé')
   return parId.get(e.id)?.nom || (isPt ? 'Viatura retirada' : 'Véhicule retiré')
 }
@@ -58,30 +77,46 @@ interface PropsChoix {
   className?: string
 }
 
-/** Liste de choix d'un emplacement : armazém, obras, pontos de obra, viaturas (ces deux derniers après la migration 20261128e). */
+/**
+ * Liste de choix d'un emplacement : armazém, obras (nommées par leur client), pontos de obra, viaturas (ces deux derniers
+ * après la migration 20261128e). Hors filtre, un groupe vide reste visible avec une ligne grisée qui dit où le remplir :
+ * on voit qu'on peut ranger une ferramenta dans une viatura ou sur une obra même quand il n'y en a pas encore.
+ */
 export function ChoixEmplacement({ contexte, isPt, valeur, onChange, sansViaturas, exclure, filtre, ariaLabel, className }: Readonly<PropsChoix>) {
   const actuel = emplacementDuChoix(valeur)
-  const obras = contexte.lieux.filter(l => filtre || !STATUTS_FERMES.has(l.statut) || (actuel?.type === 'chantier' && actuel.id === l.id))
-  const viaturas = sansViaturas || !contexte.pointsDisponibles ? [] : contexte.outils
-    .filter(o => o.type === 'vehicule' && o.id !== exclure)
-    .sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
+  const obras = contexte.lieux
+    .filter(l => filtre || !STATUTS_FERMES.has(l.statut) || (actuel?.type === 'chantier' && actuel.id === l.id))
+    .map(l => ({ id: l.id, nom: nomObra(l) }))
+    .sort((a, b) => triObras(a.nom, b.nom))
+  const avecViaturas = !sansViaturas && contexte.pointsDisponibles
+  // La ligne grisée « aucune viatura » seulement si la société n'en a vraiment aucune ; une liste vidée par `exclure`
+  // (la viatura qu'on décharge est la seule) cache simplement le groupe.
+  const societeSansViatura = !contexte.outils.some(o => o.type === 'vehicule')
+  const viaturas = avecViaturas
+    ? contexte.outils.filter(o => o.type === 'vehicule' && o.id !== exclure).sort((a, b) => a.nom.localeCompare(b.nom, 'pt'))
+    : []
   const points = contexte.pointsDisponibles ? contexte.points : []
+  // Un filtre ne montre que ce qui existe ; un choix de destination montre aussi les groupes vides.
+  const montrer = (nombre: number, possible = true) => possible && (nombre > 0 || !filtre)
   return (
     <select className={className ?? 'v5-fi'} value={valeur} onChange={e => onChange(e.target.value)} aria-label={ariaLabel}>
       {filtre && <option value="">{isPt ? 'Todas as localizações' : 'Tous les emplacements'}</option>}
       <option value={valeurChoix(DEPOT)}>{nomDepot(isPt)}</option>
-      {obras.length > 0 && (
+      {montrer(obras.length) && (
         <optgroup label={isPt ? 'Obras' : 'Chantiers'}>
-          {obras.map(l => <option key={l.id} value={valeurChoix({ type: 'chantier', id: l.id })}>{l.titre || '—'}</option>)}
+          {obras.length === 0 && <option value="" disabled>{isPt ? 'Nenhuma obra em curso: crie-a em Obras' : 'Aucun chantier en cours : créez-le dans Chantiers'}</option>}
+          {obras.map(l => <option key={l.id} value={valeurChoix({ type: 'chantier', id: l.id })}>{l.nom}</option>)}
         </optgroup>
       )}
-      {points.length > 0 && (
+      {montrer(points.length, contexte.pointsDisponibles) && (
         <optgroup label={isPt ? 'Pontos de obra' : 'Points de chantier'}>
+          {points.length === 0 && <option value="" disabled>{isPt ? 'Nenhum ponto de obra: crie-o em Locais' : 'Aucun point de chantier : créez-le dans Lieux'}</option>}
           {points.map(p => <option key={p.id} value={valeurChoix({ type: 'point', id: p.id })}>{p.nom}</option>)}
         </optgroup>
       )}
-      {viaturas.length > 0 && (
+      {montrer(viaturas.length, avecViaturas && (viaturas.length > 0 || societeSansViatura)) && (
         <optgroup label={isPt ? 'Viaturas' : 'Véhicules'}>
+          {viaturas.length === 0 && <option value="" disabled>{isPt ? 'Nenhuma viatura: adicione-a em Viaturas' : 'Aucun véhicule : ajoutez-le dans Véhicules'}</option>}
           {viaturas.map(v => <option key={v.id} value={valeurChoix({ type: 'viatura', id: v.id })}>{`🚐 ${v.nom}${v.reference ? ` (${v.reference})` : ''}`}</option>)}
         </optgroup>
       )}

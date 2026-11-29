@@ -91,6 +91,8 @@ export function messageErreurOutillage(code: string, isPt: boolean): string {
     viatura_introuvable: ['Ce véhicule a été retiré ou n’existe plus. Rechargez la page.', 'Esta viatura foi retirada ou já não existe. Recarregue a página.'],
     viatura_com_ferramentas: ['Ce véhicule contient des outils : déchargez-les avant d’en faire un outil.', 'Esta viatura tem ferramentas: descarregue-as antes de a transformar em ferramenta.'],
     point_introuvable: ['Ce point de chantier a été supprimé. Rechargez la page.', 'Este ponto de obra foi apagado. Recarregue a página.'],
+    responsavel_inconnu: ['Ce responsable n’est pas un employé de la société (fiche supprimée ?). Rechargez la page.', 'Este responsável não é um colaborador da empresa (ficha apagada?). Recarregue a página.'],
+    migration_responsavel: ['Le responsable des véhicules sera disponible après la mise à jour de la base de données (migration du 29/11/2026) : rien n’a été enregistré.', 'O responsável das viaturas fica disponível após a atualização da base de dados (migração de 29/11/2026): nada foi guardado.'],
     trop_de_points: ['Nombre maximal de points de chantier atteint (100) : supprimez-en un avant d’en créer un autre.', 'Número máximo de pontos de obra atingido (100): apague um antes de criar outro.'],
     reseau: ['Pas de réseau : rien n’a été enregistré. Réessayez.', 'Sem rede: nada foi guardado. Tente novamente.'],
   }
