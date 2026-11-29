@@ -22,6 +22,8 @@ const SETTINGS_FIELDS = [
   // BTP — Assurance & Médiateur (saisis une fois, repris sur tous les devis)
   'insurance_name', 'insurance_number', 'insurance_coverage', 'insurance_type', 'insurance_expiry',
   'mediator_name', 'mediator_url',
+  // Conditions d'intervention affichées au particulier (lib/conditions-intervention.ts, migration 20261128q)
+  'conditions_intervention',
 ]
 
 async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-server')['supabaseAdmin']): Promise<Set<string>> {
@@ -176,6 +178,7 @@ export async function POST(request: NextRequest) {
       rcs_number, ape_code, share_capital, tva_intra,
       insurance_name, insurance_number, insurance_coverage, insurance_type, insurance_expiry,
       mediator_name, mediator_url,
+      conditions_intervention,
     } = settingsValidation.data
 
     // Déterminer quelles colonnes existent en base
@@ -208,6 +211,7 @@ export async function POST(request: NextRequest) {
       rcs_number, ape_code, share_capital, tva_intra,
       insurance_name, insurance_number, insurance_coverage, insurance_type, insurance_expiry,
       mediator_name, mediator_url,
+      conditions_intervention,
     }
 
     for (const [key, value] of Object.entries(fields)) {

@@ -7,6 +7,8 @@
 //   Fixy exécutée seulement après « Confirmer », par le même hook que l'écran Chantiers.
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 
@@ -31,8 +33,6 @@ vi.mock('@/lib/fetch-authentifie', () => ({
   }),
 }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({ useBTPData: vi.fn(() => ({ add: h.add })) }))
-// next/font/local ne tourne pas sous Vitest : les classes des polices v54 (sans préchargement) sont simulées.
-vi.mock('@/components/dashboard/btp/agents-ia/polices', () => ({ policesAgentsBtp: 'polices-v54' }))
 
 import V5Sidebar from '@/components/dashboard/V5Sidebar'
 import V5SidebarArtisan from '@/components/dashboard/V5SidebarArtisan'
@@ -141,12 +141,36 @@ async function poser(question: string, agent: string) {
   await waitFor(() => expect(screen.queryByText('Rédaction en cours…')).toBeNull())
 }
 
-describe('page d’un agent BTP — la page agent du syndic v54', () => {
-  it('rendu : cadre v54, avatar, nom, sous-titre, accueil et questions de l’agent', () => {
+describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
+  const theme = readFileSync(join(process.cwd(), 'components/dashboard/btp/agents-ia/AgentsIaBtp.module.css'), 'utf8')
+
+  it('les couleurs de la page sont celles du thème BTP V5 : jaune, gris, cartes blanches, police système', () => {
+    const valeur = (nom: string) => theme.match(new RegExp(`${nom}:\\s*([^;]+);`))?.[1].trim()
+    expect(valeur('--v54-gold-500')).toBe('#FFC107')
+    expect(valeur('--v54-gold-700')).toBe('#FFA000')
+    expect(valeur('--v54-paper')).toBe('#FFFFFF')
+    expect(valeur('--v54-line-strong')).toBe('#E0E0E0')
+    expect(valeur('--v54-ink')).toBe('#1a1a1a')
+    expect(valeur('--v54-font-serif')).toBe('var(--v54-font-sans)')
+    // Texte foncé sur le jaune (le blanc du syndic y serait illisible).
+    expect(valeur('--v54-texte-sur-or')).toBe('#1a1a1a')
+  })
+
+  it('la bulle de l’utilisateur prend la couleur de texte du thème (blanc par défaut, côté syndic)', async () => {
     render(<AgentsIaBtp agent="tempo" isPt={false} artisanId="fiche-1" userId="societe-1" />)
-    const cadre = document.getElementById('syndic-dashboard-v54')
-    expect(cadre?.getAttribute('data-agent-btp')).toBe('tempo')
-    expect(cadre?.className).toContain('polices-v54')
+    await poser('Planning ?', 'Tempo')
+    const bulle = screen.getByText('Planning ?')
+    expect(bulle.style.color).toBe('var(--v54-texte-sur-or, #fff)')
+    expect(bulle.style.background).toBe('var(--v54-gold-500)')
+  })
+})
+
+describe('page d’un agent BTP — la page agent du syndic v54', () => {
+  it('rendu : cadre du BTP (pas celui du syndic), avatar, nom, sous-titre, accueil et questions de l’agent', () => {
+    render(<AgentsIaBtp agent="tempo" isPt={false} artisanId="fiche-1" userId="societe-1" />)
+    // Thème BTP (29/11/2026) : ni le conteneur #syndic-dashboard-v54, qui porte les couleurs et les polices du syndic.
+    expect(document.getElementById('syndic-dashboard-v54')).toBeNull()
+    expect(document.querySelector('[data-agent-btp]')?.getAttribute('data-agent-btp')).toBe('tempo')
     expect(screen.getByRole('heading', { name: /Tempo/ })).toBeVisible()
     expect(screen.getByText('Planification IA')).toBeVisible()
     expect(screen.getByText('J’organise votre planning, vos équipes et vos échéances.')).toBeVisible()
