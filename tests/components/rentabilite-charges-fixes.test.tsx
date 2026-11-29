@@ -7,23 +7,40 @@
 // répond 401 : getAuthUser ne lit que « Authorization: Bearer … »), et la réponse { charges_fixes: [...] } était lue
 // comme un tableau (« data.reduce is not a function », rejet non géré). La quote-part restait à 0 : la ligne
 // « Encargos fixos » affichait 0 € et « Esta obra rendeu-lhe » était surévalué de la quote-part moins l'IRC qu'elle fait
-// économiser (225 € de charges, 186,75 € de bénéfice en trop dans le premier cas ci-dessous). Le KPI « Lucro Líquido »,
-// le « +X € » des cartes et la marge réelle ne passent pas par le moteur : ils ne changent pas.
+// économiser. Le KPI « Lucro Líquido », le « +X € » des cartes et la marge réelle ne passent pas par le moteur : ils ne
+// changent pas.
+//
+// Répartition (décision « méthode pro » de Frédéric, 29/11/2026) : chaque obra porte sur son CA le taux de frais de
+// structure de SA période. Cette période couvre les 12 mois qui se terminent à sa fin, raccourcis si l'historique est
+// plus jeune. Le taux vaut les charges de la période ÷ le CA produit pendant la période
+// (lib/rentabilite/periode-frais-structure.ts).
 //
 // La route est simulée comme la vraie (401 sans jeton, { charges_fixes } avec) ; le vrai moteur tourne
-// (calculeQuotePartFixes, calculeRentabilite, calculeChargesFiscales) sur des taux de référence non vides. Modèle
-// d'imputation inchangé : un mois de charges fixes, réparti au prorata du CA de toutes les obras non annulées.
-// Données fictives.
+// (calculeQuotePartFixes, calculeRentabilite, calculeChargesFiscales) sur des taux de référence non vides. Données fictives.
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { cleanup, render, waitFor, act } from '@testing-library/react'
+
+/** Obras de la société : CA porté par le budget (ni situation ni facture), aucun coût. */
+type ObraSimulee = { id: string; titre: string; client: string; adresse: string; date_debut: string; date_fin: string; budget: number; statut: string }
+
+// Deux obras de 30 000 € et 10 000 € qui se terminent aujourd'hui : la première est en cours, sa fin prévue est dépassée ;
+// la seconde est terminée. Elles partagent donc la même période, du 29/11/2025 au 29/11/2026. Une obra ancienne
+// (31/10/2024 → 31/10/2025) fait remonter l'historique à plus d'un an : la période couvre 12 mois pleins.
+const OBRAS_SUR_UN_AN: ObraSimulee[] = [
+  { id: 'c1', titre: 'Moradia Gaia', client: 'Ana Costa', adresse: 'Rua das Flores 10', date_debut: '2026-10-01', date_fin: '2026-11-20', budget: 30000, statut: 'En cours' },
+  { id: 'c2', titre: 'Armazém Maia', client: 'Rui Sousa', adresse: 'Rua do Porto 2', date_debut: '2026-03-01', date_fin: '2026-11-29', budget: 10000, statut: 'Terminé' },
+  { id: 'c3', titre: 'Escola Braga', client: 'Câmara Municipal', adresse: 'Av. Central 1', date_debut: '2024-10-31', date_fin: '2025-10-31', budget: 20000, statut: 'Terminé' },
+]
 
 const etat = vi.hoisted(() => ({
   /** Jeton de la session simulée ; null : aucune session. */
   jeton: 'jeton-essai' as string | null,
   /** Corps renvoyé par la route pour table=charges_fixes quand le jeton est présent. */
   corpsChargesFixes: { charges_fixes: [] } as unknown,
+  /** Obras renvoyées pour table=chantiers. */
+  obras: [] as unknown[],
   /** En-tête Authorization reçu par chaque appel à table=charges_fixes. */
   autorisations: [] as Array<string | null>,
   /** Si présente, la route ne répond pour table=charges_fixes qu'une fois cette promesse résolue. */
@@ -77,12 +94,7 @@ async function routeur(url: string, init?: RequestInit): Promise<Response> {
     if (autorisation !== 'Bearer jeton-essai') return json({ error: 'Non autorisé' }, 401)
     return json(etat.corpsChargesFixes)
   }
-  // Deux obras, CA porté par le budget (ni situation ni facture), aucun coût : 30 000 € et 10 000 €, soit 75 % et 25 %
-  // du CA de la période.
-  if (url.includes('table=chantiers')) return json({ chantiers: [
-    { id: 'c1', titre: 'Moradia Gaia', client: 'Ana Costa', adresse: 'Rua das Flores 10', date_debut: '2026-10-01', date_fin: '2026-12-15', budget: 30000, statut: 'En cours' },
-    { id: 'c2', titre: 'Armazém Maia', client: 'Rui Sousa', adresse: 'Rua do Porto 2', date_debut: '2026-09-01', date_fin: '2026-10-31', budget: 10000, statut: 'Terminé' },
-  ] })
+  if (url.includes('table=chantiers')) return json({ chantiers: etat.obras })
   if (url.includes('table=membres')) return json({ membres: [] })
   if (url.includes('table=depenses')) return json({ depenses: [] })
   if (url.includes('table=pointages')) return json({ pointages: [] })
@@ -101,10 +113,11 @@ const avertissementsEcran = () => avertissements.mock.calls
   .filter(message => message.startsWith('[rentabilite]'))
 
 beforeEach(() => {
-  // Dimanche 29 novembre 2026, midi : taux en vigueur et durées stables.
+  // Dimanche 29 novembre 2026, midi : taux en vigueur, période de référence et durées stables.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 29, 12, 0, 0) })
   etat.jeton = 'jeton-essai'
   etat.corpsChargesFixes = { charges_fixes: [] }
+  etat.obras = OBRAS_SUR_UN_AN
   etat.autorisations = []
   etat.attenteChargesFixes = null
   localStorage.clear()
@@ -123,24 +136,26 @@ function carte(c: HTMLElement, titre: string): HTMLElement | undefined {
     .find(el => el.textContent?.includes(titre) && el.textContent.includes('Esta obra rendeu-lhe'))
 }
 
-/** Montant d'une ligne du détail des encargos (« Encargos fixos », « Margem bruta »…) de la carte. */
-function ligneDetail(el: HTMLElement, libelle: string): string | undefined {
-  const ligne = [...el.querySelectorAll('details div.flex.justify-between')]
-    .find(d => d.querySelector('span')?.textContent === libelle)
-  return ligne?.querySelectorAll('span')[1]?.textContent ?? undefined
+/** Ligne du détail des encargos dont le libellé commence par `libelle` (« Encargos fixos », « Margem bruta »…). */
+function ligne(el: HTMLElement, libelle: string): Element | undefined {
+  return [...el.querySelectorAll('details div.flex.justify-between')]
+    .find(d => d.querySelector('span')?.textContent?.startsWith(libelle))
 }
+/** Montant de cette ligne. */
+const ligneDetail = (el: HTMLElement, libelle: string) => ligne(el, libelle)?.querySelectorAll('span')[1]?.textContent ?? undefined
+/** Libellé complet de cette ligne (avec le rappel du taux pour « Encargos fixos »). */
+const libelleDetail = (el: HTMLElement, libelle: string) => ligne(el, libelle)?.querySelector('span')?.textContent ?? undefined
 
 /** Bénéfice net affiché par « Esta obra rendeu-lhe ». */
 const beneficeAffiche = (el: HTMLElement) => el.querySelector('.text-lg.font-bold')?.textContent
 
 /**
- * Attend que les deux cartes portent le résultat du moteur. Le moteur ne calcule qu'une fois la lecture des charges
- * fixes terminée (réussie ou non) : le résultat affiché est donc déjà celui qui en tient compte.
+ * Attend que les cartes portent le résultat du moteur. Le moteur ne calcule qu'une fois la lecture des charges fixes
+ * terminée (réussie ou non) : le résultat affiché est donc déjà celui qui en tient compte.
  */
-async function attendreResultats(c: HTMLElement) {
+async function attendreResultats(c: HTMLElement, titres: string[] = ['Moradia Gaia', 'Armazém Maia']) {
   await waitFor(() => {
-    expect(carte(c, 'Moradia Gaia')).toBeTruthy()
-    expect(carte(c, 'Armazém Maia')).toBeTruthy()
+    for (const titre of titres) expect(carte(c, titre)).toBeTruthy()
     expect(etat.autorisations.length).toBeGreaterThan(0)
   })
   // Rendus en attente éventuels.
@@ -148,7 +163,7 @@ async function attendreResultats(c: HTMLElement) {
 }
 
 describe('Rentabilidade : charges fixes de la société dans le bénéfice net des obras', () => {
-  it('lit les charges fixes avec le jeton et impute 300 €/mois au prorata du CA (225 € et 75 €)', async () => {
+  it('lit les charges fixes avec le jeton : 300 €/mois sur 12 mois face à 40 000 € de CA = 9 %, soit 2 700 € et 900 €', async () => {
     etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
     const c = monter()
     await attendreResultats(c)
@@ -156,23 +171,62 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     expect(etat.autorisations).toEqual(['Bearer jeton-essai'])
     const gaia = carte(c, 'Moradia Gaia') as HTMLElement
     const maia = carte(c, 'Armazém Maia') as HTMLElement
-    // 900 € / 3 = 300 € pour le mois ; 30 000 / 40 000 = 75 % → 225 € ; 10 000 / 40 000 = 25 % → 75 €.
-    await waitFor(() => expect(ligneDetail(gaia, 'Encargos fixos')).toBe(`-${formatPrice(225, 'pt')}`))
-    expect(ligneDetail(maia, 'Encargos fixos')).toBe(`-${formatPrice(75, 'pt')}`)
+    // 900 € / 3 = 300 € par mois ; 12 mois = 3 600 € ; ÷ 40 000 € de CA = 9 % ; 30 000 × 9 % = 2 700 € ; 10 000 × 9 % = 900 €.
+    expect(ligneDetail(gaia, 'Encargos fixos')).toBe(`-${formatPrice(2700, 'pt')}`)
+    expect(ligneDetail(maia, 'Encargos fixos')).toBe(`-${formatPrice(900, 'pt')}`)
+    expect(libelleDetail(gaia, 'Encargos fixos')).toBe('Encargos fixos (9% da faturação)')
     // Bénéfice net : (CA − quote-part) − IRC 17 % (aucun coût, aucune masse salariale, pas de derrama dans ces taux).
-    // Moradia Gaia : 30 000 − 225 = 29 775 ; IRC 5 061,75 ; net 24 713,25. Armazém Maia : 9 925 ; IRC 1 687,25 ; 8 237,75.
-    expect(beneficeAffiche(gaia)).toBe(`Esta obra rendeu-lhe ${formatPrice(24713.25, 'pt')}`)
-    expect(beneficeAffiche(maia)).toBe(`Esta obra rendeu-lhe ${formatPrice(8237.75, 'pt')}`)
-    expect(ligneDetail(gaia, 'Líquido no seu bolso')).toBe(formatPrice(24713.25, 'pt'))
+    // Moradia Gaia : 30 000 − 2 700 = 27 300 ; IRC 4 641 ; net 22 659. Armazém Maia : 9 100 ; IRC 1 547 ; net 7 553.
+    expect(beneficeAffiche(gaia)).toBe(`Esta obra rendeu-lhe ${formatPrice(22659, 'pt')}`)
+    expect(beneficeAffiche(maia)).toBe(`Esta obra rendeu-lhe ${formatPrice(7553, 'pt')}`)
+    expect(ligneDetail(gaia, 'Líquido no seu bolso')).toBe(formatPrice(22659, 'pt'))
     expect(avertissementsEcran()).toEqual([])
   })
 
-  it('contre-témoin : sans charge fixe, quote-part nulle et bénéfice de 24 900 € (ce qu’affichait l’écran avant)', async () => {
+  it('une obra ancienne porte le taux de SA période : 12 mois de charges (3 600 €) face à ses seuls 20 000 €', async () => {
+    etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
+    const c = monter()
+    await attendreResultats(c, ['Moradia Gaia', 'Armazém Maia', 'Escola Braga'])
+
+    // Du 31/10/2024 au 31/10/2025, Escola Braga a seule produit du CA : 3 600 € ÷ 20 000 € = 18 %. Elle porte les charges de
+    // son année, et pas le taux d'aujourd'hui (9 %, soit 1 800 €). Elle n'entre pas dans le CA de la période de Moradia Gaia.
+    const escola = carte(c, 'Escola Braga') as HTMLElement
+    expect(ligneDetail(escola, 'Encargos fixos')).toBe(`-${formatPrice(3600, 'pt')}`)
+    expect(libelleDetail(escola, 'Encargos fixos')).toBe('Encargos fixos (18% da faturação)')
+    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(2700, 'pt')}`)
+  })
+
+  it('historique enregistré depuis moins d’un an : charges des seuls jours écoulés depuis la première obra', async () => {
+    etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
+    etat.obras = [OBRAS_SUR_UN_AN[0], { ...OBRAS_SUR_UN_AN[1], date_debut: '2026-09-01' }]
+    const c = monter()
+    await attendreResultats(c)
+
+    // Du 01/09 au 29/11/2026 : 89 jours, soit 300 € × 89 ÷ 30,44 = 877,21 € ÷ 40 000 € = 2,19 % → 657,91 € et 219,30 €.
+    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(657.91, 'pt')}`)
+    expect(ligneDetail(carte(c, 'Armazém Maia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(219.3, 'pt')}`)
+    expect(libelleDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe('Encargos fixos (2,2% da faturação)')
+  })
+
+  it('obra en attente sans date : elle ne dilue pas le taux des obras en cours', async () => {
+    etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
+    etat.obras = [...OBRAS_SUR_UN_AN, { id: 'c4', titre: 'Loja Porto', client: 'Rita Lopes', adresse: 'Rua Nova 4', date_debut: '', date_fin: '', budget: 200000, statut: 'En attente' }]
+    const c = monter()
+    await attendreResultats(c, ['Moradia Gaia', 'Loja Porto'])
+
+    // Moradia Gaia garde 9 % (2 700 €) ; Loja Porto, pas commencée, compte son CA dans sa propre période :
+    // 3 600 € × 200 000 ÷ (40 000 + 200 000) = 3 000 €.
+    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(2700, 'pt')}`)
+    expect(ligneDetail(carte(c, 'Loja Porto') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(3000, 'pt')}`)
+  })
+
+  it('contre-témoin : sans charge fixe, quote-part nulle, aucun taux affiché, bénéfice de 24 900 €', async () => {
     const c = monter()
     await attendreResultats(c)
 
     const gaia = carte(c, 'Moradia Gaia') as HTMLElement
     expect(ligneDetail(gaia, 'Encargos fixos')).toBe(`-${formatPrice(0, 'pt')}`)
+    expect(libelleDetail(gaia, 'Encargos fixos')).toBe('Encargos fixos')
     expect(beneficeAffiche(gaia)).toBe(`Esta obra rendeu-lhe ${formatPrice(24900, 'pt')}`)
     expect(avertissementsEcran()).toEqual([])
   })
@@ -192,7 +246,7 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
 
     await act(async () => { liberer() })
     await attendreResultats(c)
-    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(225, 'pt')}`)
+    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(2700, 'pt')}`)
   })
 
   it('sans session, la route refuse (401) : quote-part à 0 et avertissement en console, sans rejet non géré', async () => {
@@ -226,8 +280,19 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     const c = monter()
     await attendreResultats(c)
 
-    // 100 + 300 + 100 = 500 €/mois ; Moradia Gaia 75 % → 375 €, Armazém Maia 25 % → 125 €.
-    await waitFor(() => expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(375, 'pt')}`))
-    expect(ligneDetail(carte(c, 'Armazém Maia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(125, 'pt')}`)
+    // 100 + 300 + 100 = 500 €/mois ; 12 mois = 6 000 € ÷ 40 000 € = 15 % → 4 500 € et 1 500 €.
+    expect(ligneDetail(carte(c, 'Moradia Gaia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(4500, 'pt')}`)
+    expect(ligneDetail(carte(c, 'Armazém Maia') as HTMLElement, 'Encargos fixos')).toBe(`-${formatPrice(1500, 'pt')}`)
+  })
+
+  it('en français : libellé « Charges fixes (9 % du CA) »', async () => {
+    etat.corpsChargesFixes = { charges_fixes: [SEGURO_TRIMESTRAL] }
+    const c = render(
+      <LanguageProvider initialLocale="fr"><RentabiliteChantierSection artisan={ARTISAN} orgRole="pro_societe" /></LanguageProvider>,
+    ).container
+    await waitFor(() => expect(c.textContent).toContain("Ce chantier t'a rapporté"))
+    const carteFr = [...c.querySelectorAll<HTMLElement>('.v5-card[style*="border-left"]')].find(el => el.textContent?.includes('Moradia Gaia')) as HTMLElement
+    expect(libelleDetail(carteFr, 'Charges fixes')).toBe('Charges fixes (9 % du CA)')
+    expect(ligneDetail(carteFr, 'Charges fixes')).toBe(`-${formatPrice(2700, 'fr')}`)
   })
 })

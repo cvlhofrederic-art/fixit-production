@@ -6,6 +6,7 @@ import { DollarSign, Settings, HardHat, MapPin, CheckCircle, AlertTriangle, Aler
 import { calculeRentabilite } from '@/lib/rentabilite/engine'
 import { loadRefTaux } from '@/lib/rentabilite/ref-taux'
 import { calculeQuotePartFixes } from '@/lib/rentabilite/repartition'
+import { periodesFraisStructure, tauxFraisStructure } from '@/lib/rentabilite/periode-frais-structure'
 import { signalerPlafondsAtteints, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { formatPrice } from '@/lib/utils'
 import type { RefTaux, ResultatRentabilite, FormeJuridique, Juridiction } from '@/lib/rentabilite/types'
@@ -103,8 +104,10 @@ function daysBetween(a: string, b: string): number {
   return Math.max(1, Math.ceil((d2.getTime() - d1.getTime()) / 86_400_000))
 }
 
+/** Date du jour (AAAA-MM-JJ) à l'heure du navigateur : l'UTC donnait encore la veille entre minuit et 1 h ou 2 h. */
 function today(): string {
-  return new Date().toISOString().split('T')[0]
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function fmt(n: number): string {
@@ -364,7 +367,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   // ── CA facturé par chantier, en une seule passe ────────────────────────────
   // C'est ce qui permet de n'imputer un document qu'à UN seul chantier, ou à aucun : un client qui a deux
   // chantiers et une facture non rattachée verrait sinon cette facture comptée en entier sur chacun des deux, et
-  // l'indicateur global `caTotalPeriode` plus bas doublerait d'autant. Détail dans lib/rentabilite/ca-chantier.ts.
+  // le CA de la période des charges fixes (`periodesFixes` plus bas) doublerait d'autant. Détail dans
+  // lib/rentabilite/ca-chantier.ts.
   //
   // Les chantiers annulés sont écartés AVANT le décompte par client, comme ils le sont de `financials` : sinon un
   // chantier annulé rendrait « ambigu » un client qui n'en a plus qu'un seul.
@@ -448,24 +452,44 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
       .sort((a, b) => b.beneficeNet - a.beneficeNet)
   }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires])
 
+  // ── Charges fixes : période de chaque obra et taux de frais de structure ────
+  // Décision de Frédéric du 29/11/2026 (« méthode pro ») : chaque obra porte sur son CA le taux de frais de structure
+  // de SA période. Cette période couvre les 12 mois qui se terminent à sa fin, ou part de la première obra si
+  // l'historique est plus jeune. Le taux vaut les charges fixes de ces mois ÷ le CA produit pendant ces mois. Avant :
+  // un seul mois de charges, réparti sur le CA de tout l'historique. Détail : lib/rentabilite/periode-frais-structure.ts.
+  const periodesFixes = useMemo(() => periodesFraisStructure(financials.map(f => ({
+    id: f.chantier.id, statut: f.chantier.statut, dateDebut: f.chantier.dateDebut, dateFin: f.chantier.dateFin,
+    createdAt: f.chantier.createdAt, ca: f.caTotal,
+  })), today()), [financials])
+  /** Rappel du taux de l'obra sur la ligne « Charges fixes » du détail : « (9 % du CA) » ; rien sans charges. */
+  const libelleTauxFixes = (chantierId: string): string => {
+    const periode = periodesFixes.get(chantierId)
+    const pct = periode ? tauxFraisStructure(chargesFixesMensuel ?? 0, periode) * 100 : 0
+    if (pct <= 0) return ''
+    const texte = pct.toLocaleString('fr-FR', { maximumFractionDigits: pct < 1 ? 2 : 1 }) + (isPt ? '%' : ' %')
+    return isPt ? ` (${texte} da faturação)` : ` (${texte} du CA)`
+  }
+
   // ── Compute engine results for each chantier ───────────────────────────────
   useEffect(() => {
     if (refTaux.length === 0 || !financials.length || chargesFixesMensuel === null) return
 
     const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
     const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
-    const caTotalPeriode = financials.reduce((sum, f) => sum + f.caTotal, 0)
 
     const computed: Record<string, ResultatRentabilite> = {}
     for (const f of financials) {
+      // Charges fixes de la période de l'obra (mois × charges du mois) × CA de l'obra ÷ CA de cette période : le taux
+      // de frais de structure de sa période appliqué à son CA (voir `periodesFixes`).
+      const periode = periodesFixes.get(f.chantier.id) ?? { mois: 0, caPeriode: 0 }
       const quotePartFixes = calculeQuotePartFixes({
         mode: 'prorata_ca',
         ca_chantier: f.caTotal,
-        ca_total_periode: caTotalPeriode,
+        ca_total_periode: periode.caPeriode,
         jours_chantier: f.joursReel,
         jours_total_periode: 22,
         charges_fixes_mensuelles: chargesFixesMensuel,
-        duree_mois: 1,
+        duree_mois: periode.mois,
       })
       computed[f.chantier.id] = calculeRentabilite({
         chantier_id: f.chantier.id,
@@ -485,7 +509,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
       }, refTaux, quotePartFixes)
     }
     setResultats(computed)
-  }, [refTaux, financials, chargesFixesMensuel, settings, isPt])
+  }, [refTaux, financials, chargesFixesMensuel, periodesFixes, settings, isPt])
 
   const selected = financials.find(f => f.chantier.id === selectedId) || null
 
@@ -718,7 +742,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                         <div className="mt-2 space-y-1 text-sm bg-gray-50 rounded-lg p-3">
                           <div className="flex justify-between"><span>{t('Marge brute', 'Margem bruta')}</span><span className="font-medium">{formatPrice(res.marge_brute, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t('Charges sociales', 'Encargos sociais')}</span><span className="text-red-600">-{formatPrice(res.charges_sociales, isPt ? 'pt' : 'fr')}</span></div>
-                          <div className="flex justify-between"><span>{t('Charges fixes', 'Encargos fixos')}</span><span className="text-red-600">-{formatPrice(res.quote_part_fixes, isPt ? 'pt' : 'fr')}</span></div>
+                          <div className="flex justify-between"><span>{t('Charges fixes', 'Encargos fixos')}{libelleTauxFixes(f.chantier.id)}</span><span className="text-red-600">-{formatPrice(res.quote_part_fixes, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t(`Impôt (${isPt ? 'IRC' : 'IS'})`, `Imposto (${isPt ? 'IRC' : 'IS'})`)}</span><span className="text-red-600">-{formatPrice(res.charges_fiscales, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between border-t pt-1 font-semibold"><span>{t('Net dans ta poche', 'Líquido no seu bolso')}</span><span>{formatPrice(res.benefice_net, isPt ? 'pt' : 'fr')}</span></div>
                         </div>
