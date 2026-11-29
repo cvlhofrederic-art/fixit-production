@@ -68,6 +68,52 @@ export function resumeVerification(manquants: number, enPanne: number, isPt: boo
   return parties.join(' · ')
 }
 
+// Types de compte d'une fiche employé, libellés de l'écran Equipas (components/dashboard/EquipesBTPV2.tsx).
+const TYPES_COMPTE: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ['ouvrier', ['Ouvrier', 'Operário']],
+  ['chef_chantier', ['Chef de chantier', 'Encarregado']],
+  ['conducteur_travaux', ['Conducteur de travaux', 'Diretor de obra']],
+  ['secretaire', ['Secrétaire', 'Administrativo(a)']],
+  ['gerant', ['Gérant / Patron', 'Gerente']],
+])
+
+/** Texte aux espaces réduits (un écran affiche « Ana  Silva » comme « Ana Silva »). */
+const espacesReduits = (texte: string) => texte.replace(/\s+/g, ' ').trim()
+/** Clé de comparaison : espaces réduits, sans majuscules. */
+const cle = (texte: string) => espacesReduits(texte).toLocaleLowerCase('pt')
+
+/**
+ * Libellé de chaque fiche dans la liste « Responsável » et sur la carte d'une viatura : le nom seul ; pour deux fiches
+ * au même nom (majuscules et espaces ignorés), le nom et la fonction (fonction libre, sinon type de compte traduit) ;
+ * si elles se confondent encore (même fonction, aux majuscules et espaces près), un numéro dans l'ordre de la liste,
+ * que la route garde stable (la fiche la plus ancienne d'abord).
+ */
+export function libellesMembres(membres: ReadonlyArray<{ id: string; nom: string; poste?: string }>, isPt: boolean): Map<string, string> {
+  const parNom = new Map<string, Array<{ id: string; nom: string; poste?: string }>>()
+  for (const m of membres) parNom.set(cle(m.nom), [...(parNom.get(cle(m.nom)) ?? []), m])
+  const libelles = new Map<string, string>()
+  for (const groupe of parNom.values()) {
+    if (groupe.length === 1) {
+      libelles.set(groupe[0].id, espacesReduits(groupe[0].nom))
+      continue
+    }
+    const avecPoste = groupe.map(m => {
+      const type = TYPES_COMPTE.get(m.poste ?? '')
+      let poste = espacesReduits(m.poste ?? '') || (isPt ? 'sem função' : 'sans fonction')
+      if (type) poste = isPt ? type[1] : type[0]
+      return { m, texte: `${espacesReduits(m.nom)} (${poste})` }
+    })
+    const vus = new Map<string, number>()
+    for (const { m, texte } of avecPoste) {
+      const memes = avecPoste.filter(x => cle(x.texte) === cle(texte)).length
+      const rang = (vus.get(cle(texte)) ?? 0) + 1
+      vus.set(cle(texte), rang)
+      libelles.set(m.id, memes > 1 ? texte.replace(/\)$/, `, ${rang})`) : texte)
+    }
+  }
+  return libelles
+}
+
 /** Message affiché pour un refus de /api/btp/outillage (code d'erreur de la route). */
 export function messageErreurOutillage(code: string, isPt: boolean): string {
   const messages: Record<string, [string, string]> = {
