@@ -25,9 +25,10 @@ const contexteChef = (): ContexteOutillage => ({
   lieux: [],
   points: [],
   pointsDisponibles: false,
+  membres: [],
   outils: [
-    { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-    { id: ESCADOTES, type: 'outil', categorie: null, nom: 'Escadotes', reference: null, quantite: 4, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+    { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+    { id: ESCADOTES, type: 'outil', categorie: null, nom: 'Escadotes', reference: null, quantite: 4, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
   ],
   verifications: [],
 })
@@ -158,7 +159,7 @@ describe('Ferramentas e viaturas — o encarregado', () => {
 describe('Outillage et véhicules — le gérant', () => {
   it('ajoute un véhicule au dépôt depuis l’onglet Véhicules, sans catégorie ni quantité à saisir', async () => {
     etat.locale = 'fr'
-    reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }] }
+    reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }] }
     reponses.post = { status: 201, corps: { outil: {} } }
     render(<OutillageSection />)
     fireEvent.click(await screen.findByRole('button', { name: 'Véhicules' }))
@@ -171,14 +172,14 @@ describe('Outillage et véhicules — le gérant', () => {
     await waitFor(() => expect(envois).toHaveLength(1))
     expect(envois[0]).toEqual({
       action: 'creer',
-      outil: { type: 'vehicule', categorie: null, nom: 'Camionnette Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null },
+      outil: { type: 'vehicule', categorie: null, nom: 'Camionnette Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null, responsableId: null },
     })
   })
 
   it('voit où sont les outils et ce qu’en dit la dernière vérification', async () => {
     etat.locale = 'fr'
     reponses.get = {
-      ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
+      ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }],
       verifications: [{
         id: 'v1', chantierId: VILLA, chantierTitre: 'Moradia Gaia', vendredi: '2026-11-20', le: '2026-11-20T16:00:00Z', par: 'Paulo',
         manquants: 1, enPanne: 0, observations: null,
@@ -198,13 +199,13 @@ describe('Ferramentas por categorias e pesquisa (28/11/2026)', () => {
   const MARTELO = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d13'
   const CARRINHA = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d14'
   const contexteGerente = (): ContexteOutillage => ({
-    ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }],
+    ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }],
     outils: [
-      { id: ANDAIME, type: 'outil', categorie: 'echafaudage', nom: 'Andaime de fachada', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: CORTE, type: 'outil', categorie: 'machines', nom: 'Máquina de corte', reference: 'MC-01', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: MARTELO, type: 'outil', categorie: 'main', nom: 'Martelo', reference: null, quantite: 3, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: CARRINHA, type: 'vehicule', categorie: null, nom: 'Carrinha Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
-      { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: ANDAIME, type: 'outil', categorie: 'echafaudage', nom: 'Andaime de fachada', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: CORTE, type: 'outil', categorie: 'machines', nom: 'Máquina de corte', reference: 'MC-01', quantite: 1, chantierId: null, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: MARTELO, type: 'outil', categorie: 'main', nom: 'Martelo', reference: null, quantite: 3, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: CARRINHA, type: 'vehicule', categorie: null, nom: 'Carrinha Master', reference: 'AA-00-BB', quantite: 1, chantierId: null, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
+      { id: BETONEIRA, type: 'outil', categorie: null, nom: 'Betoneira', reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok', notes: null, surPlaceDepuis: '2026-11-20' },
     ],
   })
   const lignesAffichees = () => screen.getAllByRole('row').map(r => r.textContent ?? '')
@@ -287,7 +288,7 @@ describe('Verificação de sexta: lista por categoria, pesquisa numa obra grande
     const muitos = Array.from({ length: 9 }, (_, i) => ({
       id: `6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8e${String(i).padStart(2, '0')}`, type: 'outil' as const,
       categorie: i < 3 ? 'echafaudage' as const : 'main' as const, nom: i < 3 ? `Andaime ${i}` : `Colher ${i}`,
-      reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
+      reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
     }))
     reponses.get = { ...contexteChef(), outils: muitos }
     render(<OutillageSection />)
@@ -319,7 +320,7 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
   const nove = () => Array.from({ length: 9 }, (_, i) => ({
     id: `6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8f${String(i).padStart(2, '0')}`, type: 'outil' as const,
     categorie: i < 3 ? 'echafaudage' as const : 'main' as const, nom: i < 3 ? `Andaime ${i}` : `Colher ${i}`,
-    reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
+    reference: null, quantite: 1, chantierId: VILLA, pointId: null, viaturaId: null, responsableId: null, etat: 'ok' as const, notes: null, surPlaceDepuis: '2026-11-20',
   }))
 
   it('durante uma pesquisa, o botão só marca os elementos visíveis', async () => {
@@ -347,7 +348,7 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
   })
 
   it('filtro em « Sem categoria »: classificada a última, o ecrã volta a « Tudo » em vez de ficar vazio', async () => {
-    const semCategoria = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }] }
+    const semCategoria = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }] }
     reponses.get = semCategoria
     reponses.post = { status: 200, corps: { outil: {} } }
     render(<OutillageSection />)
@@ -365,7 +366,7 @@ describe('Depois da relecture: pesquisa e filtros nunca enganam', () => {
   })
 
   it('uma ferramenta antiga sem categoria pode ser editada (mudar de obra, avariada) sem escolher categoria', async () => {
-    reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours' }] }
+    reponses.get = { ...contexteChef(), gestion: true, lieux: [{ id: VILLA, titre: 'Moradia Gaia', statut: 'En cours', client: '' }] }
     reponses.post = { status: 200, corps: { outil: {} } }
     render(<OutillageSection />)
     fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas' }))

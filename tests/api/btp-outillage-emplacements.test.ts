@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-import { C_GARAGE, C_SOC_B, C_VILLA, GERANT_A, SOC_A, SOC_B, donnees, etat, type Ligne } from '../helpers/base-memoire-pointage'
+import { C_GARAGE, C_SOC_B, C_VILLA, GERANT_A, M_GERANT, M_JEAN, M_LUC, M_PAUL, SOC_A, SOC_B, donnees, etat, type Ligne } from '../helpers/base-memoire-pointage'
 
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
@@ -58,7 +58,7 @@ const vers = (champs: Partial<Record<'chantierId' | 'pointId' | 'viaturaId', str
 
 const element = (id: string, owner: string, type: 'outil' | 'vehicule', nom: string, ou: Partial<Record<'chantier_id' | 'point_id' | 'viatura_id', string>>, depuis = '2026-11-20T09:00:00Z'): Ligne => ({
   id, owner_id: owner, type, nom, quantite: 1, etat: 'ok', categorie: type === 'outil' ? 'main' : null,
-  chantier_id: null, point_id: null, viatura_id: null, ...ou, chantier_depuis: depuis, created_at: '2026-11-20T09:00:00Z', retire_le: null,
+  chantier_id: null, point_id: null, viatura_id: null, responsavel_id: null, ...ou, chantier_depuis: depuis, created_at: '2026-11-20T09:00:00Z', retire_le: null,
 })
 
 beforeEach(() => {
@@ -102,6 +102,23 @@ describe('GET — points nommés et contenu des viaturas', () => {
     const parId = Object.fromEntries(json.outils.map((o: Ligne) => [o.id, o]))
     expect(parId[O_BERBEQUIM]).toMatchObject({ viaturaId: V_CARRINHA, chantierId: null, pointId: null })
     expect(parId[O_ESCADOTE]).toMatchObject({ pointId: P_AGUEDA, viaturaId: null })
+  })
+
+  it('le client d’une obra : au gérant ; jamais à un compte qui a l’outillage en FULL sans voir les chantiers en entier', async () => {
+    expect((await lire()).json.lieux.find((l: Ligne) => l.id === C_VILLA)).toMatchObject({ titre: 'Villa', client: 'Mme X' })
+    // L'encarregado à qui le gérant ouvre l'outillage en accès complet (ses chantiers restent en lecture restreinte).
+    const ligneEquipe = (etat.tables.pro_team_members as Ligne[]).find(m => m.user_id === U_CHEF) as Ligne
+    etat.tables.pro_role_permissions = [{ company_id: SOC_A, member_id: ligneEquipe.id, module_id: 'outillage', access_level: 'FULL' }]
+    etat.user = CHEF
+    const { status, json } = await lire()
+    expect(status).toBe(200)
+    expect(json.gestion).toBe(true)
+    expect(json.lieux.length).toBeGreaterThan(0)
+    expect(json.lieux.every((l: Ligne) => l.client === '')).toBe(true)
+    expect(JSON.stringify(json)).not.toContain('Mme X')
+    // Le même compte, s'il voit aussi les chantiers en entier, reçoit le client.
+    etat.tables.pro_role_permissions.push({ company_id: SOC_A, member_id: ligneEquipe.id, module_id: 'chantiers', access_level: 'FULL' })
+    expect((await lire()).json.lieux.find((l: Ligne) => l.id === C_VILLA)).toMatchObject({ client: 'Mme X' })
   })
 
   it('sans la migration 20261128e : pas de points, le reste du module marche', async () => {
@@ -289,6 +306,71 @@ describe('POST points — créer, modifier, apagar quand on veut', () => {
   })
 })
 
+describe('responsable d’une viatura (29/11/2026)', () => {
+  const viatura = { type: 'vehicule', categorie: null, nom: 'Carrinha', reference: null, quantite: 1, chantierId: C_VILLA, pointId: null, viaturaId: null, etat: 'ok', notes: null }
+
+  it('le gérant reçoit les fiches actives de SA société, par nom, sans e-mail ; l’encarregado aucune', async () => {
+    // Luc n'est plus actif : sa fiche n'est pas proposée.
+    ;(etat.tables.membres_btp.find(m => m.id === M_LUC) as Ligne).actif = false
+    const { json } = await lire()
+    expect(json.membres.map((m: Ligne) => m.id).sort()).toEqual([M_CHEF, M_PAUL, M_JEAN, M_GERANT].sort())
+    expect(json.membres.map((m: Ligne) => m.nom)).toEqual([...json.membres.map((m: Ligne) => m.nom)].sort((a: string, b: string) => a.localeCompare(b, 'pt')))
+    expect(JSON.stringify(json.membres)).not.toContain('@')
+    expect(JSON.stringify(json.membres)).not.toContain('Homonyme')
+    etat.user = CHEF
+    expect((await lire()).json.membres).toEqual([])
+  })
+
+  it('associe une viatura à une fiche de SA société, jamais à celle d’une autre', async () => {
+    expect((await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, responsableId: M_PAUL } })).status).toBe(200)
+    expect(ligne(V_CARRINHA).responsavel_id).toBe(M_PAUL)
+    expect((await lire()).json.outils.find((o: Ligne) => o.id === V_CARRINHA)).toMatchObject({ responsableId: M_PAUL })
+    const ficheB = (etat.tables.membres_btp as Ligne[]).find(m => m.owner_id === SOC_B)?.id as string
+    for (const responsableId of [ficheB, randomUUID()]) {
+      expect(await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, responsableId } })).toMatchObject({ status: 422, json: { error: 'responsavel_inconnu' } })
+    }
+    expect(ligne(V_CARRINHA).responsavel_id).toBe(M_PAUL)
+    // Nouvelle viatura avec son responsable.
+    const { json } = await envoyer({ action: 'creer', outil: { ...viatura, nom: 'Camião 2', responsableId: M_JEAN } })
+    expect(json.outil).toMatchObject({ responsableId: M_JEAN })
+  })
+
+  it('un écran d’avant (sans responsableId) garde le responsable ; « personne » le retire ; une ferramenta n’en a jamais', async () => {
+    ligne(V_CARRINHA).responsavel_id = M_PAUL
+    await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, nom: 'Carrinha Master' } })
+    expect(ligne(V_CARRINHA)).toMatchObject({ nom: 'Carrinha Master', responsavel_id: M_PAUL })
+    await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, responsableId: null } })
+    expect(ligne(V_CARRINHA).responsavel_id).toBeNull()
+    const { status } = await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...viatura, type: 'outil', categorie: 'main', responsableId: M_PAUL } })
+    expect(status).toBe(200)
+    expect(ligne(O_BETONEIRA).responsavel_id).toBeNull()
+  })
+
+  it('fiche du responsable supprimée depuis : la viatura s’enregistre toujours et le garde ; un autre id inconnu reste refusé', async () => {
+    ligne(V_CARRINHA).responsavel_id = M_LUC
+    etat.tables.membres_btp = (etat.tables.membres_btp as Ligne[]).filter(m => m.id !== M_LUC)
+    const { status } = await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, nom: 'Carrinha renomeada', responsableId: M_LUC } })
+    expect(status).toBe(200)
+    expect(ligne(V_CARRINHA)).toMatchObject({ nom: 'Carrinha renomeada', responsavel_id: M_LUC })
+    expect(await envoyer({ action: 'modifier', id: V_CAMIAO, outil: { ...viatura, chantierId: null, responsableId: M_LUC } }))
+      .toMatchObject({ status: 422, json: { error: 'responsavel_inconnu' } })
+  })
+
+  it('l’encarregado ne choisit pas le responsable (garde-fou : 403 avant tout contrôle)', async () => {
+    etat.user = CHEF
+    expect(await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, responsableId: M_CHEF } })).toMatchObject({ status: 403 })
+  })
+
+  it('sans la migration 20261129v : choisir un responsable répond migration_responsavel, le reste s’enregistre', async () => {
+    etat.colonnesAbsentes = new Set(['outillage_btp.responsavel_id'])
+    for (const l of outillage()) delete l.responsavel_id
+    expect(await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, responsableId: M_PAUL } })).toMatchObject({ status: 409, json: { error: 'migration_responsavel' } })
+    expect((await envoyer({ action: 'modifier', id: V_CARRINHA, outil: { ...viatura, nom: 'Sem responsável', responsableId: null } })).status).toBe(200)
+    expect((await envoyer({ action: 'creer', outil: { ...viatura, nom: 'Nova', responsableId: null } })).status).toBe(201)
+    expect((await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...viatura, type: 'outil', categorie: 'main' } })).status).toBe(200)
+  })
+})
+
 describe('sans la migration 20261128e', () => {
   beforeEach(() => {
     etat.tablesAbsentes = new Set(['outillage_points_btp'])
@@ -297,6 +379,7 @@ describe('sans la migration 20261128e', () => {
     for (const l of outillage()) {
       delete l.point_id
       delete l.viatura_id
+      delete l.responsavel_id
     }
   })
 
