@@ -332,6 +332,28 @@ ${tableDesDates(aujourdhui, langue)}
 // ── Prompt complet ──────────────────────────────────────────────────────────
 
 /** Prompt système d'un agent BTP pour une question. */
+/**
+ * Agenda de la société pour Fixy (29/11/2026). Demande de Frédéric du 28/11/2026 : à « quels sont mes rendez-vous
+ * aujourd'hui », Fixy doit dire selon ce que c'est (réunion, rendez-vous sur place ou téléphonique, chantier…).
+ */
+export function sectionAgenda(agenda: string, langue: LangueAgentBtp): string {
+  return langue === 'pt'
+    ? `## Agenda da empresa (lida na base de dados, faz fé)
+Quando te perguntarem pelas marcações de hoje, de amanhã ou da semana, retoma as linhas do dia pedido, pela ordem, e
+diz para cada uma O QUE É: reunião, reunião presencial (com a morada), chamada telefónica (com o número a ligar),
+marcação de cliente, início ou fim de obra. Uma linha por marcação. Não inventes nenhuma marcação, hora ou número;
+se não houver nada nesse dia, di-lo simplesmente.
+
+${agenda}`
+    : `## Agenda de la société (lu en base, fait foi)
+Quand on te demande les rendez-vous d'aujourd'hui, de demain ou de la semaine, reprends les lignes du jour demandé,
+dans l'ordre, et dis pour chacune CE QUE C'EST : réunion, rendez-vous sur place (avec l'adresse), rendez-vous
+téléphonique (avec le numéro à appeler), réservation d'un client, début ou fin de chantier. Une ligne par rendez-vous.
+N'invente aucun rendez-vous, aucune heure, aucun numéro ; s'il n'y a rien ce jour-là, dis-le simplement.
+
+${agenda}`
+}
+
 export function construirePromptAgentBtp(agent: AgentBtp, langue: LangueAgentBtp, ctx: ContexteAgentBtp, aujourdhui: string): string {
   const role = ROLES[langue][agent]
   const pt = langue === 'pt'
@@ -368,6 +390,7 @@ export function construirePromptAgentBtp(agent: AgentBtp, langue: LangueAgentBtp
     `## Limites\n${role.limites}`,
     regles,
     agent === 'fixy' ? sectionAction(ctx, langue, aujourdhui) : '',
+    agent === 'fixy' && ctx.agenda ? sectionAgenda(ctx.agenda, langue) : '',
     `## ${pt ? 'Dados da empresa' : 'Données de l’entreprise'}\n${donnees || (pt ? '(nenhum dado transmitido a este agente)' : '(aucune donnée transmise à cet agent)')}`,
   ].filter(Boolean).join('\n\n')
 }

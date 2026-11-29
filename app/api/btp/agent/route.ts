@@ -14,6 +14,7 @@ import { AGENTS_BTP, type LangueAgentBtp } from '@/lib/btp/agents/agents'
 import { extraireAction } from '@/lib/btp/agents/reponse'
 import { lireContexteAgentBtp } from '@/lib/btp/agents/lecture-contexte'
 import { construirePromptAgentBtp, dateDuJour } from '@/lib/btp/agents/prompts'
+import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 
 export const maxDuration = 30
 
@@ -100,6 +101,17 @@ export async function POST(request: NextRequest) {
       utilisateur: typeof nom === 'string' && nom.trim() ? nom.trim().slice(0, 80) : undefined,
       aujourdhui,
     })
+
+    // Fixy : l'agenda de la société (réunions, rendez-vous sur place ou téléphoniques, réservations, débuts et fins de
+    // chantier), si le compte voit l'agenda ; une lecture en échec laisse Fixy répondre sans (29/11/2026).
+    if (agent === 'fixy') {
+      try {
+        const agenda = await agendaPourFixy(user, aujourdhui, langue === 'pt', perimetre)
+        if (agenda) contexte.agenda = agenda
+      } catch (err) {
+        logger.warn('[btp-agent] agenda de la société illisible', { error: err instanceof Error ? err.message : String(err) })
+      }
+    }
 
     // Données personnelles masquées (e-mails, téléphones, IBAN, adresses) dans le contexte ET l'historique, avec la
     // même table : une réponse précédente, remise en clair pour l'utilisateur, revient dans l'historique.

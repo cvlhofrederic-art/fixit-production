@@ -50,11 +50,14 @@ export interface AccesAgenda {
 
 export type RefusAgenda = { refus: 'reserve_btp' | 'acces_refuse' | 'equipe_illisible' }
 
-/** Société et droits du compte sur l'agenda ; un refus si l'agenda lui est fermé. */
-export async function lireAccesAgenda(user: User): Promise<AccesAgenda | RefusAgenda> {
+/**
+ * Société et droits du compte sur l'agenda ; un refus si l'agenda lui est fermé. `perimetreLu` : le périmètre que
+ * l'appelant a déjà lu pour ce compte (pas de seconde lecture).
+ */
+export async function lireAccesAgenda(user: User, perimetreLu?: PerimetreBtp): Promise<AccesAgenda | RefusAgenda> {
   const role = getUserRole(user)
   if (role !== 'pro_societe' && role !== 'super_admin') return { refus: 'reserve_btp' }
-  const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+  const perimetre = perimetreLu ?? await lirePerimetreBtp(user, supabaseAdmin)
   // Ligne d'équipe illisible (panne) : à réessayer, ce n'est pas un refus.
   if (perimetre.illisible) return { refus: 'equipe_illisible' }
   const niveau = niveauSur(perimetre, 'calendar')
@@ -139,8 +142,8 @@ async function lireReservations(ficheId: string, du: string, au: string): Promis
  * échoue (Fixy répond alors avec ce qu'il a, sans cette section, plutôt que pas du tout).
  * `aujourdhui` : date du jour de l'utilisateur (« AAAA-MM-JJ »), envoyée par son navigateur.
  */
-export async function agendaPourFixy(user: User, aujourdhui: string, isPt: boolean): Promise<string | null> {
-  const acces = await lireAccesAgenda(user)
+export async function agendaPourFixy(user: User, aujourdhui: string, isPt: boolean, perimetreLu?: PerimetreBtp): Promise<string | null> {
+  const acces = await lireAccesAgenda(user, perimetreLu)
   if ('refus' in acces) return null
   const au = ajouterJours(aujourdhui, 6)
   const [contexte, fiche] = await Promise.all([
