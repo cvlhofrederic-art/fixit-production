@@ -134,6 +134,11 @@ function devisALier(lignes: readonly LigneDocument[]) {
 
 function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }
 
+/** Marque du pluriel en portugais : singulier pour 1 seulement (« 1 dia », « 0 dias ») — « 1 dias » vu en prod le 28/11/2026. */
+const sPt = (n: number) => (n === 1 ? '' : 's')
+/** Marque du pluriel en français : pluriel à partir de 2 (« 0 jour », « 1 jour », « 2 jours »). */
+const sFr = (n: number) => (n >= 2 ? 's' : '')
+
 /**
  * Statut enregistré d'un devis ou d'une facture (anglais ou français selon l'origine), affiché en portugais :
  * [orçamento (masculin), fatura (féminin)]. La valeur enregistrée ne change pas ; un statut inconnu s'affiche tel quel.
@@ -1057,7 +1062,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                         {' · '}{isPt ? 'Materiais' : 'Matériaux'} {fmt(renta.materiauxHT, dl)} €
                         {renta.materiauxEstimes && (isPt ? ` (estimativa ${TAUX_MATERIAUX_ESTIME_PCT}%)` : ` (estimation ${TAUX_MATERIAUX_ESTIME_PCT} %)`)}
                         {renta.autresDepensesHT > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(renta.autresDepensesHT, dl)} €</>}
-                        {' · '}{isPt ? 'Mão de obra' : 'Main-d’œuvre'} {fmt(renta.coutMOPrevu, dl)} € ({renta.joursTravailles} {isPt ? 'dias de trabalho' : 'jours travaillés'}
+                        {' · '}{isPt ? 'Mão de obra' : 'Main-d’œuvre'} {fmt(renta.coutMOPrevu, dl)} € ({renta.joursTravailles} {isPt ? `dia${sPt(renta.joursTravailles)} de trabalho` : `jour${sFr(renta.joursTravailles)} travaillé${sFr(renta.joursTravailles)}`}
                         {renta.joursPointes > 0 && (isPt ? `, dos quais ${renta.joursPointes} com registo de ponto` : `, dont ${renta.joursPointes} pointé${renta.joursPointes > 1 ? 's' : ''}`)}
                         {renta.equipeEstimee && (isPt ? ', equipa estimada' : ', équipe estimée')}
                         {renta.coutsParDefaut && (isPt ? ', custo por defeito' : ', coût par défaut')})
@@ -1067,7 +1072,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                     {renta.enRetard && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 600, color: '#C62828' }}>
-                          <Siren size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {renta.joursRetard}{isPt ? ' dias de atraso' : 'j retard'} = -{fmt(renta.coutRetard, dl)} €
+                          <Siren size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {renta.joursRetard}{isPt ? ` dia${sPt(renta.joursRetard)} de atraso` : 'j retard'} = -{fmt(renta.coutRetard, dl)} €
                         </span>
                         <span style={{ color: '#E53935' }}>
                           (-{fmt(renta.coutJourEquipe, dl)} €/{isPt ? 'dia' : 'jour'})
@@ -1110,7 +1115,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               </div>
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ textAlign: 'center', fontSize: 13 }}>
-                  <strong>{c.titre}</strong>{isPt ? ' · ' : ' — '}{isPt ? 'Previsto' : 'Prévu'}: {renta?.joursCalendrier}{isPt ? ' dias' : ' jours'}
+                  <strong>{c.titre}</strong>{isPt ? ' · ' : ' — '}{isPt ? 'Previsto' : 'Prévu'}: {renta?.joursCalendrier}{isPt ? ` dia${sPt(renta?.joursCalendrier ?? 0)}` : ` jour${sFr(renta?.joursCalendrier ?? 0)}`}
                 </div>
 
                 {/* Option 1: Clôturer */}
@@ -1162,7 +1167,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                     style={{ width: '100%', marginTop: 10, padding: '8px 14px', justifyContent: 'center' }}
                     onClick={handleProlong}
                   >
-                    <Calendar size={14} /> {isPt ? `Prolongar por ${prolongDays} dias` : `Prolonger de ${prolongDays} jours`}
+                    <Calendar size={14} /> {isPt ? `Prolongar por ${prolongDays} dia${sPt(prolongDays)}` : `Prolonger de ${prolongDays} jour${sFr(prolongDays)}`}
                   </button>
                 </div>
               </div>
