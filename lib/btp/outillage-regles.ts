@@ -11,6 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { z } from 'zod'
+import type { PointOutillage } from './outillage-emplacements'
 
 export const TYPES_OUTIL = ['outil', 'vehicule'] as const
 export type TypeOutil = typeof TYPES_OUTIL[number]
@@ -53,8 +54,14 @@ export const outilSchema = z.object({
   nom: z.string().trim().min(1).max(LIMITES_OUTIL.nom),
   reference: texteFacultatif(LIMITES_OUTIL.reference),
   quantite: z.number().int().min(1).max(LIMITES_OUTIL.quantiteMax),
-  /** Chantier où se trouve l'outil ; null = au dépôt. */
+  /**
+   * Où se trouve l'élément (lib/btp/outillage-emplacements.ts) : un chantier, un point nommé, ou, pour un outil, un
+   * véhicule ; un seul des trois, aucun = au dépôt. pointId et viaturaId absents (écran chargé avant le 28/11/2026) :
+   * un chantierId vide laisse à son point ou dans son véhicule ce qui y est déjà.
+   */
   chantierId: z.string().uuid().nullable(),
+  pointId: z.string().uuid().nullable().optional(),
+  viaturaId: z.string().uuid().nullable().optional(),
   etat: z.enum(ETATS_OUTIL),
   notes: texteFacultatif(LIMITES_OUTIL.notes),
 })
@@ -86,10 +93,14 @@ export interface OutilEcran {
   nom: string
   reference: string | null
   quantite: number
+  /** Emplacement : un seul des trois au plus, aucun = au dépôt (migration 20261128e pour pointId et viaturaId). */
   chantierId: string | null
+  pointId: string | null
+  /** Véhicule dans lequel l'outil est rangé : il est là où est le véhicule. */
+  viaturaId: string | null
   etat: EtatOutil
   notes: string | null
-  /** Date (AAAA-MM-JJ, UTC) d'arrivée à son emplacement actuel (chantier ou dépôt). */
+  /** Date (AAAA-MM-JJ, UTC) d'arrivée à son emplacement actuel (chantier, point, véhicule ou dépôt). */
   surPlaceDepuis: string
 }
 
@@ -149,6 +160,14 @@ export interface ContexteOutillage {
   chantiers: ChantierOutillage[]
   /** Gestion seulement : tous les chantiers de la société (où se trouve un outil, où l'envoyer) ; vide sinon. */
   lieux: Array<{ id: string; titre: string; statut: string }>
+  /** Gestion seulement : les points nommés de la société (armazém, estaleiro, ponto de obra) ; vide sinon. */
+  points: PointOutillage[]
+  /**
+   * Gestion seulement : vrai quand la migration 20261128e est appliquée (points nommés, outils rangés dans un véhicule) ;
+   * faux sinon, et toujours faux pour un responsable, qui ne s'en sert pas.
+   */
+  pointsDisponibles: boolean
+  /** Pour un responsable : les éléments de ses chantiers, outils rangés dans un véhicule qui y est compris. */
   outils: OutilEcran[]
   verifications: VerificationEcran[]
 }
@@ -250,6 +269,9 @@ export function outilPourEcran(ligne: Record<string, unknown>): OutilEcran | nul
     reference: typeof ligne.reference === 'string' && ligne.reference ? ligne.reference : null,
     quantite: typeof quantite === 'number' && quantite >= 1 ? quantite : 1,
     chantierId: typeof ligne.chantier_id === 'string' ? ligne.chantier_id : null,
+    pointId: typeof ligne.point_id === 'string' ? ligne.point_id : null,
+    // Un véhicule n'est jamais rangé dans un véhicule (contrainte de la migration 20261128e) : lu vide quoi qu'il arrive.
+    viaturaId: type === 'outil' && typeof ligne.viatura_id === 'string' ? ligne.viatura_id : null,
     etat: ligne.etat === 'en_panne' ? 'en_panne' : 'ok',
     notes: typeof ligne.notes === 'string' && ligne.notes ? ligne.notes : null,
     surPlaceDepuis: dateDuJour(ligne.chantier_depuis) ?? dateDuJour(ligne.created_at) ?? '1970-01-01',

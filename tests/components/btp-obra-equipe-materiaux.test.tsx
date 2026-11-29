@@ -269,6 +269,14 @@ describe('Obras — achats de matériaux et rentabilité hors TVA', () => {
     expect(mercredi.textContent).toContain('Paul D.')
   })
 
+  it('un seul jour : « 1 jour travaillé » au singulier (« 1 dias de trabalho » vu en production le 28/11)', async () => {
+    etat.tables.chantiers = [{ ...OBRA, dateDebut: '2026-11-30', dateFin: '2026-11-30', statut: 'Terminé' }]
+    await monter()
+    const ligne = screen.getByText(/Villa Lilas: \+/).closest('div')?.parentElement as HTMLElement
+    expect(ligne.textContent).toMatch(/\(1 jour travaillé\)/)
+    expect(ligne.textContent).not.toMatch(/1 jours/)
+  })
+
   it('sans le droit sur la comptabilité : pas de saisie d’achats dans la fiche', async () => {
     await monter({ gestionMateriaux: false })
     await ouvrirFiche()

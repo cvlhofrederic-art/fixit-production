@@ -4,7 +4,7 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { buildStoragePath } from '@/lib/security/storage-path'
 import { TRACKING_TOKEN_PATTERN } from '@/lib/security/tracking-token'
-import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, proprietaireSessionSuivi } from '@/lib/tracking/session-suivi'
+import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, cheminIndexSuivi, proprietaireSessionSuivi } from '@/lib/tracking/session-suivi'
 
 // Format du jeton : celui réellement généré par l'application mobile (lib/security/tracking-token.ts),
 // vérifié avant toute construction de chemin. L'ancien motif UUID v4 ne correspondait à aucun jeton
@@ -72,13 +72,14 @@ export async function DELETE(
     return NextResponse.json({ error: 'Token invalide' }, { status: 400 })
   }
 
-  // Seul le compte qui alimente la session la supprime (session sans propriétaire : écrite avant ce contrôle).
+  // Seul le compte qui alimente la session la supprime (session sans propriétaire : écrite avant ce contrôle), avec son
+  // entrée dans l'index du compte (lib/tracking/session-suivi.ts), en un seul appel.
   const chemin = buildStoragePath(`${token}.json`)
   const proprietaire = await proprietaireSessionSuivi(chemin)
   if (proprietaire && proprietaire !== user.id) {
     return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
   }
 
-  await supabaseAdmin.storage.from(BUCKET_SUIVI).remove([chemin])
+  await supabaseAdmin.storage.from(BUCKET_SUIVI).remove([chemin, cheminIndexSuivi(user.id, token)])
   return NextResponse.json({ success: true })
 }

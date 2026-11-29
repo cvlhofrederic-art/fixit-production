@@ -428,7 +428,9 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     eiMention:      isPt ? 'Trabalhador independente (Recibos Verdes). Atividade declarada nas Finanças.' : 'Entrepreneur individuel (EI). Loi n°2022-172 du 14 février 2022.',
     tvaExempt:      isPt ? null                    : 'TVA non applicable, article 293 B du CGI.',
     retractionLegal1: isPt ? 'Direito de livre resolução: 14 dias de calendário a contar da assinatura (art. 10.º DL 24/2014).' : 'Droit de rétractation : 14 jours calendaires à compter de la signature (art. L. 221-18 C. conso.).',
-    retractionLegal2: isPt ? 'Nenhum pagamento exigível antes de 7 dias após assinatura (art. 13.º DL 24/2014), salvo trabalhos urgentes.' : 'Aucun paiement exigible avant 7 jours après signature (art. L. 221-10 C. conso.), sauf travaux urgents.',
+    // Portugal : pas de délai de 7 jours sans paiement (règle française) ; l'art. 13.º du DL 24/2014 porte sur
+    // les obligations du consommateur après résolution. Le DL prévoit le paiement proportionnel (art. 15.º).
+    retractionLegal2: isPt ? 'Trabalhos iniciados a pedido expresso do cliente durante o prazo: em caso de resolução, é devido o montante proporcional ao prestado (art. 15.º DL 24/2014).' : 'Aucun paiement exigible avant 7 jours après signature (art. L. 221-10 C. conso.), sauf travaux urgents.',
     mediationLabel: isPt ? 'Em caso de litígio, entidade RAL competente' : 'Médiation de la consommation (art. L. 612-1 C. conso.)',
     generatedBy:    isPt ? 'Documento gerado por Vitfix Pro em'   : 'Document généré par Vitfix Pro le',
     retractionTitle: isPt ? 'DIREITO DE LIVRE RESOLUÇÃO' : 'DROIT DE RÉTRACTATION',
@@ -440,7 +442,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       ? 'Para exercer este direito, o cliente pode utilizar o formulário abaixo ou enviar qualquer declaração inequívoca em que manifeste a sua vontade de resolver o contrato.'
       : "Pour exercer ce droit, le client peut utiliser le formulaire ci-dessous ou adresser toute déclaration dénuée d'ambiguïté exprimant sa volonté de se rétracter.",
     retractionText3: isPt
-      ? 'Nenhum pagamento pode ser exigido antes do termo do prazo de 7 dias a contar da assinatura, salvo trabalhos urgentes expressamente solicitados pelo cliente.'
+      ? 'Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).'
       : "Aucun paiement ne peut être exigé avant l'expiration d'un délai de 7 jours à compter de la signature (art. L. 221-10 C. conso.), sauf travaux urgents demandés expressément par le client.",
     retractionForm: isPt ? 'FORMULÁRIO DE LIVRE RESOLUÇÃO' : 'FORMULAIRE DE RÉTRACTATION',
     attentionTo:    isPt ? 'À atenção de : '       : "À l'attention de : ",

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, getUserRole, isProGerant, societeDunAutreCompte } from '@/lib/auth-helpers'
 import { resoudreSocieteDuCompte } from '@/lib/btp/perimetre-compte'
+import { ENTETES_PERIMETRE_ILLISIBLE, PerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import {
@@ -88,6 +89,9 @@ interface Contexte extends DonneesSociete {
 }
 
 const refus = (status: number, error: string) => NextResponse.json({ error }, { status })
+/** Droits du compte momentanément invérifiables (panne) : 503, code lu par l'écran, à réessayer (28/11/2026). */
+const refusPerimetreIllisible = () =>
+  NextResponse.json({ error: 'perimetre_illisible' }, { status: 503, headers: ENTETES_PERIMETRE_ILLISIBLE })
 
 /**
  * Société du compte (gérant : lui-même ; sous-compte actif : sa société), ses employés, chantiers en cours, équipes
@@ -101,7 +105,7 @@ async function lireContexte(user: User, panneToleree = false): Promise<Contexte 
   const resolution = await resoudreSocieteDuCompte(user, supabaseAdmin)
   // Ligne d'équipe illisible (panne) : erreur à réessayer. Le salarié recevait « compte non relié à une fiche
   // employé », sur l'écran où s'ouvre son appli (signalement du 27/11/2026).
-  if (resolution.etat === 'illisible' && !panneToleree) throw new Error('ligne d’équipe du compte illisible')
+  if (resolution.etat === 'illisible' && !panneToleree) throw new PerimetreIllisible()
   const societeId = resolution.etat === 'resolue' ? resolution.societeId : user.id
   // Co-gérant rattaché à une autre société sans ligne d'équipe active (désactivé) : la résolution retombe sur lui ; il
   // n'a pas de société à son nom, et il y aurait écrit des réglages de pointage (25/11/2026). Un salarié désactivé
@@ -111,10 +115,17 @@ async function lireContexte(user: User, panneToleree = false): Promise<Contexte 
   return { ...donnees, gerant: isProGerant(user), resolution: membreDuCompte(donnees.membres, user.email) }
 }
 
-/** Pour le gérant : chaque employé actif a-t-il un compte de connexion actif, une invitation en attente, ou rien ? */
-async function etatDesComptes(ctx: Contexte, emailGerant: string): Promise<Record<string, StatutCompte>> {
+/**
+ * Pour le gérant : chaque employé actif a-t-il un compte de connexion actif, une invitation en attente, ou rien ?
+ * null si les comptes de l'équipe n'ont pas pu être lus : l'écran masque alors l'état au lieu d'afficher « Sans compte »
+ * pour tout le monde (28/11/2026), ce qui aurait pu pousser le gérant à réinviter toute son équipe.
+ */
+async function etatDesComptes(ctx: Contexte, emailGerant: string): Promise<Record<string, StatutCompte> | null> {
   const { data, error } = await supabaseAdmin.from('pro_team_members').select('*').eq('company_id', ctx.societeId).limit(500)
-  if (error) logger.warn('[btp/pointage] lecture des comptes de l’équipe impossible', { error: error.message })
+  if (error) {
+    logger.warn('[btp/pointage] lecture des comptes de l’équipe impossible', { error: error.message })
+    return null
+  }
   const actifs = new Set<string>([normaliserEmail(emailGerant)])
   const invites = new Set<string>()
   for (const compte of (data ?? []) as Ligne[]) {
@@ -276,12 +287,15 @@ export async function GET(request: NextRequest) {
       ...(await telephoneDuCompte(user.id, ctx.reglageLu)),
     }
     if (ctx.gerant) {
-      corps.comptes = await etatDesComptes(ctx, user.email ?? '')
+      const comptes = await etatDesComptes(ctx, user.email ?? '')
+      if (comptes) corps.comptes = comptes
+      else corps.comptesIncertains = true
       // La colonne chantiers_btp.membres_ids vient de la migration 20261116 : sans elle, seules les équipes s'affectent.
       corps.affectationIndividuelle = ctx.chantiersEnCours.length === 0 || ctx.chantiersEnCours.some(c => 'membres_ids' in c)
     }
     return NextResponse.json(corps)
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return refusPerimetreIllisible()
     logger.error('[btp/pointage] GET', { error: err instanceof Error ? err.message : err })
     return refus(500, 'Erreur serveur')
   }
@@ -400,6 +414,7 @@ export async function POST(request: NextRequest) {
     if (deja) return NextResponse.json({ pointage: pointagePourEcran(ligne), deja: true })
     return NextResponse.json({ pointage: pointagePourEcran(ligne) }, { status: 201 })
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return refusPerimetreIllisible()
     logger.error('[btp/pointage] POST', { action: corps.action, error: err instanceof Error ? err.message : err })
     return refus(500, 'Erreur serveur')
   }

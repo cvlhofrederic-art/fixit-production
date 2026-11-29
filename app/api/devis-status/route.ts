@@ -17,7 +17,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody, devisStatusUpdateSchema, canTransition } from '@/lib/validation'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
-import { proprietairePourEcriture } from '@/lib/btp/titulaire-documents'
+import { proprietairePourEcriture, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
 
 export const maxDuration = 15
 
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   // Le document visé est celui de la SOCIÉTÉ pour un salarié invité : sans cela, « Accepté » et « Refusé »
   // répondaient 404 sur chaque devis du gérant. Artisan et gérant : propriétaire inchangé.
   const acces = await proprietairePourEcriture(user, supabaseAdmin, 'devis')
-  if (!acces.ok) return NextResponse.json({ error: acces.message }, { status: acces.status })
+  if (!acces.ok) return reponseRefusTitulaire(acces)
 
   // 4. Fetch existant + ownership
   const { data: existing, error: fetchErr } = await supabaseAdmin

@@ -72,6 +72,7 @@ export function resumeVerification(manquants: number, enPanne: number, isPt: boo
 export function messageErreurOutillage(code: string, isPt: boolean): string {
   const messages: Record<string, [string, string]> = {
     acces_refuse: ['Vous n’avez pas accès à ce module. Demandez-le à votre gérant.', 'Não tem acesso a este módulo. Peça acesso ao seu gerente.'],
+    perimetre_illisible: ['Votre accès n’a pas pu être vérifié pour le moment. Réessayez dans un instant.', 'Não foi possível verificar o seu acesso neste momento. Tente novamente dentro de instantes.'],
     observations_requises: ['Aucun outil sur ce chantier : écrivez une remarque pour envoyer la vérification.', 'Nenhuma ferramenta nesta obra: escreva uma observação para enviar a verificação.'],
     reserve_btp: ['Module réservé aux sociétés du BTP.', 'Módulo reservado às empresas de construção.'],
     reserve_a_la_gestion: ['Seul le gérant (ou un compte en accès complet) modifie le répertoire.', 'Só o gerente (ou uma conta com acesso total) altera o inventário.'],
@@ -84,6 +85,13 @@ export function messageErreurOutillage(code: string, isPt: boolean): string {
     fiche_ambigue: ['Plusieurs fiches employé portent votre adresse e-mail : prévenez votre gérant.', 'Várias fichas de colaborador têm o seu e-mail: avise o seu gerente.'],
     migration_requise: ['Disponible après la mise à jour de la base de données (migration du 26/11/2026).', 'Disponível após a atualização da base de dados (migração de 26/11/2026).'],
     migration_categorie: ['Les catégories seront disponibles après la mise à jour de la base de données (migration du 28/11/2026) : rien n’a été enregistré.', 'As categorias ficam disponíveis após a atualização da base de dados (migração de 28/11/2026): nada foi guardado.'],
+    migration_points: ['Les points de chantier et le rangement des outils dans les véhicules seront disponibles après la mise à jour de la base de données (migration du 28/11/2026).', 'Os pontos de obra e as ferramentas guardadas nas viaturas ficam disponíveis após a atualização da base de dados (migração de 28/11/2026).'],
+    emplacement_multiple: ['Un élément ne peut être qu’à un seul endroit.', 'Um elemento só pode estar num sítio.'],
+    viatura_dans_viatura: ['Un véhicule ne se range pas dans un autre véhicule.', 'Uma viatura não se guarda dentro de outra viatura.'],
+    viatura_introuvable: ['Ce véhicule a été retiré ou n’existe plus. Rechargez la page.', 'Esta viatura foi retirada ou já não existe. Recarregue a página.'],
+    viatura_com_ferramentas: ['Ce véhicule contient des outils : déchargez-les avant d’en faire un outil.', 'Esta viatura tem ferramentas: descarregue-as antes de a transformar em ferramenta.'],
+    point_introuvable: ['Ce point de chantier a été supprimé. Rechargez la page.', 'Este ponto de obra foi apagado. Recarregue a página.'],
+    trop_de_points: ['Nombre maximal de points de chantier atteint (100) : supprimez-en un avant d’en créer un autre.', 'Número máximo de pontos de obra atingido (100): apague um antes de criar outro.'],
     reseau: ['Pas de réseau : rien n’a été enregistré. Réessayez.', 'Sem rede: nada foi guardado. Tente novamente.'],
   }
   const message = messages[code]

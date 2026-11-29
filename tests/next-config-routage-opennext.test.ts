@@ -410,6 +410,20 @@ describe('pages partagées servies sous /fr et /pt', () => {
     expect(sansBarreFinale(resoudre(avantFichiers, chemin))).toBe('/confidentialite/mes-donnees')
   })
 
+  it.each(['/fr/confidentialite/suppression-compte/', '/fr/confidentialite/suppression-compte'])('%s est servie par la page publique de suppression du compte (Google Play)', async (chemin) => {
+    const [avantFichiers] = await reecritures()
+    expect(pageExiste('/confidentialite/suppression-compte')).toBe(true)
+    expect(sansBarreFinale(resoudre(avantFichiers, chemin))).toBe('/confidentialite/suppression-compte')
+    expect(resoudre(await redirections(), chemin)).toBeNull()
+  })
+
+  it('/pt/privacidade/eliminar-conta/ est servie par sa page de app/pt, sans réécriture ni redirection', async () => {
+    const [avantFichiers] = await reecritures()
+    expect(pageExiste('/pt/privacidade/eliminar-conta')).toBe(true)
+    expect(resoudre(avantFichiers, '/pt/privacidade/eliminar-conta/')).toBeNull()
+    expect(resoudre(await redirections(), '/pt/privacidade/eliminar-conta/')).toBeNull()
+  })
+
   it('laisse /fr/confidentialite/ sur la politique de confidentialité', async () => {
     const [avantFichiers] = await reecritures()
     expect(sansBarreFinale(resoudre(avantFichiers, '/fr/confidentialite/'))).toBe('/confidentialite')

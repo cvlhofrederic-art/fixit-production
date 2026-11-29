@@ -353,6 +353,50 @@ ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS categorie;
 
 ---
 
+## Migration 20261128e — Outillage BTP : pontos de obra et ferramentas dans les viaturas (`20261128e_btp_outillage_points_viaturas.sql`)
+
+Retire la table `outillage_points_btp` et les colonnes `point_id` et `viatura_id` d'`outillage_btp`. ATTENTION : cela
+EFFACE les pontos de obra créés (nom, morada) et l'emplacement de tout ce qui y était rangé ou était rangé dans une
+viatura : ces éléments reviennent alors au dépôt (armazém), sans perte des éléments eux-mêmes, de leurs catégories ni
+des vérifications du vendredi. Noter d'abord où ils étaient si cela compte (`select id, nom, point_id, viatura_id from
+public.outillage_btp where point_id is not null or viatura_id is not null`, et `select * from
+public.outillage_points_btp`, ou l'export RGPD de la société). Le code continue de marcher sans elle : l'écran dit que
+les pontos de obra et les ferramentas dans les viaturas attendent la mise à jour de la base, `/api/btp/outillage` rend
+`pointsDisponibles: false` et refuse ce qui en a besoin (409 `migration_points`) ; le dépôt, les obras et la
+vérification du vendredi marchent comme avant. Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_un_seul_emplacement;
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_viatura_pour_un_outil;
+DROP INDEX IF EXISTS public.outillage_btp_societe_viatura;
+DROP INDEX IF EXISTS public.outillage_btp_point;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS viatura_id;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS point_id;
+DROP TABLE IF EXISTS public.outillage_points_btp;
+```
+
+---
+
+## Migration 20261128m — Messagerie pro : écritures réservées au serveur (`20261128m_messagerie_ecritures_serveur.sql`)
+
+Rend aux rôles `anon` et `authenticated` les droits d'écriture retirés sur `conversations` et `conversation_messages`.
+ATTENTION : ceci ROUVRE la faille (un compte connecté écrit lui-même un message marqué côté prestataire, réécrit le côté
+ou le contenu d'un message de ses conversations, change l'`artisan_id` d'une conversation). À n'employer que si une
+écriture légitime depuis le navigateur était découverte (aucune au 28/11/2026 : le code passe par les routes serveur en
+service role). Aucune policy n'a été touchée par la migration : rien à recréer. Rendre exactement les droits relevés
+par la lecture faite AVANT la migration (`supabase/tests/messagerie_ecritures_serveur.sql`, champ `droits`) : le GRANT
+ci-dessous correspond aux droits par défaut de Supabase (tout accordé à `anon` et `authenticated`) ; retirer de la liste
+tout droit qui était déjà à `false` avant. Après le retour arrière, relancer la même lecture.
+
+```sql
+-- Rollback (droits par défaut de Supabase ; à ajuster sur la lecture d'avant)
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversations TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversation_messages TO anon, authenticated;
+```
+
+---
+
 ## Migration 20261129 — Agendas BTP : plusieurs agendas, réunions et rendez-vous (`20261129_btp_agendas.sql`)
 
 Retire les deux tables créées par la migration. ATTENTION : cela EFFACE les agendas de chaque société et toutes leurs

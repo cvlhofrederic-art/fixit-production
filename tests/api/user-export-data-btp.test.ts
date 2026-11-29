@@ -23,14 +23,17 @@ const { reinitialiserSimulQr, requeteQr, simulQr } = await import('../helpers/aj
 const { GET } = await import('@/app/api/user/export-data/route')
 const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
 
-/** Clés de l'export rendu à tout compte avant ce lot (tests/api/user-export-data.test.ts). */
+/**
+ * Clés de l'export rendu à tout compte avant ce lot (tests/api/user-export-data.test.ts), et les favoris (relecture
+ * adverse du 28/11/2026, cinquième passe).
+ */
 const CLES_EXPORT = [
   'artisan_photos', 'artisan_profile', 'bookings_as_artisan', 'bookings_as_client', 'client_profile', 'devis', 'exported_at', 'factures',
-  'messages', 'pt_fiscal_documents', 'pt_fiscal_series', 'rgpd_article', 'services', 'subscription', 'syndic', 'user',
+  'favorites', 'messages', 'pt_fiscal_documents', 'pt_fiscal_series', 'rgpd_article', 'services', 'subscription', 'syndic', 'user',
 ]
 const SECTIONS_BTP = [
   'agendas', 'evenements_agenda', 'chantiers', 'charges_fixes', 'dc4', 'dce_analyses', 'depenses', 'dpgf', 'equipe_membres', 'equipes', 'marches_candidatures', 'membres',
-  'outillage', 'pointage_reglages', 'pointages', 'rapports', 'retenues', 'settings', 'situations', 'team', 'verifications_outillage',
+  'outillage', 'pointage_reglages', 'pointages', 'points_outillage', 'rapports', 'retenues', 'settings', 'situations', 'team', 'verifications_outillage',
 ]
 const trie = (v: string[]) => [...v].sort((a, b) => a.localeCompare(b))
 

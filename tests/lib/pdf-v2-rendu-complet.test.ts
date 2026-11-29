@@ -176,3 +176,13 @@ describe('libellé de sous-type : pourcentages à virgule pour un document au re
     expect(buildSubTypeLabel(acompte, false)).toBe('FACTURE D\'ACOMPTE N°1 sur 3 — 33.33%')
   })
 })
+
+describe('PDF V2 portugais — livre resolução (28/11/2026)', () => {
+  it('plus de délai de 7 jours sans paiement (règle française) : paiement proportionnel, art. 15.º du DL 24/2014', async () => {
+    const entree = { ...buildV2Input(parametres({ isHorsEtablissement: true })), locale: 'pt' as const }
+    const contenu = texte((await generateDevisPdfV2(entree)).output('arraybuffer'))
+    expect(contenu).not.toContain('7 dias')
+    expect(contenu).toContain('art. 15.')
+    expect(contenu).toContain('proporcional')
+  })
+})

@@ -137,9 +137,9 @@ describe('PDF V3 portugais : aucun texte français', () => {
     const t = await texte(entreePt(DOCUMENTS[0][1]))
     for (const attendu of [
       'Meio de pagamento: Transferência bancária.', 'Sem desconto por pagamento antecipado', 'Prazo de execução: 3 semanas.',
-      'Penalidades por atraso : Taxa de juro legal em vigor', 'CONDIÇÕES', 'ACEITAÇÃO DO ORÇAMENTO', 'Assinatura :',
-      'Adiantamento 1 : 30% na adjudicação', 'Adiantamento 2 : 40% a meio dos trabalhos',
-      'Adiantamento 3 : 30% no final dos trabalhos', 'Mão de obra', 'Materiais', 'Despesas acessórias',
+      'Penalidades por atraso: Taxa de juro legal em vigor', 'CONDIÇÕES', 'ACEITAÇÃO DO ORÇAMENTO', 'Assinatura:',
+      'Adiantamento 1: 30% na adjudicação', 'Adiantamento 2: 40% a meio dos trabalhos',
+      'Adiantamento 3: 30% no final dos trabalhos', 'Mão de obra', 'Materiais', 'Despesas acessórias',
       'Desconto comercial', 'Unid.', 'DIREITO DE LIVRE RESOLUÇÃO', 'Não.',
     ]) expect(t).toContain(attendu)
     expect(t.split('\n')).toEqual(expect.arrayContaining(['vg', 'un', 'cont.']))
@@ -148,7 +148,7 @@ describe('PDF V3 portugais : aucun texte français', () => {
   it('orçamento d\'un professionnel : frais de recouvrement et mode de paiement du formulaire portugais', async () => {
     // Lignes de la colonne CONDIÇÕES coupées à sa largeur : texte lu bout à bout (« € » absent de la police de test)
     const t = (await textesPdfV3(entreePt(DOCUMENTS[1][1]))).join(' ')
-    expect(t).toMatch(/Indemnização forfetária por despesas de cobrança : 40 \S* ?\(apenas B2B\)/)
+    expect(t).toMatch(/Indemnização forfetária por despesas de cobrança: 40 \S* ?\(apenas B2B\)/)
     expect(t).toContain('Numerário (dentro do limite legal aplicável)')
   })
 
@@ -182,7 +182,40 @@ describe('PDF V3 portugais : aucun texte français', () => {
     expect(await texte(entreePt(DOCUMENTS[4][1]))).toContain('FATURA DE SITUAÇÃO N.º 2')
     const nc = await texte(entreePt(DOCUMENTS[6][1]))
     expect(nc).toContain('NOTA DE CRÉDITO sobre fatura FT-2026-001')
-    expect(nc).toContain('Motivo : Erro de faturação')
+    expect(nc).toContain('Motivo: Erro de faturação')
+  })
+})
+
+describe('PDF V3 portugais : typographie et mentions légales (28/11/2026)', () => {
+  it.each(DOCUMENTS)('%s : aucune espace avant les deux-points', async (_nom, surcharge) => {
+    expect((await texte(entreePt(surcharge))).match(/.{0,20} :(?=\s|$).{0,10}/gm) ?? []).toEqual([])
+  })
+
+  it('fatura à un particulier : intérêts au taux légal civil, sans les 40 € du DL 62/2013', async () => {
+    const t = (await textesPdfV3(entreePt(DOCUMENTS[2][1]))).join(' ')
+    expect(t).toContain('Penalidades por atraso: juros de mora à taxa legal em vigor (art. 806.º do Código Civil).')
+    expect(t).not.toContain('62/2013')
+    expect(t).not.toMatch(/indemniza/i)
+  })
+
+  it('fatura à un professionnel : DL 62/2013 (taxa supletiva, 40 € de frais de recouvrement)', async () => {
+    const t = (await textesPdfV3(entreePt({ ...DOCUMENTS[2][1], clientType: 'professionnel', clientSiret: '500000000' }))).join(' ')
+    expect(t).toContain('juros de mora à taxa supletiva das transações comerciais')
+    expect(t).toMatch(/indemnização de 40 \S* ?pelos custos de cobrança \(Decreto-Lei n\.º 62\/2013, art\. 4\.º e 7\.º\)/)
+    expect(t).toContain('Penalidades por atraso: juros de mora à taxa supletiva das transações comerciais (DL n.º 62/2013).')
+  })
+
+  it('livre resolução : plus de délai de 7 jours sans paiement (règle française), paiement proportionnel (art. 15.º)', async () => {
+    const t = (await textesPdfV3(entreePt(DOCUMENTS[0][1]))).join(' ')
+    expect(t).not.toMatch(/7 dias/)
+    expect(t).toContain('paga um montante proporcional ao que tiver sido efetivamente prestado')
+    expect(t).toContain('(art. 15.º do Decreto-Lei n.º 24/2014)')
+  })
+
+  it('raison sociale : « LDA » déjà dans la firma, pas de « (Sociedade por Quotas (Lda.)) »', async () => {
+    const t = await texte(entreePt({ ...DOCUMENTS[2][1], companyName: 'CONSTRUCOES EXEMPLO, LDA' }))
+    expect(t).not.toContain('Sociedade por')
+    expect(t).toContain('CONSTRUCOES EXEMPLO, LDA')
   })
 })
 
