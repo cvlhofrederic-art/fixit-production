@@ -79,7 +79,7 @@ export function PointageGeoSection({ artisan }: { artisan: Artisan; orgRole?: st
           <OngletAffectations
             artisan={artisan}
             isPt={isPt}
-            comptes={contexte.comptes ?? {}}
+            comptes={contexte.comptesIncertains ? null : (contexte.comptes ?? {})}
             affectationIndividuelle={contexte.affectationIndividuelle !== false}
             pointageAutoActive={contexte.pointageAutoActive}
             reglageDisponible={contexte.reglageDisponible}

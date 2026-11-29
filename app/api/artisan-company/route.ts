@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
+import type { User } from '@supabase/supabase-js'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
-import { ficheSocieteDuSousCompte } from '@/lib/btp/fiche-societe'
+import { ficheSocieteDuSousCompte, reponsePanneDeLaFiche } from '@/lib/btp/fiche-societe'
 import { niveauSur } from '@/lib/btp/perimetre-compte'
 import { famillesLisibles } from '@/lib/btp/titulaire-documents'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
@@ -44,6 +45,18 @@ function getNatureJuridiqueLabel(code: string): string {
   return `Forme juridique ${code}`
 }
 
+/**
+ * Compte invité dans une société BTP (sans fiche à lui) : peut-il lire `ficheId`, la fiche de SA société, pour imprimer
+ * un rapport de chantier, un devis ou une facture ? false pour tout autre compte (règle n° 1). Ligne d'équipe ou droits
+ * du compte momentanément illisibles : la réponse 503 à rendre (« réessayez »), pas « accès refusé ».
+ */
+async function lecteurDeLaFicheSociete(user: User, ficheId: string): Promise<boolean | NextResponse> {
+  if (getUserRole(user) !== 'pro_societe') return false
+  const fiche = await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) =>
+    niveauSur(perimetre, 'rapports') !== 'NONE' || famillesLisibles(perimetre).length > 0)
+  return reponsePanneDeLaFiche(fiche) ?? (!!fiche?.ok && fiche.ficheId === ficheId)
+}
+
 // Fetches the verified company data for an artisan (from profiles_artisan + SIRET API)
 // Used by DevisFactureForm to auto-fill and lock legal fields
 export async function GET(request: NextRequest) {
@@ -76,10 +89,8 @@ export async function GET(request: NextRequest) {
   // rapport de chantier (module rapports, que le gérant accorde employé par employé depuis le 26/11/2026), un devis
   // ou une facture.
   // Il ne fait que la lire : la mise à jour de la fiche plus bas est réservée au propriétaire.
-  const lecteurDeLaSociete = artisan.user_id !== user.id && getUserRole(user) === 'pro_societe'
-    && await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) =>
-      niveauSur(perimetre, 'rapports') !== 'NONE' || famillesLisibles(perimetre).length > 0)
-      .then((fiche) => !!fiche?.ok && fiche.ficheId === artisan.id)
+  const lecteurDeLaSociete = artisan.user_id !== user.id && await lecteurDeLaFicheSociete(user, artisan.id)
+  if (lecteurDeLaSociete instanceof NextResponse) return lecteurDeLaSociete
   if (artisan.user_id !== user.id && !lecteurDeLaSociete) {
     return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
   }

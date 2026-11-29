@@ -34,7 +34,7 @@ const PANNE = { code: '57014', message: 'canceling statement due to statement ti
 
 const lire = async (query: string) => {
   const res = await GET(new NextRequest(`https://vitfix.io/api/btp${query}`, { headers: { Authorization: 'Bearer tok' } }))
-  return { status: res.status, json: await res.json() as Record<string, unknown> }
+  return { status: res.status, json: await res.json() as Record<string, unknown>, retryAfter: res.headers.get('Retry-After') }
 }
 
 const ecrire = async (corps: unknown) => {
@@ -149,25 +149,26 @@ describe('GET /api/btp — ligne d’équipe d’un compte invité illisible (si
     ['OUVRIER', 'chantiers', PANNE], ['OUVRIER', 'all', PANNE], ['OUVRIER', 'settings', PANNE],
     ['OUVRIER', 'rapports', PANNE], ['SECRETAIRE', 'chantiers', PANNE], ['GERANT', 'all', PANNE],
     ['OUVRIER', 'chantiers', RESEAU],
-  ])('%s, table=%s, erreur %j : 500, jamais des listes vides données pour vraies', async (role, parametre, erreur) => {
+  ])('%s, table=%s, erreur %j : 503 à réessayer, jamais des listes vides données pour vraies', async (role, parametre, erreur) => {
     invite(role)
     h.base.erreurs.push({ table: MEMBRES, operation: 'select', erreur })
 
     const res = await lire(`?table=${parametre}`)
 
-    expect(res.status).toBe(500)
-    expect(res.json).toEqual({ error: expect.stringMatching(/pas pu être chargées.*réessayez/i) })
+    expect(res.status).toBe(503)
+    expect(res.json).toEqual({ error: expect.stringMatching(/pas pu être vérifié.*réessayez/i), code: 'perimetre_illisible' })
+    expect(res.retryAfter).toBe('5')
     expect(logger.error).toHaveBeenCalled()
   })
 
-  it('la requête lève une exception au lieu de rendre une erreur : 500 aussi', async () => {
+  it('la requête lève une exception au lieu de rendre une erreur : 503 aussi', async () => {
     invite('OUVRIER')
     h.base.erreurs.push({ table: MEMBRES, operation: 'select', erreur: RESEAU, siFiltre: 'user_id', lever: true })
 
     const res = await lire('?table=chantiers')
 
-    expect(res.status).toBe(500)
-    expect(res.json).toEqual({ error: expect.stringMatching(/pas pu être chargées.*réessayez/i) })
+    expect(res.status).toBe(503)
+    expect(res.json.code).toBe('perimetre_illisible')
   })
 
   it('panne passagère : la relecture retrouve la société, la réponse est normale dès cette requête', async () => {
@@ -214,6 +215,19 @@ describe('GET /api/btp — ligne d’équipe d’un compte invité illisible (si
     expect(res.json).toEqual({ chantiers: [], restreint: true })
   })
 
+  it('deux lignes actives dans la même société, société gardée en mémoire : refus durable (200 sans droit), pas un 503 sans fin', async () => {
+    const id = invite('OUVRIER')
+    // Première requête : resolveCompanyId lit la société et la garde 60 s ; la lecture des dérogations voit ensuite
+    // deux lignes (PGRST116), un état durable que « réessayez » ne résoudrait jamais.
+    expect((await lire('?table=chantiers')).status).toBe(200)
+    h.base.lignes[MEMBRES].push({ id: `double-${id}`, user_id: id, company_id: SOCIETE, is_active: true })
+
+    const res = await lire('?table=chantiers')
+
+    expect(res.status).toBe(200)
+    expect(res.json).toEqual({ chantiers: [], restreint: true })
+  })
+
   it('ligne active vers le compte lui-même (ancienne société fantôme) : refus durable, pas un 500', async () => {
     const id = invite('OUVRIER')
     h.base.lignes[MEMBRES] = [{ id: `fantome-${id}`, user_id: id, company_id: id, is_active: true }]
@@ -230,8 +244,56 @@ describe('GET /api/btp — ligne d’équipe d’un compte invité illisible (si
 
     const res = await ecrire({ table: 'chantiers_btp', action: 'insert', data: { titre: 'Pendant la panne', statut: 'En cours' } })
 
-    expect([403, 500]).toContain(res.status)
+    // Ni « votre rôle ne permet pas » (403, avant le 28/11/2026) : une panne n'est pas un refus de droit.
+    expect(res.status).toBe(503)
+    expect(res.json.code).toBe('perimetre_illisible')
     expect(h.base.lignes.chantiers_btp.some(c => c.titre === 'Pendant la panne')).toBe(false)
+  })
+
+  describe('droits du compte illisibles (décision n° 7, 28/11/2026)', () => {
+    // Jusqu'au 28/11/2026, les défauts du rôle s'appliquaient seuls : un module que le gérant avait fermé se rouvrait,
+    // et un module qu'il avait ouvert se lisait vide. Désormais : refus par défaut, à réessayer.
+    it('pro_role_permissions illisible : 503, pas les défauts du rôle', async () => {
+      invite('SECRETAIRE')
+      h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: PANNE })
+
+      const res = await lire('?table=chantiers')
+
+      expect(res.status).toBe(503)
+      expect(res.json).toEqual({ error: expect.stringMatching(/pas pu être vérifié/i), code: 'perimetre_illisible' })
+    })
+
+    it('ligne du membre illisible dans sa société (lecture des dérogations) : 503', async () => {
+      invite('SECRETAIRE')
+      // Seule la lecture filtrée par société échoue : la société elle-même est résolue.
+      h.base.erreurs.push({ table: MEMBRES, operation: 'select', erreur: PANNE, siFiltre: 'company_id' })
+
+      const res = await lire('?table=chantiers')
+
+      expect(res.status).toBe(503)
+      expect(res.json.code).toBe('perimetre_illisible')
+    })
+
+    it('rapports ouverts en lecture à un ouvrier, dérogations illisibles : 503, jamais une liste vide donnée pour vraie', async () => {
+      invite('OUVRIER')
+      h.base.lignes.rapports_btp = [{ id: 'r1', owner_id: SOCIETE, titre: 'Rapport du lundi' }]
+      h.base.erreurs.push({ table: 'pro_role_permissions', operation: 'select', erreur: PANNE })
+
+      const res = await lire('?table=rapports')
+
+      expect(res.status).toBe(503)
+      expect(res.json).not.toHaveProperty('rapports')
+    })
+
+    it('dérogations lisibles : le gérant ferme les chantiers à la secrétaire, elle n’en voit aucun', async () => {
+      const id = invite('SECRETAIRE')
+      h.base.lignes.pro_role_permissions = [{ member_id: `ligne-${id}`, company_id: SOCIETE, module_id: 'chantiers', access_level: 'NONE' }]
+
+      const res = await lire('?table=chantiers')
+
+      expect(res.status).toBe(200)
+      expect(res.json.chantiers).toEqual([])
+    })
   })
 
   it.each([
