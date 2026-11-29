@@ -116,6 +116,21 @@ function formatPct(n: number, isPt: boolean): string {
   return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + (isPt ? '%' : ' %')
 }
 
+/**
+ * Total mensuel des charges fixes lues par `GET /api/btp?table=charges_fixes` : une charge mensuelle compte pour son
+ * montant, trimestrielle pour le tiers, annuelle pour le douzième ; une autre fréquence est ignorée.
+ */
+function chargesFixesDuMois(lignes: readonly unknown[]): number {
+  return lignes.reduce<number>((somme, ligne) => {
+    const { montant, frequence } = (ligne ?? {}) as { montant?: unknown; frequence?: unknown }
+    const valeur = Number(montant) || 0
+    if (frequence === 'mensuel') return somme + valeur
+    if (frequence === 'trimestriel') return somme + valeur / 3
+    if (frequence === 'annuel') return somme + valeur / 12
+    return somme
+  }, 0)
+}
+
 /** Poste de coût de l'écart devis / réalisé (clé du moteur), affiché en portugais. */
 const POSTE_ECART_PT: Record<string, string> = {
   materiaux: 'Materiais', main_oeuvre: 'Mão de obra', sous_traitance: 'Subempreitada', frais_annexes: 'Despesas anexas',
@@ -186,27 +201,46 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   const [refTaux, setRefTaux] = useState<RefTaux[]>([])
   const [resultats, setResultats] = useState<Record<string, ResultatRentabilite>>({})
-  const [chargesFixesMensuel, setChargesFixesMensuel] = useState(0)
+  /**
+   * Charges fixes du mois ; null tant que leur lecture n'a pas répondu : le moteur attend, pour ne pas montrer un instant
+   * un bénéfice calculé sans elles. Une lecture ratée compte 0 (avertissement en console).
+   */
+  const [chargesFixesMensuel, setChargesFixesMensuel] = useState<number | null>(null)
 
   useEffect(() => {
     loadRefTaux().then(setRefTaux).catch(console.error)
   }, [])
 
+  // Charges fixes de la société (onglet « Frais fixes » de la Comptabilité IA), ramenées au mois. Jusqu'au 29/11/2026
+  // cette lecture partait sans jeton (la route répondait 401) et prenait la réponse pour un tableau alors que la route
+  // renvoie { charges_fixes: [...] } : la quote-part n'entrait jamais dans le moteur. La ligne « Charges fixes »
+  // (« Encargos fixos ») restait à 0 et le bénéfice du moteur (« Ce chantier t'a rapporté », « Esta obra rendeu-lhe ») était
+  // surévalué de la quote-part, moins l'impôt qu'elle fait économiser.
   useEffect(() => {
-    const fetchFixes = async () => {
-      const res = await fetch('/api/btp?table=charges_fixes')
-      if (res.ok) {
-        const data = await res.json()
-        const mensuel = data.reduce((sum: number, c: any) => {
-          if (c.frequence === 'mensuel') return sum + Number(c.montant)
-          if (c.frequence === 'trimestriel') return sum + Number(c.montant) / 3
-          if (c.frequence === 'annuel') return sum + Number(c.montant) / 12
-          return sum
-        }, 0)
-        setChargesFixesMensuel(mensuel)
+    let demonte = false
+    async function lireChargesFixes(): Promise<number> {
+      try {
+        const { supabase } = await import('@/lib/supabase')
+        const { data: sess } = await supabase.auth.getSession()
+        const authH: Record<string, string> = sess?.session?.access_token ? { Authorization: `Bearer ${sess.session.access_token}` } : {}
+        const res = await fetch('/api/btp?table=charges_fixes', { headers: authH })
+        if (!res.ok) {
+          console.warn(`[rentabilite] charges fixes non lues (HTTP ${res.status}) : quote-part comptée à 0`)
+          return 0
+        }
+        const corps = (await res.json()) as { charges_fixes?: unknown } | null
+        if (!Array.isArray(corps?.charges_fixes)) {
+          console.warn('[rentabilite] réponse des charges fixes sans liste charges_fixes : quote-part comptée à 0')
+          return 0
+        }
+        return chargesFixesDuMois(corps.charges_fixes)
+      } catch (erreur) {
+        console.warn('[rentabilite] lecture des charges fixes impossible : quote-part comptée à 0', erreur)
+        return 0
       }
     }
-    fetchFixes()
+    void lireChargesFixes().then((mensuel) => { if (!demonte) setChargesFixesMensuel(mensuel) })
+    return () => { demonte = true }
   }, [])
 
   // ── Config coût horaire par type de poste ──────────────────────────────────
@@ -416,7 +450,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
   // ── Compute engine results for each chantier ───────────────────────────────
   useEffect(() => {
-    if (refTaux.length === 0 || !financials.length) return
+    if (refTaux.length === 0 || !financials.length || chargesFixesMensuel === null) return
 
     const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
     const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
