@@ -98,6 +98,12 @@ export interface ContexteAgentBtp {
   situations?: EtatListe<SituationResume>
   retenues?: EtatListe<RetenueResume>
   chargesFixes?: EtatListe<ChargeFixeResume>
+  /**
+   * Agenda de la société, Fixy seulement (29/11/2026) : aujourd'hui et les six jours suivants, une ligne par élément
+   * qui dit ce que c'est (lib/btp/agenda-serveur.ts, agendaPourFixy). Absent sans accès à l'agenda ou si la lecture
+   * a échoué.
+   */
+  agenda?: string
 }
 
 /** Lignes lues pour une liste : null quand le compte n'y a pas accès, 'erreur' quand la lecture a échoué. */

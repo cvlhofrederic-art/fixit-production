@@ -394,3 +394,21 @@ tout droit qui était déjà à `false` avant. Après le retour arrière, relanc
 GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversations TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversation_messages TO anon, authenticated;
 ```
+
+---
+
+## Migration 20261129 — Agendas BTP : plusieurs agendas, réunions et rendez-vous (`20261129_btp_agendas.sql`)
+
+Retire les deux tables créées par la migration. ATTENTION : cela EFFACE les agendas de chaque société et toutes leurs
+réunions et rendez-vous (sur place, téléphoniques), avec leurs rappels. Faire d'abord un export si ces données comptent
+(`select * from public.agendas_btp` et `public.evenements_agenda_btp`, ou l'export RGPD de la société, qui les
+contient). Le code continue de marcher sans elles : l'agenda de la société indique que la base doit être mise à jour,
+`/api/btp/agenda` répond `disponible: false` (les réservations clients et les débuts et fins de chantier restent
+affichés) et refuse toute écriture (409 `migration_requise`). Les notifications déjà programmées sur un téléphone sont
+annulées au passage suivant de l'appli. Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.evenements_agenda_btp;
+DROP TABLE IF EXISTS public.agendas_btp;
+```
