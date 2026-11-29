@@ -254,6 +254,28 @@ describe('Obras — achats de matériaux et rentabilité hors TVA', () => {
     expect(mardi.textContent).not.toContain('(prévu, sans pointage)')
   })
 
+  it('carburant et péages à part dans la ligne de l’obra (29/11/2026), toujours déduits du résultat', async () => {
+    etat.tables.depenses = [
+      { id: 'd1', chantier_id: 'c-villa', category: 'materiaux', amount: 1000, date: '2026-11-30', label: 'Ciment' },
+      { id: 'd2', chantier_id: 'c-villa', category: 'carburant', amount: 150, date: '2026-11-30', label: 'Plein' },
+      { id: 'd3', chantier_id: 'c-villa', category: 'peage', amount: 40, date: '2026-11-30', label: 'A7' },
+      { id: 'd4', chantier_id: 'c-villa', category: 'location', amount: 300, date: '2026-11-30', label: 'Mini-pelle' },
+      { id: 'd5', chantier_id: 'autre', category: 'carburant', amount: 999, date: '2026-11-30', label: 'Autre obra' },
+    ]
+    await monter()
+    const ligne = screen.getByText(/Villa Lilas: \+/).closest('div')?.parentElement as HTMLElement
+    expect(ligne.textContent).toMatch(/Matériaux 1\s000 € · Carburant 150 € · Péages 40 € · Autres dépenses 300 € · Main-d’œuvre 2\s625 €/)
+    // 10 000 − 1 000 − 150 − 40 − 300 − 2 625 = 5 885 € HT
+    expect(ligne.textContent).toMatch(/Villa Lilas: \+5\s885 € HT/)
+  })
+
+  it('sans carburant ni péage saisis : 0 € affiché, pas d’« autres dépenses »', async () => {
+    await monter()
+    const ligne = screen.getByText(/Villa Lilas: \+/).closest('div')?.parentElement as HTMLElement
+    expect(ligne.textContent).toMatch(/Carburant 0 € · Péages 0 € · Main-d’œuvre/)
+    expect(ligne.textContent).not.toContain('Autres dépenses')
+  })
+
   it('jour férié (France : 11 novembre) : chômé par l’équipe habituelle, nommé, modifiable', async () => {
     etat.tables.chantiers = [{ ...OBRA, dateDebut: '2026-11-09', dateFin: '2026-11-13', statut: 'Terminé' }]
     await monter()

@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Loader2, Package, Trash2 } from 'lucide-react'
 import {
-  CATEGORIES_DEPENSE_OBRA, estMateriau, montantDepense, montantHorsIva, type DepenseObra,
+  CATEGORIES_DEPENSE_OBRA, LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, estMateriau, montantDepense, montantHorsIva,
+  repartitionDepenses, type DepenseObra,
 } from '@/lib/btp/rentabilite-obra'
 import { jourLocal } from '@/lib/btp/accueil'
 
@@ -17,6 +18,11 @@ import { jourLocal } from '@/lib/btp/accueil'
 // comprise : l'écran retire la part déductible au taux choisi, et garde le montant payé dans la note.
 // Déductibilité partielle (relecture adverse du 28/11/2026) : Portugal, CIVA art. 21.º n.º 1 b) — gazole des
 // véhicules légers déductible à 50 % ; France, CGI art. 298-4 — carburant des véhicules de tourisme récupérable à 80 %.
+// Gasolina et portagens (demande de Frédéric du 29/11/2026) : catégories à part, pour voir par obra où l'argent est parti.
+// Au Portugal, choisir l'une d'elles met la façon de compter l'IVA la plus courante (on peut la changer) : gasóleo d'un
+// véhicule léger dédutível à 50 % (art. 21.º n.º 1 b) ; l'IVA de la gasolina, elle, ne se déduit pas) ; portagens non
+// dédutíveis en règle générale (art. 21.º n.º 1 c), sauf carrinha de mercadorias jusqu'à 3 places, n.º 2 a)). En France,
+// TVA récupérable pour un véhicule utilitaire (cas courant du BTP), d'où le taux normal par défaut.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /** Façon dont le montant saisi comprend l'IVA : taux, et part de cette IVA qui se récupère (1 = toute, 0 = rien). */
@@ -51,10 +57,26 @@ type CategorieObra = typeof CATEGORIES_DEPENSE_OBRA[number]
 /** Libellé d'une catégorie (aussi le libellé d'une dépense saisie sans description) et exemple de description. */
 const LIBELLES: Record<CategorieObra, { pt: string; fr: string; exemplePt: string; exempleFr: string }> = {
   materiaux: { pt: 'Materiais', fr: 'Matériaux', exemplePt: 'Ex.: cimento, azulejos…', exempleFr: 'Ex. : ciment, carrelage…' },
+  carburant: { pt: 'Gasolina / gasóleo', fr: 'Carburant', exemplePt: 'Ex.: abastecimento da carrinha…', exempleFr: 'Ex. : plein de la camionnette…' },
+  peage: { pt: 'Portagens', fr: 'Péages', exemplePt: 'Ex.: portagem A1, Via Verde…', exempleFr: 'Ex. : péage A7, télépéage…' },
   location: { pt: 'Aluguer de equipamento', fr: 'Location de matériel', exemplePt: 'Ex.: mini-escavadora, andaime…', exempleFr: 'Ex. : mini-pelle, échafaudage…' },
-  carburant: { pt: 'Combustível', fr: 'Carburant', exemplePt: 'Ex.: gasóleo da carrinha…', exempleFr: 'Ex. : gazole de la camionnette…' },
   transport: { pt: 'Transporte', fr: 'Transport', exemplePt: 'Ex.: entrega de material…', exempleFr: 'Ex. : livraison de matériaux…' },
   autre: { pt: 'Outros', fr: 'Autres', exemplePt: 'Ex.: subempreitada, resíduos…', exempleFr: 'Ex. : sous-traitance, déchets…' },
+}
+
+/** Façon de compter l'IVA mise quand on choisit une catégorie (Portugal) ; ailleurs, le premier choix de la liste. */
+const MODE_PAR_CATEGORIE_PT: Partial<Record<CategorieObra, string>> = { carburant: '23-50', peage: 'nd' }
+
+/** Rappel de la règle d'IVA sous le formulaire, pour les catégories où elle n'est pas celle du cas général. */
+const RAPPEL_IVA: Partial<Record<CategorieObra, { pt: string; fr: string }>> = {
+  carburant: {
+    pt: 'Gasóleo de ligeiros: IVA dedutível a 50%. Gasolina: IVA não dedutível, escolha «com IVA não dedutível» (CIVA art. 21.º n.º 1 b)).',
+    fr: 'Véhicule utilitaire : TVA récupérable en totalité. Véhicule de tourisme : 80 % (CGI art. 298-4).',
+  },
+  peage: {
+    pt: 'Portagens: IVA em regra não dedutível (CIVA art. 21.º n.º 1 c)); carrinha de mercadorias até 3 lugares: pode ser dedutível (n.º 2 a)).',
+    fr: 'Véhicule utilitaire : TVA récupérable (facture au nom de la société). Véhicule de tourisme : non récupérable.',
+  },
 }
 
 function libelleCategorie(categorie: string | null | undefined, isPt: boolean): string {
@@ -101,9 +123,22 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, isV5
   const paye = lireMontantSaisi(montant)
   const valide = Number.isFinite(paye) && paye > 0 && !!date
   const horsIva = valide ? coutHorsIvaRecuperable(paye, mode) : 0
-  const total = depenses.reduce((s, d) => s + montantDepense(d), 0)
-  const totalMateriaux = depenses.filter(estMateriau).reduce((s, d) => s + montantDepense(d), 0)
+  const repartition = repartitionDepenses(depenses)
+  // Détail par poste (matériaux, gasolina, portagens, autres) dès que la dépense n'est pas d'un seul poste.
+  const postesSaisis = POSTES_DEPENSE.filter(p => repartition[p] !== 0)
   const aucunMateriau = !depenses.some(estMateriau)
+  const rappelIva = RAPPEL_IVA[categorie]
+
+  /**
+   * Portugal : choisir la gasolina ou les portagens met la façon de compter l'IVA la plus courante pour elles, et revenir
+   * ensuite à une autre catégorie remet le cas général (modifiables l'une et l'autre). Sinon, le choix fait reste.
+   */
+  const choisirCategorie = (nouvelle: CategorieObra) => {
+    const parDefaut = (c: CategorieObra) => (isPt ? MODE_PAR_CATEGORIE_PT[c] : undefined)
+    const mode = parDefaut(nouvelle) ?? (parDefaut(categorie) ? modes[0].cle : undefined)
+    setCategorie(nouvelle)
+    if (mode) setCleMode(mode)
+  }
 
   const ajouter = async () => {
     if (!valide || enCours) return
@@ -134,8 +169,8 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, isV5
       </div>
       <div style={{ fontSize: 11, color: '#666', marginBottom: 4 }}>
         {isPt
-          ? 'Materiais, aluguer, combustível, transporte… Contam na rentabilidade sem o IVA dedutível: o IVA que se recupera não é um custo. Se o IVA não for dedutível (ou só em parte), escolha a opção certa.'
-          : 'Matériaux, location, carburant, transport… Comptés dans la rentabilité hors TVA récupérable : la TVA qui se récupère n’est pas un coût. Si elle ne l’est pas (ou en partie), choisissez l’option qui convient.'}
+          ? 'Materiais, gasolina, portagens, aluguer, transporte… Contam na rentabilidade sem o IVA dedutível: o IVA que se recupera não é um custo. Se o IVA não for dedutível (ou só em parte), escolha a opção certa.'
+          : 'Matériaux, carburant, péages, location, transport… Comptés dans la rentabilité hors TVA récupérable : la TVA qui se récupère n’est pas un coût. Si elle ne l’est pas (ou en partie), choisissez l’option qui convient.'}
       </div>
 
       {depenses.length > 0 && (
@@ -155,8 +190,8 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, isV5
             </li>
           ))}
           <li style={{ fontSize: 11, fontWeight: 600, textAlign: 'right', padding: '2px 6px' }}>
-            {isPt ? 'Total s/ IVA: ' : 'Total HT : '}{euros(total)}
-            {totalMateriaux > 0 && totalMateriaux !== total && (isPt ? ` (materiais ${euros(totalMateriaux)})` : ` (matériaux ${euros(totalMateriaux)})`)}
+            {isPt ? 'Total s/ IVA: ' : 'Total HT : '}{euros(repartition.total)}
+            {postesSaisis.length > 1 && ` (${postesSaisis.map(p => `${(isPt ? LIBELLES_POSTES_DEPENSE[p].pt : LIBELLES_POSTES_DEPENSE[p].fr).toLowerCase()} ${euros(repartition[p])}`).join(' · ')})`}
           </li>
         </ul>
       )}
@@ -167,7 +202,7 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, isV5
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.7fr 1fr 1.3fr 1.2fr auto', gap: 6, alignItems: 'end' }}>
-        <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={categorie} onChange={e => setCategorie(e.target.value as CategorieObra)}
+        <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={categorie} onChange={e => choisirCategorie(e.target.value as CategorieObra)}
           aria-label={isPt ? 'Tipo de despesa' : 'Type de dépense'}>
           {CATEGORIES_DEPENSE_OBRA.map(c => <option key={c} value={c}>{libelleCategorie(c, isPt)}</option>)}
         </select>
@@ -185,6 +220,9 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, isV5
           {enCours ? <Loader2 size={11} className="animate-spin" /> : '+'} {isPt ? 'Adicionar' : 'Ajouter'}
         </button>
       </div>
+      {rappelIva && (
+        <div style={{ fontSize: 10, color: '#666', marginTop: 3 }}>{isPt ? rappelIva.pt : rappelIva.fr}</div>
+      )}
       <output aria-live="polite" style={{ display: 'block', fontSize: 10, color: '#2E7D32', marginTop: 3, minHeight: 13 }}>
         {valide && paye > horsIva && (isPt
           ? `Conta ${euros(horsIva)} (os ${euros(paye - horsIva)} de IVA recuperável não contam).`

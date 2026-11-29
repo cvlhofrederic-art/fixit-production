@@ -22,7 +22,8 @@ import {
 import { jourLocal } from '@/lib/btp/accueil'
 import {
   TAUX_MATERIAUX_ESTIME_PCT, compositionDuJour, dateFinProlongee, debutPointagesFiables, depensesDeLObra, lirePointages,
-  nomsDesPointes, pointagesParJour, rentabiliteObra, totalAutresDepensesHT, totalMateriauxHT, type DepenseObra,
+  nomsDesPointes, pointagesParJour, rentabiliteObra, repartitionDepensesObra, totalAutresDepensesHT, totalMateriauxHT,
+  type DepenseObra,
 } from '@/lib/btp/rentabilite-obra'
 import { jourOuvreDans, nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
@@ -1120,6 +1121,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               {filtered.map((c: ChantierForm & { id: string; statut?: string }) => {
                 const renta = getRenta(c)
                 if (!renta) return null
+                // Gasolina et portagens montrées à part (29/11/2026) ; « autres » = location, transport, autres.
+                const postes = repartitionDepensesObra(depenses, c.id)
                 const bgColor = renta.status === 'profit' ? '#E8F5E9' : renta.status === 'warning' ? '#FFF8E1' : '#FFEBEE'
                 const borderColor = renta.status === 'profit' ? '#4CAF50' : renta.status === 'warning' ? '#FFC107' : '#EF5350'
                 return (
@@ -1137,12 +1140,14 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                       <span style={{ color: '#666' }}>
                         ({isPt ? 'Margem' : 'Marge'}: {renta.margePrevuePct.toLocaleString(dl)}{isPt ? '%' : ' %'})
                       </span>
-                      {/* Détail du calcul, tout hors IVA : valeur − matériaux − autres dépenses − main-d'œuvre. */}
+                      {/* Détail du calcul, tout hors IVA : valeur − matériaux − gasolina − portagens − autres dépenses − main-d'œuvre. */}
                       <span style={{ color: '#666' }}>
                         {isPt ? 'Valor' : 'Budget'} {fmt(renta.valeurHT, dl)} €
                         {' · '}{isPt ? 'Materiais' : 'Matériaux'} {fmt(renta.materiauxHT, dl)} €
                         {renta.materiauxEstimes && (isPt ? ` (estimativa ${TAUX_MATERIAUX_ESTIME_PCT}%)` : ` (estimation ${TAUX_MATERIAUX_ESTIME_PCT} %)`)}
-                        {renta.autresDepensesHT > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(renta.autresDepensesHT, dl)} €</>}
+                        {' · '}{isPt ? 'Gasolina' : 'Carburant'} {fmt(Math.round(postes.carburant), dl)} €
+                        {' · '}{isPt ? 'Portagens' : 'Péages'} {fmt(Math.round(postes.peages), dl)} €
+                        {postes.autres > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(Math.round(postes.autres), dl)} €</>}
                         {' · '}{isPt ? 'Mão de obra' : 'Main-d’œuvre'} {fmt(renta.coutMOPrevu, dl)} € ({renta.joursTravailles} {isPt ? `dia${sPt(renta.joursTravailles)} de trabalho` : `jour${sFr(renta.joursTravailles)} travaillé${sFr(renta.joursTravailles)}`}
                         {renta.joursPointes > 0 && (isPt ? `, dos quais ${renta.joursPointes} com registo de ponto` : `, dont ${renta.joursPointes} pointé${renta.joursPointes > 1 ? 's' : ''}`)}
                         {renta.equipeEstimee && (isPt ? ', equipa estimada' : ', équipe estimée')}

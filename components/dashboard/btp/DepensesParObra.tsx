@@ -1,0 +1,173 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { signalerPlafondsAtteints } from '@/lib/hooks/use-btp-data'
+import {
+  LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, additionnerRepartitions, repartitionDepenses, type DepenseObra,
+  type PosteDepense, type RepartitionDepenses,
+} from '@/lib/btp/rentabilite-obra'
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DÉPENSES PAR OBRA — écran Contabilidade d'une société BTP (components/dashboard/ComptabiliteSection.tsx, branche
+// pro_societe seulement), demande de Frédéric du 29/11/2026 : « despesas Gasolina, despesas materiais et portagens…
+// comme ça on peut voir exactement où on a dépensé quoi par chantier ».
+// Lecture seule : les dépenses se saisissent dans la fiche de chaque obra (Obras, components/dashboard/btp/
+// DepensesObraEditeur.tsx) et sont enregistrées hors IVA récupérable (depenses_btp). Elles ne sont PAS ajoutées aux
+// charges de cet écran, qui a sa propre liste (stockage du navigateur) : les compter deux fois fausserait le résultat.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** Période affichée par l'écran Contabilidade : une année, et un mois (0-11) ou un trimestre (0-3) s'il en a choisi un. */
+export interface PeriodeCompta { annee: number; mois?: number; trimestre?: number }
+
+/** Jour « AAAA-MM-JJ » de la période (lu tel quel, sans fuseau horaire). */
+export function dansLaPeriode(jour: string | null | undefined, p: PeriodeCompta): boolean {
+  if (!jour || !/^\d{4}-\d{2}-\d{2}/.test(jour)) return false
+  if (Number(jour.slice(0, 4)) !== p.annee) return false
+  const mois = Number(jour.slice(5, 7)) - 1
+  if (p.mois !== undefined) return mois === p.mois
+  if (p.trimestre !== undefined) return Math.floor(mois / 3) === p.trimestre
+  return true
+}
+
+/** Une ligne du tableau : une obra (ou les dépenses sans obra) et la répartition de ses dépenses de la période. */
+export interface LigneObra { cle: string; titre: string; postes: RepartitionDepenses }
+
+/** Clé des dépenses rattachées à aucune obra (anciennes dépenses reprises du navigateur, par exemple). */
+const SANS_OBRA = '__sans_obra__'
+
+/** Dépenses de la période regroupées par obra, la plus dépensière d'abord ; les dépenses sans obra en dernier. */
+export function lignesParObra(
+  depenses: readonly DepenseObra[], titres: ReadonlyMap<string, string>, periode: PeriodeCompta, sansObra: string,
+): LigneObra[] {
+  const parObra = new Map<string, DepenseObra[]>()
+  for (const d of depenses) {
+    if (!dansLaPeriode(d.date, periode)) continue
+    const cle = d.chantier_id || d.chantierId || SANS_OBRA
+    const liste = parObra.get(cle)
+    if (liste) liste.push(d)
+    else parObra.set(cle, [d])
+  }
+  return [...parObra.entries()]
+    .map(([cle, liste]) => ({ cle, titre: cle === SANS_OBRA ? sansObra : (titres.get(cle) ?? '—'), postes: repartitionDepenses(liste) }))
+    .filter(l => l.postes.total !== 0)
+    .sort((a, b) => (a.cle === SANS_OBRA ? 1 : 0) - (b.cle === SANS_OBRA ? 1 : 0) || b.postes.total - a.postes.total)
+}
+
+type Etat =
+  | { phase: 'chargement' }
+  | { phase: 'echec' }
+  | { phase: 'pret'; depenses: DepenseObra[]; titres: Map<string, string>; restreint: boolean }
+
+interface Props {
+  isPt: boolean
+  periode: PeriodeCompta
+  /** Ouvre l'écran Obras, où les dépenses se saisissent. */
+  onOuvrirObras?: () => void
+}
+
+export function DepensesParObra({ isPt, periode, onOuvrirObras }: Props) {
+  const [etat, setEtat] = useState<Etat>({ phase: 'chargement' })
+  const dl = isPt ? 'pt-PT' : 'fr-FR'
+  const euros = (n: number) => `${n.toLocaleString(dl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+
+  useEffect(() => {
+    let actif = true
+    async function charger() {
+      try {
+        const { data: sess } = await supabase.auth.getSession()
+        const headers: Record<string, string> = {}
+        if (sess?.session?.access_token) headers.Authorization = `Bearer ${sess.session.access_token}`
+        const [depensesRes, chantiersRes] = await Promise.all([
+          fetch('/api/btp?table=depenses', { headers }),
+          fetch('/api/btp?table=chantiers', { headers }),
+        ])
+        if (!depensesRes.ok || !chantiersRes.ok) {
+          console.warn('[btp] dépenses par obra non chargées :', depensesRes.status, chantiersRes.status)
+          if (actif) setEtat({ phase: 'echec' })
+          return
+        }
+        const jd = await depensesRes.json()
+        const jc = await chantiersRes.json()
+        signalerPlafondsAtteints(jd)
+        const titres = new Map<string, string>(
+          ((jc.chantiers || []) as Array<{ id?: unknown; titre?: unknown }>)
+            .filter(c => typeof c.id === 'string')
+            .map(c => [c.id as string, typeof c.titre === 'string' && c.titre.trim() ? c.titre : '—']),
+        )
+        if (actif) setEtat({ phase: 'pret', depenses: jd.depenses || [], titres, restreint: jd.restreint === true })
+      } catch (err) {
+        console.warn('[btp] dépenses par obra non chargées :', err)
+        if (actif) setEtat({ phase: 'echec' })
+      }
+    }
+    void charger()
+    return () => { actif = false }
+  }, [])
+
+  const lignes = useMemo(
+    () => (etat.phase === 'pret' ? lignesParObra(etat.depenses, etat.titres, periode, isPt ? 'Sem obra associada' : 'Sans chantier rattaché') : []),
+    [etat, periode, isPt],
+  )
+  const total = useMemo(() => additionnerRepartitions(lignes.map(l => l.postes)), [lignes])
+
+  // Compte sans droit sur les dépenses (rien de visible) : le bloc ne s'affiche pas.
+  if (etat.phase === 'pret' && etat.restreint && etat.depenses.length === 0) return null
+  const libelle = (p: PosteDepense) => (isPt ? LIBELLES_POSTES_DEPENSE[p].pt : LIBELLES_POSTES_DEPENSE[p].fr)
+
+  return (
+    <div className="v5-card" style={{ marginBottom: '1rem' }}>
+      <div className="v5-st" id="depenses-par-obra-titre">{isPt ? 'Despesas por obra (s/ IVA)' : 'Dépenses par chantier (HT)'}</div>
+      <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+        {isPt
+          ? 'Registadas na ficha de cada obra (Obras), sem o IVA dedutível. Não entram nos totais desta página.'
+          : 'Saisies dans la fiche de chaque chantier (Obras), hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
+        {etat.phase === 'pret' && etat.restreint && (isPt ? ' Apenas as obras visíveis para esta conta.' : ' Seulement les chantiers visibles pour ce compte.')}
+        {onOuvrirObras && (
+          <>
+            {' '}
+            <button type="button" className="v5-btn v5-btn-sm" onClick={onOuvrirObras}>{isPt ? 'Abrir Obras' : 'Ouvrir Chantiers'}</button>
+          </>
+        )}
+      </div>
+      {etat.phase === 'chargement' && <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>}
+      {etat.phase === 'echec' && (
+        <div style={{ fontSize: 12, color: '#C62828' }}>
+          {isPt ? 'Não foi possível carregar as despesas das obras. Tente novamente dentro de momentos.' : 'Les dépenses des chantiers n’ont pas pu être chargées. Réessayez dans un instant.'}
+        </div>
+      )}
+      {etat.phase === 'pret' && lignes.length === 0 && (
+        <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Nenhuma despesa de obra neste período.' : 'Aucune dépense de chantier sur cette période.'}</div>
+      )}
+      {lignes.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="v5-dt" aria-labelledby="depenses-par-obra-titre">
+            <thead>
+              <tr>
+                <th>{isPt ? 'Obra' : 'Chantier'}</th>
+                {POSTES_DEPENSE.map(p => <th key={p} style={{ textAlign: 'right' }}>{libelle(p)}</th>)}
+                <th style={{ textAlign: 'right' }}>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lignes.map(l => (
+                <tr key={l.cle}>
+                  <td style={{ fontWeight: 600 }}>{l.titre}</td>
+                  {POSTES_DEPENSE.map(p => <td key={p} style={{ textAlign: 'right' }}>{euros(l.postes[p])}</td>)}
+                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{euros(l.postes.total)}</td>
+                </tr>
+              ))}
+              {lignes.length > 1 && (
+                <tr style={{ fontWeight: 700 }}>
+                  <td>Total</td>
+                  {POSTES_DEPENSE.map(p => <td key={p} style={{ textAlign: 'right' }}>{euros(total[p])}</td>)}
+                  <td style={{ textAlign: 'right' }}>{euros(total.total)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

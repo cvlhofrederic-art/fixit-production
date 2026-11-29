@@ -12,6 +12,7 @@ import { getCompanyTypesByCountry } from '@/lib/config/companyTypes'
 import { paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/btp/pays-societe'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
+import { repartitionDepensesObra, type DepenseObra } from '@/lib/btp/rentabilite-obra'
 import type { ChantierContext, ChantierCosts, ChantierProfitability, KPIAlert, WorkerDetail } from '@/lib/services/pipeline-types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -91,6 +92,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   // Membres pour l'onglet équipe
   interface MembreCompta { id: string; prenom?: string; nom?: string; typeCompte?: string; type_compte?: string; type_contrat?: string; cout_horaire?: number; coutHoraire?: number; charges_pct?: number; chargesPct?: number; panier_repas_jour?: number; indemnite_trajet_jour?: number }
   const [membres, setMembres] = useState<MembreCompta[]>([])
+  // Dépenses des obras (29/11/2026) : la vue de rentabilité ne sépare que les matériaux ; gasolina et portagens se
+  // comptent ici, obra par obra, depuis les dépenses rattachées (chantier_id).
+  const [depenses, setDepenses] = useState<DepenseObra[]>([])
 
   useEffect(() => {
     async function load() {
@@ -98,10 +102,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
         const { data: sess } = await supabase.auth.getSession()
         const headers: Record<string, string> = {}
         if (sess?.session?.access_token) headers.Authorization = `Bearer ${sess.session.access_token}`
-        const [rentaRes, membresRes, chargesRes] = await Promise.all([
+        const [rentaRes, membresRes, chargesRes, depensesRes] = await Promise.all([
           fetch('/api/btp?table=rentabilite', { headers }),
           fetch('/api/btp?table=membres', { headers }),
           fetch('/api/btp?table=charges_fixes', { headers }),
+          fetch('/api/btp?table=depenses', { headers }),
         ])
         if (rentaRes.ok) {
           const j = await rentaRes.json()
@@ -117,8 +122,13 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
           const j = await chargesRes.json()
           setChargesFixes(j.charges_fixes || [])
         }
+        if (depensesRes.ok) {
+          const j = await depensesRes.json()
+          setDepenses(j.depenses || [])
+          signalerPlafondsAtteints(j) // au-delà de 500 dépenses, gasolina et portagens des vieilles obras manquent : on le dit
+        }
         // Une liste non chargée s'afficherait vide comme si elle l'était : on le dit.
-        if (!rentaRes.ok || !membresRes.ok || !chargesRes.ok) signalerChargementImpossible()
+        if (!rentaRes.ok || !membresRes.ok || !chargesRes.ok || !depensesRes.ok) signalerChargementImpossible()
       } catch (err) {
         console.warn('[btp] compta BTP non chargée :', err)
         signalerChargementImpossible()
@@ -129,6 +139,18 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   }, [])
 
   const selected = useMemo(() => data.find(d => d.chantier_id === selectedId) || null, [data, selectedId])
+
+  /**
+   * Où est parti l'argent d'une obra : matériaux (vue de rentabilité), gasolina et portagens (dépenses rattachées), et le
+   * reste des « autres dépenses » de la vue sans elles.
+   */
+  const postesDe = useCallback((d: RentaData) => {
+    const r = repartitionDepensesObra(depenses, d.chantier_id)
+    return {
+      materiaux: d.total_materiaux, carburant: r.carburant, peages: r.peages,
+      autres: Math.max(0, (d.total_autres || 0) - r.carburant - r.peages),
+    }
+  }, [depenses])
 
   // ── Calculs globaux ───────────────────────────────────────────────────────
   const fraisFixes = useMemo(() => {
@@ -732,6 +754,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                     <th>M.O.</th>
                     <th>{isPt ? 'Encarg.' : 'Charges'}</th>
                     <th>{isPt ? 'Subsíd.' : 'Indemn.'}</th>
+                    <th>{isPt ? 'Materiais' : 'Matériaux'}</th>
+                    <th>{isPt ? 'Gasolina' : 'Carburant'}</th>
+                    <th>{isPt ? 'Portagens' : 'Péages'}</th>
                     <th>{isPt ? 'Desp.' : 'Dép.'}</th>
                     <th>{isPt ? 'Lucro' : 'Bénéf.'}</th>
                     <th>{isPt ? 'Margem' : 'Marge'}</th>
@@ -745,6 +770,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                     const s = getScore(d)
                     const marge = d.ca_reel > 0 ? (d.benefice_net / d.ca_reel) * 100 : 0
                     const isSelected = d.chantier_id === selectedId
+                    const postes = postesDe(d)
                     return (
                       <tr key={d.chantier_id} onClick={() => setSelectedId(isSelected ? null : d.chantier_id)}
                         style={{ cursor: 'pointer', background: isSelected ? 'var(--v5-highlight-yellow)' : undefined }}>
@@ -754,6 +780,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                         <td style={{ color: '#C62828' }}>{fmt(d.cout_main_oeuvre_brut, dl)}</td>
                         <td style={{ color: '#EF6C00' }}>{fmt(d.cout_charges_patronales, dl)}</td>
                         <td style={{ color: '#999' }}>{fmt(d.cout_indemnites, dl)}</td>
+                        <td>{fmt(postes.materiaux, dl)}</td>
+                        <td>{fmt(postes.carburant, dl)}</td>
+                        <td>{fmt(postes.peages, dl)}</td>
                         <td style={{ color: '#EF6C00' }}>{fmt(d.total_depenses, dl)}</td>
                         <td style={{ fontWeight: 600, color: d.benefice_net >= 0 ? '#2E7D32' : '#C62828' }}>{fmt(d.benefice_net, dl)}</td>
                         <td style={{ fontWeight: 600, color: marge >= 15 ? '#2E7D32' : marge >= 0 ? '#EF6C00' : '#C62828' }}>{marge.toFixed(1)}%</td>
@@ -777,8 +806,10 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 <Row label={isPt ? 'M.O. bruta' : 'M.O. brute'} value={`${fmt(selected.cout_main_oeuvre_brut, dl)} €`} color="#C62828" />
                 <Row label={isPt ? 'Encargos patronais' : 'Charges patronales'} value={`${fmt(selected.cout_charges_patronales, dl)} €`} color="#EF6C00" />
                 <Row label={isPt ? 'Subsídios' : 'Indemnités'} value={`${fmt(selected.cout_indemnites, dl)} €`} color="#999" />
-                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(selected.total_materiaux, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(selected.total_autres, dl)} €`} color="#666" />
+                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(postesDe(selected).materiaux, dl)} €`} color="#EF6C00" />
+                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={`${fmt(postesDe(selected).carburant, dl)} €`} color="#EF6C00" />
+                <Row label={isPt ? 'Portagens' : 'Péages'} value={`${fmt(postesDe(selected).peages, dl)} €`} color="#EF6C00" />
+                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(postesDe(selected).autres, dl)} €`} color="#666" />
                 <div style={{ borderTop: '2px solid #E8E8E8', marginTop: 8, paddingTop: 8 }}>
                   <Row label={isPt ? 'LUCRO LÍQUIDO' : 'BÉNÉFICE NET'} value={`${fmt(selected.benefice_net, dl)} €`}
                     color={selected.benefice_net >= 0 ? '#2E7D32' : '#C62828'} bold />
