@@ -91,6 +91,9 @@ describe('GET : devis et factures de la société pour l’écran Chantiers', ()
     expect((json.devis as Array<{ id: string }>).map(d => d.id)).toEqual([DEVIS])
     expect((json.factures as Array<{ id: string }>).map(f => f.id)).toEqual(['f-liee'])
     expect(requetes(h.base, 'devis', 'select')[0].filtres).toEqual({ artisan_user_id: SOCIETE })
+    // Délai d'exécution et date de prestation lus dans le contenu du devis (raw_data) : une obra créée depuis un devis
+    // par un compte invité en reprend la fin, comptée en jours de travail (29/11/2026).
+    expect(requetes(h.base, 'devis', 'select')[0].colonnes).toContain('delai_execution:raw_data->>executionDelayDays, unite_delai:raw_data->>executionDelayType, date_prestation:raw_data->>prestationDate')
     // Les factures rattachées sont filtrées en base, pas toute la facturation de la société relue puis triée ici.
     expect(requetes(h.base, 'factures', 'select')[0]).toMatchObject({ filtres: { artisan_user_id: SOCIETE }, nonNul: ['chantier_id'] })
   })

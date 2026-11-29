@@ -36,7 +36,7 @@ export const COLONNES_SYSTEME = ['id', 'owner_id', 'created_at', 'updated_at'] a
 /**
  * `liste_uuid` : tableau d'identifiants (colonne uuid[]), envoyé en liste JSON.
  * `equipe_jours` : objet JSON { "AAAA-MM-JJ": [identifiants] } (colonne jsonb equipe_par_jour d'un chantier).
- * `jours_travail` : objet JSON { "semaine": [1-7], "membres": { identifiant: [1-7] } } (colonne jsonb jours_travail
+ * `jours_travail` : objet JSON { "semaine": [1-7], "sauf": { identifiant: [1-7] } } (colonne jsonb jours_travail
  * d'un chantier, lib/btp/calendrier-obra.ts).
  */
 type TypeColonne = 'texte' | 'uuid' | 'liste_uuid' | 'equipe_jours' | 'jours_travail' | 'nombre' | 'booleen' | 'date' | 'heure' | 'json'
@@ -102,8 +102,8 @@ export const COLONNES_BTP: Record<TableEcrivable, Record<string, SpecColonne>> =
     // Équipe retouchée jour par jour ({ "AAAA-MM-JJ": [uuid…] }, objet vide par défaut ; migration 20261128f,
     // lib/btp/equipe-par-jour.ts) : chaque employé désigné doit être un membre du compte, comme dans membres_ids.
     equipe_par_jour: { type: 'equipe_jours', nonNul: true, cible: 'membres_btp' },
-    // Semaine de travail de l'obra et jours de chaque employé ({ semaine, membres }, objet vide par défaut : du lundi au
-    // vendredi, tout le monde ; migration 20261129j, lib/btp/calendrier-obra.ts). Sans rattachement à contrôler : les
+    // Semaine de travail de l'obra et jours où chaque employé ne vient pas ({ semaine, sauf }, objet vide par défaut : du lundi au
+    // vendredi, tout le monde ; migration 20261130, lib/btp/calendrier-obra.ts). Sans rattachement à contrôler : les
     // jours d'un employé ne comptent que s'il est dans membres_ids, contrôlé à part ; ils ne donnent aucun droit.
     jours_travail: { type: 'jours_travail', nonNul: true },
   },
@@ -232,7 +232,7 @@ const SCHEMAS_TYPES: Record<TypeColonne, z.ZodType> = {
   // Un vrai jour du calendrier par clé (aucune autre clé, « __proto__ » compris), une liste bornée d'identifiants par
   // jour, au plus JOURS_MAX_PAR_CHANTIER jours. Contrôlé sur l'objet reçu : z.record ignorerait une clé « __proto__ ».
   equipe_jours: z.custom<Record<string, string[]>>(valeur => formeEquipeParJourValide(valeur, FORMAT_UUID)),
-  // Rien d'autre que « semaine » et « membres », jours de 1 à 7, employés au format uuid (lib/btp/calendrier-obra.ts).
+  // Rien d'autre que « semaine » et « sauf », jours de 1 à 7, employés au format uuid (lib/btp/calendrier-obra.ts).
   jours_travail: z.custom<Record<string, unknown>>(valeur => formeJoursTravailValide(valeur, FORMAT_UUID)),
   nombre: z.union([z.number(), z.string().regex(FORMAT_NOMBRE)]),
   booleen: z.union([z.boolean(), z.string(), z.number()]),

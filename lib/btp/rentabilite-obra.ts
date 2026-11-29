@@ -23,7 +23,8 @@
  */
 
 import {
-  JOURS_MAX_PAR_CHANTIER, equipeDuJour, estJourOuvre, jourRetouche, jourSuivant, joursEntre, jourValide, periodeTronquee,
+  JOURS_MAX_PAR_CHANTIER, equipeDuJour, equipeHabituelleDuJour, estJourOuvre, jourRetouche, jourSuivant, joursEntre, jourValide,
+  periodeTronquee,
   type EquipeParJour, type JourOuvre,
 } from '@/lib/btp/equipe-par-jour'
 
@@ -340,7 +341,10 @@ export interface ResultatRentabiliteObra {
   joursTravailles: number
   /** Parmi eux, jours comptés sur les pointages réels. */
   joursPointes: number
-  /** Coût d'une journée de l'équipe habituelle à partir d'aujourd'hui (ou de l'estimation sans équipe). */
+  /**
+   * Coût d'une journée de l'équipe habituelle à partir d'aujourd'hui (ou de l'estimation sans équipe) : en moyenne sur
+   * les jours de travail de l'obra quand chacun ne vient pas tous les jours.
+   */
   coutJourEquipe: number
   coutMOPrevu: number
   materiauxHT: number
@@ -449,10 +453,18 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
   const margePrevuePct = (beneficePrevu / valeurHT) * 100
   const beneficeActuel = beneficePrevu - coutRetard
 
-  // Jours de retard : jours de travail de la date de fin (exclue) à aujourd'hui (inclus), comptés sur la période
-  // parcourue (au plus JOURS_MAX_PAR_CHANTIER jours depuis le début).
-  const joursRetard = finDepassee ? retard.filter(j => ouvre(j.jour)).length : 0
+  // Jours de retard : jours de travail de la date de fin (exclue) à aujourd'hui (inclus), plus un jour chômé où quelqu'un
+  // a travaillé (samedi retouché, pointé : il coûte, relecture adverse du 29/11/2026) ; comptés sur la période parcourue
+  // (au plus JOURS_MAX_PAR_CHANTIER jours depuis le début).
+  const joursRetard = finDepassee ? retard.filter(j => ouvre(j.jour) || j.membres.length > 0).length : 0
   const joursPrevus = joursEntre(e.dateDebut, e.dateFin)
+  // Coût d'une journée de l'équipe habituelle à venir : en moyenne sur les jours de travail de l'obra, chacun ses jours
+  // (Paul le lundi seulement ne coûte pas tous les jours) ; sans jour de travail, toute l'équipe.
+  const joursDuCalendrier = jours.filter(j => ouvre(j.jour))
+  const coutJourEquipe = joursDuCalendrier.length === 0
+    ? habituelsAVenir.reduce((s, id) => s + couts.jour(id), 0)
+    : joursDuCalendrier.reduce((s, j) => s + equipeHabituelleDuJour(j.jour, habituelsAVenir, ouvre).reduce((t, id) => t + couts.jour(id), 0), 0)
+      / joursDuCalendrier.length
 
   return {
     valeurHT: Math.round(valeurHT),
@@ -460,7 +472,7 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
     joursOuvresPrevus: joursPrevus.filter(jour => ouvre(jour)).length,
     joursTravailles: prevusJours.filter(j => (j.source === 'pointage' || !equipeEstimee ? j.membres.length > 0 : j.cout > 0)).length,
     joursPointes: prevusJours.filter(j => j.source === 'pointage').length,
-    coutJourEquipe: Math.round(habituelsAVenir.reduce((s, id) => s + couts.jour(id), 0)),
+    coutJourEquipe: Math.round(coutJourEquipe),
     coutMOPrevu: Math.round(coutMOPrevu),
     materiauxHT: Math.round(materiauxHT),
     materiauxEstimes,

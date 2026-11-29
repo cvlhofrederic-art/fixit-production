@@ -404,7 +404,7 @@ export function mapFromSupabase(table: ShortName, item: any): any {
         sousTaches: Array.isArray(item.sous_taches) ? item.sous_taches : [],
         alerteMeteo: item.alerte_meteo === true,
         equipe_par_jour: lireEquipeParJour(item.equipe_par_jour),
-        // Colonne absente (migration 20261129j pas encore appliquée) : {} = du lundi au vendredi, tout le monde.
+        // Colonne absente (migration 20261130 pas encore appliquée) : {} = du lundi au vendredi, tout le monde.
         joursTravail: formeEnregistree(item.jours_travail),
       }
     case 'membres':

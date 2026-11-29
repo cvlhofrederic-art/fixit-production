@@ -26,34 +26,34 @@ describe('lecture et forme enregistrée de jours_travail', () => {
 
   it('lecture tolérante : colonne absente, texte, semaine vide ou hors 1-7 → du lundi au vendredi', () => {
     for (const valeur of [undefined, null, 'samedi', [], { semaine: [] }, { semaine: [0, 8, 'x'] }]) {
-      expect(lireJoursTravail(valeur)).toEqual({ semaine: [1, 2, 3, 4, 5], membres: {} })
+      expect(lireJoursTravail(valeur)).toEqual({ semaine: [1, 2, 3, 4, 5], sauf: {} })
     }
-    expect(lireJoursTravail({ semaine: [6, 1, 1, 2], membres: { 'M-A': [3, 1], x: 'non' } }))
-      .toEqual({ semaine: [1, 2, 6], membres: { 'm-a': [1, 3] } })
+    expect(lireJoursTravail({ semaine: [6, 1, 1, 2], sauf: { 'M-A': [3, 1], x: 'non' } }))
+      .toEqual({ semaine: [1, 2, 6], sauf: { 'm-a': [1, 3] } })
     // Une clé « __proto__ » (JSON reçu) ne change pas le prototype et n'est pas lue.
-    const lue = lireJoursTravail(JSON.parse('{"membres":{"__proto__":[1]}}'))
-    expect(Object.keys(lue.membres)).toEqual([])
-    expect(Object.getPrototypeOf(lue.membres)).toBe(Object.prototype)
+    const lue = lireJoursTravail(JSON.parse('{"sauf":{"__proto__":[1]}}'))
+    expect(Object.keys(lue.sauf)).toEqual([])
+    expect(Object.getPrototypeOf(lue.sauf)).toBe(Object.prototype)
   })
 
   it('forme enregistrée : seulement ce qui diffère du défaut, triée ; un employé qui vient tous les jours n’a pas d’entrée', () => {
     expect(formeEnregistree(undefined)).toEqual({})
     expect(formeEnregistree({ semaine: [5, 4, 3, 2, 1] })).toEqual({})
     expect(formeEnregistree({ semaine: [6, 1, 2, 3, 4, 5] })).toEqual({ semaine: [1, 2, 3, 4, 5, 6] })
-    expect(formeEnregistree({ membres: { b: [1, 2, 3, 4, 5, 6], a: [1, 3] } })).toEqual({ membres: { a: [1, 3] } })
+    expect(formeEnregistree({ sauf: { b: [], a: [4, 2] } })).toEqual({ sauf: { a: [2, 4] } })
     // Les jours d'un employé sorti de l'équipe habituelle disparaissent.
-    expect(formeEnregistree({ membres: { a: [1], b: [2] } }, ['B'])).toEqual({ membres: { b: [2] } })
+    expect(formeEnregistree({ sauf: { a: [1], b: [2] } }, ['B'])).toEqual({ sauf: { b: [2] } })
     expect(semaineParDefaut({})).toBe(true)
     expect(semaineParDefaut(SAMEDI)).toBe(false)
   })
 
-  it('forme exacte attendue par /api/btp : rien d’autre que semaine et membres, jours 1-7, employés en uuid', () => {
+  it('forme exacte attendue par /api/btp : rien d’autre que semaine et sauf, jours 1-7, employés en uuid', () => {
     expect(formeJoursTravailValide({}, FORMAT_UUID)).toBe(true)
-    expect(formeJoursTravailValide({ semaine: [1, 2, 3, 4, 5, 6], membres: { [UUID_A]: [1, 3], [UUID_B]: [] } }, FORMAT_UUID)).toBe(true)
+    expect(formeJoursTravailValide({ semaine: [1, 2, 3, 4, 5, 6], sauf: { [UUID_A]: [2, 4], [UUID_B]: [] } }, FORMAT_UUID)).toBe(true)
     for (const refusee of [
       null, [], 'x', { semaine: [] }, { semaine: [0] }, { semaine: [8] }, { semaine: [1, 1] }, { semaine: [1.5] },
-      { autre: 1 }, { membres: [] }, { membres: { 'pas-un-uuid': [1] } }, { membres: { [UUID_A]: [9] } },
-      JSON.parse('{"__proto__":{"semaine":[1]}}'), JSON.parse('{"membres":{"__proto__":[1]}}'),
+      { autre: 1 }, { membres: { [UUID_A]: [1] } }, { sauf: [] }, { sauf: { 'pas-un-uuid': [1] } }, { sauf: { [UUID_A]: [9] } },
+      JSON.parse('{"__proto__":{"semaine":[1]}}'), JSON.parse('{"sauf":{"__proto__":[1]}}'),
     ]) {
       expect(formeJoursTravailValide(refusee, FORMAT_UUID), JSON.stringify(refusee)).toBe(false)
     }
@@ -77,7 +77,7 @@ describe('calendrier de l’obra', () => {
   })
 
   it('chacun ses jours : Paul ne vient que lundi, mercredi et vendredi ; l’équipe du jour en tient compte', () => {
-    const ouvre = calendrierObra('FR', { membres: { paul: [1, 3, 5] } })
+    const ouvre = calendrierObra('FR', { sauf: { paul: [2, 4] } })
     expect(ouvre(MAR, 'paul')).toBe(false)
     expect(ouvre(MAR, 'jean')).toBe(true)
     expect(ouvre(MAR, 'PAUL')).toBe(false)
@@ -93,11 +93,24 @@ describe('calendrier de l’obra', () => {
     const r = rentabiliteObra({
       valeurHT: 5000, dateDebut: LUN, dateFin: DIM, statut: 'En cours', membresIds: ['paul', 'jean'], equipeParJour: {},
       coutJourParMembre: new Map([['paul', 100], ['jean', 150]]), coutJourParDefaut: 200, nbEmployesSansEquipe: 1,
-      materiauxHT: 0, aujourdhui: LUN, ouvre: calendrierObra('FR', { membres: { paul: [1, 3, 5] } }),
+      materiauxHT: 0, aujourdhui: LUN, ouvre: calendrierObra('FR', { sauf: { paul: [2, 4] } }),
     })!
     expect(r.coutMOPrevu).toBe(150 * 5 + 100 * 3)
     expect(r.joursTravailles).toBe(5)
     expect(r.joursOuvresPrevus).toBe(5)
+    // Coût d'une journée de l'équipe : en moyenne (250 lundi, mercredi, vendredi ; 150 mardi, jeudi), pas 250 chaque jour.
+    expect(r.coutJourEquipe).toBe(210)
+  })
+
+  it('retard : un samedi chômé mais travaillé après la fin (retouché) est un jour de retard, il coûte', () => {
+    const r = rentabiliteObra({
+      valeurHT: 5000, dateDebut: LUN, dateFin: VEN, statut: 'En cours', membresIds: ['a'], equipeParJour: { [SAM]: ['a'] },
+      coutJourParMembre: new Map([['a', 100]]), coutJourParDefaut: 200, nbEmployesSansEquipe: 1,
+      materiauxHT: 0, aujourdhui: '2026-12-08', ouvre: calendrierObra('FR', {}),
+    })!
+    // Samedi (retouché), lundi et mardi : 3 jours de retard ; le dimanche, personne.
+    expect(r.joursRetard).toBe(3)
+    expect(r.coutRetard).toBe(300)
   })
 })
 
@@ -115,6 +128,12 @@ describe('durée en jours de travail', () => {
     expect(finApresJoursOuvres(LUN, 0, estJourOuvre)).toBeNull()
     expect(finApresJoursOuvres(LUN, 3, () => false)).toBeNull()
     expect(joursOuvresEntre(VEN, LUN, estJourOuvre)).toBe(0)
+  })
+
+  it('obra de plus de trois ans : la durée se compte en entier et la fin se retrouve (pas de coupe à 1 100 jours)', () => {
+    const n = joursOuvresEntre('2026-01-05', '2030-06-28', estJourOuvre)
+    expect(n).toBeGreaterThan(1100)
+    expect(finApresJoursOuvres('2026-01-05', n, estJourOuvre)).toBe('2030-06-28')
   })
 
   it('le début change : la fin garde la durée en jours de travail ; sans durée lisible, elle ne bouge pas', () => {
@@ -166,7 +185,10 @@ describe('délai d’exécution du devis', () => {
     expect(finSelonDelai(LUN, { nombre: 7, unite: 'calendaires' }, pt)).toBe(DIM)
     expect(finSelonDelai(LUN, { nombre: 2, unite: 'semaines' }, pt)).toBe('2026-12-13')
     expect(finSelonDelai(MAR, { nombre: 1, unite: 'mois' }, pt)).toBe('2026-12-31')
-    expect(finSelonDelai('2027-01-31', { nombre: 1, unite: 'mois' }, pt)).toBe('2027-02-27')
+    // Commencé un jour qui n'existe pas dans le dernier mois : fin le dernier jour de ce mois.
+    expect(finSelonDelai('2027-01-31', { nombre: 1, unite: 'mois' }, pt)).toBe('2027-02-28')
+    expect(finSelonDelai('2026-03-31', { nombre: 1, unite: 'mois' }, pt)).toBe('2026-04-30')
+    expect(finSelonDelai('2026-03-30', { nombre: 1, unite: 'mois' }, pt)).toBe('2026-04-29')
     expect(finSelonDelai('2026-11-15', { nombre: 3, unite: 'mois' }, pt)).toBe('2027-02-14')
     expect(finSelonDelai('', { nombre: 7, unite: 'ouvres' }, pt)).toBeNull()
   })
@@ -183,12 +205,20 @@ describe('saisie dans la fiche', () => {
   it('jours d’un employé : tous ceux de l’obra par défaut ; décocher le mardi, puis le recocher, ramène le défaut', () => {
     expect(joursDuMembre({}, 'paul')).toEqual([1, 2, 3, 4, 5])
     const sansMardi = basculerJourMembre({}, 'Paul', 2)
-    expect(sansMardi).toEqual({ membres: { paul: [1, 3, 4, 5] } })
+    expect(sansMardi).toEqual({ sauf: { paul: [2] } })
     expect(joursDuMembre(sansMardi, 'paul')).toEqual([1, 3, 4, 5])
     expect(basculerJourMembre(sansMardi, 'paul', 2)).toEqual({})
-    // Ses jours se lisent parmi ceux de l'obra : un samedi coché pour l'obra lui est proposé, décoché pour lui.
-    expect(joursDuMembre({ semaine: [1, 2, 3, 4, 5, 6], membres: { paul: [1, 3, 4, 5] } }, 'paul')).toEqual([1, 3, 4, 5])
+    // Un samedi coché pour l'obra lui est proposé : il vient, sauf s'il le décoche.
     expect(joursDuMembre(SAMEDI, 'paul')).toEqual([1, 2, 3, 4, 5, 6])
+    expect(joursDuMembre(basculerJourMembre(SAMEDI, 'paul', 6), 'paul')).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('samedi de l’obra décoché puis recoché : celui qui avait dit non au samedi ne revient pas le samedi', () => {
+    const xSansSamedi = basculerJourMembre(SAMEDI, 'x', 6)
+    const sansSamediObra = basculerJourObra(xSansSamedi, 6)
+    expect(sansSamediObra).toEqual({ sauf: { x: [6] } })
+    expect(joursDuMembre(basculerJourObra(sansSamediObra, 6), 'x')).toEqual([1, 2, 3, 4, 5])
+    expect(joursDuMembre(basculerJourObra(sansSamediObra, 6), 'y')).toEqual([1, 2, 3, 4, 5, 6])
   })
 
   it('la semaine change sur une obra commencée : le samedi passé reste chômé (figé), le reste suit', () => {
@@ -200,7 +230,7 @@ describe('saisie dans la fiche', () => {
     // Les jours d'un employé changent : ses jours passés gardent qui était là.
     const jean = figerJoursPasses({
       debut: LUN, aujourdhui: JEU, ancienneEquipe: ['a', 'b'], nouvelleEquipe: ['a', 'b'], equipeParJour: {},
-      ancienOuvre: calendrierObra('FR', {}), ouvre: calendrierObra('FR', { membres: { b: [1, 3, 5] } }),
+      ancienOuvre: calendrierObra('FR', {}), ouvre: calendrierObra('FR', { sauf: { b: [2, 4] } }),
     })
     expect(jean).toEqual({ [MAR]: ['a', 'b'] })
   })

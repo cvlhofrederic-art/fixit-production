@@ -411,8 +411,12 @@ async function rattachementsNouveaux(etrangeres: Reference[], enBase: Ligne, equ
 function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
   if (table !== 'chantiers_btp') return
   if ('equipe_par_jour' in ligne) ligne.equipe_par_jour = lireEquipeParJour(ligne.equipe_par_jour)
-  // Semaine de travail : seulement ce qui diffère du défaut, employés et jours triés (lib/btp/calendrier-obra.ts).
-  if ('jours_travail' in ligne) ligne.jours_travail = formeEnregistree(ligne.jours_travail)
+  // Semaine de travail : seulement ce qui diffère du défaut, employés et jours triés, sans les jours d'un employé hors de
+  // l'équipe envoyée (lib/btp/calendrier-obra.ts ; en modification sans membres_ids, figerPasseDuChantier filtre avec
+  // l'équipe enregistrée).
+  if ('jours_travail' in ligne) {
+    ligne.jours_travail = formeEnregistree(ligne.jours_travail, Array.isArray(ligne.membres_ids) ? ligne.membres_ids.map(String) : undefined)
+  }
 }
 
 /**
@@ -430,22 +434,30 @@ async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, pa
     logger.warn('[btp] équipe habituelle changée sans figer les jours passés : fiche illisible', { id, error: err instanceof Error ? err.message : err })
     return
   }
-  if (!enBase || !('equipe_par_jour' in enBase)) return
-  const actuelle = lireEquipeParJour('equipe_par_jour' in ligne ? ligne.equipe_par_jour : enBase.equipe_par_jour)
+  if (!enBase) return
   const equipe = (fiche: Ligne) => (Array.isArray(fiche.membres_ids) ? fiche.membres_ids.map(String) : [])
+  const ancienneEquipe = equipe(enBase)
+  const nouvelleEquipe = equipe('membres_ids' in ligne ? ligne : enBase)
+  // Jours de chacun, sans ceux d'un employé hors de l'équipe : un employé retiré (onglet Affectations compris) ne garde
+  // pas ses jours en base ; remis plus tard, il vient tous les jours, comme l'écran le montre (relecture adverse du
+  // 29/11/2026). Colonne jours_travail absente (migration 20261130) : du lundi au vendredi, rien à y écrire.
+  const joursAvant = formeEnregistree(enBase.jours_travail, ancienneEquipe)
+  const joursApres = formeEnregistree('jours_travail' in ligne ? ligne.jours_travail : enBase.jours_travail, nouvelleEquipe)
+  const joursNettoyes = 'jours_travail' in enBase && JSON.stringify(joursApres) !== JSON.stringify(formeEnregistree(enBase.jours_travail))
+  if ('jours_travail' in ligne || joursNettoyes) ligne.jours_travail = joursApres
+  if (!('equipe_par_jour' in enBase)) return
+  const actuelle = lireEquipeParJour('equipe_par_jour' in ligne ? ligne.equipe_par_jour : enBase.equipe_par_jour)
   // Mêmes jours chômés que l'écran : jours hors de la semaine de travail de l'obra (week-end par défaut) et fériés
   // nationaux de son pays (son code postal, sinon la langue de l'écran qui envoie la modification, comme ChantiersBTPV2).
-  // Colonne jours_travail absente (migration 20261129j) : du lundi au vendredi.
   const pays = paysDuCodePostal(enBase.code_postal) ?? paysDeLEcran
-  const semaineChange = 'jours_travail' in ligne
   const figee = figerJoursPasses({
     debut: typeof enBase.date_debut === 'string' ? enBase.date_debut : null,
     aujourdhui: heureLocale(Date.now(), FUSEAU_PAR_DEFAUT).date,
-    ancienneEquipe: equipe(enBase),
-    nouvelleEquipe: equipe('membres_ids' in ligne ? ligne : enBase),
+    ancienneEquipe,
+    nouvelleEquipe,
     equipeParJour: actuelle,
-    ouvre: calendrierObra(pays, semaineChange ? ligne.jours_travail : enBase.jours_travail),
-    ...(semaineChange ? { ancienOuvre: calendrierObra(pays, enBase.jours_travail) } : {}),
+    ouvre: calendrierObra(pays, joursApres),
+    ancienOuvre: calendrierObra(pays, joursAvant),
   })
   if ('equipe_par_jour' in ligne || JSON.stringify(figee) !== JSON.stringify(actuelle)) ligne.equipe_par_jour = figee
 }
@@ -499,21 +511,21 @@ async function lireFiche(table: TableEcrivable, id: string, userId: string): Pro
  *   enregistré (ecrireSansColonnesAbsentes).
  * - equipe_par_jour (équipe retouchée jour par jour, migration 20261128f) : vide (aucun jour retouché, valeur par
  *   défaut de la colonne), elle est retirée ; avec au moins un jour retouché, toute l'écriture est refusée (409).
- * - jours_travail (semaine de travail et jours de chaque employé, migration 20261129j) : vide (du lundi au vendredi,
+ * - jours_travail (semaine de travail et jours de chaque employé, migration 20261130) : vide (du lundi au vendredi,
  *   tout le monde, valeur par défaut), elle est retirée ; autre chose (un samedi, les jours d'un employé), refus (409).
  */
 const COLONNES_RECENTES_CHANTIER: Readonly<Record<string, string>> = {
   membres_ids: 'chantier enregistré sans ses employés (migration 20261116 à appliquer)',
   alerte_meteo: 'chantier enregistré sans son alerte météo (migration 20261126b à appliquer)',
   equipe_par_jour: 'chantier enregistré sans équipe par jour (migration 20261128f à appliquer)',
-  jours_travail: 'chantier enregistré sans jours de travail (migration 20261129j à appliquer)',
+  jours_travail: 'chantier enregistré sans jours de travail (migration 20261130 à appliquer)',
 }
 
 /** Semaine de travail choisie alors que la colonne manque : refus plutôt que perte en silence. */
 const MESSAGE_JOURS_TRAVAIL_EN_ATTENTE = 'Chantier non enregistré : les jours de travail (samedis, dimanches, jours de '
   + 'chaque employé) attendent une mise à jour de la base. Revenez du lundi au vendredi pour toute l’équipe pour '
   + 'enregistrer le reste, ou réessayez plus tard. — Obra não guardada: os dias de trabalho (sábados, domingos, dias de '
-  + 'cada colaborador) aguardam uma atualização da base de dados. Volte a segunda a sexta para toda a equipa para '
+  + 'cada colaborador) aguardam uma atualização da base de dados. Reponha de segunda a sexta-feira para toda a equipa para '
   + 'guardar o resto, ou tente mais tarde.'
 
 /** Jours retouchés alors que la colonne manque : refus plutôt que perte en silence (comme l'alerte météo cochée). */
@@ -538,7 +550,7 @@ const MESSAGE_ALERTE_METEO_EN_ATTENTE = 'Chantier non enregistré : l’alerte m
   + 'base de dados. Desmarque-o para guardar o resto, ou tente mais tarde.'
 
 /**
- * Rejoue l'écriture sans chaque colonne récente absente de la base (une à la fois, deux au plus). Exception : une
+ * Rejoue l'écriture sans chaque colonne récente absente de la base (une à la fois, autant que de colonnes récentes). Exception : une
  * alerte météo demandée (case cochée) n'est jamais retirée en silence, l'écriture est refusée (409) et la fiche reste
  * ouverte ; décochée, elle vaut la valeur par défaut de la colonne et peut être retirée.
  */

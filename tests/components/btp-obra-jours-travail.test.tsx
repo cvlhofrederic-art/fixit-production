@@ -156,6 +156,17 @@ describe('Obras — import d’un devis : le délai compte en jours de travail',
     expect(champ('Durée :').value).toBe('9')
   })
 
+  it('début effacé puis retapé au clavier (valeur vide entre les deux) : la durée de 7 jours ouvrés est gardée', async () => {
+    await monter()
+    await nouvelleObra()
+    await importerDevis()
+    await saisir(champ('Date de début'), '')
+    expect(champ('Date de fin').value).toBe('2026-12-30')
+    await saisir(champ('Date de début'), '2026-12-22')
+    expect(champ('Date de fin').value).toBe('2026-12-31')
+    expect(champ('Durée :').value).toBe('7')
+  })
+
   it('délai en jours calendaires : la fin promise au client (27/12) ; durée affichée en jours ouvrés', async () => {
     etat.devis = [{ ...DEVIS_TOITURE, unite_delai: 'calendaires' }]
     await monter()
@@ -173,6 +184,16 @@ describe('Obras — import d’un devis : le délai compte en jours de travail',
     await importerDevis()
     expect(champ('Date de fin').value).toBe('')
     expect(toast.info).toHaveBeenCalledWith('Le devis DEV-2026-007 n’indique pas de délai d’exécution : indiquez la date de fin du chantier.')
+  })
+
+  it('délai impossible à placer (1 000 jours ouvrés, obra le vendredi seulement) : fin à saisir, le message le dit', async () => {
+    etat.devis = [{ ...DEVIS_TOITURE, delai_execution: '1000' }]
+    await monter()
+    await nouvelleObra()
+    for (const jour of ['lundi', 'mardi', 'mercredi', 'jeudi']) await cliquer(jourDeLObra(jour))
+    await importerDevis()
+    expect(champ('Date de fin').value).toBe('')
+    expect(toast.info).toHaveBeenCalledWith('Délai du devis DEV-2026-007 : 1000 jours ouvrés, trop long pour le calendrier du chantier : indiquez la date de fin.')
   })
 
   it('en portugais : « 7 dias úteis » et la fin prevista', async () => {
@@ -210,7 +231,7 @@ describe('Obras — dès la création : jours de travail, durée, qui vient quel
     expect(etat.ajouts).toHaveLength(1)
     expect(etat.ajouts[0].objet).toMatchObject({
       titre: 'Garage Roux', dateDebut: '2026-12-07', dateFin: '2026-12-14', membres_ids: ['m-paul'],
-      joursTravail: { semaine: [1, 2, 3, 4, 5, 6], membres: { 'm-paul': [1, 3, 4, 5, 6] } },
+      joursTravail: { semaine: [1, 2, 3, 4, 5, 6], sauf: { 'm-paul': [2] } },
     })
   })
 })
@@ -224,7 +245,19 @@ describe('Obras — obra existante', () => {
     expect(equipeDuJourAffichee('jeu. 03/12')).not.toContain('Jean P.')
     expect(equipeDuJourAffichee('lun. 30/11')).toContain('Paul D., Jean P.')
     await cliquer(screen.getByRole('button', { name: /Enregistrer/ }))
-    expect(etat.modifications).toEqual([{ table: 'chantiers', id: 'c-villa', changes: { joursTravail: { membres: { 'm-jean': [1, 2, 3, 5] } } } }])
+    expect(etat.modifications).toEqual([{ table: 'chantiers', id: 'c-villa', changes: { joursTravail: { sauf: { 'm-jean': [4] } } } }])
+  })
+
+  it('jours restés en base d’un employé sorti de l’équipe : remis, il vient tous les jours, et l’enregistrement les efface', async () => {
+    // Jean ne venait que le lundi, puis a été retiré (onglet Affectations) : ses jours sont restés.
+    etat.tables = { chantiers: [{ ...OBRA, membres_ids: ['m-paul'], joursTravail: { sauf: { 'm-jean': [2, 3, 4, 5] } } }], depenses: [] }
+    await monter()
+    await cliquer(screen.getByRole('button', { name: 'Modifier' }))
+    await cliquer(screen.getByRole('checkbox', { name: /^Jean Petit/ }))
+    expect(equipeDuJourAffichee('jeu. 03/12')).toContain('Paul D., Jean P.')
+    await cliquer(screen.getByRole('button', { name: /Enregistrer/ }))
+    expect(etat.modifications).toHaveLength(1)
+    expect(etat.modifications[0].changes).toMatchObject({ membres_ids: ['m-paul', 'm-jean'], joursTravail: {} })
   })
 
   it('samedi coché sur une obra commencée : le samedi passé reste chômé, la fin avance, rien d’autre ne bouge', async () => {

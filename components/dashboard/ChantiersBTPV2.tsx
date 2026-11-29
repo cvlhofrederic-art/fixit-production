@@ -29,7 +29,7 @@ import {
 import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 import {
   COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementObra, basculerJourMembre, basculerJourObra,
-  calendrierObra, finApresJoursOuvres, finApresNouveauDebut, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
+  calendrierObra, finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
   joursDuMembre, joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
   type DelaiDevis, type JourSemaine, type JoursTravailEnregistres,
 } from '@/lib/btp/calendrier-obra'
@@ -90,12 +90,18 @@ function messageDelaiImporte(
   isPt: boolean, dl: string,
 ): string {
   const ref = p.numero ? ` ${p.numero}` : ''
-  if (!p.delai || !p.fin) {
+  if (!p.delai) {
     return isPt
       ? `O orçamento${ref} não indica prazo de execução: indique a data de fim da obra.`
       : `Le devis${ref} n’indique pas de délai d’exécution : indiquez la date de fin du chantier.`
   }
   const delai = formatDelaiExecution(p.delai.nombre, p.delai.unite, isPt ? 'pt' : 'fr')
+  // Délai trop long pour le calendrier de l'obra (au-delà de quelques années) : le dire, sans fin inventée.
+  if (!p.fin) {
+    return isPt
+      ? `Prazo do orçamento${ref}: ${delai}, longo demais para o calendário da obra: indique a data de fim.`
+      : `Délai du devis${ref} : ${delai}, trop long pour le calendrier du chantier : indiquez la date de fin.`
+  }
   const duree = libelleJoursTravail(p.joursTravail, p.parDefaut, isPt)
   if (p.delai.unite === 'ouvres') {
     return isPt
@@ -386,6 +392,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
   const [geocoding, setGeocoding] = useState(false)
   /** Durée en jours de travail en cours de frappe (null : celle des dates de la fiche est affichée). */
   const [dureeSaisie, setDureeSaisie] = useState<string | null>(null)
+  /** Dernière durée lisible (en jours de travail) quand le début passe par une valeur vide pendant la frappe. */
+  const derniereDureeRef = useRef(0)
 
   // Devis + Membres pour l'import
   const [devisList, setDevisList] = useState<DevisSummary[]>([])
@@ -550,6 +558,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
     const delai = lireDelaiDevis(devis.delai_execution, devis.unite_delai)
     const ouvre = ouvreDeLaFiche({ ...form, ...adresse })
     const finDuDevis = delai ? finSelonDelai(dateDebut, delai, ouvre) : null
+    derniereDureeRef.current = 0
     setForm(f => ({
       ...f,
       titre: firstDesc || `${isPt ? 'Orçamento' : 'Devis'} ${devis.numero}`,
@@ -561,8 +570,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
       dateFin: finDuDevis ?? f.dateFin,
       description: `${isPt ? 'Ref. orçamento' : 'Réf. devis'}: ${devis.numero}\n${items.map((it: { description: string }) => `• ${it.description}`).join('\n')}`,
     }))
-    // Fin reprise du devis : la dire. Sans délai dans le devis : le dire seulement si la fiche n'a pas encore de fin.
-    if (finDuDevis || !form.dateFin) {
+    // Fin reprise du devis, ou délai impossible à placer : le dire. Sans délai dans le devis : le dire seulement si la
+    // fiche n'a pas encore de fin.
+    if (finDuDevis || delai || !form.dateFin) {
       toast.info(messageDelaiImporte({
         delai, debut: dateDebut, fin: finDuDevis, numero: devis.numero,
         joursTravail: finDuDevis ? joursOuvresEntre(dateDebut, finDuDevis, ouvre) : 0, parDefaut: semaineParDefaut(form.joursTravail),
@@ -704,7 +714,21 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
 
   /** Nouveau début : la fin se déplace pour garder la durée en jours de travail (sans durée lisible, elle ne bouge pas). */
   const changerDebut = (dateDebut: string) => {
-    setForm({ ...form, dateDebut, dateFin: finApresNouveauDebut(form.dateDebut, dateDebut, form.dateFin, ouvreDeLaFiche(form)) })
+    const ouvre = ouvreDeLaFiche(form)
+    // Une date effacée ou incomplète au clavier passe par '' : la durée lue juste avant est retenue pour la date suivante
+    // (relecture adverse du 29/11/2026 : retaper le début faisait perdre un jour).
+    const duree = joursOuvresEntre(form.dateDebut, form.dateFin, ouvre)
+    if (duree > 0) derniereDureeRef.current = duree
+    // Retenue seulement pour la fiche qui a une fin (une fiche neuve sans fin n'hérite pas de celle d'une autre).
+    const aGarder = jourValide(form.dateDebut) ? duree : derniereDureeRef.current
+    const fin = aGarder > 0 && jourValide(dateDebut) && jourValide(form.dateFin) ? finApresJoursOuvres(dateDebut, aGarder, ouvre) : null
+    setForm({ ...form, dateDebut, dateFin: fin ?? form.dateFin })
+  }
+
+  /** Fin tapée à la main : elle fait foi ; une durée retenue pendant qu'on retape le début ne la remplace plus. */
+  const changerFin = (dateFin: string) => {
+    derniereDureeRef.current = 0
+    setForm({ ...form, dateFin })
   }
 
   /** Durée tapée en jours de travail : la fin en découle (depuis le début). Texte gardé tant que le champ a la main. */
@@ -773,11 +797,15 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
       latitude: c.latitude, longitude: c.longitude, geoRayonM: c.geoRayonM || 100,
       devis_id: c.devis_id || null, membres_ids: c.membres_ids || [],
       alerteMeteo: c.alerteMeteo === true,
-      // Sous la forme où l'enregistrement les renvoie : rouvrir puis enregistrer sans rien toucher n'envoie rien.
+      // Sous la forme où l'enregistrement les renvoie : rouvrir puis enregistrer sans rien toucher n'envoie rien. Les
+      // jours d'un employé sorti de l'équipe ne sont plus montrés (remis, il vient tous les jours).
       joursTravail: formeEnregistree(c.joursTravail, c.membres_ids || []),
       equipe_par_jour: simplifierEquipeParJour(lireEquipeParJour(c.equipe_par_jour), c.membres_ids || [], aujourdhuiLocal(), ouvreDeLaFiche(c)),
     }
-    ficheOuverteRef.current = fiche
+    // Repère : les jours tels qu'enregistrés, sans ce filtre. S'il reste en base les jours d'un employé sorti de l'équipe,
+    // l'enregistrement les retire donc aussi, au lieu de les laisser revenir quand il est remis (relecture du 29/11/2026).
+    ficheOuverteRef.current = { ...fiche, joursTravail: formeEnregistree(c.joursTravail) }
+    derniereDureeRef.current = 0
     setForm(fiche)
     setChoixAdresseOuvert(false)
     setShowModal(true)
@@ -1562,7 +1590,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
                 </div>
                 <div className={isV5 ? "v5-fg" : "v22-form-group"}>
                   <label htmlFor="chantier-date-fin" className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Data de fim' : 'Date de fin'}</label>
-                  <input id="chantier-date-fin" type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateFin} onChange={e => setForm({ ...form, dateFin: e.target.value })} />
+                  <input id="chantier-date-fin" type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateFin} onChange={e => changerFin(e.target.value)} />
                 </div>
               </div>
 

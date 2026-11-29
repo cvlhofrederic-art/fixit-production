@@ -25,7 +25,7 @@ import { SOURCES_DES_COLONNES, colonnesModifiees, mapToSupabase } from '@/lib/ho
 // par chantier (26/11/2026), à appliquer en production AVANT la fusion de la PR qui l'apporte, et
 // chantiers_btp.equipe_par_jour (jsonb NOT NULL, objet vide par défaut), ajoutée par la migration 20261128f de l'équipe
 // jour par jour (28/11/2026) ; sans elle, la route enregistre une obra sans jour retouché et refuse une retouche (409).
-// Plus chantiers_btp.jours_travail (jsonb NOT NULL, objet vide par défaut), ajoutée par la migration 20261129j des jours
+// Plus chantiers_btp.jours_travail (jsonb NOT NULL, objet vide par défaut), ajoutée par la migration 20261130 des jours
 // de travail (29/11/2026), à appliquer avant la fusion ; sans elle, la route enregistre une obra du lundi au vendredi
 // pour toute l'équipe et refuse un samedi travaillé ou les jours d'un employé (409).
 const RELEVE_PRODUCTION: Record<TableEcrivable, string> = {

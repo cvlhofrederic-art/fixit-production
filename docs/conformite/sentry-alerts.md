@@ -256,7 +256,8 @@ clique lui-même Run)
       ce qui reste, mentions d'assurance et du médiateur comprises (« Profil professionnel d'un compte dont les devis,
       les factures ou leur numérotation sont conservés » : 10 ans, comme eux). La même requête vide les chantiers
       gardés de leur client, de leur adresse (ville et code postal compris), de leur description et de leurs sous-tâches,
-      de leur équipe (avec la liste des employés affectés, `membres_ids`, et l'équipe jour par jour, `equipe_par_jour`),
+      de leur équipe (avec la liste des employés affectés, `membres_ids`, l'équipe jour par jour, `equipe_par_jour`, et les
+      jours de travail de chacun, `jours_travail`),
       de leur position et de leur alerte météo, que la page ne dit pas conservés ; elle annonce les chantiers gardés avec
       les colonnes qu'ils gardent (« Pour une société, les chantiers auxquels se rattachent ces devis, factures et autres
       pièces comptables » : 10 ans, comme ces documents) ;
@@ -469,7 +470,7 @@ update public.profiles_artisan set active = false,
 where id = '<fiche>';
 update public.chantiers_btp set client = default, adresse = default, ville = default, code_postal = default,
   description = default, sous_taches = default, equipe = default, membres_ids = default, equipe_par_jour = default,
-  latitude = default, longitude = default, alerte_meteo = default
+  jours_travail = default, latitude = default, longitude = default, alerte_meteo = default
 where owner_id = '<compte>';
 ```
 (Colonnes gardées : `company_name`, `legal_form`, `company_address`, `company_city`, `company_postal_code`, `siret`,
@@ -480,7 +481,9 @@ requête ; `conditions_intervention` (délai de visite, visite payante, début d
 affichés au public, migration 20261128q appliquée le 29/11/2026) est vidée : aucun document conservé n'en dépend. Chantiers gardés, colonnes de la production au relevé du 28/11/2026 : vidées, le client, l'adresse (`ville` et
 `code_postal` en font partie), la description, les sous-tâches (`sous_taches` : le détail du travail, comme la
 description), l'équipe et les employés affectés (`membres_ids` : identifiants de l'équipe de la société, dont aucun
-document conservé ne dépend ; `equipe_par_jour`, l'équipe jour par jour, migration 20261128f), la position, et l'alerte
+document conservé ne dépend ; `equipe_par_jour`, l'équipe jour par jour, migration 20261128f ; `jours_travail`, la semaine
+de travail de l'obra et les jours où chaque employé ne vient pas, migration 20261130 du 29/11/2026, à lancer avant la
+fusion de la PR qui l'apporte), la position, et l'alerte
 météo (`alerte_meteo`, migration 20261126b : un réglage dont aucun document ne dépend, remis à faux pour que la tâche
 de l'alerte ne lise plus ce chantier ; colonnes relues le 28/11/2026 après la fusion de #870) ; gardées, celles que les
 documents conservés et la comptabilité lisent :
