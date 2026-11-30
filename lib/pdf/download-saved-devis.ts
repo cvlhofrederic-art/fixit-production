@@ -25,8 +25,8 @@ import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
 import { buildDocumentLines } from '@/lib/devis-totals'
 import { aUneRemiseDeLigne, appliquerRemiseGlobale, libelleRemiseGlobale, lireRemise } from '@/lib/remise-commerciale'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
-import { dadosCertificacaoPdf, faturaCertificadaDoDocumento } from '@/lib/invoicexpress/societes'
-import { completarQrCertificado } from '@/lib/invoicexpress/navegador'
+import { dadosCertificacaoPdf, faturaInvoiceXpressDoDocumento } from '@/lib/invoicexpress/societes'
+import { completarQrInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
 import { renduComplet } from '@/lib/version-rendu'
 import { lignesDocumentArtisan, ventilationTvaDocumentArtisan } from '@/lib/totaux-artisan'
@@ -535,8 +535,8 @@ async function genererAvecV3(
   const mediateur = mediateurDocumentBtp(doc, fiche)
 
   // Fatura certifiée par InvoiceXpress : ATCUD, signature et QR enregistrés à l'émission (QR redemandé s'il manquait).
-  const faturaCertificada = faturaCertificadaDoDocumento(doc)
-  const certificacaoAt = faturaCertificada ? dadosCertificacaoPdf(await completarQrCertificado(faturaCertificada)) : null
+  const faturaCertificada = faturaInvoiceXpressDoDocumento(doc)
+  const certificacaoAt = faturaCertificada ? dadosCertificacaoPdf(await completarQrInvoiceXpress(faturaCertificada)) : null
 
   return generateDevisPdfV3({
     action,

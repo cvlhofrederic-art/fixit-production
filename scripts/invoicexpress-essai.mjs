@@ -11,12 +11,12 @@
  *                                                                fiscal : confirmation par le nom du compte)
  *
  * Le nom du compte et la clé sont demandés au clavier (la clé ne s'affiche pas) ou lus dans INVOICEXPRESS_ACCOUNT_NAME
- * et INVOICEXPRESS_API_KEY. Rien n'est enregistré : ni la clé, ni un fichier .env. Sortie (QR, résultat et journal des
- * appels, sans la clé) : dossier temporaire, ou --saida <dossier>.
+ * et INVOICEXPRESS_API_KEY. Rien n'est enregistré : ni la clé, ni un fichier .env, ni les réponses (affichées seulement :
+ * numéro, ATCUD, signature, QR reçu ou non, journal des appels sans la clé).
  */
 import { build } from 'esbuild'
 import { createInterface } from 'node:readline'
-import { mkdtempSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { mkdtempSync, existsSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -26,8 +26,6 @@ const racine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const emitir = args.includes('--emitir')
 const demo = args.includes('--serie-demo')
-const iSaida = args.indexOf('--saida')
-const saida = iSaida >= 0 ? resolve(args[iSaida + 1]) : mkdtempSync(join(tmpdir(), 'invoicexpress-essai-'))
 
 function perguntar(texto, oculto = false) {
   return new Promise(res => {
@@ -117,13 +115,12 @@ const deps = { config, fetchImpl: fetchJournal, serieDemonstracao: demo }
 let codigoSaida = 0
 try {
   const fatura = await m.emitirFaturaInvoiceXpress(doc, deps)
-  const { qrPng, ...resto } = fatura
-  if (qrPng) writeFileSync(join(saida, 'qr.png'), Buffer.from(qrPng.split(',')[1], 'base64'))
+  const { qrPng } = fatura
   console.log(`\nFatura emitida: ${fatura.numero}`)
   console.log(`  ATCUD: ${fatura.atcud}`)
   console.log(`  Assinatura (saft_hash): ${fatura.saftHash || '—'}  → 4 caracteres: ${fatura.hash4 || '—'}`)
   console.log(`  Total: ${fatura.total} €   data: ${fatura.data}`)
-  console.log(`  QR: ${qrPng ? `recebido (${join(saida, 'qr.png')})` : 'ainda em geração (pedido de novo antes do PDF)'}`)
+  console.log(`  QR: ${qrPng ? `recebido (PNG de ${Math.round(qrPng.length * 0.75 / 1024)} KB)` : 'ainda em geração (pedido de novo antes do PDF)'}`)
 
   // Documento tal como o InvoiceXpress o guarda (estado, número, ATCUD, linhas), para comparar com o que o Vitfix Pro imprime.
   const bruto = await m.pedidoInvoiceXpress(config, `invoices/${fatura.id}.json`)
@@ -135,13 +132,12 @@ try {
     console.log(`\nIdempotência (mesmo documento enviado 2 vezes): ${idempotencia ? 'OK, mesma fatura' : `FALHOU, segunda fatura ${repeticao.numero}`}`)
     if (!idempotencia) codigoSaida = 2
   }
-  writeFileSync(join(saida, 'resultado.json'), JSON.stringify({ fatura: { ...resto, qrPng: qrPng ? '(qr.png)' : null }, invoicexpress: bruto.corpo, idempotencia, journal }, null, 2))
+  const lido = bruto.corpo?.invoice ?? {}
+  console.log(`\nNo InvoiceXpress: estado ${lido.status ?? '—'}, número ${lido.sequence_number ?? '—'}, ATCUD ${lido.atcud ?? '—'}, data ${lido.date ?? '—'}`)
 } catch (e) {
   console.error(`\nEmissão recusada (${e?.codigo ?? 'erro'}): ${e instanceof Error ? e.message : e}`)
-  writeFileSync(join(saida, 'resultado.json'), JSON.stringify({ erro: { codigo: e?.codigo ?? null, mensagem: e instanceof Error ? e.message : String(e) }, journal }, null, 2))
   codigoSaida = 1
 }
 console.log('\nChamadas à API:')
 for (const linha of journal) console.log(`  ${linha}`)
-console.log(`\nResultado: ${join(saida, 'resultado.json')}`)
 process.exitCode = codigoSaida

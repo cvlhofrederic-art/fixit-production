@@ -21,7 +21,7 @@ import { ErroEmissaoCertificada, erros } from '@/lib/invoicexpress/erros'
 import {
   clienteParaInvoiceXpress, corpoDaFatura, dataIso, totaisDaFatura, totaisDoDocumento, totaisIguais, type ImpostoConta,
 } from '@/lib/invoicexpress/fatura'
-import type { FaturaCertificada } from '@/lib/invoicexpress/societes'
+import type { FaturaInvoiceXpress } from '@/lib/invoicexpress/societes'
 
 export interface DependenciasEmissao {
   config: ConfigInvoiceXpress
@@ -202,7 +202,7 @@ export function erroDaApi(e: unknown): ErroEmissaoCertificada {
 }
 
 /** Émet la fatura et rend ses données certifiées. Toute erreur sort en ErroEmissaoCertificada. */
-export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmissao): Promise<FaturaCertificada> {
+export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmissao): Promise<FaturaInvoiceXpress> {
   const { config, fetchImpl } = deps
   try {
     const serie = await escolherSerie(config, fetchImpl, deps.serieDemonstracao === true)

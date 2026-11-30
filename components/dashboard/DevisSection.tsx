@@ -25,7 +25,7 @@ import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
-import { ErroFaturaCertificada, opcaoEmissaoCertificada } from '@/lib/invoicexpress/navegador'
+import { ErroFaturaCertificada, opcaoEmissaoInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
@@ -570,7 +570,7 @@ function DevisSectionV5({
         sync: syncDocumentSafe,
         verifierPlaceAvantNumero: true,
         // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-        ...opcaoEmissaoCertificada(faturacaoInvoiceXpress(idFicheDocuments(artisan))),
+        ...opcaoEmissaoInvoiceXpress(faturacaoInvoiceXpress(idFicheDocuments(artisan))),
       })
       setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       const deduits = resultat.acomptesDeduits.length
@@ -1007,7 +1007,7 @@ function DevisSectionV5({
                 sync: syncDocumentSafe,
                 ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
                 // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-                ...opcaoEmissaoCertificada(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
+                ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
               })
               setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
               toast.success(

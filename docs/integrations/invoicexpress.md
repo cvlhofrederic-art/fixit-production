@@ -38,7 +38,7 @@ brouillon : aucun numéro local de repli.
 
 Le navigateur enregistre `docNumber`, `docDate` et `invoicexpress` (numéro, ATCUD, signature, QR) dans le document,
 synchronisé comme les autres. « Faturar » depuis un orçamento et les faturas de adiantamento passent par la même route
-(`emitDocument`, option `emitirCertificado`) ; un brouillon marqué `emissaoCertificadaPendente` est écrit avant l'appel,
+(`emitDocument`, option `emitirInvoiceXpress`) ; un brouillon marqué `emissaoInvoiceXpressPendente` est écrit avant l'appel,
 pour que le clic suivant, après un échec, réutilise le même identifiant (donc la même fatura). `/api/doc-number` refuse
 tout numéro de fatura, d'adiantamento ou de nota de crédito à cette société (409 `numeracao_invoicexpress`). Un
 orçamento émis ne peut pas être basculé en fatura dans le formulaire (« Faturar » depuis la liste). La clé d'API est

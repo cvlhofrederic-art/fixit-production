@@ -13,7 +13,7 @@ export const maxDuration = 30
 
 // POST /api/btp/invoicexpress/qr — code QR d'une fatura déjà émise, quand InvoiceXpress ne l'avait pas encore généré
 // au moment de l'émission (réponse 202). Rend son adresse et son PNG, que le navigateur met dans le PDF qu'il produit
-// (lib/invoicexpress/navegador.ts, completarQrCertificado ; le document enregistré n'est pas modifié). Ouvert à qui
+// (lib/invoicexpress/navegador.ts, completarQrInvoiceXpress ; le document enregistré n'est pas modifié). Ouvert à qui
 // peut LIRE les factures de la société : c'est le téléchargement du PDF qui le demande.
 
 const corpoSchema = z.object({ invoicexpressId: z.number().int().positive() })

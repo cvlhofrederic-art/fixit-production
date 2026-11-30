@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '@/lib/supabase'
-import type { FaturaCertificada } from '@/lib/invoicexpress/societes'
+import type { FaturaInvoiceXpress } from '@/lib/invoicexpress/societes'
 import { ErroFaturaCertificada } from '@/lib/invoicexpress/erro-navegador'
 
 export { ErroFaturaCertificada }
@@ -33,9 +33,9 @@ async function pedido(caminho: string, corpo: unknown): Promise<Record<string, u
 }
 
 /** Émet la fatura dans InvoiceXpress et rend ses données certifiées (numéro, ATCUD, signature, QR). */
-export async function emitirFaturaCertificada(doc: Record<string, unknown>): Promise<FaturaCertificada> {
+export async function pedirFaturaInvoiceXpress(doc: Record<string, unknown>): Promise<FaturaInvoiceXpress> {
   const json = await pedido('/api/btp/invoicexpress/faturas', { doc })
-  const fatura = json.fatura as FaturaCertificada | undefined
+  const fatura = json.fatura as FaturaInvoiceXpress | undefined
   if (!fatura || typeof fatura.numero !== 'string' || !fatura.numero || typeof fatura.atcud !== 'string') {
     throw new ErroFaturaCertificada('resposta_invalida', 'Resposta inesperada do servidor: verifique a fatura no InvoiceXpress antes de tentar de novo.')
   }
@@ -43,7 +43,7 @@ export async function emitirFaturaCertificada(doc: Record<string, unknown>): Pro
 }
 
 /** Champs que la fatura certifiée impose au document Vitfix Pro : numéro et date d'InvoiceXpress, données AT. */
-export function camposDaFaturaCertificada(fatura: FaturaCertificada): { docNumber: string; docDate: string; invoicexpress: FaturaCertificada } {
+export function camposDaFaturaInvoiceXpress(fatura: FaturaInvoiceXpress): { docNumber: string; docDate: string; invoicexpress: FaturaInvoiceXpress } {
   return { docNumber: fatura.numero, docDate: fatura.data, invoicexpress: fatura }
 }
 
@@ -51,15 +51,15 @@ export function camposDaFaturaCertificada(fatura: FaturaCertificada): { docNumbe
  * Option d'emitDocument (lib/emit-document.ts) pour une société aux faturas certifiées : émission par InvoiceXpress au
  * lieu de la série locale. Toute autre fiche : aucune option, comportement inchangé.
  */
-export function opcaoEmissaoCertificada(
-  certificada: boolean,
-): { emitirCertificado?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }> } {
-  if (!certificada) return {}
-  return { emitirCertificado: async doc => camposDaFaturaCertificada(await emitirFaturaCertificada(doc)) }
+export function opcaoEmissaoInvoiceXpress(
+  ativa: boolean,
+): { emitirInvoiceXpress?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }> } {
+  if (!ativa) return {}
+  return { emitirInvoiceXpress: async doc => camposDaFaturaInvoiceXpress(await pedirFaturaInvoiceXpress(doc)) }
 }
 
 /** Fatura certifiée avec son PNG du QR : celui qu'elle a, sinon demandé au serveur (QR encore en génération à l'émission). */
-export async function completarQrCertificado(fatura: FaturaCertificada): Promise<FaturaCertificada> {
+export async function completarQrInvoiceXpress(fatura: FaturaInvoiceXpress): Promise<FaturaInvoiceXpress> {
   if (fatura.qrPng) return fatura
   const json = await pedido('/api/btp/invoicexpress/qr', { invoicexpressId: fatura.id })
   const qrPng = typeof json.qrPng === 'string' && json.qrPng.startsWith('data:image/png;base64,') ? json.qrPng : null

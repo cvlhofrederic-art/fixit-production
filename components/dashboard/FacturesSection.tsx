@@ -19,8 +19,8 @@ import { supabase } from '@/lib/supabase'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { faturaCertificadaDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
-import { ErroFaturaCertificada, opcaoEmissaoCertificada } from '@/lib/invoicexpress/navegador'
+import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { ErroFaturaCertificada, opcaoEmissaoInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
@@ -178,7 +178,7 @@ export default function FacturesSection({
     }
     // Fatura certifiée par InvoiceXpress : l'annuler ici seulement laisserait la fatura finalisée dans InvoiceXpress et
     // déclarée à l'AT. Elle s'annule dans InvoiceXpress (ou par une nota de crédito).
-    if (orgRole === 'pro_societe' && faturaCertificadaDoDocumento(doc as { docNumber?: unknown; invoicexpress?: unknown })) {
+    if (orgRole === 'pro_societe' && faturaInvoiceXpressDoDocumento(doc as { docNumber?: unknown; invoicexpress?: unknown })) {
       const tx = traducteurListe(orgRole, locale)
       toast.error(tx('Facture certifiée (InvoiceXpress) : annulez-la dans InvoiceXpress ou émettez une note de crédit. Elle reste émise dans Vitfix Pro.'))
       return
@@ -1093,7 +1093,7 @@ function FacturesSectionV5({
                 sync: syncDocumentSafe,
                 ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
                 // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-                ...opcaoEmissaoCertificada(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
+                ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
               })
               setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as PersistedDocument])
               // Échéance enregistrée en français (« À la signature »), affichée traduite.

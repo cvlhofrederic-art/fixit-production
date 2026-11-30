@@ -36,7 +36,7 @@ export function atcudImpresso(atcud: string): string {
  * Données fiscales d'une fatura émise par InvoiceXpress, enregistrées dans le document Vitfix Pro (`invoicexpress`)
  * et relues par le PDF.
  */
-export interface FaturaCertificada {
+export interface FaturaInvoiceXpress {
   /** Identifiant du document dans InvoiceXpress. */
   id: number
   /** Numéro imprimé (« FT <série>/<n.º> »), identique au `docNumber` du document Vitfix Pro. */
@@ -75,8 +75,8 @@ export interface DadosCertificacaoPdf {
   total: number
 }
 
-/** Données du PDF ; le PNG du QR est obligatoire (completarQrCertificado le redemande s'il manque). */
-export function dadosCertificacaoPdf(f: FaturaCertificada): DadosCertificacaoPdf {
+/** Données du PDF ; le PNG du QR est obligatoire (completarQrInvoiceXpress le redemande s'il manque). */
+export function dadosCertificacaoPdf(f: FaturaInvoiceXpress): DadosCertificacaoPdf {
   if (!f.qrPng) throw new Error('Código QR da fatura certificada em falta')
   return { numero: f.numero, atcud: f.atcud, hash4: f.hash4, qrPng: f.qrPng, total: f.total }
 }
@@ -85,10 +85,10 @@ export function dadosCertificacaoPdf(f: FaturaCertificada): DadosCertificacaoPdf
  * Données certifiées d'un document, seulement si elles sont bien les siennes : son numéro est celui qu'InvoiceXpress
  * a rendu. Un document dupliqué ou repris d'une fatura certifiée n'emporte donc jamais son ATCUD ni son QR.
  */
-export function faturaCertificadaDoDocumento(doc: { docNumber?: unknown; invoicexpress?: unknown } | null | undefined): FaturaCertificada | null {
-  const ix = doc?.invoicexpress as Partial<FaturaCertificada> | null | undefined
+export function faturaInvoiceXpressDoDocumento(doc: { docNumber?: unknown; invoicexpress?: unknown } | null | undefined): FaturaInvoiceXpress | null {
+  const ix = doc?.invoicexpress as Partial<FaturaInvoiceXpress> | null | undefined
   if (!ix || typeof ix !== 'object') return null
   if (typeof ix.numero !== 'string' || ix.numero === '' || ix.numero !== doc?.docNumber) return null
   if (typeof ix.atcud !== 'string' || typeof ix.hash4 !== 'string' || typeof ix.id !== 'number') return null
-  return ix as FaturaCertificada
+  return ix as FaturaInvoiceXpress
 }

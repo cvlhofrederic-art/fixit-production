@@ -47,8 +47,8 @@ import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { faturaCertificadaDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
-import { camposDaFaturaCertificada, emitirFaturaCertificada, ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
+import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { camposDaFaturaInvoiceXpress, pedirFaturaInvoiceXpress, ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
 import { rendreDocumentEnregistreV3, type SavedDevis } from '@/lib/pdf/download-saved-devis'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import {
@@ -1527,10 +1527,10 @@ export default function DevisFactureFormBTP({
       notes,
       // Fatura certifiée par InvoiceXpress (numéro, ATCUD, signature, QR) : gardée telle quelle, seulement si elle est
       // bien celle de ce document (lib/invoicexpress/societes.ts) ; un document dupliqué ne l'emporte jamais.
-      invoicexpress: faturaCertificadaDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined) ?? undefined,
+      invoicexpress: faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined) ?? undefined,
       // Brouillon « émission en cours » d'une fatura certifiée (lib/emit-document.ts) : marqueur gardé tant qu'il est un
       // brouillon, pour que « Faturar » réutilise son identifiant après une ouverture dans ce formulaire.
-      emissaoCertificadaPendente: (initialData as { emissaoCertificadaPendente?: string } | undefined)?.emissaoCertificadaPendente,
+      emissaoInvoiceXpressPendente: (initialData as { emissaoInvoiceXpressPendente?: string } | undefined)?.emissaoInvoiceXpressPendente,
       // Rattachement au chantier. Sans cette ligne, l'enregistrement effaçait la liaison : voir l'état plus haut.
       //
       // Un chantier choisi part tel quel. La chaîne vide part seulement si elle a été CHOISIE dans le sélecteur :
@@ -1648,12 +1648,12 @@ export default function DevisFactureFormBTP({
 
   // Faturas certifiées (lib/invoicexpress/societes.ts) : le numéro, l'ATCUD, la signature et le QR viennent
   // d'InvoiceXpress à la validation ; aucune numérotation locale. Une fatura certifiée déjà émise est figée.
-  const emissaoCertificada = docType === 'facture' && faturacaoInvoiceXpress(idFicheDocuments(artisan))
-  const faturaCertificadaEmitida = faturaCertificadaDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined)
+  const emissaoInvoiceXpress = docType === 'facture' && faturacaoInvoiceXpress(idFicheDocuments(artisan))
+  const faturaInvoiceXpressEmitida = faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined)
   // Document d'origine émis (numéro légal, hors brouillon BR-) qui n'est pas une fatura : un orçamento basculé en
   // « Facture » dans ce formulaire garderait son numéro ORC- comme numéro de fatura, sans InvoiceXpress.
   const numeroOrigem = String((initialData as { docNumber?: unknown } | undefined)?.docNumber || '')
-  const orcamentoEmitidoComoFatura = emissaoCertificada && numeroOrigem !== '' && !numeroOrigem.toUpperCase().startsWith('BR-')
+  const orcamentoEmitidoComoFatura = emissaoInvoiceXpress && numeroOrigem !== '' && !numeroOrigem.toUpperCase().startsWith('BR-')
     && (initialData as { docType?: string } | undefined)?.docType !== 'facture'
 
   const saveDraft = (opts?: { silent?: boolean }) => {
@@ -1661,7 +1661,7 @@ export default function DevisFactureFormBTP({
       if (!opts?.silent) toast.error(tx('Compte non identifié'))
       return
     }
-    if (faturaCertificadaEmitida) {
+    if (faturaInvoiceXpressEmitida) {
       if (!opts?.silent) toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
       return
     }
@@ -1747,14 +1747,14 @@ export default function DevisFactureFormBTP({
 
   const saveAndSend = async () => {
     if (!artisan?.id) return
-    if (faturaCertificadaEmitida) {
+    if (faturaInvoiceXpressEmitida) {
       toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
       return
     }
     if (!clientName.trim()) { toast.error(tx('Renseignez le nom du client')); return }
     // Avoir : prix négatifs autorisés (annulation). Le check ≠ 0 reste.
     const isAvoir = factureSubType === 'avoir'
-    if (emissaoCertificada && isAvoir) {
+    if (emissaoInvoiceXpress && isAvoir) {
       toast.error(tx('Les notes de crédit de cette société ne sont pas encore émises par InvoiceXpress depuis Vitfix Pro : émettez-la directement dans InvoiceXpress.'))
       return
     }
@@ -1790,14 +1790,14 @@ export default function DevisFactureFormBTP({
       const provisional = docNumberRef.current || docNumber
       let finalNumber = provisional
       // Champs imposés par la fatura certifiée (numéro et date d'InvoiceXpress, ATCUD, signature, QR).
-      let camposCertificados: Record<string, unknown> = {}
+      let camposInvoiceXpress: Record<string, unknown> = {}
       // Orçamento émis basculé en « Facture » : il garderait son numéro ORC- comme numéro de fatura, sans InvoiceXpress.
       const numeroDOrigine = !!provisional && !provisional.toUpperCase().startsWith('BR-')
-      if (orcamentoEmitidoComoFatura || (emissaoCertificada && numeroDOrigine && (initialData as { docType?: string } | undefined)?.docType !== 'facture')) {
+      if (orcamentoEmitidoComoFatura || (emissaoInvoiceXpress && numeroDOrigine && (initialData as { docType?: string } | undefined)?.docType !== 'facture')) {
         toast.error(tx('Pour facturer ce devis, utilisez « Facturer » dans la liste des devis : la facture sera émise par InvoiceXpress.'))
         return
       }
-      if (emissaoCertificada && !numeroDOrigine) {
+      if (emissaoInvoiceXpress && !numeroDOrigine) {
         // Même garde que la numérotation locale : le navigateur doit pouvoir enregistrer la fatura AVANT qu'elle soit
         // finalisée dans InvoiceXpress.
         if (!placePourEmettre(`fixit_documents_${artisan.id}`, buildPayload())) {
@@ -1807,8 +1807,8 @@ export default function DevisFactureFormBTP({
           return
         }
         try {
-          const fatura = await emitirFaturaCertificada({ ...buildPayload(), docNumber: '', status: 'brouillon' })
-          camposCertificados = camposDaFaturaCertificada(fatura)
+          const fatura = await pedirFaturaInvoiceXpress({ ...buildPayload(), docNumber: '', status: 'brouillon' })
+          camposInvoiceXpress = camposDaFaturaInvoiceXpress(fatura)
           finalNumber = fatura.numero
           docNumberRef.current = fatura.numero
           setDocNumber(fatura.numero)
@@ -1846,7 +1846,7 @@ export default function DevisFactureFormBTP({
         }
       }
       const payload = {
-        ...buildPayload(), docNumber: finalNumber, ...camposCertificados, emissaoCertificadaPendente: undefined,
+        ...buildPayload(), docNumber: finalNumber, ...camposInvoiceXpress, emissaoInvoiceXpressPendente: undefined,
         status: 'envoye', savedAt: new Date().toISOString(), sentAt: new Date().toISOString(),
       }
       // Identité = id stable : le doc passe de brouillon (sans numéro) à émis
@@ -2023,7 +2023,7 @@ export default function DevisFactureFormBTP({
     try {
       // Fatura certifiée (InvoiceXpress) : figée. Son PDF reprend le document émis (initialData), comme le bouton de la
       // liste, jamais l'écran, qui reste modifiable : un prix ou un client changé ici ne passerait pas sous son QR.
-      if (faturaCertificadaEmitida) {
+      if (faturaInvoiceXpressEmitida) {
         await rendreDocumentEnregistreV3(initialData as unknown as SavedDevis, {
           locale: langueDoc,
           t: langueDoc === locale ? t : traducteurPour(langueDoc),

@@ -39,7 +39,7 @@ export interface EmitDocumentOptions {
    * Faturas certifiées (lib/invoicexpress/societes.ts) : émet le document dans InvoiceXpress à la place de `getNumber`
    * et rend les champs qu'il impose (numéro, date, données AT). Aucun numéro n'est alors tiré de la série locale.
    */
-  emitirCertificado?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }>
+  emitirInvoiceXpress?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }>
 }
 
 /**
@@ -103,16 +103,16 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
   // la fatura déjà créée au lieu d'en créer une seconde, déclarée à l'AT et inconnue de Vitfix Pro.
   const draftsKey = `fixit_drafts_${artisanId}`
   let idEmissao = id
-  let camposCertificados: (Record<string, unknown> & { docNumber: string }) | null = null
-  if (numeroATirer && opts.emitirCertificado) {
+  let camposInvoiceXpress: (Record<string, unknown> & { docNumber: string }) | null = null
+  if (numeroATirer && opts.emitirInvoiceXpress) {
     const origem = origemDaEmissao(payload)
     const brouillons = safeArray(localStorage.getItem(draftsKey))
-    const pendente = brouillons.find(d => d.emissaoCertificadaPendente === origem && typeof d.id === 'string' && d.id !== '')
+    const pendente = brouillons.find(d => d.emissaoInvoiceXpressPendente === origem && typeof d.id === 'string' && d.id !== '')
     idEmissao = pendente ? String(pendente.id) : id
-    const enCours = { ...payload, id: idEmissao, docNumber: '', status: 'brouillon', emissaoCertificadaPendente: origem }
+    const enCours = { ...payload, id: idEmissao, docNumber: '', status: 'brouillon', emissaoInvoiceXpressPendente: origem }
     localStorage.setItem(draftsKey, JSON.stringify([...brouillons.filter(d => d.id !== idEmissao), enCours]))
     try {
-      camposCertificados = await opts.emitirCertificado({ ...payload, id: idEmissao, docNumber: '', status: 'brouillon' })
+      camposInvoiceXpress = await opts.emitirInvoiceXpress({ ...payload, id: idEmissao, docNumber: '', status: 'brouillon' })
     } catch (erreur) {
       // Refus AVANT toute création dans InvoiceXpress (série non communiquée, ligne refusée, configuration absente…) :
       // le brouillon que cet appel venait d'écrire n'a rien à reprendre, il est retiré. Un brouillon d'un essai
@@ -124,18 +124,18 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
     }
     // Numéro déjà porté par un autre document du navigateur : la même fatura rendue une seconde fois, jamais enregistrée
     // en double.
-    const numero = camposCertificados.docNumber
+    const numero = camposInvoiceXpress.docNumber
     if (safeArray(localStorage.getItem(docsKey)).some(d => d.docNumber === numero && d.id !== idEmissao)) {
       throw new ErroFaturaCertificada('ja_registada', `A fatura ${numero} já está registada no Vitfix Pro: nada foi duplicado.`)
     }
   }
-  const docNumber = camposCertificados ? camposCertificados.docNumber : numeroATirer ? await getNumber() : provisional
+  const docNumber = camposInvoiceXpress ? camposInvoiceXpress.docNumber : numeroATirer ? await getNumber() : provisional
 
   const now = opts.nowIso || new Date().toISOString()
-  const { emissaoCertificadaPendente: _marqueur, ...sansMarqueur } = payload
+  const { emissaoInvoiceXpressPendente: _marqueur, ...sansMarqueur } = payload
   const finalDoc: Record<string, unknown> = {
     ...sansMarqueur,
-    ...(camposCertificados ?? {}),
+    ...(camposInvoiceXpress ?? {}),
     id: idEmissao,
     docNumber,
     status: 'envoye',
