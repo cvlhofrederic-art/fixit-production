@@ -280,13 +280,21 @@ describe('page d’un agent BTP — la page agent du syndic v54', () => {
   })
 
   // Avatars propres au BTP Pro (30/11/2026, « uniquement pour BTP Pro PT et FR ») : vignette de l'en-tête et grand
-  // rond de l'accueil, en français comme en portugais.
+  // rond de l'accueil, en français comme en portugais. Fixy : seconde image fournie le 30/11/2026 (fixy-v2.webp).
+  const IMAGE_ATTENDUE: Record<AgentBtp, string> = {
+    fixy: '/images/agents-btp/fixy-v2.webp',
+    max: '/images/agents-btp/max.webp',
+    lea: '/images/agents-btp/lea.webp',
+    alfredo: '/images/agents-btp/alfredo.webp',
+    tempo: '/images/agents-btp/tempo.webp',
+  }
   it.each(['fixy', 'max', 'lea', 'alfredo', 'tempo'].flatMap((agent) => [[agent, 'fr'], [agent, 'pt']]))(
-    'avatar de %s (%s) : /images/agents-btp/<agent>.webp dans l’en-tête et l’accueil',
+    'avatar de %s (%s) : son image du BTP dans l’en-tête et l’accueil',
     (agent, langue) => {
       render(<AgentsIaBtp agent={agent as AgentBtp} isPt={langue === 'pt'} artisanId="fiche-1" userId="societe-1" />)
       const sources = [...document.querySelectorAll(`[data-agent-btp="${agent}"] img`)].map((img) => img.getAttribute('src'))
-      expect(sources).toEqual([`/images/agents-btp/${agent}.webp`, `/images/agents-btp/${agent}.webp`])
+      const attendue = IMAGE_ATTENDUE[agent as AgentBtp]
+      expect(sources).toEqual([attendue, attendue])
     },
   )
 

@@ -59,10 +59,26 @@ function dimensionsWebp(octets: Buffer): [number, number] {
 }
 
 describe('avatars du BTP Pro : les fichiers', () => {
-  it('un avatar par agent, dans public/images/agents-btp/', () => {
+  it('un avatar par agent, dans public/images/agents-btp/ (Fixy : seconde image, nouveau nom de fichier)', () => {
+    expect(AVATARS_AGENTS_BTP).toEqual({
+      fixy: '/images/agents-btp/fixy-v2.webp',
+      max: '/images/agents-btp/max.webp',
+      lea: '/images/agents-btp/lea.webp',
+      alfredo: '/images/agents-btp/alfredo.webp',
+      tempo: '/images/agents-btp/tempo.webp',
+    })
+  })
+
+  it('aucun fichier orphelin dans le dossier (l’image remplacée est retirée)', () => {
     const ordre = (a: string, b: string) => a.localeCompare(b)
-    expect(Object.keys(AVATARS_AGENTS_BTP).sort(ordre)).toEqual([...AGENTS_BTP].sort(ordre))
-    for (const agent of AGENTS_BTP) expect(AVATARS_AGENTS_BTP[agent]).toBe(`/images/agents-btp/${agent}.webp`)
+    // Fichiers cachés et vignettes que Windows ou macOS déposent en local ignorés ; tout le reste compte (un original JPG
+    // oublié dans le dossier ferait échouer).
+    const systeme = new Set(['Thumbs.db', 'desktop.ini'])
+    const fichiers = readdirSync(join(racine, 'public/images/agents-btp'))
+      .filter((nom) => !nom.startsWith('.') && !systeme.has(nom))
+      .sort(ordre)
+    const utilises = Object.values(AVATARS_AGENTS_BTP).map((src) => src.replace('/images/agents-btp/', '')).sort(ordre)
+    expect(fichiers).toEqual(utilises)
   })
 
   it.each([...AGENTS_BTP])('%s : WebP 256 × 256 de moins de 20 Ko', (agent) => {
@@ -97,12 +113,12 @@ describe('bulle Fixy du tableau de bord (partagée artisan / société)', () => 
     etat.locale = langue
     ouvrirFixy(AVATARS_AGENTS_BTP.fixy)
     const bouton = await screen.findByTitle(langue === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant')
-    expect(imagesDeFixy()).toEqual(['/images/agents-btp/fixy.webp'])
+    expect(imagesDeFixy()).toEqual(['/images/agents-btp/fixy-v2.webp'])
     fireEvent.keyDown(bouton, { key: 'Enter' })
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
     // En-tête de la fenêtre (et premier message s'il y en a un) : toujours le même avatar.
     expect(imagesDeFixy().length).toBeGreaterThanOrEqual(1)
-    expect(new Set(imagesDeFixy())).toEqual(new Set(['/images/agents-btp/fixy.webp']))
+    expect(new Set(imagesDeFixy())).toEqual(new Set(['/images/agents-btp/fixy-v2.webp']))
   })
 
   it('artisan (sans avatar transmis) : son Fixy habituel', async () => {
