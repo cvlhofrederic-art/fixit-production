@@ -96,6 +96,9 @@ type AiChatBotProps = {
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
+  /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
+   *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
+  avatarFixy?: string
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -103,7 +106,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   const [isOpen, setIsOpen] = useState(false)
@@ -885,7 +888,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setIsOpen(true) }}
         >
           <div className="pointer-events-none">
-            <FixyAvatar size={42} />
+            <FixyAvatar size={42} src={avatarFixy} />
           </div>
           <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-white animate-pulse pointer-events-none"></span>
         </div>
@@ -902,7 +905,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           <div className="bg-gradient-to-r from-[#FFC107] to-[#FFD54F] px-4 py-3 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm">
-                <FixyAvatar size={32} />
+                <FixyAvatar size={32} src={avatarFixy} />
               </div>
               <div>
                 <h3 className="font-bold text-gray-900 text-sm">Fixy</h3>
@@ -926,7 +929,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               >
                 {msg.role === 'assistant' && (
                   <div className="w-7 h-7 flex-shrink-0 mt-1">
-                    <FixyAvatar size={28} />
+                    <FixyAvatar size={28} src={avatarFixy} />
                   </div>
                 )}
                 <div className="max-w-[80%]">
@@ -1006,7 +1009,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             {processing && (
               <div className="flex justify-start gap-2">
                 <div className="w-7 h-7 flex-shrink-0 mt-1">
-                  <FixyAvatar size={28} />
+                  <FixyAvatar size={28} src={avatarFixy} />
                 </div>
                 <div className="bg-white px-4 py-3 rounded-2xl rounded-bl-md shadow-sm border border-gray-100 flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-[#FFC107]" />

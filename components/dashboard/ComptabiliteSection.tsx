@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { LeaAvatar } from '@/components/common/RobotAvatars'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { useThemeVars } from './useThemeVars'
 import { useLocale } from '@/lib/i18n/context'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
@@ -100,6 +101,8 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   }
 
   const isEntreprise = orgRole === 'pro_societe'
+  // Avatar de Léa : celui du BTP Pro pour une société (30/11/2026), l'habituel pour l'artisan.
+  const avatarLea = isEntreprise ? AVATARS_AGENTS_BTP.lea : undefined
 
   const QUICK_QUESTIONS = isPt ? [
     { label: '🔧 Materiais vs mão de obra', q: 'Dá-me o total gasto em materiais e em mão de obra separadamente desde o início do ano, com o detalhe linha a linha.' },
@@ -193,7 +196,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         <div style={{ position: 'absolute', top: 0, right: 0, width: 160, height: 160, background: 'rgba(255,193,7,0.1)', borderRadius: '50%', transform: 'translate(50%,-50%)' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px', position: 'relative' }}>
           <div style={{ width: 48, height: 48, borderRadius: 12, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            <LeaAvatar size={36} />
+            <LeaAvatar size={36} src={avatarLea} />
           </div>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>{isPt ? 'Léa, a sua contabilista IA' : 'Léa — Votre Agent Comptable IA'}</div>
@@ -238,7 +241,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
         {/* Chat header */}
         <div style={{ borderBottom: `1px solid ${tv.border}`, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, background: tv.bg }}>
-          <div style={{ width: 30, height: 30, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={22} /></div>
+          <div style={{ width: 30, height: 30, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={22} src={avatarLea} /></div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 13, color: tv.text }}>{isPt ? 'Léa, contabilista IA' : 'Léa — Agent Comptable IA'}</div>
             <div style={{ fontSize: 11, color: tv.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -269,7 +272,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             <div style={{ paddingTop: 12 }}>
               {/* Welcome */}
               <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} /></div>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} src={avatarLea} /></div>
                 <div style={{ background: tv.bg, borderRadius: '14px 14px 14px 4px', padding: '10px 14px', maxWidth: '82%' }}>
                   <p style={{ fontSize: 13, color: tv.text, lineHeight: 1.6, margin: 0 }}>
                     {isPt ? (
@@ -304,7 +307,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
                     background: msg.role === 'assistant' ? 'linear-gradient(135deg, #FFC107, #FFD54F)' : '#2C3E50',
                     color: msg.role === 'user' ? '#fff' : undefined,
                   }}>
-                    {msg.role === 'assistant' ? <LeaAvatar size={20} /> : '👤'}
+                    {msg.role === 'assistant' ? <LeaAvatar size={20} src={avatarLea} /> : '👤'}
                   </div>
                   <div style={{
                     maxWidth: '80%', padding: '10px 14px', fontSize: 13, lineHeight: 1.6,
@@ -319,7 +322,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
               {isLoading && (
                 <div style={{ display: 'flex', gap: 10 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} /></div>
+                  <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} src={avatarLea} /></div>
                   <div style={{ background: tv.bg, borderRadius: '4px 14px 14px 14px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span style={{ fontSize: 11, color: tv.textMuted, marginRight: 4 }}>{isPt ? 'Léa está a analisar os seus dados' : 'Léa analyse vos données'}</span>
                     <div style={{ width: 5, height: 5, borderRadius: '50%', background: tv.textMuted, animation: 'bounce 1s infinite', animationDelay: '0ms' }} />
