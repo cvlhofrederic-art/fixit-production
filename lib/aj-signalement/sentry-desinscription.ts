@@ -61,6 +61,22 @@ export function effacerJetonsUnClicSentryQr<E>(evenement: E): E {
 }
 
 /**
+ * Clé d'API passée en paramètre d'adresse (`api_key=…`, seule forme acceptée par InvoiceXpress, lib/invoicexpress/api.ts) :
+ * une requête sortante du serveur peut finir dans un fil d'Ariane ou un span Sentry avec son adresse complète.
+ */
+const MOTIF_CLE_API = /(\bapi_key=)[^&#\s"'<>]+/gi
+
+/** Le texte, toute valeur de `api_key` d'une adresse remplacée par « [cle] ». */
+export function effacerClesApiQr(texte: string): string {
+  return texte.replace(MOTIF_CLE_API, '$1[cle]')
+}
+
+/** Serveur et edge : jeton un clic de désinscription ET clés d'API effacés de tout l'événement. Jamais d'exception. */
+export function effacerSecretsServeurSentryQr<E>(evenement: E): E {
+  return parcourir(evenement, texte => effacerClesApiQr(effacerJetonsUnClicQr(texte)), new WeakSet<object>(), 0) as E
+}
+
+/**
  * Navigateur : événement, transaction ou fil d'Ariane Sentry modifié EN PLACE puis rendu, tout jeton de lien de diffusion
  * effacé de chaque chaîne (fragment de l'adresse compris), à toute profondeur. Jamais d'exception.
  */

@@ -24,6 +24,8 @@ import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { ErroFaturaCertificada, opcaoEmissaoCertificada } from '@/lib/invoicexpress/navegador'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
@@ -567,8 +569,10 @@ function DevisSectionV5({
         getNumber: () => fetchNextDocNumber('facture', artisan.id, { repliLocal: false, uidSerie: artisan.user_id }),
         sync: syncDocumentSafe,
         verifierPlaceAvantNumero: true,
+        // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
+        ...opcaoEmissaoCertificada(faturacaoInvoiceXpress(idFicheDocuments(artisan))),
       })
-      setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])
+      setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       const deduits = resultat.acomptesDeduits.length
       const numero = String(emitted.docNumber)
       // En franchise, aucune TVA n'est facturée : le montant n'est pas « hors taxes ».
@@ -583,7 +587,8 @@ function DevisSectionV5({
     } catch (err) {
       console.warn('[DevisFactureEmit] émission échouée', err)
       // Numéro introuvable sur le serveur ou stockage plein : message en français ; le texte portugais reste inchangé.
-      const message = isPt ? null : messageEmissionArretee(err, 'facture', 'emission')
+      // Refus d'InvoiceXpress : son message (série non communiquée, totaux divergents…), en portugais.
+      const message = err instanceof ErroFaturaCertificada ? err.message : isPt ? null : messageEmissionArretee(err, 'facture', 'emission')
       toast.error(message ?? (isPt ? 'Não foi possível emitir a fatura. Tente novamente.' : 'Impossible d\'émettre la facture. Réessayez.'), { id: tid })
     } finally {
       emissionEnCours.current = false
@@ -1001,8 +1006,10 @@ function DevisSectionV5({
                   : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
                 sync: syncDocumentSafe,
                 ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
+                // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
+                ...opcaoEmissaoCertificada(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
               })
-              setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])
+              setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
               toast.success(
                 isPt && estBtp
                   ? `Adiantamento de ${params.percentage}% emitido: ${String(emitted.docNumber)} (orçamento ${parent.docNumber})`
@@ -1013,7 +1020,8 @@ function DevisSectionV5({
               console.warn('[DevisAcompteEmit] émission échouée', err)
               // BTP en français : numéro introuvable sur le serveur ou stockage plein, dit clairement. Artisan et texte
               // portugais : inchangés.
-              const message = estBtp && !isPt ? messageEmissionArretee(err, 'acompte', 'emission') : null
+              const message = err instanceof ErroFaturaCertificada ? err.message
+                : estBtp && !isPt ? messageEmissionArretee(err, 'acompte', 'emission') : null
               toast.error(message ?? (isPt && estBtp ? 'Não foi possível emitir o adiantamento. Tente novamente.' : 'Impossible d\'émettre l\'acompte. Réessayez.'), { id: tid })
             } finally {
               if (estBtp) emissionEnCours.current = false

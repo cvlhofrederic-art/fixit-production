@@ -17,6 +17,7 @@ import { formatPaymentDueDate as sharedFormatPaymentDueDate } from '@/lib/pdf/pa
 import { DELAI_REVOCATION_TELECHARGEMENT_MS, ouvrirApercuOuTelecharger, telechargerParLien } from '@/lib/pdf/apercu-pdf'
 import { COMPRESSION_PNG, fondBlancAvantJpeg } from '@/lib/pdf/images-pdf'
 import type { ModeleDocument } from '@/lib/pdf/modeles-societes'
+import { atcudImpresso, mencaoProgramaCertificado, type DadosCertificacaoPdf } from '@/lib/invoicexpress/societes'
 import {
   COULEUR_ACCENT_PROVENCE_PRO,
   DECALAGE_EN_TETE_PROVENCE_PRO_MM,
@@ -219,6 +220,13 @@ export interface PdfV3Input {
   // PT fiscal (pre-registered)
   ptFiscalData: PdfV3PtFiscalData | null
 
+  /**
+   * Fatura certifiée par InvoiceXpress (lib/invoicexpress/societes.ts) : ATCUD juste au-dessus du QR, le QR, les 4
+   * caractères de la signature suivis de « Processado por programa certificado n.º 192/AT » ; ATCUD au pied des autres
+   * pages. Accepté seulement pour une fatura portugaise dont le numéro est celui d'InvoiceXpress.
+   */
+  certificacaoAt?: DadosCertificacaoPdf | null
+
   // Helpers passed from component (browser-dependent)
   svgToImageDataUrl: (svgString: string, width: number, height: number) => Promise<string>
   fetchFreshLogo: () => Promise<string | null>
@@ -372,6 +380,29 @@ export function typographiePt(texte: string): string {
   return texte.replace(/(?<! ) +:(?=\s|$)/g, ':')
 }
 
+/**
+ * Ce qui interdit d'imprimer ces données certifiées sur ce document, ou null. Fatura portugaise au modèle par défaut,
+ * numéro identique à celui d'InvoiceXpress, ATCUD réel (jamais « N/D »), 4 caractères de signature, QR en PNG.
+ */
+export function problemaCertificacao(
+  c: DadosCertificacaoPdf,
+  doc: Pick<PdfV3Input, 'locale' | 'docType' | 'docNumber' | 'modele' | 'factureSubType' | 'totalTTC'>,
+): string | null {
+  if (doc.locale !== 'pt' || doc.docType !== 'facture') return 'apenas para faturas em português'
+  if (doc.factureSubType === 'avoir') return 'notas de crédito não suportadas'
+  if (doc.modele === 'method-solucoes') return 'modelo Method Soluções não suportado'
+  if (!c.numero || c.numero !== doc.docNumber) return 'número diferente do do InvoiceXpress'
+  // Le PDF imprime exactement la fatura certifiée : jamais un autre total sous son QR.
+  if (!Number.isFinite(c.total) || Math.round(c.total * 100) !== Math.round(doc.totalTTC * 100)) return 'total diferente do do InvoiceXpress'
+  if (!/^[A-Z0-9]{8,}-\d+$/i.test(c.atcud) || /^N\/?[AD]-/i.test(c.atcud)) return 'ATCUD inválido'
+  if (!/^\S{4}$/.test(c.hash4)) return 'assinatura inválida'
+  if (!c.qrPng.startsWith('data:image/png;base64,')) return 'código QR em falta'
+  return null
+}
+
+/** Hauteur du bloc ATCUD + QR (30 mm) + mention du programme certifié, en mm. */
+const ALTURA_BLOCO_CERTIFICACAO = 40
+
 // ─── Main generator ──────────────────────────────────────
 
 export async function generateDevisPdfV3(
@@ -387,6 +418,12 @@ export async function generateDevisPdfV3(
       'PT fiscal data injection refused — Vitfix not AT-certified (Decreto-Lei 28/2019). ' +
       'See docs/integrations/pt-fatura-reactivation.md to lift this guard after certification.',
     )
+  }
+  // Fatura certifiée par InvoiceXpress : seules les données d'InvoiceXpress, sur le document qu'il a numéroté.
+  const certificacao = input.certificacaoAt ?? null
+  if (certificacao) {
+    const problema = problemaCertificacao(certificacao, input)
+    if (problema) throw new Error(`Fatura certificada recusada no PDF: ${problema}`)
   }
 
   // Dynamic imports (browser-only)
@@ -635,6 +672,21 @@ export async function generateDevisPdfV3(
   const checkPageBreak = (needed: number): boolean => {
     if (y + needed > pageH - 15) { pdf.addPage(); y = 18; return true }
     return false
+  }
+
+  // Fatura certifiée (InvoiceXpress) : « ATCUD:… » immédiatement au-dessus du QR (30 x 30 mm, à droite, loin des
+  // bords), puis les 4 caractères de la signature et le programme certifié. Dessiné une fois, sur la dernière page
+  // (FAQ de l'AT : QR sur la première ou la dernière page) ; les autres pages portent l'ATCUD à leur pied.
+  let paginaCertificacao = 0
+  const desenharBlocoCertificacao = (topo: number) => {
+    if (!certificacao) return
+    const lado = 30
+    pdf.setFontSize(8); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
+    pdf.text(atcudImpresso(certificacao.atcud), xRight, topo + 3, { align: 'right' })
+    pdf.addImage(certificacao.qrPng, 'PNG', xRight - lado, topo + 4.5, lado, lado)
+    pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
+    pdf.text(mencaoProgramaCertificado(certificacao.hash4), xRight, topo + lado + 8.5, { align: 'right' })
+    paginaCertificacao = pdf.getCurrentPageInfo().pageNumber
   }
 
   // ═══ 1. LOGO (coin haut-droit, bord droit aligné avec la fin de la ligne orange) ═══
@@ -2058,11 +2110,15 @@ export async function generateDevisPdfV3(
     }
   }
 
-  const legal4 = locale === 'pt'
-    ? `Documento gerado por Vitfix Pro em ${new Date().toLocaleDateString(dateLocaleStr)}.`
-    : `Document généré par Vitfix Pro le ${new Date().toLocaleDateString(dateLocaleStr)}.`
+  // Fatura certifiée : le document est traité par InvoiceXpress (mention du programme certifié près du QR) ; la
+  // phrase « gerado por Vitfix Pro » laisserait croire que Vitfix Pro est le programme certifié.
+  const legal4 = certificacao
+    ? ''
+    : locale === 'pt'
+      ? `Documento gerado por Vitfix Pro em ${new Date().toLocaleDateString(dateLocaleStr)}.`
+      : `Document généré par Vitfix Pro le ${new Date().toLocaleDateString(dateLocaleStr)}.`
 
-  const fullLegal = `${legal1} ${legal2} ${legal3} ${legal4}`
+  const fullLegal = [legal1, legal2, legal3, legal4].join(' ').trimEnd()
   const legalW = ptFiscalData ? contentW - 32 : contentW
   const legalWrapped = pdf.splitTextToSize(fullLegal, legalW)
   const legalHeight = legalWrapped.length * ptToMm(10)
@@ -2073,9 +2129,15 @@ export async function generateDevisPdfV3(
   // courante, on crée une page suivante et on positionne tout en bas dessus.
   const legalBottomMargin = 6 // 6mm = au-dessus du footer "Page X/Y" (3.2mm)
   const legalTargetY = pageH - legalBottomMargin - legalHeight
-  if (y > legalTargetY - 2) {
+  // Fatura certifiée sans annexe de photos : le bloc ATCUD + QR se place au-dessus des mentions, sur la même page,
+  // qui est alors la dernière. Avec une annexe, il est dessiné après elle (plus bas).
+  const blocoAntesDasMencoes = !!certificacao && selectedPhotos.length === 0
+  const reservaBloco = blocoAntesDasMencoes ? ALTURA_BLOCO_CERTIFICACAO + 2 : 0
+  if (y + reservaBloco > legalTargetY - 2) {
     pdf.addPage()
+    y = 18
   }
+  if (blocoAntesDasMencoes) desenharBlocoCertificacao(y)
   pdf.text(legalWrapped, mL, pageH - legalBottomMargin - legalHeight)
   y = pageH - legalBottomMargin
 
@@ -2338,6 +2400,12 @@ export async function generateDevisPdfV3(
     }
   }
 
+  // Fatura certifiée avec une annexe de photos : le bloc ATCUD + QR sur une dernière page à lui.
+  if (certificacao && selectedPhotos.length > 0) {
+    pdf.addPage()
+    desenharBlocoCertificacao(18)
+  }
+
   // ─── Page numbers + référence devis (pied de page) ───
   // Le n° de devis est répété sur chaque page (à gauche) en complément du
   // "Page X/Y" (à droite). Pratique standard SaaS pro 2026 + utile pour
@@ -2348,6 +2416,10 @@ export async function generateDevisPdfV3(
     pdf.setPage(p)
     pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT_LIGHT)
     pdf.text(footerDocRef, mL, pageH - 3.2)
+    // Fatura certifiée : l'ATCUD sur toutes les pages (FAQ 4325 de l'AT) ; sur celle du QR, il est au-dessus du QR.
+    if (certificacao && p !== paginaCertificacao) {
+      pdf.text(atcudImpresso(certificacao.atcud), pageW / 2, pageH - 3.2, { align: 'center' })
+    }
     pdf.text(`${locale === 'pt' ? 'Página' : 'Page'} ${p}/${totalPgs}`, xRight - 2, pageH - 3.2, { align: 'right' })
   }
 
@@ -2356,7 +2428,8 @@ export async function generateDevisPdfV3(
   const fileLabel = docType === 'devis' ? (locale === 'pt' ? 'Orcamento' : 'Devis') : (locale === 'pt' ? 'Fatura' : 'Facture')
   const fileDocNumber = (locale === 'pt' && ptFiscalData?.docNumber)
     ? ptFiscalData.docNumber.replace(/\s+/g, '_').replace(/\//g, '-')
-    : docNumber
+    // Numéro d'InvoiceXpress (« FT 2026/12 ») : ni espace ni barre oblique dans un nom de fichier.
+    : certificacao ? docNumber.replace(/\s+/g, '_').replace(/\//g, '-') : docNumber
   const filename = `${fileLabel}_${fileDocNumber}_${safeName}.pdf`
 
   // ═══ Factur-X (PDF/A-3 + XML CII embarqué) — facture B2B FR uniquement ═══

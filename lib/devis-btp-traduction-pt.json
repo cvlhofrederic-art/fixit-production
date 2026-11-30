@@ -479,5 +479,9 @@
   "Convertit le devis en facture (montant total).": "Converte o orçamento em fatura (montante total).",
   "Facture d'acompte": "Fatura de adiantamento",
   "Émet un acompte au % choisi (reprend l'échéancier du devis).": "Emite um adiantamento com a percentagem escolhida (segue o plano de pagamentos do orçamento).",
-  "Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.": "Duas faturas têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular a fatura errada."
+  "Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.": "Duas faturas têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular a fatura errada.",
+  "Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.": "Fatura certificada (InvoiceXpress): já não pode ser alterada. Para a corrigir, emita uma nota de crédito no InvoiceXpress.",
+  "Les notes de crédit de cette société ne sont pas encore émises par InvoiceXpress depuis Vitfix Pro : émettez-la directement dans InvoiceXpress.": "As notas de crédito desta empresa ainda não são emitidas pelo InvoiceXpress a partir do Vitfix Pro: emita-a diretamente no InvoiceXpress.",
+  "Facture certifiée (InvoiceXpress) : annulez-la dans InvoiceXpress ou émettez une note de crédit. Elle reste émise dans Vitfix Pro.": "Fatura certificada (InvoiceXpress): anule-a no InvoiceXpress ou emita uma nota de crédito. Continua emitida no Vitfix Pro.",
+  "Pour facturer ce devis, utilisez « Facturer » dans la liste des devis : la facture sera émise par InvoiceXpress.": "Para faturar este orçamento, use «Faturar» na lista de orçamentos: a fatura será emitida pelo InvoiceXpress."
 }

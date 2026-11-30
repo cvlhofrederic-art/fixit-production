@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   effacerJetonsDesinscriptionQr, effacerJetonsDesinscriptionSentryQr, effacerJetonsUnClicQr, effacerJetonsUnClicSentryQr,
+  effacerSecretsServeurSentryQr,
 } from '@/lib/aj-signalement/sentry-desinscription'
 
 const JETON = `${'a1'.repeat(16)}.${'b2'.repeat(32)}`
@@ -66,11 +67,26 @@ describe('effacement du jeton un clic', () => {
     expect(a.url).toBe('/api/aj-signalement/desinscription/un-clic/[jeton]')
   })
 
+  // Depuis le 30/11/2026, serveur et edge passent par effacerSecretsServeurSentryQr : jeton un clic ET clé d'API
+  // (`api_key=`, InvoiceXpress) effacés.
   it.each(['sentry.server.config.ts', 'sentry.edge.config.ts'])('%s : beforeSend ET beforeSendTransaction effacent le jeton', (fichier) => {
     const texte = readFileSync(join(process.cwd(), fichier), 'utf-8')
     expect(texte).toContain("from './lib/aj-signalement/sentry-desinscription'")
-    expect(texte).toMatch(/beforeSend\s*\([\s\S]*?effacerJetonsUnClicSentryQr\(/)
-    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerJetonsUnClicSentryQr\(/)
+    expect(texte).toMatch(/beforeSend\s*\([\s\S]*?effacerSecretsServeurSentryQr\(/)
+    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerSecretsServeurSentryQr\(/)
+  })
+
+  it('serveur et edge : la clé d’API d’une adresse sortante (InvoiceXpress) est effacée avec le jeton', () => {
+    const evenement = {
+      breadcrumbs: [{ category: 'fetch', data: { url: 'https://compte.app.invoicexpress.com/invoices.json?api_key=CLE-SECRETE&x=1' } }],
+      request: { url: `https://vitfix.io${CHEMIN}` },
+    }
+    const resultat = effacerSecretsServeurSentryQr(evenement)
+    expect(resultat.breadcrumbs[0].data.url).toBe('https://compte.app.invoicexpress.com/invoices.json?api_key=[cle]&x=1')
+    expect(resultat.request.url).toBe('https://vitfix.io/api/aj-signalement/desinscription/un-clic/[jeton]')
+    expect(JSON.stringify(resultat)).not.toContain('CLE-SECRETE')
+    // Chaîne de requête enregistrée seule, sans « ? » ; un autre paramètre au nom voisin n'est pas touché.
+    expect(effacerSecretsServeurSentryQr({ query: 'api_key=CLE-SECRETE&x_api_key=garde' }).query).toBe('api_key=[cle]&x_api_key=garde')
   })
 })
 

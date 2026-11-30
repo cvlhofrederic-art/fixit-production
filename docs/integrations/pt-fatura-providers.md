@@ -18,7 +18,7 @@ Vitfix.io n'a pas (encore) sa **certificação AT** au titre du Decreto-Lei 28/2
 
 | Critère | Moloni | InvoiceXpress | Cegid Vendus |
 |---|---|---|---|
-| Certificação AT | ✅ n.º 1455 | ✅ n.º 0935 | ✅ n.º 1284 |
+| Certificação AT | ✅ n.º 1455 | ✅ n.º 192 (site d'InvoiceXpress, 30/11/2026) | ✅ n.º 1284 |
 | API REST | ✅ OAuth2 | ✅ API key + account-name | ⚠️ SOAP/limité |
 | Tarif min (€/mois) | ~30€ | ~25€ | ~50€ |
 | Limite documents | Illimité | Selon plan | Selon plan |
@@ -97,10 +97,12 @@ GET https://api.moloni.pt/v1/documents/getPDFLink/?access_token={token}&document
 
 ## Mapping Vitfix → InvoiceXpress
 
+> Intégration réelle (30/11/2026) : voir [invoicexpress.md](invoicexpress.md). Ce qui suit est l'étude d'origine.
+
 ### Auth
 ```typescript
-// Header sur toutes les requêtes
-X-Api-Key: $INVOICEXPRESS_API_KEY
+// Paramètre de requête sur toutes les requêtes (documentation v2 : pas d'en-tête)
+?api_key=$INVOICEXPRESS_API_KEY
 // URL incluant le subdomain
 https://{account}.app.invoicexpress.com/...
 ```

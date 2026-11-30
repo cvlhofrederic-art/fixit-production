@@ -8,6 +8,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp } from '@/lib/btp/perimetre-compte'
 import { familleDuTypeSerie, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
+import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
 
 /** Jeton de l'en-tête Authorization (même lecture que getAuthUser), ou null. */
 function jetonDeLEnTete(request: NextRequest): string | null {
@@ -99,6 +100,26 @@ export async function POST(request: NextRequest) {
       { error: "Votre rôle dans l'entreprise ne permet pas d'émettre ce document.", code: 'aucun_droit' },
       { status: 403 },
     )
+  }
+
+  // Faturas certifiées (lib/invoicexpress/societes.ts, 30/11/2026) : le numéro d'une fatura, d'une fatura de
+  // adiantamento ou d'une nota de crédito de ces sociétés vient d'InvoiceXpress, jamais de la série locale. Refus
+  // définitif (409, lu par refusDeNumerotation : aucun repli sur la fonction SQL). Fiche illisible : 503 à réessayer,
+  // jamais un numéro local par défaut.
+  if (famille === 'factures' && user.app_metadata?.role === 'pro_societe') {
+    // Liste, et non une seule ligne : une société à plusieurs fiches ne doit pas tomber en erreur (règle n° 1).
+    const { data: fiches, error: erreurFiche } = await supabaseAdmin
+      .from('profiles_artisan').select('id').eq('user_id', perimetre.societeId)
+    if (erreurFiche) {
+      logger.warn('[doc-number] fiche de la société illisible : aucun numéro de facture délivré', { code: erreurFiche.code })
+      return NextResponse.json({ error: 'Réessayez dans un instant.', code: 'perimetre_illisible' }, { status: 503 })
+    }
+    if (((fiches ?? []) as { id?: string }[]).some(f => faturacaoInvoiceXpress(f.id))) {
+      return NextResponse.json({
+        error: 'Les faturas de cette société sont numérotées par InvoiceXpress : émettez-la depuis le formulaire (« Valider et enregistrer »).',
+        code: 'numeracao_invoicexpress',
+      }, { status: 409 })
+    }
   }
 
   // Société BTP (audit du 11/11/2026, constat base-de-donnees-10) : la fonction est appelée avec la session de

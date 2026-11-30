@@ -19,6 +19,8 @@ import { supabase } from '@/lib/supabase'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { faturaCertificadaDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { ErroFaturaCertificada, opcaoEmissaoCertificada } from '@/lib/invoicexpress/navegador'
 import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
@@ -172,6 +174,13 @@ export default function FacturesSection({
   const handleRemoveDoc = (doc: PersistedDocument) => {
     if (estFactureBrouillon(doc, orgRole)) {
       setPendingDraftDelete(doc)
+      return
+    }
+    // Fatura certifiée par InvoiceXpress : l'annuler ici seulement laisserait la fatura finalisée dans InvoiceXpress et
+    // déclarée à l'AT. Elle s'annule dans InvoiceXpress (ou par une nota de crédito).
+    if (orgRole === 'pro_societe' && faturaCertificadaDoDocumento(doc as { docNumber?: unknown; invoicexpress?: unknown })) {
+      const tx = traducteurListe(orgRole, locale)
+      toast.error(tx('Facture certifiée (InvoiceXpress) : annulez-la dans InvoiceXpress ou émettez une note de crédit. Elle reste émise dans Vitfix Pro.'))
       return
     }
     // BTP : annulation refusée tant qu'une autre facture porte le même numéro (le serveur annule par numéro).
@@ -1083,8 +1092,10 @@ function FacturesSectionV5({
                   : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
                 sync: syncDocumentSafe,
                 ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
+                // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
+                ...opcaoEmissaoCertificada(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
               })
-              setSavedDocuments(prev => [...prev, emitted as unknown as PersistedDocument])
+              setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as PersistedDocument])
               // Échéance enregistrée en français (« À la signature »), affichée traduite.
               toast.success(
                 tx('Acompte {pourcentage}% émis : {numero} — {declencheur}', {
@@ -1095,7 +1106,8 @@ function FacturesSectionV5({
             } catch (err) {
               console.warn('[AcompteEmit] émission échouée', err)
               // Sur /pt, message portugais général : messageEmissionArretee n'existe qu'en français (comme DevisSection).
-              const message = estBtp && locale !== 'pt' ? messageEmissionArretee(err, 'acompte', 'emission') : null
+              const message = err instanceof ErroFaturaCertificada ? err.message
+                : estBtp && locale !== 'pt' ? messageEmissionArretee(err, 'acompte', 'emission') : null
               toast.error(message ?? tx("Impossible d'émettre l'acompte. Réessayez."), { id: tid })
             }
           }}
