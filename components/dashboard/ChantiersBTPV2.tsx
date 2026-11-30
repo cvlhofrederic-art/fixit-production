@@ -28,7 +28,7 @@ import {
 } from '@/lib/btp/rentabilite-obra'
 import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 import {
-  COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementObra, basculerJourMembre, basculerJourObra,
+  COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementSelonStatut, basculerJourMembre, basculerJourObra,
   calendrierObra, finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
   joursDuMembre, joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
   type DelaiDevis, type JourSemaine, type JoursTravailEnregistres,
@@ -1001,9 +1001,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
 
   // ── Avancement : jours de travail écoulés sur les jours de travail prévus (29/11/2026 ; jours de calendrier avant) ──
   function getAdvancement(c: ChantierForm & { id: string; statut?: string }): number {
-    if (c.statut === 'Terminé') return 100
-    if (c.statut === 'En attente' || c.statut === 'Annulé') return 0
-    return avancementObra(c.dateDebut, c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
+    // Même règle que le Gantt et l'accueil (lib/btp/calendrier-obra.ts).
+    return avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
   }
 
   // ── Format date short ──

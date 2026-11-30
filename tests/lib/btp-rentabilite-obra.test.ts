@@ -229,6 +229,14 @@ describe('rentabilité d’une obra, hors IVA, équipe jour par jour', () => {
     expect(rentabiliteObra({ ...base, dateFin: VEN, statut: 'Terminé', aujourdhui: '2026-12-08' })!.enRetard).toBe(false)
   })
 
+  it('fin le vendredi, aujourd’hui samedi : date passée (Prolongar proposé) mais pas encore en retard (30/11/2026)', () => {
+    const samedi = rentabiliteObra({ ...base, dateFin: VEN, aujourdhui: SAM })!
+    expect(samedi.finDepassee).toBe(true)
+    expect(samedi.enRetard).toBe(false)
+    expect(samedi.joursRetard).toBe(0)
+    expect(rentabiliteObra({ ...base, dateFin: VEN, aujourdhui: '2026-12-07' })!.enRetard).toBe(true)
+  })
+
   it('rien à calculer sans valeur ou sans dates valides', () => {
     expect(rentabiliteObra({ ...base, valeurHT: 0 })).toBeNull()
     expect(rentabiliteObra({ ...base, dateDebut: '' })).toBeNull()

@@ -278,6 +278,45 @@ describe('Gantt — retard d’une tâche', () => {
   })
 })
 
+// Obra en jours de travail, comme Obras et l'accueil (« sois cohérent », 30/11/2026) : en retard seulement quand un jour
+// de travail est perdu après la fin ; avancement en jours de travail écoulés.
+describe('Gantt — obra en jours de travail', () => {
+  afterEach(() => { vi.useRealTimers() })
+  // Ligne de l'obra dans le graphique (hors du tableau des sous-tâches) : son nom, « ⚠️ » si elle est en retard, son avancement.
+  const ligneObra = () => screen.getAllByText(/^Mme Dupré/).find(e => !e.closest('table'))?.parentElement?.textContent ?? ''
+  const finVendredi = () => {
+    base.chantiers[0] = { ...base.chantiers[0], date_debut: '2026-11-30', date_fin: '2026-12-04', code_postal: '13008' }
+  }
+
+  it.each([
+    ['samedi après une fin le vendredi : pas encore en retard', new Date(2026, 11, 5, 12), false],
+    ['lundi : un jour de travail perdu, en retard', new Date(2026, 11, 7, 9), true],
+  ])('%s', async (_cas, maintenant, enRetard) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: maintenant })
+    finVendredi()
+    render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    expect(ligneObra().includes('⚠️')).toBe(enRetard)
+  })
+
+  it('samedi travaillé : le samedi après la fin est déjà un retard', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 5, 12) })
+    finVendredi()
+    base.chantiers[0] = { ...base.chantiers[0], jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } }
+    render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    expect(ligneObra()).toContain('⚠️')
+  })
+
+  it('avancement en jours de travail : mercredi 02/12, deux jours faits sur cinq (40 %)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 2, 10) })
+    finVendredi()
+    render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    expect(ligneObra()).toContain('40%')
+  })
+})
+
 // Demande de Frédéric du 28/11/2026 : chaque tâche correspond à une ligne du devis de l'obra choisie, avec ses jours et
 // son horaire.
 describe('Gantt — nouvelle sous-tâche', () => {

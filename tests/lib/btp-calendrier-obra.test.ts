@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  avancementObra, basculerJourMembre, basculerJourObra, calendrierObra, finApresJoursOuvres, finApresNouveauDebut,
+  avancementObra, avancementSelonStatut, basculerJourMembre, basculerJourObra, calendrierDeLaFiche, calendrierObra, obraEnRetard, finApresJoursOuvres, finApresNouveauDebut,
   finApresNouvelleSemaine, finSelonDelai, formeEnregistree, formeJoursTravailValide, jourDeLaSemaine, joursDuMembre,
   joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
 } from '@/lib/btp/calendrier-obra'
@@ -166,6 +166,40 @@ describe('durée en jours de travail', () => {
     // Le samedi passé ne compte pas : lundi 7, 5 jours faits sur 6 (du 30/11 au 07/12).
     expect(avancementObra(LUN, '2026-12-07', '2026-12-07', fr)).toBe(83)
     expect(avancementObra('', VEN, MER, fr)).toBe(0)
+  })
+})
+
+// « Sois cohérent » (30/11/2026) : Obras, Gantt, accueil et Rentabilidade lisent le même calendrier et la même règle.
+describe('règles communes aux écrans', () => {
+  it('calendrier d’une fiche : code postal (écran ou base), sinon pays par défaut ; semaine lue sous les deux noms', () => {
+    // Le 1er décembre est férié au Portugal, pas en France.
+    expect(calendrierDeLaFiche({ codePostal: '4050-262' }, 'FR')(MAR)).toBe(false)
+    expect(calendrierDeLaFiche({ code_postal: '13008' }, 'PT')(MAR)).toBe(true)
+    expect(calendrierDeLaFiche({}, 'PT')(MAR)).toBe(false)
+    expect(calendrierDeLaFiche({}, 'FR')(MAR)).toBe(true)
+    expect(calendrierDeLaFiche({ joursTravail: SAMEDI }, 'FR')(SAM)).toBe(true)
+    expect(calendrierDeLaFiche({ jours_travail: SAMEDI }, 'FR')(SAM)).toBe(true)
+  })
+
+  it('en retard : un jour de travail perdu après la fin ; ni le dernier jour, ni le week-end chômé, ni un férié', () => {
+    const fr = calendrierObra('FR', {})
+    expect(obraEnRetard(VEN, VEN, fr)).toBe(false)
+    expect(obraEnRetard(VEN, SAM, fr)).toBe(false)
+    expect(obraEnRetard(VEN, DIM, fr)).toBe(false)
+    expect(obraEnRetard(VEN, '2026-12-07', fr)).toBe(true)
+    expect(obraEnRetard(VEN, SAM, calendrierObra('FR', SAMEDI))).toBe(true)
+    // Fin le lundi 30/11 au Portugal : le mardi 1er (férié) n'est pas du retard, le mercredi 2 si.
+    expect(obraEnRetard(LUN, MAR, calendrierObra('PT', {}))).toBe(false)
+    expect(obraEnRetard(LUN, MER, calendrierObra('PT', {}))).toBe(true)
+    for (const fin of ['', null, undefined, '04/12/2026']) expect(obraEnRetard(fin, '2026-12-07', fr)).toBe(false)
+  })
+
+  it('avancement selon le statut : terminée 100, en attente ou annulée 0, sinon les jours de travail écoulés', () => {
+    const fr = calendrierObra('FR', {})
+    expect(avancementSelonStatut('Terminé', LUN, VEN, MER, fr)).toBe(100)
+    expect(avancementSelonStatut('En attente', LUN, VEN, MER, fr)).toBe(0)
+    expect(avancementSelonStatut('Annulé', LUN, VEN, MER, fr)).toBe(0)
+    expect(avancementSelonStatut('En cours', LUN, VEN, MER, fr)).toBe(40)
   })
 })
 

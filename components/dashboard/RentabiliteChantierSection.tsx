@@ -14,6 +14,8 @@ import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { caParChantier } from '@/lib/rentabilite/ca-chantier'
 import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
 import { CATEGORIE_CARBURANT, CATEGORIE_PEAGE } from '@/lib/btp/rentabilite-obra'
+import { calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, semaineParDefaut, uniteJoursTravail } from '@/lib/btp/calendrier-obra'
+import type { JourOuvre } from '@/lib/btp/equipe-par-jour'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENTABILITÉ CHANTIER — Module PRO BTP
@@ -31,6 +33,8 @@ interface Chantier {
   dateDebut: string; dateFin: string; budget: string
   statut: 'En attente' | 'En cours' | 'Terminé' | 'Annulé'
   description: string; equipe: string; createdAt: string
+  /** Pays (fériés) et semaine de travail de l'obra (chantiers_btp.jours_travail) : durées en jours de travail. */
+  codePostal?: string; joursTravail?: unknown
 }
 
 interface Pointage {
@@ -105,10 +109,14 @@ const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'forma
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function daysBetween(a: string, b: string): number {
+/**
+ * Jours de travail de l'obra de `a` à `b`, les deux inclus (calendrier de l'obra, comme Obras : 30/11/2026). Au moins 1
+ * dès que les deux dates sont là (les divisions par jour restent définies) ; 0 sans date. Avant : jours de calendrier,
+ * le dernier jour oublié, alors que l'écran parlait déjà de « dia útil » et de « 22 dias úteis/mês ».
+ */
+function joursDeTravail(a: string, b: string, ouvre: JourOuvre): number {
   if (!a || !b) return 0
-  const d1 = new Date(a), d2 = new Date(b)
-  return Math.max(1, Math.ceil((d2.getTime() - d1.getTime()) / 86_400_000))
+  return Math.max(1, joursOuvresEntre(a, b, ouvre))
 }
 
 /** Date du jour (AAAA-MM-JJ) à l'heure du navigateur : l'UTC donnait encore la veille entre minuit et 1 h ou 2 h. */
@@ -204,8 +212,12 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   const isPt = locale === 'pt'
   const t = (fr: string, pt: string) => isPt ? pt : fr
   const fmtPct = (n: number) => formatPct(n, isPt)
-  /** Nombre de jours : « 12j » en français, « 12 dias » en portugais. */
-  const jours = (n: number) => (isPt ? `${n} dias` : `${n}j`)
+  /**
+   * Jours de travail d'une obra : « 12 dias úteis » / « 12 jours ouvrés », ou « dias de trabalho » / « jours de travail »
+   * si elle travaille aussi le week-end (libellés d'Obras, lib/btp/calendrier-obra.ts).
+   */
+  const jours = (n: number, ch: Chantier) => libelleJoursTravail(n, semaineParDefaut(ch.joursTravail), isPt)
+  const unite = (ch: Chantier) => uniteJoursTravail(semaineParDefaut(ch.joursTravail), isPt)
 
   // ── Engine integration ─────────────────────────────────────────────────────
   const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
@@ -319,6 +331,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           dateFin: c.date_fin || c.dateFin || '', budget: String(c.budget || '0'),
           statut: c.statut || c.status || 'En cours', description: c.description || '',
           equipe: c.equipe || '', createdAt: c.created_at || '',
+          codePostal: c.code_postal || c.codePostal || '', joursTravail: c.jours_travail ?? c.joursTravail,
         })))
         else setChantiers(load(`fixit_chantiers_${artisan.id}`))
         if (mb?.membres?.length) setMembres(mb.membres.map((m: Record<string, unknown>) => ({
@@ -431,9 +444,11 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         const coutAutres = montantDes(c => EXPENSE_CATEGORIES_AUTRES.includes(c) || c === 'mainoeuvre')
         const coutTotal = coutMainOeuvre + coutMateriaux + coutCarburant + coutPeages + coutAutres
 
-        const joursPrevu = daysBetween(ch.dateDebut, ch.dateFin)
+        // Jours de travail de l'obra (semaine de travail, fériés de son pays, sinon de la langue de l'écran), comme Obras.
+        const ouvre = calendrierDeLaFiche(ch, isPt ? 'PT' : 'FR')
+        const joursPrevu = joursDeTravail(ch.dateDebut, ch.dateFin, ouvre)
         const endDate = ch.statut === 'Terminé' ? ch.dateFin : today()
-        const joursReel = daysBetween(ch.dateDebut, endDate)
+        const joursReel = joursDeTravail(ch.dateDebut, endDate, ouvre)
 
         const beneficeNet = caTotal - coutTotal
         const margePercent = caTotal > 0 ? (beneficeNet / caTotal) * 100 : 0
@@ -458,7 +473,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         }
       })
       .sort((a, b) => b.beneficeNet - a.beneficeNet)
-  }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires])
+  }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires, isPt])
 
   // ── Charges fixes : période de chaque obra et taux de frais de structure ────
   // Décision de Frédéric du 29/11/2026 (« méthode pro ») : chaque obra porte sur son CA le taux de frais de structure
@@ -722,7 +737,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{f.chantier.titre}</div>
                     <div style={{ color: '#999', fontSize: 11, marginTop: 2 }}>
                       {f.chantier.adresse || f.chantier.client} · {isPt ? STATUT_CHANTIER_PT[f.chantier.statut] ?? f.chantier.statut : f.chantier.statut}
-                      {f.joursReel > 0 && ` · ${jours(f.joursReel)}`}
+                      {f.joursReel > 0 && ` · ${jours(f.joursReel, f.chantier)}`}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -837,9 +852,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             </div>
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Durée chantier', 'Duração da obra')}</div>
-              <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{jours(selected.joursReel)} / {jours(selected.joursPrevu)}</div>
+              <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{selected.joursReel} / {jours(selected.joursPrevu, selected.chantier)}</div>
               <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{selected.joursReel > selected.joursPrevu
-                ? `+${jours(selected.joursReel - selected.joursPrevu)} ${t('de retard', 'de atraso')}`
+                ? `+${jours(selected.joursReel - selected.joursPrevu, selected.chantier)} ${t('de retard', 'de atraso')}`
                 : t('Dans les temps', 'Dentro do prazo')}</div>
             </div>
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
@@ -850,7 +865,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Projection mensuelle', 'Projeção mensal')}</div>
               <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{fmt(selected.projectionMensuelle)} &euro;</div>
-              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{jours(MOIS_JOURS_OUVRES)} {t('ouvrés/mois', 'úteis/mês')}</div>
+              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{MOIS_JOURS_OUVRES} {t('jours ouvrés/mois', 'dias úteis/mês')}</div>
             </div>
           </div>
 
@@ -913,11 +928,11 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? `v5-al ${selected.joursReel >= selected.seuilRentabiliteJours ? 'info' : 'warn'}` : `v22-alert ${selected.joursReel >= selected.seuilRentabiliteJours ? 'v22-alert-blue' : 'v22-alert-amber'}`} style={{ marginBottom: 16 }}>
               {selected.joursReel >= selected.seuilRentabiliteJours ? <CheckCircle size={14} /> : <Hourglass size={14} />}
               <div>
-                <strong>{t('Seuil de rentabilité :', 'Limiar de rentabilidade:')} {selected.seuilRentabiliteJours} {t('jours', 'dias')}</strong>
+                <strong>{t('Seuil de rentabilité :', 'Limiar de rentabilidade:')} {jours(selected.seuilRentabiliteJours, selected.chantier)}</strong>
                 <div style={{ fontSize: 11 }}>
                   {selected.joursReel >= selected.seuilRentabiliteJours
                     ? t(`Atteint au jour ${selected.seuilRentabiliteJours} — vous êtes en zone de profit`, `Atingido no dia ${selected.seuilRentabiliteJours}: está em zona de lucro`)
-                    : t(`Encore ${selected.seuilRentabiliteJours - selected.joursReel} jours avant d'être rentable`, `Ainda ${selected.seuilRentabiliteJours - selected.joursReel} dias para ser rentável`)}
+                    : t(`Encore ${selected.seuilRentabiliteJours - selected.joursReel} ${unite(selected.chantier)} avant d'être rentable`, `Ainda ${selected.seuilRentabiliteJours - selected.joursReel} ${unite(selected.chantier)} para ser rentável`)}
                 </div>
               </div>
             </div>
@@ -974,7 +989,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 16 }}>
               <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('Jours supplémentaires', 'Dias adicionais')}</label>
+                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('Jours ouvrés supplémentaires', 'Dias úteis adicionais')}</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input type="range" min={0} max={30} value={simJoursExtra} onChange={e => setSimJoursExtra(parseInt(e.target.value))} style={{ flex: 1 }} />
                   <span style={{ fontWeight: 700, fontSize: 13, color: '#1565C0', minWidth: 36, textAlign: 'center' }}>+{simJoursExtra}{isPt ? ' d' : 'j'}</span>

@@ -357,6 +357,10 @@ export interface ResultatRentabiliteObra {
   coutTotalPrevu: number
   beneficePrevu: number
   margePrevuePct: number
+  /**
+   * En retard : au moins un jour de travail perdu après la date de fin (joursRetard > 0), règle d'obraEnRetard
+   * (lib/btp/calendrier-obra.ts) : un week-end chômé après une fin le vendredi n'est pas un retard (30/11/2026).
+   */
   enRetard: boolean
   /**
    * Jours de travail écoulés après la date de fin, aujourd'hui compris (chantier en cours seulement), selon le
@@ -366,6 +370,7 @@ export interface ResultatRentabiliteObra {
   coutRetard: number
   beneficeActuel: number
   status: 'profit' | 'warning' | 'loss'
+  /** Date de fin passée (obra en cours) : de quoi proposer « Prolongar », même avant le premier jour de travail perdu. */
   finDepassee: boolean
   /** Jours de l'obra, du début à la fin prévue puis jusqu'à aujourd'hui en cas de retard. */
   jours: JourObra[]
@@ -482,7 +487,7 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
     coutTotalPrevu: Math.round(coutTotalPrevu),
     beneficePrevu: Math.round(beneficePrevu),
     margePrevuePct: Math.round(margePrevuePct * 10) / 10,
-    enRetard: finDepassee,
+    enRetard: finDepassee && joursRetard > 0,
     joursRetard,
     coutRetard: Math.round(coutRetard),
     beneficeActuel: Math.round(beneficeActuel),
