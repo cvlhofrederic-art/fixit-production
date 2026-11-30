@@ -34,6 +34,7 @@ import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
 import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
@@ -1784,6 +1785,8 @@ function DashboardPage() {
             }
           }}
           onNavigate={navigateTo}
+          // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
+          avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([

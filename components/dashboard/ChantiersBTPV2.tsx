@@ -28,7 +28,7 @@ import {
 } from '@/lib/btp/rentabilite-obra'
 import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 import {
-  COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementObra, basculerJourMembre, basculerJourObra,
+  COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementSelonStatut, basculerJourMembre, basculerJourObra, obraEnRetard,
   calendrierObra, finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
   joursDuMembre, joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
   type DelaiDevis, type JourSemaine, type JoursTravailEnregistres,
@@ -1001,9 +1001,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
 
   // ── Avancement : jours de travail écoulés sur les jours de travail prévus (29/11/2026 ; jours de calendrier avant) ──
   function getAdvancement(c: ChantierForm & { id: string; statut?: string }): number {
-    if (c.statut === 'Terminé') return 100
-    if (c.statut === 'En attente' || c.statut === 'Annulé') return 0
-    return avancementObra(c.dateDebut, c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
+    // Même règle que le Gantt et l'accueil (lib/btp/calendrier-obra.ts).
+    return avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
   }
 
   // ── Format date short ──
@@ -1118,7 +1117,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               {filtered.map((c: ChantierForm & { id: string; statut?: string }, idx: number) => {
                 const renta = getRenta(c)
                 const pct = getAdvancement(c)
-                const isLate = renta?.enRetard
+                // Règle commune d'Obras, du Gantt, de l'accueil et de l'Agenda (lib/btp/calendrier-obra.ts) : une obra en cours
+                // qui a perdu un jour de travail après sa fin, valeur saisie ou non (une vue sans budget a aussi son ⚠️).
+                const isLate = c.statut === 'En cours' && obraEnRetard(c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
                 return (
                   <tr key={c.id}>
                     <td>CH-{String(idx + 1).padStart(3, '0')}</td>
