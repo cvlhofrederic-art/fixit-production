@@ -140,10 +140,33 @@ describe('chronogramme des fins de chantier', () => {
       jalon({ chantierId: 'proche', dateDebut: '2026-12-06', dateFin: '2026-12-26' }),
     ], '2026-12-16')
     expect(lignes.map(l => l.jalon.chantierId)).toEqual(['retard', 'proche', 'loin'])
-    expect(lignes[0]).toMatchObject({ joursRestants: -6, enRetard: true, avancement: 1 })
-    expect(lignes[1]).toMatchObject({ joursRestants: 10, enRetard: false, avancement: 0.5 })
+    // Retard et avancement en jours de travail (30/11/2026) : fin le jeudi 10/12, le mercredi 16/12 quatre jours de travail
+    // sont perdus (11, 14, 15, 16) ; du 06/12 au 26/12, 6 jours faits sur 13 (le 8/12 et le 25/12 sont fériés).
+    expect(lignes[0]).toMatchObject({ joursRestants: -6, enRetard: true, joursRetard: 4, avancement: 1 })
+    expect(lignes[1]).toMatchObject({ joursRestants: 10, enRetard: false, joursRetard: 0, avancement: 0.46 })
     expect(libelleEcheance(-6, false)).toBe('En retard de 6 jours')
+    expect(libelleEcheance(-6, false, { jours: 4, parDefaut: true })).toBe('En retard de 4 jours ouvrés')
+    expect(libelleEcheance(-6, true, { jours: 1, parDefaut: false })).toBe('Atrasada 1 dia de trabalho')
     expect(libelleEcheance(1, true)).toBe('Termina amanhã')
+  })
+
+  it('le jalon garde le code postal et la semaine de travail de l’obra (lus dans chantiers_btp)', () => {
+    const j = jalonPourEcran({ id: 'c1', titre: 'Moradia', date_debut: '2026-12-07', date_fin: '2026-12-11', code_postal: '4050-262', jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } }, true)
+    expect(j).toMatchObject({ codePostal: '4050-262', joursTravail: { semaine: [1, 2, 3, 4, 5, 6] } })
+    // Semaine reprise par le chronogramme : le samedi 12/12 après une fin le vendredi est déjà un retard.
+    expect(chronogrammeFins([j as JalonChantier], '2026-12-12', 'FR')[0].enRetard).toBe(true)
+  })
+
+  it('fin le vendredi : le samedi chômé n’est pas un retard (date passée), le lundi si ; samedi travaillé : dès le samedi', () => {
+    const vendredi = jalon({ chantierId: 'v', dateDebut: '2026-12-07', dateFin: '2026-12-11' })
+    const samedi = chronogrammeFins([vendredi], '2026-12-12', 'FR')[0]
+    expect(samedi).toMatchObject({ joursRestants: -1, enRetard: false, joursRetard: 0, avancement: 1 })
+    expect(libelleEcheance(samedi.joursRestants, true, { jours: samedi.joursRetard, parDefaut: true })).toBe('Data de fim ultrapassada')
+    expect(chronogrammeFins([vendredi], '2026-12-14', 'FR')[0]).toMatchObject({ enRetard: true, joursRetard: 1 })
+    expect(chronogrammeFins([{ ...vendredi, joursTravail: { semaine: [1, 2, 3, 4, 5, 6] } }], '2026-12-12', 'FR')[0])
+      .toMatchObject({ enRetard: true, joursRetard: 1 })
+    // Une obra en attente : avancement 0, comme dans Obras.
+    expect(chronogrammeFins([{ ...vendredi, statut: 'En attente' }], '2026-12-09', 'FR')[0].avancement).toBe(0)
   })
 })
 

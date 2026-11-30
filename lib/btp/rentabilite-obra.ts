@@ -27,6 +27,7 @@ import {
   periodeTronquee,
   type EquipeParJour, type JourOuvre,
 } from '@/lib/btp/equipe-par-jour'
+import { obraEnRetard } from '@/lib/btp/calendrier-obra'
 
 /** Part du budget comptée en matériaux tant qu'aucun achat n'est saisi (valeur de l'ancien calcul). */
 export const TAUX_MATERIAUX_ESTIME_PCT = 15
@@ -358,8 +359,9 @@ export interface ResultatRentabiliteObra {
   beneficePrevu: number
   margePrevuePct: number
   /**
-   * En retard : au moins un jour de travail perdu après la date de fin (joursRetard > 0), règle d'obraEnRetard
-   * (lib/btp/calendrier-obra.ts) : un week-end chômé après une fin le vendredi n'est pas un retard (30/11/2026).
+   * Retard compté dans la rentabilité (ligne de la sirène) : au moins un jour de travail perdu après la date de fin
+   * (obraEnRetard), ou un jour chômé où quelqu'un a quand même travaillé (il coûte). Le signe ⚠️ d'Obras, lui, suit
+   * obraEnRetard seule, comme le Gantt, l'accueil et l'Agenda (30/11/2026).
    */
   enRetard: boolean
   /**
@@ -487,7 +489,9 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
     coutTotalPrevu: Math.round(coutTotalPrevu),
     beneficePrevu: Math.round(beneficePrevu),
     margePrevuePct: Math.round(margePrevuePct * 10) / 10,
-    enRetard: finDepassee && joursRetard > 0,
+    // joursRetard ne voit que les jours parcourus (au plus JOURS_MAX_PAR_CHANTIER depuis le début) : la règle commune
+    // couvre une obra plus longue (relecture adverse du 30/11/2026).
+    enRetard: finDepassee && (joursRetard > 0 || obraEnRetard(e.dateFin, e.aujourdhui, ouvre)),
     joursRetard,
     coutRetard: Math.round(coutRetard),
     beneficeActuel: Math.round(beneficeActuel),

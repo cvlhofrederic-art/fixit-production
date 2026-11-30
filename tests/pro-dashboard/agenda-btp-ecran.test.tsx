@@ -111,7 +111,8 @@ describe('agenda de la société BTP', () => {
   it('classe les fins de chantier : retard d’abord, puis la plus proche', async () => {
     render(<AgendaBtpSection {...props()} />)
     await screen.findByText('Chronogramme des fins de chantier')
-    expect(await screen.findByText(/En retard de 6 jours/)).toBeTruthy()
+    // Fin le jeudi 10/12, aujourd'hui mercredi 16/12 : 4 jours de travail perdus (règle d'Obras, 30/11/2026).
+    expect(await screen.findByText(/En retard de 4 jours ouvrés/)).toBeTruthy()
     expect(screen.getByText(/Encore 5 jours/)).toBeTruthy()
     expect(screen.getByText('Chantiers en retard').parentElement?.textContent).toContain('1')
   })

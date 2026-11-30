@@ -113,9 +113,9 @@ export function jourLocal(date: Date): string {
 }
 
 /**
- * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas un retard.
- * Seule règle de retard de l'accueil, pour l'alerte comme pour la ligne du tableau « Chantiers en cours ».
- * Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.
+ * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas dépassé.
+ * Ce n'est plus la règle du retard de l'accueil (chantierEnRetard, en jours de travail depuis le 30/11/2026), qui
+ * attend qu'un jour de travail soit perdu. Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.
  */
 export function finDepassee(dateFin: string | null | undefined, maintenant: Date): boolean {
   const jour = String(dateFin ?? '').slice(0, 10)

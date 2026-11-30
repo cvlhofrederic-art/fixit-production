@@ -158,8 +158,8 @@ export function calendrierDeLaFiche(fiche: FicheCalendrier, paysParDefaut: PaysO
 /**
  * Obra en retard : au moins un jour de travail de son calendrier est passé depuis sa date de fin, aujourd'hui compris.
  * Le dernier jour n'est pas un retard ; un week-end chômé ou un férié après une fin le vendredi non plus : le retard
- * commence le premier jour où l'on aurait dû travailler (lundi). Règle unique d'Obras (retard d'un jour de travail
- * perdu), du Gantt, de l'accueil et de Rentabilidade. Une date absente ou invalide n'est jamais en retard.
+ * commence le premier jour où l'on aurait dû travailler (lundi). Règle du signe « en retard » d'Obras, du Gantt, de
+ * l'accueil et de l'Agenda, et du retard de Rentabilidade. Une date absente ou invalide n'est jamais en retard.
  */
 export function obraEnRetard(dateFin: unknown, aujourdhui: string, ouvre: JourOuvre): boolean {
   if (!jourValide(dateFin) || !jourValide(aujourdhui) || aujourdhui <= dateFin) return false

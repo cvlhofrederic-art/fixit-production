@@ -340,3 +340,27 @@ describe('Rentabilidade : durées en jours de travail de chaque obra', () => {
     expect(fr.textContent).toContain('Rua do Porto 2 · Concluída · 188 dias úteis')
   })
 })
+
+describe('Rentabilidade : détail d’une obra en jours de travail', () => {
+  it('Moradia Gaia (fin le 20/11) : 41 / 36 dias úteis, +5 dias úteis de atraso, 22 dias úteis/mês, simulateur en dias úteis', async () => {
+    const c = monter()
+    await attendreResultats(c)
+    const ligneGaia = [...c.querySelectorAll<HTMLElement>('tr')].find(tr => tr.textContent?.startsWith('Moradia Gaia')) as HTMLElement
+    await act(async () => { ligneGaia.click() })
+    // Du 01/10 au 20/11 : 36 dias úteis ; du 21/11 au dimanche 29/11, cinq jours de travail perdus (23 au 27).
+    await waitFor(() => expect(c.textContent).toContain('41 / 36 dias úteis'), ATTENTE)
+    expect(c.textContent).toContain('+5 dias úteis de atraso')
+    expect(c.textContent).toContain('22 dias úteis/mês')
+    expect(c.textContent).toContain('Dias úteis adicionais')
+  })
+
+  it('obra qui travaille aussi le samedi : 26 dias de trabalho/mês et « Dias de trabalho adicionais »', async () => {
+    etat.obras = [{ ...OBRAS_SUR_UN_AN[0], jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } }, ...OBRAS_SUR_UN_AN.slice(1)]
+    const c = monter()
+    await attendreResultats(c)
+    const ligneGaia = [...c.querySelectorAll<HTMLElement>('tr')].find(tr => tr.textContent?.startsWith('Moradia Gaia')) as HTMLElement
+    await act(async () => { ligneGaia.click() })
+    await waitFor(() => expect(c.textContent).toContain('26 dias de trabalho/mês'), ATTENTE)
+    expect(c.textContent).toContain('Dias de trabalho adicionais')
+  })
+})

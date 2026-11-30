@@ -14,8 +14,10 @@ import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { caParChantier } from '@/lib/rentabilite/ca-chantier'
 import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
 import { CATEGORIE_CARBURANT, CATEGORIE_PEAGE } from '@/lib/btp/rentabilite-obra'
-import { calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, semaineParDefaut, uniteJoursTravail } from '@/lib/btp/calendrier-obra'
-import type { JourOuvre } from '@/lib/btp/equipe-par-jour'
+import {
+  calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, lireJoursTravail, obraEnRetard, semaineParDefaut, uniteJoursTravail,
+} from '@/lib/btp/calendrier-obra'
+import { jourSuivant, type JourOuvre } from '@/lib/btp/equipe-par-jour'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENTABILITÉ CHANTIER — Module PRO BTP
@@ -87,6 +89,8 @@ interface ChantierFinancials {
   beneficeNet: number
   margePercent: number
   joursPrevu: number
+  /** Jours de travail perdus depuis la fin prévue (règle d'Obras : week-end chômé et fériés exclus) ; 0 sinon. */
+  joursRetard: number
   joursReel: number
   beneficeParJour: number
   projectionMensuelle: number
@@ -108,6 +112,11 @@ const EXPENSE_CATEGORIES_MATERIAUX = ['materiel', 'materiaux']
 const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'location']
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Jours de travail d'un mois de l'obra : 22 du lundi au vendredi, à proportion de sa semaine (26 avec le samedi). */
+function joursParMois(ch: Chantier): number {
+  return Math.round(MOIS_JOURS_OUVRES * lireJoursTravail(ch.joursTravail).semaine.length / 5)
+}
 
 /**
  * Jours de travail de l'obra de `a` à `b`, les deux inclus (calendrier de l'obra, comme Obras : 30/11/2026). Au moins 1
@@ -218,6 +227,12 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
    */
   const jours = (n: number, ch: Chantier) => libelleJoursTravail(n, semaineParDefaut(ch.joursTravail), isPt)
   const unite = (ch: Chantier) => uniteJoursTravail(semaineParDefaut(ch.joursTravail), isPt)
+  /** Libellé du simulateur : « Dias úteis adicionais », ou « Dias de trabalho adicionais » si l'obra travaille le week-end. */
+  const joursSupplementaires = (ch: Chantier): string => {
+    const parDefaut = semaineParDefaut(ch.joursTravail)
+    if (isPt) return parDefaut ? 'Dias úteis adicionais' : 'Dias de trabalho adicionais'
+    return parDefaut ? 'Jours ouvrés supplémentaires' : 'Jours de travail supplémentaires'
+  }
 
   // ── Engine integration ─────────────────────────────────────────────────────
   const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
@@ -453,7 +468,12 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         const beneficeNet = caTotal - coutTotal
         const margePercent = caTotal > 0 ? (beneficeNet / caTotal) * 100 : 0
         const beneficeParJour = joursReel > 0 ? beneficeNet / joursReel : 0
-        const projectionMensuelle = beneficeParJour * MOIS_JOURS_OUVRES
+        const projectionMensuelle = beneficeParJour * joursParMois(ch)
+        // Retard : jours de travail perdus depuis la fin prévue, comptés comme Obras (et non joursReel − joursPrevu, faux
+        // d'un jour quand la période prévue ne tombe que sur des jours chômés). Une obra terminée n'est plus en retard.
+        const joursRetard = ch.statut !== 'Terminé' && obraEnRetard(ch.dateFin, today(), ouvre)
+          ? joursOuvresEntre(jourSuivant(ch.dateFin), today(), ouvre)
+          : 0
 
         const coutParJour = joursReel > 0 ? coutTotal / joursReel : 0
         const revenuParJour = joursReel > 0 ? caTotal / joursReel : 0
@@ -467,7 +487,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         return {
           chantier: ch, caFacture, caDocuments, caTotal,
           coutMainOeuvre, coutMateriaux, coutCarburant, coutPeages, coutAutres, coutTotal,
-          beneficeNet, margePercent, joursPrevu, joursReel,
+          beneficeNet, margePercent, joursPrevu, joursReel, joursRetard,
           beneficeParJour, projectionMensuelle, seuilRentabiliteJours,
           score, badge, badgeColor, heuresTotal, nbOuvriers: ouvriersUniques,
         }
@@ -853,8 +873,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Durée chantier', 'Duração da obra')}</div>
               <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{selected.joursReel} / {jours(selected.joursPrevu, selected.chantier)}</div>
-              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{selected.joursReel > selected.joursPrevu
-                ? `+${jours(selected.joursReel - selected.joursPrevu, selected.chantier)} ${t('de retard', 'de atraso')}`
+              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{selected.joursRetard > 0
+                ? `+${jours(selected.joursRetard, selected.chantier)} ${t('de retard', 'de atraso')}`
                 : t('Dans les temps', 'Dentro do prazo')}</div>
             </div>
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
@@ -865,7 +885,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Projection mensuelle', 'Projeção mensal')}</div>
               <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{fmt(selected.projectionMensuelle)} &euro;</div>
-              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{MOIS_JOURS_OUVRES} {t('jours ouvrés/mois', 'dias úteis/mês')}</div>
+              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{joursParMois(selected.chantier)} {unite(selected.chantier)}/{t('mois', 'mês')}</div>
             </div>
           </div>
 
@@ -989,7 +1009,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 16 }}>
               <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('Jours ouvrés supplémentaires', 'Dias úteis adicionais')}</label>
+                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{joursSupplementaires(selected.chantier)}</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input type="range" min={0} max={30} value={simJoursExtra} onChange={e => setSimJoursExtra(parseInt(e.target.value))} style={{ flex: 1 }} />
                   <span style={{ fontWeight: 700, fontSize: 13, color: '#1565C0', minWidth: 36, textAlign: 'center' }}>+{simJoursExtra}{isPt ? ' d' : 'j'}</span>

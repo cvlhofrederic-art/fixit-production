@@ -11,6 +11,9 @@
 
 import { z } from 'zod'
 import { cleDate, dateDeCle, dateValide, joursEntre } from '@/lib/agenda/dates'
+import { avancementSelonStatut, calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, obraEnRetard } from '@/lib/btp/calendrier-obra'
+import { jourSuivant } from '@/lib/btp/equipe-par-jour'
+import type { PaysObra } from '@/lib/btp/jours-feries'
 
 export { cleDate, dateDeCle, dateValide, joursEntre }
 
@@ -111,6 +114,12 @@ export interface JalonChantier {
   dateDebut: string | null
   dateFin: string | null
   statut: string | null
+  /**
+   * Pays (fériés) et semaine de travail de l'obra (chantiers_btp.code_postal, jours_travail) : le retard et l'avancement
+   * du chronogramme se comptent en jours de travail, comme dans Obras (30/11/2026).
+   */
+  codePostal?: string | null
+  joursTravail?: unknown
 }
 
 /** Ce que GET /api/btp/agenda rend à l'écran. */
@@ -200,6 +209,8 @@ export function jalonPourEcran(l: Ligne, avecClient: boolean): JalonChantier | n
     dateDebut,
     dateFin,
     statut: texte(l.statut),
+    codePostal: texte(l.code_postal),
+    joursTravail: l.jours_travail ?? undefined,
   }
 }
 
@@ -390,10 +401,16 @@ export function lignesDuJour(elements: readonly ElementAgenda[], isPt: boolean):
 
 export interface LigneChronogramme {
   jalon: JalonChantier
-  /** Jours avant la fin prévue (négatif : dépassée). */
+  /** Jours de calendrier avant la fin prévue (négatif : dépassée) : « Termina amanhã », « Faltam 5 dias », tri. */
   joursRestants: number
+  /** En retard : au moins un jour de travail perdu après la fin (obraEnRetard, la règle d'Obras, du Gantt et de l'accueil). */
   enRetard: boolean
-  /** Part du temps écoulé entre le début et la fin, de 0 à 1 ; null sans date de début. */
+  /** Jours de travail perdus depuis la fin prévue, aujourd'hui compris (0 tant qu'aucun n'est perdu). */
+  joursRetard: number
+  /**
+   * Avancement de 0 à 1, en jours de travail écoulés (avancementSelonStatut : 0 pour une obra en attente) ; null sans
+   * date de début.
+   */
   avancement: number | null
 }
 
@@ -401,26 +418,38 @@ export interface LigneChronogramme {
  * Chantiers en attente ou en cours qui ont une fin prévue, de la fin la plus proche (ou la plus dépassée) à la plus
  * lointaine. Les chantiers terminés ou annulés n'y figurent pas.
  */
-export function chronogrammeFins(chantiers: readonly JalonChantier[], aujourdhui: string): LigneChronogramme[] {
+export function chronogrammeFins(
+  chantiers: readonly JalonChantier[], aujourdhui: string, paysParDefaut: PaysObra | null = null,
+): LigneChronogramme[] {
   return chantiers
     .filter((c): c is JalonChantier & { dateFin: string } => !!c.dateFin && !STATUTS_CHANTIER_CLOS.has(c.statut ?? ''))
     .map(c => {
+      // Calendrier de l'obra (pays de son code postal, sinon de la langue de l'écran ; semaine de travail) : 30/11/2026.
+      const ouvre = calendrierDeLaFiche(c, paysParDefaut)
       const joursRestants = joursEntre(aujourdhui, c.dateFin)
-      let avancement: number | null = null
-      if (c.dateDebut) {
-        const total = joursEntre(c.dateDebut, c.dateFin)
-        const ecoule = joursEntre(c.dateDebut, aujourdhui)
-        avancement = total <= 0 ? (ecoule >= 0 ? 1 : 0) : Math.min(1, Math.max(0, ecoule / total))
-      }
-      return { jalon: c, joursRestants, enRetard: joursRestants < 0, avancement }
+      const enRetard = obraEnRetard(c.dateFin, aujourdhui, ouvre)
+      const joursRetard = enRetard ? joursOuvresEntre(jourSuivant(c.dateFin), aujourdhui, ouvre) : 0
+      const avancement = c.dateDebut ? avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhui, ouvre) / 100 : null
+      return { jalon: c, joursRestants, enRetard, joursRetard, avancement }
     })
     .sort((a, b) => a.joursRestants - b.joursRestants)
 }
 
-export function libelleEcheance(joursRestants: number, isPt: boolean): string {
+/**
+ * Échéance d'une obra : avant la fin, en jours de calendrier (« Termina amanhã », « Faltam 5 dias ») ; après, avec
+ * `retard` (ligne du chronogramme), en jours de travail perdus (« Atrasada 2 dias úteis »), ou « Data de fim
+ * ultrapassada » tant qu'aucun n'est perdu (week-end chômé après une fin le vendredi). Sans `retard` : jours de
+ * calendrier, comme avant le 30/11/2026.
+ */
+export function libelleEcheance(joursRestants: number, isPt: boolean, retard?: { jours: number; parDefaut: boolean }): string {
   if (joursRestants === 0) return isPt ? 'Termina hoje' : 'Se termine aujourd’hui'
   if (joursRestants === 1) return isPt ? 'Termina amanhã' : 'Se termine demain'
   if (joursRestants > 1) return isPt ? `Faltam ${joursRestants} dias` : `Encore ${joursRestants} jours`
+  if (retard) {
+    if (retard.jours <= 0) return isPt ? 'Data de fim ultrapassada' : 'Date de fin passée'
+    const duree = libelleJoursTravail(retard.jours, retard.parDefaut, isPt)
+    return isPt ? `Atrasada ${duree}` : `En retard de ${duree}`
+  }
   const n = -joursRestants
   return isPt ? `Atrasada ${n} dia${n > 1 ? 's' : ''}` : `En retard de ${n} jour${n > 1 ? 's' : ''}`
 }

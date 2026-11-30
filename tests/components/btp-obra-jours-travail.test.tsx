@@ -301,3 +301,17 @@ describe('Obras — obra existante', () => {
     expect(etat.modifications).toEqual([{ table: 'chantiers', id: 'c-villa', changes: { dateFin: '2026-12-09' } }])
   })
 })
+
+// Relecture adverse du 30/11/2026 : le signe ⚠️ d'Obras suit la règle commune (Gantt, accueil, Agenda), valeur saisie ou non.
+describe('Obras — signe « en retard » sans valeur saisie', () => {
+  it.each([
+    ['samedi après une fin le vendredi : pas de ⚠️', new Date(2026, 11, 5, 10), null],
+    ['lundi : un jour de travail perdu, ⚠️', new Date(2026, 11, 7, 10), 'Villa Lilas ⚠️'],
+  ])('%s', async (_cas, maintenant, titreAttendu) => {
+    vi.setSystemTime(maintenant)
+    etat.tables = { chantiers: [{ ...OBRA, budget: '' }], depenses: [] }
+    await monter()
+    if (titreAttendu) expect(screen.getByText(titreAttendu)).toBeTruthy()
+    else expect(screen.queryByText('Villa Lilas ⚠️')).toBeNull()
+  })
+})

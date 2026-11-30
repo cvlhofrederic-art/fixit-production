@@ -8,6 +8,7 @@
  */
 
 import { chronogrammeFins, libelleEcheance, type JalonChantier } from '@/lib/btp/agenda-regles'
+import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
 
 interface ChronogrammeFinsProps {
   chantiers: readonly JalonChantier[]
@@ -26,7 +27,8 @@ function couleurEcheance(jours: number): { fond: string; texte: string; barre: s
 }
 
 export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
-  const lignes = chronogrammeFins(chantiers, aujourdhui)
+  // Retard et avancement en jours de travail de chaque obra (fériés de son pays, sinon de la langue de l'écran).
+  const lignes = chronogrammeFins(chantiers, aujourdhui, isPt ? 'PT' : 'FR')
   const court = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })
   return (
     <div className="v5-card" style={{ marginBottom: 16 }}>
@@ -60,7 +62,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
                     <span style={{ position: 'absolute', inset: 0, width: `${l.enRetard ? 100 : pct}%`, background: c.barre, borderRadius: 4 }} />
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: c.texte, background: c.fond, padding: '3px 8px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                    {l.enRetard ? '⚠️ ' : '🏁 '}{libelleEcheance(l.joursRestants, isPt)}
+                    {l.enRetard ? '⚠️ ' : '🏁 '}{libelleEcheance(l.joursRestants, isPt, { jours: l.joursRetard, parDefaut: semaineParDefaut(l.jalon.joursTravail) })}
                   </span>
                 </button>
               </li>
