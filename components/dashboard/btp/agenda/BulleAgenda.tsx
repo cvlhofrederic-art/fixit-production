@@ -10,9 +10,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { formatPrice } from '@/lib/utils'
 import {
+  chronogrammeFins,
   clientDeReservation,
   iconeType,
-  joursEntre,
   libelleEcheance,
   libelleRappel,
   libelleType,
@@ -21,6 +21,7 @@ import {
   type JalonChantier,
 } from '@/lib/btp/agenda-regles'
 import { cleDate } from '@/lib/agenda/dates'
+import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
 
 export interface ActionsBulle {
   ecriture: boolean
@@ -191,6 +192,11 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     couleur = debut ? '#16A34A' : '#DC2626'
     titre = c.titre
     const aujourdhui = cleDate(new Date())
+    // Même échéance que le chronogramme : retard en jours de travail de l'obra (30/11/2026).
+    const echeanceDuChantier = (jalon: JalonChantier): string => {
+      const ligne = chronogrammeFins([jalon], aujourdhui, isPt ? 'PT' : 'FR')[0]
+      return ligne ? libelleEcheance(ligne.joursRestants, isPt, { jours: ligne.joursRetard, parDefaut: semaineParDefaut(jalon.joursTravail) }) : '—'
+    }
     corps = (
       <>
         {c.client && <Ligne libelle={isPt ? 'Cliente' : 'Client'}>{c.client}</Ligne>}
@@ -199,7 +205,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
         <Ligne libelle={isPt ? 'Fim prevista' : 'Fin prévue'}>{c.dateFin ? dateLongue(c.dateFin) : '—'}</Ligne>
         {c.statut && <Ligne libelle={isPt ? 'Estado' : 'Statut'}>{isPt ? (STATUTS_CHANTIER_PT[c.statut] ?? c.statut) : c.statut}</Ligne>}
         {c.dateFin && c.statut !== 'Terminé' && c.statut !== 'Annulé' && (
-          <Ligne libelle={isPt ? 'Prazo' : 'Échéance'}>{libelleEcheance(joursEntre(aujourdhui, c.dateFin), isPt)}</Ligne>
+          <Ligne libelle={isPt ? 'Prazo' : 'Échéance'}>{echeanceDuChantier(c)}</Ligne>
         )}
       </>
     )

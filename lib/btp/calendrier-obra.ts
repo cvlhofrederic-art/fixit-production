@@ -23,7 +23,7 @@
 import {
   JOURS_MAX_PAR_CHANTIER, MEMBRES_MAX_PAR_JOUR, jourPrecedent, jourSuivant, jourValide, type JourOuvre,
 } from '@/lib/btp/equipe-par-jour'
-import { estFerie, type PaysObra } from '@/lib/btp/jours-feries'
+import { estFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 
 /** Jour de la semaine, à la norme ISO : 1 = lundi … 7 = dimanche. */
 export type JourSemaine = 1 | 2 | 3 | 4 | 5 | 6 | 7
@@ -133,6 +133,37 @@ export function calendrierObra(pays: PaysObra | null, joursTravail: unknown): Jo
     const id = membreId.toLowerCase()
     return !Object.hasOwn(sauf, id) || !sauf[id].includes(js)
   }
+}
+
+/** Une fiche d'obra telle que les écrans la reçoivent : champs de l'écran (hook) ou colonnes de la base. */
+export interface FicheCalendrier {
+  codePostal?: unknown
+  code_postal?: unknown
+  joursTravail?: unknown
+  jours_travail?: unknown
+}
+
+/**
+ * Calendrier d'une fiche d'obra, le même pour tous les écrans (Obras, Rentabilidade, Gantt, accueil ; 30/11/2026,
+ * « sois cohérent ») : pays de son code postal, sinon `paysParDefaut` (la langue de l'écran, comme Obras) ; semaine de
+ * travail et jours de chacun lus dans jours_travail.
+ */
+export function calendrierDeLaFiche(fiche: FicheCalendrier, paysParDefaut: PaysObra | null): JourOuvre {
+  return calendrierObra(
+    paysDuCodePostal(fiche.codePostal ?? fiche.code_postal) ?? paysParDefaut,
+    fiche.joursTravail ?? fiche.jours_travail,
+  )
+}
+
+/**
+ * Obra en retard : au moins un jour de travail de son calendrier est passé depuis sa date de fin, aujourd'hui compris.
+ * Le dernier jour n'est pas un retard ; un week-end chômé ou un férié après une fin le vendredi non plus : le retard
+ * commence le premier jour où l'on aurait dû travailler (lundi). Règle du signe « en retard » d'Obras, du Gantt, de
+ * l'accueil et de l'Agenda, et du retard de Rentabilidade. Une date absente ou invalide n'est jamais en retard.
+ */
+export function obraEnRetard(dateFin: unknown, aujourdhui: string, ouvre: JourOuvre): boolean {
+  if (!jourValide(dateFin) || !jourValide(aujourdhui) || aujourdhui <= dateFin) return false
+  return joursOuvresEntre(jourSuivant(dateFin), aujourdhui, ouvre) > 0
 }
 
 /** La semaine de l'obra est celle par défaut (du lundi au vendredi) : ses jours de travail sont des « dias úteis ». */
@@ -275,6 +306,16 @@ export function avancementObra(debut: string, fin: string, aujourdhui: string, o
   const total = joursOuvresEntre(debut, fin, ouvre)
   if (total === 0 || aujourdhui <= debut) return 0
   return Math.round((joursOuvresEntre(debut, jourPrecedent(aujourdhui), ouvre) / total) * 100)
+}
+
+/**
+ * Avancement affiché d'une obra, le même dans Obras, le Gantt et l'accueil : 100 terminée, 0 en attente ou annulée,
+ * sinon ses jours de travail écoulés (avancementObra).
+ */
+export function avancementSelonStatut(statut: unknown, debut: string, fin: string, aujourdhui: string, ouvre: JourOuvre): number {
+  if (statut === 'Terminé') return 100
+  if (statut === 'En attente' || statut === 'Annulé') return 0
+  return avancementObra(debut, fin, aujourdhui, ouvre)
 }
 
 // ── Saisie dans la fiche ──────────────────────────────────────────────────────────────────────────────────────────

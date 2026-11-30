@@ -11,11 +11,16 @@ import {
   MESSAGES_PERIODE, devisDeLObra, erreurPeriode, finDeTache, horaireAffiche, joursAffiches, memeLigne,
   type DevisDeLObra, type LigneDevisPlanifiable, type RefLigneDevis,
 } from '@/lib/btp/gantt-taches-devis'
+import { avancementSelonStatut, calendrierDeLaFiche, obraEnRetard } from '@/lib/btp/calendrier-obra'
+import type { JourOuvre } from '@/lib/btp/equipe-par-jour'
+import { jourLocal } from '@/lib/btp/accueil'
 
 interface ChantierItem {
   id: string; titre: string; client: string; dateDebut: string
   dateFin: string; statut: string; equipe: string
   sousTaches?: SousTache[]
+  /** Pays (fériés) et semaine de travail de l'obra : calendrier commun à Obras (lib/btp/calendrier-obra.ts). */
+  codePostal?: string; joursTravail?: unknown
 }
 
 /** Délai de regroupement des écritures : un curseur qu'on fait glisser change de valeur à chaque pas. */
@@ -83,10 +88,15 @@ type GanttRow = {
   heureDebut?: string; heureFin?: string; devisNumero?: string
 }
 
-function mapChantierStatut(statut: string, dateFin: string): GanttRow['statut'] {
+/**
+ * Statut de la barre d'une obra. En retard : la règle d'Obras et de l'accueil (obraEnRetard), au moins un jour de
+ * travail perdu après la fin ; avant le 30/11/2026, la barre passait en retard dès le matin du dernier jour (fin lue à
+ * minuit UTC) et pendant un week-end chômé.
+ */
+function mapChantierStatut(statut: string, dateFin: string, aujourdhui: string, ouvre: JourOuvre): GanttRow['statut'] {
   if (statut === 'Terminé') return 'terminé'
   if (statut === 'En attente') return 'planifié'
-  if (dateFin && new Date(dateFin) < new Date()) return 'en_retard'
+  if (obraEnRetard(dateFin, aujourdhui, ouvre)) return 'en_retard'
   return 'en_cours'
 }
 
@@ -94,12 +104,6 @@ function mapChantierStatut(statut: string, dateFin: string): GanttRow['statut'] 
 const PALETTE = ['#42A5F5', '#66BB6A', '#FFA726', '#FFCA28', '#AB47BC', '#EF5350', '#42A5F5']
 function getChantierColor(index: number): string { return PALETTE[index % PALETTE.length] }
 
-function computeAvancement(dateDebut: string, dateFin: string): number {
-  const s = new Date(dateDebut).getTime(), e = new Date(dateFin).getTime(), n = Date.now()
-  if (n <= s) return 0
-  if (n >= e) return 100
-  return Math.round(((n - s) / (e - s)) * 100)
-}
 
 /** For a given row & month, return left/right % for the bar segment, or null if no overlap */
 function getSegment(rowStart: number, rowEnd: number, mStart: number, mEnd: number) {
@@ -322,11 +326,14 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
   // Build rows
   const active = chantiers.filter(c => c.dateDebut && c.dateFin && c.statut !== 'Terminé')
   const rows: GanttRow[] = []
+  // Avancement et retard en jours de travail de chaque obra, comme dans Obras (30/11/2026).
+  const aujourdhui = jourLocal(new Date())
   active.forEach((c, idx) => {
+    const ouvre = calendrierDeLaFiche(c, isPt ? 'PT' : 'FR')
     rows.push({
       id: c.id, nom: c.client || c.titre, responsable: c.equipe || c.client || '',
-      debut: c.dateDebut, fin: c.dateFin, avancement: computeAvancement(c.dateDebut, c.dateFin),
-      statut: mapChantierStatut(c.statut, c.dateFin), couleur: getChantierColor(idx), isChantier: true,
+      debut: c.dateDebut, fin: c.dateFin, avancement: avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhui, ouvre),
+      statut: mapChantierStatut(c.statut, c.dateFin, aujourdhui, ouvre), couleur: getChantierColor(idx), isChantier: true,
     })
     sousTaches.filter(st => st.chantierId === c.id).forEach(st => {
       // Avec un horaire, en retard après l'heure de fin du dernier jour (et non dès le matin de ce jour).

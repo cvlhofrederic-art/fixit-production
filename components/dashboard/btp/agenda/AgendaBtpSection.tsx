@@ -323,7 +323,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     evenements: contexteDuJour?.evenements ?? [], agendas: contexteDuJour?.agendas ?? agendas, agendasMasques: masques, reservations: bookings, chantiers,
   })
   const compteType = (type: EvenementEcran['type']) => duJour.filter(el => el.genre === 'evenement' && el.evenement.type === type).length
-  const fins = chronogrammeFins(chantiers, aujourdhui)
+  // En retard : un jour de travail perdu (règle d'Obras), pas seulement la date passée.
+  const fins = chronogrammeFins(chantiers, aujourdhui, isPt ? 'PT' : 'FR')
   const finsProches = fins.filter(l => l.joursRestants >= 0 && l.joursRestants <= 7).length
   const enRetard = fins.filter(l => l.enRetard).length
 

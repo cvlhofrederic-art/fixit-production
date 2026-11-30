@@ -26,7 +26,10 @@ import { cleanup, render, waitFor, act } from '@testing-library/react'
 const ATTENTE = { timeout: 10_000 }
 
 /** Obras de la société : CA porté par le budget (ni situation ni facture), aucun coût. */
-type ObraSimulee = { id: string; titre: string; client: string; adresse: string; date_debut: string; date_fin: string; budget: number; statut: string }
+type ObraSimulee = {
+  id: string; titre: string; client: string; adresse: string; date_debut: string; date_fin: string; budget: number; statut: string
+  code_postal?: string; jours_travail?: unknown
+}
 
 // Deux obras de 30 000 € et 10 000 € qui se terminent aujourd'hui : la première est en cours, sa fin prévue est dépassée ;
 // la seconde est terminée. Elles partagent donc la même période, du 29/11/2025 au 29/11/2026. Une obra ancienne
@@ -307,5 +310,57 @@ describe('Rentabilidade : charges fixes de la société dans le bénéfice net d
     const carteFr = [...c.querySelectorAll<HTMLElement>('.v5-card[style*="border-left"]')].find(el => el.textContent?.includes('Moradia Gaia')) as HTMLElement
     expect(libelleDetail(carteFr, 'Charges fixes')).toBe('Charges fixes (9 % du CA)')
     expect(ligneDetail(carteFr, 'Charges fixes')).toBe(`-${formatPrice(2700, 'fr')}`)
+  })
+})
+
+// « Sois cohérent » (30/11/2026) : les durées de Rentabilidade se comptent en jours de travail de chaque obra, comme Obras.
+describe('Rentabilidade : durées en jours de travail de chaque obra', () => {
+  it('Moradia Gaia, du 01/10 au dimanche 29/11, au Portugal : 41 dias úteis (week-ends et 5 de outubro exclus), pas 59 jours', async () => {
+    const c = monter()
+    await attendreResultats(c)
+    expect(c.textContent).toContain('Rua das Flores 10 · Em curso · 41 dias úteis')
+  })
+
+  it('obra qui travaille aussi le samedi : « dias de trabalho », les neuf samedis comptés (50)', async () => {
+    etat.obras = [{ ...OBRAS_SUR_UN_AN[0], jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } }, ...OBRAS_SUR_UN_AN.slice(1)]
+    const c = monter()
+    await attendreResultats(c)
+    expect(c.textContent).toContain('Rua das Flores 10 · Em curso · 50 dias de trabalho')
+  })
+
+  it('fériés du pays de l’obra (code postal) : Armazém Maia, 01/03 → 29/11, 190 dias úteis au Portugal, 188 en France', async () => {
+    // Fériés de semaine sur la période : Portugal 5 (3/4, 1/5, 4/6, 10/6, 5/10) ; France 7 (6/4, 1/5, 8/5, 14/5, 25/5, 14/7, 11/11).
+    const c = monter()
+    await attendreResultats(c)
+    expect(c.textContent).toContain('Rua do Porto 2 · Concluída · 190 dias úteis')
+    cleanup()
+    etat.obras = OBRAS_SUR_UN_AN.map(o => (o.id === 'c2' ? { ...o, code_postal: '13008' } : o))
+    const fr = monter()
+    await attendreResultats(fr)
+    expect(fr.textContent).toContain('Rua do Porto 2 · Concluída · 188 dias úteis')
+  })
+})
+
+describe('Rentabilidade : détail d’une obra en jours de travail', () => {
+  it('Moradia Gaia (fin le 20/11) : 41 / 36 dias úteis, +5 dias úteis de atraso, 22 dias úteis/mês, simulateur en dias úteis', async () => {
+    const c = monter()
+    await attendreResultats(c)
+    const ligneGaia = [...c.querySelectorAll<HTMLElement>('tr')].find(tr => tr.textContent?.startsWith('Moradia Gaia')) as HTMLElement
+    await act(async () => { ligneGaia.click() })
+    // Du 01/10 au 20/11 : 36 dias úteis ; du 21/11 au dimanche 29/11, cinq jours de travail perdus (23 au 27).
+    await waitFor(() => expect(c.textContent).toContain('41 / 36 dias úteis'), ATTENTE)
+    expect(c.textContent).toContain('+5 dias úteis de atraso')
+    expect(c.textContent).toContain('22 dias úteis/mês')
+    expect(c.textContent).toContain('Dias úteis adicionais')
+  })
+
+  it('obra qui travaille aussi le samedi : 26 dias de trabalho/mês et « Dias de trabalho adicionais »', async () => {
+    etat.obras = [{ ...OBRAS_SUR_UN_AN[0], jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } }, ...OBRAS_SUR_UN_AN.slice(1)]
+    const c = monter()
+    await attendreResultats(c)
+    const ligneGaia = [...c.querySelectorAll<HTMLElement>('tr')].find(tr => tr.textContent?.startsWith('Moradia Gaia')) as HTMLElement
+    await act(async () => { ligneGaia.click() })
+    await waitFor(() => expect(c.textContent).toContain('26 dias de trabalho/mês'), ATTENTE)
+    expect(c.textContent).toContain('Dias de trabalho adicionais')
   })
 })
