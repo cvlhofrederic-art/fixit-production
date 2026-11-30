@@ -25,8 +25,11 @@ import { SOURCES_DES_COLONNES, colonnesModifiees, mapToSupabase } from '@/lib/ho
 // par chantier (26/11/2026), à appliquer en production AVANT la fusion de la PR qui l'apporte, et
 // chantiers_btp.equipe_par_jour (jsonb NOT NULL, objet vide par défaut), ajoutée par la migration 20261128f de l'équipe
 // jour par jour (28/11/2026) ; sans elle, la route enregistre une obra sans jour retouché et refuse une retouche (409).
+// Plus chantiers_btp.jours_travail (jsonb NOT NULL, objet vide par défaut), ajoutée par la migration 20261130 des jours
+// de travail (29/11/2026), à appliquer avant la fusion ; sans elle, la route enregistre une obra du lundi au vendredi
+// pour toute l'équipe et refuse un samedi travaillé ou les jours d'un employé (409).
 const RELEVE_PRODUCTION: Record<TableEcrivable, string> = {
-  chantiers_btp: 'id:uuid!*, owner_id:uuid!, titre:text!, client:text, adresse:text, latitude:double precision, longitude:double precision, geo_rayon_m:integer!*, date_debut:date, date_fin:date, budget:numeric, statut:text!*, description:text, equipe:text, created_at:timestamptz!*, updated_at:timestamptz!*, marge_prevue_pct:numeric, tva_taux:numeric*, montant_facture:numeric*, acompte_recu:numeric*, penalite_retard_jour:numeric*, ville:text, code_postal:text, sous_taches:jsonb!*, membres_ids:uuid[]!*, alerte_meteo:boolean!*, equipe_par_jour:jsonb!*',
+  chantiers_btp: 'id:uuid!*, owner_id:uuid!, titre:text!, client:text, adresse:text, latitude:double precision, longitude:double precision, geo_rayon_m:integer!*, date_debut:date, date_fin:date, budget:numeric, statut:text!*, description:text, equipe:text, created_at:timestamptz!*, updated_at:timestamptz!*, marge_prevue_pct:numeric, tva_taux:numeric*, montant_facture:numeric*, acompte_recu:numeric*, penalite_retard_jour:numeric*, ville:text, code_postal:text, sous_taches:jsonb!*, membres_ids:uuid[]!*, alerte_meteo:boolean!*, equipe_par_jour:jsonb!*, jours_travail:jsonb!*',
   charges_fixes: 'id:uuid!*, owner_id:uuid!, label:text!, montant:numeric!, frequence:text!, categorie:text!, date_debut:date, date_fin:date, created_at:timestamptz*, updated_at:timestamptz*',
   dc4_btp: 'id:uuid!*, owner_id:uuid!, entreprise:text!*, siret:text*, responsable:text*, email:text*, telephone:text*, adresse:text*, chantier:text*, lot:text*, montant_marche:numeric*, taux_tva:numeric*, statut:text!*, date_agrement:date, dc4_genere:boolean*, created_at:timestamptz*, updated_at:timestamptz*, chantier_id:uuid',
   dce_analyses_btp: 'id:uuid!*, owner_id:uuid!, titre:text!*, country:text*, project_type:text*, status:text!*, result:jsonb*, created_at:timestamptz*',
@@ -46,7 +49,7 @@ const TYPE_DU_RELEVE: Record<string, string> = {
   boolean: 'booleen', date: 'date', time: 'heure', jsonb: 'json',
 }
 /** Colonnes jsonb dont la forme est contrôlée de près (au lieu de « tout JSON ») : leur type de liste blanche. */
-const TYPE_PARTICULIER: Record<string, string> = { 'chantiers_btp.equipe_par_jour': 'equipe_jours' }
+const TYPE_PARTICULIER: Record<string, string> = { 'chantiers_btp.equipe_par_jour': 'equipe_jours', 'chantiers_btp.jours_travail': 'jours_travail' }
 
 function colonnesDuReleve(table: TableEcrivable) {
   return RELEVE_PRODUCTION[table].split(', ').map(entree => {

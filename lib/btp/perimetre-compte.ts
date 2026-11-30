@@ -109,6 +109,9 @@ export const COLONNES_VUE_RESTREINTE: Record<string, readonly string[]> = {
     'statut', 'date_debut', 'date_fin', 'description', 'membres_ids', 'created_at',
     // Le téléphone du salarié programme l'alerte météo de ses chantiers soumis à l'alerte (26/11/2026).
     'alerte_meteo',
+    // Semaine de travail de l'obra (29/11/2026) : l'avancement que voit le salarié se compte en jours de travail, comme
+    // celui du gérant. Aucun montant.
+    'jours_travail',
   ],
 }
 

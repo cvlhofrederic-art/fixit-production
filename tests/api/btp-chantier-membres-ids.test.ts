@@ -23,6 +23,8 @@ const h = vi.hoisted(() => {
     alerteAbsente: false,
     /** Colonne equipe_par_jour (migration 20261128f) absente : une obra sans jour retouché s'enregistre sans elle. */
     equipeAbsente: false,
+    /** Colonne jours_travail (migration 20261130) absente : une obra du lundi au vendredi s'enregistre sans elle. */
+    joursAbsente: false,
     chantiers: [] as Ligne[],
     /** Employés (membres_btp) : la route vérifie que ceux affectés au chantier sont du compte. */
     membres: [] as Ligne[],
@@ -64,6 +66,9 @@ const h = vi.hoisted(() => {
       if (table === 'chantiers_btp' && etat.equipeAbsente && 'equipe_par_jour' in valeur) {
         return { data: null, error: { code: 'PGRST204', message: "Could not find the 'equipe_par_jour' column of 'chantiers_btp' in the schema cache" } }
       }
+      if (table === 'chantiers_btp' && etat.joursAbsente && 'jours_travail' in valeur) {
+        return { data: null, error: { code: 'PGRST204', message: "Could not find the 'jours_travail' column of 'chantiers_btp' in the schema cache" } }
+      }
       if (operation === 'insert') return { data: { id: 'nouveau', ...valeur }, error: null }
       const ligne = etat.chantiers.find(l => Object.entries(filtres).every(([c, v]) => l[c] === v))
       return ligne ? { data: { ...ligne, ...valeur }, error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } }
@@ -104,6 +109,7 @@ beforeEach(() => {
   h.etat.autreColonneAbsente = false
   h.etat.alerteAbsente = false
   h.etat.equipeAbsente = false
+  h.etat.joursAbsente = false
   h.etat.chantiers = [{ id: 'villa', owner_id: SOCIETE, titre: 'Villa', statut: 'En cours' }]
   h.etat.membres = [
     { id: M1, owner_id: SOCIETE }, { id: M2, owner_id: SOCIETE }, { id: M_AUTRE, owner_id: AUTRE_SOCIETE },
@@ -340,5 +346,119 @@ describe('POST /api/btp — équipe d’une obra jour par jour (equipe_par_jour)
       expect(String(res.json.error)).toContain('equipe_par_jour')
     }
     expect(h.etat.envois).toEqual([])
+  })
+})
+
+// Jours de travail d'une obra (migration 20261130, 29/11/2026) : semaine de travail (samedis, dimanches) et jours de
+// chaque employé. Sans la colonne, une obra du lundi au vendredi pour toute l'équipe (objet vide, envoyé par toute
+// nouvelle fiche) s'enregistre sans elle ; un samedi ou les jours d'un employé ne sont jamais perdus en silence. Quand ils
+// changent, les jours passés gardent qui était là (comme pour l'équipe habituelle).
+describe('POST /api/btp — jours de travail d’une obra (jours_travail)', () => {
+  it('colonne absente, du lundi au vendredi : la création réussit sans la colonne, avec un avertissement', async () => {
+    h.etat.colonneAbsente = false
+    h.etat.joursAbsente = true
+    const res = await ecrire({ action: 'insert', data: { titre: 'Moradia', membres_ids: [M1], jours_travail: {} } })
+    expect(res.status).toBe(201)
+    expect(h.etat.envois.map(e => 'jours_travail' in e.valeur)).toEqual([true, false])
+    expect(h.etat.avertissements).toEqual([expect.stringContaining('migration 20261130')])
+  })
+
+  it('colonne absente, samedi coché : refus 409 qui le dit (français et portugais), rien n’est réécrit', async () => {
+    h.etat.colonneAbsente = false
+    h.etat.joursAbsente = true
+    const res = await ecrire({ action: 'insert', data: { titre: 'Moradia', jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } } })
+    expect(res.status).toBe(409)
+    expect(String(res.json.error)).toContain('les jours de travail (samedis, dimanches, jours de chaque employé) attendent')
+    expect(String(res.json.error)).toContain('os dias de trabalho (sábados, domingos, dias de cada colaborador) aguardam')
+    expect(h.etat.envois).toHaveLength(1)
+  })
+
+  it('forme normalisée à l’écriture : jours triés, employés en minuscules, employé qui vient tous les jours retiré', async () => {
+    h.etat.colonneAbsente = false
+    // M1 et M2 sont de l'équipe habituelle : leurs jours sont gardés (ceux d'un employé hors de l'équipe partent).
+    h.etat.chantiers = [{ id: 'villa', owner_id: SOCIETE, titre: 'Villa', statut: 'En cours', membres_ids: [M1, M2], jours_travail: {} }]
+    const res = await ecrire({ action: 'update', id: 'villa', data: { jours_travail: {
+      semaine: [6, 1, 2, 3, 4, 5], sauf: { [M1.toUpperCase()]: [4, 2], [M2]: [] },
+    } } })
+    expect(res.status).toBe(200)
+    expect(h.etat.envois[0].valeur.jours_travail).toEqual({ semaine: [1, 2, 3, 4, 5, 6], sauf: { [M1]: [2, 4] } })
+  })
+
+  it('création : forme normalisée aussi, sans les jours d’un employé hors de l’équipe envoyée', async () => {
+    h.etat.colonneAbsente = false
+    const res = await ecrire({ action: 'insert', data: { titre: 'Moradia', membres_ids: [M1], jours_travail: {
+      semaine: [6, 5, 4, 3, 2, 1], sauf: { [M1.toUpperCase()]: [4, 2], [M2]: [3] },
+    } } })
+    expect(res.status).toBe(201)
+    expect(h.etat.envois[0].valeur.jours_travail).toEqual({ semaine: [1, 2, 3, 4, 5, 6], sauf: { [M1]: [2, 4] } })
+  })
+
+  it('forme refusée (jour hors 1-7, semaine vide, autre clé, employé mal formé, « __proto__ ») : 400 qui nomme la colonne', async () => {
+    h.etat.colonneAbsente = false
+    for (const jours of [{ semaine: [0] }, { semaine: [] }, { couleur: 'rouge' }, { sauf: { m1: [1] } }, { sauf: { [M1]: [8] } }, [1, 2]]) {
+      const res = await ecrire({ action: 'update', id: 'villa', data: { jours_travail: jours } })
+      expect(res.status, JSON.stringify(jours)).toBe(400)
+      expect(String(res.json.error)).toContain('jours_travail')
+    }
+    const piege = await POST(new NextRequest('https://vitfix.io/api/btp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+      body: '{"table":"chantiers_btp","action":"update","id":"villa","data":{"jours_travail":{"__proto__":{"semaine":[1]}}}}',
+    }))
+    expect(piege.status).toBe(400)
+    expect(h.etat.envois).toEqual([])
+  })
+
+  describe('le calendrier change : le passé ne bouge pas', () => {
+    beforeEach(() => {
+      h.etat.colonneAbsente = false
+      h.etat.chantiers = [{
+        id: 'villa', owner_id: SOCIETE, titre: 'Villa', statut: 'En cours', date_debut: '2026-11-30', code_postal: '13008',
+        membres_ids: [M1], equipe_par_jour: {}, jours_travail: {},
+      }]
+    })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('samedi coché un mardi 08/12 : le samedi 05/12, passé, reste chômé (inscrit vide)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T10:00:00Z') })
+      const res = await ecrire({ action: 'update', id: 'villa', data: { jours_travail: { semaine: [1, 2, 3, 4, 5, 6] } } })
+      expect(res.status).toBe(200)
+      expect(h.etat.envois[0].valeur).toMatchObject({ jours_travail: { semaine: [1, 2, 3, 4, 5, 6] }, equipe_par_jour: { '2026-12-05': [] } })
+    })
+
+    it('M1 ne vient plus que lundi, mercredi et vendredi (jeudi 03/12) : le mardi passé le garde', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-03T10:00:00Z') })
+      const res = await ecrire({ action: 'update', id: 'villa', data: { jours_travail: { sauf: { [M1]: [2, 4] } } } })
+      expect(res.status).toBe(200)
+      expect(h.etat.envois[0].valeur.equipe_par_jour).toEqual({ '2026-12-01': [M1] })
+    })
+
+    it('onglet Affectations (membres_ids seuls) : figé selon les jours enregistrés de chacun', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-03T10:00:00Z') })
+      // M1 ne vient pas le mardi : ce mardi-là, personne avant l'ajout de M2.
+      h.etat.chantiers = [{ ...h.etat.chantiers[0], jours_travail: { sauf: { [M1]: [2, 4] } } }]
+      const res = await ecrire({ action: 'update', id: 'villa', data: { membres_ids: [M1, M2] } })
+      expect(res.status).toBe(200)
+      expect(h.etat.envois[0].valeur.equipe_par_jour).toEqual({ '2026-11-30': [M1], '2026-12-01': [], '2026-12-02': [M1] })
+      // Rien à nettoyer : M1 est encore dans l'équipe, ses jours restent tels quels (aucune écriture de jours_travail).
+      expect('jours_travail' in h.etat.envois[0].valeur).toBe(false)
+    })
+
+    it('employé retiré de l’équipe (onglet Affectations) : ses jours sont effacés de jours_travail', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-03T10:00:00Z') })
+      h.etat.chantiers = [{ ...h.etat.chantiers[0], membres_ids: [M1, M2], jours_travail: { semaine: [1, 2, 3, 4, 5, 6], sauf: { [M1]: [2] } } }]
+      const res = await ecrire({ action: 'update', id: 'villa', data: { membres_ids: [M2] } })
+      expect(res.status).toBe(200)
+      expect(h.etat.envois[0].valeur.jours_travail).toEqual({ semaine: [1, 2, 3, 4, 5, 6] })
+    })
+
+    it('colonne jours_travail absente de la base : l’équipe change sans écrire la colonne', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-03T10:00:00Z') })
+      const { jours_travail: _absente, ...sansColonne } = h.etat.chantiers[0]
+      h.etat.chantiers = [sansColonne]
+      const res = await ecrire({ action: 'update', id: 'villa', data: { membres_ids: [M1, M2] } })
+      expect(res.status).toBe(200)
+      expect('jours_travail' in h.etat.envois[0].valeur).toBe(false)
+    })
   })
 })

@@ -23,6 +23,7 @@ import { logger } from '@/lib/logger'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { famillesLisibles, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { COLONNES_LIEU_DEVIS } from '@/lib/btp/lieu-devis'
+import { COLONNES_DELAI_DEVIS } from '@/lib/btp/calendrier-obra'
 import { colonneRawDataAbsente } from '@/lib/documents/champs-lecture'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
 
@@ -39,7 +40,9 @@ async function lireDevis(societeId: string): Promise<Record<string, unknown>[] |
   const lire = (colonnes: string) => supabaseAdmin.from('devis').select(colonnes)
     .eq('artisan_user_id', societeId).is('deleted_at', null)
     .order('created_at', { ascending: false }).limit(PLAFOND_DEVIS)
-  let resultat = await lire(`${COLONNES_DEVIS}, ${COLONNES_LIEU_DEVIS}`)
+  // Lieu d'intervention, délai d'exécution et date de prestation : lus dans le contenu du devis (raw_data), comme pour
+  // le titulaire (l'obra créée depuis un devis en reprend l'adresse et la date de fin, en jours de travail).
+  let resultat = await lire(`${COLONNES_DEVIS}, ${COLONNES_LIEU_DEVIS}, ${COLONNES_DELAI_DEVIS}`)
   // Base sans colonne raw_data : l'ancienne colonne client_address, comme l'écran du titulaire.
   if (resultat.error && colonneRawDataAbsente(resultat.error.message)) resultat = await lire(`${COLONNES_DEVIS}, client_address`)
   if (resultat.error) {

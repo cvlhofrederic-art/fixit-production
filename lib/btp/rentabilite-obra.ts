@@ -23,7 +23,8 @@
  */
 
 import {
-  equipeDuJour, estJourOuvre, jourRetouche, jourSuivant, joursEntre, jourValide, periodeTronquee,
+  JOURS_MAX_PAR_CHANTIER, equipeDuJour, equipeHabituelleDuJour, estJourOuvre, jourRetouche, jourSuivant, joursEntre, jourValide,
+  periodeTronquee,
   type EquipeParJour, type JourOuvre,
 } from '@/lib/btp/equipe-par-jour'
 
@@ -331,11 +332,19 @@ export interface ResultatRentabiliteObra {
   valeurHT: number
   /** Jours de calendrier de la date de début à la date de fin, inclus. */
   joursCalendrier: number
+  /**
+   * Jours de travail prévus de la date de début à la date de fin, inclus, selon le calendrier de l'obra (`ouvre` : du
+   * lundi au vendredi hors fériés par défaut, samedis ou dimanches s'ils sont travaillés) : la durée en « dias úteis ».
+   */
+  joursOuvresPrevus: number
   /** Jours prévus où au moins un employé travaille. */
   joursTravailles: number
   /** Parmi eux, jours comptés sur les pointages réels. */
   joursPointes: number
-  /** Coût d'une journée de l'équipe habituelle à partir d'aujourd'hui (ou de l'estimation sans équipe). */
+  /**
+   * Coût d'une journée de l'équipe habituelle à partir d'aujourd'hui (ou de l'estimation sans équipe) : en moyenne sur
+   * les jours de travail de l'obra quand chacun ne vient pas tous les jours.
+   */
   coutJourEquipe: number
   coutMOPrevu: number
   materiauxHT: number
@@ -349,7 +358,10 @@ export interface ResultatRentabiliteObra {
   beneficePrevu: number
   margePrevuePct: number
   enRetard: boolean
-  /** Jours de calendrier écoulés après la date de fin (chantier en cours seulement). */
+  /**
+   * Jours de travail écoulés après la date de fin, aujourd'hui compris (chantier en cours seulement), selon le
+   * calendrier de l'obra : un samedi chômé n'est pas un jour de retard (29/11/2026 ; jours de calendrier avant).
+   */
   joursRetard: number
   coutRetard: number
   beneficeActuel: number
@@ -441,17 +453,26 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
   const margePrevuePct = (beneficePrevu / valeurHT) * 100
   const beneficeActuel = beneficePrevu - coutRetard
 
-  // Nombre de jours de retard : de la date de fin (exclue) à aujourd'hui, sans plafond.
-  const joursRetard = finDepassee
-    ? Math.round((Date.parse(`${e.aujourdhui}T00:00:00Z`) - Date.parse(`${e.dateFin}T00:00:00Z`)) / 86_400_000)
-    : 0
+  // Jours de retard : jours de travail de la date de fin (exclue) à aujourd'hui (inclus), plus un jour chômé où quelqu'un
+  // a travaillé (samedi retouché, pointé : il coûte, relecture adverse du 29/11/2026) ; comptés sur la période parcourue
+  // (au plus JOURS_MAX_PAR_CHANTIER jours depuis le début).
+  const joursRetard = finDepassee ? retard.filter(j => ouvre(j.jour) || j.membres.length > 0).length : 0
+  const joursPrevus = joursEntre(e.dateDebut, e.dateFin)
+  // Coût d'une journée de l'équipe habituelle à venir : en moyenne sur les jours de travail de l'obra, chacun ses jours
+  // (Paul le lundi seulement ne coûte pas tous les jours) ; sans jour de travail, toute l'équipe.
+  const joursDuCalendrier = jours.filter(j => ouvre(j.jour))
+  const coutJourEquipe = joursDuCalendrier.length === 0
+    ? habituelsAVenir.reduce((s, id) => s + couts.jour(id), 0)
+    : joursDuCalendrier.reduce((s, j) => s + equipeHabituelleDuJour(j.jour, habituelsAVenir, ouvre).reduce((t, id) => t + couts.jour(id), 0), 0)
+      / joursDuCalendrier.length
 
   return {
     valeurHT: Math.round(valeurHT),
-    joursCalendrier: joursEntre(e.dateDebut, e.dateFin).length,
+    joursCalendrier: joursPrevus.length,
+    joursOuvresPrevus: joursPrevus.filter(jour => ouvre(jour)).length,
     joursTravailles: prevusJours.filter(j => (j.source === 'pointage' || !equipeEstimee ? j.membres.length > 0 : j.cout > 0)).length,
     joursPointes: prevusJours.filter(j => j.source === 'pointage').length,
-    coutJourEquipe: Math.round(habituelsAVenir.reduce((s, id) => s + couts.jour(id), 0)),
+    coutJourEquipe: Math.round(coutJourEquipe),
     coutMOPrevu: Math.round(coutMOPrevu),
     materiauxHT: Math.round(materiauxHT),
     materiauxEstimes,
@@ -473,12 +494,19 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
 }
 
 /**
- * Date de fin repoussée de `jours` jours de calendrier (fenêtre « Prolonger » : « Non, estimer les jours
- * supplémentaires »). Fin déjà dépassée : les jours s'ajoutent à AUJOURD'HUI. Avant le 28/11/2026 ils s'ajoutaient à
- * l'ancienne date de fin : sur une obra en retard de 7 jours, « +2 jours » laissait une fin encore dans le passé.
+ * Date de fin repoussée de `jours` jours de travail de l'obra (fenêtre « Prolonger » : « Non, estimer les jours
+ * supplémentaires ») : avec le calendrier `ouvre`, un week-end chômé ne compte pas (« +2 dias úteis » un vendredi
+ * mènent au mardi) ; sans lui, des jours de calendrier. Fin déjà dépassée : les jours s'ajoutent à AUJOURD'HUI. Avant le
+ * 28/11/2026 ils s'ajoutaient à l'ancienne date de fin : sur une obra en retard de 7 jours, « +2 jours » laissait une
+ * fin encore dans le passé.
  */
-export function dateFinProlongee(dateFin: string, jours: number, aujourdhui: string): string {
+export function dateFinProlongee(dateFin: string, jours: number, aujourdhui: string, ouvre?: JourOuvre): string {
   let fin = jourValide(aujourdhui) && aujourdhui > dateFin ? aujourdhui : dateFin
-  for (let i = 0; i < Math.max(0, Math.floor(jours)); i++) fin = jourSuivant(fin)
+  const aAjouter = Math.max(0, Math.floor(jours))
+  // Un calendrier sans aucun jour de travail ne bloque pas la boucle : au plus JOURS_MAX_PAR_CHANTIER jours parcourus.
+  for (let ajoutes = 0, parcourus = 0; ajoutes < aAjouter && parcourus < JOURS_MAX_PAR_CHANTIER; parcourus++) {
+    fin = jourSuivant(fin)
+    if (!ouvre || ouvre(fin)) ajoutes++
+  }
   return fin
 }

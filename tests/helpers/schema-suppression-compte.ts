@@ -74,6 +74,7 @@ function typeDe(table: string, colonne: string): string {
     if (colonne === 'sous_taches') return "jsonb NOT NULL DEFAULT '[]'::jsonb" // migration 063
     if (colonne === 'alerte_meteo') return 'boolean NOT NULL DEFAULT false' // migration 20261126b
     if (colonne === 'equipe_par_jour') return "jsonb NOT NULL DEFAULT '{}'::jsonb" // migration 20261128f
+    if (colonne === 'jours_travail') return "jsonb NOT NULL DEFAULT '{}'::jsonb" // migration 20261130
     return 'text'
   }
   if (table === 'user_storage') return { key: 'text', value: 'jsonb' }[colonne] ?? 'uuid'

@@ -5,7 +5,8 @@
  *
  * Deux niveaux, sans rien changer à ce qui existait :
  *   1. l'équipe habituelle du chantier, `membres_ids` (migration 20261116), cochée dans la fiche ; elle travaille les
- *      jours ouvrés, du lundi au vendredi ;
+ *      jours de travail de l'obra (du lundi au vendredi par défaut, samedi et dimanche au choix, et chaque employé
+ *      certains jours seulement : jours_travail, lib/btp/calendrier-obra.ts) ;
  *   2. `equipe_par_jour` (migration 20261128f) : pour un jour donné, la liste EXACTE des employés présents, qui remplace
  *      l'équipe habituelle ce jour-là. Un samedi travaillé, un jour férié chômé, un renfort d'un jour, un absent.
  * Un jour à venir dont la liste égale l'équipe habituelle disparaît (`simplifierEquipeParJour`). Le passé, lui, ne
@@ -62,9 +63,12 @@ export function estJourOuvre(jour: string): boolean {
 
 /**
  * Calendrier des jours travaillés par l'équipe habituelle. Par défaut du lundi au vendredi ; l'écran et la route y
- * retirent les fériés nationaux de l'obra (jourOuvreDans, lib/btp/jours-feries.ts).
+ * retirent les fériés nationaux de l'obra et y appliquent sa semaine de travail (calendrierObra,
+ * lib/btp/calendrier-obra.ts). Appelé avec un employé (identifiant en minuscules), il dit si cet employé vient ce
+ * jour-là : un employé peut ne venir que certains jours de la semaine (29/11/2026). Un calendrier qui ignore ce second
+ * argument fait venir toute l'équipe habituelle chaque jour travaillé.
  */
-export type JourOuvre = (jour: string) => boolean
+export type JourOuvre = (jour: string, membreId?: string) => boolean
 
 /**
  * Jours de `debut` à `fin`, les deux inclus, au plus JOURS_MAX_PAR_CHANTIER. Liste vide si une des dates manque, est
@@ -121,9 +125,12 @@ export function formeEquipeParJourValide(valeur: unknown, formatId: RegExp): boo
     && membres.every(id => typeof id === 'string' && formatId.test(id)))
 }
 
-/** Équipe habituelle d'un jour : celle de la fiche les jours travaillés, personne le week-end (ni un jour férié). */
+/**
+ * Équipe habituelle d'un jour : celle de la fiche les jours travaillés (chacun les jours de la semaine où il vient),
+ * personne un jour chômé (week-end par défaut, jour férié).
+ */
 export function equipeHabituelleDuJour(jour: string, membresIds: readonly string[], ouvre: JourOuvre = estJourOuvre): string[] {
-  return ouvre(jour) ? identifiants(membresIds) : []
+  return ouvre(jour) ? identifiants(membresIds).filter(id => ouvre(jour, id)) : []
 }
 
 /** Le jour a une liste à lui (retouchée, ou figée par un changement de l'équipe habituelle). */
@@ -189,7 +196,8 @@ export function reprendreEquipeHabituelle(equipeParJour: EquipeParJour, jour: st
  * l'obra qui n'avaient pas de liste à eux gardent l'ancienne équipe habituelle, inscrite pour eux. Sinon changer
  * l'équipe réécrirait le passé : la main-d'œuvre déjà dépensée bougerait, et un renfort retiré plus tard disparaîtrait
  * des jours où il était là. Seuls les jours de `debut` à la veille d'`aujourdhui` sont figés ; aujourd'hui et la suite
- * prennent la nouvelle équipe.
+ * prennent la nouvelle équipe. Même règle quand c'est la semaine de travail qui change (samedis travaillés, jours d'un
+ * employé, 29/11/2026) : `ancienOuvre` est le calendrier d'avant, `ouvre` celui d'après.
  */
 export function figerJoursPasses(p: {
   debut: string | null | undefined
@@ -198,13 +206,16 @@ export function figerJoursPasses(p: {
   nouvelleEquipe: readonly string[]
   equipeParJour: EquipeParJour
   ouvre?: JourOuvre
+  /** Calendrier d'avant le changement, s'il change aussi ; sinon celui d'après. */
+  ancienOuvre?: JourOuvre
 }): EquipeParJour {
   const ouvre = p.ouvre ?? estJourOuvre
+  const ancienOuvre = p.ancienOuvre ?? ouvre
   const resultat: EquipeParJour = { ...p.equipeParJour }
-  if (!jourValide(p.aujourdhui) || memeEnsemble(p.ancienneEquipe, p.nouvelleEquipe)) return resultat
+  if (!jourValide(p.aujourdhui) || (p.ancienOuvre === undefined && memeEnsemble(p.ancienneEquipe, p.nouvelleEquipe))) return resultat
   for (const jour of joursEntre(p.debut, jourPrecedent(p.aujourdhui))) {
     if (jourInscrit(resultat, jour)) continue
-    const avant = equipeHabituelleDuJour(jour, p.ancienneEquipe, ouvre)
+    const avant = equipeHabituelleDuJour(jour, p.ancienneEquipe, ancienOuvre)
     if (!memeEnsemble(avant, equipeHabituelleDuJour(jour, p.nouvelleEquipe, ouvre))) resultat[jour] = avant
   }
   return Object.fromEntries(Object.entries(resultat).sort(([a], [b]) => parDate(a, b)))

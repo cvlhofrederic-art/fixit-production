@@ -115,6 +115,9 @@ export const COLONNES_CHANTIERS_BTP_PRODUCTION: readonly string[] = [
   // Relue le 28/11/2026 après la fusion de #870 : migrations 20261126b (alerte météo) et 20261128f (équipe jour par
   // jour), appliquées en production le même jour (27 colonnes).
   'alerte_meteo', 'equipe_par_jour',
+  // Migration 20261130 (jours de travail de l'obra et de chaque employé, 29/11/2026), à lancer avant la fusion de la PR
+  // qui l'apporte (28 colonnes).
+  'jours_travail',
 ]
 
 /** La clé que change la migration 20261128b : profiles_artisan.user_id vers le compte. */
