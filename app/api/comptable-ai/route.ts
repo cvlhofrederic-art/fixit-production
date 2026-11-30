@@ -12,6 +12,7 @@ import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
 } from '@/lib/fiscalite-pt'
+import { formePortugaise, normaliserForme } from '@/lib/formes-juridiques-portugaises'
 
 export const maxDuration = 30
 
@@ -20,6 +21,44 @@ export const maxDuration = 30
 
 const fmt = (v: number) =>
   new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v)
+
+// ── Segurança Social portugaise : taux selon la forme juridique déclarée ──────
+// Código dos Regimes Contributivos (Lei n.º 110/2009), art.º 168.º : 21,4 % pour le trabalhador independente (n.º 1),
+// 25,2 % pour l'empresário em nome individual (ENI) et le titulaire d'EIRL (n.º 4), sur le rendimento relevante (ici,
+// comme avant, 70 % des prestations de services). Mêmes taux que lib/declaration-sociale.ts, lib/config/companyTypes.ts et le
+// moteur de rentabilité BTP (ref_taux, migration 20261129r). Avant le 29/11/2026, Léa donnait 21,4 % à l'ENI.
+const TAXA_SS_INDEPENDENTE_PT = 0.214
+const TAXA_SS_ENI_EIRL_PT = 0.252
+
+/** ENI ou titulaire d'EIRL d'après la forme juridique déclarée ; undefined pour l'indépendant, une société ou rien. */
+function empresarioIndividualPt(legalForm: unknown): 'ENI' | 'EIRL' | undefined {
+  const forme = typeof legalForm === 'string' ? legalForm : ''
+  const code = formePortugaise(forme)?.code
+  if (code === 'eirl_pt') return 'EIRL'
+  if (code === 'eni') return 'ENI'
+  if (code) return undefined // société portugaise (Lda, SA, SNC…)
+  const texte = normaliserForme(forme)
+  // Abréviation seule (« EIRL », « E.I.R.L. ») ou clé eirl_pt de companyTypes ; « empresário/empresária » sans « nome ».
+  if (/\beirl(?:_pt)?\b/.test(texte)) return 'EIRL'
+  if (/\bempresari[oa]\b/.test(texte)) return 'ENI'
+  return undefined
+}
+
+/**
+ * Taux de Segurança Social d'un professionnel portugais, son statut (« trabalhador independente », « ENI »,
+ * « titular de EIRL ») et le libellé du taux (« 21,4% », « 25,2%, ENI »). Sans forme ENI ou EIRL déclarée : 21,4 %.
+ */
+function segSocialPt(legalForm: unknown): { taxa: number; estatuto: string; rotulo: string } {
+  const forme = empresarioIndividualPt(legalForm)
+  if (!forme) {
+    return { taxa: TAXA_SS_INDEPENDENTE_PT, estatuto: 'trabalhador independente', rotulo: percentPt(TAXA_SS_INDEPENDENTE_PT) }
+  }
+  const estatuto = forme === 'EIRL' ? 'titular de EIRL' : 'ENI'
+  return { taxa: TAXA_SS_ENI_EIRL_PT, estatuto, rotulo: `${percentPt(TAXA_SS_ENI_EIRL_PT)}, ${estatuto}` }
+}
+
+/** Règle des deux taux, en portugais, pour les référentiels du prompt. */
+const REGRA_SS_PT = `${percentPt(TAXA_SS_INDEPENDENTE_PT)} para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); ${percentPt(TAXA_SS_ENI_EIRL_PT)} para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4)`
 
 
 // ── Server-side enrichment: fetch BTP data directly from Supabase ──────────
@@ -414,32 +453,25 @@ function buildSystemPrompt(ctx: Record<string, any>): string {
     const isSASU = lf.includes('sasu')
     const isEURL = lf.includes('eurl')
     const isEI = lf.includes('ei') && !lf.includes('eurl') && !lf.includes('eirl')
-    // PT forms
-    const isENI = lf.includes('eni') || lf.includes('empresário')
+    // PT forms : l'ENI et le titulaire d'EIRL cotisent à 25,2 %, le gerente d'une société à la TSU
+    const formeIndividuellePt = empresarioIndividualPt(legalForm)
     const isLda = lf.includes('lda') || lf.includes('quotas')
     const isSA_PT = lf.includes('sa') && country === 'PT'
 
-    // Taux charges dirigeant selon forme juridique
-    let tauxChargesDirigeant = 0.45
+    // Charges du dirigeant selon la forme juridique : un libellé du prompt, aucun montant n'en est calculé (la variable
+    // de taux qui l'accompagnait n'était jamais lue, retirée le 29/11/2026).
     let labelDirigeant = 'Gérant (TNS ~45%)'
     if (isSAS || isSASU) {
-      tauxChargesDirigeant = 0.75
       labelDirigeant = 'Président SAS (assimilé salarié ~75%)'
     } else if (isSARL || isEURL) {
-      tauxChargesDirigeant = 0.45
       labelDirigeant = 'Gérant majoritaire SARL/EURL (TNS ~45%)'
     } else if (isEI) {
-      tauxChargesDirigeant = 0.45
       labelDirigeant = 'Entrepreneur individuel (SSI ~45%)'
     }
     if (country === 'PT') {
-      if (isENI) {
-        tauxChargesDirigeant = 0.214
-        labelDirigeant = 'ENI (Seg. Social 21.4%)'
-      } else {
-        tauxChargesDirigeant = 0.2375
-        labelDirigeant = 'Gerente Lda (TSU 23.75%)'
-      }
+      labelDirigeant = formeIndividuellePt
+        ? `${formeIndividuellePt === 'EIRL' ? 'Titular de EIRL' : 'ENI'} (Seg. Social ${percentPt(TAXA_SS_ENI_EIRL_PT)})`
+        : 'Gerente Lda (TSU 23.75%)'
     }
 
     const tauxChargesSalaries = country === 'PT' ? 0.2375 : 0.45
@@ -504,9 +536,9 @@ TVA : collectée sur toutes les factures`
   - IVA Açores: 16% / Madeira: 22%
   - IVA recuperável em compras e encargos
 **Contribuições sociais gerente :**
-  - ENI: 21.4% rendimento relevante (Seg. Social)
+  - ENI e titular de EIRL: ${percentPt(TAXA_SS_ENI_EIRL_PT)} do rendimento relevante (Seg. Social, art.º 168.º n.º 4 CRCSPSS)
   - Gerente Lda/SA: 23.75% TSU (entidade empregadora)
-  - Trabalhador independente: 21.4% base
+  - Trabalhador independente: ${percentPt(TAXA_SS_INDEPENDENTE_PT)} do rendimento relevante (art.º 168.º n.º 1)
 **Contribuições sociais trabalhadores :** 23.75% TSU (entidade) + 11% (trabalhador)
 **Derrama municipal :** até 1.5% sobre lucro tributável`
     : `
@@ -545,9 +577,10 @@ ${!isSARL && !isEURL && !isSAS && !isSASU && !isEI ? '  - Gérant TNS : ~45% SSI
 **Barème km 2026 :** 0,541€/km (≤5CV) | 0,635€/km (6CV) | 0,679€/km (7CV+)`
 
   } else if (country === 'PT') {
-    // Trabalhador independente PT (regime simplificado)
+    // Trabalhador independente PT (regime simplificado) ; ENI ou titulaire d'EIRL déclaré : 25,2 % (segSocialPt)
+    const ssPt = segSocialPt(legalForm)
     const rendRelevante = annualHT * 0.70
-    const segSocial = rendRelevante * 0.214
+    const segSocial = rendRelevante * ssPt.taxa
     const coefSimplificado = 0.75
     const baseIRS = annualHT * coefSimplificado
     // Taux de retenção na fonte des activités de la table de l'art. 151.º (art. 101.º du CIRS : 23 % depuis 2025).
@@ -560,7 +593,7 @@ ${!isSARL && !isEURL && !isSAS && !isSASU && !isEI ? '  - Gérant TNS : ~45% SSI
 
     const quarterLines = (ctx.quarterData || [0, 0, 0, 0])
       .map((ca: number, q: number) => {
-        const ssQ = ca * 0.70 * 0.214
+        const ssQ = ca * 0.70 * ssPt.taxa
         // Declaração trimestral SS do trimestre q : até ao fim do mês seguinte (abril, julho, outubro, janeiro N+1)
         const prazoSS = ['Abril', 'Julho', 'Outubro', 'Janeiro (N+1)'][q]
         return `  T${q + 1} : Faturação s/IVA ${fmt(ca)} → SS estimada ${fmt(ssQ)} | Declaração SS: ${prazoSS}`
@@ -575,7 +608,7 @@ Faturação anual c/IVA        : ${fmt(annualCA)}
 Faturação anual s/IVA        : ${fmt(annualHT)}
 Despesas totais              : ${fmt(totalExpenses)}
 Rendimento relevante (70%)   : ${fmt(rendRelevante)}
-Seg. Social (21,4%)          : ${fmt(segSocial)}
+Seg. Social (${ssPt.rotulo})          : ${fmt(segSocial)}
 IRS retido na fonte (~${percentPt(taxaRetencao)}, hipótese tabela 151.º): ${fmt(irsEstimado)}
 Resultado líquido estimado   : ${fmt(net)}
 Regime Simplificado          : ${pctRS}% / 200 000 €
@@ -590,7 +623,7 @@ ${quarterLines}`
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🏗️ REFERENCIAL TÉCNICO CONSTRUÇÃO PT ${currentYear} (Independente)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-**Seg. Social trabalhador independente:** 21,4% sobre rendimento relevante (70% serviços)
+**Seg. Social:** ${REGRA_SS_PT}, sobre o rendimento relevante (70% serviços)
 **Pagamento SS mensal:** até dia 20 do mês seguinte
 **Declaração trimestral SS:** janeiro, abril, julho, outubro (Portal Seg. Social Direta)
 **Isenção SS 1.º ano:** primeiros 12 meses de atividade (art.º 169.º CRCSPSS)
@@ -688,7 +721,7 @@ au Portugal.
 FORMES JURIDIQUES PORTUGAISES :
   • ENI (Empresário em Nome Individual) — équivalent micro-entreprise PT
     └ Regime Simplificado : CA < 200 000 € → base IRS = coef 0,75 (activités de la tabela do art.º 151.º), 0,35 (autres prestações de serviços) ou 0,15 (vendas)
-    └ Contribuição Segurança Social : 21,4% base contributiva (21,4% TI)
+    └ Contribuição Segurança Social : ${percentPt(TAXA_SS_ENI_EIRL_PT)} du rendimento relevante (art.º 168.º n.º 4 CRCSPSS), comme le titular de EIRL ; ${percentPt(TAXA_SS_INDEPENDENTE_PT)} = trabalhador independente simple (n.º 1)
     └ IVA : isenção art.53.º CIVA si CA de l'année précédente ≤ 15 000 € ; entre 15 000 € et 18 750 € dans l'année, maintenue jusqu'au 31/12 ; au-delà de 18 750 €, fin immédiate
   • Sociedade Unipessoal por Quotas (Lda) — équivalent EURL
     └ IRC ${ircPtTexte} sur bénéfice + derrama municipal 0-1,5% selon commune
@@ -972,9 +1005,10 @@ export async function POST(request: NextRequest) {
       const ht = (ctx.annualCAHT ?? 0) as number
       const ca = (ctx.annualCA ?? 0) as number
       const totalDep = (ctx.totalExpenses ?? 0) as number
-      // Seg. Social: 21,4% sobre rendimento relevante = 70% dos serviços
+      // Seg. Social sobre rendimento relevante = 70% dos serviços : 21,4% (independente) ou 25,2% (ENI, titular de EIRL)
+      const ssPt = segSocialPt(ctx.legalForm)
       const rendRelevante = ht * 0.70
-      const segSocial = rendRelevante * 0.214
+      const segSocial = rendRelevante * ssPt.taxa
       // IRS estimé : retenção na fonte des activités de la table de l'art. 151.º (art. 101.º du CIRS : 23 % depuis 2025)
       const irsRetido = ht * RETENCAO_CAT_B_PT.tabela151
       const resultado = ht - segSocial - irsRetido - totalDep
@@ -987,7 +1021,7 @@ export async function POST(request: NextRequest) {
       // ── Declarações trimestrais PT
       const quarterLinesPt = (ctx.quarterData as number[] || [0, 0, 0, 0])
         .map((caQ: number, q: number) => {
-          const ssQ = caQ * 0.70 * 0.214
+          const ssQ = caQ * 0.70 * ssPt.taxa
           // IVA declaração periódica trimestral: até dia 20 do 2.º mês seguinte ao trimestre (pagamento até dia 25)
           const prazoIVA = ['20 maio', '20 agosto', '20 novembro', '20 fevereiro (N+1)'][q]
           // SS declaração trimestral: janeiro, abril, julho, outubro
@@ -1014,7 +1048,7 @@ Faturação anual c/IVA (${currentYear})   : ${fmtPt(ca)}
 Faturação anual s/IVA (${currentYear})   : ${fmtPt(ht)}
 Despesas totais dedutíveis       : ${fmtPt(totalDep)}
 Rendimento relevante SS (70%)    : ${fmtPt(rendRelevante)}
-Seg. Social estimada (21,4%)     : ${fmtPt(segSocial)}
+Seg. Social estimada (${ssPt.rotulo})     : ${fmtPt(segSocial)}
 IRS retido na fonte (~${retTabela}, hipótese tabela 151.º): ${fmtPt(irsRetido)}
 Resultado líquido estimado       : ${fmtPt(resultado)}
 Regime Simplificado utilizado    : ${pctRS}% / 200 000 €
@@ -1057,7 +1091,8 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
   - Prazos (regime trimestral): até 20 de maio (T1), 20 de agosto (T2), 20 de novembro (T3) e 20 de fevereiro N+1 (T4); pagamento até ao dia 25.
   - **Autoliquidação IVA (art.º 2.º n.º 1 alínea j) CIVA):** nas subempreitadas de construção B2B (prestador → empreiteiro geral), o IVA é liquidado pelo adquirente (autoliquidação/reverse charge). O prestador emite fatura sem IVA com a menção "IVA autoliquidado pelo adquirente". Esta regra aplica-se a serviços de construção, instalação elétrica, canalização, carpintaria, pintura, etc., quando prestados a outro sujeito passivo com atividade de construção. O adquirente lança o IVA no campo 3 (entregue) e campo 13 (dedutível) da DP IVA.
 - **Segurança Social (trabalhador independente):**
-  - Taxa: **21,4%** sobre o **rendimento relevante** = 70% das prestações de serviços (regime independente).
+  - Taxa: **${percentPt(TAXA_SS_INDEPENDENTE_PT)}** sobre o **rendimento relevante** = 70% das prestações de serviços (regime independente, art.º 168.º n.º 1 CRCSPSS).
+  - **Empresário em nome individual (ENI) e titular de EIRL:** taxa **${percentPt(TAXA_SS_ENI_EIRL_PT)}** sobre o rendimento relevante (art.º 168.º n.º 4 CRCSPSS), e não ${percentPt(TAXA_SS_INDEPENDENTE_PT)}.
   - Pagamento **mensal**: até ao dia **20 do mês seguinte** (ex: SS de janeiro → pagar até 20 de fevereiro).
   - **Declaração trimestral** de rendimentos: janeiro (T4 anterior), abril (T1), julho (T2), outubro (T3), via Portal da Segurança Social Direta (segurancasocial.pt).
   - IAS ${ias.ano}: **${eurPt(ias.valor)}/mês**, referência da isenção por acumulação com emprego (4 × IAS) e do limite do IRS Jovem (55 × IAS).
@@ -1107,7 +1142,7 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
 **IVA serviços gerais construção/remodelação:** 23%
 **Isenção IVA art.53.º CIVA:** ≤ 15 000 € de faturação no ano anterior (desde 2025); entre 15 000 € e 18 750 € no ano, mantém-se até 31 de dezembro; acima de 18 750 €, cessa de imediato
 **Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** subempreitadas B2B construção → o adquirente (empreiteiro geral) liquida o IVA; o prestador emite fatura sem IVA com menção "IVA autoliquidado pelo adquirente"
-**Seg. Social trabalhador independente:** 21,4% × 70% rendimento serviços | pagamento mensal até dia 20
+**Seg. Social:** ${REGRA_SS_PT}, × 70% rendimento serviços | pagamento mensal até dia 20
 **Isenção SS 1.º ano:** isenção total nos primeiros 12 meses de atividade (art.º 169.º CRCSPSS)
 **Isenção SS por acumulação (art.º 157.º CRCSPSS):** independente + trabalhador por conta de outrem → isenção se o rendimento relevante médio mensal for inferior a 4 × IAS (${eurPt(isencaoSs.valor)}/mês em ${isencaoSs.ano}) e o emprego, noutra entidade, pagar pelo menos 1 IAS
 **IRS Regime Simplificado, coeficientes (art.º 31.º CIRS):** 0,75 (atividades da tabela do art.º 151.º), 0,35 (outras prestações de serviços), 0,15 (vendas de mercadorias e produtos)
@@ -1207,14 +1242,16 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
   if (locale === 'pt') {
     const ano = new Date().getFullYear()
     const ircGeral = Math.round(tauxIrc(ano).general * 100) // IRC de l'année (lib/fiscalite-pt.ts)
-    const segSocial = ht * 0.70 * 0.214  // Taxa SS trabalhador independente PT (sobre rendimento relevante 70%)
+    // Taxa SS sobre rendimento relevante 70% : trabalhador independente 21,4%, ENI ou titular de EIRL declarado 25,2%
+    const ssPt = segSocialPt(ctx.legalForm)
+    const segSocial = ht * 0.70 * ssPt.taxa
     // IRS estimé : retenção na fonte des activités de la table de l'art. 151.º (art. 101.º du CIRS : 23 % depuis 2025)
     const taxaRetencao = RETENCAO_CAT_B_PT.tabela151
     const irs = ht * taxaRetencao
     const net = ht - segSocial - irs - totalExpenses
 
     if (msgLower.includes('segurança social') || msgLower.includes('seg. social') || msgLower.includes('cotização') || msgLower.includes('contribui')) {
-      return `💳 **Contribuições Segurança Social ${ano} (Portugal)**\n\nFaturação anual s/IVA: **${fmt(ht)}**\nRendimento relevante (70%): **${fmt(ht * 0.70)}**\nTaxa SS (trabalhador independente): **21,4%**\n\n**Total SS estimado: ${fmt(segSocial)}**\n\n💡 **Atenção:** As contribuições são calculadas sobre o rendimento relevante (70% das prestações de serviços). Pagamento **mensal até ao dia 20** do mês seguinte. Declaração trimestral via Portal da Segurança Social Direta (jan/abr/jul/out).\n\n*⚠️ Valores indicativos. Consulte um TOC/ROC para validação oficial.*`
+      return `💳 **Contribuições Segurança Social ${ano} (Portugal)**\n\nFaturação anual s/IVA: **${fmt(ht)}**\nRendimento relevante (70%): **${fmt(ht * 0.70)}**\nTaxa SS (${ssPt.estatuto}): **${percentPt(ssPt.taxa)}**\n\n**Total SS estimado: ${fmt(segSocial)}**\n\n💡 **Atenção:** As contribuições são calculadas sobre o rendimento relevante (70% das prestações de serviços). Taxas: ${REGRA_SS_PT}. Pagamento **mensal até ao dia 20** do mês seguinte. Declaração trimestral via Portal da Segurança Social Direta (jan/abr/jul/out).\n\n*⚠️ Valores indicativos. Consulte um TOC/ROC para validação oficial.*`
     }
 
     if (msgLower.includes('irs') || msgLower.includes('retenção') || msgLower.includes('retenç')) {
@@ -1229,11 +1266,11 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     }
 
     if (msgLower.includes('resultado') || msgLower.includes('net') || msgLower.includes('lucro') || msgLower.includes('bénéfice')) {
-      return `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~21,4%): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
+      return `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
     }
 
     if (msgLower.includes('estatuto') || msgLower.includes('estrutura') || msgLower.includes('juridic')) {
-      return `🏢 **Formas jurídicas — Artesãos Portugal**\n\n| Forma | Faturação máx. | Contribuições | Complexidade |\n|---|---|---|---|\n| **Recibos Verdes** | 200 000 € | SS 21,4% + IRS | Simples |\n| **ENI** | Ilimitado | SS + IRS real | Moderada |\n| **Unipessoal Lda** | Ilimitado | SS + IRC ${ircGeral}% | Moderada |\n| **Lda/SA** | Ilimitado | SS + IRC + dists. | Complexa |\n\n💡 **Recomendação:** Recibos verdes até ~80k€. Acima → ENI ou Unipessoal Lda para otimizar IRC vs IRS.\n\n*⚠️ Consulte um advogado/TOC para a sua situação específica.*`
+      return `🏢 **Formas jurídicas — Artesãos Portugal**\n\n| Forma | Faturação máx. | Contribuições | Complexidade |\n|---|---|---|---|\n| **Recibos Verdes** | 200 000 € | SS ${percentPt(TAXA_SS_INDEPENDENTE_PT)} + IRS | Simples |\n| **ENI** | Ilimitado | SS ${percentPt(TAXA_SS_ENI_EIRL_PT)} + IRS real | Moderada |\n| **Unipessoal Lda** | Ilimitado | SS + IRC ${ircGeral}% | Moderada |\n| **Lda/SA** | Ilimitado | SS + IRC + dists. | Complexa |\n\n💡 **Recomendação:** Recibos verdes até ~80k€. Acima → ENI ou Unipessoal Lda para otimizar IRC vs IRS.\n\n*⚠️ Consulte um advogado/TOC para a sua situação específica.*`
     }
 
     return `🤖 **Léa — Contabilista IA BTP Portugal ${ano}**\n\nPosso ajudá-lo com:\n\n**📊 Cálculos financeiros**\n- Resultado líquido, margens por obra, tesouraria\n- IVA, IRS, Segurança Social por período\n\n**⚖️ Fiscalidade & Declarações**\n- Declaração Mod. 3 IRS, Declaração Periódica IVA\n- Contribuições Segurança Social (trimestral)\n- e-Fatura, SAF-T, ATCUD\n\n**🏢 Conselho estratégico**\n- Escolha de forma jurídica\n- Otimização de encargos\n- Apoios: Portugal 2030, IEFP, Reabilitação Urbana\n\n**📋 Conformidade legal**\n- Menções obrigatórias orçamentos/faturas\n- Checklists mensais/trimestrais\n\nColoque a sua questão!`

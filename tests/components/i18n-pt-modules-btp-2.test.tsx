@@ -343,7 +343,7 @@ const TAUX = [
   { id: '10', juridiction: 'PT', type_charge: 'derrama_municipal', regime: 'all', taux: 1.5, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Lei das Finanças Locais', description: null },
 ]
 const routeurRentabilidade = async (url: string) => {
-  if (url.includes('table=charges_fixes')) return json([])
+  if (url.includes('table=charges_fixes')) return json({ charges_fixes: [] })
   if (url.includes('table=chantiers')) return json({ chantiers: [
     { id: 'c1', titre: 'Moradia Gaia', client: 'Ana Costa', adresse: 'Rua das Flores 10', date_debut: '2026-10-01', date_fin: '2026-11-10', budget: 45000, statut: 'En cours' },
     { id: 'c3', titre: 'Escola Braga', client: 'Câmara Municipal', adresse: 'Av. Central 1', date_debut: '2026-06-01', date_fin: '2026-09-30', budget: 8000, statut: 'Terminé' },
