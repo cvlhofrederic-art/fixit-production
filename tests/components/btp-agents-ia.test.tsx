@@ -40,6 +40,7 @@ import AgentsIaBtp from '@/components/dashboard/btp/agents-ia/AgentsIaBtp'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { buildDefaultCategories } from '@/hooks/useModuleCategories'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import type { AgentBtp } from '@/lib/btp/agents/agents'
 
 beforeEach(() => {
   h.corps = []
@@ -156,13 +157,12 @@ describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
     expect(valeur('--v54-texte-sur-or')).toBe('#1a1a1a')
   })
 
-  it('avatar de Max (fond bleu foncé plein) : son image remplit le cadre, sans anneau blanc ; les autres inchangés', () => {
-    expect(theme).toMatch(/\.cadre\[data-agent-btp='max'\] img \{\s*padding: 0;\s*object-fit: cover;/)
-    // Seul Max est visé : aucune autre règle d'avatar par agent.
-    expect(theme.match(/data-agent-btp='/g)).toHaveLength(1)
+  it('avatars sur fond blanc, Max compris (30/11/2026) : plus de règle d’avatar propre à un agent', () => {
+    // La règle du 29/11/2026 (image de Max du syndic, fond bleu plein, étirée sur le cadre) n'a plus lieu d'être.
+    expect(theme).not.toMatch(/data-agent-btp='/)
     render(<AgentsIaBtp agent="max" isPt={false} artisanId="fiche-1" userId="societe-1" />)
     const avatars = document.querySelectorAll('[data-agent-btp="max"] img')
-    expect([...avatars].map((img) => img.getAttribute('src'))).toEqual(['/max-avatar.png', '/max-avatar.png'])
+    expect([...avatars].map((img) => img.getAttribute('src'))).toEqual(['/images/agents-btp/max.webp', '/images/agents-btp/max.webp'])
   })
 
   it('toute la hauteur de la zone de contenu : conversation dans la zone étirée, notifications à côté (29/11/2026)', () => {
@@ -198,7 +198,7 @@ describe('page d’un agent BTP — la page agent du syndic v54', () => {
     expect(screen.getByText('Planification IA')).toBeVisible()
     expect(screen.getByText('J’organise votre planning, vos équipes et vos échéances.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Chantiers en retard' })).toBeVisible()
-    expect(document.querySelector('img')?.getAttribute('src')).toBe('/tempo-avatar.png')
+    expect(document.querySelector('img')?.getAttribute('src')).toBe('/images/agents-btp/tempo.webp')
     // Aucune conversation inventée dans le panneau (le syndic y affiche des exemples).
     expect(screen.getByText(/Aucune conversation pour le moment/)).toBeVisible()
     // Hook des chantiers sans reprise des anciennes données ni message de chargement.
@@ -278,6 +278,17 @@ describe('page d’un agent BTP — la page agent du syndic v54', () => {
     await poser('Relance', 'Alfredo')
     expect(h.corps[1]).toEqual({ agent: 'alfredo', message: 'Relance', locale: 'fr' })
   })
+
+  // Avatars propres au BTP Pro (30/11/2026, « uniquement pour BTP Pro PT et FR ») : vignette de l'en-tête et grand
+  // rond de l'accueil, en français comme en portugais.
+  it.each(['fixy', 'max', 'lea', 'alfredo', 'tempo'].flatMap((agent) => [[agent, 'fr'], [agent, 'pt']]))(
+    'avatar de %s (%s) : /images/agents-btp/<agent>.webp dans l’en-tête et l’accueil',
+    (agent, langue) => {
+      render(<AgentsIaBtp agent={agent as AgentBtp} isPt={langue === 'pt'} artisanId="fiche-1" userId="societe-1" />)
+      const sources = [...document.querySelectorAll(`[data-agent-btp="${agent}"] img`)].map((img) => img.getAttribute('src'))
+      expect(sources).toEqual([`/images/agents-btp/${agent}.webp`, `/images/agents-btp/${agent}.webp`])
+    },
+  )
 
   it('en portugais : textes de l’agent et langue envoyée', async () => {
     render(<AgentsIaBtp agent="fixy" isPt artisanId="fiche-1" userId="societe-1" />)

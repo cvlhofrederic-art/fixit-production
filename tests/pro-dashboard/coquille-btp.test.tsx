@@ -511,6 +511,17 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(container.querySelector('[data-dynamique*="AiChatBot"]')).not.toBeNull()
   })
 
+  it('Fixy d’une société : avatar du BTP Pro (30/11/2026) ; l’artisan garde le sien (règle n° 1)', async () => {
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toMatchObject({ avatarFixy: '/images/agents-btp/fixy.webp' }))
+    cleanup()
+    mocks.etat.proprietes.clear()
+
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    expect(proprietesRecues(mocks.etat, 'AiChatBot')?.avatarFixy).toBeUndefined()
+  })
+
   it('compte de la société : chantiers modifiables, météo complète', async () => {
     await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers' })
     expect(proprietesRecues(mocks.etat, 'ChantiersBTPV2')).toMatchObject({ lectureSeule: false })

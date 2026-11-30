@@ -79,11 +79,6 @@
   }
 }
 
-/* Avatar de Max (29/11/2026 : « Max a un rond blanc qui entoure l'autre, mets-le comme les autres »). Son image a un
- * fond bleu foncé plein, quand celles des autres agents sont sur fond blanc : dans le cadre de la page (fond blanc,
- * marge intérieure), un anneau blanc entourait son disque. Son image remplit le cadre, dans le grand rond comme dans la
- * vignette de l'en-tête. */
-.cadre[data-agent-btp='max'] img {
-  padding: 0;
-  object-fit: cover;
-}
+/* Avatars (30/11/2026, lib/btp/agents/avatars.ts) : les cinq agents ont désormais une image sur fond blanc, Max compris.
+ * La règle propre à Max du 29/11/2026 (image du syndic à fond bleu foncé plein, étirée sur tout le cadre pour éviter un
+ * anneau blanc) est retirée : chaque avatar garde le cadre blanc et la marge intérieure de la page agent. */
