@@ -33,6 +33,13 @@ export interface OptionsFaux {
   qrErro?: number
   /** Nom et adresse du client existant (recherche par code). */
   clienteExistente?: Record<string, unknown>
+  /** Compte d'essai : seule série = INVOICEXPRESSDEMO (id 88), série par défaut, non communiquée (« N/D »). */
+  serieDemo?: boolean
+  /**
+   * Forme constatée sur le compte réel (30/11/2026) : création, mise à jour et lecture rendent les totaux dans
+   * `summary`, pas à la racine (seule la réponse du changement d'état les met à la racine).
+   */
+  totaisEmSummary?: boolean
 }
 
 const TAXES = [
@@ -72,6 +79,12 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
   let png: Uint8Array | null = null
 
   const json = (status: number, corpo: unknown) => new Response(corpo === undefined ? '' : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
+  /** Document tel que le rendent création, mise à jour et lecture (totaux dans `summary` si demandé). */
+  const forma = (f: Record<string, unknown>) => {
+    if (!opcoes.totaisEmSummary) return f
+    const { sum, before_taxes, taxes, total, ...resto } = f
+    return { ...resto, summary: { sum, before_taxes, taxes, total } }
+  }
 
   const fetchImpl = async (url: string, init: RequestInit = {}): Promise<Response> => {
     const u = new URL(url)
@@ -90,6 +103,9 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
 
     const p = u.pathname
     if (p === '/sequences.json') {
+      if (opcoes.serieDemo) {
+        return json(200, { sequences: [{ id: 88, serie: 'INVOICEXPRESSDEMO', default_sequence: 1, current_invoice_validation_code: 'N/D' }] })
+      }
       return json(200, { sequences: [
         { id: 55, serie: '2025', default_sequence: 0, current_invoice_validation_code: 'ZZZZ9999' },
         { id: 77, serie: '2026', default_sequence: 1, current_invoice_number: 6, current_invoice_validation_code: opcoes.codigoSerie ?? 'ABCD1234' },
@@ -108,16 +124,16 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
       if (opcoes.faturaExistente) {
         estado.fatura = estado.fatura ?? { ...opcoes.faturaExistente }
         estado.finalizada = estado.finalizada || opcoes.faturaExistente.status === 'final'
-        return json(201, { invoice: { ...estado.fatura, status: estado.finalizada ? 'final' : estado.fatura.status } })
+        return json(201, { invoice: forma({ ...estado.fatura, status: estado.finalizada ? 'final' : estado.fatura.status }) })
       }
       const inv = (corpo as { invoice: Record<string, unknown> }).invoice
       estado.fatura = { id: 4242, status: 'draft', date: inv.date, ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
-      return json(201, { invoice: estado.fatura })
+      return json(201, { invoice: forma(estado.fatura) })
     }
     if (p === '/invoices/4242.json' && metodo === 'PUT') {
       const inv = (corpo as { invoice: Record<string, unknown> }).invoice
       estado.fatura = { ...estado.fatura, date: inv.date, ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
-      return json(200, { invoice: estado.fatura })
+      return json(200, { invoice: forma(estado.fatura!) })
     }
     if (p === '/invoices/4242/change-state.json' && metodo === 'PUT') {
       estado.finalizada = true
@@ -126,10 +142,10 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
     }
     if (p === '/invoices/4242.json' && metodo === 'GET') {
       const f = estado.fatura ?? {}
-      return json(200, { invoice: estado.finalizada
+      return json(200, { invoice: forma(estado.finalizada
         ? { ...f, status: 'final', sequence_number: '7/2026', inverted_sequence_number: '2026/7', atcud: opcoes.atcud ?? 'ABCD1234-7',
             saft_hash: opcoes.saftHash ?? 'J4ay', date: f.date ?? '30/11/2026', permalink: 'https://web.invoicexpress.com/documents/x' }
-        : { ...f } })
+        : { ...f }) })
     }
     if (p === '/api/qr_codes/4242.json') {
       estado.qrPedidos++

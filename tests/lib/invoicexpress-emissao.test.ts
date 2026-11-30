@@ -70,6 +70,13 @@ describe('émission certifiée : parcours complet', () => {
     })
   })
 
+  it('forme réelle du compte (30/11/2026) : totaux dans « summary » sur création, mise à jour et lecture', async () => {
+    const { faux, promessa } = emitir(faturaDeTeste(), { totaisEmSummary: true })
+    const fatura = await promessa
+    expect(fatura).toMatchObject({ numero: 'FT 2026/7', total: 1537.5 })
+    expect(escritas(faux)).toContain('PUT /invoices/4242/change-state.json')
+  })
+
   it('client déjà présent avec le même NIF et les mêmes coordonnées : ni création ni mise à jour', async () => {
     const memes = {
       name: 'Carlos Pinto', email: 'carlos@exemplo.invalid', address: 'Rua das Flores 10', city: 'Marco de Canaveses',
@@ -105,6 +112,35 @@ describe('émission certifiée : parcours complet', () => {
     const { promessa } = emitir(faturaDeTeste(), { qrEmGeracao: Infinity })
     const fatura = await promessa
     expect(fatura).toMatchObject({ numero: 'FT 2026/7', atcud: 'ABCD1234-7', qrUrl: null, qrPng: null })
+  })
+})
+
+describe('série de démonstration d’un compte d’essai (INVOICEXPRESSDEMO)', () => {
+  const demo = (doc: Record<string, unknown>, opcoes: OptionsFaux, serieDemonstracao: boolean) => {
+    const faux = fauxInvoiceXpress(opcoes)
+    return { faux, promessa: emitirFaturaInvoiceXpress(doc, {
+      config: CONFIG, fetchImpl: faux.fetchImpl, esperar: async () => {}, agora: () => AGORA, tentativasQr: 2, pausaQrMs: 0, serieDemonstracao,
+    }) }
+  }
+
+  it('route (sans option) : la série de démonstration est refusée, même série par défaut', async () => {
+    const { faux, promessa } = demo(faturaDeTeste(), { serieDemo: true }, false)
+    expect((await recusa(promessa)).codigo).toBe('serie_nao_comunicada')
+    expect(escritas(faux)).toEqual([])
+  })
+
+  it('script d’essai (--serie-demo) : émis dans la série de démonstration seule, ATCUD « N/D » accepté', async () => {
+    const { faux, promessa } = demo(faturaDeTeste(), { serieDemo: true, atcud: 'N/D' }, true)
+    const fatura = await promessa
+    expect(fatura.atcud).toBe('N/D')
+    const criacao = faux.appels.find(a => a.caminho === '/invoices.json')!.corpo as { invoice: Record<string, unknown> }
+    expect(criacao.invoice.sequence_id).toBe('88')
+  })
+
+  it('script d’essai sans série de démonstration dans le compte : refus, jamais la série réelle', async () => {
+    const { faux, promessa } = demo(faturaDeTeste(), {}, true)
+    expect((await recusa(promessa)).codigo).toBe('serie_inexistente')
+    expect(escritas(faux)).toEqual([])
   })
 })
 

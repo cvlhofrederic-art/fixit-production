@@ -19,7 +19,7 @@
 import { ErroApiInvoiceXpress, pedidoInvoiceXpress, type ConfigInvoiceXpress, type FetchLike } from '@/lib/invoicexpress/api'
 import { ErroEmissaoCertificada, erros } from '@/lib/invoicexpress/erros'
 import {
-  clienteParaInvoiceXpress, corpoDaFatura, dataIso, totaisDoDocumento, totaisIguais, type ImpostoConta,
+  clienteParaInvoiceXpress, corpoDaFatura, dataIso, totaisDaFatura, totaisDoDocumento, totaisIguais, type ImpostoConta,
 } from '@/lib/invoicexpress/fatura'
 import type { FaturaCertificada } from '@/lib/invoicexpress/societes'
 
@@ -31,7 +31,16 @@ export interface DependenciasEmissao {
   /** Nombre d'essais du code QR (202 = en cours de génération), espacés de `pausaQrMs`. */
   tentativasQr?: number
   pausaQrMs?: number
+  /**
+   * Script d'essai seulement (scripts/invoicexpress-essai.mjs --serie-demo), jamais la route : émet dans la série de
+   * démonstration d'un compte d'essai (INVOICEXPRESSDEMO, nom interdit à une vraie série), non communiquée à l'AT, donc
+   * sans valeur fiscale ; l'ATCUD « N/D » y est alors accepté. Sans cette série dans le compte : refus.
+   */
+  serieDemonstracao?: boolean
 }
+
+/** Série de démonstration des comptes d'essai InvoiceXpress (nom refusé à toute série réelle par l'API). */
+export const SERIE_DEMONSTRACAO = 'INVOICEXPRESSDEMO'
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
@@ -70,15 +79,28 @@ export function numeroImpresso(fatura: Obj): string | null {
 }
 
 /** Série retenue et son code de validation AT pour les faturas. */
-export async function escolherSerie(config: ConfigInvoiceXpress, fetchImpl?: FetchLike): Promise<{ id: string; codigo: string }> {
+export async function escolherSerie(
+  config: ConfigInvoiceXpress,
+  fetchImpl?: FetchLike,
+  demonstracao = false,
+): Promise<{ id: string; codigo: string; demonstracao: boolean }> {
   const { corpo } = await pedidoInvoiceXpress(config, 'sequences.json', {}, fetchImpl)
   const series = (Array.isArray(obj(corpo).sequences) ? obj(corpo).sequences as unknown[] : []).map(obj)
+  if (demonstracao) {
+    // Essai seulement : la série de démonstration, et elle seule (jamais une série réelle, même par défaut).
+    const demo = series.find(s => txt(s.serie) === SERIE_DEMONSTRACAO)
+    if (!demo || !txt(demo.id)) throw erros.serieInexistente()
+    return { id: txt(demo.id), codigo: txt(demo.current_invoice_validation_code), demonstracao: true }
+  }
   const escolhida = config.sequenciaId
     ? series.find(s => txt(s.id) === config.sequenciaId)
     : series.find(s => s.default_sequence === 1 || s.default_sequence === '1' || s.default_sequence === true) ?? (series.length === 1 ? series[0] : undefined)
   if (!escolhida || !txt(escolhida.id)) throw erros.serieInexistente()
-  if (codigoValidacaoAusente(escolhida.current_invoice_validation_code)) throw erros.serieNaoComunicada()
-  return { id: txt(escolhida.id), codigo: txt(escolhida.current_invoice_validation_code) }
+  // La série de démonstration n'est jamais communiquée à l'AT : refusée hors essai, même avec un code inattendu.
+  if (txt(escolhida.serie) === SERIE_DEMONSTRACAO || codigoValidacaoAusente(escolhida.current_invoice_validation_code)) {
+    throw erros.serieNaoComunicada()
+  }
+  return { id: txt(escolhida.id), codigo: txt(escolhida.current_invoice_validation_code), demonstracao: false }
 }
 
 async function lerImpostos(config: ConfigInvoiceXpress, fetchImpl?: FetchLike): Promise<ImpostoConta[]> {
@@ -183,7 +205,7 @@ export function erroDaApi(e: unknown): ErroEmissaoCertificada {
 export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmissao): Promise<FaturaCertificada> {
   const { config, fetchImpl } = deps
   try {
-    const serie = await escolherSerie(config, fetchImpl)
+    const serie = await escolherSerie(config, fetchImpl, deps.serieDemonstracao === true)
     const impostos = await lerImpostos(config, fetchImpl)
     const hoje = (deps.agora ?? (() => new Date()))()
     const esperado = totaisDoDocumento(doc)
@@ -208,7 +230,7 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
       const relida = await pedidoInvoiceXpress(config, `invoices/${id}.json`, {}, fetchImpl)
       fatura = obj(obj(relida.corpo).invoice)
       if (!totaisIguais(esperado, fatura)) {
-        throw erros.totaisDivergentes(fmtEur(Number(fatura.total) || 0), fmtEur(esperado.total))
+        throw erros.totaisDivergentes(fmtEur(totaisDaFatura(fatura)?.total ?? 0), fmtEur(esperado.total))
       }
       await pedidoInvoiceXpress(config, `invoices/${id}/change-state.json`, { metodo: 'PUT', corpo: { invoice: { state: 'finalized' } } }, fetchImpl)
     } else if (!totaisIguais(esperado, fatura)) {
@@ -220,9 +242,10 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
     fatura = obj(obj(lida.corpo).invoice)
     const numero = numeroImpresso(fatura)
     if (!numero) throw erros.respostaInvalida()
-    if (!atcudValido(fatura.atcud)) throw erros.atcudInvalido(numero)
-    const hash4 = quatroCaracteres(fatura.saft_hash)
-    if (!hash4) throw erros.respostaInvalida()
+    // Série de démonstration (essai seulement) : pas d'ATCUD réel, rendu tel quel pour contrôle.
+    if (!serie.demonstracao && !atcudValido(fatura.atcud)) throw erros.atcudInvalido(numero)
+    const hash4 = quatroCaracteres(fatura.saft_hash) ?? (serie.demonstracao ? '' : null)
+    if (hash4 === null) throw erros.respostaInvalida()
     if (!totaisIguais(esperado, fatura)) throw erros.jaEmitidaOutrosValores(numero)
 
     // La fatura est finalisée : un incident sur le QR ne doit plus faire échouer l'émission (il est redemandé avant le
@@ -239,7 +262,7 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
       qrUrl: qr.qrUrl,
       qrPng: qr.qrPng,
       data: dataIso(fatura.date) ?? hoje.toISOString().slice(0, 10),
-      total: Number(fatura.total) || esperado.total,
+      total: totaisDaFatura(fatura)?.total ?? esperado.total,
       permalink: txt(fatura.permalink) || null,
       emitidaEm: hoje.toISOString(),
     }

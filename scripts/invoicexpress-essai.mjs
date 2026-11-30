@@ -2,15 +2,17 @@
 /**
  * Essai de l'intégration InvoiceXpress (lib/invoicexpress/) sur un COMPTE D'ESSAI, avant toute mise en production.
  *
- *   node scripts/invoicexpress-essai.mjs             lecture seule : séries (code de validation AT), taxes du compte
- *   node scripts/invoicexpress-essai.mjs --emitir    + émet UNE fatura de test (10 € + IVA 23 %) par le même code que
- *                                                     « Validar e guardar », puis affiche numéro, ATCUD, signature, QR
+ *   node scripts/invoicexpress-essai.mjs                         lecture seule : séries (code AT), taxes du compte
+ *   node scripts/invoicexpress-essai.mjs --emitir --serie-demo   émet UNE fatura de test (10 € + IVA 23 %) dans la série
+ *                                                                de démonstration INVOICEXPRESSDEMO (sans valeur fiscale),
+ *                                                                par le même code que « Validar e guardar », puis la
+ *                                                                renvoie une seconde fois (contrôle d'idempotence)
+ *   node scripts/invoicexpress-essai.mjs --emitir                émet UNE fatura de test dans la série réelle (document
+ *                                                                fiscal : confirmation par le nom du compte)
  *
  * Le nom du compte et la clé sont demandés au clavier (la clé ne s'affiche pas) ou lus dans INVOICEXPRESS_ACCOUNT_NAME
- * et INVOICEXPRESS_API_KEY. Rien n'est enregistré : ni la clé, ni un fichier .env. Sortie (QR et résultat, sans la clé) :
- * dossier temporaire, ou --saida <dossier>.
- *
- * L'émission demande de retaper le nom du compte : une fatura émise sur un compte réel est un document fiscal.
+ * et INVOICEXPRESS_API_KEY. Rien n'est enregistré : ni la clé, ni un fichier .env. Sortie (QR, résultat et journal des
+ * appels, sans la clé) : dossier temporaire, ou --saida <dossier>.
  */
 import { build } from 'esbuild'
 import { createInterface } from 'node:readline'
@@ -23,6 +25,7 @@ import { randomUUID } from 'node:crypto'
 const racine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const emitir = args.includes('--emitir')
+const demo = args.includes('--serie-demo')
 const iSaida = args.indexOf('--saida')
 const saida = iSaida >= 0 ? resolve(args[iSaida + 1]) : mkdtempSync(join(tmpdir(), 'invoicexpress-essai-'))
 
@@ -59,6 +62,17 @@ async function carregarModulos() {
   return import(pathToFileURL(sortie).href)
 }
 
+// Journal des appels : méthode, chemin (jamais la requête, qui porte la clé), statut HTTP, état du document rendu.
+const journal = []
+async function fetchJournal(url, init = {}) {
+  const res = await fetch(url, init)
+  const u = new URL(url)
+  let estado = ''
+  try { const c = await res.clone().json(); estado = c?.invoice?.status ?? '' } catch { /* corps non JSON (PNG du QR) */ }
+  journal.push(`${(init.method || 'GET').padEnd(4)} ${u.hostname.endsWith('.invoicexpress.com') ? u.pathname : `${u.hostname} (PNG do QR)`} → ${res.status}${estado ? ` [${estado}]` : ''}`)
+  return res
+}
+
 const m = await carregarModulos()
 const conta = process.env.INVOICEXPRESS_ACCOUNT_NAME || await perguntar('Nome da conta InvoiceXpress (subdomínio): ')
 const chave = process.env.INVOICEXPRESS_API_KEY || await perguntar('Chave da API (não aparece no ecrã): ', true)
@@ -71,7 +85,7 @@ try {
   console.log('\nSéries:')
   for (const s of corpo?.sequences ?? []) {
     const codigo = s.current_invoice_validation_code
-    console.log(`  id ${s.id}  série ${s.serie}${s.default_sequence ? '  (por defeito)' : ''}  faturas: código AT ${codigo ?? '—'} ${m.codigoValidacaoAusente(codigo) ? '→ NÃO comunicada: emissão bloqueada' : '→ comunicada'}`)
+    console.log(`  id ${s.id}  série ${s.serie}${s.default_sequence ? '  (por defeito)' : ''}  faturas: código AT ${codigo ?? '—'} ${m.codigoValidacaoAusente(codigo) || s.serie === m.SERIE_DEMONSTRACAO ? '→ NÃO comunicada: emissão bloqueada no Vitfix Pro' : '→ comunicada'}`)
   }
   const taxas = await m.pedidoInvoiceXpress(config, 'taxes.json')
   console.log('\nTaxas:')
@@ -82,12 +96,16 @@ try {
 }
 
 if (!emitir) {
-  console.log('\nLeitura terminada. Para emitir uma fatura de teste: node scripts/invoicexpress-essai.mjs --emitir')
+  console.log('\nLeitura terminada. Fatura de teste: --emitir --serie-demo (série de demonstração) ou --emitir (série real).')
   process.exit(0)
 }
 
-const confirmacao = await perguntar(`\nEmitir UMA fatura de teste (10,00 € + IVA 23 %) na conta « ${config.conta} »? Escreva o nome da conta para confirmar: `)
-if (confirmacao !== config.conta) { console.log('Cancelado: nada foi emitido.'); process.exit(0) }
+if (demo) {
+  console.log(`\nModo demonstração: série ${m.SERIE_DEMONSTRACAO} (não comunicada à AT, sem valor fiscal).`)
+} else {
+  const confirmacao = await perguntar(`\nEmitir UMA fatura de teste REAL (10,00 € + IVA 23 %) na conta « ${config.conta} »? Escreva o nome da conta para confirmar: `)
+  if (confirmacao !== config.conta) { console.log('Cancelado: nada foi emitido.'); process.exit(0) }
+}
 
 const doc = {
   id: randomUUID(), docType: 'facture', factureSubType: 'standard', docNumber: '', status: 'brouillon',
@@ -95,18 +113,35 @@ const doc = {
   lines: [{ id: 1, description: 'Teste de integração Vitfix Pro', qty: 1, unit: 'u', priceHT: 10, tvaRate: 23, totalHT: 10 }],
   materialLines: [], fraisLines: [], customTables: [],
 }
+const deps = { config, fetchImpl: fetchJournal, serieDemonstracao: demo }
+let codigoSaida = 0
 try {
-  const fatura = await m.emitirFaturaInvoiceXpress(doc, { config })
+  const fatura = await m.emitirFaturaInvoiceXpress(doc, deps)
   const { qrPng, ...resto } = fatura
-  writeFileSync(join(saida, 'resultado.json'), JSON.stringify({ ...resto, qrPng: qrPng ? '(PNG gravado em qr.png)' : null }, null, 2))
   if (qrPng) writeFileSync(join(saida, 'qr.png'), Buffer.from(qrPng.split(',')[1], 'base64'))
   console.log(`\nFatura emitida: ${fatura.numero}`)
   console.log(`  ATCUD: ${fatura.atcud}`)
-  console.log(`  Assinatura (4 caracteres): ${fatura.hash4}`)
+  console.log(`  Assinatura (saft_hash): ${fatura.saftHash || '—'}  → 4 caracteres: ${fatura.hash4 || '—'}`)
   console.log(`  Total: ${fatura.total} €   data: ${fatura.data}`)
-  console.log(`  QR: ${qrPng ? 'recebido' : 'ainda em geração (pedido de novo antes do PDF)'}`)
-  console.log(`  Resultado: ${join(saida, 'resultado.json')}`)
+  console.log(`  QR: ${qrPng ? `recebido (${join(saida, 'qr.png')})` : 'ainda em geração (pedido de novo antes do PDF)'}`)
+
+  // Documento tal como o InvoiceXpress o guarda (estado, número, ATCUD, linhas), para comparar com o que o Vitfix Pro imprime.
+  const bruto = await m.pedidoInvoiceXpress(config, `invoices/${fatura.id}.json`)
+  let idempotencia = null
+  if (demo) {
+    // Mesmo documento (mesma chave) enviado de novo: deve devolver a MESMA fatura, nunca uma segunda.
+    const repeticao = await m.emitirFaturaInvoiceXpress(doc, deps)
+    idempotencia = repeticao.id === fatura.id && repeticao.numero === fatura.numero
+    console.log(`\nIdempotência (mesmo documento enviado 2 vezes): ${idempotencia ? 'OK, mesma fatura' : `FALHOU, segunda fatura ${repeticao.numero}`}`)
+    if (!idempotencia) codigoSaida = 2
+  }
+  writeFileSync(join(saida, 'resultado.json'), JSON.stringify({ fatura: { ...resto, qrPng: qrPng ? '(qr.png)' : null }, invoicexpress: bruto.corpo, idempotencia, journal }, null, 2))
 } catch (e) {
   console.error(`\nEmissão recusada (${e?.codigo ?? 'erro'}): ${e instanceof Error ? e.message : e}`)
-  process.exit(1)
+  writeFileSync(join(saida, 'resultado.json'), JSON.stringify({ erro: { codigo: e?.codigo ?? null, mensagem: e instanceof Error ? e.message : String(e) }, journal }, null, 2))
+  codigoSaida = 1
 }
+console.log('\nChamadas à API:')
+for (const linha of journal) console.log(`  ${linha}`)
+console.log(`\nResultado: ${join(saida, 'resultado.json')}`)
+process.exitCode = codigoSaida

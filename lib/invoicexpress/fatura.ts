@@ -71,9 +71,22 @@ export function totaisDoDocumento(doc: Doc): TotaisDocumento {
   return { semImpostos: tva.totalHT, impostos: tva.totalTVA, total: tva.totalTTC }
 }
 
-/** Vrai si InvoiceXpress trouve les mêmes totaux (au centime) que Vitfix Pro. */
-export function totaisIguais(esperado: TotaisDocumento, ix: { total?: unknown; taxes?: unknown }): boolean {
-  return toCents(numero(ix.total)) === toCents(esperado.total) && toCents(numero(ix.taxes)) === toCents(esperado.impostos)
+/**
+ * Totaux d'un document InvoiceXpress : à la racine (réponse du changement d'état, documentation v2) ou dans `summary`
+ * (création, mise à jour et lecture, constaté le 30/11/2026 sur le compte réel). null si aucun n'est présent.
+ */
+export function totaisDaFatura(ix: Record<string, unknown>): { total: number; impostos: number } | null {
+  const resumo = (ix.summary && typeof ix.summary === 'object' ? ix.summary : {}) as Record<string, unknown>
+  const total = ix.total ?? resumo.total
+  const impostos = ix.taxes ?? resumo.taxes
+  if (total === undefined || total === null || impostos === undefined || impostos === null) return null
+  return { total: numero(total), impostos: numero(impostos) }
+}
+
+/** Vrai si InvoiceXpress trouve les mêmes totaux (au centime) que Vitfix Pro ; faux s'il n'en donne aucun. */
+export function totaisIguais(esperado: TotaisDocumento, ix: Record<string, unknown>): boolean {
+  const t = totaisDaFatura(ix)
+  return !!t && toCents(t.total) === toCents(esperado.total) && toCents(t.impostos) === toCents(esperado.impostos)
 }
 
 /** Motif d'exonération envoyé avec une fatura sans IVA (table « IVA exemption codes » de la documentation v2). */
