@@ -513,7 +513,7 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
 
   it('Fixy d’une société : avatar du BTP Pro (30/11/2026) ; l’artisan garde le sien (règle n° 1)', async () => {
     await ouvrir(utilisateur('pro_societe'))
-    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toMatchObject({ avatarFixy: '/images/agents-btp/fixy.webp' }))
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toMatchObject({ avatarFixy: '/images/agents-btp/fixy-v2.webp' }))
     cleanup()
     mocks.etat.proprietes.clear()
 
