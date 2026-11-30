@@ -2,10 +2,11 @@
 
 /**
  * Page d'un agent IA du logiciel BTP (Fixy, Max Expert, Léa, Alfredo, Tempo), rubrique « Agents IA » du menu.
- * Reprise de la page agent du dashboard syndic v54 (demande du 28/11/2026) : même composant `AgentChatPage`, mêmes
- * avatars, même fonctionnement (historique envoyé à chaque question, action de Fixy exécutée seulement après
- * « Confirmer »). Aux couleurs et à la police du tableau de bord BTP pro (29/11/2026) : AgentsIaBtp.module.css donne
- * aux variables --v54-* de la page les valeurs du thème BTP V5 (jaune, gris, cartes blanches).
+ * Reprise de la page agent du dashboard syndic v54 (demande du 28/11/2026) : même composant `AgentChatPage`, même
+ * fonctionnement (historique envoyé à chaque question, action de Fixy exécutée seulement après « Confirmer »). Aux
+ * couleurs et à la police du tableau de bord BTP pro (29/11/2026) : AgentsIaBtp.module.css donne aux variables --v54-*
+ * de la page les valeurs du thème BTP V5 (jaune, gris, cartes blanches). Avatars propres au BTP depuis le 30/11/2026
+ * (lib/btp/agents/avatars.ts) : ceux du syndic restent les siens.
  *
  * Les réponses viennent de POST /api/btp/agent (Groq, relais Workers AI, comme les autres IA du BTP), qui lit les données de la société selon les
  * droits du compte. L'action de Fixy (créer un chantier) passe par le même chemin que l'écran Chantiers.
@@ -17,19 +18,11 @@ import { ToastProvider } from '@/components/syndic-dashboard/v54/primitives/toas
 import { V54LocaleProvider } from '@/lib/syndic/v54/i18n/context'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import type { AgentBtp, LangueAgentBtp } from '@/lib/btp/agents/agents'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { confirmationChantierCree, decrireActionFixyBtp } from '@/lib/btp/agents/actions-fixy'
 import { demanderAgentBtp } from './demander-agent'
 import { TEXTES_AGENTS_BTP } from './agents-btp.messages'
 import styles from './AgentsIaBtp.module.css'
-
-/** Avatars des agents (public/*-avatar.png), les mêmes que côté syndic. */
-const AVATARS: Record<AgentBtp, string> = {
-  fixy: '/fixy-avatar.png',
-  max: '/max-avatar.png',
-  lea: '/lea-avatar.png',
-  alfredo: '/alfredo-avatar.png',
-  tempo: '/tempo-avatar.png',
-}
 
 export interface AgentsIaBtpProps {
   agent: AgentBtp
@@ -76,7 +69,7 @@ export default function AgentsIaBtp({ agent, isPt, artisanId, userId }: Readonly
             {/* key : un fil par agent (passer de Fixy à Max ne transmet pas la conversation de Fixy à Max). */}
             <AgentChatPage
               key={`${agent}-${fil}`}
-              mascot={AVATARS[agent]}
+              mascot={AVATARS_AGENTS_BTP[agent]}
               name={textes.name}
               title={textes.title}
               intro={textes.intro}
