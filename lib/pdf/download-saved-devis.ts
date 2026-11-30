@@ -25,6 +25,8 @@ import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
 import { buildDocumentLines } from '@/lib/devis-totals'
 import { aUneRemiseDeLigne, appliquerRemiseGlobale, libelleRemiseGlobale, lireRemise } from '@/lib/remise-commerciale'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
+import { dadosCertificacaoPdf, faturaInvoiceXpressDoDocumento } from '@/lib/invoicexpress/societes'
+import { completarQrInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
 import { renduComplet } from '@/lib/version-rendu'
 import { lignesDocumentArtisan, ventilationTvaDocumentArtisan } from '@/lib/totaux-artisan'
@@ -419,7 +421,7 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
-  action: 'download' | 'fichier',
+  action: 'download' | 'preview' | 'fichier',
 ): Promise<Awaited<ReturnType<typeof generateDevisPdfV3>>> {
   const { artisan } = ctx
   // Fallback IBAN/BIC pour les devis legacy enregistrés avant la persistance
@@ -532,8 +534,13 @@ async function genererAvecV3(
   const assurance = assuranceDocumentBtp(doc, fiche)
   const mediateur = mediateurDocumentBtp(doc, fiche)
 
+  // Fatura certifiée par InvoiceXpress : ATCUD, signature et QR enregistrés à l'émission (QR redemandé s'il manquait).
+  const faturaCertificada = faturaInvoiceXpressDoDocumento(doc)
+  const certificacaoAt = faturaCertificada ? dadosCertificacaoPdf(await completarQrInvoiceXpress(faturaCertificada)) : null
+
   return generateDevisPdfV3({
     action,
+    certificacaoAt,
     locale,
     localeFormats: {
       currencyFormat: (n: number) => currencyFormat(n, locale),
@@ -679,6 +686,14 @@ export async function downloadSavedDevis(doc: SavedDevis, ctx: DownloadContext):
     return
   }
   return downloadWithV2(doc, ctx)
+}
+
+/**
+ * PDF BTP (V3) d'un document ENREGISTRÉ, téléchargé ou ouvert en aperçu. Sert au formulaire BTP pour une fatura
+ * certifiée par InvoiceXpress : figée, elle s'imprime telle qu'émise, jamais depuis l'écran, qui reste modifiable.
+ */
+export async function rendreDocumentEnregistreV3(doc: SavedDevis, ctx: DownloadContext, action: 'download' | 'preview'): Promise<void> {
+  await genererAvecV3(doc, { ...ctx, useBtpDesign: true }, action)
 }
 
 /** Même PDF que `downloadSavedDevis`, rendu à l'appelant au lieu d'être téléchargé. */

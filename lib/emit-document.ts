@@ -10,6 +10,8 @@
 
 import { stableDocId } from '@/lib/devis-utils'
 import { placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
+import { computeDocumentTotalHtCents } from '@/lib/devis-totals'
+import { ErroFaturaCertificada } from '@/lib/invoicexpress/erro-navegador'
 
 export interface EmitDocumentOptions {
   /** Document prêt à émettre (brouillon scalé : acompte au %, TVA conservées). */
@@ -33,6 +35,33 @@ export interface EmitDocumentOptions {
    * StockageNavigateurPleinError, aucun numéro consommé, rien d'écrit. Par défaut : ordre d'origine (artisan).
    */
   verifierPlaceAvantNumero?: boolean
+  /**
+   * Faturas certifiées (lib/invoicexpress/societes.ts) : émet le document dans InvoiceXpress à la place de `getNumber`
+   * et rend les champs qu'il impose (numéro, date, données AT). Aucun numéro n'est alors tiré de la série locale.
+   */
+  emitirInvoiceXpress?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }>
+}
+
+/**
+ * Refus de l'émission certifiée rendus avant toute création dans InvoiceXpress (lib/invoicexpress/erros.ts : contrôles
+ * du document, de la série, du client ; droits et configuration du serveur).
+ */
+const REFUS_SANS_CREATION: ReadonlySet<string> = new Set([
+  'nao_configurado', 'autenticacao', 'sem_invoicexpress', 'documento_invalido', 'nota_credito_nao_suportada',
+  'linhas_negativas', 'sem_linhas', 'descricao_longa', 'linha_sem_designacao', 'taxa_inexistente', 'isencao_sem_motivo',
+  'serie_nao_comunicada', 'serie_inexistente', 'cliente_sem_nome', 'cliente_nif_diferente', 'aucun_droit',
+])
+
+/**
+ * Origine d'une émission certifiée : ce que le même bouton redonne à chaque clic (type, sous-type, document source,
+ * ordre et pourcentage d'un adiantamento, montant HT). Sert à retrouver le brouillon « émission en cours ».
+ */
+function origemDaEmissao(payload: Record<string, unknown>): string {
+  return JSON.stringify([
+    payload.docType ?? null, payload.factureSubType ?? null, payload.sourceDevisId ?? null, payload.sourceDevisNumber ?? null,
+    payload.parentInvoiceNumber ?? null, payload.acompteOrdre ?? null, payload.acomptePourcentage ?? null,
+    payload.clientName ?? null, computeDocumentTotalHtCents(payload),
+  ])
 }
 
 function safeArray(raw: string | null): Array<Record<string, unknown>> {
@@ -66,12 +95,48 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
     throw new StockageNavigateurPleinError()
   }
 
-  const docNumber = numeroATirer ? await getNumber() : provisional
+  // Fatura certifiée : numéro, date et données AT d'InvoiceXpress ; sinon numéro de la série locale du serveur.
+  //
+  // L'identifiant du document est la clé d'idempotence d'InvoiceXpress. Un brouillon marqué « émission en cours » est
+  // donc enregistré AVANT l'appel : si l'émission échoue après la finalisation (réseau, QR, relecture), un nouveau clic
+  // sur le même bouton retrouve ce brouillon par l'origine du document, réutilise son identifiant, et InvoiceXpress rend
+  // la fatura déjà créée au lieu d'en créer une seconde, déclarée à l'AT et inconnue de Vitfix Pro.
+  const draftsKey = `fixit_drafts_${artisanId}`
+  let idEmissao = id
+  let camposInvoiceXpress: (Record<string, unknown> & { docNumber: string }) | null = null
+  if (numeroATirer && opts.emitirInvoiceXpress) {
+    const origem = origemDaEmissao(payload)
+    const brouillons = safeArray(localStorage.getItem(draftsKey))
+    const pendente = brouillons.find(d => d.emissaoInvoiceXpressPendente === origem && typeof d.id === 'string' && d.id !== '')
+    idEmissao = pendente ? String(pendente.id) : id
+    const enCours = { ...payload, id: idEmissao, docNumber: '', status: 'brouillon', emissaoInvoiceXpressPendente: origem }
+    localStorage.setItem(draftsKey, JSON.stringify([...brouillons.filter(d => d.id !== idEmissao), enCours]))
+    try {
+      camposInvoiceXpress = await opts.emitirInvoiceXpress({ ...payload, id: idEmissao, docNumber: '', status: 'brouillon' })
+    } catch (erreur) {
+      // Refus AVANT toute création dans InvoiceXpress (série non communiquée, ligne refusée, configuration absente…) :
+      // le brouillon que cet appel venait d'écrire n'a rien à reprendre, il est retiré. Un brouillon d'un essai
+      // précédent, ou tout autre échec (réseau, InvoiceXpress injoignable), reste pour la reprise.
+      if (!pendente && erreur instanceof ErroFaturaCertificada && REFUS_SANS_CREATION.has(erreur.codigo)) {
+        localStorage.setItem(draftsKey, JSON.stringify(safeArray(localStorage.getItem(draftsKey)).filter(d => d.id !== idEmissao)))
+      }
+      throw erreur
+    }
+    // Numéro déjà porté par un autre document du navigateur : la même fatura rendue une seconde fois, jamais enregistrée
+    // en double.
+    const numero = camposInvoiceXpress.docNumber
+    if (safeArray(localStorage.getItem(docsKey)).some(d => d.docNumber === numero && d.id !== idEmissao)) {
+      throw new ErroFaturaCertificada('ja_registada', `A fatura ${numero} já está registada no Vitfix Pro: nada foi duplicado.`)
+    }
+  }
+  const docNumber = camposInvoiceXpress ? camposInvoiceXpress.docNumber : numeroATirer ? await getNumber() : provisional
 
   const now = opts.nowIso || new Date().toISOString()
+  const { emissaoInvoiceXpressPendente: _marqueur, ...sansMarqueur } = payload
   const finalDoc: Record<string, unknown> = {
-    ...payload,
-    id,
+    ...sansMarqueur,
+    ...(camposInvoiceXpress ?? {}),
+    id: idEmissao,
     docNumber,
     status: 'envoye',
     savedAt: now,
@@ -82,7 +147,6 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
   const docs = safeArray(localStorage.getItem(docsKey))
   localStorage.setItem(docsKey, JSON.stringify([...docs.filter(d => d.id !== finalDoc.id), finalDoc]))
 
-  const draftsKey = `fixit_drafts_${artisanId}`
   const drafts = safeArray(localStorage.getItem(draftsKey))
   localStorage.setItem(draftsKey, JSON.stringify(drafts.filter(d => d.id !== finalDoc.id)))
 
