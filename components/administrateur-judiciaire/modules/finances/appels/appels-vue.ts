@@ -33,6 +33,7 @@ import {
   type Identite,
   type Position,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import { DEJA_PREFIXE_LOT } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import { preparerLotPrelevements, type LotPrelevements, type MotifExclusion } from '@/lib/administrateur-judiciaire/domain/prelevements-sepa'
 import {
   avisDAppel,
@@ -152,10 +153,13 @@ export interface VueAvisAppel {
 const nomLot = (lots: readonly LotAppel[], lotId: string | null): string => lots.find((l) => l.id === lotId)?.numero ?? lotId ?? '—'
 
 /**
- * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » (« Lot 4 ») est
+ * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » ou « Lots » (« Lot 4 », « Lot12 », « LOTS 3-4 ») est
  * écrit tel quel, sans redoubler le mot (« Lot Lot 4 »).
  */
-export const libelleLot = (numero: string): string => (/^lot\b/i.test(numero.trim()) ? numero : `Lot ${numero}`)
+export const libelleLot = (numero: string): string => {
+  const net = numero.trim()
+  return DEJA_PREFIXE_LOT.test(net) ? net : `Lot ${net}`
+}
 
 const nomIdentite = (i: Pick<Identite, 'nom' | 'prenom'> | undefined): string => (i ? [i.nom, i.prenom].filter(Boolean).join(' ') : 'Identité inconnue')
 
@@ -183,7 +187,7 @@ function texteAnomalie(a: AnomalieAppel, d: DonneesAppels, echeances: readonly E
   const echeance = echeances.find((e) => e.id === a.echeanceId)
   const libelle = echeance?.libelle ?? a.echeanceId
   const date = echeance ? dateIsoVersFr(echeance.exigibilite) : '—'
-  const lot = `Lot ${nomLot(d.lots, a.lotId)}`
+  const lot = libelleLot(nomLot(d.lots, a.lotId))
   switch (a.code) {
     case 'cle_inconnue':
       return `« ${libelle} » : clé de répartition inconnue (${echeance?.cleId ?? '—'}).`

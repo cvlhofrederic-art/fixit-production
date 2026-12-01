@@ -367,7 +367,7 @@ export function detaillerEcartees(
 }
 
 /** N° de lot qui commence déjà par « Lot » ou « Lots » (toute casse, collé au n° ou non), pas par un autre mot. */
-const DEJA_PREFIXE_LOT = /^lots?(?!\p{L})/iu
+export const DEJA_PREFIXE_LOT = /^lots?(?!\p{L})/iu
 
 /**
  * « <code du syndicat> · Lot <n°>, <nom ou « fiche sans nom »> — <motif> » ; sans code ni lot : « <nom> — <motif> ». Un

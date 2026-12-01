@@ -187,7 +187,7 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
               </span>
             </div>
             <div style={STYLE_DETAIL}>
-              {a.lignes.map((l) => `${libelleEcheance(l.echeanceId)} · Lot ${numeroLot(l.lotId)} (clé ${l.cle}) ${eur(l.centimes)}`).join(' — ')}
+              {a.lignes.map((l) => `${libelleEcheance(l.echeanceId)} · ${libelleLot(numeroLot(l.lotId))} (clé ${l.cle}) ${eur(l.centimes)}`).join(' — ')}
             </div>
             {contenu && (
               <div style={STYLE_DETAIL}>

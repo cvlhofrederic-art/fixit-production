@@ -4,6 +4,7 @@ import {
   datePrelevementProposee,
   exigibilitesAAppeler,
   indicateursAppels,
+  libelleLot,
   vueAvisAppel,
   vueDroitsLots,
   type BanqueAppel,
@@ -170,6 +171,25 @@ describe('vente le jour de l’exigibilité : appel au vendeur', () => {
     expect(lot2.vendeurs.map((p) => `${p.nom} — ${p.qualite} ${p.part} · compte ${p.serie}`)).toEqual(['Personne B — Copropriétaire 1/1 · compte 00002'])
     expect(vueDroitsLots(donnees(), '2027-04-02')[1].vendeurs).toEqual([])
     expect(vueDroitsLots(donnees(), '2027-01-01').map((d) => d.vendeurs)).toEqual([[], [], []])
+  })
+})
+
+describe('libellé du lot (ct-09)', () => {
+  it('numéro simple : préfixé ; numéro déjà écrit « Lot », « Lots » (toute casse, collé ou non) : tel quel, sans espace de bord', () => {
+    expect(libelleLot('6')).toBe('Lot 6')
+    expect(libelleLot('Lot 4')).toBe('Lot 4')
+    expect(libelleLot('Lot12')).toBe('Lot12')
+    expect(libelleLot('LOT12')).toBe('LOT12')
+    expect(libelleLot('LOTS 3-4')).toBe('LOTS 3-4')
+    expect(libelleLot('  Lot 4 ')).toBe('Lot 4')
+    expect(libelleLot('Lotissement A')).toBe('Lot Lotissement A')
+    expect(libelleLot('Parking lot 2')).toBe('Lot Parking lot 2')
+  })
+
+  it('lot dont le numéro contient déjà « Lot » : anomalie écrite « Lot 3 », pas « Lot Lot 3 »', () => {
+    const lotsNommes = lots.map((l) => (l.id === 'L3' ? { ...l, numero: 'Lot 3' } : l))
+    const vue = vueAvisAppel(donnees({ lots: lotsNommes, positions: positions.filter((p) => p.lotId !== 'L3') }), contexte())
+    expect(vue.anomalies).toEqual(['Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).'])
   })
 })
 

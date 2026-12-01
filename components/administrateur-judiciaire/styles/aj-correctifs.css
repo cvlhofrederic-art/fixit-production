@@ -188,8 +188,10 @@
  *    barre latérale (aj.css : top: var(--vfx-banner-h)). Au-dessus de 1024 px seulement : en dessous, `main` coupe le
  *    défilement horizontal (overflow-x: hidden) et la barre n'est pas collante à la fenêtre ; rien n'y change.
  * 2. « Dossier du juge » à 360 px : sélecteur de copropriété et deux boutons tiennent sur une ligne de 395 px dans 336 px,
- *    le dernier bouton (« Rapport au juge ») sortait de l'écran. Sous 641 px, la zone d'actions passe à la ligne. Rien
- *    ne change quand tout tient sur une ligne, ni à partir de 641 px.
+ *    le dernier bouton (« Rapport au juge ») sortait de l'écran. Sous 641 px, la zone d'actions de cet écran seul (classe
+ *    page-head-actions-a-la-ligne, posée par DossierJugeModule) passe à la ligne. Rien
+ *    ne change à partir de 641 px, ni sur les autres écrans : la règle commune à tous les en-têtes (PageHead) en change
+ *    sept autres sous 641 px (mesures de la PR) et reste à soumettre au référent métier.
  */
 @media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
-@media (max-width: 640px){#aj-root .page-head .actions{flex-wrap:wrap}}
+@media (max-width: 640px){#aj-root .page-head.page-head-actions-a-la-ligne .actions{flex-wrap:wrap}}
