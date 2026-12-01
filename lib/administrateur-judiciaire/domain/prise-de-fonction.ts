@@ -29,7 +29,8 @@ export interface CoproPriseFonction {
  * - 🟢 D. 1967 art. 59 (en vigueur depuis le 01/01/2020), cas des art. 46 à 48 : ordonnance notifiée « dans le mois de
  *   son prononcé » à tous les copropriétaires, qui « peuvent en référer au président du tribunal judiciaire dans les
  *   quinze jours de cette notification » : le recours est cité. Sous l'art. 29-1, art. 62-5 (01/01/2020) : « dans le
- *   mois de son prononcé », sans ce recours ; libellé inchangé ;
+ *   mois de son prononcé » ; le recours de quinze jours de l'art. 59 n'y figure pas (R29 ne vise pas ce libellé, laissé
+ *   inchangé ; voie ouverte contre une ordonnance sur requête : note de la règle du moteur, delais-legaux.ts) ;
  * - 🟢 L. 1965 art. 18-2 (11/04/2024) : quinze jours et un mois « à compter de la cessation de ses fonctions » ; après
  *   mise en demeure restée infructueuse, le président du tribunal judiciaire statuant en référé ordonne la remise sous
  *   astreinte : le départ et la mise en demeure sont cités ;

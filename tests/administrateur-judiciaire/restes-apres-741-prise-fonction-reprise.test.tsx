@@ -43,7 +43,7 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
     for (const fondement of ['art. 46 — carence', 'D. 1967 art. 47', null, undefined]) expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59)
   })
 
-  it('notification sous l’art. 29-1 : art. 62-5, inchangé (il ne prévoit pas ce recours)', () => {
+  it('notification sous l’art. 29-1 : art. 62-5, inchangé (le recours de quinze jours de l’art. 59 n’y figure pas)', () => {
     expect(art('art. 29-1 — difficulté', 1)).toBe('art. 62-5 décret 1967 · 1 mois après le prononcé')
   })
 
