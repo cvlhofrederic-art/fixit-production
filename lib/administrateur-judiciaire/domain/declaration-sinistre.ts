@@ -1,6 +1,5 @@
 import type { CourrierSuivi } from '@/lib/administrateur-judiciaire/domain/courriers'
 import {
-  ajouterJours,
   dateIsoVersFr,
   ecartJours,
   estAnneeImprobable,
@@ -15,11 +14,14 @@ import { GABARITS_COURRIER, gabaritCourrier, type CleGabaritCourrier } from '@/l
 import {
   anneeImprobableDesReperes,
   controlerChronologieSinistre,
+  declarationAuPlusTardCatastropheNaturelle,
+  DELAIS_ASSURANCE_SINISTRE,
   erreurMandatCourtier,
   etapeSuiviSinistre,
   phaseApresDeclaration,
   RAPPEL_DECLARATION_DES_CONNAISSANCE,
   reperesDelaisSinistre,
+  TYPE_CATASTROPHE_NATURELLE,
   type FicheSinistre,
 } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { normaliserTexteLibre } from '@/lib/administrateur-judiciaire/domain/texte'
@@ -85,7 +87,8 @@ import type {
  *    depuis le 07/02/2024). Art. D. 125-6 (décret simple, en vigueur depuis le 01/01/2023) : déclaration « à l'assureur ou
  *    à son représentant local », dans les trente jours suivant la publication ; il ne fixe aucune conséquence du retard.
  *    L'ancienne clause type (annexe I à l'art. A. 125-1) est abrogée. La règle générale de L. 113-2, avant-dernier alinéa,
- *    s'applique donc (J67, R54). La date de publication n'est pas sur la fiche : passée en option, sinon pas de repère.
+ *    s'applique donc (J67, R54). La date de publication est un champ facultatif de la fiche (décision du 30/11/2026,
+ *    F54, ci-dessous) ; l'appelant peut aussi la passer en option (l'option prime) ; sans l'une ni l'autre, pas de repère.
  *    Décompte : publication + trente jours calendaires, soit le 30e jour compté du lendemain, sans report (J67, R55).
  * 🟢 Annexe II à l'art. A. 243-1 (dommages-ouvrage) : aucun délai de déclaration n'est fixé à l'assuré ; les délais de
  *    l'assureur courent de la réception de la déclaration réputée constituée. Pas de repère (gabarit
@@ -141,10 +144,21 @@ import type {
  * réception) : la décision F53 retient ici la première présentation, pour la seule déclaration de sinistre sous une
  * police « reçue » ou « parvenue ».
  *
+ * Décision du 30/11/2026 (partie C, F54 ; écran : #759, point 9) : la date de publication au Journal officiel de l'arrêté
+ * de catastrophe naturelle est un champ facultatif de la fiche sinistre (FicheSinistre.datePublicationArreteCatNat),
+ * enregistré avec elle sans changement de schéma. Remplie, elle donne le repère « publication + 30 jours » ici
+ * (controlerDelaiDeclaration la lit sur la fiche, l'option datePublicationArrete prime) et dans le suivi « à faire »
+ * (sinistres.reperesDelaisSinistre, suivi-a-faire.depuisSinistres), à la place des cinq jours ouvrés. Vide : ce contrôle
+ * garde « Pas de repère » ; le suivi « à faire » garde l'élément « à déclarer » daté de la connaissance + cinq jours
+ * ouvrés, « à confirmer », libellé « catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à
+ * saisir ». Textes relus sur Légifrance le 01/12/2026 : L. 125-2, al. 4 (version en vigueur depuis le 28/05/2026) et
+ * D. 125-6 (en vigueur depuis le 01/01/2023) disent tous deux « dès qu'il en a [eu] connaissance » et trente jours au plus tard
+ * après la publication de l'arrêté.
+ * Libellés (accords du 30/11/2026, #759, points 19 et 20) : sous un titre « repère indicatif », la mention du report dit
+ * « le repère reste au JJ/MM/AAAA », plus « déclarer au plus tard le » ; le code des assurances se cite sous une seule
+ * forme, « C. assur. art. L. … ».
+ *
  * 🔴 Questions pour Frédéric ou le référent métier :
- * - Catastrophe naturelle : la date de publication de l'arrêté doit-elle devenir un champ de la fiche sinistre ?
- *   suivi-a-faire.ts applique encore à ce type cinq jours ouvrés depuis la connaissance, date marquée « à confirmer » avec
- *   sa raison (sinistres.REGIMES_A_CONFIRMER : délai compté de la publication de l'arrêté, relecture de J67, R49).
  * - Phase saisie sans date de déclaration : la phase « Accusé réception » suit-elle la déclaration (accusé de l'assureur)
  *   ou la précède-t-elle (accusé au copropriétaire, modèle « accusé déclaration copro » ; la liste Gestéam la place avant
  *   « Déclaration ») ? La phase « Déclaration » vaut-elle déclaration faite ? (Aujourd'hui : « Accusé réception » donne
@@ -189,7 +203,7 @@ export const GABARITS_DECLARATION_SINISTRE = ['declaration_sinistre', 'declarati
 
 const DECLARATION_DROIT_COMMUN = GABARITS_COURRIER.declaration_sinistre
 const DECLARATION_DO = GABARITS_COURRIER.declaration_sinistre_do
-const CATASTROPHE_NATURELLE: TypeSinistre = 'Catastrophes naturelles'
+const CATASTROPHE_NATURELLE: TypeSinistre = TYPE_CATASTROPHE_NATURELLE
 /** Type Gestéam de la garantie « Tempête, Grêle, Neige » d'une multirisque (J67, R53). */
 const TEMPETE_GRELE_NEIGE: TypeSinistre = 'Tempête, Grêles, Neiges'
 const FONDEMENTS_DROIT_COMMUN: readonly string[] = [DECLARATION_DROIT_COMMUN.delai.fondement]
@@ -198,7 +212,7 @@ const FONDEMENTS_CATASTROPHE_NATURELLE: readonly string[] = ['C. assur. art. L. 
 /** Le gabarit réunit les références du délai dans une chaîne d'affichage : une référence par élément. */
 const FONDEMENTS_DO: readonly string[] = DECLARATION_DO.delai.fondement.split(' ; ')
 /** Avis au plus tard trente jours après la publication de l'arrêté interministériel (C. assur. art. L. 125-2, al. 4). */
-const JOURS_CATASTROPHE_NATURELLE = 30
+const JOURS_CATASTROPHE_NATURELLE = DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours
 
 /** Libellé normalisé (objet VitFix ou libellé Gestéam) → famille du gabarit de déclaration. */
 const FAMILLE_PAR_LIBELLE_DECLARATION: ReadonlyMap<string, FamilleModeleCourrier> = new Map(
@@ -488,7 +502,10 @@ export interface OptionsDelaiDeclaration {
   aujourdhui: string
   /** Délai de déclaration du contrat ; retenu s'il dépasse le minimum légal (reperesDelaisSinistre). */
   delaiContratJoursOuvres?: number
-  /** Catastrophe naturelle : publication de l'arrêté interministériel (L. 125-2) ; aucun champ de la fiche ne la porte. */
+  /**
+   * Catastrophe naturelle : publication de l'arrêté interministériel (L. 125-2) ; absente ou null : celle de la fiche
+   * (FicheSinistre.datePublicationArreteCatNat, décision du 30/11/2026, partie C, F54).
+   */
   datePublicationArrete?: string | null
   /**
    * Déclaration adressée au courtier : date de sa transmission à la compagnie, comparée au repère si elle est connue
@@ -547,7 +564,7 @@ export const AVERTISSEMENT_DELAI_CATASTROPHE_NATURELLE =
 
 /** J67, R53 : grêle, par prudence ; l'application de C. assur. art. L. 123-1 à la multirisque n'est pas établie. */
 export const AVERTISSEMENT_GRELE =
-  'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. L. 123-1 ; application à la multirisque à vérifier sur la police).'
+  'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. art. L. 123-1 ; application à la multirisque à vérifier sur la police).'
 
 /** Droit commun : déclarer dès la connaissance (J67, R50), puis le régime de la déchéance. */
 const AVERTISSEMENT_DROIT_COMMUN = `${RAPPEL_DECLARATION_DES_CONNAISSANCE} ${AVERTISSEMENT_DELAI_DECLARATION}`
@@ -590,7 +607,7 @@ function repereCatastropheNaturelle(publication: string | null): RepereDeclarati
       motifSansRepere: motifAnneeImprobable(messagePlausibilite("Publication de l'arrêté datée", publication, 'annee_improbable')),
     }
   // Publication + 30 jours calendaires : le 30e jour compté du lendemain ; aucun report (J67, R55).
-  const date = ajouterJours(publication, JOURS_CATASTROPHE_NATURELLE)
+  const date = declarationAuPlusTardCatastropheNaturelle(publication)
   const reportee = reporterAuJourOuvrable(date)
   return {
     ...commun,
@@ -611,7 +628,8 @@ function repereDeclaration(fiche: FicheSinistre, options: OptionsDelaiDeclaratio
       avertissement: AVERTISSEMENT_DELAI_DECLARATION,
       motifSansRepere: `Dommages-ouvrage (gabarit « ${DECLARATION_DO.objet} ») : ${DECLARATION_DO.delai.libelle}. Pas de repère, à confirmer.`,
     }
-  if (fiche.type === CATASTROPHE_NATURELLE) return repereCatastropheNaturelle(options.datePublicationArrete ?? null)
+  // F54 : la date de la fiche ; celle de l'appelant, si elle est donnée, prime.
+  if (fiche.type === CATASTROPHE_NATURELLE) return repereCatastropheNaturelle(options.datePublicationArrete ?? fiche.datePublicationArreteCatNat ?? null)
   const droitCommun = {
     fondements: [...FONDEMENTS_DROIT_COMMUN],
     avertissement: fiche.type === TEMPETE_GRELE_NEIGE ? `${AVERTISSEMENT_DROIT_COMMUN} ${AVERTISSEMENT_GRELE}` : AVERTISSEMENT_DROIT_COMMUN,
@@ -848,7 +866,7 @@ function etatDuDelai(retenue: DateRetenue, contexte: ContexteEtat): EtatCalcule 
 /** J67, R55 : repère d'un jour non ouvrable ; le report est donné pour information, l'alerte suit la date sans report. */
 const mentionReport = ({ date, dateReportee }: RepereDeclaration): string =>
   date !== null && dateReportee !== null
-    ? ` Premier jour ouvrable suivant : ${dateIsoVersFr(dateReportee)} ; report non prévu par le texte : déclarer au plus tard le ${dateIsoVersFr(date)}.`
+    ? ` Premier jour ouvrable suivant : ${dateIsoVersFr(dateReportee)} ; report non prévu par le texte : le repère reste au ${dateIsoVersFr(date)}.`
     : ''
 
 /**
