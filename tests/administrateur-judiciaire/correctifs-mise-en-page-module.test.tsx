@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import 'fake-indexeddb/auto'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { AgElectiveModule } from '@/components/administrateur-judiciaire/modules/mandat/AgElectiveModule'
+import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 
 /**
@@ -22,6 +26,7 @@ const lireSource = (...chemin: string[]) => readFileSync(join(MODULE, ...chemin)
 const SANS_CORRECTIF = ['aj.css', 'aj-selecteur-copro.css']
 
 afterEach(() => {
+  cleanup()
   retirerFeuilles()
   document.body.innerHTML = ''
 })
@@ -99,6 +104,19 @@ describe('« AG élective » : les deux panneaux l’un sous l’autre sur tél�
     expect(source).toContain('className="canal-progress"')
   })
 
+  it('le sélecteur de la règle trouve la grille réellement rendue (et elle seule)', () => {
+    render(
+      <div id="aj-root" lang="fr">
+        <ToastProvider>
+          <AgElectiveModule />
+        </ToastProvider>
+      </div>,
+    )
+    const trouvees = document.querySelectorAll(REGLE.replace('#aj-root ', ''))
+    expect(trouvees).toHaveLength(1)
+    expect(trouvees[0].getAttribute('style')).toContain('grid-template-columns: 1.3fr 1fr')
+  })
+
   for (const largeur of [320, 375, 768])
     it(`à ${largeur} px : une colonne, avec !important`, () => {
       feuillesALargeur(largeur)
@@ -121,7 +139,7 @@ describe('« Suivi budgétaire cumulé » : plus de quatre colonnes serrées sur
     expect(source).toMatch(/<div className="vfx-grille-suivi-budgetaire">\r?\n\s*<div>\r?\n\s*<div style=\{STYLE_SURTITRE_TOTAL\}>Budgets cumulés/)
   })
 
-  for (const largeur of [769, 1024, 1440])
+  for (const largeur of [700, 768, 769, 1024, 1440])
     it(`à ${largeur} px : quatre colonnes, mêmes valeurs qu’avant (1.1fr 1fr 1fr 1.2fr, écart de 32 px)`, () => {
       feuillesALargeur(largeur)
       expect(valeur(GRILLE, 'display')).toBe('grid')
@@ -131,13 +149,26 @@ describe('« Suivi budgétaire cumulé » : plus de quatre colonnes serrées sur
       expect(valeur(GRILLE, 'margin-bottom')).toBe('22px')
     })
 
-  for (const largeur of [320, 375, 480, 768])
-    it(`à ${largeur} px : autant de colonnes de 150 px au moins que la place en donne (une, puis deux)`, () => {
+  for (const largeur of [320, 375, 480, 640, 699])
+    it(`à ${largeur} px : une ou deux colonnes de 150 px au moins, jamais trois ni quatre`, () => {
       feuillesALargeur(largeur)
-      expect(valeur(GRILLE, 'grid-template-columns')).toBe('repeat(auto-fit,minmax(150px,1fr))')
+      // Chaque colonne fait au moins 150 px et au moins la moitié de la place moins la moitié de l'écart (24 px) : deux
+      // colonnes au plus, quelle que soit la largeur (avec 150 px seuls, trois colonnes sur un écran de 560 à 699 px environ).
+      expect(valeur(GRILLE, 'grid-template-columns')).toBe('repeat(auto-fit,minmax(max(150px,calc(50% - 12px)),1fr))')
       expect(valeur(GRILLE, 'gap')).toBe('18px 24px')
       expect(valeur(GRILLE, 'margin-bottom')).toBe('22px')
     })
+})
+
+describe('suivi budgétaire : jamais plus de deux colonnes (calcul de la règle, de 150 à 640 px de place)', () => {
+  /** Nombre de colonnes d'une grille auto-fit de colonnes de `min` px au moins, écart `ecart` px, dans `place` px. */
+  const colonnes = (place: number, min: number, ecart: number) => Math.max(1, Math.floor((place + ecart) / (min + ecart)))
+  it('avec 150 px seuls, trois colonnes pour une place de 498 à 671 px, soit un écran de 560 à 699 px environ (le défaut que la règle évite) ; avec la règle, deux au plus', () => {
+    expect(colonnes(640, 150, 24)).toBe(3)
+    for (let place = 150; place <= 640; place += 6) expect(colonnes(place, Math.max(150, place / 2 - 12), 24)).toBeLessThanOrEqual(2)
+    expect(colonnes(200, Math.max(150, 200 / 2 - 12), 24)).toBe(1)
+    expect(colonnes(500, Math.max(150, 500 / 2 - 12), 24)).toBe(2)
+  })
 })
 
 describe('« Échéances prioritaires » (point 6, défaut 3)', () => {
@@ -194,8 +225,11 @@ describe('icône des en-têtes de panneau écrasée sur téléphone (point 4 de 
 })
 
 describe('« Échéances prioritaires » entre 1025 et 1100 px (point 6, défaut 2, vérifié par mesure : deux lignes de 1025 à 1050 px)', () => {
-  const ENTETE = '#aj-root .panel-head.vfx-entete-a-la-ligne'
-  const TITRE = '#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right)'
+  // Réservé à « Échéances prioritaires », premier panneau de sa grille : les autres en-têtes qui passent à la ligne ne sont
+  // pas visés (la décision ne nomme que celui-ci).
+  const ENTETE = '#aj-root .vfx-grille-echeances-mandats>.panel:first-child .panel-head.vfx-entete-a-la-ligne'
+  const TITRE = '#aj-root .vfx-grille-echeances-mandats>.panel:first-child .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right)'
+  const AUTRE_ENTETE = '#aj-root .panel-head.vfx-entete-a-la-ligne'
 
   it('constat sans le correctif : à 1025 px, l’en-tête ne passe pas à la ligne et le titre se réduit', () => {
     feuillesALargeur(1025, SANS_CORRECTIF)
@@ -216,4 +250,15 @@ describe('« Échéances prioritaires » entre 1025 et 1100 px (point 6, défaut
       expect(valeur(ENTETE, 'flex-wrap')).toBe('')
       expect(valeur(TITRE, 'flex')).toBe('')
     })
+
+  for (const largeur of [1025, 1100])
+    it(`à ${largeur} px : les autres en-têtes qui passent à la ligne ne sont pas touchés`, () => {
+      feuillesALargeur(largeur)
+      expect(valeur(AUTRE_ENTETE, 'flex-wrap')).toBe('')
+    })
+
+  it('« Échéances prioritaires » est bien le premier panneau de sa grille', () => {
+    const source = lireSource('modules', 'mandat', 'TableauDeBordModule.tsx')
+    expect(source).toMatch(/<div className="vfx-grille-echeances-mandats">\r?\n\s*<Panel\r?\n\s*title="Échéances prioritaires"/)
+  })
 })

@@ -286,7 +286,7 @@ export function TableauDeBordModule() {
           </>
         }
       >
-        {/* Grille dans aj-correctifs.css : une ou deux colonnes sur téléphone (décision du 28/11/2026). */}
+        {/* Grille dans aj-correctifs.css : une ou deux colonnes sur téléphone, jamais plus (décision du 28/11/2026). */}
         <div className="vfx-grille-suivi-budgetaire">
           <div>
             <div style={STYLE_SURTITRE_TOTAL}>Budgets cumulés</div>
