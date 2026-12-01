@@ -211,6 +211,8 @@ describe('Champs du module dans les mots du gabarit', () => {
     expect(rotuloDocumentoAssociado('AD-2026-002')).toBe('Fatura associada')
     expect(rotuloDocumentoAssociado('FA-2026-001')).toBe('Fatura associada')
     expect(rotuloDocumentoAssociado('Adjudicação')).toBe('Documento associado')
+    expect(rotuloDocumentoAssociado('ad hoc')).toBe('Documento associado')
+    expect(rotuloDocumentoAssociado('AD 3')).toBe('Fatura associada')
     expect(rotuloDocumentoAssociado('Contrato 12')).toBe('Documento associado')
     expect(rotuloDocumentoAssociado('')).toBe('Orçamento associado')
   })
