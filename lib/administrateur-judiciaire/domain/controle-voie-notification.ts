@@ -126,7 +126,9 @@ function fondementDemandeAncienRegime(recueLe: string): string {
  * effetDemandeVoiePostale, `depuis` est alors la date de réception) ; il remplace l'avertissement « à confirmer » de la
  * fenêtre du 16 au 24/12/2025 (relecture du 14/11/2026, sonde P9). Reçue depuis : effet de l'art. 64-4 actuel.
  * J74 : `retour` porte le retour à la voie électronique reçu mais pas encore en vigueur (renonciation à la voie postale,
- * ou accord donné après un refus) ; le motif le cite, avec sa date d'effet (motifNotificationAvantRetour).
+ * ou accord donné après un refus) ; le motif le cite, avec sa date d'effet (motifNotificationAvantRetour). Relecture du
+ * 02/12/2026 : pour une demande reçue avant le 25/12/2025, le motif garde alors la justification de J52 (fondement de
+ * l'ancien régime, absence de règle transitoire), qui dit pourquoi l'effet est retenu à la réception.
  */
 function motifVoiePostaleDemandee(
   depuis: string,
@@ -135,15 +137,18 @@ function motifVoiePostaleDemandee(
   identite: string,
   retour: RetourVoieElectronique | null,
 ): string {
-  if (retour !== null)
-    return `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}), encore en vigueur le ${fr(dateEnvoi)}. ${motifNotificationAvantRetour(retour, dateEnvoi)}`
   if (depuis >= ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)
-    return `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}) : l'envoi électronique du ${fr(dateEnvoi)} ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1, 64-4).`
+    return retour === null
+      ? `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}) : l'envoi électronique du ${fr(dateEnvoi)} ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1, 64-4).`
+      : `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}), encore en vigueur le ${fr(dateEnvoi)}. ${motifNotificationAvantRetour(retour, dateEnvoi)}`
   const enregistree = saisies.some((d) => d.identiteId === identite && d.recueLe === depuis)
   const recue = enregistree
     ? `demande reçue le ${fr(depuis)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)}`
     : `refus de la voie électronique ou retrait de l'accord reçu le ${fr(depuis)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)}, valant demande de voie postale`
-  return `Voie postale demandée par ce copropriétaire : ${recue} (${fondementDemandeAncienRegime(depuis)} ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52) : l'envoi électronique du ${fr(dateEnvoi)} ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).`
+  const demandeJ52 = `Voie postale demandée par ce copropriétaire : ${recue} (${fondementDemandeAncienRegime(depuis)} ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52)`
+  return retour === null
+    ? `${demandeJ52} : l'envoi électronique du ${fr(dateEnvoi)} ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).`
+    : `${demandeJ52}, encore en vigueur le ${fr(dateEnvoi)}. ${motifNotificationAvantRetour(retour, dateEnvoi)}`
 }
 
 /**

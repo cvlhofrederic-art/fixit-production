@@ -174,6 +174,36 @@ describe('J74 — accord donné après un refus : le motif cite l’accord en at
   })
 })
 
+describe('J74 et J52 — retour en attente après une demande reçue avant le 25/12/2025 : le motif garde la justification de J52', () => {
+  const J52 =
+    "(« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, rédaction en vigueur du 04/07/2020 au 24/12/2025 ; effet retenu à sa réception, choix prudent, plus strict que le texte : le retrait de l'accord prenait déjà effet le lendemain du huitième jour suivant sa réception ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52)"
+
+  it('demande reçue le 20/12/2025, renonciation reçue le 10/01/2026, envoi du 15/01/2026 : J52 puis le retour en attente', () => {
+    const voie: ContexteVoieNotification = { demandesVoiePostale: [demande(d(2025, 12, 20))], renonciations: [creerRenonciationVoiePostale(renonciation(d(2026, 1, 10)))] }
+    const resultat = refus(envoi(d(2026, 1, 15), voie))
+    expect(resultat.cause).toBe('voie_postale_demandee')
+    expect(resultat.motif).toBe(
+      `Voie postale demandée par ce copropriétaire : demande reçue le 20/12/2025, avant le 25/12/2025 ${J52}, encore en vigueur le 15/01/2026. Retour à la voie électronique pas encore en vigueur : Renonciation à la voie postale reçue le 10/01/2026 : effet le 19/01/2026, lendemain du 8e jour suivant sa réception (D. 1967 art. 64-4, même règle que la demande de voie postale ; J74). La notification électronique du 15/01/2026, envoyée avant cette date, ne vaut pas notification et ne fait courir aucun délai : la refaire par lettre recommandée avec avis de réception (D. 1967 art. 64-1 ; J74).`,
+    )
+    // à l'effet de la renonciation, la voie électronique est rétablie
+    expect(envoi(d(2026, 1, 19), voie)).toEqual({ avertissements: [] })
+  })
+
+  it('refus reçu le 20/12/2025, accord reçu le 10/01/2026, envoi du 15/01/2026 : J52 puis l’accord en attente', () => {
+    const resultat = refus(envoi(d(2026, 1, 15), { consentements: [consent('refus', d(2025, 12, 20)), consent('accord', d(2026, 1, 10))] }))
+    expect(resultat.cause).toBe('voie_postale_demandee')
+    expect(resultat.motif).toBe(
+      `Voie postale demandée par ce copropriétaire : refus de la voie électronique ou retrait de l'accord reçu le 20/12/2025, avant le 25/12/2025, valant demande de voie postale ${J52}, encore en vigueur le 15/01/2026. Retour à la voie électronique pas encore en vigueur : Accord à la voie électronique, donné après un refus, reçu le 10/01/2026 : effet le 19/01/2026, lendemain du 8e jour suivant sa réception (D. 1967 art. 64-4, même règle que la demande de voie postale ; J74). La notification électronique du 15/01/2026, envoyée avant cette date, ne vaut pas notification et ne fait courir aucun délai : la refaire par lettre recommandée avec avis de réception (D. 1967 art. 64-1 ; J74).`,
+    )
+  })
+
+  it('sans retour en attente, le motif de J52 ne change pas', () => {
+    expect(refus(envoi(d(2026, 1, 15), { demandesVoiePostale: [demande(d(2025, 12, 20))] })).motif).toBe(
+      `Voie postale demandée par ce copropriétaire : demande reçue le 20/12/2025, avant le 25/12/2025 ${J52} : l'envoi électronique du 15/01/2026 ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).`,
+    )
+  })
+})
+
 describe('J74 — en-têtes : le reste « après la PR #741 » est levé', () => {
   it('voie-notification.ts : le calcul des délais lit les renonciations', () => {
     const texte = enTeteDuModule('voie-notification').texte
