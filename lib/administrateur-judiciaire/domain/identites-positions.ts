@@ -53,8 +53,8 @@ import { GROUPE_IDENTITE, QUALITE_IDENTITE, type GroupeIdentite } from '@/lib/da
  * par défaut (Identite.professionnel, facultative). Décochée ou absente : destinataire non professionnel ; une LRE exige
  * alors son consentement, qui reste l'accord du critère LRE repris de Gestéam (CPCE art. L. 100 ; J53 ; accord sans
  * date valable écarté : J59, étendu par J66 (validé le 17/11/2026) à tout usage, consentement de J53 compris ;
- * code : accordElectroniqueEnVigueur, voie-notification.ts, PR #728). Cochée : ce consentement n'est pas exigé ; les autres règles restent (voie postale : J52, J74 ; accord
- * exprès avant le 25/12/2025 : J50). Lecture sans date (état saisi, pour l'affichage) : qualiteProfessionnelleDe ; à
+ * code : accordElectroniqueEnVigueur, voie-notification.ts, PR #728). Cochée : ce consentement n'est pas exigé ; les
+ * autres règles restent (voie postale : J52, J74 ; accord exprès avant le 25/12/2025 : J50). Lecture sans date (état saisi, pour l'affichage) : qualiteProfessionnelleDe ; à
  * la date de l'envoi : qualite-professionnelle.ts (qualiteProfessionnelleA).
  * Qualité de chaque destinataire pour le contrôle J53, lue à la date de son envoi : avecQualiteProfessionnelleALEnvoi
  * (qualite-professionnelle.ts), écrit et testé, à brancher par l'appelant de finDelaiContestationAgParDestinataire
