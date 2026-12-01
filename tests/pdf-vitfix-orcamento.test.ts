@@ -318,6 +318,35 @@ describe('Orçamento au gabarit Vitfix', () => {
     expect(tout(pdf)).toContain('Pagamento de 100 % contra fatura, a pronto pagamento, por transferência bancária')
   })
 
+  // Demande du 01/12/2026 : « il faut pouvoir marquer quand commence le chantier aussi […] on n'a que le délai ».
+  // Avant, la date de début n'était imprimée que sans délai, alors que le délai est obligatoire dans le formulaire.
+  it('début du chantier saisi : sous le délai dans la case « Prazo de execução », repris par la clause du prazo', async () => {
+    const pdf = await generer('vitfix-inicio-obra', entree({ prestationDate: '2026-12-10' }))
+    expect(pdf.pages).toHaveLength(2)
+    expect(pdf.texte[0]).toContain('22/11/2026 30 dias 5 dias úteis 50 / 30 / 20')
+    expect(pdf.texte[0]).toContain('Início em 10/12/2026')
+    // Seconde ligne de la même case : même colonne que « 5 dias úteis », juste en dessous.
+    const prazo = pdf.pages[0].find((m) => m.str.includes('5 dias úteis'))
+    const inicio = pdf.pages[0].find((m) => m.str.includes('Início em'))
+    expect(prazo && inicio).toBeTruthy()
+    expect(Math.abs((inicio?.x ?? 0) - (prazo?.x ?? 0))).toBeLessThan(1)
+    expect((prazo?.y ?? 0) - (inicio?.y ?? 0)).toBeGreaterThan(5)
+    expect((prazo?.y ?? 0) - (inicio?.y ?? 0)).toBeLessThan(15)
+    expect(pdf.texte[0]).toContain('Preço global e fixo. Prazo de execução: 5 dias úteis.')
+    expect(tout(pdf)).toContain('5 dias úteis, a contar do início dos trabalhos (previsto para 10/12/2026). Os trabalhos exteriores')
+    sansDebordement(pdf)
+  })
+
+  it('début du chantier sans délai : seul dans la case ; sans date : rien de nouveau', async () => {
+    const seul = await generer('vitfix-inicio-sem-prazo', entree({ executionDelay: '', prestationDate: '2026-12-10' }))
+    expect(seul.texte[0]).toContain('22/11/2026 30 dias Início em 10/12/2026 50 / 30 / 20')
+    expect(tout(seul)).toContain(', a contar do início dos trabalhos (previsto para 10/12/2026).')
+    const sansDate = await generer('vitfix-sem-inicio', entree())
+    expect(tout(sansDate)).not.toContain('Início em')
+    expect(tout(sansDate)).not.toContain('previsto para')
+    expect(tout(sansDate)).toContain('5 dias úteis, a contar do início dos trabalhos. Os trabalhos exteriores')
+  })
+
   it('signature électronique du client dans le bloc Aceitação ; notes et livre resolução dans l\'annexe', async () => {
     const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
     const pdf = await generer('vitfix-assinado', entree({
