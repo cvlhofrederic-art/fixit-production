@@ -280,10 +280,13 @@ export interface AnomalieComptes {
  *   l'ancien syndic remet au nouveau, dans les quinze jours de la cessation de ses fonctions, la situation de trésorerie,
  *   les références des comptes bancaires du syndicat et les coordonnées de la banque ; dans le mois, les documents et
  *   archives ; dans les deux mois suivant l'expiration de ce délai, l'état des comptes des copropriétaires et celui des
- *   comptes du syndicat, après apurement et clôture (des comptes tenus, pas d'un compte en banque). Après une mise en
- *   demeure restée sans effet, le nouveau syndic ou le président du conseil syndical peut demander en référé au
- *   président du tribunal judiciaire la remise sous astreinte et le versement d'intérêts provisionnels. Le mot « fonds »
- *   n'y figure pas : rien sur le virement d'un solde, ni sur la clôture d'un compte bancaire ;
+ *   comptes du syndicat, après apurement et clôture (des comptes tenus, pas d'un compte en banque). Dernier alinéa (le
+ *   troisième), mots du texte relus le 01/12/2026 : après « mise en demeure restée infructueuse », le syndic
+ *   nouvellement désigné ou le président du conseil syndical peut demander au président du tribunal judiciaire
+ *   « statuant en référé » (et non selon la procédure accélérée au fond) d'ordonner sous astreinte la remise des pièces
+ *   « mentionnés aux deux premiers alinéas », ainsi que « le versement des intérêts provisionnels dus à compter de la
+ *   mise en demeure », sans préjudice d'une provision sur dommages et intérêts. Le mot « fonds » n'y figure pas : rien
+ *   sur le virement d'un solde, ni sur la clôture d'un compte bancaire ;
  * - 🟢 D. 1967 art. 62-6 (en vigueur depuis le 01/09/2004, décret n° 2004-479 du 27 mai 2004, art. 36) : l'ancien syndic
  *   est tenu, à l'égard de l'administrateur provisoire, des obligations de l'art. 18-2 ;
  * - 🟢 D. 1967 art. 47 (en vigueur depuis le 04/07/2020, décret n° 2020-834 du 2 juillet 2020, art. 39) :
