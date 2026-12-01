@@ -59,6 +59,15 @@ type ArreteLu = ArreteRapprochement | ArreteAbandonne
 const STATUTS: readonly unknown[] = ['En cours', 'Clôturé'] satisfies StatutArrete[]
 
 const estCentimes = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isInteger(valeur)
+
+/**
+ * Écritures de la base qui comptent dans un solde daté. Annulation d'un relevé importé par erreur (décision du
+ * 28/11/2026, point #858 · 9 A) : l'écriture contraire est datée du jour de l'annulation, pas du jour de la ligne
+ * annulée (règle validée le 17/11/2026, J67, R121 et R122). À la date d'un arrêté placé entre les deux, la ligne annulée
+ * serait donc comptée seule : ni elle ni son écriture contraire n'entrent dans le solde compta d'un arrêté, à
+ * l'ouverture comme à la clôture, comme à l'écran (lignesVivantes, TresorerieModule.tsx).
+ */
+const ecrituresQuiComptent = async (): Promise<Ecriture[]> => lignesVivantes(await ajDb.ecritures.toArray())
 const estStatut = (valeur: unknown): valeur is StatutArrete => STATUTS.includes(valeur)
 const estAbandonne = (arrete: ArreteLu): arrete is ArreteAbandonne => arrete.statut === STATUT_ARRETE_ABANDONNE
 const parDate = (a: ArreteLu, b: ArreteLu): number => a.dateArrete.localeCompare(b.dateArrete)
@@ -117,15 +126,6 @@ async function arretesSurs(banqueId: string): Promise<ArreteRapprochement[]> {
 export async function refuserImportSurPeriodeArretee(banqueId: string, dates: readonly string[]): Promise<void> {
   refuserImportEnPeriodeArretee(await arretesSurs(banqueId), banqueId, dates)
 }
-
-/**
- * Écritures de la base qui comptent dans un solde daté. Annulation d'un relevé importé par erreur (décision du
- * 28/11/2026, point #858 · 9 A) : l'écriture contraire est datée du jour de l'annulation, pas du jour de la ligne
- * annulée (règle validée le 17/11/2026, J67, R121 et R122). À la date d'un arrêté placé entre les deux, la ligne annulée
- * serait donc comptée seule : ni elle ni son écriture contraire n'entrent dans le solde compta d'un arrêté, à
- * l'ouverture comme à la clôture, comme à l'écran (lignesVivantes, TresorerieModule.tsx).
- */
-const ecrituresQuiComptent = async (): Promise<Ecriture[]> => lignesVivantes(await ajDb.ecritures.toArray())
 
 /** Solde compta d'un compte bancaire à une date (ce jour compris) : celui de son sous-compte 512 ; aucune écriture : 0. */
 const soldeComptaAu = (ecritures: readonly Pick<Ecriture, 'compte' | 'montant' | 'sens' | 'date'>[], banqueId: string, date: string): number =>
