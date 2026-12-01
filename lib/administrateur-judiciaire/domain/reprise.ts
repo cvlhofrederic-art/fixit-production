@@ -109,7 +109,9 @@ export const PIECES_REPRISE: PieceReprise[] = [
 
 /**
  * Délai affiché pour la pièce « apurement » (état des comptes après apurement et clôture ; J67, R29) : L. 1965 art. 18-2,
- * « deux mois suivant l'expiration du délai mentionné ci-dessus », lu comme le délai d'un mois par le moteur.
+ * « deux mois suivant l'expiration du délai mentionné ci-dessus », lu comme le délai d'un mois par le moteur. La mention
+ * « à confirmer » est écrite en dur : une garde de test la lie à la certitude de la règle ancien-syndic-etat-comptes du
+ * moteur (restes-apres-741-prise-fonction-reprise.test.tsx) ; si la règle passe en certitude TEXTE, revoir ce libellé.
  */
 export const LIBELLE_DELAI_APUREMENT = "2 mois après l'expiration du délai d'un mois (cessation + 3 mois, lecture du moteur, à confirmer)"
 

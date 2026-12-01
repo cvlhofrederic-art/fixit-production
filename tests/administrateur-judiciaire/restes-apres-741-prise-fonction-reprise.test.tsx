@@ -21,7 +21,9 @@ import { enTeteDuModule } from './en-tete-module'
  * Reste « après #741 » de J67, R29 : libellés de délais des listes de prise de fonction et de reprise. Textes relus sur
  * Légifrance le 01/12/2026 : D. 1967 art. 59 (en vigueur depuis le 01/01/2020) et art. 62-5 (01/01/2020) ; L. 1965
  * art. 18-2 et art. 18, II (11/04/2024) ; D. 1967 art. 46 (01/01/2020), art. 47 (04/07/2020) et art. 17 (04/07/2020).
- * Copropriétés fictives de la maquette.
+ * Relecture du 02/12/2026 : D. 1967 art. 59 (01/01/2020) ne vise que « les cas prévus aux articles 46 à 48 » ; l'art. 49
+ * (04/07/2020) fait désigner l'administrateur ad hoc par le président statuant en référé. Copropriétés fictives de la
+ * maquette.
  */
 
 const art = (fondement: string | null | undefined, id: number): string => {
@@ -32,6 +34,7 @@ const art = (fondement: string | null | undefined, id: number): string => {
 
 const NOTIFICATION_ART_59 =
   'art. 59 décret 1967 · 1 mois après le prononcé ; les copropriétaires peuvent en référer au président du tribunal judiciaire dans les 15 jours de la notification'
+const NOTIFICATION_ART_59_SANS_RECOURS = 'art. 59 décret 1967 · 1 mois après le prononcé'
 const REMISE_ART_18_2 =
   "art. 18-2 L. 1965 · à compter de la cessation des fonctions de l'ancien syndic : trésorerie et références bancaires sous 15 jours, archives sous 1 mois ; après mise en demeure restée infructueuse, référé sous astreinte"
 const COMPTE_SEPARE_ART_46 =
@@ -39,8 +42,15 @@ const COMPTE_SEPARE_ART_46 =
 const COMPTE_SEPARE_A_CONFIRMER = 'art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)'
 
 describe('J67, R29 — prise de fonction : libellés de délais selon le régime', () => {
-  it('notification de l’ordonnance (art. 46 à 48) : le recours de quinze jours de l’art. 59 est cité', () => {
-    for (const fondement of ['art. 46 — carence', 'D. 1967 art. 47', null, undefined]) expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59)
+  it('notification de l’ordonnance, régimes des art. 46 et 47 : le recours de quinze jours de l’art. 59 est cité', () => {
+    for (const fondement of ['art. 46 — carence', 'Syndic judiciaire (art. 46)', 'D. 1967 art. 47', 'Administrateur provisoire (art. 47)'])
+      expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59)
+  })
+
+  it('notification, régime non reconnu (fondement vide, administrateur ad hoc de l’art. 49, mandat ad hoc) : libellé d’avant gardé, sans le recours', () => {
+    // D. 1967 art. 59 ne vise que « les cas prévus aux articles 46 à 48 » : le recours de quinze jours n'est pas affirmé ailleurs
+    for (const fondement of [null, undefined, '', 'Administrateur ad hoc (art. 49)', 'Mandat ad hoc', 'Mandat conventionnel'])
+      expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59_SANS_RECOURS)
   })
 
   it('notification sous l’art. 29-1 : art. 62-5, inchangé (le recours de quinze jours de l’art. 59 n’y figure pas)', () => {
@@ -75,6 +85,8 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
   it('le modèle « Prise de fonction » recopie ces libellés en instructions', () => {
     const etapes = modelePriseDeFonction({ fondement: 'art. 46 — carence' }).etapes
     expect(etapes.slice(0, 3).map((e) => e.instructions)).toEqual([NOTIFICATION_ART_59, REMISE_ART_18_2, COMPTE_SEPARE_ART_46])
+    // sans fondement (modèle par défaut) : régime non reconnu, le recours de l'art. 59 n'est pas affirmé
+    expect(modelePriseDeFonction().etapes[0].instructions).toBe(NOTIFICATION_ART_59_SANS_RECOURS)
   })
 })
 
@@ -96,6 +108,14 @@ describe('J67, R29 — reprise : bases et délai d’apurement', () => {
     expect(piece('comptes').delai).toBe('apurement')
     expect(REGLE_MOTEUR_PAR_DELAI_PIECE.apurement).toBe('ancien-syndic-etat-comptes')
     expect(REGLES_DELAIS_LEGAUX.find((r) => r.id === 'ancien-syndic-etat-comptes')).toMatchObject({ certitude: 'A_CONFIRMER', delai: { valeur: 3, unite: 'mois' } })
+  })
+
+  it('garde : la mention « à confirmer » du libellé d’apurement suit la certitude de la règle du moteur', () => {
+    // LIBELLE_DELAI_APUREMENT porte la mention en dur : si la règle passe en certitude TEXTE, ce test échoue et le
+    // libellé (écran de reprise et modèle « Reprise ») doit être revu avec elle.
+    const regle = REGLES_DELAIS_LEGAUX.find((r) => r.id === REGLE_MOTEUR_PAR_DELAI_PIECE.apurement)
+    expect(regle).toBeDefined()
+    expect(LIBELLE_DELAI_APUREMENT.includes('à confirmer')).toBe(regle?.certitude !== 'TEXTE')
   })
 
   it('les autres pièces ne changent pas (clés, bases, délais)', () => {

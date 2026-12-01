@@ -28,9 +28,13 @@ export interface CoproPriseFonction {
  * 01/12/2026 ; textes relus sur Légifrance le 01/12/2026) :
  * - 🟢 D. 1967 art. 59 (en vigueur depuis le 01/01/2020), cas des art. 46 à 48 : ordonnance notifiée « dans le mois de
  *   son prononcé » à tous les copropriétaires, qui « peuvent en référer au président du tribunal judiciaire dans les
- *   quinze jours de cette notification » : le recours est cité. Sous l'art. 29-1, art. 62-5 (01/01/2020) : « dans le
- *   mois de son prononcé » ; le recours de quinze jours de l'art. 59 n'y figure pas (R29 ne vise pas ce libellé, laissé
- *   inchangé ; voie ouverte contre une ordonnance sur requête : note de la règle du moteur, delais-legaux.ts) ;
+ *   quinze jours de cette notification » : le recours est cité pour les régimes reconnus des art. 46 et 47
+ *   (fondements.regimeDepuisFondement : « sj », « ap47 »). Régime non reconnu (fondement vide, administrateur ad hoc de
+ *   l'art. 49, désigné par le président statuant en référé : art. 49, en vigueur depuis le 04/07/2020 ; mandat ad hoc) :
+ *   l'art. 59 ne vise que « les cas prévus aux articles 46 à 48 » ; le libellé d'avant est gardé, sans le recours
+ *   (relecture du 02/12/2026). Sous l'art. 29-1, art. 62-5 (01/01/2020) : « dans le mois de son prononcé » ; le recours
+ *   de quinze jours de l'art. 59 n'y figure pas (R29 ne vise pas ce libellé, laissé inchangé ; voie ouverte contre une
+ *   ordonnance sur requête : note de la règle du moteur, delais-legaux.ts) ;
  * - 🟢 L. 1965 art. 18-2 (11/04/2024) : quinze jours et un mois « à compter de la cessation de ses fonctions » ; après
  *   mise en demeure restée infructueuse, le président du tribunal judiciaire statuant en référé ordonne la remise sous
  *   astreinte : le départ et la mise en demeure sont cités ;
@@ -44,15 +48,20 @@ export interface CoproPriseFonction {
  */
 export const construireChecklistPriseFonction = (copro: CoproPriseFonction): DiligencePriseFonction[] => {
   const ap291 = (copro.fondement || '').includes('29-1')
+  const regime = regimeDepuisFondement(copro.fondement)
   // J67, R29 : seul le syndic désigné par le juge (art. 46) est visé par le renvoi aux art. 18 à 18-2 de la loi
-  const syndicJudiciaire = regimeDepuisFondement(copro.fondement) === 'sj'
+  const syndicJudiciaire = regime === 'sj'
+  // J67, R29 : le recours de quinze jours de D. 1967 art. 59 n'est cité que pour les régimes reconnus des art. 46 et 47
+  const recoursArt59 = regime === 'sj' || regime === 'ap47'
   return [
     {
       id: 1,
       label: "Notifier l'ordonnance à tous les copropriétaires",
       art: ap291
         ? 'art. 62-5 décret 1967 · 1 mois après le prononcé'
-        : 'art. 59 décret 1967 · 1 mois après le prononcé ; les copropriétaires peuvent en référer au président du tribunal judiciaire dans les 15 jours de la notification',
+        : recoursArt59
+          ? 'art. 59 décret 1967 · 1 mois après le prononcé ; les copropriétaires peuvent en référer au président du tribunal judiciaire dans les 15 jours de la notification'
+          : 'art. 59 décret 1967 · 1 mois après le prononcé',
       role: 'Secrétariat',
       statut: copro.notifOrdonnance === 'Effectuée' ? 'Fait' : 'En cours',
     },
