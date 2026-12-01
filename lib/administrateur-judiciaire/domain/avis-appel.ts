@@ -1300,6 +1300,10 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
 const donneUnVirement = (c: ContenuAvisCompte): boolean =>
   c.instructions?.mode === 'Virement' || (c.instructions?.mode === 'Prélèvement' && c.instructions.horsPrelevement.mode === 'Virement')
 
+/** Phrase de l'intitulé exact enregistré du compte (décision du 26/11/2026, #828 q3) ; vide quand il n'est pas renseigné. */
+const intituleEnregistre = (compte: CompteEncaissement): string =>
+  compte.designe && compte.intitule ? ` Intitulé exact enregistré pour ce compte : « ${compte.intitule} ».` : ''
+
 /**
  * ap-03 : compte qui reçoit les règlements non désigné (bloquant), ou bénéficiaire du virement à vérifier (avertissement :
  * une non-concordance alerte le payeur sans empêcher le virement, art. 5 quater, § 5 ; que la Caisse des dépôts y réponde
@@ -1312,7 +1316,7 @@ function anomaliesDuCompteDEncaissement(compte: CompteEncaissement, parCompte: C
     anomalie(
       'beneficiaire_a_verifier',
       'avertissement',
-      `Virement au ${libelleDEncaissement(compte)} : l'avis nomme le syndicat comme bénéficiaire, alors que le titulaire de ce compte n'est pas établi comme le syndicat ; vérifier l'intitulé exact du compte avant la diffusion (vérification du nom du bénéficiaire par la banque du payeur).`,
+      `Virement au ${libelleDEncaissement(compte)} : l'avis nomme le syndicat comme bénéficiaire, alors que le titulaire de ce compte n'est pas établi comme le syndicat ; vérifier l'intitulé exact du compte avant la diffusion (vérification du nom du bénéficiaire par la banque du payeur).${intituleEnregistre(compte)}`,
       FONDEMENT_VERIFICATION_BENEFICIAIRE,
     ),
   ]

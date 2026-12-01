@@ -93,6 +93,11 @@ function TableauComptes({ comptes, ouvrir }: Readonly<{ comptes: readonly Compte
                     {compte.libelle}
                   </span>
                 )}
+                {compte.intitule && (
+                  <span className="muted" style={STYLE_SECONDAIRE}>
+                    {`Intitulé : ${compte.intitule}`}
+                  </span>
+                )}
                 {(compte.tientLeFonds || !compte.actif) && (
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                     {compte.tientLeFonds && (

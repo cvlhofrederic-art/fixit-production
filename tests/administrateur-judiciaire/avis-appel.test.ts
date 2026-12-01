@@ -556,6 +556,14 @@ describe('ap-03 — compte qui reçoit les règlements, lu selon le mode de tenu
     expect(codesAvis(contenuAvisAppel(avis, options({ compteEncaissement: CDC, reglements: cheques })))).not.toContain('beneficiaire_a_verifier')
   })
 
+  it('bénéficiaire du virement : l’intitulé exact enregistré du compte est cité dans l’avertissement, sans changer son code', () => {
+    const avecIntitule: CompteEncaissement = { ...CDC, intitule: 'Administrateur ès qualités, mandat fictif' }
+    const anomalie = contenuAvisAppel(avis, options({ compteEncaissement: avecIntitule })).anomalies.find((a) => a.code === 'beneficiaire_a_verifier')
+    expect(anomalie).toMatchObject({ gravite: 'avertissement' })
+    expect(anomalie?.message).toContain('Intitulé exact enregistré pour ce compte : « Administrateur ès qualités, mandat fictif ».')
+    expect(anomalie?.message).toContain("vérifier l'intitulé exact du compte avant la diffusion")
+  })
+
   it('cotisations au fonds de travaux : l’information nomme le compte qui reçoit les règlements', () => {
     const message = (compteEncaissement: CompteEncaissement) =>
       contenuAvisAppel(avis, options({ compteEncaissement })).anomalies.find((a) => a.code === 'cotisation_a_virer')?.message

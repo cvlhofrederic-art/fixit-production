@@ -33,6 +33,8 @@ import {
 export interface SaisieCompteBancaire {
   nature: NatureCompteBancaire
   libelle: string
+  /** Intitulé exact du compte (décision du 26/11/2026, #828 q3) ; vide ou absent : non renseigné (null). */
+  intitule?: string | null
   /** Vide : compte sans IBAN propre (Caisse des dépôts non renseignée, sous-compte du centralisateur). */
   iban: string | null
   bic: string | null
@@ -62,7 +64,7 @@ export async function listerComptesBancaires(coproprieteId: string): Promise<Ban
   return comptes.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
-type ChampsCompte = Pick<Banque, 'nature' | 'libelle' | 'iban' | 'bic' | 'etablissement' | 'tenaitFondsTravaux' | 'reserveAuFondsTravaux'>
+type ChampsCompte = Pick<Banque, 'nature' | 'libelle' | 'intitule' | 'iban' | 'bic' | 'etablissement' | 'tenaitFondsTravaux' | 'reserveAuFondsTravaux'>
 
 /** Champs écrits pour une saisie, contrôlée par le domaine (nature connue, IBAN valide, marques à leur nature). */
 function champsCompte(saisie: SaisieCompteBancaire): ChampsCompte {
@@ -79,6 +81,7 @@ function champsCompte(saisie: SaisieCompteBancaire): ChampsCompte {
   return {
     ...marques,
     libelle: (saisie.libelle ?? '').trim(),
+    intitule: texteOuNull(saisie.intitule),
     iban: brut === null ? null : ibanCompact(brut),
     bic: texteOuNull(saisie.bic),
     etablissement: texteOuNull(saisie.etablissement),

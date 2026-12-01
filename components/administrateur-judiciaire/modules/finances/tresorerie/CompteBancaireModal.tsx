@@ -25,6 +25,7 @@ export const nomDuCompte = (compte: Pick<CompteAffiche, 'libelle' | 'nature'>): 
 interface ValeursCompte {
   nature: NatureCompteBancaire
   libelle: string
+  intitule: string
   iban: string
   bic: string
   etablissement: string
@@ -35,6 +36,7 @@ interface ValeursCompte {
 const valeursInitiales = (compte: CompteAffiche | null): ValeursCompte => ({
   nature: compte?.nature ?? 'courant',
   libelle: compte?.libelle ?? '',
+  intitule: compte?.intitule ?? '',
   iban: compte?.iban ? ibanGroupe(compte.iban) : '',
   bic: compte?.bic ?? '',
   etablissement: compte?.etablissement ?? '',
@@ -46,6 +48,7 @@ const valeursInitiales = (compte: CompteAffiche | null): ValeursCompte => ({
 const saisieDepuis = (valeurs: ValeursCompte): SaisieCompteBancaire => ({
   nature: valeurs.nature,
   libelle: valeurs.libelle,
+  intitule: valeurs.intitule,
   iban: valeurs.iban,
   bic: valeurs.bic,
   etablissement: valeurs.etablissement,
@@ -96,6 +99,18 @@ export function CompteBancaireModal({ compte, onClose, onEnregistrer }: Readonly
           </Field>
           <Field label="Libellé" name="compte-libelle" full>
             <input value={valeurs.libelle} onChange={(evenement) => changer('libelle', evenement.target.value)} />
+          </Field>
+          <Field
+            label="Intitulé exact du compte"
+            name="compte-intitule"
+            hint="Tel que la banque le porte (nom du bénéficiaire d'un virement). Vide : non renseigné."
+            full
+          >
+            <input
+              value={valeurs.intitule}
+              autoComplete="off"
+              onChange={(evenement) => changer('intitule', evenement.target.value)}
+            />
           </Field>
           <Field label="IBAN" name="compte-iban" hint="Vide : compte sans IBAN propre." full>
             <input

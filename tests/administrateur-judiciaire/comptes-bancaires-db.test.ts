@@ -75,6 +75,15 @@ describe('Comptes bancaires — création, modification, clôture', () => {
     expect(journal.map((entree) => entree.action)).toEqual(['create'])
   })
 
+  it('intitulé exact du compte (décision du 26/11/2026, #828 q3) : écrit sans espaces de bord, null quand vide ou absent, modifiable', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie({ intitule: '  SDC Résidence des Acacias (fictif)  ' }))
+    expect(await ajDb.banques.get(cree.id)).toMatchObject({ intitule: 'SDC Résidence des Acacias (fictif)' })
+    await enregistrerCompteBancaire(coproprieteId, saisie({ intitule: '   ' }), { id: cree.id })
+    expect(await ajDb.banques.get(cree.id)).toMatchObject({ intitule: null })
+    const sans = await enregistrerCompteBancaire(coproprieteId, saisie())
+    expect(await ajDb.banques.get(sans.id)).toMatchObject({ intitule: null })
+  })
+
   it('IBAN vide : compte sans IBAN propre (null), accepté', async () => {
     await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'caisse_depots', iban: '  ' }))
     expect((await ajDb.banques.toArray())[0]).toMatchObject({ nature: 'caisse_depots', iban: null })
