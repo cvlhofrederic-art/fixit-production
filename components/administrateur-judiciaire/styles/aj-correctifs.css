@@ -201,5 +201,9 @@
  * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
  * le composant : seul !important passe devant. Le sélecteur ne lit ni l'espace ni l'ordre du style (React les écrit
  * « font-size: 11px; color: … » côté navigateur, sans espace côté serveur). Seulement dans une cellule de tableau.
+ * Écrans touchés : « Lignes de relevé » (Sens), notes de l'analyse d'un relevé et ligne « type · préparé par » du circuit
+ * de validation (même aspect ; à confirmer par le référent métier). Limite connue : le sélecteur lit des morceaux du style
+ * en ligne, il retiendrait aussi un 11 px autre qu'une taille de police ou un --navy-300 en fond ; aucun cas de ce genre
+ * dans une cellule aujourd'hui. Une classe posée sur ces valeurs serait plus sûre (elle touche les composants).
  */
 #aj-root .tbl td [style*="--navy-300"][style*="11px"]{color:var(--navy-500)!important}
