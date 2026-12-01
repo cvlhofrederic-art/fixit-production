@@ -129,9 +129,10 @@ describe('POST /api/pro/register/finalize — pièces sans session', () => {
     const [cheminKbis, , optionsKbis] = mocks.upload.mock.calls[0]
     const [cheminId, , optionsId] = mocks.upload.mock.calls[1]
     expect(cheminKbis).toMatch(cheminPiece('kbis', 'pdf'))
-    expect(optionsKbis).toEqual({ contentType: 'application/pdf', upsert: false })
+    // Cache d'une heure posé sur chaque pièce : la copie qui peut rester après l'effacement du compte (DUREE_CACHE_DEPOT).
+    expect(optionsKbis).toEqual({ contentType: 'application/pdf', upsert: false, cacheControl: '3600' })
     expect(cheminId).toMatch(cheminPiece('identity', 'png'))
-    expect(optionsId).toEqual({ contentType: 'image/png', upsert: false })
+    expect(optionsId).toEqual({ contentType: 'image/png', upsert: false, cacheControl: '3600' })
 
     expect(mocks.update).toHaveBeenCalledWith({
       kbis_url: cheminKbis,

@@ -35,6 +35,11 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // Outillage et vérifications du vendredi (migration 20261126).
   ['outillage', 'outillage_btp'],
   ['verifications_outillage', 'verifications_outillage_btp'],
+  // Points nommés de l'outillage, armazém, estaleiro, ponto de obra (migration 20261128e).
+  ['points_outillage', 'outillage_points_btp'],
+  // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
+  ['agendas', 'agendas_btp'],
+  ['evenements_agenda', 'evenements_agenda_btp'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */
@@ -102,6 +107,13 @@ export async function GET(request: NextRequest) {
       return data || []
     } catch { return [] }
   }
+  // Même chose, pour les lignes dont la colonne vaut l'une des valeurs données (le compte ou sa fiche).
+  const safeSelectParmi = async (table: string, column: string, ids: readonly string[]): Promise<Record<string, unknown>[]> => {
+    try {
+      const { data } = await supabaseAdmin.from(table).select('*').in(column, [...ids])
+      return data || []
+    } catch { return [] }
+  }
 
   try {
     // 1. Données utilisateur (auth)
@@ -138,24 +150,25 @@ export async function GET(request: NextRequest) {
     // 6. Messages de booking
     const messages = await safeSelect('booking_messages', 'sender_id', userId)
 
-    // 7. Profil client
-    const { data: clientProfile } = await supabaseAdmin
-      .from('profiles_client')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle()
+    // 7. Profil client : en production, la fiche d'un particulier a pour id le compte et un user_id vide (relevé du
+    // 28/11/2026 ; /api/bookings la crée ainsi) ; lue par son id, avec user_id en repli (forme des migrations).
+    const lireProfilClient = async (colonne: 'id' | 'user_id') =>
+      (await supabaseAdmin.from('profiles_client').select('*').eq(colonne, userId).maybeSingle()).data
+    const clientProfile = (await lireProfilClient('id')) ?? (await lireProfilClient('user_id'))
+
+    // 7 bis. Favoris (en tant que client) : /api/favorites les écrit avec client_id = le compte
+    const favorites = await safeSelect('client_favorites', 'client_id', userId)
 
     // 8. Devis et factures
     const devis = await safeSelect('devis', 'artisan_user_id', userId)
     const factures = await safeSelect('factures', 'artisan_user_id', userId)
 
-    // 9. Documents fiscaux PT
-    let ptFiscalSeries: Record<string, unknown>[] = []
-    let ptFiscalDocuments: Record<string, unknown>[] = []
-    if (artisanProfile) {
-      ptFiscalSeries = await safeSelect('pt_fiscal_series', 'artisan_id', artisanProfile.id)
-      ptFiscalDocuments = await safeSelect('pt_fiscal_documents', 'artisan_id', artisanProfile.id)
-    }
+    // 9. Documents fiscaux PT, par le compte et par la fiche : /api/portugal-fiscal/series crée les séries avec
+    // artisan_id = le compte ; la suppression du compte compte les documents par l'un ou l'autre (relecture adverse du
+    // 28/11/2026, cinquième passe : ils n'étaient lus que par la fiche).
+    const proprietairesFiscaux = artisanProfile ? [userId, String(artisanProfile.id)] : [userId]
+    const ptFiscalSeries = await safeSelectParmi('pt_fiscal_series', 'artisan_id', proprietairesFiscaux)
+    const ptFiscalDocuments = await safeSelectParmi('pt_fiscal_documents', 'artisan_id', proprietairesFiscaux)
 
     // 10. Photos artisan
     let artisanPhotos: Record<string, unknown>[] = []
@@ -214,6 +227,7 @@ export async function GET(request: NextRequest) {
       pt_fiscal_series: ptFiscalSeries,
       pt_fiscal_documents: ptFiscalDocuments,
       bookings_as_client: clientBookings,
+      favorites,
       bookings_as_artisan: artisanBookings,
       messages,
       subscription: subscription || null,

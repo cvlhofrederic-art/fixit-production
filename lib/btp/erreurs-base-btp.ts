@@ -38,6 +38,14 @@ const SUJETS: Record<string, string> = {
 
 const aLaCle = (objet: Record<string, unknown>, cle: string) => Object.prototype.hasOwnProperty.call(objet, cle)
 
+/**
+ * Suppression retenue par une clé étrangère : la table qui désigne encore la fiche, sinon null. PostgreSQL n'en nomme
+ * qu'une, la première rencontrée : d'autres peuvent la retenir aussi.
+ */
+export function tableQuiRetient(erreur: ErreurBase | null | undefined): string | null {
+  return erreur?.code === '23503' ? tableRattachee(erreur) : null
+}
+
 /** Table qui désigne encore la fiche, lue dans le message de PostgreSQL (« … on table "situations_btp" »). */
 function tableRattachee(erreur: ErreurBase): string | null {
   const dansMessage = /on table "([^"]+)"\s*$/.exec(erreur.message ?? '')

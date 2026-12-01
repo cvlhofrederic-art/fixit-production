@@ -17,6 +17,8 @@ import {
   repoTaches,
 } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { DonneesCreation, DonneesModification } from '@/lib/administrateur-judiciaire/db/repository'
+import { refuserImportSurPeriodeArretee } from '@/lib/administrateur-judiciaire/db/rapprochements'
+import { banqueDuCompte, COMPTE_BANQUE_NON_RATTACHE, estCompteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import {
   ajDb,
   type Contrat,
@@ -103,8 +105,14 @@ export interface EtatDonneesStore {
   createCopropriete: (saisie: SaisieCopropriete) => Promise<CoproprieteVue>
   updateCopropriete: (id: string, saisie: SaisieModificationCopropriete) => Promise<CoproprieteVue>
   createPrestataire: (saisie: DonneesCreation<Prestataire>) => Promise<Prestataire>
-  /** Écritures 512 (renvoyées) et, pour chaque sortie, une écriture 471 « À ventiler ». Dates reçues en ISO. */
-  importerReleve: (coproprieteId: string, lignes: LigneReleve[]) => Promise<Ecriture[]>
+  /**
+   * Écritures 512 (renvoyées) et, pour chaque sortie, une écriture 471 « À ventiler ». Dates reçues en ISO. `compte` :
+   * sous-compte 512 du compte bancaire choisi (db/releves-bancaires.ts) ; absent, « 512 » non rattaché, comme avant.
+   * Sur le sous-compte d'un compte bancaire : refusé en entier si une ligne est datée au plus tard du dernier arrêté
+   * clôturé de ce compte (période arrêtée protégée, décision du 26/11/2026, rb-04 A), ou tant qu'un arrêté illisible
+   * reste sur ce compte. Un refus ne laisse ni écriture ni journal ouvert pour l'occasion.
+   */
+  importerReleve: (coproprieteId: string, lignes: LigneReleve[], compte?: string) => Promise<Ecriture[]>
   imputerEncaissement: (ecritureId: string, coproprietaireId: string, dateIso: string) => Promise<void>
   avancerRecouvrement: (coproprietaireId: string, etape: string, dateIso: string) => Promise<Impaye>
   importerCoproprietaires: (
@@ -308,30 +316,42 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
     }))
     return prestataire
   },
-  importerReleve: async (coproprieteId, lignes) => {
-    let journal = get().journaux.find((existant) => existant.coproprieteId === coproprieteId)
-    if (!journal) {
-      const cree = await repoJournaux.create({
-        coproprieteId,
-      })
-      journal = cree
-      set((etat) => ({
-        journaux: [...etat.journaux, cree],
-      }))
-    }
-    const ecrituresBanque: Ecriture[] = [],
-      ecrituresAVentiler: Ecriture[] = [],
-      journalId = journal.id
+  importerReleve: async (coproprieteId, lignes, compte = COMPTE_BANQUE_NON_RATTACHE) => {
+    if (!estCompteBanque(compte)) throw new Error(`Compte « ${compte} » : sous-compte 512 attendu pour un relevé bancaire.`)
+    const journalExistant = get().journaux.find((existant) => existant.coproprieteId === coproprieteId),
+      journauxCrees: Journal[] = [],
+      ecrituresBanque: Ecriture[] = [],
+      ecrituresAVentiler: Ecriture[] = []
     // Correctif d'un défaut hérité de la maquette : les écritures (et leur journal d'activité) sont enregistrées dans
     // une seule transaction. Une erreur en cours de boucle n'en laisse aucune en base, alors qu'auparavant les
     // premières y restaient, absentes de l'état et donc du dédoublonnage : un nouvel import les dupliquait.
-    await ajDb.transaction('rw', [ajDb.ecritures, ajDb.activityLog], async () => {
+    // Période arrêtée protégée (décision du 26/11/2026, rb-04 A) : sur le sous-compte d'un compte bancaire, le relevé est
+    // refusé en entier si une ligne est datée au plus tard du dernier arrêté clôturé de ce compte. Contrôle fait dans la
+    // transaction, sur la date de l'écriture elle-même : ni un autre onglet ni un appel direct ne le contournent.
+    // Le journal d'une copropriété qui n'en a pas est ouvert dans la même transaction, après ce contrôle (retour de
+    // relecture de la suite rb-04) : un refus, ou une erreur en cours de boucle, ne laisse pas de journal vide en base.
+    // L'état n'est mis à jour qu'une fois la transaction validée.
+    const banqueId = banqueDuCompte(compte),
+      dateEcriture = (ligne: LigneReleve): Date => {
+        const [annee, mois, jour] = ligne.date.split('-').map(Number)
+        return new Date(annee, mois - 1, jour)
+      }
+    await ajDb.transaction('rw', [ajDb.ecritures, ajDb.activityLog, ajDb.rapprochements, ajDb.journaux], async () => {
+      if (banqueId !== null) await refuserImportSurPeriodeArretee(banqueId, lignes.map((ligne) => dateVersIso(dateEcriture(ligne)) ?? ''))
+      let journalId = journalExistant?.id
+      if (journalId === undefined) {
+        const cree = await repoJournaux.create({
+          coproprieteId,
+        })
+        journauxCrees.push(cree)
+        journalId = cree.id
+      }
       for (const ligne of lignes) {
-        const [annee, mois, jour] = ligne.date.split('-').map(Number),
+        const date = dateEcriture(ligne),
           ecriture = await repoEcritures.create({
             journalId,
-            date: new Date(annee, mois - 1, jour),
-            compte: '512',
+            date,
+            compte,
             libelle: ligne.libelle,
             montant: Math.abs(ligne.montant),
             sens: ligne.montant >= 0 ? 'debit' : 'credit',
@@ -341,7 +361,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
           ecrituresAVentiler.push(
             await repoEcritures.create({
               journalId,
-              date: new Date(annee, mois - 1, jour),
+              date,
               compte: '471',
               libelle: `À ventiler · ${ligne.libelle} · relevé ${ecriture.id}`,
               montant: Math.abs(ligne.montant),
@@ -351,6 +371,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       }
     })
     set((etat) => ({
+      journaux: journauxCrees.length > 0 ? [...etat.journaux, ...journauxCrees] : etat.journaux,
       ecritures: [...etat.ecritures, ...ecrituresBanque, ...ecrituresAVentiler],
     }))
     return ecrituresBanque
@@ -358,7 +379,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
   imputerEncaissement: async (ecritureId, coproprietaireId, dateIso) => {
     const ecriture = get().ecritures.find((existante) => existante.id === ecritureId),
       coproprietaire = get().coproprietaires.find((existant) => existant.id === coproprietaireId)
-    if (!ecriture || !coproprietaire || ecriture.compte !== '512' || ecriture.sens !== 'debit')
+    if (!ecriture || !coproprietaire || !estCompteBanque(ecriture.compte) || ecriture.sens !== 'debit')
       throw new Error("Écriture ou copropriétaire introuvable, ou ligne qui n'est pas un encaissement.")
     const imputation = await repoEcritures.create({
         journalId: ecriture.journalId,

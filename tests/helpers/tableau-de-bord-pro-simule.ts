@@ -84,8 +84,9 @@ export function moduleHooksDashboardSimule() {
   }
   return {
     useServices: () => services,
-    useAbsences: () => absences,
-    useAvailability: () => disponibilites,
+    // Espions : un banc peut lire avec quels identifiants la page monte l'agenda (compte, fiche affichée).
+    useAbsences: vi.fn((..._args: unknown[]) => absences),
+    useAvailability: vi.fn((..._args: unknown[]) => disponibilites),
     useCalendar: () => calendrier,
     useSettings: () => reglages,
     useBookings: () => reservations,
@@ -112,6 +113,9 @@ export function remettreDroitsSimules(): void {
   })
 }
 
+/** Derniers rappels passés à useNotifications par la page : ce qu'elle transmet au hook (société BTP ou non…). */
+export const rappelsNotifications: { derniers: Record<string, unknown> | null } = { derniers: null }
+
 /** Hooks de configuration et d'équipe simulés : mêmes objets à chaque rendu. */
 export function hooksConfigurationSimules() {
   const modules = { ALL_MODULES: [], modulesConfig: [], isModuleEnabled: () => true }
@@ -124,7 +128,10 @@ export function hooksConfigurationSimules() {
   return {
     useModulesConfig: () => modules,
     usePermissions: () => permissions,
-    useNotifications: () => notifications,
+    useNotifications: (_userId?: unknown, _artisanId?: unknown, rappels?: Record<string, unknown>) => {
+      rappelsNotifications.derniers = rappels ?? null
+      return notifications
+    },
     useDashboardMessaging: () => messagerie,
   }
 }

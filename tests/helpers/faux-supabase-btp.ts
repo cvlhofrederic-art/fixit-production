@@ -5,7 +5,10 @@
 // de la requête (then). Les lignes vivent
 // dans `base.lignes` ; une erreur PostgREST se programme par table et par opération (`base.erreurs`), au besoin
 // seulement quand une colonne donnée est demandée (`siColonne`, pour éprouver un repli qui relit la même table avec
-// moins de colonnes). Chaque requête est notée dans `base.journal` (table, opération, valeur écrite, filtres, dont
+// moins de colonnes), ou pour les seules N prochaines requêtes (`fois`, pour une panne passagère que la lecture
+// suivante ne rencontre plus), ou pour les seules requêtes filtrées sur une colonne (`siFiltre`, pour qu'une lecture
+// échoue et pas une autre de la même table) ; `lever` la fait lever comme une exception au lieu de la rendre. Chaque
+// requête est notée dans `base.journal` (table, opération, valeur écrite, filtres, dont
 // les filtres `is` dans `estNul`, limite) pour vérifier ce qui part en base.
 //
 // Comportements de PostgREST reproduits parce que la route en dépend :
@@ -31,6 +34,8 @@ export interface EntreeJournal {
   bornes: Array<{ colonne: string; operateur: 'gte' | 'gt' | 'lte' | 'lt'; valeur: unknown }>
   /** Exclusions `.neq(colonne, valeur)`. */
   differentDe: Record<string, unknown>
+  /** Filtres `.not(colonne, 'is', null)` : colonnes qui doivent être renseignées. */
+  nonNul: string[]
   limite?: number
   /** Colonnes demandées au `select`, pour les cas qui vérifient ce qui est lu (ou pas) en base. */
   colonnes?: string
@@ -38,8 +43,16 @@ export interface EntreeJournal {
 
 export interface FauxBase {
   lignes: Record<string, Ligne[]>
-  /** `siColonne` : l'erreur ne porte que si le `select` demande cette colonne (PostgREST 42703). */
-  erreurs: Array<{ table: string; operation: OperationFaux; erreur: ErreurFaux; siColonne?: string }>
+  /**
+   * `siColonne` : l'erreur ne porte que si le `select` demande cette colonne (PostgREST 42703).
+   * `fois` : l'erreur ne porte que sur ce nombre de requêtes, puis disparaît (sans `fois`, elle porte sur toutes).
+   * `siFiltre` : l'erreur ne porte que sur les requêtes filtrées par `.eq` sur cette colonne.
+   * `lever` : la requête lève une exception (client qui rejette) au lieu de rendre `{ error }`.
+   */
+  erreurs: Array<{
+    table: string; operation: OperationFaux; erreur: ErreurFaux; siColonne?: string; fois?: number; siFiltre?: string
+    lever?: boolean
+  }>
   journal: EntreeJournal[]
 }
 
@@ -64,7 +77,7 @@ interface Resultat { data: unknown; error: ErreurFaux | null; count?: number | n
 const TABLES_SANS_ID = new Set(['equipe_membres_btp', 'settings_btp'])
 
 function constructeur(base: FauxBase, table: string) {
-  const entree: EntreeJournal = { table, operation: 'select', filtres: {}, dans: {}, estNul: {}, bornes: [], differentDe: {} }
+  const entree: EntreeJournal = { table, operation: 'select', filtres: {}, dans: {}, estNul: {}, bornes: [], differentDe: {}, nonNul: [] }
   base.journal.push(entree)
   let colonnes = '*'
   let enTete = false
@@ -92,13 +105,22 @@ function constructeur(base: FauxBase, table: string) {
     // `NULL <> x` vaut « inconnu » en SQL : PostgREST exclut la ligne, comme pour les bornes ci-dessus.
     && Object.entries(entree.differentDe).every(([colonne, valeur]) =>
       !nulEnBase(ligne[colonne]) && ligne[colonne] !== valeur)
+    && entree.nonNul.every(colonne => !nulEnBase(ligne[colonne]))
     && dansLesBornes(ligne)
 
   const executer = (): Resultat => {
     const programmee = base.erreurs.find(e =>
       e.table === table && e.operation === entree.operation
-      && (e.siColonne === undefined || colonnes.includes(e.siColonne)))
-    if (programmee) return { data: null, error: programmee.erreur, count: null }
+      && (e.siColonne === undefined || colonnes.includes(e.siColonne))
+      && (e.siFiltre === undefined || e.siFiltre in entree.filtres))
+    if (programmee) {
+      if (programmee.fois !== undefined) {
+        programmee.fois -= 1
+        if (programmee.fois <= 0) base.erreurs.splice(base.erreurs.indexOf(programmee), 1)
+      }
+      if (programmee.lever) throw new Error(programmee.erreur.message)
+      return { data: null, error: programmee.erreur, count: null }
+    }
     const lignes = (base.lignes[table] ??= [])
     switch (entree.operation) {
       case 'select': {
@@ -162,6 +184,12 @@ function constructeur(base: FauxBase, table: string) {
   b.in = (colonne: string, valeurs: unknown[]) => { entree.dans[colonne] = valeurs; return b }
   b.is = (colonne: string, valeur: unknown) => { entree.estNul[colonne] = valeur; return b }
   b.neq = (colonne: string, valeur: unknown) => { entree.differentDe[colonne] = valeur; return b }
+  // Seule forme simulée : `.not(colonne, 'is', null)`. Toute autre lèverait une erreur plutôt que d'être ignorée.
+  b.not = (colonne: string, operateur: string, valeur: unknown) => {
+    if (operateur !== 'is' || valeur !== null) throw new Error(`faux Supabase : not(${colonne}, ${operateur}, …) non simulé`)
+    entree.nonNul.push(colonne)
+    return b
+  }
   for (const operateur of ['gte', 'gt', 'lte', 'lt'] as const) {
     b[operateur] = (colonne: string, valeur: unknown) => { entree.bornes.push({ colonne, operateur, valeur }); return b }
   }

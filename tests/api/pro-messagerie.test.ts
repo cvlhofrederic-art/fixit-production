@@ -39,7 +39,7 @@ const h = vi.hoisted(() => {
     b.select = (cols?: string) => { if (appel.op === 'select') appel.colonnes = cols; return b }
     b.insert = (p: Record<string, unknown>) => { appel.op = 'insert'; appel.payload = p; return b }
     b.update = (p: Record<string, unknown>) => { appel.op = 'update'; appel.payload = p; return b }
-    for (const m of ['eq', 'neq', 'in']) b[m] = (col: string, val: unknown) => { appel.filtres.push([m, col, val]); return b }
+    for (const m of ['eq', 'neq', 'in', 'or']) b[m] = (col: string, val: unknown) => { appel.filtres.push([m, col, val]); return b }
     b.order = (col: string, opts?: { ascending?: boolean }) => { appel.tri = [col, opts?.ascending !== false]; return b }
     b.limit = (n: number) => { appel.limite = n; return b }
     b.single = () => Promise.resolve(etat.repondre(appel))
@@ -56,7 +56,8 @@ vi.mock('@/lib/rate-limit', () => ({
   getClientIP: vi.fn(() => '127.0.0.1'),
   rateLimitResponse: vi.fn(() => Response.json({ error: 'rate' }, { status: 429 })),
 }))
-vi.mock('@/lib/auth-helpers', () => ({
+vi.mock('@/lib/auth-helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth-helpers')>()),
   getAuthUser: vi.fn(async () => h.etat.user),
   getUserRole: vi.fn((u: { app_metadata?: { role?: string } }) => u?.app_metadata?.role || ''),
 }))
@@ -311,6 +312,15 @@ describe('PATCH /api/pro/messagerie — ordre de mission', () => {
     expect(h.appels.filter(a => a.op !== 'select')).toHaveLength(0)
   })
 
+  // Relecture du 26/11/2026 : `societe` vaut null pour un artisan, et null === null laissait passer une conversation
+  // sans prestataire (compte supprimé) : le refus d'un ordre de mission y annulait la mission du syndic.
+  it('IDOR : conversation sans prestataire (artisan_id vide) → 404, rien n’est modifié', async () => {
+    h.etat.repondre = repondeur(ordre('en_attente', null as unknown as string))
+    const res = await PATCH(requete('PATCH', { message_id: MSG, action: 'refuse' }))
+    expect(res.status).toBe(404)
+    expect(h.appels.filter(a => a.op !== 'select')).toHaveLength(0)
+  })
+
   it('artisan_user_id du corps différent du compte connecté → 403', async () => {
     const res = await PATCH(requete('PATCH', { message_id: MSG, action: 'accepte', artisan_user_id: AUTRE_ARTISAN }))
     expect(res.status).toBe(403)
@@ -368,6 +378,16 @@ describe('POST /api/pro/messagerie — message du prestataire', () => {
     expect(insert.payload).toMatchObject({ conversation_id: CONV, sender_id: MOI, type: 'text', content: 'Je passe demain', metadata: { cote: 'artisan' } })
     // Plus de notification « message entrant » fabriquée par le prestataire
     expect(appelsSur('artisan_notifications')).toHaveLength(0)
+  })
+
+  it("côté imposé : un corps qui annonce cote 'donneur_ordre' est refusé (400), rien n'est écrit", async () => {
+    h.etat.repondre = convPro
+    const res = await POST(requete('POST', {
+      artisan_user_id: MOI, contact_id: MOI, contact_type: 'pro', content: 'Ordre du syndic', type: 'text',
+      metadata: { cote: 'donneur_ordre' },
+    }))
+    expect(res.status).toBe(400)
+    expect(appelsSur('conversation_messages', 'insert')).toHaveLength(0)
   })
 
   it('document : message text, metadata.document conservé (montant arrondi au centime)', async () => {
@@ -511,3 +531,181 @@ describe('GET /api/pro/messagerie — messages d\'une conversation', () => {
     expect((await res.json()).messages).toHaveLength(1)
   })
 })
+
+// ═══ Compte invité dans une société BTP (26/11/2026) ═══
+// L'écran envoie la société (artisan.user_id) ; la route exigeait le compte connecté : 403 partout, liste vide.
+describe('Messagerie d’un compte invité dans une société BTP', () => {
+  const SOCIETE = AUTRE_ARTISAN
+  let compteur = 0
+  /** Compte invité neuf (resolveCompanyId garde 60 s la société d'un compte) et ses lectures d'équipe. */
+  const invite = (role: string, autres: (a: Appel) => Reponse | undefined = () => undefined, derogations: unknown[] = []) => {
+    compteur += 1
+    const id = `00000000-0000-4000-9400-${String(compteur).padStart(12, '0')}`
+    h.etat.user = { id, email: 'equipa@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: role, company_id: SOCIETE } }
+    h.etat.repondre = (a) => {
+      if (a.table === 'pro_team_members') return { data: { id: `membre-${id}`, company_id: SOCIETE }, error: null }
+      if (a.table === 'pro_role_permissions') return { data: derogations, error: null }
+      return autres(a) ?? { data: null, error: null }
+    }
+    return id
+  }
+  const lireConversations = (artisanUserId: string) =>
+    GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${artisanUserId}`))
+
+  it('la secrétaire lit les conversations de la société', async () => {
+    invite('SECRETAIRE')
+    const res = await lireConversations(SOCIETE)
+    expect(res.status).toBe(200)
+    expect(filtre(appelsSur('conversations', 'select')[0], 'artisan_id')).toBe(SOCIETE)
+  })
+
+  it('jamais celles d’une autre société', async () => {
+    invite('SECRETAIRE')
+    expect((await lireConversations(MOI)).status).toBe(403)
+    expect(appelsSur('conversations')).toHaveLength(0)
+  })
+
+  it('un salarié de terrain (messagerie fermée) : 403', async () => {
+    invite('OUVRIER')
+    expect((await lireConversations(SOCIETE)).status).toBe(403)
+  })
+
+  // Le fil de la société mêle les messages de plusieurs comptes (gérant, co-gérant, secrétaire) : seuls ceux du contact
+  // passent « lus » à l'ouverture, sinon le contact verrait ✓✓ sur un message qu'il n'a pas lu.
+  // Une seule écriture, filtrée en base : les messages du côté prestataire ne passent jamais « lus », et les relire
+  // tous à chaque ouverture du fil (toutes les 5 s) ramenait l'historique entier de la société.
+  const MARQUAGE_DU_CONTACT = ['or', 'metadata->>cote.is.null,metadata->>cote.neq.artisan', undefined]
+  const ouvrirLeFil = (artisanUserId: string) =>
+    GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${artisanUserId}&conversation_id=${CONV}`))
+  const filExistant = (a: Appel): Reponse | undefined =>
+    a.table === 'conversations' && a.op === 'select' ? { data: { id: CONV }, error: null } : undefined
+
+  it('ouvrir un fil ne marque « lus » que les messages du contact, pas ceux d’un collègue', async () => {
+    const id = invite('SECRETAIRE', filExistant)
+    const res = await ouvrirLeFil(SOCIETE)
+    expect(res.status).toBe(200)
+    const lus = appelsSur('conversation_messages', 'update')
+    expect(lus).toHaveLength(1)
+    expect(lus[0].payload).toEqual({ read: true })
+    expect(lus[0].filtres).toEqual([
+      ['eq', 'conversation_id', CONV], ['eq', 'read', false],
+      ['neq', 'sender_id', SOCIETE], ['neq', 'sender_id', id], MARQUAGE_DU_CONTACT,
+    ])
+    // Aucune lecture des messages non lus pour les marquer : seule la lecture du fil (200 derniers) reste.
+    expect(appelsSur('conversation_messages', 'select')).toHaveLength(1)
+    expect(appelsSur('conversations', 'update')[0].payload).toEqual({ unread_count: 0 })
+  })
+
+  it('gérant titulaire : la même écriture filtrée, sans écarter un second compte', async () => {
+    impersonne('pro_societe')
+    h.etat.repondre = (a) => filExistant(a) ?? { data: null, error: null }
+    expect((await ouvrirLeFil(MOI)).status).toBe(200)
+    const [lus] = appelsSur('conversation_messages', 'update')
+    expect(lus.filtres).toEqual([['eq', 'conversation_id', CONV], ['eq', 'read', false], ['neq', 'sender_id', MOI], MARQUAGE_DU_CONTACT])
+  })
+
+  // Relecture du 26/11/2026 : en lecture seule, ouvrir le fil écrivait (messages lus, compteur remis à 0) et retirait
+  // la pastille au gérant et à la secrétaire, qui seuls peuvent répondre.
+  it('messagerie en lecture seule (READ) : ouvrir un fil ne marque rien « lu » et garde le compteur', async () => {
+    invite('OUVRIER', filExistant, [{ module_id: 'messages', access_level: 'READ' }])
+    const res = await ouvrirLeFil(SOCIETE)
+    expect(res.status).toBe(200)
+    expect(appelsSur('conversation_messages', 'select')).toHaveLength(1)
+    expect(appelsSur('conversation_messages', 'update')).toHaveLength(0)
+    expect(appelsSur('conversations', 'update')).toHaveLength(0)
+  })
+
+  it('artisan : le marquage « lu » garde la requête d’origine', async () => {
+    impersonne('artisan')
+    h.etat.repondre = (a) => (a.table === 'conversations' && a.op === 'select' ? { data: { id: CONV }, error: null } : { data: [], error: null })
+    await GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${MOI}&conversation_id=${CONV}`))
+    const [lus] = appelsSur('conversation_messages', 'update')
+    expect(lus.filtres).toEqual([['eq', 'conversation_id', CONV], ['neq', 'sender_id', MOI], ['eq', 'read', false]])
+  })
+
+  it('messagerie en lecture seule (dérogation READ) : il lit, il n’envoie pas', async () => {
+    invite('OUVRIER', () => undefined, [{ module_id: 'messages', access_level: 'READ' }])
+    expect((await lireConversations(SOCIETE)).status).toBe(200)
+    const envoi = await POST(requete('POST', { artisan_user_id: SOCIETE, contact_id: MOI, contact_type: 'pro', content: 'Olá' }))
+    expect(envoi.status).toBe(403)
+    expect(appelsSur('conversation_messages', 'insert')).toHaveLength(0)
+  })
+
+  it('le co-gérant répond au nom de la société : son compte en expéditeur, le côté du prestataire', async () => {
+    const id = invite('GERANT', (a) => {
+      if (a.table === 'conversations' && a.op === 'select') return { data: { id: CONV, contact_type: 'pro' }, error: null }
+      if (a.table === 'conversation_messages' && a.op === 'insert') return { data: { id: 'nouveau', ...a.payload }, error: null }
+      return undefined
+    })
+    const res = await POST(requete('POST', { artisan_user_id: SOCIETE, contact_id: MOI, contact_type: 'pro', content: 'Bem recebido' }))
+    expect(res.status).toBe(200)
+    expect(filtre(appelsSur('conversations', 'select')[0], 'artisan_id')).toBe(SOCIETE)
+    expect(appelsSur('conversation_messages', 'insert')[0].payload).toMatchObject({ sender_id: id, metadata: { cote: 'artisan' } })
+  })
+})
+
+// ═══ Droits d'un compte invité illisibles (panne, 28/11/2026) ═══
+// Ligne d'équipe illisible : la société n'était pas résolue et la messagerie répondait « Accès non autorisé » (403),
+// ou « introuvable » (404) pour un ordre de mission de la société. Dérogations illisibles : les défauts du rôle
+// s'appliquaient seuls, et la messagerie que le gérant avait fermée à la secrétaire se rouvrait (200). Désormais
+// 503 `perimetre_illisible`, à réessayer, et rien n'est lu ni écrit dans la messagerie de la société.
+describe('Messagerie d’un compte invité : droits illisibles (panne)', () => {
+  const SOCIETE = AUTRE_ARTISAN
+  const PANNE = { code: '57014', message: 'canceling statement due to statement timeout' }
+  let compteur = 0
+  /**
+   * Secrétaire invitée sous un compte neuf (resolveCompanyId garde 60 s une société lue), à qui le gérant a fermé la
+   * messagerie (dérogation NONE) ; toute lecture de `enPanne` échoue (délai dépassé).
+   */
+  const secretaireEnPanne = (enPanne: 'pro_team_members' | 'pro_role_permissions', autres: (a: Appel) => Reponse | undefined = () => undefined) => {
+    compteur += 1
+    const id = `00000000-0000-4000-9500-${String(compteur).padStart(12, '0')}`
+    h.etat.user = { id, email: 'secretaria@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }
+    h.etat.repondre = (a) => {
+      if (a.table === enPanne && a.op === 'select') return { data: null, error: PANNE }
+      if (a.table === 'pro_team_members') return { data: { id: `membre-${id}`, company_id: SOCIETE }, error: null }
+      if (a.table === 'pro_role_permissions') return { data: [{ module_id: 'messages', access_level: 'NONE' }], error: null }
+      return autres(a) ?? { data: null, error: null }
+    }
+  }
+  const attendrePanne = async (res: Response) => {
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/), code: 'perimetre_illisible' })
+  }
+  const ecritures = () => h.appels.filter(a => a.op !== 'select')
+
+  it('GET, ligne d’équipe illisible : 503 à réessayer, pas « Accès non autorisé », aucune conversation lue', async () => {
+    secretaireEnPanne('pro_team_members')
+    await attendrePanne(await GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${SOCIETE}`)))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+
+  it('GET, dérogations illisibles : 503, la messagerie fermée par le gérant ne se rouvre pas (défauts du rôle)', async () => {
+    secretaireEnPanne('pro_role_permissions', a => (a.table === 'conversations' ? { data: [{ id: CONV }], error: null } : undefined))
+    await attendrePanne(await GET(requete('GET', undefined, `https://vitfix.io/api/pro/messagerie?artisan_user_id=${SOCIETE}`)))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(appelsSur('pro_role_permissions', 'select')).toHaveLength(1)
+  })
+
+  it('POST, ligne d’équipe illisible : 503, aucun message écrit', async () => {
+    secretaireEnPanne('pro_team_members', a =>
+      a.table === 'conversations' && a.op === 'select' ? { data: { id: CONV, contact_type: 'pro' }, error: null } : undefined)
+    await attendrePanne(await POST(requete('POST', { artisan_user_id: SOCIETE, contact_id: MOI, contact_type: 'pro', content: 'Bem recebido' })))
+    expect(appelsSur('conversations')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+
+  it.each([
+    ['sans artisan_user_id (« introuvable » avant)', {}],
+    ['au nom de la société (« Accès non autorisé » avant)', { artisan_user_id: SOCIETE }],
+  ])('PATCH d’un ordre de mission de la société, %s : 503, ni ordre, ni mission, ni message touchés', async (_cas, sur) => {
+    secretaireEnPanne('pro_team_members', a =>
+      a.table === 'conversation_messages' && a.op === 'select' ? { data: ordre('en_attente', SOCIETE), error: null } : undefined)
+    await attendrePanne(await PATCH(requete('PATCH', { message_id: MSG, action: 'accepte', arrival_time: '09:30', ...sur })))
+    expect(appelsSur('conversation_messages')).toHaveLength(0)
+    expect(ecritures()).toHaveLength(0)
+  })
+})
+

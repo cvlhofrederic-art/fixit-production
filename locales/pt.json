@@ -474,7 +474,7 @@
     "exportSuccess": "Os seus dados foram descarregados com sucesso.",
     "exportError": "Erro ao exportar os seus dados.",
     "deleteTitle": "Eliminar a minha conta",
-    "deleteDesc": "Esta ação é irreversível. Todos os seus dados pessoais serão definitivamente eliminados de acordo com o RGPD Art. 17 (Direito ao apagamento).",
+    "deleteDesc": "Esta ação é irreversível. A sua conta e os seus dados pessoais são eliminados, exceto o que a lei ou a segurança do serviço obrigam a conservar: o registo de segurança (1 ano), e os documentos contabilísticos, incluindo os orçamentos e as faturas (10 anos), que impedem a eliminação online.",
     "deleteButton": "Eliminar a minha conta",
     "deleteConfirmPrompt": "Escreva ELIMINAR para confirmar a eliminação definitiva:",
     "confirmDelete": "Confirmar eliminação",
@@ -2645,6 +2645,12 @@
       "typeSituation": "Situação",
       "typeAcompte": "Adiantamento",
       "typeSolde": "Saldo",
+      "typeAvoir": "Nota de crédito",
+      "toAcompte": "→ Adiantamento",
+      "toAvoir": "→ Nota de crédito",
+      "toAcompteTitle": "Emitir uma fatura de adiantamento sobre esta fatura",
+      "toAvoirTitle": "Emitir uma nota de crédito sobre esta fatura",
+      "toAvoirAlreadyTitle": "Já foi emitida uma nota de crédito sobre esta fatura",
       "emailSalutation": "Olá",
       "emailCorps": "Segue em anexo a sua fatura N.º{docNumber} no valor de {montant} € s/ IVA.",
       "emailFormule": "Com os melhores cumprimentos"
@@ -4799,7 +4805,7 @@
       "withdrawalTitle": "DIREITO DE LIVRE RESOLUÇÃO — Art. 10.º do DL n.º 24/2014",
       "withdrawalText1": "O cliente dispõe de um prazo de 14 dias corridos a contar da assinatura do presente orçamento para exercer o seu direito de livre resolução, sem necessidade de indicar o motivo nem pagar qualquer penalização.",
       "withdrawalText2": "Para exercer este direito, o cliente pode utilizar o formulário de resolução abaixo ou enviar qualquer declaração inequívoca expressando a sua vontade de resolver o contrato.",
-      "withdrawalPayment": "Nenhum pagamento pode ser exigido antes do termo do prazo de 14 dias a contar da assinatura (art. 12.º do DL n.º 24/2014), exceto trabalhos urgentes de manutenção ou reparação expressamente solicitados pelo cliente.",
+      "withdrawalPayment": "Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).",
       "withdrawalFormTitle": "FORMULÁRIO DE LIVRE RESOLUÇÃO",
       "withdrawalFormTo": "À atenção de: {company}, {address}",
       "withdrawalFormNotice": "Pela presente notifico a resolução do contrato relativo à prestação de serviços acima indicada.",
@@ -4841,7 +4847,7 @@
       "executionDelay": "Prazo de execução previsto: {delay}",
       "quoteValidity": "Este orçamento é válido por {days} dias a contar da data de emissão",
       "withdrawalRight": "DIREITO DE LIVRE RESOLUÇÃO: Nos termos do art. 10.º do DL n.º 24/2014, o cliente dispõe de um prazo de 14 dias a contar da assinatura para exercer o seu direito de livre resolução, sem motivo nem penalização.",
-      "noPaymentBefore7Days": "Nenhum pagamento pode ser exigido antes do termo do prazo de 14 dias a contar da assinatura (art. 12.º do DL n.º 24/2014), exceto trabalhos urgentes expressamente solicitados pelo cliente.",
+      "noPaymentBefore7Days": "Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).",
       "mediatorWithName": "Resolução alternativa de litígios (Lei n.º 144/2015): {name}",
       "mediatorGeneric": "Resolução alternativa de litígios (Lei n.º 144/2015): em caso de litígio, o consumidor pode recorrer gratuitamente a uma entidade de resolução alternativa de litígios.",
       "headOffice": "Sede: {address} — {rcs}"
@@ -5203,7 +5209,9 @@
     },
     "retention": {
       "title": "Período de conservação",
-      "p1": "Os seus dados pessoais são conservados durante o período necessário às finalidades para as quais foram recolhidos. Os dados de conta são conservados durante toda a duração da sua inscrição e eliminados no prazo de 30 dias após a eliminação da sua conta."
+      "p1": "Os seus dados pessoais são conservados durante o período necessário às finalidades para as quais foram recolhidos. Os dados de conta são conservados durante toda a duração da sua inscrição e eliminados no prazo de 30 dias após a eliminação da sua conta.",
+      "exceptions": "Excetuam-se, nomeadamente, os orçamentos, as faturas e os outros documentos contabilísticos, conservados durante 10 anos, como exige a lei, e o registo de segurança (data e endereço IP das operações sensíveis da conta), guardado durante 1 ano. O que é eliminado e o que é conservado está descrito em pormenor na página",
+      "lienSuppression": "Eliminar a sua conta Vitfix Pro"
     },
     "contact": {
       "title": "Contacto",

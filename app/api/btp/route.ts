@@ -6,7 +6,8 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
-import { MESSAGE_FICHE_INTROUVABLE, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import { MESSAGE_FICHE_INTROUVABLE, tableQuiRetient, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import { reponsePerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import {
   BTP_TABLES_ECRIVABLES, COLONNES_SYSTEME, FORMAT_UUID, dejaEnregistre, memeValeur, referencesDeLigne, valeursHorsBornes,
   verifierLigne, type HorsBornes, type Reference, type TableCible, type TableEcrivable,
@@ -14,8 +15,11 @@ import {
 import {
   lirePerimetreBtp, peutEcrireTable, projeter, visibiliteListe, type PerimetreBtp, type Visibilite,
 } from '@/lib/btp/perimetre-compte'
+import { figerJoursPasses, lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
+import { paysDeLaLangue, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
+import { calendrierObra, formeEnregistree } from '@/lib/btp/calendrier-obra'
 import {
-  chantiersAffectes, membreDuCompte,
+  FUSEAU_PAR_DEFAUT, chantiersAffectes, heureLocale, membreDuCompte,
   type ChantierBtp, type EquipeBtp, type MembreBtp, type ResolutionMembre,
 } from '@/lib/btp/pointage-regles'
 
@@ -112,10 +116,12 @@ async function chantiersDuSalarie(
   ])
   const resolution = membreDuCompte(membres.lignes as unknown as MembreBtp[], perimetre.email)
   if (resolution.statut !== 'relie') return { lignes: [], rattachement: resolution.statut }
+  // Jour de la consultation : un renfort ajouté à l'équipe d'aujourd'hui voit l'obra où il est envoyé (equipe_par_jour).
   const siens = chantiersAffectes(
     resolution.membre,
     chantiers as unknown as ChantierBtp[],
     equipes.lignes as unknown as EquipeBtp[],
+    heureLocale(Date.now(), FUSEAU_PAR_DEFAUT).date,
   )
   return { lignes: siens as unknown as Record<string, unknown>[], rattachement: 'relie' }
 }
@@ -124,8 +130,9 @@ async function chantiersDuSalarie(
 type Rattachement = ResolutionMembre['statut'] | null
 
 /**
- * Lecture d'une liste pour le compte connecté : rien si son rôle n'y a pas accès, tout s'il a FULL, sinon la vue
- * restreinte (moins de lignes ET moins de colonnes, voir lib/btp/perimetre-compte.ts).
+ * Lecture d'une liste pour le compte connecté : rien si son rôle n'y a pas accès, tout s'il a FULL (ou READ sur une
+ * liste montrée en entier en lecture, comme les rapports), sinon la vue restreinte (moins de lignes ET moins de
+ * colonnes, voir lib/btp/perimetre-compte.ts).
  */
 async function lireListePour(
   perimetre: PerimetreBtp,
@@ -196,6 +203,13 @@ export async function GET(request: NextRequest) {
     // Société du compte, rôle d'équipe et permissions : une seule résolution, serveur, pour la lecture comme pour
     // l'écriture. Pour un titulaire, societeId vaut user.id et rien ne change par rapport à avant ce lot.
     const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+    // Ligne d'équipe ou droits du compte illisibles (panne, délai dépassé) : son périmètre vide n'est pas un refus.
+    // Répondre des listes vides montrait « aucun chantier » sans erreur, liste que le tableau de bord gardait 5 minutes
+    // en cache (signalement du 27/11/2026). 503 à réessayer, code commun à toutes les routes (28/11/2026).
+    if (perimetre.illisible) {
+      logger.error('[btp] GET : périmètre du compte illisible')
+      return reponsePerimetreIllisible()
+    }
 
     if (table === 'all') {
       const visibiliteReglages = visibiliteListe(perimetre, 'settings')
@@ -239,14 +253,18 @@ export async function GET(request: NextRequest) {
       ...etatRestriction([visibilite], rattachement),
     })
   } catch (err) {
-    // Panne, délai dépassé, table ou colonne absente : jamais une liste vide inventée (constat api-coeur-6).
-    if (err instanceof ErreurLecture) {
-      logger.error('[btp] GET : la base a répondu en erreur', { source: err.source, code: err.erreurBase.code, error: err.erreurBase.message })
-    } else {
-      logger.error('[btp] GET error', { error: err instanceof Error ? err.message : err })
-    }
-    return NextResponse.json({ error: MESSAGE_LECTURE_IMPOSSIBLE }, { status: 500 })
+    return reponseLectureImpossible(err)
   }
+}
+
+/** Panne, délai dépassé, table ou colonne absente : jamais une liste vide inventée (constat api-coeur-6). */
+function reponseLectureImpossible(err: unknown): NextResponse {
+  if (err instanceof ErreurLecture) {
+    logger.error('[btp] GET : la base a répondu en erreur', { source: err.source, code: err.erreurBase.code, error: err.erreurBase.message })
+  } else {
+    logger.error('[btp] GET error', { error: err instanceof Error ? err.message : err })
+  }
+  return NextResponse.json({ error: MESSAGE_LECTURE_IMPOSSIBLE }, { status: 500 })
 }
 
 // ── POST /api/btp — créer, modifier, supprimer, reprendre les anciennes données du navigateur ───────────────
@@ -278,7 +296,7 @@ const MESSAGE_LISTE_MEMBRES_INVALIDE = 'Enregistrement refusé : la liste des me
 
 /** La base a répondu en erreur pendant une écriture ; `messageUtilisateur` remplace alors « Erreur serveur ». */
 class ErreurEcriture extends Error {
-  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string) {
+  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string, readonly statut = 500) {
     super('écriture en erreur')
   }
 }
@@ -377,7 +395,71 @@ async function lierMembresDeLaNouvelleEquipe(userId: string, equipeId: string, m
 async function rattachementsNouveaux(etrangeres: Reference[], enBase: Ligne, equipeId: string): Promise<Reference[]> {
   if (etrangeres.length === 0) return []
   const lies = etrangeres.some(r => r.colonne === 'membreIds') ? await lireMembresLies(equipeId) : new Set<string>()
-  return etrangeres.filter(r => (r.colonne === 'membreIds' ? !lies.has(r.id.toLowerCase()) : !dejaEnregistre(r.id, enBase[r.colonne])))
+  return etrangeres.filter(r => {
+    if (r.colonne === 'membreIds') return !lies.has(r.id.toLowerCase())
+    // Un employé supprimé depuis, encore dans l'équipe habituelle du chantier, reste inscrit aux jours où l'écran le
+    // garde (relecture adverse du 28/11/2026) : sinon décocher un AUTRE employé ce jour-là faisait refuser la fiche.
+    if (r.colonne === 'equipe_par_jour' && dejaEnregistre(r.id, enBase.membres_ids)) return false
+    return !dejaEnregistre(r.id, enBase[r.colonne])
+  })
+}
+
+/**
+ * Équipe par jour : forme normalisée à l'écriture (identifiants en minuscules, sans doublon, jours triés), pour que le
+ * pointage la relise telle quelle (lib/btp/equipe-par-jour.ts). Appelée après verifierLigne, qui en a contrôlé la forme.
+ */
+function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
+  if (table !== 'chantiers_btp') return
+  if ('equipe_par_jour' in ligne) ligne.equipe_par_jour = lireEquipeParJour(ligne.equipe_par_jour)
+  // Semaine de travail : seulement ce qui diffère du défaut, employés et jours triés, sans les jours d'un employé hors de
+  // l'équipe envoyée (lib/btp/calendrier-obra.ts ; en modification sans membres_ids, figerPasseDuChantier filtre avec
+  // l'équipe enregistrée).
+  if ('jours_travail' in ligne) {
+    ligne.jours_travail = formeEnregistree(ligne.jours_travail, Array.isArray(ligne.membres_ids) ? ligne.membres_ids.map(String) : undefined)
+  }
+}
+
+/**
+ * L'équipe habituelle d'un chantier change, ou sa semaine de travail (samedis travaillés, jours d'un employé) : ses
+ * jours passés gardent l'équipe d'avant (figerJoursPasses). Fait ici pour tous les écrans qui écrivent membres_ids ou
+ * jours_travail (fiche de l'obra, onglet Affectations du pointage). Rien à figer si la colonne equipe_par_jour manque
+ * encore (migration 20261128f) ou si la fiche est introuvable ; une lecture en échec n'empêche pas l'enregistrement (le
+ * passé n'est alors pas figé, et le journal le dit).
+ */
+async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, paysDeLEcran: PaysObra | null): Promise<void> {
+  let enBase: Ligne | null
+  try {
+    enBase = await lireFiche('chantiers_btp', id, userId)
+  } catch (err) {
+    logger.warn('[btp] équipe habituelle changée sans figer les jours passés : fiche illisible', { id, error: err instanceof Error ? err.message : err })
+    return
+  }
+  if (!enBase) return
+  const equipe = (fiche: Ligne) => (Array.isArray(fiche.membres_ids) ? fiche.membres_ids.map(String) : [])
+  const ancienneEquipe = equipe(enBase)
+  const nouvelleEquipe = equipe('membres_ids' in ligne ? ligne : enBase)
+  // Jours de chacun, sans ceux d'un employé hors de l'équipe : un employé retiré (onglet Affectations compris) ne garde
+  // pas ses jours en base ; remis plus tard, il vient tous les jours, comme l'écran le montre (relecture adverse du
+  // 29/11/2026). Colonne jours_travail absente (migration 20261130) : du lundi au vendredi, rien à y écrire.
+  const joursAvant = formeEnregistree(enBase.jours_travail, ancienneEquipe)
+  const joursApres = formeEnregistree('jours_travail' in ligne ? ligne.jours_travail : enBase.jours_travail, nouvelleEquipe)
+  const joursNettoyes = 'jours_travail' in enBase && JSON.stringify(joursApres) !== JSON.stringify(formeEnregistree(enBase.jours_travail))
+  if ('jours_travail' in ligne || joursNettoyes) ligne.jours_travail = joursApres
+  if (!('equipe_par_jour' in enBase)) return
+  const actuelle = lireEquipeParJour('equipe_par_jour' in ligne ? ligne.equipe_par_jour : enBase.equipe_par_jour)
+  // Mêmes jours chômés que l'écran : jours hors de la semaine de travail de l'obra (week-end par défaut) et fériés
+  // nationaux de son pays (son code postal, sinon la langue de l'écran qui envoie la modification, comme ChantiersBTPV2).
+  const pays = paysDuCodePostal(enBase.code_postal) ?? paysDeLEcran
+  const figee = figerJoursPasses({
+    debut: typeof enBase.date_debut === 'string' ? enBase.date_debut : null,
+    aujourdhui: heureLocale(Date.now(), FUSEAU_PAR_DEFAUT).date,
+    ancienneEquipe,
+    nouvelleEquipe,
+    equipeParJour: actuelle,
+    ouvre: calendrierObra(pays, joursApres),
+    ancienOuvre: calendrierObra(pays, joursAvant),
+  })
+  if ('equipe_par_jour' in ligne || JSON.stringify(figee) !== JSON.stringify(actuelle)) ligne.equipe_par_jour = figee
 }
 
 const refus = (message: string, status = 400) => NextResponse.json({ error: message }, { status })
@@ -420,13 +502,80 @@ async function lireFiche(table: TableEcrivable, id: string, userId: string): Pro
 }
 
 /**
- * Colonne chantiers_btp.membres_ids (employés affectés, migration 20261116) absente de la base : PostgREST répond
- * PGRST204 (écriture) ou 42703 en la nommant. Le chantier s'enregistre alors sans ses employés au lieu d'échouer.
- * Les employés ont déjà été contrôlés (format, même compte) : le second essai n'écrit que des colonnes contrôlées.
+ * Colonnes récentes de chantiers_btp, qu'une base pas encore migrée n'a pas : PostgREST répond PGRST204 (écriture) ou
+ * 42703 en nommant la colonne. Le chantier s'enregistre alors sans elle au lieu d'échouer.
+ * - membres_ids (employés affectés, migration 20261116) : déjà contrôlés (format, même compte), le second essai
+ *   n'écrit que des colonnes contrôlées ;
+ * - alerte_meteo (alerte météo par notification, migration 20261126b) : décochée (valeur par défaut de la colonne),
+ *   elle est retirée et le reste de la fiche est enregistré ; cochée, toute l'écriture est refusée (409) et rien n'est
+ *   enregistré (ecrireSansColonnesAbsentes).
+ * - equipe_par_jour (équipe retouchée jour par jour, migration 20261128f) : vide (aucun jour retouché, valeur par
+ *   défaut de la colonne), elle est retirée ; avec au moins un jour retouché, toute l'écriture est refusée (409).
+ * - jours_travail (semaine de travail et jours de chaque employé, migration 20261130) : vide (du lundi au vendredi,
+ *   tout le monde, valeur par défaut), elle est retirée ; autre chose (un samedi, les jours d'un employé), refus (409).
  */
-function affectationSansColonne(table: TableEcrivable, ligne: Ligne, error: ErreurBase | null): boolean {
-  if (!error || table !== 'chantiers_btp' || !('membres_ids' in ligne)) return false
-  return (error.code === 'PGRST204' || error.code === '42703') && (error.message ?? '').includes('membres_ids')
+const COLONNES_RECENTES_CHANTIER: Readonly<Record<string, string>> = {
+  membres_ids: 'chantier enregistré sans ses employés (migration 20261116 à appliquer)',
+  alerte_meteo: 'chantier enregistré sans son alerte météo (migration 20261126b à appliquer)',
+  equipe_par_jour: 'chantier enregistré sans équipe par jour (migration 20261128f à appliquer)',
+  jours_travail: 'chantier enregistré sans jours de travail (migration 20261130 à appliquer)',
+}
+
+/** Semaine de travail choisie alors que la colonne manque : refus plutôt que perte en silence. */
+const MESSAGE_JOURS_TRAVAIL_EN_ATTENTE = 'Chantier non enregistré : les jours de travail (samedis, dimanches, jours de '
+  + 'chaque employé) attendent une mise à jour de la base. Revenez du lundi au vendredi pour toute l’équipe pour '
+  + 'enregistrer le reste, ou réessayez plus tard. — Obra não guardada: os dias de trabalho (sábados, domingos, dias de '
+  + 'cada colaborador) aguardam uma atualização da base de dados. Reponha de segunda a sexta-feira para toda a equipa para '
+  + 'guardar o resto, ou tente mais tarde.'
+
+/** Jours retouchés alors que la colonne manque : refus plutôt que perte en silence (comme l'alerte météo cochée). */
+const MESSAGE_EQUIPE_PAR_JOUR_EN_ATTENTE = 'Chantier non enregistré : l’équipe par jour attend une mise à jour de la base. '
+  + 'Remettez l’équipe habituelle sur chaque jour pour enregistrer le reste, ou réessayez plus tard. — Obra não guardada: '
+  + 'a equipa por dia aguarda uma atualização da base de dados. Reponha a equipa habitual em cada dia para guardar o '
+  + 'resto, ou tente mais tarde.'
+
+/** La valeur demande au moins un jour retouché (objet non vide). */
+const joursRetouches = (valeur: unknown) => typeof valeur === 'object' && valeur !== null && Object.keys(valeur).length > 0
+
+/** Colonne récente absente de la base que nomme l'erreur, si la ligne la porte ; sinon null. */
+function colonneRecenteAbsente(table: TableEcrivable, ligne: Ligne, error: ErreurBase | null): string | null {
+  if (!error || table !== 'chantiers_btp' || (error.code !== 'PGRST204' && error.code !== '42703')) return null
+  const message = error.message ?? ''
+  return Object.keys(COLONNES_RECENTES_CHANTIER).find(col => col in ligne && message.includes(col)) ?? null
+}
+
+/** Case « Alerte météo » cochée alors que la colonne manque : toute l'écriture est refusée, plutôt que perdue en silence. */
+const MESSAGE_ALERTE_METEO_EN_ATTENTE = 'Chantier non enregistré : l’alerte météo attend une mise à jour de la base. Décochez-la pour '
+  + 'enregistrer le reste, ou réessayez plus tard. — Obra não guardada: o alerta meteorológico aguarda uma atualização da '
+  + 'base de dados. Desmarque-o para guardar o resto, ou tente mais tarde.'
+
+/**
+ * Rejoue l'écriture sans chaque colonne récente absente de la base (une à la fois, autant que de colonnes récentes). Exception : une
+ * alerte météo demandée (case cochée) n'est jamais retirée en silence, l'écriture est refusée (409) et la fiche reste
+ * ouverte ; décochée, elle vaut la valeur par défaut de la colonne et peut être retirée.
+ */
+async function ecrireSansColonnesAbsentes<R extends { error: ErreurBase | null }>(
+  table: TableEcrivable, ligne: Ligne, ecrire: () => PromiseLike<R>,
+): Promise<R> {
+  let resultat = await ecrire()
+  for (let essai = 0; essai < Object.keys(COLONNES_RECENTES_CHANTIER).length; essai++) {
+    const absente = colonneRecenteAbsente(table, ligne, resultat.error)
+    if (!absente) break
+    if (absente === 'alerte_meteo' && ligne.alerte_meteo === true) {
+      throw new ErreurEcriture(resultat.error as ErreurBase, MESSAGE_ALERTE_METEO_EN_ATTENTE, 409)
+    }
+    if (absente === 'equipe_par_jour' && joursRetouches(ligne.equipe_par_jour)) {
+      throw new ErreurEcriture(resultat.error as ErreurBase, MESSAGE_EQUIPE_PAR_JOUR_EN_ATTENTE, 409)
+    }
+    // Forme enregistrée (normaliserLigne) : un objet non vide dit autre chose que « du lundi au vendredi, tout le monde ».
+    if (absente === 'jours_travail' && joursRetouches(ligne.jours_travail)) {
+      throw new ErreurEcriture(resultat.error as ErreurBase, MESSAGE_JOURS_TRAVAIL_EN_ATTENTE, 409)
+    }
+    logger.warn(`[btp] chantiers_btp.${absente} absente : ${COLONNES_RECENTES_CHANTIER[absente]}`)
+    delete ligne[absente]
+    resultat = await ecrire()
+  }
+  return resultat
 }
 
 async function creer(userId: string, table: TableEcrivable, donnees: unknown): Promise<NextResponse> {
@@ -436,6 +585,7 @@ async function creer(userId: string, table: TableEcrivable, donnees: unknown): P
   const { ligne, membreIds } = preparer(donnees)
   const raison = verifierLigne(table, ligne, 'creation')
   if (raison) return refus(`Enregistrement refusé : ${raison}.`)
+  normaliserLigne(table, ligne)
   const hors = valeursHorsBornes(table, ligne)
   if (hors.length > 0) return refus(hors.map(h => h.message).join(' '))
 
@@ -445,12 +595,7 @@ async function creer(userId: string, table: TableEcrivable, donnees: unknown): P
   if (etrangeres.length > 0) return refus(`Enregistrement refusé : ${messageReferences(etrangeres)}.`)
 
   const inserer = () => supabaseAdmin.from(table).insert({ ...ligne, owner_id: userId }).select().single()
-  let { data: inseree, error } = await inserer()
-  if (affectationSansColonne(table, ligne, error)) {
-    logger.warn('[btp] chantiers_btp.membres_ids absente : chantier créé sans ses employés (migration 20261116 à appliquer)')
-    delete ligne.membres_ids
-    ;({ data: inseree, error } = await inserer())
-  }
+  const { data: inseree, error } = await ecrireSansColonnesAbsentes(table, ligne, inserer)
   if (error) throw new ErreurEcriture(error)
   if (membres && membres.length > 0) await lierMembresDeLaNouvelleEquipe(userId, inseree.id, membres)
   return NextResponse.json({ row: inseree }, { status: 201 })
@@ -480,13 +625,16 @@ async function refusFaceALaFiche(
   return null
 }
 
-async function modifier(userId: string, table: TableEcrivable, id: string, donnees: unknown): Promise<NextResponse> {
+async function modifier(
+  userId: string, table: TableEcrivable, id: string, donnees: unknown, paysDeLEcran: PaysObra | null = null,
+): Promise<NextResponse> {
   if (!estObjet(donnees)) return refus('Données invalides')
   const contrat = verifierContrat(table, donnees)
   if (contrat) return contrat
   const { ligne, membreIds } = preparer(donnees)
   const raison = verifierLigne(table, ligne, 'modification')
   if (raison) return refus(`Enregistrement refusé : ${raison}.`)
+  normaliserLigne(table, ligne)
 
   const membres = table === 'equipes_btp' ? membresDeLEquipe(membreIds) : undefined
   if (membres === null) return refus(MESSAGE_LISTE_MEMBRES_INVALIDE)
@@ -498,6 +646,10 @@ async function modifier(userId: string, table: TableEcrivable, id: string, donne
   }
 
   if (table === 'chantiers_btp') ligne.updated_at = new Date().toISOString()
+  // Après les contrôles : les jours figés ne reprennent que l'équipe déjà enregistrée sur la fiche.
+  if (table === 'chantiers_btp' && ('membres_ids' in ligne || 'jours_travail' in ligne)) {
+    await figerPasseDuChantier(userId, id, ligne, paysDeLEcran)
+  }
 
   // Aucune colonne à écrire (seuls les membres d'une équipe changent) : PostgREST ne renvoie aucune ligne pour
   // un UPDATE vide, et la modification échouerait. On lit alors la ligne, ce qui vérifie qu'elle appartient
@@ -505,12 +657,7 @@ async function modifier(userId: string, table: TableEcrivable, id: string, donne
   const ecrire = () => Object.keys(ligne).length === 0
     ? supabaseAdmin.from(table).select().eq('id', id).eq('owner_id', userId).single()
     : supabaseAdmin.from(table).update(ligne).eq('id', id).eq('owner_id', userId).select().single()
-  let { data: modifiee, error } = await ecrire()
-  if (affectationSansColonne(table, ligne, error)) {
-    logger.warn('[btp] chantiers_btp.membres_ids absente : chantier modifié sans ses employés (migration 20261116 à appliquer)')
-    delete ligne.membres_ids
-    ;({ data: modifiee, error } = await ecrire())
-  }
+  const { data: modifiee, error } = await ecrireSansColonnesAbsentes(table, ligne, ecrire)
   if (error) throw new ErreurEcriture(error)
 
   if (membres !== undefined) await mettreAJourMembres(id, membres)
@@ -518,9 +665,53 @@ async function modifier(userId: string, table: TableEcrivable, id: string, donne
 }
 
 async function supprimer(userId: string, table: TableEcrivable, id: string): Promise<NextResponse> {
-  const { error } = await supabaseAdmin.from(table).delete().eq('id', id).eq('owner_id', userId)
-  if (error) throw new ErreurEcriture(error)
-  return NextResponse.json({ deleted: true })
+  const supprimerLaFiche = () => supabaseAdmin.from(table).delete().eq('id', id).eq('owner_id', userId)
+  const { error } = await supprimerLaFiche()
+  if (!error) return NextResponse.json({ deleted: true })
+  if (table === 'chantiers_btp' && tableQuiRetient(error) === 'devis') return supprimerObraSansSesDevis(userId, id, supprimerLaFiche)
+  throw new ErreurEcriture(error)
+}
+
+/**
+ * Obra retenue par ses devis (décision de Frédéric du 29/11/2026). La clé étrangère devis.chantier_id n'a pas de règle
+ * de suppression (migration 060) : depuis qu'une obra créée par import est rattachée à son devis, elle ne pouvait plus
+ * être supprimée. Ses devis sont déliés (chantier_id nul ; le devis lui-même reste intact), puis la suppression est
+ * retentée. Si autre chose la retient encore (facture, pointage, dépense…), les devis sont rattachés de nouveau :
+ * l'obra reste comme avant, avec ses devis, et le refus dit ce qui la retient. La suppression est bornée à la fiche du
+ * compte (owner_id) : la base n'a pu la retenir que si cette obra est la sienne. Tous les devis qui la désignent sont
+ * déliés, quel que soit leur auteur : jusqu'au 25/11/2026, un devis émis par un salarié invité était enregistré sous
+ * son propre compte (app/api/devis/sync), et il retiendrait l'obra de la société.
+ */
+async function supprimerObraSansSesDevis(
+  userId: string,
+  id: string,
+  supprimerLaFiche: () => PromiseLike<{ error: ErreurBase | null }>,
+): Promise<NextResponse> {
+  const { data: delies, error: erreurDeliement } = await supabaseAdmin.from('devis').update({ chantier_id: null })
+    .eq('chantier_id', id).select('id')
+  if (erreurDeliement) throw new ErreurEcriture(erreurDeliement)
+  const idsDelies = ((delies ?? []) as Array<{ id: string }>).map(d => d.id)
+  // Avant la seconde suppression : si la suite n'a pas lieu (invocation interrompue), le journal dit quels devis
+  // rattacher de nouveau (« Associar orçamento »).
+  logger.info('[btp] devis déliés de l\'obra avant sa suppression', { chantierId: id, devis: idsDelies })
+
+  const { error } = await supprimerLaFiche()
+  if (!error) {
+    logger.info('[btp] obra supprimée, ses devis déliés', { chantierId: id, devis: idsDelies })
+    return NextResponse.json({ deleted: true, devisDelies: idsDelies.length })
+  }
+  if (idsDelies.length > 0) {
+    // Seuls les devis encore libres : un devis rattaché entre-temps à une autre obra (enregistrement venu d'un autre
+    // onglet) garde ce choix.
+    const { error: erreurRetour } = await supabaseAdmin.from('devis').update({ chantier_id: id })
+      .in('id', idsDelies).is('chantier_id', null)
+    if (erreurRetour) {
+      logger.error('[btp] obra non supprimée : ses devis déliés n\'ont pas pu être rattachés de nouveau', {
+        chantierId: id, devis: idsDelies, error: erreurRetour.message,
+      })
+    }
+  }
+  throw new ErreurEcriture(error)
 }
 
 async function enregistrerReglages(userId: string, donnees: unknown): Promise<NextResponse> {
@@ -632,6 +823,8 @@ export async function POST(request: NextRequest) {
     // Maintenant les écritures portent sur la société — donc seul un rôle d'équipe qui a FULL sur le module de la
     // table y touche. Un titulaire garde exactement ce qu'il avait.
     const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
+    // Droits illisibles (panne) : rien n'est écrit, et le motif n'est pas « votre rôle ne permet pas » (28/11/2026).
+    if (perimetre.illisible) return reponsePerimetreIllisible()
     if (!peutEcrireTable(perimetre, table)) {
       return refus('Votre rôle dans l\'entreprise ne permet pas de modifier ces données.', 403)
     }
@@ -644,7 +837,7 @@ export async function POST(request: NextRequest) {
       case 'import': return await reprendre(societeId, table, data)
       case 'upsert_settings': return await enregistrerReglages(societeId, data)
       case 'insert': return await creer(societeId, table, data)
-      case 'update': return id ? await modifier(societeId, table, id, data) : refus('Action invalide')
+      case 'update': return id ? await modifier(societeId, table, id, data, paysDeLaLangue(request.cookies.get('locale')?.value)) : refus('Action invalide')
       case 'delete': return id ? await supprimer(societeId, table, id) : refus('Action invalide')
       default: return refus('Action invalide')
     }
@@ -668,7 +861,7 @@ function reponseEchecEcriture(err: unknown, table: TableEcrivable, action: strin
   const erreurBase = err instanceof ErreurEcriture ? err.erreurBase : null
   logger.error(`[btp] POST ${table} ${action} error`, { code: erreurBase?.code, error: detailPourLeJournal(err, erreurBase) })
   if (err instanceof ErreurEcriture && err.messageUtilisateur) {
-    return NextResponse.json({ error: err.messageUtilisateur }, { status: 500 })
+    return NextResponse.json({ error: err.messageUtilisateur }, { status: err.statut })
   }
   const { status, message } = traduireErreurBase(erreurBase, action, table)
   return NextResponse.json({ error: message }, { status })

@@ -21,6 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase, Ligne } from '../helpers/faux-supabase-btp'
+import { consoleErreurMuette, pannesDuPerimetre } from '../helpers/pannes-perimetre-btp'
 
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
@@ -317,5 +318,31 @@ describe('GET /api/pro/documents — le jeton et la base ne disent pas la même 
     expect(status).toBe(409)
     expect(json.code).toBe('fiche_societe_multiple')
     expect(requetes(h.base, 'devis', 'select')).toHaveLength(0)
+  })
+})
+
+describe('GET /api/pro/documents — équipe ou droits du compte illisibles (panne PostgREST, 28/11/2026)', () => {
+  // Avant : la ligne d'équipe illisible rendait 409 `societe_non_resolue` (« aucune société active »), et des
+  // dérogations illisibles laissaient les défauts du rôle ouvrir des listes que le gérant avait pu fermer. Désormais :
+  // 503 `perimetre_illisible`, à réessayer, et aucune liste.
+  const PANNES = pannesDuPerimetre(() => h.base)
+  consoleErreurMuette()
+
+  it.each(PANNES)('%s : 503 perimetre_illisible, sans lire ni fiche ni documents', async (_cas, programmerPanne) => {
+    salarieInvite('SECRETAIRE')
+    h.base.lignes.devis = [{ id: 'd-1', artisan_user_id: SOCIETE }]
+    h.base.lignes.factures = [{ id: 'f-1', artisan_user_id: SOCIETE }]
+    programmerPanne()
+
+    const { status, json } = await lire()
+
+    expect(status).toBe(503)
+    expect(json.code).toBe('perimetre_illisible')
+    // Une panne n'est ni une liste vide ni « aucun document ».
+    expect(json.devis).toBeUndefined()
+    expect(json.factures).toBeUndefined()
+    expect(requetes(h.base, 'profiles_artisan', 'select')).toHaveLength(0)
+    expect(requetes(h.base, 'devis', 'select')).toHaveLength(0)
+    expect(requetes(h.base, 'factures', 'select')).toHaveLength(0)
   })
 })

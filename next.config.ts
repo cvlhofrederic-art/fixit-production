@@ -96,6 +96,9 @@ const nextConfig: NextConfig = {
         { source: '/fr/confidentialite/', destination: '/confidentialite/' },
         { source: '/fr/confidentialite/mes-donnees', destination: '/confidentialite/mes-donnees' },
         { source: '/fr/confidentialite/mes-donnees/', destination: '/confidentialite/mes-donnees/' },
+        // Page publique de suppression du compte Vitfix Pro (Google Play) ; jumelle PT : /pt/privacidade/eliminar-conta/.
+        { source: '/fr/confidentialite/suppression-compte', destination: '/confidentialite/suppression-compte' },
+        { source: '/fr/confidentialite/suppression-compte/', destination: '/confidentialite/suppression-compte/' },
         { source: '/fr/cookies', destination: '/cookies' },
         { source: '/fr/cookies/', destination: '/cookies/' },
         // Pages ouvertes par un lien e-mail ou SMS sans locale : le middleware les préfixe par la locale du visiteur (cookie,

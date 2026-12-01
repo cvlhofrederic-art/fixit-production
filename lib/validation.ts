@@ -10,6 +10,7 @@ import { batimentDeLaListeQr } from './vitfixsignal/batiments'
 import { validerDomaineCabinetQr } from './vitfixsignal/gestionnaires'
 import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './vitfixsignal/logo'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
+import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
 
 // ── Email strict : exige un TLD valide (rejette test@localhost, user@192.168.1.1) ──
@@ -418,7 +419,7 @@ export const signalementQrSchema = z.object({
   signalementLieNumero: z.union([z.literal(''), z.string().regex(/^[0-9A-F]{8}$/, 'Numéro de signalement invalide')]).optional().default(''),
 }).refine((d) => !d.estPartieCommune || d.zoneSignalee !== '', { path: ['zoneSignalee'], message: 'Zone requise pour les parties communes' })
 
-// Bâtiment d'un dépôt public quand le cabinet a saisi les bâtiments de la copropriété (demande de Hugo du 17/11/2026) :
+// Bâtiment d'un dépôt public quand le cabinet a saisi les bâtiments de la copropriété (demande du 17/11/2026) :
 // appliqué par la route APRÈS signalementQrSchema, avec la liste lue en base (batimentsProposesQr) quand elle n'est pas
 // vide. Accepté sans tenir compte de la casse ni des espaces en trop, rendu sous le nom saisi par le cabinet ; absent de
 // la liste : refusé (message sans la liste). Copropriété sans bâtiment : ce contrôle n'est pas appliqué.
@@ -447,7 +448,7 @@ export const semblablesQrQuerySchema = z.object({
 })
 
 // ── Vitfix Signal : administration (super admin ; gestionnaires en PR 2) ─────
-// Demandes de Hugo du 10/11/2026 (cabinets clients, gestionnaires, chemin vitfix.io/<identifiant>/…). Tous les corps
+// Demandes du 10/11/2026 (cabinets clients, gestionnaires, chemin vitfix.io/<identifiant>/…). Tous les corps
 // écrits sont STRICTS (z.strictObject : une clé inconnue est refusée, l'auteur vient toujours de la session). Les corps
 // actuels des écrans restent acceptés (creerCoproprieteQr, modifierCoproprieteQr, changerStatutSignalementQr) : on
 // n'ajoute que des clés facultatives. Les schémas publics ci-dessus (dépôt, adresse, semblables) ne changent pas.
@@ -537,7 +538,7 @@ export const modificationCoproprieteQrSchema = z.strictObject({
   // Tire un nouveau jeton : l'ancien QR code ne répond plus.
   regenererJeton: z.literal(true).optional(),
   attribueeATous: z.boolean().optional(),
-  // Décision H7 de Hugo (PR 3) : fin de mission prévue (AAAA-MM-JJ, heure de Paris) ; à partir de ce jour, plus aucune
+  // Décision H7 (PR 3) : fin de mission prévue (AAAA-MM-JJ, heure de Paris) ; à partir de ce jour, plus aucune
   // diffusion ; null l'efface. Super admin seulement (comme l'activation, elle coupe la diffusion).
   diffusionFinGestionLe: z.iso.date().nullable().optional(),
   // Bureaux (19/11/2026) : bureau de la copropriété, dans son cabinet ; null le retire (bureau facultatif).
@@ -670,7 +671,7 @@ export const modificationBureauQrSchema = z.union([
   z.strictObject({ fermer: z.boolean() }),
 ])
 
-// Logo d'un cabinet (demande de Hugo du 13/11/2026), super admin : le PNG produit par le navigateur (canvas), en base64
+// Logo d'un cabinet (demande du 13/11/2026), super admin : le PNG produit par le navigateur (canvas), en base64
 // strict ; la route revérifie l'image elle-même (signature, morceaux, en-tête, poids : lib/vitfixsignal/logo.ts).
 export const logoCabinetQrSchema = z.strictObject({
   png: z.string()
@@ -798,7 +799,7 @@ export const diffusionQrSchema = z.strictObject({
   // libellé recalculé (différent → 409 perimetre_change ; relecture 2 de la PR 3, cahier § 3.6, § 7.2 point 9).
   libellePerimetre: z.string().min(1).max(200),
   perimetreJusquAu: z.iso.datetime({ offset: true }),       // `instant` rendu par l'aperçu, passé tel quel à la base
-  nbDestinatairesAttendu: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),   // aucun plafond (décision de Hugo)
+  nbDestinatairesAttendu: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),   // aucun plafond (décision du référent métier)
   instruction: z.strictObject({
     reference: ligneDiffusionQr(5, 200).refine((t) => !t.includes('@'), 'Référence sans adresse e-mail'),
     recueLe: z.iso.date(),
@@ -862,7 +863,46 @@ export const devisSignSchema = z.object({
 })
 
 // ── Artisan Settings (POST) schema ───────────────────────────────────────────
+/** Plus lointaine date de début de chantier admise : trois ans (une date en 20266 est une faute de frappe). */
+const DEBUT_TRAVAUX_MAX_JOURS = 3 * 366
+
+function debutTravauxDansLesBornes(dateIso: string): boolean {
+  const ecartJours = (Date.parse(`${dateIso}T00:00:00Z`) - Date.now()) / 86_400_000
+  return ecartJours <= DEBUT_TRAVAUX_MAX_JOURS
+}
+
+/**
+ * Conditions d'intervention affichées au particulier (lib/conditions-intervention.ts) : délai de visite, visite
+ * gratuite ou payante, début possible d'un chantier, rapport technique pour l'assurance. Objet complet, clés
+ * inconnues refusées (la valeur part telle quelle dans une colonne jsonb publique). Une visite payante a un prix ;
+ * une visite gratuite ou non indiquée n'a ni prix ni déduction.
+ */
+export const conditionsInterventionSchema = z.object({
+  delai_visite: z.object({
+    valeur: z.number().int().min(1).max(DELAI_VISITE_MAX),
+    unite: z.enum(UNITES_DELAI_VISITE),
+  }).strict().nullable(),
+  visite: z.enum(['gratuite', 'payante']).nullable(),
+  visite_prix_ttc: z.number().refine(estPrixVisiteValide, { message: 'Prix de visite invalide' }).nullable(),
+  visite_deduite: z.boolean(),
+  debut_travaux: z.union([
+    z.literal('immediat'),
+    z.string().refine(estDateCalendaire, { message: 'Date invalide' })
+      .refine(debutTravauxDansLesBornes, { message: 'Date trop lointaine' }),
+  ]).nullable(),
+  rapport_assurance: z.boolean(),
+}).strict().superRefine((conditions, ctx) => {
+  if (conditions.visite === 'payante' && conditions.visite_prix_ttc === null) {
+    ctx.addIssue({ code: 'custom', path: ['visite_prix_ttc'], message: 'Prix requis pour une visite payante' })
+  }
+  if (conditions.visite !== 'payante' && (conditions.visite_prix_ttc !== null || conditions.visite_deduite)) {
+    ctx.addIssue({ code: 'custom', path: ['visite'], message: 'Prix ou déduction sans visite payante' })
+  }
+})
+
 export const artisanSettingsPostSchema = z.object({
+  // Conditions d'intervention (fiche publique et recherche) ; null : le pro retire tout.
+  conditions_intervention: conditionsInterventionSchema.nullable().optional(),
   company_name: z.string().max(200).optional(),
   bio: z.string().max(5000).optional(),
   phone: z.string().max(20).optional(),
@@ -1724,13 +1764,11 @@ export const proTeamInviteSchema = z.object({
 })
 
 // ── Pro Team Invite Accept schema ──────────────────────────────────────────
+// Le mot de passe est soit celui d'un compte existant (aucune règle : choisi avant celle-ci), soit celui d'un compte à
+// créer : la règle de lib/equipe/mot-de-passe-invitation.ts s'applique alors côté serveur, une fois l'état du compte connu.
 export const proInviteAcceptSchema = z.object({
   token: z.string().min(1).max(200),
-  password: z.string()
-    .min(8, 'Minimum 8 caractères')
-    .max(200)
-    .regex(/[A-Z]/, 'Au moins 1 majuscule')
-    .regex(/[0-9]/, 'Au moins 1 chiffre'),
+  password: z.string().min(1).max(200),
 })
 
 // ── Pro Team Permissions Update schema ─────────────────────────────────────

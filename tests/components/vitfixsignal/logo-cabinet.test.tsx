@@ -77,7 +77,7 @@ describe('cartes des cabinets', () => {
 
 // Relecture de conformité du 13/11/2026 : la fenêtre promettait le logo « dans les e-mails de signalement », qui partent
 // en lot (Resend n'y accepte aucune pièce jointe) et n'en portent jamais (tests/api/vitfixsignal-signalements.test.ts).
-// Le texte ne promet le logo que là où il paraît. BROUILLON pour Frédéric ; à revoir si Hugo retient l'envoi unitaire.
+// Le texte ne promet le logo que là où il paraît. BROUILLON pour Frédéric ; à revoir si le référent métier retient l'envoi unitaire.
 describe('textes de la fenêtre : le logo promis seulement là où il paraît', () => {
   it('accusé de réception au déclarant : oui ; e-mails de signalement aux gestionnaires et messages diffusés : non', () => {
     rendre()

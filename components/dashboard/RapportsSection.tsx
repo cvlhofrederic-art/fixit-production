@@ -10,9 +10,11 @@ import { generateRapportPDF } from '@/lib/rapport-pdf'
 import RapportPDFPreview from '@/components/dashboard/rapports/RapportPDFPreview'
 import RapportTableRow from '@/components/dashboard/rapports/RapportTableRow'
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
+import { modeleRapportSociete, prefixeNumeroRapport } from '@/lib/pdf/modeles-societes'
 import { carteDocumentsLies } from '@/components/dashboard/rapports/document-lie'
 import { useThemeVars } from './useThemeVars'
 import type { Artisan, Service, Booking } from '@/lib/types'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
 
 interface CompanyData {
   name?: string
@@ -240,6 +242,8 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
   // BTP pro : nouveaux rapports enregistrés dans rapports_btp par /api/btp (voir ligneRapport plus haut). L'artisan garde
   // l'écriture d'avant.
   const enregistrementBTP = orgRole === 'pro_societe'
+  // Gabarit de relatório propre à la société (BTP pro seulement, règle n° 1) ; fiche de la société pour un salarié invité.
+  const modeleRapport = orgRole === 'pro_societe' ? modeleRapportSociete(idFicheDocuments(artisan)) : undefined
 
   const [rapports, setRapports] = useState<RapportIntervention[]>([])
 
@@ -444,34 +448,42 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
     return {}
   }
 
-  // Load available photos chantier for linking
-  const loadAvailablePhotos = async () => {
-    if (!artisan?.id) return
+  // Load available photos chantier for linking. Rend la liste lue : le PDF lancé juste après ne voit pas encore l'état.
+  const loadAvailablePhotos = async (): Promise<PhotoRecord[]> => {
+    if (!artisan?.id) return []
     setPhotosLoading(true)
+    let lues: PhotoRecord[] = []
     try {
       const headers = await getAuthHeaders()
-      const res = await fetch(`/api/artisan-photos?artisan_id=${artisan.id}`, { headers })
+      // Compte invité dans une société : photos et identité sont celles de la fiche de la société (idFicheDocuments).
+      const res = await fetch(`/api/artisan-photos?artisan_id=${idFicheDocuments(artisan)}`, { headers })
       const json = await res.json()
-      if (json.data) setAvailablePhotos(json.data)
+      if (json.data) {
+        lues = json.data
+        setAvailablePhotos(json.data)
+      }
     } catch (e) {
       console.error('Error loading photos for rapport:', e)
     } finally {
       setPhotosLoading(false)
     }
+    return lues
   }
 
-  // Fetch artisan company data once (with auth)
+  // Fetch artisan company data once (with auth). Fiche des documents : la sienne, ou celle de la société pour un compte
+  // invité (pour un artisan, c'est artisan.id, comme avant).
+  const ficheDesDocuments = idFicheDocuments(artisan)
   useEffect(() => {
-    if (!artisan?.id) return
+    if (!ficheDesDocuments) return
     ;(async () => {
       try {
         const headers = await getAuthHeaders()
-        const res = await fetch(`/api/artisan-company?artisan_id=${artisan.id}`, { headers })
+        const res = await fetch(`/api/artisan-company?artisan_id=${ficheDesDocuments}`, { headers })
         const d = await res.json()
         if (d.company) setCompanyData(d.company)
       } catch {}
     })()
-  }, [artisan?.id])
+  }, [ficheDesDocuments])
 
   const ecrireRapportsLocaux = (liste: RapportIntervention[]) => {
     try { localStorage.setItem(storageKey, JSON.stringify(liste)) } catch (e) { console.warn('[storage] saveRapports', e) }
@@ -591,12 +603,14 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
 
   const nextNumber = () => {
     const year = new Date().getFullYear()
-    const existing = rapports.filter(r => r.rapportNumber?.startsWith(`RAP-${year}`))
+    // « RT » (Relatório Técnico) pour une société au gabarit Vitfix, « RAP » sinon ; chaque série a son compteur.
+    const prefixe = prefixeNumeroRapport(modeleRapport)
+    const existing = rapports.filter(r => r.rapportNumber?.startsWith(`${prefixe}-${year}-`))
     const maxNum = existing.reduce((max, r) => {
       const n = parseInt(r.rapportNumber?.split('-').pop() || '0', 10)
       return n > max ? n : max
     }, 0)
-    return `RAP-${year}-${String(maxNum + 1).padStart(3, '0')}`
+    return `${prefixe}-${year}-${String(maxNum + 1).padStart(3, '0')}`
   }
 
   const openNew = () => {
@@ -822,10 +836,10 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
   const handleGeneratePDF = async (r: RapportIntervention) => {
     setPdfLoading(r.id)
     try {
-      if (r.linkedPhotoIds?.length && availablePhotos.length === 0) {
-        await loadAvailablePhotos()
-      }
-      await generateRapportPDF(r, availablePhotos, dateFmtLocale, orgRole)
+      // Photos lues ici quand l'écran ne les a pas encore : l'état `availablePhotos` de ce rendu resterait vide, et le
+      // PDF sortait sans les photos liées.
+      const photos = r.linkedPhotoIds?.length && availablePhotos.length === 0 ? await loadAvailablePhotos() : availablePhotos
+      await generateRapportPDF(r, photos, dateFmtLocale, orgRole, modeleRapport)
     } catch (e) {
       console.error('PDF error:', e)
     } finally {
@@ -1338,6 +1352,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                     artisanId={artisan?.id}
                     documentsParId={documentsParId}
                     orgRole={orgRole}
+                    relatorioTecnico={modeleRapport === 'vitfix-relatorio'}
                     dateFmtLocale={dateFmtLocale}
                     onEdit={openEdit}
                     onDelete={deleteRapport}

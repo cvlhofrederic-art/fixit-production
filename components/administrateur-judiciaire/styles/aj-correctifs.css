@@ -2,7 +2,8 @@
  * Correctifs de la feuille de la maquette, écrits à la main. Chargée en dernier (app/(commun)/administrateur-judiciaire/
  * layout.tsx) : aj.css est générée par scripts/administrateur-judiciaire/extraire-maquette.mjs et réécrite à chaque
  * extraction, elle ne se corrige donc pas à la main. Tous les sélecteurs sont scopés sous #aj-root.
- * Tests : tests/administrateur-judiciaire/correctifs-boutons-pastilles.test.ts et correctifs-cadre-telephone.test.tsx.
+ * Tests : tests/administrateur-judiciaire/correctifs-boutons-pastilles.test.ts, correctifs-cadre-telephone.test.tsx,
+ * correctifs-rapprochement-telephone.test.tsx et correctifs-entetes-affichage.test.tsx.
  */
 
 /*
@@ -78,7 +79,14 @@
  * pour ne rien changer sur ordinateur (1025 px et plus) ; décision du 26/11/2026 : bornée à 1023 px, la correction
  * laissait l'ombre à 1024 px exactement.
  */
-@media (max-width: 1024px){#aj-root aside.sidebar:not(.is-open){box-shadow:none;transition:transform var(--dur-slow) var(--ease-out),box-shadow 0s linear var(--dur-slow)}}
+/*
+ * Menu fermé hors de portée du clavier et des lecteurs d'écran (décision du 26/11/2026) : jusqu'à 1024 px il n'était que
+ * poussé hors de l'écran, ses liens restaient atteignables avec Tab. visibility:hidden, retardé de --dur-slow dans la même
+ * liste de transitions que l'ombre, pour que le glissement de fermeture reste visible ; à l'ouverture la transition de
+ * l'état ouvert (transform seul) s'applique, le menu est visible tout de suite. Mouvements réduits : délai 0 ci-dessous.
+ * Le focus qui était dans le menu à sa fermeture est rendu au bouton ☰ par Shell.tsx.
+ */
+@media (max-width: 1024px){#aj-root aside.sidebar:not(.is-open){visibility:hidden;box-shadow:none;transition:transform var(--dur-slow) var(--ease-out),box-shadow 0s linear var(--dur-slow),visibility 0s linear var(--dur-slow)}}
 @media (prefers-reduced-motion: reduce) and (max-width: 1024px){#aj-root aside.sidebar:not(.is-open){transition-delay:0s}}
 
 /*
@@ -94,14 +102,80 @@
  * (74 px du bas, FixyLauncher.tsx). Correctif partiel : le temps de leur affichage (× pour fermer), ils couvrent toujours le
  * contenu à cette hauteur, et le bas de la fenêtre de Fixy quand elle est ouverte, où se trouve sa zone de demande (message
  * d'une action lancée depuis Fixy, par exemple). Aucun emplacement ne laisse toutes les actions libres.
+ * Sur ordinateur aussi (décision du 26/11/2026, page de validation de la PR 799, point rb-c07 A) : à 24 px du bas et du
+ * bord droit, ils couvraient le bouton Fixy (22 px du bas, 39 à 42 px de haut, mesuré dans Chrome à 1440 px). Fenêtre de
+ * Fixy fermée : même hauteur qu'au téléphone, toujours dans le coin à droite. Fenêtre ouverte (440 px de large à 22 px du
+ * bord droit, posée à 74 px du bas) : à 74 px, ils en couvriraient toute la zone de demande ; ils restent à 24 px du bas
+ * et passent à gauche de la fenêtre (22 + 440 + 16 px du bord droit), sans déborder de l'écran sous 875 px. Choix de
+ * placement à valider par le référent métier (la décision dit seulement que le bouton est couvert).
  */
-@media (max-width: 768px){#aj-root .vfx-toast-viewport{bottom:74px}}
+#aj-root .vfx-toast-viewport{bottom:74px}
+@media (min-width: 769px){#aj-root:has([role="dialog"][aria-label="Fixy"]) .vfx-toast-viewport{bottom:24px;right:478px;max-width:min(380px,calc(100vw - 494px))}}
 
 /*
  * En-tête de l'avis d'appel coincé (« Avis d'appel par copropriétaire ») : sous 769 px, le titre se réduisait à côté du
  * sélecteur de l'appel (trois lignes à 375 px). Le bloc du titre garde au moins 120 px ; sinon, les contrôles passent à la
- * ligne, toujours à droite. Seulement pour les en-têtes qui le demandent (Panel, propriété controlesALaLigne) : la décision
- * du 22/11/2026 ne nomme que l'avis d'appel et les comptes bancaires du mandat ; ceux-ci (ComptesBancairesPanel.tsx, PR 799
- * en attente) le demanderont après la PR 799.
+ * ligne, toujours à droite. Seulement pour les en-têtes qui le demandent (Panel, propriété controlesALaLigne) : l'avis
+ * d'appel (décision du 22/11/2026) ; les comptes bancaires du mandat, la rédaction automatique du dossier du juge, le
+ * « Relevé des diligences » et les tableaux de bord « Suivi budgétaire cumulé » et « État des mandats » (décision du
+ * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07).
+ * Test : correctifs-entetes-affichage.test.tsx, qui relève aussi tout autre en-tête qui le demanderait.
  */
 @media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:1 1 120px;min-width:0}}
+
+/*
+ * Écran « Banque et recouvrement » sur téléphone (décision du 26/11/2026, points rb-c04 et rb-c06 de la page de validation
+ * de la PR 799 ; tests : correctifs-rapprochement-telephone.test.tsx).
+ *
+ * rb-c04 : « Relevés lus » et « Arrêtés du compte » (tableaux de 720 px au minimum, sticky sur la première colonne) ne
+ * montraient que leur première colonne à 375 px, le reste défilait hors du cadre sans que rien ne l'indique. Sous 769 px,
+ * chaque ligne devient une fiche : les valeurs les unes sous les autres, l'étiquette de la colonne (data-label de chaque
+ * cellule) à gauche, la valeur à droite. Les en-têtes sont masqués à l'œil mais restent dans la page. Passer table, tbody et
+ * tr en display:block fait perdre leur structure de tableau à certains lecteurs d'écran : les deux tableaux portent donc
+ * les rôles ARIA table, rowgroup, row, columnheader et cell (RapprochementPanel.tsx, ResultatAnalyseReleve.tsx), qui la
+ * rétablissent sans rien changer à l'affichage. Seuls les tableaux qui
+ * portent la classe vfx-fiches changent ; au-dessus de 768 px, rien ne change.
+ */
+@media (max-width: 768px){
+#aj-root .tbl.vfx-fiches{min-width:0}
+#aj-root .tbl.vfx-fiches,#aj-root .tbl.vfx-fiches tbody,#aj-root .tbl.vfx-fiches tbody tr{display:block}
+#aj-root .tbl.vfx-fiches thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#aj-root .tbl.vfx-fiches tbody tr{padding:10px 14px;border-bottom:1px solid var(--line)}
+#aj-root .tbl.vfx-fiches tbody tr:last-child{border-bottom:none}
+#aj-root .tbl.vfx-fiches tbody td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-bottom:none;text-align:right}
+#aj-root .tbl.vfx-fiches tbody td:first-child{position:static;box-shadow:none;background:transparent}
+#aj-root .tbl.vfx-fiches tbody td::before{content:attr(data-label);flex:none;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--navy-300);text-align:left}
+}
+
+/*
+ * rb-c06 : « Importer N lignes » partageait sa ligne avec la phrase d'explication et se retrouvait écrasé à 70 px, texte
+ * coupé (« Impor / 6 lign »). Sous 769 px, le bloc passe en colonne : la phrase au-dessus, le bouton dessous, à sa largeur
+ * naturelle. Sur ordinateur, le bouton puis la phrase, centrés sur la ligne, comme avant (l'alignement vertical, écrit
+ * en ligne dans le composant, est passé dans cette règle pour que le téléphone puisse le changer).
+ */
+#aj-root .vfx-import-actions{align-items:center}
+@media (max-width: 768px){
+#aj-root .vfx-import-actions{flex-direction:column;align-items:flex-start}
+#aj-root .vfx-import-actions>span{order:-1}
+#aj-root .vfx-import-actions>.btn{flex-shrink:0}
+}
+
+/*
+ * Première cellule d'en-tête des tableaux restée blanche (décision du 26/11/2026, page de validation de la PR 799, point
+ * rb-c07 A ; test : correctifs-entetes-affichage.test.tsx) : sous 1025 px, la première colonne est collante et aj.css lui
+ * donne un fond blanc opaque, pour cacher ce qui défile dessous, en-tête compris, alors que les autres cellules d'en-tête
+ * sont sur le fond des en-têtes (--paper). L'en-tête garde un fond opaque, celui des autres en-têtes ; les cellules du
+ * corps gardent le blanc. Au-dessus de 1024 px, rien ne change.
+ */
+@media (max-width: 1024px){#aj-root .tbl thead th:first-child{background:var(--paper)}}
+
+/*
+ * Tableau de bord : « Échéances prioritaires » et « État des mandats » étaient côte à côte à toutes les largeurs. Leur
+ * grille était écrite en ligne dans TableauDeBordModule.tsx (1fr 1.25fr) : à 375 px, chaque panneau n'avait qu'environ 160 px,
+ * titres sur deux lignes et liste coupée au bord. C'est la cause de l'en-tête coincé d'« État des mandats » (décision du
+ * 26/11/2026, page de validation de la PR 834, point ct-07) ; corriger la grille est un choix à valider par le référent
+ * métier. Elle passe ici, identique au-dessus de 768 px, sur une colonne sur téléphone, comme les en-têtes ci-dessus
+ * (entre 769 et 1024 px, chaque panneau garde plus de 400 px). Test : correctifs-entetes-affichage.test.tsx.
+ */
+#aj-root .vfx-grille-echeances-mandats{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
+@media (max-width: 768px){#aj-root .vfx-grille-echeances-mandats{grid-template-columns:1fr}}

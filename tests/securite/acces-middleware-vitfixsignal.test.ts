@@ -275,7 +275,7 @@ describe('chemins voisins inchangés', () => {
   })
 })
 
-// ── Chemin public d'un cabinet client (vitfix.io/<identifiant>/…, choix de Hugo du 10/11/2026) ──
+// ── Chemin public d'un cabinet client (vitfix.io/<identifiant>/…, choix du 10/11/2026) ──
 // Reconnu AVANT la détection de langue (sinon 302 vers /fr/<identifiant>/… puis 404), par un motif figé
 // (lib/vitfixsignal/chemin-cabinet.ts) : ni base, ni Supabase, ni cookie ; noindex et réponse privée.
 describe('chemin public d’un cabinet client', () => {

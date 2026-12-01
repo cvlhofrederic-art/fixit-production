@@ -25,6 +25,10 @@ const h = vi.hoisted(() => ({
   clesRefusees: [] as string[],
   limites: [] as Array<{ cle: string; limite: number; fenetre: number }>,
   envois: [] as unknown[],
+  /** Ligne d'équipe active d'un compte invité (pro_team_members), lue par resolveCompanyId. */
+  equipe: [] as Ligne[],
+  /** Filtres .eq posés sur chaque table : [table, colonne, valeur]. */
+  filtres: [] as Array<[string, string, unknown]>,
 }))
 
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
@@ -56,9 +60,10 @@ vi.mock('@supabase/supabase-js', () => ({
         return q
       }
       q.select = () => q
-      q.eq = () => q
+      q.eq = (colonne: string, valeur: unknown) => { h.filtres.push([table, colonne, valeur]); return q }
       q.order = () => q
       q.single = async () => ({ data: lignes()[0] ?? null, error: null })
+      q.maybeSingle = async () => ({ data: table === 'pro_team_members' ? h.equipe[0] ?? null : lignes()[0] ?? null, error: null })
       q.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve({ data: lignes(), error: null }).then(ok, ko)
       return q
     },
@@ -110,6 +115,8 @@ beforeEach(() => {
   h.clesRefusees = []
   h.limites = []
   h.envois = []
+  h.equipe = []
+  h.filtres = []
 })
 afterEach(() => { vi.unstubAllEnvs() })
 
@@ -133,11 +140,36 @@ describe('création ordinaire par une société (inchangée)', () => {
     expect(envoi(1).html).toContain('/rfq/repondre/jeton-2"')
   })
 
-  it.each([['membre de l\'équipe', compte('pro_societe', 'CONDUCTEUR_TRAVAUX')], ['super admin', compte('super_admin')]])(
+  // Depuis le 26/11/2026 le serveur lit le module « Devis fournisseurs » (rfq_btp) du rôle d'équipe : la secrétaire l'a,
+  // le conducteur de travaux non (salarié de terrain, lib/permissions.ts). Avant, tout membre de l'équipe envoyait.
+  it.each([['secrétaire de la société', compte('pro_societe', 'SECRETAIRE')], ['super admin', compte('super_admin')]])(
     '%s : 201', async (_cas, c) => {
       h.compte = c
       expect((await creer(corpsEcran())).status).toBe(201)
     })
+
+  it('secrétaire invitée dans une société : la demande est rangée sous la société, que le gérant voit', async () => {
+    const societe = '5c4b3a29-1807-4f6e-9d5c-4b3a29180700'
+    h.compte = { id: '6d5c4b3a-2918-4e7f-8a6b-5c4b3a291801', email: 'secretaria@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: societe }, user_metadata: {} }
+    h.equipe = [{ id: 'membre-1', company_id: societe }]
+    expect((await creer(corpsEcran())).status).toBe(201)
+    expect(insertionsDe('rfqs')[0].donnees).toMatchObject({ user_id: societe })
+  })
+
+  it('secrétaire invitée : elle lit les demandes de la société, pas les siennes', async () => {
+    const societe = '5c4b3a29-1807-4f6e-9d5c-4b3a29180702'
+    h.compte = { id: '6d5c4b3a-2918-4e7f-8a6b-5c4b3a291803', email: 'secretaria@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: societe }, user_metadata: {} }
+    h.equipe = [{ id: 'membre-2', company_id: societe }]
+    expect((await GET(requete('GET'))).status).toBe(200)
+    expect(h.filtres.filter(([table]) => table === 'rfqs')).toEqual([['rfqs', 'user_id', societe]])
+  })
+
+  it('conducteur de travaux (module fermé par défaut) : 403, ni demande ni e-mail', async () => {
+    h.compte = compte('pro_societe', 'CONDUCTEUR_TRAVAUX')
+    expect((await creer(corpsEcran())).status).toBe(403)
+    expect(insertionsDe('rfqs')).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
+  })
 
   it('champs à leur longueur maximale, 100 lignes : 201', async () => {
     const ligne = { product_name: 'P'.repeat(200), product_ref: 'R'.repeat(100), category: 'C'.repeat(50), quantity: 1, unit: 'U'.repeat(30), notes: 'N'.repeat(500) }
@@ -166,6 +198,70 @@ describe('compte : réservé aux sociétés', () => {
   it('la lecture de ses propres demandes (GET) n\'est pas concernée', async () => {
     h.compte = compte('artisan')
     expect((await GET(requete('GET'))).status).toBe(200)
+  })
+})
+
+// Droits d'un compte invité illisibles (panne, 28/11/2026). Ligne d'équipe illisible : la société n'était pas résolue
+// et la route répondait 403 « votre rôle ne donne pas accès » ; dérogations illisibles : les défauts du rôle
+// s'appliquaient seuls, et la secrétaire envoyait la demande (201, e-mails partis) sans que les droits posés par le
+// gérant aient été lus. Désormais 503 `perimetre_illisible`. Le faux client de ce fichier ne rend jamais d'erreur : la
+// panne y est une lecture de pro_team_members qui lève (client qui rejette), lue comme une panne par le code.
+describe('compte invité : droits illisibles (panne)', () => {
+  const SOCIETE = '5c4b3a29-1807-4f6e-9d5c-4b3a29180710'
+  let compteur = 0
+  /** Secrétaire invitée sous un compte neuf (resolveCompanyId garde 60 s une société lue). */
+  const secretaire = () => {
+    compteur += 1
+    h.compte = {
+      id: `6d5c4b3a-2918-4e7f-8a6b-${String(compteur).padStart(12, '0')}`, email: 'secretaria@exemple.test', user_metadata: {},
+      app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE },
+    }
+  }
+  /** Lignes d'équipe : les `reussies` premières lectures rendent sa ligne active, les suivantes lèvent. */
+  const equipeEnPanne = (reussies = 0) => {
+    const equipe: Ligne[] = []
+    let lectures = 0
+    Object.defineProperty(equipe, 0, {
+      get: () => {
+        lectures += 1
+        if (lectures > reussies) throw new Error('canceling statement due to statement timeout')
+        return { id: 'membre-secretaria', company_id: SOCIETE }
+      },
+    })
+    h.equipe = equipe
+    return () => lectures
+  }
+  const attendrePanne = async (res: Response) => {
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/), code: 'perimetre_illisible' })
+  }
+
+  it('GET, ligne d’équipe illisible : 503 à réessayer, pas 403, aucune demande lue', async () => {
+    secretaire()
+    const lectures = equipeEnPanne()
+    await attendrePanne(await GET(requete('GET')))
+    // resolveCompanyId, puis la relecture : les deux ont échoué.
+    expect(lectures()).toBe(2)
+    expect(h.filtres.filter(([table]) => table === 'rfqs')).toEqual([])
+  })
+
+  it('POST, ligne d’équipe illisible : 503, ni demande, ni ligne, ni e-mail, plafond des 24 heures intact', async () => {
+    secretaire()
+    equipeEnPanne()
+    await attendrePanne(await POST(requete('POST', corpsEcran())))
+    expect(h.insertions).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
+    expect(h.limites.filter((l) => l.cle.startsWith('rfq_post_jour_'))).toHaveLength(0)
+  })
+
+  it('POST, dérogations illisibles (société lue, ligne relue en panne) : 503, aucun e-mail aux défauts du rôle', async () => {
+    secretaire()
+    const lectures = equipeEnPanne(1)
+    await attendrePanne(await POST(requete('POST', corpsEcran())))
+    expect(lectures()).toBe(2)
+    expect(h.insertions).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
   })
 })
 

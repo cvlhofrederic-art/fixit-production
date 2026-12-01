@@ -17,6 +17,7 @@ import {
 } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
 import { CATEGORIES_PROPOSEES, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
+import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 
 type ContractType = 'cdi' | 'cdd' | 'sous_traitant' | 'interim' | 'stagiaire' | 'apprenti'
 
@@ -65,10 +66,19 @@ const ID_LISTE_CATEGORIES = 'categories-professionnelles-equipe'
 
 /** Refus de /api/pro/team qui portent un code stable (app/api/pro/team/route.ts, REFUS_EQUIPE), traduits ici. */
 const MESSAGES_EQUIPE: Record<string, { pt: string; fr: string }> = {
+  deja_membre: {
+    pt: 'Este e-mail já está na sua equipa (membro ou convite pendente).',
+    fr: 'Cet email est déjà membre de votre équipe',
+  },
   societe_non_resolue: {
     pt: 'A sua conta não está associada a nenhuma empresa ativa. Peça ao gerente titular que verifique o seu acesso.',
     fr: "Votre compte n'est rattaché à aucune société active. Demandez au gérant titulaire de vérifier votre accès.",
   },
+  perimetre_illisible: {
+    pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
+    fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
+  },
+  droits_equipe_illisibles: MESSAGES_REFUS_DOCUMENTS.droits_equipe_illisibles,
   gerant_reserve: {
     pt: 'Só o gerente titular da empresa pode criar, alterar ou retirar um gerente.',
     fr: 'Seul le gérant titulaire de la société peut créer, modifier ou retirer un gérant.',
@@ -96,6 +106,11 @@ function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, 
 }
 
 const ERREUR = { pt: 'Erro. Tente novamente.', fr: 'Erreur. Réessayez.' }
+/** Retire la liste de l'équipe gardée 30 s entre deux ouvertures de l'écran : elle n'est plus sûre. */
+function oublierListeEquipe(cle: string): void {
+  delete (window as unknown as Record<string, unknown>)[cle]
+}
+const ERREUR_CHARGEMENT_EQUIPE = { pt: 'Erro ao carregar a equipa', fr: 'Erreur lors du chargement de l\'équipe' }
 
 /** Mêmes dérogations (module et niveau), dans n'importe quel ordre. */
 function memesDerogations(a: { module_id: string; access_level: string }[], b: { module_id: string; access_level: string }[]): boolean {
@@ -155,11 +170,17 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         setMembers(list)
         ;(window as any)[CACHE_KEY] = { data: list, at: Date.now() }
       } else {
-        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide.
-        toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
+        // motif traduit, qui dit de réessayer.
+        // Le cache de 30 s n'est plus sûr : revenir sur l'écran relirait la liste au lieu de rouvrir l'ancienne.
+        oublierListeEquipe(CACHE_KEY)
+        const corps = await res.json().catch(() => ({})) as { code?: string }
+        const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
+        toast.error(isPt ? message.pt : message.fr)
       }
     } catch {
-      toast.error(isPt ? 'Erro ao carregar a equipa' : 'Erreur lors du chargement de l\'équipe')
+      oublierListeEquipe(CACHE_KEY)
+      toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
     } finally {
       setLoading(false)
     }
@@ -204,7 +225,16 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       })
       const data = await res.json()
       if (res.ok) {
-        toast.success(data.message || (isPt ? 'Convite enviado' : 'Invitation envoyée'))
+        // Message écrit ici, dans la langue de l'écran : celui du serveur est toujours en français.
+        const email = typeof data.member?.email === 'string' ? data.member.email : inviteForm.email.trim().toLowerCase()
+        if (data.email_sent === false) {
+          // L'écran n'a pas de bouton « renvoyer » : la seule voie est de supprimer l'invitation puis d'inviter de nouveau.
+          toast.warning(isPt
+            ? `O convite para ${email} foi criado, mas o e-mail não pôde ser enviado. Verifique o endereço. Para o enviar de novo, elimine este convite e convide outra vez.`
+            : `L'invitation pour ${email} est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse. Pour la renvoyer, supprimez cette invitation puis invitez de nouveau.`)
+        } else {
+          toast.success(isPt ? `Convite enviado por e-mail para ${email}` : `Invitation envoyée par email à ${email}`)
+        }
         setShowInviteModal(false)
         setInviteForm(FORMULAIRE_VIDE)
         fetchMembers(true)
@@ -334,6 +364,13 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
         }),
       })
       if (res.ok) {
+        // La liste suit ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir
+        // « Modifier » sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
+        if (derogationsModifiees) {
+          const id = showPermsModal.id
+          setMembers(prev => prev.map(m => (m.id === id ? { ...m, permission_overrides: overrides } : m)))
+        }
+        oublierListeEquipe(CACHE_KEY)
         toast.success(isPt ? 'Alterações guardadas' : 'Modifications enregistrées')
         setShowPermsModal(null)
         fetchMembers(true)
@@ -373,12 +410,14 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
   }
   // Séparateur entre un rôle et sa description : pas d'espace avant « : » en portugais.
   const separateurRole = isPt ? ': ' : ' : '
-  // Droits par défaut des trois rôles de terrain (lib/permissions.ts, décision du 25/11/2026).
-  const droitsTerrain = isPt ? 'por defeito, só as suas obras (consulta), a meteorologia e o registo de horas.' : 'par défaut, seulement ses chantiers (consultation), la météo et le pointage.'
+  // Droits par défaut des trois rôles de terrain (lib/permissions.ts, décisions des 25 et 26/11/2026).
+  const droitsTerrain = isPt
+    ? 'por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e o dicionário de materiais.'
+    : 'par défaut, seulement ses chantiers (consultation), la météo, le pointage et le dictionnaire de matériaux.'
   // Le responsable de chantier vérifie en plus l'outillage de ses chantiers chaque vendredi (26/11/2026).
   const droitsResponsable = isPt
-    ? 'por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e a verificação das ferramentas e viaturas à sexta-feira.'
-    : 'par défaut, seulement ses chantiers (consultation), la météo, le pointage et la vérification de l’outillage et des véhicules le vendredi.'
+    ? 'por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.'
+    : 'par défaut, seulement ses chantiers (consultation), la météo, le pointage, le dictionnaire de matériaux et la vérification de l’outillage et des véhicules le vendredi.'
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return '—'
@@ -536,7 +575,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           <strong>{ROLE_LABELS.CONDUCTEUR_TRAVAUX[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
           <strong>{ROLE_LABELS.CHEF_CHANTIER[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
           <strong>{ROLE_LABELS.SECRETAIRE[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{isPt ? 'todas as permissões, exceto a gestão de contas.' : 'tous les droits, sauf la gestion des comptes.'}<br/>
-          <strong>{ROLE_LABELS.COMPTABLE[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{isPt ? 'contabilidade, rentabilidade, faturas, autos de medição, retenções, receitas.' : 'compta, rentabilité, factures, situations, retenues, revenus.'}<br/>
+          <strong>{ROLE_LABELS.COMPTABLE[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{isPt ? 'contabilidade, rentabilidade, faturas, autos de medição, retenções, receitas, dicionário de materiais.' : 'compta, rentabilité, factures, situations, retenues, revenus, dictionnaire de matériaux.'}<br/>
           <strong>{ROLE_LABELS.OUVRIER[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsTerrain}
           <div style={{ marginTop: 6 }}>
             {isPt
