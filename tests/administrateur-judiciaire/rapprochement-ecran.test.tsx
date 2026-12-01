@@ -1,20 +1,17 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { abandonnerArreteCompte, cloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { repoEcritures } from '@/lib/administrateur-judiciaire/db/repositories'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { cliquerEtAttendre as cliquerEtAttendreToast, dansPanneau, dialogue, monterTresorerie, panneau, patienter, preparerCompteEtReleve } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », panneau « Rapprochement » (maquette du 27/10/2026, MaquetteRapprochementPanel) :
@@ -25,26 +22,13 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * d'un arrêté en cours recalculé à l'instant, enregistré à la clôture puis figé (rb-01 C et rb-03 A).
  */
 
-// IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
-const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
+// IBAN de test publié (exemple déjà utilisé par les tests D-BANQUE) : clé valide, aucun compte réel.
 const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
-
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
 
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null })).id
-  await importerReleveSurCompte('C2', banqueId, [
+  banqueId = await preparerCompteEtReleve([
     { date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 },
     { date: '2026-05-20', libelle: 'PRLV EAU', montant: -120.5 },
     { date: '2026-06-02', libelle: 'VIR JUIN', montant: 99 },
@@ -56,21 +40,10 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
   return { push: pushCourant }
 }
 
-const panneau = () => screen.getByRole('heading', { level: 3, name: /^Rapprochement/ }).closest('.panel') as HTMLElement
-const dansPanneau = () => within(panneau())
 
 /** Rôles ARIA d'un tableau en fiches : le CSS le passe en blocs sur téléphone, les rôles gardent sa structure. */
 function verifierRolesTableau(tableau: HTMLElement) {
@@ -83,18 +56,10 @@ function verifierRolesTableau(tableau: HTMLElement) {
   expect(within(tableau).getAllByRole('columnheader')).toHaveLength(5)
   expect(within(tableau).getAllByRole('row')).toHaveLength(3)
 }
-const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
-async function cliquerEtAttendre(bouton: HTMLElement) {
-  const avant = pushCourant.mock.calls.length
-  await act(async () => {
-    fireEvent.click(bouton)
-  })
-  await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant))
-  await patienter()
-}
+const cliquerEtAttendre = (bouton: HTMLElement) => cliquerEtAttendreToast(bouton, pushCourant)
 
 /**
  * Sortie écrite sur le compte hors de l'import du relevé (autre outil), puis connue de l'écran. Période arrêtée protégée

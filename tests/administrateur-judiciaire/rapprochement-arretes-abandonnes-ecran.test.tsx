@@ -1,12 +1,9 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import { eurosArrete } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
-import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import {
   abandonnerArreteCompte,
   cloturerArreteCompte,
@@ -15,12 +12,8 @@ import {
   ouvrirArreteCompte,
   refuserImportSurPeriodeArretee,
 } from '@/lib/administrateur-judiciaire/db/rapprochements'
-import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { cliquerEtAttendre as cliquerEtAttendreToast, dansPanneau, dialogue, monterTresorerie, panneau, preparerCompteEtReleve } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », panneau « Rapprochement » : arrêtés abandonnés (réponse du référent métier du
@@ -36,8 +29,6 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * Base de démonstration (date figée au 04/06/2026), comme rapprochement-ecran.test.tsx.
  */
 
-// IBAN de test publié (exemple déjà utilisé par les tests D-BANQUE) : clé valide, aucun compte réel.
-const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 
 /** Compte sans aucun arrêté, pas même abandonné. */
 const AUCUN_ARRETE = 'Aucun arrêté pour ce compte.'
@@ -49,23 +40,11 @@ const CONFIRMATION =
   'L’arrêté reste dans la base, marqué « Abandonné ». Il ne compte plus : ni arrêté en cours, ni solde, ni période arrêtée. ' +
   'Un nouvel arrêté pourra être ouvert sur ce compte. Sans retour depuis cet écran.'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null })).id
   // Solde compta au 30/04 : 0 ; au 31/05 : 329,50 €.
-  await importerReleveSurCompte('C2', banqueId, [
+  banqueId = await preparerCompteEtReleve([
     { date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 },
     { date: '2026-05-20', libelle: 'PRLV EAU', montant: -120.5 },
   ])
@@ -76,21 +55,9 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
 }
 
-const panneau = () => screen.getByRole('heading', { level: 3, name: /^Rapprochement/ }).closest('.panel') as HTMLElement
-const dansPanneau = () => within(panneau())
-const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 const tableau = () => dansPanneau().getByRole('table', { name: 'Arrêtés du compte' })
 /** Cellules de chaque ligne de « Arrêtés du compte », sans la ligne des en-têtes. */
@@ -101,14 +68,7 @@ const lignesListe = () =>
     .map((ligne) => within(ligne).getAllByRole('cell').map((cellule) => cellule.textContent))
 
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
-async function cliquerEtAttendre(bouton: HTMLElement) {
-  const avant = pushCourant.mock.calls.length
-  await act(async () => {
-    fireEvent.click(bouton)
-  })
-  await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant))
-  await patienter()
-}
+const cliquerEtAttendre = (bouton: HTMLElement) => cliquerEtAttendreToast(bouton, pushCourant)
 
 describe('Rapprochement : arrêtés abandonnés affichés dans « Arrêtés du compte » (cr-01 A, réponse du 28/11/2026)', () => {
   it('arrêté abandonné, seul sur le compte : affiché, statut « Abandonné » ; le panneau dit « Aucun arrêté en cours ni clôturé » et « Nouvel arrêté » reste possible', async () => {
