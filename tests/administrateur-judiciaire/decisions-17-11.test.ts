@@ -44,7 +44,7 @@ import { enTeteDuModule } from './en-tete-module'
 /**
  * Décisions du 17/11/2026 (notes de décision du 17/11/2026 ; numéros de registre proposés) :
  * - J52 (Q1, suite de J50) : demande de voie postale, refus ou retrait de la voie électronique reçu AVANT le 25/12/2025 :
- *   effet dès sa réception (ancienne règle), même pour un envoi électronique postérieur au 25/12/2025, qui ne vaut pas
+ *   effet dès sa réception (choix prudent, plus strict que le texte : J67, R17), même pour un envoi électronique postérieur au 25/12/2025, qui ne vaut pas
  *   notification ; le délai de contestation ne court pas pour ce copropriétaire ;
  * - J53 (Q2, suite de J50) : LRE à un non-professionnel (ou qualité non saisie) sans consentement enregistré (CPCE art.
  *   L. 100) : ne vaut pas notification ; l'accord du critère LRE de Gestéam vaut consentement ; le prestataire qualifié
@@ -122,7 +122,7 @@ const resolution = (dm: Demande) =>
 
 // ─── J52 ────────────────────────────────────────────────────────────────────────────────────────
 
-describe('J52 — demande, refus ou retrait reçu avant le 25/12/2025 : effet dès sa réception (ancienne règle)', () => {
+describe('J52 — demande, refus ou retrait reçu avant le 25/12/2025 : effet dès sa réception (choix prudent, J67, R17)', () => {
   it('effet de la demande : à sa réception avant le 25/12/2025, le lendemain du huitième jour depuis (D. 1967 art. 64-4)', () => {
     for (const origine of ['courrier', 'extranet', 'autre'] as const) {
       expect(effetDemandeVoiePostale(creerDemandeVoiePostale({ identiteId: 'id-1', recueLe: d(2025, 12, 20), origine }))).toBe(d(2025, 12, 20))
@@ -149,7 +149,7 @@ describe('J52 — demande, refus ou retrait reçu avant le 25/12/2025 : effet d�
     const resultat = lreDu(d(2025, 12, 27), { consentements: [consent('refus', d(2025, 12, 20))] })
     expect(resultat).toMatchObject({ etat: 'refuse', cause: 'voie_postale_demandee' })
     expect(motifDe(resultat)).toBe(
-      "Délai non calculé. Voie postale demandée par ce copropriétaire : refus de la voie électronique ou retrait de l'accord reçu le 20/12/2025, avant le 25/12/2025, valant demande de voie postale (« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, rédaction en vigueur du 04/07/2020 au 24/12/2025 ; effet retenu à sa réception, le délai de huit jours de l'art. 64-4 actuel n'existait pas ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52) : l'envoi électronique du 27/12/2025 ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).",
+      "Délai non calculé. Voie postale demandée par ce copropriétaire : refus de la voie électronique ou retrait de l'accord reçu le 20/12/2025, avant le 25/12/2025, valant demande de voie postale (« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, rédaction en vigueur du 04/07/2020 au 24/12/2025 ; effet retenu à sa réception, choix prudent, plus strict que le texte : le retrait de l'accord prenait déjà effet le lendemain du huitième jour suivant sa réception ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52) : l'envoi électronique du 27/12/2025 ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).",
     )
   })
 

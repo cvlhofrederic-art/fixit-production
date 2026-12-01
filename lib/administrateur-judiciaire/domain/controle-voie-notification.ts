@@ -4,11 +4,15 @@ import {
   ENTREE_EN_VIGUEUR_ART_42_1_LOI_2024,
   ENTREE_EN_VIGUEUR_DECRET_2020,
   ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE,
+  accordElectroniqueEnAttente,
   accordElectroniqueEnVigueur,
   demandesDepuisConsentements,
+  motifNotificationAvantRetour,
   voieDeNotification,
   type ConsentementVoieElectronique,
   type DemandeVoiePostale,
+  type RenonciationVoiePostale,
+  type RetourVoieElectronique,
 } from '@/lib/administrateur-judiciaire/domain/voie-notification'
 
 /**
@@ -22,6 +26,25 @@ import {
  * dans celui de voie-notification.ts.
  * 🔵 Lecture de Claude, à confirmer par le référent métier : J52 et J53, prises pour la notification du procès-verbal, valent aussi
  * pour la mise en demeure, que les mêmes textes visent.
+ *
+ * Restes « après la PR #741 », faits le 01/12/2026 (textes relus sur Légifrance ce jour-là) :
+ * - J67, R17 (motif corrigé, règle inchangée) : 🟢 D. 1967 art. 64-4, version du 04/07/2020 au 24/12/2025 : le retrait de
+ *   l'accord prenait déjà effet « le lendemain du huitième jour suivant la réception par le syndic de l'information ».
+ *   Retenir l'effet d'une demande reçue avant le 25/12/2025 à sa réception n'est donc pas la règle du texte d'alors :
+ *   c'est un choix prudent, plus strict que lui (J52), qui ne fait jamais courir un délai à tort ;
+ * - J74 (retour à la voie électronique) : le contexte porte les renonciations à la voie postale (`renonciations`), que
+ *   voieDeNotification lit : à leur effet, le lendemain du huitième jour suivant leur réception (🟢 D. 1967 art. 64-4, en
+ *   vigueur depuis le 25/12/2025, pour la demande de voie postale ; 🔵 appliqué par analogie au retour, que le texte ne
+ *   prévoit pas : J74), la voie électronique est rétablie et le délai se calcule. Avant cet effet, l'envoi électronique
+ *   reste refusé et le motif cite le retour en attente (motifNotificationAvantRetour), que ce retour soit une
+ *   renonciation ou l'accord donné après un refus (J59) ; pour un envoi fait avant le 25/12/2025, le motif
+ *   « accord_electronique_absent » cite l'accord en attente (accordElectroniqueEnAttente) au lieu de « non enregistré ».
+ *   Enregistrement des renonciations : à brancher (table et écran à valider par le responsable du projet).
+ * 🔵 Inchangé, à confirmer : une LRAR envoyée après l'effet d'une renonciation ne porte pas l'avertissement « LRAR sans
+ * demande de voie postale » (la demande reçue reste lue comme une justification de la voie postale).
+ * 🔵 Inchangé : envoi fait avant le 25/12/2025 : les renonciations ne sont pas lues. Le régime d'alors exigeait un
+ * accord exprès (D. 1967 art. 64-3, rédaction du 04/07/2020 au 24/12/2025) : une demande enregistrée y exclut l'envoi
+ * électronique, et le retour passe par un accord (consentement), dont l'attente est citée.
  */
 
 const fr = dateIsoVersFr
@@ -36,10 +59,15 @@ export type CauseVoieRefusee = 'voie_postale_demandee' | 'accord_electronique_ab
 export const dateEnvoiNotification = (depot: string | null | undefined, evenement: string): string =>
   depot && depot <= evenement ? depot : evenement
 
-/** Demandes de voie postale et consentements à la voie électronique (voie-notification.ts) ; absents : aucun enregistré. */
+/**
+ * Demandes de voie postale, consentements à la voie électronique et renonciations à la voie postale
+ * (voie-notification.ts) ; absents : aucun enregistré.
+ */
 export interface ContexteVoieNotification {
   demandesVoiePostale?: readonly DemandeVoiePostale[]
   consentements?: readonly ConsentementVoieElectronique[]
+  /** J74 : renonciations à la voie postale, qui lèvent la demande à leur effet (voieDeNotification) ; incomplètes : écartées. */
+  renonciations?: readonly RenonciationVoiePostale[]
 }
 
 const AVERTISSEMENT_LRAR_HORS_DEMANDE =
@@ -79,24 +107,36 @@ function fondementAccordExpres(dateEnvoi: string): string {
 /**
  * Fondement d'une demande de voie postale reçue avant le 25/12/2025 (relecture du 14/11/2026, sonde P6) : depuis le
  * 11/04/2024, la demande « à tout moment et par tout moyen » de L. 1965 art. 42-1, al. 2 ; avant, un retrait de l'accord
- * exprès. Effet retenu à sa réception (prudence : le délai de huit jours de l'art. 64-4 actuel n'existait pas).
+ * exprès. Effet retenu à sa réception : choix prudent, plus strict que le texte, qui donnait déjà effet au retrait de
+ * l'accord le lendemain du huitième jour suivant sa réception (D. 1967 art. 64-4, version du 04/07/2020 au 24/12/2025 ;
+ * J67, R17).
  */
 function fondementDemandeAncienRegime(recueLe: string): string {
   if (recueLe < ENTREE_EN_VIGUEUR_DECRET_2020)
     return `retrait de l'accord exprès à la voie électronique, D. 1967 art. 64 à 64-4, ${REDACTION_ANTERIEURE_2020} ; effet retenu à sa réception`
   if (recueLe < ENTREE_EN_VIGUEUR_ART_42_1_LOI_2024)
     return `retrait de l'accord exprès à la voie électronique, D. 1967 art. 64-4, ${REDACTION_2020} ; effet retenu à sa réception`
-  return `« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, ${REDACTION_2020} ; effet retenu à sa réception, le délai de huit jours de l'art. 64-4 actuel n'existait pas`
+  return `« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, ${REDACTION_2020} ; effet retenu à sa réception, choix prudent, plus strict que le texte : le retrait de l'accord prenait déjà effet le lendemain du huitième jour suivant sa réception`
 }
 
 /**
  * Motif du refus d'un envoi électronique fait depuis le 25/12/2025 à un copropriétaire dont la demande de voie postale
  * est en vigueur (`depuis` : son effet, voieDeNotification). Demande, refus ou retrait reçu avant le 25/12/2025 : effet dès
- * sa réception, ancienne règle (décision du 17/11/2026, J52 : effetDemandeVoiePostale, `depuis` est alors la date
- * de réception) ; il remplace l'avertissement « à confirmer » de la fenêtre du 16 au 24/12/2025 (relecture du
- * 14/11/2026, sonde P9). Reçue depuis : effet de l'art. 64-4 actuel.
+ * sa réception, choix prudent, plus strict que le texte (décision du 17/11/2026, J52 ; J67, R17 :
+ * effetDemandeVoiePostale, `depuis` est alors la date de réception) ; il remplace l'avertissement « à confirmer » de la
+ * fenêtre du 16 au 24/12/2025 (relecture du 14/11/2026, sonde P9). Reçue depuis : effet de l'art. 64-4 actuel.
+ * J74 : `retour` porte le retour à la voie électronique reçu mais pas encore en vigueur (renonciation à la voie postale,
+ * ou accord donné après un refus) ; le motif le cite, avec sa date d'effet (motifNotificationAvantRetour).
  */
-function motifVoiePostaleDemandee(depuis: string, dateEnvoi: string, saisies: readonly DemandeVoiePostale[], identite: string): string {
+function motifVoiePostaleDemandee(
+  depuis: string,
+  dateEnvoi: string,
+  saisies: readonly DemandeVoiePostale[],
+  identite: string,
+  retour: RetourVoieElectronique | null,
+): string {
+  if (retour !== null)
+    return `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}), encore en vigueur le ${fr(dateEnvoi)}. ${motifNotificationAvantRetour(retour, dateEnvoi)}`
   if (depuis >= ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)
     return `Voie postale demandée par ce copropriétaire (effet le ${fr(depuis)}) : l'envoi électronique du ${fr(dateEnvoi)} ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1, 64-4).`
   const enregistree = saisies.some((d) => d.identiteId === identite && d.recueLe === depuis)
@@ -104,6 +144,18 @@ function motifVoiePostaleDemandee(depuis: string, dateEnvoi: string, saisies: re
     ? `demande reçue le ${fr(depuis)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)}`
     : `refus de la voie électronique ou retrait de l'accord reçu le ${fr(depuis)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)}, valant demande de voie postale`
   return `Voie postale demandée par ce copropriétaire : ${recue} (${fondementDemandeAncienRegime(depuis)} ; décret du 22/12/2025 sans règle transitoire pour les notifications, C. civ. art. 2 ; décision du 17/11/2026, J52) : l'envoi électronique du ${fr(dateEnvoi)} ne vaut pas notification et ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).`
+}
+
+/**
+ * Motif « accord_electronique_absent » d'un envoi électronique fait avant le 25/12/2025 : aucun accord exprès en vigueur
+ * à l'envoi. J74 : si un accord donné après un refus ou un retrait est reçu mais pas encore en vigueur, le motif le
+ * cite avec sa date d'effet, au lieu de le dire « non enregistré ».
+ */
+function motifAccordExpresAbsent(dateEnvoi: string, enAttente: RetourVoieElectronique | null): string {
+  const debut = `Notification électronique envoyée le ${fr(dateEnvoi)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)} : accord exprès du copropriétaire à la voie électronique`
+  return enAttente === null
+    ? `${debut} non enregistré (${fondementAccordExpres(dateEnvoi)}).`
+    : `${debut} reçu, mais pas encore en vigueur (${fondementAccordExpres(dateEnvoi)}). ${motifNotificationAvantRetour(enAttente, dateEnvoi)}`
 }
 
 /**
@@ -144,14 +196,20 @@ export function controlerVoieNotification(
     if (accord() === null)
       return {
         cause: 'accord_electronique_absent',
-        motif: `Notification électronique envoyée le ${fr(dateEnvoi)}, avant le ${fr(ENTREE_EN_VIGUEUR_VOIE_ELECTRONIQUE)} : accord exprès du copropriétaire à la voie électronique non enregistré (${fondementAccordExpres(dateEnvoi)}).`,
+        motif: motifAccordExpresAbsent(dateEnvoi, accordElectroniqueEnAttente({ identiteId: identite, consentements, date: dateEnvoi })),
       }
     return { avertissements }
   }
   const demandes = [...demandesSaisies, ...demandesDepuisConsentements(consentements, dateEnvoi)]
-  const { voie: voieApplicable, depuis } = voieDeNotification({ identiteId: identite, demandes, date: dateEnvoi })
+  // J74 : une renonciation à la voie postale lève la demande à son effet ; avant, le retour en attente est cité
+  const { voie: voieApplicable, depuis, retour } = voieDeNotification({
+    identiteId: identite,
+    demandes,
+    date: dateEnvoi,
+    renonciations: voie.renonciations ?? [],
+  })
   if (electronique && voieApplicable === 'postale')
-    return { cause: 'voie_postale_demandee', motif: motifVoiePostaleDemandee(depuis ?? dateEnvoi, dateEnvoi, demandesSaisies, identite) }
+    return { cause: 'voie_postale_demandee', motif: motifVoiePostaleDemandee(depuis ?? dateEnvoi, dateEnvoi, demandesSaisies, identite, retour) }
   // LRAR : avertissement seulement si aucune demande n'est reçue à l'envoi (une demande reçue, même pas encore effective,
   // justifie la voie postale ; relecture du 14/11/2026)
   if (!electronique && !demandes.some((d) => d.identiteId === identite && d.recueLe <= dateEnvoi)) avertissements.push(AVERTISSEMENT_LRAR_HORS_DEMANDE)
