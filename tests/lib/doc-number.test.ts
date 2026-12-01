@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase', () => ({
 
 import { fetchNextDocNumber, localFallbackDocNumber } from '../../lib/doc-number'
 import { NumerotationIndisponibleError } from '../../lib/emission-hors-serveur'
-import { fichePortugaise, prefixeSerie } from '../../lib/numerotation-prefixes'
+import { fichePortugaise, prefixeSerie, prefixesSerie } from '../../lib/numerotation-prefixes'
 import { supabase } from '@/lib/supabase'
 
 const ART = 'art-1'
@@ -41,20 +41,33 @@ describe('localFallbackDocNumber', () => {
     localStorage.setItem(`fixit_documents_${ART}`, JSON.stringify([{ docNumber: `FACT-${YEAR}-010` }]))
     expect(localFallbackDocNumber(ART, 'acompte')).toBe(`AC-${YEAR}-001`)
   })
-  it('artisan à l’écran en portugais : ORC-, FT-, FA-, NC- comme le serveur (migration 20261122b)', () => {
+  it('artisan à l’écran en portugais : ORC-, FT-, AD-, NC- comme le serveur (migrations 20261122b et 20261201)', () => {
     expect(localFallbackDocNumber(ART, 'devis', true)).toBe(`ORC-${YEAR}-001`)
     expect(localFallbackDocNumber(ART, 'facture', true)).toBe(`FT-${YEAR}-001`)
     expect(localFallbackDocNumber(ART, 'avoir', true)).toBe(`NC-${YEAR}-001`)
-    localStorage.setItem(`fixit_documents_${ART}`, JSON.stringify([{ docNumber: `FA-${YEAR}-003` }, { docNumber: `AC-${YEAR}-009` }]))
-    expect(localFallbackDocNumber(ART, 'acompte', true)).toBe(`FA-${YEAR}-004`)
+    localStorage.setItem(`fixit_documents_${ART}`, JSON.stringify([{ docNumber: `AD-${YEAR}-003` }, { docNumber: `AC-${YEAR}-009` }]))
+    expect(localFallbackDocNumber(ART, 'acompte', true)).toBe(`AD-${YEAR}-004`)
     expect(localFallbackDocNumber(ART, 'acompte')).toBe(`AC-${YEAR}-010`)
+  })
+  it('fatura de adiantamento déjà émise en FA- (avant le 01/12/2026) : la série continue en AD-, comme le compteur du serveur', () => {
+    localStorage.setItem(`fixit_documents_${ART}`, JSON.stringify([{ docNumber: `FA-${YEAR}-001` }, { docNumber: `FT-${YEAR}-007` }]))
+    localStorage.setItem(`fixit_drafts_${ART}`, JSON.stringify([{ docNumber: `FA-${YEAR}-002` }]))
+    expect(localFallbackDocNumber(ART, 'acompte', true)).toBe(`AD-${YEAR}-003`)
+    // Série française : FA- n'en fait pas partie.
+    expect(localFallbackDocNumber(ART, 'acompte')).toBe(`AC-${YEAR}-001`)
+    expect(localFallbackDocNumber(ART, 'facture', true)).toBe(`FT-${YEAR}-008`)
   })
 })
 
 describe('préfixes des séries (lib/numerotation-prefixes)', () => {
-  it('les mêmes que next_doc_number : ORC/FT/FA/NC pour le Portugal, DEV/FACT/AC/AV sinon', () => {
-    expect((['devis', 'facture', 'acompte', 'avoir'] as const).map((t) => prefixeSerie(t, true))).toEqual(['ORC', 'FT', 'FA', 'NC'])
+  it('les mêmes que next_doc_number : ORC/FT/AD/NC pour le Portugal, DEV/FACT/AC/AV sinon', () => {
+    expect((['devis', 'facture', 'acompte', 'avoir'] as const).map((t) => prefixeSerie(t, true))).toEqual(['ORC', 'FT', 'AD', 'NC'])
     expect((['devis', 'facture', 'acompte', 'avoir'] as const).map((t) => prefixeSerie(t, false))).toEqual(['DEV', 'FACT', 'AC', 'AV'])
+  })
+  it('ancien préfixe FA- relu dans la seule série portugaise des faturas de adiantamento', () => {
+    expect(prefixesSerie('acompte', true)).toEqual(['AD', 'FA'])
+    expect(prefixesSerie('acompte', false)).toEqual(['AC'])
+    expect((['devis', 'facture', 'avoir'] as const).map((t) => prefixesSerie(t, true))).toEqual([['ORC'], ['FT'], ['NC']])
   })
   it('fiche portugaise : langue pt seulement ; fiche absente, sans langue ou en français → false', () => {
     expect(fichePortugaise({ language: 'pt' })).toBe(true)
@@ -99,7 +112,7 @@ describe('fetchNextDocNumber', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')))
     ;(supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null, error: { message: 'down' } })
     await expect(fetchNextDocNumber('acompte', ART)).resolves.toBe(`AC-${YEAR}-001`)
-    await expect(fetchNextDocNumber('acompte', ART, { portugais: true })).resolves.toBe(`FA-${YEAR}-001`)
+    await expect(fetchNextDocNumber('acompte', ART, { portugais: true })).resolves.toBe(`AD-${YEAR}-001`)
     vi.unstubAllGlobals()
   })
 

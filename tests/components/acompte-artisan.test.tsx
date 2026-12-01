@@ -103,7 +103,7 @@ describe('Artisan — Factures « → Acompte »', () => {
     expect(fetchNextDocNumber).toHaveBeenLastCalledWith('acompte', 'art-1', { portugais: false })
   })
 
-  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (FA-)', async () => {
+  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (AD-)', async () => {
     const setSavedDocuments = vi.fn()
     const artisanPt = { ...ARTISAN, language: 'pt' } as Parameters<typeof FacturesSection>[0]['artisan']
     render(
