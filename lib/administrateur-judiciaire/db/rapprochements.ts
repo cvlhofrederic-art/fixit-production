@@ -4,6 +4,7 @@ import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/reposit
 import { ajDb, type Ecriture, type Rapprochement } from '@/lib/administrateur-judiciaire/db/schema'
 import { compteBanque, soldeCompteCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { lignesVivantes } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { refuserImportEnPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import {
   abandonnerArrete,
@@ -117,6 +118,15 @@ export async function refuserImportSurPeriodeArretee(banqueId: string, dates: re
   refuserImportEnPeriodeArretee(await arretesSurs(banqueId), banqueId, dates)
 }
 
+/**
+ * Écritures de la base qui comptent dans un solde daté. Annulation d'un relevé importé par erreur (décision du
+ * 28/11/2026, point #858 · 9 A) : l'écriture contraire est datée du jour de l'annulation, pas du jour de la ligne
+ * annulée (règle validée le 17/11/2026, J67, R121 et R122). À la date d'un arrêté placé entre les deux, la ligne annulée
+ * serait donc comptée seule : ni elle ni son écriture contraire n'entrent dans le solde compta d'un arrêté, à
+ * l'ouverture comme à la clôture, comme à l'écran (lignesVivantes, TresorerieModule.tsx).
+ */
+const ecrituresQuiComptent = async (): Promise<Ecriture[]> => lignesVivantes(await ajDb.ecritures.toArray())
+
 /** Solde compta d'un compte bancaire à une date (ce jour compris) : celui de son sous-compte 512 ; aucune écriture : 0. */
 const soldeComptaAu = (ecritures: readonly Pick<Ecriture, 'compte' | 'montant' | 'sens' | 'date'>[], banqueId: string, date: string): number =>
   soldeCompteCentimes(ecritures, compteBanque(banqueId), date) ?? 0
@@ -153,7 +163,7 @@ export async function ouvrirArreteCompte(banqueId: string, saisie: SaisieArrete,
     if (compte.actif === false) throw new Error('Compte bancaire clôturé : aucun nouvel arrêté.')
     const existants = await arretesSurs(banqueId)
     // Date invalide : solde provisoire sans objet, ouvrirArrete refuse la saisie.
-    const soldeComptaCentimes = estDateIsoValide(saisie.dateArrete) ? soldeComptaAu(await ajDb.ecritures.toArray(), banqueId, saisie.dateArrete) : 0
+    const soldeComptaCentimes = estDateIsoValide(saisie.dateArrete) ? soldeComptaAu(await ecrituresQuiComptent(), banqueId, saisie.dateArrete) : 0
     const arrete = ouvrirArrete(existants, { id: genererId(), banqueId, ...saisie, soldeComptaCentimes }, AUJOURDHUI_ISO)
     const { id, banqueId: bancaireId, ...champs } = arrete
     await repoRapprochements.create({ bancaireId, ...champs }, { id, actor: options.actor ?? null })
@@ -179,7 +189,7 @@ async function arreteEtSonCompte(id: string): Promise<{ arrete: ArreteRapprochem
 export async function cloturerArreteCompte(id: string, options: OptionsEcriture = {}): Promise<ArreteRapprochement> {
   return ajDb.transaction('rw', [ajDb.rapprochements, ajDb.ecritures, ajDb.activityLog], async () => {
     const { arrete } = await arreteEtSonCompte(id)
-    const cloture = cloturerArrete(avecSoldeComptaCourant(arrete, await ajDb.ecritures.toArray()))
+    const cloture = cloturerArrete(avecSoldeComptaCourant(arrete, await ecrituresQuiComptent()))
     await repoRapprochements.update(
       id,
       { statut: cloture.statut, soldeComptaCentimes: cloture.soldeComptaCentimes },

@@ -2,7 +2,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { imputerEnFile } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
 import { annulerReleveImporte, controlerAnnulationReleve } from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
@@ -14,6 +14,7 @@ import {
   ouvrirArreteCompte,
 } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
+import * as relevesImportesBase from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
@@ -46,6 +47,10 @@ const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const MOTIF = { motif: 'mauvaise_fiche' as const }
 
 const etat = () => useDonneesStore.getState()
+const minuit = (iso: string): Date => {
+  const [annee, mois, quantieme] = iso.split('-').map(Number)
+  return new Date(annee, mois - 1, quantieme)
+}
 const entiers = (releves: readonly ReleveCompte[]): ReleveRepris[] => releves.map((releve) => ({ releve, repris: releve.mouvements }))
 const lignesDe = (releves: readonly ReleveRepris[]) => releves.flatMap((releve) => releve.repris)
 const importer = (texte: string, compteId = banqueId) => {
@@ -107,14 +112,23 @@ describe('annulation réussie : écritures contraires, rien n’est effacé', ()
       const origine = avant.find((ecriture) => ecriture.id === contraire.annulation?.ecritureId) as Ecriture
       expect(contraire).toMatchObject({ journalId: origine.journalId, compte: origine.compte, montant: origine.montant })
       expect(contraire.sens).not.toBe(origine.sens)
-      expect(contraire.date.getTime()).toBe(origine.date.getTime())
+      // Règle validée le 17/11/2026 (J67, R121 et R122) : datée du jour de l'annulation, pas du jour de l'écriture annulée.
+      expect(contraire.date.getTime()).toBe(minuit(AUJOURDHUI_ISO).getTime())
+      expect(contraire.date.getTime()).not.toBe(origine.date.getTime())
+      expect(contraire.libelle).toContain(`Annulation du ${AUJOURDHUI_ISO.split('-').reverse().join('/')} (Importé sur la mauvaise fiche de compte) · écriture du `)
       expect(contraire.annulation).toEqual({ releveId: premier.id, ecritureId: origine.id, le: AUJOURDHUI_ISO })
       expect(contraire.releve).toBeUndefined()
       expect(apres.find((ecriture) => ecriture.id === contraire.id)).toEqual(contraire)
     }
-    // Soldes : celui du second relevé seul, à toute date ; le compte d'attente du premier est soldé.
+    // Solde du compte, toutes écritures comptées : celui du second relevé seul ; le compte d'attente du premier est soldé.
     expect(await solde()).toBe(soldeDuSecond)
-    expect(await solde('2026-10-05')).toBe(soldeCompteCentimes(lignesVivantes(apres), compteBanque(banqueId), '2026-10-05'))
+    const attenteDuPremier = avant.filter((ecriture) => ecriture.compte === '471' && duPremier.some((ligne) => ecriture.libelle.endsWith(`relevé ${ligne.id}`)))
+    expect(attenteDuPremier).toHaveLength(sorties)
+    expect(soldeCompteCentimes(apres, '471')).toBe((soldeCompteCentimes(avant, '471') ?? 0) - (soldeCompteCentimes(attenteDuPremier, '471') ?? 0))
+    // Solde à une date : il se lit sur les lignes vivantes (l'écriture contraire n'est pas datée du jour de la ligne).
+    expect(soldeCompteCentimes(lignesVivantes(apres), compteBanque(banqueId), '2026-10-05')).toBe(
+      soldeCompteCentimes(avant.filter((ecriture) => ecriture.releve?.releveId === second.id), compteBanque(banqueId), '2026-10-05'),
+    )
     expect(lignesVivantes(apres).filter((ecriture) => ecriture.releve?.releveId === premier.id)).toEqual([])
     expect(lignesVivantes(apres).filter((ecriture) => ecriture.releve?.releveId === second.id)).toHaveLength(1)
     // Traces : une création par écriture contraire, une modification du relevé avec l'état d'avant et d'après.
@@ -233,6 +247,17 @@ describe('arrêtés du compte', () => {
     expect((await listerArretes(banqueId)).arretes).toHaveLength(1)
   })
 
+  it('arrêté ouvert après l’annulation, daté entre les lignes et le jour de l’annulation : son solde compta ne compte pas les lignes annulées', async () => {
+    await importer(CAMT_MAI)
+    const [garde] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', garde.id, MOTIF)
+    // Les écritures contraires sont datées du 04/06/2026 : au 31/05/2026, seules les lignes annulées sont en base.
+    expect(await solde('2026-05-31')).not.toBe(0)
+    const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    expect(arrete.soldeComptaCentimes).toBe(0)
+    expect(await cloturerArreteCompte(arrete.id)).toMatchObject({ statut: 'Clôturé', soldeComptaCentimes: 0 })
+  })
+
   it('fiche de compte clôturée : acceptée sans arrêté clôturé ; avec, refus sans marche à suivre d’abandon, levé par la déclôture', async () => {
     await importer(CAMT_MAI)
     const [garde] = await listerRelevesImportes('C2')
@@ -292,7 +317,34 @@ describe('après l’annulation : le relevé peut être importé de nouveau', ()
   })
 })
 
+describe('relevé gardé : une seule modification permise, son annulation', () => {
+  it('le repository générique (update sur tout champ, remove) n’est pas exporté ; marquerReleveAnnule ne pose que « annulation »', async () => {
+    expect(Object.keys(relevesImportesBase)).not.toContain('repoRelevesImportes')
+    await importer(CAMT_UN_RELEVE)
+    const [garde] = await listerRelevesImportes('C2')
+    const annulation = { le: AUJOURDHUI_ISO, motif: 'autre' as const, precision: 'Essai', lignes: 4, aVentiler: 0 }
+    const marque = await ajDb.transaction('rw', [ajDb.relevesImportes, ajDb.activityLog], () => relevesImportesBase.marquerReleveAnnule(garde.id, annulation))
+    const { annulation: posee, updatedAt: _apres, ...reste } = marque,
+      { annulation: _avant, updatedAt: _maj, ...origine } = garde
+    expect(posee).toEqual(annulation)
+    expect(reste).toEqual(origine)
+    // Déjà annulé : refusé, le premier constat reste.
+    await expect(relevesImportesBase.marquerReleveAnnule(garde.id, { ...annulation, motif: 'mauvaise_fiche' })).rejects.toThrow('Relevé déjà annulé')
+    await expect(relevesImportesBase.marquerReleveAnnule('inconnu', annulation)).rejects.toThrow()
+    expect((await listerRelevesImportes('C2'))[0].annulation).toEqual(annulation)
+  })
+})
+
 describe('imputation d’une ligne annulée depuis un état périmé (autre onglet)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('l’imputation ne relit pas tout le journal de la copropriété : le relevé gardé de la ligne, et les écritures de son jour', async () => {
+    const [virement] = await importer(CAMT_UN_RELEVE)
+    const lectures = vi.spyOn(ajDb.ecritures, 'where')
+    await expect(imputerEnFile(virement.id, unCoproprietaire().id)).resolves.toBe(true)
+    expect(lectures.mock.calls.map(([index]) => index)).not.toContain('journalId')
+  })
+
   it('refusée, sans contrepartie 450 ni solde de copropriétaire modifié', async () => {
     const [virement] = await importer(CAMT_UN_RELEVE)
     const [garde] = await listerRelevesImportes('C2')

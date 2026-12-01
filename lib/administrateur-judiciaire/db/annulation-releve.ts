@@ -1,6 +1,6 @@
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { listerArretes } from '@/lib/administrateur-judiciaire/db/rapprochements'
-import { repoRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
+import { marquerReleveAnnule } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { repoEcritures } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type Ecriture, type ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
@@ -28,6 +28,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   Un refus lève son motif et n'écrit rien.
  * - L'état de l'écran (store) reçoit les écritures contraires une fois la transaction validée, comme l'import.
  * - Le jour de l'annulation est le jour courant de l'application (figé en démonstration) : ce n'est pas un paramètre.
+ *   C'est aussi la date des écritures contraires (règle validée le 17/11/2026, J67, R121 et R122 : domaine).
+ * - Le relevé gardé n'est modifié que par marquerReleveAnnule (db/releves-importes.ts), qui ne pose que `annulation`.
+ * - Les arrêtés abandonnés de la fiche ne sont pas lus : ils sont hors de toute règle.
  * Aucune migration : `annulation` est un champ non indexé du relevé gardé et de l'écriture (base en version 5, inchangée).
  */
 
@@ -47,10 +50,10 @@ async function constater(coproprieteId: string, releveId: string): Promise<{ con
   if (releve?.coproprieteId !== coproprieteId) throw new Error(INTROUVABLE)
   const journaux = await ajDb.journaux.where('coproprieteId').equals(coproprieteId).primaryKeys(),
     ecritures = await ajDb.ecritures.where('journalId').anyOf(journaux).toArray(),
-    { arretes, abandonnes, illisibles } = await listerArretes(releve.banqueId),
+    { arretes, illisibles } = await listerArretes(releve.banqueId),
     compte = await ajDb.banques.get(releve.banqueId),
     autresReleves = await ajDb.relevesImportes.where('coproprieteId').equals(coproprieteId).toArray()
-  const constat = constaterAnnulation({ releve, ecritures, arretes, abandonnes, illisibles, compteCloture: compte?.actif === false, autresReleves })
+  const constat = constaterAnnulation({ releve, ecritures, arretes, illisibles, compteCloture: compte?.actif === false, autresReleves })
   return { controle: { ...constat, releve }, ecritures }
 }
 
@@ -85,10 +88,11 @@ export async function annulerReleveImporte(
     const { controle, ecritures } = await constater(coproprieteId, releveId)
     if (controle.refus) throw new Error(controle.refus)
     const contraires: Ecriture[] = []
-    for (const contraire of ecrituresContraires(ecritures, controle.releve, AUJOURDHUI_ISO)) contraires.push(await repoEcritures.create(contraire, { actor }))
-    const releve = await repoRelevesImportes.update(
+    for (const contraire of ecrituresContraires(ecritures, controle.releve, { le: AUJOURDHUI_ISO, motif }))
+      contraires.push(await repoEcritures.create(contraire, { actor }))
+    const releve = await marquerReleveAnnule(
       releveId,
-      { annulation: { le: AUJOURDHUI_ISO, motif, precision, lignes: controle.lignes, aVentiler: controle.aVentiler } },
+      { le: AUJOURDHUI_ISO, motif, precision, lignes: controle.lignes, aVentiler: controle.aVentiler },
       { actor },
     )
     return { releve, contraires }

@@ -1,4 +1,4 @@
-import { dateIsoVersFr, dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
+import { dateIsoVersFr, dateVersIso, decomposerDateIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import { memeCompteEnBanque } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
 import {
   estReleveAnnule,
@@ -24,17 +24,29 @@ import {
  * même montant, sens inverse, avec un champ `annulation` qui renvoie à l'écriture annulée, au relevé et au jour de
  * l'annulation. Le relevé gardé est marqué « Annulé » (releves-importes.ts). Arrêté du 14 mars 2005 relatif aux comptes
  * du syndicat des copropriétaires, art. 5, tel que le dépôt le cite déjà (verrou-saisie.ts) : documents tenus « sans
- * altération et sans blanc », « Une écriture erronée est annulée par une écriture contraire ». Ni avis juridique ni avis
- * comptable.
+ * altération et sans blanc », « Une écriture erronée est annulée par une écriture contraire ». Page de l'arrêté relue
+ * sur Légifrance le 01/12/2026 (lecture automatique, par extraits, à refaire par une personne) : art. 4 et 5 en vigueur
+ * depuis le 18 mars 2005, sans mention de modification ; l'art. 4 demande un libellé qui permette d'identifier la pièce
+ * justificative, pas un motif. Ni avis juridique ni avis comptable.
+ *
+ * DATE DE L'ÉCRITURE CONTRAIRE : le jour de l'annulation (dateEcritureContraire, seul endroit qui la fixe). Règle déjà
+ * validée dans le module (décision du 17/11/2026, J67, R121 et R122, rappelée dans domain/verrou-saisie.ts ; précédent :
+ * l'annulation pour erreur de saisie du circuit des encaissements) : une erreur se corrige par une écriture contraire
+ * datée dans la période ouverte, contrôlée sur SA date, jamais sur celle de l'écriture annulée. Rien n'est donc écrit à
+ * la date d'une ligne ancienne, qui peut être dans un exercice clos. Le libellé porte le jour de l'écriture annulée.
+ * Retour de la relecture du 01/12/2026 : la première version datait l'écriture contraire du jour de la ligne.
+ * - Conséquence : entre le jour d'une ligne annulée et le jour de l'annulation, le solde du 512 lu sur TOUTES les
+ *   écritures compte encore la ligne. Tout calcul de solde à une date passe donc par lignesVivantes : l'écran
+ *   (TresorerieModule.tsx) et les arrêtés (db/rapprochements.ts, ouverture et clôture). Un nouveau calcul de solde daté
+ *   doit faire de même.
+ * - L'écriture contraire n'est pas contrôlée par la période arrêtée d'un rapprochement : elle n'entre dans le solde
+ *   d'aucun arrêté (lignesVivantes l'écarte avec l'écriture qu'elle annule). Ce sont les LIGNES du relevé qui le sont
+ *   (refus 3 ci-dessous) : les retirer changerait le solde figé d'un arrêté clôturé.
+ * - 🔴 Non contrôlé : le verrou de saisie (exercice clos, édition figée). Ce circuit d'écritures (journal de banque de
+ *   l'écran) n'en compose aucun, l'import non plus. L'écriture contraire étant datée du jour courant, elle ne tombe
+ *   dans un exercice clos que si l'exercice du jour l'est déjà.
  *
  * 🔵 CHOIX À VALIDER (référent métier et responsable du projet).
- * - Date de l'écriture contraire : celle de l'écriture annulée (dateEcritureContraire, seul endroit qui la fixe). Le
- *   solde du compte redevient ainsi, à chaque date, celui d'avant l'import, sans qu'aucun calcul ait à connaître
- *   l'annulation. C'est un ÉCART au précédent du module (décision du 17/11/2026, J67, R121 et R122 ; annulation pour
- *   erreur de saisie du circuit des encaissements) : là, l'écriture contraire est datée du jour de la correction, dans
- *   la période ouverte. Le jour réel de l'annulation est gardé dans `annulation.le`, dans le libellé et au journal
- *   d'activité. 🔴 Non contrôlé : une ligne datée dans un exercice clos (ce circuit d'écritures n'a aucun contrôle
- *   d'exercice, l'import non plus).
  * - Un encaissement du relevé imputé à un copropriétaire (contrepartie 450) fait refuser l'annulation : ce circuit ne
  *   sait pas défaire une imputation (solde du copropriétaire, dossier d'impayé). L'import imputant d'office les
  *   encaissements reconnus, ce refus est fréquent : à trancher (défaire l'imputation, ou déplacer le relevé).
@@ -48,8 +60,10 @@ import {
  * REFUS, dans un ordre qui ne fait jamais défaire un arrêté pour rien (un abandon d'arrêté est définitif) :
  * 1. relevé déjà annulé ; arrêté illisible sur le compte (règle commune du domaine) ;
  * 2. refus sans issue depuis l'écran, tous dits ensemble : relevé et écritures qui ne correspondent pas, encaissements
- *    imputés, renvois à une ligne du relevé (pointage d'un arrêté, ventilation d'un 471 : refus de principe, rien de tel
- *    n'est encore écrit), fiche de compte clôturée dont un arrêté clôturé couvre les lignes ;
+ *    imputés, renvois à une ligne du relevé (pointage d'un arrêté qui compte, ventilation d'un 471 : refus de principe,
+ *    rien de tel n'est encore écrit), fiche de compte clôturée dont un arrêté clôturé couvre les lignes. Un arrêté
+ *    ABANDONNÉ n'est pas lu : il est définitif et hors de toute règle (décision du 26/11/2026, rb-01 A), ses éléments
+ *    ne se défont plus, il ne peut donc pas faire refuser « à défaire d'abord » (retour de la relecture du 01/12/2026) ;
  * 3. seulement si rien d'autre ne bloque : lignes dans une période arrêtée, avec la marche à suivre de la déclôture
  *    (periode-arretee.ts, même règle que l'import).
  * Un arrêté en cours ne refuse rien (son solde se recalcule jusqu'à la clôture) : il est rendu pour être dit avant la
@@ -134,42 +148,57 @@ export function ecrituresDuReleve<E extends EcritureJournal>(ecritures: readonly
 }
 
 /**
- * Date de l'écriture contraire : celle de l'écriture annulée. 🔵 Choix à valider, écart au précédent du module (voir
- * l'en-tête) ; seul endroit qui la fixe. `le` (jour de l'annulation) est reçu pour que l'autre choix ne change qu'ici.
+ * Date de l'écriture contraire : le jour de l'annulation, à minuit heure locale comme les lignes d'un import (règle
+ * validée le 17/11/2026, J67, R121 et R122 : voir l'en-tête). Seul endroit qui la fixe. L'écriture annulée est reçue
+ * pour que l'autre choix (sa propre date) ne change qu'ici.
  */
-const dateEcritureContraire = (annulee: Pick<EcritureJournal, 'date'>, _le: string): Date => annulee.date
+const dateEcritureContraire = (_annulee: Pick<EcritureJournal, 'date'>, le: string): Date => {
+  const { a, m, j } = decomposerDateIso(le)
+  return new Date(a, m - 1, j)
+}
+
+/** Ce que l'écriture contraire reprend de l'annulation : son jour (AAAA-MM-JJ) et son motif. */
+export interface AnnulationAEcrire {
+  le: string
+  motif: MotifAnnulationReleve
+}
 
 /**
- * Écritures contraires des écritures d'un relevé (512 puis 471), dans l'ordre reçu. Le libellé dit le jour de
- * l'annulation, reprend le libellé d'origine et désigne le relevé annulé, dont le motif d'annulation est la pièce (arrêté
- * du 14 mars 2005, art. 4, tel que le dépôt le cite : le libellé identifie la pièce justificative).
+ * Écritures contraires des écritures d'un relevé (512 puis 471), dans l'ordre reçu. Le libellé dit le jour et le motif
+ * de l'annulation, le jour et le libellé de l'écriture annulée, et désigne le relevé annulé, qui en est la pièce
+ * (arrêté du 14 mars 2005, art. 4, tel que le dépôt le cite : le libellé identifie la pièce justificative ; J67, R121 :
+ * le libellé de l'écriture contraire identifie la pièce d'origine). Seul le motif de la liste y entre : la précision,
+ * texte libre, reste sur le relevé gardé. Une écriture annulée sans date lisible : son jour n'est pas cité.
  */
 export function ecrituresContraires(
   ecritures: readonly EcritureJournal[],
   releve: Pick<ReleveImporte, 'id' | 'dateOuverture' | 'dateCloture'>,
-  le: string,
+  { le, motif }: AnnulationAEcrire,
 ): EcritureContraire[] {
   const { banque, aVentiler } = ecrituresDuReleve(ecritures, releve.id),
+    entete = `Annulation du ${dateIsoVersFr(le)} (${MOTIFS_ANNULATION_RELEVE[motif]})`,
     designation = `relevé annulé du ${dateIsoVersFr(releve.dateOuverture)} au ${dateIsoVersFr(releve.dateCloture)}`
-  return [...banque, ...aVentiler].map((annulee) => ({
-    journalId: annulee.journalId,
-    date: dateEcritureContraire(annulee, le),
-    compte: annulee.compte,
-    libelle: `Annulation du ${dateIsoVersFr(le)} · ${annulee.libelle} · ${designation}`,
-    montant: annulee.montant,
-    sens: annulee.sens === 'debit' ? 'credit' : 'debit',
-    annulation: { releveId: releve.id, ecritureId: annulee.id, le },
-  }))
+  return [...banque, ...aVentiler].map((annulee) => {
+    const jourAnnule = dateVersIso(annulee.date),
+      origine = jourAnnule ? `écriture du ${dateIsoVersFr(jourAnnule)} · ${annulee.libelle}` : annulee.libelle
+    return {
+      journalId: annulee.journalId,
+      date: dateEcritureContraire(annulee, le),
+      compte: annulee.compte,
+      libelle: `${entete} · ${origine} · ${designation}`,
+      montant: annulee.montant,
+      sens: annulee.sens === 'debit' ? 'credit' : 'debit',
+      annulation: { releveId: releve.id, ecritureId: annulee.id, le },
+    }
+  })
 }
 
 export interface EntreeConstatAnnulation {
   releve: ReleveImporte
   /** Écritures du journal de la copropriété du relevé. */
   ecritures: readonly EcritureJournal[]
-  /** Arrêtés qui comptent (en cours, clôturés) de la fiche de compte du relevé. */
+  /** Arrêtés qui comptent (en cours, clôturés) de la fiche de compte du relevé ; jamais les arrêtés abandonnés. */
   arretes: readonly ArreteRapprochement[]
-  /** Arrêtés abandonnés de la même fiche : lus pour leurs seuls éléments. */
-  abandonnes?: readonly { elements: readonly ElementRapprochement[] }[]
   /** Lignes de la fiche sans la forme d'un arrêté. */
   illisibles: number
   /** Fiche de compte clôturée. */
@@ -221,7 +250,7 @@ function refusDesRenvois(nombre: number): string | null {
   return `${sujet} (pointage d’un arrêté ou ventilation d’un compte d’attente) : à défaire d’abord.`
 }
 
-/** Éléments d'arrêtés (abandonnés compris) qui citent une de ces écritures, par leur identifiant ou par une pièce. */
+/** Éléments d'arrêtés qui citent une de ces écritures, par leur identifiant ou par une pièce. */
 function elementsQuiCitent(elements: readonly ElementRapprochement[], ids: ReadonlySet<string>): number {
   return elements.filter((element) => ids.has(element.id) || (element.pieces ?? []).some((piece) => ids.has(piece.id))).length
 }
@@ -235,7 +264,6 @@ export function constaterAnnulation({
   releve,
   ecritures,
   arretes,
-  abandonnes = [],
   illisibles,
   compteCloture,
   autresReleves,
@@ -249,7 +277,7 @@ export function constaterAnnulation({
   const dates = duReleve.banque.map((ecriture) => dateVersIso(ecriture.date) ?? ''),
     periode = lignesEnPeriodeArretee(arretes, releve.banqueId, dates),
     ids = new Set([...duReleve.banque, ...duReleve.aVentiler].map((ecriture) => ecriture.id)),
-    pointes = elementsQuiCitent([...arretes, ...abandonnes].flatMap((arrete) => arrete.elements), ids),
+    pointes = elementsQuiCitent(arretes.flatMap((arrete) => arrete.elements), ids),
     sansIssue = [
       refusDesNombres(releve, duReleve),
       refusDesImputations(duReleve.imputations.length),
@@ -268,7 +296,10 @@ export function constaterAnnulation({
 
 /**
  * Refus dit, une fois connus les refus sans issue et le constat de la période arrêtée. La marche à suivre de la
- * déclôture n'est donnée que si rien d'autre ne bloque, et jamais pour une fiche de compte clôturée.
+ * déclôture n'est donnée que si rien d'autre ne bloque, et jamais pour une fiche de compte clôturée : un arrêté
+ * abandonné ne s'y refait pas (aucun nouvel arrêté sur un compte clôturé). Pour elle, le refus dit seulement ce qui
+ * est vrai (retour de la relecture du 01/12/2026) : combien d'arrêtés clôturés sont concernés, que déclôturer le
+ * dernier ne suffit pas quand il y en a plusieurs, et qu'un arrêté en cours empêche la déclôture.
  */
 function refusDeLaPeriode(sansIssue: readonly string[], periode: ReturnType<typeof lignesEnPeriodeArretee>, compteCloture: boolean): string | null {
   if (periode === null) return sansIssue.length > 0 ? sansIssue.join(' ') : null
@@ -279,11 +310,15 @@ function refusDeLaPeriode(sansIssue: readonly string[], periode: ReturnType<type
       'ne déclôturer et n’abandonner aucun arrêté pour ce relevé, cela ne suffirait pas.'
     )
   if (!compteCloture) return motifPeriodeArretee(periode, 'annulation')
-  const lignes = periode.lignes > 1 ? `${periode.lignes} lignes de ce relevé sont datées` : '1 ligne de ce relevé est datée'
-  return (
-    `Ce compte est clôturé et ${lignes} au plus tard du ${dateArrete}, date de son dernier arrêté clôturé : ` +
-    'le relevé ne s’annule qu’après la déclôture de cet arrêté.'
-  )
+  const lignes = periode.lignes > 1 ? `${periode.lignes} lignes de ce relevé sont datées` : '1 ligne de ce relevé est datée',
+    constat = `Ce compte est clôturé et ${lignes} au plus tard du ${dateArrete}, date de son dernier arrêté clôturé`,
+    suite =
+      periode.arretesConcernes > 1
+        ? `. ${periode.arretesConcernes} arrêtés clôturés sont concernés, jusqu’à celui du ${dateIsoVersFr(periode.plusAncienArrete)} : ` +
+          'le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, et déclôturer le dernier ne suffit pas.'
+        : ' : le relevé ne s’annule qu’après la déclôture de cet arrêté.',
+    enCours = periode.arreteEnCours ? ` L’arrêté en cours du ${dateIsoVersFr(periode.arreteEnCours)} empêche toute déclôture sur ce compte.` : ''
+  return `${constat}${suite}${enCours}`
 }
 
 /**

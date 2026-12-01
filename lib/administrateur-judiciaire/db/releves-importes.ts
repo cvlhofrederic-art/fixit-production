@@ -1,5 +1,5 @@
 import { genererId } from '@/lib/administrateur-judiciaire/db/ids'
-import { creerRepository } from '@/lib/administrateur-judiciaire/db/repository'
+import { creerRepository, type OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
 import { compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { empreinteReleve, reconnaitreReleve, type EmpreinteReleve } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
@@ -9,6 +9,7 @@ import {
   estReleveAnnule,
   origineDuMouvement,
   releveImporte,
+  type AnnulationReleve,
   type OrigineReleve,
   type ReleveRepris,
 } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
@@ -37,8 +38,24 @@ import {
  * - `importId` : le même identifiant pour tous les relevés gardés d'un même import (champ non indexé).
  */
 
-/** Repository des relevés gardés : création ici, à l'import ; seule modification, l'annulation (db/annulation-releve.ts). */
-export const repoRelevesImportes = creerRepository(ajDb.relevesImportes, 'relevesImportes')
+/**
+ * Repository des relevés gardés, PRIVÉ (retour de la relecture du 01/12/2026) : exporté, il offrait une modification de
+ * tout champ et une suppression, alors qu'un relevé gardé ne se supprime jamais et n'a qu'une modification permise, son
+ * annulation. Ce module n'en sort que la création, à l'import, et marquerReleveAnnule.
+ */
+const repoRelevesImportes = creerRepository(ajDb.relevesImportes, 'relevesImportes')
+
+/**
+ * Marque un relevé gardé « Annulé » : la seule modification permise, et le seul champ posé. À appeler DANS la
+ * transaction des écritures contraires (db/annulation-releve.ts ; tables « relevesImportes » et « activityLog »). Tracée
+ * au journal d'activité avec l'état d'avant et d'après. Refus : relevé inconnu, relevé déjà annulé (une annulation ne
+ * se remplace pas).
+ */
+export async function marquerReleveAnnule(id: string, annulation: AnnulationReleve, options: OptionsEcriture = {}): Promise<ReleveImporteEnregistre> {
+  const garde = await ajDb.relevesImportes.get(id)
+  if (garde && estReleveAnnule(garde)) throw new Error('Relevé déjà annulé : son annulation ne se remplace pas.')
+  return repoRelevesImportes.update(id, { annulation }, options)
+}
 
 /** Relevés d'un import : compte bancaire, jour de l'import, et chaque relevé avec ses mouvements repris. */
 export interface RelevesDeLImport {

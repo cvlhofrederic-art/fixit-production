@@ -180,8 +180,9 @@ export interface Ecriture extends EntiteEnregistree {
   releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineReleve
   /**
    * Écriture contraire passée par l'annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) :
-   * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation (domain/import/annulation-releve.ts). Non
-   * indexé. Elle ne porte jamais `releve` : elle n'est pas un mouvement importé. L'écriture annulée n'est pas modifiée.
+   * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation, qui est aussi la date de l'écriture
+   * contraire (domain/import/annulation-releve.ts). Non indexé. Elle ne porte jamais `releve` : elle n'est pas un
+   * mouvement importé. L'écriture annulée n'est pas modifiée.
    */
   annulation?: import('@/lib/administrateur-judiciaire/domain/import/annulation-releve').AnnulationEcriture
 }
@@ -535,7 +536,9 @@ export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/a
  * clôture, compte bancaire, syndicat, date d'import), gardé pour être reconnu à l'import suivant et pour proposer le
  * solde banque d'un arrêté. Écrit par db/releves-importes.ts seulement, dans la transaction des lignes du relevé ; jamais
  * supprimé. Seule modification : son annulation (décision du 28/11/2026, point #858 · 9 A, db/annulation-releve.ts), qui
- * pose `annulation` sur le relevé dans la transaction des écritures contraires. Sans repository générique.
+ * pose `annulation` sur le relevé dans la transaction des écritures contraires. Son repository générique reste privé
+ * à db/releves-importes.ts, qui n'en sort que la création à l'import et marquerReleveAnnule : aucune autre modification,
+ * aucune suppression.
  */
 export type ReleveImporteEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ReleveImporte
 

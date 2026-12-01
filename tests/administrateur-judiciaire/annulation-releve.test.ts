@@ -115,7 +115,6 @@ const entree = (surcharge: Partial<Parameters<typeof constaterAnnulation>[0]> = 
   releve: releve(),
   ecritures: JOURNAL,
   arretes: [] as ArreteRapprochement[],
-  abandonnes: [],
   illisibles: 0,
   compteCloture: false,
   autresReleves: [] as ReleveImporte[],
@@ -140,17 +139,24 @@ describe('écritures d’un relevé gardé', () => {
 })
 
 describe('écritures contraires', () => {
-  const contraires = ecrituresContraires(JOURNAL, releve(), '2026-12-01')
+  const ANNULATION = { le: '2026-12-01', motif: 'mauvaise_fiche' as const }
+  const contraires = ecrituresContraires(JOURNAL, releve(), ANNULATION)
 
-  it('une par écriture 512 et 471 du relevé : même journal, même compte, même date, même montant, sens inverse', () => {
+  it('une par écriture 512 et 471 du relevé : même journal, même compte, même montant, sens inverse', () => {
     expect(contraires.map(({ compte, montant, sens }) => [compte, montant, sens])).toEqual([
       ['512-B1', 200, 'credit'],
       ['512-B1', 150, 'credit'],
       ['512-B1', 100, 'debit'],
       ['471', 100, 'credit'],
     ])
-    expect(contraires.map((contraire) => contraire.date.getTime())).toEqual([E1, E2, D1, V1].map((ecriture) => ecriture.date.getTime()))
     expect(new Set(contraires.map((contraire) => contraire.journalId))).toEqual(new Set(['J1']))
+  })
+
+  // Règle validée le 17/11/2026 (J67, R121 et R122, domain/verrou-saisie.ts) : une erreur se corrige par une écriture
+  // contraire datée dans la période ouverte, contrôlée sur sa propre date, jamais sur celle de l'écriture annulée.
+  it('datées du jour de l’annulation, jamais du jour de l’écriture annulée', () => {
+    expect(contraires.map((contraire) => contraire.date.getTime())).toEqual([0, 1, 2, 3].map(() => jour('2026-12-01').getTime()))
+    for (const annulee of [E1, E2, D1, V1]) expect(annulee.date.getTime()).not.toBe(jour('2026-12-01').getTime())
   })
 
   it('renvoi à l’écriture d’origine, au relevé et au jour de l’annulation ; jamais de champ « releve »', () => {
@@ -160,10 +166,24 @@ describe('écritures contraires', () => {
     for (const contraire of contraires) expect(contraire).not.toHaveProperty('releve')
   })
 
-  it('libellé : jour de l’annulation, libellé d’origine, relevé annulé ; il ne finit jamais par « relevé <id> »', () => {
-    expect(contraires[0].libelle).toBe('Annulation du 01/12/2026 · LIGNE E1 · relevé annulé du 01/10/2026 au 31/10/2026')
-    expect(contraires[3].libelle).toBe('Annulation du 01/12/2026 · À ventiler · LIGNE D1 · relevé D1 · relevé annulé du 01/10/2026 au 31/10/2026')
+  it('libellé : jour et motif de l’annulation, jour et libellé de l’écriture annulée, relevé annulé ; il ne finit jamais par « relevé <id> »', () => {
+    expect(contraires[0].libelle).toBe(
+      'Annulation du 01/12/2026 (Importé sur la mauvaise fiche de compte) · écriture du 05/10/2026 · LIGNE E1 · relevé annulé du 01/10/2026 au 31/10/2026',
+    )
+    expect(contraires[3].libelle).toBe(
+      'Annulation du 01/12/2026 (Importé sur la mauvaise fiche de compte) · écriture du 20/10/2026 · À ventiler · LIGNE D1 · relevé D1 · relevé annulé du 01/10/2026 au 31/10/2026',
+    )
     for (const contraire of contraires) expect(contraire.libelle).not.toMatch(/relevé (\S+)$/)
+    // La précision, texte libre, n'entre jamais au journal : seul le motif de la liste y est repris.
+    const autre = ecrituresContraires(JOURNAL, releve(), { le: '2026-12-01', motif: 'autre' })
+    expect(autre[0].libelle).toBe('Annulation du 01/12/2026 (Autre erreur) · écriture du 05/10/2026 · LIGNE E1 · relevé annulé du 01/10/2026 au 31/10/2026')
+  })
+
+  it('écriture annulée sans date lisible : le libellé ne cite pas de jour d’origine', () => {
+    const sansDate = { ...E1, date: new Date(Number.NaN) }
+    const [contraire] = ecrituresContraires([sansDate], releve(), ANNULATION)
+    expect(contraire.libelle).toBe('Annulation du 01/12/2026 (Importé sur la mauvaise fiche de compte) · LIGNE E1 · relevé annulé du 01/10/2026 au 31/10/2026')
+    expect(contraire.date.getTime()).toBe(jour('2026-12-01').getTime())
   })
 
   it('une fois écrites, ni elles ni les écritures qu’elles annulent ne sont des lignes vivantes ; le reste est gardé', () => {
@@ -217,11 +237,19 @@ describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () 
     )
   })
 
-  it('renvoi d’un élément d’arrêté, même abandonné, à une ligne du relevé : refus de principe', () => {
+  it('renvoi d’un élément d’arrêté qui compte (en cours, clôturé) à une ligne du relevé : refus de principe', () => {
     const pointe = { ...arrete('2026-09-30', 'Clôturé'), elements: [{ id: 'E1', cote: 'compta' as const, montantCentimes: 20_000, rapproche: 'manuel' as const }] }
     const refus = '1 renvoi à une ligne de ce relevé (pointage d’un arrêté ou ventilation d’un compte d’attente) : à défaire d’abord.'
     expect(constaterAnnulation(entree({ arretes: [pointe] })).refus).toBe(refus)
-    expect(constaterAnnulation(entree({ abandonnes: [{ elements: pointe.elements }] })).refus).toBe(refus)
+  })
+
+  // Un arrêté abandonné est définitif et hors de toute règle (décision du 26/11/2026, rb-01 A) : ses éléments ne se
+  // défont plus. Le constat ne le reçoit pas : il ne peut pas faire refuser une annulation « à défaire d'abord ».
+  it('les arrêtés abandonnés ne sont pas reçus par le constat : aucun refus sans issue ne vient d’eux', () => {
+    const elements = [{ id: 'E1', cote: 'compta' as const, montantCentimes: 20_000, rapproche: 'manuel' as const }]
+    // Appelant resté à l'ancienne forme : le champ est ignoré.
+    const ancienneForme = { ...entree(), abandonnes: [{ elements }] } as Parameters<typeof constaterAnnulation>[0]
+    expect(constaterAnnulation(ancienneForme).refus).toBeNull()
   })
 
   it('lignes dans une période arrêtée, seules : marche à suivre du domaine, avec « annuler »', () => {
@@ -254,10 +282,40 @@ describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () 
 
   it('fiche clôturée : refusée seulement si un arrêté clôturé couvre les lignes, sans jamais dire d’abandonner', () => {
     expect(constaterAnnulation(entree({ compteCloture: true })).refus).toBeNull()
-    const constat = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé'), arrete('2026-11-30', 'En cours')] }))
+    expect(constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-11-30', 'En cours')] })).refus).toBeNull()
+    const constat = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé')] }))
     expect(constat.refus).toBe(
       'Ce compte est clôturé et 2 lignes de ce relevé sont datées au plus tard du 15/10/2026, date de son dernier arrêté clôturé : ' +
         'le relevé ne s’annule qu’après la déclôture de cet arrêté.',
+    )
+    expect(constat.refus).not.toMatch(/abandonner/)
+  })
+
+  it('fiche clôturée, plusieurs arrêtés clôturés concernés : le refus dit leur nombre, et que déclôturer le dernier ne suffit pas', () => {
+    // Lignes du relevé : 05/10, 12/10 et 20/10. Les arrêtés clôturés du 15/10 et du 31/10 en comptent chacun.
+    const deux = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé'), arrete('2026-10-31', 'Clôturé')] }))
+    expect(deux.refus).toBe(
+      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé. ' +
+        '2 arrêtés clôturés sont concernés, jusqu’à celui du 15/10/2026 : le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, ' +
+        'et déclôturer le dernier ne suffit pas.',
+    )
+    expect(deux.refus).not.toMatch(/abandonner/)
+    // Un arrêté plus ancien que toutes les lignes n'est pas concerné : message d'un seul arrêté.
+    const un = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-09-30', 'Clôturé'), arrete('2026-10-31', 'Clôturé')] }))
+    expect(un.refus).toBe(
+      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé : ' +
+        'le relevé ne s’annule qu’après la déclôture de cet arrêté.',
+    )
+  })
+
+  it('fiche clôturée avec un arrêté en cours : le refus dit qu’il empêche la déclôture, sans dire d’abandonner', () => {
+    const constat = constaterAnnulation(
+      entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé'), arrete('2026-10-31', 'Clôturé'), arrete('2026-11-30', 'En cours')] }),
+    )
+    expect(constat.refus).toBe(
+      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé. ' +
+        '2 arrêtés clôturés sont concernés, jusqu’à celui du 15/10/2026 : le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, ' +
+        'et déclôturer le dernier ne suffit pas. L’arrêté en cours du 30/11/2026 empêche toute déclôture sur ce compte.',
     )
     expect(constat.refus).not.toMatch(/abandonner/)
   })

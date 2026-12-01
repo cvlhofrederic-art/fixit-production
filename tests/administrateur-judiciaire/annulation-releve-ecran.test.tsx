@@ -40,6 +40,8 @@ const CFONB_UN_COMPTE = CFONB.split('\n')
   .filter((ligne) => !ligne.includes('00087654321'))
   .join('\n')
 const CAMT_UN_RELEVE = CAMT.slice(0, CAMT.lastIndexOf('<Stmt>')) + CAMT.slice(CAMT.lastIndexOf('</Stmt>') + '</Stmt>'.length)
+/** Le même relevé daté avant le jour de la démonstration : du 30/04/2026 au 05/05/2026 (solde de clôture : 472,94 €). */
+const CAMT_MAI = CAMT_UN_RELEVE.replaceAll('2026-10-', '2026-05-').replaceAll('2026-09-30', '2026-04-30')
 const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const AUJOURDHUI_FR = AUJOURDHUI_ISO.split('-').reverse().join('/')
 
@@ -339,6 +341,39 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     fireEvent.click(dansImport().getByRole('button', { name: /Analyser/ }))
     expect(panneauImport().textContent).not.toContain('déjà importé sur ce compte')
     expect(dansImport().getByRole('button', { name: 'Importer 4 lignes' })).toBeEnabled()
+  })
+
+  // Retour de la relecture du 01/12/2026 : seule la fonction du domaine (dernierReleveAu) était testée.
+  it('« Nouvel arrêté » après une annulation, sans recharger : ni le solde de clôture du relevé annulé, ni ses lignes dans le solde compta', async () => {
+    const rapprochement = () => screen.getByRole('heading', { level: 3, name: /^Rapprochement/ }).closest('.panel') as HTMLElement
+    const nouvelArrete = () => within(screen.getByRole('dialog', { name: /^Nouvel arrêté/ }))
+    const champSolde = () => nouvelArrete().getByLabelText('Solde banque') as HTMLInputElement
+    const aide = () => champSolde().closest('.field')?.querySelector('.field-hint')?.textContent ?? ''
+    const soldeCompta = () => nouvelArrete().getByText(/^Solde compta du sous-compte 512 au /).querySelector('b')?.textContent ?? ''
+    const ouvrir = () => cliquer(within(rapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+    await importerHorsEcran(CAMT_MAI)
+    await rendre()
+
+    // Avant : le solde de clôture du relevé gardé est proposé, ses lignes sont dans le solde compta.
+    await ouvrir()
+    expect(champSolde().value).toBe('472,94')
+    expect(aide()).toContain('Solde de clôture du relevé du 05/05/2026')
+    const soldeAvant = soldeCompta()
+    expect(soldeAvant).not.toBe('')
+    await cliquer(nouvelArrete().getByRole('button', { name: 'Annuler' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // Après : rien n'est proposé, et le solde compta ne compte plus les lignes annulées.
+    await ouvrir()
+    expect(champSolde().value).toBe('')
+    expect(aide()).toBe('Solde du relevé de la banque à cette date ; négatif : découvert.')
+    expect(soldeCompta()).not.toBe(soldeAvant)
+    expect(soldeCompta().replaceAll(/\s/g, ' ')).toBe('0,00 €')
   })
 
   it('refus au clic (encaissement imputé) : message « Annulation refusée », la fenêtre ne s’ouvre pas', async () => {
