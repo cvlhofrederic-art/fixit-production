@@ -30,6 +30,7 @@ const IBAN_FAUX = 'FR76 3000 6000 0112 3456 7890 188'
 const saisie = (surcharge: Partial<SaisieCompteBancaire> = {}): SaisieCompteBancaire => ({
   nature: 'courant',
   libelle: 'Compte courant',
+  intitule: null,
   iban: IBAN_A,
   bic: '',
   etablissement: '',
@@ -75,7 +76,7 @@ describe('Comptes bancaires — création, modification, clôture', () => {
     expect(journal.map((entree) => entree.action)).toEqual(['create'])
   })
 
-  it('intitulé exact du compte (décision du 26/11/2026, #828 q3) : écrit sans espaces de bord, null quand vide ou absent, modifiable', async () => {
+  it('intitulé exact du compte (décision du 26/11/2026, #828 q3) : écrit sans espaces de bord, null quand vide, modifiable', async () => {
     const cree = await enregistrerCompteBancaire(coproprieteId, saisie({ intitule: '  SDC Résidence des Acacias (fictif)  ' }))
     expect(await ajDb.banques.get(cree.id)).toMatchObject({ intitule: 'SDC Résidence des Acacias (fictif)' })
     await enregistrerCompteBancaire(coproprieteId, saisie({ intitule: '   ' }), { id: cree.id })

@@ -33,8 +33,8 @@ import {
 export interface SaisieCompteBancaire {
   nature: NatureCompteBancaire
   libelle: string
-  /** Intitulé exact du compte (décision du 26/11/2026, #828 q3) ; vide ou absent : non renseigné (null). */
-  intitule?: string | null
+  /** Intitulé exact du compte (décision du 26/11/2026, #828 q3) ; vide : non renseigné (null) ; champ obligatoire, jamais « absent = inchangé ». */
+  intitule: string | null
   /** Vide : compte sans IBAN propre (Caisse des dépôts non renseignée, sous-compte du centralisateur). */
   iban: string | null
   bic: string | null
