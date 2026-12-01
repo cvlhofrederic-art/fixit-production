@@ -151,6 +151,12 @@ export interface VueAvisAppel {
 
 const nomLot = (lots: readonly LotAppel[], lotId: string | null): string => lots.find((l) => l.id === lotId)?.numero ?? lotId ?? '—'
 
+/**
+ * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » (« Lot 4 ») est
+ * écrit tel quel, sans redoubler le mot (« Lot Lot 4 »).
+ */
+export const libelleLot = (numero: string): string => (/^lot\b/i.test(numero.trim()) ? numero : `Lot ${numero}`)
+
 const nomIdentite = (i: Pick<Identite, 'nom' | 'prenom'> | undefined): string => (i ? [i.nom, i.prenom].filter(Boolean).join(' ') : 'Identité inconnue')
 
 /** Montant saisi en euros (« 1 000,01 », « 12.5 ») → centimes entiers ; null s'il est illisible ou au-delà du centime. */

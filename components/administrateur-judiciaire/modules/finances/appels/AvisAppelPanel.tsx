@@ -5,6 +5,7 @@ import { ConfirmerAppelModal, OuvrirExerciceModal } from '@/components/administr
 import {
   datePrelevementProposee,
   exigibilitesAAppeler,
+  libelleLot,
   vueAvisAppel,
   vueDroitsLots,
   type DroitsLot,
@@ -131,7 +132,7 @@ function DroitsLots({ droits, date }: Readonly<{ droits: readonly DroitsLot[]; d
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, marginBottom: 14, fontSize: 13 }}>
         {droits.map((lot) => (
           <div key={lot.lotId} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10, minWidth: 0 }}>
-            <b>{`Lot ${lot.numero}`}</b> {lot.anomalie === null ? <Pill kind="sage">Droits complets</Pill> : <Pill kind="rust">{lot.anomalie}</Pill>}
+            <b>{libelleLot(lot.numero)}</b> {lot.anomalie === null ? <Pill kind="sage">Droits complets</Pill> : <Pill kind="rust">{lot.anomalie}</Pill>}
             {lot.venteCeJour && (
               <span style={{ display: 'block', margin: '4px 0' }}>
                 <Pill kind="gold">Vente ce jour : appel au vendeur</Pill>

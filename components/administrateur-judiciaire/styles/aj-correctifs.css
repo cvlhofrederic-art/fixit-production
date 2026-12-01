@@ -179,3 +179,17 @@
  */
 #aj-root .vfx-grille-echeances-mandats{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
 @media (max-width: 768px){#aj-root .vfx-grille-echeances-mandats{grid-template-columns:1fr}}
+
+/*
+ * Restes du point ct-09 de la page de validation de la PR 834 (« Défauts vus au passage », accord du 26/11/2026 : les
+ * reprendre dans des PR à part). Test : correctifs-ct09-restes.test.tsx.
+ * 1. Barre du haut collante sous le bandeau du mode : elle se collait à top: 0, donc 36 px de la barre passaient sous le
+ *    bandeau (collant lui aussi, z-index 101) dès qu'on défilait. Elle se colle maintenant au bas du bandeau, comme la
+ *    barre latérale (aj.css : top: var(--vfx-banner-h)). Au-dessus de 1024 px seulement : en dessous, `main` coupe le
+ *    défilement horizontal (overflow-x: hidden) et la barre n'est pas collante à la fenêtre ; rien n'y change.
+ * 2. « Dossier du juge » à 360 px : sélecteur de copropriété et deux boutons tiennent sur une ligne de 395 px dans 336 px,
+ *    le dernier bouton (« Rapport au juge ») sortait de l'écran. Sous 641 px, la zone d'actions passe à la ligne. Rien
+ *    ne change quand tout tient sur une ligne, ni à partir de 641 px.
+ */
+@media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
+@media (max-width: 640px){#aj-root .page-head .actions{flex-wrap:wrap}}
