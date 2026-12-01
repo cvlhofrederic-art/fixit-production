@@ -207,6 +207,10 @@ describe('Champs du module dans les mots du gabarit', () => {
     expect(rotuloDocumentoAssociado('DEV-2026-001')).toBe('Orçamento associado')
     expect(rotuloDocumentoAssociado('FT-2026-002')).toBe('Fatura associada')
     expect(rotuloDocumentoAssociado('FACT-2026-002')).toBe('Fatura associada')
+    // Fatura de adiantamento : AD- depuis le 01/12/2026, FA- avant.
+    expect(rotuloDocumentoAssociado('AD-2026-002')).toBe('Fatura associada')
+    expect(rotuloDocumentoAssociado('FA-2026-001')).toBe('Fatura associada')
+    expect(rotuloDocumentoAssociado('Adjudicação')).toBe('Documento associado')
     expect(rotuloDocumentoAssociado('Contrato 12')).toBe('Documento associado')
     expect(rotuloDocumentoAssociado('')).toBe('Orçamento associado')
   })

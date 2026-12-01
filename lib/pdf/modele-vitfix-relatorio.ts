@@ -126,11 +126,14 @@ export function horarioRelatorio(inicio: string | null | undefined, fim: string 
   return ''
 }
 
-/** Libellé de la case du document lié selon son préfixe (ORC/DEV : orçamento ; FT/FA/FR/FACT : fatura). */
+/**
+ * Libellé de la case du document lié selon son préfixe (ORC/DEV : orçamento ; FT/AD/FR/FACT : fatura ; FA : fatura de
+ * adiantamento numérotée avant le 01/12/2026).
+ */
 export function rotuloDocumentoAssociado(ref: string | null | undefined): string {
   const r = textePdf(ref).trim()
   if (!r || /^(?:ORC|DEV)\b/i.test(r)) return 'Orçamento associado'
-  if (/^(?:FT|FA|FR|FACT)\b/i.test(r)) return 'Fatura associada'
+  if (/^(?:FT|AD|FA|FR|FACT)\b/i.test(r)) return 'Fatura associada'
   return 'Documento associado'
 }
 
