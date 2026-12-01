@@ -1,4 +1,11 @@
-import { ecartJours, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import {
+  dateIsoVersFr,
+  decomposerDateIso,
+  ecartJours,
+  estDateIsoValide,
+  messagePlausibilite,
+  verifierAujourdhui,
+} from '@/lib/administrateur-judiciaire/domain/dates'
 import type { BrouillonMandat, Parcelle } from '@/lib/administrateur-judiciaire/domain/import-documents-mandat'
 import { normaliserTexteLibre } from '@/lib/administrateur-judiciaire/domain/texte'
 
@@ -109,4 +116,106 @@ export function referencesDepuisBrouillon(brouillon: BrouillonMandat): Reference
     reglement: { date: brouillon.dateReglement, notaire: brouillon.notaire, modificatifs: [], aJourSru: null },
     sources: brouillon.sources.filter((s) => s.type === 'reglement' || s.type === 'cadastre').map((s) => s.fichier),
   }
+}
+
+// ─── Données de l'immeuble lues par l'obligation du fonds de travaux ─────────────────────────────────────────────────
+
+/**
+ * Destination de l'immeuble, destination de la copropriété au sens de L. 1965 art. 14-2-1, I, al. 1 : le fonds de travaux
+ * n'est obligatoire que dans l'immeuble « à destination totale ou partielle d'habitation ». Trois valeurs, pour que la
+ * même saisie serve aussi au critère « destination totale autre que d'habitation » (L. 1965 art. 8-2 :
+ * pieces-obligatoires-ged.ts, non branché ici).
+ */
+export const DESTINATIONS_IMMEUBLE = {
+  habitation_totale: { libelle: 'Habitation, en totalité', habitation: true },
+  habitation_partielle: { libelle: 'Habitation, en partie (immeuble mixte)', habitation: true },
+  sans_habitation: { libelle: 'Aucune habitation (bureaux, commerces, autre usage)', habitation: false },
+} as const satisfies Record<string, { libelle: string; habitation: boolean }>
+export type DestinationImmeuble = keyof typeof DESTINATIONS_IMMEUBLE
+
+/**
+ * Données de l'immeuble lues par l'obligation du fonds de travaux (fonds-travaux.ts : saisieObligationDepuisImmeuble) —
+ * décision du 30/11/2026 (validation de l'écran de trésorerie, point 6 de la PR 758) : destination, date de réception
+ * et lots de bureaux se SAISISSENT. Aucune case « fonds constitué », rien n'est déduit d'un compte bancaire.
+ *
+ * Le droit — 🟢 texte officiel relu sur Légifrance le 02/12/2026 :
+ * - L. 1965 art. 14-2-1, I, al. 1 (créé par la loi n° 2021-1104, art. 171 ; version unique, en vigueur depuis le
+ *   01/01/2023) : immeuble à destination totale ou partielle d'habitation ; fonds constitué au terme de dix ans à compter
+ *   de la réception des travaux de construction de l'immeuble ;
+ * - loi n° 2021-1104 du 22 août 2021, art. 171, VI : l'entrée en vigueur dépend du nombre de « lots à usage de
+ *   logements, de bureaux ou de commerces » du syndicat (d'où les lots de bureaux, que la fiche de copropriété ne porte pas).
+ * Gestéam : fiche immeuble, onglet Techn., « Construction (année) » seulement ; ni destination ni date de réception vues.
+ */
+export interface DonneesFondsTravauxImmeuble {
+  /** null : non renseignée. */
+  destination: DestinationImmeuble | null
+  /** Réception des travaux de construction de l'immeuble (AAAA-MM-JJ) ; null : inconnue. */
+  dateReception: string | null
+  /** Lots à usage de bureaux du syndicat ; null : inconnu (0 : aucun). */
+  lotsBureaux: number | null
+}
+
+export const DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES: DonneesFondsTravauxImmeuble = Object.freeze({
+  destination: null,
+  dateReception: null,
+  lotsBureaux: null,
+})
+
+/**
+ * En deçà, l'année d'une réception est une faute de frappe (« 30/06/75 » saisi dans un champ de date donne l'an 75).
+ * Plus bas que ANNEE_PLANCHER (1900) : un immeuble en copropriété peut dater d'avant 1900.
+ */
+export const ANNEE_PLANCHER_RECEPTION = 1000
+
+const RECEPTION = 'Date de réception des travaux de construction'
+const estDestinationConnue = (valeur: unknown): valeur is DestinationImmeuble =>
+  typeof valeur === 'string' && Object.hasOwn(DESTINATIONS_IMMEUBLE, valeur)
+const estNombreDeLots = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= 0
+
+/**
+ * Saisie contrôlée : destination connue, réception valide et jamais postérieure à aujourd'hui, lots de bureaux entiers
+ * positifs ou nuls ; chaque champ peut rester non renseigné (null). Seuls les trois champs sont gardés.
+ */
+export function creerDonneesFondsTravauxImmeuble(saisie: DonneesFondsTravauxImmeuble, aujourdhui: string): DonneesFondsTravauxImmeuble {
+  verifierAujourdhui(aujourdhui)
+  const { destination, dateReception, lotsBureaux } = saisie
+  if (destination !== null && !estDestinationConnue(destination)) throw new Error(`Destination de l'immeuble inconnue : « ${String(destination)} ».`)
+  if (dateReception !== null) {
+    if (!estDateIsoValide(dateReception)) throw new Error(`${RECEPTION} invalide (${String(dateReception)}) : AAAA-MM-JJ attendu.`)
+    if (decomposerDateIso(dateReception).a < ANNEE_PLANCHER_RECEPTION) throw new Error(messagePlausibilite('Réception des travaux de construction datée', dateReception, 'annee_improbable'))
+    if (dateReception > aujourdhui)
+      throw new Error(`${RECEPTION} (${dateIsoVersFr(dateReception)}) postérieure à aujourd'hui (${dateIsoVersFr(aujourdhui)}).`)
+  }
+  if (lotsBureaux !== null && !estNombreDeLots(lotsBureaux))
+    throw new Error(`Nombre de lots de bureaux invalide (${String(lotsBureaux)}) : entier positif ou nul attendu.`)
+  return { destination, dateReception, lotsBureaux }
+}
+
+/**
+ * Lecture d'une valeur enregistrée : un champ absent ou illisible (destination inconnue, date invalide, nombre qui n'en
+ * est pas un) est lu comme non renseigné ; l'obligation reste alors « à établir » et l'écran redemande la donnée.
+ */
+export function lireDonneesFondsTravauxImmeuble(valeur: unknown): DonneesFondsTravauxImmeuble {
+  if (typeof valeur !== 'object' || valeur === null) return { ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES }
+  const { destination, dateReception, lotsBureaux } = valeur as Record<string, unknown>
+  return {
+    destination: estDestinationConnue(destination) ? destination : null,
+    dateReception: estDateIsoValide(dateReception) ? dateReception : null,
+    lotsBureaux: estNombreDeLots(lotsBureaux) ? lotsBureaux : null,
+  }
+}
+
+const resumeLotsBureaux = (lots: number | null): string => {
+  if (lots === null) return 'lots de bureaux non renseignés'
+  if (lots === 0) return 'aucun lot de bureaux'
+  return `${lots} lot${lots > 1 ? 's' : ''} de bureaux`
+}
+
+/** Ce qui est saisi, en une ligne (destination · réception · lots de bureaux), pour l'écran. */
+export function resumeDonneesFondsTravauxImmeuble(donnees: DonneesFondsTravauxImmeuble): string {
+  return [
+    donnees.destination === null ? 'Destination non renseignée' : DESTINATIONS_IMMEUBLE[donnees.destination].libelle,
+    donnees.dateReception === null ? 'réception non renseignée' : `réception le ${dateIsoVersFr(donnees.dateReception)}`,
+    resumeLotsBureaux(donnees.lotsBureaux),
+  ].join(' · ')
 }

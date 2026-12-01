@@ -11,6 +11,7 @@ import {
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { DESTINATIONS_IMMEUBLE, type DonneesFondsTravauxImmeuble } from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
 import type { TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import type { NaturePlanComptable } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -759,6 +760,33 @@ export interface SaisieObligationFondsTravaux {
    * absente ou null : non renseignée (l'obligation de l'ancien régime vaut alors « sauf dispense », à confirmer).
    */
   dispenseAncien14_2?: DispenseAncien14_2 | 'aucune' | null
+}
+
+/**
+ * Lots de logements et de commerces du syndicat, comptés avec les lots de bureaux de l'immeuble (loi n° 2021-1104, art.
+ * 171, VI : « lots à usage de logements, de bureaux ou de commerces ») ; null : non renseigné.
+ */
+export interface LotsLogementsEtCommerces {
+  logements: number | null
+  commerces: number | null
+}
+
+/**
+ * Décision du 30/11/2026 (validation de l'écran de trésorerie, point 6 de la PR 758) — des données saisies de l'immeuble
+ * (immeuble-juridique.ts : destination, date de réception, lots de bureaux) à la saisie lue par obligationFondsTravaux.
+ * Rien n'est déduit : destination non renseignée, réception inconnue ou un seul des trois nombres de lots manquant
+ * restent inconnus (null), et l'obligation répond « à établir » ou « à confirmer ». Ni année de construction, ni dispense
+ * de l'ancien art. 14-2 : elles ne se saisissent pas encore.
+ * 🔵 Déduit du texte : les lots principaux sont la somme des lots de logements, de bureaux et de commerces.
+ */
+export function saisieObligationDepuisImmeuble(donnees: DonneesFondsTravauxImmeuble, lots: LotsLogementsEtCommerces): SaisieObligationFondsTravaux {
+  const { destination, dateReception, lotsBureaux } = donnees
+  const tousConnus = lots.logements !== null && lotsBureaux !== null && lots.commerces !== null
+  return {
+    destinationHabitation: destination === null ? null : DESTINATIONS_IMMEUBLE[destination].habitation,
+    dateReception,
+    nbLotsPrincipaux: tousConnus ? (lots.logements as number) + (lotsBureaux as number) + (lots.commerces as number) : null,
+  }
 }
 
 /** Régime du fonds à la date : aucun fonds légal, ancien art. 14-2, art. 14-2-1 ; null : à établir. */
