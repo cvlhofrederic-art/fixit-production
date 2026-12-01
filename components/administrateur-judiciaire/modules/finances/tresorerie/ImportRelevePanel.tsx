@@ -23,6 +23,7 @@ import {
 import { nomDuCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
 import type { CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { imputerEnFile } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
+import { RelevesImportesSection } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesSection'
 import { ResultatAnalyseReleve } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ResultatAnalyseReleve'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
@@ -411,6 +412,20 @@ export function ImportRelevePanel({
           </div>
         </div>
       )}
+      {/*
+        Décision du 28/11/2026 du référent métier (point #858 · 9, choix A) : liste des relevés importés gardés de la
+        copropriété et annulation d'un relevé importé par erreur (RelevesImportesSection.tsx). Après une annulation,
+        l'analyse en cours est abandonnée : elle a été faite avec les anciens relevés.
+      */}
+      <RelevesImportesSection
+        copro={copro}
+        comptes={comptes}
+        relevesImportes={relevesImportes}
+        occupe={importEnCours}
+        relireReleves={relireReleves}
+        relireArretes={arretesLus.relire}
+        apresAnnulation={() => setAnalyse(null)}
+      />
     </Panel>
   )
 }

@@ -26,6 +26,7 @@ import { dateIsoVersFr, dateVersIso } from '@/lib/administrateur-judiciaire/doma
 import { MESSAGES_ETAT_ECHEANCES } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import { listerCoproprietairesCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { lignesVivantes } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import {
   analyserRecouvrement,
   ETAPES_RECOUVREMENT,
@@ -90,7 +91,9 @@ export function TresorerieModule() {
   )
   const personnes = copro ? listerCoproprietairesCopropriete(copro, donnees.lots, donnees.coproprietaires) : []
   const journal = copro ? donnees.journaux.find((candidat) => candidat.coproprieteId === copro.id) : null
-  const ecrituresJournal = journal ? donnees.ecritures.filter((ecriture) => ecriture.journalId === journal.id) : []
+  // Annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) : les écritures contraires et
+  // les écritures qu'elles annulent restent en base, mais ne sont ni montrées ni comptées par l'écran (lignesVivantes).
+  const ecrituresJournal = journal ? lignesVivantes(donnees.ecritures.filter((ecriture) => ecriture.journalId === journal.id)) : []
   const lignesBanque = ecrituresJournal
     .filter((ecriture) => estCompteBanque(ecriture.compte))
     .sort((a, b) => b.date.getTime() - a.date.getTime())

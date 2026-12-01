@@ -1,0 +1,371 @@
+import './fuseau-paris'
+import 'fake-indexeddb/auto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
+import {
+  lignesRelevesImportes,
+  phrasesConfirmation,
+  RELEVES_MONTRES,
+} from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
+import { RelevesImportesListe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesListe'
+import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { annulerReleveImporte } from '@/lib/administrateur-judiciaire/db/annulation-releve'
+import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
+import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
+import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
+import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
+import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
+import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
+import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+
+/**
+ * Écran « Banque et recouvrement », panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point
+ * #858 · 9, choix A) : la liste des relevés importés gardés de la copropriété, et l'annulation d'un relevé importé par
+ * erreur, avec sa confirmation et son motif. Base de démonstration (Le Clos des Vignes, C2 ; jour figé au 04/06/2026),
+ * fichiers fictifs.
+ */
+
+const dossier = join(__dirname, 'fixtures', 'releves')
+const CFONB = readFileSync(join(dossier, 'releve-nominal.cfonb120.txt'), 'latin1').replaceAll('\r\n', '\n')
+const CAMT = readFileSync(join(dossier, 'releve-nominal.camt053.xml'), 'utf8')
+/** Relevés 1 et 3 du fichier CFONB : ceux du seul compte 12345 00010 00012345678 (4 mouvements, puis 1). */
+const CFONB_UN_COMPTE = CFONB.split('\n')
+  .filter((ligne) => !ligne.includes('00087654321'))
+  .join('\n')
+const CAMT_UN_RELEVE = CAMT.slice(0, CAMT.lastIndexOf('<Stmt>')) + CAMT.slice(CAMT.lastIndexOf('</Stmt>') + '</Stmt>'.length)
+const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
+const AUJOURDHUI_FR = AUJOURDHUI_ISO.split('-').reverse().join('/')
+
+const patienter = () =>
+  act(async () => {
+    await new Promise((resoudre) => setTimeout(resoudre, 30))
+  })
+
+let banqueId: string
+let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
+
+beforeEach(async () => {
+  localStorage.removeItem(CLE_STOCKAGE_MODE)
+  await viderBaseLocale()
+  await initialiserBaseDemo()
+  useDonneesStore.setState({ loaded: false, loading: false })
+  await useDonneesStore.getState().loadAll()
+  useSelectionDossier.setState({ code: null, coproprietaireId: null })
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+})
+
+afterEach(() => cleanup())
+
+async function rendre() {
+  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
+  await act(async () => {
+    render(
+      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
+        <TresorerieModule />
+      </ToastContext.Provider>,
+    )
+  })
+  await patienter()
+  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+}
+
+/** Importe un relevé structuré hors de l'écran, en entier, sans imputation. */
+async function importerHorsEcran(texte: string, compteId = banqueId) {
+  const releves = lireReleve(texte).releves.map((releve) => ({ releve, repris: releve.mouvements }))
+  return importerReleveSurCompte(
+    'C2',
+    compteId,
+    releves.flatMap((releve) => releve.repris),
+    releves,
+  )
+}
+
+const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement
+const dansImport = () => within(panneauImport())
+const tableau = () => dansImport().getByRole('table', { name: 'Relevés importés' })
+const lignes = () => within(tableau()).getAllByRole('row').slice(1)
+const cellules = (ligne: HTMLElement) => within(ligne).getAllByRole('cell')
+// Sans le joint insécable posé entre « … » et la fin de l'IBAN.
+const textes = (ligne: HTMLElement) => cellules(ligne).map((cellule) => (cellule.textContent ?? '').replaceAll('⁠', ''))
+const boutonsAnnuler = () => dansImport().queryAllByRole('button', { name: /^Annuler le relevé du / }) as HTMLButtonElement[]
+const fenetre = () => screen.getByRole('dialog', { name: 'Annuler le relevé' })
+const titreLignes = () => screen.getByRole('heading', { level: 3, name: /^Lignes de relevé/ }).textContent
+const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
+
+/** Clic, puis attente d'un message : l'écriture ou le constat qui suit est fini. */
+async function cliquer(element: HTMLElement, attendreMessage = false) {
+  const avant = pushCourant.mock.calls.length
+  await act(async () => {
+    fireEvent.click(element)
+  })
+  if (attendreMessage) await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant), { timeout: 5000 })
+  await patienter()
+}
+
+/** « Annuler ce relevé » du relevé de ce rang : le constat est lu dans la base, puis la confirmation s'ouvre. */
+async function ouvrirConfirmation(rang = 0) {
+  await cliquer(boutonsAnnuler()[rang])
+  await screen.findByRole('dialog', { name: 'Annuler le relevé' }, { timeout: 5000 })
+}
+
+/** Bouton « Annuler le relevé » de la confirmation : attend le message de réussite ou de refus. */
+const confirmer = () => cliquer(within(fenetre()).getByRole('button', { name: 'Annuler le relevé' }), true)
+
+describe('liste des relevés importés, dans le panneau « Importer un relevé »', () => {
+  it('sans relevé gardé : la section n’est pas affichée', async () => {
+    await rendre()
+    expect(dansImport().queryByRole('table', { name: 'Relevés importés' })).toBeNull()
+    expect(dansImport().queryByText(/^Relevés importés/)).toBeNull()
+  })
+
+  it('un relevé par ligne, dans l’ordre du fichier pour un même import : compte, période, format, lignes, soldes, jour de l’import, bouton', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    expect(dansImport().getByRole('heading', { level: 4, name: 'Relevés importés (2)' })).toBeInTheDocument()
+    expect(
+      dansImport().getByText(
+        'Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas gardé : il n’apparaît pas ici.',
+      ),
+    ).toBeInTheDocument()
+    expect(tableau()).toHaveClass('tbl', 'vfx-fiches')
+    expect(within(tableau()).getAllByRole('columnheader').map((entete) => entete.textContent)).toEqual([
+      'Compte',
+      'Période',
+      'Format',
+      'Lignes',
+      'Ancien solde',
+      'Nouveau solde',
+      'Importé le',
+      'État',
+    ])
+    expect(lignes()).toHaveLength(2)
+    expect(textes(lignes()[0]).slice(0, 7)).toEqual([
+      'Compte principal · …7849',
+      'du 30/09/2026 au 05/10/2026',
+      'CFONB 120',
+      '4',
+      '1 250,00 €',
+      '472,94 €',
+      AUJOURDHUI_FR,
+    ])
+    expect(textes(lignes()[1]).slice(1, 4)).toEqual(['du 05/10/2026 au 06/10/2026', 'CFONB 120', '1'])
+    // Sur téléphone, chaque valeur porte son étiquette (fiches : classe vfx-fiches).
+    expect(cellules(lignes()[0]).map((cellule) => cellule.dataset.label)).toEqual([
+      'Compte',
+      'Période',
+      'Format',
+      'Lignes',
+      'Ancien solde',
+      'Nouveau solde',
+      'Importé le',
+      'État',
+    ])
+    expect(boutonsAnnuler().map((bouton) => bouton.getAttribute('aria-label'))).toEqual([
+      'Annuler le relevé du 30/09/2026 au 05/10/2026, Compte principal · …7849',
+      'Annuler le relevé du 05/10/2026 au 06/10/2026, Compte principal · …7849',
+    ])
+    expect(boutonsAnnuler()[0]).toHaveTextContent('Annuler ce relevé')
+  })
+
+  it('fiche clôturée : dite ; relevé déjà annulé : « Annulé le … » et son motif, sans bouton', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    const [garde] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', garde.id, { motif: 'mauvaise_copropriete', precision: 'Fichier du syndicat voisin' })
+    await cloturerCompteBancaire(banqueId)
+    await rendre()
+    const [ligne] = lignes()
+    expect(textes(ligne)[0]).toBe('Compte principal · …7849 · clôturé')
+    expect(textes(ligne)[2]).toBe('camt.053 (ISO 20022)')
+    expect(textes(ligne)[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé dans la mauvaise copropriété · Fichier du syndicat voisin`)
+    expect(boutonsAnnuler()).toEqual([])
+  })
+})
+
+describe('lignes de la liste (fonctions pures)', () => {
+  const releve = (id: string, champs: Partial<ReleveImporte & { createdAt: string }> = {}): ReleveImporte & { createdAt: string } => ({
+    id,
+    coproprieteId: 'C2',
+    banqueId: 'B1',
+    format: 'cfonb120',
+    rang: 1,
+    decimales: 2,
+    nombreMouvements: 12,
+    nombreMouvementsRepris: 12,
+    dateImport: '2026-11-20',
+    createdAt: '2026-11-20T10:00:00.000Z',
+    compte: { iban: 'FR7612345000100001234567849', rib: null, autreIdentifiant: null, titulaire: null },
+    devise: 'EUR',
+    identifiant: null,
+    numeroSequence: null,
+    dateOuverture: '2026-10-01',
+    dateCloture: '2026-10-31',
+    soldeOuvertureMineur: 100_000,
+    soldeClotureMineur: -2_550,
+    totalCreditsMineur: 0,
+    totalDebitsMineur: 0,
+    ...champs,
+  })
+
+  it('tri : dernier import d’abord, puis les relevés d’un même import dans l’ordre du fichier', () => {
+    const lus = [
+      releve('ancien', { dateImport: '2026-11-18', createdAt: '2026-11-18T09:00:00.000Z' }),
+      // Un même import : chaque relevé a son propre instant d'enregistrement, le rang 1 est écrit en premier.
+      releve('matin-1', { importId: 'I1', rang: 1, createdAt: '2026-11-20T08:00:00.001Z' }),
+      releve('matin-2', { importId: 'I1', rang: 2, createdAt: '2026-11-20T08:00:00.002Z' }),
+      releve('soir-1', { importId: 'I2', rang: 1, createdAt: '2026-11-20T18:00:00.001Z' }),
+      releve('soir-2', { importId: 'I2', rang: 2, createdAt: '2026-11-20T18:00:00.002Z' }),
+    ]
+    expect(lignesRelevesImportes(lus, []).map((ligne) => ligne.id)).toEqual(['soir-1', 'soir-2', 'matin-1', 'matin-2', 'ancien'])
+  })
+
+  it('libellés : relevé repris en partie, sans ligne, solde négatif, fiche inconnue', () => {
+    const [partiel, vide] = lignesRelevesImportes(
+      [releve('p', { importId: 'I1', nombreMouvements: 12, nombreMouvementsRepris: 10 }), releve('v', { importId: 'I1', nombreMouvements: 0, nombreMouvementsRepris: 0, rang: 2 })],
+      [],
+    )
+    expect([partiel.lignes, vide.lignes]).toEqual(['10 sur 12', 'aucune'])
+    expect(partiel.compte).toBe('Compte inconnu')
+    expect([partiel.ancienSolde, partiel.nouveauSolde]).toEqual(['1 000,00 €', '-25,50 €'])
+    expect(RELEVES_MONTRES).toBe(10)
+  })
+
+  it('plus de dix relevés : dix montrés, puis tous sur demande ; boutons inactifs pendant un import', () => {
+    const douze = Array.from({ length: 12 }, (_, rang) => releve(`r${String(rang).padStart(2, '0')}`, { importId: 'I1', rang: rang + 1 }))
+    const annuler = vi.fn()
+    const { rerender } = render(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} onAnnuler={annuler} />)
+    expect(screen.getByRole('heading', { level: 4, name: 'Relevés importés (12)' })).toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 10)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Annuler le relevé du / })[1])
+    expect(annuler.mock.calls[0][0]).toMatchObject({ id: 'r01' })
+    fireEvent.click(screen.getByRole('button', { name: 'Voir les 12 relevés' }))
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 12)
+    expect(screen.queryByRole('button', { name: /^Voir les/ })).toBeNull()
+    rerender(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe onAnnuler={annuler} />)
+    for (const bouton of screen.getAllByRole('button', { name: /^Annuler le relevé du / })) expect(bouton).toBeDisabled()
+  })
+
+  it('phrases de la confirmation selon le cas', () => {
+    const constat = { lignes: 12, aVentiler: 3, refus: null, arreteEnCours: null, repriseEnPartie: false }
+    expect(phrasesConfirmation(constat)).toEqual([
+      'Les 12 lignes de ce relevé sont annulées par des écritures contraires. Elles ne comptent plus dans le solde du compte et ne sont plus affichées. ' +
+        'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
+    ])
+    expect(phrasesConfirmation({ ...constat, lignes: 0, aVentiler: 0, arreteEnCours: '2026-11-30', repriseEnPartie: true })).toEqual([
+      'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ». Le relevé reste dans la liste, marqué « Annulé ». ' +
+        'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
+      'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
+      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
+        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
+    ])
+    expect(phrasesConfirmation({ ...constat, lignes: 1, arreteEnCours: '2026-11-30' })[1]).toBe(
+      'Un arrêté est en cours sur ce compte, au 30/11/2026 : son solde compta sera recalculé. Vérifier son solde banque.',
+    )
+  })
+})
+
+describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
+  it('fenêtre de confirmation ; « Retour » n’écrit rien ; le motif est obligatoire', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    const nombre = await ajDb.ecritures.count()
+    await ouvrirConfirmation()
+    const dialogue = within(fenetre())
+    expect(fenetre().textContent).toContain('Relevé du 30/09/2026 au 05/10/2026 · Compte principal · …7849')
+    expect(fenetre().textContent).toContain(`CFONB 120 · 4 lignes · importé le ${AUJOURDHUI_FR}`)
+    expect(fenetre().textContent).toContain('Les 4 lignes de ce relevé sont annulées par des écritures contraires.')
+    const confirmer = dialogue.getByRole('button', { name: 'Annuler le relevé' }) as HTMLButtonElement
+    expect(confirmer).toBeDisabled()
+    expect(within(dialogue.getByLabelText(/^Motif/)).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Choisir le motif…',
+      'Importé sur la mauvaise fiche de compte',
+      'Importé dans la mauvaise copropriété',
+      'Autre erreur',
+    ])
+    // « Autre erreur » : la précision devient obligatoire.
+    fireEvent.change(dialogue.getByLabelText(/^Motif/), { target: { value: 'autre' } })
+    expect(confirmer).toBeDisabled()
+    fireEvent.change(dialogue.getByLabelText(/^Précision/), { target: { value: 'Relevé de test' } })
+    expect(confirmer).toBeEnabled()
+    await cliquer(dialogue.getByRole('button', { name: 'Retour' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await ajDb.ecritures.count()).toBe(nombre)
+    expect((await listerRelevesImportes('C2')).every((releve) => releve.annulation == null)).toBe(true)
+  })
+
+  it('confirmation : relevé marqué « Annulé », lignes retirées de « Lignes de relevé » et des indicateurs, message, annonce', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    expect(titreLignes()).toBe('Lignes de relevé (5)')
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(dernierToast()).toEqual({
+      kind: 'success',
+      title: 'Relevé annulé',
+      desc: 'Relevé du 30/09/2026 au 05/10/2026 : 4 lignes annulées sur « Compte principal · …7849 ». Il reste dans la liste, marqué « Annulé ».',
+    })
+    await waitFor(() => expect(textes(lignes()[0])[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé sur la mauvaise fiche de compte`))
+    expect(boutonsAnnuler()).toHaveLength(1)
+    expect(titreLignes()).toBe('Lignes de relevé (1)')
+    expect(screen.getByText('Lignes de relevé enregistrées').closest('.kpi')?.textContent).toContain('1')
+    expect(Array.from(panneauImport().querySelectorAll('.sr-only[aria-live="polite"]')).map((zone) => zone.textContent)).toContain('Relevé du 30/09/2026 au 05/10/2026 annulé.')
+    // En base : écritures contraires, rien de supprimé.
+    const enBase = await ajDb.ecritures.toArray()
+    expect(enBase.filter((ecriture) => ecriture.annulation)).toHaveLength(6)
+    expect(enBase.filter((ecriture) => ecriture.compte === `512-${banqueId}` && !ecriture.annulation)).toHaveLength(5)
+  })
+
+  it('analyse en cours abandonnée après une annulation ; le même fichier s’analyse alors comme nouveau', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    await rendre()
+    fireEvent.change(dansImport().getByLabelText('Relevé bancaire'), { target: { value: CAMT_UN_RELEVE } })
+    fireEvent.click(dansImport().getByRole('button', { name: /Analyser/ }))
+    expect(dansImport().getByRole('table', { name: 'Relevés lus' })).toBeInTheDocument()
+    expect(panneauImport().textContent).toContain('déjà importé sur ce compte')
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(dansImport().queryByRole('table', { name: 'Relevés lus' })).toBeNull()
+    await patienter()
+    fireEvent.click(dansImport().getByRole('button', { name: /Analyser/ }))
+    expect(panneauImport().textContent).not.toContain('déjà importé sur ce compte')
+    expect(dansImport().getByRole('button', { name: 'Importer 4 lignes' })).toBeEnabled()
+  })
+
+  it('refus au clic (encaissement imputé) : message « Annulation refusée », la fenêtre ne s’ouvre pas', async () => {
+    const [virement] = await importerHorsEcran(CAMT_UN_RELEVE)
+    const etat = useDonneesStore.getState()
+    const lots = new Set(etat.lots.filter((lot) => lot.coproprieteId === 'C2').map((lot) => lot.id))
+    const personne = etat.coproprietaires.find((candidate) => lots.has(candidate.lotId)) as { id: string }
+    await etat.imputerEncaissement(virement.id, personne.id, AUJOURDHUI_ISO)
+    await rendre()
+    await cliquer(boutonsAnnuler()[0], true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée' })
+    expect((dernierToast() as { desc?: string } | undefined)?.desc).toMatch(/^1 encaissement de ce relevé est imputé à un copropriétaire/)
+    expect((await listerRelevesImportes('C2'))[0].annulation ?? null).toBeNull()
+  })
+
+  it('refus à l’écriture (relevé annulé entre-temps ailleurs) : message, fenêtre gardée, liste relue', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    const [garde] = await listerRelevesImportes('C2')
+    await rendre()
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    // Un autre onglet annule le relevé pendant que la fenêtre est ouverte.
+    await annulerReleveImporte('C2', garde.id, { motif: 'mauvaise_fiche' })
+    await confirmer()
+    expect(dernierToast()).toEqual({ kind: 'warn', title: 'Annulation refusée', desc: `Relevé déjà annulé le ${AUJOURDHUI_FR}.` })
+    expect(screen.getByRole('dialog', { name: 'Annuler le relevé' })).toBeInTheDocument()
+    await waitFor(() => expect(textes(lignes()[0])[7]).toContain(`Annulé le ${AUJOURDHUI_FR}`))
+  })
+})
