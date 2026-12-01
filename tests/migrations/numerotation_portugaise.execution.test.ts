@@ -4,7 +4,9 @@
 // Numérotation portugaise (migrations 20261122_numerotation_portugaise.sql puis 20261122b_numerotation_portugaise_artisans.sql,
 // demandes de Frédéric du 22/11/2026 : « Numérotation ORC pour PT, DEV pour FR, faut que ça ait du sens ! Pareil les
 // factures », puis « Fais au mieux, sois logique ») : un compte dont une fiche est en portugais, société BTP ou artisan,
-// reçoit ORC, FT, NC et FA ; tout autre compte garde DEV, FACT, AV et AC.
+// reçoit ORC, FT, NC et AD ; tout autre compte garde DEV, FACT, AV et AC. AD (ADiantamento) remplace FA par
+// 20261201_serie_adiantamento_pt.sql (demande du 01/12/2026 : « en français c'est AC pour acomptes, fais pareil avec le
+// bon terme PT ») ; le compteur, par type de document, continue (FA-2026-001 puis AD-2026-002).
 //
 // EXÉCUTION RÉELLE sur un vrai PostgreSQL (PGlite, en mémoire ; aucune base distante), sous le rôle authenticated et le
 // jeton d'une session (request.jwt.claims, comme PostgREST). État de départ : fonction et table de 20260602 et droits
@@ -17,7 +19,9 @@ import { randomUUID } from 'crypto'
 import { ECHAFAUDAGE_SUPABASE_SQL, lireMigrationQr } from '../helpers/pglite-signalements'
 import { dansPointDeSauvegarde, sousRole } from '../helpers/equipe-ecritures-serveur'
 
-const MIGRATIONS = ['20261122_numerotation_portugaise.sql', '20261122b_numerotation_portugaise_artisans.sql']
+const MIGRATIONS = [
+  '20261122_numerotation_portugaise.sql', '20261122b_numerotation_portugaise_artisans.sql', '20261201_serie_adiantamento_pt.sql',
+]
 const DERNIERE_MIGRATION = MIGRATIONS[MIGRATIONS.length - 1]
 
 // auth.uid() de Supabase : le « sub » du jeton de la requête ; tables lues par la fonction, réduites à leurs colonnes utiles.
@@ -64,7 +68,7 @@ describe('numérotation portugaise (next_doc_number)', () => {
     `SELECT prosrc AS src FROM pg_proc WHERE oid = 'public.next_doc_number(uuid,text,integer)'::regprocedure`)).rows[0]?.src
   const comptes = {
     societePt: randomUUID(), societeFr: randomUUID(), societeSansFiche: randomUUID(), societeBascule: randomUUID(),
-    societeDeuxFiches: randomUUID(), societeLangueVide: randomUUID(), societeEn: randomUUID(),
+    societeDeuxFiches: randomUUID(), societeLangueVide: randomUUID(), societeEn: randomUUID(), societeSerieFa: randomUUID(),
     artisanPt: randomUUID(), artisanFr: randomUUID(), membre: randomUUID(), membrePt: randomUUID(), autre: randomUUID(),
   }
   /** Compte sans rôle dans app_metadata (ancien compte), fiche en portugais. */
@@ -83,9 +87,9 @@ describe('numérotation portugaise (next_doc_number)', () => {
     await db.query(
       `INSERT INTO public.profiles_artisan (user_id, language) VALUES
          ($1, 'pt'), ($2, 'fr'), ($3, 'fr'), ($4, 'pt'), ($4, 'fr'), ($5, NULL), ($6, 'en'), ($7, 'pt'), ($8, 'pt'),
-         ($9, 'fr'), ($10, 'pt')`,
+         ($9, 'fr'), ($10, 'pt'), ($11, 'pt')`,
       [comptes.societePt, comptes.societeFr, comptes.societeBascule, comptes.societeDeuxFiches, comptes.societeLangueVide,
-        comptes.societeEn, comptes.artisanPt, comptes.membrePt, comptes.artisanFr, sansRolePt],
+        comptes.societeEn, comptes.artisanPt, comptes.membrePt, comptes.artisanFr, sansRolePt, comptes.societeSerieFa],
     )
     await db.query(
       `INSERT INTO public.pro_team_members (user_id, company_id, is_active) VALUES ($1, $2, true), ($3, $4, true)`,
@@ -93,6 +97,8 @@ describe('numérotation portugaise (next_doc_number)', () => {
     )
     // Une société déjà numérotée en français avant la migration : son compteur continue après le passage au portugais.
     await db.query(`INSERT INTO public.doc_sequences (artisan_user_id, doc_type, year, last_seq) VALUES ($1, 'devis', 2026, 5)`, [comptes.societeBascule])
+    // Une société portugaise qui a déjà émis FA-2026-001 (comme VITFIX CONSTRUÇÕES le 28/11/2026).
+    await db.query(`INSERT INTO public.doc_sequences (artisan_user_id, doc_type, year, last_seq) VALUES ($1, 'acompte', 2026, 1)`, [comptes.societeSerieFa])
     traitsAvant = await traits()
     for (let i = 0; i < 2; i++) for (const m of MIGRATIONS) await db.exec(lireMigrationQr(m))
   })
@@ -105,13 +111,19 @@ describe('numérotation portugaise (next_doc_number)', () => {
     return appel.erreur ? `erreur ${appel.erreur.code}` : String(appel.lignes[0]?.n)
   }
 
-  it('société BTP à fiche portugaise : ORC, FT, NC, FA ; chaque série a son compteur', async () => {
+  it('société BTP à fiche portugaise : ORC, FT, NC, AD ; chaque série a son compteur', async () => {
     const c = comptes.societePt
     expect(await numero(c, c, 'devis')).toBe('ORC-2026-001')
     expect(await numero(c, c, 'devis')).toBe('ORC-2026-002')
     expect(await numero(c, c, 'facture')).toBe('FT-2026-001')
     expect(await numero(c, c, 'avoir')).toBe('NC-2026-001')
-    expect(await numero(c, c, 'acompte')).toBe('FA-2026-001')
+    expect(await numero(c, c, 'acompte')).toBe('AD-2026-001')
+  })
+
+  it('fatura de adiantamento FA-2026-001 déjà émise : la série continue en AD-2026-002, sans trou ni doublon', async () => {
+    const c = comptes.societeSerieFa
+    expect(await numero(c, c, 'acompte')).toBe('AD-2026-002')
+    expect(await numero(c, c, 'facture')).toBe('FT-2026-001')
   })
 
   it('société en français, sans fiche, à langue vide ou anglaise : DEV, FACT, AV, AC inchangés', async () => {
@@ -123,12 +135,12 @@ describe('numérotation portugaise (next_doc_number)', () => {
     }
   })
 
-  it('artisan à fiche portugaise : ORC, FT, NC, FA, comme une société', async () => {
+  it('artisan à fiche portugaise : ORC, FT, NC, AD, comme une société', async () => {
     const c = comptes.artisanPt
     expect(await numero(c, c, 'devis')).toBe('ORC-2026-001')
     expect(await numero(c, c, 'facture')).toBe('FT-2026-001')
     expect(await numero(c, c, 'avoir')).toBe('NC-2026-001')
-    expect(await numero(c, c, 'acompte')).toBe('FA-2026-001')
+    expect(await numero(c, c, 'acompte')).toBe('AD-2026-001')
   })
 
   it('artisan à fiche française : DEV, FACT, AV, AC inchangés', async () => {
@@ -162,6 +174,17 @@ describe('numérotation portugaise (next_doc_number)', () => {
   it('autorisation inchangée : un autre compte refusé (42501), un type inconnu refusé par la contrainte (23514)', async () => {
     expect(await numero(comptes.autre, comptes.societePt, 'devis')).toBe('erreur 42501')
     expect(await numero(comptes.societePt, comptes.societePt, 'bon_de_commande')).toBe('erreur 23514')
+  })
+
+  it('20261201 ne change que le préfixe portugais de la série acompte : le reste est le corps de 20261122b', () => {
+    const corps = (fichier: string) => {
+      const sql = lireMigrationQr(fichier).replace(/\r\n/g, '\n')
+      return sql.slice(sql.indexOf('DO $'))
+    }
+    const ligne = (p: string) => `    WHEN 'acompte' THEN CASE WHEN v_portugal THEN '${p}'  ELSE 'AC'   END`
+    const avant = corps('20261122b_numerotation_portugaise_artisans.sql')
+    expect(avant).toContain(ligne('FA'))
+    expect(corps(DERNIERE_MIGRATION)).toBe(avant.replace(ligne('FA'), ligne('AD')))
   })
 
   it('propriétaire, SECURITY DEFINER, search_path et droits d\'exécution inchangés par la migration', async () => {
