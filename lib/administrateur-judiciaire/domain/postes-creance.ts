@@ -14,6 +14,14 @@ import type { ReferenceJurisprudence } from '@/lib/administrateur-judiciaire/dom
  * avertissementsProcedure ajoute un avertissement non bloquant, avec le rappel de J3 (un échéancier demandé ou signé
  * pendant les trente jours de la mise en demeure peut lui ôter son caractère infructueux : point non tranché). Le poste
  * n'est pas persisté : enregistrement : à brancher.
+ *
+ * J67, R98 (décision du 17/11/2026 ; reste « après la PR #741 », fait le 01/12/2026) : un poste peut porter le motif
+ * qui l'exclut de la procédure de l'art. 19-2 (`horsArt19_2`, recopié du poste de dette :
+ * imputation-encaissements.PosteDette). 🟢 D. 1967 art. 43, al. 2 (en vigueur depuis le 04/06/2004, relu sur Légifrance
+ * le 01/12/2026) : pour les deux provisions appelées sur le budget précédent quand le budget n'est voté qu'en cours
+ * d'exercice, « La procédure prévue à l'article 19-2 de la loi du 10 juillet 1965 ne s'applique pas à cette situation. »
+ * Une mise en demeure de l'art. 19-2 qui vise un tel poste donne l'alerte « hors_art_19_2 » (controlerMiseEnDemeure19_2).
+ * 🔵 Choix : une alerte, pas un refus à la création du poste (le fondement se corrige ensuite) ; à confirmer.
  */
 
 export const FONDEMENTS_RECOUVREMENT = ['art_19_2', 'droit_commun'] as const
@@ -34,11 +42,16 @@ export interface PosteCreance {
   fondement: FondementRecouvrement
   /** Somme couverte par un échéancier amiable en cours (J67, R40) ; absent : non. */
   echeancierAmiableEnCours?: boolean
+  /**
+   * Motif qui exclut la somme de la procédure de l'art. 19-2 (J67, R98 : provision de D. 1967 art. 43, al. 2), recopié du
+   * poste de dette ; absent : rien ne l'exclut.
+   */
+  horsArt19_2?: string
 }
 
 /**
  * Vérifie un poste de créance : exercice et nature renseignés, montant en centimes entiers > 0, fondement connu,
- * échéancier amiable à oui ou non s'il est renseigné.
+ * échéancier amiable à oui ou non s'il est renseigné, motif « hors art. 19-2 » non vide s'il est renseigné.
  */
 export function creerPosteCreance(poste: PosteCreance): PosteCreance {
   if (!(FONDEMENTS_RECOUVREMENT as readonly string[]).includes(poste.fondement))
@@ -49,8 +62,13 @@ export function creerPosteCreance(poste: PosteCreance): PosteCreance {
     throw new Error(`Montant invalide (${poste.montantCentimes}) : centimes entiers strictement positifs attendus.`)
   if (poste.echeancierAmiableEnCours !== undefined && typeof poste.echeancierAmiableEnCours !== 'boolean')
     throw new Error(`Échéancier amiable en cours invalide (${String(poste.echeancierAmiableEnCours)}) : oui ou non attendu.`)
+  if (poste.horsArt19_2 !== undefined && (typeof poste.horsArt19_2 !== 'string' || !poste.horsArt19_2.trim()))
+    throw new Error('Motif « hors art. 19-2 » vide : le motif est attendu, ou rien.')
   return { ...poste }
 }
+
+/** J67, R98 : source de l'alerte « hors_art_19_2 », selon que le motif cite ou non D. 1967 art. 43, al. 2. */
+const sourceHorsArt19_2 = (motif: string): string => (motif.includes('D. 1967 art. 43, al. 2') ? 'D. 1967 art. 43, al. 2 ; J67, R98' : 'motif porté par le poste')
 
 /** Jurisprudence appliquée au contrôle de la mise en demeure de l'art. 19-2. */
 export const JURISPRUDENCE_MISE_EN_DEMEURE_19_2 = {
@@ -75,7 +93,7 @@ export interface PosteVise {
 }
 
 export interface AlerteMiseEnDemeure {
-  code: 'plusieurs_exercices' | 'nature_ou_montant_manquant'
+  code: 'plusieurs_exercices' | 'hors_art_19_2' | 'nature_ou_montant_manquant'
   /** Poste concerné ; absent pour une alerte qui porte sur la mise en demeure entière. */
   posteId?: string
   motif: string
@@ -85,6 +103,7 @@ export interface AlerteMiseEnDemeure {
 /**
  * Contrôle une mise en demeure au regard de l'art. 19-2 (J3). Seuls les postes de fondement 19-2 sont contrôlés :
  * - plusieurs exercices visés par une seule mise en demeure → alerte ;
+ * - somme que la procédure de l'art. 19-2 ne vise pas (`horsArt19_2` ; J67, R98) → alerte, avec le motif ;
  * - nature ou montant d'une provision non mentionné → alerte (à peine d'irrecevabilité).
  * Lève une erreur si un poste visé est introuvable. Renvoie [] si la mise en demeure est conforme.
  */
@@ -106,6 +125,14 @@ export function controlerMiseEnDemeure19_2(
       motif: `Une même mise en demeure vise plusieurs exercices (${exercices.join(', ')}) : une mise en demeure par exercice est requise pour l'art. 19-2.`,
       source: JURISPRUDENCE_MISE_EN_DEMEURE_19_2.unExerciceParMiseEnDemeure.citation,
     })
+  for (const { poste } of en19_2)
+    if (poste.horsArt19_2?.trim())
+      alertes.push({
+        code: 'hors_art_19_2',
+        posteId: poste.id,
+        motif: `« ${poste.nature} » (exercice ${poste.exercice}) est hors de la procédure de l'art. 19-2 : ${poste.horsArt19_2.trim()}. La retirer de la demande de l'art. 19-2 et la réclamer par l'action de droit commun.`,
+        source: sourceHorsArt19_2(poste.horsArt19_2),
+      })
   for (const { vise, poste } of en19_2)
     if (!vise.natureMentionnee?.trim() || vise.montantMentionneCentimes === null)
       alertes.push({

@@ -43,6 +43,17 @@ import { appliquerDelai, type Delai } from '@/lib/administrateur-judiciaire/doma
  * 🔵 Déduit : le lendemain de l'événement est le jour 0 du délai, comme pour J1 ; l'exigibilité est retenue le
  * lendemain du trentième jour (« passé un délai de trente jours »). J52 et J53, prises pour la notification du PV,
  * appliquées à la mise en demeure : lecture de Claude, à confirmer par le référent métier (controle-voie-notification.ts).
+ *
+ * Postes hors de la procédure de l'art. 19-2 (J67, R98, décision du 17/11/2026 ; reste « après la PR #741 », fait le
+ * 01/12/2026) : 🟢 D. 1967 art. 43, al. 2 (en vigueur depuis le 04/06/2004, relu sur Légifrance le 01/12/2026) : quand
+ * le budget n'est voté qu'en cours d'exercice, le syndic préalablement autorisé par l'assemblée générale peut appeler
+ * deux provisions trimestrielles, chacune égale au quart du budget précédemment voté ; « La procédure prévue à
+ * l'article 19-2 de la loi du 10 juillet 1965 ne s'applique pas à cette situation. » Les postes de dette nés de ces
+ * provisions portent le motif (imputation-encaissements.PosteDette.horsArt19_2) ; partagerPostesArt19_2 les sépare des
+ * autres et dit, dans une alerte, de les réclamer par l'action de droit commun. 🔵 Déduit : ni la mise en demeure de
+ * l'art. 19-2 ni l'exigibilité anticipée ne visent ces postes ; la date d'exigibilité calculée ici ne change pas.
+ * Rattachement des postes au dossier d'impayé et affichage de l'alerte : à brancher (écran à valider par le responsable
+ * du projet).
  * 🔴 Non établi :
  * - borne à confirmer par le référent métier : exigibilité le lendemain du trentième jour compté depuis ce jour 0 (présentée le 12/05,
  *   exigible le 13/06), ou un jour plus tôt si le lendemain de la présentation compte comme premier jour ;
@@ -254,6 +265,35 @@ export function exigibiliteAnticipee(miseEnDemeure: CourrierMiseEnDemeure | null
     : { avertissements: [AVERTISSEMENT_VOIE_NON_CONTROLEE] }
   if ('motif' in voie) return nonCalculable(voie.motif)
   return calculerExigibilite(depart, voie.avertissements)
+}
+
+/** Postes d'une dette, partagés selon que la procédure de l'art. 19-2 peut les viser ou non (J67, R98). */
+export interface PartagePostesArt19_2<P> {
+  dansLaProcedure: P[]
+  /** Postes qu'un motif exclut de la procédure (provision de D. 1967 art. 43, al. 2). */
+  hors: P[]
+  /** Ce qu'il faut faire des postes exclus, avec leurs motifs ; null quand aucun poste n'est exclu. */
+  alerte: string | null
+}
+
+/**
+ * J67, R98 : sépare les postes d'une dette que la procédure de l'art. 19-2 ne vise pas (`horsArt19_2` non vide : D. 1967
+ * art. 43, al. 2) des autres, sans les modifier. L'alerte nomme les postes exclus, cite chaque motif une fois et dit de
+ * les réclamer par l'action de droit commun. Un motif vide ou blanc ne vaut pas motif.
+ */
+export function partagerPostesArt19_2<P extends { libelle: string; horsArt19_2?: string }>(postes: readonly P[]): PartagePostesArt19_2<P> {
+  const estHors = (poste: P): boolean => Boolean(poste.horsArt19_2?.trim())
+  const hors = postes.filter(estHors)
+  const dansLaProcedure = postes.filter((poste) => !estHors(poste))
+  if (hors.length === 0) return { dansLaProcedure, hors, alerte: null }
+  const un = hors.length === 1
+  const motifs = [...new Set(hors.map((poste) => (poste.horsArt19_2 as string).trim()))]
+  const noms = hors.map((poste) => `« ${poste.libelle} »`).join(', ')
+  return {
+    dansLaProcedure,
+    hors,
+    alerte: `${hors.length} ${un ? 'poste' : 'postes'} hors de la procédure de l'art. 19-2 (L. 1965) : ${noms}. Ni la mise en demeure de l'art. 19-2 ni l'exigibilité anticipée ne ${un ? 'le' : 'les'} visent : ${un ? 'le' : 'les'} réclamer par l'action de droit commun. ${motifs.length === 1 ? 'Motif' : 'Motifs'} : ${motifs.join(' ; ')}.`,
+  }
 }
 
 export interface AnalyseRecouvrement extends StatutRecouvrement {
