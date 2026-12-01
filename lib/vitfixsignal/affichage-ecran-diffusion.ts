@@ -136,7 +136,7 @@ export const TEXTES_ECRAN_DIFFUSION_QR = {
   },
   arrets: {
     limite_service: 'Le service d’e-mail limite les envois : l’envoi reprendra dans quelques minutes.',
-    quota_service: 'Le quota d’envoi du service d’e-mail est atteint : le message ne partira pas avant son rétablissement. Prévenez l’administrateur VitFix.',
+    quota_service: 'Le quota d’envoi du service d’e-mail est atteint : le message ne partira pas avant son rétablissement. Prévenez l’administrateur Vitfix.',
     quota_service_gestionnaire: 'Le quota d’envoi du service d’e-mail est atteint : le message ne partira pas avant son rétablissement.',
     rejeu_concurrent: 'Un autre envoi de ce message est en cours : il continue sans cette fenêtre.',
     issue_inconnue: 'L’issue d’une partie de l’envoi est inconnue : ces messages ne seront pas renvoyés.',

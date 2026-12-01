@@ -41,7 +41,7 @@ describe('accusé de réception d’un signalement urgent : consigne d’appel a
     // En tête du corps : avant « Bonjour, » / « Olá, ».
     const bonjour = langue === 'fr' ? 'Bonjour,' : 'Olá,'
     expect(html.indexOf(texte)).toBeLessThan(html.indexOf(bonjour))
-    expect(html.indexOf(texte)).toBeGreaterThan(html.indexOf('VITFIX SIGNAL'))
+    expect(html.indexOf(texte)).toBeGreaterThan(html.indexOf('Vitfix Signal'))
   })
 
   it('dans la langue du signalement : aucun texte de l’autre langue', () => {

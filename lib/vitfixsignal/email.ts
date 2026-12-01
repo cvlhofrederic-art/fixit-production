@@ -185,7 +185,7 @@ function cadreEmailQr(p: {
       <table width="600" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06);">${p.logoHtml ? `
         ${p.logoHtml}` : ''}
         <tr><td style="background:#0D1B2E;padding:24px 32px;">
-          <span style="color:#C9A84C;font-size:13px;font-weight:700;letter-spacing:1.5px;">${p.bandeauHtml ?? 'VITFIX SIGNAL'}</span><br/>
+          <span style="color:#C9A84C;font-size:13px;font-weight:700;letter-spacing:1.5px;">${p.bandeauHtml ?? 'Vitfix Signal'}</span><br/>
           <span style="color:#FFFFFF;font-size:22px;font-weight:700;">${p.titreHtml}</span>
         </td></tr>
         <tr><td style="padding:28px 32px;">
@@ -310,7 +310,7 @@ export function templateConfirmationAdresseQr({ nomCourt, cabinet, lien }: Param
             <a href="${e(lien)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Confirmer mon adresse</a>
           </p>
           ${paragraphe(`<strong>Vous n’êtes pas ${e(nomCourt)}, gestionnaire chez ${e(cabinet)} ?</strong> Ouvrez le lien et cliquez « Ce n’est pas moi » : le cabinet sera prévenu et vous ne recevrez rien.`)}
-          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (VitFix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
+          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
   const html = cadreEmailQr({
     langue: 'fr',
     titreHtml: 'Confirmez votre adresse',
@@ -346,7 +346,7 @@ export function templateAccesGestionnaireQr({ nomCourt, cabinet, lien }: Paramet
             <a href="${e(lien)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Ouvrir mon accès</a>
           </p>
           ${paragraphe(`<strong>Vous n’êtes pas ${e(nomCourt)}, gestionnaire chez ${e(cabinet)} ?</strong> Ouvrez le lien et cliquez « Ce n’est pas moi » : le cabinet sera prévenu et aucun compte ne sera créé.`)}
-          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (VitFix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
+          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
   const html = cadreEmailQr({
     langue: 'fr',
     titreHtml: 'Votre accès à Vitfix Signal',
@@ -373,7 +373,7 @@ export const ALERTE_ADRESSE_CONTESTEE_QR = {
 /** Acceptation d'un accès refusée : l'adresse est celle d'un compte VitFix d'un autre espace (P2-R3, jamais converti). */
 export const ALERTE_REFUS_AUTRE_ESPACE_QR = {
   objet: 'Vitfix Signal — accès d’un gestionnaire refusé (adresse d’un autre espace)',
-  texte: 'L’adresse d’un gestionnaire est déjà celle d’un compte VitFix d’un autre espace : son accès n’a pas été ouvert (un compte existant n’est jamais converti). Créez une fiche avec une autre adresse, puis faites le départ de celle-ci.',
+  texte: 'L’adresse d’un gestionnaire est déjà celle d’un compte Vitfix d’un autre espace : son accès n’a pas été ouvert (un compte existant n’est jamais converti). Créez une fiche avec une autre adresse, puis faites le départ de celle-ci.',
 } as const
 
 /** Accès accepté, mais le compte n'a pas pu être relié à la fiche (contrôle après coup de P2-R3). */
@@ -1145,10 +1145,10 @@ export const TEXTES_COPIE_DIFFUSION_QR: Record<LangueSignalementQr, TextesCopieD
     pt: 'Cópia — mensagem enviada {auteur} em {date} a {destinataires} ({perimetre}).',
   },
   parSuperAdmin: {
-    fr: 'par l’administrateur VitFix, sur votre instruction du {date} (référence : {reference})',
-    pt: 'pelo administrador VitFix, conforme a vossa instrução de {date} (referência: {reference})',
+    fr: 'par l’administrateur Vitfix, sur votre instruction du {date} (référence : {reference})',
+    pt: 'pelo administrador Vitfix, conforme a vossa instrução de {date} (referência: {reference})',
   },
-  parSuperAdminSansInstruction: { fr: 'par l’administrateur VitFix', pt: 'pelo administrador VitFix' },
+  parSuperAdminSansInstruction: { fr: 'par l’administrateur Vitfix', pt: 'pelo administrador Vitfix' },
   parGestionnaire: { fr: 'par un gestionnaire', pt: 'por um gestor' },
   personne: { fr: '{n} personne', pt: '{n} pessoa' },
   personnes: { fr: '{n} personnes', pt: '{n} pessoas' },

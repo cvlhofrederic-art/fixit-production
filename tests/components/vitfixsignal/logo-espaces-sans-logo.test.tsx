@@ -156,7 +156,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
             <p
               class="text-base text-[#1F2D3D]"
             >
-              Choisissez votre mot de passe : il ouvre votre compte professionnel VitFix et l’espace Vitfix Signal de votre cabinet, où vous suivez les signalements de vos copropriétés.
+              Choisissez votre mot de passe : il ouvre votre compte professionnel Vitfix et l’espace Vitfix Signal de votre cabinet, où vous suivez les signalements de vos copropriétés.
             </p>
             <form
               class="space-y-5"

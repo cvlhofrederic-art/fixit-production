@@ -67,17 +67,17 @@ describe('accusé de réception sans logo : HTML d’avant le logo', () => {
     expect(sorties).toMatchInlineSnapshot(`
       [
         {
-          "html": "2d8238161e197353437ec4098799c06cb869c28fe8fd7073e1da09a23d76aadd",
+          "html": "754aa6224ddac27cd7fd5526d53d442582569a986c2b1322b29285dee71d9a78",
           "longueur": 4524,
           "subject": "Votre signalement n° 5F2C9A1E a bien été enregistré — Résidence Exemple",
         },
         {
-          "html": "f966300a5a03ec8091fea762918272b06bc7ed691ea17e83cb363d635e3c4298",
+          "html": "38f63f492016471a24cfa1fafeed08272f52f361a00d007a4e179aa80cae6407",
           "longueur": 5123,
           "subject": "Votre signalement n° 5F2C9A1E a bien été enregistré — Résidence Exemple",
         },
         {
-          "html": "d5dc3f5a03fea1dee2a957a24ecd2cc4d9d5eedce0e261542b42e60030a87333",
+          "html": "f6120ea763e956d2f883a0c22df8db813ea8df41a07ec7e3e3d1d4f8a0d5b546",
           "longueur": 4913,
           "subject": "A sua ocorrência n.º 5F2C9A1E foi registada — Résidence Exemple",
         },
@@ -92,7 +92,7 @@ describe('accusé de réception sans logo : HTML d’avant le logo', () => {
     expect(Object.keys(charge).sort()).toEqual(['html', 'subject', 'tags', 'to'])
     expect({ ...charge, html: empreinte(sansConsigne(String(charge.html), signalement())) }).toMatchInlineSnapshot(`
       {
-        "html": "2d8238161e197353437ec4098799c06cb869c28fe8fd7073e1da09a23d76aadd",
+        "html": "754aa6224ddac27cd7fd5526d53d442582569a986c2b1322b29285dee71d9a78",
         "subject": "Votre signalement n° 5F2C9A1E a bien été enregistré — Résidence Exemple",
         "tags": [
           {
@@ -125,19 +125,19 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
       [
         {
           "destinataire": "administrateur",
-          "html": "72e79ee3423cb02d8d88e332827494eb5557f0c887958bc9498f529c762be19d",
+          "html": "57cac9f866dcf6d6b38f5431b2903d5e015adacd38a3864680bc9928fb760c3b",
           "longueur": 5237,
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
         {
           "destinataire": "gestionnaire",
-          "html": "b62f1433eb59bb7da54661a66643fd4945b3294495cef07329575a6b6fd2ea09",
+          "html": "f6638f1f25df5dcecef2fc3d007313f2567a03b93833331a8a9d9c5bb9c658dc",
           "longueur": 5224,
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
         {
           "destinataire": "saisi",
-          "html": "f23d0aa91de60b20232afb16790dba596fc3ed09c119c05ff3445f66916daf39",
+          "html": "35d139c36777ca986ee560ee338ebb345742eb5d9827d1ba747f48ef9c54e05f",
           "longueur": 4933,
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
@@ -157,7 +157,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
     expect(lot.map((m) => ({ ...m, html: empreinte(String(m.html)) }))).toMatchInlineSnapshot(`
       [
         {
-          "html": "fbabc346c1856eee622fd6774d706b5b81cbf8e49d5b3f07dba4de9d042ba437",
+          "html": "0d16dfe95b299c0025d2fc68a41c8bae3e8ab2dc68c21d1171145c941b6b0573",
           "replyTo": "declarant@exemple.test",
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [
@@ -169,7 +169,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
           "to": "admin@exemple.test",
         },
         {
-          "html": "f4d4feb5dc72e35364c9335352815da631f1e519cf7166dfa5e0e4426d37fa5a",
+          "html": "30baae307e7cb34a4d8213b9a2bbeaa8ad794ea659d8bbb6c6efb2ea6eda1b4f",
           "replyTo": "declarant@exemple.test",
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [
@@ -181,7 +181,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
           "to": "gestion@exemple.test",
         },
         {
-          "html": "8c91a5dcc4161e08ac7a369c323085203bc4b84cb59c9f37d4f1922cca31aa5a",
+          "html": "3b4a38beb8e5257d2ba919f52fdbab82e23d569a89ef33b65e21404980e8f369",
           "replyTo": "declarant@exemple.test",
           "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [

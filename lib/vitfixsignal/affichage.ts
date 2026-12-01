@@ -288,7 +288,7 @@ export const TEXTES_TABLEAU_QR = {
     conflit_statut: 'Le statut a changé entre-temps : mettez à jour la page.',
     // Accès des gestionnaires (PR 2).
     deja_ouvert: 'L’accès de ce gestionnaire est déjà ouvert : il se connecte, ou utilise « Mot de passe oublié ».',
-    compte_autre_espace: 'Cette adresse est déjà celle d’un compte VitFix d’un autre espace : créez une fiche avec une autre adresse.',
+    compte_autre_espace: 'Cette adresse est déjà celle d’un compte Vitfix d’un autre espace : créez une fiche avec une autre adresse.',
     // Refus 403 d'un gestionnaire connecté (PR 2, lot 5) ; ses écrans ont leurs propres textes (affichage-gestionnaire.ts).
     acces_retire: 'Accès retiré : la fiche de ce compte est désactivée.',
     lecture_seule: 'Cette fiche est en lecture seule pour ce compte.',

@@ -207,7 +207,7 @@ describe('gabarit HTML (§ 5.2)', () => {
     expect(html).not.toMatch(/<img|src=|<script|url\(|background-image/i)
   })
 
-  it('aucune mention de VitFix ni de Vitfix Signal (hors adresse technique du lien de la page)', () => {
+  it('aucune mention de Vitfix ni de Vitfix Signal (hors adresse technique du lien de la page)', () => {
     for (const langue of ['fr', 'pt'] as const) {
       for (const modele of ['coupure_eau', 'annonce'] as const) {
         const m = message({ langue, modele })
@@ -223,9 +223,9 @@ describe('gabarit HTML (§ 5.2)', () => {
     }
   })
 
-  it('bandeau et signature au nom du cabinet (et non « VITFIX SIGNAL »)', () => {
+  it('bandeau et signature au nom du cabinet (et non « Vitfix Signal »)', () => {
     const { html } = message()
-    expect(html).not.toContain('VITFIX SIGNAL')
+    expect(html).not.toContain('Vitfix Signal')
     expect(html.match(/Cabinet Exemple/g)?.length).toBeGreaterThanOrEqual(3)
     const texte = html.indexOf('Pensez à faire une réserve d’eau.')
     const raison = html.indexOf(TEXTES_DIFFUSION_QR.fr.raison)
@@ -296,7 +296,7 @@ describe('gabarit HTML (§ 5.2)', () => {
     expect(hrefs(m.html)).toEqual([URL_PAGE, POLITIQUE])
   })
 
-  it('les gabarits existants gardent le bandeau VITFIX SIGNAL (cadre commun inchangé)', () => {
+  it('les gabarits existants gardent le bandeau Vitfix Signal (cadre commun inchangé)', () => {
     const s = {
       id: '5f2c9a1e-1111-4222-8333-444444444444', coproprieteId: 'c1', coproprieteNom: 'Résidence Exemple',
       prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'marie@exemple.test',
@@ -306,8 +306,8 @@ describe('gabarit HTML (§ 5.2)', () => {
       qualiteDeclarant: null, adresseProposee: '', signalementLieId: null,
       creeLe: '2026-11-04T13:05:00.000Z', misAJourLe: '2026-11-04T13:05:00.000Z',
     } as SignalementQr
-    expect(templateConfirmationQr({ copropriete: { nom: 'Résidence Exemple' }, signalement: s }).html).toContain('VITFIX SIGNAL')
-    expect(templateSignalementQr({ copropriete: { nom: 'Résidence Exemple', adresse: '' }, signalement: s }).html).toContain('VITFIX SIGNAL')
+    expect(templateConfirmationQr({ copropriete: { nom: 'Résidence Exemple' }, signalement: s }).html).toContain('Vitfix Signal')
+    expect(templateSignalementQr({ copropriete: { nom: 'Résidence Exemple', adresse: '' }, signalement: s }).html).toContain('Vitfix Signal')
   })
 })
 
@@ -496,7 +496,7 @@ describe('copie au cabinet (§ 5.6)', () => {
   it('auteur super admin : instruction écrite (date et référence), date d’envoi, nombre, périmètre ; objet et texte', () => {
     const { subject, html, text } = templateCopieCabinetDiffusionQr(diffusion())
     expect(subject).toBe('Copie — Résidence Exemple — Coupure d’eau le 14/11 de 9h à 10h')
-    const phrase = 'Copie — message envoyé par l’administrateur VitFix, sur votre instruction du 12 novembre 2026 '
+    const phrase = 'Copie — message envoyé par l’administrateur Vitfix, sur votre instruction du 12 novembre 2026 '
       + '(référence : courriel de la gestionnaire du 12/11/2026 10:02) le 13 novembre 2026 à 10:00 à 12 personnes (Bâtiment B).'
     expect(html).toContain(phrase)
     expect(text).toContain(phrase)
@@ -530,7 +530,7 @@ describe('copie au cabinet (§ 5.6)', () => {
     const { subject, html } = templateCopieCabinetDiffusionQr(diffusion({ langue: 'pt', libellePerimetre: 'Bloco B' }))
     expect(subject).toBe('Cópia — Résidence Exemple — Coupure d’eau le 14/11 de 9h à 10h')
     expect(html).toContain('<html lang="pt">')
-    expect(html).toContain('Cópia — mensagem enviada pelo administrador VitFix, conforme a vossa instrução de 12 de novembro de 2026 '
+    expect(html).toContain('Cópia — mensagem enviada pelo administrador Vitfix, conforme a vossa instrução de 12 de novembro de 2026 '
       + '(referência: courriel de la gestionnaire du 12/11/2026 10:02) em 13 de novembro de 2026 às 10:00 a 12 pessoas (Bloco B).')
   })
 
