@@ -23,7 +23,10 @@ import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
-import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { MESSAGES_REFUS_DOCUMENTS, messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { dateDuJourLocale, formaterDatePaiement } from '@/lib/documents/date-paiement'
+import { acomptesDeLaFacture, appliquerPaiement } from '@/lib/documents/paiement-facture'
+import PaiementFactureModal, { libellePayeeLe, type PaiementSaisi } from '@/components/dashboard/PaiementFactureModal'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { buildAcomptePrefill } from '@/lib/acompte-prefill'
@@ -600,21 +603,11 @@ function FacturesSectionV5({
   const estLeDocument = (d: PersistedDocument, cible: PersistedDocument): boolean =>
     optionsIdentite ? memeDocument(d, cible, optionsIdentite) : docIdentityKey(d) === docIdentityKey(cible)
 
-  // « Marquer payée » : passe la facture en statut payé (localStorage + state +
+  // « Marquer payée » de l'ARTISAN : passe la facture en statut payé (localStorage + state +
   // sync DB). RLS `factures_owner_update` autorise l'UPDATE ; le statut 'paid'
   // est valide (CHECK factures_status_check). Statut local 'paid' aligné sur la DB.
-  // Salarié invité d'une société : l'UPDATE depuis le navigateur ne touche AUCUNE ligne — la RLS de `factures`
-  // filtre sans renvoyer d'erreur — et l'écran annonçait « payée » avant que la facture ne redevienne impayée au
-  // rechargement. Le serveur le fait, borné au propriétaire. Rend le message d'échec à afficher, ou null.
-  const payeeParLeServeur = async (id: string | undefined, docNumber: string | undefined): Promise<string | null> => {
-    if (!id || !isStableDocId(id)) {
-      return tx("Impossible d'enregistrer « payée » pour {numero} : rouvrez-le depuis la liste.", { numero: docNumber || tx('ce document') })
-    }
-    const resultat = await changerEtatDocumentSociete('marquer_payee', 'facture', id)
-    // Refus du serveur dans la langue de l'écran (seul un salarié d'une société passe ici).
-    return resultat.ok ? null : messageRefusDocuments(resultat, locale === 'pt')
-  }
-
+  // Une société BTP (titulaire ou salarié invité) passe par la fenêtre de paiement et le serveur (payerAvecDate,
+  // plus bas) depuis le 01/12/2026 : le chemin des salariés invités qui vivait ici y a été repris.
   const markPaid = async (doc: PersistedDocument) => {
     const key = docIdentityKey(doc)
     if (!key) return
@@ -622,13 +615,7 @@ function FacturesSectionV5({
     // qu'après succès, sinon le toast mentait quand l'UPDATE échouait (le statut
     // régressait au rechargement). RLS factures_owner_update (WITH CHECK).
     const id = (doc as { id?: string }).id
-    if (estSousCompteSociete(artisan)) {
-      const echec = await payeeParLeServeur(id, doc.docNumber)
-      if (echec) {
-        toast.error(echec)
-        return
-      }
-    } else if (id && isStableDocId(id)) {
+    if (id && isStableDocId(id)) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error } = await (supabase.from('factures') as any).update({ status: 'paid' }).eq('id', id)
       if (error) {
@@ -660,6 +647,77 @@ function FacturesSectionV5({
     }
     setSavedDocuments(prev => prev.map(apply))
     toast.success(tx('Facture {numero} marquée payée', { numero: doc.docNumber }))
+  }
+
+  // Société BTP : « Marquer payée » ouvre la fenêtre de paiement (acomptes ou facture finale, avec le jour du
+  // paiement), demande de Frédéric du 01/12/2026. Artisan : markPaid ci-dessus, inchangé (règle n° 1).
+  const [paiementCible, setPaiementCible] = useState<PersistedDocument | null>(null)
+  const textePaiement = (cle: string, valeurs: Record<string, string | number>): string =>
+    t(`proDash.factures.paiement.${cle}`).replace(/\{(\w+)\}/g, (brut, nom: string) => (nom in valeurs ? String(valeurs[nom]) : brut))
+
+  /** Écrit un paiement en base avec son jour ; rend le message d'échec à afficher, ou null. */
+  const payerAvecDate = async (doc: PersistedDocument, jour: string): Promise<string | null> => {
+    const id = (doc as { id?: string }).id
+    if (id && isStableDocId(id)) {
+      // Serveur pour toute société (titulaire compris) : le jour est écrit dans le contenu du document (raw_data).
+      const resultat = await changerEtatDocumentSociete('marquer_payee', 'facture', id, { datePaiement: jour })
+      if (resultat.ok) return null
+      // Titulaire, facture restée dans ce navigateur (absente de la base : synchro refusée) : comme avant, elle
+      // passe « payée » ici seulement — l'UPDATE du navigateur ne touchait aucune ligne.
+      if (resultat.code === 'document_introuvable' && !estSousCompteSociete(artisan)) return null
+      if (resultat.code && Object.hasOwn(MESSAGES_REFUS_DOCUMENTS, resultat.code)) {
+        return messageRefusDocuments(resultat, locale === 'pt')
+      }
+      // Refus sans code : le texte du serveur est en français ; un écran portugais garde son propre message.
+      return locale !== 'pt' && resultat.message ? resultat.message : textePaiement('echec', { numero: doc.docNumber || '' })
+    }
+    if (estSousCompteSociete(artisan)) {
+      return tx("Impossible d'enregistrer « payée » pour {numero} : rouvrez-le depuis la liste.", { numero: doc.docNumber || tx('ce document') })
+    }
+    if (doc.docNumber) {
+      // Titulaire, document ancien sans identifiant stable : chemin d'avant (statut par numéro, RLS du propriétaire).
+      // Le jour reste dans ce navigateur (et son miroir user_storage).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase.from('factures') as any).update({ status: 'paid' }).eq('numero', doc.docNumber)
+      if (error) {
+        console.warn('[paiement] sync DB (legacy/numéro) échoué', error)
+        return textePaiement('echec', { numero: doc.docNumber })
+      }
+    }
+    return null
+  }
+
+  /** Enregistre les paiements un par un ; s'arrête au premier échec, en gardant ceux déjà enregistrés. */
+  const enregistrerPaiements = async (paiements: PaiementSaisi<PersistedDocument>[]) => {
+    const reussis: PaiementSaisi<PersistedDocument>[] = []
+    for (const paiement of paiements) {
+      const echec = await payerAvecDate(paiement.doc, paiement.date)
+      if (echec) {
+        toast.error(echec)
+        break
+      }
+      reussis.push(paiement)
+    }
+    if (reussis.length > 0) {
+      const apply = (d: PersistedDocument): PersistedDocument => {
+        const paiement = reussis.find(p => estLeDocument(d, p.doc))
+        return paiement ? appliquerPaiement(d, paiement.date) : d
+      }
+      if (artisan?.id) {
+        try {
+          const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]') as PersistedDocument[]
+          localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(docs.map(apply)))
+        } catch (err) {
+          // Quota du navigateur : la base a déjà le paiement, la liste se recharge depuis elle.
+          console.warn('[paiement] copie locale non écrite', err)
+        }
+      }
+      setSavedDocuments(prev => prev.map(apply))
+      toast.success(reussis.length === 1
+        ? textePaiement('toastUn', { numero: reussis[0].doc.docNumber || '', date: formaterDatePaiement(reussis[0].date) })
+        : textePaiement('toastPlusieurs', { nombre: reussis.length, numeros: reussis.map(p => p.doc.docNumber).join(', ') }))
+    }
+    if (reussis.length === paiements.length) setPaiementCible(null)
   }
   // Quick Actions « → Acompte » et « → Avoir » (méthode pro BTP 2026).
   // Cf. art. 289 CGI (acompte) + art. 272 CGI / BOI-TVA-DECLA-30-20-20-30 §70 (avoir).
@@ -706,7 +764,9 @@ function FacturesSectionV5({
       return { cls: 'v5-badge v5-badge-blue', label: t('proDash.factures.emise') }
     }
     if (status === 'payee' || status === 'paid') {
-      return { cls: 'v5-badge v5-badge-green', label: t('proDash.factures.payee') }
+      // Société BTP : jour du paiement noté dans la fenêtre « Payée » (« Payée le 01/12/2026 »). Artisan : inchangé.
+      const payeeLe = orgRole === 'pro_societe' ? libellePayeeLe(doc, t) : null
+      return { cls: 'v5-badge v5-badge-green', label: payeeLe ?? t('proDash.factures.payee') }
     }
     // En retard / remboursée (statuts DB) : sinon elles tombaient en « Brouillon ».
     if (status === 'overdue' || status === 'en_retard') {
@@ -988,7 +1048,11 @@ function FacturesSectionV5({
                         <button
                           className="v5-btn v5-btn-sm"
                           title={tx('Marquer cette facture comme payée')}
-                          onClick={e => { e.stopPropagation(); markPaid(doc) }}
+                          onClick={e => {
+                            e.stopPropagation()
+                            if (orgRole === 'pro_societe') setPaiementCible(doc)
+                            else void markPaid(doc)
+                          }}
                           style={{ borderColor: '#16a34a', color: '#15803d' }}
                         >
                           {tx('Marquer payée')}
@@ -1099,6 +1163,18 @@ function FacturesSectionV5({
               toast.error(message ?? tx("Impossible d'émettre l'acompte. Réessayez."), { id: tid })
             }
           }}
+        />
+      )}
+      {paiementCible && (
+        <PaiementFactureModal
+          facture={paiementCible}
+          acomptes={acomptesDeLaFacture(paiementCible, factureDocs)}
+          montantTtc={montantTtc}
+          locale={locale}
+          t={t}
+          aujourdHui={dateDuJourLocale()}
+          onClose={() => setPaiementCible(null)}
+          onConfirm={enregistrerPaiements}
         />
       )}
       {avoirParent && (

@@ -2644,7 +2644,28 @@
       "toAvoirAlreadyTitle": "Un avoir a déjà été émis sur cette facture",
       "emailSalutation": "Bonjour",
       "emailCorps": "Veuillez trouver ci-joint votre facture N°{docNumber} d'un montant de {montant} € HT.",
-      "emailFormule": "Cordialement"
+      "emailFormule": "Cordialement",
+      "paiement": {
+        "titre": "Paiement de {numero}",
+        "question": "Que règle ce paiement ?",
+        "ongletAcomptes": "Acomptes",
+        "ongletAcomptesAide": "Un ou plusieurs acomptes de cette facture",
+        "ongletFinale": "Facture finale",
+        "ongletFinaleAide": "Le solde : la facture est réglée",
+        "aucunAcompte": "Aucun acompte émis sur cette facture.",
+        "cocherAcomptes": "Cochez les acomptes reçus :",
+        "acompteNumero": "Acompte {ordre}",
+        "payeLe": "Payé le",
+        "payeeLe": "Payée le {date}",
+        "datePaiement": "Date du paiement",
+        "aideDate": "Date du jour par défaut : modifiable si le paiement a été reçu un autre jour.",
+        "dateInvalide": "Date invalide : choisissez aujourd'hui ou un jour passé.",
+        "annuler": "Annuler",
+        "enregistrer": "Enregistrer le paiement",
+        "toastUn": "{numero} : paiement du {date} enregistré",
+        "toastPlusieurs": "{nombre} paiements enregistrés : {numeros}",
+        "echec": "Le paiement de {numero} n'a pas été enregistré. Réessayez."
+      }
     },
     "documentsListe": {
       "toutTelecharger": "Tout télécharger",

@@ -2653,7 +2653,28 @@
       "toAvoirAlreadyTitle": "Já foi emitida uma nota de crédito sobre esta fatura",
       "emailSalutation": "Olá",
       "emailCorps": "Segue em anexo a sua fatura N.º{docNumber} no valor de {montant} € s/ IVA.",
-      "emailFormule": "Com os melhores cumprimentos"
+      "emailFormule": "Com os melhores cumprimentos",
+      "paiement": {
+        "titre": "Pagamento de {numero}",
+        "question": "O que liquida este pagamento?",
+        "ongletAcomptes": "Adiantamentos",
+        "ongletAcomptesAide": "Um ou mais adiantamentos desta fatura",
+        "ongletFinale": "Fatura final",
+        "ongletFinaleAide": "O saldo: a fatura fica liquidada",
+        "aucunAcompte": "Nenhum adiantamento emitido sobre esta fatura.",
+        "cocherAcomptes": "Assinale os adiantamentos recebidos:",
+        "acompteNumero": "Adiantamento {ordre}",
+        "payeLe": "Pago em",
+        "payeeLe": "Paga em {date}",
+        "datePaiement": "Data do pagamento",
+        "aideDate": "Data de hoje por omissão: pode alterá-la se o pagamento foi recebido noutro dia.",
+        "dateInvalide": "Data inválida: escolha hoje ou um dia anterior.",
+        "annuler": "Cancelar",
+        "enregistrer": "Registar o pagamento",
+        "toastUn": "{numero}: pagamento de {date} registado",
+        "toastPlusieurs": "{nombre} pagamentos registados: {numeros}",
+        "echec": "O pagamento de {numero} não foi registado. Tente novamente."
+      }
     },
     "documentsListe": {
       "toutTelecharger": "Descarregar tudo",

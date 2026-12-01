@@ -6,7 +6,9 @@
 // rechargement. Un mensonge silencieux sur l'état d'une facture est le pire défaut possible pour une secrétaire.
 //
 // Ces deux écritures passent donc par ici quand le compte n'est pas le titulaire de la société : rôle vérifié,
-// ligne bornée au propriétaire côté serveur, et un échec qui se voit.
+// ligne bornée au propriétaire côté serveur, et un échec qui se voit. Depuis le 01/12/2026, « Payée » avec son jour
+// de paiement (fenêtre « Payée » de la liste des factures BTP) passe ici pour TOUTE société, titulaire compris : le
+// jour est écrit dans le contenu du document (`raw_data`), qui ne se complète pas sans risque depuis le navigateur.
 //
 // Deux refus de principe :
 //   - cible désignée par son seul numéro : refusée. Une société BTP peut porter deux documents distincts au même
@@ -24,6 +26,9 @@ import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { isStableDocId } from '@/lib/devis-utils'
 import { proprietairePourEcriture, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
+import { colonneRawDataAbsente } from '@/lib/documents/champs-lecture'
+import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
+import { dateDePaiementValide, dernierJourAccepteServeur, horodatagePaiement } from '@/lib/documents/date-paiement'
 
 export const maxDuration = 15
 
@@ -31,7 +36,21 @@ const schemaEtat = z.object({
   action: z.enum(['marquer_payee', 'supprimer_brouillon']),
   docType: z.enum(['devis', 'facture']),
   id: z.string().min(1).max(100),
+  // « Payée » : jour du paiement (AAAA-MM-JJ), choisi dans la fenêtre « Payée » de la liste des factures BTP
+  // (01/12/2026). Absent : comportement d'avant, statut seul.
+  // Forme contrôlée plus bas (dateDePaiementValide), pour un refus que l'écran traduit.
+  datePaiement: z.string().max(40).optional(),
 })
+
+/** Statuts d'où une facture peut passer « payée » ; 'paid' : correction du jour de paiement. */
+const STATUTS_PAYABLES = new Set(['pending', 'overdue', 'paid'])
+
+const refusCode = (code: CodeRefusDocuments, status: number): NextResponse =>
+  NextResponse.json({ error: messageRefusFr(code), code }, { status })
+
+/** La base n'a pas (encore) la colonne `paid_at` : schéma de production différent des migrations du dépôt. */
+const colonnePaidAtAbsente = (erreur: { code?: string; message?: string } | null): boolean =>
+  !!erreur && /paid_at/.test(erreur.message || '') && (erreur.code === 'PGRST204' || erreur.code === '42703' || /does not exist|could not find/i.test(erreur.message || ''))
 
 /** Suppression d'un brouillon. Un document émis s'ANNULE : sinon la série légale perdrait un numéro. */
 async function supprimerBrouillon(
@@ -55,18 +74,49 @@ async function supprimerBrouillon(
   return NextResponse.json({ ok: true })
 }
 
-/** Passage en « payée », borné au propriétaire : c'est l'écriture que la RLS filtrait sans le dire. */
-async function marquerPayee(id: string, proprietaire: string): Promise<NextResponse> {
-  const { error } = await supabaseAdmin
-    .from('factures')
-    .update({ status: 'paid' })
-    .eq('id', id)
-    .eq('artisan_user_id', proprietaire)
+/**
+ * Passage en « payée », borné au propriétaire : c'est l'écriture que la RLS filtrait sans le dire.
+ *
+ * Avec un jour de paiement : il est écrit dans `paid_at` (midi UTC, lu par la déclaration sociale française, « CA
+ * encaissé ») et dans le contenu du document (`raw_data.paidAt`), d'où l'écran le relit après un rechargement ou sur un
+ * autre appareil, comme tout le reste du document (lib/document-sync.ts). Le reste du contenu est repris tel qu'il est
+ * en base : seul `paidAt` change.
+ */
+async function marquerPayee(id: string, proprietaire: string, datePaiement: string | undefined): Promise<NextResponse> {
+  const valeurs: Record<string, unknown> = { status: 'paid' }
+  if (datePaiement) {
+    valeurs.paid_at = horodatagePaiement(datePaiement)
+    const { data: contenu, error: erreurContenu } = await supabaseAdmin
+      .from('factures')
+      .select('raw_data')
+      .eq('id', id)
+      .eq('artisan_user_id', proprietaire)
+      .maybeSingle()
+    if (erreurContenu && !colonneRawDataAbsente(erreurContenu.message)) {
+      logger.error('[pro/documents/etat] contenu illisible avant paiement', { error: erreurContenu.message })
+      return refusCode('paiement_non_enregistre', 500)
+    }
+    const brut = (contenu as { raw_data?: unknown } | null)?.raw_data
+    if (brut && typeof brut === 'object' && !Array.isArray(brut)) {
+      valeurs.raw_data = { ...(brut as Record<string, unknown>), paidAt: datePaiement }
+    }
+  }
+
+  const ecrire = (v: Record<string, unknown>) =>
+    supabaseAdmin.from('factures').update(v).eq('id', id).eq('artisan_user_id', proprietaire)
+
+  let { error } = await ecrire(valeurs)
+  if (error && 'paid_at' in valeurs && colonnePaidAtAbsente(error)) {
+    // Base sans la colonne : le jour reste dans le contenu du document, que l'écran relit.
+    logger.warn('[pro/documents/etat] colonne paid_at absente : jour de paiement gardé dans raw_data seulement')
+    const { paid_at: _sansColonne, ...sansPaidAt } = valeurs
+    ;({ error } = await ecrire(sansPaidAt))
+  }
   if (error) {
     logger.error('[pro/documents/etat] passage en payée impossible', { error: error.message })
-    return NextResponse.json({ error: "L'enregistrement « payée » a échoué. Réessayez." }, { status: 500 })
+    return refusCode('paiement_non_enregistre', 500)
   }
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(datePaiement ? { datePaiement } : {}) })
 }
 
 export async function POST(request: NextRequest) {
@@ -88,6 +138,10 @@ export async function POST(request: NextRequest) {
 
   const { action, docType, id } = v.data
   const table: 'devis' | 'factures' = docType === 'facture' ? 'factures' : 'devis'
+  const datePaiement = action === 'marquer_payee' ? v.data.datePaiement : undefined
+  if (datePaiement !== undefined && !dateDePaiementValide(datePaiement, dernierJourAccepteServeur())) {
+    return refusCode('date_paiement_invalide', 400)
+  }
 
   if (!isStableDocId(id)) {
     return NextResponse.json(
@@ -100,7 +154,9 @@ export async function POST(request: NextRequest) {
   }
 
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
-  if (!acces.ok) return reponseRefusTitulaire(acces)
+  // Rôle sans droit d'écriture (403 sans code) : codé ici, pour que l'écran l'affiche dans sa langue au lieu d'un
+  // « réessayez » qui ne changerait rien. Même texte français qu'avant.
+  if (!acces.ok) return reponseRefusTitulaire(acces.code || acces.status !== 403 ? acces : { ...acces, code: 'aucun_droit_modification' })
 
   // Ligne bornée au propriétaire : un identifiant connu d'ailleurs ne suffit pas à toucher le document d'une
   // autre société.
@@ -115,13 +171,13 @@ export async function POST(request: NextRequest) {
     logger.error('[pro/documents/etat] lecture impossible', { table, error: erreurLecture.message })
     return NextResponse.json({ error: 'Document illisible. Réessayez dans un instant.' }, { status: 500 })
   }
-  if (!existante) {
-    return NextResponse.json({ error: 'Document introuvable dans votre entreprise.' }, { status: 404 })
-  }
+  if (!existante) return refusCode('document_introuvable', 404)
 
   const statut = (existante as { status?: string | null }).status ?? null
 
-  return action === 'supprimer_brouillon'
-    ? supprimerBrouillon(table, id, acces.proprietaire, statut)
-    : marquerPayee(id, acces.proprietaire)
+  if (action === 'supprimer_brouillon') return supprimerBrouillon(table, id, acces.proprietaire, statut)
+  // Annulée, remboursée, brouillon : le déclencheur de la base refuserait le passage (migration 079) avec une erreur
+  // 500 muette ; le motif est dit ici. Sans jour de paiement (appel d'avant le 01/12/2026), rien ne change.
+  if (datePaiement && !STATUTS_PAYABLES.has(statut ?? '')) return refusCode('facture_non_payable', 409)
+  return marquerPayee(id, acces.proprietaire, datePaiement)
 }

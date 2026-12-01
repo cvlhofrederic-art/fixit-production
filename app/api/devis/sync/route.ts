@@ -108,6 +108,26 @@ async function rattachementChantier(
   return { chantier_id: chantierId }
 }
 
+/**
+ * Contenu à enregistrer pour une facture déjà payée en base : le document reçu, complété du jour de paiement
+ * (`paidAt`) que la base porte déjà s'il n'en a pas. Lecture impossible : le document reçu tel quel.
+ */
+async function contenuAvecJourDePaiement(
+  docRec: Record<string, unknown>,
+  id: string,
+  proprietaire: string,
+): Promise<Record<string, unknown>> {
+  if (typeof docRec.paidAt === 'string' && docRec.paidAt) return docRec
+  const { data, error } = await supabaseAdmin
+    .from('factures').select('raw_data').eq('id', id).eq('artisan_user_id', proprietaire).maybeSingle()
+  if (error) {
+    logger.warn('[devis/sync] jour de paiement illisible : contenu enregistré tel quel', { erreur: error.message })
+    return docRec
+  }
+  const jour = (data as { raw_data?: { paidAt?: unknown } | null } | null)?.raw_data?.paidAt
+  return typeof jour === 'string' && jour ? { ...docRec, paidAt: jour } : docRec
+}
+
 function reponseNumeroEnDouble(): NextResponse {
   return NextResponse.json({
     error: 'numero_collision',
@@ -432,6 +452,13 @@ export async function POST(request: NextRequest) {
     }, { status: 409 })
   }
 
+  // Jour de paiement d'une facture de société BTP (fenêtre « Payée » de la liste des factures, 01/12/2026) : il vit
+  // dans le contenu du document (raw_data.paidAt), que le formulaire BTP ne connaît pas. Une facture payée enregistrée
+  // depuis le formulaire l'aurait effacé : il est repris de la base quand le document reçu n'en porte pas.
+  const contenu = estSocieteBtp && table === 'factures' && existingId && currentStatus === 'paid' && incomingStatus === 'paid'
+    ? await contenuAvecJourDePaiement(docRec, existingId, proprietaire)
+    : doc
+
   // Rattachement au chantier : présent seulement si le document entrant porte la clé, et seulement si le
   // chantier appartient à la société. Voir `rattachementChantier`.
   const rattachement = await rattachementChantier(docRec, proprietaire)
@@ -461,7 +488,7 @@ export async function POST(request: NextRequest) {
     frais_annexes: fraisAnnexes,
     items,
     status: incomingStatus,
-    raw_data: doc,
+    raw_data: contenu,
   }
 
   // Avoir : référence à la facture corrigée (factures uniquement, pas sur devis)

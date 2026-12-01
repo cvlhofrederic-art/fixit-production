@@ -801,7 +801,28 @@
       "aucuneFacture": "No invoices",
       "creerPremiereFacture": "Create your first compliant invoice",
       "creerFacture": "+ Create an invoice",
-      "supprimerFactureConfirm": "Delete this invoice"
+      "supprimerFactureConfirm": "Delete this invoice",
+      "paiement": {
+        "titre": "Payment of {numero}",
+        "question": "What does this payment settle?",
+        "ongletAcomptes": "Deposits",
+        "ongletAcomptesAide": "One or more deposit invoices of this invoice",
+        "ongletFinale": "Final invoice",
+        "ongletFinaleAide": "The balance: the invoice is settled",
+        "aucunAcompte": "No deposit invoice issued on this invoice.",
+        "cocherAcomptes": "Tick the deposits received:",
+        "acompteNumero": "Deposit {ordre}",
+        "payeLe": "Paid on",
+        "payeeLe": "Paid on {date}",
+        "datePaiement": "Payment date",
+        "aideDate": "Today by default: change it if the payment was received on another day.",
+        "dateInvalide": "Invalid date: choose today or an earlier day.",
+        "annuler": "Cancel",
+        "enregistrer": "Save the payment",
+        "toastUn": "{numero}: payment of {date} saved",
+        "toastPlusieurs": "{nombre} payments saved: {numeros}",
+        "echec": "The payment of {numero} was not saved. Try again."
+      }
     },
     "settings": {
       "title": "Settings",
