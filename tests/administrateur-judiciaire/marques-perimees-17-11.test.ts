@@ -66,7 +66,9 @@ describe('marques périmées retirées des en-têtes', () => {
     const { texte } = enTeteDuModule('etapes-dossier')
     expect(texte).not.toContain("la limite de l'étape suivante doit-elle partir de la première présentation")
     const apresHuit = apres(texte, '8. Point de départ tranché (J3, J50)')
-    const huit = apresHuit.slice(0, apresHuit.indexOf(' 9. '))
+    // la question n° 9 est fermée (J67, R24) : la n° 8 va jusqu'à la n° 10
+    expect(apresHuit).not.toContain(' 9. ')
+    const huit = apresHuit.slice(0, apresHuit.indexOf(' 10. '))
     expect(huit).toMatch(/recouvrement\.ts.*CPC art\. 642.*J67, R41/)
     // la question de droit n'est plus posée, et jamais à Frédéric (R41 : « Décide : le référent métier »)
     expect(huit).not.toMatch(/s'applique-t-elle/)
