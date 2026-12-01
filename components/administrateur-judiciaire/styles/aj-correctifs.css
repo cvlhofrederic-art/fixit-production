@@ -179,3 +179,63 @@
  */
 #aj-root .vfx-grille-echeances-mandats{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
 @media (max-width: 768px){#aj-root .vfx-grille-echeances-mandats{grid-template-columns:1fr}}
+
+/*
+ * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
+ * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
+ * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone »).
+ * Tests : tests/administrateur-judiciaire/correctifs-mise-en-page-module.test.tsx.
+ */
+
+/*
+ * Fil de la barre du haut tronqué sur ordinateur (« Banque & recouvrement » : 100 à 109 px affichés sur 137 à 1440 px).
+ * La barre donne la priorité au sélecteur de copropriété (choix du 29/10/2026, aj-selecteur-copro.css) ; le fil et la barre
+ * de recherche se réduisaient ensemble, au prorata de leur largeur, et la recherche s'arrêtait à 150 px. Elle se réduit
+ * maintenant avant le fil : un facteur de réduction de 100000 (celui du fil reste 1) lui fait absorber tout le manque
+ * de place (avec 1000, le fil perdait encore 0,3 px et ses dernières lettres passaient en points de suspension), et son minimum passe à 108 px, de quoi garder sa loupe et son raccourci « Ctrl K » (bordures 2, marges 20,
+ * loupe 14, deux écarts de 8, raccourci 52 px) ; le texte d'invite, lui, se coupe par des points de suspension. Le fil ne se
+ * réduit qu'une fois la recherche à son minimum. Le sélecteur garde sa priorité (largeur minimale de son contenu, inchangée).
+ * Sous 1280 px la barre de recherche est déjà remplacée par la loupe : rien ne change.
+ */
+#aj-root .vfx-recherche-globale{flex-shrink:100000;min-width:108px}
+
+/*
+ * Écran « AG élective » sur téléphone : ses deux panneaux restaient côte à côte (grille écrite en ligne dans
+ * AgElectiveModule.tsx, 1.3fr 1fr) ; « Projet d'ordre du jour » n'avait que 39 px pour son titre et son bouton « Modifier »
+ * sortait de l'écran. Même correctif que le tableau de bord ci-dessous : l'un sous l'autre sous 769 px, rien ne change au-dessus.
+ * Le fichier du module est touché par une maquette en cours : la règle retrouve la grille par son attribut style (!important,
+ * une déclaration en ligne l'emporte sinon) et par le panneau « Étapes de la convocation » (canal-progress), pour ne pas
+ * viser la grille de même forme de Cockpit.tsx. À remplacer par une classe quand ce fichier sera libre.
+ */
+@media (max-width: 768px){#aj-root div[style*="grid-template-columns: 1.3fr 1fr"]:has(> .panel .canal-progress){grid-template-columns:1fr !important}}
+
+/*
+ * « Suivi budgétaire cumulé » : quatre colonnes serrées sur téléphone (grille écrite en ligne dans TableauDeBordModule.tsx,
+ * 1.1fr 1fr 1fr 1.2fr) ; le panneau coupait les deux dernières. Elle passe ici, identique au-dessus de 768 px. Sur téléphone :
+ * autant de colonnes de 150 px au moins que la place en donne (une jusqu'à environ 430 px, puis deux), comme les indicateurs
+ * du tableau de bord (kpi-grid, ci-dessus) ; écart de 18 px entre les lignes et de 24 px entre les colonnes.
+ */
+#aj-root .vfx-grille-suivi-budgetaire{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.2fr;gap:32px;align-items:flex-end;margin-bottom:22px}
+@media (max-width: 768px){#aj-root .vfx-grille-suivi-budgetaire{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px}}
+
+/*
+ * Première colonne des tableaux au survol d'une ligne, sous 1025 px : la ligne se colore (--cream) mais la première colonne,
+ * collante, garde son fond blanc opaque (règle de la cellule ci-dessus). Elle prend la couleur du survol. Au-dessus de 1024 px,
+ * rien ne change.
+ */
+@media (max-width: 1024px){#aj-root .tbl tbody tr:hover td:first-child{background:var(--cream)}}
+
+/*
+ * Icône des en-têtes de panneau écrasée en pastille étroite sur téléphone, sur tous les panneaux (4 à 14 px au lieu de 28 px) :
+ * dans l'en-tête en ligne (flex), l'icône rétrécissait avec le titre. Une seule règle, pour tous les panneaux : elle garde ses
+ * 28 px. Les tableaux en fiches ne sont pas concernés. Au-dessus de 768 px, rien ne change.
+ */
+@media (max-width: 768px){#aj-root .panel-head .h-ico{flex-shrink:0}}
+
+/*
+ * « Échéances prioritaires » entre 1025 et 1100 px : le titre passait sur deux lignes (mesuré dans Chrome : deux lignes de
+ * 1025 à 1050 px, une seule ensuite). Même motif que sous 769 px (règle vfx-entete-a-la-ligne plus haut) : le titre garde sa
+ * largeur de texte et le lien passe sous lui quand la place manque. Réservé aux en-têtes qui le demandent (classe
+ * vfx-entete-a-la-ligne) ; au-dessus de 1100 px, rien ne change.
+ */
+@media (min-width: 1025px) and (max-width: 1100px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:0 1 auto;min-width:0}}
