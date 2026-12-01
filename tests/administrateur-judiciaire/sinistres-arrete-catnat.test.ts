@@ -39,6 +39,8 @@ import { depuisSinistres } from '@/lib/administrateur-judiciaire/domain/suivi-a-
 
 const CATNAT = 'Catastrophes naturelles'
 const A_SAISIR = "catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir"
+const CONTRAT_PLUS_LONG =
+  'délai du contrat plus long (60 jours ouvrés depuis la connaissance, soit le 22/01/2027) : le contrat peut accorder plus, à vérifier sur la police'
 
 const saisie = (surcharge: Partial<SaisieSinistre> = {}): SaisieSinistre => ({
   coproprieteId: 'copro-1',
@@ -115,11 +117,47 @@ describe('F54 — repères de délais (reperesDelaisSinistre)', () => {
     expect(jourSemaine('2026-12-05')).toBe(6)
   })
 
-  it('date remplie : le délai du contrat ne joue pas (délai fixé par la loi) ; une déclaration postérieure est tardive', () => {
+  it('date remplie : le délai du contrat ne déplace pas le repère ; une déclaration postérieure est tardive', () => {
     const avecContrat = reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '2026-11-02' }), { delaiContratJoursOuvres: 60 })
     expect(avecContrat).toMatchObject({ declarationAuPlusTard: '2026-12-02', delaiDuContrat: false })
     expect(reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '2026-11-02', dateDeclaration: '2026-12-03' }))?.declarationTardive).toBe(true)
     expect(reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '2026-11-02', dateDeclaration: '2026-12-02' }))?.declarationTardive).toBe(false)
+  })
+
+  // Relecture du 01/12/2026 : « nonobstant toute stipulation contraire » (L. 125-2, al. 4) protège l'assuré ; qu'une
+  // clause plus favorable reste valable n'est pas vérifié. Le repère du texte est gardé (le plus tôt), jamais en silence.
+  it('date remplie, délai du contrat qui mène plus loin que publication + 30 jours : repère gardé, « à confirmer »', () => {
+    // Connaissance du mardi 27/10/2026 + 60 jours ouvrés (11/11, 25/12 et 01/01 fériés) : vendredi 22/01/2027.
+    const avecContrat = reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '2026-11-02' }), { delaiContratJoursOuvres: 60 })
+    expect(avecContrat).toMatchObject({
+      publicationArrete: '2026-11-02',
+      declarationAuPlusTard: '2026-12-02',
+      delaiDuContrat: false,
+      declarationAConfirmer: CONTRAT_PLUS_LONG,
+      prescriptionAConfirmer: null,
+    })
+    // Même justification du repère : la raison s'ajoute, elle ne remplace rien.
+    expect(avecContrat?.justificationDeclaration).toBe(
+      reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '2026-11-02' }))?.justificationDeclaration,
+    )
+  })
+
+  it('date remplie, délai du contrat qui ne dépasse pas publication + 30 jours, ou non saisi : aucune raison « à confirmer »', () => {
+    const publie = fiche({ datePublicationArreteCatNat: '2026-11-02' })
+    // 25 jours ouvrés depuis le 27/10/2026 : mercredi 02/12/2026, le jour même du repère ; 26 : le lendemain.
+    for (const delaiContratJoursOuvres of [undefined, 0, 5, 25])
+      expect(reperesDelaisSinistre(publie, { delaiContratJoursOuvres })).toMatchObject({ declarationAuPlusTard: '2026-12-02', declarationAConfirmer: null })
+    expect(reperesDelaisSinistre(publie, { delaiContratJoursOuvres: 26 })?.declarationAConfirmer).toBe(
+      'délai du contrat plus long (26 jours ouvrés depuis la connaissance, soit le 03/12/2026) : le contrat peut accorder plus, à vérifier sur la police',
+    )
+  })
+
+  it('date remplie : pas de délai en jours ouvrés (repère en jours calendaires) ; date vide ou à corriger : cinq jours ouvrés', () => {
+    const publie = fiche({ datePublicationArreteCatNat: '2026-11-02' })
+    expect(reperesDelaisSinistre(publie)?.delaiDeclarationJoursOuvres).toBeNull()
+    expect(reperesDelaisSinistre(publie, { delaiContratJoursOuvres: 60 })?.delaiDeclarationJoursOuvres).toBeNull()
+    expect(reperesDelaisSinistre(fiche())?.delaiDeclarationJoursOuvres).toBe(5)
+    expect(reperesDelaisSinistre(fiche({ datePublicationArreteCatNat: '9999-12-15' }))?.delaiDeclarationJoursOuvres).toBe(5)
   })
 
   it('date vide : connaissance + cinq jours ouvrés, « à confirmer », libellé de la décision', () => {
@@ -161,6 +199,15 @@ describe('F54 — contrôle du délai de déclaration (controlerDelaiDeclaration
       fondements: ['C. assur. art. L. 125-2', 'C. assur. art. D. 125-6'],
       message: 'Sinistre à déclarer, repère indicatif au 02/12/2026.',
     })
+  })
+
+  it('le délai du contrat ne change ni le repère ni son délai : trente jours calendaires, jamais « jours ouvrés »', () => {
+    const sinistre = identifie({ datePublicationArreteCatNat: '2026-11-02' })
+    for (const delaiContratJoursOuvres of [undefined, 10, 60])
+      expect(controlerDelaiDeclaration(sinistre, [], { aujourdhui: AUJOURDHUI, delaiContratJoursOuvres })).toMatchObject({
+        declarationAuPlusTard: '2026-12-02',
+        delai: { jours: 30, unite: 'jours' },
+      })
   })
 
   it('même repère que reperesDelaisSinistre : la synthèse peut afficher sa justification', () => {
@@ -218,6 +265,28 @@ describe('F54 — suivi « à faire » (depuisSinistres)', () => {
       libelle:
         "Sinistre — à déclarer au plus tard le 02/12/2026 (30 jours après la publication de l'arrêté du 02/11/2026 ; C. assur. art. L. 125-2 et D. 125-6)",
     })
+  })
+
+  it('date remplie, délai du contrat plus long : même date, marque « à confirmer », « le contrat peut accorder plus »', () => {
+    const [element] = depuisSinistres([
+      { id: 'S', mandatId: 'M1', libelle: 'Sinistre', fiche: fiche({ datePublicationArreteCatNat: '2026-11-02' }), delaiContratJoursOuvres: 60 },
+    ])
+    expect(element).toMatchObject({
+      nature: 'a_declarer',
+      date: '2026-12-02',
+      aConfirmer: true,
+      libelle:
+        "Sinistre — à déclarer au plus tard le 02/12/2026 (30 jours après la publication de l'arrêté du 02/11/2026 ; C. assur. art. L. 125-2 et D. 125-6)" +
+        ` — à confirmer, ${CONTRAT_PLUS_LONG}`,
+    })
+  })
+
+  it('date remplie, délai du contrat plus court : libellé et date inchangés, sans marque', () => {
+    const [element] = depuisSinistres([
+      { id: 'S', mandatId: 'M1', libelle: 'Sinistre', fiche: fiche({ datePublicationArreteCatNat: '2026-11-02' }), delaiContratJoursOuvres: 10 },
+    ])
+    expect(element).toEqual(aDeclarer({ datePublicationArreteCatNat: '2026-11-02' }))
+    expect(element).toMatchObject({ date: '2026-12-02', aConfirmer: false })
   })
 
   it('date vide : connaissance + cinq jours ouvrés, « à confirmer », libellé « date de l’arrêté à saisir »', () => {

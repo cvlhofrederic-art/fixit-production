@@ -642,7 +642,8 @@ function repereDeclaration(fiche: FicheSinistre, options: OptionsDelaiDeclaratio
     ...droitCommun,
     date: reperes.declarationAuPlusTard,
     dateReportee: null,
-    delai: { jours: reperes.delaiDeclarationJoursOuvres, unite: 'jours_ouvres' },
+    // Null : repère en jours calendaires (catastrophe naturelle datée de son arrêté), traité plus haut, jamais ici.
+    delai: reperes.delaiDeclarationJoursOuvres === null ? null : { jours: reperes.delaiDeclarationJoursOuvres, unite: 'jours_ouvres' },
     motifSansRepere: '',
   }
 }

@@ -593,8 +593,11 @@ function regimeAConfirmer(sinistre: FicheCatastropheNaturelle): RegimeAConfirmer
 export interface ReperesDelaisSinistre {
   /** Minimum légal de l'art. L. 113-2, 4° pour ce type (vol : 2 jours ouvrés ; dommages-ouvrage : aucun, J67, R52). */
   minimumLegalJoursOuvres: number
-  /** Délai en jours ouvrés depuis la connaissance ; sans objet quand la publication de l'arrêté fait le repère. */
-  delaiDeclarationJoursOuvres: number
+  /**
+   * Délai en jours ouvrés depuis la connaissance ; null quand la publication de l'arrêté fait le repère : il est alors en
+   * jours calendaires (DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours), jamais « cinq jours ouvrés ».
+   */
+  delaiDeclarationJoursOuvres: number | null
   /** Le délai du contrat, saisi et au moins égal au minimum légal, est retenu. */
   delaiDuContrat: boolean
   /**
@@ -604,7 +607,11 @@ export interface ReperesDelaisSinistre {
   publicationArrete: string | null
   /** Un vol a pu être rangé sous ce type : la date suppose qu'il n'y en a pas eu (J67, R49). */
   volPossible: boolean
-  /** Le minimum de L. 113-2, 4° n'est pas sûrement le délai de ce type : raison (REGIMES_A_CONFIRMER) ; null : il l'est. */
+  /**
+   * Le repère de déclaration n'est pas sûr : raison. Le minimum de L. 113-2, 4° n'est pas sûrement le délai de ce type
+   * (REGIMES_A_CONFIRMER) ; ou, catastrophe naturelle datée de son arrêté, le délai du contrat mène plus loin que
+   * « publication + 30 jours » (contratPlusLongAConfirmer). Null : le repère est celui du texte, sans réserve.
+   */
   declarationAConfirmer: string | null
   declarationAuPlusTard: string
   /** Aucun délai (dommages-ouvrage sans délai de la police) : à déclarer dès la connaissance (J67, R52). */
@@ -649,13 +656,14 @@ const FONDEMENT_PRESCRIPTION = 'C. assur. art. L. 114-1'
 
 /**
  * Catastrophe naturelle dont la publication de l'arrêté est saisie (F54) : publication + 30 jours calendaires, sans
- * report ; le délai du contrat n'y joue pas (clause réputée incluse, nonobstant toute stipulation contraire : L. 125-2,
- * al. 4). Justification affichée sous un titre « repère indicatif » : « repère au » (#759, point 19).
+ * report ; le délai du contrat ne déplace pas ce repère (clause réputée incluse, nonobstant toute stipulation
+ * contraire : L. 125-2, al. 4 ; un délai du contrat plus long : contratPlusLongAConfirmer). Aucun délai en jours
+ * ouvrés. Justification affichée sous un titre « repère indicatif » : « repère au » (#759, point 19).
  */
-function repereDeclarationCatastropheNaturelle(publication: string, minimumLegalJoursOuvres: number): RepereDeclarationSinistre {
+function repereDeclarationCatastropheNaturelle(publication: string): RepereDeclarationSinistre {
   const declarationAuPlusTard = declarationAuPlusTardCatastropheNaturelle(publication)
   return {
-    delaiDeclarationJoursOuvres: minimumLegalJoursOuvres,
+    delaiDeclarationJoursOuvres: null,
     delaiDuContrat: false,
     publicationArrete: publication,
     declarationAuPlusTard,
@@ -666,6 +674,21 @@ function repereDeclarationCatastropheNaturelle(publication: string, minimumLegal
     fondements: ['C. assur. art. L. 125-2', 'C. assur. art. D. 125-6', FONDEMENT_PRESCRIPTION],
     avertissement: AVERTISSEMENT_REPERES_CATASTROPHE_NATURELLE,
   }
+}
+
+/**
+ * Catastrophe naturelle datée de son arrêté, délai du contrat saisi : s'il mène plus loin que « publication + 30 jours »,
+ * le repère reste celui du texte (le plus tôt), mais jamais en silence : raison « à confirmer ». L. 125-2, al. 4 répute
+ * la clause incluse « nonobstant toute stipulation contraire », ce qui protège l'assuré ; qu'une clause plus favorable
+ * reste valable n'est pas vérifié (relecture du 01/12/2026 : question ouverte, à trancher par le référent métier).
+ * Null : pas de délai du contrat, ou il ne dépasse pas le repère.
+ */
+function contratPlusLongAConfirmer(dateConnaissance: string, repere: string, delaiContratJoursOuvres: number | undefined): string | null {
+  if (delaiContratJoursOuvres === undefined || delaiContratJoursOuvres <= 0) return null
+  const selonContrat = ajouterJoursOuvres(dateConnaissance, delaiContratJoursOuvres)
+  return selonContrat > repere
+    ? `délai du contrat plus long (${delaiContratJoursOuvres} jours ouvrés depuis la connaissance, soit le ${fr(selonContrat)}) : le contrat peut accorder plus, à vérifier sur la police`
+    : null
 }
 
 /** Droit commun et dommages-ouvrage : jours ouvrés depuis la connaissance (minimum légal ou délai du contrat). */
@@ -712,15 +735,20 @@ export function reperesDelaisSinistre(
   const declaration =
     publication === null
       ? repereDeclarationDepuisConnaissance(sinistre, minimumLegalJoursOuvres, delaiContratJoursOuvres)
-      : repereDeclarationCatastropheNaturelle(publication, minimumLegalJoursOuvres)
+      : repereDeclarationCatastropheNaturelle(publication)
   const prescription = ajouterMois(sinistre.dateSurvenance, PRESCRIPTION_MOIS)
-  // La règle propre de la catastrophe naturelle est appliquée : plus de raison « à confirmer » pour la déclaration.
+  // La règle propre de la catastrophe naturelle est appliquée : plus de raison « à confirmer » tirée du type ; seule
+  // reste celle d'un délai du contrat qui mène plus loin que le repère.
   const regime = publication === null ? regimeAConfirmer(sinistre) : undefined
+  const declarationAConfirmer =
+    publication === null
+      ? (regime?.declaration ?? null)
+      : contratPlusLongAConfirmer(sinistre.dateConnaissance, declaration.declarationAuPlusTard, delaiContratJoursOuvres)
   return {
     minimumLegalJoursOuvres,
     ...declaration,
     volPossible: TYPES_VOL_POSSIBLE.has(sinistre.type),
-    declarationAConfirmer: regime?.declaration ?? null,
+    declarationAConfirmer,
     declarationTardive:
       !declaration.desLaConnaissance && sinistre.dateDeclaration !== null && sinistre.dateDeclaration > declaration.declarationAuPlusTard,
     prescription,

@@ -918,13 +918,17 @@ const A_DECLARER_DES_LA_CONNAISSANCE = 'à déclarer dès la connaissance (L. 11
  * tard » (J67, R49), ou repère à confirmer avec sa raison quand le minimum légal n'est pas sûr (relecture). Catastrophe
  * naturelle dont la fiche porte la date de publication de l'arrêté (décision du 30/11/2026, partie C, F54) : date « au
  * plus tard » trente jours après cette publication ; sans cette date, repère à confirmer, « date de l'arrêté à saisir ».
+ * Un délai du contrat qui mène plus loin que ces trente jours n'est pas tu : même date, suivie de « à confirmer » et de
+ * « le contrat peut accorder plus », mention que garde le droit commun (relecture du 01/12/2026).
  */
 const delaiADeclarer = (reperes: ReperesDelaisSinistre): string => {
   if (reperes.desLaConnaissance) return A_DECLARER_DES_LA_CONNAISSANCE
   const date = dateIsoVersFr(reperes.declarationAuPlusTard)
+  if (reperes.publicationArrete !== null) {
+    const auPlusTard = `à déclarer au plus tard le ${date} (${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours après la publication de l'arrêté du ${dateIsoVersFr(reperes.publicationArrete)} ; C. assur. art. L. 125-2 et D. 125-6)`
+    return reperes.declarationAConfirmer === null ? auPlusTard : `${auPlusTard} — à confirmer, ${reperes.declarationAConfirmer}`
+  }
   if (reperes.declarationAConfirmer !== null) return `repère de déclaration du ${date} à confirmer, ${reperes.declarationAConfirmer}`
-  if (reperes.publicationArrete !== null)
-    return `à déclarer au plus tard le ${date} (${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours après la publication de l'arrêté du ${dateIsoVersFr(reperes.publicationArrete)} ; C. assur. art. L. 125-2 et D. 125-6)`
   const delai = reperes.delaiDuContrat ? 'délai du contrat ; C. assur. art. L. 113-2, 4°' : 'minimum légal, C. assur. art. L. 113-2, 4° ; le contrat peut accorder plus'
   return `à déclarer au plus tard le ${date} (${delai})`
 }
@@ -958,7 +962,8 @@ const libellePrescription = (libelle: string, reperes: ReperesDelaisSinistre): s
  * (C. assur. art. L. 114-3). Restent `aConfirmer` : la déclaration d'un type sous lequel un vol a pu être rangé (J67, R49) ;
  * relecture de R49, celle d'un type au délai propre ou non établi (garantie impayés, catastrophe naturelle sans date de
  * publication de l'arrêté) et la prescription de la garantie impayés (sinistres.REGIMES_A_CONFIRMER). Catastrophe
- * naturelle dont la fiche porte cette date (F54) : échéance « publication + 30 jours », sans marque. Dommages-ouvrage,
+ * naturelle dont la fiche porte cette date (F54) : échéance « publication + 30 jours », sans marque, sauf un délai du
+ * contrat qui mène plus loin (même échéance, « à confirmer » : le contrat peut accorder plus). Dommages-ouvrage,
  * règle propre (J67, R52), sans marque : sans délai de la police, élément « à déclarer » daté du jour de la
  * connaissance, sans repère de cinq jours ouvrés ; avec un délai de la police, ce délai.
  * Indemnité différée non réglée : à réclamer depuis le règlement de l'indemnité immédiate (à défaut le rapport, la
