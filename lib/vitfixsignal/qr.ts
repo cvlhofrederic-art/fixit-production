@@ -158,7 +158,7 @@ function dessinerAfficheQr(pdf: DocumentPdf, affiche: AfficheQr, logo: LogoAffic
   pdf.setTextColor(201, 168, 76)
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(13)
-  pdf.text('Vitfix Signal', centre, 16, { align: 'center' })
+  pdf.text('VITFIX SIGNAL', centre, 16, { align: 'center' })
   pdf.setTextColor(255, 255, 255)
   pdf.setFontSize(24)
   pdf.text('Un problème dans la copropriété ?', centre, 30, { align: 'center' })

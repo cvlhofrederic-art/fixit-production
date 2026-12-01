@@ -96,7 +96,7 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "text",
-          "Vitfix Signal",
+          "VITFIX SIGNAL",
           105,
           16,
           {
@@ -309,7 +309,7 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "text",
-          "Vitfix Signal",
+          "VITFIX SIGNAL",
           105,
           16,
           {
@@ -505,7 +505,7 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "text",
-          "Vitfix Signal",
+          "VITFIX SIGNAL",
           105,
           16,
           {
@@ -695,9 +695,7 @@ describe('avec logo : zone blanche sous le bandeau, au-dessus du nom de la copro
     const nom = avec.textes.find((t) => t.t === COPRO.nom)
     expect(nom?.y).toBeGreaterThan(logo.y + logo.h + 5)
     for (const t of sans.textes) {
-      // Même texte, même rang (l'en-tête et le pied portent désormais la même graphie « Vitfix Signal »).
-      const rang = sans.textes.filter((x) => x.t === t.t).indexOf(t)
-      const homologue = avec.textes.filter((x) => x.t === t.t)[rang]
+      const homologue = avec.textes.find((x) => x.t === t.t)
       const fixe = t.y <= 30 || t.y >= 272
       expect(homologue?.y, t.t).toBe(fixe ? t.y : t.y + decalage)
     }

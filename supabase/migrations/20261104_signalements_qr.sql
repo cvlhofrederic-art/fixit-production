@@ -90,7 +90,7 @@ CREATE OR REPLACE TRIGGER trg_signalements_qr_updated_at
   BEFORE UPDATE ON signalements_qr
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- ── 5. Copropriété de test demandée par Frédéric : « Parc Bois Fictif », jeton aléatoire ──
+-- ── 5. Copropriété de test demandée par le référent métier : « Parc Bois Fictif », jeton aléatoire ──
 INSERT INTO signalements_qr_coproprietes (nom, adresse, jeton)
 SELECT 'Parc Bois Fictif', '', replace(gen_random_uuid()::text, '-', '')
 WHERE NOT EXISTS (SELECT 1 FROM signalements_qr_coproprietes WHERE nom = 'Parc Bois Fictif');

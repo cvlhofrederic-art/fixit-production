@@ -780,7 +780,7 @@ describe('accusé de réception : structure figée (droit § 5.4, « à verrouil
     creeLe: '2026-11-04T14:05:00.000Z', misAJourLe: '2026-11-04T14:05:00.000Z',
   }
 
-  const ENTETE = ['Vitfix Signal', 'Votre signalement est enregistré']
+  const ENTETE = ['VITFIX SIGNAL', 'Votre signalement est enregistré']
   // R70 du dossier téléphonie (14/11/2026, brouillon : textes du référent métier, présentation Frédéric) : un signalement URGENT porte
   // en tête la consigne d'appel aux secours (ni lien, ni bouton, aucune information sur l'immeuble) ; les autres
   // priorités gardent l'accusé d'avant. Bloc ajouté : note juridique (droit § 5.4) à relire par le référent métier.

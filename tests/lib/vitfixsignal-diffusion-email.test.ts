@@ -223,9 +223,9 @@ describe('gabarit HTML (§ 5.2)', () => {
     }
   })
 
-  it('bandeau et signature au nom du cabinet (et non « Vitfix Signal »)', () => {
+  it('bandeau et signature au nom du cabinet (et non « VITFIX SIGNAL »)', () => {
     const { html } = message()
-    expect(html).not.toContain('Vitfix Signal')
+    expect(html).not.toContain('VITFIX SIGNAL')
     expect(html.match(/Cabinet Exemple/g)?.length).toBeGreaterThanOrEqual(3)
     const texte = html.indexOf('Pensez à faire une réserve d’eau.')
     const raison = html.indexOf(TEXTES_DIFFUSION_QR.fr.raison)
@@ -296,7 +296,7 @@ describe('gabarit HTML (§ 5.2)', () => {
     expect(hrefs(m.html)).toEqual([URL_PAGE, POLITIQUE])
   })
 
-  it('les gabarits existants gardent le bandeau Vitfix Signal (cadre commun inchangé)', () => {
+  it('les gabarits existants gardent le bandeau VITFIX SIGNAL (cadre commun inchangé)', () => {
     const s = {
       id: '5f2c9a1e-1111-4222-8333-444444444444', coproprieteId: 'c1', coproprieteNom: 'Résidence Exemple',
       prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'marie@exemple.test',
@@ -306,8 +306,8 @@ describe('gabarit HTML (§ 5.2)', () => {
       qualiteDeclarant: null, adresseProposee: '', signalementLieId: null,
       creeLe: '2026-11-04T13:05:00.000Z', misAJourLe: '2026-11-04T13:05:00.000Z',
     } as SignalementQr
-    expect(templateConfirmationQr({ copropriete: { nom: 'Résidence Exemple' }, signalement: s }).html).toContain('Vitfix Signal')
-    expect(templateSignalementQr({ copropriete: { nom: 'Résidence Exemple', adresse: '' }, signalement: s }).html).toContain('Vitfix Signal')
+    expect(templateConfirmationQr({ copropriete: { nom: 'Résidence Exemple' }, signalement: s }).html).toContain('VITFIX SIGNAL')
+    expect(templateSignalementQr({ copropriete: { nom: 'Résidence Exemple', adresse: '' }, signalement: s }).html).toContain('VITFIX SIGNAL')
   })
 })
 

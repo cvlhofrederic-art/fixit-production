@@ -185,7 +185,7 @@ function cadreEmailQr(p: {
       <table width="600" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06);">${p.logoHtml ? `
         ${p.logoHtml}` : ''}
         <tr><td style="background:#0D1B2E;padding:24px 32px;">
-          <span style="color:#C9A84C;font-size:13px;font-weight:700;letter-spacing:1.5px;">${p.bandeauHtml ?? 'Vitfix Signal'}</span><br/>
+          <span style="color:#C9A84C;font-size:13px;font-weight:700;letter-spacing:1.5px;">${p.bandeauHtml ?? 'VITFIX SIGNAL'}</span><br/>
           <span style="color:#FFFFFF;font-size:22px;font-weight:700;">${p.titreHtml}</span>
         </td></tr>
         <tr><td style="padding:28px 32px;">
