@@ -44,7 +44,6 @@ async function rendre() {
   return { push: pushCourant }
 }
 
-
 /** Rôles ARIA d'un tableau en fiches : le CSS le passe en blocs sur téléphone, les rôles gardent sa structure. */
 function verifierRolesTableau(tableau: HTMLElement) {
   expect(tableau).toHaveAttribute('role', 'table')

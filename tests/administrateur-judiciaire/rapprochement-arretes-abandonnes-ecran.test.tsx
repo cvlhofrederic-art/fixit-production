@@ -29,7 +29,6 @@ import { cliquerEtAttendre as cliquerEtAttendreToast, dansPanneau, dialogue, mon
  * Base de démonstration (date figée au 04/06/2026), comme rapprochement-ecran.test.tsx.
  */
 
-
 /** Compte sans aucun arrêté, pas même abandonné. */
 const AUCUN_ARRETE = 'Aucun arrêté pour ce compte.'
 /** Compte dont il ne reste que des arrêtés abandonnés, affichés dans « Arrêtés du compte ». */
