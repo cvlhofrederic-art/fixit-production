@@ -86,7 +86,7 @@ import type { Identite } from '@/lib/administrateur-judiciaire/domain/identites-
  * la date de réception n'est pas une date valide (AAAA-MM-JJ) ne remplace pas le refus. L'écrit n'est pas un champ du
  * module : enregistrer un accord (sens « accord », recuLe) suppose ce justificatif écrit. 🔵 Par cohérence, un tel accord
  * sans date valable ne vaut pas non plus accord en vigueur (accordElectroniqueEnVigueur : consentement de J53, accord
- * exprès d'avant le 25/12/2025), ce que J59 ne dit pas : lecture prudente, à confirmer par le référent métier. Effet de l'accord :
+ * exprès d'avant le 25/12/2025), ce que J59 ne disait pas, étendu par J66 (décision du 17/11/2026) à tout usage, consentement de J53 compris. Effet de l'accord :
  * le lendemain du huitième jour suivant sa réception depuis J74 (ci-dessous), et non plus dès sa réception.
  *
  * Décision du 18/11/2026 (registre des décisions juridiques, J74 ; question Q7, J67, R18 ; texte lu : D. 1967
@@ -467,7 +467,7 @@ export function creerConsentementVoieElectronique(saisie: ConsentementVoieElectr
  * Accord dont la date de réception n'est pas une date valide (AAAA-MM-JJ), tel qu'une base ou une reprise peut le porter
  * sans passer par creerConsentementVoieElectronique : sans preuve datée, il ne l'emporte pas sur un refus (décision
  * du 17/11/2026, J59) ; 🔵 par cohérence, il ne vaut pas non plus accord en vigueur (accordElectroniqueEnVigueur ;
- * extension que J59 ne dit pas, à confirmer par le référent métier). Les refus et retraits ne sont pas concernés.
+ * extension que J59 ne disait pas, étendue par J66 (décision du 17/11/2026)). Les refus et retraits ne sont pas concernés.
  */
 const estAccordSansDateValable = (c: ConsentementVoieElectronique): boolean => c.sens === 'accord' && !estDateIsoValide(c.recuLe)
 
@@ -547,7 +547,7 @@ function etatDeLAccord({ identiteId, consentements, date }: ConsentementsALaDate
  * Accord à la voie électronique en vigueur à la date : le dernier accord reçu au plus tard ce jour-là, sans refus ni
  * retrait reçu depuis (au plus tard ce jour-là) ; donné après un refus ou un retrait, à son effet seulement (J74, à toute
  * date, 🔵 en-tête ; avant : accordElectroniqueEnAttente) ; null sinon. 🔵 Un accord sans date de réception valide est
- * écarté, par cohérence avec demandesDepuisConsentements (J59) : extension que J59 ne dit pas, à confirmer par le référent métier
+ * écarté, par cohérence avec demandesDepuisConsentements (J59) : extension que J59 ne disait pas, étendue par J66 (décision du 17/11/2026)
  * (en-tête).
  */
 export function accordElectroniqueEnVigueur(lecture: ConsentementsALaDate): ConsentementVoieElectronique | null {

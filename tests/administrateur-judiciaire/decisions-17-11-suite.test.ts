@@ -1,4 +1,6 @@
 import './fuseau-paris'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { creerReglagesComptesCabinet } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { CourrierSuivi } from '@/lib/administrateur-judiciaire/domain/courriers'
@@ -291,9 +293,17 @@ describe('J59 — refus reçu avant le 25/12/2025 puis accord reçu depuis : l�
     // Le refus seul est nommé par J59 ; le retrait suit la lecture de J50.
     expect(j59).not.toMatch(/un refus de la voie électronique \(ou un retrait d'accord\)/)
     expect(j59).toMatch(/retrait d'accord, assimilé au refus par J50/)
-    // Accord en vigueur (J53, accord exprès d'avant le 25/12/2025) : extension prudente, non dite par J59, à confirmer.
+    // Accord en vigueur (J53, accord exprès d'avant le 25/12/2025) : extension non dite par J59, tranchée par J66.
     expect(j59).toMatch(/🔵 Par cohérence, un tel accord sans date valable ne vaut pas non plus accord en vigueur/)
-    expect(j59).toMatch(/ce que J59 ne dit pas : lecture prudente, à confirmer par le référent métier/)
+    expect(j59).toMatch(/ce que J59 ne disait pas, étendu par J66 \(décision du 17\/11\/2026\) à tout usage, consentement de J53 compris/)
+    expect(j59).not.toMatch(/à confirmer/)
+  })
+
+  it('voie-notification.ts : plus aucune marque « extension de J59 à confirmer » (J66, décision du 17/11/2026), ni dans l’en-tête ni dans les commentaires des fonctions', () => {
+    const source = readFileSync(join(__dirname, '../../lib/administrateur-judiciaire/domain/voie-notification.ts'), 'utf8')
+    expect(source).not.toMatch(/J59 ne dit pas/)
+    expect(source).not.toMatch(/extension que J59[^)]*à confirmer/)
+    expect(source.match(/J59 ne disait pas, étendue? par J66 \(décision du 17\/11\/2026\)/g)).toHaveLength(3)
   })
 })
 
