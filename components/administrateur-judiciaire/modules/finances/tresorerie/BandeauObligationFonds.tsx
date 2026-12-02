@@ -45,9 +45,14 @@ const STYLE_LIGNE = { display: 'block', fontSize: 12, marginTop: 4 } as const
 const estRienDeSaisi = (donnees: DonneesFondsTravauxImmeuble): boolean =>
   donnees.destination === null && donnees.dateReception === null && donnees.lotsBureaux === null
 
-function titreObligation(obligatoire: boolean | null): string {
+/**
+ * Titre du bandeau. « Non obligatoire » est réservé à la sortie de l'obligation sans date (aucune habitation) ; quand le
+ * domaine annonce la date à laquelle le fonds deviendra obligatoire (`depuis`), le titre dit « pas encore ».
+ */
+function titreObligation({ obligatoire, depuis }: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis'>): string {
   if (obligatoire === null) return 'Obligation du fonds de travaux non établie'
-  return obligatoire ? 'Fonds de travaux obligatoire' : 'Fonds de travaux non obligatoire'
+  if (obligatoire) return 'Fonds de travaux obligatoire'
+  return depuis === null ? 'Fonds de travaux non obligatoire' : 'Fonds de travaux pas encore obligatoire'
 }
 
 export interface BandeauObligationFondsProps {
@@ -85,7 +90,7 @@ export function BandeauObligationFonds({ coproprieteId, obligation, donnees, rel
 
   return (
     <>
-      <Alert kind="" icon="info" title={titreObligation(obligation.obligatoire)}>
+      <Alert kind="" icon="info" title={titreObligation(obligation)}>
         {etablie ? obligation.motif : `${obligation.motif} Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.`}
         {obligation.alertes.map((alerte) => (
           <span key={alerte.code} style={STYLE_LIGNE}>

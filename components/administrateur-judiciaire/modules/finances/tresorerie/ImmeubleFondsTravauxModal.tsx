@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
@@ -16,6 +16,9 @@ import {
  * (non renseigné). Aucune case « fonds constitué », rien n'est déduit d'un compte. Sur les composants des formulaires du
  * module (Modal, Field), comme CompteBancaireModal. Aucune règle ici : l'enregistrement (db/immeuble-fonds-travaux.ts)
  * contrôle par le domaine, et l'écran signale un refus par un toast, le formulaire restant ouvert.
+ * Lots de bureaux : une saisie que le navigateur ne lit pas comme un nombre (« 3e ») rend un champ vide ; elle est lue
+ * sur le champ (validity.badInput) et transmise comme telle au domaine, qui la refuse, au lieu d'être enregistrée en
+ * silence comme « non renseigné ».
  * L'emplacement de cette saisie reste au choix du référent métier (proposition soumise en captures).
  */
 
@@ -33,11 +36,16 @@ const valeursInitiales = (donnees: DonneesFondsTravauxImmeuble): Valeurs => ({
   lotsBureaux: donnees.lotsBureaux === null ? '' : String(donnees.lotsBureaux),
 })
 
-/** Saisie transmise : un champ vide vaut « non renseigné » (null) ; le nombre de lots est contrôlé par le domaine. */
-const saisieDepuis = (valeurs: Valeurs): DonneesFondsTravauxImmeuble => ({
+const lotsDepuis = (texte: string): number | null => (texte.trim() === '' ? null : Number(texte.replace(',', '.')))
+
+/**
+ * Saisie transmise : un champ vide vaut « non renseigné » (null) ; le nombre de lots est contrôlé par le domaine.
+ * `lotsIllisibles` : le champ des lots porte une saisie qui n'est pas un nombre (NaN, que le domaine refuse).
+ */
+const saisieDepuis = (valeurs: Valeurs, lotsIllisibles: boolean): DonneesFondsTravauxImmeuble => ({
   destination: valeurs.destination === '' ? null : valeurs.destination,
   dateReception: valeurs.dateReception === '' ? null : valeurs.dateReception,
-  lotsBureaux: valeurs.lotsBureaux.trim() === '' ? null : Number(valeurs.lotsBureaux.replace(',', '.')),
+  lotsBureaux: lotsIllisibles ? Number.NaN : lotsDepuis(valeurs.lotsBureaux),
 })
 
 export interface ImmeubleFondsTravauxModalProps {
@@ -51,13 +59,14 @@ export interface ImmeubleFondsTravauxModalProps {
 export function ImmeubleFondsTravauxModal({ donnees, onClose, onEnregistrer }: Readonly<ImmeubleFondsTravauxModalProps>) {
   const [valeurs, setValeurs] = useState<Valeurs>(() => valeursInitiales(donnees))
   const [enCours, setEnCours] = useState(false)
+  const champLots = useRef<HTMLInputElement>(null)
   const changer = <K extends keyof Valeurs>(cle: K, valeur: Valeurs[K]) =>
     setValeurs((precedentes) => ({ ...precedentes, [cle]: valeur }))
 
   const enregistrer = async () => {
     if (enCours) return
     setEnCours(true)
-    const ferme = await onEnregistrer(saisieDepuis(valeurs))
+    const ferme = await onEnregistrer(saisieDepuis(valeurs, champLots.current?.validity.badInput === true))
     if (!ferme) setEnCours(false)
   }
 
@@ -74,7 +83,7 @@ export function ImmeubleFondsTravauxModal({ donnees, onClose, onEnregistrer }: R
           <Field
             label="Destination de l’immeuble"
             name="immeuble-destination"
-            hint="Le fonds de travaux n’est obligatoire que dans un immeuble à usage d’habitation, en totalité ou en partie."
+            hint="Destination de l’immeuble selon le règlement de copropriété, pas l’usage de fait des lots. Le fonds de travaux n’est obligatoire que si elle est d’habitation, en totalité ou en partie."
             full
           >
             <select
@@ -104,10 +113,11 @@ export function ImmeubleFondsTravauxModal({ donnees, onClose, onEnregistrer }: R
           <Field
             label="Lots de bureaux"
             name="immeuble-lots-bureaux"
-            hint="Comptés avec les logements et les commerces. Vide : inconnu."
+            hint="Enregistrés, pas encore pris en compte : les lots de logements et de commerces ne sont pas saisis. Vide : inconnu."
             full
           >
             <input
+              ref={champLots}
               type="number"
               min={0}
               step={1}

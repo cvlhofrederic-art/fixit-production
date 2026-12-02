@@ -125,11 +125,16 @@ export function referencesDepuisBrouillon(brouillon: BrouillonMandat): Reference
  * n'est obligatoire que dans l'immeuble « à destination totale ou partielle d'habitation ». Trois valeurs, pour que la
  * même saisie serve aussi au critère « destination totale autre que d'habitation » (L. 1965 art. 8-2 :
  * pieces-obligatoires-ged.ts, non branché ici).
+ * Le texte vise la DESTINATION, pas l'usage de fait des lots : un immeuble destiné à l'habitation dont les lots servent
+ * tous de bureaux reste « à destination d'habitation ». 🔵 Déduit : l'art. 14-2-1 ne définit pas la destination ; elle se
+ * lit au règlement de copropriété (L. 1965 art. 8, I : le règlement « détermine la destination » des parties ; la
+ * destination de l'immeuble est « définie aux actes, par ses caractères ou sa situation »). Les libellés et l'aide du
+ * champ le disent ; à valider par le référent métier.
  */
 export const DESTINATIONS_IMMEUBLE = {
   habitation_totale: { libelle: 'Habitation, en totalité', habitation: true },
   habitation_partielle: { libelle: 'Habitation, en partie (immeuble mixte)', habitation: true },
-  sans_habitation: { libelle: 'Aucune habitation (bureaux, commerces, autre usage)', habitation: false },
+  sans_habitation: { libelle: 'Aucune habitation (bureaux, commerces, autre destination)', habitation: false },
 } as const satisfies Record<string, { libelle: string; habitation: boolean }>
 export type DestinationImmeuble = keyof typeof DESTINATIONS_IMMEUBLE
 
@@ -171,6 +176,9 @@ const RECEPTION = 'Date de réception des travaux de construction'
 const estDestinationConnue = (valeur: unknown): valeur is DestinationImmeuble =>
   typeof valeur === 'string' && Object.hasOwn(DESTINATIONS_IMMEUBLE, valeur)
 const estNombreDeLots = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= 0
+/** Valeur refusée, telle que le refus la cite : une saisie qui n'est pas un nombre (NaN, infini) est dite en clair. */
+const lotsRefuses = (valeur: unknown): string =>
+  typeof valeur === 'number' && !Number.isFinite(valeur) ? "la saisie n'est pas un nombre" : String(valeur)
 
 /**
  * Saisie contrôlée : destination connue, réception valide et jamais postérieure à aujourd'hui, lots de bureaux entiers
@@ -187,7 +195,7 @@ export function creerDonneesFondsTravauxImmeuble(saisie: DonneesFondsTravauxImme
       throw new Error(`${RECEPTION} (${dateIsoVersFr(dateReception)}) postérieure à aujourd'hui (${dateIsoVersFr(aujourdhui)}).`)
   }
   if (lotsBureaux !== null && !estNombreDeLots(lotsBureaux))
-    throw new Error(`Nombre de lots de bureaux invalide (${String(lotsBureaux)}) : entier positif ou nul attendu.`)
+    throw new Error(`Nombre de lots de bureaux invalide (${lotsRefuses(lotsBureaux)}) : entier positif ou nul attendu.`)
   return { destination, dateReception, lotsBureaux }
 }
 

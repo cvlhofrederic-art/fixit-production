@@ -38,7 +38,7 @@ describe('destination de l’immeuble', () => {
     expect(Object.entries(DESTINATIONS_IMMEUBLE).map(([cle, d]) => [cle, d.libelle, d.habitation])).toEqual([
       ['habitation_totale', 'Habitation, en totalité', true],
       ['habitation_partielle', 'Habitation, en partie (immeuble mixte)', true],
-      ['sans_habitation', 'Aucune habitation (bureaux, commerces, autre usage)', false],
+      ['sans_habitation', 'Aucune habitation (bureaux, commerces, autre destination)', false],
     ])
   })
 })
@@ -96,9 +96,16 @@ describe('saisie des données de l’immeuble', () => {
 
   it('lots de bureaux : entier positif ou nul', () => {
     expect(creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: 0 }), AUJOURDHUI).lotsBureaux).toBe(0)
-    for (const invalide of [-1, 1.5, Number.NaN])
+    for (const invalide of [-1, 1.5])
       expect(() => creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: invalide }), AUJOURDHUI)).toThrow(
         `Nombre de lots de bureaux invalide (${invalide}) : entier positif ou nul attendu.`,
+      )
+  })
+
+  it('lots de bureaux : une saisie qui n’est pas un nombre est refusée, et le refus le dit sans jargon (pas de « NaN »)', () => {
+    for (const illisible of [Number.NaN, Number.POSITIVE_INFINITY])
+      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: illisible }), AUJOURDHUI)).toThrow(
+        "Nombre de lots de bureaux invalide (la saisie n'est pas un nombre) : entier positif ou nul attendu.",
       )
   })
 })
@@ -130,7 +137,7 @@ describe('lecture des données enregistrées', () => {
       'Habitation, en totalité · réception le 30/06/1975 · 2 lots de bureaux',
     )
     expect(resumeDonneesFondsTravauxImmeuble(donnees({ destination: 'sans_habitation', dateReception: null, lotsBureaux: 1 }))).toBe(
-      'Aucune habitation (bureaux, commerces, autre usage) · réception non renseignée · 1 lot de bureaux',
+      'Aucune habitation (bureaux, commerces, autre destination) · réception non renseignée · 1 lot de bureaux',
     )
     expect(resumeDonneesFondsTravauxImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)).toBe(
       'Destination non renseignée · réception non renseignée · lots de bureaux non renseignés',
