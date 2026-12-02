@@ -12,10 +12,10 @@ import { ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrate
  * II ; D. 1967 art. 61-1-5) ; leur application au syndic de l'art. 46 et à l'administrateur de l'art. 47 n'est pas établie
  * non plus.
  *
- * Fonction pure, dates AAAA-MM-JJ, sans écran ni table. Reste à faire hors de ce module : les deux dates de la demande
- * (« datée du », « reçue le ») sur l'étape née d'une demande (etapes-dossier.ts, question n° 9, après la PR #741) ou
- * sur le courrier entrant ; enregistrement des deux dates : à brancher ; affichage de la base retenue : écran de
- * Frédéric.
+ * Fonction pure, dates AAAA-MM-JJ, sans écran ni table. Depuis le 01/12/2026, l'étape née d'une demande porte les deux
+ * dates (« datée du », « reçue le ») et etapes-dossier.limiteDemandeDeLEtape appelle ce module (etapes-dossier.ts,
+ * question n° 9 fermée). Reste à faire : les mêmes dates sur le courrier entrant ; enregistrement des deux dates : à
+ * brancher ; affichage de la base retenue : écran à valider par le responsable du projet.
  */
 
 /** L. 1965 art. 8-2 et art. 21, al. 7 : « un délai d'un mois à compter de la demande ». */

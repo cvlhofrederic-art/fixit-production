@@ -11,7 +11,12 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/etapes-dossier'
 import { creerRattachement, type Rattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
 import { construireChecklistPriseFonction } from '@/lib/administrateur-judiciaire/domain/prise-de-fonction'
-import { PIECES_REPRISE, REGLE_MOTEUR_PAR_DELAI_PIECE, type PieceReprise } from '@/lib/administrateur-judiciaire/domain/reprise'
+import {
+  LIBELLE_DELAI_APUREMENT,
+  PIECES_REPRISE,
+  REGLE_MOTEUR_PAR_DELAI_PIECE,
+  type PieceReprise,
+} from '@/lib/administrateur-judiciaire/domain/reprise'
 import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -115,10 +120,12 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *    réalisation (enchaînement, choix actuel) ? À la réalisation d'une étape, faut-il replanifier les suivantes ?
  * 3. Référent métier : contenu des listes de contrôle Gestéam (dont « Nouveau mandat de syndic ») et types d'étapes des dossiers non
  *    relevés : à relever en lecture seule si le cabinet en a besoin ; rien n'est inventé ici.
- * 4. Référent métier : les fondements et délais légaux cités par prise-de-fonction.ts (« 1 mois après le prononcé », « sous 15
- *    jours », « 3 mois … (à confirmer) ») et par reprise.ts (« 15 jours », « 1 mois », « apurement ») sont recopiés tels
- *    quels en instructions, sans revérification ; aucun n'est tranché par le registre des décisions juridiques (le moteur
- *    de délais les date avec sa propre certitude) : à confirmer.
+ * 4. Fermée par J67, R29 (décision du 17/11/2026 ; reste « après la PR #741 », fait le 01/12/2026) : les fondements et
+ *    délais légaux cités par prise-de-fonction.ts et par reprise.ts sont vérifiés et corrigés à la source (recours de
+ *    quinze jours de D. 1967 art. 59, départ à la cessation des fonctions de l'ancien syndic, délai de trois mois du
+ *    compte séparé pour le syndic de l'art. 46, deux mois de l'état des comptes) ; ils restent recopiés tels quels en
+ *    instructions. Restent « à confirmer » : la sanction de l'art. 18, II pour une mission conférée par ordonnance, et
+ *    la lecture « cessation + 3 mois » de l'état des comptes.
  * 5. Frédéric ou le référent métier : un modèle s'instancie d'un coup (liste de contrôle) ou se suit étape par étape (enchaînement).
  *    Les deux sur une même liste font double emploi : enchaîner depuis une étape d'une liste instanciée recrée l'étape
  *    suivante, déjà présente. Et l'instanciation d'un coup crée toutes les étapes le jour du départ, si bien que
@@ -701,15 +708,15 @@ export const ID_MODELE_REPRISE = 'reprise-ancien-syndic'
 /**
  * Délai d'une pièce cité en clair dans les instructions, toujours qualifié de LÉGAL pour ne pas se confondre avec le délai
  * de gestion du modèle : « pratique » n'est pas un délai (reprise.ts : sans délai légal) ; « apurement » se lit comme à
- * l'écran de reprise (deux mois après le délai d'un mois). Marque « à confirmer » reprise de la certitude de la règle du
- * moteur de délais (REGLE_MOTEUR_PAR_DELAI_PIECE → REGLES_DELAIS_LEGAUX) : toute certitude autre que TEXTE, ou une règle
- * introuvable, la porte.
+ * l'écran de reprise (reprise.LIBELLE_DELAI_APUREMENT, qui porte déjà « à confirmer » : J67, R29). Marque « à confirmer »
+ * reprise de la certitude de la règle du moteur de délais (REGLE_MOTEUR_PAR_DELAI_PIECE → REGLES_DELAIS_LEGAUX) : toute
+ * certitude autre que TEXTE, ou une règle introuvable, la porte.
  */
 function delaiCiteDeLaPiece(piece: PieceReprise): string {
   if (piece.delai === 'pratique') return 'sans délai légal'
+  if (piece.delai === 'apurement') return `délai légal cité : ${LIBELLE_DELAI_APUREMENT}`
   const regle = REGLES_DELAIS_LEGAUX.find((r) => r.id === REGLE_MOTEUR_PAR_DELAI_PIECE[piece.delai])
-  const delai = piece.delai === 'apurement' ? "deux mois après le délai d'un mois" : piece.delai
-  return `délai légal cité : ${delai}${regle?.certitude === 'TEXTE' ? '' : ' (à confirmer)'}`
+  return `délai légal cité : ${piece.delai}${regle?.certitude === 'TEXTE' ? '' : ' (à confirmer)'}`
 }
 
 /**

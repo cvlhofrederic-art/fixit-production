@@ -16,6 +16,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import { LIBELLES_REGIMES, regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
+import { BASE_ETAT_DE_FRAIS_HORS_ART_29_1 } from '@/lib/administrateur-judiciaire/domain/texte-remuneration-mandat'
 
 /** Planification d'un nouveau mandat depuis l'assistant (« Assistant de mandat — auto-planification »). */
 
@@ -236,7 +237,8 @@ function composerPlanMandat(regime: Regime, dateOrdonnance: string, dureeMission
               : {
                   label: "Soumettre l'état de frais à taxation",
                   date: dateIsoVersFr(finMission),
-                  basis: 'CPC art. 704 et s. (auxiliaire de justice)',
+                  // J67, R1 : C. com. R. 814-27, et non la vérification des dépens des art. 704 et s. du CPC
+                  basis: BASE_ETAT_DE_FRAIS_HORS_ART_29_1,
                   role: 'Comptabilité' as const,
                 },
           ]

@@ -682,10 +682,11 @@ describe('en-tête du module : décisions du 03/11/2026 (J20 à J24) et 🔴 res
     expect(ligneDecision('J24')).toMatch(/réglage activable \(UsagesEtapesCabinet, etapeCopieAuCsPourInfo\)/)
   })
 
-  it('🔴 restants : valeur de N, délais légaux d’un processus, « à compter de la demande », canal de repli ; plus les questions tranchées', () => {
+  it('🔴 restants : valeur de N, délais légaux d’un processus, canal de repli ; plus les questions tranchées (dont « à compter de la demande » : J67, R24)', () => {
     expect(nonEtabli).toMatch(/quelle valeur de N/)
     expect(nonEtabli).toMatch(/première présentation/)
-    expect(nonEtabli).toMatch(/à compter de la demande/)
+    // J67, R24 : « à compter de la demande » tranché (question n° 9 fermée le 01/12/2026, reste « après la PR #741 »).
+    expect(nonEtabli).not.toMatch(/à compter de la demande/)
     expect(nonEtabli).toMatch(/10\. Frédéric ou le référent métier \(suite de J22\) : demandeur extérieur sans adresse électronique/)
     // J41 et J44 (06/11/2026) : valeur par défaut de l'usage et case « Fixe » tranchées.
     expect(nonEtabli).not.toMatch(/case « Fixe »/)
