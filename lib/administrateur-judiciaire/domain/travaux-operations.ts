@@ -136,6 +136,17 @@ import { STATUT_TRAVAUX, TYPE_TRAVAUX, type StatutTravaux, type TypeTravaux } fr
  *   (aideMajoriteDesTravaux, NATURES_JURIDIQUES_TRAVAUX ; une erreur de majorité rend la résolution contestable dans le
  *   délai, elle ne l'annule pas d'office).
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.9) :
+ * - Décision du 30/11/2026 (questions produit, F70) : une tranche dont les clés n'ont pas le même statut d'échéance
+ *   prend le statut le moins avancé de ses clés, suivi de la mention « partiel », avec le détail par clé (au survol) :
+ *   une clé « Appelé » et une clé « Prévu » donnent « Prévu (partiel) » (statutsDesTranches : statut, partiel,
+ *   libelleStatut, detailParCle). Pourquoi : un statut vide n'aide pas le gestionnaire, le moins avancé montre ce qui
+ *   reste à faire. 🔵 Lecture faite en codant, à soumettre (la décision ne place ni « En attente » ni « Annulé ») :
+ *   « En attente » est tenu pour moins avancé que « Prévu » (une échéance en attente doit revenir à « Prévu » avant
+ *   d'être appelée : echeancier-appels.ts) ; une clé « Annulé » ne compte pas dans l'avancement, la tranche prend le
+ *   moins avancé de ses autres clés, avec la mention « partiel », et n'est « Annulé » que si toutes ses clés le sont.
+ *   Aucun écran ne lit encore ce statut ; au toucher, le détail par clé demandera un affichage propre.
+ *
  * Règles :
  * - statut de l'opération typé sur STATUT_TRAVAUX, distinct du statut de chaque tranche (statutsDesTranches, typé sur
  *   les statuts d'échéance d'echeancier-appels.ts) ; type typé sur TYPE_TRAVAUX ;
@@ -203,8 +214,8 @@ import { STATUT_TRAVAUX, TYPE_TRAVAUX, type StatutTravaux, type TypeTravaux } fr
  * - référence de la décision qui affecte le fonds, à défaut d'une décision distincte : « <résolution> (AG du <date>) »
  *   pour l'assemblée, « <référence au registre> (décision de l'administrateur provisoire du <date>) » pour
  *   l'administrateur provisoire (D. 1967 art. 62-8 : registre des décisions, sans assemblée) ;
- * - statut d'une tranche : celui de ses échéances (« Prévu » sans suivi, défaut d'echeancier-appels.ts) ; null quand les
- *   clés divergent ;
+ * - statut d'une tranche : celui de ses échéances (« Prévu » sans suivi, défaut d'echeancier-appels.ts) ; quand les
+ *   clés divergent, le moins avancé, avec la mention « partiel » (décision du 30/11/2026, F70) ;
  * - règlement « réglé » : enregistré ou rapproché ; « en cours » : demandé ou à régler ; annulé ou rejeté : exclu ;
  * - « Encaissements effectués » d'une tranche : réglé des postes de dette dont l'échéance d'origine est une échéance de
  *   la tranche ; les postes fournis sont ceux du syndicat de l'opération (D1) ;
@@ -232,7 +243,8 @@ import { STATUT_TRAVAUX, TYPE_TRAVAUX, type StatutTravaux, type TypeTravaux } fr
  *   opération "Rejeté" dont les dépenses déjà faites restent à répartir passe-t-elle "Réparti" par sa répartition ? »
  *   (VitFix : non, constaterRepartitionOperation exige "A clôturer" ; l'opération reste "Rejeté", ses écritures restent
  *   possibles) ;
- * - « Quel statut donner à une tranche dont les clés n'ont pas le même statut d'échéance ? » (VitFix : null) ;
+ * - Décision du 30/11/2026 (questions produit, F70) : le statut le moins avancé des clés, suivi de la mention « partiel »,
+ *   pour une tranche dont les clés n'ont pas le même statut d'échéance (ci-dessus) ;
  * - « Que portent le bouton "À voter" et le champ "Approbation" du bloc Décision de la fiche ? » (non repris).
  * Branchements à faire hors de ce module (fichiers non modifiés) : appelant d'ecritureFactureVentilee (facture-ventilee.ts,
  * enregistrement d'une facture de l'opération) — pour chaque ligne au 671 ou au 673 de l'opération,
@@ -1740,15 +1752,44 @@ export interface StatutTrancheTravaux {
   /** Total appelé de la tranche, toutes clés. */
   montantCentimes: number
   echeanceIds: string[]
-  /** Statut commun de ses échéances (echeancier-appels.ts) ; null quand il diffère d'une clé à l'autre. */
-  statut: StatutEcheanceAppel | null
+  /**
+   * Statut commun de ses échéances (echeancier-appels.ts) ; quand il diffère d'une clé à l'autre, le moins avancé
+   * (décision du 30/11/2026, questions produit, F70).
+   */
+  statut: StatutEcheanceAppel
+  /** F70 — les clés de la tranche n'ont pas le même statut : la mention « partiel » suit le statut. */
+  partiel: boolean
+  /** F70 — statut à afficher : « Prévu », ou « Prévu (partiel) » quand les clés divergent. */
+  libelleStatut: string
+  /** F70 — détail par clé, dans l'ordre des clés (au survol ; au toucher, un affichage propre reste à prévoir). */
+  detailParCle: { cleId: string; echeanceId: string; statut: StatutEcheanceAppel }[]
   /** Gestéam « Encaissements effectués » : réglé des postes nés des échéances de la tranche. */
   encaisseCentimes: number
 }
 
+/** Décision du 30/11/2026 (questions produit, F70) — mention d'une tranche dont les clés n'ont pas le même statut. */
+export const MENTION_TRANCHE_PARTIELLE = 'partiel'
+
+/**
+ * F70 — statuts d'échéance du moins avancé au plus avancé. 🔵 « En attente » avant « Prévu » : une échéance en attente
+ * revient à « Prévu » avant d'être appelée (echeancier-appels.ts). « Annulé » n'est pas une étape de l'avancement.
+ */
+export const AVANCEMENT_STATUT_ECHEANCE = ['En attente', 'Prévu', 'Appelé'] as const satisfies readonly StatutEcheanceAppel[]
+
+/**
+ * F70 — statut d'une tranche d'après ceux de ses clés : commun, ou le moins avancé avec la mention « partiel ». Une clé
+ * « Annulé » ne compte pas dans l'avancement ; la tranche n'est « Annulé » que si toutes ses clés le sont.
+ */
+function statutDeLaTranche(statuts: readonly StatutEcheanceAppel[]): { statut: StatutEcheanceAppel; partiel: boolean } {
+  const partiel = new Set(statuts).size > 1
+  const moinsAvance = AVANCEMENT_STATUT_ECHEANCE.find((etape) => statuts.includes(etape))
+  return { statut: moinsAvance ?? 'Annulé', partiel }
+}
+
 /**
  * Statut de chaque tranche, distinct du statut de l'opération : celui de ses échéances suivies (même syndicat, D1),
- * « Prévu » pour une échéance sans suivi ; null si les clés divergent. `postes` : postes de dette des comptes du syndicat
+ * « Prévu » pour une échéance sans suivi ; si les clés divergent, le moins avancé, avec la mention « partiel » et le
+ * détail par clé (décision du 30/11/2026, questions produit, F70). `postes` : postes de dette des comptes du syndicat
  * de l'opération (imputation-encaissements.ts) ; leur réglé, par échéance d'origine, donne l'encaissé de la tranche.
  */
 export function statutsDesTranches(
@@ -1761,15 +1802,18 @@ export function statutsDesTranches(
   return operation.tranches.map((tranche, i) => {
     const deLaTranche = lignes.filter((l) => l.rang === i + 1)
     const ids: ReadonlySet<string> = new Set(deLaTranche.map((l) => l.id))
-    const statuts = new Set(deLaTranche.map((l): StatutEcheanceAppel => index.get(l.id) ?? 'Prévu'))
-    const [commun] = statuts
+    const detailParCle = deLaTranche.map((l) => ({ cleId: l.cleId, echeanceId: l.id, statut: index.get(l.id) ?? ('Prévu' as StatutEcheanceAppel) }))
+    const { statut, partiel } = statutDeLaTranche(detailParCle.map((d) => d.statut))
     return {
       rang: i + 1,
       date: tranche.date,
       tauxPct: tranche.tauxPct,
       montantCentimes: deLaTranche.reduce((s, l) => s + l.montantCentimes, 0),
       echeanceIds: [...ids],
-      statut: statuts.size === 1 ? commun : null,
+      statut,
+      partiel,
+      libelleStatut: partiel ? `${statut} (${MENTION_TRANCHE_PARTIELLE})` : statut,
+      detailParCle,
       encaisseCentimes: postes.filter((p) => p.appelId !== null && ids.has(p.appelId)).reduce((s, p) => s + p.regleCentimes, 0),
     }
   })
