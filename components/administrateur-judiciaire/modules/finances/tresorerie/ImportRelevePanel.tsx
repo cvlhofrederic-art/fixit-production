@@ -52,9 +52,11 @@ import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/impor
  * venus d'un autre relevé) s'enregistre : le bouton devient « Enregistrer le relevé ». Sans cela, ce relevé ne serait
  * jamais gardé : il repasserait « Contrôlé » à chaque analyse, et « Nouvel arrêté » proposerait le solde du relevé
  * précédent.
- * Réponse du référent métier du 01/12/2026 (point #858 · 8, choix C) : l'analyse reçoit l'IBAN de chaque fiche, et lit les
- * lignes des autres fiches du même IBAN que le compte choisi comme celles d'une seule fiche (doublons d'un CSV, bandeau
- * « Lignes enregistrées sans relevé gardé ») ; aucun élément d'écran nouveau.
+ * Réponse du référent métier du 01/12/2026 (q858-08, #858 · 8 de la page du 01/12, choix C) : l'analyse reçoit l'IBAN de
+ * chaque fiche, et lit les lignes des autres fiches du même IBAN que le compte choisi comme celles d'une seule fiche
+ * (doublons d'un CSV, bandeau « Lignes enregistrées sans relevé gardé ») ; aucun élément d'écran nouveau. Retour de la
+ * relecture du 02/12/2026 : si la liste de ces fiches change après l'analyse (IBAN de l'une d'elles corrigé), l'analyse est
+ * abandonnée, comme pour l'IBAN du compte choisi.
  * Décision du 26/11/2026 (PR 799) : sur téléphone, « Importer N lignes » passe sous la phrase, en entier (rb-c06 A, classe
  * vfx-import-actions, règles de aj-correctifs.css) ; le motif « Aucun compte bancaire actif » n'est dit qu'une fois (rb-c08 A).
  * Décision du 26/11/2026 (PR 799, rb-04 A), période arrêtée protégée : un relevé dont une ligne retenue est datée au plus
@@ -251,15 +253,17 @@ export function ImportRelevePanel({
   // « Arrêtés illisibles ») ; pas de second toast identique ici. Sans arrêtés lus, aucun blocage n'est montré : la base
   // contrôle de toute façon à l'import.
   const arretesLus = useArretesRapprochement(compteChoisi?.id ?? null, null)
-  // Changement de copropriété (sélecteur du haut ou select local), de compte ou de l'IBAN du compte : l'analyse faite
-  // pour l'ancien est abandonnée. Ajustement pendant le rendu, sans remontage de l'écran.
+  // Fiches de la copropriété, telles que l'analyse les lit (noms, IBAN).
+  const fiches = comptes.map((compte) => ({ id: compte.id, libelle: libelleCompte(compte), cloture: !compte.actif, iban: compte.iban }))
+  // Changement de copropriété (sélecteur du haut ou select local), de compte, de l'IBAN du compte ou des autres fiches de
+  // cet IBAN : l'analyse faite avant est abandonnée. Ajustement pendant le rendu, sans remontage de l'écran.
   const [codeAnalyse, setCodeAnalyse] = useState(copro?.code)
   if (codeAnalyse !== copro?.code) {
     setCodeAnalyse(copro?.code)
     setChoixCompte('')
     setAnalyse(null)
   }
-  if (analyse && !analyseValablePour(analyse, compteChoisi)) setAnalyse(null)
+  if (analyse && !analyseValablePour(analyse, compteChoisi, fiches)) setAnalyse(null)
   // Analyse affichée : celle du fichier, avec le blocage de la période arrêtée d'après les arrêtés lus (rb-04 A).
   const analyseAffichee = analyse && avecPeriodeArretee(analyse, arretesLus.arretes)
   const motifCompte = motifSansCompte(etatComptes, actifs.length, compteChoisi)
@@ -274,7 +278,7 @@ export function ImportRelevePanel({
       lignesBanque,
       personnes: personnes.map((personne) => ({ id: personne.id, nom: personne.nom, solde: personne.solde })),
       relevesImportes,
-      comptes: comptes.map((compte) => ({ id: compte.id, libelle: libelleCompte(compte), cloture: !compte.actif, iban: compte.iban })),
+      comptes: fiches,
     })
     setAnalyse(resultat)
     setSelections(selectionsProposees(resultat))

@@ -167,7 +167,7 @@ describe('D-BANQUE — IBAN', () => {
   })
 })
 
-describe('seconde fiche active du même IBAN : refusée (réponse du référent métier du 28/11/2026, point #858 · 7 A)', () => {
+describe('seconde fiche active du même IBAN : refusée (réponse du référent métier du 28/11/2026, p858-07 A)', () => {
   const principal: FicheCompteIban = { id: 'B1', iban: 'FR7630006000011234567890189', actif: true, libelle: 'Compte principal', nature: 'courant' }
   const REFUS =
     'IBAN déjà enregistré sur un autre compte actif de la copropriété (« Compte principal ») : un IBAN désigne un seul compte. ' +

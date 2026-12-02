@@ -202,7 +202,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     expect(await ajDb.banques.count()).toBe(0)
   })
 
-  it('IBAN d’un autre compte actif de la copropriété (réponse du 28/11/2026, point #858 · 7 A) : refus par toast, formulaire ouvert, rien n’est écrit', async () => {
+  it('IBAN d’un autre compte actif de la copropriété (réponse du 28/11/2026, p858-07 A) : refus par toast, formulaire ouvert, rien n’est écrit', async () => {
     await ajouter({ libelle: 'Compte principal', iban: IBAN_A })
     const { push } = await rendre()
     await saisirCompte({ libelle: 'Second compte', iban: 'fr7630006000011234567890189' })
@@ -261,7 +261,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
 
   it('fonds de travaux sur le même IBAN que le compte courant (fiches écrites avant le refus du 28/11/2026) : alerte bloquante et son fondement', async () => {
     const courant = await ajouter({ nature: 'courant', iban: IBAN_A })
-    // Seconde fiche active du même IBAN : refusée à la saisie depuis la réponse du 28/11/2026 (point #858 · 7 A), écrite ici hors de l'écran.
+    // Seconde fiche active du même IBAN : refusée à la saisie depuis la réponse du 28/11/2026 (p858-07 A), écrite ici hors de l'écran.
     const { id: _id, ...champs } = courant
     await ajDb.banques.add({ ...champs, id: 'banque-fonds-meme-iban', nature: 'fonds_travaux' })
     await rendre()

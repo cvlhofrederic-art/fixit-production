@@ -29,7 +29,7 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * - Un fichier qui porte un relevé déjà importé et un relevé nouveau dans la période arrêtée : les deux bandeaux, le
  *   bouton inactif ; après la déclôture, le relevé nouveau s'importe et est gardé à son tour.
  * - Un relevé nouveau sans ligne à écrire n'entre dans le solde d'aucune période : il s'enregistre, arrêté clôturé ou non.
- * - Réponse du référent métier du 01/12/2026 (point #858 · 8, choix C), fiches du même IBAN lues comme une seule : une ligne
+ * - Réponse du référent métier du 01/12/2026 (q858-08, choix C), fiches du même IBAN lues comme une seule : une ligne
  *   déjà enregistrée dans la période arrêtée de la fiche clôturée n'est ni reprise sur la fiche recréée, ni changée (une
  *   période close ne se touche pas : J67, R121) ; écartée, elle ne bloque pas l'import, comme un doublon du compte choisi.
  * Base de démonstration (Le Clos des Vignes, C2), fichiers fictifs.
@@ -253,7 +253,7 @@ describe('écran : relevé déjà importé et période arrêtée, ensemble', () 
     expect(boutonImporter()).toBeDisabled()
   })
 
-  it('fiches du même IBAN (point #858 · 8 C) : un CSV ne reprend pas une ligne de la période arrêtée de la fiche clôturée, et rien n’y change', async () => {
+  it('fiches du même IBAN (q858-08 C) : un CSV ne reprend pas une ligne de la période arrêtée de la fiche clôturée, et rien n’y change', async () => {
     const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
     const etatDeLaFiche = async () => JSON.stringify([await lignesDuCompte(), await ajDb.rapprochements.where('bancaireId').equals(banqueId).toArray()])
     await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])

@@ -139,7 +139,7 @@ describe('Comptes bancaires — création, modification, clôture', () => {
   })
 })
 
-describe('Comptes bancaires — seconde fiche active du même IBAN refusée (réponse du référent métier du 28/11/2026, point #858 · 7 A)', () => {
+describe('Comptes bancaires — seconde fiche active du même IBAN refusée (réponse du référent métier du 28/11/2026, p858-07 A)', () => {
   const REFUS = /IBAN déjà enregistré sur un autre compte actif de la copropriété \(« Compte courant »\) : un IBAN désigne un seul compte\./
 
   it('création d’une seconde fiche active du même IBAN (autre casse, sans espace, autre nature) : refusée, rien n’est écrit', async () => {

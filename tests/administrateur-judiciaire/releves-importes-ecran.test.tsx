@@ -39,8 +39,8 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * à suivre, et un relevé CFONB 120 de même compte et de même période qu'un relevé gardé, mais de soldes différents, y
  * figure aussi ; point #858 · 6 A, le bandeau « Lignes enregistrées sans relevé gardé » ne s'affiche que si une de ces
  * lignes est datée dans la période d'un relevé analysé.
- * Réponses du référent métier du 01/12/2026 : point #858 · 7 B, ce bandeau ne s'affiche que pour la période des relevés
- * nouveaux ; point #858 · 8 C, il lit aussi les lignes des autres fiches du même IBAN, et un CSV ne les reprend pas.
+ * Réponses du référent métier du 01/12/2026 : q858-07 B, ce bandeau ne s'affiche que pour la période des relevés
+ * nouveaux ; q858-08 C, il lit aussi les lignes des autres fiches du même IBAN, et un CSV ne les reprend pas.
  * Base de démonstration (Le Clos des Vignes, C2 ; date figée au 04/06/2026), fichiers fictifs.
  */
 
@@ -311,7 +311,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   })
 
   it('analyse périmée, relevé gardé entre-temps sur une autre fiche du même IBAN : refus à l’écriture, rien n’est écrit', async () => {
-    // Seconde fiche active du même IBAN : refusée à la saisie depuis la réponse du 28/11/2026 (point #858 · 7 A) ; écrite ici
+    // Seconde fiche active du même IBAN : refusée à la saisie depuis la réponse du 28/11/2026 (p858-07 A) ; écrite ici
     // hors de l'écran, comme une fiche en double enregistrée avant ce refus.
     const principal = await ajDb.banques.get(banqueId)
     if (!principal) throw new Error('Compte principal introuvable.')
@@ -503,14 +503,14 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   })
 })
 
-describe('réponses du référent métier du 01/12/2026 : période des relevés nouveaux (point #858 · 7 B), fiches du même IBAN lues comme une seule (point #858 · 8 C)', () => {
+describe('réponses du référent métier du 01/12/2026 : période des relevés nouveaux (q858-07 B), fiches du même IBAN lues comme une seule (q858-08 C)', () => {
   const TEXTE_BANDEAU =
     'Des lignes de ce compte viennent d’un CSV ou d’un import fait avant que les relevés soient gardés : un relevé qui les contient n’est pas reconnu. ' +
     'Vérifier la période avant d’importer : un relevé importé deux fois compterait deux fois dans le solde du compte.'
   const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
   const lignesDe = async (compteId: string) => (await ajDb.ecritures.toArray()).filter((ecriture) => ecriture.compte === `512-${compteId}`)
 
-  it('point 7 B, relevé déjà importé et ligne sans relevé gardé datée dans sa période : seul le bandeau « Relevé déjà importé », rien ne sera importé', async () => {
+  it('q858-07 B, relevé déjà importé et ligne sans relevé gardé datée dans sa période : seul le bandeau « Relevé déjà importé », rien ne sera importé', async () => {
     await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await importerHorsEcran(CAMT_UN_RELEVE)
     await rendre()
@@ -520,7 +520,7 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     expect(boutonImporter()).toBeDisabled()
   })
 
-  it('point 7 B, un relevé déjà importé et un relevé nouveau : le bandeau des lignes sans relevé ne s’affiche que pour la période du relevé nouveau', async () => {
+  it('q858-07 B, un relevé déjà importé et un relevé nouveau : le bandeau des lignes sans relevé ne s’affiche que pour la période du relevé nouveau', async () => {
     // Relevé 1 du 30/09 au 05/10/2026, importé ; relevé 2 du 05/10 au 06/10/2026, nouveau. Ligne sans relevé du 02/10/2026.
     const premier = lireReleve(CFONB_UN_COMPTE).releves[0]
     await importerReleveSurCompte('C2', banqueId, [...premier.mouvements], [{ releve: premier, repris: premier.mouvements }])
@@ -533,7 +533,7 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     expect(boutonImporter()).toBeEnabled()
   })
 
-  it('point 8 C, ligne sans relevé gardé sur la fiche clôturée du même IBAN, compte recréé : le bandeau s’affiche, texte inchangé ; un CSV ne reprend pas cette ligne', async () => {
+  it('q858-08 C, ligne sans relevé gardé sur la fiche clôturée du même IBAN, compte recréé : le bandeau s’affiche, texte inchangé ; un CSV ne reprend pas cette ligne', async () => {
     await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await cloturerCompteBancaire(banqueId)
     const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
@@ -556,7 +556,7 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     expect((await lignesDe(banqueId)).map((ecriture) => ecriture.libelle)).toEqual(['VIR CHARGES'])
   })
 
-  it('point 8 C, ligne sans relevé gardé sur une autre fiche active du même IBAN (fiche en double écrite avant le refus) : bandeau et doublon de même', async () => {
+  it('q858-08 C, ligne sans relevé gardé sur une autre fiche active du même IBAN (fiche en double écrite avant le refus) : bandeau et doublon de même', async () => {
     const principal = await ajDb.banques.get(banqueId)
     if (!principal) throw new Error('Compte principal introuvable.')
     const double = { ...principal, id: 'banque-en-double', libelle: 'Compte en double' }
@@ -572,7 +572,34 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
   })
 
-  it('point 8 C, fiche d’un autre IBAN : ses lignes ne comptent pas, ni bandeau ni doublon', async () => {
+  it('q858-08 C, IBAN de la fiche en double corrigé après l’analyse : l’analyse faite avec ses lignes est abandonnée ; analysé de nouveau, rien n’est écarté', async () => {
+    const principal = await ajDb.banques.get(banqueId)
+    if (!principal) throw new Error('Compte principal introuvable.')
+    const double = { ...principal, id: 'banque-en-double', libelle: 'Compte en double' }
+    await ajDb.banques.add(double)
+    await importerReleveSurCompte('C2', double.id, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await rendre()
+    fireEvent.change(dansImport().getByLabelText('Compte bancaire du relevé'), { target: { value: banqueId } })
+    analyser(CSV)
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte en double' }))
+    const boite = within(screen.getByRole('dialog'))
+    fireEvent.change(boite.getByLabelText('IBAN'), { target: { value: IBAN_AUTRE } })
+    const avant = pushCourant.mock.calls.length
+    await act(async () => {
+      fireEvent.click(boite.getByRole('button', { name: 'Enregistrer' }))
+    })
+    await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant))
+    await patienter()
+    expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    // La ligne du 02/10/2026 n'est plus un doublon : l'analyse qui l'écartait ne peut plus être importée.
+    expect(dansImport().queryByRole('button', { name: /^Importer \d+ ligne/ })).toBeNull()
+    fireEvent.click(dansImport().getByRole('button', { name: /Analyser/ }))
+    expect(titresAlertes()).toEqual([])
+    expect(boutonImporter()).toHaveTextContent('Importer 2 lignes')
+  })
+
+  it('q858-08 C, fiche d’un autre IBAN : ses lignes ne comptent pas, ni bandeau ni doublon', async () => {
     const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await rendre()

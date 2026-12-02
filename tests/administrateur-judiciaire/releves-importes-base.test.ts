@@ -166,7 +166,7 @@ describe('relevé déjà importé sur le compte : refusé à l’écriture, rien
 
   it('le même relevé sur une autre fiche de compte de la copropriété (même IBAN) : refusé aussi, rien n’est compté deux fois', async () => {
     // Deux fiches du même IBAN sont un seul compte en banque : ici, fiche clôturée puis recréée (une seconde fiche active du
-    // même IBAN est refusée à la saisie depuis la réponse du référent métier du 28/11/2026, point #858 · 7 A).
+    // même IBAN est refusée à la saisie depuis la réponse du référent métier du 28/11/2026, p858-07 A).
     const releves = lireReleve(CAMT_UN_RELEVE).releves
     await importerReleveSurCompte('C2', banqueId, lignesDe(entiers(releves)), entiers(releves))
     await cloturerCompteBancaire(banqueId)
