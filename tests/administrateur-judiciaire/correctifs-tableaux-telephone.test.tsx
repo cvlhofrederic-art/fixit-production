@@ -72,7 +72,8 @@ async function monterComptes(actif = true) {
   await act(async () => {
     render(toast(<ComptesBancairesPanel copro={COPRO} lus={lus} ecrituresBanque={[]} />), { container: racine() })
   })
-  return screen.getByRole('table', { name: 'Comptes bancaires du mandat' })
+  // Le panneau lit les données de l'immeuble dans la base locale avant d'afficher les comptes (PR 920).
+  return screen.findByRole('table', { name: 'Comptes bancaires du mandat' }, { timeout: 10_000 })
 }
 
 const PERSONNES_ANALYSE = [
