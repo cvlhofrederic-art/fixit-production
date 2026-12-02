@@ -523,6 +523,22 @@ describe('F13 — adresse rattachée au syndicat pour lequel le copropriétaire 
     expect(() => syndicatsDUneAdresseSaisie(' ')).toThrow(/syndicat du dossier en cours attendu/)
   })
 
+  it('relecture : une nouvelle saisie qui donne le syndicat du dossier reçoit ce défaut, même sans passer par la fonction d’aide', () => {
+    const saisie = adresse()
+    expect(creerAdresseDatee(saisie, { syndicatDuDossierId: ' SDC-A ' }).syndicats).toEqual(['SDC-A'])
+    // un rattachement saisi l'emporte sur le défaut ; null (inconnu, reprise) reste inconnu
+    expect(creerAdresseDatee({ ...saisie, syndicats: TOUS_LES_SYNDICATS }, { syndicatDuDossierId: 'SDC-A' }).syndicats).toBe('tous')
+    expect(creerAdresseDatee({ ...saisie, syndicats: ['SDC-B'] }, { syndicatDuDossierId: 'SDC-A' }).syndicats).toEqual(['SDC-B'])
+    expect(creerAdresseDatee({ ...saisie, syndicats: null }, { syndicatDuDossierId: 'SDC-A' }).syndicats).toBeNull()
+    expect(() => creerAdresseDatee(saisie, { syndicatDuDossierId: ' ' })).toThrow(/syndicat du dossier en cours attendu/)
+    // sans syndicat du dossier, rien n'est ajouté : les adresses déjà enregistrées, relues par creerIdentite, ne changent pas
+    expect(creerAdresseDatee(saisie)).not.toHaveProperty('syndicats')
+    expect(fiche([saisie]).adresses[0]).not.toHaveProperty('syndicats')
+    expect(fiche([adresse({ syndicats: ['SDC-B'] })]).adresses[0].syndicats).toEqual(['SDC-B'])
+    const { texte } = enTeteDuModule('identites-positions')
+    expect(texte).toMatch(/Tout nouveau chemin de saisie d'une adresse donne le syndicat du dossier à creerAdresseDatee, ou passe par syndicatsDUneAdresseSaisie/)
+  })
+
   it('une notification n’utilise que les adresses données pour ce syndicat ou pour « tous »', () => {
     const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
     const pourB = adresse({ id: 'adr-b', syndicats: ['SDC-B'], du: '2026-06-01', communiqueeLe: '2026-06-01' })

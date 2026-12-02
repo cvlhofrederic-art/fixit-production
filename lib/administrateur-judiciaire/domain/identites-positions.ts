@@ -104,8 +104,10 @@ import { GROUPE_IDENTITE, QUALITE_IDENTITE, type GroupeIdentite } from '@/lib/da
  * notification vaut au dernier domicile communiqué « à cet effet ». Les adresses déjà enregistrées sans syndicat
  * gardent leur effet actuel (personne entière), pour ne bloquer aucun envoi, avec l'alerte « syndicat de communication
  * à vérifier » avant une notification qui fait courir un délai. À la reprise de Gestéam, on suit le jeu de coordonnées
- * que la fiche client désigne pour ce syndicat. Champ imbriqué dans l'identité : aucune version de la base ; écran de
- * saisie : non fait. L'adresse d'un courrier simple (adressePourCourrierSimple) et l'adresse électronique de
+ * que la fiche client désigne pour ce syndicat. Tout nouveau chemin de saisie d'une adresse donne le syndicat du
+ * dossier à creerAdresseDatee, ou passe par syndicatsDUneAdresseSaisie : sans l'un ni l'autre, l'adresse serait lue
+ * comme une adresse d'avant la décision, valable pour tout syndicat avec l'alerte (relecture). Champ imbriqué dans
+ * l'identité : aucune version de la base ; écran de saisie : non fait. L'adresse d'un courrier simple (adressePourCourrierSimple) et l'adresse électronique de
  * notification (voie-notification.ts) ne changent pas.
  * Décision du 30/11/2026 (questions produit, F14) : les parts sociales d'un associé de SCI restent hors champ : pas de
  * suivi des parts sociales. L'associé d'une société ordinaire n'est pas copropriétaire : c'est la société qui l'est,
@@ -228,7 +230,13 @@ function paysDeLAdresse(saisie: string): string {
   return !pays || normaliserTexte(pays) === 'FRANCE' ? 'France' : pays
 }
 
-export function creerAdresseDatee(saisie: AdresseDatee): AdresseDatee {
+/**
+ * Adresse contrôlée et nettoyée. `syndicatDuDossierId` (F13, relecture) : à donner par tout nouveau chemin de saisie ;
+ * une adresse saisie sans rattachement reçoit alors le syndicat du dossier en cours (syndicatsDUneAdresseSaisie). Sans
+ * lui, rien n'est ajouté : une adresse déjà enregistrée sans syndicat garde son effet. Un rattachement saisi, ou null
+ * (inconnu, reprise), n'est jamais remplacé.
+ */
+export function creerAdresseDatee(saisie: AdresseDatee, options: { syndicatDuDossierId?: string } = {}): AdresseDatee {
   const lignes = saisie.lignes.map(nettoyer).filter(Boolean)
   if (lignes.length === 0) throw new Error('Adresse sans ligne (numéro et voie attendus).')
   const ville = nettoyer(saisie.ville)
@@ -242,7 +250,10 @@ export function creerAdresseDatee(saisie: AdresseDatee): AdresseDatee {
   const origine = saisie.origine ?? null
   if (origine !== null && !ORIGINES_ADMISES.has(origine))
     throw new Error(`Origine « ${String(origine)} » de l'adresse « ${saisie.id} » inconnue (${ORIGINES_ADRESSE.join(', ')}).`)
-  const syndicats = syndicatsDeLAdresse(saisie)
+  const syndicats =
+    saisie.syndicats === undefined && options.syndicatDuDossierId !== undefined
+      ? syndicatsDUneAdresseSaisie(options.syndicatDuDossierId)
+      : syndicatsDeLAdresse(saisie)
   return { ...saisie, lignes, codePostal, ville, pays, usage: saisie.usage?.trim() || null, ...(syndicats === undefined ? {} : { syndicats }) }
 }
 
@@ -318,7 +329,7 @@ function caseProfessionnel(valeur: unknown, nom: string): Pick<Identite, 'profes
 export function creerIdentite(saisie: SaisieIdentite): Identite {
   const nom = nettoyer(saisie.nom)
   if (!nom) throw new Error("Nom de l'identité manquant.")
-  const adresses = (saisie.adresses ?? []).map(creerAdresseDatee)
+  const adresses = (saisie.adresses ?? []).map((adresse) => creerAdresseDatee(adresse))
   const ids = adresses.map((a) => a.id)
   const doublon = ids.find((id, i) => ids.indexOf(id) !== i)
   if (doublon !== undefined) throw new Error(`Adresse « ${doublon} » en double.`)
