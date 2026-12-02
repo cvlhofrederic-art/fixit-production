@@ -107,11 +107,75 @@ export const estDevisRefuse = (statut: string | null | undefined): boolean =>
 /** Facture réglée. Le seul statut écrit est « paid » ; « payée » accentué n'existe nulle part dans le dépôt. */
 export const estFacturePayee = (statut: string | null | undefined): boolean => statut === 'paid'
 
+/** Ce qu'une facture porte d'utile aux chiffres : son type, son sous-type et le document auquel elle se rattache. */
+export interface FactureLisible extends DocumentLisible {
+  docType?: string | null
+  type?: string | null
+  /** Numéro du document parent : facture d'un avoir, facture ou devis d'un acompte. */
+  parentInvoiceNumber?: string | null
+  /** 'acompte', 'avoir', 'situation' ou 'standard' (absent = 'standard'). */
+  factureSubType?: string | null
+}
+
+const numeroDe = (doc: { docNumber?: string | null }): string => String(doc.docNumber || '').trim()
+const parentDe = (doc: { parentInvoiceNumber?: string | null }): string => String(doc.parentInvoiceNumber || '').trim()
+const sousTypeDe = (doc: { factureSubType?: string | null }): string =>
+  (typeof doc.factureSubType === 'string' && doc.factureSubType.trim()) || 'standard'
+
 /**
- * Factures qui entrent dans un chiffre d'affaires : émises, non annulées, et **sans les avoirs devenus
- * orphelins**.
+ * Acomptes émis SUR UNE FACTURE (bouton « → Acompte » de la liste des factures, lib/acompte-prefill.ts), rangés par
+ * numéro de cette facture.
  *
- * Ce dernier point est la raison d'être de cette fonction, et il a coûté une régression de plus en relecture.
+ * Un tel acompte porte `factureSubType: 'acompte'` et `parentInvoiceNumber` = le numéro de la facture, qui est déjà
+ * émise pour le montant entier des travaux. Il fractionne le PAIEMENT de cette facture ; il ne facture pas une seconde
+ * fois. À distinguer de l'acompte émis sur un DEVIS (`parentInvoiceNumber` = numéro du devis), qui précède la facture de
+ * solde et que celle-ci déduit : lui est bien du chiffre d'affaires.
+ *
+ * La facture parente doit être dans la liste — une facture (ni acompte ni avoir) au numéro définitif, quel que soit son
+ * statut : sans elle, rien ne dit que l'acompte fait double emploi, et il reste la seule trace de ces travaux. C'est
+ * aussi ce qui écarte les acomptes sur devis : un numéro de devis n'est jamais celui d'une facture de la liste.
+ * Tous les statuts de l'acompte sont rendus (annulé compris) : chaque appelant filtre ce qu'il compte.
+ */
+export function acomptesSurFacture<T extends FactureLisible>(documents: readonly T[] | undefined): Map<string, T[]> {
+  const liste = documents || []
+  const facturesPorteuses = new Set(
+    liste
+      .filter((doc) => estDuType(doc, 'facture') && aNumeroDefinitif(doc) && !['acompte', 'avoir'].includes(sousTypeDe(doc)))
+      .map(numeroDe),
+  )
+  const parFacture = new Map<string, T[]>()
+  for (const doc of liste) {
+    if (!estDuType(doc, 'facture') || sousTypeDe(doc) !== 'acompte') continue
+    const parent = parentDe(doc)
+    if (!facturesPorteuses.has(parent)) continue
+    const deja = parFacture.get(parent)
+    if (deja) deja.push(doc)
+    else parFacture.set(parent, [doc])
+  }
+  return parFacture
+}
+
+/**
+ * Documents qui n'entrent pas dans un chiffre d'affaires parce qu'ils doubleraient une facture : les acomptes émis
+ * sur elle (`acomptesSurFacture`), et les avoirs émis sur ces acomptes — un avoir qui annule un acompte écarté
+ * ferait sinon tomber le chiffre d'affaires sous le montant de la facture.
+ */
+export function acomptesSurFactureEtLeursAvoirs<T extends FactureLisible>(documents: readonly T[] | undefined): Set<T> {
+  const liste = documents || []
+  const acomptes = [...acomptesSurFacture(liste).values()].flat()
+  const numeros = new Set(acomptes.map(numeroDe).filter((numero) => numero !== ''))
+  const exclus = new Set(acomptes)
+  for (const doc of liste) {
+    if (sousTypeDe(doc) === 'avoir' && numeros.has(parentDe(doc))) exclus.add(doc)
+  }
+  return exclus
+}
+
+/**
+ * Factures qui entrent dans un chiffre d'affaires : émises, non annulées, **sans les avoirs devenus orphelins**, et
+ * **sans les acomptes émis sur une facture**.
+ *
+ * Les avoirs orphelins ont coûté une régression de plus en relecture.
  * Écarter une facture annulée semble évident ; mais un avoir porte `docType: 'facture'` et des lignes NÉGATIVES,
  * et il n'est jamais « annulé » lui-même. Pour une facture annulée que son avoir avait soldée — le parcours normal
  * d'une annulation après paiement —, écarter le parent seul laisse donc la seule ligne négative : le chiffre
@@ -120,22 +184,25 @@ export const estFacturePayee = (statut: string | null | undefined): boolean => s
  * juste : la correction naïve était donc une régression, chez les sociétés déjà en production.
  *
  * Un avoir dont le parent n'est PAS annulé reste compté : il doit continuer de se soustraire.
+ *
+ * Les acomptes sur facture (`acomptesSurFacture`) : la facture parente porte déjà le montant entier des travaux, ses
+ * acomptes en sont les encaissements fractionnés. Les garder doublait le chiffre d'affaires (défaut relevé le
+ * 02/12/2026 : 20 000 € pour une facture de 10 000 € et ses acomptes de 30 et 70 %). Un avoir émis sur un tel acompte
+ * sort avec lui, pour la même raison qu'un avoir orphelin : sinon le CA tomberait sous le montant de la facture.
+ * Leurs paiements, eux, comptent : voir `chiffresDesFactures` (lib/documents/encaissements.ts).
  */
-export function facturesDuChiffreAffaires<T extends DocumentLisible & {
-  docType?: string | null
-  type?: string | null
-  parentInvoiceNumber?: string | null
-}>(documents: readonly T[] | undefined): T[] {
+export function facturesDuChiffreAffaires<T extends FactureLisible>(documents: readonly T[] | undefined): T[] {
   const liste = documents || []
   const numerosAnnules = new Set(
     liste
       .filter((doc) => estDuType(doc, 'facture') && estAnnule(doc))
-      .map((doc) => String(doc.docNumber || '').trim())
+      .map(numeroDe)
       .filter((numero) => numero !== ''),
   )
+  const doublons = acomptesSurFactureEtLeursAvoirs(liste)
   return liste.filter((doc) => {
-    if (!estDuType(doc, 'facture') || estAnnule(doc)) return false
-    const parent = String(doc.parentInvoiceNumber || '').trim()
+    if (!estDuType(doc, 'facture') || estAnnule(doc) || doublons.has(doc)) return false
+    const parent = parentDe(doc)
     return parent === '' || !numerosAnnules.has(parent)
   })
 }
