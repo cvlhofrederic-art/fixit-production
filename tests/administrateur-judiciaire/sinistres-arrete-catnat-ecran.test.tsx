@@ -12,6 +12,7 @@ import { controlerDelaiDeclaration } from '@/lib/administrateur-judiciaire/domai
 import { creerSinistre, reperesDelaisSinistre, type FicheSinistre, type SaisieSinistre } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { saisieSinistreDeBase } from './saisie-sinistre-base'
 
 /**
  * Écran de la fiche sinistre : champ facultatif « Date de publication au Journal officiel de l'arrêté de catastrophe
@@ -30,30 +31,16 @@ vi.mock('next/dynamic', () => ({
 const AUJOURDHUI = '2026-06-04'
 const LIBELLE = 'Date de publication au Journal officiel de l’arrêté de catastrophe naturelle'
 
-const BASE: SaisieSinistre = {
+const BASE: SaisieSinistre = saisieSinistreDeBase({
   coproprieteId: 'copro-fictive',
   type: 'Catastrophes naturelles',
   phase: 'Général',
   dateSurvenance: '2026-05-12',
-  dateConnaissance: null,
-  dateDeclaration: null,
-  dateExpertise: null,
-  dateRapport: null,
-  dateReglement: null,
-  dateCloture: null,
-  partiesCommunesLesees: true,
-  partiesCommunesResponsables: false,
   origine: 'Inondation par débordement',
   lieu: 'Sous-sol et caves',
   dommages: 'Caves inondées',
   assurance: { compagnie: 'Assureur (fictif)', courtier: null, contrat: null, numeroSinistre: null },
-  indemniteImmediateCentimes: 0,
-  indemniteImmediateReglee: false,
-  indemniteDiffereeCentimes: 0,
-  indemniteDiffereeReglee: false,
-  causesSupprimees: false,
-  reparationsFaites: false,
-}
+})
 
 const fiche = (surcharge: Partial<SaisieSinistre> = {}): FicheSinistre => creerSinistre({ ...BASE, ...surcharge })
 const controle = (f: FicheSinistre) => controlerDelaiDeclaration({ id: 'fiche', fiche: f }, [], { aujourdhui: AUJOURDHUI })

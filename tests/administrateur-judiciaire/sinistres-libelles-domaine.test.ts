@@ -5,6 +5,7 @@ import { AVERTISSEMENT_GRELE, controlerDelaiDeclaration } from '@/lib/administra
 import { creerSinistre, reperesDelaisSinistre, type SaisieSinistre } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { depuisSinistres } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import { TYPE_SINISTRE } from '@/lib/data/referentiels-gesteam-judiciaire'
+import { saisieSinistreDeBase } from './saisie-sinistre-base'
 
 /**
  * Libellés du domaine des sinistres, repris à part après l'écran de la synthèse (#759) :
@@ -17,31 +18,8 @@ import { TYPE_SINISTRE } from '@/lib/data/referentiels-gesteam-judiciaire'
  * sous un titre « repère indicatif ».
  */
 
-const saisie = (surcharge: Partial<SaisieSinistre> = {}): SaisieSinistre => ({
-  coproprieteId: 'copro-1',
-  type: 'Dégât des eaux',
-  phase: null,
-  dateSurvenance: '2026-10-27',
-  dateConnaissance: null,
-  dateDeclaration: null,
-  dateExpertise: null,
-  dateRapport: null,
-  dateReglement: null,
-  dateCloture: null,
-  partiesCommunesLesees: true,
-  partiesCommunesResponsables: false,
-  origine: 'Fuite sur colonne',
-  lieu: 'Cage B',
-  dommages: 'Plafond du palier',
-  assurance: { compagnie: null, courtier: null, contrat: null, numeroSinistre: null },
-  indemniteImmediateCentimes: 0,
-  indemniteImmediateReglee: false,
-  indemniteDiffereeCentimes: 0,
-  indemniteDiffereeReglee: false,
-  causesSupprimees: false,
-  reparationsFaites: false,
-  ...surcharge,
-})
+const saisie = (surcharge: Partial<SaisieSinistre> = {}): SaisieSinistre =>
+  saisieSinistreDeBase({ origine: 'Fuite sur colonne', lieu: 'Cage B', dommages: 'Plafond du palier', ...surcharge })
 
 const fiche = (surcharge: Partial<SaisieSinistre> = {}) => creerSinistre(saisie(surcharge))
 const reperes = (surcharge: Partial<SaisieSinistre> = {}, delaiContratJoursOuvres?: number) => {

@@ -70,7 +70,8 @@ import {
  * par la relecture de R49. La fiche porte un champ facultatif, la date de publication au Journal officiel de l'arrêté
  * (datePublicationArreteCatNat ; hors Gestéam). Remplie, elle donne le repère « publication + 30 jours » calendaires,
  * comptés du lendemain, sans report (J67, R55), à la place des cinq jours ouvrés, sans raison « à confirmer » ; le délai
- * du contrat n'y joue pas. Vide (ou d'une année improbable) : repli sur la connaissance + cinq jours ouvrés, « à
+ * du contrat ne déplace pas le repère, mais s'il mène plus loin, la raison « à confirmer » le signale (voir
+ * contratPlusLongAConfirmer). Vide (ou d'une année improbable) : repli sur la connaissance + cinq jours ouvrés, « à
  * confirmer », avec la raison « déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir ». Un autre type
  * ignore ce champ. 🟢 Textes relus sur Légifrance le 01/12/2026 : C. assur. art. L. 125-2, al. 4 (en vigueur depuis le
  * 28/05/2026, loi n° 2026-403, art. 33) : avis à l'assureur dès la connaissance du sinistre et au plus tard trente jours
@@ -680,7 +681,7 @@ function repereDeclarationCatastropheNaturelle(publication: string): RepereDecla
  * Catastrophe naturelle datée de son arrêté, délai du contrat saisi : s'il mène plus loin que « publication + 30 jours »,
  * le repère reste celui du texte (le plus tôt), mais jamais en silence : raison « à confirmer ». L. 125-2, al. 4 répute
  * la clause incluse « nonobstant toute stipulation contraire », ce qui protège l'assuré ; qu'une clause plus favorable
- * reste valable n'est pas vérifié (relecture du 01/12/2026 : question ouverte, à trancher par le référent métier).
+ * reste valable n'est pas vérifié (relecture du 01/12/2026 : question de droit ouverte, non tranchée par cette relecture).
  * Null : pas de délai du contrat, ou il ne dépasse pas le repère.
  */
 function contratPlusLongAConfirmer(dateConnaissance: string, repere: string, delaiContratJoursOuvres: number | undefined): string | null {

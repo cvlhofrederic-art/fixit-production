@@ -23,6 +23,7 @@ import {
   type SaisieSinistre,
 } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { depuisSinistres } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
+import { saisieSinistreDeBase } from './saisie-sinistre-base'
 
 /**
  * Date de publication au Journal officiel de l'arrêté de catastrophe naturelle, champ facultatif de la fiche sinistre
@@ -42,31 +43,8 @@ const A_SAISIR = "catastrophe naturelle : déclarer dès la connaissance (D. 125
 const CONTRAT_PLUS_LONG =
   'délai du contrat plus long (60 jours ouvrés depuis la connaissance, soit le 22/01/2027) : le contrat peut accorder plus, à vérifier sur la police'
 
-const saisie = (surcharge: Partial<SaisieSinistre> = {}): SaisieSinistre => ({
-  coproprieteId: 'copro-1',
-  type: CATNAT,
-  phase: null,
-  dateSurvenance: '2026-10-27',
-  dateConnaissance: null,
-  dateDeclaration: null,
-  dateExpertise: null,
-  dateRapport: null,
-  dateReglement: null,
-  dateCloture: null,
-  partiesCommunesLesees: true,
-  partiesCommunesResponsables: false,
-  origine: 'Inondation par débordement',
-  lieu: 'Sous-sol',
-  dommages: 'Caves inondées',
-  assurance: { compagnie: null, courtier: null, contrat: null, numeroSinistre: null },
-  indemniteImmediateCentimes: 0,
-  indemniteImmediateReglee: false,
-  indemniteDiffereeCentimes: 0,
-  indemniteDiffereeReglee: false,
-  causesSupprimees: false,
-  reparationsFaites: false,
-  ...surcharge,
-})
+const saisie = (surcharge: Partial<SaisieSinistre> = {}): SaisieSinistre =>
+  saisieSinistreDeBase({ type: CATNAT, origine: 'Inondation par débordement', lieu: 'Sous-sol', dommages: 'Caves inondées', ...surcharge })
 
 const fiche = (surcharge: Partial<SaisieSinistre> = {}) => creerSinistre(saisie(surcharge))
 const identifie = (surcharge: Partial<SaisieSinistre> = {}) => ({ id: 'sin-1', fiche: fiche(surcharge) })
