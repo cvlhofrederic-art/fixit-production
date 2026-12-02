@@ -721,6 +721,20 @@ describe('F16 — désignation du conseil syndical : champ facultatif « objet �
     expect(avertissementsObjetDesignationCs([conseil, designationCs({ id: 'cs-4', date: '2028-11-19', designesIds: ['p5'] })])).toHaveLength(1)
   })
 
+  it('relecture : aucun avertissement non plus quand une autre désignation a déjà renouvelé le conseil', () => {
+    // cs-2, sans objet, hors fenêtre et au-delà du terme ; cs-7, « renouvellement », clôt l'échéance du conseil :
+    // la question « renouvellement ou élection complémentaire ? » sur cs-2 n'a plus d'effet
+    const renouvellement = designationCs({ id: 'cs-7', date: '2029-05-15', designesIds: ['p6'], objetDesignationCs: 'renouvellement' })
+    expect(echeancesCloses([conseil, horsFenetre(), renouvellement])['cs-1']).toBe(true)
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre(), renouvellement])).toEqual([])
+    // même chose quand une désignation sans objet, dans la fenêtre, a renouvelé le conseil
+    expect(echeancesCloses([conseil, horsFenetre(), dansLaFenetre()])['cs-1']).toBe(true)
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre(), dansLaFenetre()]).map((a) => a.designationPrecedenteId)).not.toContain('cs-1')
+    // tant que rien n'a renouvelé le conseil, l'avertissement reste
+    const complementaire = dansLaFenetre({ objetDesignationCs: 'election_complementaire' })
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre(), complementaire]).map((a) => [a.decisionId, a.designationPrecedenteId])).toEqual([['cs-2', 'cs-1']])
+  })
+
   it('les décisions en vigueur ne changent pas : l’objet ne joue que sur l’échéance suivie', () => {
     const avec = decisionsEnVigueur([conseil, horsFenetre({ objetDesignationCs: 'renouvellement' })], '2027-06-01')
     const sans = decisionsEnVigueur([conseil, horsFenetre()], '2027-06-01')

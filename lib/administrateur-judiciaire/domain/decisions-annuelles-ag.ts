@@ -1425,15 +1425,17 @@ export interface AvertissementObjetDesignationCs {
  * Décision du 30/11/2026 (questions produit, F16) : une désignation du conseil syndical sans objet saisi, qui porte des
  * membres au-delà du terme d'une désignation précédente et prend effet hors de la fenêtre de six mois (six mois ou plus
  * avant ce terme), donne l'avertissement « renouvellement ou élection complémentaire ? à préciser ». Sans précision, la
- * fenêtre s'applique : le conseil n'est pas tenu pour renouvelé. Aucun avertissement quand chaque membre de la
- * désignation précédente est désigné de nouveau (J67, R23 : son échéance est close). Ordre de prise d'effet.
+ * fenêtre s'applique : le conseil n'est pas tenu pour renouvelé. Aucun avertissement quand l'échéance de la désignation
+ * précédente est déjà close (conseilRenouvele) : chaque membre désigné de nouveau (J67, R23), ou conseil renouvelé par
+ * une autre désignation (objet « renouvellement », ou sans objet dans la fenêtre ; relecture) : la question n'a alors plus
+ * d'effet. Ordre de prise d'effet.
  */
 export function avertissementsObjetDesignationCs(decisions: readonly DecisionAnnuelle[]): AvertissementObjetDesignationCs[] {
   verifierUnSyndicat(decisions)
   const conseils = decisions.filter((d) => d.type === 'mandat_cs').sort(comparerDecisions)
   return conseils.flatMap((precedente) => {
     const { terme } = precedente
-    if (terme === null || tousRedesignes(precedente, decisions)) return []
+    if (terme === null || conseilRenouvele(precedente, decisions)) return []
     const ouvertureFenetre = ouvertureFenetreRenouvellement(terme)
     return designationsAuDelaDuTerme(precedente, decisions)
       .filter((d) => d.objetDesignationCs === undefined && debutDecision(d) <= ouvertureFenetre)
