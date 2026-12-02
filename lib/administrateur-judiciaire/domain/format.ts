@@ -65,3 +65,9 @@ export const formatDureeMinutes = (minutesTotales: number): string => {
   const minutes = m % 60
   return heures > 0 ? heures + ' h ' + String(minutes).padStart(2, '0') : minutes + ' min'
 }
+
+/** N° de lot qui commence déjà par « Lot » ou « Lots » (toute casse, collé au n° ou non), pas par un autre mot. */
+const DEJA_PREFIXE_LOT = /^lots?(?!\p{L})/iu
+
+/** « Lot <n°> » ; un n° déjà écrit « Lot … » ou « Lots … » (lots de la démonstration, listes importées) n'est pas préfixé une seconde fois. */
+export const libelleLot = (numero: string): string => (DEJA_PREFIXE_LOT.test(numero) ? numero : `Lot ${numero}`)

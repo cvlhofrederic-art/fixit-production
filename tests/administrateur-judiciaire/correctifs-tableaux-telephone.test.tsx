@@ -76,8 +76,9 @@ async function monterComptes(actif = true) {
 }
 
 const PERSONNES_ANALYSE = [
-  { id: 'P1', nom: 'Exemple Alpha', lot: '27 — Apt 4G', solde: -1840 },
+  { id: 'P1', nom: 'Exemple Alpha', lot: 'Lot 27 — Apt 4G', solde: -1840 },
   { id: 'P2', nom: 'Exemple Bêta', lot: '3', solde: 25.5 },
+  { id: 'P3', nom: 'Exemple Gamma', lot: 'Lots 8-9 — Local', solde: 0 },
 ] as unknown as PersonneCopropriete[]
 
 async function monterAnalyse() {
@@ -306,6 +307,8 @@ describe('analyse d’un relevé : lot et solde du copropriétaire choisi sous l
     expect(solde(table)?.textContent).toBe(`Lot 27 — Apt 4G · Solde : ${formatEurosCentimes(-1840)}`)
     fireEvent.change(liste, { target: { value: 'P2' } })
     expect(solde(table)?.textContent).toBe(`Lot 3 · Solde : ${formatEurosCentimes(25.5)}`)
+    fireEvent.change(liste, { target: { value: 'P3' } })
+    expect(solde(table)?.textContent).toBe(`Lots 8-9 — Local · Solde : ${formatEurosCentimes(0)}`)
   })
 
   it('visible sur téléphone (375 px), masqué sur ordinateur (769 px)', async () => {

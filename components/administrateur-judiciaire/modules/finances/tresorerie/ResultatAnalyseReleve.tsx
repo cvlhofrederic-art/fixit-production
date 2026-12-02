@@ -15,7 +15,7 @@ import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { PersonneCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, libelleLot } from '@/lib/administrateur-judiciaire/domain/format'
 
 /**
  * Résultat de l'analyse d'un relevé (panneau « Importer un relevé ») : lignes non lues, doublons écartés, lignes
@@ -184,7 +184,7 @@ function CelluleCoproprietaire({ ligne, personnes, selections, setSelections }: 
       </select>
       {choisie && (
         <span className="vfx-copro-choisi" data-testid={`copro-choisi-ligne-${ligne.i + 1}`}>
-          {`Lot ${choisie.lot} · Solde : ${formatEurosCentimes(choisie.solde)}`}
+          {`${libelleLot(choisie.lot)} · Solde : ${formatEurosCentimes(choisie.solde)}`}
         </span>
       )}
     </>
