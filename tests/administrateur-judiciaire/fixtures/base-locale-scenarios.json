@@ -5,7 +5,7 @@
    "id": "schema",
    "code": "\n    return {\n      verno: X.db.verno,\n      tables: X.db.tables.map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')]),\n    }",
    "attendu": {
-    "verno": 4,
+    "verno": 5,
     "tables": [
      [
       "cabinets",
@@ -136,14 +136,6 @@
       "id, coproprieteId"
      ],
      [
-      "devis",
-      "id, travauxId, prestataireId"
-     ],
-     [
-      "interventions",
-      "id, coproprieteId, prestataireId"
-     ],
-     [
       "sinistres",
       "id, coproprieteId"
      ],
@@ -210,6 +202,10 @@
      [
       "encaissements",
       "id, coproprieteId"
+     ],
+     [
+      "demandes",
+      "id, coproprieteId, mandatId, prestataireId"
      ]
     ]
    }
@@ -774,8 +770,6 @@
     "procurations": [],
     "presences": [],
     "travaux": [],
-    "devis": [],
-    "interventions": [],
     "sinistres": [],
     "documents": [],
     "taches": [
@@ -2791,7 +2785,8 @@
     "clesRepartition": [],
     "echeancesAppel": [],
     "traitements": [],
-    "encaissements": []
+    "encaissements": [],
+    "demandes": []
    }
   },
   {
@@ -2831,8 +2826,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -2849,7 +2842,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "apres": {
      "cabinets": 0,
@@ -2884,8 +2878,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -2902,7 +2894,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     }
    }
   },
@@ -2943,8 +2936,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 0,
@@ -2961,7 +2952,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "majuscules": {
      "cabinets": 0,
@@ -2996,8 +2988,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3014,7 +3004,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     }
    }
   },
@@ -3055,8 +3046,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3073,7 +3062,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "lots": [
      {
@@ -3220,8 +3210,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 0,
@@ -3238,7 +3226,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "mandatSansCopro": {
      "cabinets": 0,
@@ -3273,8 +3262,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3291,7 +3278,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     }
    }
   },
@@ -3855,7 +3843,7 @@
   },
   {
    "id": "repository-toutes-les-tables",
-   "code": "\n    await reinitialiser(8)\n    await X.vider()\n    // Portage (intégration Gestéam, T12) : changementsStatut ne s'écrit que par changerStatutAg, tables ajoutées par l'intégration (planComptable, modelesCourrier, courriers) hors du périmètre de la maquette, et une AG se crée au statut « Projet ». Base D2 (version 3) : tables D1 et D2 (identites, positions, comptesCoproprietaires, clesRepartition, echeancesAppel, traitements) écrites par le domaine, hors du périmètre de la maquette. Version 4 : encaissements, écrite par db/encaissements.ts.\n    const noms = X.db.tables.map((t) => t.name).filter((n) => !['activityLog', 'changementsStatut', 'planComptable', 'modelesCourrier', 'courriers', 'identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements', 'encaissements'].includes(n))\n    for (const n of noms) await X.repo(n).create(n === 'ags' ? { essai: n, statut: 'Projet' } : { essai: n }, { id: n + '-1', actor: 'test' })\n    const journal = await X.db.table('activityLog').toArray()\n    return {\n      comptes: await compter(),\n      entites: journal.map((l) => [l.entite, l.entiteId, l.action, l.qui]).sort((x, y) => (x[1] < y[1] ? -1 : 1)),\n    }",
+   "code": "\n    await reinitialiser(8)\n    await X.vider()\n    // Portage (intégration Gestéam, T12) : changementsStatut ne s'écrit que par changerStatutAg, tables ajoutées par l'intégration (planComptable, modelesCourrier, courriers) hors du périmètre de la maquette, et une AG se crée au statut « Projet ». Base D2 (version 3) : tables D1 et D2 (identites, positions, comptesCoproprietaires, clesRepartition, echeancesAppel, traitements) écrites par le domaine, hors du périmètre de la maquette. Version 4 : encaissements, écrite par db/encaissements.ts. Version 5 (décision du 30/11/2026, questions produit, F74) : demandes, écrite par son dépôt générique ; devis et interventions retirées.\n    const noms = X.db.tables.map((t) => t.name).filter((n) => !['activityLog', 'changementsStatut', 'planComptable', 'modelesCourrier', 'courriers', 'identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements', 'encaissements'].includes(n))\n    for (const n of noms) await X.repo(n).create(n === 'ags' ? { essai: n, statut: 'Projet' } : { essai: n }, { id: n + '-1', actor: 'test' })\n    const journal = await X.db.table('activityLog').toArray()\n    return {\n      comptes: await compter(),\n      entites: journal.map((l) => [l.entite, l.entiteId, l.action, l.qui]).sort((x, y) => (x[1] < y[1] ? -1 : 1)),\n    }",
    "attendu": {
     "comptes": {
      "cabinets": 1,
@@ -3890,14 +3878,12 @@
      "procurations": 1,
      "presences": 1,
      "travaux": 1,
-     "devis": 1,
-     "interventions": 1,
      "sinistres": 1,
      "documents": 1,
      "taches": 1,
      "echeances": 1,
      "notifications": 1,
-     "activityLog": 39,
+     "activityLog": 38,
      "changementsStatut": 0,
      "planComptable": 0,
      "modelesCourrier": 0,
@@ -3908,7 +3894,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 1
     },
     "entites": [
      [
@@ -3984,8 +3971,8 @@
       "test"
      ],
      [
-      "devis",
-      "devis-1",
+      "demandes",
+      "demandes-1",
       "create",
       "test"
      ],
@@ -4034,12 +4021,6 @@
      [
       "impayes",
       "impayes-1",
-      "create",
-      "test"
-     ],
-     [
-      "interventions",
-      "interventions-1",
       "create",
       "test"
      ],
@@ -5570,8 +5551,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -5588,7 +5567,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "nbCoprosStore": 4
    }
@@ -7577,8 +7557,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -7595,7 +7573,8 @@
      "clesRepartition": 0,
      "echeancesAppel": 0,
      "traitements": 0,
-     "encaissements": 0
+     "encaissements": 0,
+     "demandes": 0
     },
     "base": {
      "lots": [

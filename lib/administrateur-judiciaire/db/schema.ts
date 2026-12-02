@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { type Table, type Transaction } from 'dexie'
 import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { ModeTenueComptes, NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { ModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
@@ -441,16 +441,6 @@ export interface Travaux extends EntiteEnregistree {
   coproprieteId: string
 }
 
-export interface Devis extends EntiteEnregistree {
-  travauxId: string
-  prestataireId: string
-}
-
-export interface Intervention extends EntiteEnregistree {
-  coproprieteId: string
-  prestataireId: string
-}
-
 // ─── D1 et D2 (version 3) : identités, positions, comptes, clés, échéances, pièces de traitement ─────────────────────
 // Objets du domaine rangés tels quels, avec les champs de suivi ; dates métier en AAAA-MM-JJ, montants en centimes.
 // D1 : propriétaire = le syndicat (coproprieteId), auteur d'une opération = le mandat (mandatId, sur la pièce).
@@ -515,6 +505,21 @@ export type PieceTraitementEnregistree = EntiteEnregistree & import('@/lib/admin
  */
 export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/postes-comptes').EncaissementImpute
 
+// ─── Demandes (version 5) ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Demande d'intervention ou de devis (Décision du 30/11/2026, questions produit, F74) : l'objet du domaine
+ * (demandes.Demande : un seul objet, où la Nature distingue les devis et les interventions), rangé tel quel avec les
+ * champs de suivi. Remplace les tables « devis » et « interventions » de la version 1, jamais alimentées.
+ */
+export type DemandeEnregistree = EntiteEnregistree & import('@/lib/administrateur-judiciaire/domain/demandes').Demande
+
+/** Tables de la version 1 retirées en version 5 (F74) : « devis » et « interventions », vides. */
+export const TABLES_RETIREES_V5 = ['devis', 'interventions'] as const
+
+/** Auteur des traces écrites au journal d'activité par la montée en version 5. */
+export const AUTEUR_MONTEE_V5 = 'montee-version-5'
+
 // ─── Journal d'activité ────────────────────────────────────────────────────────────────────
 
 export type ActionJournal = 'create' | 'update' | 'remove'
@@ -567,8 +572,6 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare procurations: Table<Procuration, string>
   declare presences: Table<Presence, string>
   declare travaux: Table<Travaux, string>
-  declare devis: Table<Devis, string>
-  declare interventions: Table<Intervention, string>
   declare sinistres: Table<Sinistre, string>
   declare documents: Table<DocumentLocal, string>
   declare taches: Table<Tache, string>
@@ -586,6 +589,7 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare echeancesAppel: Table<EcheanceAppelEnregistree, [string, string]>
   declare traitements: Table<PieceTraitementEnregistree, string>
   declare encaissements: Table<EncaissementCoproprietaireEnregistre, string>
+  declare demandes: Table<DemandeEnregistree, string>
 
   constructor() {
     super(NOM_BASE_LOCALE)
@@ -665,6 +669,40 @@ export class AdministrateurJudiciaireDb extends Dexie {
     this.version(4).stores({
       encaissements: 'id, coproprieteId',
     })
+    // Version 5 (Décision du 30/11/2026, questions produit, F74) : AJOUTE la table « demandes » (un seul objet du domaine,
+    // demandes.ts : la Nature distingue les devis et les interventions) et RETIRE, dans la même version, les tables
+    // « devis » et « interventions » de la version 1, jamais alimentées (aucun écran ni les données de démonstration ne
+    // les remplissaient). Les blocs version(1) à version(4) ci-dessus ne sont jamais modifiés. Les deux tables étant
+    // vides, il n'y a rien à migrer : la montée ne touche à aucune autre donnée. Par prudence, la fonction upgrade recopie
+    // au journal d'activité toute ligne qu'elle y trouverait (tracerLignesRetirees), avant le retrait : rien n'est supprimé
+    // en silence ; tables vides, elle n'écrit rien. Index : les demandes d'un syndicat (D1), d'un mandat et d'une
+    // entreprise (relances par entreprise : relance-demandes.ts).
+    this.version(5)
+      .stores({
+        demandes: 'id, coproprieteId, mandatId, prestataireId',
+        devis: null,
+        interventions: null,
+      })
+      .upgrade((transaction) => tracerLignesRetirees(transaction, TABLES_RETIREES_V5))
+  }
+}
+
+/**
+ * Montée en version 5 (F74) : avant le retrait d'une table, recopie chacune de ses lignes au journal d'activité (action
+ * « remove », état d'avant complet, auteur AUTEUR_MONTEE_V5). Les tables retirées sont encore lisibles dans la
+ * transaction de montée ; vides, comme attendu, rien n'est écrit.
+ */
+async function tracerLignesRetirees(transaction: Transaction, tables: readonly string[]): Promise<void> {
+  const quand = new Date().toISOString()
+  for (const entite of tables) {
+    const lignes: { id?: unknown }[] = await transaction.table(entite).toArray()
+    if (lignes.length === 0) continue
+    await transaction.table<EntreeJournalActivite, string>('activityLog').bulkAdd(
+      lignes.map((ligne): EntreeJournalActivite => {
+        const entiteId = String(ligne.id)
+        return { id: `${AUTEUR_MONTEE_V5}:${entite}:${entiteId}`, quand, entite, entiteId, action: 'remove', qui: AUTEUR_MONTEE_V5, avant: ligne, apres: null }
+      }),
+    )
   }
 }
 

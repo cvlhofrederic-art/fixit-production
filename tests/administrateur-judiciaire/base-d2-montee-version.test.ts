@@ -12,6 +12,11 @@ import { ajDb, NOM_BASE_LOCALE } from '@/lib/administrateur-judiciaire/db/schema
  * reconnecte tout seul (Dexie 4.4.6 : fermeture sur versionchange, réouverture au repli de VersionError). Données fictives.
  * Version 4 (table « encaissements », imputation aux comptes D2) : mêmes garanties, la base ouverte par le code courant
  * est en version 4 ; une base en version 3 remplie (compte, échéance appelée, pièce) y monte sans qu'aucune donnée ne bouge.
+ * Version 5 (Décision du 30/11/2026, questions produit, F74) : la table « demandes » est ajoutée, les tables « devis » et
+ * « interventions », vides, sont retirées dans la même version. Une base en version 4 remplie monte sans perdre de
+ * données ; si l'une des deux tables retirées n'était pas vide (cas inattendu : aucun écran ni les données de
+ * démonstration ne les remplissaient), ses lignes sont recopiées au journal d'activité avant le retrait, jamais
+ * supprimées en silence. Retour arrière : l'ancien code recrée les deux tables, vides.
  */
 
 /** Ancien code : les blocs version(1) et version(2) de db/schema.ts, recopiés tels quels (fixture). */
@@ -69,7 +74,11 @@ function baseV2(): Dexie {
   return db
 }
 
-const NOUVELLES = ['identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements', 'encaissements']
+const NOUVELLES = ['identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements', 'encaissements', 'demandes']
+
+/** Tables de la version 1 retirées en version 5 (F74) : vides. */
+const RETIREES = ['devis', 'interventions']
+const sansRetirees = (noms: string[]): string[] => noms.filter((nom) => !RETIREES.includes(nom))
 
 /** Code de la version 3 : baseV2 et le bloc version(3) de db/schema.ts, recopié tel quel (fixture). */
 function baseV3(): Dexie {
@@ -81,6 +90,15 @@ function baseV3(): Dexie {
     clesRepartition: 'id, coproprieteId, &[coproprieteId+code]',
     echeancesAppel: '[coproprieteId+id], coproprieteId',
     traitements: 'id, coproprieteId, mandatId, &numero',
+  })
+  return db
+}
+
+/** Code de la version 4 : baseV3 et le bloc version(4) de db/schema.ts, recopié tel quel (fixture). */
+function baseV4(): Dexie {
+  const db = baseV3()
+  db.version(4).stores({
+    encaissements: 'id, coproprieteId',
   })
   return db
 }
@@ -118,24 +136,28 @@ afterEach(async () => {
   await Dexie.delete(NOM_BASE_LOCALE)
 })
 
-describe('montée de version 2 → 4 (par la version 3) sur une base déjà remplie', () => {
-  it('données v2 identiques, journal compris ; sept tables nouvelles vides ; aucune écriture à la montée', async () => {
+describe('montée de version 2 → 5 (par les versions 3 et 4) sur une base déjà remplie', () => {
+  it('données v2 identiques, journal compris ; huit tables nouvelles vides ; « devis » et « interventions », vides, retirées ; aucune écriture à la montée', async () => {
     const ancienne = baseV2()
     await ancienne.open()
     await remplir(ancienne)
     const noms = ancienne.tables.map((t) => t.name)
     const avant = await contenu(ancienne, noms)
+    // les deux tables retirées en version 5 étaient vides
+    for (const nom of RETIREES) expect(avant[nom], nom).toEqual([])
     ancienne.close()
 
     await ajDb.open()
-    expect(ajDb.verno).toBe(4)
-    expect(await contenu(ajDb, noms)).toEqual(avant)
+    expect(ajDb.verno).toBe(5)
+    const gardees = sansRetirees(noms)
+    expect(await contenu(ajDb, gardees)).toEqual(Object.fromEntries(gardees.map((nom) => [nom, avant[nom]])))
     for (const nom of NOUVELLES) expect(await ajDb.table(nom).count(), nom).toBe(0)
-    // aucune fonction upgrade : le journal d'activité n'a reçu aucune entrée
+    for (const nom of RETIREES) expect(ajDb.tables.map((t) => t.name), nom).not.toContain(nom)
+    // les deux tables étaient vides : la montée n'a rien recopié, le journal d'activité n'a reçu aucune entrée
     expect(await ajDb.activityLog.count()).toBe(1)
   })
 
-  it('retour arrière : la base passée en version 4 se rouvre avec le code de la version 2, données gardées', async () => {
+  it('retour arrière : la base passée en version 5 se rouvre avec le code de la version 2, données gardées (les deux tables retirées reviennent, vides)', async () => {
     const ancienne = baseV2()
     await ancienne.open()
     await remplir(ancienne)
@@ -158,9 +180,9 @@ describe('montée de version 2 → 4 (par la version 3) sur une base déjà remp
     await ancienne.open()
     await remplir(ancienne)
 
-    // l'onglet à jour ouvre la base en version 4 pendant que l'ancien est ouvert
+    // l'onglet à jour ouvre la base en version 5 pendant que l'ancien est ouvert
     await ajDb.open()
-    expect(ajDb.verno).toBe(4)
+    expect(ajDb.verno).toBe(5)
     expect(avertissement).toHaveBeenCalledWith(expect.stringContaining('Another connection wants to upgrade database'))
 
     // l'ancien onglet continue : réouverture automatique, lecture et écriture de l'ancien modèle sans erreur
@@ -173,7 +195,7 @@ describe('montée de version 2 → 4 (par la version 3) sur une base déjà remp
   })
 })
 
-describe('montée de version 3 → 4 sur une base D2 déjà remplie', () => {
+describe('montée de version 3 → 5 (par la version 4) sur une base D2 déjà remplie', () => {
   /** Base v3 : la base v2 remplie, plus un compte, une clé, une échéance appelée et sa pièce d'appel (fictifs). */
   async function remplirD2(db: Dexie): Promise<void> {
     await remplir(db)
@@ -183,23 +205,24 @@ describe('montée de version 3 → 4 sur une base D2 déjà remplie', () => {
     await db.table('traitements').add({ id: 'appel-9', numero: 1, famille: 'Appel de fonds', date: '2027-01-01', coproprieteId: 'C9', mandatId: 'M9', nbLignes: 2, statut: 'Produit', parametres: [], ...suivi })
   }
 
-  it('données v3 identiques, journal compris ; table « encaissements » vide ; aucune écriture à la montée', async () => {
+  it('données v3 identiques, journal compris ; tables « encaissements » et « demandes » vides ; aucune écriture à la montée', async () => {
     const ancienne = baseV3()
     await ancienne.open()
     expect(ancienne.verno).toBe(3)
     await remplirD2(ancienne)
-    const noms = ancienne.tables.map((t) => t.name)
+    const noms = sansRetirees(ancienne.tables.map((t) => t.name))
     const avant = await contenu(ancienne, noms)
     ancienne.close()
 
     await ajDb.open()
-    expect(ajDb.verno).toBe(4)
+    expect(ajDb.verno).toBe(5)
     expect(await contenu(ajDb, noms)).toEqual(avant)
     expect(await ajDb.encaissements.count()).toBe(0)
+    expect(await ajDb.demandes.count()).toBe(0)
     expect(await ajDb.activityLog.count()).toBe(1)
   })
 
-  it('retour arrière : la base passée en version 4 se rouvre avec le code de la version 3, données gardées', async () => {
+  it('retour arrière : la base passée en version 5 se rouvre avec le code de la version 3, données gardées', async () => {
     const ancienne = baseV3()
     await ancienne.open()
     await remplirD2(ancienne)
@@ -211,6 +234,80 @@ describe('montée de version 3 → 4 sur une base D2 déjà remplie', () => {
     ajDb.close()
 
     const retour = baseV3()
+    await retour.open()
+    expect(await contenu(retour, noms)).toEqual(avant)
+    retour.close()
+  })
+})
+
+describe('Décision du 30/11/2026 (questions produit, F74) — montée de version 4 → 5 : table « demandes » ajoutée, « devis » et « interventions » retirées', () => {
+  /** Base v4 remplie : la base v3 (compte, clé, échéance appelée, pièce), plus un encaissement (fictifs). */
+  async function remplirV4(db: Dexie): Promise<void> {
+    await remplir(db)
+    await db.table('comptesCoproprietaires').add({ id: 'CPT9', coproprieteId: 'C9', serie: '00001', libelle: 'Personne Fictive', ...suivi })
+    await db.table('traitements').add({ id: 'enc-9', numero: 1, famille: 'Encaissement', date: '2027-01-05', coproprieteId: 'C9', mandatId: 'M9', nbLignes: 2, statut: 'Produit', parametres: [], ...suivi })
+    await db.table('encaissements').add({ id: 'ENC9', coproprieteId: 'C9', compteId: 'CPT9', montantCentimes: 12_500, date: '2027-01-05', traitementId: 'enc-9', ...suivi })
+  }
+
+  it('une base en version 4 monte en version 5 sans perdre de données : les deux tables retirées étaient vides', async () => {
+    const ancienne = baseV4()
+    await ancienne.open()
+    expect(ancienne.verno).toBe(4)
+    await remplirV4(ancienne)
+    const noms = ancienne.tables.map((t) => t.name)
+    const avant = await contenu(ancienne, noms)
+    // les deux tables retirées étaient vides : rien à migrer
+    for (const nom of RETIREES) expect(avant[nom], nom).toEqual([])
+    ancienne.close()
+
+    await ajDb.open()
+    expect(ajDb.verno).toBe(5)
+    const gardees = sansRetirees(noms)
+    const apres = await contenu(ajDb, gardees)
+    for (const nom of gardees) expect(apres[nom], nom).toEqual(avant[nom])
+    expect(await ajDb.encaissements.get('ENC9')).toMatchObject({ compteId: 'CPT9', montantCentimes: 12_500 })
+    expect(await ajDb.demandes.count()).toBe(0)
+    expect(ajDb.tables.map((t) => t.name).filter((nom) => RETIREES.includes(nom))).toEqual([])
+    // rien recopié, rien écrit : le journal d'activité n'a reçu aucune entrée
+    expect(await ajDb.activityLog.count()).toBe(1)
+  })
+
+  it('cas inattendu, une des deux tables n’est pas vide : ses lignes sont recopiées au journal d’activité avant le retrait, jamais supprimées en silence', async () => {
+    const ancienne = baseV4()
+    await ancienne.open()
+    await remplirV4(ancienne)
+    const devis = { id: 'DV9', travauxId: 'TX9', prestataireId: 'P9', essai: 'ligne inattendue', ...suivi }
+    const intervention = { id: 'IN9', coproprieteId: 'C9', prestataireId: 'P9', ...suivi }
+    await ancienne.table('devis').add(devis)
+    await ancienne.table('interventions').add(intervention)
+    ancienne.close()
+
+    await ajDb.open()
+    expect(ajDb.verno).toBe(5)
+    const traces = await ajDb.activityLog.where('entite').anyOf(RETIREES).sortBy('entite')
+    expect(traces.map((t) => [t.entite, t.entiteId, t.action, t.qui, t.apres])).toEqual([
+      ['devis', 'DV9', 'remove', 'montee-version-5', null],
+      ['interventions', 'IN9', 'remove', 'montee-version-5', null],
+    ])
+    expect(traces.map((t) => t.avant)).toEqual([devis, intervention])
+    for (const trace of traces) expect(trace.quand).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    // le reste du journal n'a pas bougé : l'entrée d'origine, plus les deux traces
+    expect(await ajDb.activityLog.count()).toBe(3)
+    expect(await ajDb.demandes.count()).toBe(0)
+  })
+
+  it('retour arrière : la base passée en version 5 se rouvre avec le code de la version 4, données gardées (les deux tables retirées reviennent, vides)', async () => {
+    const ancienne = baseV4()
+    await ancienne.open()
+    await remplirV4(ancienne)
+    const noms = ancienne.tables.map((t) => t.name)
+    const avant = await contenu(ancienne, noms)
+    ancienne.close()
+
+    await ajDb.open()
+    ajDb.close()
+
+    const retour = baseV4()
     await retour.open()
     expect(await contenu(retour, noms)).toEqual(avant)
     retour.close()
