@@ -422,13 +422,32 @@ describe('F12 — proposerModeNotification : un choix entre trois modes, propos�
   })
 
   it('sinon, voie électronique : LRE ou prestataire qualifié proposés (voie de principe)', () => {
-    for (const voie of [{ voie: 'electronique' } as const, { voie: null }, null, undefined]) {
+    for (const voie of [{ voie: 'electronique' } as const, null, undefined]) {
       const proposition = proposerModeNotification(voie)
       expect(proposition.famille).toBe('electronique')
       expect(proposition.modesProposes).toEqual(['lre', 'prestataire_qualifie'])
       expect(proposition.modes).toEqual(MODES_NOTIFICATION)
       expect(proposition.motif).toMatch(/D\. 1967 art\. 64/)
     }
+    expect(proposerModeNotification({ voie: 'electronique' }).aConfirmer).toBeNull()
+    expect(proposerModeNotification({ voie: 'postale' }).aConfirmer).toBeNull()
+    // voie non calculée par l'appelant : la proposition reste électronique, avec la vérification à faire
+    for (const voie of [null, undefined]) expect(proposerModeNotification(voie).aConfirmer).toMatch(/Voie du destinataire non calculée.*demande de voie postale/)
+  })
+
+  it('relecture : voie nulle (date antérieure au 25/12/2025) : LRAR proposée, « à confirmer » ; jamais la voie électronique par défaut', () => {
+    const proposition = proposerModeNotification({ voie: null })
+    expect(proposition.famille).toBe('postale')
+    expect(proposition.modesProposes).toEqual(['lrar'])
+    expect(proposition.modes).toEqual(MODES_NOTIFICATION)
+    expect(proposition.motif).toMatch(/antérieure au 25\/12\/2025.*lettre recommandée avec avis de réception proposée, sauf accord exprès/)
+    expect(proposition.aConfirmer).toMatch(/accord exprès/)
+    // le résultat de voieDeNotification pour une date de 2025 est lu tel quel, avec son « à confirmer »
+    const anterieure = voieDeNotification({ identiteId: 'ID-1', date: '2025-11-17', demandes: [] })
+    expect(anterieure.voie).toBeNull()
+    const lue = proposerModeNotification(anterieure)
+    expect(lue.modesProposes).toEqual(['lrar'])
+    expect(lue.aConfirmer).toBe(anterieure.aConfirmer)
   })
 
   it('lit le résultat de voieDeNotification (voie-notification.ts), sans le modifier', () => {
@@ -453,6 +472,8 @@ describe('F12 — proposerModeNotification : un choix entre trois modes, propos�
     const f12 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F12)'))
     expect(f12).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F12\) : /)
     expect(f12).toMatch(/proposerModeNotification/)
+    // relecture : avant le 25/12/2025 (voie non calculée), la LRAR est proposée, pas la voie électronique
+    expect(f12).toMatch(/date antérieure au 25\/12\/2025 \(voie nulle\) : LRAR, à confirmer/)
     expect(f12).toMatch(/puis figé : la couche d'enregistrement refuse de le changer/)
     expect(f12).toMatch(/pièce justificative obligatoire/)
     expect(f12).toMatch(/enregistrerAvisElectronique/)
