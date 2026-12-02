@@ -110,7 +110,7 @@ export function proposerModeNotification(voie: VoiePourModeNotification | null |
       modesProposes: ['lrar'],
       modes: MODES_NOTIFICATION,
       motif:
-        'Date antérieure au 25/12/2025 : lettre recommandée avec avis de réception proposée, sauf accord exprès du destinataire à la voie électronique (D. 1967 art. 64 à 64-4, rédaction antérieure au décret n° 2025-1292).',
+        'Date antérieure au 25/12/2025 : lettre recommandée avec avis de réception proposée, sauf accord exprès du destinataire à la voie électronique (D. 1967 art. 64 à 64-4, rédaction antérieure au décret du 22/12/2025).',
       aConfirmer:
         voie.aConfirmer?.trim() ||
         "Avant le 25/12/2025 : lettre recommandée avec avis de réception, sauf accord exprès du destinataire à la voie électronique ; vérifier si cet accord exprès est enregistré avant de retenir un mode électronique.",
