@@ -4,16 +4,18 @@
 // adresse IP, et le middleware laisse passer une requête sans en-tête Origin (un script). L'appelant écrivait aussi les
 // consignes du modèle (base de connaissances et contexte de l'immeuble lus dans le corps, sans taille bornée) : un
 // relais d'IA ouvert sur la clé Groq commune aux agents artisan et BTP, dont il pouvait épuiser le quota.
-// Aucun écran ne l'appelle (ChatbotWhatsAppSection et ModChatbot n'ont pas d'appel réseau) et le module est en sommeil.
+// Aucun écran ne l'appelle : ModChatbot (Syndic v54) est une maquette statique, sans appel réseau, et
+// ChatbotWhatsAppSection n'est importé nulle part.
 //
 // La rouvrir demande un contrôle de l'appelant AVANT la lecture du corps et tout appel d'IA : session syndic
 // (getAuthUser + isSyndicRole, lib/auth-helpers) pour un essai depuis le tableau de bord, ou signature du fournisseur
 // WhatsApp (webhook, avec son propre format de message), plus des tailles bornées (Zod). L'ancien code est dans
 // l'historique git de ce fichier. Garde : tests/api/syndic-chatbot-whatsapp-desactive.test.ts.
 // Le corps n'est pas lu, rien n'est appelé, rien n'est journalisé (les relevés de Cloudflare comptent les appels).
+// Gestionnaire `async` comme app/api/portugal-fiscal/saft-export : scripts/generate-api-docs.ts ne lit que cette forme.
 
 import { NextResponse } from 'next/server'
 
-export function POST(): NextResponse {
+export async function POST(): Promise<NextResponse> {
   return NextResponse.json({ error: 'Service indisponible' }, { status: 410 })
 }

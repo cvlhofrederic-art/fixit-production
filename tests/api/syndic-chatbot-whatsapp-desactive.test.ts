@@ -3,8 +3,8 @@
 //
 // La route répondait à tout appelant, sans contrôle d'identité (seule une limite de débit par adresse IP), et lui
 // laissait écrire les consignes du modèle (base de connaissances et contexte de l'immeuble lus dans le corps) : un
-// relais d'IA ouvert sur la clé Groq commune aux agents artisan et BTP. Aucun écran ne l'appelle et le module est en
-// sommeil : réponse 410 fixe, aucun appel à un fournisseur d'IA, aucun nom de fournisseur ni de modèle rendu.
+// relais d'IA ouvert sur la clé Groq commune aux agents artisan et BTP. Aucun écran ne l'appelle (l'écran du module est
+// une maquette statique) : réponse 410 fixe, aucun appel à un fournisseur d'IA, aucun nom de fournisseur ni de modèle.
 // La requête simulée est celle d'un script : ni session, ni en-tête Origin (le middleware la laisse passer).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,12 +12,10 @@ import { NextRequest } from 'next/server'
 
 import { installerFetchIA, poserCles, reponseOpenAI } from '../helpers/faux-fournisseurs-ia'
 
-vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
-
 const { POST } = await import('@/app/api/syndic/chatbot-whatsapp/route')
 
 // Next passe la requête au gestionnaire ; la route désactivée ne la lit pas.
-const gestionnaire: (requete: NextRequest) => Response | Promise<Response> = POST
+const gestionnaire: (requete: NextRequest) => Promise<Response> = POST
 
 const requeteAnonyme = () =>
   new NextRequest('http://localhost/api/syndic/chatbot-whatsapp', {
