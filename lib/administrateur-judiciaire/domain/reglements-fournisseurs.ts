@@ -269,8 +269,10 @@ export { MOTIFS_ANNULATION_REGLEMENT, type MotifAnnulationReglement }
  *   peuvent donner un mandat général d'administration). Déduit (🔵) : la date du règlement est donnée par l'appelant (le
  *   jour du paiement) ; fin comprise dans la période ; au jour d'un changement, la désignation la plus récente vaut ; les
  *   comptes déjà enregistrés avec le seul champ mandataireCommunId sont lus comme un mandataire sans dates, en place à
- *   toute date, et signalés (MandataireCommunLu.sansDates) ; dès que la liste existe, elle prévaut ; un mandataire repris
- *   sans date de début vaut jusqu'à sa fin ; une liste incohérente est refusée (erreur). L'art. 23, al. 2 ne dit pas à
+ *   toute date, et signalés (MandataireCommunLu.sansDates ; alerte non bloquante mandataire_commun_non_date, rendue par
+ *   alertesMandataireCommun : les contrôles du bénéficiaire ne la remontent pas d'eux-mêmes, l'appelant la demande avec
+ *   eux) ; dès que la liste existe, elle prévaut ; un mandataire repris sans date de début vaut jusqu'à sa fin ; une
+ *   liste incohérente est refusée (erreur). L'art. 23, al. 2 ne dit pas à
  *   quelle majorité se donne l'« accord » des indivisaires (unanimité, ou deux tiers de C. civ. art. 815-3) : VitFix
  *   garde la pièce et ne contrôle pas cette majorité, à confirmer par le référent métier avec un juriste. Les deux refus
  *   liés à la position du mandataire restent tels quels (gravité : question ci-dessous). avis-appel.ts lit encore
@@ -470,6 +472,7 @@ export type CodeAnomalieReglement =
   | 'indivisaire_non_mandataire_commun'
   | 'mandataire_commun_position_sortie'
   | 'indivision_sans_indivisaire_en_place'
+  | 'mandataire_commun_non_date'
   | 'beneficiaire_non_nomme'
   | 'paiement_indivision_hors_mandataire'
   | 'demembrement_sans_accord'
@@ -1499,6 +1502,35 @@ export function controlerBeneficiaireIndivisaire(
 function designationDuMandataire(compte: CompteAMandataires, date: string): string {
   const debut = mandataireCommunA(compte, date)?.periode?.debut ?? null
   return debut === null ? "la désignation n'est pas datée" : `désignation du ${debut}`
+}
+
+/** Alerte, non bloquante : le mandataire commun en place est lu sans date de début, à dater (F85). */
+export type AlerteMandataireCommun = AnomalieReglement & { gravite: 'alerte' }
+
+/**
+ * Décision du 30/11/2026 (questions produit, F85) — signalement des désignations sans date de début : le mandataire commun
+ * en place à la date du règlement vient de l'ancien champ unique mandataireCommunId, ou d'une ligne de la liste reprise
+ * sans date de début (MandataireCommunLu.sansDates). Alerte non bloquante, à part des contrôles du bénéficiaire
+ * (controlerBeneficiaireIndivisaire, controlerBeneficiaireCompte), qui ne changent pas : l'appelant la demande avec eux.
+ * Sans objet pour un fournisseur ou pour la rémunération du cabinet. Le compte débité doit figurer parmi `comptes`.
+ */
+export function alertesMandataireCommun(r: ReglementFournisseur, date: string, comptes: CompteAMandataires[]): AlerteMandataireCommun[] {
+  if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
+  const b = r.beneficiaire
+  if (b.type !== 'indivisaire' && b.type !== 'coproprietaire') return []
+  const compte = comptes.find((c) => c.id === b.compteCoproprietaireId)
+  if (!compte) throw new Error(`Règlement ${r.id} : compte débité ${b.compteCoproprietaireId} non fourni ; il porte le mandataire commun des indivisaires (J10).`)
+  const lu = mandataireCommunA(compte, date)
+  if (lu === null || !lu.sansDates) return []
+  const origine = lu.periode === null ? 'ancien champ unique, sans dates : il vaut à toute date' : "désignation reprise sans date de début : elle vaut jusqu'à sa fin"
+  return [
+    {
+      code: 'mandataire_commun_non_date',
+      gravite: 'alerte',
+      message: `Règlement ${r.id} : le mandataire commun ${lu.identiteId} du compte ${compte.id} n'est pas daté (${origine}) ; porter sur le compte sa date de début (accord des indivisaires ou ordonnance du juge) et sa pièce, dans la liste datée des mandataires (${DECISION_F85}).`,
+      fondement: null,
+    },
+  ]
 }
 
 // ─── Bénéficiaire d'un compte en indivision ou démembré (J67, R80) ──────────────────────────

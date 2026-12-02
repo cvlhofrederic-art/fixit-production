@@ -41,6 +41,7 @@ import {
   LIBELLES_OBJET_REGLEMENT,
   OBJETS_REGLEMENT,
   STATUTS_REGLEMENT_FOURNISSEUR,
+  alertesMandataireCommun,
   changerStatutReglementFournisseur,
   controlerBeneficiaireCompte,
   controlerBeneficiaireIndivisaire,
@@ -583,6 +584,33 @@ describe('F85 — historique daté des mandataires communs d’une indivision', 
     expect(mandataireCommunA(compte(), '2026-10-29')).toBeNull()
     expect(mandataireCommunA(compte({ mandatairesCommuns: [] }), '2026-10-29')).toBeNull()
     expect(mandataireCommunA(compte({ mandataireCommunId: 'id-7', mandatairesCommuns: [] }), '2026-10-29')?.sansDates).toBe(true)
+  })
+
+  it('mandataire lu sans date de début : alerte non bloquante « à dater », en plus du contrôle, qui ne change pas', () => {
+    const ancien = compte({ mandataireCommunId: 'id-7' })
+    expect(codesLe(a7, '2026-10-29', [ancien])).toEqual([])
+    const alertes = alertesMandataireCommun(a7, '2026-10-29', [ancien])
+    expect(alertes.map((a) => [a.code, a.gravite, a.fondement])).toEqual([['mandataire_commun_non_date', 'alerte', null]])
+    expect(alertes[0].message).toMatch(/id-7.*cpt-14.*ancien champ unique.*date de début/)
+    expect(alertes[0].message).toContain('Décision du 30/11/2026 (questions produit, F85)')
+    // mandataire repris dans la liste sans date de début : même alerte, tant qu'il est en place
+    const repris: MandataireCommunDate = { identiteId: 'id-7', origine: null, debut: null, fin: '2026-06-30', documentId: null }
+    const avecRepris = compte({ mandatairesCommuns: [repris, SECOND] })
+    expect(alertesMandataireCommun(a7, '2026-03-15', [avecRepris]).map((a) => a.code)).toEqual(['mandataire_commun_non_date'])
+    expect(alertesMandataireCommun(a7, '2026-03-15', [avecRepris])[0].message).toMatch(/reprise sans date de début/)
+    expect(alertesMandataireCommun(a8, '2026-10-29', [avecRepris])).toEqual([])
+    // liste datée, personne en place, ou règlement à un fournisseur : rien à signaler
+    expect(alertesMandataireCommun(a7, '2026-03-15', [DATE])).toEqual([])
+    expect(alertesMandataireCommun(a7, '2025-12-31', [DATE])).toEqual([])
+    expect(alertesMandataireCommun(a7, '2026-10-29', [compte()])).toEqual([])
+    expect(alertesMandataireCommun(reglement(), '2026-10-29', [])).toEqual([])
+    // remboursement à un copropriétaire d'un compte en indivision : même lecture
+    const rembourse = reglement({ beneficiaire: { type: 'coproprietaire', compteCoproprietaireId: 'cpt-14', serie450: '00014', identiteIds: ['id-7'] }, factureId: null })
+    expect(alertesMandataireCommun(rembourse, '2026-10-29', [ancien]).map((a) => a.code)).toEqual(['mandataire_commun_non_date'])
+    expect(() => alertesMandataireCommun(a7, '2026-10-29', [])).toThrow(/compte débité cpt-14 non fourni/)
+    expect(() => alertesMandataireCommun(a7, '29/10/2026', [ancien])).toThrow(/AAAA-MM-JJ/)
+    const { texte } = enTeteReglements()
+    expect(texte).toContain('alerte non bloquante mandataire_commun_non_date')
   })
 
   it('la liste datée, dès qu’elle existe, prévaut sur l’ancien champ ; un mandataire repris sans date de début vaut jusqu’à sa fin', () => {
