@@ -404,7 +404,8 @@ export interface Courrier extends EntiteEnregistree {
   pieceAvisElectroniqueId?: string | null
   /**
    * Motif de la dernière correction de la date de l'avis vers une date plus tardive (controlerAvisElectronique), gardé
-   * pour la trace. Non indexé, absent sans correction : lu comme null.
+   * avec la date qu'il justifie : remis à null quand la date change ensuite sans correction avertie (les valeurs
+   * remplacées restent dans le journal d'activité). Non indexé, absent sans correction : lu comme null.
    */
   motifCorrectionAvisElectronique?: string | null
   /** Date de signature de l'avis de réception (retrait du pli) : information de suivi, sans effet sur les délais. */

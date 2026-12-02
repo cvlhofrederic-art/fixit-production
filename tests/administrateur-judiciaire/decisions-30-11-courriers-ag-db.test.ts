@@ -138,6 +138,30 @@ describe('F12 — db/courriers : date de transmission de l’avis électronique,
     })
   })
 
+  it('relecture : le motif d’une correction ne reste que sur la date qu’il justifie', async () => {
+    const courrier = await courrierDepose()
+    await enregistrerAvisElectronique(courrier.id, { dateAvisElectronique: '2026-11-18', pieceId: 'doc-1' })
+    await enregistrerAvisElectronique(courrier.id, { dateAvisElectronique: '2026-11-20', pieceId: 'doc-2', motifCorrection: 'erreur de saisie' })
+    // même date, nouvelle pièce : le motif justifie toujours la date en place, il reste
+    const memeDate = await enregistrerAvisElectronique(courrier.id, { dateAvisElectronique: '2026-11-20', pieceId: 'doc-3' })
+    expect(memeDate.avertissements).toEqual([])
+    expect(memeDate.courrier).toMatchObject({ dateAvisElectronique: '2026-11-20', pieceAvisElectroniqueId: 'doc-3', motifCorrectionAvisElectronique: 'erreur de saisie' })
+    // date ramenée au 19/11, sans motif (date antérieure : aucun avertissement) : le motif du 20/11 ne la justifie pas
+    const { courrier: ramene, avertissements } = await enregistrerAvisElectronique(courrier.id, { dateAvisElectronique: '2026-11-19', pieceId: 'doc-4' })
+    expect(avertissements).toEqual([])
+    expect(ramene).toMatchObject({ dateAvisElectronique: '2026-11-19', pieceAvisElectroniqueId: 'doc-4', motifCorrectionAvisElectronique: null })
+    expect((await ajDb.courriers.get(courrier.id))?.motifCorrectionAvisElectronique).toBeNull()
+    // les pièces et le motif remplacés restent dans le journal d'activité
+    const journal = await ajDb.activityLog.where('entiteId').equals(courrier.id).toArray()
+    const traces = journal.map((entree) => entree.apres as { pieceAvisElectroniqueId?: string | null; motifCorrectionAvisElectronique?: string | null } | null)
+    const pieces = traces.flatMap((apres) => (apres?.pieceAvisElectroniqueId ? [apres.pieceAvisElectroniqueId] : []))
+    expect(pieces.toSorted((a, b) => a.localeCompare(b))).toEqual(['doc-1', 'doc-2', 'doc-3', 'doc-4'])
+    expect(traces.some((apres) => apres?.pieceAvisElectroniqueId === 'doc-2' && apres.motifCorrectionAvisElectronique === 'erreur de saisie')).toBe(true)
+    // première saisie : le champ n'est pas écrit
+    const premier = await enregistrerAvisElectronique((await courrierDepose()).id, { dateAvisElectronique: '2026-11-18', pieceId: 'doc-1' })
+    expect(premier.courrier).not.toHaveProperty('motifCorrectionAvisElectronique')
+  })
+
   it('la date et la pièce ne s’écrivent que par enregistrerAvisElectronique : le dépôt générique les refuse', async () => {
     const courrier = await courrierDepose()
     await expect(repoCourriers.update(courrier.id, { dateAvisElectronique: '2026-11-18' })).rejects.toThrow(

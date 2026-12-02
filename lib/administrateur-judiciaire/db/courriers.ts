@@ -62,6 +62,21 @@ const PIECE_AVIS_ATTENDUE: Readonly<Record<'lre' | 'prestataire_qualifie', strin
   prestataire_qualifie: 'justificatif de transmission du prestataire qualifié (D. 1967 art. 64-5)',
 }
 
+/**
+ * Motif de correction à écrire avec la date de l'avis : celui de la correction en cours quand elle est avertie
+ * (`motifCorrection` donné) ; sinon rien si la date ne change pas (le motif en place la justifie toujours), et null
+ * si elle change alors qu'un motif était en place (il ne justifie pas la nouvelle date).
+ */
+function motifDeLaDateEnPlace(
+  avant: Courrier,
+  dateAvisElectronique: string,
+  motifCorrection: string | null | undefined,
+): Pick<Courrier, 'motifCorrectionAvisElectronique'> {
+  if (motifCorrection !== undefined) return { motifCorrectionAvisElectronique: motifCorrection?.trim() || null }
+  const enPlace = avant.motifCorrectionAvisElectronique ?? null
+  return enPlace !== null && dateAvisElectronique !== avant.dateAvisElectronique ? { motifCorrectionAvisElectronique: null } : {}
+}
+
 export interface SaisieAvisElectronique {
   /** Date de transmission de l'avis électronique par le prestataire (AAAA-MM-JJ). */
   dateAvisElectronique: string
@@ -76,7 +91,9 @@ export interface SaisieAvisElectronique {
  * ou d'un envoi par prestataire qualifié, seulement après le contrôle de cette date (controlerAvisElectronique) et avec
  * sa pièce justificative, obligatoire (refus sans pièce). Seul point d'écriture de cette date : le dépôt des courriers
  * la refuse. Lecture, contrôle et écriture dans une même transaction ; une erreur n'écrit rien. Renvoie le courrier et
- * l'avertissement d'une correction motivée, à montrer au collaborateur ; son motif est gardé sur le courrier.
+ * l'avertissement d'une correction motivée, à montrer au collaborateur ; son motif est gardé sur le courrier, avec la
+ * date qu'il justifie : une date changée ensuite sans avertissement (date antérieure) l'efface, la même date saisie de
+ * nouveau (autre pièce) le garde. La pièce et le motif remplacés restent dans le journal d'activité.
  */
 export function enregistrerAvisElectronique(
   id: string,
@@ -97,7 +114,7 @@ export function enregistrerAvisElectronique(
       ...avant,
       dateAvisElectronique,
       pieceAvisElectroniqueId: piece,
-      ...(avertissements.length > 0 ? { motifCorrectionAvisElectronique: motifCorrection?.trim() || null } : {}),
+      ...motifDeLaDateEnPlace(avant, dateAvisElectronique, avertissements.length > 0 ? motifCorrection : undefined),
       updatedAt: new Date().toISOString(),
       updatedBy: auteur,
     }
