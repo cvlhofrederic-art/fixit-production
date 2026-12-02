@@ -49,7 +49,8 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  * - fondement de la demande : le syndic, donc l'administrateur provisoire qui en a les pouvoirs (L. 1965 art. 29-1), administre,
  *   conserve et entretient l'immeuble, et fait procéder d'urgence aux travaux de sauvegarde (L. 1965 art. 18 I) ;
  * - aucun texte n'impose d'exiger une attestation ou un PV de réception avant la clôture d'une demande : la pièce exigée
- *   est une RÈGLE DE GESTION du cabinet, bloquante ici à la clôture (🔴 à faire valider par Frédéric) ;
+ *   est une RÈGLE DE GESTION du cabinet, bloquante ici à la clôture, sauf clôture forcée avec un motif (Décision du
+ *   30/11/2026, questions produit, F73, ci-dessous) ;
  * - nature « Huissier - exécution forcée » : le syndic met en oeuvre les voies d'exécution sans autorisation d'AG, sauf la
  *   saisie en vue de la vente d'un lot (D. 1967 art. 55) ; la demande est rattachée au dossier contentieux qu'elle exécute ;
  * - contrôle déclaratif : vigilance (C. trav. art. L. 8222-1, R. 8222-1, D. 8222-5) et décennale (C. ass. art. L. 243-2),
@@ -97,6 +98,18 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   (facture_non_comptabilisee) ; « Réalisée » suffit, l'absence de « Validée » reste une alerte
  *   (intervention_non_validee). Comportement en place depuis le 30/10/2026, confirmé ; le sens du bouton « Non facturé »
  *   de Gestéam reste une question à part (ci-dessous).
+ *
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F73) : le blocage par défaut est gardé, la clôture reste bloquée sans la
+ *   pièce exigée (piece_exigee_absente, bloquant : terminerDemande) ; un collaborateur peut forcer la clôture avec un
+ *   motif obligatoire (par exemple « pièce non reçue après relances »), tracé avec son auteur et la date
+ *   (terminerDemandeSansPiece, Demande.clotureForcee), et l'élément reste visible dans le suivi (demandesCloseesSansPiece).
+ *   Aucun texte n'impose la pièce (règle du cabinet) : un blocage sans sortie gèlerait la demande d'une entreprise qui ne
+ *   répond plus, et la trace garde la preuve du choix. 🔵 Déduit : le motif ne lève que la pièce, les autres blocages de
+ *   la clôture restent (intervention non réalisée ou contestée, facture absente, refus contradictoire, date de fin) ; la
+ *   clôture forcée ne s'emploie que si la pièce manque ; l'auteur est l'identifiant du collaborateur, jamais un nom ; la
+ *   demande close reste dans le suivi tant qu'elle porte sa clôture forcée (réception de la pièce après la clôture, et
+ *   branchement au suivi « à faire » : à décider, non codés).
  *
  * 🔵 Déduit (règles de ce module) :
  * - étape de chaque stade et avancement de la frise : voir AVANCEMENT_PAR_STADE ; « Refusée » arrête la frise à
@@ -151,7 +164,6 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  * - Référent métier : les statuts « Accepté » / « Refusé » suivent-ils la réponse au devis, et les stades « Acceptée » / « Refusée »
  *   la réponse à l'OS ?
  * - Référent métier : une demande peut-elle porter plusieurs factures (acompte puis solde) ? (admis ici)
- * - Frédéric : la pièce exigée en retour doit-elle bloquer la clôture de la demande ?
  * - Frédéric : faut-il une table Dexie `demandes` unique (un seul objet, distingué par la Nature) à la place des tables
  *   Devis et Intervention, jamais alimentées ?
  */
@@ -291,6 +303,26 @@ export interface Demande {
   sansFacture: boolean
   /** Levées de la contestation (Décision du 20/11/2026, partie C, F71), de la plus ancienne à la plus récente ; absent : aucune. */
   leveesContestation?: LeveeContestation[]
+  /** Clôture forcée sans la pièce exigée (Décision du 30/11/2026, questions produit, F73) ; absent : clôture ordinaire, ou demande ouverte. */
+  clotureForcee?: ClotureForcee
+}
+
+/**
+ * Clôture forcée sans la pièce exigée en retour (Décision du 30/11/2026, questions produit, F73) : date, motif obligatoire,
+ * auteur (identifiant du collaborateur) et pièce qui manquait.
+ */
+export interface ClotureForcee {
+  le: string
+  motif: string
+  collaborateurId: string
+  pieceManquante: PieceExigee
+}
+
+/** Saisie de la clôture forcée (F73) : date de fin, motif obligatoire et collaborateur qui force la clôture. */
+export interface SaisieClotureForcee {
+  date: string
+  motif: string
+  collaborateurId: string
 }
 
 /** Sortie du stade « Contestée » : date, motif obligatoire et stade suivant (Décision du 20/11/2026, partie C, F71). */
@@ -744,11 +776,16 @@ function anomaliesFacturation(d: Demande, factures: readonly FactureDeDemande[])
 /** Demande refusée sans réalisation ni facture : rien à contrôler à la clôture. */
 const refuseeSansSuite = (d: Demande): boolean => estRefusee(d) && !realiseeOuFacturee(d)
 
+/** Pièce exigée par le modèle et pas encore reçue ; null : aucune pièce exigée, ou pièce reçue. */
+const pieceManquante = (d: Demande): PieceExigee | null =>
+  d.pieceExigee !== null && !d.piecesRecues.some((p) => p.nature === d.pieceExigee) ? d.pieceExigee : null
+
 /**
  * Contrôles avant la clôture. Une demande de devis, ou une demande refusée sans réalisation ni facture, se clôt sans
  * contrôle. Pour une intervention : refus contradictoire (refusée mais réalisée ou facturée, état que les fonctions de ce
  * module ne produisent pas : objet repris d'ailleurs, bloquant), pièce exigée par le modèle (règle de gestion du cabinet,
- * bloquante), réalisation (contestée, tant que la contestation n'est pas levée, ou non réalisée : bloquant ; réalisée non
+ * bloquante ; Décision du 30/11/2026, questions produit, F73 : blocage gardé, levé seulement par terminerDemandeSansPiece),
+ * réalisation (contestée, tant que la contestation n'est pas levée, ou non réalisée : bloquant ; réalisée non
  * validée : alerte), facture (absente : bloquant, sauf « Non facturé » ; non comptabilisée : alerte) — Décisions du
  * 20/11/2026 (partie C, F71 et F72).
  */
@@ -759,12 +796,13 @@ export function controlerCloture(d: Demande, factures: readonly FactureDeDemande
     anomalies.push(
       anomalie('refus_contradictoire', 'bloquant', 'Demande refusée mais réalisée ou facturée : lever le refus, ou détacher ses factures, avant la clôture.'),
     )
-  if (d.pieceExigee !== null && !d.piecesRecues.some((p) => p.nature === d.pieceExigee))
+  const manquante = pieceManquante(d)
+  if (manquante !== null)
     anomalies.push(
       anomalie(
         'piece_exigee_absente',
         'bloquant',
-        `Pièce exigée en retour absente (${LIBELLE_PIECE[d.pieceExigee]}) : règle de gestion du cabinet, à recevoir avant la clôture.`,
+        `Pièce exigée en retour absente (${LIBELLE_PIECE[manquante]}) : règle de gestion du cabinet, à recevoir avant la clôture, ou clôture forcée avec un motif (Décision du 30/11/2026, questions produit, F73).`,
       ),
     )
   return [...anomalies, ...anomaliesRealisation(d), ...anomaliesFacturation(d, factures)]
@@ -789,6 +827,42 @@ export function terminerDemande(d: Demande, factures: readonly FactureDeDemande[
   verifierSansBloquant(controlerCloture(d, factures), `Demande ${d.id} non terminée`)
   return { ...d, statut: 'Terminé', termineeLe: date }
 }
+
+/**
+ * Décision du 30/11/2026 (questions produit, F73) : clôture forcée d'une demande dont la pièce exigée en retour manque,
+ * avec un motif obligatoire, son auteur et la date, tracés (Demande.clotureForcee). Le motif ne lève que la pièce : tout
+ * autre blocage de la clôture refuse encore (controlerCloture). Pièce reçue, ou aucune pièce exigée : rien à forcer,
+ * passer par terminerDemande.
+ */
+export function terminerDemandeSansPiece(d: Demande, factures: readonly FactureDeDemande[], saisie: SaisieClotureForcee): Demande {
+  const { date } = saisie
+  if (!estDateIsoValide(date)) throw new Error(`Date de fin invalide (${date}) : AAAA-MM-JJ attendu.`)
+  verifierModifiable(d)
+  const manquante = pieceManquante(d)
+  if (manquante === null) throw new Error(`Demande ${d.id} : aucune pièce exigée ne manque, rien à forcer ; passer par terminerDemande.`)
+  const motif = texteOuNull(saisie.motif)
+  if (motif === null)
+    throw new Error(
+      `Demande ${d.id} : clôture sans la pièce exigée (${LIBELLE_PIECE[manquante]}) ; motif obligatoire, par exemple « pièce non reçue après relances » (Décision du 30/11/2026, questions produit, F73).`,
+    )
+  const collaborateurId = texteOuNull(saisie.collaborateurId)
+  if (collaborateurId === null) throw new Error(`Demande ${d.id} : clôture forcée ; identifiant du collaborateur qui la force attendu.`)
+  verifierDateDeFin(d, date)
+  verifierSansBloquant(
+    controlerCloture(d, factures).filter((a) => a.code !== 'piece_exigee_absente'),
+    `Demande ${d.id} non terminée`,
+  )
+  return { ...d, statut: 'Terminé', termineeLe: date, clotureForcee: { le: date, motif, collaborateurId, pieceManquante: manquante } }
+}
+
+/**
+ * Demandes closes sans leur pièce exigée (Décision du 30/11/2026, questions produit, F73 : « l'élément reste visible dans
+ * le suivi »), de la clôture forcée la plus ancienne à la plus récente. Branchement au suivi « à faire » : à faire.
+ */
+export const demandesCloseesSansPiece = (demandes: readonly Demande[]): Demande[] =>
+  demandes
+    .filter((d): d is Demande & { clotureForcee: ClotureForcee } => d.clotureForcee !== undefined)
+    .sort((a, b) => a.clotureForcee.le.localeCompare(b.clotureForcee.le) || a.id.localeCompare(b.id))
 
 /** Fiche liée de la demande (onglet Demandes des fiches, point 47) : copropriété, entreprise, mandat et dossier. */
 export function ficheLieeDepuisDemande(d: Demande): FicheLiee {

@@ -10,6 +10,7 @@ import {
   controlerCloture,
   controlerDemande,
   creerDemande,
+  demandesCloseesSansPiece,
   demandesNonFacturees,
   detacherFacture,
   enregistrerPieceRecue,
@@ -26,6 +27,7 @@ import {
   stadeDepuisStatutOrdre,
   statutFactureDemande,
   terminerDemande,
+  terminerDemandeSansPiece,
   type Demande,
   type FactureDeDemande,
   type ModeleDemande,
@@ -313,6 +315,74 @@ describe('refus d’une demande déjà réalisée ou facturée', () => {
     const brute: Demande = { ...validee(), statut: 'Refusé' }
     expect(codes(controlerCloture(brute, []))).toEqual(['refus_contradictoire', 'facture_absente'])
     expect(() => terminerDemande(marquerSansFacture(brute, true), [], '2026-10-20')).toThrow(/refusée.*réalisée ou facturée/)
+  })
+})
+
+describe('Décision du 30/11/2026 (questions produit, F73) — clôture forcée sans la pièce exigée, avec un motif', () => {
+  const FORCAGE = { date: '2026-10-20', motif: 'Pièce non reçue après relances', collaborateurId: 'col-gestion' }
+  const sansPv = () => rattacherFacture(validee({}, OS_PV), 'f-1')
+
+  it('blocage par défaut gardé : sans la pièce exigée, terminerDemande refuse toujours', () => {
+    expect(() => terminerDemande(sansPv(), [comptabilisee('f-1')], '2026-10-20')).toThrow(/Pièce exigée en retour absente/)
+    const anomalies = controlerCloture(sansPv(), [comptabilisee('f-1')])
+    expect(anomalies.map((a) => [a.code, a.gravite])).toEqual([['piece_exigee_absente', 'bloquant']])
+    expect(anomalies[0].message).toMatch(/clôture forcée avec un motif/)
+  })
+
+  it('sans motif, sans auteur ou sans date valide : la clôture forcée est refusée', () => {
+    const factures = [comptabilisee('f-1')]
+    for (const motif of ['', '   ']) expect(() => terminerDemandeSansPiece(sansPv(), factures, { ...FORCAGE, motif })).toThrow(/motif obligatoire/)
+    expect(() => terminerDemandeSansPiece(sansPv(), factures, { ...FORCAGE, collaborateurId: ' ' })).toThrow(/collaborateur/)
+    expect(() => terminerDemandeSansPiece(sansPv(), factures, { ...FORCAGE, date: '20/10/2026' })).toThrow(/invalide/)
+  })
+
+  it('avec un motif : la demande se termine, et la clôture forcée est tracée (pièce manquante, motif, auteur, date)', () => {
+    const avant = sansPv()
+    const fin = terminerDemandeSansPiece(avant, [comptabilisee('f-1')], { ...FORCAGE, motif: '  Pièce non reçue après relances ' })
+    expect(fin).toMatchObject({ statut: 'Terminé', termineeLe: '2026-10-20' })
+    expect(fin.clotureForcee).toEqual({
+      le: '2026-10-20',
+      motif: 'Pièce non reçue après relances',
+      collaborateurId: 'col-gestion',
+      pieceManquante: 'pv_reception',
+    })
+    expect(avant.statut).toBe('En cours')
+    expect(avant.clotureForcee).toBeUndefined()
+    expect(() => terminerDemandeSansPiece(fin, [comptabilisee('f-1')], FORCAGE)).toThrow(/terminée/)
+  })
+
+  it('le motif ne lève que la pièce : les autres blocages de la clôture restent', () => {
+    expect(() => terminerDemandeSansPiece(validee({}, OS_PV), [], FORCAGE)).toThrow(/Aucune facture rattachée/)
+    const contestee = rattacherFacture(changerStade(realisee({}, OS_PV), 'Contestée', { date: '2026-10-11' }), 'f-1')
+    expect(() => terminerDemandeSansPiece(contestee, [comptabilisee('f-1')], FORCAGE)).toThrow(/contestée/)
+    expect(() => terminerDemandeSansPiece(sansPv(), [comptabilisee('f-1')], { ...FORCAGE, date: '2026-10-09' })).toThrow(/antérieure/)
+  })
+
+  it('rien à forcer : pièce reçue, ou modèle sans pièce exigée → passer par terminerDemande', () => {
+    const avecPv = enregistrerPieceRecue(sansPv(), { nature: 'pv_reception', recueLe: '2026-10-12', documentId: null })
+    expect(() => terminerDemandeSansPiece(avecPv, [comptabilisee('f-1')], FORCAGE)).toThrow(/terminerDemande/)
+    expect(() => terminerDemandeSansPiece(rattacherFacture(validee(), 'f-1'), [comptabilisee('f-1')], FORCAGE)).toThrow(/terminerDemande/)
+    expect(terminerDemande(avecPv, [comptabilisee('f-1')], '2026-10-20').clotureForcee).toBeUndefined()
+  })
+
+  it('l’élément reste visible dans le suivi : les demandes closes sans leur pièce se relisent, de la plus ancienne à la plus récente', () => {
+    const forcee = terminerDemandeSansPiece(sansPv(), [comptabilisee('f-1')], FORCAGE)
+    const autre = terminerDemandeSansPiece(rattacherFacture(validee({ id: 'dem-2' }, OS_PV), 'f-2'), [comptabilisee('f-2')], {
+      ...FORCAGE,
+      date: '2026-10-15',
+    })
+    const ordinaire = terminerDemande(rattacherFacture(validee({ id: 'dem-3' }), 'f-3'), [comptabilisee('f-3')], '2026-10-20')
+    expect(demandesCloseesSansPiece([forcee, ordinaire, autre, sansPv()]).map((d) => [d.id, d.clotureForcee?.le])).toEqual([
+      ['dem-2', '2026-10-15'],
+      ['dem-1', '2026-10-20'],
+    ])
+  })
+
+  it('en-tête : la décision F73 remplace la marque et la question de la pièce exigée', () => {
+    const { texte } = enTeteDuModule('demandes')
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F73) :')
+    expect(texte).not.toContain('à faire valider par')
+    expect(texte.slice(texte.indexOf('🔴 Non établi'))).not.toContain('la pièce exigée en retour doit-elle bloquer')
   })
 })
 
