@@ -104,7 +104,7 @@ export function proposerModeNotification(voie: VoiePourModeNotification | null |
       motif: 'Voie postale demandée par le destinataire : lettre recommandée avec avis de réception proposée (D. 1967 art. 64-1).',
       aConfirmer: null,
     }
-  if (voie != null && voie.voie === null)
+  if (voie?.voie === null)
     return {
       famille: 'postale',
       modesProposes: ['lrar'],

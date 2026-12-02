@@ -1310,7 +1310,7 @@ export function proposerPvSigne(
   const horsHistorique = motifsSignaturesHorsHistorique(signature, signataires, controleLe)
   if (horsHistorique.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs: horsHistorique }
   const signatures = signataires.flatMap((s) => (s.signeLe === null ? [] : [s.signeLe]))
-  const dateEffet = jourAParis(signatures.reduce((a, b) => (instant(b) > instant(a) ? b : a)))
+  const dateEffet = jourAParis(signatures.reduce((a, b) => (instant(b) > instant(a) ? b : a), signatures[0]))
   if (dateEffet < ag.date)
     return {
       etat: 'aucune',

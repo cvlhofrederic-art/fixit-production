@@ -620,10 +620,10 @@ function verifierObjetDesignationCs(saisie: SaisieDecisionAnnuelle, regle: Regle
     return {}
   }
   if (objet === null) return {}
-  if (!(OBJETS_DESIGNATION_CS as readonly string[]).includes(objet))
-    throw new Error(
-      `${regle.libelle} : objet de la désignation inconnu (« ${String(objet)} ») : ${OBJETS_DESIGNATION_CS.map((o) => `« ${LIBELLES_OBJETS_DESIGNATION_CS[o]} »`).join(' ou ')} attendu, ou rien.`,
-    )
+  if (!(OBJETS_DESIGNATION_CS as readonly string[]).includes(objet)) {
+    const attendus = OBJETS_DESIGNATION_CS.map((o) => `« ${LIBELLES_OBJETS_DESIGNATION_CS[o]} »`).join(' ou ')
+    throw new Error(`${regle.libelle} : objet de la désignation inconnu (« ${String(objet)} ») : ${attendus} attendu, ou rien.`)
+  }
   return { objetDesignationCs: objet }
 }
 

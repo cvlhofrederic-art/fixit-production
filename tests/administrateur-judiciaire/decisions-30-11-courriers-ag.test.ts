@@ -539,6 +539,13 @@ describe('F13 — adresse rattachée au syndicat pour lequel le copropriétaire 
     expect(texte).toMatch(/Tout nouveau chemin de saisie d'une adresse donne le syndicat du dossier à creerAdresseDatee, ou passe par syndicatsDUneAdresseSaisie/)
   })
 
+  it('sans syndicat donné : le message ne cite aucun syndicat et ne nomme que les adresses « autre » écartées', () => {
+    const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
+    const [sansAdresse] = controlerAdresseDeNotification(fiche([]), JOUR)
+    expect(sansAdresse.message).toBe('Aucune adresse postale communiquée au 2026-11-17.')
+    expect(controlerAdresseDeNotification(fiche([pourA]), JOUR)).toEqual([])
+  })
+
   it('une notification n’utilise que les adresses données pour ce syndicat ou pour « tous »', () => {
     const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
     const pourB = adresse({ id: 'adr-b', syndicats: ['SDC-B'], du: '2026-06-01', communiqueeLe: '2026-06-01' })
@@ -682,6 +689,9 @@ describe('F16 — désignation du conseil syndical : champ facultatif « objet �
     expect(designationCs({ objetDesignationCs: 'renouvellement' }).objetDesignationCs).toBe('renouvellement')
     expect(designationCs({ objetDesignationCs: 'election_complementaire' }).objetDesignationCs).toBe('election_complementaire')
     expect(() => designationCs({ objetDesignationCs: 'autre' as never })).toThrow(/objet de la désignation.*renouvellement du conseil.*élection complémentaire/)
+    expect(() => designationCs({ objetDesignationCs: 'autre' as never })).toThrow(
+      /^.+ : objet de la désignation inconnu \(« autre »\) : « renouvellement du conseil » ou « élection complémentaire » attendu, ou rien\.$/,
+    )
     // le champ « objet » en texte libre des autres types reste refusé pour le conseil syndical, et inversement
     expect(() => designationCs({ objet: 'Renouvellement' })).toThrow(/champ « objet » est sans objet/)
     expect(() => designationCs({ type: 'mandat_syndic', designesIds: [], objetDesignationCs: 'renouvellement' })).toThrow(

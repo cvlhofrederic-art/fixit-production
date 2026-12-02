@@ -497,7 +497,8 @@ function messageSansAdresse(identite: Pick<Identite, 'adresses'>, date: string, 
         `${ailleurs.join(', ')} (données pour un autre syndicat) ne valent pas pour notifier au nom de celui-ci (D. 1967 art. 65 ; décision du 30/11/2026, F13)`,
       )
   }
-  const debut = `Aucune adresse postale communiquée au ${date}${syndicatId === null ? '' : ` pour le syndicat ${syndicatId}`}`
+  const pourSyndicat = syndicatId === null ? '' : ` pour le syndicat ${syndicatId}`
+  const debut = `Aucune adresse postale communiquée au ${date}${pourSyndicat}`
   return ecartees.length === 0 ? `${debut}.` : `${debut} : ${ecartees.join(' ; ')}.`
 }
 
