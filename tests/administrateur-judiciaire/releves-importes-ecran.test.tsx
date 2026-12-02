@@ -194,7 +194,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
       suivant = sansMouvement.map((ligne) => ligne.replace('061026', '071026').replace('051026', '061026')),
       PHRASE_SANS_LIGNE =
         'Aucune ligne à écrire. « Enregistrer le relevé » le garde : il sera reconnu au prochain import, et son solde de clôture pourra être repris dans un arrêté.',
-      PHRASE_LIGNES = 'Les encaissements rapprochés mettent le solde du copropriétaire à jour et écrivent la contrepartie 450.'
+      PHRASE_LIGNES = 'Les encaissements imputés mettent le solde du copropriétaire à jour et écrivent la contrepartie 450.'
 
     it('relevé déjà importé suivi d’un relevé nouveau sans mouvement : « Enregistrer le relevé » le garde, sans écrire de ligne', async () => {
       const fichier = [...releve1, ...sansMouvement].join('\n')
