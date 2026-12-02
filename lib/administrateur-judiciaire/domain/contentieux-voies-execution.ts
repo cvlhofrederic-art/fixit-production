@@ -208,6 +208,18 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   montant de la mise à prix est fixé par le créancier poursuivant ; à défaut d'enchère, celui-ci est déclaré
  *   adjudicataire d'office à ce montant (al. 1) ; le texte ne fixe aucun minimum ; le débiteur peut seulement, en cas
  *   d'insuffisance manifeste, saisir le juge (al. 2). Un refus bloquerait une donnée possible : une alerte suffit.
+ * - F49 (question 7 fermée) : champ facultatif « mise à prix fixée par le juge », montant et date de la décision
+ *   (`venteLot.miseAPrixJugeCentimes`, `venteLot.miseAPrixJugeLe` ; absents quand rien n'est saisi). La mise à prix votée
+ *   reste celle de l'autorisation (D. 1967 art. 11, I, 11°, en vigueur depuis le 25/12/2025) : les contrôles de la
+ *   décision liée ne lisent qu'elle. CPCE art. L. 322-6, al. 2 : le débiteur peut, en cas d'insuffisance manifeste du
+ *   montant de la mise à prix, saisir le juge afin de voir fixer une mise à prix en rapport avec la valeur vénale de
+ *   l'immeuble et les conditions du marché ; toutefois, à défaut d'enchère, le poursuivant ne peut être déclaré
+ *   adjudicataire que pour la mise à prix initiale. Les deux montants ont donc chacun un effet : celui du juge pour la
+ *   vente, celui qui est voté pour l'adjudication d'office (l'alerte de F48 porte sur la mise à prix votée).
+ *   miseAPrixDeLaVente rend celle du juge si elle existe, sinon celle qui est votée ; garantieEnchereDeLaVente calcule
+ *   sur elle la garantie de l'enchérisseur (CPCE R. 322-41, non relu le 02/12/2026) : 🔴 lecture à confirmer par le
+ *   référent métier (`aConfirmer` quand la mise à prix du juge sert de base). L'affichage des deux montants relève de
+ *   l'écran (non codé).
  *
  * 🔵 Déduit :
  * - la saisie immobilière est ENGAGÉE dès qu'une de ses dates (Engagée le, Audience éventuelle, Adjudication) est saisie ;
@@ -246,8 +258,6 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *
  * 🔴 Non établi — questions exactes (les n° 3 et 5, tranchées par J35 et J36, et les n° 1, 2, 4 et 9, tranchées par J67,
  * ci-dessus, sont retirées ; les numéros restent ceux que le code cite) :
- * 7. (Frédéric) Faut-il un second champ pour la mise à prix fixée par le juge (CPCE L. 322-6, al. 2), distincte de la
- *    mise à prix initiale votée ? VitFix n'en garde qu'une.
  * 8. (Frédéric) Libellés : ceux de Gestéam (« Saisie arrêt salaire », « Saisie arrêt loyer ») ou ceux du code (saisie des
  *    rémunérations, saisie-attribution) ? VitFix garde ceux de Gestéam et donne la désignation du code.
  *
@@ -311,6 +321,16 @@ export interface VenteLot {
   miseAPrixCentimes: number | null
   /** Sommes estimées définitivement perdues : absentes de Gestéam. */
   sommesEstimeesPerduesCentimes: number | null
+  /** « Mise à prix fixée par le juge » (F49 ; CPCE L. 322-6, al. 2) : montant ; absent : aucune. */
+  miseAPrixJugeCentimes?: number
+  /** Date de la décision du juge qui fixe cette mise à prix (F49) ; absente : non renseignée. */
+  miseAPrixJugeLe?: string
+}
+
+/** Saisie de la vente du lot : les champs du juge acceptent null (aucune saisie). */
+export type SaisieVenteLot = Partial<Omit<VenteLot, 'miseAPrixJugeCentimes' | 'miseAPrixJugeLe'>> & {
+  miseAPrixJugeCentimes?: number | null
+  miseAPrixJugeLe?: string | null
 }
 
 export interface VoiesExecutionContentieux {
@@ -331,7 +351,7 @@ export interface SaisieVoiesExecution {
   caseEcheancier?: boolean
   expulsionLe?: string | null
   hypotheque?: Partial<HypothequeContentieux> | null
-  venteLot?: Partial<VenteLot> | null
+  venteLot?: SaisieVenteLot | null
 }
 
 export const SANS_VOIES_EXECUTION: Readonly<VoiesExecutionContentieux> = Object.freeze({
@@ -393,12 +413,24 @@ const hypothequeNormalisee = (saisie: Partial<HypothequeContentieux> | null | un
         montantCentimes: centimesOuNull('Hypothèque (montant)', saisie.montantCentimes),
       }
 
-const venteLotNormalisee = (saisie: Partial<VenteLot> | null | undefined): VenteLot | null =>
+/** Mise à prix fixée par le juge (F49) : champs présents seulement s'ils sont saisis ; la date seule est refusée. */
+function miseAPrixDuJugeNormalisee(saisie: SaisieVenteLot): Pick<VenteLot, 'miseAPrixJugeCentimes' | 'miseAPrixJugeLe'> {
+  const montant = centimesOuNull('Mise à prix fixée par le juge', saisie.miseAPrixJugeCentimes)
+  const decideLe = dateOuNull('Mise à prix fixée par le juge (date de la décision)', saisie.miseAPrixJugeLe)
+  if (montant === null) {
+    if (decideLe !== null) throw new Error('Mise à prix fixée par le juge : montant attendu avec la date de la décision.')
+    return {}
+  }
+  return decideLe === null ? { miseAPrixJugeCentimes: montant } : { miseAPrixJugeCentimes: montant, miseAPrixJugeLe: decideLe }
+}
+
+const venteLotNormalisee = (saisie: SaisieVenteLot | null | undefined): VenteLot | null =>
   estAbsent(saisie)
     ? null
     : {
         miseAPrixCentimes: centimesOuNull('Mise à prix', saisie.miseAPrixCentimes),
         sommesEstimeesPerduesCentimes: centimesOuNull('Sommes estimées définitivement perdues', saisie.sommesEstimeesPerduesCentimes),
+        ...miseAPrixDuJugeNormalisee(saisie),
       }
 
 /**
@@ -450,7 +482,7 @@ export function creerDecisionContentieux(saisie: SourceDecisionContentieux): Sou
 
 // ─── Engagement et refus structurel ──────────────────────────────────────────────────────────────────────────────
 
-export type ChampDateVoieExecution = 'engageeLe' | 'audienceLe' | 'adjudicationLe' | 'expulsionLe' | 'inscriteLe'
+export type ChampDateVoieExecution = 'engageeLe' | 'audienceLe' | 'adjudicationLe' | 'expulsionLe' | 'inscriteLe' | 'miseAPrixJugeLe'
 
 /** Libellé accordé et date fixée à l'avance (future admise) ou constat (J36). */
 const DATES_VOIES: Record<ChampDateVoieExecution, { datee: string; futurAdmis: boolean }> = {
@@ -459,6 +491,7 @@ const DATES_VOIES: Record<ChampDateVoieExecution, { datee: string; futurAdmis: b
   adjudicationLe: { datee: 'Adjudication datée', futurAdmis: true },
   expulsionLe: { datee: 'Expulsion datée', futurAdmis: false },
   inscriteLe: { datee: "Inscription de l'hypothèque datée", futurAdmis: false },
+  miseAPrixJugeLe: { datee: 'Mise à prix fixée par le juge datée', futurAdmis: false },
 }
 
 /** Acte daté de la saisie immobilière : champ de la fiche et date. */
@@ -1297,6 +1330,7 @@ function datesSaisies(voies: VoiesExecutionContentieux): [ChampDateVoieExecution
     ['adjudicationLe', saisie?.adjudicationLe ?? null],
     ['expulsionLe', voies.expulsionLe],
     ['inscriteLe', voies.hypotheque?.inscriteLe ?? null],
+    ['miseAPrixJugeLe', voies.venteLot?.miseAPrixJugeLe ?? null],
   ]
 }
 
@@ -1455,11 +1489,51 @@ export function controlerMontantsVenteLot(voies: VoiesExecutionContentieux | nul
 /** Plancher de la garantie de l'enchérisseur : 3 000 € (CPCE R. 322-41, al. 1). */
 export const GARANTIE_ENCHERE_MINIMUM_CENTIMES = 300_000
 
-/** Garantie de l'enchérisseur : 10 % de la mise à prix (centime supérieur, 🔵), au moins 3 000 € (CPCE R. 322-41). */
+/**
+ * Garantie de l'enchérisseur : 10 % de la mise à prix (centime supérieur, 🔵), au moins 3 000 € (CPCE R. 322-41). Elle
+ * reçoit la mise à prix de la vente (F49 : miseAPrixDeLaVente, garantieEnchereDeLaVente).
+ */
 export function garantieEnchereCentimes(miseAPrixCentimes: number): number {
   const miseAPrix = centimesOuNull('Mise à prix', miseAPrixCentimes)
   if (miseAPrix === null) throw new Error('Mise à prix attendue.')
   return Math.max(Math.ceil(miseAPrix / 10), GARANTIE_ENCHERE_MINIMUM_CENTIMES)
+}
+
+/** Mise à prix de la vente et d'où elle vient : le juge (CPCE L. 322-6, al. 2), ou la décision qui autorise la saisie. */
+export interface MiseAPrixDeLaVente {
+  centimes: number
+  source: 'juge' | 'votee'
+}
+
+/**
+ * Décision du 30/11/2026 (F49) : mise à prix de la vente, celle que le juge a fixée si elle existe, sinon celle qui est
+ * votée ; null si aucune n'est saisie. La mise à prix votée reste celle de l'autorisation et de l'adjudication d'office.
+ */
+export function miseAPrixDeLaVente(venteLot: VenteLot | null | undefined): MiseAPrixDeLaVente | null {
+  if (estAbsent(venteLot)) return null
+  if (venteLot.miseAPrixJugeCentimes !== undefined) return { centimes: venteLot.miseAPrixJugeCentimes, source: 'juge' }
+  return venteLot.miseAPrixCentimes === null ? null : { centimes: venteLot.miseAPrixCentimes, source: 'votee' }
+}
+
+export interface GarantieEnchereDeLaVente {
+  garantieCentimes: number
+  /** Mise à prix qui sert de base au calcul. */
+  miseAPrixCentimes: number
+  source: MiseAPrixDeLaVente['source']
+  /** 🔴 Calcul sur la mise à prix fixée par le juge : lecture à confirmer par le référent métier (F49). */
+  aConfirmer: boolean
+}
+
+/** Garantie de l'enchérisseur calculée sur la mise à prix de la vente (F49) ; null sans mise à prix. */
+export function garantieEnchereDeLaVente(venteLot: VenteLot | null | undefined): GarantieEnchereDeLaVente | null {
+  const miseAPrix = miseAPrixDeLaVente(venteLot)
+  if (miseAPrix === null) return null
+  return {
+    garantieCentimes: garantieEnchereCentimes(miseAPrix.centimes),
+    miseAPrixCentimes: miseAPrix.centimes,
+    source: miseAPrix.source,
+    aConfirmer: miseAPrix.source === 'juge',
+  }
 }
 
 /** Au-delà, une créance exigible ne peut plus être inscrite (L. 1965 art. 19, al. 4). */

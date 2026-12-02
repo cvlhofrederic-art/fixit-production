@@ -20,6 +20,8 @@ import {
   executionEngagee,
   exigerAutorisationVente,
   garantieEnchereCentimes,
+  garantieEnchereDeLaVente,
+  miseAPrixDeLaVente,
   postesHorsInscriptionHypotheque,
   saisieVenteEngagee,
   suspensionSurendettement,
@@ -1076,6 +1078,85 @@ describe('F48 — mise à prix ou sommes perdues à 0 €', () => {
   })
 })
 
+/**
+ * Décision du 30/11/2026 (questions produit, F49) : champ facultatif « mise à prix fixée par le juge » (montant et date
+ * de la décision). La mise à prix votée reste celle de l'autorisation (D. 1967 art. 11, I, 11°) ; la garantie de
+ * l'enchérisseur se calcule sur la mise à prix de la vente, donc celle du juge si elle existe (lecture à confirmer).
+ */
+describe('F49 — mise à prix fixée par le juge (CPCE art. L. 322-6, al. 2)', () => {
+  const AVEC_JUGE = { ...VENTE, miseAPrixJugeCentimes: 9_000_000, miseAPrixJugeLe: '2026-09-18' }
+
+  it('le champ est facultatif : absent quand rien n’est saisi, la vente du lot garde sa forme', () => {
+    expect(voies({ venteLot: VENTE }).venteLot).toEqual(VENTE)
+    expect(voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: null, miseAPrixJugeLe: null } }).venteLot).toEqual(VENTE)
+  })
+
+  it('montant et date de la décision du juge sont gardés à côté de la mise à prix votée, inchangée', () => {
+    expect(voies({ venteLot: AVEC_JUGE }).venteLot).toEqual({
+      miseAPrixCentimes: 5_000_000,
+      sommesEstimeesPerduesCentimes: 120_000,
+      miseAPrixJugeCentimes: 9_000_000,
+      miseAPrixJugeLe: '2026-09-18',
+    })
+    // le montant peut être connu avant la date de la décision ; la date seule n'a pas de sens
+    expect(voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: 9_000_000 } }).venteLot).toEqual({ ...VENTE, miseAPrixJugeCentimes: 9_000_000 })
+    expect(() => voies({ venteLot: { ...VENTE, miseAPrixJugeLe: '2026-09-18' } })).toThrow(/Mise à prix fixée par le juge.*montant attendu/)
+    expect(() => voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: -5 } })).toThrow(/Mise à prix fixée par le juge/)
+    expect(() => voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: 9_000_000, miseAPrixJugeLe: '18/09/2026' } })).toThrow(/AAAA-MM-JJ/)
+  })
+
+  it('la mise à prix de l’autorisation reste celle qui est votée : les contrôles de D. 1967 art. 11, I, 11° ne lisent pas celle du juge', () => {
+    const sansVotee = dossierVente({ engageeLe: '2026-05-04' }, DECISION_AG, { sommesEstimeesPerduesCentimes: 120_000, miseAPrixJugeCentimes: 9_000_000 })
+    expect(controlerAutorisationSaisieVente(sansVotee, CONTEXTE_AG)).toMatchObject({ autorise: false, cause: 'montants_manquants' })
+    expect(() => exigerAutorisationVente(sansVotee.voiesExecution, sansVotee.decision)).toThrow(/sans mise à prix/)
+    const complet = dossierVente({ engageeLe: '2026-05-04' }, DECISION_AG, AVEC_JUGE)
+    expect(controlerAutorisationSaisieVente(complet, CONTEXTE_AG).cause).toBe('admise')
+  })
+
+  it('mise à prix de la vente : celle du juge si elle existe, sinon celle qui est votée', () => {
+    expect(miseAPrixDeLaVente(voies({ venteLot: VENTE }).venteLot)).toEqual({ centimes: 5_000_000, source: 'votee' })
+    expect(miseAPrixDeLaVente(voies({ venteLot: AVEC_JUGE }).venteLot)).toEqual({ centimes: 9_000_000, source: 'juge' })
+    expect(miseAPrixDeLaVente(voies({ venteLot: { sommesEstimeesPerduesCentimes: 0 } }).venteLot)).toBeNull()
+    expect(miseAPrixDeLaVente(null)).toBeNull()
+  })
+
+  it('garantie de l’enchérisseur : calculée sur la mise à prix de la vente ; sur celle du juge, la lecture reste « à confirmer »', () => {
+    expect(garantieEnchereDeLaVente(voies({ venteLot: VENTE }).venteLot)).toEqual({
+      garantieCentimes: 500_000,
+      miseAPrixCentimes: 5_000_000,
+      source: 'votee',
+      aConfirmer: false,
+    })
+    expect(garantieEnchereDeLaVente(voies({ venteLot: AVEC_JUGE }).venteLot)).toEqual({
+      garantieCentimes: 900_000,
+      miseAPrixCentimes: 9_000_000,
+      source: 'juge',
+      aConfirmer: true,
+    })
+    // plancher de 3 000 € inchangé
+    expect(garantieEnchereDeLaVente(voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: 1_000_000 } }).venteLot)?.garantieCentimes).toBe(
+      GARANTIE_ENCHERE_MINIMUM_CENTIMES,
+    )
+    expect(garantieEnchereDeLaVente(null)).toBeNull()
+  })
+
+  it('l’alerte « mise à prix nulle » (F48) porte sur la mise à prix votée : c’est elle qui vaut pour l’adjudication d’office', () => {
+    const voteeNulle = voies({ venteLot: { miseAPrixCentimes: 0, sommesEstimeesPerduesCentimes: 0, miseAPrixJugeCentimes: 9_000_000 } })
+    expect(controlerMontantsVenteLot(voteeNulle).map((a) => a.code)).toEqual(['mise_a_prix_nulle'])
+  })
+
+  it('la date de la décision du juge est un constat : datée après aujourd’hui, elle est signalée', () => {
+    const dossier = {
+      dateOuverture: '2026-01-15',
+      jalons: { jugement: '2026-03-01' },
+      voiesExecution: voies({ venteLot: { ...VENTE, miseAPrixJugeCentimes: 9_000_000, miseAPrixJugeLe: '2027-02-01' } }),
+    }
+    expect(controlerDatesVoiesExecution(dossier, AUJOURDHUI)).toMatchObject([
+      { code: 'date_non_plausible', champ: 'miseAPrixJugeLe', nature: 'future', message: "Mise à prix fixée par le juge datée du 01/02/2027, après aujourd'hui." },
+    ])
+  })
+})
+
 describe('voies d’exécution — garantie de l’enchérisseur et hypothèque', () => {
   it('garantie : 10 % de la mise à prix, au moins 3 000 € (CPCE R. 322-41), arrondie au centime supérieur', () => {
     expect(GARANTIE_ENCHERE_MINIMUM_CENTIMES).toBe(300_000)
@@ -1187,7 +1268,15 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(nonEtabli).not.toMatch(/3\. Tranchée le 03\/11\/2026/)
     expect(nonEtabli).not.toMatch(/5\. Tranchée le 03\/11\/2026/)
     expect(nonEtabli).not.toMatch(/ 6\. /)
-    expect(nonEtabli).toMatch(/ 7\. \(Frédéric\) Faut-il un second champ pour la mise à prix/)
+    expect(nonEtabli).not.toMatch(/ 7\. /)
+    const decisions3011 = source.slice(source.indexOf('Décisions du 30/11/2026'), source.indexOf('🔵 Déduit :'))
+    expect(decisions3011).toMatch(/F49 \(question 7 fermée\) : champ facultatif « mise à prix fixée par le juge »/)
+    expect(decisions3011).toMatch(/La mise à prix votée reste celle de l'autorisation \(D\. 1967 art\. 11, I, 11°/)
+    expect(decisions3011).toMatch(/le poursuivant ne peut être déclaré adjudicataire que pour la mise à prix initiale/)
+    expect(decisions3011).toMatch(/miseAPrixDeLaVente/)
+    expect(decisions3011).toMatch(/garantieEnchereDeLaVente/)
+    expect(decisions3011).toMatch(/🔴 lecture à confirmer par le référent métier/)
+    expect(decisions3011).toMatch(/L'affichage des deux montants relève de l'écran \(non codé\)/)
     expect(nonEtabli).toMatch(/ 8\. \(Frédéric\) Libellés/)
     expect(source).not.toMatch(/case « Échéancier » est conservée sans effet/)
   })
