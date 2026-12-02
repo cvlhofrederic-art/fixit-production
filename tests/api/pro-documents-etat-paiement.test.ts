@@ -17,6 +17,10 @@ import type { FauxBase } from '../helpers/faux-supabase-btp'
 const h = vi.hoisted(() => ({
   base: null as unknown as FauxBase,
   user: null as null | { id: string; app_metadata?: Record<string, unknown> },
+  /** Base vue par le client « au nom du compte » (son jeton) : ses écritures ont leur propre journal. */
+  baseCompte: null as unknown as FauxBase,
+  /** En-têtes Authorization des clients créés au nom du compte. */
+  jetons: [] as string[],
 }))
 
 vi.mock('@/lib/auth-helpers', async (io) => (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => h.user))
@@ -25,6 +29,17 @@ vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')
 vi.mock('@/lib/supabase-server', async () => {
   const { fauxSupabase } = await import('../helpers/faux-supabase-btp')
   return { supabaseAdmin: { from: (t: string) => fauxSupabase(h.base).from(t) } }
+})
+// Client au nom du compte (registre d'audit, 02/12/2026) : même lignes que la base, journal à part.
+vi.mock('@supabase/supabase-js', async (io) => {
+  const { fauxSupabase } = await import('../helpers/faux-supabase-btp')
+  return {
+    ...(await io<typeof import('@supabase/supabase-js')>()),
+    createClient: (_url: string, _cle: string, options: { global: { headers: { Authorization: string } } }) => {
+      h.jetons.push(options.global.headers.Authorization)
+      return fauxSupabase(h.baseCompte)
+    },
+  }
 })
 // Lecture du tableau de bord (rechargement) : session du navigateur simulée.
 vi.mock('@/lib/supabase', () => ({
@@ -70,6 +85,11 @@ beforeEach(() => {
   })
   // Titulaire de la société : le gérant lui-même (aucune ligne d'équipe à résoudre).
   h.user = { id: SOCIETE, app_metadata: { role: 'pro_societe' } }
+  // Sans clé publique, la route écrit par la clé de service (cas d'origine) ; le bloc « auteur » la pose.
+  h.baseCompte = { lignes: h.base.lignes, erreurs: [], journal: [] }
+  h.jetons.length = 0
+  vi.unstubAllEnvs()
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '')
 })
 
 describe('« Payée » avec son jour de paiement', () => {
@@ -238,5 +258,72 @@ describe('« Payée » avec son jour de paiement', () => {
 
     expect(status).toBe(200)
     expect(ligne(ACOMPTE)).toMatchObject({ status: 'paid', paid_at: '2026-11-28T12:00:00.000Z', raw_data: { paidAt: '2026-11-28' } })
+  })
+})
+
+describe("registre d'audit : « payée » écrit au nom du titulaire (02/12/2026)", () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://exemple.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'cle-publique-de-test')
+  })
+
+  it('titulaire : écriture avec son jeton (auteur tracé par le déclencheur), rien par la clé de service', async () => {
+    expect((await payer(ACOMPTE, '2026-11-28')).status).toBe(200)
+
+    expect(h.jetons).toEqual(['Bearer jeton'])
+    expect(requetes(h.baseCompte, 'factures', 'update')).toHaveLength(1)
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+    expect(ligne(ACOMPTE)).toMatchObject({ status: 'paid', paid_at: '2026-11-28T12:00:00.000Z', raw_data: { paidAt: '2026-11-28' } })
+  })
+
+  it('artisan : même écriture à son nom', async () => {
+    const ARTISAN = '00000000-0000-4000-9400-000000000009'
+    const SA_FACTURE = '3d1a7e42-0000-4000-8000-0000000000c9'
+    h.base.lignes.factures.push({ id: SA_FACTURE, artisan_user_id: ARTISAN, numero: 'FACT-2026-009', status: 'pending', raw_data: {} })
+    h.user = { id: ARTISAN, app_metadata: { role: 'artisan' } }
+
+    expect((await payer(SA_FACTURE, '2026-11-28')).status).toBe(200)
+    expect(requetes(h.baseCompte, 'factures', 'update')[0].filtres).toEqual({ id: SA_FACTURE, artisan_user_id: ARTISAN })
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+  })
+
+  it('la RLS ne laisse rien passer (zéro ligne) : la clé de service enregistre quand même le paiement', async () => {
+    h.baseCompte = nouvelleBase({ factures: [] })
+
+    expect((await payer(ACOMPTE, '2026-11-28')).status).toBe(200)
+    expect(requetes(h.baseCompte, 'factures', 'update')).toHaveLength(1)
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(1)
+    expect(ligne(ACOMPTE)).toMatchObject({ status: 'paid', raw_data: { paidAt: '2026-11-28' } })
+  })
+
+  it('jeton refusé (erreur) : même repli par la clé de service', async () => {
+    h.baseCompte.erreurs.push({ table: 'factures', operation: 'update', erreur: { code: 'PGRST301', message: 'JWT expired' } })
+
+    expect((await payer(ACOMPTE, '2026-11-28')).status).toBe(200)
+    expect(ligne(ACOMPTE).status).toBe('paid')
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(1)
+  })
+
+  it('colonne paid_at absente, vue par le client du compte : repli sans la colonne, toujours à son nom', async () => {
+    h.baseCompte.erreurs.push({
+      table: 'factures', operation: 'update', fois: 1,
+      erreur: { code: 'PGRST204', message: "Could not find the 'paid_at' column of 'factures' in the schema cache" },
+    })
+
+    expect((await payer(ACOMPTE, '2026-11-28')).status).toBe(200)
+    const ecritures = requetes(h.baseCompte, 'factures', 'update').map(e => e.valeur as Record<string, unknown>)
+    expect(ecritures).toHaveLength(2)
+    expect(ecritures[1]).not.toHaveProperty('paid_at')
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+  })
+
+  it('salariée invitée : clé de service (la RLS ne la laisse pas écrire), aucun client à son nom', async () => {
+    const id = '00000000-0000-4000-9300-000000000019'
+    h.user = { id, app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }
+    h.base.lignes.pro_team_members = [{ id: 'membre-' + id, user_id: id, company_id: SOCIETE, is_active: true }]
+
+    expect((await payer(ACOMPTE, '2026-11-28')).status).toBe(200)
+    expect(h.jetons).toEqual([])
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(1)
   })
 })

@@ -7,11 +7,15 @@
 // Deux onglets sur une facture : « Acomptes » (cases à cocher ; chaque acompte coché passe en vert avec son jour de
 // paiement, aujourd'hui par défaut, modifiable) et « Facture finale » (la facture elle-même, avec son jour). Sur un
 // acompte, la fenêtre ne demande que le jour. Un acompte déjà payé reste vert, coché, et son jour se corrige.
+// Suites du 02/12/2026 (« fais au mieux méthode pro ») : un document déjà payé s'ouvre en date seule, préremplie
+// avec son jour enregistré (vide s'il n'en a pas : aucune date inventée). Quand les acomptes émis sur la facture
+// couvrent 100 % et sont tous payés, la fenêtre le dit : la facture est réglée PAR eux, et la marquer payée en plus
+// compterait l'encaissé deux fois (statistiques, déclaration sociale) ; aucun solde n'est donc proposé.
 // La fenêtre ne fait que recueillir les choix : l'écriture est faite par la liste (onConfirm).
 
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { dateDePaiementValide, formaterDatePaiement } from '@/lib/documents/date-paiement'
-import { clePaiement, datePaiementDe, estPayee, sousTypeFacture } from '@/lib/documents/paiement-facture'
+import { clePaiement, datePaiementDe, estPayee, jourDuSoldeParLesAcomptes, sousTypeFacture } from '@/lib/documents/paiement-facture'
 
 export interface PaiementSaisi<T> {
   doc: T
@@ -61,6 +65,23 @@ function acomptesAEnregistrer<T extends object>(acomptes: T[], jours: Record<str
     choisis.push({ doc: acompte, date: jour })
   }
   return choisis
+}
+
+/**
+ * Paiements à enregistrer. Écran « date seule » ou « Facture finale » : la facture, si son jour a changé (et qu'il
+ * est renseigné). Onglet Acomptes : les acomptes cochés et ceux dont le jour a été corrigé.
+ */
+function paiementsChoisis<T extends object>(
+  ecranFinal: boolean,
+  facture: T,
+  jourFinal: string,
+  jourEnregistre: string | null,
+  acomptes: T[],
+  jours: Record<string, string>,
+): PaiementSaisi<T>[] {
+  if (!ecranFinal) return acomptesAEnregistrer(acomptes, jours)
+  if (jourFinal === '' || jourFinal === jourEnregistre) return []
+  return [{ doc: facture, date: jourFinal }]
 }
 
 function ChampDate({ valeur, onChange, libelle, max, valide }: Readonly<{
@@ -228,24 +249,38 @@ export default function PaiementFactureModal<T extends object>({
   const montant = (doc: T) =>
     `${montantTtc(doc).toLocaleString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 
-  const estUnAcompte = sousTypeFacture(facture) === 'acompte'
+  // Acompte, ou document déjà payé (correction de son jour) : la date seule, sans onglets.
+  const dateSeule = sousTypeFacture(facture) === 'acompte' || estPayee(facture)
+  // Jour enregistré d'un document PAYÉ seulement : un document repassé « envoyé » peut garder un ancien paidAt.
+  const jourEnregistre = estPayee(facture) ? datePaiementDe(facture) : null
   const [onglet, setOnglet] = useState<Onglet>(() =>
-    !estUnAcompte && acomptes.some(a => !estPayee(a)) ? 'acomptes' : 'finale')
+    !dateSeule && acomptes.some(a => !estPayee(a)) ? 'acomptes' : 'finale')
   // Jours saisis, par acompte : coché (à payer) ou déjà payé (jour enregistré, corrigeable).
   const [jours, setJours] = useState<Record<string, string>>(() => {
     const initiaux: Record<string, string> = {}
     for (const a of acomptes) if (estPayee(a)) initiaux[clePaiement(a)] = datePaiementDe(a) ?? ''
     return initiaux
   })
-  const [jourFinal, setJourFinal] = useState(aujourdHui)
+  // Document payé sans jour connu (payé avant le 01/12/2026) : champ vide ; le jour du jour serait une date inventée.
+  const sansJourConnu = estPayee(facture) && !jourEnregistre
+  const [jourFinal, setJourFinal] = useState(sansJourConnu ? '' : jourEnregistre ?? aujourdHui)
   const [enCours, setEnCours] = useState(false)
 
+  // Échap ferme la fenêtre même quand le focus est resté sur le bouton de la liste qui l'a ouverte.
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', surTouche)
+    return () => window.removeEventListener('keydown', surTouche)
+  }, [onClose])
+
   const valide = (jour: string) => dateDePaiementValide(jour, aujourdHui)
-  const ecranFinal = estUnAcompte || onglet === 'finale'
+  const ecranFinal = dateSeule || onglet === 'finale'
   const jourInvalide = ecranFinal
-    ? !valide(jourFinal)
+    ? jourFinal !== '' && !valide(jourFinal)
     : acomptes.some(a => jourAcompteInvalide(a, jours[clePaiement(a)], valide))
-  const choisis = ecranFinal ? [{ doc: facture, date: jourFinal }] : acomptesAEnregistrer(acomptes, jours)
+  // Facture réglée par ses propres acomptes (100 %, tous payés) : information seulement (voir en tête).
+  const jourSolde = dateSeule ? null : jourDuSoldeParLesAcomptes(facture, acomptes, jours)
+  const choisis = paiementsChoisis(ecranFinal, facture, jourFinal, jourEnregistre, acomptes, jours)
   const paiements = !jourInvalide && choisis.length > 0 ? choisis : null
   const actif = paiements !== null && !enCours
 
@@ -269,7 +304,8 @@ export default function PaiementFactureModal<T extends object>({
       aria-modal="true"
       aria-labelledby="paiement-modal-title"
       onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      onKeyDown={e => { if (e.key === 'Escape') onClose() }}
+      // Échap depuis la fenêtre : traité ici, sans remonter à l'écoute de la page (une seule fermeture).
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -285,7 +321,7 @@ export default function PaiementFactureModal<T extends object>({
           {tp('titre', { numero: numeroDe(facture) })}
         </h3>
 
-        {!estUnAcompte && <ChoixOnglet onglet={onglet} onChoisir={setOnglet} tp={tp} />}
+        {!dateSeule && <ChoixOnglet onglet={onglet} onChoisir={setOnglet} tp={tp} />}
 
         {ecranFinal ? (
           <div
@@ -308,8 +344,20 @@ export default function PaiementFactureModal<T extends object>({
           />
         )}
 
+        {jourSolde && (
+          <p
+            data-paiement-solde="oui"
+            style={{
+              margin: '0 0 16px', padding: '10px 12px', borderRadius: 6, fontSize: 12, lineHeight: 1.45,
+              color: VERT_FONCE, border: `1px solid ${VERT}`, background: FOND_VERT,
+            }}
+          >
+            {tp('soldeAcomptes', { numero: numeroDe(facture), date: formaterDatePaiement(jourSolde) })}
+          </p>
+        )}
+
         <p style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : '#888' }}>
-          {tp(jourInvalide ? 'dateInvalide' : 'aideDate')}
+          {tp(texteAide(jourInvalide, ecranFinal && jourFinal === ''))}
         </p>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -335,6 +383,12 @@ export default function PaiementFactureModal<T extends object>({
       </div>
     </div>
   )
+}
+
+/** Texte sous la date : refus, jour à indiquer (aucun jour enregistré), ou aide par défaut. */
+function texteAide(jourInvalide: boolean, jourAIndiquer: boolean): string {
+  if (jourInvalide) return 'dateInvalide'
+  return jourAIndiquer ? 'aideDateInconnue' : 'aideDate'
 }
 
 /** Libellé du badge d'une facture payée avec son jour (« Payée le 01/12/2026 »), ou null sans jour enregistré. */
