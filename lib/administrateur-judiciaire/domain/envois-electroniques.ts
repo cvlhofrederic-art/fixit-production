@@ -130,6 +130,11 @@ import {
  *   parti, J58 ne joue pas. Le même courrier peut alors repartir s'il n'a aucune date de dépôt ; sinon, il faut un
  *   nouveau courrier (date de dépôt non fournie par l'appelant : refus, défaut prudent). Un envoi abandonné ne change
  *   plus de statut. Une demande de signature ne s'abandonne pas : la console eSignature a son statut « Annulé ».
+ * - Décision du 30/11/2026 (questions produit, F10) : écrans (console des envois, demande de signature) et tables : ne
+ *   rien construire (ni écran, ni table) tant qu'aucun prestataire n'est choisi ; ce module reste sans écran, sans table
+ *   et sans effet. Ensuite, proposer d'abord au référent métier un écran en lecture seule (liste des envois d'un
+ *   courrier : statut, historique horodaté, alertes de lireNotificationElectronique ; sans bouton d'envoi), puis l'envoi ;
+ *   même ordre pour la signature, avec le niveau de signature affiché (J67, R16).
  *
  * Non établi :
  * - 🔴 Sens de chaque statut de la console Notifications : aucun n'est rattaché par 07_DECISIONS_JURIDIQUES.md à un
@@ -140,8 +145,6 @@ import {
  * - 🔴 Questions au référent métier : les transitions et les finaux déduits (« Reçu en erreur » final, « Échec » jamais
  *   après « Envoyé OK », « Expiré » sans prolongation, « À relever » avant « Signé » et non l'inverse) sont-ils ceux du
  *   prestataire retenu ?
- * - 🔴 Frédéric : écrans (console des envois, demande de signature) et tables : rien n'est fait, son accord est
- *   nécessaire (règle UX du CLAUDE.md).
  */
 
 // ─── Référentiels (Gestéam, tranche 40) ──────────────────────────────────────────────────────

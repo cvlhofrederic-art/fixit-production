@@ -279,3 +279,19 @@ describe('F9 — abandonnerEnvoi : clore un envoi jamais parti, avec un motif', 
     expect(item('🔴 Questions au référent métier')).toMatch(/sont-ils ceux du prestataire retenu \?$/)
   })
 })
+
+// ─── F10 — ni écran ni table des envois électroniques tant qu'aucun prestataire n'est choisi ─────────────────────
+
+describe('F10 — envois électroniques et signature : rien à construire avant le choix d’un prestataire', () => {
+  it('en-tête : la décision F10 remplace la marque 🔴 des écrans et des tables, sans prénom', () => {
+    const { texte, item } = enTeteDuModule('envois-electroniques')
+    expect(texte).not.toMatch(/🔴 [^:]* : écrans \(console des envois/)
+    const f10 = item('- Décision du 30/11/2026 (questions produit, F10)')
+    expect(f10).toMatch(/ne rien construire \(ni écran, ni table\) tant qu'aucun prestataire n'est choisi/)
+    expect(f10).toMatch(/écran en lecture seule \(liste des envois d'un courrier : statut, historique horodaté, alertes/)
+    expect(f10).toMatch(/sans bouton d'envoi\), puis l'envoi ; même ordre pour la signature, avec le niveau de signature affiché/)
+    expect(f10).toMatch(/référent métier/)
+    // le module reste sans table : seules les deux questions ouvertes gardent leur marque
+    expect(texte.slice(texte.indexOf('Non établi :')).match(/🔴/g)).toHaveLength(2)
+  })
+})
