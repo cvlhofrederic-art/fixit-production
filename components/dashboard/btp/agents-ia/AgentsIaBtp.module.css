@@ -1,0 +1,84 @@
+/* Pages agents IA du BTP aux couleurs du tableau de bord BTP pro (app/(commun)/pro/dashboard/dashboard-v5.css),
+ * demande de Frédéric du 29/11/2026. La page de conversation reprise du syndic v54 (AgentChatPage) lit ses couleurs,
+ * ses coins et ses polices dans des variables --v54-* : elles prennent ici les valeurs du thème BTP V5. Le syndic n'est
+ * pas touché : ses propres valeurs restent définies sous #syndic-dashboard-v54 (tokens.css). */
+
+.cadre {
+  /* Accent : le jaune BTP (boutons « Nouvelle conversation » et « Envoyer », badge IA, bulle de l'utilisateur). */
+  --v54-gold-700: #FFA000;
+  --v54-gold-500: #FFC107;
+  --v54-gold-100: #FFE082;
+  --v54-gold-50: #FFF8E1;
+  /* Texte posé sur le jaune : foncé, comme les boutons jaunes du BTP (le blanc y serait illisible). */
+  --v54-texte-sur-or: #1a1a1a;
+
+  /* Textes et fonds : gris du BTP. */
+  --v54-navy-900: #1a1a1a;
+  --v54-navy-700: #333333;
+  --v54-navy-500: #555555;
+  --v54-navy-400: #666666;
+  --v54-navy-300: #767676;
+  --v54-ink: #1a1a1a;
+  --v54-paper: #FFFFFF;
+  --v54-cream: #F5F5F5;
+  --v54-line: #E8E8E8;
+  --v54-line-strong: #E0E0E0;
+
+  /* États (messages de la page) : vert, rouge et orange des badges BTP. */
+  --v54-sage-700: #2E7D32;
+  --v54-sage-500: #4CAF50;
+  --v54-sage-100: #C8E6C9;
+  --v54-sage-50: #E8F5E9;
+  --v54-rust-700: #C62828;
+  --v54-rust-500: #E53935;
+  --v54-rust-100: #FFCDD2;
+  --v54-rust-50: #FFEBEE;
+  --v54-amber-700: #EF6C00;
+  --v54-amber-500: #F57C00;
+  --v54-amber-100: #FFE0B2;
+  --v54-amber-50: #FFF3E0;
+
+  /* Coins, police et animations du BTP. */
+  --v54-r-md: 4px;
+  --v54-r-lg: 6px;
+  --v54-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --v54-font-serif: var(--v54-font-sans);
+  --v54-dur: 0.2s;
+  --v54-ease-std: ease;
+  --v54-ease-out: ease-out;
+  --v54-z-toast: 1000;
+
+  color: var(--v54-ink);
+  font-family: var(--v54-font-sans);
+}
+
+/* Nom de l'agent et phrase d'accueil à la taille des titres de page du BTP (gras), au lieu du serif 26 px du syndic.
+ * `main` est ici la zone de conversation de la page agent (le panneau des conversations est un `aside`). */
+.cadre main h2,
+.cadre main h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Toute la hauteur de la zone de contenu (29/11/2026 : « la fenêtre ne prend pas toute la page, il y a un gros vide en
+ * bas »). La page agent du syndic a une hauteur minimale fixe (600 px) : ici, la conversation s'étire jusqu'en bas de la
+ * zone de contenu du BTP (.v5-ct, hauteur de l'écran moins l'en-tête), ses messages défilent à l'intérieur et le champ
+ * de saisie reste en bas. Au-dessous de 1 101 px, la page empile ses deux blocs : elle garde sa hauteur naturelle. */
+@media (min-width: 1101px) {
+  .cadre,
+  .zone,
+  .zone > div {
+    height: 100%;
+  }
+  /* Ni le panneau des conversations ni la zone de conversation ne débordent de la hauteur donnée (le minimum de 600 px
+   * de la page du syndic est levé) : la liste des messages (zone aria-live) défile à la place. */
+  .zone aside,
+  .zone main,
+  .zone main [aria-live] {
+    min-height: 0;
+  }
+}
+
+/* Avatars (30/11/2026, lib/btp/agents/avatars.ts) : les cinq agents ont désormais une image sur fond blanc, Max compris.
+ * La règle propre à Max du 29/11/2026 (image du syndic à fond bleu foncé plein, étirée sur tout le cadre pour éviter un
+ * anneau blanc) est retirée : chaque avatar garde le cadre blanc et la marge intérieure de la page agent. */

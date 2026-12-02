@@ -60,6 +60,8 @@ const ATTENDUS: readonly [string, string | null][] = [
   ['modules/mandat/HonorairesTaxation.tsx', 'Relevé des diligences'],
   ['modules/mandat/TableauDeBordModule.tsx', 'Suivi budgétaire cumulé — Exercice 2026'],
   ['modules/mandat/TableauDeBordModule.tsx', 'État des mandats'],
+  // Décision du 28/11/2026, page de validation « En-têtes et affichage », point 6 : à 320 px, le lien passe sous le titre.
+  ['modules/mandat/TableauDeBordModule.tsx', 'Échéances prioritaires'],
   // Titre calculé (« Rapprochement au JJ/MM/AAAA » ou « Rapprochement bancaire ») : relevé par son sous-titre, test ci-dessous.
   ['modules/finances/tresorerie/RapprochementPanel.tsx', null],
 ]

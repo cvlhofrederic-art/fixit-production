@@ -3,6 +3,8 @@
 import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
+import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
+import { cleDate } from '@/lib/agenda/dates'
 import type { Artisan, Service, Booking } from '@/lib/types'
 
 interface NewRdvForm {
@@ -14,13 +16,6 @@ interface NewRdvForm {
   notes: string
   phone: string
   duration: string
-}
-
-interface AbsenceForm {
-  start_date: string
-  end_date: string
-  reason: string
-  label: string
 }
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
@@ -210,7 +205,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   </div>
                 )}
                 {getCalendarHours().map((hour) => {
-                  const hourBookings = dayBookings.filter((b) => b.booking_time?.substring(0, 5) === hour)
+                  const hourBookings = dayBookings.filter((b) => b.booking_time?.substring(0, 2) === hour.substring(0, 2))
                   const isEmpty = hourBookings.length === 0
                   return (
                     <div key={hour} style={{ display: 'grid', gridTemplateColumns: '60px 1fr', borderBottom: `1px solid ${tv.border}` }}>
@@ -266,7 +261,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       const absInfo = isDateAbsent(date)
                       return (
                         <div key={i}
-                          onClick={() => { setSelectedDay(date.toISOString().split('T')[0]); setCalendarView('day') }}
+                          onClick={() => { setSelectedDay(cleDate(date)); setCalendarView('day') }}
                           style={{ padding: 10, textAlign: 'center', borderRight: i < colCount - 1 ? `1px solid ${tv.border}` : 'none', cursor: 'pointer', background: absInfo.absent ? '#FBE4E4' : 'transparent', borderBottom: absInfo.absent ? '3px solid #C0392B' : 'none' }}>
                           <div className="v22-mono" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: isToday ? tv.primary : absInfo.absent ? tv.red : tv.textMuted, fontWeight: isToday || absInfo.absent ? 700 : 400 }}>
                             {DAY_SHORT[date.getDay()]}
@@ -296,7 +291,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       {weekDates.map((date, i) => {
                         const absInfo = isDateAbsent(date)
                         const dayBookings = getBookingsForDate(date)
-                        const hourBookings = dayBookings.filter((b) => b.booking_time?.substring(0, 5) === hour)
+                        const hourBookings = dayBookings.filter((b) => b.booking_time?.substring(0, 2) === hour.substring(0, 2))
                         const isEmpty = hourBookings.length === 0
                         if (absInfo.absent) {
                           return (
@@ -368,7 +363,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                         : !isCurrentMonth ? tv.bg : isWeekend ? '#FAFAFA' : tv.surface
                       return (
                         <div key={i}
-                          onClick={() => { setSelectedDay(date.toISOString().split('T')[0]); setCalendarView('day') }}
+                          onClick={() => { setSelectedDay(cleDate(date)); setCalendarView('day') }}
                           style={{ minHeight: 80, padding: 6, borderRight: `1px solid ${tv.border}`, cursor: 'pointer', background: cellBg }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                             <span style={{
@@ -515,65 +510,8 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
         {/* Modal: Absence */}
         {showAbsenceModal && (
-          <div className={isV5 ? 'v5-modal-ov show' : 'v22-modal-overlay'} onClick={() => setShowAbsenceModal(false)}>
-            <div className={isV5 ? 'v5-modal' : 'v22-modal'} style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
-              <div className={isV5 ? 'v5-modal-h' : 'v22-modal-head'}>
-                <span className={isV5 ? 'v5-modal-t' : ''} style={!isV5 ? { fontWeight: 600, fontSize: 14 } : undefined}>{isPt ? 'Adicionar ausência' : 'Ajouter une absence'}</span>
-                <button onClick={() => setShowAbsenceModal(false)} className={isV5 ? 'v5-modal-x' : 'v22-btn v22-btn-sm'}>&times;</button>
-              </div>
-              <div className={isV5 ? '' : 'v22-modal-body'} style={{ display: 'flex', flexDirection: 'column', gap: 12, ...(isV5 ? { padding: '16px 20px' } : {}) }}>
-                <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                  <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Motivo' : 'Motif'}</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                    {['Conge', 'Maladie', 'Formation', 'Personnel', 'Ferie', 'Autre'].map(reason => (
-                      <button key={reason} onClick={() => setNewAbsence({...newAbsence, reason})}
-                        className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}
-                        style={newAbsence.reason === reason ? { border: `2px solid ${tv.red}`, background: tv.redBg, color: tv.red, fontWeight: 600 } : {}}>
-                        {isPt
-                          ? (reason === 'Conge' ? 'Férias' : reason === 'Maladie' ? 'Doença' : reason === 'Formation' ? 'Formação' : reason === 'Personnel' ? 'Pessoal' : reason === 'Ferie' ? 'Feriado' : 'Outro')
-                          : (reason === 'Conge' ? 'Congé' : reason === 'Maladie' ? 'Maladie' : reason === 'Formation' ? 'Formation' : reason === 'Personnel' ? 'Personnel' : reason === 'Ferie' ? 'Férié' : 'Autre')}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                    <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'De *' : 'Du *'}</label>
-                    <input type="date" value={newAbsence.start_date} onChange={(e) => setNewAbsence({...newAbsence, start_date: e.target.value, end_date: newAbsence.end_date || e.target.value})} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
-                  </div>
-                  <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                    <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Até *' : 'Au *'}</label>
-                    <input type="date" value={newAbsence.end_date} onChange={(e) => setNewAbsence({...newAbsence, end_date: e.target.value})} min={newAbsence.start_date} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
-                  </div>
-                </div>
-                {newAbsence.start_date && newAbsence.end_date && (
-                  <div style={{ fontSize: 12, color: tv.textMuted, background: tv.bg, padding: 10, borderRadius: 4, textAlign: 'center' }}>
-                    {(() => {
-                      const start = new Date(newAbsence.start_date)
-                      const end = new Date(newAbsence.end_date)
-                      const daysCount = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1
-                      return isPt
-                        ? `${daysCount} dia${daysCount > 1 ? 's' : ''} de ausência`
-                        : `${daysCount} jour${daysCount > 1 ? 's' : ''} d'absence`
-                    })()}
-                  </div>
-                )}
-                <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                  <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Descrição' : 'Libellé'} <span style={{ color: tv.textMuted }}>({isPt ? 'opcional' : 'optionnel'})</span></label>
-                  <input type="text" value={newAbsence.label} onChange={(e) => setNewAbsence({...newAbsence, label: e.target.value})} placeholder={isPt ? 'Ex: Férias de verão, consulta médica...' : 'Ex: Vacances d\'été, RDV médical...'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
-                </div>
-              </div>
-              <div className={isV5 ? 'v5-btn-g' : 'v22-modal-foot'} style={isV5 ? { padding: '16px 20px', borderTop: '1px solid #E5E7EB', display: 'flex', gap: 8 } : undefined}>
-                <button onClick={createAbsence} disabled={!newAbsence.start_date || !newAbsence.end_date}
-                  className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? {} : { background: tv.red, color: '#fff' }), opacity: (!newAbsence.start_date || !newAbsence.end_date) ? 0.4 : 1, cursor: (!newAbsence.start_date || !newAbsence.end_date) ? 'not-allowed' : 'pointer' }}>
-                  {isPt ? 'Bloquear estas datas' : 'Bloquer ces dates'}
-                </button>
-                <button onClick={() => setShowAbsenceModal(false)} className={isV5 ? 'v5-btn' : 'v22-btn'}>
-                  {isPt ? 'Cancelar' : 'Annuler'}
-                </button>
-              </div>
-            </div>
-          </div>
+          <ModaleAbsence isV5={isV5} isPt={isPt} tv={tv} newAbsence={newAbsence} setNewAbsence={setNewAbsence}
+            onClose={() => setShowAbsenceModal(false)} createAbsence={createAbsence} />
         )}
 
         {/* Modal: Booking Detail */}

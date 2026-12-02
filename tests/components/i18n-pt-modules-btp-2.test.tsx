@@ -343,7 +343,7 @@ const TAUX = [
   { id: '10', juridiction: 'PT', type_charge: 'derrama_municipal', regime: 'all', taux: 1.5, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Lei das Finanças Locais', description: null },
 ]
 const routeurRentabilidade = async (url: string) => {
-  if (url.includes('table=charges_fixes')) return json([])
+  if (url.includes('table=charges_fixes')) return json({ charges_fixes: [] })
   if (url.includes('table=chantiers')) return json({ chantiers: [
     { id: 'c1', titre: 'Moradia Gaia', client: 'Ana Costa', adresse: 'Rua das Flores 10', date_debut: '2026-10-01', date_fin: '2026-11-10', budget: 45000, statut: 'En cours' },
     { id: 'c3', titre: 'Escola Braga', client: 'Câmara Municipal', adresse: 'Av. Central 1', date_debut: '2026-06-01', date_fin: '2026-09-30', budget: 8000, statut: 'Terminé' },
@@ -404,7 +404,9 @@ const SCENARIOS: Record<string, Scenario> = {
     cliquer(c.querySelector('.v5-search .v5-btn-p')); await pause(120)
     etape('nova', c)
     saisir(c.querySelector('div[style*="position: fixed"] select'), 'd1'); await pause()
-    cliquer(c.querySelector('div[style*="position: fixed"] input[type="checkbox"]')); await pause()
+    // Le premier employé de « Colaboradores atribuídos » (les jours de la semaine de l'obra sont aussi des cases, avant lui).
+    cliquer([...c.querySelectorAll('div[style*="position: fixed"] label')]
+      .find(l => l.textContent?.startsWith('João Silva'))?.querySelector('input[type="checkbox"]')); await pause()
     etape('nova-importada', c, etat.toasts)
     fermerModale(c); await pause()
     cliquer(c.querySelector('tbody button.v5-btn-sm:not(.v5-btn-d)')); await pause(120)
@@ -460,6 +462,19 @@ const SCENARIOS: Record<string, Scenario> = {
     etape('grafico', c)
     cliquer(c.querySelector('.v5-pg-t .v5-btn-p')); await pause()
     etape('formulario', c)
+    // Tarefa = linha de um orçamento da obra, com dias e horário (28/11/2026).
+    etat.supa = { devis: ORCAMENTOS }
+    const [obra, linha] = c.querySelectorAll('select')
+    fireEvent.change(obra, { target: { value: 'c1' } }); await pause()
+    fireEvent.change(linha, { target: { value: 'd1::0' } })
+    const [diaInicio, diaFim] = c.querySelectorAll('input[type="date"]')
+    fireEvent.change(diaInicio, { target: { value: '2026-11-23' } })
+    fireEvent.change(diaFim, { target: { value: '2026-11-27' } })
+    fireEvent.change(c.querySelectorAll('input[type="time"]')[1], { target: { value: '07:00' } }); await pause()
+    etape('formulario-linhas', c)
+    fireEvent.change(c.querySelectorAll('input[type="time"]')[1], { target: { value: '17:00' } }); await pause()
+    cliquer([...c.querySelectorAll('button')].find(b => b.textContent === (langue === 'pt' ? 'Adicionar' : 'Ajouter'))); await pause()
+    etape('tarefa-criada', c)
   },
 
   async ganttVazio(langue, etape) {
@@ -686,10 +701,29 @@ describe('modules BTP (vague 2) du tableau de bord pro en portugais (pt-PT)', ()
     expect(textes.lista).toContain('Moradia Gaia: Documentos associados')
     expect(textes.lista).toContain('Aceite')
     expect(textes.lista).toContain('Paga')
-    expect(textes.lista).toMatch(/\d+ dias de atraso = -/)
+    // Retard et durée en jours de travail (29/11/2026) : un week-end chômé n'est ni un jour de retard ni un jour prévu.
+    expect(textes.lista).toMatch(/\d+ dias úteis de atraso = -/)
     expect(textes.prolongar).toContain('A sua obra terminou?')
-    expect(textes.prolongar).toContain('Moradia Gaia · Previsto: 40 dias')
-    expect(textes.prolongar).toContain('Prolongar por 2 dias')
+    // Du 01/10 au 10/11, les deux inclus : 41 jours de calendrier, 28 dias úteis (week-ends et 5 octobre, férié, exclus).
+    expect(textes.prolongar).toContain('Moradia Gaia · Previsto: 28 dias úteis')
+    // Rentabilité hors IVA, détail du calcul et équipe jour par jour (28/11/2026).
+    expect(textes.lista).toMatch(/Moradia Gaia: \+[\d\s]+ € s\/ IVA/)
+    expect(textes.lista).toContain('Materiais 6750 € (estimativa 15%)')
+    // 29 jours ouvrés du 01/10 au 10/11, moins le 5 octobre (Implantação da República, férié national) : 28.
+    expect(textes.lista).toMatch(/Mão de obra \d+ € \(28 dias de trabalho\)/)
+    expect(textes.editar).toContain('Equipa por dia')
+    expect(textes.editar).toContain('Despesas da obra (s/ IVA)')
+    expect(textes.nova).toContain('Despesas da obra: crie a obra e depois abra-a')
+    // Feriado nacional na obra (5 de outubro, Implantação da República) : chômé et nommé.
+    expect(textes.editar).toContain('Feriado: Implantação da República')
+    expect(textes.prolongar).toContain('Prolongar por 2 dias úteis')
+    expect(textes.prolongar).toContain('dias úteis a mais: fim a ')
+    // Jours de travail de l'obra, durée, jours de chaque employé (29/11/2026).
+    expect(textes.nova).toContain('Dias de trabalho da obra')
+    expect(textes.nova).toContain('SegTerQuaQuiSexSábDom')
+    expect(textes.nova).toContain('Duração:')
+    expect(textes.nova).toContain('dias úteis (indique primeiro a data de início)')
+    expect(textes['nova-importada']).toContain('Vem:SegTerQuaQuiSex')
     expect(textes.eliminar).toContain('Tem a certeza de que pretende eliminar esta obra?')
     expect(textes.nova).toContain('Selecionar um orçamento...')
     expect(textes.nova).toContain('ORC-2026-014 · Ana Costa')
@@ -760,6 +794,14 @@ describe('modules BTP (vague 2) du tableau de bord pro en portugais (pt-PT)', ()
     expect(textes.grafico).toMatch(/Vista geral das obras: SET → MAR 2027/)
     expect(textes.grafico).toContain('Linha vermelha = avanço real da obra')
     expect(textes.grafico).toContain('Losango = marco principal')
+    expect(textes.formulario).toContain('Escolha primeiro a obra')
+    expect(textes.formulario).toContain('As horas aplicam-se a cada dia, do dia de início ao dia de fim.')
+    expect(textes['formulario-linhas']).toContain('Linha do orçamento')
+    expect(textes['formulario-linhas']).toContain('Remodelação da cozinha')
+    expect(textes['formulario-linhas']).toContain('A hora de fim tem de ser posterior à hora de início.')
+    expect(textes['tarefa-criada']).toContain('Orçamento ORC-2026-014')
+    expect(textes['tarefa-criada']).toContain('23/11/2026 → 27/11/2026')
+    expect(textes['tarefa-criada']).toContain('das 08:00 às 17:00')
     const vazio = await jouerEnPortugais('ganttVazio')
     expect(vazio.ecarts).toEqual([])
     expect(vazio.textes.vazio).toContain('Crie obras com datas no módulo Obras')
@@ -938,7 +980,11 @@ describe('les mêmes modules en français : textes inchangés', () => {
     expect(equipes.textes['membro-financas']).toContain('Coût/heure (total) :')
     // Entreprise française (réglage « pays » FR) : l'alerte du SMIC reste affichée.
     expect(equipes.textes['membro-avisos']).toContain('Salaire en dessous du SMIC brut 2025 (1 747€)')
-    expect((await jouerEnFrancais('gantt')).textes.grafico).toContain('Vue d\'ensemble des chantiers — SEPT → MARS 2027')
+    const gantt = await jouerEnFrancais('gantt')
+    expect(gantt.textes.grafico).toContain('Vue d\'ensemble des chantiers — SEPT → MARS 2027')
+    expect(gantt.textes['formulario-linhas']).toContain('L’heure de fin doit suivre l’heure de début.')
+    expect(gantt.textes['tarefa-criada']).toContain('Devis ORC-2026-014')
+    expect(gantt.textes['tarefa-criada']).toContain('de 08:00 à 17:00')
   })
 
   it('Pointage, Situations, Retenues, sélecteur de chantier', async () => {

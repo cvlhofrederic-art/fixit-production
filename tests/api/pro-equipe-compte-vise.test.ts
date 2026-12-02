@@ -412,15 +412,22 @@ describe('Co-gérant : gérant invité dans la société d’un autre compte (25
   it('co-gérant sans ligne active (resolveCompanyId retombe sur lui) : 409 partout, rien n’est lu ni écrit', async () => {
     coGerant()
     vi.mocked(resolveCompanyId).mockResolvedValue(COGERANT)
+    // Sa ligne est vraiment inactive : la route la relit quand resolveCompanyId retombe sur lui (27-28/11/2026), et la
+    // trouverait sinon.
+    h.base.lignes[TABLE] = (h.base.lignes[TABLE] ?? []).map(l => (l.id === LIGNE_COGERANT ? { ...l, is_active: false } : l))
     try {
       for (const res of [await modifier({ member_id: LIGNE, is_active: false }), await supprimer(LIGNE)]) {
         expect(res.status).toBe(409)
         expect((await res.json()).error).toMatch(/aucune société active/)
       }
-      expect(appelsDe(h.base, TABLE, 'select')).toHaveLength(0)
+      // Seule SA ligne est relue (filtrée par user_id), pour distinguer une panne d'un retrait (28/11/2026) ; aucune
+      // lecture de l'équipe d'une société.
+      expect(appelsDe(h.base, TABLE, 'select').filter(a => a.eq.some(([colonne]) => colonne !== 'user_id' && colonne !== 'is_active'))).toHaveLength(0)
       rienNEstEcrit()
       // Pas de ligne GERANT « company_id = lui-même » créée par la réparation automatique du GET.
-      await GET(new NextRequest('https://vitfix.io/api/pro/team', { headers: { Authorization: 'Bearer tok' } }))
+      const lecture = await GET(new NextRequest('https://vitfix.io/api/pro/team', { headers: { Authorization: 'Bearer tok' } }))
+      expect(lecture.status).toBe(200)
+      expect(await lecture.json()).toEqual({ members: [] })
       expect(appelsDe(h.base, TABLE, 'insert')).toHaveLength(0)
     } finally {
       vi.mocked(resolveCompanyId).mockResolvedValue(SOCIETE)

@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
+import { accesSousCompteAFiche } from '@/lib/btp/fiche-societe'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { validateBody, availabilityToggleSchema, availabilityUpdateSchema } from '@/lib/validation'
+
+// Compte invité dans une société BTP (28/11/2026) : les créneaux sont ceux de la fiche de SA société, réglés dans
+// l'écran Horaires. Écriture avec le module Horaires en Complet. Pour tout autre compte, le contrôle de propriétaire
+// d'origine reste seul juge (lib/btp/fiche-societe.ts).
+const MODULE_HORAIRES = 'horaires'
 
 // GET: Fetch availability for an artisan (public — nécessaire pour la réservation)
 export async function GET(request: NextRequest) {
@@ -65,7 +71,11 @@ export async function POST(request: NextRequest) {
       .eq('id', artisan_id)
       .single()
     if (!artisanProfile || artisanProfile.user_id !== user.id) {
-      return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      const acces = await accesSousCompteAFiche(user, supabaseAdmin, artisan_id, MODULE_HORAIRES, 'ecriture', 'aucun_droit_horaires')
+      if (acces instanceof NextResponse) return acces
+      if (acces !== 'autorise') {
+        return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      }
     }
 
     // Check if row exists pour ce (artisan, day_of_week, slot_type)
@@ -155,7 +165,9 @@ export async function PUT(request: NextRequest) {
       .eq('id', availRow.artisan_id)
       .single()
     if (!artisanProfile || artisanProfile.user_id !== user.id) {
-      return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+      const acces = await accesSousCompteAFiche(user, supabaseAdmin, availRow.artisan_id, MODULE_HORAIRES, 'ecriture', 'aucun_droit_horaires')
+      if (acces instanceof NextResponse) return acces
+      if (acces !== 'autorise') return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
     }
 
     // Use explicit update instead of dynamic field

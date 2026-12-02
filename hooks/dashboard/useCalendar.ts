@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import type { Availability } from '@/lib/types'
+import { cleDate } from '@/lib/agenda/dates'
 
 export function useCalendar(
   bookings: any[],
@@ -55,8 +56,10 @@ export function useCalendar(
     })
   }, [selectedWeekStart])
 
+  // Jour LOCAL de la case (29/11/2026) : toISOString donnait la veille pour les cases du mois (0 h locale), en France
+  // toute l'année et au Portugal l'été ; chaque case montrait les rendez-vous du jour d'avant.
   const getBookingsForDate = useCallback((date: Date) => {
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     return bookings.filter((b) => b.booking_date === dateStr)
   }, [bookings])
 

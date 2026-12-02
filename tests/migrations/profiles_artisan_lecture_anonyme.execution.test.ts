@@ -19,7 +19,11 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { COLONNES_LECTURE_ANONYME, SELECT_FICHE_PUBLIQUE, SELECT_RECHERCHE_PUBLIQUE, colonnesSelection } from '@/lib/fiche-publique'
-import { COLONNES_PROFILES_ARTISAN_PRIVEES, COLONNES_PROFILES_ARTISAN_PRODUCTION } from '../helpers/colonnes-profiles-artisan'
+import {
+  COLONNES_PROFILES_ARTISAN_EN_ATTENTE,
+  COLONNES_PROFILES_ARTISAN_PRIVEES,
+  COLONNES_PROFILES_ARTISAN_PRODUCTION,
+} from '../helpers/colonnes-profiles-artisan'
 import { ECHAFAUDAGE_SUPABASE_SQL, erreurPg } from '../helpers/pglite-signalements'
 
 const MIGRATION = (() => {
@@ -30,14 +34,16 @@ const MIGRATION = (() => {
 
 const TYPES: Record<string, string> = {
   id: 'uuid PRIMARY KEY', user_id: 'uuid', active: 'boolean', verified: 'boolean', categories: 'text[]',
-  intervention_zones: 'jsonb', paiement_modes: 'jsonb', kyc_checks: 'jsonb', rating_avg: 'numeric', rating_count: 'integer',
+  intervention_zones: 'jsonb', conditions_intervention: 'jsonb', paiement_modes: 'jsonb', kyc_checks: 'jsonb', rating_avg: 'numeric', rating_count: 'integer',
   zone_radius_km: 'integer', latitude: 'double precision', longitude: 'double precision', hourly_rate: 'numeric',
 }
 
-// Table de production reconstruite : 90 colonnes, RLS et politique « fiches actives » (relevé du 15/11/2026).
+// Table de production reconstruite : 90 colonnes, RLS et politique « fiches actives » (relevé du 15/11/2026), plus
+// les colonnes des migrations en attente (conditions_intervention, 20261128q), que la liste du script nomme aussi.
+const COLONNES_TABLE = [...COLONNES_PROFILES_ARTISAN_PRODUCTION, ...COLONNES_PROFILES_ARTISAN_EN_ATTENTE]
 const TABLE_PRODUCTION_SQL = `
 CREATE TABLE public.profiles_artisan (
-  ${COLONNES_PROFILES_ARTISAN_PRODUCTION.map((c) => `${c} ${TYPES[c] ?? 'text'}`).join(',\n  ')}
+  ${COLONNES_TABLE.map((c) => `${c} ${TYPES[c] ?? 'text'}`).join(',\n  ')}
 );
 CREATE TABLE public.services (id uuid PRIMARY KEY, artisan_id uuid, name text, active boolean);
 ALTER TABLE public.profiles_artisan ENABLE ROW LEVEL SECURITY;
@@ -83,7 +89,7 @@ describe('liste du script = liste du code', () => {
     expect(tableau).not.toBeNull()
     const colonnes = [...(tableau?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
     expect(colonnes).toEqual([...COLONNES_LECTURE_ANONYME])
-    expect(colonnes).toHaveLength(26)
+    expect(colonnes).toHaveLength(27)
   })
 })
 
@@ -99,7 +105,7 @@ describe('exécution sur une table reconstruite comme en production', () => {
   })
 
   it('avant : droits par défaut de Supabase, anon lit toutes les colonnes', async () => {
-    expect(await colonnesLisibles(db, 'anon')).toHaveLength(COLONNES_PROFILES_ARTISAN_PRODUCTION.length)
+    expect(await colonnesLisibles(db, 'anon')).toHaveLength(COLONNES_TABLE.length)
     const { rows } = await lireEnTantQue(db, 'anon', 'SELECT kbis_url FROM public.profiles_artisan')
     expect(rows).toEqual([{ kbis_url: 'exemple/kbis/exemple.pdf' }])
   })
@@ -144,8 +150,8 @@ describe('exécution sur une table reconstruite comme en production', () => {
   })
 
   it('comptes connectés et serveur : lecture inchangée', async () => {
-    expect(await colonnesLisibles(db, 'authenticated')).toHaveLength(COLONNES_PROFILES_ARTISAN_PRODUCTION.length)
-    expect(await colonnesLisibles(db, 'service_role')).toHaveLength(COLONNES_PROFILES_ARTISAN_PRODUCTION.length)
+    expect(await colonnesLisibles(db, 'authenticated')).toHaveLength(COLONNES_TABLE.length)
+    expect(await colonnesLisibles(db, 'service_role')).toHaveLength(COLONNES_TABLE.length)
     const { rows } = await lireEnTantQue(db, 'authenticated', `SELECT kbis_url FROM public.profiles_artisan WHERE active = true`)
     expect(rows).toEqual([{ kbis_url: 'exemple/kbis/exemple.pdf' }])
   })
