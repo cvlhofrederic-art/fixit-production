@@ -11,7 +11,11 @@ import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputati
 import type { ReglementFournisseur, StatutReglementFournisseur } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
 import {
   anomaliesComptesDesLignesDOperation,
+  assietteDroitProportionnelTravaux,
   BAREME_DROIT_PROPORTIONNEL_TRAVAUX,
+  compteProvisoireDroitsProportionnelsTravaux,
+  depensesDepuisLesMarches,
+  LIBELLE_DEPENSE_A_QUALIFIER,
   CADRES_HONORAIRES_TRAVAUX,
   cadreHonorairesTravaux,
   compteProposePourLePoste,
@@ -39,6 +43,7 @@ import {
   type OperationTravaux,
   type SaisieOperationTravaux,
 } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
+import { creerMarcheTravaux, type SaisieMarcheTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -877,6 +882,128 @@ describe('relecture du point 31 — honoraires sur travaux : rattachement du bud
     expect(controlerHonorairesTravaux(op, budget(op), { cadre: cadreHonorairesTravaux({ regime: null }), resolutionHonoraires: vote })).toEqual([
       expect.objectContaining({ code: 'honoraires_cadre_non_etabli', gravite: 'avertissement', fondement: null, aConfirmer: true }),
     ])
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F61) — nature de la dépense : saisie sur la ligne de marché, reprise par la facture', () => {
+  const marcheF61 = (surcharge: Partial<SaisieMarcheTravaux> = {}) =>
+    creerMarcheTravaux({
+      id: 'm-facade',
+      coproprieteId: 'copro-tilleuls',
+      travauxId: '00042',
+      fournisseurId: 'f-facade',
+      libelle: 'Ravalement — lot façade',
+      montantTtcCentimes: 11_000_000,
+      garantie: 'aucune',
+      ...surcharge,
+    })
+  const facade = marcheF61({ natureDepense: 'travaux' })
+  const moe = marcheF61({ id: 'm-moe', fournisseurId: 'f-moe', libelle: "Maîtrise d'œuvre", montantTtcCentimes: 1_200_000, natureDepense: 'honoraires_maitre_oeuvre' })
+  const nonQualifie = marcheF61({ id: 'm-divers', fournisseurId: 'f-divers', libelle: 'Lot divers', montantTtcCentimes: 600_000 })
+
+  it('un marché = une nature : connue de la liste, facultative ; absente ou nulle : « à qualifier »', () => {
+    expect(facade.natureDepense).toBe('travaux')
+    expect(nonQualifie.natureDepense ?? null).toBeNull()
+    expect(marcheF61({ natureDepense: null }).natureDepense ?? null).toBeNull()
+    // @ts-expect-error — nature hors liste
+    expect(() => marcheF61({ natureDepense: 'fournitures' })).toThrow(/Marché m-facade : nature de dépense inconnue « fournitures »/)
+  })
+
+  it('la facture reprend la nature de son marché par défaut ; une ligne ne la change que si la facture mélange deux natures', () => {
+    const depenses = depensesDepuisLesMarches(
+      [facade, moe],
+      [
+        { marcheId: 'm-facade', montantHtCentimes: 5_000_000, libelle: 'Situation n° 1' },
+        { marcheId: 'm-facade', montantHtCentimes: 4_000_000 },
+        // Facture du marché de façade qui mélange travaux et étude : la ligne d'étude porte sa propre nature.
+        { marcheId: 'm-facade', montantHtCentimes: 300_000, nature: 'etudes_techniques', libelle: 'Diagnostic des appuis' },
+        { marcheId: 'm-moe', montantHtCentimes: 900_000 },
+      ],
+    )
+    expect(depenses).toEqual([
+      { nature: 'travaux', montantHtCentimes: 5_000_000, libelle: 'Situation n° 1' },
+      { nature: 'travaux', montantHtCentimes: 4_000_000, libelle: 'Ravalement — lot façade' },
+      { nature: 'etudes_techniques', montantHtCentimes: 300_000, libelle: 'Diagnostic des appuis' },
+      { nature: 'honoraires_maitre_oeuvre', montantHtCentimes: 900_000, libelle: "Maîtrise d'œuvre" },
+    ])
+    const assiette = assietteDroitProportionnelTravaux(depenses)
+    expect(assiette.montantHtRetenuCentimes).toBe(9_000_000)
+    expect(assiette.montantHtExcluCentimes).toBe(1_200_000)
+    expect(assiette.montantHtAQualifierCentimes).toBe(0)
+  })
+
+  it('sans nature saisie, la dépense reste « à qualifier » et n’entre pas dans l’assiette du droit proportionnel', () => {
+    expect(LIBELLE_DEPENSE_A_QUALIFIER).toBe('à qualifier')
+    const depenses = depensesDepuisLesMarches(
+      [facade, nonQualifie],
+      [
+        { marcheId: 'm-facade', montantHtCentimes: 5_000_000 },
+        { marcheId: 'm-divers', montantHtCentimes: 500_000 },
+        // La ligne d'une facture peut porter sa nature même quand le marché n'en a pas.
+        { marcheId: 'm-divers', montantHtCentimes: 40_000, nature: 'travaux' },
+      ],
+    )
+    expect(depenses.map((d) => d.nature)).toEqual(['travaux', null, 'travaux'])
+    const assiette = assietteDroitProportionnelTravaux(depenses)
+    expect(assiette.montantHtRetenuCentimes).toBe(5_040_000)
+    expect(assiette.montantHtExcluCentimes).toBe(0)
+    expect(assiette.montantHtAQualifierCentimes).toBe(500_000)
+    expect(assiette.depenses[1]).toEqual({
+      nature: null,
+      libelle: 'Lot divers',
+      montantHtCentimes: 500_000,
+      retenue: false,
+      aQualifier: true,
+      raison: "Nature non saisie : dépense « à qualifier », hors de l'assiette du droit proportionnel tant qu'elle ne l'est pas (décision du 30/11/2026, F61)",
+    })
+    expect(assiette.depenses[0]).toMatchObject({ nature: 'travaux', retenue: true, aQualifier: false })
+    // Sans libellé, une dépense à qualifier se nomme ainsi.
+    expect(assietteDroitProportionnelTravaux([{ nature: null, montantHtCentimes: 1 }]).depenses[0].libelle).toBe('Dépense à qualifier')
+  })
+
+  it('le marché sert à la prévision, la facture au réalisé : les mêmes lignes hors taxes, avec la nature du marché', () => {
+    const prevision = depensesDepuisLesMarches([facade, moe], [
+      { marcheId: 'm-facade', montantHtCentimes: 10_000_000 },
+      { marcheId: 'm-moe', montantHtCentimes: 1_000_000 },
+    ])
+    expect(assietteDroitProportionnelTravaux(prevision).montantHtRetenuCentimes).toBe(10_000_000)
+  })
+
+  it('compte provisoire présenté au juge : la part « à qualifier » est dite, hors du montant retenu', () => {
+    const compte = compteProvisoireDroitsProportionnelsTravaux(
+      [
+        {
+          numero: '00042',
+          decision: { date: '2026-03-12', resolution: 'Résolution 8', majorite: 'art24' },
+          depenses: depensesDepuisLesMarches([facade, nonQualifie], [
+            { marcheId: 'm-facade', montantHtCentimes: 1_000_000 },
+            { marcheId: 'm-divers', montantHtCentimes: 500_000 },
+          ]),
+        },
+      ],
+      { nbLots: 40 },
+    )
+    expect(compte.lignes[0].montantHtRetenuCentimes).toBe(1_000_000)
+    expect(compte.lignes[0].droit.droitHtCentimes).toBe(20_000)
+    expect(compte.lignes[0].detail).toMatch(/ ; à qualifier, hors de l'assiette : 5\s000,00\s€ \(nature non saisie\) ; barème/)
+  })
+
+  it('refus : ligne d’un marché inconnu, nature de ligne hors liste, montant qui n’est pas en centimes entiers', () => {
+    expect(() => depensesDepuisLesMarches([facade], [{ marcheId: 'm-absent', montantHtCentimes: 1 }])).toThrow(/Ligne hors taxes du marché m-absent : marché inconnu/)
+    // @ts-expect-error — nature hors liste
+    expect(() => depensesDepuisLesMarches([facade], [{ marcheId: 'm-facade', montantHtCentimes: 1, nature: 'fournitures' }])).toThrow(/nature de dépense inconnue/i)
+    expect(() => assietteDroitProportionnelTravaux(depensesDepuisLesMarches([facade], [{ marcheId: 'm-facade', montantHtCentimes: 1.5 }]))).toThrow(/centimes entiers/)
+  })
+
+  it('en-tête : la question devient la décision ; champ de la table et écran restent à faire', () => {
+    const { texte } = enTeteDuModule('travaux-budget')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toContain('sera-t-elle portée par les lignes de marché ou les factures')
+    expect(nonEtabli).not.toContain("(VitFix : fournie par l'appelant)")
+    expect(nonEtabli).toContain('Décision du 30/11/2026 (questions produit, F61) : la nature se saisit sur la ligne de marché (un marché = une nature), et la facture la reprend par défaut')
+    expect(texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))).toContain(
+      "Sans nature saisie, la dépense reste « à qualifier » et n'entre pas dans l'assiette du droit proportionnel",
+    )
   })
 })
 

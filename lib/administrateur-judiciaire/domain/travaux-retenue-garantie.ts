@@ -14,6 +14,7 @@ import type { ReglementFournisseur } from '@/lib/administrateur-judiciaire/domai
 import type { ApprobationComptes } from '@/lib/administrateur-judiciaire/domain/regularisation-charges'
 import type { ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import { creerTraitement, estPourcentage, type LiensMouvement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { NATURES_DEPENSE_TRAVAUX, type NatureDepenseTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-budget'
 import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 
 /**
@@ -395,6 +396,13 @@ export interface SaisieMarcheTravaux {
   qualificationFiscale?: QualificationFiscaleTravaux | null
   /** Gestéam « Déduction fiscale € » de la ligne de marché ; absente : aucune part déductible. */
   deductionFiscaleCentimes?: number | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F61) — nature de la dépense, saisie sur la ligne de marché (un marché = une
+   * nature : travaux, étude, dommages-ouvrage, honoraires… NATURES_DEPENSE_TRAVAUX de travaux-budget.ts) ; ses factures
+   * la reprennent par défaut (depensesDepuisLesMarches). Absente ou nulle : dépense « à qualifier », hors de l'assiette
+   * du droit proportionnel.
+   */
+  natureDepense?: NatureDepenseTravaux | null
 }
 
 export interface MarcheTravaux extends SaisieMarcheTravaux {
@@ -414,6 +422,7 @@ export interface MarcheTravaux extends SaisieMarcheTravaux {
 
 const MODES_CONNUS: ReadonlySet<string> = new Set(MODES_GARANTIE_MARCHE)
 const QUALIFICATIONS_CONNUES: ReadonlySet<string> = new Set(QUALIFICATIONS_FISCALES_TRAVAUX)
+const NATURES_DEPENSE_CONNUES: ReadonlySet<string> = new Set(NATURES_DEPENSE_TRAVAUX)
 const ORIGINES_CONNUES: ReadonlySet<string> = new Set(ORIGINES_MAINLEVEE)
 
 const estCentimesPositifs = (valeur: unknown): valeur is number => Number.isInteger(valeur) && (valeur as number) > 0
@@ -549,6 +558,12 @@ function verifierDeduction({ id, montantTtcCentimes, qualificationFiscale, deduc
     throw new Error(`Marché ${id} : déduction fiscale sans qualification des travaux (CGI art. 31, I, 1°, a, b ou b bis).`)
 }
 
+/** F61 — nature de la dépense du marché : une valeur de NATURES_DEPENSE_TRAVAUX, ou non saisie (« à qualifier »). */
+function verifierNatureDepense({ id, natureDepense }: SaisieMarcheTravaux): void {
+  if (natureDepense != null && !NATURES_DEPENSE_CONNUES.has(natureDepense))
+    throw new Error(`Marché ${id} : nature de dépense inconnue « ${natureDepense} » (NATURES_DEPENSE_TRAVAUX ; décision du 30/11/2026, F61).`)
+}
+
 /**
  * Champs facultatifs à leur valeur par défaut : ni taux, ni caution, ni réception, ni opposition, ni déduction ; la
  * caution actuelle est la dernière de l'historique (J67, R65).
@@ -592,6 +607,7 @@ export function creerMarcheTravaux(saisie: SaisieMarcheTravaux): MarcheTravaux {
   verifierReceptionEtOpposition(saisie)
   verifierLiberationCaution(saisie)
   verifierDeduction(saisie)
+  verifierNatureDepense(saisie)
   return normaliserMarche(saisie, cautions)
 }
 
