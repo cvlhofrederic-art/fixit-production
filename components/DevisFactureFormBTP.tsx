@@ -572,10 +572,13 @@ export default function DevisFactureFormBTP({
     () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: true }),
     [],
   )
-  // Date de prestation = jour effectif des travaux (différente de la date d'émission
-  // qui est la date de rédaction du devis). Optionnelle : si vide, le PDF affiche
-  // "À convenir" (même logique que executionDelay vide).
+  // Date de prestation (différente de la date d'émission, date de rédaction du document). Sur un devis, c'est le
+  // début du chantier (libellé « Début du chantier » / « Início da obra » depuis le 01/12/2026), repris par Obras
+  // comme début de l'obra importée ; sur une facture, la date de la prestation. Optionnelle : si vide, le PDF par
+  // défaut affiche "À convenir" (même logique que executionDelay vide).
   const [prestationDate, setPrestationDate] = useState<string>(initialData?.prestationDate || '')
+  // Début du chantier lu par l'aperçu des mentions (jj/mm/aaaa, comme le PDF) ; '' si aucune date valide.
+  const debutChantierAffiche = /^\d{4}-\d{2}-\d{2}$/.test(prestationDate) ? prestationDate.split('-').reverse().join('/') : ''
 
   // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
   // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
@@ -2911,8 +2914,10 @@ export default function DevisFactureFormBTP({
               </div>
             </div>
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
-              <label>{tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
-              <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
+              {/* Sur un devis, cette date est le début du chantier (01/12/2026) : le PDF l'imprime à côté du délai et
+                  Obras la reprend comme date de début de l'obra importée. Sur une facture : date de la prestation. */}
+              <label htmlFor="dv-date-prestation">{docType === 'devis' ? tx('Début du chantier') : tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
+              <input id="dv-date-prestation" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
             </div>
             <div className="dv-info-strip">
               <div className="ico">⚖️</div>
@@ -3837,6 +3842,7 @@ export default function DevisFactureFormBTP({
                       {executionDelayDays > 0 && (
                         <>Prazo de execução estimado : {formatDelaiExecution(executionDelayDays, executionDelayType, 'pt')}.<br /></>
                       )}
+                      {debutChantierAffiche && <>Início da obra previsto em {debutChantierAffiche}.<br /></>}
                       Orçamento recebido antes da execução dos trabalhos.<br /><br />
                     </>
                   ) : (
@@ -3846,6 +3852,7 @@ export default function DevisFactureFormBTP({
                       {executionDelayDays > 0 && (
                         <>Délai d&apos;exécution estimé : {formatDelaiExecution(executionDelayDays, executionDelayType, 'fr')}.<br /></>
                       )}
+                      {debutChantierAffiche && <>Début des travaux prévu le {debutChantierAffiche}.<br /></>}
                       Devis reçu avant l&apos;exécution des travaux — Arrêté du 24 janvier 2017 relatif à la publicité des prix des prestations de dépannage, réparation et entretien.<br /><br />
                     </>
                   )}

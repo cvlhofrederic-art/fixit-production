@@ -287,15 +287,8 @@ export function TableauDeBordModule() {
           </>
         }
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.1fr 1fr 1fr 1.2fr',
-            gap: 32,
-            alignItems: 'flex-end',
-            marginBottom: 22,
-          }}
-        >
+        {/* Grille dans aj-correctifs.css : une ou deux colonnes sur téléphone, jamais plus (décision du 28/11/2026). */}
+        <div className="vfx-grille-suivi-budgetaire">
           <div>
             <div style={STYLE_SURTITRE_TOTAL}>Budgets cumulés</div>
             <div
@@ -448,6 +441,7 @@ export function TableauDeBordModule() {
         <Panel
           title="Échéances prioritaires"
           icon="scale"
+          controlesALaLigne
           right={
             <a
               style={{
