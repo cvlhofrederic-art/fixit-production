@@ -6,7 +6,7 @@ import {
   type LigneBudget,
   type MouvementBudget,
 } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
-import type { LigneFacture } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
+import type { LigneFacture, TraceRemplacementAnalytique } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
 import {
   FONDEMENT_COMPTE_JAMAIS_RECUPERABLE,
   PARTS_RECUPERABLES_DECRET_87_713,
@@ -123,10 +123,19 @@ import { estPourcentage, type FamilleTraitement, type Traitement } from '@/lib/a
  * (j) Une « Répartition de charges » passe-t-elle des écritures sur les comptes de charges (classe 6) avec clé et
  *     rubrique ? (VitFix : elle est de toute façon écartée du réalisé du budget progressif.)
  * 🔴 Questions pour Frédéric :
- * (k) La clé est-elle portée par la fiche du cabinet ou par le syndicat ? Une ligne de facture peut-elle remplacer la clé
- *     ou le compte de son analytique ?
- * (l) Seuils par défaut (aucun ici : sans seuil, aucune alerte) ; comparaison des factures en TTC (retenu) ou en HT ?
- * (m) Quel budget de référence tant que le budget de l'exercice n'est pas voté ?
+ * (k) Décision du 30/11/2026 (questions produit, F121) : règle gardée : la clé du syndicat l'emporte sur celle de la
+ *     fiche du cabinet ; sans aucune clé, pas de ligne (arrêté du 14/03/2005, art. 2, relu sur Légifrance le 02/12/2026 :
+ *     balance selon les clés du règlement de copropriété). Nouveau : une ligne de facture peut remplacer la clé ou le
+ *     compte de son analytique, avec un motif obligatoire et une trace (ImputationAnalytique.remplacement ;
+ *     LigneFacture.remplacementAnalytique).
+ * (l) Décision du 30/11/2026 (questions produit, F122) : aucun seuil d'alerte actif par défaut (pas d'alerte sans choix
+ *     du cabinet ; un écran peut proposer des valeurs d'exemple, non activées) ; factures comparées en TTC (arrêté du
+ *     14/03/2005, art. 3, relu le 02/12/2026) ; le hors taxe ne sert qu'à l'assiette des honoraires (J55). Aucun
+ *     changement de calcul.
+ * (m) Décision du 30/11/2026 (questions produit, F123) : tant que le budget de l'exercice n'est pas voté, le dernier
+ *     budget voté sert de référence, avec la mention « budget de l'exercice précédent : exercice non voté »
+ *     (budgetDeReference) ; le statut du budget est contrôlé (estBudgetVote) : un budget en préparation ne sert jamais de
+ *     référence.
  */
 
 export const MOIS_PAR_AN = 12
@@ -354,6 +363,62 @@ export interface ImputationAnalytique {
   rattachement?: LigneFacture['rattachement']
   /** Contrat au titre duquel la facture est reçue. */
   contratId?: string | null
+  /** Décision du 30/11/2026 (questions produit, F121) : remplacement motivé de la clé ou du compte de l'analytique. */
+  remplacement?: RemplacementAnalytique | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F121) : une ligne de facture peut remplacer la clé ou le compte de son
+ * analytique, avec un motif obligatoire et une trace (auteur, date).
+ */
+export interface RemplacementAnalytique {
+  /** Clé de la ligne, à la place de la clé retenue (syndicat, à défaut fiche) ; absente, vide ou null : clé inchangée. */
+  cle?: string | null
+  /** Compte du plan de la ligne (5 caractères), à la place de celui de la fiche ; absent, vide ou null : compte inchangé. */
+  comptePlan?: string | null
+  motif: string
+  auteur: string
+  /** Date du remplacement (AAAA-MM-JJ). */
+  le: string
+}
+
+/** Clé et compte retenus pour la ligne, avec la trace du remplacement s'il y en a un. */
+interface CleEtCompteDeLigne {
+  cle: string | null
+  comptePlan: string
+  trace: TraceRemplacementAnalytique | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F121) : applique le remplacement de la ligne à la clé retenue (syndicat, à
+ * défaut fiche) et au compte de la fiche. Refuse un remplacement sans motif, sans auteur, à la date invalide, sans objet
+ * (ni clé ni compte), sans effet (valeur déjà retenue) ou vers un compte mal formé.
+ */
+function appliquerRemplacement(fiche: FicheAnalytique, cleRetenue: string | null, remplacement: RemplacementAnalytique | null | undefined): CleEtCompteDeLigne {
+  if (!remplacement) return { cle: cleRetenue, comptePlan: fiche.comptePlan, trace: null }
+  const objet = `Remplacement de la clé ou du compte de l'analytique ${fiche.code}`
+  const motif = texte(remplacement.motif)
+  const auteur = texte(remplacement.auteur)
+  if (!motif) throw new Error(`${objet} : motif obligatoire.`)
+  if (!auteur) throw new Error(`${objet} : auteur attendu.`)
+  if (!estDateIsoValide(remplacement.le)) throw new Error(`${objet} : date invalide (${remplacement.le}), AAAA-MM-JJ attendu.`)
+  const cle = texte(remplacement.cle)
+  const comptePlan = texte(remplacement.comptePlan)
+  if (!cle && !comptePlan) throw new Error(`${objet} : indiquer la clé ou le compte qui remplace.`)
+  if (cle && cle === cleRetenue) throw new Error(`${objet} : clé ${cle} déjà retenue, rien à remplacer.`)
+  if (comptePlan && !/^[0-9A-Z]{5}$/.test(comptePlan)) throw new Error(`Compte « ${comptePlan} » : code du plan sur 5 caractères attendu.`)
+  if (comptePlan && comptePlan === fiche.comptePlan) throw new Error(`${objet} : compte ${comptePlan} déjà celui de l'analytique, rien à remplacer.`)
+  return {
+    cle: cle ?? cleRetenue,
+    comptePlan: comptePlan ?? fiche.comptePlan,
+    trace: {
+      cle: cle ? { avant: cleRetenue, apres: cle } : null,
+      comptePlan: comptePlan ? { avant: fiche.comptePlan, apres: comptePlan } : null,
+      motif,
+      auteur,
+      le: remplacement.le,
+    },
+  }
 }
 
 function honorairesLigne(
@@ -376,8 +441,10 @@ const estCentimesPositifs = (montant: number): boolean => Number.isSafeInteger(m
  * Ligne de facture imputée sur une analytique : compte, rubrique, code fiscal, part récupérable et marque « non
  * déductible » de la fiche ; clé du syndicat, à défaut de la fiche ; honoraires selon la fiche (base = HT fourni).
  * Compte 644 (médecine du travail, mutuelle) : part récupérable à 0 %, quel que soit le taux de la fiche (J67, R38 et
- * R39 ; alerteRecuperableCompte644). Refuse une fiche invalide ou hors service, un montant nul, négatif ou non entier
- * (creerTraitement le refuserait à l'écriture), une ligne sans clé.
+ * R39 ; alerteRecuperableCompte644). Décision du 30/11/2026 (questions produit, F121) : la ligne peut remplacer la clé ou
+ * le compte de son analytique (saisie.remplacement : motif obligatoire, auteur, date) ; elle en garde la trace
+ * (remplacementAnalytique), et la règle du compte 644 suit le compte retenu. Refuse une fiche invalide ou hors service,
+ * un montant nul, négatif ou non entier (creerTraitement le refuserait à l'écriture), une ligne sans clé.
  */
 export function ligneDepuisAnalytique(fiche: FicheAnalytique, saisie: ImputationAnalytique): LigneFacture {
   exigerFicheValide(fiche)
@@ -385,21 +452,22 @@ export function ligneDepuisAnalytique(fiche: FicheAnalytique, saisie: Imputation
   const { montantTtcCentimes } = saisie
   if (!estCentimesPositifs(montantTtcCentimes))
     throw new Error(`Montant invalide (${montantTtcCentimes}) : centimes entiers strictement positifs attendus.`)
-  const cle = cleEffective(fiche, saisie.cleSyndicat)
+  const { cle, comptePlan, trace } = appliquerRemplacement(fiche, cleEffective(fiche, saisie.cleSyndicat), saisie.remplacement)
   if (!cle) throw new Error(`Analytique ${fiche.code} sans clé : choisir la clé du syndicat.`)
   return {
-    comptePlan: fiche.comptePlan,
+    comptePlan,
     analytique: fiche.id,
     cleRepartition: cle,
     rubrique: fiche.rubrique,
     codeFiscal: fiche.codeFiscal,
     montantTtcCentimes,
-    recupLocatairePct: estCompteJamaisRecuperable(fiche.comptePlan) ? 0 : fiche.recuperablePct,
+    recupLocatairePct: estCompteJamaisRecuperable(comptePlan) ? 0 : fiche.recuperablePct,
     nonDeductible: fiche.nonDeductible,
     lotId: saisie.lotId ?? null,
     rattachement: saisie.rattachement ?? null,
     ...honorairesLigne(fiche, montantTtcCentimes, saisie.montantHtCentimes ?? null),
     ...(saisie.contratId ? { contratId: saisie.contratId } : {}),
+    ...(trace ? { remplacementAnalytique: trace } : {}),
   }
 }
 
@@ -544,6 +612,61 @@ export function controlerHausseFacture(courante: DepenseAnalytique, historique: 
 }
 
 // ---------------------------------------------------------------------------
+// Budget de référence (décision du 30/11/2026, questions produit, F123)
+// ---------------------------------------------------------------------------
+
+/** Mention qui accompagne une alerte calculée sur le dernier budget voté, faute de budget voté pour l'exercice. */
+export const MENTION_BUDGET_EXERCICE_PRECEDENT = 'budget de l’exercice précédent : exercice non voté'
+
+/** Ce que le contrôle lit d'un exercice : sa période, et ce qui dit si son budget est voté. */
+export type ExerciceDuBudget = Pick<Exercice, 'ouverture' | 'cloture' | 'statut' | 'agId' | 'resolutions'>
+
+/** Budget d'un exercice, avec l'exercice qui dit son statut. */
+export interface BudgetDExercice {
+  exercice: ExerciceDuBudget
+  budget: Budget
+}
+
+/** Statuts d'un exercice qui a dépassé le vote de son budget (cycle d'exercices-budgets.ts). */
+const STATUTS_APRES_VOTE: ReadonlySet<Exercice['statut']> = new Set<Exercice['statut']>(['Voté', 'Répart. en cours', 'Réparti'])
+
+/**
+ * Décision du 30/11/2026 (questions produit, F123) : contrôle du statut du budget. Il est voté quand l'exercice est
+ * « Voté » ou au-delà ET porte l'assemblée et la résolution qui l'approuvent (changerStatutExercice les exige au passage
+ * à « Voté »). Un budget en préparation (« Préparation », « Budgété ») ne sert jamais de référence ; un exercice réparti
+ * sans vote de son budget (J67, R103) n'a pas de budget voté.
+ */
+export function estBudgetVote({ statut, agId, resolutions }: Pick<Exercice, 'statut' | 'agId' | 'resolutions'>): boolean {
+  return STATUTS_APRES_VOTE.has(statut) && texte(agId) !== null && texte(resolutions.budget) !== null
+}
+
+export interface BudgetDeReference {
+  budget: Budget
+  /** Exercice dont le budget sert de référence. */
+  exercice: ExerciceDuBudget
+  origine: 'exercice' | 'dernier_budget_vote'
+  /** MENTION_BUDGET_EXERCICE_PRECEDENT quand le budget n'est pas celui de l'exercice ; null sinon. */
+  mention: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F123) : budget de référence de l'alerte de dépense. Le budget de l'exercice
+ * s'il est voté ; sinon le dernier budget voté (celui de l'exercice voté le plus récent parmi ceux qui finissent avant
+ * l'ouverture de l'exercice), avec la mention ; null s'il n'y en a aucun. Même base que les provisions appelées dans ce
+ * cas (décret n° 67-223, art. 43, al. 2, relu sur Légifrance le 02/12/2026 : « budget prévisionnel précédemment voté »).
+ */
+export function budgetDeReference(courant: BudgetDExercice, anterieurs: readonly BudgetDExercice[] = []): BudgetDeReference | null {
+  if (estBudgetVote(courant.exercice)) return { budget: courant.budget, exercice: courant.exercice, origine: 'exercice', mention: null }
+  let dernier: BudgetDExercice | null = null
+  for (const candidat of anterieurs) {
+    const precede = candidat.exercice.cloture < courant.exercice.ouverture
+    if (precede && estBudgetVote(candidat.exercice) && (dernier === null || candidat.exercice.cloture > dernier.exercice.cloture)) dernier = candidat
+  }
+  if (dernier === null) return null
+  return { budget: dernier.budget, exercice: dernier.exercice, origine: 'dernier_budget_vote', mention: MENTION_BUDGET_EXERCICE_PRECEDENT }
+}
+
+// ---------------------------------------------------------------------------
 // Budget progressif
 // ---------------------------------------------------------------------------
 
@@ -635,27 +758,31 @@ type CibleBudget = Pick<LigneBudget, 'cle' | 'compte' | 'rubrique'>
 const cleCible = (l: CibleBudget): string => `${l.cle}|${l.compte}|${l.rubrique}`
 
 interface ContexteBudget {
-  budget: Budget
+  /** Budget de référence (F123) ; null : ni le budget de l'exercice ni un budget antérieur n'est voté. */
+  reference: BudgetDeReference | null
   exercice: PeriodeExercice
   dateArrete: string
   /** Réalisé de l'ouverture à l'arrêté, par (clé, compte, rubrique), lignes du budget et hors budget. */
   realise: Map<string, number>
 }
 
-function contexteBudget(budget: Budget, mouvements: MouvementBudgetDate[], exercice: PeriodeExercice, dateArrete: string): ContexteBudget {
+function contexteBudget({ budget, mouvements, exercice, dateArrete, budgetsAnterieurs }: ParametresBudgetProgressif): ContexteBudget {
   verifierPeriode(exercice, dateArrete)
   const invalide = mouvements.find((m) => !estCentimesPositifs(m.montantCentimes))
   if (invalide)
     throw new Error(
       `Mouvement de budget invalide (${invalide.montantCentimes}, ${invalide.compte} du ${invalide.date}) : centimes entiers strictement positifs attendus.`,
     )
+  const reference = budgetDeReference({ exercice, budget }, budgetsAnterieurs)
+  if (reference === null) return { reference, exercice, dateArrete, realise: new Map() }
   const fenetre = mouvements.filter((m) => m.date >= exercice.ouverture && m.date <= dateArrete && m.date <= exercice.cloture)
-  const { lignes, horsBudget } = realiseBudget(budget, fenetre)
+  const { lignes, horsBudget } = realiseBudget(reference.budget, fenetre)
   const realise = new Map([...lignes, ...horsBudget].map((l): [string, number] => [cleCible(l), l.realiseCentimes]))
-  return { budget, exercice, dateArrete, realise }
+  return { reference, exercice, dateArrete, realise }
 }
 
-export type StatutBudgetProgressif = 'sans_seuil' | 'hors_budget' | 'conforme' | 'alerte'
+/** « sans_budget_vote » (décision du 30/11/2026, questions produit, F123) : aucun budget voté ne sert de référence. */
+export type StatutBudgetProgressif = 'sans_seuil' | 'hors_budget' | 'conforme' | 'alerte' | 'sans_budget_vote'
 
 export interface ControleBudgetProgressif {
   analytiqueId: string
@@ -668,6 +795,35 @@ export interface ControleBudgetProgressif {
   seuilPct: number | null
   statut: StatutBudgetProgressif
   message: string
+  /**
+   * Décision du 30/11/2026 (questions produit, F123) : MENTION_BUDGET_EXERCICE_PRECEDENT quand le contrôle se fait sur le
+   * dernier budget voté ; absente quand le budget de l'exercice est voté.
+   */
+  mentionBudget?: string
+}
+
+const MESSAGE_SANS_BUDGET_VOTE =
+  'Budget de l’exercice non voté, et aucun budget voté avant lui : pas de budget de référence (un budget en préparation ne sert jamais de référence).'
+
+/** F123 : aucun budget voté, donc rien à comparer ; jamais d'alerte calculée sur un budget en préparation. */
+function controleSansBudgetVote(fiche: FicheAnalytique): ControleBudgetProgressif {
+  return {
+    analytiqueId: fiche.id,
+    ligne: null,
+    prevuCentimes: null,
+    budgetProgressifCentimes: null,
+    realiseCentimes: null,
+    depassementPct: null,
+    seuilPct: fiche.alerteBudgetPct,
+    statut: 'sans_budget_vote',
+    message: MESSAGE_SANS_BUDGET_VOTE,
+  }
+}
+
+/** F123 : sur le dernier budget voté, le contrôle porte la mention, reprise à la fin du message. */
+function avecMentionBudget(controle: ControleBudgetProgressif, mention: string | null): ControleBudgetProgressif {
+  if (mention === null) return controle
+  return { ...controle, message: `${controle.message} Référence : ${mention}.`, mentionBudget: mention }
 }
 
 function controleHorsBudget(fiche: FicheAnalytique, cible: CibleBudget | null, ctx: ContexteBudget): ControleBudgetProgressif {
@@ -697,9 +853,14 @@ function messageBudget(alerte: boolean, depassementPct: number | null, seuilPct:
 
 function controlerDansContexte(fiche: FicheAnalytique, cleSyndicat: string | null, ctx: ContexteBudget): ControleBudgetProgressif {
   exigerFicheValide(fiche)
+  if (ctx.reference === null) return controleSansBudgetVote(fiche)
+  return avecMentionBudget(controlerSurBudget(fiche, cleSyndicat, ctx, ctx.reference.budget), ctx.reference.mention)
+}
+
+function controlerSurBudget(fiche: FicheAnalytique, cleSyndicat: string | null, ctx: ContexteBudget, budget: Budget): ControleBudgetProgressif {
   const cle = cleEffective(fiche, cleSyndicat)
   const cible = cle && fiche.rubrique ? { cle, compte: fiche.comptePlan, rubrique: fiche.rubrique } : null
-  const ligne = cible ? ctx.budget.lignes.find((l) => cleCible(l) === cleCible(cible)) : undefined
+  const ligne = cible ? budget.lignes.find((l) => cleCible(l) === cleCible(cible)) : undefined
   if (!ligne) return controleHorsBudget(fiche, cible, ctx)
   const progressif = budgetProgressif(ligne.prevuCentimes, fiche.saisonnalite, ctx.exercice, ctx.dateArrete)
   const realiseCentimes = ctx.realise.get(cleCible(ligne)) ?? 0
@@ -719,34 +880,37 @@ function controlerDansContexte(fiche: FicheAnalytique, cleSyndicat: string | nul
 }
 
 export interface ParametresBudgetProgressif {
+  /** Budget de l'exercice ; il ne sert de référence que s'il est voté (décision du 30/11/2026, questions produit, F123). */
   budget: Budget
   /** Mouvements datés du syndicat (mouvementsBudgetDepuisTraitements). */
   mouvements: MouvementBudgetDate[]
-  exercice: PeriodeExercice
+  /** Exercice contrôlé : sa période, et son statut, qui dit si son budget est voté (estBudgetVote). */
+  exercice: ExerciceDuBudget
   dateArrete: string
+  /** Budgets des exercices antérieurs, pour le repli sur le dernier budget voté ; absent : aucun. */
+  budgetsAnterieurs?: readonly BudgetDExercice[]
 }
 
 /**
  * Gestéam « Alerte budget » : réalisé de la ligne de budget (clé effective, compte, rubrique de la fiche) de l'ouverture
  * à la date d'arrêté, contre le budget progressif ; alerte si le réalisé dépasse le progressif d'au moins le seuil (≥).
+ * Décision du 30/11/2026 (questions produit, F123) : le budget de référence est celui de l'exercice s'il est voté, sinon
+ * le dernier budget voté (mention MENTION_BUDGET_EXERCICE_PRECEDENT) ; sans aucun budget voté, « sans_budget_vote ».
  */
 export function controlerBudgetProgressif({
   fiche,
   cleSyndicat = null,
-  budget,
-  mouvements,
-  exercice,
-  dateArrete,
+  ...parametres
 }: ParametresBudgetProgressif & { fiche: FicheAnalytique; cleSyndicat?: string | null }): ControleBudgetProgressif {
-  return controlerDansContexte(fiche, cleSyndicat, contexteBudget(budget, mouvements, exercice, dateArrete))
+  return controlerDansContexte(fiche, cleSyndicat, contexteBudget(parametres))
 }
 
 /** Alertes de l'exercice : fiches en service ayant un seuil, en dépassement à la date d'arrêté. Clés du syndicat par fiche. */
 export function alertesBudgetProgressif(
   fiches: FicheAnalytique[],
-  { clesSyndicat = {}, budget, mouvements, exercice, dateArrete }: ParametresBudgetProgressif & { clesSyndicat?: Readonly<Record<string, string>> },
+  { clesSyndicat = {}, ...parametres }: ParametresBudgetProgressif & { clesSyndicat?: Readonly<Record<string, string>> },
 ): ControleBudgetProgressif[] {
-  const ctx = contexteBudget(budget, mouvements, exercice, dateArrete)
+  const ctx = contexteBudget(parametres)
   return fiches
     .filter((f) => !f.horsService && f.alerteBudgetPct !== null)
     .map((f) => controlerDansContexte(f, Object.hasOwn(clesSyndicat, f.id) ? clesSyndicat[f.id] : null, ctx))

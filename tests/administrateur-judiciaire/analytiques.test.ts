@@ -2,24 +2,28 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  MENTION_BUDGET_EXERCICE_PRECEDENT,
   alertePlafondRecuperablePersonnel,
   alerteRecuperableCompte644,
   alertesBudgetProgressif,
+  budgetDeReference,
   budgetProgressif,
   controlerBudgetProgressif,
   controlerFicheAnalytique,
   controlerHausseFacture,
   creerFicheAnalytique,
   depensesDepuisTraitements,
+  estBudgetVote,
   ligneDepuisAnalytique,
   mouvementsBudgetDepuisTraitements,
   poidsEcoules,
   type DepenseAnalytique,
+  type ExerciceDuBudget,
   type FicheAnalytique,
   type MouvementBudgetDate,
   type Saisonnalite,
 } from '@/lib/administrateur-judiciaire/domain/analytiques'
-import { creerBudget } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
+import { creerBudget, type StatutExercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import { ecritureFactureVentilee, type LigneFacture } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
 import { PARTS_RECUPERABLES_DECRET_87_713 } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
 import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
@@ -412,8 +416,10 @@ describe('alerte de hausse par rapport à la facture précédente de la même an
   })
 })
 
-const CIVIL = { ouverture: '2026-01-01', cloture: '2026-12-31' }
-const DECALE = { ouverture: '2026-07-01', cloture: '2027-06-30' }
+/** Budget voté : le contrôle du budget progressif lit le statut du budget (décision du 30/11/2026, questions produit, F123). */
+const VOTE = { statut: 'Voté', agId: 'ag-1', resolutions: { budget: 'R5', complement: null, honoraires: null, travaux: null } } as const
+const CIVIL = { ouverture: '2026-01-01', cloture: '2026-12-31', ...VOTE }
+const DECALE = { ouverture: '2026-07-01', cloture: '2027-06-30', ...VOTE }
 
 describe('budget progressif : poids des mois écoulés', () => {
   it('exercice civil : janvier à mars écoulés (le mois en cours compte entier)', () => {
@@ -631,5 +637,213 @@ describe('analytiques — en-tête : barème de l’administrateur provisoire', 
   it('art. 10 de l’arrêté du 8/10/2015 : 3,5 % jusqu’à 15 000 € de budget, 3 % au-delà, partout dans l’en-tête', () => {
     expect(source).not.toMatch(/3,5 % ou 3 % selon que le budget prévisionnel excède ou non/)
     expect(source).toMatch(/art\. 10 : 3,5 % si le budget prévisionnel n'excède pas 15 000 €, 3 % au-delà/)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F121) — clé de répartition et remplacement motivé sur la ligne de facture', () => {
+  const REMPLACEMENT = { motif: 'Dépense propre au bâtiment B', auteur: 'comptable-1', le: '2026-03-10' }
+
+  it('règle gardée : la clé du syndicat l’emporte sur celle de la fiche ; sans aucune clé, pas de ligne', () => {
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, cleSyndicat: '003' }).cleRepartition).toBe('003')
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000 }).cleRepartition).toBe('001')
+    expect(() => ligneDepuisAnalytique(fiche(), { montantTtcCentimes: 12_000 })).toThrow(/sans clé/)
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000 })).not.toHaveProperty('remplacementAnalytique')
+  })
+
+  it('une ligne de facture remplace la clé de son analytique, avec son motif et sa trace (qui, quand, avant, après)', () => {
+    const ligne = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, cleSyndicat: '003', remplacement: { ...REMPLACEMENT, cle: ' 002 ' } })
+    expect(ligne.cleRepartition).toBe('002')
+    expect(ligne.comptePlan).toBe('64100')
+    expect(ligne.remplacementAnalytique).toEqual({
+      cle: { avant: '003', apres: '002' },
+      comptePlan: null,
+      motif: 'Dépense propre au bâtiment B',
+      auteur: 'comptable-1',
+      le: '2026-03-10',
+    })
+  })
+
+  it('une ligne de facture remplace le compte de son analytique ; la clé retenue ne change pas', () => {
+    const ligne = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, comptePlan: '61500' } })
+    expect(ligne).toMatchObject({ comptePlan: '61500', cleRepartition: '001', analytique: 'an-010' })
+    expect(ligne.remplacementAnalytique).toMatchObject({ cle: null, comptePlan: { avant: '64100', apres: '61500' } })
+    const lesDeux = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, cle: '002', comptePlan: '61500' } })
+    expect(lesDeux.remplacementAnalytique).toMatchObject({ cle: { avant: '001', apres: '002' }, comptePlan: { avant: '64100', apres: '61500' } })
+  })
+
+  it('sans clé du syndicat ni de la fiche, la clé de la ligne suffit ; la trace dit qu’il n’y en avait pas', () => {
+    const ligne = ligneDepuisAnalytique(fiche(), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, cle: '002' } })
+    expect(ligne.cleRepartition).toBe('002')
+    expect(ligne.remplacementAnalytique?.cle).toEqual({ avant: null, apres: '002' })
+    // Remplacer le seul compte ne donne pas de clé : toujours pas de ligne.
+    expect(() => ligneDepuisAnalytique(fiche(), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, comptePlan: '61500' } })).toThrow(/sans clé/)
+  })
+
+  it('sans motif : refusé ; sans auteur, sans date valide : refusé', () => {
+    const avec = (surcharge: Record<string, unknown>) => () =>
+      ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, cle: '002', ...surcharge } as never })
+    expect(avec({ motif: '   ' })).toThrow(/Remplacement de la clé ou du compte de l'analytique 010 : motif obligatoire/)
+    expect(avec({ motif: undefined })).toThrow(/motif obligatoire/)
+    expect(avec({ auteur: '' })).toThrow(/auteur attendu/)
+    expect(avec({ le: '10/03/2026' })).toThrow(/date invalide \(10\/03\/2026\)/)
+  })
+
+  it('refuse un remplacement sans objet, sans effet, ou vers un compte mal formé', () => {
+    const avec = (remplacement: Record<string, unknown>) => () =>
+      ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, ...remplacement } as never })
+    expect(avec({})).toThrow(/indiquer la clé ou le compte qui remplace/)
+    expect(avec({ cle: '001' })).toThrow(/clé 001 déjà retenue/)
+    expect(avec({ comptePlan: '64100' })).toThrow(/compte 64100 déjà celui de l'analytique/)
+    expect(avec({ comptePlan: '615' })).toThrow(/Compte « 615 » : code du plan sur 5 caractères attendu/)
+  })
+
+  it('la part récupérable suit le compte retenu : un compte 644 de remplacement met la ligne à 0 %', () => {
+    const ligne = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, comptePlan: '64400' } })
+    expect(ligne).toMatchObject({ comptePlan: '64400', recupLocatairePct: 0 })
+  })
+
+  it('la trace reste sur la ligne de facture ; l’écriture porte le compte et la clé retenus', () => {
+    const ligne = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, cle: '002', comptePlan: '61500' } })
+    const ecriture = facture('f-9', '2026-03-10', [ligne])
+    const charge = ecriture.mouvements.find((m) => m.sens === 'debit')
+    expect(charge).toMatchObject({ compte: 'TILL.61500.00000.0', attributs: { cle: '002', analytique: 'an-010' } })
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F122) — aucun seuil d’alerte par défaut, factures comparées en TTC', () => {
+  it('garde : une fiche créée sans seuil n’en reçoit aucun ; sans seuil, aucune alerte de hausse ni de budget', () => {
+    const { alerteHaussePct, alerteBudgetPct, saisonnalite, tauxHonorairesPct, ...sansSeuil } = fiche({ cle: '001' })
+    const creee = creerFicheAnalytique(sansSeuil)
+    expect([creee.alerteHaussePct, creee.alerteBudgetPct]).toEqual([null, null])
+    expect([alerteHaussePct, alerteBudgetPct, saisonnalite, tauxHonorairesPct]).toEqual([null, null, null, null])
+    const courante: DepenseAnalytique = { id: 'f-2', date: '2026-03-01', analytique: 'an-010', montantTtcCentimes: 900_000, contratId: null }
+    const precedente: DepenseAnalytique = { id: 'f-1', date: '2026-02-01', analytique: 'an-010', montantTtcCentimes: 100_000, contratId: null }
+    expect(controlerHausseFacture(courante, [precedente], creee.alerteHaussePct)).toMatchObject({ statut: 'sans_seuil', precedente: null, haussePct: null })
+  })
+
+  it('garde : les factures se comparent en TTC ; le hors taxe ne sert qu’à la base des honoraires', () => {
+    const ligne = (ttc: number, ht: number) => ligneDepuisAnalytique(fiche({ cle: '001', tauxHonorairesPct: 3 }), { montantTtcCentimes: ttc, montantHtCentimes: ht })
+    const factureDe = (id: string, date: string, ttc: number, ht: number) => facture(id, date, [ligne(ttc, ht)])
+    // Même TTC, hors taxe différent : aucune hausse ; TTC en hausse, même hors taxe : hausse.
+    const depenses = depensesDepuisTraitements([factureDe('f-1', '2026-01-10', 120_000, 100_000), factureDe('f-2', '2026-02-10', 120_000, 113_744), factureDe('f-3', '2026-03-10', 132_000, 113_744)])
+    expect(depenses.map((d) => Object.keys(d).sort((a, b) => a.localeCompare(b)))).toEqual(Array.from({ length: 3 }, () => ['analytique', 'contratId', 'date', 'id', 'montantTtcCentimes']))
+    expect(controlerHausseFacture(depenses[1], depenses, 5)).toMatchObject({ statut: 'conforme', haussePct: 0 })
+    expect(controlerHausseFacture(depenses[2], depenses, 5)).toMatchObject({ statut: 'alerte', haussePct: 10 })
+    expect(ligne(120_000, 100_000)).toMatchObject({ baseHonorairesCentimes: 100_000, tauxHonorairesPct: 3 })
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F123) — budget de référence tant que le budget de l’exercice n’est pas voté', () => {
+  const resolutions = (budget: string | null) => ({ budget, complement: null, honoraires: null, travaux: null })
+  const exercice = (annee: number, statut: StatutExercice, vote = true): ExerciceDuBudget => ({
+    ouverture: `${annee}-01-01`,
+    cloture: `${annee}-12-31`,
+    statut,
+    agId: vote ? `ag-${annee}` : null,
+    resolutions: resolutions(vote ? 'R5' : null),
+  })
+  const budgetDe = (prevuCentimes: number) => creerBudget([{ cle: '001', compte: '60300', rubrique: '240', prevuCentimes }])
+  /** Chauffage sans saisonnalité : parts égales, un douzième par mois. */
+  const ficheEgale = (): FicheAnalytique => ficheChauffage({ saisonnalite: null })
+  /** 250 000 de chauffage engagés au 10/03/2026 : un quart de l'exercice écoulé (parts égales). */
+  const mouvements: MouvementBudgetDate[] = [{ date: '2026-02-15', compte: 'TILL.60300.00000.0', cle: '001', rubrique: '240', sens: 'debit', montantCentimes: 250_000 }]
+
+  it('un budget est voté quand l’exercice est « Voté » ou au-delà, avec son assemblée et sa résolution ; jamais en préparation', () => {
+    expect(estBudgetVote(exercice(2026, 'Voté'))).toBe(true)
+    expect(estBudgetVote(exercice(2026, 'Répart. en cours'))).toBe(true)
+    expect(estBudgetVote(exercice(2026, 'Réparti'))).toBe(true)
+    // Un budget en préparation ne sert jamais de référence, même si une résolution est déjà notée.
+    expect(estBudgetVote(exercice(2026, 'Préparation'))).toBe(false)
+    expect(estBudgetVote(exercice(2026, 'Budgété'))).toBe(false)
+    expect(estBudgetVote(exercice(2026, 'Non géré'))).toBe(false)
+    // Exercice réparti sans que son budget ait jamais été voté (J67, R103) : pas de résolution, pas de budget voté.
+    expect(estBudgetVote(exercice(2026, 'Réparti', false))).toBe(false)
+    expect(estBudgetVote({ ...exercice(2026, 'Voté'), agId: ' ' })).toBe(false)
+  })
+
+  it('budget de l’exercice voté : il sert de référence, sans mention', () => {
+    const courant = { exercice: exercice(2026, 'Voté'), budget: budgetDe(1_200_000) }
+    expect(budgetDeReference(courant, [{ exercice: exercice(2025, 'Réparti'), budget: budgetDe(900_000) }])).toEqual({
+      budget: courant.budget,
+      exercice: courant.exercice,
+      origine: 'exercice',
+      mention: null,
+    })
+  })
+
+  it('exercice non voté : dernier budget voté, avec la mention ; un exercice antérieur non voté est sauté', () => {
+    const courant = { exercice: exercice(2026, 'Budgété', false), budget: budgetDe(5_000_000) }
+    const b2025 = { exercice: exercice(2025, 'Réparti'), budget: budgetDe(1_000_000) }
+    const b2024 = { exercice: exercice(2024, 'Réparti'), budget: budgetDe(900_000) }
+    expect(budgetDeReference(courant, [b2024, b2025])).toEqual({
+      budget: b2025.budget,
+      exercice: b2025.exercice,
+      origine: 'dernier_budget_vote',
+      mention: 'budget de l’exercice précédent : exercice non voté',
+    })
+    expect(MENTION_BUDGET_EXERCICE_PRECEDENT).toBe('budget de l’exercice précédent : exercice non voté')
+    const jamaisVote2025 = { exercice: exercice(2025, 'Réparti', false), budget: budgetDe(1_000_000) }
+    expect(budgetDeReference(courant, [b2024, jamaisVote2025])).toMatchObject({ budget: b2024.budget, origine: 'dernier_budget_vote' })
+    // Aucun budget voté, ou seulement des exercices qui ne précèdent pas l'exercice : pas de référence.
+    expect(budgetDeReference(courant, [jamaisVote2025])).toBeNull()
+    expect(budgetDeReference(courant, [{ exercice: exercice(2027, 'Voté'), budget: budgetDe(1_000_000) }])).toBeNull()
+    expect(budgetDeReference(courant)).toBeNull()
+  })
+
+  it('alerte de dépense : le budget en préparation n’est pas lu ; le dernier budget voté sert de référence, avec la mention', () => {
+    const parametres = {
+      fiche: ficheEgale(),
+      // Budget en préparation, bien plus large : s'il servait de référence, il n'y aurait pas d'alerte.
+      budget: budgetDe(5_000_000),
+      mouvements,
+      exercice: exercice(2026, 'Préparation', false),
+      dateArrete: '2026-03-10',
+    }
+    const controle = controlerBudgetProgressif({ ...parametres, budgetsAnterieurs: [{ exercice: exercice(2025, 'Réparti'), budget: budgetDe(800_000) }] })
+    expect(controle).toMatchObject({
+      prevuCentimes: 800_000,
+      budgetProgressifCentimes: 200_000,
+      realiseCentimes: 250_000,
+      depassementPct: 25,
+      statut: 'alerte',
+      mentionBudget: 'budget de l’exercice précédent : exercice non voté',
+    })
+    expect(controle.message).toBe('Dépenses de 25 % au-dessus du budget progressif au 10/03/2026 (seuil 10 %). Référence : budget de l’exercice précédent : exercice non voté.')
+    expect(alertesBudgetProgressif([ficheEgale()], { ...parametres, budgetsAnterieurs: [{ exercice: exercice(2025, 'Réparti'), budget: budgetDe(800_000) }] })).toHaveLength(1)
+  })
+
+  it('aucun budget voté : pas de budget de référence, donc pas d’alerte calculée sur un budget en préparation', () => {
+    const parametres = { budget: budgetDe(100_000), mouvements, exercice: exercice(2026, 'Préparation', false), dateArrete: '2026-03-10' }
+    expect(controlerBudgetProgressif({ ...parametres, fiche: ficheEgale() })).toEqual({
+      analytiqueId: 'an-240',
+      ligne: null,
+      prevuCentimes: null,
+      budgetProgressifCentimes: null,
+      realiseCentimes: null,
+      depassementPct: null,
+      seuilPct: 10,
+      statut: 'sans_budget_vote',
+      message: 'Budget de l’exercice non voté, et aucun budget voté avant lui : pas de budget de référence (un budget en préparation ne sert jamais de référence).',
+    })
+    expect(alertesBudgetProgressif([ficheEgale()], parametres)).toEqual([])
+  })
+
+  it('budget de l’exercice voté : résultat inchangé, sans mention', () => {
+    const controle = controlerBudgetProgressif({ fiche: ficheEgale(), budget: budgetDe(800_000), mouvements, exercice: exercice(2026, 'Voté'), dateArrete: '2026-03-10' })
+    expect(controle).not.toHaveProperty('mentionBudget')
+    expect(controle.message).toBe('Dépenses de 25 % au-dessus du budget progressif au 10/03/2026 (seuil 10 %).')
+  })
+})
+
+describe('décisions du 30/11/2026 — en-tête d’analytiques.ts : questions (k), (l) et (m)', () => {
+  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'analytiques.ts'), 'utf8').replaceAll(/\r?\n\s*\*\s*/g, ' ')
+
+  it('F121, F122 et F123 sont des décisions : les trois questions ne sont plus posées', () => {
+    expect(source).toMatch(/\(k\) Décision du 30\/11\/2026 \(questions produit, F121\) : règle gardée : la clé du syndicat l'emporte sur celle de la fiche du cabinet ; sans aucune clé, pas de ligne.*une ligne de facture peut remplacer la clé ou le compte de son analytique, avec un motif obligatoire et une trace/)
+    expect(source).toMatch(/\(l\) Décision du 30\/11\/2026 \(questions produit, F122\) : aucun seuil d'alerte actif par défaut.*factures comparées en TTC.*le hors taxe ne sert qu'à l'assiette des honoraires/)
+    expect(source).toMatch(/\(m\) Décision du 30\/11\/2026 \(questions produit, F123\) : tant que le budget de l'exercice n'est pas voté, le dernier budget voté sert de référence, avec la mention.*un budget en préparation ne sert jamais de référence/)
+    expect(source).not.toMatch(/La clé est-elle portée par la fiche du cabinet ou par le syndicat \?/)
+    expect(source).not.toMatch(/comparaison des factures en TTC \(retenu\) ou en HT \?/)
+    expect(source).not.toMatch(/Quel budget de référence tant que le budget de l'exercice n'est pas voté \?/)
   })
 })
