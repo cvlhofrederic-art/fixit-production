@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { TextesAnnulation } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
@@ -17,6 +17,9 @@ import { MOTIFS_ANNULATION_RELEVE, type MotifAnnulationReleve } from '@/lib/admi
  * « Retour », et non « Annuler », ferme sans rien faire : deux boutons « Annuler… » côte à côte se confondraient.
  * Décision du 02/12/2026 (point 913 · 4, choix A) : la même fenêtre, avec ses propres textes, confirme « Annuler tout
  * l'import » (textesAnnulationImport) ; un seul motif et une seule précision pour tous ses relevés.
+ * Retours de la relecture du 02/12/2026 : pendant l'écriture, rien ne ferme la fenêtre (« Retour », Échap, la croix, le
+ * fond) : elle se fermait sans arrêter l'annulation. Le bouton qui confirme est alors dit inactif (aria-disabled, clic
+ * gardé) et non désactivé : Chrome retirerait le focus d'un bouton désactivé, et il serait perdu après un refus.
  * 🔵 Textes, motifs et précision obligatoire pour « Autre erreur » : à valider.
  */
 
@@ -28,22 +31,34 @@ export interface AnnulationReleveModalProps {
   onConfirmer: (saisie: SaisieAnnulation) => Promise<boolean>
 }
 
+/** Aspect d'un bouton inactif qui garde le focus : celui de .btn:disabled (aj-correctifs.css). */
+export const STYLE_INACTIF = { opacity: 0.45, cursor: 'not-allowed' } as const
+
 const estMotif = (valeur: string): valeur is MotifAnnulationReleve => Object.hasOwn(MOTIFS_ANNULATION_RELEVE, valeur)
 
 export function AnnulationReleveModal({ textes, onClose, onConfirmer }: Readonly<AnnulationReleveModalProps>) {
   const [motif, setMotif] = useState('')
   const [precision, setPrecision] = useState('')
   const [enCours, setEnCours] = useState(false)
+  // Lu au clic : un second clic peut arriver avant le rendu qui suit le premier.
+  const refEnCours = useRef(false)
   const precisionExigee = motif === 'autre'
   const complet = estMotif(motif) && (!precisionExigee || precision.trim() !== '')
+  const marquerEnCours = (valeur: boolean) => {
+    refEnCours.current = valeur
+    setEnCours(valeur)
+  }
   const confirmer = async () => {
-    if (enCours || !estMotif(motif)) return
-    setEnCours(true)
-    if (!(await onConfirmer({ motif, precision }))) setEnCours(false)
+    if (refEnCours.current || !estMotif(motif)) return
+    marquerEnCours(true)
+    if (!(await onConfirmer({ motif, precision }))) marquerEnCours(false)
+  }
+  const fermer = () => {
+    if (!refEnCours.current) onClose()
   }
   return (
-    <Modal open onClose={onClose} labelledBy="annulation-releve-titre">
-      <ModalHeader id="annulation-releve-titre" icon="ban" title={textes.titre} onClose={onClose} />
+    <Modal open onClose={fermer} labelledBy="annulation-releve-titre">
+      <ModalHeader id="annulation-releve-titre" icon="ban" title={textes.titre} onClose={fermer} />
       <ModalBody>
         <p style={{ margin: 0, fontSize: 13 }}>
           <b>{textes.objet}</b>
@@ -82,10 +97,17 @@ export function AnnulationReleveModal({ textes, onClose, onConfirmer }: Readonly
         </div>
       </ModalBody>
       <ModalFooter>
-        <button type="button" className="btn ghost" onClick={onClose}>
+        <button type="button" className="btn ghost" onClick={fermer} disabled={enCours}>
           Retour
         </button>
-        <button type="button" className="btn gold" onClick={() => void confirmer()} disabled={enCours || !complet}>
+        <button
+          type="button"
+          className="btn gold"
+          style={enCours ? STYLE_INACTIF : undefined}
+          onClick={() => void confirmer()}
+          disabled={!complet}
+          aria-disabled={enCours}
+        >
           <Icon name="ban" />
           {textes.titre}
         </button>

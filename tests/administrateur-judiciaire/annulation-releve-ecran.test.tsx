@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
+import { AnnulationReleveModal } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
+import { enFileEcrituresTresorerie } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
 import {
   lignesRelevesImportes,
   phrasesConfirmation,
@@ -53,6 +55,9 @@ const patienter = () =>
 
 let banqueId: string
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
+let fermerToast: ReturnType<typeof vi.fn<ToastApi['dismiss']>>
+/** Arrête l'imitation de Chrome, si un test l'a demandée. */
+let arreterImitation: () => void = () => undefined
 
 beforeEach(async () => {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
@@ -64,13 +69,35 @@ beforeEach(async () => {
   banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  arreterImitation()
+  arreterImitation = () => undefined
+  cleanup()
+})
+
+/**
+ * Chrome retire le focus d'un bouton qui devient inactif (il passe à BODY) ; jsdom le lui laisse. Sans cette imitation, un
+ * bouton désactivé au clic paraîtrait garder le focus.
+ */
+function focusCommeChrome(): void {
+  const observateur = new MutationObserver(() => {
+    const actif = document.activeElement
+    if (!(actif instanceof HTMLButtonElement) || !actif.disabled) return
+    const relais = document.createElement('input')
+    document.body.append(relais)
+    relais.focus()
+    relais.remove()
+  })
+  observateur.observe(document.body, { attributes: true, attributeFilter: ['disabled'], subtree: true })
+  arreterImitation = () => observateur.disconnect()
+}
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
+  pushCourant = vi.fn<ToastApi['push']>(() => pushCourant.mock.calls.length)
+  fermerToast = vi.fn<ToastApi['dismiss']>()
   await act(async () => {
     render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
+      <ToastContext.Provider value={{ push: pushCourant, dismiss: fermerToast }}>
         <TresorerieModule />
       </ToastContext.Provider>,
     )
@@ -302,7 +329,7 @@ describe('lignes de la liste (fonctions pures)', () => {
     const annuler = vi.fn(),
       annulerImport = vi.fn()
     const { rerender } = render(
-      <RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} onAnnuler={annuler} onAnnulerImport={annulerImport} />,
+      <RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} enPause={false} onAnnuler={annuler} onAnnulerImport={annulerImport} />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Annuler tout l’import du 20/11/2026, 12 relevés, Compte inconnu' }))
     expect(annulerImport.mock.calls[0]).toEqual(['I1'])
@@ -313,7 +340,7 @@ describe('lignes de la liste (fonctions pures)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Voir les 12 relevés' }))
     expect(screen.getAllByRole('row')).toHaveLength(1 + 12)
     expect(screen.queryByRole('button', { name: /^Voir les/ })).toBeNull()
-    rerender(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe onAnnuler={annuler} onAnnulerImport={annulerImport} />)
+    rerender(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe enPause={false} onAnnuler={annuler} onAnnulerImport={annulerImport} />)
     expect(screen.getByRole('button', { name: /^Annuler tout l’import / })).toBeDisabled()
     for (const bouton of screen.getAllByRole('button', { name: /^Annuler le relevé du / })) expect(bouton).toBeDisabled()
   })
@@ -480,7 +507,8 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     await rendre()
     await cliquer(boutonsAnnuler()[0], true)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée' })
+    // Seul endroit qui dit ce qui bloque : le message reste jusqu'à sa fermeture (×).
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée', duration: 0 })
     expect((dernierToast() as { desc?: string } | undefined)?.desc).toMatch(/^1 encaissement de ce relevé est imputé à un copropriétaire/)
     expect((await listerRelevesImportes('C2'))[0].annulation ?? null).toBeNull()
   })
@@ -494,7 +522,7 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     // Un autre onglet annule le relevé pendant que la fenêtre est ouverte.
     await annulerReleveImporte('C2', garde.id, { motif: 'mauvaise_fiche' })
     await confirmer()
-    expect(dernierToast()).toEqual({ kind: 'warn', title: 'Annulation refusée', desc: `Relevé déjà annulé le ${AUJOURDHUI_FR}.` })
+    expect(dernierToast()).toEqual({ kind: 'warn', title: 'Annulation refusée', desc: `Relevé déjà annulé le ${AUJOURDHUI_FR}.`, duration: 0 })
     expect(screen.getByRole('dialog', { name: 'Annuler le relevé' })).toBeInTheDocument()
     await waitFor(() => expect(textes(lignes()[0])[7]).toContain(`Annulé le ${AUJOURDHUI_FR}`))
   })
@@ -576,7 +604,7 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
     await rendre()
     await cliquer(boutonsImport()[0], true)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée' })
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée', duration: 0 })
     expect((dernierToast() as { desc?: string } | undefined)?.desc).toMatch(
       /^Aucun relevé de cet import n’est annulé, à cause du relevé du 30\/09\/2026 au 05\/10\/2026\. 1 encaissement de ce relevé est imputé/,
     )
@@ -595,9 +623,217 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
       kind: 'warn',
       title: 'Annulation refusée',
       desc: 'Il ne reste qu’un relevé à annuler dans cet import\u00A0: utiliser «\u00A0Annuler ce relevé\u00A0».',
+      duration: 0,
     })
     expect(fenetreImport()).toBeInTheDocument()
     await waitFor(() => expect(textes(lignes()[0])[7]).toContain(`Annulé le ${AUJOURDHUI_FR}`))
     expect(boutonsImport()).toEqual([])
+  })
+})
+
+// Retours de la relecture du 02/12/2026.
+describe('clavier : où va le focus', () => {
+  const titre = () => dansImport().getByRole('heading', { level: 4, name: /^Relevés importés/ })
+  const BOUTONS = [
+    { nom: 'Annuler ce relevé', bouton: () => boutonsAnnuler()[0] },
+    { nom: 'Annuler tout l’import', bouton: () => boutonsImport()[0] },
+  ]
+  const FERMETURES: { nom: string; fermer: (dialogue: HTMLElement) => void }[] = [
+    { nom: '« Retour »', fermer: (dialogue) => fireEvent.click(within(dialogue).getByRole('button', { name: 'Retour' })) },
+    { nom: 'Échap', fermer: () => fireEvent.keyDown(document, { key: 'Escape' }) },
+    { nom: 'la croix', fermer: (dialogue) => fireEvent.click(within(dialogue).getByRole('button', { name: 'Fermer' })) },
+  ]
+  /** Clic au clavier : le bouton a le focus. Attend la confirmation. */
+  async function ouvrirAuClavier(bouton: HTMLButtonElement) {
+    bouton.focus()
+    await cliquer(bouton)
+    return screen.findByRole('dialog', {}, { timeout: 5000 })
+  }
+
+  it('l’imitation de Chrome retire bien le focus d’un bouton qui devient inactif', async () => {
+    focusCommeChrome()
+    const { container } = render(<button type="button">Essai</button>)
+    const bouton = container.querySelector('button') as HTMLButtonElement
+    bouton.focus()
+    expect(document.activeElement).toBe(bouton)
+    bouton.disabled = true
+    await patienter()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  for (const { nom, bouton } of BOUTONS)
+    for (const fermeture of FERMETURES)
+      it(`« ${nom} », puis ${fermeture.nom} : le focus revient sur le bouton`, async () => {
+        await importerHorsEcran(CFONB_UN_COMPTE)
+        await rendre()
+        focusCommeChrome()
+        const clique = bouton()
+        const dialogue = await ouvrirAuClavier(clique)
+        expect(dialogue.contains(document.activeElement)).toBe(true)
+        await act(async () => fermeture.fermer(dialogue))
+        await patienter()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(clique)
+      })
+
+  for (const { nom, bouton } of BOUTONS) {
+    it(`« ${nom} » refusé au clic : le focus reste sur le bouton`, async () => {
+      const [virement] = await importerHorsEcran(CFONB_UN_COMPTE)
+      const etat = useDonneesStore.getState()
+      const lots = new Set(etat.lots.filter((lot) => lot.coproprieteId === 'C2').map((lot) => lot.id))
+      const personne = etat.coproprietaires.find((candidat) => lots.has(candidat.lotId)) as { id: string }
+      await etat.imputerEncaissement(virement.id, personne.id, AUJOURDHUI_ISO)
+      await rendre()
+      focusCommeChrome()
+      const clique = bouton()
+      clique.focus()
+      await cliquer(clique, true)
+      expect(dernierToast()).toMatchObject({ title: 'Annulation refusée' })
+      expect(document.activeElement).toBe(clique)
+    })
+
+    it(`« ${nom} » réussi : le focus va au titre « Relevés importés »`, async () => {
+      await importerHorsEcran(CFONB_UN_COMPTE)
+      await rendre()
+      focusCommeChrome()
+      const dialogue = await ouvrirAuClavier(bouton())
+      fireEvent.change(within(dialogue).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+      const confirmation = within(dialogue).getByRole('button', { name: /^Annuler/ })
+      confirmation.focus()
+      await cliquer(confirmation, true)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(textes(lignes()[0])[7]).toContain('Annulé le'))
+      expect(document.activeElement).toBe(titre())
+      expect(titre().tabIndex).toBe(-1)
+    })
+  }
+
+  it('refus à l’écriture : le focus reste dans la fenêtre ; son bouton ayant disparu de la liste, « Retour » mène au titre', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    const [garde] = await listerRelevesImportes('C2')
+    await rendre()
+    focusCommeChrome()
+    const dialogue = await ouvrirAuClavier(boutonsAnnuler()[0])
+    fireEvent.change(within(dialogue).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await annulerReleveImporte('C2', garde.id, { motif: 'mauvaise_fiche' })
+    const confirmation = within(dialogue).getByRole('button', { name: 'Annuler le relevé' })
+    confirmation.focus()
+    await cliquer(confirmation, true)
+    expect(document.activeElement).toBe(confirmation)
+    await waitFor(() => expect(boutonsAnnuler()).toEqual([]))
+    await cliquer(within(dialogue).getByRole('button', { name: 'Retour' }))
+    expect(document.activeElement).toBe(titre())
+  })
+
+  it('pendant la confirmation, les boutons de la liste sont dits inactifs et un clic n’y fait rien', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    await ouvrirAuClavier(boutonsAnnuler()[0])
+    for (const bouton of [...boutonsAnnuler(), ...boutonsImport()]) {
+      expect(bouton.getAttribute('aria-disabled')).toBe('true')
+      expect(bouton.disabled).toBe(false)
+    }
+    await cliquer(boutonsImport()[0])
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(fenetre()).toBeInTheDocument()
+  })
+
+  it('double clic sur un bouton de la liste : un seul constat, une seule fenêtre, un seul message de refus', async () => {
+    const [virement] = await importerHorsEcran(CAMT_UN_RELEVE)
+    const etat = useDonneesStore.getState()
+    const lots = new Set(etat.lots.filter((lot) => lot.coproprieteId === 'C2').map((lot) => lot.id))
+    const personne = etat.coproprietaires.find((candidat) => lots.has(candidat.lotId)) as { id: string }
+    await etat.imputerEncaissement(virement.id, personne.id, AUJOURDHUI_ISO)
+    await rendre()
+    const [bouton] = boutonsAnnuler()
+    await act(async () => {
+      bouton.click()
+      bouton.click()
+    })
+    await waitFor(() => expect(pushCourant).toHaveBeenCalled(), { timeout: 5000 })
+    await patienter()
+    expect(pushCourant).toHaveBeenCalledTimes(1)
+  })
+
+  it('le message d’un refus est fermé à la demande suivante : il ne reste pas à côté d’une réussite', async () => {
+    const [virement] = await importerHorsEcran(CFONB_UN_COMPTE)
+    const etat = useDonneesStore.getState()
+    const lots = new Set(etat.lots.filter((lot) => lot.coproprieteId === 'C2').map((lot) => lot.id))
+    const personne = etat.coproprietaires.find((candidat) => lots.has(candidat.lotId)) as { id: string }
+    await etat.imputerEncaissement(virement.id, personne.id, AUJOURDHUI_ISO)
+    await rendre()
+    await cliquer(boutonsImport()[0], true)
+    expect(fermerToast).not.toHaveBeenCalled()
+    // Le second relevé, lui, s'annule seul.
+    await ouvrirConfirmation(1)
+    expect(fermerToast.mock.calls).toEqual([[pushCourant.mock.results[0].value]])
+  })
+})
+
+describe('pendant l’écriture, la fenêtre ne se ferme pas', () => {
+  const TEXTES = { titre: 'Annuler le relevé', objet: 'Relevé', comptes: 'Compte', resume: 'Résumé', phrases: [] }
+  const boutonDe = (nom: string) => screen.getByRole('button', { name: nom }) as HTMLButtonElement
+  /** Fenêtre seule, confirmée, dont l'écriture attend `finir`. */
+  async function enEcriture() {
+    let finir: (fermer: boolean) => void = () => undefined
+    const onClose = vi.fn(),
+      onConfirmer = vi.fn(() => new Promise<boolean>((resoudre) => { finir = resoudre }))
+    render(<AnnulationReleveModal textes={TEXTES} onClose={onClose} onConfirmer={onConfirmer} />)
+    fireEvent.change(screen.getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    return { onClose, onConfirmer, finir: (fermer: boolean) => act(async () => finir(fermer)) }
+  }
+
+  it('« Retour », Échap, la croix et le fond ne font rien ; après un refus, ils ferment de nouveau', async () => {
+    const { onClose, onConfirmer, finir } = await enEcriture()
+    await cliquer(boutonDe('Annuler le relevé'))
+    expect(onConfirmer).toHaveBeenCalledTimes(1)
+    expect(boutonDe('Retour')).toBeDisabled()
+    expect(boutonDe('Annuler le relevé').getAttribute('aria-disabled')).toBe('true')
+    const fermetures = [
+      () => fireEvent.click(boutonDe('Retour')),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.click(boutonDe('Fermer')),
+      () => fireEvent.click(screen.getByRole('dialog').parentElement as HTMLElement),
+    ]
+    for (const fermer of fermetures) fermer()
+    expect(onClose).not.toHaveBeenCalled()
+    await finir(false)
+    expect(boutonDe('Retour')).toBeEnabled()
+    for (const fermer of fermetures) fermer()
+    expect(onClose).toHaveBeenCalledTimes(4)
+  })
+
+  it('double clic sur la confirmation : une seule écriture', async () => {
+    const { onConfirmer } = await enEcriture()
+    const confirmation = boutonDe('Annuler le relevé')
+    await act(async () => {
+      confirmation.click()
+      confirmation.click()
+    })
+    fireEvent.click(confirmation)
+    expect(onConfirmer).toHaveBeenCalledTimes(1)
+  })
+
+  it('à l’écran : écriture en attente derrière une autre, « Retour » sans effet, puis une seule annulation', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    await rendre()
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    let liberer: () => void = () => undefined
+    const devant = enFileEcrituresTresorerie(() => new Promise<void>((resoudre) => { liberer = resoudre }))
+    await cliquer(within(fenetre()).getByRole('button', { name: 'Annuler le relevé' }))
+    await cliquer(within(fenetre()).getByRole('button', { name: 'Retour' }))
+    await act(async () => {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    })
+    expect(fenetre()).toBeInTheDocument()
+    expect((await listerRelevesImportes('C2'))[0].annulation ?? null).toBeNull()
+    await act(async () => {
+      liberer()
+      await devant
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 })
+    expect(pushCourant.mock.calls.map(([message]) => (message as { title?: unknown }).title)).toEqual(['Relevé annulé'])
+    expect((await ajDb.ecritures.toArray()).filter((ecriture) => ecriture.annulation)).toHaveLength(6)
   })
 })

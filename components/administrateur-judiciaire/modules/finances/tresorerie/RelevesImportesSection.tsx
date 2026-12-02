@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnnulationReleveModal } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
 import type { CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { enFileEcrituresTresorerie } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
@@ -42,6 +42,11 @@ import type { SaisieAnnulation } from '@/lib/administrateur-judiciaire/domain/im
  * - « Annuler tout l'import » (décision du 02/12/2026, point 913 · 4, choix A) : le même chemin, sur tous les relevés en
  *   place d'un fichier ; tout ou rien, dans une seule transaction.
  * Les boutons sont inactifs pendant un import, un constat ou une annulation.
+ * Retours de la relecture du 02/12/2026 :
+ * - focus : il reste sur le bouton cliqué pendant le constat, y revient quand la fenêtre se ferme, et va au titre
+ *   « Relevés importés » après une réussite, ou quand le bouton cliqué a disparu de la liste (relevé annulé ailleurs) ;
+ * - refus : son message est le seul endroit qui dit ce qui bloque. Il reste affiché jusqu'à sa croix, ou jusqu'à la
+ *   demande suivante, pour ne pas rester à côté d'une réussite.
  */
 
 /** Annulation à confirmer : les textes de la fenêtre, et l'écriture, qui rend le message et l'annonce de sa réussite. */
@@ -107,22 +112,52 @@ export function RelevesImportesSection({
   relireArretes,
   apresAnnulation,
 }: Readonly<RelevesImportesSectionProps>) {
-  const { push } = useToast()
+  const { push, dismiss } = useToast()
   const [cible, setCible] = useState<AnnulationAConfirmer | null>(null)
   const [constatEnCours, setConstatEnCours] = useState(false)
   const [annonce, setAnnonce] = useState('')
+  const [reussites, setReussites] = useState(0)
+  const refTitre = useRef<HTMLHeadingElement>(null)
+  /** Bouton cliqué, tant que le focus peut devoir y revenir. */
+  const refBouton = useRef<Element | null>(null)
+  /** Lu au clic : un second clic peut arriver avant le rendu qui suit le premier. */
+  const refConstat = useRef(false)
+  /** Message du dernier refus, encore affiché. */
+  const refRefus = useRef<number | undefined>(undefined)
   const lignes = lignesRelevesImportes(relevesImportes, comptes)
 
+  // Après une réussite : le focus rendu par la fenêtre au bouton cliqué, qui va disparaître, passe au titre.
+  useEffect(() => {
+    if (reussites === 0) return
+    refBouton.current = null
+    refTitre.current?.focus()
+  }, [reussites])
+
+  // Bouton cliqué disparu de la liste relue, focus perdu : au titre. Un focus posé ailleurs n'est jamais déplacé.
+  useEffect(() => {
+    if (cible !== null || !refBouton.current || refBouton.current.isConnected) return
+    refBouton.current = null
+    if (document.activeElement === document.body) refTitre.current?.focus()
+  })
+
+  const fermerRefus = () => {
+    if (refRefus.current !== undefined) dismiss(refRefus.current)
+    refRefus.current = undefined
+  }
+
   const refuser = (motif: string) => {
-    push({ kind: 'warn', title: 'Annulation refusée', desc: motif })
+    refRefus.current = push({ kind: 'warn', title: 'Annulation refusée', desc: motif, duration: 0 })
     // Refus possible pour ce qu'un autre onglet a écrit depuis la lecture : l'écran relit et le montre.
     relireReleves()
     relireArretes()
   }
 
   const demander = async (constater: (coproprieteId: string) => Promise<Constat>) => {
-    if (!copro || constatEnCours) return
+    if (!copro || refConstat.current) return
+    refConstat.current = true
+    refBouton.current = document.activeElement
     setConstatEnCours(true)
+    fermerRefus()
     try {
       const constat = await constater(copro.id)
       if ('refus' in constat) refuser(constat.refus)
@@ -130,17 +165,20 @@ export function RelevesImportesSection({
     } catch (erreur) {
       refuser(messageErreur(erreur))
     } finally {
+      refConstat.current = false
       setConstatEnCours(false)
     }
   }
 
   const confirmer = async (saisie: SaisieAnnulation): Promise<boolean> => {
     if (!cible) return false
+    fermerRefus()
     try {
       const { annonce: resultat, ...message } = await enFileEcrituresTresorerie(() => cible.annuler(saisie))
       push({ kind: 'success', ...message })
       setAnnonce(resultat)
-      setCible(null)
+      setCible((courante) => (courante === cible ? null : courante))
+      setReussites((nombre) => nombre + 1)
       apresAnnulation()
       relireReleves()
       return true
@@ -157,7 +195,9 @@ export function RelevesImportesSection({
       </p>
       <RelevesImportesListe
         lignes={lignes}
-        occupe={occupe || constatEnCours || cible !== null}
+        occupe={occupe}
+        enPause={constatEnCours || cible !== null}
+        refTitre={refTitre}
         onAnnuler={(ligne) => void demander((coproprieteId) => constatDuReleve(coproprieteId, ligne))}
         onAnnulerImport={(importId) => void demander((coproprieteId) => constatDeLImport(coproprieteId, importId, comptes))}
       />
