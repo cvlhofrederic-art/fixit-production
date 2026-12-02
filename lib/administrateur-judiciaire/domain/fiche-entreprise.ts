@@ -142,7 +142,7 @@ export type LienCabinet =
  * remplace la précédente.
  */
 export function declarerLienCabinet<F extends Pick<FicheEntreprise, 'lienCabinet'>>(fiche: F, saisie: LienCabinet): F {
-  if (!(saisie.etat in LIBELLES_ETAT_LIEN_CABINET))
+  if (!Object.hasOwn(LIBELLES_ETAT_LIEN_CABINET, saisie.etat))
     throw new Error(`Lien avec le cabinet : « ${saisie.etat} » inconnu (« aucun » ou « lien déclaré » attendu).`)
   if (!estDateIsoValide(saisie.declareLe)) throw new Error(`Lien avec le cabinet : date de la déclaration invalide (${saisie.declareLe}) : AAAA-MM-JJ attendu.`)
   const declarePar = saisie.declarePar.trim()

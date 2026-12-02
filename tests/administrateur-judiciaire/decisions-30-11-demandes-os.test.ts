@@ -364,6 +364,8 @@ describe('F80 — le lien d’une entreprise avec le cabinet, sur sa fiche', () 
     expect(() => declarerLienCabinet(neuve, { ...AUCUN, declareLe: '15/09/2026' })).toThrow(/AAAA-MM-JJ/)
     expect(() => declarerLienCabinet(neuve, { ...AUCUN, declarePar: ' ' })).toThrow(/auteur/)
     expect(() => declarerLienCabinet(neuve, { ...AUCUN, etat: 'peut-être' as never })).toThrow(/aucun.*lien déclaré/)
+    for (const etat of ['toString', 'constructor', 'hasOwnProperty'])
+      expect(() => declarerLienCabinet(neuve, { ...AUCUN, etat: etat as never }), etat).toThrow(/inconnu \(« aucun » ou « lien déclaré » attendu\)/)
   })
 
   it('lecture prudente d’une fiche reprise d’ailleurs : « aucun » sans date ni auteur ne vaut pas réponse ; un lien déclaré incomplet reste un lien', () => {
