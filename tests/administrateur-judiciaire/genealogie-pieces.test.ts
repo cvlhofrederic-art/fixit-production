@@ -747,7 +747,6 @@ describe('en-tête du module', () => {
     const adressees = [...bloc.matchAll(/(?<=\s)(\d+)\. (?:[Rr]éférent métier|Frédéric)(?: ou (?:[Rr]éférent métier|Frédéric))? :/g)].map((m) => Number(m[1]))
     expect(numeros).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(adressees).toEqual([1, 2, 3, 4, 6, 7, 8])
-    expect(texte).not.toMatch(/5\. Frédéric : le statut d'un document/)
     expect(texte).not.toMatch(/devient-il un champ de DocumentLocal, ou vient-il de la GED/)
     expect(bloc).toContain(
       '5. Décision du 30/11/2026 (questions produit, F125) : le statut d\'un document (« À traiter », « Terminé » vus dans le Flux) est un champ facultatif de la fiche du document',
@@ -758,11 +757,11 @@ describe('en-tête du module', () => {
     expect(bloc).toMatch(/ne se fusionne jamais avec le statut du courrier \(Règle 5\)/)
   })
 
-  it('droit : articles lus, aucun texte pour la généalogie, branchement à faire avec Frédéric', () => {
+  it('droit : articles lus, aucun texte pour la généalogie, branchement à faire (écran et tables)', () => {
     expect(texte).toMatch(/L\. 1965 art\. 18, I/)
     expect(texte).toMatch(/D\. 1967 art\. 33/)
     expect(texte).toMatch(/aucun texte/)
-    expect(texte).toMatch(/Branchement à faire avec Frédéric/)
+    expect(texte).toMatch(/Branchement à faire, écran et tables \(schema\.ts : seul le statut du document y est ajouté, question 5, F125\)/)
     expect(texte).toContain('origineSuite?: OrigineSuitePiece')
   })
 

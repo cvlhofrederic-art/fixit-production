@@ -120,7 +120,7 @@ import { elementCommeFicheLiee, type FicheElementHonoraires } from '@/lib/admini
  *   sert la gestion des archives que ces articles confient au syndic, et par lui à l'administrateur provisoire, sans
  *   en être une exigence.
  *
- * Branchement à faire avec Frédéric (schema.ts : seul le statut du document y est ajouté, question 5, F125) : sur
+ * Branchement à faire, écran et tables (schema.ts : seul le statut du document y est ajouté, question 5, F125) : sur
  * DocumentLocal, un champ facultatif non indexé `origineSuite?: OrigineSuitePiece` ; sur Courrier et DocumentLocal, les
  * rattachements aux
  * dossiers (point 47), passés ici en `dossiers` en attendant ; corriger alors le commentaire de Courrier (schema.ts),

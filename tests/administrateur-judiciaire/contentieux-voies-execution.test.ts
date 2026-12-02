@@ -1341,7 +1341,7 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(decisions3011).toMatch(/aucun gabarit de courrier ni acte ne nomme une saisie/)
     const liste = source.slice(source.indexOf('🔴 Non établi'), source.indexOf('Branchements à faire plus tard'))
     expect(liste).toMatch(/toutes les questions numérotées sont fermées/)
-    expect(liste).not.toMatch(/\(Frédéric\)/)
+    expect(liste).not.toMatch(/ \d\. \(/)
     expect(source).not.toMatch(/case « Échéancier » est conservée sans effet/)
   })
 

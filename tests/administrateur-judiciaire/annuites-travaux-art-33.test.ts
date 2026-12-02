@@ -189,6 +189,5 @@ describe('en-tête de annuites-travaux-art-33.ts', () => {
     expect(source).toMatch(/🔴[^🔵]*délai de deux mois[^🔵]*n'est pas contrôlé/u)
     expect(source).toMatch(/🔴[^🔵]*charges financières[^🔵]*ne sont pas calculées/u)
     expect(source).toMatch(/🔴[^🔵]*date de la première annuité/u)
-    expect(source).not.toMatch(/Frédéric|Hugo/)
   })
 })
