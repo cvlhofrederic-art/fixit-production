@@ -71,6 +71,11 @@ import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/impor
  * chaque affichage (avecSoldeOuverture), sur le compte choisi tel qu'il est maintenant. Décision du même jour (q858b-01,
  * #858 · b1, choix A) : compte sans solde d'ouverture, dont un compte clôturé porte l'IBAN, un avertissement dit de saisir
  * ce solde (compte-recree.ts) ; il part dès qu'il est saisi.
+ * Réponses du référent métier du 28/11/2026 (corrections de la PR 799) : la phrase à côté du bouton dit « encaissements
+ * imputés », le mot « rapprochement » étant réservé au rapprochement bancaire (cr-02) ; sans compte actif, le motif
+ * « Aucun compte bancaire actif … » est dit près du bouton « Importer N lignes », là où l'on est bloqué, dans le bandeau
+ * « Import impossible » des autres motifs, et plus sous la liste « Compte bancaire du relevé », qui affiche déjà « Aucun
+ * compte actif » (cr-03 B). Il n'est toujours dit qu'une fois dans le panneau (rb-c08).
  */
 
 /** Fichiers proposés : CSV, CFONB 120 (.txt, .cfonb) et camt.053 (.xml, .053). */
@@ -171,7 +176,7 @@ function libelleImporter(analyse: AnalyseReleve): string {
 }
 
 /** Phrase à côté du bouton : ce que fait l'import. */
-const PHRASE_IMPORT = 'Les encaissements rapprochés mettent le solde du copropriétaire à jour et écrivent la contrepartie 450.'
+const PHRASE_IMPORT = 'Les encaissements imputés mettent le solde du copropriétaire à jour et écrivent la contrepartie 450.'
 /** Avant le clic : le relevé n'est pas encore gardé, c'est « Enregistrer … » qui le garde (accord selon le nombre de relevés). */
 const phraseReleveSansLigne = (releves: number): string =>
   releves > 1
@@ -275,10 +280,10 @@ export function ImportRelevePanel({
   const recree = compteChoisi && avertissementCompteRecree(compteChoisi.iban, comptes, lignesBanque)
   const analyseAffichee =
     analyse && avecPeriodeArretee(avecSoldeOuverture(analyse, compteChoisi?.soldeOuverture ?? null, recree), arretesLus.arretes)
+  // Motif dit une seule fois (rb-c08), dans le bandeau « Import impossible » placé près du bouton d'import ; « Aucun compte
+  // bancaire actif » n'est plus dit sous la liste des comptes (cr-03 B, réponse du 28/11/2026). La zone aria-live l'annonce
+  // toujours avec le résultat de l'analyse.
   const motifCompte = motifSansCompte(etatComptes, actifs.length, compteChoisi)
-  // « Aucun compte bancaire actif » est déjà dit sous la liste des comptes : pas répété dans le bandeau (rb-c08 A, décision
-  // du 26/11/2026). Le bouton reste inactif et la zone aria-live l'annonce toujours avec le résultat de l'analyse.
-  const motifDejaAffiche = motifCompte === AUCUN_COMPTE_ACTIF && etatComptes === 'lu'
 
   const analyser = () => {
     const resultat = analyserReleve({
@@ -340,6 +345,7 @@ export function ImportRelevePanel({
         choisi={compteChoisi}
         choisir={setChoixCompte}
         choixExige
+        sansCompteActif={null}
       />
       <div
         style={{
@@ -390,7 +396,7 @@ export function ImportRelevePanel({
           }}
         >
           <ResultatAnalyseReleve analyse={analyseAffichee} personnes={personnes} selections={selections} setSelections={setSelections} />
-          {motifCompte && !motifDejaAffiche && (
+          {motifCompte && (
             <Alert kind="warn" icon="alert" title="Import impossible">
               {motifCompte}
             </Alert>
