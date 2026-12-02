@@ -29,6 +29,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * d'ouverture, « Solde compta : solde inconnu avant le JJ/MM/AAAA » à la place du montant, et calendrier du champ borné
  * à la date du solde d'ouverture (point 6, choix B) ; avertissement des lignes déjà comprises d'un compte clôturé, « Si ce
  * n'est pas le cas : compte clôturé, solde d'ouverture à reprendre dans la base locale. » (point 7, choix B).
+ * Décisions du 02/12/2026 : les deux refus qui disent comment déclôturer plusieurs arrêtés restent affichés jusqu'au clic
+ * sur « × » (q858b-02 A) ; « Nouvel arrêté », la phrase d'explication est masquée quand le solde est inconnu (q858b-03 A).
+ * Correctif : l'avertissement « lignes déjà comprises » d'une analyse de relevé suit le solde d'ouverture du compte.
  */
 
 // IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
@@ -61,12 +64,16 @@ beforeEach(async () => {
 afterEach(() => cleanup())
 
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
+let dismissCourant: ReturnType<typeof vi.fn<ToastApi['dismiss']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
+  // Comme le fournisseur : chaque toast a son numéro.
+  let numero = 0
+  pushCourant = vi.fn<ToastApi['push']>(() => ++numero)
+  dismissCourant = vi.fn<ToastApi['dismiss']>()
   await act(async () => {
     render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
+      <ToastContext.Provider value={{ push: pushCourant, dismiss: dismissCourant }}>
         <TresorerieModule />
       </ToastContext.Provider>,
     )
@@ -420,14 +427,24 @@ describe('Solde d’ouverture : rapprochement', () => {
     expect(screen.getByRole('dialog').textContent).not.toContain('Solde compta du')
     expect(screen.getByRole('dialog').textContent).not.toContain('30/04/2026')
     expect(screen.getByRole('dialog').textContent).not.toContain(euros(0))
-    // La phrase d'explication n'est pas touchée par la réponse : elle reste celle d'une date sans solde d'ouverture.
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Lignes de relevé importées sur ce compte jusqu’à cette date ; montant recalculé jusqu’à la clôture de l’arrêté, puis figé.',
-    )
-    // Le jour même du solde d'ouverture : le montant revient.
+    // Décision du 02/12/2026 (q858b-03, choix A) : sans montant, la phrase d'explication est masquée.
+    expect(screen.getByRole('dialog').textContent).not.toContain('Lignes de relevé importées sur ce compte')
+    expect(screen.getByRole('dialog').textContent).not.toContain('montant recalculé')
+    expect(inconnu.nextElementSibling).toBeNull()
+    // Le jour même du solde d'ouverture : le montant revient, et sa phrase avec lui.
     fireEvent.change(champDate, { target: { value: '2026-05-01' } })
     expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 01/05/2026 : 1 000,00 €')
     expect(screen.getByRole('dialog').textContent).not.toContain('solde inconnu')
+    expect(screen.getByRole('dialog').textContent).toContain('montant recalculé jusqu’à la clôture de l’arrêté, puis figé.')
+  })
+
+  it('« Nouvel arrêté », date vidée : « date de l’arrêté à saisir », la phrase d’explication reste (le solde n’est pas dit inconnu)', async () => {
+    await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
+    await rendre()
+    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '' } })
+    expect(screen.getByRole('dialog').textContent).toContain('Solde compta : date de l’arrêté à saisir.')
+    expect(screen.getByRole('dialog').textContent).toContain('montant recalculé jusqu’à la clôture de l’arrêté, puis figé.')
   })
 
   it('« Nouvel arrêté » d’un compte sans solde d’ouverture : calendrier non borné, solde du sous-compte 512 à toute date', async () => {
@@ -472,11 +489,11 @@ describe('Solde d’ouverture : rapprochement', () => {
       'Solde d’ouverture du 10/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
     )
     expect(screen.getByRole('dialog').textContent).not.toContain('sous-compte 512')
-    // La veille : solde inconnu (réponse du 01/12/2026, point 6), plus de montant ; phrase d'explication d'origine.
+    // La veille : solde inconnu (réponse du 01/12/2026, point 6), plus de montant, ni de phrase (q858b-03 A).
     fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-09' } })
     expect(dialogue().getByText('Solde compta : solde inconnu avant le 10/05/2026')).toBeInTheDocument()
     expect(screen.getByRole('dialog').textContent).not.toContain('Solde compta du')
-    expect(screen.getByRole('dialog').textContent).toContain('Lignes de relevé importées sur ce compte jusqu’à cette date')
+    expect(screen.getByRole('dialog').textContent).not.toContain('Lignes de relevé importées sur ce compte')
   })
 
   it('arrêté bloqué par un écart faute de solde d’ouverture : celui-ci saisi, l’écart tombe à zéro et l’arrêté se clôture', async () => {
@@ -534,5 +551,103 @@ describe('Solde d’ouverture : rapprochement', () => {
     })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(await ajDb.banques.get(id)).not.toHaveProperty('soldeOuvertureCentimes')
+    // Refus court, en une seule étape : durée ordinaire, il part seul.
+    expect(dernierToast()).not.toHaveProperty('duration')
+  })
+
+  describe('refus qui disent comment déclôturer plusieurs arrêtés (q858b-02 A, décision du 02/12/2026)', () => {
+    /** Compte à deux arrêtés clôturés (15/05 et 31/05/2026), sans ou avec solde d'ouverture. */
+    async function deuxArretesClotures(soldeOuverture?: { montant: string; au: string }) {
+      const { id } = await ajouter({ soldeOuverture })
+      await importerReleveSurCompte('C2', id, RELEVE)
+      const ouverture = soldeOuverture ? 100_000 : 0
+      for (const [dateArrete, lignes] of [
+        ['2026-05-15', 45_000],
+        ['2026-05-31', 32_950],
+      ] as const)
+        await cloturerArreteCompte((await ouvrirArreteCompte(id, { dateArrete, soldeBanqueCentimes: ouverture + lignes })).id)
+    }
+
+    it('daté après le premier arrêté, ou arrêtés clôturés qui couvrent la date : toast sans durée, affiché jusqu’au clic sur « × »', async () => {
+      await deuxArretesClotures()
+      await rendre()
+      ouvrirModifier()
+      saisirOuverture('1329,50', '2026-06-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({
+        kind: 'warn',
+        title: 'Enregistrement impossible',
+        desc: expect.stringMatching(/^Solde d’ouverture refusé : .* Un abandon est définitif : l’arrêté abandonné est à refaire\.$/),
+        duration: 0,
+      })
+      saisirOuverture('1329,50', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({
+        desc: expect.stringMatching(/^Solde d’ouverture non modifié : 2 arrêtés clôturés .* Un abandon est définitif : l’arrêté abandonné est à refaire\.$/),
+        duration: 0,
+      })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('second refus de ce genre : il remplace le premier, resté affiché ; un refus court ou un succès ne le retirent pas', async () => {
+      await deuxArretesClotures({ montant: '1000', au: '2026-05-01' })
+      await rendre()
+      ouvrirModifier()
+      saisirOuverture('900', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ duration: 0 })
+      const premier = pushCourant.mock.results.at(-1)?.value
+      expect(dismissCourant).not.toHaveBeenCalled()
+      // Refus court entre les deux : durée ordinaire, le refus à relire reste.
+      saisirOuverture('cent euros', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).not.toHaveProperty('duration')
+      expect(dismissCourant).not.toHaveBeenCalled()
+      saisirOuverture('800', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ duration: 0 })
+      expect(dismissCourant.mock.calls).toEqual([[premier]])
+      // Saisie d'origine remise : enregistrée, sans retirer le refus affiché.
+      saisirOuverture('1000', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+      expect(dismissCourant).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('Solde d’ouverture changé après l’analyse d’un relevé : avertissement « lignes déjà comprises » recalculé', () => {
+  const CSV = 'Date;Libellé;Montant\n05/05/2026;VIR MAI;100,00\n25/05/2026;VIR FIN MAI;50,00'
+  const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement
+  const titresImport = () => Array.from(panneauImport().querySelectorAll('.alert b')).map((titre) => titre.textContent ?? '')
+
+  it('ajouté, déplacé puis retiré : l’analyse et les imputations choisies restent, l’avertissement suit', async () => {
+    await ajouter()
+    await rendre()
+    fireEvent.change(within(panneauImport()).getByLabelText('Relevé bancaire'), { target: { value: CSV } })
+    fireEvent.click(within(panneauImport()).getByRole('button', { name: /Analyser/ }))
+    expect(titresImport()).toEqual([])
+    const copro = () => within(panneauImport()).getByLabelText('Copropriétaire ligne 1') as HTMLSelectElement
+    const choisi = Array.from(copro().options).find((option) => option.value !== '')?.value ?? ''
+    expect(choisi).not.toBe('')
+    fireEvent.change(copro(), { target: { value: choisi } })
+
+    const changer = async (montant: string, au: string) => {
+      ouvrirModifier()
+      saisirOuverture(montant, au)
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    }
+    await changer('1000', '2026-05-10')
+    expect(titresImport()).toEqual(['1 avertissement'])
+    expect(panneauImport().textContent).toContain('1 ligne datée au plus tard du 10/05/2026, date du solde d’ouverture du compte')
+    expect(copro()).toHaveValue(choisi)
+    await changer('1000', '2026-05-31')
+    expect(panneauImport().textContent).toContain('2 lignes datées au plus tard du 31/05/2026, date du solde d’ouverture du compte')
+    expect(panneauImport().textContent).not.toContain('10/05/2026')
+    await changer('', '')
+    expect(titresImport()).toEqual([])
+    expect(within(panneauImport()).getByRole('button', { name: 'Importer 2 lignes' })).toBeEnabled()
+    expect(copro()).toHaveValue(choisi)
   })
 })

@@ -6,6 +6,7 @@ import {
   analyserReleve,
   analyseValablePour,
   avecPeriodeArretee,
+  avecSoldeOuverture,
   decoderTexteReleve,
   LIBELLES_FORMAT_RELEVE,
   refusTailleReleve,
@@ -20,6 +21,7 @@ import {
   libelleCompte,
   type EtatComptes,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
+import { avertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import { nomDuCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
 import type { CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { imputerEnFile } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
@@ -65,6 +67,10 @@ import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/impor
  * useArretesRapprochement) : il suit une clôture ou une déclôture faite dans le panneau « Rapprochement ». La base refuse
  * de toute façon l'import (db/releves-bancaires.ts) : après un refus, les arrêtés sont relus. Plusieurs arrêtés clôturés
  * concernés : le bandeau dit que déclôturer le dernier ne suffit pas (motif du domaine, libellé à valider).
+ * Correctif du 02/12/2026 : l'avertissement des lignes déjà comprises dans le solde d'ouverture est recalculé de même à
+ * chaque affichage (avecSoldeOuverture), sur le compte choisi tel qu'il est maintenant. Décision du même jour (q858b-01,
+ * #858 · b1, choix A) : compte sans solde d'ouverture, dont un compte clôturé porte l'IBAN, un avertissement dit de saisir
+ * ce solde (compte-recree.ts) ; il part dès qu'il est saisi.
  */
 
 /** Fichiers proposés : CSV, CFONB 120 (.txt, .cfonb) et camt.053 (.xml, .053). */
@@ -264,8 +270,11 @@ export function ImportRelevePanel({
     setAnalyse(null)
   }
   if (analyse && !analyseValablePour(analyse, compteChoisi, fiches)) setAnalyse(null)
-  // Analyse affichée : celle du fichier, avec le blocage de la période arrêtée d'après les arrêtés lus (rb-04 A).
-  const analyseAffichee = analyse && avecPeriodeArretee(analyse, arretesLus.arretes)
+  // Analyse affichée : celle du fichier, avec les avertissements du solde d'ouverture du compte, puis le blocage de la
+  // période arrêtée d'après les arrêtés lus (rb-04 A).
+  const recree = compteChoisi && avertissementCompteRecree(compteChoisi.iban, comptes, lignesBanque)
+  const analyseAffichee =
+    analyse && avecPeriodeArretee(avecSoldeOuverture(analyse, compteChoisi?.soldeOuverture ?? null, recree), arretesLus.arretes)
   const motifCompte = motifSansCompte(etatComptes, actifs.length, compteChoisi)
   // « Aucun compte bancaire actif » est déjà dit sous la liste des comptes : pas répété dans le bandeau (rb-c08 A, décision
   // du 26/11/2026). Le bouton reste inactif et la zone aria-live l'annonce toujours avec le résultat de l'analyse.

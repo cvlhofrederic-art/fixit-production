@@ -8,7 +8,10 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/adminis
 /** Genres de notification (classe vfx-toast--<genre>). « warn » n'a pas d'icône d'alerte (seul « warning » en a une). */
 export type GenreToast = 'success' | 'info' | 'warning' | 'warn' | 'error'
 
-/** Notification simple. duration en ms (0 = permanente) ; par défaut 4 s (success), 5 s (info), 6 s (autres). */
+/**
+ * Notification simple. duration en ms (0 = permanente : affichée jusqu'au clic sur « × », jamais poussée dehors par les
+ * suivantes) ; par défaut 4 s (success), 5 s (info), 6 s (autres).
+ */
 export interface OptionsToast {
   kind?: GenreToast
   title?: ReactNode
@@ -98,6 +101,23 @@ export const useToast = (): ToastApi =>
  */
 const LIBELLE_FERMETURE_TOAST = '×'
 
+/** Toasts affichés en même temps, au plus (les toasts permanents ne sont jamais retirés pour tenir cette limite). */
+const TOASTS_VISIBLES = 3
+
+const estPermanent = (toast: ToastAffiche): boolean => toast.duration === 0
+
+/**
+ * Toasts gardés quand un nouveau s'affiche : les permanents, tous (décision du 02/12/2026, q858b-02 A : un refus à relire
+ * reste affiché jusqu'au clic sur « × », alors que les actions qu'il décrit affichent leurs propres toasts) ; les autres,
+ * du plus récent au plus ancien, dans les places qui restent.
+ */
+function toastsGardes(liste: readonly ToastAffiche[]): ToastAffiche[] {
+  const ordinaires = liste.filter((toast) => !estPermanent(toast))
+  const places = Math.max(0, TOASTS_VISIBLES - 1 - (liste.length - ordinaires.length))
+  const gardes = new Set(ordinaires.slice(ordinaires.length - Math.min(places, ordinaires.length)))
+  return liste.filter((toast) => estPermanent(toast) || gardes.has(toast))
+}
+
 /**
  * Fournisseur des notifications, monté à la racine : pile de toasts, visualiseur de documents générés
  * (« gendoc ») et formulaire rapide (« genform »).
@@ -117,8 +137,7 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
       const kind = options.kind || 'info'
       const duree =
         options.duration != null ? options.duration : kind === 'success' ? 4000 : kind === 'info' ? 5000 : 6000
-      // Au plus trois toasts visibles : les deux derniers sont conservés avant d'ajouter le nouveau.
-      setToasts((liste) => [...liste.slice(-2), { id, kind, ...options }])
+      setToasts((liste) => [...toastsGardes(liste), { id, kind, ...options }])
       if (duree > 0) setTimeout(() => dismiss(id), duree)
       return id
     },

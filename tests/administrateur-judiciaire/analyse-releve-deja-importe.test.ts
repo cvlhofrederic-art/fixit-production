@@ -34,6 +34,7 @@ import { origineDuMouvement, releveImporte, type ReleveImporte } from '@/lib/adm
  * Réponses du référent métier du 01/12/2026 : q858-07 B, seule la période des relevés nouveaux, ceux qui seront
  * importés, fait dire cette limite ; q858-08 C, les lignes des autres fiches du même IBAN, actives ou clôturées,
  * sont lues comme celles d'une seule fiche (doublons d'un CSV, limite).
+ * Décision du 02/12/2026 : q858b-04 B, la limite n'est pas dite quand aucune ligne ne sera écrite.
  */
 
 const dossier = join(__dirname, 'fixtures', 'releves')
@@ -561,6 +562,54 @@ describe('réponse du référent métier du 01/12/2026, q858-07 B : seule la pé
     const analyse = analyserReleve(entree(CAMT_UN_RELEVE, { relevesImportes: [garde(premier, 'R1')], lignesBanque: [...lignesDe(premier, 'R1'), illisible] }))
     expect(analyse.releves.map((releve) => releve.etat)).toEqual(['importe_avant'])
     expect(analyse.limiteEmpreintes).toBeNull()
+  })
+})
+
+describe('décision du 02/12/2026, q858b-04 B : la limite n’est pas dite quand aucune ligne ne sera écrite', () => {
+  // Ligne du 05/10/2026, sans relevé gardé : dans la période de chaque relevé ci-dessous.
+  const ancienne = { compte: '512-B1', date: new Date(2026, 9, 5), libelle: 'VIR ANCIEN', montant: 10, sens: 'debit' } as const
+  const lignes = CFONB_UN_COMPTE.split('\n'),
+    releve1 = lignes.slice(0, lignes.findIndex((ligne) => ligne.startsWith('07')) + 1),
+    // Relevé suivant du même compte, du 05/10 au 06/10/2026, sans aucun mouvement.
+    sansMouvement = [lignes[releve1.length], lignes[releve1.length].replace(/^01/, '07').replace('051026', '061026')]
+
+  it('relevé nouveau sans mouvement, seul dans le fichier : à garder, mais aucune ligne ; la limite n’est pas dite', () => {
+    const analyse = analyserReleve(entree(sansMouvement.join('\n'), { lignesBanque: [ancienne] }))
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['nouveau'])
+    expect(analyse.retenues).toEqual([])
+    expect(analyse.relevesAImporter).toHaveLength(1)
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+
+  it('relevé nouveau dont toutes les lignes sont déjà écartées : la limite n’est pas dite', () => {
+    // Référence de la banque donnée aux deux mouvements qui n'en ont pas : chacun est reconnu.
+    const avecReference = (texte: string, montant: string, reference: string) =>
+      texte.replace(`<Amt Ccy="EUR">${montant}</Amt>`, `<Amt Ccy="EUR">${montant}</Amt><AcctSvcrRef>${reference}</AcctSvcrRef>`)
+    const texte = avecReference(avecReference(CAMT_UN_RELEVE, '120', 'REF-BQ-000003'), '12.5', 'REF-BQ-000004'),
+      [premier] = lireReleve(texte).releves,
+      // Autre relevé gardé (identifiant et période différents) qui porte les mêmes mouvements : le relevé analysé est nouveau.
+      ancien: ReleveCompte = { ...premier, identifiant: 'RELEVE-2026-10-04-A', dateCloture: '2026-10-04' }
+    const analyse = analyserReleve(entree(texte, { relevesImportes: [garde(ancien, 'R0')], lignesBanque: [...lignesDe(ancien, 'R0'), ancienne] }))
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['nouveau'])
+    expect(analyse.doublons).toHaveLength(4)
+    expect(analyse.retenues).toEqual([])
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+
+  it('ligne non rattachée à un compte, ou à la date illisible : sans effet de même quand aucune ligne ne sera écrite', () => {
+    const texte = sansMouvement.join('\n')
+    expect(analyserReleve(entree(texte, { lignesBanque: [{ ...ancienne, compte: '512' }] })).limiteEmpreintes).toBeNull()
+    expect(analyserReleve(entree(texte, { lignesBanque: [{ ...ancienne, date: new Date(Number.NaN) }] })).limiteEmpreintes).toBeNull()
+  })
+
+  it('une ligne au moins sera écrite : la limite reste dite, même si un autre relevé du fichier n’en a aucune', () => {
+    const analyse = analyserReleve(entree([...releve1, ...sansMouvement].join('\n'), { lignesBanque: [ancienne] }))
+    expect(analyse.releves.map((releve) => [releve.etat, releve.mouvements])).toEqual([
+      ['nouveau', 4],
+      ['nouveau', 0],
+    ])
+    expect(analyse.retenues).toHaveLength(4)
+    expect(analyse.limiteEmpreintes).toBe('compte')
   })
 })
 

@@ -41,6 +41,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * lignes est datée dans la période d'un relevé analysé.
  * Réponses du référent métier du 01/12/2026 : q858-07 B, ce bandeau ne s'affiche que pour la période des relevés
  * nouveaux ; q858-08 C, il lit aussi les lignes des autres fiches du même IBAN, et un CSV ne les reprend pas.
+ * Décisions du 02/12/2026 : q858b-04 B, ce bandeau est masqué quand aucune ligne ne sera écrite ; q858b-01 A, un compte
+ * clôturé puis recréé avec le même IBAN fait dire de saisir le solde d'ouverture de la fiche recréée, à sa création
+ * (formulaire) et à l'analyse d'un relevé.
  * Base de démonstration (Le Clos des Vignes, C2 ; date figée au 04/06/2026), fichiers fictifs.
  */
 
@@ -295,9 +298,9 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     await cloturerCompteBancaire(banqueId)
     const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await rendre()
-    // Seul compte actif : choisi d'office.
+    // Seul compte actif : choisi d'office. « 1 avertissement » : solde d'ouverture à saisir (q858b-01 A, décision du 02/12/2026).
     analyser(CAMT_UN_RELEVE)
-    expect(titresAlertes()).toEqual(['Relevé déjà importé'])
+    expect(titresAlertes()).toEqual(['Relevé déjà importé', '1 avertissement'])
     const bandeau = alerte('Relevé déjà importé') as HTMLElement
     expect(bandeau.textContent).toContain(
       'Relevé 1 (IBAN FR76 1234 5000 1000 0123 4567 849, du 30/09/2026 au 05/10/2026) : déjà importé le 04/06/2026 sur un autre compte de la copropriété (« Compte principal · …\u20607849 », clôturé), ses 4 mouvements ne sont pas repris.',
@@ -538,15 +541,15 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     await cloturerCompteBancaire(banqueId)
     const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await rendre()
-    // Seul compte actif : choisi d'office.
+    // Seul compte actif : choisi d'office. « 1 avertissement » : solde d'ouverture à saisir (q858b-01 A, décision du 02/12/2026).
     analyser(CAMT_UN_RELEVE)
-    expect(titresAlertes()).toEqual(['Lignes enregistrées sans relevé gardé'])
+    expect(titresAlertes()).toEqual(['1 avertissement', 'Lignes enregistrées sans relevé gardé'])
     expect(alerte('Lignes enregistrées sans relevé gardé')?.textContent).toContain(TEXTE_BANDEAU)
     expect(boutonImporter()).toHaveTextContent('Importer 4 lignes')
     expect(boutonImporter()).toBeEnabled()
 
     analyser(CSV)
-    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
+    expect(titresAlertes()).toEqual(['1 avertissement', '1 doublon déjà importé, écarté'])
     expect(alerte('1 doublon déjà importé, écarté')?.textContent).toContain('02/10/2026 VIR CHARGES')
     expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
     await importerALEcran()
@@ -609,6 +612,141 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
     analyser(CSV)
     expect(titresAlertes()).toEqual([])
     expect(boutonImporter()).toHaveTextContent('Importer 2 lignes')
+  })
+})
+
+describe('décision du 02/12/2026, q858b-04 B : bandeau « Lignes enregistrées sans relevé gardé » masqué quand aucune ligne ne sera écrite', () => {
+  const lignes = CFONB_UN_COMPTE.split('\n'),
+    releve1 = lignes.slice(0, lignes.findIndex((ligne) => ligne.startsWith('07')) + 1),
+    sansMouvement = [lignes[releve1.length], lignes[releve1.length].replace(/^01/, '07').replace('051026', '061026')]
+
+  it('relevé sans mouvement, ligne d’un CSV dans sa période : pas de bandeau ; « Enregistrer le relevé » et « Aucune ligne à écrire. » restent', async () => {
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-05', libelle: 'VIR TRAVAUX', montant: 120 }])
+    await rendre()
+    analyser(sansMouvement.join('\n'))
+    expect(titresAlertes()).toEqual([])
+    expect(etatsRelevesLus()).toEqual(['Contrôlé'])
+    expect(boutonEnregistrer()).toHaveTextContent('Enregistrer le relevé')
+    expect(boutonEnregistrer()).toBeEnabled()
+    expect(panneauImport().textContent).toContain('Aucune ligne à écrire.')
+    // Même ligne, fichier avec des lignes à écrire : le bandeau revient.
+    analyser([...releve1, ...sansMouvement].join('\n'))
+    expect(titresAlertes()).toEqual(['Lignes enregistrées sans relevé gardé'])
+    expect(boutonImporter()).toHaveTextContent('Importer 4 lignes')
+  })
+})
+
+describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé avec le même IBAN, avertissement du solde d’ouverture à saisir', () => {
+  const CSV_MAI = 'Date;Libellé;Montant\n05/05/2026;VIR CHARGES;1000,00\n12/05/2026;PRLV EAU;-300,00\n20/05/2026;VIR MAI;500,00'
+  const TITRE = 'Un compte clôturé a le même IBAN : « Compte principal ».'
+  const CONSEIL =
+    'L’argent resté sur lui ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque à la fin du 12/05/2026 (dernier jour connu du compte clôturé).'
+  const panneauComptes = () => screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement
+  const dialogue = () => within(screen.getByRole('dialog'))
+  const alertesDialogue = () => Array.from(screen.getByRole('dialog').querySelectorAll('.alert')) as HTMLElement[]
+  const saisir = (champ: string, valeur: string) => fireEvent.change(dialogue().getByLabelText(champ), { target: { value: valeur } })
+  const enregistrer = async () => {
+    const avant = pushCourant.mock.calls.length
+    await act(async () => {
+      fireEvent.click(dialogue().getByRole('button', { name: 'Enregistrer' }))
+    })
+    await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant))
+    await patienter()
+  }
+
+  /** « Compte principal » clôturé avec deux lignes (700,00 en tout) ; recréé ou non. */
+  async function cloturer() {
+    await importerReleveSurCompte('C2', banqueId, [
+      { date: '2026-05-05', libelle: 'VIR CHARGES', montant: 1000 },
+      { date: '2026-05-12', libelle: 'PRLV EAU', montant: -300 },
+    ])
+    await cloturerCompteBancaire(banqueId)
+  }
+  const recreer = () => enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+
+  it('« Nouveau compte » : l’avertissement paraît avec l’IBAN du compte clôturé, et part quand montant et date sont saisis', async () => {
+    await cloturer()
+    await rendre()
+    fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+    expect(alertesDialogue()).toEqual([])
+    saisir('IBAN', IBAN_AUTRE)
+    expect(alertesDialogue()).toEqual([])
+    saisir('IBAN', IBAN_FIXTURE.toLowerCase())
+    expect(alertesDialogue()).toHaveLength(1)
+    const [avertissement] = alertesDialogue()
+    expect(avertissement).toHaveClass('warn')
+    expect(avertissement.querySelector('b')?.textContent).toBe(TITRE)
+    expect(avertissement.querySelector('p')?.textContent).toBe(CONSEIL)
+    // Annoncé aux lecteurs d'écran : il paraît pendant la saisie.
+    expect(avertissement.closest('[aria-live="polite"]')).not.toBeNull()
+    saisir('Solde d’ouverture', '700')
+    expect(alertesDialogue()).toHaveLength(1)
+    saisir('au', '2026-05-12')
+    expect(alertesDialogue()).toEqual([])
+    await enregistrer()
+    expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte enregistré' })
+    // Compte créé avec son solde d'ouverture : rien de plus à dire à l'analyse ; avec la ligne du 20/05, 1 200,00.
+    analyser(CSV_MAI)
+    expect(titresAlertes()).toEqual(['2 doublons déjà importés, écartés'])
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    await importerALEcran()
+    const ligneRecree = within(panneauComptes()).getAllByRole('row').find((ligne) => ligne.textContent?.includes('dont ouverture'))
+    expect(ligneRecree?.textContent).toContain(formatEurosCentimes(1200))
+  })
+
+  it('l’avertissement ne bloque pas : le compte s’enregistre sans solde d’ouverture', async () => {
+    await cloturer()
+    await rendre()
+    fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+    saisir('IBAN', IBAN_FIXTURE)
+    expect(alertesDialogue()).toHaveLength(1)
+    await enregistrer()
+    expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte enregistré' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('analyse sur la fiche recréée : avertissement parmi les autres, calcul inchangé ; « Modifier » le rappelle ; solde saisi, il part sans refaire l’analyse', async () => {
+    await cloturer()
+    await recreer()
+    await rendre()
+    analyser(CSV_MAI)
+    expect(titresAlertes()).toEqual(['1 avertissement', '2 doublons déjà importés, écartés'])
+    expect(alerte('1 avertissement')?.querySelector('p')?.textContent).toBe(
+      `${TITRE} ${CONSEIL} Le faire avec « Modifier », dans « Comptes bancaires du mandat ».`,
+    )
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    expect(boutonImporter()).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte recréé' }))
+    expect(alertesDialogue().map((bloc) => bloc.querySelector('b')?.textContent)).toEqual([TITRE])
+    saisir('Solde d’ouverture', '700,00')
+    saisir('au', '2026-05-12')
+    expect(alertesDialogue()).toEqual([])
+    await enregistrer()
+    expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    expect(titresAlertes()).toEqual(['2 doublons déjà importés, écartés'])
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+  })
+
+  it('aucune ligne écartée (relevé qui suit la clôture) : l’avertissement est dit aussi, le solde de la fiche recréée est faux de même', async () => {
+    await cloturer()
+    await recreer()
+    await rendre()
+    analyser('Date;Libellé;Montant\n20/05/2026;VIR MAI;500,00')
+    expect(titresAlertes()).toEqual(['1 avertissement'])
+    expect(alerte('1 avertissement')?.textContent).toContain(TITRE)
+  })
+
+  it('compte clôturé qui n’a jamais servi, ou d’un autre IBAN : ni au formulaire ni à l’analyse', async () => {
+    await cloturerCompteBancaire(banqueId)
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
+    await importerReleveSurCompte('C2', autre.id, [{ date: '2026-05-05', libelle: 'VIR CHARGES', montant: 1000 }])
+    await cloturerCompteBancaire(autre.id)
+    await recreer()
+    await rendre()
+    analyser(CSV_MAI)
+    expect(titresAlertes()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte recréé' }))
+    expect(alertesDialogue()).toEqual([])
   })
 })
 

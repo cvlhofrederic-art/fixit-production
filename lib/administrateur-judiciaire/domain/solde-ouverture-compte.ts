@@ -176,6 +176,13 @@ const UN_PAR_UN =
   'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
 
 /**
+ * Vrai pour le message d'un des deux refus du solde d'ouverture qui disent comment déclôturer plusieurs arrêtés (décision
+ * du 02/12/2026, q858b-02, #848 · b2, choix A : l'écran les laisse affichés jusqu'au clic sur « × »). Ils finissent tous
+ * deux par UN_PAR_UN, et eux seuls parmi les refus d'enregistrement d'un compte.
+ */
+export const refusDeclotureUnParUn = (message: string): boolean => message.endsWith(UN_PAR_UN)
+
+/**
  * Marche à suivre dite à la fin du même refus, comme le fait le refus voisin (« Déclôturer d'abord… ») : dater le solde
  * d'ouverture au plus tard du jour du premier arrêté du compte.
  * - Premier arrêté en cours : c'est le seul arrêté du compte (un arrêté s'ouvre après le dernier). La date conseillée

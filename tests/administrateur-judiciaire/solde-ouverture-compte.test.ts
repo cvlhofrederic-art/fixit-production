@@ -1,6 +1,6 @@
 import './fuseau-paris'
 import { describe, expect, it } from 'vitest'
-import { analyserReleve } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
+import { analyserReleve, avecSoldeOuverture } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { vueComptesBancaires } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import type { Banque, Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import { lignesAvantOuverture, soldeCompteBancaireCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
@@ -11,6 +11,7 @@ import {
   lireSaisieSoldeOuverture,
   memeSoldeOuverture,
   refusArreteAvantOuverture,
+  refusDeclotureUnParUn,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
   verifierChangementSoldeOuverture,
@@ -344,6 +345,30 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     }
   })
 
+  it('refusDeclotureUnParUn (q858b-02, décision du 02/12/2026) : reconnaît les deux refus qui disent de déclôturer un par un, et eux seuls', () => {
+    const message = (apres: { centimes: number; au: string } | null, arretes: Pick<ArreteRapprochement, 'dateArrete' | 'statut'>[]): string => {
+      try {
+        verifierChangementSoldeOuverture({ avant: apres === null ? avant : null, apres, compteActif: true, arretes })
+      } catch (erreur) {
+        return erreur instanceof Error ? erreur.message : String(erreur)
+      }
+      throw new Error('Refus attendu.')
+    }
+    const deux = [arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'Clôturé')]
+    const juin = { centimes: 1, au: '2026-06-01' }
+    const enCours = arrete('2026-06-03', 'En cours')
+    expect(refusDeclotureUnParUn(message(juin, deux))).toBe(true)
+    expect(refusDeclotureUnParUn(message(juin, [...deux, enCours]))).toBe(true)
+    expect(refusDeclotureUnParUn(message({ ...juin, au: '2026-03-31' }, deux))).toBe(true)
+    expect(refusDeclotureUnParUn(message({ ...juin, au: '2026-03-31' }, [...deux, enCours]))).toBe(true)
+    // Un seul arrêté clôturé, arrêté en cours seul, compte clôturé, saisie illisible : refus ordinaires.
+    expect(refusDeclotureUnParUn(message(juin, [deux[0]]))).toBe(false)
+    expect(refusDeclotureUnParUn(message({ ...juin, au: '2026-03-31' }, [deux[0], enCours]))).toBe(false)
+    expect(refusDeclotureUnParUn(message(juin, [arrete('2026-05-31', 'En cours')]))).toBe(false)
+    expect(refusDeclotureUnParUn('Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.')).toBe(false)
+    expect(refusDeclotureUnParUn('')).toBe(false)
+  })
+
   it('la phrase reprise est celle du refus d’import de la PR 847, mot pour mot', () => {
     const motif = motifPeriodeArretee({ lignes: 2, dateArrete: '2026-05-31', arreteEnCours: null, arretesConcernes: 2, plusAncienArrete: '2026-04-30' })
     expect(motif).toContain(`déclôturer ces arrêtés ${UN_PAR_UN}`)
@@ -435,8 +460,9 @@ describe('vue « Comptes bancaires du mandat » avec un solde d’ouverture', ()
 
 describe('analyse d’un relevé : lignes datées du jour du solde d’ouverture du compte choisi, ou d’avant (point 3)', () => {
   const CSV = ['Date;Libellé;Montant', '28/04/2026;VIR AVRIL;200,00', '30/04/2026;PRLV AVRIL;-50,00', '01/05/2026;VIR MAI;450,00'].join('\n')
+  // L'avertissement est ajouté à l'affichage (décision du 02/12/2026, correctif) : il suit le solde d'ouverture du compte.
   const analyser = (soldeOuverture: { centimes: number; au: string } | null) =>
-    analyserReleve({ texte: CSV, compte: { id: 'B1', iban: null, soldeOuverture }, lignesBanque: [], personnes: [] })
+    avecSoldeOuverture(analyserReleve({ texte: CSV, compte: { id: 'B1', iban: null }, lignesBanque: [], personnes: [] }), soldeOuverture, null)
 
   it('avertissement, sans rien écarter : ces lignes n’entreront pas dans le solde du compte ; le jour même compte', () => {
     const analyse = analyser({ centimes: 100_000, au: '2026-04-30' })

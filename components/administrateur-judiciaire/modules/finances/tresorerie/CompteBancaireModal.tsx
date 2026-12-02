@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { AvertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import { ibanGroupe, type CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -22,6 +23,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Réponses du référent métier du 28/11/2026 (PR 848) : le solde vaut à la fin du jour saisi, l'aide du champ « au » le
  * dit (point 2, choix B) ; ce champ garde son libellé « au » et porte le nom accessible « Solde d'ouverture au » (point 7,
  * choix A).
+ * Décision du 02/12/2026 (q858b-01, #858 · b1, choix A) : IBAN d'un compte clôturé, un avertissement dit de saisir le solde
+ * d'ouverture (compte-recree.ts), sous ces deux champs, tant que l'un d'eux est vide ; il ne bloque pas l'enregistrement.
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
@@ -74,17 +77,22 @@ const saisieDepuis = (valeurs: ValeursCompte): SaisieCompteBancaire => ({
 export interface CompteBancaireModalProps {
   /** Compte à modifier ; null : nouveau compte. */
   compte: CompteAffiche | null
+  /** Avertissement d'un compte clôturé du même IBAN que celui saisi ; null : aucun. */
+  avertirCompteRecree: (iban: string) => AvertissementCompteRecree | null
   onClose: () => void
   /** Enregistre ; renvoie vrai si la modale peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onEnregistrer: (saisie: SaisieCompteBancaire) => Promise<boolean>
 }
 
 /** « Nouveau compte » et « Modifier ». La modale est remontée pour chaque compte (clé = id) : son état repart du compte. */
-export function CompteBancaireModal({ compte, onClose, onEnregistrer }: Readonly<CompteBancaireModalProps>) {
+export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEnregistrer }: Readonly<CompteBancaireModalProps>) {
   const [valeurs, setValeurs] = useState<ValeursCompte>(() => valeursInitiales(compte))
   const [enCours, setEnCours] = useState(false)
   const changer = <K extends keyof ValeursCompte>(cle: K, valeur: ValeursCompte[K]) =>
     setValeurs((precedentes) => ({ ...precedentes, [cle]: valeur }))
+
+  const ouvertureIncomplete = valeurs.soldeOuverture.trim() === '' || valeurs.soldeOuvertureAu === ''
+  const recree = ouvertureIncomplete ? avertirCompteRecree(valeurs.iban) : null
 
   const enregistrer = async () => {
     if (enCours) return
@@ -147,6 +155,16 @@ export function CompteBancaireModal({ compte, onClose, onEnregistrer }: Readonly
             />
           </Field>
         </FieldRow>
+        {/* Zone toujours présente : l'avertissement, qui paraît pendant la saisie, est annoncé aux lecteurs d'écran. */}
+        <div aria-live="polite">
+          {recree && (
+            <div style={{ marginTop: 12 }}>
+              <Alert kind="warn" icon="alert" title={recree.titre}>
+                {recree.conseil}
+              </Alert>
+            </div>
+          )}
+        </div>
         {valeurs.nature === 'repris_ancien_gestionnaire' && (
           <CaseModifiable
             libelle="Tenait le fonds de travaux"
