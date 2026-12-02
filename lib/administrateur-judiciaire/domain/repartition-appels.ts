@@ -136,8 +136,8 @@ export type NatureEcheance = 'budget' | 'travaux' | 'fonds_travaux'
 const CONTREPARTIE_PAR_DEFAUT: Record<NatureEcheance, string> = { budget: '70100', travaux: '10200', fonds_travaux: '10500' }
 
 /**
- * Type d'appel de chaque nature d'échéance (TYPE_APPEL_LIE_AU_MOUVEMENT), porté par l'origine des lignes de l'appel
- * (décision du 30/11/2026, questions produit, F109) : la même table que celle des postes
+ * Type d'appel Gestéam de chaque nature d'échéance (TYPE_APPEL_LIE_AU_MOUVEMENT), porté par l'origine des lignes de
+ * l'appel (décision du 30/11/2026, questions produit, F109) et par les postes de dette
  * (imputation-encaissements.postesDepuisAvis).
  */
 export const TYPE_APPEL_DE_LA_NATURE: Readonly<Record<NatureEcheance, TypeAppelLieAuMouvement>> = {
