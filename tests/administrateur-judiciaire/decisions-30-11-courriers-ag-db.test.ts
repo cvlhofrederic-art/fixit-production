@@ -14,6 +14,7 @@ import {
   changerStatutAg,
   corrigerDateEffetStatutAg,
   historiqueStatutAg,
+  historiqueStatutAgCorrige,
   rattacherPreuveNotification,
 } from '@/lib/administrateur-judiciaire/db/statut-assemblee'
 import { etatNotificationCourrier } from '@/lib/administrateur-judiciaire/domain/courriers'
@@ -259,6 +260,28 @@ describe('F18 — db/statut-assemblee : corrigerDateEffetStatutAg', () => {
     ])
     // l'historique brut garde tout : deux lignes de statut, deux corrections
     expect(await historiqueStatutAg(ag.id)).toHaveLength(4)
+  })
+
+  it('relecture : l’historique à afficher rend une ligne par statut, à sa date corrigée ; l’historique brut garde les corrections', async () => {
+    const { agId } = await agNotifiee()
+    const origine = await lignePvSigne(agId)
+    const { correction } = await corrigerDateEffetStatutAg(agId, { ligneId: origine.id, dateEffet: '2026-02-14', motif: 'Erreur de saisie', actor: 'collab-1' })
+    // brut : deux lignes « PV signé », la correction se reconnaît à corrigeLigneId
+    const brut = await historiqueStatutAg(agId)
+    expect(brut.filter((l) => l.statutNouveau === 'PV signé')).toHaveLength(2)
+    expect(brut.filter((l) => l.corrigeLigneId).map((l) => l.id)).toEqual([correction.id])
+    // corrigé : une ligne par statut ; « PV signé » à la date corrigée, la date saisie gardée à côté
+    const corrige = await historiqueStatutAgCorrige(agId)
+    expect(corrige.map((l) => [l.statutNouveau, l.dateEffet, l.dateEffetSaisie ?? null])).toEqual([
+      ['Convoquée', '2026-01-20', null],
+      ['PV signé', '2026-02-14', '2026-02-17'],
+      ['Notifiée', '2026-02-18', null],
+    ])
+    expect(corrige.some((l) => l.corrigeLigneId)).toBe(false)
+    expect(corrige.find((l) => l.statutNouveau === 'PV signé')?.id).toBe(origine.id)
+    // sans correction : les mêmes lignes que l'historique brut
+    const autre = await agNotifiee()
+    expect(await historiqueStatutAgCorrige(autre.agId)).toEqual(await historiqueStatutAg(autre.agId))
   })
 
   it('une ligne de correction ne se rattache pas à un courrier comme preuve de notification', async () => {

@@ -3,7 +3,13 @@ import { journaliserActivite } from '@/lib/administrateur-judiciaire/db/reposito
 import { ajDb, type Ag, type ChangementStatut } from '@/lib/administrateur-judiciaire/db/schema'
 import type { StatutAssemblee } from '@/lib/data/referentiels-gesteam-judiciaire'
 import { dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
-import { corrigerDateEffet, historiqueTrie, preparerChangementStatutAg } from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
+import {
+  corrigerDateEffet,
+  historiqueCorrige,
+  historiqueTrie,
+  preparerChangementStatutAg,
+  type LigneHistoriqueCorrigee,
+} from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
 
 /**
  * Seul point d'écriture du statut d'une assemblée générale (T12). Dans une même transaction : contrôle du changement
@@ -58,13 +64,25 @@ export function changerStatutAg(
 }
 
 /**
- * Historique des statuts d'une AG, du plus ancien au plus récent (par date d'effet) : toutes les lignes, corrections de
- * date comprises (F18), telles qu'elles sont écrites. Les calculs du domaine y lisent la date corrigée
- * (historiqueCorrige, domain/statut-assemblee.ts).
+ * Historique BRUT des statuts d'une AG, du plus ancien au plus récent (par date d'effet) : toutes les lignes, corrections
+ * de date comprises (F18), telles qu'elles sont écrites. Une ligne de correction se reconnaît à `corrigeLigneId` : elle
+ * porte le même statut des deux côtés (« PV signé » vers « PV signé ») et n'est pas un changement de statut. Les calculs
+ * du domaine y lisent la date corrigée (historiqueCorrige, domain/statut-assemblee.ts). Pour afficher ou compter les
+ * statuts, lire historiqueStatutAgCorrige ; une requête sur l'index `statutNouveau` écarte les lignes qui portent
+ * `corrigeLigneId`.
  */
 export async function historiqueStatutAg(agId: string): Promise<ChangementStatut[]> {
   const lignes = await ajDb.changementsStatut.where('[entiteType+entiteId]').equals(['ag', agId]).toArray()
   return historiqueTrie(lignes, agId)
+}
+
+/**
+ * Historique des statuts d'une AG tel qu'un écran le montre (F18, relecture) : une ligne par changement de statut, à sa
+ * date d'effet corrigée quand une correction la remplace (`dateEffetSaisie` garde alors la date d'origine) ; les lignes
+ * de correction n'y figurent pas. Même lecture que les calculs du domaine (historiqueCorrige).
+ */
+export async function historiqueStatutAgCorrige(agId: string): Promise<LigneHistoriqueCorrigee<ChangementStatut>[]> {
+  return historiqueCorrige(await historiqueStatutAg(agId), agId)
 }
 
 export interface SaisieCorrectionDateEffetAg {
