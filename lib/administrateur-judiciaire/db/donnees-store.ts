@@ -50,6 +50,7 @@ import { piecesRepriseRecues } from '@/lib/administrateur-judiciaire/domain/repr
 import { STATUT_MANDAT_A_LA_CREATION } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { AUJOURDHUI } from '@/lib/administrateur-judiciaire/mode'
 import { creerStore } from '@/lib/administrateur-judiciaire/store'
+import { logger } from '@/lib/logger'
 
 /**
  * Données de la base locale chargées en mémoire (une seule lecture de toutes les tables utiles), et actions
@@ -158,6 +159,21 @@ function enFileImportCoproprietaires<T>(executer: () => Promise<T>): Promise<T> 
   return execution
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F30) : les « En cours » enregistrés deviennent « En gestion », une seule
+ * fois, avec une trace au journal d'activité (sans version de base). Si la base refuse l'écriture (disque plein, quota du
+ * navigateur), le chargement continue avec les mandats lus : un « En cours » reste suivi, et la conversion est retentée au
+ * chargement suivant.
+ */
+async function convertirStatutsSiPossible(mandats: Mandat[]): Promise<Mandat[]> {
+  try {
+    return await convertirStatutsMandatsEnregistres(mandats)
+  } catch (erreur) {
+    logger.warn('VitFix · conversion des statuts de mandat non enregistrée, retentée au prochain chargement', erreur)
+    return mandats
+  }
+}
+
 export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
   coproprietes: [],
   mandats: [],
@@ -213,9 +229,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
           repoJournaux.list(),
           repoDocuments.list(),
         ])
-        // Décision du 30/11/2026 (questions produit, F30) : les « En cours » enregistrés deviennent « En gestion », une
-        // seule fois, avec une trace au journal d'activité (sans version de base).
-        const mandats = await convertirStatutsMandatsEnregistres(mandatsLus)
+        const mandats = await convertirStatutsSiPossible(mandatsLus)
         set({
           coproprietes,
           mandats,

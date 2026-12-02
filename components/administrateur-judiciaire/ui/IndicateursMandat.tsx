@@ -31,7 +31,9 @@ export interface IndicateursMandatProps {
 
 /**
  * Teinte de la pastille « Échéance » de la fiche : celle du premier indicateur, sinon celle du statut. La pastille suivait
- * l'état écrit dans le statut ; sans cette règle, elle passerait au vert avec « En gestion », même terme dépassé.
+ * l'état écrit dans le statut : cette règle garde ses couleurs aux quatre mandats de démonstration. Limites, soumises au
+ * référent produit : une échéance dépassée sans demande de prorogation datée n'a aucun indicateur et garde la couleur du
+ * statut (vert) ; « Notification en cours » colore une échéance avec laquelle elle n'a pas de rapport.
  */
 export function teinteEcheance(copro: VueIndicateursMandat & { pill: string }, aujourdhui: string = DATE_DU_JOUR_ISO): string {
   const [premier] = indicateursDeLaVue(copro, aujourdhui)

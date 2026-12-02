@@ -11,6 +11,7 @@ import { conversionsStatutsMandats, convertirStatutMaquette } from '@/lib/admini
  *   est relu dans la transaction avant d'écrire : un mandat qu'une autre fenêtre vient de convertir n'est pas réécrit.
  * - Tracée : chaque mandat converti laisse une entrée au journal d'activité (état avant et après), sous l'auteur
  *   ACTEUR_CONVERSION_STATUT_MANDAT ; mandat et journal sont écrits dans la même transaction (tout ou rien).
+ * - Écriture refusée par la base (disque plein, quota) : l'erreur est levée ici, et le chargement garde les mandats lus.
  * - Toute autre valeur hors référentiel (« Échéance proche », « Prorogation demandée », « Notification en cours »…) reste
  *   enregistrée telle quelle : elle demeure signalée inconnue, et le mandat reste suivi (domain/statut-mandat.ts).
  */
