@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MODES_NOTIFICATION, preparerCourrier, proposerModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
 import {
@@ -41,6 +43,15 @@ import {
   syndicatsDUneAdresseSaisie,
   type AdresseDatee,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import type { VoteAssemblee } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
+import {
+  creerResolution,
+  voterCandidature,
+  voterResolution,
+  voterSecondVote,
+  type Resolution,
+  type SaisieResolution,
+} from '@/lib/administrateur-judiciaire/domain/resolutions-ag'
 import {
   controlerChaineStatutsAg,
   controlerPreuveNotificationAg,
@@ -870,5 +881,95 @@ describe('F18 (2) — « Notifiée » sans ligne avant elle : la date de l’AG 
     expect(f18).toMatch(/les calculs lisent la date corrigée/)
     expect(f18).toMatch(/\(2\) quand « Notifiée » n'a aucune ligne avant elle/)
     expect(f18).toMatch(/D\. 1967 art\. 17, al\. 1, relu sur Légifrance le 02\/12\/2026/)
+  })
+})
+
+// ─── F19 — mise en concurrence : pas de second vote avant le premier vote de chaque candidature ─────────────────
+
+const VOTE: VoteAssemblee = { voixTotales: 10_000, membresTotaux: 40, pour: 0, contre: 0, abstention: 0, membresPour: 0 }
+const vote = (surcharge: Partial<VoteAssemblee> = {}): VoteAssemblee => ({ ...VOTE, ...surcharge })
+
+const CANDIDATURES = [
+  { id: 'cand-a', libelle: ' Entreprise   A ' },
+  { id: 'cand-b', libelle: 'Entreprise B' },
+] as const
+
+const resolutionEnConcurrence = (surcharge: Partial<SaisieResolution> = {}): Resolution =>
+  creerResolution({ id: 'R7', agId: 'AG-2026', numero: 7, intitule: 'Contrat d’entretien', majorite: 'art25', candidatures: CANDIDATURES, ...surcharge })
+
+describe('F19 — mise en concurrence (D. 1967 art. 19) : une liste de candidatures sur la résolution', () => {
+  it('le champ est facultatif : sans lui, la résolution et son second vote ne changent pas', () => {
+    const sans = creerResolution({ id: 'R5', agId: 'AG-2026', numero: 5, intitule: 'Travaux', majorite: 'art25' })
+    expect(sans).not.toHaveProperty('candidatures')
+    const second = voterResolution(sans, vote({ pour: 4_000, contre: 3_000 }))
+    expect(second.etat).toBe('second_vote')
+    expect(voterSecondVote(second, vote({ pour: 4_000, contre: 3_000 })).etat).toBe('adoptee')
+  })
+
+  it('une résolution porte ses candidatures, chacune sans premier vote au départ', () => {
+    expect(resolutionEnConcurrence().candidatures).toEqual([
+      { id: 'cand-a', libelle: 'Entreprise A', premierVote: null },
+      { id: 'cand-b', libelle: 'Entreprise B', premierVote: null },
+    ])
+    expect(() => resolutionEnConcurrence({ candidatures: [CANDIDATURES[0]] })).toThrow(/au moins deux candidatures/)
+    expect(() => resolutionEnConcurrence({ candidatures: [] })).toThrow(/au moins deux candidatures/)
+    expect(() => resolutionEnConcurrence({ candidatures: [CANDIDATURES[0], { id: 'cand-a', libelle: 'Autre' }] })).toThrow(/candidature « cand-a » en double/)
+    expect(() => resolutionEnConcurrence({ candidatures: [CANDIDATURES[0], { id: ' ', libelle: 'Autre' }] })).toThrow(/identifiant de candidature/)
+    expect(() => resolutionEnConcurrence({ candidatures: [CANDIDATURES[0], { id: 'cand-b', libelle: ' ' }] })).toThrow(/libellé/)
+  })
+
+  it('le second vote est refusé tant que chaque candidature n’a pas eu son premier vote', () => {
+    // premier vote : le tiers des voix sans la majorité de l'art. 25 ouvre le second vote de l'art. 25-1
+    const premier = voterResolution(resolutionEnConcurrence(), vote({ pour: 4_000, contre: 3_000 }))
+    expect(premier.etat).toBe('second_vote')
+    const secondVote = vote({ pour: 4_000, contre: 3_000 })
+    expect(() => voterSecondVote(premier, secondVote)).toThrow(
+      /Résolution 7 : second vote refusé, mise en concurrence : les candidatures « Entreprise A », « Entreprise B » n'ont pas eu leur premier vote.*D\. 1967 art\. 19/,
+    )
+    const apresA = voterCandidature(premier, 'cand-a', vote({ pour: 4_000, contre: 3_000 }))
+    expect(() => voterSecondVote(apresA, secondVote)).toThrow(/la candidature « Entreprise B » n'a pas eu son premier vote/)
+    const apresB = voterCandidature(apresA, 'cand-b', vote({ pour: 2_000, contre: 5_000 }))
+    expect(apresB.candidatures?.map((c) => [c.id, c.premierVote?.adopte, c.premierVote?.majorite])).toEqual([
+      ['cand-a', false, 'art25'],
+      ['cand-b', false, 'art25'],
+    ])
+    expect(voterSecondVote(apresB, secondVote)).toMatchObject({ etat: 'adoptee', secondVote: { majorite: 'art24', adopte: true } })
+    // les résolutions reçues ne sont pas modifiées
+    expect(premier.candidatures?.every((c) => c.premierVote === null)).toBe(true)
+  })
+
+  it('même règle pour le second vote de l’art. 26-1', () => {
+    const premier = voterResolution(resolutionEnConcurrence({ majorite: 'art26' }), vote({ pour: 6_000, contre: 1_000, membresPour: 20 }))
+    expect(premier).toMatchObject({ etat: 'second_vote', suite: { fondement: 'L. 1965 art. 26-1' } })
+    expect(() => voterSecondVote(premier, vote({ pour: 6_000 }))).toThrow(/second vote refusé, mise en concurrence/)
+    const votees = ['cand-a', 'cand-b'].reduce((r, id) => voterCandidature(r, id, vote({ pour: 6_000, contre: 1_000, membresPour: 20 })), premier)
+    expect(voterSecondVote(votees, vote({ pour: 6_000 })).etat).toBe('adoptee')
+  })
+
+  it('le premier vote d’une candidature se fait à la majorité de la résolution, une seule fois, avant que la résolution soit close', () => {
+    const resolution = resolutionEnConcurrence()
+    const votee = voterCandidature(resolution, 'cand-a', vote({ pour: 6_000 }))
+    expect(votee.candidatures?.[0].premierVote).toMatchObject({ majorite: 'art25', adopte: true })
+    // le premier vote d'une candidature ne change pas l'état de la résolution
+    expect(votee.etat).toBe('a_voter')
+    expect(() => voterCandidature(votee, 'cand-a', vote({ pour: 6_000 }))).toThrow(/la candidature « Entreprise A » a déjà eu son premier vote/)
+    expect(() => voterCandidature(resolution, 'cand-z', vote())).toThrow(/candidature « cand-z » inconnue/)
+    const sans = creerResolution({ id: 'R5', agId: 'AG-2026', numero: 5, intitule: 'Travaux', majorite: 'art25' })
+    expect(() => voterCandidature(sans, 'cand-a', vote())).toThrow(/ne porte aucune candidature/)
+    const adoptee = voterResolution(resolution, vote({ pour: 6_000 }))
+    expect(() => voterCandidature(adoptee, 'cand-a', vote())).toThrow(/elle est adoptée/)
+  })
+
+  it('en-tête : la décision F19 remplace la marque 🔴 ; l’amendement reste hors champ ; majorites-ag.ts renvoie à F20', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'resolutions-ag.ts'), 'utf8').replaceAll('\r\n', '\n')
+    const enTete = source.slice(0, source.indexOf('\n */')).replaceAll(/\n \*\s+/g, ' ')
+    expect(enTete).not.toContain('🔴')
+    expect(enTete).not.toMatch(/la correction de l'écran attend/)
+    const f19 = enTete.slice(enTete.indexOf('Décision du 30/11/2026 (questions produit, F19)'))
+    expect(f19).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F19\) : la mise en concurrence est gérée/)
+    expect(f19).toMatch(/le second vote de l'art\. 25-1 ou de l'art\. 26-1 est refusé tant que chaque candidature n'a pas eu son premier vote/)
+    expect(f19).toMatch(/D\. 1967 art\. 19, relu sur Légifrance le 02\/12\/2026/)
+    expect(f19).toMatch(/Le contenu d'un amendement n'est pas géré : texte libre, déjà porté par le procès-verbal/)
+    expect(f19).toMatch(/majorites-ag\.ts \(calculateur affiché\) : correction décidée le 30\/11\/2026 \(questions produit, F20\), faite avec l'écran/)
   })
 })
