@@ -25,6 +25,8 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
  * Réponses du référent métier du 28/11/2026 (PR 848) : solde de FIN de journée (point 2, choix B : seules les lignes
  * datées après son jour s'y ajoutent) ; solde d'ouverture daté après un arrêté du compte refusé (point 4, choix A) ;
  * arrêté daté avant le solde d'ouverture refusé, « solde inconnu avant le JJ/MM/AAAA » (point 5, choix A).
+ * Réponse du référent métier du 01/12/2026 (PR 848, page de validation, point 5, choix B) : plusieurs arrêtés clôturés à
+ * déclôturer, le refus dit de le faire un par un, chaque arrêté déclôturé abandonné avant le précédent (phrase de la PR 847).
  * Base de démonstration (jour figé au 04/06/2026).
  */
 
@@ -296,6 +298,42 @@ describe('modification du solde d’ouverture et arrêtés clôturés', () => {
     await decloturerArreteCompte(quinze.id)
     await enregistrerCompteBancaire('C2', saisie(ouverture('900', '2026-05-01')), { id })
     expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 90_000, soldeOuvertureAu: '2026-05-01' })
+  })
+
+  it('deux arrêtés clôturés couvrent la date : le refus dit de les déclôturer un par un, chaque arrêté déclôturé abandonné avant le précédent, et ce chemin marche', async () => {
+    // Réponse du référent métier du 01/12/2026 (PR 848, point 5, choix B) : la phrase du refus d'import de la PR 847.
+    const { id } = await enregistrerCompteBancaire('C2', saisie(ouverture('1 000,00', '2026-05-01')))
+    await importerReleveSurCompte('C2', id, RELEVE)
+    // 1 000,00 + 450,00 au 15/05 ; 1 329,50 au 31/05.
+    const quinze = await ouvrirArreteCompte(id, { dateArrete: '2026-05-15', soldeBanqueCentimes: 145_000 })
+    await cloturerArreteCompte(quinze.id)
+    const mai = await ouvrirArreteCompte(id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 132_950 })
+    await cloturerArreteCompte(mai.id)
+    await expect(enregistrerCompteBancaire('C2', saisie(ouverture('900', '2026-05-01')), { id })).rejects.toThrow(
+      new Error(
+        'Solde d’ouverture non modifié : 2 arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du 31/05/2026, ' +
+          'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. ' +
+          'Un abandon est définitif : l’arrêté abandonné est à refaire.',
+      ),
+    )
+    // « Du plus récent au plus ancien » : le plus ancien ne se déclôture pas en premier.
+    await expect(decloturerArreteCompte(quinze.id)).rejects.toThrow('Déclôture refusée : seul le dernier arrêté clôturé du compte peut être déclôturé.')
+    await decloturerArreteCompte(mai.id)
+    // « En abandonnant chaque arrêté déclôturé avant de déclôturer le précédent » : sans l'abandon, la déclôture suivante est refusée.
+    await expect(decloturerArreteCompte(quinze.id)).rejects.toThrow('Déclôture refusée : un arrêté est en cours sur ce compte.')
+    // Tant que l'arrêté du 15/05 est clôturé, le solde d'ouverture reste refusé : un seul arrêté clôturé couvre encore sa date.
+    await expect(enregistrerCompteBancaire('C2', saisie(ouverture('900', '2026-05-01')), { id })).rejects.toThrow(
+      'Solde d’ouverture non modifié : l’arrêté clôturé du 15/05/2026 couvre sa date. Déclôturer d’abord cet arrêté (après avoir abandonné l’arrêté en cours du 31/05/2026).',
+    )
+    await abandonnerArreteCompte(mai.id)
+    await decloturerArreteCompte(quinze.id)
+    // Le plus ancien, déclôturé en dernier, n'a pas à être abandonné : de nouveau en cours, il se recalcule.
+    await enregistrerCompteBancaire('C2', saisie(ouverture('900', '2026-05-01')), { id })
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 90_000, soldeOuvertureAu: '2026-05-01' })
+    // L'arrêté du 31/05, abandonné, ne compte plus (un abandon est définitif) : il reste l'arrêté du 15/05, en cours.
+    const { arretes } = await listerArretes(id)
+    expect(arretes.map((arrete) => [arrete.dateArrete, arrete.statut])).toEqual([['2026-05-15', 'En cours']])
+    expect(await ajDb.rapprochements.get(mai.id)).toMatchObject({ statut: 'Abandonné' })
   })
 
   it('arrêté illisible sur le compte (il pourrait cacher un arrêté clôturé) : modification refusée', async () => {

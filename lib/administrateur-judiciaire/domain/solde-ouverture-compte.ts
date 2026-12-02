@@ -59,11 +59,19 @@ import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain
  *   clôture par db/rapprochements.ts). Le même jour est admis des deux côtés : avec un solde de fin de journée, l'arrêté
  *   de ce jour a pour solde compta le solde d'ouverture lui-même. La réponse ne nommait que l'arrêté clôturé : l'arrêté
  *   en cours est traité de même, faute de quoi il resterait un arrêté en cours daté avant le solde d'ouverture, que sa
- *   clôture refuserait (choix à soumettre au référent métier). Le refus du solde d'ouverture dit la marche à suivre,
- *   comme le refus voisin (retours de relecture du 28/11/2026, textes à valider par le référent métier) : le dater au
- *   plus tard du jour du premier arrêté ; ou, quand ce premier arrêté est en cours, l'abandonner d'abord. Quand ce
- *   premier arrêté est clôturé, cette date n'est admise qu'après avoir déclôturé les arrêtés clôturés du compte, et la
- *   déclôture qu'après avoir abandonné l'arrêté en cours s'il y en a un : le refus dit l'un et l'autre ;
+ *   clôture refuserait (choix validé le 01/12/2026, page de validation, point 4). Le refus du solde d'ouverture
+ *   dit la marche à suivre, comme le refus voisin (retours de relecture du 28/11/2026, textes validés le 01/12/2026, même
+ *   page, point 2) : le dater au plus tard du jour du premier arrêté ; ou, quand ce premier arrêté est en cours,
+ *   l'abandonner d'abord. Quand ce premier arrêté est clôturé, cette date n'est admise qu'après avoir déclôturé les
+ *   arrêtés clôturés du compte, et la déclôture qu'après avoir abandonné l'arrêté en cours s'il y en a un : le refus dit
+ *   l'un et l'autre ;
+ * - plusieurs arrêtés clôturés à déclôturer (réponse du référent métier du 01/12/2026, PR 848, page de validation,
+ *   point 5, choix B : « Reprendre dans ces deux refus la phrase de #847 ») : seul le dernier arrêté clôturé se
+ *   déclôture, et jamais tant qu'un arrêté est en cours ; un arrêté déclôturé redevient « en cours ». Les deux refus
+ *   (solde d'ouverture daté après le premier arrêté, arrêtés clôturés qui couvrent sa date) disent donc, comme le refus
+ *   d'import de la PR 847 (domain/periode-arretee.ts, motifPeriodeArretee), de les déclôturer un par un, du plus
+ *   récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent, et qu'un abandon
+ *   est définitif (UN_PAR_UN). Un seul arrêté clôturé : rien à enchaîner, la phrase n'est pas dite ;
  * - solde d'ouverture illisible (même réponse, point 8, choix A) : des champs enregistrés hors de l'écran, sans date ou
  *   mal formés, n'entrent toujours dans aucun solde, mais soldeOuvertureIllisible les reconnaît, pour que l'écran les
  *   signale par un bandeau au lieu de les ignorer en silence.
@@ -160,6 +168,14 @@ type ArreteDuCompte = ChangementSoldeOuverture['arretes'][number]
 const REGLE_PREMIER_ARRETE = 'Un solde d’ouverture se date avant le premier arrêté du compte, ou le même jour.'
 
 /**
+ * Façon de déclôturer plusieurs arrêtés clôturés, dite par les deux refus du solde d'ouverture (réponse du référent
+ * métier du 01/12/2026, PR 848, point 5, choix B) : la phrase du refus d'import de la PR 847, mot pour mot
+ * (domain/periode-arretee.ts, motifPeriodeArretee ; un test tient les deux textes ensemble). Elle suit le verbe du refus.
+ */
+const UN_PAR_UN =
+  'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
+
+/**
  * Marche à suivre dite à la fin du même refus, comme le fait le refus voisin (« Déclôturer d'abord… ») : dater le solde
  * d'ouverture au plus tard du jour du premier arrêté du compte.
  * - Premier arrêté en cours : c'est le seul arrêté du compte (un arrêté s'ouvre après le dernier). La date conseillée
@@ -169,7 +185,8 @@ const REGLE_PREMIER_ARRETE = 'Un solde d’ouverture se date avant le premier ar
  *   tour sans le dire. Abandonner l'arrêté en cours, s'il y en a un, ne suffit pas, mais c'est un préalable : tant
  *   qu'il existe, la déclôture est refusée (domain/rapprochement-bancaire.ts, decloturerArrete). Le refus le dit donc
  *   lui aussi, comme le refus voisin, et nomme alors l'arrêté à déclôturer par sa date, « cet arrêté » pouvant se lire
- *   de l'arrêté en cours (retour de relecture du 28/11/2026, texte à valider par le référent métier).
+ *   de l'arrêté en cours (retour de relecture du 28/11/2026, texte validé par le référent métier le 01/12/2026).
+ *   Plusieurs arrêtés clôturés : le refus dit en plus de les déclôturer un par un (UN_PAR_UN).
  */
 function marcheApresPremierArrete(premier: ArreteDuCompte, arretes: readonly ArreteDuCompte[]): string {
   const jour = dateIsoVersFr(premier.dateArrete)
@@ -177,9 +194,11 @@ function marcheApresPremierArrete(premier: ArreteDuCompte, arretes: readonly Arr
   if (premier.statut === 'En cours') return `${dater}, ou abandonner d’abord cet arrêté en cours.`
   const plusieurs = arretes.filter((arrete) => arrete.statut === 'Clôturé').length > 1
   const enCours = arretes.find((arrete) => arrete.statut === 'En cours')
-  if (!enCours) return `${dater}, après avoir déclôturé ${plusieurs ? 'les arrêtés clôturés du compte' : 'cet arrêté'}.`
-  const declotures = plusieurs ? 'les arrêtés clôturés du compte' : `celui du ${jour}`
-  return `${dater}, après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours.dateArrete)}, puis déclôturé ${declotures}.`
+  // Plusieurs arrêtés clôturés : la façon de les déclôturer suit, et finit la phrase.
+  const tous = plusieurs ? `les arrêtés clôturés du compte ${UN_PAR_UN}` : null
+  if (!enCours) return `${dater}, après avoir déclôturé ${tous ?? 'cet arrêté.'}`
+  const declotures = tous ?? `celui du ${jour}.`
+  return `${dater}, après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours.dateArrete)}, puis déclôturé ${declotures}`
 }
 
 /**
@@ -215,14 +234,15 @@ export function refusArreteAvantOuverture(dateArrete: string, ouverture: SoldeOu
  * dont un arrêté clôturé couvre la date du solde d'ouverture, l'ancienne ou la nouvelle (arrêté daté de ce jour ou
  * d'après) : le solde compta figé de cet arrêté a été calculé avec l'ancien solde d'ouverture, ou sans le nouveau. Sans
  * changement, rien n'est refusé. Le refus dit la marche à suivre en entier : déclôturer, après avoir abandonné l'arrêté
- * en cours du compte s'il y en a un (tant qu'il existe, la déclôture est refusée elle aussi).
+ * en cours du compte s'il y en a un (tant qu'il existe, la déclôture est refusée elle aussi) ; plusieurs arrêtés
+ * clôturés couvrent la date : les déclôturer un par un, chaque arrêté déclôturé abandonné avant le précédent (UN_PAR_UN).
  * Refuse aussi, et d'abord, un solde d'ouverture daté APRÈS un arrêté du compte, clôturé ou en cours (réponse du
  * référent métier du 28/11/2026, PR 848, point 4, choix A ; voir l'en-tête) : la date elle-même est refusée, déclôturer
  * n'y changerait rien. Le refus nomme le premier arrêté du compte et dit lui aussi la marche à suivre : dater le solde
  * d'ouverture au plus tard de ce jour, ou abandonner d'abord cet arrêté quand il est en cours ; quand il est clôturé,
- * le dater ainsi après avoir déclôturé les arrêtés clôturés du compte, l'arrêté en cours abandonné d'abord s'il y en a
- * un. Le même jour n'est pas « après ». Retirer le solde d'ouverture, ou le laisser tel quel, n'est jamais refusé par
- * cette règle.
+ * le dater ainsi après avoir déclôturé les arrêtés clôturés du compte (un par un s'il y en a plusieurs, UN_PAR_UN),
+ * l'arrêté en cours abandonné d'abord s'il y en a un. Le même jour n'est pas « après ». Retirer le solde d'ouverture,
+ * ou le laisser tel quel, n'est jamais refusé par cette règle.
  */
 export function verifierChangementSoldeOuverture({ avant, apres, compteActif, arretes }: ChangementSoldeOuverture): void {
   if (memeSoldeOuverture(avant, apres)) return
@@ -242,6 +262,6 @@ export function verifierChangementSoldeOuverture({ avant, apres, compteActif, ar
   throw new Error(
     couvrants.length === 1
       ? `Solde d’ouverture non modifié : l’arrêté clôturé du ${dernier} couvre sa date. Déclôturer d’abord cet arrêté${apresAbandon}.`
-      : `Solde d’ouverture non modifié : ${couvrants.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}.`,
+      : `Solde d’ouverture non modifié : ${couvrants.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`,
   )
 }
