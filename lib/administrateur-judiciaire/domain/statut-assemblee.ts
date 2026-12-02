@@ -64,8 +64,12 @@ import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-
  *     le jour de l'assemblée, et donne un avertissement au-delà du huitième jour suivant l'assemblée (D. 1967 art. 17,
  *     al. 1, relu sur Légifrance le 02/12/2026) ; les calculs lisent la date corrigée (historiqueCorrige) ; (2) quand
  *     « Notifiée » n'a aucune ligne avant elle (passage de « Projet » hors séquence), la borne est la date de l'assemblée,
- *     toujours connue, quand l'appelant la donne (dateAg) : un courrier déposé, présenté ou avisé avant le jour de
- *     l'assemblée ne notifie pas son procès-verbal (L. 1965 art. 42, al. 2, relu le même jour) ;
+ *     toujours connue, que l'appelant donne (dateAg) : un courrier déposé, présenté ou avisé avant le jour de
+ *     l'assemblée ne notifie pas son procès-verbal (L. 1965 art. 42, al. 2, relu le même jour) ; relecture : dans ce
+ *     cas, s'il ne la donne pas, le délai n'est pas calculé et la notification n'est pas tenue pour prouvée (refus
+ *     statuts_incomplets, après les autres causes : rien ne permet de vérifier que le courrier ne précède pas
+ *     l'assemblée) ; dès qu'une ligne précède « Notifiée », elle reste la borne et la date de l'assemblée n'est pas
+ *     exigée ;
  *   - régime, accord, consentement et demande de voie postale jugés à la date du dépôt de l'envoi quand elle est saisie
  *     (sinon celle de l'événement), le point de départ restant le lendemain de l'événement (relecture du 14/11/2026,
  *     🔵 interprétation : l'expéditeur suit la règle en vigueur quand il envoie ; sondes P7, S5, S7) ;
@@ -486,6 +490,15 @@ interface BorneProcesVerbal {
   corrigee: boolean
 }
 
+/**
+ * Relecture de F18 (2) : « Notifiée » n'a aucune ligne avant elle et l'appelant n'a pas donné la date de l'assemblée :
+ * la borne des courriers ne peut pas être établie.
+ */
+const BORNE_NON_ETABLIE = 'non_etablie'
+
+/** Borne lue dans l'historique ; BORNE_NON_ETABLIE : à établir par la date de l'assemblée ; null : rien à comparer. */
+type BorneLue = BorneProcesVerbal | typeof BORNE_NON_ETABLIE | null
+
 function verifierDateAg(dateAg: string | null | undefined): string | null {
   if (dateAg === undefined || dateAg === null) return null
   if (!estDateIsoValide(dateAg)) throw new Error(`Date de l'assemblée invalide : « ${String(dateAg)} » (attendu AAAA-MM-JJ).`)
@@ -497,16 +510,19 @@ function verifierDateAg(dateAg: string | null | undefined): string | null {
  * « Notifiée » dans l'historique corrigé, « PV signé », ou la dernière ligne avant « Notifiée » si l'étape est sautée
  * (J2) ; sans « Notifiée », la dernière ligne (celle que « Notifiée » suivra). Décision du 30/11/2026 (questions produit,
  * F18) : la date lue est la date corrigée ; sans aucune ligne avant (« Notifiée » est la première, passage de « Projet »
- * hors séquence), la borne est la date de l'assemblée (`dateAg`), quand l'appelant la donne ; sinon null, rien à comparer.
+ * hors séquence), la borne est la date de l'assemblée (`dateAg`). Relecture : si l'appelant ne la donne pas alors que
+ * « Notifiée » est la première ligne, la borne n'est pas établie (BORNE_NON_ETABLIE) : la notification n'est pas tenue pour
+ * prouvée (courrierPreuve). Sans aucune ligne (ni « Notifiée »), null : rien à comparer, et rien n'est calculé.
  */
-function borneProcesVerbal(historique: LigneHistoriqueStatut[], agId: string, dateAg: string | null = null): BorneProcesVerbal | null {
+function borneProcesVerbal(historique: LigneHistoriqueStatut[], agId: string, dateAg: string | null = null): BorneLue {
   const lignes = historiqueCorrige(historique, agId)
   const rang = lignes.findLastIndex((ligne) => ligne.statutNouveau === 'Notifiée')
   let precedente: LigneHistoriqueCorrigee<LigneHistoriqueStatut> | undefined
   if (rang === -1) precedente = lignes.at(-1)
   else if (rang > 0) precedente = lignes[rang - 1]
   if (precedente !== undefined) return { statut: precedente.statutNouveau, date: precedente.dateEffet, corrigee: precedente.dateEffetSaisie !== undefined }
-  return dateAg === null ? null : { statut: null, date: dateAg, corrigee: false }
+  if (dateAg !== null) return { statut: null, date: dateAg, corrigee: false }
+  return rang === 0 ? BORNE_NON_ETABLIE : null
 }
 
 function etapeProcesVerbal(borne: BorneProcesVerbal): string {
@@ -527,9 +543,9 @@ function courrierAnterieur(
   courrier: CourrierNotification,
   date: string | null,
   quoi: string,
-  borne: BorneProcesVerbal | null,
+  borne: BorneLue,
 ): { cause: CauseDelaiNonCalcule; motif: string } | null {
-  if (borne === null || date === null || date >= borne.date) return null
+  if (borne === null || borne === BORNE_NON_ETABLIE || date === null || date >= borne.date) return null
   return {
     cause: 'courrier_anterieur_au_pv',
     motif: `Le courrier rattaché (id=${courrier.id}) date du ${fr(date)} (${quoi}), avant ${etapeProcesVerbal(borne)} : ${borne.statut === null ? MOTIF_ASSEMBLEE_TENUE_APRES : MOTIF_PV_SIGNE_APRES}`,
@@ -541,13 +557,15 @@ function courrierAnterieur(
  * elle n'est pas prouvée. `identiteId` : destinataire attendu (calcul par opposant ou défaillant : le courrier doit lui
  * être adressé, D. 1967 art. 18) ; null, non contrôlé. Un avis antérieur au dépôt n'est pas une preuve (comme à la saisie,
  * controlerAvisElectronique). `borne` : un courrier déposé, présenté ou avisé avant elle ne notifie pas le PV de cette
- * assemblée (courrier_anterieur_au_pv ; relecture du 14/11/2026, tour 2) ; null, non contrôlé.
+ * assemblée (courrier_anterieur_au_pv ; relecture du 14/11/2026, tour 2) ; null, non contrôlé ; BORNE_NON_ETABLIE
+ * (relecture de F18) : la preuve, établie par ailleurs, n'est pas retenue tant que la date de l'assemblée n'est pas
+ * donnée (statuts_incomplets), les autres causes passant avant.
  */
 function courrierPreuve(
   courrierId: string | null,
   courriers: readonly CourrierNotification[],
   identiteId: string | null,
-  borne: BorneProcesVerbal | null,
+  borne: BorneLue,
 ): PreuveNotification {
   if (!courrierId) return { cause: 'notification_absente', motif: 'Aucun courrier rattaché à la notification.' }
   const courrier = courriers.find((candidat) => candidat.id === courrierId)
@@ -568,7 +586,14 @@ function courrierPreuve(
   const depart = departDelaiNotification(courrier)
   if (depart.etat === 'non_calculable') return preuveNonEtablie(courrier, depart)
   const quoi = depart.mode === 'lrar' ? 'première présentation' : "transmission de l'avis électronique"
-  return courrierAnterieur(courrier, depart.evenement, quoi, borne) ?? { courrier, depart }
+  const presenteAvant = courrierAnterieur(courrier, depart.evenement, quoi, borne)
+  if (presenteAvant !== null) return presenteAvant
+  if (borne === BORNE_NON_ETABLIE)
+    return {
+      cause: 'statuts_incomplets',
+      motif: `« Notifiée » n'a aucune ligne avant elle dans l'historique de l'assemblée et la date de la tenue de l'assemblée n'est pas fournie : rien ne permet de vérifier que le courrier rattaché (id=${courrier.id}) ne précède pas l'assemblée, dont il ne notifierait pas le procès-verbal (L. 1965 art. 42, al. 2 ; décision du 30/11/2026, F18). Fournir la date de l'assemblée.`,
+    }
+  return { courrier, depart }
 }
 
 /** Motif d'une notification dont le départ n'est pas calculable (courriers.departDelaiNotification). */
@@ -632,7 +657,7 @@ interface ParametresNotification {
   voie: ContexteVoieNotification
   reporterAuJourOuvrable: boolean
   /** Ligne qui précède la notification (borneProcesVerbal) : un courrier antérieur ne notifie pas ce PV. */
-  borne: BorneProcesVerbal | null
+  borne: BorneLue
 }
 
 /**
@@ -683,7 +708,7 @@ export interface OptionsDelaiContestation {
   professionnel?: boolean | null
   /**
    * Jour de la tenue de l'assemblée (AAAA-MM-JJ ; F18) : borne des courriers quand « Notifiée » n'a aucune ligne avant
-   * elle ; absent ou null : rien à comparer dans ce cas, comme avant la décision.
+   * elle ; absent ou null dans ce cas : délai non calculé (statuts_incomplets), la borne ne peut pas être établie.
    */
   dateAg?: string | null
 }
@@ -912,7 +937,10 @@ export function finDelaiContestationAgParDestinataire(
     notifications: readonly NotificationDestinataire[]
     voie?: ContexteVoieNotification
     reporterAuJourOuvrable?: boolean
-    /** Jour de la tenue de l'assemblée (F18) : borne des courriers quand « Notifiée » n'a aucune ligne avant elle. */
+    /**
+     * Jour de la tenue de l'assemblée (F18) : borne des courriers quand « Notifiée » n'a aucune ligne avant elle ; absent
+     * ou null dans ce cas : délai non calculé (statuts_incomplets).
+     */
     dateAg?: string | null
   },
 ): ResultatDelaiContestationAg {
@@ -1031,8 +1059,8 @@ export interface AlertePreuveNotification {
  * Contrôle la preuve de la dernière notification du PV d'une AG (R9, J1, J50) : elle doit être reliée à un courrier en
  * AR dont la première présentation est saisie (retiré ou non), ou à une notification électronique dont la transmission
  * de l'avis est saisie, et qui ne précède pas la ligne qui précède « Notifiée » (relecture du 14/11/2026, tour 2) ni,
- * sans ligne avant elle, la tenue de l'assemblée quand `dateAg` est donnée (F18).
- * Renvoie null si l'AG n'a pas été notifiée, ou si la notification est prouvée.
+ * sans ligne avant elle, la tenue de l'assemblée (`dateAg`, F18) ; dans ce dernier cas, sans `dateAg`, la notification
+ * n'est pas tenue pour prouvée (relecture). Renvoie null si l'AG n'a pas été notifiée, ou si la notification est prouvée.
  */
 export function controlerPreuveNotificationAg(
   historique: (LigneHistoriqueStatut & { courrierId: string | null })[],

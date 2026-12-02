@@ -915,9 +915,44 @@ describe('F18 (2) — « Notifiée » sans ligne avant elle : la date de l’AG 
     expect(refus.motif).toMatch(/date du 10\/02\/2026 \(première présentation\), avant la tenue de l'assemblée \(12\/02\/2026\)/)
   })
 
-  it('sans date de l’AG donnée par l’appelant, rien ne change : rien à comparer', () => {
-    expect(finDelaiContestationAg(seule, deposeLe('2026-02-11'), 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'calcule' })
-    expect(controlerPreuveNotificationAg(seule, deposeLe('2026-02-11'), 'ag-1')).toBeNull()
+  it('relecture : sans date de l’AG donnée par l’appelant, la borne n’est pas établie : délai non calculé, preuve non établie', () => {
+    // la veille de l'AG comme après elle : rien ne permet de comparer, le délai n'est pas calculé
+    for (const dateDepot of ['2026-02-11', '2026-02-12', '2026-02-16']) {
+      const refus = finDelaiContestationAg(seule, deposeLe(dateDepot), 'ag-1', { opposantsOuDefaillants: 1 })
+      expect(refus).toMatchObject({ etat: 'refuse', cause: 'statuts_incomplets' })
+      if (refus.etat !== 'refuse') throw new Error('refus attendu')
+      expect(refus.motif).toBe(
+        "Délai non calculé. « Notifiée » n'a aucune ligne avant elle dans l'historique de l'assemblée et la date de la tenue de l'assemblée n'est pas fournie : rien ne permet de vérifier que le courrier rattaché (id=k1) ne précède pas l'assemblée, dont il ne notifierait pas le procès-verbal (L. 1965 art. 42, al. 2 ; décision du 30/11/2026, F18). Fournir la date de l'assemblée.",
+      )
+    }
+    expect(finDelaiContestationAg(seule, deposeLe('2026-02-16'), 'ag-1', { opposantsOuDefaillants: 1, dateAg: null })).toMatchObject({ etat: 'refuse', cause: 'statuts_incomplets' })
+    const parDestinataire = finDelaiContestationAgParDestinataire(seule, deposeLe('2026-02-16'), 'ag-1', {
+      opposantsOuDefaillants: 1,
+      notifications: [{ identiteId: 'id-1', courrierId: 'k1' }],
+    })
+    expect(parDestinataire).toMatchObject({ etat: 'refuse', cause: 'statuts_incomplets' })
+    if (parDestinataire.etat !== 'refuse') throw new Error('refus attendu')
+    expect(parDestinataire.motif).toMatch(/Identité id-1 : « Notifiée » n'a aucune ligne avant elle.*Fournir la date de l'assemblée\./)
+    expect(controlerPreuveNotificationAg(seule, deposeLe('2026-02-16'), 'ag-1')).toMatchObject({
+      code: 'notification_non_prouvee',
+      motif: expect.stringMatching(/la date de la tenue de l'assemblée n'est pas fournie/),
+    })
+  })
+
+  it('relecture : une autre cause passe avant ; dès qu’une ligne précède « Notifiée », la date de l’AG n’est pas exigée', () => {
+    // courrier non rattaché, ou sans preuve : la cause à lever d'abord reste celle-là
+    const sansCourrier = [{ ...seule[0], courrierId: null }]
+    expect(finDelaiContestationAg(sansCourrier, deposeLe('2026-02-16'), 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'refuse', cause: 'notification_absente' })
+    const sansPresentation = [lrarF18({ datePremierePresentation: null })]
+    expect(finDelaiContestationAg(seule, sansPresentation, 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'refuse', cause: 'preuve_a_saisir' })
+    // « PV signé » (ou une autre ligne) avant « Notifiée » : elle est la borne, avec ou sans date de l'AG
+    const { correction } = corrigerDateEffet(AG_F18, CHAINE, saisieCorrection())
+    const corrige = [...CHAINE, { ...correction, id: 'c4' }]
+    expect(finDelaiContestationAg(corrige, [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'calcule' })
+    expect(controlerPreuveNotificationAg(corrige, [lrarF18()], 'ag-1')).toBeNull()
+    // sans « Notifiée » enregistrée : rien n'est calculé de toute façon, la date de l'AG n'est pas exigée non plus
+    expect(finDelaiContestationAg([], [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1 })).toEqual({ etat: 'non_notifiee' })
+    expect(controlerPreuveNotificationAg([], [lrarF18()], 'ag-1')).toBeNull()
   })
 
   it('une ligne précède « Notifiée » : elle reste la borne, la date de l’AG ne la remplace pas', () => {
@@ -941,6 +976,9 @@ describe('F18 (2) — « Notifiée » sans ligne avant elle : la date de l’AG 
     expect(f18).toMatch(/la ligne d'origine n'est jamais effacée/)
     expect(f18).toMatch(/les calculs lisent la date corrigée/)
     expect(f18).toMatch(/\(2\) quand « Notifiée » n'a aucune ligne avant elle/)
+    // relecture : la date de l'AG n'est plus un paramètre dont l'absence passe sans signal
+    expect(f18).toMatch(/s'il ne la donne pas, le délai n'est pas calculé et la notification n'est pas tenue pour prouvée/)
+    expect(f18).not.toMatch(/quand l'appelant la donne/)
     expect(f18).toMatch(/D\. 1967 art\. 17, al\. 1, relu sur Légifrance le 02\/12\/2026/)
   })
 })
