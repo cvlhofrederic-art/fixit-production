@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MODES_NOTIFICATION, preparerCourrier, proposerModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
 import {
   LIBELLE_ENVOI_ABANDONNE,
   STATUTS_NOTIFICATION_ELECTRONIQUE,
@@ -14,6 +15,7 @@ import {
   type EnvoiSignatureElectronique,
   type SignatairePv,
 } from '@/lib/administrateur-judiciaire/domain/envois-electroniques'
+import { creerDemandeVoiePostale, voieDeNotification } from '@/lib/administrateur-judiciaire/domain/voie-notification'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -293,5 +295,55 @@ describe('F10 — envois électroniques et signature : rien à construire avant 
     expect(f10).toMatch(/référent métier/)
     // le module reste sans table : seules les deux questions ouvertes gardent leur marque
     expect(texte.slice(texte.indexOf('Non établi :')).match(/🔴/g)).toHaveLength(2)
+  })
+})
+
+// ─── F12 — mode du courrier proposé d'après la voie du destinataire, puis figé ───────────────────────────────────
+
+describe('F12 — proposerModeNotification : un choix entre trois modes, proposé d’après la voie du destinataire', () => {
+  it('voie postale demandée : LRAR proposée ; les trois modes restent au choix', () => {
+    const proposition = proposerModeNotification({ voie: 'postale' })
+    expect(proposition.famille).toBe('postale')
+    expect(proposition.modesProposes).toEqual(['lrar'])
+    expect(proposition.modes).toEqual(MODES_NOTIFICATION)
+    expect(proposition.motif).toMatch(/Voie postale demandée.*lettre recommandée avec avis de réception.*D\. 1967 art\. 64-1/)
+  })
+
+  it('sinon, voie électronique : LRE ou prestataire qualifié proposés (voie de principe)', () => {
+    for (const voie of [{ voie: 'electronique' } as const, { voie: null }, null, undefined]) {
+      const proposition = proposerModeNotification(voie)
+      expect(proposition.famille).toBe('electronique')
+      expect(proposition.modesProposes).toEqual(['lre', 'prestataire_qualifie'])
+      expect(proposition.modes).toEqual(MODES_NOTIFICATION)
+      expect(proposition.motif).toMatch(/D\. 1967 art\. 64/)
+    }
+  })
+
+  it('lit le résultat de voieDeNotification (voie-notification.ts), sans le modifier', () => {
+    const demande = creerDemandeVoiePostale({ identiteId: 'ID-1', recueLe: '2026-10-01', origine: 'courrier' })
+    const postale = voieDeNotification({ identiteId: 'ID-1', date: '2026-11-17', demandes: [demande] })
+    expect(postale.voie).toBe('postale')
+    expect(proposerModeNotification(postale).modesProposes).toEqual(['lrar'])
+    const electronique = voieDeNotification({ identiteId: 'ID-2', date: '2026-11-17', demandes: [demande] })
+    expect(proposerModeNotification(electronique).modesProposes).toEqual(['lre', 'prestataire_qualifie'])
+  })
+
+  it('le mode proposé n’est qu’une proposition : preparerCourrier garde le mode choisi, cohérent avec la forme d’envoi', () => {
+    const [propose] = proposerModeNotification({ voie: 'postale' }).modesProposes
+    expect(preparerCourrier({ id: 'M1', formeEnvoi: 'AR' }, { objet: 'Notification du PV', modeNotification: propose }).modeNotification).toBe('lrar')
+    expect(() => preparerCourrier({ id: 'M2', formeEnvoi: 'Email' }, { objet: 'Notification du PV', modeNotification: propose })).toThrow(/Mode « lrar » refusé/)
+  })
+
+  it('en-tête de courriers.ts : la décision F12 remplace la marque 🔴 ; l’écran reste à faire après maquette', () => {
+    const { texte } = enTeteDuModule('courriers')
+    expect(texte).not.toContain('🔴 Écrans (choix du mode, saisie de l\'avis)')
+    expect(texte).not.toMatch(/Frédéric/)
+    const f12 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F12)'))
+    expect(f12).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F12\) : /)
+    expect(f12).toMatch(/proposerModeNotification/)
+    expect(f12).toMatch(/puis figé : la couche d'enregistrement refuse de le changer/)
+    expect(f12).toMatch(/pièce justificative obligatoire/)
+    expect(f12).toMatch(/enregistrerAvisElectronique/)
+    expect(f12).toMatch(/Écrans \(choix du mode, saisie de l'avis\) : non faits, après une maquette validée/)
   })
 })

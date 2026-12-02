@@ -379,8 +379,9 @@ export interface Courrier extends EntiteEnregistree {
   dateDepot: string | null
   /**
    * Mode de notification (décision J50 du 11/11/2026) : lrar, lre, prestataire_qualifie ; liste propre à VitFix
-   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création. Non indexé, absent sur les courriers écrits
-   * avant J50 : lu comme null (la forme « AR » vaut alors LRAR).
+   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création, puis figé : le dépôt refuse de le changer
+   * (décision du 30/11/2026, questions produit, F12). Non indexé, absent sur les courriers écrits avant J50 : lu comme
+   * null (la forme « AR » vaut alors LRAR).
    */
   modeNotification?: ModeNotification | null
   /**
@@ -394,6 +395,18 @@ export interface Courrier extends EntiteEnregistree {
    * avant J50 : lue comme null.
    */
   dateAvisElectronique?: string | null
+  /**
+   * Pièce justificative de la date de l'avis électronique (décision du 30/11/2026, questions produit, F12) : justificatif
+   * de transmission du prestataire qualifié (D. 1967 art. 64-5) ou, pour une LRE, preuve de l'information du destinataire
+   * (CPCE art. R. 53-3, I). Identifiant du document, obligatoire avec la date, écrit par enregistrerAvisElectronique
+   * (db/courriers.ts). Non indexé, absent avant F12 : lu comme null.
+   */
+  pieceAvisElectroniqueId?: string | null
+  /**
+   * Motif de la dernière correction de la date de l'avis vers une date plus tardive (controlerAvisElectronique), gardé
+   * pour la trace. Non indexé, absent sans correction : lu comme null.
+   */
+  motifCorrectionAvisElectronique?: string | null
   /** Date de signature de l'avis de réception (retrait du pli) : information de suivi, sans effet sur les délais. */
   dateAccuseReception: string | null
   referenceDiffusion: string | null
