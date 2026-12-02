@@ -166,6 +166,14 @@ describe('décision du 30/11/2026 (questions produit, F128) — verrou posé par
     expect(texte).toMatch(/Décision du 30\/11\/2026 \(questions produit, F128\) : seule une édition définitive fige ; une édition provisoire.*ne verrouille rien/)
     expect(texte).not.toMatch(/Quelle édition Gestéam pose « Inclus dans une édition » : définitive seulement, ou aussi provisoire \?/)
   })
+
+  it('en-tête d’etats-comptables.ts : « quelle édition marque » est devenue la décision ; le sens des deux cases reste non établi', () => {
+    const { texte } = enTeteDuModule('etats-comptables')
+    expect(texte).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F128\) : seule une édition définitive, figée par figerEdition, marque les mouvements et verrouille ; une édition provisoire ne marque rien, quoi que fasse Gestéam \(verrou-saisie\.ts\)\. 🔴 Non établi : sens de « Éditable » et de « Ne pas éditer »/,
+    )
+    expect(texte).not.toMatch(/quelle édition Gestéam marque/)
+  })
 })
 
 describe('décision du 30/11/2026 (questions produit, F129) — action « Clôturer l’exercice », tracée, possible seulement à « Réparti »', () => {
