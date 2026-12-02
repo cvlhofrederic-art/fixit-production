@@ -16,26 +16,36 @@ const SUIVI = { createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09
 
 type Push = (options: { kind?: string; title?: ReactNode; desc?: ReactNode }) => number | undefined
 
-let AppelsDeFondsModule: ComponentType
-let ToastContext: typeof import('@/components/administrateur-judiciaire/ui/toast').ToastContext
-let useDonneesStore: typeof import('@/lib/administrateur-judiciaire/db/donnees-store').useDonneesStore
-let useSelectionDossier: typeof import('@/lib/administrateur-judiciaire/selection').useSelectionDossier
-let ajDb: typeof import('@/lib/administrateur-judiciaire/db/schema').ajDb
-let viderBaseLocale: () => Promise<void>
+/** Modules rechargés après la pose du mode « réel » (le mode est lu au chargement des modules). */
+async function chargerModules() {
+  vi.resetModules()
+  const [ecran, toast, donnees, selection, schema, reset, mode] = await Promise.all([
+    import('@/components/administrateur-judiciaire/modules/finances/AppelsDeFondsModule'),
+    import('@/components/administrateur-judiciaire/ui/toast'),
+    import('@/lib/administrateur-judiciaire/db/donnees-store'),
+    import('@/lib/administrateur-judiciaire/selection'),
+    import('@/lib/administrateur-judiciaire/db/schema'),
+    import('@/lib/administrateur-judiciaire/db/reset'),
+    import('@/lib/administrateur-judiciaire/mode'),
+  ])
+  expect(mode.MODE_ACTIF).toBe('reel')
+  return {
+    AppelsDeFondsModule: ecran.AppelsDeFondsModule as ComponentType,
+    ToastContext: toast.ToastContext,
+    useDonneesStore: donnees.useDonneesStore,
+    useSelectionDossier: selection.useSelectionDossier,
+    ajDb: schema.ajDb,
+    viderBaseLocale: reset.viderBaseLocale as () => Promise<void>,
+  }
+}
+
+let modules: Awaited<ReturnType<typeof chargerModules>>
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 0))
   localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
-  vi.resetModules()
-  ;({ AppelsDeFondsModule } = await import('@/components/administrateur-judiciaire/modules/finances/AppelsDeFondsModule'))
-  ;({ ToastContext } = await import('@/components/administrateur-judiciaire/ui/toast'))
-  ;({ useDonneesStore } = await import('@/lib/administrateur-judiciaire/db/donnees-store'))
-  ;({ useSelectionDossier } = await import('@/lib/administrateur-judiciaire/selection'))
-  ;({ ajDb } = await import('@/lib/administrateur-judiciaire/db/schema'))
-  ;({ viderBaseLocale } = await import('@/lib/administrateur-judiciaire/db/reset'))
-  const { MODE_ACTIF } = await import('@/lib/administrateur-judiciaire/mode')
-  expect(MODE_ACTIF).toBe('reel')
+  modules = await chargerModules()
 }, 60_000)
 
 afterAll(() => {
@@ -51,6 +61,7 @@ const patienter = () =>
   })
 
 async function rendreAvecLots(numeros: readonly string[]) {
+  const { AppelsDeFondsModule, ToastContext, useDonneesStore, useSelectionDossier, ajDb, viderBaseLocale } = modules
   await viderBaseLocale()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
   useDonneesStore.setState({ loaded: false, loading: false, erreur: null, coproprietes: [], mandats: [], lots: [], coproprietaires: [] })

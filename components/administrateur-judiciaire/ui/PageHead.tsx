@@ -10,7 +10,7 @@ export interface PageHeadProps {
 }
 
 /** En-tête d'écran : surtitre, titre h1, chapeau et zone d'actions. */
-export function PageHead({ title, lede, actions, eyebrow, className }: PageHeadProps) {
+export function PageHead({ title, lede, actions, eyebrow, className }: Readonly<PageHeadProps>) {
   return (
     <div className={className ? `page-head ${className}` : 'page-head'}>
       <div>
