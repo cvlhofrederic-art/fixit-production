@@ -676,3 +676,29 @@ describe('tableau de bord — agenda de la société BTP', () => {
     expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).toBeNull()
   })
 })
+
+// Décision de Frédéric du 02/12/2026 (« pas cohérent ») : un devis créé depuis un rendez-vous de l'Agenda BTP ne prend
+// plus la date du rendez-vous comme début du chantier (« Início da obra ») ; l'agenda de l'artisan garde son comportement.
+describe('devis créé depuis un rendez-vous de l\'agenda', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Mme Exemple' }
+  const transformation = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock })().transformBookingToDevis
+  }
+
+  it('société BTP (Agenda BTP) : la date du rendez-vous n\'est pas reprise comme début du chantier', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false })
+  })
+
+  it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'CalendarSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: true })
+  })
+})

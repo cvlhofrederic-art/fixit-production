@@ -1,20 +1,17 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { abandonnerArreteCompte, cloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { repoEcritures } from '@/lib/administrateur-judiciaire/db/repositories'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { cliquerEtAttendre as cliquerEtAttendreToast, dansPanneau, dialogue, monterTresorerie, panneau, patienter, preparerCompteEtReleve } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », panneau « Rapprochement » (maquette du 27/10/2026, MaquetteRapprochementPanel) :
@@ -25,26 +22,13 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * d'un arrêté en cours recalculé à l'instant, enregistré à la clôture puis figé (rb-01 C et rb-03 A).
  */
 
-// IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
-const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
+// IBAN de test publié (exemple déjà utilisé par les tests D-BANQUE) : clé valide, aucun compte réel.
 const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
-
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
 
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null })).id
-  await importerReleveSurCompte('C2', banqueId, [
+  banqueId = await preparerCompteEtReleve([
     { date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 },
     { date: '2026-05-20', libelle: 'PRLV EAU', montant: -120.5 },
     { date: '2026-06-02', libelle: 'VIR JUIN', montant: 99 },
@@ -56,21 +40,9 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
   return { push: pushCourant }
 }
-
-const panneau = () => screen.getByRole('heading', { level: 3, name: /^Rapprochement/ }).closest('.panel') as HTMLElement
-const dansPanneau = () => within(panneau())
 
 /** Rôles ARIA d'un tableau en fiches : le CSS le passe en blocs sur téléphone, les rôles gardent sa structure. */
 function verifierRolesTableau(tableau: HTMLElement) {
@@ -83,18 +55,16 @@ function verifierRolesTableau(tableau: HTMLElement) {
   expect(within(tableau).getAllByRole('columnheader')).toHaveLength(5)
   expect(within(tableau).getAllByRole('row')).toHaveLength(3)
 }
-const dialogue = () => within(screen.getByRole('dialog'))
+// Réponse du référent métier du 28/11/2026 (point #857 · 2, choix A) : sous « Compte rapproché » seulement, la phrase dit
+// qu'elle vaut pour un nouvel arrêté ; « Importer un relevé » n'en affiche plus sous sa liste : le motif est dit près du
+// bouton d'import, après l'analyse (réponse du 28/11/2026, corrections de la PR 799, cr-03 B).
+const AUCUN_COMPTE_ACTIF_RAPPROCHEMENT = 'Aucun compte bancaire actif : pour un nouvel arrêté, enregistrer d’abord le compte dans « Comptes bancaires du mandat ».'
+const AUCUN_COMPTE_ACTIF_IMPORT = 'Aucun compte bancaire actif : enregistrer d’abord le compte dans « Comptes bancaires du mandat ».'
+const dansImport = () => within(screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement)
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
-async function cliquerEtAttendre(bouton: HTMLElement) {
-  const avant = pushCourant.mock.calls.length
-  await act(async () => {
-    fireEvent.click(bouton)
-  })
-  await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant))
-  await patienter()
-}
+const cliquerEtAttendre = (bouton: HTMLElement) => cliquerEtAttendreToast(bouton, pushCourant)
 
 /**
  * Sortie écrite sur le compte hors de l'import du relevé (autre outil), puis connue de l'écran. Période arrêtée protégée
@@ -119,7 +89,10 @@ describe('Rapprochement : panneau et « Nouvel arrêté »', () => {
     const titres = screen.getAllByRole('heading', { level: 3 }).map((titre) => titre.textContent)
     expect(titres.slice(0, 3)).toEqual(['Comptes bancaires du mandat', 'Rapprochement bancaire', 'Importer un relevé'])
     expect(dansPanneau().getByLabelText('Compte rapproché')).toHaveDisplayValue('Compte principal · …0189')
+    // Aucun arrêté, pas même abandonné : la phrase simple, et aucune liste.
     expect(dansPanneau().getByText('Aucun arrêté pour ce compte.')).toBeInTheDocument()
+    expect(dansPanneau().queryByText('Aucun arrêté en cours ni clôturé pour ce compte.')).toBeNull()
+    expect(dansPanneau().queryByRole('table', { name: 'Arrêtés du compte' })).toBeNull()
     expect(dansPanneau().getByRole('button', { name: /Nouvel arrêté/ })).toBeEnabled()
   })
 
@@ -174,11 +147,19 @@ describe('Rapprochement : panneau et « Nouvel arrêté »', () => {
     expect(await ajDb.rapprochements.count()).toBe(1)
   })
 
-  it('aucun compte actif : message, « Nouvel arrêté » inactif', async () => {
+  it('aucun compte actif : message nuancé pour un nouvel arrêté (#857 · 2), « Nouvel arrêté » inactif ; la phrase de l’import ne change pas', async () => {
     await ajDb.banques.clear()
     await rendre()
-    expect(dansPanneau().getByText('Aucun compte bancaire actif : enregistrer d’abord le compte dans « Comptes bancaires du mandat ».')).toBeInTheDocument()
+    expect(dansPanneau().getByText(AUCUN_COMPTE_ACTIF_RAPPROCHEMENT)).toBeInTheDocument()
+    expect(dansPanneau().queryByText(AUCUN_COMPTE_ACTIF_IMPORT)).toBeNull()
     expect(dansPanneau().getByRole('button', { name: /Nouvel arrêté/ })).toBeDisabled()
+    expect(dansImport().queryByText(AUCUN_COMPTE_ACTIF_IMPORT)).toBeNull()
+    expect(dansImport().queryByText(AUCUN_COMPTE_ACTIF_RAPPROCHEMENT)).toBeNull()
+  })
+
+  it('un compte actif : aucune des deux phrases « Aucun compte bancaire actif »', async () => {
+    await rendre()
+    expect(screen.queryByText(/^Aucun compte bancaire actif/)).toBeNull()
   })
 
   it('arrêté illisible écrit hors de l’écran : bandeau, et ni « Nouvel arrêté » ni « Clôturer » (refusés tant qu’il reste)', async () => {
@@ -276,10 +257,14 @@ describe('Rapprochement : « Abandonner l’arrêté » (rb-01 A, décision du 2
     expect(screen.queryByRole('dialog')).toBeNull()
     // Gardé en base, jamais effacé.
     expect(await ajDb.rapprochements.get(errone.id)).toMatchObject({ statut: 'Abandonné', soldeBanqueCentimes: 40_000 })
-    // Plus d'arrêté en cours : le panneau revient à « aucun arrêté », l'arrêté abandonné n'est pas affiché.
+    // Plus d'arrêté en cours : le panneau n'en affiche plus en haut ; l'arrêté abandonné reste affiché dans « Arrêtés du
+    // compte », statut « Abandonné » (réponse du référent métier du 28/11/2026, cr-01 A). La phrase ne dit donc pas
+    // « Aucun arrêté pour ce compte. » au-dessus de cette liste : elle dit ce qui manque.
     expect(screen.getByRole('heading', { level: 3, name: 'Rapprochement bancaire' })).toBeInTheDocument()
-    expect(dansPanneau().getByText('Aucun arrêté pour ce compte.')).toBeInTheDocument()
-    expect(panneau().textContent).not.toContain('Abandonné')
+    expect(dansPanneau().getByText('Aucun arrêté en cours ni clôturé pour ce compte.')).toBeInTheDocument()
+    expect(dansPanneau().queryByText('Aucun arrêté pour ce compte.')).toBeNull()
+    const abandonnes = within(dansPanneau().getByRole('table', { name: 'Arrêtés du compte' })).getAllByRole('row').slice(1)
+    expect(abandonnes.map((ligne) => within(ligne).getAllByRole('cell').at(-1)?.textContent)).toEqual(['Abandonné'])
     expect(dansPanneau().queryByRole('button', { name: /Abandonner/ })).toBeNull()
 
     // Un nouvel arrêté, juste, à la même date.
@@ -292,7 +277,7 @@ describe('Rapprochement : « Abandonner l’arrêté » (rb-01 A, décision du 2
     expect(dansPanneau().getByRole('button', { name: 'Clôturer l’arrêté du 31/05/2026' })).toBeEnabled()
   })
 
-  it('arrêté clôturé : aucun bouton « Abandonner » ; arrêté abandonné : ni affiché, ni compté dans « Arrêtés du compte »', async () => {
+  it('arrêté clôturé : aucun bouton « Abandonner » ; arrêté abandonné : jamais l’arrêté affiché, listé « Abandonné » dans « Arrêtés du compte »', async () => {
     const premier = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(premier.id)
     const errone = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 40_000 })
@@ -300,13 +285,19 @@ describe('Rapprochement : « Abandonner l’arrêté » (rb-01 A, décision du 2
     await rendre()
     // L'arrêté affiché est le dernier arrêté clôturé, pas l'arrêté abandonné (pourtant plus récent).
     expect(screen.getByRole('heading', { level: 3, name: 'Rapprochement au 30/04/2026' })).toBeInTheDocument()
-    expect(dansPanneau().getByText('Clôturé')).toBeInTheDocument()
+    expect(panneau().querySelector('.pill')?.textContent).toBe('Clôturé')
     expect(dansPanneau().queryByRole('button', { name: /Abandonner/ })).toBeNull()
     expect(dansPanneau().getByRole('button', { name: 'Déclôturer l’arrêté du 30/04/2026' })).toBeEnabled()
     expect(dansPanneau().getByRole('button', { name: /Nouvel arrêté/ })).toBeEnabled()
-    // Un seul arrêté compte : la liste (montrée à partir de deux) reste absente.
-    expect(dansPanneau().queryByRole('table', { name: 'Arrêtés du compte' })).toBeNull()
-    expect(panneau().textContent).not.toContain('Abandonné')
+    // Réponse du référent métier du 28/11/2026 (cr-01 A) : l'arrêté abandonné est listé à sa date, statut « Abandonné »,
+    // sans action ; la liste est montrée dès qu'un arrêté abandonné existe.
+    const liste = dansPanneau().getByRole('table', { name: 'Arrêtés du compte' })
+    const lignes = within(liste).getAllByRole('row').slice(1)
+    expect(lignes.map((ligne) => `${ligne.textContent?.slice(0, 10)} ${within(ligne).getAllByRole('cell').at(-1)?.textContent}`)).toEqual([
+      '31/05/2026 Abandonné',
+      '30/04/2026 Clôturé',
+    ])
+    expect(within(liste).queryByRole('button')).toBeNull()
   })
 
   it('refus de l’écriture (arrêté clôturé entre-temps) : toast, confirmation ouverte, rien n’est écrit', async () => {
@@ -489,5 +480,102 @@ describe('Rapprochement : corrections de la décision du 26/11/2026 (rb-13, rb-c
     // Ordre de la liste : celui de la base (création dans la même milliseconde), donc comparé sans l'ordre.
     expect(Array.from(liste.options).map((option) => option.text).sort()).toEqual(['Compte principal · …0189', 'Fonds de travaux · …2606', 'Placement sans IBAN'])
     expect(Array.from(liste.options).map((option) => option.value)).toContain(autre.id)
+  })
+})
+
+describe('Rapprochement : comptes clôturés en lecture seule (PR de suite de la 799, point 18, décision du 26/11/2026)', () => {
+  const PHRASE = 'Compte clôturé : ses arrêtés sont consultables en lecture seule.'
+
+  /** Compte clôturé aux deux arrêtés clôturés (le plus récent affiché, les deux listés). */
+  async function compteCloture() {
+    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', iban: IBAN_B, bic: null, etablissement: null })
+    const un = await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-03-31', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(un.id)
+    const deux = await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(deux.id)
+    await cloturerCompteBancaire(ferme.id)
+    return ferme
+  }
+
+  it('proposé après les comptes actifs, marqué « (clôturé) » ; arrêtés affichés sans aucune action ni « Nouvel arrêté »', async () => {
+    const ferme = await compteCloture()
+    await rendre()
+    const liste = dansPanneau().getByLabelText('Compte rapproché') as HTMLSelectElement
+    expect(Array.from(liste.options).map((option) => option.text)).toEqual(['Compte principal · …0189', 'Ancien compte · …2606 (clôturé)'])
+    // Compte actif d'abord : ses actions restent là, sans la phrase.
+    expect(dansPanneau().getByRole('button', { name: /Nouvel arrêté/ })).toBeEnabled()
+    expect(dansPanneau().queryByText(PHRASE)).toBeNull()
+
+    fireEvent.change(liste, { target: { value: ferme.id } })
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Rapprochement au 30/04/2026' })).toBeInTheDocument())
+    expect(dansPanneau().getByText(PHRASE)).toBeInTheDocument()
+    // Règle d’équilibre : définition gardée, promesse de clôture masquée (aucune clôture possible sur ce compte).
+    expect(panneau().textContent).toContain('Équilibre : solde banque − suspens banque = solde compta − suspens compta.')
+    expect(panneau().textContent).not.toContain('Clôture possible seulement à l’équilibre')
+    expect(dansPanneau().getAllByText('Clôturé').length).toBeGreaterThan(0)
+    const liste2 = within(dansPanneau().getByRole('table', { name: 'Arrêtés du compte' })).getAllByRole('row').slice(1)
+    expect(liste2.map((ligne) => ligne.textContent?.slice(0, 10))).toEqual(['30/04/2026', '31/03/2026'])
+    for (const nom of [/Nouvel arrêté/, /Clôturer/, /Déclôturer/, /Abandonner/]) expect(dansPanneau().queryByRole('button', { name: nom })).toBeNull()
+
+    // Retour sur un compte actif : actions et absence de la phrase.
+    fireEvent.change(liste, { target: { value: banqueId } })
+    await waitFor(() => expect(dansPanneau().queryByText(PHRASE)).toBeNull())
+    await waitFor(() => expect(dansPanneau().getByRole('button', { name: /Nouvel arrêté/ })).toBeEnabled())
+  })
+
+  it('compte actif avec un arrêté en cours : la règle d’équilibre garde sa promesse de clôture', async () => {
+    await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 40_000 })
+    await rendre()
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Rapprochement au 31/05/2026' })).toBeInTheDocument())
+    expect(panneau().textContent).toContain('Équilibre : solde banque − suspens banque = solde compta − suspens compta. Clôture possible seulement à l’équilibre.')
+  })
+
+  it('aucun compte actif, un compte clôturé : choisi d’office, en lecture seule', async () => {
+    await ajDb.banques.clear()
+    await compteCloture()
+    await rendre()
+    expect(dansPanneau().getByLabelText('Compte rapproché')).toHaveDisplayValue('Ancien compte · …2606 (clôturé)')
+    expect(dansPanneau().getByText(PHRASE)).toBeInTheDocument()
+    expect(dansPanneau().queryByRole('button', { name: /Nouvel arrêté/ })).toBeNull()
+    // Réponse du référent métier du 28/11/2026 (point #857 · 2, choix A) : la phrase dit qu'elle vaut pour un nouvel
+    // arrêté ; elle ne semble plus dire que le compte affiché n'existe pas. Celle de l'import ne change pas.
+    expect(dansPanneau().getByText(AUCUN_COMPTE_ACTIF_RAPPROCHEMENT)).toBeInTheDocument()
+    expect(dansPanneau().queryByText(AUCUN_COMPTE_ACTIF_IMPORT)).toBeNull()
+    expect(dansImport().queryByText(AUCUN_COMPTE_ACTIF_IMPORT)).toBeNull()
+  })
+
+  it('compte clôturé avec un arrêté illisible : l’alerte ne promet pas de reprise des actions (refusées pour toujours)', async () => {
+    const ferme = await compteCloture()
+    await ajDb.rapprochements.add({
+      id: 'arrete-externe-cloture',
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      bancaireId: ferme.id,
+      statut: 'En cours' as const,
+    })
+    await rendre()
+    fireEvent.change(dansPanneau().getByLabelText('Compte rapproché'), { target: { value: ferme.id } })
+    await waitFor(() => expect(panneau().textContent).toContain('1 arrêté de la base non affiché'))
+    expect(panneau().textContent).toContain('à reprendre dans la base locale')
+    expect(panneau().textContent).not.toContain('Ni ouverture')
+  })
+
+  it('compte clôturé avant le 28/11/2026 avec un arrêté en cours (relevé par la relecture) : affiché, en lecture seule, ni clôture ni abandon', async () => {
+    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', iban: IBAN_B, bic: null, etablissement: null })
+    await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 40_000 })
+    // Réponse du référent métier du 28/11/2026 (point #857 · 1, choix A) : la clôture d'un tel compte est désormais
+    // refusée ; ce cas ne vient plus que d'un compte clôturé avant cette règle, écrit ici directement dans la base.
+    await expect(cloturerCompteBancaire(ferme.id)).rejects.toThrow(/Un arrêté est en cours sur ce compte/)
+    await ajDb.banques.update(ferme.id, { actif: false })
+    await rendre()
+    fireEvent.change(dansPanneau().getByLabelText('Compte rapproché'), { target: { value: ferme.id } })
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Rapprochement au 31/05/2026' })).toBeInTheDocument())
+    expect(dansPanneau().getByText('En cours')).toBeInTheDocument()
+    expect(dansPanneau().getByText(PHRASE)).toBeInTheDocument()
+    expect(panneau().textContent).toContain('Équilibre : solde banque')
+    expect(panneau().textContent).not.toContain('Clôture possible seulement à l’équilibre')
+    for (const nom of [/Nouvel arrêté/, /Clôturer/, /Déclôturer/, /Abandonner/]) expect(dansPanneau().queryByRole('button', { name: nom })).toBeNull()
   })
 })
