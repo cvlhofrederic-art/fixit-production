@@ -68,6 +68,9 @@ import {
  *    (periode-arretee.ts, même règle que l'import).
  * Un arrêté en cours ne refuse rien (son solde se recalcule jusqu'à la clôture) : il est rendu pour être dit avant la
  * confirmation. Une fiche de compte clôturée ne refuse rien par elle-même : c'est un des cas visés par la décision.
+ * Décision du 02/12/2026 (point 913 · 2, choix A, accord du référent métier) : les arrêtés d'un compte clôturé sont en
+ * lecture seule (PR 857) et ne se déclôturent plus. Le refus d'un relevé de fiche clôturée couvert par un arrêté clôturé
+ * le dit, à la fin de son texte (SANS_DECLOTURE) ; la règle ne change pas.
  */
 
 /** Renvoi d'une écriture contraire à ce qu'elle annule. */
@@ -294,12 +297,19 @@ export function constaterAnnulation({
   }
 }
 
+/** Fin du refus d'un relevé de fiche clôturée couvert par un arrêté clôturé (décision du 02/12/2026, point 913 · 2 A). */
+const SANS_DECLOTURE = 'Les arrêtés d’un compte clôturé ne se déclôturent plus\u00A0: ce relevé ne s’annule plus depuis cet écran.'
+
 /**
  * Refus dit, une fois connus les refus sans issue et le constat de la période arrêtée. La marche à suivre de la
  * déclôture n'est donnée que si rien d'autre ne bloque, et jamais pour une fiche de compte clôturée : un arrêté
  * abandonné ne s'y refait pas (aucun nouvel arrêté sur un compte clôturé). Pour elle, le refus dit seulement ce qui
  * est vrai (retour de la relecture du 01/12/2026) : combien d'arrêtés clôturés sont concernés, que déclôturer le
- * dernier ne suffit pas quand il y en a plusieurs, et qu'un arrêté en cours empêche la déclôture.
+ * dernier ne suffit pas quand il y en a plusieurs, qu'un arrêté en cours empêche la déclôture, et que le relevé ne
+ * s'annule plus depuis cet écran (décision du 02/12/2026).
+ * Arrêté en cours sur une fiche clôturée : depuis la PR 857, l'écran ne produit plus ce cas (une fiche ne se clôture pas
+ * tant qu'un arrêté y est en cours, et rien ne s'y ouvre ni ne s'y déclôture ensuite). Il reste possible pour une fiche
+ * clôturée avant cette règle, ou écrite hors de l'écran : la phrase est gardée.
  */
 function refusDeLaPeriode(sansIssue: readonly string[], periode: ReturnType<typeof lignesEnPeriodeArretee>, compteCloture: boolean): string | null {
   if (periode === null) return sansIssue.length > 0 ? sansIssue.join(' ') : null
@@ -318,7 +328,7 @@ function refusDeLaPeriode(sansIssue: readonly string[], periode: ReturnType<type
           'le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, et déclôturer le dernier ne suffit pas.'
         : ' : le relevé ne s’annule qu’après la déclôture de cet arrêté.',
     enCours = periode.arreteEnCours ? ` L’arrêté en cours du ${dateIsoVersFr(periode.arreteEnCours)} empêche toute déclôture sur ce compte.` : ''
-  return `${constat}${suite}${enCours}`
+  return `${constat}${suite}${enCours} ${SANS_DECLOTURE}`
 }
 
 /**
