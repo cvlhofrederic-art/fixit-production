@@ -1,6 +1,30 @@
 /**
  * Calcul des majorités d'assemblée générale (L. 1965 art. 24, 25, 25-1, 26, 26-1 et unanimité).
- * Les textes « detail » sont ceux de la maquette, au caractère près.
+ * Les textes « detail » sont ceux de la maquette, au caractère près, sauf ceux des passerelles des art. 25-1 et 26-1.
+ *
+ * Décision du 30/11/2026 (questions produit, F20) : le calculateur affiché à l'écran suit la règle du module des
+ * résolutions (resolutions-ag.ts, suite du premier vote), qui applique le texte ; les textes de la maquette et les cas
+ * de l'oracle de ces deux passerelles sont corrigés. Textes relus sur Légifrance le 02/12/2026 :
+ * - L. 1965 art. 25-1 (loi n° 2024-322, en vigueur depuis le 11/04/2024) : al. 1, projet ayant recueilli au moins le
+ *   tiers des voix de tous les copropriétaires, second vote immédiat à la majorité de l'art. 24 ; al. 2, sous le tiers,
+ *   une nouvelle assemblée convoquée dans les trois mois sur un projet identique peut statuer à la majorité de l'art. 24,
+ *   pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre). La
+ *   maquette l'annonçait pour toute décision.
+ * - L. 1965 art. 26-1 (ordonnance n° 2019-1101, en vigueur depuis le 01/06/2020) : approbation d'au moins la moitié des
+ *   membres présents, représentés ou ayant voté par correspondance, représentant au moins le tiers des voix de tous les
+ *   copropriétaires, second vote immédiat à la majorité de l'art. 25. La maquette comptait la moitié sur tous les
+ *   membres.
+ * - D. 1967 art. 19 (second vote après un vote sur chaque candidature mise en concurrence) et art. 19-1 (pas d'art. 25-1
+ *   après le second vote de l'art. 26-1) : relus, non modélisés ici.
+ *
+ * Limite : le calculateur ne reçoit ni la nature de la décision ni le nombre de membres présents, représentés ou ayant
+ * voté par correspondance (VoteAssemblee ne les porte pas). Il n'affirme donc rien qu'il ne puisse établir :
+ * - art. 25-1, sous le tiers : `possible` faux, et le texte énonce la condition de l'al. 2 (travaux du f de l'art. 25) ;
+ * - art. 26-1, tiers des voix atteint : `possible` vrai seulement si les copropriétaires pour sont au moins la moitié
+ *   de TOUS les membres (nombre connu, non nul), car ils le sont alors de tout sous-ensemble de votants ; sinon, avec au
+ *   moins un copropriétaire pour, `possible` faux et le texte énonce la condition, à vérifier sur la feuille de présence
+ *   (le module des résolutions exige ce nombre dans le même cas) ; aucun copropriétaire pour, ou tiers non atteint :
+ *   conditions non réunies.
  */
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
@@ -63,7 +87,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
             possible: tiersAtteint,
             detail: tiersAtteint
               ? "Au moins le tiers des voix : second vote immédiat à la majorité de l'art. 24."
-              : "Moins du tiers des voix : nouvelle assemblée dans les trois mois, à la majorité de l'art. 24.",
+              : "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
           },
     }
   }
@@ -72,8 +96,12 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       majoriteEnNombre = membresPour > vote.membresTotaux / 2,
       deuxTiersVoix = vote.pour >= (2 * vote.voixTotales) / 3,
       adopte = majoriteEnNombre && deuxTiersVoix,
-      moitieDesMembres = membresPour >= vote.membresTotaux / 2,
-      tiersDesVoix = vote.pour >= vote.voixTotales / 3
+      tiersDesVoix = vote.pour >= vote.voixTotales / 3,
+      // Art. 26-1 : la moitié se compte sur les membres présents, représentés ou ayant voté par correspondance, que le
+      // calculateur ne connaît pas. La moitié de tous les membres (nombre connu) vaut pour tout sous-ensemble de votants.
+      moitieDeTousLesMembres = vote.membresTotaux > 0 && membresPour >= vote.membresTotaux / 2,
+      secondVoteAcquis = tiersDesVoix && moitieDeTousLesMembres,
+      secondVoteAVerifier = tiersDesVoix && !moitieDeTousLesMembres && membresPour > 0
     return {
       majorite,
       adopte,
@@ -84,10 +112,11 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
         ? undefined
         : {
             article: 'art26-1',
-            possible: moitieDesMembres && tiersDesVoix,
-            detail:
-              moitieDesMembres && tiersDesVoix
-                ? "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+            possible: secondVoteAcquis,
+            detail: secondVoteAcquis
+              ? "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
+              : secondVoteAVerifier
+                ? `Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (${membresPour}) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (${2 * membresPour} au plus) : à vérifier sur la feuille de présence.`
                 : "Conditions de l'art. 26-1 non réunies.",
           },
     }
