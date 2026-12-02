@@ -99,9 +99,17 @@ describe('buildFactureDepuisDevis — facture totale sans acompte', () => {
     expect(resultat.payload).toMatchObject({ clientName: 'Marie Dubois', paymentDelay: '30 jours', insuranceName: 'AXA', insuranceNumber: 'RC-123', regimeTva: 'classique' })
   })
 
-  it('garde la date de prestation du devis quand elle est passée', () => {
+  // Décision de Frédéric du 02/12/2026 : sur un devis, la date est le DÉBUT du chantier (« Início da obra ») ; la facture
+  // finale porte la date où elle est émise, travaux faits, et non ce début (avant : '2026-09-30' recopié).
+  it('date de prestation = jour d\'émission, jamais le début du chantier saisi dans le devis', () => {
     const r = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-09-30' }, options())
-    expect(r.ok && r.payload.prestationDate).toBe('2026-09-30')
+    expect(r.ok && r.payload.prestationDate).toBe(AUJOURD_HUI)
+    expect(r.ok && r.payload.docDate).toBe(AUJOURD_HUI)
+  })
+
+  it('début du chantier le jour même : facture émise, datée et « prestée » du jour', () => {
+    const r = buildFactureDepuisDevis({ ...DEVIS, prestationDate: AUJOURD_HUI }, options())
+    expect(r.ok && r.payload.prestationDate).toBe(AUJOURD_HUI)
   })
 
   it('ne porte jamais l\'échéancier du devis (sinon « → Acompte » proposerait un acompte sur le solde)', () => {
@@ -336,7 +344,9 @@ describe('buildFactureDepuisDevis — refus', () => {
   it('prestation future : pas de facture standard avant la prestation', () => {
     const r = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-11-03' }, options())
     expect(r).toMatchObject({ ok: false, erreur: 'prestation_future' })
-    expect(!r.ok && r.message).toContain('03/11/2026')
+    expect(!r.ok && r.message).toBe('Le chantier commence le 03/11/2026 : avant cette date, émettez une facture d\'acompte.')
+    const pt = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-11-03' }, { ...options(), locale: 'pt' })
+    expect(!pt.ok && pt.message).toBe('A obra começa em 03/11/2026: antes dessa data, emita uma fatura de adiantamento.')
   })
 
   it('autoliquidation pour un particulier : régime incohérent', () => {
