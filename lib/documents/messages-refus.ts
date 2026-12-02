@@ -25,6 +25,11 @@ export type CodeRefusDocuments =
   | 'reseau_indisponible'
   | 'session_expiree'
   | 'trop_de_requetes'
+  | 'date_paiement_invalide'
+  | 'facture_non_payable'
+  | 'paiement_non_enregistre'
+  | 'aucun_droit_modification'
+  | 'document_introuvable'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -112,6 +117,30 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   trop_de_requetes: {
     fr: 'Trop de demandes en peu de temps. Patientez une minute, puis réessayez.',
     pt: 'Demasiados pedidos em pouco tempo. Aguarde um minuto e tente novamente.',
+  },
+  // Fenêtre « Payée » de la liste des factures BTP (01/12/2026) : jour de paiement refusé par /api/pro/documents/etat.
+  date_paiement_invalide: {
+    fr: "Date de paiement invalide : choisissez aujourd'hui ou un jour passé.",
+    pt: 'Data de pagamento inválida: escolha hoje ou um dia anterior.',
+  },
+  // Facture annulée, remboursée ou encore en brouillon : elle ne peut pas passer « payée ».
+  facture_non_payable: {
+    fr: 'Ce document est annulé, remboursé ou encore en brouillon : il ne peut pas être marqué payé.',
+    pt: 'Este documento está anulado, reembolsado ou ainda em rascunho: não pode ser marcado como pago.',
+  },
+  paiement_non_enregistre: {
+    fr: "Le paiement n'a pas été enregistré. Réessayez.",
+    pt: 'O pagamento não foi registado. Tente novamente.',
+  },
+  // /api/pro/documents/etat : rôle en lecture seule sur les factures (même texte français que proprietairePourEcriture).
+  aucun_droit_modification: {
+    fr: "Votre rôle dans l'entreprise ne permet pas de modifier ce document.",
+    pt: 'A sua função na empresa não permite alterar este documento.',
+  },
+  // /api/pro/documents/etat : aucune ligne de la société sous cet identifiant (document resté dans le navigateur).
+  document_introuvable: {
+    fr: 'Document introuvable dans votre entreprise.',
+    pt: 'Documento não encontrado na sua empresa.',
   },
 }
 
