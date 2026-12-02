@@ -5,10 +5,11 @@ import type { ComponentType, ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * Décision du 30/11/2026 (questions produit, F109) à l'écran « Appels de fonds » EN MODE DONNÉES RÉELLES : l'aperçu de
- * l'écriture montre une ligne de débit 450 par compte et par échéance (aucune autre mise en page) ; « Écrire l'appel »
- * enregistre ces lignes avec leur origine ; une pièce déjà enregistrée avec un seul débit par compte reste lue par l'écran
- * et par la lecture des postes. Même montage que appels-de-fonds-ecran-reel.test.tsx (mode lu au chargement des modules,
+ * Décision du 30/11/2026 (questions produit, F109) à l'écran « Appels de fonds » EN MODE DONNÉES RÉELLES : « Écrire
+ * l'appel » enregistre une ligne de débit 450 par compte et par échéance, avec son origine ; une pièce déjà enregistrée
+ * avec un seul débit par compte reste lue par l'écran et par la lecture des postes. Décision du 02/12/2026 (points 1 et 2
+ * de la page de validation de la PR) : l'aperçu regroupe ces lignes par compte (total, puis une ligne par échéance) et se
+ * replie au-delà de trois comptes ; l'écriture enregistrée ne change pas. Même montage que appels-de-fonds-ecran-reel.test.tsx (mode lu au chargement des modules,
  * jour figé au 01/12/2026). Données fictives.
  */
 
@@ -65,20 +66,22 @@ afterAll(() => {
   vi.useRealTimers()
 })
 
-const SAISIE_COPRO = { nom: 'Parc Bois Fictif', adresse: '1 rue de l’Exemple, 75000 Paris', nbLots: 3, rg: '26/00001', fondement: 'L. 1965 art. 29-1' }
-const NUMEROS_LOTS = ['1', '2', '3']
-const TANTIEMES_LOTS: Record<string, number> = { '1': 450, '2': 350, '3': 200 }
+const SAISIE_COPRO = { nom: 'Parc Bois Fictif', adresse: '1 rue de l’Exemple, 75000 Paris', rg: '26/00001', fondement: 'L. 1965 art. 29-1' }
+/** Tantièmes des lots, un compte par lot : lots 1, 2, 3… */
+const TROIS_LOTS = [450, 350, 200]
+const QUATRE_LOTS = [450, 350, 100, 100]
+const DOUZE_LOTS = [120, 110, 100, 95, 90, 85, 80, 75, 70, 65, 60, 50]
 const DATE_SUIVI = '2026-12-01T09:00:00.000Z'
 let copro: Awaited<ReturnType<ReturnType<typeof useDonneesStore.getState>['createCopropriete']>>
 let segment: string
 
 /** Remet à zéro la base locale, le magasin de données et la sélection, puis crée la copropriété fictive. */
-async function reinitialiserDossier() {
+async function reinitialiserDossier(nbLots: number) {
   await viderBaseLocale()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
   useDonneesStore.setState({ loaded: false, loading: false, erreur: null, coproprietes: [], mandats: [], lots: [], coproprietaires: [] })
   await useDonneesStore.getState().loadAll()
-  copro = await useDonneesStore.getState().createCopropriete(SAISIE_COPRO)
+  copro = await useDonneesStore.getState().createCopropriete({ ...SAISIE_COPRO, nbLots })
   useSelectionDossier.setState({ code: copro.code, coproprietaireId: null })
   segment = segmentComptableSyndicat(copro.code)
 }
@@ -86,27 +89,25 @@ async function reinitialiserDossier() {
 /** Sans l'identifiant : le dépôt le reçoit à part, en second argument. */
 const sansId = <T extends { id: string }>({ id: _id, ...reste }: T) => reste
 
-beforeEach(async () => {
-  await reinitialiserDossier()
+/** Copropriété fictive : un lot, une personne, un compte et une position par tantième ; exercice 2027 ouvert. */
+async function preparerDossier(tantiemes: readonly number[]) {
+  await reinitialiserDossier(tantiemes.length)
+  const lots = tantiemes.map((numerateur, i) => ({ numero: String(i + 1), numerateur }))
   const suivi = { createdAt: DATE_SUIVI, updatedAt: DATE_SUIVI, createdBy: null, updatedBy: null }
   await ajDb.lots.bulkAdd(
-    NUMEROS_LOTS.map((numero) => ({
+    lots.map(({ numero, numerateur }) => ({
       id: `L${numero}`,
       coproprieteId: copro.id,
       numero,
-      tantiemes: { numerateur: TANTIEMES_LOTS[numero], denominateur: 1000 },
+      tantiemes: { numerateur, denominateur: 1000 },
       ...suivi,
     })),
   )
-  for (const n of NUMEROS_LOTS) {
+  for (const { numero: n } of lots) {
     const identite = d2.creerIdentite({ id: `i${n}`, nature: 'physique', civilite: '', nom: `Personne ${n}`, prenom: null, telecoms: [] })
     await repos.repoIdentites.create(sansId(identite), { id: identite.id })
-  }
-  for (const n of NUMEROS_LOTS) {
     const compte = d2.creerCompteCoproprietaire({ id: `c${n}`, coproprieteId: copro.id, serie: n, libelle: `Copropriétaire ${n} (fictif)` })
     await repos.repoComptesCoproprietaires.create(sansId(compte), { id: compte.id })
-  }
-  for (const n of NUMEROS_LOTS) {
     const position = d2.creerPosition({
       id: `p${n}`,
       identiteId: `i${n}`,
@@ -121,7 +122,9 @@ beforeEach(async () => {
     await repos.repoPositions.create(sansId(position), { id: position.id })
   }
   await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
-})
+}
+
+beforeEach(() => preparerDossier(TROIS_LOTS))
 
 afterEach(() => {
   cleanup()
@@ -165,10 +168,35 @@ async function rendre() {
 const panneau = (titre: string): HTMLElement => screen.getByRole('heading', { level: 3, name: titre }).closest('.panel') as HTMLElement
 const avis = () => within(panneau('Avis d’appel par copropriétaire'))
 const texteDe = (element: Element) => (element.textContent ?? '').replaceAll(/[  ]/g, ' ')
-/** Lignes de l'aperçu de l'écriture : « compte · D ou C montant », dans l'ordre de l'écran. */
-const lignesEcriture = (): string[] => {
-  const bloc = avis().getByRole('heading', { level: 4, name: 'Écriture « Appel de fonds »' }).parentElement as HTMLElement
-  return Array.from(bloc.querySelectorAll(':scope > div.mono')).map((ligne) => Array.from(ligne.children).map(texteDe).join(' · '))
+const blocEcriture = () => avis().getByRole('heading', { level: 4, name: 'Écriture « Appel de fonds »' }).parentElement as HTMLElement
+/** Lignes de l'aperçu : « compte · D ou C montant », « – échéance · D montant » sous son compte, dans l'ordre de l'écran. */
+const lignesEcriture = (): string[] =>
+  Array.from(blocEcriture().querySelectorAll('li > div.mono')).map((ligne) => {
+    const detail = ligne.closest('ul')?.parentElement?.closest('li') ? '– ' : ''
+    return detail + Array.from(ligne.children).map(texteDe).join(' · ')
+  })
+const boutonListe = (nom: string) => within(blocEcriture()).queryByRole('button', { name: nom })
+const boutonEcrire = () => within(blocEcriture()).getByRole('button', { name: 'Écrire l’appel' }) as HTMLButtonElement
+/** Confirme l'appel et rend la pièce enregistrée, avec ses lignes : compte, sens, centimes, échéance d'origine. */
+async function ecrireLAppel() {
+  fireEvent.click(boutonEcrire())
+  const toasts = pushCourant?.mock.calls.length ?? 0
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Écrire l’appel' }))
+  })
+  await waitFor(() => expect(pushCourant?.mock.calls.length ?? 0).toBeGreaterThan(toasts))
+  await patienter()
+  expect(pushCourant?.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Appel écrit' })
+  const [piece] = await ajDb.traitements.toArray()
+  const echeances = await ajDb.echeancesAppel.toArray()
+  const libelleDe = (id: string) => echeances.find((e) => e.id === id)?.libelle
+  const lignes = piece.traitement.mouvements.map((m) => [
+    m.compte.slice(segment.length + 1),
+    m.sens,
+    m.montantCentimes,
+    m.origine?.type === 'appel' ? libelleDe(m.origine.appelId) : null,
+  ])
+  return { piece, echeances, lignes }
 }
 const erreursDeCle = (espion: { mock: { calls: unknown[][] } }) => espion.mock.calls.filter((appel) => /same key/i.test(String(appel[0])))
 
@@ -184,57 +212,195 @@ describe('F109 à l’écran — aperçu de l’écriture « Appel de fonds »',
     ])
   })
 
-  it('plusieurs échéances sur plusieurs comptes : une ligne de débit par compte et par échéance, sans clé de rendu en double', async () => {
+  it('plusieurs échéances : le total du compte, puis une ligne par échéance ; contreparties et total inchangés, sans clé de rendu en double', async () => {
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await troisEcheances()
     await rendre()
     expect(lignesEcriture()).toEqual([
-      `${segment}.45000.00001.0 · D 450,01 €`,
-      `${segment}.45000.00001.0 · D 13,50 €`,
-      `${segment}.45000.00001.0 · D 90,00 €`,
-      `${segment}.45000.00002.0 · D 350,00 €`,
-      `${segment}.45000.00002.0 · D 10,50 €`,
-      `${segment}.45000.00002.0 · D 70,00 €`,
-      `${segment}.45000.00003.0 · D 200,00 €`,
-      `${segment}.45000.00003.0 · D 6,00 €`,
-      `${segment}.45000.00003.0 · D 40,00 €`,
+      `${segment}.45000.00001.0 · D 553,51 €`,
+      '– Provisions T1 2027 · D 450,01 €',
+      '– Fonds de travaux T1 2027 · D 13,50 €',
+      '– Toiture — appel n° 1 · D 90,00 €',
+      `${segment}.45000.00002.0 · D 430,50 €`,
+      '– Provisions T1 2027 · D 350,00 €',
+      '– Fonds de travaux T1 2027 · D 10,50 €',
+      '– Toiture — appel n° 1 · D 70,00 €',
+      `${segment}.45000.00003.0 · D 246,00 €`,
+      '– Provisions T1 2027 · D 200,00 €',
+      '– Fonds de travaux T1 2027 · D 6,00 €',
+      '– Toiture — appel n° 1 · D 40,00 €',
       `${segment}.70100.00000.0 · C 1 000,01 €`,
       `${segment}.10500.00000.0 · C 30,00 €`,
       `${segment}.10200.00000.0 · C 200,00 €`,
     ])
-    expect(texteDe(panneau('Avis d’appel par copropriétaire'))).toMatch(/Débit = crédit : 1 230,01 €/)
+    expect(texteDe(blocEcriture())).toMatch(/Débit = crédit : 1 230,01 €/)
     expect(erreursDeCle(erreurs)).toEqual([])
+  })
+
+  it('le total du compte est en gras ; une longue échéance passe à la ligne, le montant jamais (lisible à 375 px)', async () => {
+    const { cle } = await appelsDb.enregistrerNouvelAppel(copro.id, BUDGET)
+    const long = 'Ravalement des façades sur cour et sur rue, remplacement des descentes — appel n° 1 (30 %)'
+    await appelsDb.enregistrerNouvelAppel(copro.id, { ...TRAVAUX, libelle: long, cleId: cle.id })
+    await rendre()
+    const [total, , detail] = Array.from(blocEcriture().querySelectorAll<HTMLElement>('li > div.mono'))
+    expect(total.style.fontWeight).toBe('700')
+    expect(detail.style.fontWeight).toBe('')
+    const [libelle, montant] = Array.from(detail.children) as HTMLElement[]
+    expect(libelle.textContent).toBe(long)
+    expect(libelle.style.overflowWrap).toBe('anywhere')
+    expect(montant.style.whiteSpace).toBe('nowrap')
   })
 
   it('« Écrire l’appel » enregistre une ligne par compte et par échéance, chaque débit avec son origine', async () => {
     await troisEcheances()
     await rendre()
-    fireEvent.click(avis().getByRole('button', { name: 'Écrire l’appel' }))
-    const toasts = pushCourant?.mock.calls.length ?? 0
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Écrire l’appel' }))
-    })
-    await waitFor(() => expect(pushCourant?.mock.calls.length ?? 0).toBeGreaterThan(toasts))
-    await patienter()
-    expect(pushCourant?.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Appel écrit' })
-    const [piece] = await ajDb.traitements.toArray()
+    const { piece, echeances, lignes } = await ecrireLAppel()
+    // Les douze lignes d'avant le regroupement, dans le même ordre : seul l'aperçu change (décision du 02/12/2026).
+    expect(lignes).toEqual([
+      ['45000.00001.0', 'debit', 45_001, 'Provisions T1 2027'],
+      ['45000.00001.0', 'debit', 1_350, 'Fonds de travaux T1 2027'],
+      ['45000.00001.0', 'debit', 9_000, 'Toiture — appel n° 1'],
+      ['45000.00002.0', 'debit', 35_000, 'Provisions T1 2027'],
+      ['45000.00002.0', 'debit', 1_050, 'Fonds de travaux T1 2027'],
+      ['45000.00002.0', 'debit', 7_000, 'Toiture — appel n° 1'],
+      ['45000.00003.0', 'debit', 20_000, 'Provisions T1 2027'],
+      ['45000.00003.0', 'debit', 600, 'Fonds de travaux T1 2027'],
+      ['45000.00003.0', 'debit', 4_000, 'Toiture — appel n° 1'],
+      ['70100.00000.0', 'credit', 100_001, null],
+      ['10500.00000.0', 'credit', 3_000, null],
+      ['10200.00000.0', 'credit', 20_000, null],
+    ])
     expect(piece.nbLignes).toBe(12)
-    const echeances = await ajDb.echeancesAppel.toArray()
-    const typeDe = new Map(echeances.map((e) => [e.id, e.nature]))
-    const debits = piece.traitement.mouvements.filter((m) => m.sens === 'debit')
-    expect(debits).toHaveLength(9)
-    for (const m of debits) {
-      expect(m.origine?.type).toBe('appel')
-      if (m.origine?.type !== 'appel') continue
-      expect(typeDe.has(m.origine.appelId)).toBe(true)
-      expect(m.origine.typeAppel).toBe({ budget: 'Budget', fonds_travaux: 'Fonds travaux', travaux: 'Travaux' }[typeDe.get(m.origine.appelId) as 'budget'])
-    }
-    expect(piece.traitement.mouvements.filter((m) => m.sens === 'credit').every((m) => m.origine === undefined)).toBe(true)
+    const natureDe = new Map(echeances.map((e) => [e.id, e.nature]))
+    const types = piece.traitement.mouvements.flatMap((m) => (m.origine?.type === 'appel' ? [[natureDe.get(m.origine.appelId), m.origine.typeAppel]] : []))
+    const attendus = [
+      ['budget', 'Budget'],
+      ['fonds_travaux', 'Fonds travaux'],
+      ['travaux', 'Travaux'],
+    ]
+    expect(types).toEqual([...attendus, ...attendus, ...attendus])
     expect(echeances.map((e) => e.statut)).toEqual(['Appelé', 'Appelé', 'Appelé'])
     // Lecture des postes sur la pièce nouvelle : aucun écart, un poste par échéance et par lot.
     const etat = await encaissementsDb.lireEtatDesComptes(copro.id)
     expect(etat.ecarts).toEqual([])
     expect(etat.postes).toHaveLength(9)
+  })
+})
+
+describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes', () => {
+  const premiersComptes = () => [
+    `${segment}.45000.00001.0 · D 147,61 €`,
+    '– Provisions T1 2027 · D 120,01 €',
+    '– Fonds de travaux T1 2027 · D 3,60 €',
+    '– Toiture — appel n° 1 · D 24,00 €',
+    `${segment}.45000.00002.0 · D 135,30 €`,
+    '– Provisions T1 2027 · D 110,00 €',
+    '– Fonds de travaux T1 2027 · D 3,30 €',
+    '– Toiture — appel n° 1 · D 22,00 €',
+    `${segment}.45000.00003.0 · D 123,00 €`,
+    '– Provisions T1 2027 · D 100,00 €',
+    '– Fonds de travaux T1 2027 · D 3,00 €',
+    '– Toiture — appel n° 1 · D 20,00 €',
+  ]
+  /** Douze comptes et trois échéances, écran rendu ; rend la clé générale. */
+  const rendreDouzeComptes = async () => {
+    await preparerDossier(DOUZE_LOTS)
+    const cle = await troisEcheances()
+    await rendre()
+    return cle
+  }
+  const deplier = () => {
+    const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+    fireEvent.click(bouton)
+    return bouton
+  }
+  /** Le total et « Écrire l'appel » sont affichés, le bouton est actif. */
+  const totalEtBoutonVisibles = () => {
+    expect(texteDe(blocEcriture())).toMatch(/Débit = crédit : 1 230,01 €/)
+    expect(boutonEcrire().disabled).toBe(false)
+  }
+
+  it('trois comptes : tout est affiché, sans bouton', async () => {
+    await troisEcheances()
+    await rendre()
+    expect(lignesEcriture()).toHaveLength(15)
+    expect(within(blocEcriture()).getAllByRole('button').map(texteDe)).toEqual(['Écrire l’appel'])
+  })
+
+  it('quatre comptes : les trois premiers, puis « Afficher les 4 comptes », même avec une seule échéance', async () => {
+    await preparerDossier(QUATRE_LOTS)
+    await appelsDb.enregistrerNouvelAppel(copro.id, BUDGET)
+    await rendre()
+    expect(lignesEcriture()).toEqual([
+      `${segment}.45000.00001.0 · D 450,01 €`,
+      `${segment}.45000.00002.0 · D 350,00 €`,
+      `${segment}.45000.00003.0 · D 100,00 €`,
+    ])
+    expect(boutonListe('Afficher les 4 comptes')).not.toBeNull()
+  })
+
+  it('douze comptes : le bouton affiche tout puis replie ; le total et « Écrire l’appel » restent visibles', async () => {
+    const erreurs = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await rendreDouzeComptes()
+    expect(lignesEcriture()).toEqual(premiersComptes())
+    totalEtBoutonVisibles()
+
+    deplier()
+    const lignes = lignesEcriture()
+    expect(lignes).toHaveLength(51)
+    expect(lignes.slice(0, 12)).toEqual(premiersComptes())
+    expect(lignes[44]).toBe(`${segment}.45000.00012.0 · D 61,50 €`)
+    expect(lignes.slice(48)).toEqual([`${segment}.70100.00000.0 · C 1 000,01 €`, `${segment}.10500.00000.0 · C 30,00 €`, `${segment}.10200.00000.0 · C 200,00 €`])
+    totalEtBoutonVisibles()
+
+    fireEvent.click(boutonListe('Replier la liste') as HTMLElement)
+    expect(lignesEcriture()).toEqual(premiersComptes())
+    expect(boutonListe('Afficher les 12 comptes')).not.toBeNull()
+    expect(erreursDeCle(erreurs)).toEqual([])
+  })
+
+  it('au clavier : un vrai bouton, relié à la liste, qui dit s’il est ouvert, garde le focus et précède « Écrire l’appel »', async () => {
+    await rendreDouzeComptes()
+    const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+    expect([bouton.tagName, bouton.type, bouton.disabled, bouton.tabIndex]).toEqual(['BUTTON', 'button', false, 0])
+    expect(bouton.getAttribute('aria-expanded')).toBe('false')
+    const liste = document.getElementById(bouton.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(within(liste).getAllByRole('listitem').filter((e) => e.parentElement === liste)).toHaveLength(3)
+    bouton.focus()
+    deplier()
+    expect(document.activeElement).toBe(bouton)
+    expect(bouton.getAttribute('aria-expanded')).toBe('true')
+    expect(texteDe(bouton)).toBe('Replier la liste')
+    expect(Array.from(blocEcriture().querySelectorAll('button'))).toEqual([bouton, boutonEcrire()])
+  })
+
+  it('un autre appel choisi : la liste est de nouveau repliée', async () => {
+    await preparerDossier(DOUZE_LOTS)
+    const cle = await troisEcheances()
+    await appelsDb.enregistrerNouvelAppel(copro.id, { libelle: 'Provisions T2 2027', nature: 'budget', exigibilite: '2027-04-01', montantCentimes: 60_000, cleId: cle.id })
+    await rendre()
+    deplier()
+    expect(lignesEcriture()).toHaveLength(51)
+    fireEvent.change(avis().getByRole('combobox', { name: 'Appel' }), { target: { value: '2027-04-01' } })
+    // Trois comptes : le total et quatre échéances chacun.
+    expect(lignesEcriture()).toHaveLength(15)
+    expect(boutonListe('Afficher les 12 comptes')?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('liste repliée : « Écrire l’appel » enregistre quand même toutes les lignes de tous les comptes', async () => {
+    await rendreDouzeComptes()
+    expect(lignesEcriture()).toHaveLength(12)
+    const { piece, lignes } = await ecrireLAppel()
+    expect(piece.nbLignes).toBe(39)
+    expect(lignes).toHaveLength(39)
+    const debits = lignes.filter(([, sens]) => sens === 'debit')
+    expect(new Set(debits.map(([compte]) => compte)).size).toBe(12)
+    expect(debits.slice(-3)).toEqual([
+      ['45000.00012.0', 'debit', 5_000, 'Provisions T1 2027'],
+      ['45000.00012.0', 'debit', 150, 'Fonds de travaux T1 2027'],
+      ['45000.00012.0', 'debit', 1_000, 'Toiture — appel n° 1'],
+    ])
+    expect(debits.reduce((s, [, , centimes]) => s + Number(centimes), 0)).toBe(123_001)
   })
 })
 
