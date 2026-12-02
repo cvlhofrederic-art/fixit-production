@@ -33,6 +33,11 @@ const SAISIE_VIDE: SaisieVoteCalculateur = {
 /**
  * Calculateur de majorité d'assemblée générale (L. 1965 art. 24, 25, 25-1, 26, 26-1). Le résultat n'apparaît
  * qu'une fois des voix « pour » ou « contre » saisies ; le nombre de copropriétaires pour n'est demandé qu'en art. 26.
+ *
+ * Décision du 30/11/2026 (questions produit, F20) : les passerelles affichées suivent la règle du module des résolutions
+ * (majorites-ag.ts, resolutions-ag.ts). Le calculateur ne demande ni la nature de la décision ni le nombre de membres
+ * présents, représentés ou ayant voté par correspondance : sous le tiers (art. 25-1) et quand la moitié de tous les
+ * copropriétaires n'est pas atteinte (art. 26-1), le texte énonce la condition au lieu de conclure.
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),
