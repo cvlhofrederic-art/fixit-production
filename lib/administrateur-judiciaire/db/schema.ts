@@ -86,6 +86,13 @@ export interface Lot extends EntiteEnregistree {
    * cave / parking — non modélisés.
    */
   type?: TypeLot
+  /**
+   * Décision du 30/11/2026 (questions produit, F63) — usage du lot tel qu'il ressort de l'état descriptif de division ou
+   * du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu), saisi par le cabinet : une donnée
+   * de l'immeuble, pas un avis fiscal (voir domain/travaux-retenue-garantie, part déductible des bailleurs). Facultatif et
+   * non indexé : aucun changement de version de la base ; absent : « inconnu ».
+   */
+  usageEtatDescriptif?: import('@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie').UsageLotFiscal
 }
 
 /** Copropriétaire (solde négatif = dette). */
