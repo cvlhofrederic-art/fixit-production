@@ -184,6 +184,49 @@ describe('F22 — champ facultatif « courrier d’origine » sur l’élément 
     expect(resultat.doublons).toEqual([])
   })
 
+  it('deux lignes de même nature et de même tarif, une seule déjà créée : un élément existant n’écarte qu’une ligne (relecture du 02/12/2026)', () => {
+    const deuxEnvois = [regleHonorairesMiseEnDemeure({ lignes: [LIGNES[0], LIGNES[0], LIGNES[1]], active: true })]
+    const premier = proposerHonorairesDuCourrier(courrier(), deuxEnvois, contexteHonoraires())
+    expect(premier.propositions.map((p) => p.objet)).toEqual(['frais_envoi', 'frais_envoi', 'forfait_mise_en_demeure'])
+    const unSeulEnvoi = creerElement(premier.propositions[0].saisie, 'judiciaire')
+    const second = proposerHonorairesDuCourrier(courrier(), deuxEnvois, contexteHonoraires({ elementsExistants: [unSeulEnvoi] }))
+    expect(second.doublons.map((d) => [d.rang, d.elementId])).toEqual([[1, unSeulEnvoi.id]])
+    expect(second.propositions.map((p) => [p.objet, p.saisie.id])).toEqual([
+      ['frais_envoi', premier.propositions[1].saisie.id],
+      ['forfait_mise_en_demeure', premier.propositions[2].saisie.id],
+    ])
+    const lesDeuxEnvois = premier.propositions.slice(0, 2).map((p) => creerElement(p.saisie, 'judiciaire'))
+    const troisieme = proposerHonorairesDuCourrier(courrier(), deuxEnvois, contexteHonoraires({ elementsExistants: lesDeuxEnvois }))
+    expect(troisieme.doublons.map((d) => [d.rang, d.elementId])).toEqual([
+      [1, lesDeuxEnvois[0].id],
+      [2, lesDeuxEnvois[1].id],
+    ])
+    expect(troisieme.propositions.map((p) => p.objet)).toEqual(['forfait_mise_en_demeure'])
+  })
+
+  it('deux règles avec la même ligne, un seul élément déjà créé : la seconde règle garde sa ligne (relecture du 02/12/2026)', () => {
+    const deuxRegles = [
+      regleHonorairesMiseEnDemeure({ lignes: [LIGNES[0]], active: true }),
+      { ...regleHonorairesMiseEnDemeure({ lignes: [LIGNES[0]], active: true }), id: 'regle-bis', libelle: 'Envoi, seconde règle' },
+    ]
+    const premier = proposerHonorairesDuCourrier(courrier(), deuxRegles, contexteHonoraires())
+    expect(premier.propositions).toHaveLength(2)
+    const unSeul = creerElement(premier.propositions[0].saisie, 'judiciaire')
+    const second = proposerHonorairesDuCourrier(courrier(), deuxRegles, contexteHonoraires({ elementsExistants: [unSeul] }))
+    expect(second.doublons.map((d) => [d.regleId, d.elementId])).toEqual([[ID_REGLE_HONORAIRES_MISE_EN_DEMEURE, unSeul.id]])
+    expect(second.propositions.map((p) => p.regleId)).toEqual(['regle-bis'])
+  })
+
+  it('sans la liste des éléments déjà enregistrés, aucun contrôle : le commentaire dit qu’elle est à passer au branchement', () => {
+    const premier = proposerHonorairesDuCourrier(courrier(), regles, contexteHonoraires())
+    const second = proposerHonorairesDuCourrier(courrier(), regles, contexteHonoraires())
+    expect(second.propositions).toHaveLength(premier.propositions.length)
+    expect(second.doublons).toEqual([])
+    expect(commentaireAvant('etapes-courrier', '  elementsExistants?: readonly ElementAFacturer[]')).toMatch(
+      /à passer à chaque déclenchement : sans elle, la décision ne s'applique pas/,
+    )
+  })
+
   it('en-têtes : question n° 5 fermée dans etapes-courrier.ts ; le champ est décrit dans honoraires-facturation.ts', () => {
     const courriers = enTeteDuModule('etapes-courrier').texte
     expect(courriers).toMatch(/5\. Décision du 30\/11\/2026 \(questions produit, F22\)/)
@@ -243,6 +286,48 @@ describe('F23 — liste du contentieux créée sans l’étape « Copie au CS »
     ).toThrow(/identifiant/i)
     const regle = regleCopieAuCsPourInfo({ usages: ACTIF })
     expect(() => instancierModeleSansEtapesNeesDuCourrier(modeleAvecCopie(), { ...instanciation, idEtape }, [regle, regle])).toThrow(/en double/)
+  })
+
+  it('étape retirée qui portait un délai : il n’est plus compté, les limites des suivantes sont avancées d’autant, et le message le dit (relecture du 02/12/2026)', () => {
+    const modele = creerModeleListeControle({
+      id: 'm-cabinet',
+      titre: 'Contentieux du cabinet',
+      dossier: 'Contentieux',
+      etapes: [
+        { etapeType: 'ouverture', titre: 'Ouverture', delaiJours: 2 },
+        { etapeType: ETAPE_TYPE_COPIE_AU_CS_POUR_INFO, titre: 'Copie au CS pour info', delaiJours: 5 },
+        { etapeType: 'assignation', titre: 'Assignation', delaiJours: 10 },
+      ],
+    })
+    expect(limitesDuModele(modele, '2026-11-02')).toEqual(['2026-11-04', '2026-11-09', '2026-11-19'])
+    const resultat = instancierModeleSansEtapesNeesDuCourrier(modele, { ...instanciation, idEtape }, [regleCopieAuCsPourInfo({ usages: ACTIF })])
+    expect(resultat.liste.etapes.map((e) => [e.titre, e.limite])).toEqual([
+      ['Ouverture', '2026-11-04'],
+      ['Assignation', '2026-11-14'],
+    ])
+    expect(resultat.limitesAvancees).toBe(true)
+    expect(resultat.message).toMatch(/Le délai de cette étape n’est plus compté : les limites des étapes suivantes sont avancées d’autant/)
+  })
+
+  it('étape retirée sans délai, ou en dernier : aucune limite ne bouge, le message ne parle pas de délai', () => {
+    const contentieuxFourni = instancierModeleSansEtapesNeesDuCourrier(modeleAvecCopie(), { ...instanciation, idEtape }, [regleCopieAuCsPourInfo({ usages: ACTIF })])
+    expect(contentieuxFourni.limitesAvancees).toBe(false)
+    expect(contentieuxFourni.message).not.toMatch(/délai/)
+    const enDernier = creerModeleListeControle({
+      id: 'm-cabinet-2',
+      titre: 'Contentieux, copie en dernier',
+      dossier: 'Contentieux',
+      etapes: [
+        { etapeType: 'ouverture', titre: 'Ouverture', delaiJours: 2 },
+        { etapeType: ETAPE_TYPE_COPIE_AU_CS_POUR_INFO, titre: 'Copie au CS pour info', delaiJours: 5 },
+      ],
+    })
+    const resultat = instancierModeleSansEtapesNeesDuCourrier(enDernier, { ...instanciation, idEtape }, [regleCopieAuCsPourInfo({ usages: ACTIF })])
+    expect(resultat.liste.etapes.map((e) => e.limite)).toEqual(['2026-11-04'])
+    expect(resultat.limitesAvancees).toBe(false)
+    expect(resultat.message).not.toMatch(/délai/)
+    const sansRegle = instancierModeleSansEtapesNeesDuCourrier(enDernier, { ...instanciation, idEtape }, [])
+    expect(sansRegle.limitesAvancees).toBe(false)
   })
 
   it('en-tête d’etapes-courrier.ts : question n° 6 fermée', () => {
