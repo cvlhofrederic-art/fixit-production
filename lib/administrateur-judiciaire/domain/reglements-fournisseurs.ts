@@ -275,13 +275,21 @@ export { MOTIFS_ANNULATION_REGLEMENT, type MotifAnnulationReglement }
  *   garde la pièce et ne contrôle pas cette majorité, à confirmer par le référent métier avec un juriste. Les deux refus
  *   liés à la position du mandataire restent tels quels (gravité : question ci-dessous). avis-appel.ts lit encore
  *   mandataireCommunId pour l'avis principal : lecture à la date de l'avis à brancher, enregistrement de la liste aussi.
+ * - Décision du 30/11/2026 (questions produit, F86) : un seul objet « règlement », avec un champ « objet » : facture
+ *   fournisseur, ou remboursement de solde (ReglementFournisseur.objet, OBJETS_REGLEMENT). Le remboursement débite le
+ *   compte 450 du copropriétaire (arrêté du 14 mars 2005, art. 10). Il passe par les mêmes statuts, les mêmes ordres de
+ *   virement et le même rapprochement bancaire : l'objet acceptait déjà ces bénéficiaires, un objet frère doublerait le
+ *   circuit de banque et ses contrôles. Déduit (🔵) : l'objet est écrit à la création, d'après le bénéficiaire
+ *   (copropriétaire ou indivisaire : remboursement de solde ; fournisseur ou cabinet : facture fournisseur, traitement
+ *   « Règlement de factures », acompte sur commande F88 et rémunération F87 compris) ; un objet saisi qui contredit le
+ *   bénéficiaire est refusé ; un règlement déjà enregistré sans ce champ garde son objet, déduit du bénéficiaire
+ *   (objetDuReglement) ; l'objet fait la famille du traitement, et un ordre comme un traitement n'en mêle jamais deux.
  * 🔴 Non établi (à trancher par Frédéric ou le référent métier) :
  * - Gestéam passe-t-il l'écriture du « Règlement de factures » dès le traitement qui produit l'ordre (imputée plus
  *   tard), ou au paiement ? Non observé ; VitFix l'écrit au paiement (ci-dessus) ;
  * - J10, mandataire dont la position d'indivisaire a pris fin, ou compte sans indivisaire en place
  *   (mandataire_commun_position_sortie, indivision_sans_indivisaire_en_place) : gravité de ces deux refus (bloquants par
  *   prudence) à confirmer par le référent métier : bloquer, ou seulement avertir ;
- * - remboursement de solde (copropriétaire, indivisaire) dans ce même objet, ou dans un objet frère ;
  * - sens de « Tranche » (non observé) : donnée opaque, rattachée à des travaux ; à ne pas confondre avec les tranches
  *   d'appel « <n°>-T<n> » de travaux-operations.ts.
  */
@@ -348,6 +356,19 @@ export interface AnnulationReglement {
   ecritureOrigineId: string
 }
 
+/**
+ * Objet du règlement (Décision du 30/11/2026, questions produit, F86) : un seul objet « règlement », qui paie une facture
+ * fournisseur ou rembourse un solde à un copropriétaire.
+ */
+export const OBJETS_REGLEMENT = ['facture_fournisseur', 'remboursement_solde'] as const
+export type ObjetReglement = (typeof OBJETS_REGLEMENT)[number]
+
+/** Libellés du champ « objet » (F86). */
+export const LIBELLES_OBJET_REGLEMENT: Readonly<Record<ObjetReglement, string>> = {
+  facture_fournisseur: 'facture fournisseur',
+  remboursement_solde: 'remboursement de solde',
+}
+
 /** Modes admis : ni « Pas de règlement », ni « Espèces » (décision J25 : compte 53 non tenu). */
 export type ModePaiementReglement = Exclude<ModeReglement, 'Pas de règlement' | 'Espèces'>
 
@@ -361,6 +382,11 @@ export interface ReglementFournisseur {
   banqueId: string
   /** Compte 512 crédité : <syndicat>.512xx.<auxiliaire>.<repère>. */
   contrepartie512: string
+  /**
+   * Objet du règlement (F86) : facture fournisseur, ou remboursement de solde. Écrit à la création ; absent sur un
+   * règlement déjà enregistré : déduit du bénéficiaire (objetDuReglement).
+   */
+  objet?: ObjetReglement
   beneficiaire: BeneficiaireReglement
   /** Facture réglée : obligatoire pour un fournisseur, null sinon. */
   factureId: string | null
@@ -415,6 +441,8 @@ export interface SaisieReglementFournisseur {
   mandatId: string
   banqueId: string
   contrepartie512: string
+  /** Objet du règlement (F86) ; absent : déduit du bénéficiaire ; saisi, il doit lui correspondre. */
+  objet?: ObjetReglement
   beneficiaire: BeneficiaireReglement
   echeance: string
   libelle: string
@@ -587,6 +615,26 @@ function verifierAcompteSurCommande(
   return { reference: saisie.reference.trim(), montantPrevuCentimes: saisie.montantPrevuCentimes, imputation: null }
 }
 
+/** Objet que le bénéficiaire impose (F86) : un compte copropriétaire se rembourse, un fournisseur ou le cabinet se paie sur facture. */
+const objetSelonBeneficiaire = (b: BeneficiaireReglement): ObjetReglement =>
+  b.type === 'coproprietaire' || b.type === 'indivisaire' ? 'remboursement_solde' : 'facture_fournisseur'
+
+/**
+ * Objet du règlement (Décision du 30/11/2026, questions produit, F86) : le champ « objet », à défaut l'objet déduit du
+ * bénéficiaire (règlement enregistré avant le champ). Un objet inconnu, ou qui contredit le bénéficiaire, est refusé.
+ */
+export function objetDuReglement(r: Pick<ReglementFournisseur, 'id' | 'objet' | 'beneficiaire'>): ObjetReglement {
+  const deduit = objetSelonBeneficiaire(r.beneficiaire)
+  if (r.objet === undefined) return deduit
+  if (!(OBJETS_REGLEMENT as readonly string[]).includes(r.objet))
+    throw new Error(`Objet du règlement inconnu : « ${r.objet} » (${OBJETS_REGLEMENT.map((o) => LIBELLES_OBJET_REGLEMENT[o]).join(' ou ')} attendu).`)
+  if (r.objet !== deduit)
+    throw new Error(
+      `Objet du règlement ${r.id} : « ${LIBELLES_OBJET_REGLEMENT[r.objet]} » ne correspond pas à son bénéficiaire (${r.beneficiaire.type}), qui fait un règlement « ${LIBELLES_OBJET_REGLEMENT[deduit]} » — Décision du 30/11/2026 (questions produit, F86).`,
+    )
+  return r.objet
+}
+
 function verifierTravaux(travauxId: string | null, tranche: string | null): void {
   if (travauxId !== null) verifierCode5(travauxId, "N° d'opération de travaux")
   if (tranche !== null && travauxId === null) throw new Error('Tranche sans opération de travaux : la tranche se rattache à des travaux.')
@@ -616,6 +664,7 @@ function verifierEnTete(saisie: SaisieReglementFournisseur): void {
  * virement sans IBAN valide, un fournisseur sans facture (hors acompte sur commande, F88), un remboursement avec facture
  * ou contrat, une tranche sans travaux, une contrepartie qui n'est pas un 512 du syndicat ; la rémunération du cabinet
  * exige sa facture et sa base citée (F87), l'acompte sur commande sa référence et son montant prévu, sans facture (F88).
+ * Le champ « objet » (F86) est écrit d'après le bénéficiaire ; saisi, il doit lui correspondre.
  */
 export function creerReglementFournisseur(saisie: SaisieReglementFournisseur, { segmentSyndicat }: { segmentSyndicat: string }): ReglementFournisseur {
   verifierEnTete(saisie)
@@ -635,6 +684,7 @@ export function creerReglementFournisseur(saisie: SaisieReglementFournisseur, { 
     mandatId: saisie.mandatId,
     banqueId: saisie.banqueId,
     contrepartie512: saisie.contrepartie512,
+    objet: objetDuReglement(saisie),
     beneficiaire: { ...saisie.beneficiaire },
     factureId,
     contratId,
@@ -681,9 +731,9 @@ function cleBeneficiaire({ beneficiaire: b }: ReglementFournisseur): string {
   }
 }
 
-/** Factures (fournisseur, rémunération du cabinet : F87) ou remboursements de soldes de compte. */
+/** Famille du traitement, tirée de l'objet du règlement (F86) : factures (fournisseur, rémunération du cabinet : F87) ou remboursements de soldes de compte. */
 const familleDe = (r: ReglementFournisseur): FamilleTraitement =>
-  r.beneficiaire.type === 'fournisseur' || r.beneficiaire.type === 'administrateur_provisoire' ? 'Règlement de factures' : 'Règlement de soldes de compte'
+  objetDuReglement(r) === 'facture_fournisseur' ? 'Règlement de factures' : 'Règlement de soldes de compte'
 
 /** Un ordre comme un traitement : une seule famille, jamais factures et remboursements de soldes mêlés. */
 function verifierUneFamille(reglements: ReglementFournisseur[], objet: string): void {

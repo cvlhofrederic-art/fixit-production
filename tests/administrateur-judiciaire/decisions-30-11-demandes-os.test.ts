@@ -36,12 +36,23 @@ import {
   type MandataireCommunDate,
   type Position,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import { creerOrdreVirement, emettreOrdre } from '@/lib/administrateur-judiciaire/domain/ordres-banque'
 import {
+  LIBELLES_OBJET_REGLEMENT,
+  OBJETS_REGLEMENT,
+  STATUTS_REGLEMENT_FOURNISSEUR,
+  changerStatutReglementFournisseur,
   controlerBeneficiaireCompte,
   controlerBeneficiaireIndivisaire,
   creerReglementFournisseur,
+  enregistrerOrdreEmis,
   mandataireCommunA,
+  mettreDansOrdre,
+  mouvementsReglement,
+  objetDuReglement,
+  traitementReglements,
   type BeneficiaireReglement,
+  type ReglementFournisseur,
   type SaisieReglementFournisseur,
 } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
@@ -595,5 +606,95 @@ describe('F85 — historique daté des mandataires communs d’une indivision', 
     for (const attendu of ['C. civ. art. 1342-2', 'C. civ. art. 815-3', 'L. 1965 art. 23, al. 2', 'relus sur Légifrance le 02/12/2026']) expect(texte, attendu).toContain(attendu)
     expect(questions).not.toContain('sans historique des mandataires successifs')
     expect(questions).toMatch(/gravité de ces deux refus \(bloquants par prudence\) à confirmer par le référent métier/)
+  })
+})
+
+describe('F86 — un seul objet « règlement », avec un champ « objet » : facture fournisseur ou remboursement de solde', () => {
+  const IBAN = 'FR76 3000 6000 0112 3456 7890 189'
+  const COPROPRIETAIRE: BeneficiaireReglement = { type: 'coproprietaire', compteCoproprietaireId: 'cpt-12', serie450: '00012', identiteIds: ['id-1'] }
+  const remboursement = (surcharge: Partial<SaisieReglementFournisseur> = {}) =>
+    reglement({ id: 'r-solde', beneficiaire: COPROPRIETAIRE, factureId: null, libelle: 'Remboursement du solde du compte 12', montantCentimes: 4_500, ...surcharge })
+
+  it('le champ « objet » a deux valeurs, écrites à la création selon le bénéficiaire', () => {
+    expect([...OBJETS_REGLEMENT]).toEqual(['facture_fournisseur', 'remboursement_solde'])
+    expect(LIBELLES_OBJET_REGLEMENT).toEqual({ facture_fournisseur: 'facture fournisseur', remboursement_solde: 'remboursement de solde' })
+    expect(reglement().objet).toBe('facture_fournisseur')
+    expect(remboursement().objet).toBe('remboursement_solde')
+    const aUnIndivisaire = remboursement({ beneficiaire: { type: 'indivisaire', compteCoproprietaireId: 'cpt-14', serie450: '00014', identiteId: 'id-7' } })
+    expect(aUnIndivisaire.objet).toBe('remboursement_solde')
+    // la rémunération du cabinet (F87) et l'acompte sur commande (F88) suivent le circuit des factures
+    const remuneration = reglement({ beneficiaire: { type: 'administrateur_provisoire', cabinetId: 'cab-1', auxiliaire401: 'C0001', base: { nature: 'droit_fixe' } } })
+    expect(remuneration.objet).toBe('facture_fournisseur')
+    const acompte = reglement({ factureId: null, acompteSurCommande: { reference: 'OS 12.3.456', montantPrevuCentimes: 50_000 } })
+    expect(acompte.objet).toBe('facture_fournisseur')
+  })
+
+  it('objet saisi : il doit correspondre au bénéficiaire, sinon le règlement est refusé', () => {
+    expect(reglement({ objet: 'facture_fournisseur' }).objet).toBe('facture_fournisseur')
+    expect(remboursement({ objet: 'remboursement_solde' }).objet).toBe('remboursement_solde')
+    expect(() => reglement({ objet: 'remboursement_solde' })).toThrow(/Objet du règlement/)
+    expect(() => remboursement({ objet: 'facture_fournisseur' })).toThrow(/Objet du règlement/)
+    expect(() => reglement({ objet: 'avoir' as never })).toThrow(/Objet du règlement inconnu/)
+  })
+
+  it('règlement déjà enregistré, sans le champ : l’objet se déduit du bénéficiaire', () => {
+    const sansChamp = (r: ReglementFournisseur): ReglementFournisseur => {
+      const copie = { ...r }
+      delete copie.objet
+      return copie
+    }
+    const ancienneFacture = sansChamp(reglement())
+    const ancienSolde = sansChamp(remboursement())
+    expect('objet' in ancienneFacture).toBe(false)
+    expect(objetDuReglement(ancienneFacture)).toBe('facture_fournisseur')
+    expect(objetDuReglement(ancienSolde)).toBe('remboursement_solde')
+    expect(objetDuReglement(reglement())).toBe('facture_fournisseur')
+    // un objet qui contredit le bénéficiaire (repris d'ailleurs) n'est jamais lu en silence
+    expect(() => objetDuReglement({ ...ancienSolde, objet: 'facture_fournisseur' })).toThrow(/Objet du règlement/)
+  })
+
+  it('le remboursement débite le compte 450 du copropriétaire, sans facture ni contrat', () => {
+    const [debit, credit] = mouvementsReglement(remboursement())
+    expect(debit).toEqual({ compte: 'TILL.45000.00012.0', sens: 'debit', montantCentimes: 4_500, liens: { compteCoproprietaireId: 'cpt-12' } })
+    expect(credit).toEqual({ compte: 'TILL.51200.00001.0', sens: 'credit', montantCentimes: 4_500 })
+    expect(() => remboursement({ factureId: 'f-1' })).toThrow(/aucune facture/)
+    expect(() => remboursement({ contratId: 'ctr-1' })).toThrow(/aucun contrat/)
+  })
+
+  it('mêmes statuts et mêmes ordres de virement : Demandé → À régler → Enregistré, dans un ordre émis', () => {
+    expect([...STATUTS_REGLEMENT_FOURNISSEUR]).toEqual(['Demandé', 'À régler', 'Enregistré', 'Rapproché', 'Annulé'])
+    const demande = remboursement({ mode: 'Virement', iban: IBAN })
+    expect(demande.statut).toBe('Demandé')
+    const ordre = creerOrdreVirement({
+      id: 'o-1',
+      numero: 'OV-1',
+      date: '2026-10-28',
+      coproprieteId: 'copro-tilleuls',
+      banqueId: 'b-courant',
+      traitementId: 't-soldes-1',
+      lignes: [{ reglementId: 'r-solde', beneficiaire: 'Copropriétaire du compte 12 (fictif)', iban: IBAN, bic: null, montantCentimes: 4_500, libelle: 'Remboursement solde' }],
+    })
+    const [aRegler] = mettreDansOrdre([demande], ordre)
+    expect(aRegler).toMatchObject({ statut: 'À régler', ordreId: 'o-1', objet: 'remboursement_solde' })
+    const [enregistre] = enregistrerOrdreEmis([aRegler], emettreOrdre(ordre, '2026-10-29'))
+    expect(enregistre.statut).toBe('Enregistré')
+    const { traitement, reglements } = traitementReglements([enregistre], { id: 't-soldes-1', date: '2026-10-29', ordre: emettreOrdre(ordre, '2026-10-29') })
+    expect(traitement.famille).toBe('Règlement de soldes de compte')
+    expect(reglements[0].impute).toBe(true)
+  })
+
+  it('un ordre, comme un traitement, ne mêle jamais les deux objets', () => {
+    const facture: ReglementFournisseur = changerStatutReglementFournisseur(reglement({ mode: 'Prélèvement' }), 'Enregistré')
+    const solde = changerStatutReglementFournisseur(remboursement({ mode: 'Prélèvement' }), 'Enregistré')
+    expect(() => traitementReglements([facture, solde], { id: 't', date: '2026-10-29' })).toThrow(/mêler/)
+    expect(traitementReglements([facture], { id: 't', date: '2026-10-29' }).traitement.famille).toBe('Règlement de factures')
+  })
+
+  it('en-tête de reglements-fournisseurs.ts : la décision F86 ferme la question du remboursement de solde', () => {
+    const { texte, questions } = enTeteReglements()
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F86) :')
+    expect(texte).toContain('un seul objet « règlement », avec un champ « objet » : facture fournisseur, ou remboursement de solde')
+    expect(texte).toContain('arrêté du 14 mars 2005, art. 10')
+    expect(questions).not.toContain('remboursement de solde (copropriétaire, indivisaire) dans ce même objet, ou dans un objet frère')
   })
 })
