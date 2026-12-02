@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { eurosArrete, type ValeursArrete } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
 import { nomDuCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
 import type { CompteAffiche, EcritureSolde } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
@@ -25,8 +25,12 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * d'ouverture n'est pas écrit et où restent les lignes datées avant lui.
  * Réponse du référent métier du 28/11/2026 (PR 848, point 2, choix B) : solde d'ouverture de fin de journée, seules les
  * lignes datées après son jour s'y ajoutent, et la phrase d'explication le dit. Un arrêté daté avant lui est refusé à
- * l'écriture (point 5, « solde inconnu avant le JJ/MM/AAAA ») : le formulaire montre encore, pour cette date, le solde
- * du sous-compte 512.
+ * l'écriture (point 5, « solde inconnu avant le JJ/MM/AAAA »).
+ * Réponse du référent métier du 01/12/2026 (PR 848, page de validation, point 6, choix B) : pour une date antérieure au
+ * solde d'ouverture, le formulaire ne montre plus un montant que l'écriture refuserait. Il affiche « Solde compta :
+ * solde inconnu avant le JJ/MM/AAAA » à la place du montant, et le calendrier du champ ne propose plus de date antérieure
+ * (attribut min, le jour du solde d'ouverture restant proposé). Une date antérieure saisie au clavier reçoit ce texte,
+ * puis le refus de l'écriture. La phrase d'explication, sous cette ligne, n'est pas changée par cette réponse.
  * Aucune règle ici : l'écran contrôle la saisie et l'écriture applique le domaine ; un refus est signalé par un toast,
  * la modale restant ouverte.
  */
@@ -48,6 +52,18 @@ export function NouvelArreteModal({ compte, ecrituresBanque, onClose, onEnregist
     : null
   // Solde d'ouverture du compte, quand il entre dans le solde compta montré (arrêté daté de son jour ou d'après).
   const ouvertureComptee = compte.soldeOuverture && soldeCompta !== null && valeurs.date >= compte.soldeOuverture.au ? compte.soldeOuverture : null
+  // Arrêté daté avant le solde d'ouverture du compte : solde inconnu, aucun montant n'est montré (voir l'en-tête).
+  const inconnuAvant = compte.soldeOuverture && soldeCompta !== null && !ouvertureComptee ? compte.soldeOuverture.au : null
+  let ligneSoldeCompta: ReactNode
+  if (soldeCompta === null) ligneSoldeCompta = 'Solde compta : date de l’arrêté à saisir.'
+  else if (inconnuAvant) ligneSoldeCompta = `Solde compta : solde inconnu avant le ${dateIsoVersFr(inconnuAvant)}`
+  else
+    ligneSoldeCompta = (
+      <>
+        {`Solde compta du ${ouvertureComptee ? 'compte' : 'sous-compte 512'} au ${dateIsoVersFr(valeurs.date)} : `}
+        <b>{eurosArrete(soldeCompta)}</b>
+      </>
+    )
 
   const enregistrer = async () => {
     if (enCours) return
@@ -61,7 +77,12 @@ export function NouvelArreteModal({ compte, ecrituresBanque, onClose, onEnregist
       <ModalBody>
         <FieldRow>
           <Field label="Date de l’arrêté" name="arrete-date">
-            <input type="date" value={valeurs.date} onChange={(evenement) => setValeurs((v) => ({ ...v, date: evenement.target.value }))} />
+            <input
+              type="date"
+              value={valeurs.date}
+              min={compte.soldeOuverture?.au}
+              onChange={(evenement) => setValeurs((v) => ({ ...v, date: evenement.target.value }))}
+            />
           </Field>
           <Field label="Solde banque" name="arrete-solde-banque" hint="Solde du relevé de la banque à cette date ; négatif : découvert." suffix="€">
             <input
@@ -73,14 +94,7 @@ export function NouvelArreteModal({ compte, ecrituresBanque, onClose, onEnregist
           </Field>
         </FieldRow>
         <p className="muted" style={{ margin: '14px 0 0', fontSize: 12.5 }}>
-          {soldeCompta === null ? (
-            'Solde compta : date de l’arrêté à saisir.'
-          ) : (
-            <>
-              {`Solde compta du ${ouvertureComptee ? 'compte' : 'sous-compte 512'} au ${dateIsoVersFr(valeurs.date)} : `}
-              <b>{eurosArrete(soldeCompta)}</b>
-            </>
-          )}
+          {ligneSoldeCompta}
         </p>
         <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
           {ouvertureComptee

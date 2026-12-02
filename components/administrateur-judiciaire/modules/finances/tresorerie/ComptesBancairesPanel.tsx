@@ -178,6 +178,9 @@ const SAISIE_IMMEUBLE_ABSENTE = "La saisie de la destination de l'immeuble n'exi
  * Avertissement d'un compte dont des lignes de relevé sont datées du jour de son solde d'ouverture ou d'avant (décision
  * du 26/11/2026, PR 799, point 2 ; réponses du référent métier du 28/11/2026, PR 848, points 2 et 3 : solde de fin de
  * journée, « Garder ainsi ») : elles restent dans « Lignes de relevé », mais n'entrent pas dans le solde du compte.
+ * Compte clôturé (réponse du référent métier du 01/12/2026, PR 848, page de validation, point 7, choix B) : sa ligne n'a
+ * pas de bouton « Modifier » et son solde d'ouverture ne se modifie plus ; la seconde phrase, toujours sous la condition
+ * « Si ce n'est pas le cas », renvoie donc à la base locale au lieu de conseiller de corriger.
  */
 function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAffiche; au: string }>) {
   const plusieurs = compte.lignesAvantOuverture > 1
@@ -187,7 +190,9 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
       {plusieurs
         ? 'Tenues pour déjà comprises dans ce solde, elles n’entrent pas dans le solde du compte.'
         : 'Tenue pour déjà comprise dans ce solde, elle n’entre pas dans le solde du compte.'}
-      {' Si ce n’est pas le cas, corriger la date ou le montant du solde d’ouverture.'}
+      {compte.actif
+        ? ' Si ce n’est pas le cas, corriger la date ou le montant du solde d’ouverture.'
+        : ' Si ce n’est pas le cas : compte clôturé, solde d’ouverture à reprendre dans la base locale.'}
     </Alert>
   )
 }
@@ -195,9 +200,9 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
 /**
  * Conseil du bandeau des soldes d'ouverture illisibles. « Modifier » n'existe que sur la ligne d'un compte actif
  * (TableauComptes), et le solde d'ouverture d'un compte clôturé ne se modifie plus (domain/solde-ouverture-compte.ts) :
- * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte à valider
- * par le référent métier). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les comptes clôturés sont
- * nommés à part.
+ * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte validé le
+ * 01/12/2026, page de validation, point 3). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les
+ * comptes clôturés sont nommés à part.
  */
 function conseilSoldesOuvertureIllisibles(illisibles: readonly CompteAffiche[]): string {
   const clotures = illisibles.filter((compte) => !compte.actif)
