@@ -16,6 +16,7 @@ import {
   creerPerimetreFondsDetenus,
   echeancesFondsDetenusDeLAnnee,
   ecrituresPosterieuresAuGel,
+  empreinteEnregistrementEtatTrimestriel,
   empreinteEtatTrimestriel,
   figerEtatTrimestriel,
   fondsDetenusA,
@@ -784,7 +785,7 @@ describe('fonds détenus — en-tête et vocabulaire', () => {
 
 describe('décision du 30/11/2026 (questions produit, F97) — état trimestriel figé à sa production', () => {
   const GEL = { id: 'etat-2026-t2', finTrimestre: '2026-06-30', date: '2026-07-08', heure: '10:42' }
-  const figer = (d: DonneesFondsDetenus = donnees(), saisie = GEL): EtatTrimestrielFige => figerEtatTrimestriel(saisie, d, {}, [])
+  const figer = (d: DonneesFondsDetenus = donnees(), saisie = GEL): EtatTrimestrielFige => figerEtatTrimestriel(saisie, d, [])
 
   it('fige l’état avec la date, l’heure et l’empreinte du contenu ; le contenu est celui des fonds détenus à la fin du trimestre', () => {
     const fige = figer()
@@ -915,7 +916,54 @@ describe('décision du 30/11/2026 (questions produit, F97) — état trimestriel
     expect(() => figer(donnees(), { ...GEL, date: '08/07/2026' })).toThrow(/AAAA-MM-JJ/)
     expect(() => figer(donnees(), { ...GEL, heure: '25:00' })).toThrow(/heure invalide/)
     expect(() => figer(donnees(), { ...GEL, date: '2026-06-29' })).toThrow(/ne peut pas être figé avant la fin du trimestre/)
-    expect(() => figerEtatTrimestriel(GEL, donnees(), {}, [{ id: 'etat-2026-t2' }])).toThrow(/déjà figé/)
+    expect(() => figerEtatTrimestriel(GEL, donnees(), [{ id: 'etat-2026-t2' }])).toThrow(/déjà figé/)
+  })
+
+  it('les états déjà figés sont exigés, les options restent facultatives et passent en dernier', () => {
+    expect(figerEtatTrimestriel).toHaveLength(3)
+    const filtre = figerEtatTrimestriel(GEL, donnees(), [], { mandatIds: ['m-till'] })
+    expect(filtre.etat).toEqual(fondsDetenusA('2026-06-30', donnees(), { mandatIds: ['m-till'] }))
+    expect(filtre.ecrituresRetenues.map((e) => e.coproprieteId)).toEqual(['copro-tilleuls'])
+  })
+
+  it('empreinte de l’enregistrement : elle couvre aussi la date et l’heure du gel, le trimestre et les écritures connues au gel', () => {
+    const fige = figer()
+    expect(fige.empreinteEnregistrement).toMatch(/^[0-9a-f]{64}$/)
+    expect(fige.empreinteEnregistrement).not.toBe(fige.empreinte)
+    expect(fige.empreinteEnregistrement).toBe(empreinteEnregistrementEtatTrimestriel(fige))
+    // Même contenu figé une minute plus tard : même empreinte du contenu (la décision), autre empreinte de l'enregistrement.
+    const plusTard = figer(donnees(), { ...GEL, heure: '10:43' })
+    expect(plusTard.empreinte).toBe(fige.empreinte)
+    expect(plusTard.empreinteEnregistrement).not.toBe(fige.empreinteEnregistrement)
+    // La réédition rend toujours l'état, la date, l'heure et l'empreinte du contenu, rien de plus.
+    expect(Object.keys(reediterEtatTrimestriel(fige)).sort((a, b) => a.localeCompare(b))).toEqual(['empreinte', 'etat', 'figeA', 'figeLe', 'finTrimestre', 'id'])
+  })
+
+  it('réédition et alerte refusent un état figé dont la date, l’heure, le trimestre ou les écritures connues ont été retouchés', () => {
+    const fige = figer()
+    // Une écriture du trimestre passée après le gel, puis glissée dans la liste des écritures « connues au gel » : sans
+    // contrôle, l'alerte ne la listerait plus.
+    const comptabilites = [
+      { coproprieteId: 'copro-tilleuls', traitements: [...traitementsTill, sortie('till-tardive', '2026-06-20', TILL_CDC, 70_000)] },
+      { coproprieteId: 'copro-acacias', traitements: traitementsAcac },
+    ]
+    expect(ecrituresPosterieuresAuGel(fige, comptabilites).duTrimestre.map((e) => e.traitementId)).toEqual(['till-tardive'])
+    const retouches: EtatTrimestrielFige[] = [
+      { ...fige, ecrituresRetenues: [{ coproprieteId: 'copro-tilleuls', traitementIds: ['till-1', 'till-2', 'till-3', 'till-tardive'] }, fige.ecrituresRetenues[1]] },
+      { ...fige, figeA: '23:59' },
+      { ...fige, figeLe: '2026-07-31' },
+      { ...fige, debutTrimestre: '2026-06-21' },
+    ]
+    for (const retouche of retouches) {
+      expect(() => reediterEtatTrimestriel(retouche)).toThrow(
+        /État trimestriel « etat-2026-t2 » : date, heure, trimestre ou écritures connues au gel différents de l'empreinte de l'enregistrement ; l'état figé a été modifié, il ne peut pas être réédité/,
+      )
+      expect(() => ecrituresPosterieuresAuGel(retouche, comptabilites)).toThrow(
+        /différents de l'empreinte de l'enregistrement ; l'état figé a été modifié, les écritures passées après le gel ne peuvent pas être listées/,
+      )
+    }
+    const contenuRetouche: EtatTrimestrielFige = { ...fige, etat: { ...fige.etat, totalCentimes: fige.etat.totalCentimes + 1 } }
+    expect(() => ecrituresPosterieuresAuGel(contenuRetouche, comptabilites)).toThrow(/contenu différent de son empreinte ; l'état figé a été modifié, les écritures passées après le gel ne peuvent pas être listées/)
   })
 
   it('l’état figé est gelé en profondeur : rien ne le modifie après coup', () => {
@@ -1035,8 +1083,9 @@ describe('décision du 30/11/2026 (questions produit, F101) — indicateur inter
       return /\.tsx?$/.test(e.name) ? [chemin] : []
     })
 
-  it('garde : aucun module du domaine ni aucun écran n’appelle maximumInterneFondsDetenus', () => {
-    const appelants = [join(RACINE, 'lib', 'administrateur-judiciaire'), join(RACINE, 'components', 'administrateur-judiciaire')]
+  it('garde : aucun fichier de lib/, de components/ ni de app/ (pages et routes) n’appelle maximumInterneFondsDetenus', { timeout: 60_000 }, () => {
+    const appelants = ['lib', 'components', 'app']
+      .map((dossier) => join(RACINE, dossier))
       .flatMap(fichiersTs)
       .filter((chemin) => /maximumInterneFondsDetenus/.test(readFileSync(chemin, 'utf8')))
       .map((chemin) => chemin.slice(RACINE.length + 1).replaceAll('\\', '/'))
@@ -1048,7 +1097,7 @@ describe('décision du 30/11/2026 (questions produit, F101) — indicateur inter
     const code = source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/\/\/.*$/gm, '')
     expect(code.match(/maximumInterneFondsDetenus/g)).toEqual(['maximumInterneFondsDetenus'])
     const fonds = fondsDetenusA('2026-06-30', donnees())
-    const fige = figerEtatTrimestriel({ id: 'e', finTrimestre: '2026-06-30', date: '2026-07-01', heure: '09:00' }, donnees(), {}, [])
+    const fige = figerEtatTrimestriel({ id: 'e', finTrimestre: '2026-06-30', date: '2026-07-01', heure: '09:00' }, donnees(), [])
     for (const etat of [fonds, fige, reediterEtatTrimestriel(fige), annexeSoldeBancaireEtSuspens(fonds, [])])
       expect(JSON.stringify(etat)).not.toMatch(/maximum|indicateur_interne/i)
   })
@@ -1075,6 +1124,19 @@ describe('décisions du 30/11/2026 — en-tête de fonds-detenus.ts', () => {
     expect(texte).not.toMatch(/à garder ou non/)
     expect(texte).not.toMatch(/ne sont pas départagés par date/)
     expect(texte).not.toMatch(/une écriture passée après coup à une date antérieure le changerait/)
+  })
+
+  it('F100 : R. 814-29 fonde le compte de la comptabilité spéciale, pas le compte bancaire ; le trou entre deux mandats reste à confirmer', () => {
+    const f100 = item('- Décision du 30/11/2026 (questions produit, F100)')
+    expect(f100).toMatch(/C\. com\. R\. 814-29 \(relu sur Légifrance le 02\/12\/2026\) fonde le compte de la comptabilité spéciale ouvert pour chaque mandat reçu, pas le compte bancaire.*règle de gestion.*déduit/)
+    expect(f100).not.toMatch(/un compte par mandat reçu\)/)
+    expect(f100).toMatch(/À confirmer par le référent métier : entre la fin d'un mandat et le début du suivant, aucun mandat n'est en cours.*défaut prudent.*R\. 814-34/)
+  })
+
+  it('F97 : ce que la règle 1033.5 et R. 814-34 demandent de plus reste à confirmer', () => {
+    const f97 = item('- Décision du 30/11/2026 (questions produit, F97)')
+    expect(f97).toMatch(/À confirmer par le référent métier : la règle 1033\.5 vise l'état « à la fin de chaque trimestre ».*entre la fin du trimestre et la production.*sans être signalée.*mouvements enregistrés depuis l'origine que demande C\. com\. R\. 814-34/)
+    expect(f97).toMatch(/empreinte de l'enregistrement.*date, heure, trimestre, écritures connues au gel/)
   })
 
   it('les lignes des décisions du 30/11/2026 nomment un rôle, jamais une personne', () => {

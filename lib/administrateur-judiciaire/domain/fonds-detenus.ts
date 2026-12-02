@@ -150,13 +150,24 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  *   professionnelle 1033.5, relue sur Légifrance le 02/12/2026, version initiale publiée au JORF) ; à côté,
  *   ecrituresPosterieuresAuGel liste les écritures datées du trimestre mais passées après le gel : le cabinet voit que
  *   l'état envoyé diffère des comptes d'aujourd'hui. Le verrou de saisie (verrou-saisie.ts), qui refuse une écriture
- *   antidatée dans une période close, reste le garde-fou d'un autre module. Table et écran : à faire ;
+ *   antidatée dans une période close, reste le garde-fou d'un autre module. Table et écran : à faire.
+ *   À confirmer par le référent métier : la règle 1033.5 vise l'état « à la fin de chaque trimestre », et le gel est
+ *   permis dès le jour de la fin du trimestre : une écriture datée du trimestre et passée entre la fin du trimestre et la
+ *   production est dans l'état figé, sans être signalée (une écriture ne porte pas sa date d'enregistrement) ; le contenu
+ *   figé ne porte pas les mouvements enregistrés depuis l'origine que demande C. com. R. 814-34 (relu sur Légifrance le
+ *   02/12/2026). 🔵 Choix de ce module : à côté de l'empreinte du contenu, que la décision demande, une empreinte de
+ *   l'enregistrement (date, heure, trimestre, écritures connues au gel) est vérifiée par la réédition et par l'alerte ;
  * - Décision du 30/11/2026 (questions produit, F100) : un compte déclaré par deux mandats successifs d'un même syndicat
  *   (ses comptes sont au syndicat, D1) va au mandat en cours à la date du calcul : le mandat compte dès son jour de début
  *   et ne compte plus le jour de sa fin (MandatFondsDetenus.debut et fin, données facultatives de l'appelant ; absentes,
  *   le mandat est tenu pour en cours). Deux mandats en cours le même jour (passation non saisie), ou aucun : le compte
- *   n'est attribué à aucun mandat et ces mandats sont signalés incomplets, comme avant (C. com. R. 814-29, relu sur
- *   Légifrance le 02/12/2026 : un compte par mandat reçu) ;
+ *   n'est attribué à aucun mandat et ces mandats sont signalés incomplets, comme avant. C. com. R. 814-29 (relu sur
+ *   Légifrance le 02/12/2026) fonde le compte de la comptabilité spéciale ouvert pour chaque mandat reçu, pas le compte
+ *   bancaire : l'attribution du compte bancaire par les dates du mandat est une règle de gestion qui en découle
+ *   (🔵 déduit). À confirmer par le référent métier : entre la fin d'un mandat et le début du suivant, aucun mandat n'est
+ *   en cours ; le compte n'est alors attribué à aucun, et l'anomalie bloquante du compte déclaré sous plusieurs mandats
+ *   est levée alors que personne ne le partage ce jour-là (défaut prudent) ; autre lecture possible : le rattacher au
+ *   dernier mandat sans reddition des comptes (C. com. R. 814-34, relu le 02/12/2026) ;
  * - les grilles de vérification des contrôleurs (C. com. A. 814-4, annexes 8-5-1 et 8-5-2) n'ont pas été lues par la
  *   note : elles pourraient demander d'autres chiffres ;
  * - Décision du 30/11/2026 (questions produit, F101) : l'indicateur interne de maximum (maximumInterneFondsDetenus) est
@@ -1009,6 +1020,11 @@ export interface EtatTrimestrielFige {
   figeA: string
   /** Empreinte du contenu (empreinte.ts : SHA-256, 64 caractères hexadécimaux) : elle change si un seul chiffre change. */
   empreinte: string
+  /**
+   * Empreinte de l'enregistrement : identifiant, trimestre, date et heure du gel, empreinte du contenu et écritures
+   * connues au gel. Elle change si l'un d'eux est retouché après le gel ; la réédition et l'alerte la vérifient.
+   */
+  empreinteEnregistrement: string
   /** Contenu figé : les fonds détenus à la fin du trimestre, tels que produits. */
   etat: FondsDetenus
   /** Écritures connues au gel, par syndicat : elles fondent le contrôle des écritures passées après le gel. */
@@ -1029,6 +1045,34 @@ function copieGelee<T>(valeur: T): T {
 export const empreinteEtatTrimestriel = ({ finTrimestre, etat }: Pick<EtatTrimestrielFige, 'finTrimestre' | 'etat'>): string =>
   empreinteDuContenu({ finTrimestre, etat })
 
+/**
+ * Empreinte de l'enregistrement d'un état figé : ce que l'empreinte du contenu ne couvre pas (identifiant, début du
+ * trimestre, date et heure du gel, écritures connues au gel), avec l'empreinte du contenu elle-même.
+ */
+export const empreinteEnregistrementEtatTrimestriel = ({
+  id,
+  debutTrimestre,
+  finTrimestre,
+  figeLe,
+  figeA,
+  empreinte,
+  ecrituresRetenues,
+}: Omit<EtatTrimestrielFige, 'etat' | 'empreinteEnregistrement'>): string =>
+  empreinteDuContenu({ id, debutTrimestre, finTrimestre, figeLe, figeA, empreinte, ecrituresRetenues })
+
+/**
+ * Refuse un état figé qui ne correspond plus à ses empreintes : contenu (la décision), puis enregistrement (date, heure,
+ * trimestre, écritures connues au gel). `consequence` : ce que l'appelant ne peut alors pas faire.
+ */
+function verifierEtatFige(fige: EtatTrimestrielFige, consequence: string): void {
+  const modifie = `l'état figé a été modifié, ${consequence}`
+  if (empreinteEtatTrimestriel(fige) !== fige.empreinte) throw new Error(`État trimestriel « ${fige.id} » : contenu différent de son empreinte ; ${modifie}.`)
+  if (empreinteEnregistrementEtatTrimestriel(fige) !== fige.empreinteEnregistrement)
+    throw new Error(
+      `État trimestriel « ${fige.id} » : date, heure, trimestre ou écritures connues au gel différents de l'empreinte de l'enregistrement ; ${modifie}.`,
+    )
+}
+
 function verifierSaisieGel({ id, finTrimestre, date, heure }: SaisieGelEtatTrimestriel, etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[]): void {
   if (texteVide(id)) throw new Error('État trimestriel sans identifiant.')
   if (!estDateIsoValide(finTrimestre) || !FIN_DE_TRIMESTRE.test(finTrimestre))
@@ -1046,14 +1090,15 @@ function verifierSaisieGel({ id, finTrimestre, date, heure }: SaisieGelEtatTrime
  * Décision du 30/11/2026 (questions produit, F97) : fige l'état trimestriel au moment où il est produit, avec la date,
  * l'heure (fournies par l'appelant) et l'empreinte de son contenu, sur le principe d'etats-comptables.figerEdition.
  * Contenu : les fonds détenus à la fin du trimestre (fondsDetenusA). `etatsFiges` : les états déjà figés ; un état ne
- * se fige qu'une fois. Fonction pure : le résultat est gelé en profondeur, les données reçues ne sont pas touchées.
+ * se fige qu'une fois. L'enregistrement entier (date, heure, trimestre, écritures connues au gel) reçoit sa propre
+ * empreinte. Fonction pure : le résultat est gelé en profondeur, les données reçues ne sont pas touchées.
  * 🔵 Déduit : un état ne se fige pas avant la fin de son trimestre (comme une édition ne couvre pas l'avenir).
  */
 export function figerEtatTrimestriel(
   saisie: SaisieGelEtatTrimestriel,
   donnees: DonneesFondsDetenus,
-  options: OptionsFondsDetenus = {},
   etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[],
+  options: OptionsFondsDetenus = {},
 ): EtatTrimestrielFige {
   verifierSaisieGel(saisie, etatsFiges)
   const { finTrimestre } = saisie
@@ -1064,16 +1109,16 @@ export function figerEtatTrimestriel(
     coproprieteId,
     traitementIds: (traitements.get(coproprieteId) ?? []).filter((t) => t.date <= finTrimestre).map((t) => t.id),
   }))
-  return copieGelee({
+  const enregistrement = {
     id: saisie.id.trim(),
     debutTrimestre: composerDateIso(a, m - 2, 1),
     finTrimestre,
     figeLe: saisie.date,
     figeA: saisie.heure,
     empreinte: empreinteEtatTrimestriel({ finTrimestre, etat }),
-    etat,
     ecrituresRetenues,
-  })
+  }
+  return copieGelee({ ...enregistrement, empreinteEnregistrement: empreinteEnregistrementEtatTrimestriel(enregistrement), etat })
 }
 
 /** Réédition d'un état trimestriel figé : l'état tel qu'il a été produit, avec la date, l'heure et l'empreinte du gel. */
@@ -1081,12 +1126,12 @@ export type ReeditionEtatTrimestriel = Pick<EtatTrimestrielFige, 'id' | 'finTrim
 
 /**
  * Décision du 30/11/2026 (questions produit, F97) : la réédition relit l'état figé et ne recalcule jamais ; elle ne
- * reçoit donc ni les mandats ni les écritures. Refuse un état dont le contenu ne correspond plus à son empreinte.
+ * reçoit donc ni les mandats ni les écritures. Refuse un état dont le contenu ne correspond plus à son empreinte, ou dont
+ * la date, l'heure, le trimestre ou les écritures connues au gel ne correspondent plus à l'empreinte de l'enregistrement.
  */
 export function reediterEtatTrimestriel(fige: EtatTrimestrielFige): ReeditionEtatTrimestriel {
+  verifierEtatFige(fige, 'il ne peut pas être réédité')
   const { id, finTrimestre, figeLe, figeA, empreinte, etat } = fige
-  if (empreinteEtatTrimestriel(fige) !== empreinte)
-    throw new Error(`État trimestriel « ${id} » : contenu différent de son empreinte ; l'état figé a été modifié, il ne peut pas être réédité.`)
   return { id, finTrimestre, figeLe, figeA, empreinte, etat }
 }
 
@@ -1133,9 +1178,11 @@ function messageApresGel(fige: EtatTrimestrielFige, duTrimestre: number, anterie
  * après le gel ; le cabinet voit que l'état envoyé diffère des comptes d'aujourd'hui. `comptabilites` : les écritures
  * d'aujourd'hui de chaque syndicat de l'état (toutes exigées). Une écriture est « passée après le gel » quand elle est
  * datée au plus tard de la fin du trimestre et absente des écritures connues au gel (une écriture ne porte pas sa date
- * d'enregistrement). Rien n'est recalculé : l'état figé reste celui qui a été envoyé.
+ * d'enregistrement). Rien n'est recalculé : l'état figé reste celui qui a été envoyé. Refuse un état figé retouché
+ * (contenu, date, heure, trimestre ou écritures connues au gel) : l'alerte serait faussée sans que rien ne le montre.
  */
 export function ecrituresPosterieuresAuGel(fige: EtatTrimestrielFige, comptabilites: readonly ComptabiliteSyndicat[]): AlerteEcrituresApresGel {
+  verifierEtatFige(fige, 'les écritures passées après le gel ne peuvent pas être listées')
   const traitements = indexerComptabilites(comptabilites)
   const nouvelles: EcriturePosterieureAuGel[] = []
   for (const { coproprieteId, traitementIds } of fige.ecrituresRetenues) {
