@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   dateDePaiementValide, dateDuJourLocale, dernierJourAccepteServeur, formaterDatePaiement, horodatagePaiement,
 } from '@/lib/documents/date-paiement'
-import { acomptesDeLaFacture, appliquerPaiement, datePaiementDe, estPayee } from '@/lib/documents/paiement-facture'
+import { acomptesDeLaFacture, appliquerPaiement, datePaiementDe, estPayee, jourDuSoldeParLesAcomptes } from '@/lib/documents/paiement-facture'
 
 describe('jour de paiement', () => {
   it('jour du poste, au format AAAA-MM-JJ', () => {
@@ -96,6 +96,30 @@ describe('acomptesDeLaFacture', () => {
     const facture = { id: 'f2', docType: 'facture', docNumber: 'FT-2026-020', status: 'pending', sourceDevisId: 'devis-uuid' }
     const parId = acompte('AD-2026-021', { sourceDevisId: 'devis-uuid' })
     expect(acomptesDeLaFacture(facture, [facture, parId]).map(a => a.docNumber)).toEqual(['AD-2026-021'])
+  })
+
+  it('solde par les acomptes : 100 % émis sur la facture et tous payés → jour du dernier acompte', () => {
+    const A1 = acompte('AD-2026-021', { parentInvoiceNumber: 'FT-2026-010', acomptePourcentage: 30, status: 'paid', paidAt: '2026-11-10' })
+    const A2 = acompte('AD-2026-022', { parentInvoiceNumber: 'FT-2026-010', acomptePourcentage: 70 })
+    const cle2 = `${A2.id}|${A2.docNumber}`
+    // A2 pas encore payé : pas de solde.
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [A1, A2], { [`${A1.id}|${A1.docNumber}`]: '2026-11-10' })).toBeNull()
+    // A2 coché à l'instant (jour saisi) : solde au plus tard des deux jours.
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [A1, A2], { [cle2]: '2026-11-28' })).toBe('2026-11-28')
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [A1, A2], { [cle2]: '2026-11-05' })).toBe('2026-11-10')
+  })
+
+  it('pas de solde : moins de 100 %, acomptes du devis, facture déjà payée, acompte payé sans jour connu', () => {
+    const A1 = acompte('AD-2026-021', { parentInvoiceNumber: 'FT-2026-010', acomptePourcentage: 30, status: 'paid', paidAt: '2026-11-10' })
+    const A2 = acompte('AD-2026-022', { parentInvoiceNumber: 'FT-2026-010', acomptePourcentage: 60, status: 'paid', paidAt: '2026-11-12' })
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [A1, A2], {})).toBeNull()
+    // Émis sur le devis : ils se déduisent d'une facture de solde, qui se paie à part.
+    const D1 = acompte('AD-2026-031', { parentInvoiceNumber: 'ORC-2026-005', acomptePourcentage: 100, status: 'paid', paidAt: '2026-11-10' })
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [D1], {})).toBeNull()
+    const T1 = { ...A1, acomptePourcentage: 100 }
+    expect(jourDuSoldeParLesAcomptes({ ...FACTURE, status: 'paid' }, [T1], {})).toBeNull()
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [{ ...T1, paidAt: undefined }], {})).toBeNull()
+    expect(jourDuSoldeParLesAcomptes(FACTURE, [T1], {})).toBe('2026-11-10')
   })
 
   it('un acompte ou un avoir n’a pas d’acomptes', () => {

@@ -229,14 +229,25 @@ describe('Écran français et artisan : textes d\'origine, à l\'identique', () 
     expect(within(janela).getByText("Émettre l'acompte")).toBeInTheDocument()
   })
 
-  it('artisan sur /pt : boutons et fenêtre « → Acompte » inchangés (règle n° 1), seules les clés manquantes traduites', async () => {
+  it('artisan sur /pt : écran en portugais aussi depuis le 02/12/2026 (« fais au mieux méthode pro »), échéance du document inchangée', async () => {
     role.valeur = 'artisan'
     await liste(SOCIETE_PT)
-    expect(within(ligneDe('FA-2026-001')).getByText('Marquer payée')).toBeInTheDocument()
+    expect(within(ligneDe('FA-2026-001')).getByText('Marcar como paga')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(FRANCAIS)
     fireEvent.click(within(ligneDe('FT-2026-001')).getByText('→ Adiantamento'))
+    const janela = screen.getByRole('dialog')
+    expect(within(janela).getByText('→ Adiantamento sobre FT-2026-001')).toBeInTheDocument()
+    expect(within(janela).getByText('Emitir o adiantamento')).toBeInTheDocument()
+    expect(janela.textContent).toMatch(/Base faturada: FT-2026-001 · 1\s?000,00 €/)
+    // L'échéance est un texte du DOCUMENT de l'artisan : gardée telle qu'elle sera imprimée.
+    expect(within(janela).getByDisplayValue('À la signature')).toBeInTheDocument()
+  })
+
+  it('artisan sur /pt, fenêtre « → Acompte » ouverte depuis la liste des devis (sans langue d’écran) : français, comme cet écran', () => {
+    role.valeur = 'artisan'
+    render(<AcompteQuickModal parent={FATURA as never} existingCount={0} onClose={vi.fn()} onConfirm={vi.fn()} />)
     const fenetre = screen.getByRole('dialog')
     expect(within(fenetre).getByText('→ Acompte sur facture FT-2026-001')).toBeInTheDocument()
-    expect(within(fenetre).getByText("Émettre l'acompte")).toBeInTheDocument()
-    expect(fenetre.textContent).toMatch(/Base facturée : FT-2026-001 — 1\s000,00 €/)
+    expect(fenetre.textContent).toMatch(/Base facturée : FT-2026-001 — 1\s?000,00 €/)
   })
 })
