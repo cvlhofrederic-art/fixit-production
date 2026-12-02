@@ -257,17 +257,17 @@ describe('lignes de la liste (fonctions pures)', () => {
     const constat = { lignes: 12, aVentiler: 3, refus: null, arreteEnCours: null, repriseEnPartie: false }
     expect(phrasesConfirmation(constat)).toEqual([
       'Les 12 lignes de ce relevé sont annulées par des écritures contraires. Elles ne comptent plus dans le solde du compte et ne sont plus affichées. ' +
-        'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
+        'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
     ])
     expect(phrasesConfirmation({ ...constat, lignes: 0, aVentiler: 0, arreteEnCours: '2026-11-30', repriseEnPartie: true })).toEqual([
-      'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ». Le relevé reste dans la liste, marqué « Annulé ». ' +
+      'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ». Le relevé reste dans la liste, marqué « Annulé ». ' +
         'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
       'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
       'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
-        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
+        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     ])
     expect(phrasesConfirmation({ ...constat, lignes: 1, arreteEnCours: '2026-11-30' })[1]).toBe(
-      'Un arrêté est en cours sur ce compte, au 30/11/2026 : son solde compta sera recalculé. Vérifier son solde banque.',
+      'Un arrêté est en cours sur ce compte, au 30/11/2026 : son solde compta sera recalculé. Vérifier son solde banque.',
     )
   })
 })
@@ -312,7 +312,7 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     expect(dernierToast()).toEqual({
       kind: 'success',
       title: 'Relevé annulé',
-      desc: 'Relevé du 30/09/2026 au 05/10/2026 : 4 lignes annulées sur « Compte principal · …7849 ». Il reste dans la liste, marqué « Annulé ».',
+      desc: 'Relevé du 30/09/2026 au 05/10/2026 : 4 lignes annulées sur « Compte principal · …7849 ». Il reste dans la liste, marqué « Annulé ».',
     })
     await waitFor(() => expect(textes(lignes()[0])[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé sur la mauvaise fiche de compte`))
     expect(boutonsAnnuler()).toHaveLength(1)

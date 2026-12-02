@@ -112,25 +112,25 @@ export function resumeDuReleve({ format, releve, importeLe }: LigneReleveImporte
   return `${format} · ${lignes} · importé le ${importeLe}${releve.nombreMouvementsRepris < releve.nombreMouvements ? ' (repris en partie)' : ''}`
 }
 
-const SUITE = 'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
+const SUITE = 'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
 
 /** Ce que fait l'annulation, dit avant de confirmer : une phrase par paragraphe, selon le constat du domaine. */
 export function phrasesConfirmation(constat: ConstatAnnulation): string[] {
   const { lignes } = constat,
     effet =
       lignes === 0
-        ? 'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ».'
+        ? 'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ».'
         : `${lignes > 1 ? `Les ${lignes} lignes de ce relevé sont annulées` : 'La ligne de ce relevé est annulée'} par des écritures contraires. ` +
           `${lignes > 1 ? 'Elles ne comptent plus' : 'Elle ne compte plus'} dans le solde du compte et ${lignes > 1 ? 'ne sont plus affichées' : 'n’est plus affichée'}.`,
     phrases = [`${effet} ${SUITE}`]
   if (constat.arreteEnCours) {
-    const recalcul = lignes === 0 ? '.' : ' : son solde compta sera recalculé.'
+    const recalcul = lignes === 0 ? '.' : ' : son solde compta sera recalculé.'
     phrases.push(`Un arrêté est en cours sur ce compte, au ${dateIsoVersFr(constat.arreteEnCours)}${recalcul} Vérifier son solde banque.`)
   }
   if (constat.repriseEnPartie)
     phrases.push(
       'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
-        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
+        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     )
   return phrases
 }
@@ -139,5 +139,5 @@ export function phrasesConfirmation(constat: ConstatAnnulation): string[] {
 export function descriptionAnnulation({ periode, compte }: LigneReleveImporte, lignes: number): string {
   let annulees = 'aucune ligne à annuler'
   if (lignes > 0) annulees = lignes > 1 ? `${lignes} lignes annulées` : '1 ligne annulée'
-  return `Relevé ${periode} : ${annulees} sur « ${compte} ». Il reste dans la liste, marqué « Annulé ».`
+  return `Relevé ${periode} : ${annulees} sur « ${compte} ». Il reste dans la liste, marqué « Annulé ».`
 }
