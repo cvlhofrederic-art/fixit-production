@@ -279,6 +279,99 @@ function splitAddress(addr: string): { street: string; city: string | null } {
   return { street, city }
 }
 
+/**
+ * Registo d'une société portugaise pour le pied légal, saisi dans le champ « RCS / RM » :
+ * « CRC do Porto, matrícula n.º … » → « Registo comercial : CRC do Porto, matrícula n.º … » ;
+ * un texte qui porte déjà son libellé (Alvará…, Registo…, Conservatória…, Matrícula…) reste tel quel ;
+ * un alvará sans libellé (n.º IMPIC, hors conservatória) devient « Alvará : … ». Un « RM » de tête
+ * (préfixe français) est retiré ; un texte vide ou fait de points ne donne rien.
+ */
+export function mentionRegistoPt(registo: string): string {
+  let texte = registo.trim().replace(/^RM\s+/i, '')
+  while (texte.endsWith('.')) texte = texte.slice(0, -1).trimEnd()
+  if (!texte) return ''
+  if (/^(alvar[aá]|certificado|registo|conservat[oó]ria|matr[ií]cula)/i.test(texte)) return `${texte}.`
+  if (/alvar[aá]|impic/i.test(texte) && !/\bCRC\b|conservat/i.test(texte)) return `Alvará : ${texte}.`
+  return `Registo comercial : ${texte}.`
+}
+
+/**
+ * Le champ « RCS / RM » d'une société portugaise porte son alvará (ou certificado IMPIC), et non son registo
+ * comercial. L'alvará doit figurer sur les faturas, orçamentos et contrats d'une entreprise de construction
+ * (Lei n.º 41/2015, art. 17.º, n.º 3) : le PDF le montre dans le cadre émetteur, le registo va au pied légal.
+ */
+export function estAlvaraPt(registo: string): boolean {
+  // Alvará ou certificado IMPIC (titres habilitants de la Lei 41/2015), pas le registo comercial
+  return /^(alvar[aá]|certificado)/i.test(mentionRegistoPt(registo))
+}
+
+/**
+ * Mention RCS / RM d'une société française pour le pied légal (art. R. 123-237 C. com.) : « RCS Marseille :
+ * 123456789 », « RM Aix-en-Provence : … ». Préfixe RCS ou RM déduit du statut quand la saisie n'en porte pas
+ * (RCS et RM s'excluent : une SAS est au RCS, une EI artisanale au RM).
+ */
+export function mentionRcsRm(rcs: string, statut: string): string {
+  let brut = rcs.trim()
+  if (!brut) return ''
+  if (!/\b(R\.?C\.?S\.?|RM)\b/i.test(brut)) {
+    const commerciale = ['sas', 'sasu', 'sarl', 'eurl', 'sci', 'scp', 'sa', 'snc'].includes((statut || '').toLowerCase())
+    brut = commerciale ? `RCS ${brut}` : `RM ${brut}`
+  }
+  if (brut.includes(' : ')) return brut
+  // Mise en forme « RCS Ville : 123456789 » : type en tête, numéro, ville avant ou après le numéro.
+  const type = /^(R\.?C\.?S\.?|RM)(?=\s|\d|$)/i.exec(brut)?.[1]
+  if (!type) return brut
+  const reste = brut.slice(type.length)
+  // Numéro : chiffres séparés d'espaces quelconques (insécables d'un SIREN copié-collé comprises)
+  const numero = /\d[\d\s]*\d/.exec(reste)
+  if (!numero) return brut
+  const ville = `${reste.slice(0, numero.index)} ${reste.slice(numero.index + numero[0].length)}`
+    .replace(/\s+/g, ' ').trim().replace(/\.$/, '').trim()
+  if (!/^[A-Za-zÀ-ÿ .-]*$/.test(ville)) return brut
+  const num = numero[0].replace(/\s/g, '')
+  return ville ? `${type} ${ville} : ${num}` : `${type} : ${num}`
+}
+
+/** Sigle de chaque forme juridique tel qu'il peut figurer dans la raison sociale (points retirés). */
+// Seuls les sigles ou mots que la loi accepte comme indication de la forme : « EI » ou « entrepreneur
+// individuel » (art. R. 526-27 C. com.), « Unipessoal » pour une sociedade unipessoal (art. 270.º-B CSC).
+const SIGLES_FORME: Readonly<Record<string, RegExp>> = {
+  lda: /\blda\b/i, unipessoal: /\bunipessoal\b/i, sa: /\bsa\b/i, sas: /\bsasu?\b/i, sarl: /\bsarl\b/i,
+  eurl: /\beurl\b/i, ei: /\bei\b|entrepreneur individuel/i, eni: /\beni\b/i,
+}
+
+/**
+ * Raison sociale suivie de sa forme juridique, sans doublon ni parenthèses imbriquées : « VITFIX CONSTRUÇÕES, LDA »
+ * plutôt que « VITFIX CONSTRUÇÕES, LDA (Sociedade por Quotas (Lda.)) » (la firma porte déjà le tipo). Entrepreneur
+ * individuel français : « Jean Martin EI », le sigle juste après le nom (art. R. 526-27 C. com.).
+ */
+export function raisonSocialeAvecForme(nom: string, codeStatut: string, libelleStatut: string): string {
+  const code = (codeStatut || '').toLowerCase()
+  const sigle = SIGLES_FORME[code]
+  if (!libelleStatut || (sigle && sigle.test(nom.replace(/\./g, '')))) return nom
+  if (code === 'ei' && /\(EI\)/.test(libelleStatut)) return `${nom} EI`
+  return libelleStatut.includes('(') ? `${nom} — ${libelleStatut}` : `${nom} (${libelleStatut})`
+}
+
+/**
+ * Intérêts de retard d'une fatura portugaise. Entre professionnels (transação comercial) : DL n.º 62/2013, taxa
+ * supletiva (taux de référence BCE + 8 points, art. 4.º) et 40 € de frais de recouvrement (art. 7.º). Avec un
+ * particulier ou un client qui n'est pas une entreprise, le DL 62/2013 ne s'applique pas : taxa legal civile
+ * (art. 806.º do Código Civil). Avant : la règle professionnelle, 40 € compris, sur toutes les faturas.
+ */
+export function penalidadesAtrasoPt(entreEmpresas: boolean): string {
+  return entreEmpresas
+    ? 'Penalidades por atraso: juros de mora à taxa supletiva das transações comerciais (taxa de referência do BCE acrescida de 8 pontos percentuais) e indemnização de 40 € pelos custos de cobrança (Decreto-Lei n.º 62/2013, art. 4.º e 7.º).'
+    : 'Penalidades por atraso: juros de mora à taxa legal em vigor (art. 806.º do Código Civil).'
+}
+
+/** Typographie portugaise : pas d'espace avant les deux-points (« Morada: », « NIF: »). */
+export function typographiePt(texte: string): string {
+  // Le lookbehind ancre la suite d'espaces à son début : linéaire (sans lui, une longue suite d'espaces
+  // sans « : » était parcourue depuis chaque position)
+  return texte.replace(/(?<! ) +:(?=\s|$)/g, ':')
+}
+
 // ─── Main generator ──────────────────────────────────────
 
 export async function generateDevisPdfV3(
@@ -294,6 +387,37 @@ export async function generateDevisPdfV3(
       'PT fiscal data injection refused — Vitfix not AT-certified (Decreto-Lei 28/2019). ' +
       'See docs/integrations/pt-fatura-reactivation.md to lift this guard after certification.',
     )
+  }
+
+  // Dynamic imports (browser-only)
+  let jsPDFMod: typeof import('jspdf'), autoTableModule: typeof import('jspdf-autotable')
+  // Gabarits Method Soluções et Vitfix : leur module se charge avec jsPDF (même reprise en cas d'échec de chargement).
+  // Le gabarit Vitfix ne couvre que l'orçamento : les factures de cette société gardent le modèle par défaut.
+  // Document portugais au modèle par défaut : traduction des valeurs enregistrées en français
+  // (lib/pdf/textes-pdf-v3-pt.ts) ; les deux gabarits les traduisent eux-mêmes.
+  const avecMethod = input.modele === 'method-solucoes'
+  const avecVitfix = input.modele === 'vitfix-orcamento' && input.docType === 'devis'
+  let moduleMethod: typeof import('@/lib/pdf/modele-method-solucoes') | null = null
+  let moduleVitfix: typeof import('@/lib/pdf/modele-vitfix-orcamento') | null = null
+  let moduleTextesPt: typeof import('@/lib/pdf/textes-pdf-v3-pt') | null = null
+  try {
+    [jsPDFMod, autoTableModule, moduleMethod, moduleVitfix, moduleTextesPt] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+      avecMethod ? import('@/lib/pdf/modele-method-solucoes') : Promise.resolve(null),
+      avecVitfix ? import('@/lib/pdf/modele-vitfix-orcamento') : Promise.resolve(null),
+      input.locale === 'pt' && !avecMethod && !avecVitfix ? import('@/lib/pdf/textes-pdf-v3-pt') : Promise.resolve(null),
+    ])
+  } catch (chunkErr) {
+    const retryKey = 'pdf_chunk_retry'
+    if (!sessionStorage.getItem(retryKey)) {
+      sessionStorage.setItem(retryKey, '1')
+      window.location.reload()
+    } else {
+      sessionStorage.removeItem(retryKey)
+      alert('Erreur de chargement PDF. Rechargez la page (Ctrl+R) et réessayez.')
+    }
+    throw new Error('PDF chunk load failed')
   }
 
   // Pre-sanitize : tous les champs textuels saisis par l'utilisateur passent par
@@ -403,7 +527,7 @@ export async function generateDevisPdfV3(
     signatureData, attachedRapport, selectedPhotos,
     ptFiscalData,
     svgToImageDataUrl, fetchFreshLogo,
-  } = sanitizedInput
+  } = moduleTextesPt ? moduleTextesPt.portugaliserEntreeV3(sanitizedInput) : sanitizedInput
 
   // ─── Régime TVA effectif ───
   // Source unique de vérité : `regimeTva` (nouveau champ). Fallback rétro-compat :
@@ -429,30 +553,6 @@ export async function generateDevisPdfV3(
     locale === 'pt' ? 'pt' : 'fr',
   )
 
-  // Dynamic imports (browser-only)
-  let jsPDFMod: typeof import('jspdf'), autoTableModule: typeof import('jspdf-autotable')
-  // Gabarits Method Soluções et Vitfix : leur module se charge avec jsPDF (même reprise en cas d'échec de chargement).
-  // Le gabarit Vitfix ne couvre que l'orçamento : les factures de cette société gardent le modèle par défaut.
-  let moduleMethod: typeof import('@/lib/pdf/modele-method-solucoes') | null = null
-  let moduleVitfix: typeof import('@/lib/pdf/modele-vitfix-orcamento') | null = null
-  try {
-    [jsPDFMod, autoTableModule, moduleMethod, moduleVitfix] = await Promise.all([
-      import('jspdf'),
-      import('jspdf-autotable'),
-      input.modele === 'method-solucoes' ? import('@/lib/pdf/modele-method-solucoes') : Promise.resolve(null),
-      input.modele === 'vitfix-orcamento' && input.docType === 'devis' ? import('@/lib/pdf/modele-vitfix-orcamento') : Promise.resolve(null),
-    ])
-  } catch (chunkErr) {
-    const retryKey = 'pdf_chunk_retry'
-    if (!sessionStorage.getItem(retryKey)) {
-      sessionStorage.setItem(retryKey, '1')
-      window.location.reload()
-    } else {
-      sessionStorage.removeItem(retryKey)
-      alert('Erreur de chargement PDF. Rechargez la page (Ctrl+R) et réessayez.')
-    }
-    throw new Error('PDF chunk load failed')
-  }
   const { jsPDF } = jsPDFMod
   const autoTable = autoTableModule.default
 
@@ -477,6 +577,16 @@ export async function generateDevisPdfV3(
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const pageW = pdf.internal.pageSize.getWidth()   // 210mm
   const pageH = pdf.internal.pageSize.getHeight()   // 297mm
+
+  // Document portugais : typographie portugaise, sans espace avant les deux-points (« Morada: »,
+  // « NIF: »). Les libellés du générateur et les valeurs saisies suivent l'usage français
+  // (« Morada : ») ; ils sont corrigés au moment d'écrire, une fois pour toutes. Les lignes déjà
+  // coupées à la largeur ne peuvent que raccourcir (une espace en moins).
+  if (locale === 'pt') {
+    const ecrire = pdf.text.bind(pdf) as (texte: string | string[], ...suite: unknown[]) => typeof pdf
+    pdf.text = ((texte: string | string[], ...suite: unknown[]) =>
+      ecrire(Array.isArray(texte) ? texte.map(typographiePt) : typographiePt(texte), ...suite)) as unknown as typeof pdf.text
+  }
 
   // ─── Modèle propre à Provence Pro (lib/pdf/modele-provence-pro.ts) ───
   // Seule sa fiche reçoit `modele: 'provence-pro'` : logo vectoriel centré en
@@ -647,7 +757,7 @@ export async function generateDevisPdfV3(
     if (factureSubType === 'acompte') {
       const base = locale === 'pt' ? 'FATURA DE ADIANTAMENTO' : 'FACTURE D\'ACOMPTE'
       const ordreSuffix = (acompteOrdre && acompteTotal)
-        ? ` N°${acompteOrdre} ${locale === 'pt' ? 'de' : 'sur'} ${acompteTotal}`
+        ? (locale === 'pt' ? ` N.º ${acompteOrdre} de ${acompteTotal}` : ` N°${acompteOrdre} sur ${acompteTotal}`)
         : ''
       // Virgule décimale, comme le titre et les lignes de l'acompte (33,33 et non 33.33).
       const pctSuffix = acomptePourcentage != null ? ` — ${String(acomptePourcentage).replace('.', ',')}%` : ''
@@ -661,9 +771,9 @@ export async function generateDevisPdfV3(
       const refSuffix = parentInvoiceNumber ? ` (${refLabel} ${parentInvoiceNumber})` : ''
       subTypeLabel = `${base}${ordreSuffix}${pctSuffix}${refSuffix}`
     } else if (factureSubType === 'situation') {
-      subTypeLabel = `${locale === 'pt' ? 'FATURA DE SITUAÇÃO' : 'FACTURE DE SITUATION'}${situationNumber ? ` N° ${situationNumber}` : ''}${situationAvancement != null ? ` — ${situationAvancement}%` : ''}`
+      subTypeLabel = `${locale === 'pt' ? 'FATURA DE SITUAÇÃO' : 'FACTURE DE SITUATION'}${situationNumber ? ` ${locale === 'pt' ? 'N.º' : 'N°'} ${situationNumber}` : ''}${situationAvancement != null ? ` — ${situationAvancement}%` : ''}`
     } else if (factureSubType === 'avoir') {
-      const base = locale === 'pt' ? 'NOTA DE CRÉDITO (AVOIR)' : 'AVOIR'
+      const base = locale === 'pt' ? 'NOTA DE CRÉDITO' : 'AVOIR'
       subTypeLabel = parentInvoiceNumber
         ? `${base} ${locale === 'pt' ? 'sobre fatura' : 'sur facture'} ${parentInvoiceNumber}`
         : base
@@ -678,7 +788,7 @@ export async function generateDevisPdfV3(
     // sous le label (preuve fiscale Code commerce L123-22).
     if (factureSubType === 'avoir' && avoirMotif) {
       pdf.setFontSize(7); pdf.setFont('helvetica', 'italic'); pdf.setTextColor(COLOR_TEXT_LIGHT)
-      const motifLines = pdf.splitTextToSize(`Motif : ${avoirMotif}`, pageW * 0.7) as string[]
+      const motifLines = pdf.splitTextToSize(`${locale === 'pt' ? 'Motivo' : 'Motif'} : ${avoirMotif}`, pageW * 0.7) as string[]
       pdf.text(motifLines, pageW / 2, y, { align: 'center' })
       y += motifLines.length * 2.6 + 1
     }
@@ -711,25 +821,55 @@ export async function generateDevisPdfV3(
   const boxPadX = ptToMm(11)  // ~3.88mm padding intérieur
   const boxPadTop = ptToMm(12)  // ~4.23mm padding top (plus aéré)
 
-  // ── Mesure hauteur émetteur ──
+  // ── Lignes de l'émetteur ──
+  // Comme pour le destinataire, les mêmes lignes servent à mesurer l'encadré et à
+  // le remplir. Avant, une adresse trop longue était rétrécie jusqu'à 8 pt puis
+  // sortait de l'encadré sur la colonne du destinataire. Document portugais : elle
+  // va à la ligne en 10 pt (demande de Frédéric du 28/11/2026). Document français :
+  // rétrécie à 9 puis 8 pt comme avant, et à la ligne seulement au-delà. Le nom
+  // n'était compté que sur 2 lignes (un 3e mangeait la marge, un 4e débordait).
   let ey = boxStartY + boxPadTop
   const emTx = boxX_em + boxPadX
   const emMaxW = emBoxW - boxPadX * 2
 
-  ey += ptToMm(18)  // label ÉMETTEUR
-  ey += ptToMm(14) * 2 + 1.5  // nom entreprise (peut wraper) + espace après nom
-  if (companyAddress) {
-    const sp = splitAddress(companyAddress)
-    ey += ptToMm(14)                 // Adresse
-    if (sp.city) ey += ptToMm(14)    // Ville
+  pdf.setFontSize(10); pdf.setFont('helvetica', 'bold')
+  const raisonSociale = raisonSocialeAvecForme(companyName, companyStatus, getStatusLabel(companyStatus, t))
+  const nameLines = pdf.splitTextToSize(raisonSociale, emMaxW) as string[]
+  pdf.setFont('helvetica', 'normal')
+  const ligneAdresseEm = (texte: string): { lignes: string[]; taille: number } => {
+    if (locale !== 'pt') {
+      for (const taille of [10, 9, 8]) {
+        pdf.setFontSize(taille)
+        if (pdf.getTextWidth(texte) <= emMaxW) { pdf.setFontSize(10); return { lignes: [texte], taille } }
+      }
+      pdf.setFontSize(10)
+    }
+    return { lignes: pdf.splitTextToSize(texte, emMaxW) as string[], taille: 10 }
   }
+  const lignesAdresseEm: Array<{ lignes: string[]; taille: number }> = []
+  if (companyAddress) {
+    const addrNorm = companyAddress !== companyAddress.toUpperCase() ? companyAddress : titleCaseAddress(companyAddress)
+    const sp = splitAddress(addrNorm)
+    lignesAdresseEm.push(ligneAdresseEm(`${locale === 'pt' ? 'Morada' : 'Adresse'} : ${sp.street}`))
+    if (sp.city) lignesAdresseEm.push(ligneAdresseEm(`${locale === 'pt' ? 'Cidade' : 'Ville'} : ${sp.city}`))
+  }
+  // Cadre émetteur : identité et coordonnées. Registo / RCS-RM et capital social sont des mentions du pied
+  // légal (FR : art. R. 123-237 C. com. ; PT : art. 171.º CSC), pas répétées ici (Frédéric, 28/11/2026).
+  // Exception : l'alvará d'une entreprise de construction portugaise reste en vue (voir estAlvaraPt).
+  const alvaraEncadre = locale === 'pt' && estAlvaraPt(companyRCS) ? mentionRegistoPt(companyRCS).replace(/\.$/, '') : ''
+  // Coupé à la largeur du cadre comme la morada (un alvará avec classes et categorias dépasse une ligne)
+  const lignesAlvara = alvaraEncadre ? ligneAdresseEm(alvaraEncadre) : null
+
+  ey += ptToMm(18)  // label ÉMETTEUR
+  // Nom : lignes réellement dessinées (2 étaient toujours réservées : un vide sous le cadre pour un nom court)
+  ey += ptToMm(14) * nameLines.length + 1.5  // nom entreprise + espace après nom
+  for (const { lignes } of lignesAdresseEm) ey += lignes.length * ptToMm(14)  // Adresse, Ville
   if (companyPhone) ey += ptToMm(14)
   if (companyEmail) ey += ptToMm(14)
   if (companySiret) ey += ptToMm(14)
-  if (companyRCS) ey += ptToMm(14)
+  if (lignesAlvara) ey += lignesAlvara.lignes.length * ptToMm(14)
   if (tvaEnabled && tvaNumber) ey += ptToMm(14)
   if (companyAPE) ey += ptToMm(14)
-  if (companyCapital) ey += ptToMm(14)
 
   // ── Lignes du destinataire ──
   // La même liste sert à mesurer l'encadré et à le remplir. Avant, la mesure
@@ -778,7 +918,7 @@ export async function generateDevisPdfV3(
   // calcul auto depuis SIRET FR (algo officiel impots.gouv.fr).
   if (effectiveRegime === 'autoliquidation_btp') {
     const tvaIntraDest = tvaIntraPreneur || computeFrTvaIntra(clientSiret)
-    if (tvaIntraDest) ajouterLigneDest(`TVA Intra. : ${tvaIntraDest}`)
+    if (tvaIntraDest) ajouterLigneDest(`${locale === 'pt' ? 'NIF intracom.' : 'TVA Intra.'} : ${tvaIntraDest}`)
   }
 
   dy2 += ptToMm(18)  // label DESTINATAIRE
@@ -797,25 +937,14 @@ export async function generateDevisPdfV3(
   pdf.text(locale === 'pt' ? 'EMITENTE' : 'ÉMETTEUR', emTx, ey2)
   ey2 += ptToMm(18)
   pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-  const companyNameWithStatus = `${companyName} (${getStatusLabel(companyStatus, t)})`
-  const nameLines = pdf.splitTextToSize(companyNameWithStatus, emMaxW)
   pdf.text(nameLines, emTx, ey2)
   ey2 += nameLines.length * ptToMm(14) + 1.5  // léger espace après le nom
   pdf.setFontSize(10); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
-  // Ordre : Adresse → Ville → Tél → Email → SIRET → RCS → TVA → APE → Capital
-  if (companyAddress) {
-    const addrNorm = companyAddress !== companyAddress.toUpperCase() ? companyAddress : titleCaseAddress(companyAddress)
-    const sp = splitAddress(addrNorm)
-    const addrText = `${locale === 'pt' ? 'Morada' : 'Adresse'} : ${sp.street}`
-    let addrFs = 10
-    pdf.setFontSize(addrFs)
-    if (pdf.getTextWidth(addrText) > emMaxW) { addrFs = 9; pdf.setFontSize(addrFs) }
-    if (pdf.getTextWidth(addrText) > emMaxW) { addrFs = 8; pdf.setFontSize(addrFs) }
-    pdf.text(addrText, emTx, ey2); ey2 += ptToMm(14)
+  // Ordre : Adresse → Ville → Tél → Email → SIRET/NIF → Alvará (PT) → TVA → APE/CAE
+  for (const { lignes, taille } of lignesAdresseEm) {
+    pdf.setFontSize(taille)
+    pdf.text(lignes.length > 1 ? lignes : lignes[0], emTx, ey2); ey2 += lignes.length * ptToMm(14)
     pdf.setFontSize(10)
-    if (sp.city) {
-      pdf.text(`${locale === 'pt' ? 'Cidade' : 'Ville'} : ${sp.city}`, emTx, ey2); ey2 += ptToMm(14)
-    }
   }
   // Helper : rendu d'une ligne d'identité avec ramping fontSize 10→9→8 si débordement
   // (évite que SIRET/RCS/TVA/APE/Email longs débordent à droite hors de l'encadré).
@@ -831,38 +960,12 @@ export async function generateDevisPdfV3(
   if (companyPhone) { drawEmitterLine(`${locale === 'pt' ? 'Tel' : 'Tél'} : ${companyPhone}`) }
   if (companyEmail) { drawEmitterLine(`${locale === 'pt' ? 'Email' : 'E-mail'} : ${companyEmail}`) }
   if (companySiret) { drawEmitterLine(`${locale === 'pt' ? 'NIF' : 'SIRET'} : ${companySiret}`) }
-  if (companyRCS) {
-    // Auto-détection RCS vs RM (mutuellement exclusifs en droit français) :
-    //   - RCS (Registre du Commerce et des Sociétés) → SAS, SARL, EURL, SASU,
-    //     SCI, SCP, SA, SNC, EI commerciale
-    //   - RM (Répertoire des Métiers) → EI artisanale, auto-entrepreneur
-    //     artisan, micro-entreprise artisanale
-    // Bug avant fix : on préfixait aveuglément "RM " si pas déjà présent →
-    // une référence "951 819 010 R.C.S. Aix-en-provence" devenait
-    // "RM 951 819 010 R.C.S. Aix-en-provence" (faux + ridicule).
-    let rmRaw = companyRCS.trim()
-    // 1. Détecte si l'utilisateur a déjà spécifié le type (RCS ou RM)
-    const hasRegistryPrefix = /\b(R\.?C\.?S\.?|RM)\b/i.test(rmRaw)
-    if (!hasRegistryPrefix) {
-      // 2. Auto-détection depuis companyStatus
-      const commercialStatuses = ['sas', 'sasu', 'sarl', 'eurl', 'sci', 'scp', 'sa', 'snc']
-      const isCommercial = commercialStatuses.includes((companyStatus || '').toLowerCase())
-      rmRaw = isCommercial ? `RCS ${rmRaw}` : `RM ${rmRaw}`
-    }
-    // 3. Mise en forme propre : "RCS Ville : 123456789" ou "RM Ville : 123456789"
-    const rmDisplay = rmRaw.includes(' : ') ? rmRaw : rmRaw.replace(
-      /^(R\.?C\.?S\.?|RM)\s*([A-Za-zÀ-ÿ\s.-]+?)?\s*(\d[\d\s]*\d)\s*([A-Za-zÀ-ÿ\s.-]+)?$/i,
-      (_match, type, cityBefore, num, cityAfter) => {
-        const city = (cityBefore || cityAfter || '').trim().replace(/\.$/, '')
-        const cleanNum = num.replace(/\s/g, '')
-        return city ? `${type} ${city} : ${cleanNum}` : `${type} : ${cleanNum}`
-      },
-    )
-    drawEmitterLine(rmDisplay)
+  if (lignesAlvara) {
+    pdf.text(lignesAlvara.lignes.length > 1 ? lignesAlvara.lignes : lignesAlvara.lignes[0], emTx, ey2)
+    ey2 += lignesAlvara.lignes.length * ptToMm(14)
   }
   if (tvaEnabled && tvaNumber) { drawEmitterLine(`${locale === 'pt' ? 'NIF intracom.' : 'TVA Intra.'} : ${tvaNumber}`) }
   if (companyAPE) { drawEmitterLine(`${locale === 'pt' ? 'CAE' : 'APE / NAF'} : ${companyAPE}`) }
-  if (companyCapital) { drawEmitterLine(`Capital : ${companyCapital} ${locale === 'pt' ? '€' : 'EUR'}`) }
 
   // Destinataire
   let dy3 = boxStartY + boxPadTop
@@ -890,10 +993,11 @@ export async function generateDevisPdfV3(
     ? [
         { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
         { label: locale === 'pt' ? 'VALIDADE' : 'VALIDITÉ', value: docValidity ? `${docValidity} ${locale === 'pt' ? 'dias' : 'jours'}` : '---' },
-        // Délai d'exécution + Date prestation : « À convenir » si vide
+        // Délai d'exécution + début du chantier : « À convenir » si vide
         // (cohérent : tant que rien n'est saisi, le devis ne fixe pas de date).
+        // Sur un devis, prestationDate est la date de début du chantier saisie dans le formulaire (01/12/2026).
         { label: locale === 'pt' ? 'PRAZO DE EXECUÇÃO' : 'DÉLAI D\'EXÉCUTION', value: executionDelay || (locale === 'pt' ? 'A combinar' : 'À convenir') },
-        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'INÍCIO DA OBRA' : 'DÉBUT DES TRAVAUX', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
       ]
     : [
         { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
@@ -937,9 +1041,11 @@ export async function generateDevisPdfV3(
   ].filter(l => l && (l.description || '').trim()))
   const libelleColonneRemise = locale === 'pt' ? 'Desconto' : 'Remise'
   const remiseHead = showRemiseColumn ? [libelleColonneRemise] : []
+  // « Unidade » ne tient pas dans la colonne (8 % de la largeur) : coupé en « Unida / de ».
+  const libelleColonneUnite = locale === 'pt' ? 'Unid.' : t('devis.unit')
   const tableHead = showTvaColumn
-    ? [[t('devis.designation'), t('devis.qty'), t('devis.unit'), `${t('devis.unitPrice')} ${priceLabel}`, ...remiseHead, `${localeFormats.taxLabel} %`, `${t('devis.total')} ${priceLabel}`]]
-    : [[t('devis.designation'), t('devis.qty'), t('devis.unit'), `${t('devis.unitPrice')} ${priceLabel}`, ...remiseHead, `${t('devis.total')} ${priceLabel}`]]
+    ? [[t('devis.designation'), t('devis.qty'), libelleColonneUnite, `${t('devis.unitPrice')} ${priceLabel}`, ...remiseHead, `${localeFormats.taxLabel} %`, `${t('devis.total')} ${priceLabel}`]]
+    : [[t('devis.designation'), t('devis.qty'), libelleColonneUnite, `${t('devis.unitPrice')} ${priceLabel}`, ...remiseHead, `${t('devis.total')} ${priceLabel}`]]
 
   // ═══ Méthode 100% pro 2026 : étapes en sub-rows distincts ═══
   // Pattern Codial / Mediabat / Onaya (BTP français premium) : au lieu d'agréger
@@ -1229,7 +1335,7 @@ export async function generateDevisPdfV3(
   if (customTables && customTables.length > 0) {
     for (const ct of customTables) {
       if (ct && hasFilled(ct.lines)) {
-        sections.push({ name: ct.name || 'Section', rows: ct.lines as ProductLine[] })
+        sections.push({ name: ct.name || (locale === 'pt' ? 'Secção' : 'Section'), rows: ct.lines as ProductLine[] })
       }
     }
   }
@@ -1458,8 +1564,10 @@ export async function generateDevisPdfV3(
       t('devis.pdf.amendmentClause'),
       ...(paymentMode ? [t('devis.pdf.paymentModeCondition').replace('{mode}', paymentMode)] : []),
       ...(paymentCondition ? [paymentCondition] : []),
-      ...(penaltyRate ? [`Pénalités de retard : ${penaltyRate}`] : []),
-      ...(recoveryFee && clientType !== 'particulier' ? [`Indemnité forfaitaire de recouvrement : ${recoveryFee}`] : []),
+      ...(penaltyRate ? [`${locale === 'pt' ? 'Penalidades por atraso' : 'Pénalités de retard'} : ${penaltyRate}`] : []),
+      ...(recoveryFee && clientType !== 'particulier'
+        ? [`${locale === 'pt' ? 'Indemnização forfetária por despesas de cobrança' : 'Indemnité forfaitaire de recouvrement'} : ${recoveryFee}`]
+        : []),
     ]
     // RIB rendu comme bloc distinct sous les notes (bug 04/05/2026 : avant
     // l'IBAN était une ligne au milieu des conditions, peu lisible et peu pro).
@@ -1524,7 +1632,7 @@ export async function generateDevisPdfV3(
 
     const condStartY = y
     pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-    pdf.text('CONDITIONS', condX, condStartY + 5)
+    pdf.text(locale === 'pt' ? 'CONDIÇÕES' : 'CONDITIONS', condX, condStartY + 5)
     let cy = condStartY + 12
 
     pdf.setFontSize(9); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
@@ -1560,7 +1668,7 @@ export async function generateDevisPdfV3(
     pdf.rect(sigX, condStartY, sigW, sigBoxH, 'FD')
 
     pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-    pdf.text('BON POUR ACCORD', sigX + boxPadX, condStartY + 5)
+    pdf.text(locale === 'pt' ? 'ACEITAÇÃO DO ORÇAMENTO' : 'BON POUR ACCORD', sigX + boxPadX, condStartY + 5)
 
     let sy = condStartY + 12
     pdf.setFontSize(9); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
@@ -1588,9 +1696,9 @@ export async function generateDevisPdfV3(
         pdf.text(signatureData.signataire, sigX + boxPadX, sy)
       }
     } else {
-      pdf.text(`Date : ___ / ___ / ______`, sigX + boxPadX, sy)
+      pdf.text(`${locale === 'pt' ? 'Data' : 'Date'} : ___ / ___ / ______`, sigX + boxPadX, sy)
       sy += ptToMm(18)
-      pdf.text(`Signature :`, sigX + boxPadX, sy)
+      pdf.text(locale === 'pt' ? 'Assinatura :' : 'Signature :', sigX + boxPadX, sy)
     }
 
     // ── ÉCHÉANCIER DE PAIEMENT (côté droit, sous BON POUR ACCORD) ──
@@ -1632,13 +1740,17 @@ export async function generateDevisPdfV3(
   } else if (docType === 'facture') {
     // ── Section RÈGLEMENT pour facture ──
     const payLines: string[] = []
-    if (paymentCondition) payLines.push(paymentCondition)
+    // Document portugais, escompte de la liste du formulaire (déjà traduit) : « sem desconto » n'est
+    // plus imprimé deux fois (avant : « Aucun escompte accordé… » en tête puis « Sem desconto… ») ; un
+    // escompte accordé n'est plus suivi de la phrase par défaut qui le contredit. Texte libre : comme avant.
+    const escompteListe = moduleTextesPt ? moduleTextesPt.escompteDaLista(paymentCondition) : null
+    if (paymentCondition && escompteListe !== 'aucun') payLines.push(paymentCondition)
     if (paymentMode) payLines.push(t('devis.pdf.paymentModeLabel').replace('{mode}', paymentMode))
     if (paymentDue) payLines.push(t('devis.pdf.paymentDueLabel').replace('{date}', formatPaymentDueDate(paymentDue)))
     if (iban) payLines.push(bic ? t('devis.pdf.ibanBicLabel').replace('{iban}', iban).replace('{bic}', bic) : t('devis.pdf.ibanLabel').replace('{iban}', iban))
-    payLines.push(t('devis.pdf.latePenalties'))
+    payLines.push(locale === 'pt' ? penalidadesAtrasoPt(clientType === 'professionnel') : t('devis.pdf.latePenalties'))
     if (discount) payLines.push(t('devis.pdf.earlyDiscountYes').replace('{discount}', discount))
-    else payLines.push(t('devis.pdf.earlyDiscountNo'))
+    else if (escompteListe !== 'accorde') payLines.push(t('devis.pdf.earlyDiscountNo'))
     if (sourceDevisRef) {
       const datePart = prestationDate ? ` ${locale === 'pt' ? 'com data de' : 'en date du'} ${new Date(prestationDate).toLocaleDateString(dateLocaleStr)}` : ''
       payLines.push(t('devis.pdf.invoiceFromDevis').replace('{ref}', sourceDevisRef).replace('{date}', datePart))
@@ -1738,11 +1850,16 @@ export async function generateDevisPdfV3(
   const isPro = !isParticulier // professionnel, SCI, syndic
 
   // 1. Identification + statut juridique + forme juridique à côté du nom
-  const statusLabel = getStatusLabel(companyStatus, t)
-  let legal1 = `${companyName} (${statusLabel}).`
+  let legal1 = `${raisonSocialeAvecForme(companyName, companyStatus, getStatusLabel(companyStatus, t))}.`
   if (companyStatus === 'ei' && locale !== 'pt') legal1 += ' Loi n° 2022-172 du 14 février 2022.'
-  if (companySiret) legal1 += ` SIRET : ${companySiret}.`
-  if (companyAPE) legal1 += ` APE : ${companyAPE}.`
+  if (companySiret) legal1 += locale === 'pt' ? ` NIF : ${companySiret}.` : ` SIRET : ${companySiret}.`
+  // Registre, ici seulement (plus dans le cadre émetteur) : RCS / RM en France (art. R. 123-237 C. com.),
+  // conservatória et n.º de matrícula au Portugal (art. 171.º CSC) ; l'alvará portugais est dans le cadre.
+  let registre = ''
+  if (locale !== 'pt') registre = mentionRcsRm(companyRCS, companyStatus)
+  else if (!estAlvaraPt(companyRCS)) registre = mentionRegistoPt(companyRCS).replace(/\.$/, '')
+  if (registre) legal1 += ` ${registre}.`
+  if (companyAPE) legal1 += locale === 'pt' ? ` CAE : ${companyAPE}.` : ` APE : ${companyAPE}.`
 
   // 2. Mention TVA / IVA — pilotée par le régime effectif et locale-aware
   // (source unique : lib/tva-calculator.ts/getMentionLegale). La mention est
@@ -1844,7 +1961,10 @@ export async function generateDevisPdfV3(
     // texte libre). Évite les « Invalid Date » sur saisies type "Comptant à réception".
     const dueDateStr = formatPaymentDueDate(paymentDue)
     if (locale === 'pt') {
-      legal2 = `Condições de pagamento : vencimento ${dueDateStr}. Modo : ${paymentMode || '---'}. Penalidades por atraso : taxa de juro legal em vigor (DL 62/2013).`
+      const juros = clientType === 'professionnel'
+        ? 'taxa supletiva das transações comerciais (DL n.º 62/2013)'
+        : 'taxa legal em vigor (art. 806.º do Código Civil)'
+      legal2 = `Condições de pagamento : vencimento ${dueDateStr}. Modo : ${paymentMode || '---'}. Penalidades por atraso : juros de mora à ${juros}.`
     } else {
       legal2 = `Conditions de paiement : date d'échéance ${dueDateStr} (art. L.441-9 C. com.). Règlement : ${paymentMode || '---'}.`
     }
@@ -1970,17 +2090,21 @@ export async function generateDevisPdfV3(
     ry += ptToMm(3) + 8
 
     pdf.setFontSize(12); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-    pdf.text('DIREITO DE LIVRE RESOLUCAO', mL, ry)
+    // Texte accentué (il était écrit sans accents : « RESOLUCAO », « dispoe », « Nao ») :
+    // ces lettres font partie de l'encodage WinAnsi de la police helvetica du PDF.
+    pdf.text('DIREITO DE LIVRE RESOLUÇÃO', mL, ry)
     ry += 5
     pdf.setFontSize(9); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
-    pdf.text('Art. 10.o do Decreto-Lei n.o 24/2014', mL, ry)
+    pdf.text('Art. 10.º do Decreto-Lei n.º 24/2014', mL, ry)
     ry += 8
 
     pdf.setFontSize(9); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
     const ptRetTexts = [
-      'O cliente dispoe de um prazo de 14 dias de calendario, a contar da assinatura do presente orcamento, para exercer o seu direito de livre resolucao, sem necessidade de justificacao nem de pagamento de penalidades.',
-      'Para exercer este direito, o cliente pode utilizar o formulario abaixo ou enviar qualquer declaracao inequivoca em que manifeste a sua vontade de resolver o contrato.',
-      'Nenhum pagamento pode ser exigido antes do termo do prazo de 7 dias a contar da assinatura, salvo trabalhos urgentes expressamente solicitados pelo cliente.',
+      'O cliente dispõe de um prazo de 14 dias de calendário, a contar da assinatura do presente orçamento, para exercer o seu direito de livre resolução, sem necessidade de justificação nem de pagamento de penalidades.',
+      'Para exercer este direito, o cliente pode utilizar o formulário abaixo ou enviar qualquer declaração inequívoca em que manifeste a sua vontade de resolver o contrato.',
+      // Pas de délai de 7 jours sans paiement au Portugal (règle française, art. L. 221-10 C. conso.) : le
+      // DL 24/2014 prévoit le paiement proportionnel des travaux commencés à la demande du client (art. 15.º).
+      'Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).',
     ]
     ptRetTexts.forEach(txt => {
       const wrapped = pdf.splitTextToSize(txt, contentW)
@@ -1990,10 +2114,10 @@ export async function generateDevisPdfV3(
 
     ry += 2
     pdf.setFontSize(9); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-    pdf.text('Renuncia ao prazo de livre resolucao (art. 17.o DL 24/2014)', mL, ry)
+    pdf.text('Renúncia ao prazo de livre resolução (art. 17.º DL 24/2014)', mL, ry)
     ry += 5
     pdf.setFontSize(9); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(COLOR_TEXT)
-    const renunciaText = 'Caso o cliente solicite expressamente o inicio dos trabalhos antes do termo do prazo de 14 dias de livre resolucao, declara reconhecer que perdera esse direito assim que o servico for integralmente prestado (art. 17.o n.o 1 al. a) DL 24/2014).'
+    const renunciaText = 'Caso o cliente solicite expressamente o início dos trabalhos antes do termo do prazo de 14 dias de livre resolução, declara reconhecer que perderá esse direito assim que o serviço for integralmente prestado (art. 17.º n.º 1 al. a) DL 24/2014).'
     const renunciaWrapped = pdf.splitTextToSize(renunciaText, contentW)
     pdf.text(renunciaWrapped, mL, ry)
     ry += renunciaWrapped.length * ptToMm(13) + 6
@@ -2002,20 +2126,20 @@ export async function generateDevisPdfV3(
     pdf.setDrawColor(COLOR_TEXT); pdf.setLineWidth(0.3)
     pdf.rect(mL, ry - 2.5, 3, 3)
     pdf.setFontSize(9); pdf.setFont('helvetica', 'bold')
-    pdf.text('Sim, solicito o inicio imediato e renuncio ao prazo.', mL + 5, ry)
+    pdf.text('Sim, solicito o início imediato e renuncio ao prazo.', mL + 5, ry)
     pdf.rect(xRight - 18, ry - 2.5, 3, 3)
-    pdf.text('Nao.', xRight - 14, ry)
+    pdf.text('Não.', xRight - 14, ry)
     ry += 12
 
     // Formulário
     pdf.setFillColor(COLOR_ACCENT)
     pdf.rect(mL, ry, contentW, 8, 'F')
     pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_WHITE)
-    pdf.text('FORMULARIO DE LIVRE RESOLUCAO', mL + boxPadX, ry + 5.5)
+    pdf.text('FORMULÁRIO DE LIVRE RESOLUÇÃO', mL + boxPadX, ry + 5.5)
     ry += 12
 
     pdf.setFontSize(9); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(COLOR_TEXT)
-    const ptFormAttention = `A atencao de: ${companyName}, ${companyAddress}`
+    const ptFormAttention = `À atenção de: ${companyName}, ${companyAddress}`
     if (companyPhone) {
       pdf.text(`${ptFormAttention} -- Tel.: ${companyPhone}`, mL + boxPadX, ry)
       ry += 5
@@ -2025,7 +2149,7 @@ export async function generateDevisPdfV3(
     }
 
     pdf.setFont('helvetica', 'normal')
-    pdf.text('Pela presente notifico a minha resolucao do contrato relativo a prestacao de servicos supra.', mL + boxPadX, ry)
+    pdf.text('Pela presente notifico a minha resolução do contrato relativo à prestação de serviços supra.', mL + boxPadX, ry)
     ry += 8
 
     const ptFormFields = [
@@ -2188,7 +2312,7 @@ export async function generateDevisPdfV3(
         const infoY = py + photoH + 1
         pdf.setFontSize(5.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor('#6B7280')
         const dateStr = photo.taken_at ? new Date(photo.taken_at).toLocaleString(dateLocaleStr) : 'N/D'
-        pdf.text(`Date : ${dateStr}`, x + 2, infoY + 2)
+        pdf.text(`${locale === 'pt' ? 'Data' : 'Date'} : ${dateStr}`, x + 2, infoY + 2)
         if (photo.lat && photo.lng) {
           pdf.text(`GPS : ${Number(photo.lat).toFixed(5)}, ${Number(photo.lng).toFixed(5)}`, x + 2, infoY + 5.5)
         }

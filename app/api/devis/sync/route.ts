@@ -13,8 +13,7 @@ import { isStableDocId } from '@/lib/devis-utils'
 import { renduComplet } from '@/lib/version-rendu'
 import { lignesTvaCompletes, regimeTvaDocument } from '@/lib/totaux-artisan'
 import { lirePerimetreBtp } from '@/lib/btp/perimetre-compte'
-import { familleDuTypeSerie, peutEcrireDocuments, societeNonResolue } from '@/lib/btp/titulaire-documents'
-import { messageRefusFr } from '@/lib/documents/messages-refus'
+import { familleDuTypeSerie, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 
 export const maxDuration = 30
 
@@ -109,6 +108,26 @@ async function rattachementChantier(
   return { chantier_id: chantierId }
 }
 
+/**
+ * Contenu à enregistrer pour une facture déjà payée en base : le document reçu, complété du jour de paiement
+ * (`paidAt`) que la base porte déjà s'il n'en a pas. Lecture impossible : le document reçu tel quel.
+ */
+async function contenuAvecJourDePaiement(
+  docRec: Record<string, unknown>,
+  id: string,
+  proprietaire: string,
+): Promise<Record<string, unknown>> {
+  if (typeof docRec.paidAt === 'string' && docRec.paidAt) return docRec
+  const { data, error } = await supabaseAdmin
+    .from('factures').select('raw_data').eq('id', id).eq('artisan_user_id', proprietaire).maybeSingle()
+  if (error) {
+    logger.warn('[devis/sync] jour de paiement illisible : contenu enregistré tel quel', { erreur: error.message })
+    return docRec
+  }
+  const jour = (data as { raw_data?: { paidAt?: unknown } | null } | null)?.raw_data?.paidAt
+  return typeof jour === 'string' && jour ? { ...docRec, paidAt: jour } : docRec
+}
+
 function reponseNumeroEnDouble(): NextResponse {
   return NextResponse.json({
     error: 'numero_collision',
@@ -156,13 +175,16 @@ export async function POST(request: NextRequest) {
   // écrite est exactement celle d'avant (règle #1 — le côté artisan ne bouge pas).
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
 
-  if (societeNonResolue(user, perimetre)) {
-    logger.warn('[devis-sync] société non résolue : enregistrement refusé', {
+  // Panne de lecture du périmètre (503, à réessayer : le navigateur relance) ou société non résolue (409).
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) {
+    logger.warn('[devis-sync] périmètre refusé : enregistrement refusé', {
       compte: user.id.slice(0, 8),
       roleEquipe: perimetre.roleEquipe,
+      code: refusPerimetre.code,
       rattachementAuJeton: typeof user.app_metadata?.company_id === 'string',
     })
-    return NextResponse.json({ error: messageRefusFr('societe_non_resolue') }, { status: 409 })
+    return reponseRefusPerimetre(refusPerimetre)
   }
 
   // Droit d'écrire ce type de document. Le contrôle d'appartenance ci-dessous (« path B ») autorise tout membre
@@ -430,6 +452,13 @@ export async function POST(request: NextRequest) {
     }, { status: 409 })
   }
 
+  // Jour de paiement d'une facture (fenêtre « Payée » de la liste des factures, société BTP et artisan, 01/12/2026) :
+  // il vit dans le contenu du document (raw_data.paidAt), que les formulaires ne connaissent pas. Une facture payée
+  // enregistrée depuis le formulaire l'aurait effacé : il est repris de la base quand le document reçu n'en porte pas.
+  const contenu = table === 'factures' && existingId && currentStatus === 'paid' && incomingStatus === 'paid'
+    ? await contenuAvecJourDePaiement(docRec, existingId, proprietaire)
+    : doc
+
   // Rattachement au chantier : présent seulement si le document entrant porte la clé, et seulement si le
   // chantier appartient à la société. Voir `rattachementChantier`.
   const rattachement = await rattachementChantier(docRec, proprietaire)
@@ -459,7 +488,7 @@ export async function POST(request: NextRequest) {
     frais_annexes: fraisAnnexes,
     items,
     status: incomingStatus,
-    raw_data: doc,
+    raw_data: contenu,
   }
 
   // Avoir : référence à la facture corrigée (factures uniquement, pas sur devis)

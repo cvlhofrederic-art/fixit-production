@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest'
 import {
-  alertesChantiers, chiffresChantiers, clientsAvecDevis, finDepassee, jourLocal, libelleDevisBrouillon, nombreOuNul,
+  alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, finDepassee, jourLocal, libelleDevisBrouillon, nombreOuNul,
   type DocumentAccueil,
 } from '@/lib/btp/accueil'
 
@@ -83,8 +83,22 @@ describe('alertesChantiers', () => {
       chantier('annule', 'Annulé', '2026-10-01'),
       chantier('sans-date', 'En cours', null),
       chantier('horodate', 'En attente', '2026-11-01T00:00:00+00:00'),
-    ], [], maintenant)
+    ], [], maintenant, 'PT')
     expect(enRetard.map(c => c.id)).toEqual(['hier', 'horodate'])
+  })
+
+  it('en retard en jours de travail de l’obra (30/11/2026) : ni un férié, ni un samedi chômé après la fin', () => {
+    // Le 11 novembre est férié en France (Armistice) : une obra française finie le 10 n'a pas encore perdu de jour.
+    expect(alertesChantiers([chantier('hier', 'En cours', '2026-11-10')], [], maintenant, 'FR').enRetard).toEqual([])
+    expect(alertesChantiers([{ ...chantier('hier', 'En cours', '2026-11-10'), codePostal: '13008' }], [], maintenant, 'PT').enRetard).toEqual([])
+    // Au Portugal, le 11 novembre est un jour de travail : en retard.
+    expect(alertesChantiers([{ ...chantier('hier', 'En cours', '2026-11-10'), codePostal: '4050-262' }], [], maintenant, 'FR').enRetard.map(c => c.id)).toEqual(['hier'])
+    // Fin le vendredi 13 : le samedi 14 et le dimanche 15 ne sont pas du retard, le lundi 16 si ; samedi travaillé : dès le 14.
+    const vendredi = chantier('vendredi', 'En cours', '2026-11-13')
+    expect(chantierEnRetard(vendredi, new Date(2026, 10, 14, 12), 'PT')).toBe(false)
+    expect(chantierEnRetard(vendredi, new Date(2026, 10, 15, 12), 'PT')).toBe(false)
+    expect(chantierEnRetard(vendredi, new Date(2026, 10, 16, 8), 'PT')).toBe(true)
+    expect(chantierEnRetard({ ...vendredi, joursTravail: { semaine: [1, 2, 3, 4, 5, 6] } }, new Date(2026, 10, 14, 12), 'PT')).toBe(true)
   })
 
   it('finDepassee : strictement avant le jour local ; date absente ou illisible : jamais dépassée', () => {

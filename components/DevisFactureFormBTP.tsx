@@ -36,6 +36,7 @@ import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
   messageEmissionArretee, NumerotationIndisponibleError, placePourEmettre, StockageNavigateurPleinError,
 } from '@/lib/emission-hors-serveur'
+import { refusDeNumerotation } from '@/lib/doc-number'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import {
@@ -283,6 +284,14 @@ export default function DevisFactureFormBTP({
    * chantier de l'écran Rentabilité, qui n'impute que les documents rattachés, restait à 0 €.
    */
   const [chantierId, setChantierId] = useState<string>((initialData as { chantierId?: string } | undefined)?.chantierId || '')
+  /**
+   * Le sélecteur de chantier a été touché pendant cette saisie. Sans cela, un document dont la copie ne connaît pas
+   * son chantier envoyait « aucun chantier » (chaîne vide) et la synchronisation le DÉLIAIT : copie en mémoire lue
+   * avant un rattachement fait dans l'écran Obras (« Associar orçamento », obra créée depuis ce devis), puis rouvert
+   * ici, l'enregistrement automatique d'un brouillon suffisait (relecture adverse du 28/11/2026). Le vide ne part
+   * plus que s'il a été choisi.
+   */
+  const chantierChoisiRef = React.useRef(false)
   const docNumberRef = React.useRef<string>(initialData?.docNumber || '')
   // Identité stable de la ligne (UUID). initialData.id prime (doc existant, ou
   // adopté depuis le cloud au hydrate) ; sinon nouvel UUID = nouveau document.
@@ -563,10 +572,13 @@ export default function DevisFactureFormBTP({
     () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: true }),
     [],
   )
-  // Date de prestation = jour effectif des travaux (différente de la date d'émission
-  // qui est la date de rédaction du devis). Optionnelle : si vide, le PDF affiche
-  // "À convenir" (même logique que executionDelay vide).
+  // Date de prestation (différente de la date d'émission, date de rédaction du document). Sur un devis, c'est le
+  // début du chantier (libellé « Début du chantier » / « Início da obra » depuis le 01/12/2026), repris par Obras
+  // comme début de l'obra importée ; sur une facture, la date de la prestation. Optionnelle : si vide, le PDF par
+  // défaut affiche "À convenir" (même logique que executionDelay vide).
   const [prestationDate, setPrestationDate] = useState<string>(initialData?.prestationDate || '')
+  // Début du chantier lu par l'aperçu des mentions (jj/mm/aaaa, comme le PDF) ; '' si aucune date valide.
+  const debutChantierAffiche = /^\d{4}-\d{2}-\d{2}$/.test(prestationDate) ? prestationDate.split('-').reverse().join('/') : ''
 
   // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
   // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
@@ -865,7 +877,10 @@ export default function DevisFactureFormBTP({
       : docType === 'facture' && factureSubType === 'acompte' ? 'acompte'
       : docType
 
-    // 1) API HTTP avec Bearer token
+    // 1) API HTTP avec Bearer token. Un refus de la route (rôle, société non résolue, droits momentanément illisibles)
+    // est définitif pour ce document, comme dans lib/doc-number.ts : retenu ici et relancé après le `try`, sans RPC
+    // (une exception levée dedans serait avalée par son `catch`).
+    let refuseParLeServeur = false
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const authHeader: Record<string, string> = session?.access_token
@@ -884,10 +899,14 @@ export default function DevisFactureFormBTP({
           return String(number)
         }
       }
-      console.warn('[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
+      refuseParLeServeur = await refusDeNumerotation(res)
+      console.warn(refuseParLeServeur
+        ? '[DevisBTP] /api/doc-number a refusé le numéro : le document reste un brouillon'
+        : '[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
     } catch (err) {
       console.warn('[DevisBTP] /api/doc-number injoignable, appel direct de next_doc_number', err)
     }
+    if (refuseParLeServeur) throw new NumerotationIndisponibleError()
 
     // 2) RPC Supabase direct
     // ⚠️ next_doc_number exige auth.uid() = p_artisan_user_id → UID D'AUTH
@@ -1508,11 +1527,11 @@ export default function DevisFactureFormBTP({
       notes,
       // Rattachement au chantier. Sans cette ligne, l'enregistrement effaçait la liaison : voir l'état plus haut.
       //
-      // La valeur part TELLE QUELLE, chaîne vide comprise : `|| undefined` la ferait disparaître du corps JSON
-      // (JSON.stringify omet `undefined`), la route ne toucherait donc pas la colonne, et « Sélectionner un
-      // chantier… » ne délierait RIEN. Aucun autre écran ne sait délier, et la clé étrangère sans ON DELETE
-      // rendrait même le chantier impossible à supprimer : un mauvais rattachement serait définitif.
-      chantierId,
+      // Un chantier choisi part tel quel. La chaîne vide part seulement si elle a été CHOISIE dans le sélecteur :
+      // c'est le seul moyen de délier (aucun autre écran ne le sait, et la clé étrangère sans ON DELETE rendrait
+      // le chantier impossible à supprimer). Un vide jamais touché reste absent du corps JSON (`undefined`) : la
+      // route ne touche pas la colonne, et un rattachement que cette copie ignore n'est plus défait.
+      chantierId: chantierId || (chantierChoisiRef.current ? '' : undefined),
     }
   }, [
     initialData, docNumber, docType, docTitle, docDate, docValidity, executionDelayDays, executionDelayType, prestationDate, chantierId,
@@ -2373,7 +2392,7 @@ export default function DevisFactureFormBTP({
                 userId={artisan?.id || ''}
                 authUserId={artisan?.user_id || artisan?.id || ''}
                 value={chantierId}
-                onChange={(id) => setChantierId(id)}
+                onChange={(id) => { chantierChoisiRef.current = true; setChantierId(id) }}
               />
             </div>
 
@@ -2895,8 +2914,10 @@ export default function DevisFactureFormBTP({
               </div>
             </div>
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
-              <label>{tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
-              <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
+              {/* Sur un devis, cette date est le début du chantier (01/12/2026) : le PDF l'imprime à côté du délai et
+                  Obras la reprend comme date de début de l'obra importée. Sur une facture : date de la prestation. */}
+              <label htmlFor="dv-date-prestation">{docType === 'devis' ? tx('Début du chantier') : tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
+              <input id="dv-date-prestation" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
             </div>
             <div className="dv-info-strip">
               <div className="ico">⚖️</div>
@@ -3821,6 +3842,7 @@ export default function DevisFactureFormBTP({
                       {executionDelayDays > 0 && (
                         <>Prazo de execução estimado : {formatDelaiExecution(executionDelayDays, executionDelayType, 'pt')}.<br /></>
                       )}
+                      {debutChantierAffiche && <>Início da obra previsto em {debutChantierAffiche}.<br /></>}
                       Orçamento recebido antes da execução dos trabalhos.<br /><br />
                     </>
                   ) : (
@@ -3830,6 +3852,7 @@ export default function DevisFactureFormBTP({
                       {executionDelayDays > 0 && (
                         <>Délai d&apos;exécution estimé : {formatDelaiExecution(executionDelayDays, executionDelayType, 'fr')}.<br /></>
                       )}
+                      {debutChantierAffiche && <>Début des travaux prévu le {debutChantierAffiche}.<br /></>}
                       Devis reçu avant l&apos;exécution des travaux — Arrêté du 24 janvier 2017 relatif à la publicité des prix des prestations de dépannage, réparation et entretien.<br /><br />
                     </>
                   )}

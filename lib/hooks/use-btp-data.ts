@@ -1,13 +1,16 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
 import { resolveCompanyType } from '@/lib/config/companyTypes'
+import { paysFicheBtp, reglagesDuPays, valeursCalculeesAEnregistrer } from '@/lib/btp/pays-societe'
 import { messagePlafondAtteint } from '@/lib/btp/plafonds-lecture'
 import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
+import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
+import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -139,6 +142,11 @@ export function mapToSupabase(table: ShortName, item: any): any {
       if ('membres_ids' in item) mapped.membres_ids = identifiants(item.membres_ids)
       // Alerte météo par notification (26/11/2026) : seulement quand la fiche la fournit, et toujours un booléen.
       if ('alerteMeteo' in item) mapped.alerte_meteo = item.alerteMeteo === true
+      // Équipe retouchée jour par jour (28/11/2026) : seulement quand la fiche la fournit, toujours un objet propre.
+      if ('equipe_par_jour' in item) mapped.equipe_par_jour = lireEquipeParJour(item.equipe_par_jour)
+      // Semaine de travail et jours de chaque employé (29/11/2026) : seulement quand la fiche les fournit, sous la forme
+      // enregistrée (ce qui diffère du lundi au vendredi pour tout le monde ; {} sinon).
+      if ('joursTravail' in item) mapped.jours_travail = formeEnregistree(item.joursTravail)
       return mapped
     }
     case 'membres':
@@ -287,6 +295,7 @@ export const SOURCES_DES_COLONNES: Partial<Record<ShortName, Record<string, read
     latitude: ['latitude'], longitude: ['longitude'], date_debut: ['dateDebut'], date_fin: ['dateFin'], budget: ['budget'],
     statut: ['statut'], description: ['description'], equipe: ['equipe'], sous_taches: ['sous_taches', 'sousTaches'],
     geo_rayon_m: ['geoRayonM', 'geo_rayon_m'], membres_ids: ['membres_ids'], alerte_meteo: ['alerteMeteo'],
+    equipe_par_jour: ['equipe_par_jour'], jours_travail: ['joursTravail'],
   },
   membres: {
     prenom: ['prenom'], nom: ['nom'], telephone: ['telephone'], email: ['email'], type_compte: ['typeCompte'],
@@ -335,7 +344,7 @@ export const SOURCES_DES_COLONNES: Partial<Record<ShortName, Record<string, read
  * en base (une fiche reprise reçoit un nouvel identifiant) ; la route refuserait alors toute la reprise.
  */
 const RATTACHEMENTS_NON_REPRIS: Partial<Record<ShortName, readonly string[]>> = {
-  chantiers: ['membres_ids'],
+  chantiers: ['membres_ids', 'equipe_par_jour'],
   membres: ['equipe_id'],
   equipes: ['chantier_id'],
   pointages: ['membre_id', 'chantier_id'],
@@ -394,6 +403,9 @@ export function mapFromSupabase(table: ShortName, item: any): any {
         longitude: item.longitude,
         sousTaches: Array.isArray(item.sous_taches) ? item.sous_taches : [],
         alerteMeteo: item.alerte_meteo === true,
+        equipe_par_jour: lireEquipeParJour(item.equipe_par_jour),
+        // Colonne absente (migration 20261130 pas encore appliquée) : {} = du lundi au vendredi, tout le monde.
+        joursTravail: formeEnregistree(item.jours_travail),
       }
     case 'membres':
       return {
@@ -1022,28 +1034,52 @@ const DEFAULT_SETTINGS_PT: BTPSettings = {
   taux_cotisations_patron: 24,
   statut_juridique: 'lda',
   regime_tva: 'reel_normal',
-  taux_is: 21,
+  taux_is: 19, // IRC 2026, taux normal (lib/config/companyTypes.ts) ; 21 avant le 29/11/2026
   frais_fixes_mensuels: [],
   objectif_marge_pct: 20,
   amortissements_mensuels: 0,
 }
 
-function getDefaultSettings(): BTPSettings {
+/** Pays d'après le cookie de langue de l'écran : repli quand la fiche de la société n'est pas connue. */
+function paysDuCookie(): 'FR' | 'PT' {
   if (typeof document !== 'undefined') {
     const locale = document.cookie.match(/(?:^|;\s*)locale=([^;]*)/)?.[1]
-    if (locale === 'pt') return DEFAULT_SETTINGS_PT
+    if (locale === 'pt') return 'PT'
   }
-  return DEFAULT_SETTINGS_FR
+  return 'FR'
 }
 
-// Settings cache
-let _settingsCache: { data: BTPSettings; at: number } | null = null
+function getDefaultSettings(pays: 'FR' | 'PT'): BTPSettings {
+  return pays === 'PT' ? DEFAULT_SETTINGS_PT : DEFAULT_SETTINGS_FR
+}
+
+/** Champs des réglages que settings_btp n'a pas (l'API refuse une colonne inconnue) : gardés à l'écran, jamais envoyés. */
+const CHAMPS_HORS_BASE = new Set<string>(['country', 'company_type'])
+
+// Settings cache (par pays : un gérant de deux sociétés ne retrouve pas les réglages de l'autre pays)
+// `ligne` : la ligne settings_btp existe en base (false : elle sera créée au premier enregistrement).
+let _settingsCache: { data: BTPSettings; at: number; pays: 'FR' | 'PT'; ligne: boolean } | null = null
 const SETTINGS_CACHE_TTL = 300_000 // 5 min
 
-export function useBTPSettings() {
-  const hasFresh = _settingsCache && (Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL)
-  const [settings, setSettings] = useState<BTPSettings>(hasFresh ? _settingsCache!.data : getDefaultSettings())
+/**
+ * Réglages BTP du compte. `fiche` : la fiche de la société (profiles_artisan) chargée par le tableau de bord. Quand
+ * elle est connue, le pays des réglages est le sien (lib/btp/pays-societe.ts), avec un type de société et un régime de
+ * TVA de ce pays ; sinon, comme avant, celui du cookie de langue de l'écran.
+ */
+export function useBTPSettings(fiche?: unknown) {
+  const paysFiche = paysFicheBtp(fiche)
+  const paysReglages = paysFiche ?? paysDuCookie()
+  const formeFiche = fiche !== null && typeof fiche === 'object' && 'legal_form' in fiche ? (fiche as { legal_form?: unknown }).legal_form : undefined
+  const hasFresh = _settingsCache !== null && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages
+  const [brut, setSettings] = useState<BTPSettings>(hasFresh ? _settingsCache!.data : getDefaultSettings(paysReglages))
   const [loading, setLoading] = useState(!hasFresh)
+  // Pas encore de ligne en base : le premier enregistrement la crée, et la base remplirait les colonnes non envoyées de
+  // ses défauts français (sarl, 25/45/45). Il envoie donc toutes les valeurs calculées pour la société.
+  const ligneEnBase = useRef<boolean>(hasFresh ? _settingsCache!.ligne : true)
+  const settings = useMemo(
+    () => (paysFiche ? reglagesDuPays(brut, paysFiche, formeFiche) : brut),
+    [brut, paysFiche, formeFiche],
+  )
 
   const refresh = useCallback(async () => {
     try {
@@ -1051,24 +1087,13 @@ export function useBTPSettings() {
       if (!res.ok) throw new Error()
       const json = await res.json()
       if (json.settings) {
-        const defaults = getDefaultSettings()
-        const merged = { ...defaults, ...json.settings }
-        // Si le locale est PT mais les settings indiquent FR, corriger automatiquement
-        if (typeof document !== 'undefined') {
-          const locale = document.cookie.match(/(?:^|;\s*)locale=([^;]*)/)?.[1]
-          if (locale === 'pt' && merged.country === 'FR') {
-            merged.country = 'PT'
-            merged.company_type = merged.company_type === 'sarl' ? 'lda' : merged.company_type
-            merged.statut_juridique = merged.statut_juridique === 'sarl' ? 'lda' : merged.statut_juridique
-            const ptConfig = resolveCompanyType(merged.company_type, 'PT')
-            merged.charges_patronales_pct = Math.round(ptConfig.employer_charge_rate * 100)
-            merged.taux_cotisations_patron = Math.round(ptConfig.boss_charge_rate * 100)
-            merged.taux_is = Math.round(ptConfig.default_taux_is * 100)
-          }
-        }
+        // settings_btp n'a ni pays ni type de société : ils viennent des valeurs par défaut du pays des réglages.
+        const merged = { ...getDefaultSettings(paysReglages), ...json.settings }
+        ligneEnBase.current = true
         setSettings(merged)
-        _settingsCache = { data: merged, at: Date.now() }
+        _settingsCache = { data: merged, at: Date.now(), pays: paysReglages, ligne: true }
       } else {
+        ligneEnBase.current = false
         // No saved settings yet — try to initialize from user_metadata.legal_structure
         try {
           // user_metadata est dans la session locale : pas d'aller-retour réseau ni de getUser() ici.
@@ -1100,39 +1125,47 @@ export function useBTPSettings() {
       toast.error(MESSAGE_REGLAGES_NON_CHARGES, { id: 'btp-reglages-chargement' })
     }
     finally { setLoading(false) }
-  }, [])
+  }, [paysReglages])
 
   useEffect(() => {
-    if (_settingsCache && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL) {
+    if (_settingsCache && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages) {
       setLoading(false)
       return
     }
     refresh()
-  }, [refresh])
+  }, [refresh, paysReglages])
 
   const save = useCallback(async (changes: Partial<BTPSettings>) => {
-    const prev = settings
-    const updated = { ...settings, ...changes }
+    const prev = brut
+    // Valeurs calculées pour la société (type, régime, taux jamais saisis : lib/btp/pays-societe.ts) enregistrées avec la
+    // modification, sinon la saisie d'un seul taux ferait revenir les autres aux défauts français de la base.
+    const ligneAvant = ligneEnBase.current
+    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? brut : {}, settings), ...changes } as Partial<BTPSettings>
+    const updated = { ...brut, ...complet }
     setSettings(updated)
-    _settingsCache = { data: updated, at: Date.now() }
+    _settingsCache = { data: updated, at: Date.now(), pays: paysReglages, ligne: true }
+    // Pays et type de société n'ont pas de colonne : envoyés, ils faisaient refuser toute la modification (400).
+    const colonnes = Object.fromEntries(Object.entries(complet).filter(([champ]) => !CHAMPS_HORS_BASE.has(champ)))
+    if (Object.keys(colonnes).length === 0) return
     try {
       const res = await fetch('/api/btp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...await authHeaders() },
-        body: JSON.stringify({ table: 'settings_btp', action: 'upsert_settings', data: changes }),
+        body: JSON.stringify({ table: 'settings_btp', action: 'upsert_settings', data: colonnes }),
       })
       if (!res.ok) {
         // Réglage refusé (taux hors bornes…) : la raison du serveur s'affiche, puis la valeur d'avant revient.
         await signalerEcritureRefusee(res, MESSAGE_REGLAGES_NON_ENREGISTRES, 'btp-reglages')
         throw new EcritureRefusee(`Settings save failed: ${res.status}`)
       }
+      ligneEnBase.current = true
     } catch (err) {
       console.error('[btp] settings save failed, rolling back:', err)
       if (!(err instanceof EcritureRefusee)) toast.error(MESSAGE_REGLAGES_NON_ENREGISTRES, { id: 'btp-reglages' })
       setSettings(prev)
-      _settingsCache = { data: prev, at: Date.now() }
+      _settingsCache = { data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }
     }
-  }, [settings])
+  }, [brut, settings, paysReglages])
 
   return { settings, loading, save, refresh }
 }

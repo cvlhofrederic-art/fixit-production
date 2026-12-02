@@ -11,6 +11,12 @@ import {
   type SaisieCompteBancaire,
 } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import {
+  abandonnerArreteCompte,
+  cloturerArreteCompte,
+  controlerClotureCompteBancaire,
+  ouvrirArreteCompte,
+} from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { estCompteDuFondsTravaux, resoudreModeComptes } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
@@ -102,6 +108,73 @@ describe('Comptes bancaires — création, modification, clôture', () => {
     await expect(cloturerCompteBancaire('inconnu')).rejects.toThrow(/introuvable/)
   })
 
+  // Réponse du référent métier du 28/11/2026, point #857 · 1, choix A : pas de clôture du compte tant qu'un arrêté est en cours.
+  it('clôture refusée tant qu’un arrêté est en cours sur le compte : message qui dit quoi faire, compte toujours actif, rien au journal', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    const clos = await ouvrirArreteCompte(cree.id, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(clos.id)
+    await ouvrirArreteCompte(cree.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    const journalAvant = await ajDb.activityLog.count()
+    await expect(cloturerCompteBancaire(cree.id)).rejects.toThrow(
+      'Un arrêté est en cours sur ce compte : le clôturer ou l’abandonner d’abord.',
+    )
+    expect((await ajDb.banques.get(cree.id))?.actif).toBe(true)
+    expect(await ajDb.activityLog.count()).toBe(journalAvant)
+  })
+
+  it('contrôle avant la confirmation de l’écran : même refus que la clôture, sans rien écrire ; rien à dire sans arrêté en cours', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    await expect(controlerClotureCompteBancaire(cree.id)).resolves.toBeUndefined()
+    const arrete = await ouvrirArreteCompte(cree.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    const journalAvant = await ajDb.activityLog.count()
+    await expect(controlerClotureCompteBancaire(cree.id)).rejects.toThrow(
+      'Un arrêté est en cours sur ce compte : le clôturer ou l’abandonner d’abord.',
+    )
+    expect((await ajDb.banques.get(cree.id))?.actif).toBe(true)
+    expect(await ajDb.activityLog.count()).toBe(journalAvant)
+    await abandonnerArreteCompte(arrete.id)
+    await expect(controlerClotureCompteBancaire(cree.id)).resolves.toBeUndefined()
+  })
+
+  it('clôture acceptée une fois l’arrêté en cours clôturé', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    const arrete = await ouvrirArreteCompte(cree.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    await expect(cloturerCompteBancaire(cree.id)).rejects.toThrow(/Un arrêté est en cours sur ce compte/)
+    await cloturerArreteCompte(arrete.id)
+    expect((await cloturerCompteBancaire(cree.id)).actif).toBe(false)
+  })
+
+  it('clôture acceptée une fois l’arrêté en cours abandonné', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    const arrete = await ouvrirArreteCompte(cree.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 12_300 })
+    await expect(cloturerCompteBancaire(cree.id)).rejects.toThrow(/Un arrêté est en cours sur ce compte/)
+    await abandonnerArreteCompte(arrete.id)
+    expect((await cloturerCompteBancaire(cree.id)).actif).toBe(false)
+  })
+
+  it('l’arrêté en cours d’un autre compte ne bloque pas la clôture', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    const autre = await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B }))
+    await ouvrirArreteCompte(autre.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    expect((await cloturerCompteBancaire(cree.id)).actif).toBe(false)
+    expect((await ajDb.banques.get(autre.id))?.actif).toBe(true)
+  })
+
+  it('arrêté illisible sur le compte (écrit hors de l’écran) : clôture refusée, il pourrait cacher un arrêté en cours', async () => {
+    const cree = await enregistrerCompteBancaire(coproprieteId, saisie())
+    await ajDb.rapprochements.add({
+      id: 'arrete-externe',
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      bancaireId: cree.id,
+      statut: 'En cours',
+    })
+    await expect(cloturerCompteBancaire(cree.id)).rejects.toThrow(/1 arrêté illisible sur ce compte/)
+    expect((await ajDb.banques.get(cree.id))?.actif).toBe(true)
+  })
+
   it('IBAN invalide (clé fausse ou format) : refusé, rien n’est écrit', async () => {
     await expect(enregistrerCompteBancaire(coproprieteId, saisie({ iban: IBAN_FAUX }))).rejects.toThrow(/IBAN invalide/)
     await expect(enregistrerCompteBancaire(coproprieteId, saisie({ iban: 'FR76 1234' }))).rejects.toThrow(/IBAN invalide/)
@@ -136,6 +209,86 @@ describe('Comptes bancaires — création, modification, clôture', () => {
     await enregistrerCompteBancaire(autre.id, saisie({ libelle: 'Autre copropriété' }))
     await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'fonds_travaux', libelle: 'Second', iban: IBAN_B }))
     expect((await listerComptesBancaires(coproprieteId)).map((compte) => compte.libelle)).toEqual(['Premier', 'Second'])
+  })
+})
+
+describe('Comptes bancaires — seconde fiche active du même IBAN refusée (réponse du référent métier du 28/11/2026, p858-07 A)', () => {
+  const REFUS = /IBAN déjà enregistré sur un autre compte actif de la copropriété \(« Compte courant »\) : un IBAN désigne un seul compte\./
+
+  it('création d’une seconde fiche active du même IBAN (autre casse, sans espace, autre nature) : refusée, rien n’est écrit', async () => {
+    const premier = await enregistrerCompteBancaire(coproprieteId, saisie())
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second', iban: 'fr7630006000011234567890189' }))).rejects.toThrow(REFUS)
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second' }))).rejects.toThrow(
+      'Modifier ce compte, ou le clôturer avant de créer une nouvelle fiche.',
+    )
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'fonds_travaux', libelle: 'Fonds' }))).rejects.toThrow(REFUS)
+    expect((await ajDb.banques.toArray()).map((ligne) => ligne.id)).toEqual([premier.id])
+    const journal = await ajDb.activityLog.where('entite').equals('banques').toArray()
+    expect(journal.map((entree) => entree.action)).toEqual(['create'])
+  })
+
+  it('fiche clôturée puis recréée sous le même IBAN : acceptée', async () => {
+    const premier = await enregistrerCompteBancaire(coproprieteId, saisie())
+    await cloturerCompteBancaire(premier.id)
+    const recree = await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Compte recréé' }))
+    expect(recree.id).not.toBe(premier.id)
+    expect((await listerComptesBancaires(coproprieteId)).map((compte) => [compte.libelle, compte.actif])).toEqual([
+      ['Compte courant', false],
+      ['Compte recréé', true],
+    ])
+    // Une troisième fiche active du même IBAN est refusée : la fiche recréée le porte.
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Troisième' }))).rejects.toThrow(/« Compte recréé »/)
+  })
+
+  it('même IBAN dans une autre copropriété, comptes sans IBAN : acceptés (la règle vaut par copropriété, pour un IBAN saisi)', async () => {
+    const autre = await useDonneesStore.getState().createCopropriete({
+      nom: 'Villa Bleue',
+      adresse: '2 rue de l’Exemple, 75000 Paris',
+      nbLots: 4,
+      rg: '26/00002',
+      fondement: 'art. 46 — carence',
+    })
+    await enregistrerCompteBancaire(coproprieteId, saisie())
+    await enregistrerCompteBancaire(autre.id, saisie())
+    await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'caisse_depots', iban: '' }))
+    await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'sous_compte_centralisateur', iban: null }))
+    expect(await ajDb.banques.count()).toBe(4)
+  })
+
+  it('modification : IBAN changé pour celui d’une autre fiche active : refusé, la ligne garde son IBAN', async () => {
+    await enregistrerCompteBancaire(coproprieteId, saisie())
+    const second = await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second', iban: IBAN_B }))
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second', iban: IBAN_A }), { id: second.id })).rejects.toThrow(REFUS)
+    // Retour de la relecture du 28/11/2026 : à la modification, le message ne parle pas de créer une fiche.
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second', iban: IBAN_A }), { id: second.id })).rejects.toThrow(
+      'Saisir un autre IBAN pour le compte modifié, ou clôturer d’abord « Compte courant ».',
+    )
+    expect(await ajDb.banques.get(second.id)).toMatchObject({ libelle: 'Second', iban: 'FR1420041010050500013M02606' })
+  })
+
+  it('modification sans changer l’IBAN (libellé, IBAN ressaisi avec d’autres espaces) : acceptée', async () => {
+    const premier = await enregistrerCompteBancaire(coproprieteId, saisie())
+    await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Compte principal', iban: 'fr76 30006000 0112 3456 7890189' }), { id: premier.id })
+    expect(await ajDb.banques.get(premier.id)).toMatchObject({ libelle: 'Compte principal', iban: 'FR7630006000011234567890189', actif: true })
+  })
+
+  it('deux fiches actives du même IBAN écrites avant cette règle : chacune reste modifiable, sans changer son IBAN', async () => {
+    const premier = await enregistrerCompteBancaire(coproprieteId, saisie())
+    const { id: _id, ...champs } = premier
+    await ajDb.banques.add({ ...champs, id: 'banque-en-double', libelle: 'Compte en double' })
+    await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Compte en double, renommé' }), { id: 'banque-en-double' })
+    expect((await ajDb.banques.get('banque-en-double'))?.libelle).toBe('Compte en double, renommé')
+    // Une nouvelle fiche active de cet IBAN reste refusée.
+    await expect(enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Troisième' }))).rejects.toThrow(/IBAN déjà enregistré/)
+  })
+
+  it('deux créations du même IBAN lancées ensemble (double clic) : une seule fiche écrite', async () => {
+    const resultats = await Promise.allSettled([
+      enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Premier' })),
+      enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Second' })),
+    ])
+    expect(resultats.map((resultat) => resultat.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(await ajDb.banques.count()).toBe(1)
   })
 })
 

@@ -115,8 +115,9 @@ describe('Import du relevé : choix du compte bancaire', () => {
     expect(boutonImporter()).toBeDisabled()
     // Annoncé aux lecteurs d'écran avec le résultat de l'analyse (zone aria-live), comme avant.
     expect(panneau('Importer un relevé').querySelector('.sr-only[aria-live="polite"]')?.textContent).toContain(`Import impossible : ${MOTIF_SANS_COMPTE}`)
-    // « Compte rapproché » du panneau « Rapprochement » garde sa phrase : hors de cette réponse.
-    expect(within(panneau(/^Rapprochement/)).getAllByText(MOTIF_SANS_COMPTE)).toHaveLength(1)
+    // « Compte rapproché » du panneau « Rapprochement » a sa propre phrase (réponse du 28/11/2026, PR 857, point 2, choix A).
+    expect(within(panneau(/^Rapprochement/)).queryByText(MOTIF_SANS_COMPTE)).toBeNull()
+    expect(within(panneau(/^Rapprochement/)).getAllByText(/^Aucun compte bancaire actif : pour un nouvel arrêté, /)).toHaveLength(1)
   })
 
   it('compte clôturé : jamais proposé', async () => {

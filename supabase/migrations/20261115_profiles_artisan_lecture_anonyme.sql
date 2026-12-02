@@ -35,7 +35,7 @@
 -- lancer d'abord le retour arrière ci-dessous : sinon, les pages citées plus haut casseraient de la même façon.
 -- Retour arrière, si besoin : grant select on table public.profiles_artisan to anon;
 --
--- Contrôle après exécution (lecture seule) : doit rendre 26 et 0.
+-- Contrôle après exécution (lecture seule) : doit rendre 26 et 0 (27 et 0 une fois la migration 20261128q lancée).
 --   select count(*) filter (where has_column_privilege('anon', 'public.profiles_artisan', column_name, 'SELECT'))
 --            as colonnes_lisibles_sans_compte,
 --          count(*) filter (where has_column_privilege('anon', 'public.profiles_artisan', column_name, 'SELECT')
@@ -44,7 +44,8 @@
 --            as colonnes_privees_lisibles_sans_compte
 --     from information_schema.columns
 --    where table_schema = 'public' and table_name = 'profiles_artisan';
--- (26 = colonnes de la liste présentes en production au relevé du 31/10/2026.)
+-- (26 = colonnes de la liste présentes en production au relevé du 31/10/2026 ; conditions_intervention, ajoutée le
+-- 28/11/2026, n'existe qu'après la migration 20261128q : absente, elle est simplement ignorée par le script.)
 -- ══════════════════════════════════════════════════════════════════════════════
 
 set local lock_timeout = '5s';
@@ -53,7 +54,7 @@ do $$
 declare
   colonnes_publiques constant text[] := array[
     'active', 'bio', 'categories', 'company_address', 'company_city', 'company_name', 'company_postal_code',
-    'email', 'hourly_rate', 'id', 'intervention_zones', 'language', 'latitude', 'legal_form', 'longitude',
+    'conditions_intervention', 'email', 'hourly_rate', 'id', 'intervention_zones', 'language', 'latitude', 'legal_form', 'longitude',
     'naf_code', 'naf_label', 'phone', 'profile_photo_url', 'rating_avg', 'rating_count', 'siret', 'slug',
     'user_id', 'verified', 'zone_radius_km'
   ];

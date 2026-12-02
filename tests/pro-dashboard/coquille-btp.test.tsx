@@ -21,7 +21,7 @@
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
  */
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 
@@ -511,6 +511,17 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(container.querySelector('[data-dynamique*="AiChatBot"]')).not.toBeNull()
   })
 
+  it('Fixy d’une société : avatar du BTP Pro (30/11/2026) ; l’artisan garde le sien (règle n° 1)', async () => {
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toMatchObject({ avatarFixy: '/images/agents-btp/fixy-v2.webp' }))
+    cleanup()
+    mocks.etat.proprietes.clear()
+
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    expect(proprietesRecues(mocks.etat, 'AiChatBot')?.avatarFixy).toBeUndefined()
+  })
+
   it('compte de la société : chantiers modifiables, météo complète', async () => {
     await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers' })
     expect(proprietesRecues(mocks.etat, 'ChantiersBTPV2')).toMatchObject({ lectureSeule: false })
@@ -571,6 +582,35 @@ describe('tableau de bord — identifiant donné à l’organisation du menu', (
   })
 })
 
+// Agenda et horaires d'un compte invité (28/11/2026) : ceux de la fiche de SA société. La page les chargeait sous son
+// propre compte, qui n'est la ligne d'aucune fiche : créneaux vides, absences enregistrées nulle part.
+describe('tableau de bord — fiche de l’agenda et des horaires', () => {
+  type HookEspion = Mock<(...args: unknown[]) => unknown>
+  const hooksAgenda = async () => {
+    const hooks = await import('@/hooks/dashboard') as unknown as { useAbsences: HookEspion; useAvailability: HookEspion }
+    const { loadCalendarData } = hooks.useAvailability() as { loadCalendarData: HookEspion }
+    return { useAbsences: hooks.useAbsences, loadCalendarData }
+  }
+
+  it('compte invité, ?p=calendar : agenda de la fiche de la société, sans créneaux par défaut ; cache sous son compte', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('pro_societe', CO_GERANT_INVITE), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-gerant', false))
+    expect(loadCalendarData).not.toHaveBeenCalledWith('compte-1')
+    expect(useAbsences).toHaveBeenLastCalledWith('compte-1', false, 'fiche-gerant')
+  })
+
+  it('artisan, ?p=calendar : sa fiche, comme avant', async () => {
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-1', true))
+    expect(useAbsences).toHaveBeenLastCalledWith('fiche-1', false, 'fiche-1')
+  })
+})
+
 // Alerte météo du téléphone (26/11/2026) : le composant qui programme les notifications est monté pour toute société
 // BTP, hors de la zone centrale (il ne dépend pas de l’écran ouvert), jamais pour l’artisan (règle n° 1).
 describe('tableau de bord — alerte météo du téléphone', () => {
@@ -613,5 +653,52 @@ describe('tableau de bord — alerte météo du téléphone', () => {
     expect(proprietesRecues(mocks.etat, 'V5Sidebar')).toBeDefined()
     await seDeconnecter()
     expect(mocks.annulerAlertes).not.toHaveBeenCalled()
+  })
+})
+
+// Agenda de la société BTP (29/11/2026) : écran à part pour la société (plusieurs agendas, rendez-vous typés,
+// chantiers), l'agenda de l'artisan inchangé (règle n° 1) ; rappels montés hors de la zone centrale pour une société
+// qui voit l'agenda, jamais pour l'artisan.
+describe('tableau de bord — agenda de la société BTP', () => {
+  it('société BTP, ?p=calendar : AgendaBtpSection, avec la fiche et la navigation', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+    expect(proprietesRecues(mocks.etat, 'AgendaBtpSection')).toMatchObject({
+      artisan: expect.objectContaining({ id: 'fiche-1' }), onNavigate: expect.any(Function),
+    })
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).not.toBeNull()
+    expect(proprietesRecues(mocks.etat, 'RappelsAgendaBtp')).toMatchObject({ ficheId: 'fiche-1', isPt: false })
+  })
+
+  it('artisan, ?p=calendar : CalendarSection comme avant, sans rappels de l’agenda BTP', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('CalendarSection')])
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).toBeNull()
+  })
+})
+
+// Décision de Frédéric du 02/12/2026 (« pas cohérent ») : un devis créé depuis un rendez-vous de l'Agenda BTP ne prend
+// plus la date du rendez-vous comme début du chantier (« Início da obra ») ; l'agenda de l'artisan garde son comportement.
+describe('devis créé depuis un rendez-vous de l\'agenda', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Mme Exemple' }
+  const transformation = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock })().transformBookingToDevis
+  }
+
+  it('société BTP (Agenda BTP) : la date du rendez-vous n\'est pas reprise comme début du chantier', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false })
+  })
+
+  it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'CalendarSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: true })
   })
 })

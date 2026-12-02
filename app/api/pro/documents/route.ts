@@ -37,11 +37,7 @@ import {
   CHAMPS_DOCUMENT_SOMMAIRE,
   colonneRawDataAbsente,
 } from '@/lib/documents/champs-lecture'
-import {
-  FAMILLES_DOCUMENT,
-  resoudreTitulaireDocuments,
-  type FamilleDocument,
-} from '@/lib/btp/titulaire-documents'
+import { FAMILLES_DOCUMENT, resoudreTitulaireDocuments, type FamilleDocument, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
 
 /** Lignes d'une table de documents pour cette société, en lecture complète ou sommaire selon le schéma. */
@@ -72,9 +68,7 @@ export async function GET(request: NextRequest) {
   if (!(await checkRateLimit(`pro_documents_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
   const titulaire = await resoudreTitulaireDocuments(user, supabaseAdmin)
-  if (!titulaire.ok) {
-    return NextResponse.json({ error: titulaire.message, code: titulaire.code }, { status: titulaire.status })
-  }
+  if (!titulaire.ok) return reponseRefusTitulaire(titulaire)
 
   const lisibles = new Set(titulaire.lisibles)
   if (lisibles.size === 0) {

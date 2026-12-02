@@ -6,9 +6,10 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
-  alertesChantiers, chiffresChantiers, clientsAvecDevis, finDepassee, libelleDevisBrouillon, type DocumentAccueil,
+  alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, jourLocal, libelleDevisBrouillon, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
 import { docRevenueHT } from '@/lib/stats-doc-total'
@@ -123,7 +124,7 @@ export default function HomeSection({
   // BTP data for pro_societe — pulled from Supabase tables
   const userId = artisan?.user_id || artisan?.id || ''
   // orgRole : un chargement en échec n'est annoncé qu'au BTP pro ; l'accueil de l'artisan reste celui d'avant.
-  const { items: btpChantiers } = useBTPData<{ id: string; titre: string; client: string; statut: string; budget: number; montant_facture: number; dateDebut: string; dateFin: string; adresse?: string; ville?: string; codePostal?: string; latitude?: number; longitude?: number; equipe: string; marge_prevue_pct: number; acompte_recu: number }>({ table: 'chantiers', artisanId: userId, userId, orgRole })
+  const { items: btpChantiers } = useBTPData<{ id: string; titre: string; client: string; statut: string; budget: number; montant_facture: number; dateDebut: string; dateFin: string; adresse?: string; ville?: string; codePostal?: string; joursTravail?: unknown; latitude?: number; longitude?: number; equipe: string; marge_prevue_pct: number; acompte_recu: number }>({ table: 'chantiers', artisanId: userId, userId, orgRole })
   const { items: btpMembres } = useBTPData<{ id: string; prenom: string; nom: string; type_compte: string; actif: boolean }>({ table: 'membres', artisanId: userId, userId, orgRole })
   const { items: btpDepenses } = useBTPData<{ id: string; amount: number; date: string; label: string; category: string }>({ table: 'depenses', artisanId: userId, userId, orgRole })
   const { items: btpSituations } = useBTPData<{ id: string; statut: string; montant_marche: number; chantier: string; travaux: any[] }>({ table: 'situations', artisanId: userId, userId, orgRole })
@@ -285,7 +286,8 @@ export default function HomeSection({
     const now = Date.now()
     const documents = documentsEnregistres ?? []
     try {
-      const alertesBtp = alertesChantiers(btpChantiers, documents, new Date(now))
+      // Retard en jours de travail de chaque obra (fériés de son pays, sinon de la langue de l'écran), comme Obras.
+      const alertesBtp = alertesChantiers(btpChantiers, documents, new Date(now), isPt ? 'PT' : 'FR')
       alertesBtp.enRetard.slice(0, 2).forEach(c => {
         collected.push({
           level: 'warn',
@@ -390,13 +392,10 @@ export default function HomeSection({
       const idx = ganttChantiers.findIndex(c => c.id === id)
       return idx >= 0 ? GANTT_PALETTE[idx % GANTT_PALETTE.length] : '#BDBDBD'
     }
-    const computeAvancement = (debut: string, fin: string): number => {
-      const s = new Date(debut).getTime(), e = new Date(fin).getTime(), n = Date.now()
-      if (!debut || !fin || isNaN(s) || isNaN(e) || e <= s) return 0
-      if (n <= s) return 0
-      if (n >= e) return 100
-      return Math.round(((n - s) / (e - s)) * 100)
-    }
+    // Avancement en jours de travail de l'obra, la règle d'Obras et du Gantt (lib/btp/calendrier-obra.ts, 30/11/2026).
+    const paysEcran = locale === 'pt' ? 'PT' : 'FR'
+    const computeAvancement = (c: (typeof btpChantiers)[number]): number =>
+      avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, jourLocal(now), calendrierDeLaFiche(c, paysEcran))
     // BTP : budgets convertis en nombres avant l'addition (le hook les livre en texte), chantiers annulés écartés ;
     // acomptes et marge valent null quand aucun chantier n'en porte, et s'affichent « — » (lib/btp/accueil.ts).
     const chiffresBtp = chiffresChantiers(isSociete ? btpChantiers : [])
@@ -490,9 +489,10 @@ export default function HomeSection({
                   <tbody>
                     {chantiersActifs.slice(0, 5).map(c => {
                       const color = colorForChantierId(c.id)
-                      const avc = computeAvancement(c.dateDebut, c.dateFin)
-                      // Même règle que l'alerte « deadline dépassée » : le dernier jour n'est pas un retard.
-                      const isRetard = finDepassee(c.dateFin, now)
+                      const avc = computeAvancement(c)
+                      // Même règle que l'alerte de retard : un jour de travail perdu après la fin (ni le dernier jour, ni un
+                      // week-end chômé).
+                      const isRetard = chantierEnRetard(c, now, paysEcran)
                       const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>

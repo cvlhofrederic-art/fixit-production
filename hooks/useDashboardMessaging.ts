@@ -5,9 +5,10 @@ import { toast } from 'sonner'
 import type { Booking, ChatMessage } from '@/lib/types'
 import { authFetch } from '@/lib/api-client'
 import { jetonAcces, lireJetonAcces } from '@/lib/auth/jeton-acces'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
 
 interface UseDashboardMessagingOptions {
-  artisan: { id: string } | null
+  artisan: { id: string; fiche_societe_id?: string } | null
   isPt: boolean
   dateFmtLocale: string
 }
@@ -189,7 +190,8 @@ export function useDashboardMessaging({ artisan, isPt, dateFmtLocale }: UseDashb
       const res = await authFetch('/api/artisan-absences', token, {
         method: 'POST',
         body: JSON.stringify({
-          artisan_id: artisan.id,
+          // Agenda de la fiche affichée : celle de la société pour un compte invité (28/11/2026), la sienne sinon.
+          artisan_id: idFicheDocuments(artisan) ?? artisan.id,
           start_date: prDate,
           end_date: endDate,
           reason: isPt ? 'Intervenção do orçamento' : 'Intervention devis',
