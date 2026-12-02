@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 
 /**
@@ -100,6 +101,50 @@ describe('en-têtes coincés : le contenu de droite passe sous le titre (ct-01, 
     const attendues: Record<string, number> = {}
     for (const [fichier] of ATTENDUS) attendues[fichier] = (attendues[fichier] ?? 0) + 1
     expect(occurrences).toEqual(attendues)
+  })
+})
+
+describe('« Rapprochement » : le titre reste sur une ligne, le bouton passe dessous (décision du 02/12/2026, #911 point 1)', () => {
+  const monterEntete = (proprietes: { controlesALaLigne?: boolean; titreUneLigne?: boolean }) =>
+    render(
+      <div id="aj-root" lang="fr">
+        <Panel title="Rapprochement bancaire" icon="check" right={<button type="button">Nouvel arrêté</button>} {...proprietes} />
+      </div>,
+    )
+  const style = (selecteur: string) => getComputedStyle(document.querySelector(selecteur) as Element)
+  const BLOC_TITRE = '.panel-head>div:not(.h-ico):not(.right)'
+
+  it('RapprochementPanel.tsx le demande, et lui seul dans le module', () => {
+    const demandes = fichiersTsx().filter((fichier) => fichier !== 'ui/Panel.tsx' && lireSource(...fichier.split('/')).includes('titreUneLigne'))
+    expect(demandes).toEqual(['modules/finances/tresorerie/RapprochementPanel.tsx'])
+  })
+
+  for (const largeur of [320, 375, 393, 412, 768])
+    it(`à ${largeur} px : titre sur une ligne, bloc d’au moins la largeur du titre`, () => {
+      feuillesALargeur(largeur)
+      monterEntete({ controlesALaLigne: true, titreUneLigne: true })
+      expect(style('.panel-head h3').whiteSpace).toBe('nowrap')
+      expect(style(BLOC_TITRE).minWidth).toBe('auto')
+      expect(style('.panel-head').flexWrap).toBe('wrap')
+    })
+
+  it('à 375 px, les autres en-têtes qui passent à la ligne ne changent pas', () => {
+    feuillesALargeur(375)
+    monterEntete({ controlesALaLigne: true })
+    expect(style('.panel-head h3').whiteSpace).not.toBe('nowrap')
+    expect(['0', '0px']).toContain(style(BLOC_TITRE).minWidth)
+  })
+
+  it('à 769 px : rien ne change', () => {
+    feuillesALargeur(769)
+    monterEntete({ controlesALaLigne: true, titreUneLigne: true })
+    expect(style('.panel-head h3').whiteSpace).not.toBe('nowrap')
+    expect(style('.panel-head').flexWrap).not.toBe('wrap')
+  })
+
+  it('sans controlesALaLigne, la propriété ne fait rien', () => {
+    monterEntete({ titreUneLigne: true })
+    expect(document.querySelector('.panel-head')?.className).toBe('panel-head')
   })
 })
 

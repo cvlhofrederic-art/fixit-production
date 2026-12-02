@@ -120,10 +120,14 @@
  * « Relevé des diligences » et les tableaux de bord « Suivi budgétaire cumulé » et « État des mandats » (décision du
  * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07) et l'en-tête « Rapprochement bancaire » de l'écran
  * « Banque et recouvrement » (décision du 28/11/2026, page de validation de la PR 855, points 5 et 6 : « Nouvel arrêté »
- * coupé sur deux lignes à 375 px, titre sur deux lignes à côté du bouton à 320 px). Aucune règle nouvelle : la règle ci-dessous suffit.
+ * coupé sur deux lignes à 375 px, titre sur deux lignes à côté du bouton à 320 px).
+ * Ce dernier en-tête garde en plus son titre sur une ligne (Panel, propriété titreUneLigne, décision du 02/12/2026, #911
+ * point 1) : avec les seuls 120 px, son titre se coupait encore à côté du bouton de 392 à 413 px (363 à 409 px avec un
+ * arrêté en cours). Son bloc garde au moins la largeur du titre : sinon, le bouton passe dessous.
  * Test : correctifs-entetes-affichage.test.tsx, qui relève aussi tout autre en-tête qui le demanderait.
  */
 @media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:1 1 120px;min-width:0}}
+@media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne.vfx-titre-une-ligne>div:not(.h-ico):not(.right){min-width:auto}#aj-root .panel-head.vfx-titre-une-ligne h3{white-space:nowrap}}
 
 /*
  * Écran « Banque et recouvrement » sur téléphone (décision du 26/11/2026, points rb-c04 et rb-c06 de la page de validation

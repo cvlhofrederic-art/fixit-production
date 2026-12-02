@@ -379,6 +379,7 @@ export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Re
       sub="Arrêtés successifs par compte : un seul en cours, clôture à l’équilibre"
       icon="check"
       controlesALaLigne
+      titreUneLigne
       right={boutonEntete}
     >
       <ChoixCompteBancaire
