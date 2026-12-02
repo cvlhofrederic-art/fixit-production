@@ -654,6 +654,51 @@ describe('F46 — recevabilité du surendettement : relances gelées, jamais le 
     })
   })
 
+  it('sans date du jour, tout fait daté est tenu pour accompli (même règle que la dénonciation) : la date du jour seule écarte un fait à venir et contrôle les deux ans', () => {
+    const aVenir = dossier({ ...enProcedure, surendettementRecevableLe: '2027-01-10' })
+    // sans date du jour : la recevabilité datée est lue comme acquise, même datée dans le futur (signalée par ailleurs)
+    expect(relanceDuContentieux(aVenir, null)).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    // avec la date du jour : pas encore recevable, la relance suit l'étape
+    expect(relanceDuContentieux(aVenir, null, '2026-12-02')).toEqual({ stade: '9', groupe: '9' })
+    // le terme des deux ans ne se contrôle qu'avec la date du jour
+    const ancien = dossier({ ...enProcedure, surendettementRecevableLe: '2024-01-10' })
+    expect(relanceDuContentieux(ancien, null)).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    expect(relanceDuContentieux(ancien, null, '2026-12-02')).toEqual({ stade: '9', groupe: '9' })
+  })
+
+  describe('suivi « à faire » : les dettes gelées ne sont plus relancées', () => {
+    // dossier fictif : recouvrement en procédure, commandement le 01/05/2026, recevabilité le 01/06/2026
+    const gele = (surcharge: Partial<SaisieContentieux> = {}) =>
+      dossier({ jalons: { assignation: '2026-02-10', commandement: '2026-05-01' }, surendettementRecevableLe: '2026-06-01', ...surcharge })
+    const natures = (d: ReturnType<typeof dossier>, aujourdhui: string, soldeDuCentimes?: number) =>
+      depuisContentieux([{ id: 'C1', mandatId: 'M1', libelle: 'Lot 12', dossier: d, soldeDuCentimes }], aujourdhui).map((e) => e.nature)
+
+    it('avant la recevabilité : « suite au commandement » et « aucun règlement depuis » sont produits', () => {
+      expect(natures(gele(), '2026-05-31')).toEqual(['suite_commandement', 'non_regle'])
+    })
+
+    it('tant que la suspension court : ni « suite au commandement », ni « aucun règlement depuis »', () => {
+      expect(natures(gele(), '2026-06-01')).toEqual([])
+      expect(natures(gele(), '2026-09-01')).toEqual([])
+      expect(relanceDuContentieux(gele(), null, '2026-09-01')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    })
+
+    it('à la fin de la suspension (date saisie, ou deux ans écoulés) : les deux relances reviennent', () => {
+      expect(natures(gele({ surendettementFinSuspensionLe: '2026-10-01' }), '2026-09-30')).toEqual([])
+      expect(natures(gele({ surendettementFinSuspensionLe: '2026-10-01' }), '2026-10-01')).toEqual(['suite_commandement', 'non_regle'])
+      expect(natures(gele(), '2028-06-01')).toEqual([])
+      expect(natures(gele(), '2028-06-02')).toEqual(['suite_commandement', 'non_regle'])
+    })
+
+    it('un dossier soldé reste « à clore » pendant la suspension : ce n’est pas une relance', () => {
+      expect(natures(gele(), '2026-09-01', 0)).toEqual(['a_clore'])
+    })
+
+    it('un dossier sans recevabilité datée n’est pas touché', () => {
+      expect(natures(dossier({ jalons: { assignation: '2026-02-10', commandement: '2026-05-01' } }), '2026-09-01')).toEqual(['suite_commandement', 'non_regle'])
+    })
+  })
+
   it('un dossier clos reste « Compte à jour », groupe 0 ; un autre type de contentieux n’a pas de relance', () => {
     expect(relanceDuContentieux(dossier({ dateCloture: '2026-05-01', surendettementRecevableLe: RECEVABLE_LE }), null, '2026-06-01')).toEqual({
       stade: '0',
@@ -783,7 +828,14 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(f46).toMatch(/controlerExecutionSousSurendettement/)
     expect(f46).toMatch(/partagerDettesSurendettement/)
     expect(f46).toMatch(/🔴 À trancher par le référent métier : le texte de la décision laisse le choix entre le groupe 6 et un état « suspendu : surendettement » ; le groupe 6 est codé/)
-    expect(f46).toMatch(/branchement à faire/)
+    // le suivi « à faire » lit le gel : plus de « branchement à faire » sur ce point
+    expect(f46).toMatch(/suivi-a-faire\.depuisContentieux ne produit plus « suite au commandement » ni « aucun règlement depuis »/)
+    expect(f46).not.toMatch(/ne lisent pas encore ce gel/)
+    expect(f46).toMatch(/le gel vaut pour le dossier entier/)
+    expect(f46).toMatch(/partagerDettesSurendettement n'est pas encore branchée/)
+    // art. L. 722-5 : la version précédente visait déjà les découverts ; l'ordonnance ne change que le renvoi
+    expect(f46).toMatch(/l'ordonnance n° 2025-1154 n'y change que le renvoi aux découverts de l'art\. L\. 311-1/)
+    expect(f46).not.toMatch(/y ajoute certains découverts/)
   })
 
   it('F47 : la marque 🔴 de la phase « Déclaration Assurance » est fermée par la décision du 30/11/2026', () => {

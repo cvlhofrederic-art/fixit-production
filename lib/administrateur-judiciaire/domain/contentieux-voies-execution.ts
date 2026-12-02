@@ -189,7 +189,9 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   immobilière, saisi à cette fin par la commission, pour causes graves et dûment justifiées ; L. 722-5 (version en
  *   vigueur depuis le 20/11/2026, ordonnance n° 2025-1154, art. 3) : interdiction pour le débiteur de payer, en tout ou
  *   partie, une créance autre qu'alimentaire née avant, sauf autorisation du juge des contentieux de la protection
- *   (al. 2) ; L. 722-6 à L. 722-9 : la suspension des mesures d'expulsion du logement est prononcée par le juge des
+ *   (al. 2) ; cette ordonnance n'y change que le renvoi aux découverts de l'art. L. 311-1 (12° et 13° au lieu de 10° et
+ *   11°), déjà visés par la version précédente, en vigueur du 01/01/2020 au 20/11/2026, relue le même jour ; L. 722-6 à
+ *   L. 722-9 : la suspension des mesures d'expulsion du logement est prononcée par le juge des
  *   contentieux de la protection, saisi par la commission, hors celles fondées sur un jugement d'adjudication. Ces
  *   textes ont été relus sur Légifrance le 02/12/2026. 🔵 l'expulsion n'est pas nommée parmi les mesures (L. 722-2 ne la
  *   vise pas) ; le dernier jour des deux ans est compté dans la suspension (lecture prudente : ne pas relancer un jour
@@ -668,7 +670,8 @@ export interface SuspensionSurendettement {
  * Suspension des procédures d'exécution née de la recevabilité du surendettement (F46 ; C. consom. art. L. 722-2 et
  * L. 722-3) : de la date de recevabilité à la fin saisie (ce jour-là, elle a pris fin), deux ans au plus (🔵 dernier
  * jour compris). null sans recevabilité datée. Sans `aujourdhui`, les faits sont lus tels quels (en cours tant qu'aucune
- * fin n'est saisie ; le terme des deux ans n'est pas contrôlé).
+ * fin n'est saisie ; le terme des deux ans n'est pas contrôlé) : une recevabilité datée est tenue pour acquise, même
+ * datée dans le futur, comme tout fait daté du dossier. Pour la relance, passer la date du jour.
  */
 export function suspensionSurendettement(dossier: FaitsSurendettement, aujourdhui?: string): SuspensionSurendettement | null {
   if (aujourdhui !== undefined) verifierAujourdhui(aujourdhui)

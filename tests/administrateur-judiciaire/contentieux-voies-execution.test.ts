@@ -987,6 +987,14 @@ describe('F46 — recevabilité du surendettement : suspension des saisies, sign
       expect(suspensionSurendettement(faits, '2026-09-15')).toMatchObject({ enCours: false, cause: 'fin_saisie' })
     })
 
+    it('sans date du jour, une recevabilité datée dans le futur est tenue pour acquise et le terme des deux ans n’est pas contrôlé', () => {
+      // même règle que les autres faits datés (fait accompli) : seule la date du jour écarte un fait à venir
+      expect(suspensionSurendettement({ surendettementRecevableLe: '2027-01-10' })).toMatchObject({ enCours: true, cause: null })
+      expect(suspensionSurendettement({ surendettementRecevableLe: '2027-01-10' }, '2026-12-02')).toMatchObject({ enCours: false, cause: 'pas_encore_recevable' })
+      expect(suspensionSurendettement({ surendettementRecevableLe: '2024-01-10' })).toMatchObject({ enCours: true, finAuPlusTardLe: '2026-01-10' })
+      expect(suspensionSurendettement({ surendettementRecevableLe: '2024-01-10' }, '2026-12-02')).toMatchObject({ enCours: false, cause: 'deux_ans_ecoules' })
+    })
+
     it('sans recevabilité datée : aucune suspension ; sans date du jour : les faits sont lus tels quels', () => {
       expect(suspensionSurendettement({}, '2026-06-01')).toBeNull()
       expect(suspensionSurendettement({ surendettementRecevableLe: null })).toBeNull()
@@ -1410,6 +1418,9 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(decisions3011).toMatch(/L\. 722-3 \(en vigueur depuis le 01\/01\/2018\)/)
     expect(decisions3011).toMatch(/L\. 722-4/)
     expect(decisions3011).toMatch(/L\. 722-5 \(version en vigueur depuis le 20\/11\/2026, ordonnance n° 2025-1154, art\. 3\)/)
+    // la version précédente visait déjà les découverts : l'ordonnance ne change que le renvoi
+    expect(decisions3011).toMatch(/cette ordonnance n'y change que le renvoi aux découverts de l'art\. L\. 311-1 \(12° et 13° au lieu de 10° et 11°\)/)
+    expect(decisions3011).toMatch(/version précédente, en vigueur du 01\/01\/2020 au 20\/11\/2026, relue le même jour/)
     expect(decisions3011).toMatch(/L\. 722-6 à L\. 722-9/)
     expect(decisions3011).toMatch(/relus sur Légifrance le 02\/12\/2026/)
     expect(decisions3011).toMatch(/avertissement non bloquant, comme J43/)

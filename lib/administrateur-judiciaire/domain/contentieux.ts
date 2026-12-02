@@ -126,10 +126,13 @@ import {
  *   est déjà ordonnée, seul le juge chargé de la saisie immobilière peut reporter l'adjudication, saisi par la
  *   commission (art. L. 722-4) ; le débiteur ne peut plus payer, en tout ou partie, une créance autre qu'alimentaire née
  *   avant, sauf autorisation du juge des contentieux de la protection (art. L. 722-5, al. 1 et 2, version en vigueur
- *   depuis le 20/11/2026 : l'ordonnance n° 2025-1154 y ajoute certains découverts, sans effet ici). Effets codés : (1)
+ *   depuis le 20/11/2026 : l'ordonnance n° 2025-1154 n'y change que le renvoi aux découverts de l'art. L. 311-1, déjà
+ *   visés par la version précédente, relue le même jour ; sans effet ici). Effets codés : (1)
  *   tant que la suspension court (contentieux-voies-execution.suspensionSurendettement), les dettes nées avant ne sont
  *   plus relancées et le dossier ne passe jamais au groupe 9 : relanceDuContentieux rend le groupe 6, avec la marque
  *   `gel: 'surendettement'` ; echeanceImpayeeASignaler ne signale plus l'échéance d'un échéancier d'une autre origine ;
+ *   suivi-a-faire.depuisContentieux ne produit plus « suite au commandement » ni « aucun règlement depuis »
+ *   (relancesGeleesParSurendettement) ; un dossier soldé reste « à clore » ;
  *   (2) avertissement non bloquant sur toute saisie en cours, avec ses deux limites
  *   (contentieux-voies-execution.controlerExecutionSousSurendettement) ; (3) les charges nées après se relancent
  *   normalement (decompte-contentieux.partagerDettesSurendettement, qui reçoit la date de naissance de chaque poste) ;
@@ -139,9 +142,12 @@ import {
  *   le groupe 6 et un état « suspendu : surendettement » ; le groupe 6 est codé (aucun nouvel état), la marque `gel`
  *   permet d'en afficher la cause. Limites : l'autorisation du juge n'a pas d'effet calculé (elle porte sur les actes du
  *   débiteur) ; l'exception des créances locatives sous délais de la loi n° 89-462 (art. L. 722-5, al. 3) n'est pas
- *   modélisée ; la date de naissance d'une créance de charges n'est pas définie ici (donnée de l'appelant) ; les
- *   relances « non réglé » et « suite au commandement » du suivi « à faire » ne lisent pas encore ce gel : branchement à
- *   faire (suivi-a-faire.ts).
+ *   modélisée ; la date de naissance d'une créance de charges n'est pas définie ici (donnée de l'appelant) ; le gel vaut
+ *   pour le dossier entier : la relance et le suivi « à faire » ne distinguent pas les charges nées après la
+ *   recevabilité, qui devraient se relancer normalement (partagerDettesSurendettement n'est pas encore branchée : les
+ *   postes ne portent pas de date de naissance) ; sans date du jour, une recevabilité datée est tenue pour acquise,
+ *   comme la dénonciation (fait accompli), et le terme des deux ans n'est pas contrôlé : le suivi « à faire » passe
+ *   toujours la date du jour, la relance doit la recevoir.
  * - 🟢 J67, R40 (décision du 17/11/2026) : un échéancier amiable en cours ne bloque pas l'exigibilité des
  *   provisions qui échoient ensuite. La provision est exigible le premier jour de chaque trimestre ou de la période fixée
  *   par l'AG, sans exception pour un copropriétaire qui a un échéancier (L. 1965 art. 14-1) ; l'art. 19-2 ne prévoit aucun
@@ -707,7 +713,7 @@ export function relanceDuContentieux(
 ): RelanceDuContentieux | null {
   const etape = etapeRecouvrementContentieux(dossier)
   if (etape === null) return null
-  if (etape !== 'solde' && suspensionSurendettement(dossier, aujourdhui)?.enCours === true)
+  if (etape !== 'solde' && relancesGeleesParSurendettement(dossier, aujourdhui))
     return { stade: relanceDepuisEtape(etape, true).stade, groupe: '6', gel: 'surendettement' }
   return relanceDepuisEtape(etape, echeancierDuContentieux(dossier, suivi, aujourdhui).actif)
 }
