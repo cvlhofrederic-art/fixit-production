@@ -3,7 +3,8 @@
  *
  * Sources:
  * FR: URSSAF 2025, Caisse des congés payés BTP, OPPBTP
- * PT: Segurança Social 2025, ACT, FCT/FGCT
+ * PT: Segurança Social 2025, ACT, FCT/FGCT ; IRC 2026 = 19 % (Lei n.º 64/2025, vérifié le 29/11/2026) ; TSU des
+ *     gérants (MOE en fonction de gérance) = 23,75 % pour la société (guide fiscal PwC 2026)
  *
  * Taux = fractions (0.22 = 22%)
  */
@@ -18,8 +19,8 @@ export interface BTPExtraCosts {
   oppbtp_pct?: number               // OPPBTP formation/sécurité (~0.11%)
   // PT BTP
   insurance_accidents_pct?: number  // Seguro acidentes trabalho (~2%)
-  fct_pct?: number                  // Fundo Compensação Trabalho (1%)
-  fgct_pct?: number                 // Fundo Garantia Compensação (0.075%)
+  fct_pct?: number                  // Fundo Compensação Trabalho (0 depuis le 01/05/2023, DL 115/2023 ; 1 % avant)
+  fgct_pct?: number                 // Fundo Garantia Compensação (0,075 %, suspendu pendant l'Acordo de Rendimentos)
 }
 
 export interface CompanyTypeConfig {
@@ -70,7 +71,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.22,
     employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
-    default_taux_is: 0.25,
+    default_taux_is: 0,               // IR par défaut : EURL à associé unique personne physique (CGI art. 8, impots.gouv.fr) ; option IS → taux saisi dans le profil fiscal
     boss_is_tns: true,
     boss_charge_rate: 0.45,
   },
@@ -81,7 +82,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,       // Assimilé salarié = charges patronales + haut
+    employer_charge_rate: 0.45,       // Charges patronales des SALARIÉS : indépendantes de la forme (comme la SARL) ; le président assimilé salarié relève de boss_charge_rate
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,               // Président = assimilé salarié
@@ -94,7 +95,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -107,7 +108,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -146,7 +147,7 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
     country: 'FR',
     net_to_gross_ratio: 1.282,
     employee_charge_rate: 0.22,
-    employer_charge_rate: 0.50,
+    employer_charge_rate: 0.45,
     btp_extra_costs: FR_BTP_EXTRAS,
     default_taux_is: 0.25,
     boss_is_tns: false,
@@ -173,8 +174,10 @@ export const FR_COMPANY_TYPES: CompanyTypeConfig[] = [
 
 const PT_BTP_EXTRAS: BTPExtraCosts = {
   insurance_accidents_pct: 0.02,      // Seguro acidentes trabalho (construction = ~2%)
-  fct_pct: 0.01,                      // Fundo Compensação Trabalho
-  fgct_pct: 0.00075,                  // Fundo Garantia Compensação Trabalho
+  // FCT : fonds fermé, plus aucune entrega depuis le 01/05/2023 (Decreto-Lei n.º 115/2023) ; FGCT (0,075 %) : entregas
+  // suspendues pendant l'Acordo de Médio Prazo de Rendimentos (jusqu'à fin 2026). Vérifié le 29/11/2026. Avant : 1 % + 0,075 %.
+  fct_pct: 0,
+  fgct_pct: 0,
 }
 
 export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
@@ -187,7 +190,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,       // TSU salarial
     employer_charge_rate: 0.2375,     // TSU patronal
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,            // IRC
+    default_taux_is: 0.19,            // IRC 2026, taux normal (CIRC art. 87.º n.º 1, Lei n.º 64/2025 ; 20 % en 2025)
     boss_is_tns: false,               // Gerente = MOE (Membro Órgão Estatutário)
     boss_charge_rate: 0.2375,
   },
@@ -200,7 +203,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -213,7 +216,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -228,7 +231,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     btp_extra_costs: PT_BTP_EXTRAS,
     default_taux_is: 0,               // IRS, pas IRC
     boss_is_tns: true,                // Indépendant
-    boss_charge_rate: 0.2141,         // Trabalhador independente: 21.41%
+    boss_charge_rate: 0.252,          // ENI : 25,2 % (Código dos Regimes Contributivos art. 168.º n.º 4 ; 21,4 % = indépendant simple)
   },
   {
     key: 'eirl_pt',
@@ -239,9 +242,9 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0,               // IRS (catégorie B du titulaire), pas d'IRC : l'EIRL n'a pas de personnalité juridique
     boss_is_tns: true,
-    boss_charge_rate: 0.2141,
+    boss_charge_rate: 0.252,          // titulaire d'EIRL : 25,2 % (même art. 168.º n.º 4)
   },
   {
     key: 'snc_pt',
@@ -252,7 +255,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -265,7 +268,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },
@@ -278,7 +281,7 @@ export const PT_COMPANY_TYPES: CompanyTypeConfig[] = [
     employee_charge_rate: 0.11,
     employer_charge_rate: 0.2375,
     btp_extra_costs: PT_BTP_EXTRAS,
-    default_taux_is: 0.21,
+    default_taux_is: 0.19,
     boss_is_tns: false,
     boss_charge_rate: 0.2375,
   },

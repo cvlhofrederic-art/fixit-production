@@ -1,6 +1,8 @@
 // tests/components/btp-pointage-arriere-plan.test.tsx — pointage BTP « téléphone en poche » (appli Vitfix Pro,
 // 17/11/2026) : carte de l'onglet Pointer, activation, refus, coupure, zones tenues à jour, retrait quand ce téléphone
 // ne pointe plus. Module natif (@capgo/background-geolocation) et pont Capacitor simulés ; serveur simulé en mémoire.
+// Retiré de l'appli Android le 26/11/2026 (première version publiée sur Google Play) : le mode s'essaie donc sur iPhone,
+// et l'appli Android ne doit montrer ni carte ni demande d'autorisation, et couper ce qu'une version de test y a activé.
 
 import React, { useCallback, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,10 +75,13 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 import { toast } from 'sonner'
 import { OngletPointer } from '@/components/dashboard/btp/pointage/OngletPointer'
 import {
+  REPOSE_ANDROID_MS,
+  arrierePlanRetireIci,
   arreterSurCeTelephone,
   ecrireConfig,
   lireAutorisation,
   lireConfig,
+  reposeDue,
   signatureZones,
   synchroniserZones,
   zonesVoulues,
@@ -111,6 +116,8 @@ const serveur = {
   appareil: null as string | null,
   compteur: 0,
   refus: null as null | string,
+  /** Retrait d'un téléphone sans réponse (réseau coupé). */
+  retraitEnPanne: false,
   relectureEnPanne: false,
   envois: [] as CorpsPointage[],
 }
@@ -124,6 +131,7 @@ const envoyer = vi.fn(async (corps: CorpsPointage): Promise<ResultatEnvoi> => {
     return { ok: true, pointage: null, donnees: { appareil: serveur.appareil, jeton: JETON, url: URL_EVENEMENT } }
   }
   if (corps.action === 'appareil_retirer') {
+    if (serveur.retraitEnPanne) return { ok: false, code: 'reseau', status: 0 }
     // Le téléphone désigné seulement, s'il est encore celui du compte.
     const retires = serveur.appareil !== null && corps.appareil === serveur.appareil ? 1 : 0
     if (retires === 1) serveur.appareil = null
@@ -141,8 +149,8 @@ function Banc({ depart, isPt = false }: { depart: ContextePointage; isPt?: boole
   return <OngletPointer contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />
 }
 
-/** Pont Capacitor injecté par l'appli dans les pages du site. */
-function appli({ plateforme = 'android', module = true }: { plateforme?: string; module?: boolean } = {}) {
+/** Pont Capacitor injecté par l'appli dans les pages du site (iPhone par défaut : le mode est retiré d'Android). */
+function appli({ plateforme = 'ios', module = true }: { plateforme?: string; module?: boolean } = {}) {
   Object.assign(window, {
     Capacitor: {
       isNativePlatform: () => true,
@@ -190,7 +198,7 @@ beforeEach(() => {
   natif.actuelles = { location: 'granted', backgroundLocation: 'granted' }
   natif.journal = []
   natif.panne = null
-  Object.assign(serveur, { appareil: null, compteur: 0, refus: null, relectureEnPanne: false, envois: [] })
+  Object.assign(serveur, { appareil: null, compteur: 0, refus: null, retraitEnPanne: false, relectureEnPanne: false, envois: [] })
 })
 
 afterEach(async () => {
@@ -280,7 +288,7 @@ describe('Activation par l’employé', () => {
     await screen.findByText(/^Activé sur ce téléphone/)
 
     expect(natif.demande).toEqual({ permissions: ['location', 'backgroundLocation'] })
-    expect(serveur.envois).toEqual([{ action: 'appareil', plateforme: 'android' }])
+    expect(serveur.envois).toEqual([{ action: 'appareil', plateforme: 'ios' }])
     expect(natif.configuration).toStrictEqual({
       url: URL_EVENEMENT,
       headers: { Authorization: `Bearer ${JETON}` },
@@ -357,7 +365,7 @@ describe('Activation par l’employé', () => {
     render(<Banc depart={CONTEXTE} />)
     fireEvent.click(screen.getByRole('button', { name: 'Activer sur ce téléphone' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Le pointage téléphone en poche n’a pas pu être activé. Réessayez.'))
-    await waitFor(() => expect(serveur.envois).toEqual([{ action: 'appareil', plateforme: 'android' }, { action: 'appareil_retirer', appareil: 'app-1' }]))
+    await waitFor(() => expect(serveur.envois).toEqual([{ action: 'appareil', plateforme: 'ios' }, { action: 'appareil_retirer', appareil: 'app-1' }]))
     expect(serveur.appareil).toBeNull()
     expect(natif.zones.size).toBe(0)
     // Zones et envois en attente retirés après la panne.
@@ -459,21 +467,6 @@ describe('Téléphone qui pointe déjà', () => {
     natif.zones.clear()
     render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
     await waitFor(() => expect([...natif.zones.keys()]).toEqual(['c-garage', 'c-villa']))
-  })
-
-  it('Android (la liste du module n’est pas celle du système) : zones reposées si la dernière repose date de plus de 12 h, pas avant', async () => {
-    appli()
-    dejaActif([VILLA, GARAGE], { reposeLe: Date.now() - 13 * 3_600_000 })
-    const { unmount } = render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
-    await waitFor(() => expect(natif.journal).toContain('removeAllGeofences'))
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(CLE) ?? 'null').reposeLe).toBeGreaterThan(Date.now() - 60_000))
-    expect([...natif.zones.keys()]).toEqual(['c-garage', 'c-villa'])
-    unmount()
-    natif.journal = []
-    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
-    await waitFor(() => expect(natif.journal).toContain('getMonitoredGeofences'))
-    await new Promise(r => setTimeout(r, 0))
-    expect(natif.journal).not.toContain('removeAllGeofences')
   })
 
   it('autorisation « Toujours » retirée depuis l’activation : averti, réglages proposés, la page ouverte reprend ; relue au retour', async () => {
@@ -619,7 +612,150 @@ describe('Téléphone qui pointe déjà', () => {
   })
 })
 
+describe('Appli Android (première version publiée sur Google Play, 26/11/2026) : téléphone en poche retiré', () => {
+  /** Appels du module qui lisent ou demandent une autorisation, ou posent des zones : aucun sous Android. */
+  const INTERDITS = new Set(['requestPermissions', 'checkPermissions', 'openSettings', 'setupGeofencing', 'addGeofence'])
+  const interdits = () => natif.journal.filter(nom => INTERDITS.has(nom))
+  const texte = () => document.body.textContent ?? ''
+
+  it('ni carte, ni autorisation demandée ou lue ; pointage appli ouverte et à la main proposés ; information sans téléphone en poche', async () => {
+    appli({ plateforme: 'android' })
+    render(<Banc depart={CONTEXTE} />)
+    expect(carte()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Activer le pointage automatique' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pointer ici — Villa' })).toBeTruthy()
+    expect(screen.getByText('Le mode automatique est facultatif : il fonctionne page ouverte. Vous pouvez l’arrêter à tout moment ; le pointage à la main a la même valeur.')).toBeTruthy()
+    expect(texte()).not.toMatch(/en poche|« Toujours »/)
+    // Seul appel au module, sans geste de l'employé : des zones laissées par une version de test de l'appli ?
+    await waitFor(() => expect(natif.journal).toEqual(['getMonitoredGeofences']))
+    expect(serveur.envois).toEqual([])
+  })
+
+  it('en portugais : rien sur o registo com o telemóvel no bolso', async () => {
+    appli({ plateforme: 'android' })
+    render(<Banc depart={CONTEXTE} isPt />)
+    expect(screen.queryByText('Registo com o telemóvel no bolso')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Ativar o registo automático' })).toBeTruthy()
+    expect(screen.getByText('O modo automático é facultativo: funciona com esta página aberta. Pode pará-lo a qualquer momento; o registo manual tem o mesmo valor.')).toBeTruthy()
+    expect(texte()).not.toMatch(/no bolso|« Sempre »/)
+    await waitFor(() => expect(natif.journal).toEqual(['getMonitoredGeofences']))
+  })
+
+  it('appli Android d’avant le module : rien d’appelé, information sans téléphone en poche non plus', () => {
+    appli({ plateforme: 'android', module: false })
+    render(<Banc depart={CONTEXTE} />)
+    expect(carte()).toBeNull()
+    expect(texte()).not.toMatch(/en poche/)
+    expect(natif.journal).toEqual([])
+  })
+
+  it('site et iPhone inchangés : l’information annonce le téléphone en poche dans l’appli, la carte reste sur iPhone', () => {
+    const { unmount } = render(<Banc depart={CONTEXTE} />)
+    expect(screen.getByText('Le mode automatique est facultatif : il fonctionne page ouverte et, dans l’appli Vitfix Pro, aussi téléphone en poche si vous l’activez en plus. Vous pouvez l’arrêter à tout moment ; le pointage à la main a la même valeur.')).toBeTruthy()
+    expect(carte()).toBeNull()
+    unmount()
+    appli({ plateforme: 'ios' })
+    render(<Banc depart={CONTEXTE} isPt />)
+    expect(screen.getByText('O modo automático é facultativo: funciona com esta página aberta e, na app Vitfix Pro, também com o telemóvel no bolso se o ativar além disso. Pode pará-lo a qualquer momento; o registo manual tem o mesmo valor.')).toBeTruthy()
+    expect(screen.getByText('Registo com o telemóvel no bolso')).toBeTruthy()
+  })
+
+  it('mode activé par une version de test de l’appli : zones et envois en attente retirés, téléphone retiré du serveur, réglage effacé, employé averti', async () => {
+    appli({ plateforme: 'android' })
+    dejaActif([VILLA, GARAGE])
+    serveur.appareil = 'app-1'
+    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
+    await waitFor(() => expect(localStorage.getItem(CLE)).toBeNull())
+    expect(natif.zones.size).toBe(0)
+    expect(natif.journal.slice(0, 2)).toEqual(['removeAllGeofences', 'clearGeofenceQueue'])
+    // Ce téléphone seulement, désigné par le serveur.
+    expect(serveur.envois).toEqual([{ action: 'appareil_retirer', appareil: 'app-1' }])
+    expect(serveur.appareil).toBeNull()
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Le pointage téléphone en poche n’est plus proposé dans l’appli Android : il a été coupé sur ce téléphone. Pointez page ouverte ou à la main.',
+      { id: 'btp-arriere-plan-retire' },
+    )
+    expect(interdits()).toEqual([])
+    expect(carte()).toBeNull()
+    // Plus rien ne pointe en arrière-plan : le pointage page ouverte est proposé.
+    expect(screen.getByRole('button', { name: 'Activer le pointage automatique' })).toBeTruthy()
+  })
+
+  it('réponse incertaine du serveur : zones retirées aussitôt ; téléphone retiré du serveur et réglage effacé à la lecture sûre suivante', async () => {
+    appli({ plateforme: 'android' })
+    dejaActif([VILLA, GARAGE])
+    serveur.appareil = 'app-1'
+    const { unmount } = render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: null, arrierePlanIncertain: true }} />)
+    await waitFor(() => expect(natif.zones.size).toBe(0))
+    await new Promise(r => setTimeout(r, 0))
+    expect(localStorage.getItem(CLE)).not.toBeNull()
+    expect(serveur.envois).toEqual([])
+    expect(screen.getByRole('button', { name: 'Activer le pointage automatique' })).toBeTruthy()
+    unmount()
+    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
+    await waitFor(() => expect(localStorage.getItem(CLE)).toBeNull())
+    expect(serveur.envois).toEqual([{ action: 'appareil_retirer', appareil: 'app-1' }])
+    expect(interdits()).toEqual([])
+  })
+
+  it('téléphone que le serveur ne désigne plus (mode coupé par le gérant) : zones retirées, réglage effacé, rien d’envoyé ni d’annoncé', async () => {
+    appli({ plateforme: 'android' })
+    dejaActif([VILLA, GARAGE])
+    render(<Banc depart={{ ...CONTEXTE, pointageAutoActive: false, appareilArrierePlan: null }} />)
+    await waitFor(() => expect(localStorage.getItem(CLE)).toBeNull())
+    expect(natif.zones.size).toBe(0)
+    expect(serveur.envois).toEqual([])
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('retrait sans réponse du serveur (réseau) : zones retirées, réglage gardé pour un nouvel essai, rien d’annoncé', async () => {
+    appli({ plateforme: 'android' })
+    dejaActif([VILLA, GARAGE])
+    serveur.appareil = 'app-1'
+    serveur.retraitEnPanne = true
+    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} />)
+    await waitFor(() => expect(serveur.envois).toEqual([{ action: 'appareil_retirer', appareil: 'app-1' }]))
+    await new Promise(r => setTimeout(r, 0))
+    expect(natif.zones.size).toBe(0)
+    expect(localStorage.getItem(CLE)).not.toBeNull()
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+})
+
 describe('Enveloppe du module natif (arrierePlan.ts)', () => {
+  it('mode retiré dans l’appli Android seulement (avec ou sans le module), ni sur le site ni sur iPhone', () => {
+    expect(arrierePlanRetireIci()).toBe(false)
+    appli({ plateforme: 'ios' })
+    expect(arrierePlanRetireIci()).toBe(false)
+    appli({ plateforme: 'android' })
+    expect(arrierePlanRetireIci()).toBe(true)
+    appli({ plateforme: 'android', module: false })
+    expect(arrierePlanRetireIci()).toBe(true)
+    // Page du site dans un navigateur qui charge @capacitor/core : pas l'appli.
+    Object.assign(window, { Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' } })
+    expect(arrierePlanRetireIci()).toBe(false)
+  })
+
+  it('repose d’office des zones : Android seulement, au-delà de 12 h ou jamais faite', () => {
+    const maintenant = Date.now()
+    expect(reposeDue('android', maintenant - REPOSE_ANDROID_MS - 1, maintenant)).toBe(true)
+    expect(reposeDue('android', undefined, maintenant)).toBe(true)
+    expect(reposeDue('android', maintenant - REPOSE_ANDROID_MS + 60_000, maintenant)).toBe(false)
+    expect(reposeDue('ios', maintenant - REPOSE_ANDROID_MS - 1, maintenant)).toBe(false)
+    expect(reposeDue(null, undefined, maintenant)).toBe(false)
+  })
+
+  it('zones reposées sur demande, même inchangées et toutes surveillées', async () => {
+    const zones = pointables([VILLA, GARAGE])
+    dejaActif([VILLA, GARAGE])
+    await synchroniserZones(zones, signatureZones(zones))
+    expect(natif.journal).toEqual(['getMonitoredGeofences'])
+    natif.journal = []
+    await synchroniserZones(zones, signatureZones(zones), true)
+    expect(natif.journal).toEqual(['getMonitoredGeofences', 'removeAllGeofences', 'addGeofence', 'addGeofence', 'getMonitoredGeofences'])
+    expect([...natif.zones.keys()]).toEqual(['c-garage', 'c-villa'])
+  })
+
   it('autorisation : « Toujours » accordée, partielle, refusée', () => {
     expect(lireAutorisation({ location: 'granted', backgroundLocation: 'granted' } as never)).toBe('accordee')
     expect(lireAutorisation({ location: 'granted', backgroundLocation: 'always' } as never)).toBe('accordee')

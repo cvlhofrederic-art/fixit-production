@@ -23,7 +23,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { isStableDocId } from '@/lib/devis-utils'
-import { proprietairePourEcriture } from '@/lib/btp/titulaire-documents'
+import { proprietairePourEcriture, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
 
 export const maxDuration = 15
 
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
   }
 
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
-  if (!acces.ok) return NextResponse.json({ error: acces.message }, { status: acces.status })
+  if (!acces.ok) return reponseRefusTitulaire(acces)
 
   // Ligne bornée au propriétaire : un identifiant connu d'ailleurs ne suffit pas à toucher le document d'une
   // autre société.

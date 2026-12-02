@@ -5,9 +5,10 @@ import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { adresseComplete, geocoderAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
 import {
-  avertissementPositionGardee, champsModifies, porteLaPositionEnregistree, questionGarderPosition, questionPositionNecessaire,
-  questionRetirerPosition,
+  aideAlerteMeteo, avertissementPositionGardee, champsModifies, noteAlerteSansPosition, porteLaPositionEnregistree,
+  questionGarderPosition, questionPositionNecessaire, questionRetirerPosition,
 } from '@/lib/btp/fiche-chantier'
+import { positionPourAlerte } from '@/lib/btp/alerte-meteo'
 import { confirmationRelocaliser } from '@/components/dashboard/btp/pointage/textes'
 import { COLONNES_LIEU_DEVIS, champsAdresseDuLieu, libelleChoixDevis, lieuDuDevis, messageAdresseImportee } from '@/lib/btp/lieu-devis'
 import { supabase } from '@/lib/supabase'
@@ -15,6 +16,27 @@ import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete } from '@/lib/documents/identite-documents'
 import { lierDevisAuChantierSociete, lireDocumentsDesChantiers } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import {
+  equipeDuJour, figerJoursPasses, joursEntre, jourValide, lireEquipeParJour, periodeTronquee, simplifierEquipeParJour,
+  type EquipeParJour, type JourOuvre,
+} from '@/lib/btp/equipe-par-jour'
+import { jourLocal } from '@/lib/btp/accueil'
+import {
+  TAUX_MATERIAUX_ESTIME_PCT, compositionDuJour, dateFinProlongee, debutPointagesFiables, depensesDeLObra, lirePointages,
+  nomsDesPointes, pointagesParJour, rentabiliteObra, repartitionDepensesObra, totalAutresDepensesHT, totalMateriauxHT,
+  type DepenseObra,
+} from '@/lib/btp/rentabilite-obra'
+import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
+import {
+  COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementSelonStatut, basculerJourMembre, basculerJourObra, obraEnRetard,
+  calendrierObra, finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
+  joursDuMembre, joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
+  type DelaiDevis, type JourSemaine, type JoursTravailEnregistres,
+} from '@/lib/btp/calendrier-obra'
+import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
+import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
+import { EquipeParJourEditeur } from '@/components/dashboard/btp/EquipeParJourEditeur'
+import { DepensesObraEditeur } from '@/components/dashboard/btp/DepensesObraEditeur'
 import { toast } from 'sonner'
 import {
   PlusCircle, Pencil, Trash2, HardHat, MapPin, Calendar,
@@ -35,6 +57,15 @@ interface ChantierForm {
   geoRayonM: number
   devis_id?: string | null
   membres_ids?: string[]
+  /** Chantier exposé aux intempéries : alerte météo de la veille aux salariés affectés (26/11/2026). */
+  alerteMeteo: boolean
+  /** Jours où l'équipe diffère de l'équipe habituelle (28/11/2026, lib/btp/equipe-par-jour.ts). */
+  equipe_par_jour?: EquipeParJour
+  /**
+   * Semaine de travail de l'obra et jours de chaque employé, sous la forme enregistrée (29/11/2026,
+   * lib/btp/calendrier-obra.ts) ; {} : du lundi au vendredi, toute l'équipe.
+   */
+  joursTravail?: JoursTravailEnregistres
 }
 
 const EMPTY_FORM: ChantierForm = {
@@ -42,7 +73,57 @@ const EMPTY_FORM: ChantierForm = {
   dateDebut: '', dateFin: '',
   budget: '', statut: 'En attente', description: '', equipe: '',
   latitude: null, longitude: null, geoRayonM: 100,
-  devis_id: null, membres_ids: [],
+  devis_id: null, membres_ids: [], alerteMeteo: false, equipe_par_jour: {}, joursTravail: {},
+}
+
+/** « 10/12/2026 » : un jour « AAAA-MM-JJ » dans la langue de l'écran, sans glisser de fuseau. */
+function dateLongue(jour: string, dl: string): string {
+  return new Date(`${jour}T00:00:00Z`).toLocaleDateString(dl, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
+}
+
+/**
+ * Message de l'import d'un devis sur les dates de l'obra : le délai d'exécution du devis et la fin qui en découle
+ * (« 7 dias úteis » comptés en jours de travail de l'obra), ou l'absence de délai.
+ */
+function messageDelaiImporte(
+  p: { delai: DelaiDevis | null; debut: string; fin: string | null; numero: string; joursTravail: number; parDefaut: boolean },
+  isPt: boolean, dl: string,
+): string {
+  const ref = p.numero ? ` ${p.numero}` : ''
+  if (!p.delai) {
+    return isPt
+      ? `O orçamento${ref} não indica prazo de execução: indique a data de fim da obra.`
+      : `Le devis${ref} n’indique pas de délai d’exécution : indiquez la date de fin du chantier.`
+  }
+  const delai = formatDelaiExecution(p.delai.nombre, p.delai.unite, isPt ? 'pt' : 'fr')
+  // Délai trop long pour le calendrier de l'obra (au-delà de quelques années) : le dire, sans fin inventée.
+  if (!p.fin) {
+    return isPt
+      ? `Prazo do orçamento${ref}: ${delai}, longo demais para o calendário da obra: indique a data de fim.`
+      : `Délai du devis${ref} : ${delai}, trop long pour le calendrier du chantier : indiquez la date de fin.`
+  }
+  const duree = libelleJoursTravail(p.joursTravail, p.parDefaut, isPt)
+  if (p.delai.unite === 'ouvres') {
+    return isPt
+      ? `Prazo do orçamento${ref}: ${delai}. Início ${dateLongue(p.debut, dl)}, fim previsto ${dateLongue(p.fin, dl)}.`
+      : `Délai du devis${ref} : ${delai}. Début le ${dateLongue(p.debut, dl)}, fin prévue le ${dateLongue(p.fin, dl)}.`
+  }
+  return isPt
+    ? `Prazo do orçamento${ref}: ${delai}. Início ${dateLongue(p.debut, dl)}, fim previsto ${dateLongue(p.fin, dl)} (${duree}).`
+    : `Délai du devis${ref} : ${delai}. Début le ${dateLongue(p.debut, dl)}, fin prévue le ${dateLongue(p.fin, dl)} (${duree}).`
+}
+
+/** « AAAA-MM-JJ » du jour, dans le fuseau du navigateur (celui du gérant). */
+const aujourdhuiLocal = () => jourLocal(new Date())
+
+/**
+ * Période proposée dans « Équipe par jour » : de la date de début à la date de fin ; pour une obra en cours dont la fin
+ * est dépassée, jusqu'à aujourd'hui (les jours de retard ont aussi une équipe).
+ */
+function periodeDeLaFiche(f: Pick<ChantierForm, 'dateDebut' | 'dateFin' | 'statut'>): { debut: string; fin: string } {
+  const aujourdhui = aujourdhuiLocal()
+  const fin = f.statut === 'En cours' && f.dateFin && aujourdhui > f.dateFin ? aujourdhui : f.dateFin
+  return { debut: f.dateDebut, fin }
 }
 
 /**
@@ -54,20 +135,31 @@ const SANS_POSITION = { latitude: null, longitude: null } as const
 interface DevisSummary {
   id: string; numero: string; client_name: string; client_address: string
   total_ht_cents: number; items: Array<{ description: string; [k: string]: unknown }>; created_at: string; status: string
-  execution_delay_days?: number; prestation_date?: string
+  /**
+   * Délai d'exécution (nombre et unité) et date de prestation tirés du contenu du devis (COLONNES_DELAI_DEVIS,
+   * lib/btp/calendrier-obra.ts) : la table devis n'a pas de colonne pour eux.
+   */
+  delai_execution?: string | number | null; unite_delai?: string | null; date_prestation?: string | null
   /** Lieu d'intervention et adresse du client tirés du contenu du devis (COLONNES_LIEU_DEVIS, lib/btp/lieu-devis.ts). */
   lieu_intervention?: string | null; adresse_client_devis?: string | null
+  /** Obra à laquelle le devis est déjà rattaché (colonne devis.chantier_id), ou null. */
+  chantier_id?: string | null
 }
 
 /**
  * Colonnes des devis proposés à l'import, avec COLONNES_LIEU_DEVIS. Repli, si la base n'a pas la colonne raw_data :
- * l'ancienne colonne client_address (que la synchronisation n'écrit plus : demandée seulement là).
+ * l'ancienne colonne client_address (que la synchronisation n'écrit plus : demandée seulement là). chantier_id : un devis
+ * déjà rattaché à une autre obra n'en est pas retiré par l'import (rattacherDevisImporte).
  */
-const COLONNES_DEVIS_IMPORT = 'id, numero, client_name, total_ht_cents, items, created_at, status'
+const COLONNES_DEVIS_IMPORT = 'id, numero, client_name, total_ht_cents, items, created_at, status, chantier_id'
 
 interface MembreSummary {
   id: string; prenom: string; nom: string; role: string
   daily_cost: number; actif: boolean
+  /** Coût horaire chargé (moteur de paie), pour les heures pointées. */
+  cout_heure: number
+  /** Indemnités d'une journée (panier, trajet), hors coût horaire : ajoutées une fois par jour pointé. */
+  indemnite_jour: number
 }
 
 type DocLie = { id: string; type: 'devis' | 'facture'; numero: string; client_name: string; total_ht: number | null; status: string }
@@ -98,7 +190,54 @@ function devisALier(lignes: readonly LigneDocument[]) {
   }))
 }
 
+/** Issue du rattachement d'un devis à l'obra créée depuis lui. `motif` : refus du serveur, dans la langue de l'écran. */
+type IssueRattachement = { etat: 'lie' } | { etat: 'deja_rattache' } | { etat: 'refuse'; motif?: string }
+
+/**
+ * Titulaire : rattache un devis encore libre, depuis le navigateur (sous RLS). Aucune ligne touchée : la RLS a filtré,
+ * ou le devis a été rattaché entre-temps ; une relecture dit lequel (rattaché ailleurs : il y reste).
+ */
+async function rattacherDevisLibreTitulaire(devisId: string, chantierId: string): Promise<IssueRattachement> {
+  const { data, error } = await supabase.from('devis').update({ chantier_id: chantierId })
+    .eq('id', devisId).is('chantier_id', null).select('id')
+  if (error) return { etat: 'refuse' }
+  if (data && data.length > 0) return { etat: 'lie' }
+  const { data: relu } = await supabase.from('devis').select('chantier_id').eq('id', devisId).limit(1)
+  const actuel = (relu?.[0] as { chantier_id?: unknown } | undefined)?.chantier_id
+  if (actuel === chantierId) return { etat: 'lie' }
+  return typeof actuel === 'string' && actuel ? { etat: 'deja_rattache' } : { etat: 'refuse' }
+}
+
+/** Compte invité : même règle, par le serveur (la RLS ne lui rend aucun devis de la société). */
+async function rattacherDevisLibreInvite(devisId: string, chantierId: string, isPt: boolean): Promise<IssueRattachement> {
+  const envoye = await lierDevisAuChantierSociete(devisId, chantierId, { seulementSiLibre: true })
+  if (envoye.ok) return { etat: 'lie' }
+  if (envoye.code === 'devis_deja_rattache') return { etat: 'deja_rattache' }
+  return { etat: 'refuse', motif: envoye.code ? messageRefusDocuments(envoye, isPt) : undefined }
+}
+
+/** Message de l'issue ; un brouillon sans numéro se dit « o orçamento » / « le devis », sans espace en trop. */
+function messageRattachementImporte(issue: IssueRattachement, numero: string, isPt: boolean): string {
+  const ref = numero ? ` ${numero}` : ''
+  if (issue.etat === 'lie') return isPt ? `Orçamento${ref} associado à obra` : `Devis${ref} lié au chantier`
+  if (issue.etat === 'deja_rattache') {
+    return isPt
+      ? `O orçamento${ref} já está associado a outra obra e continua associado a ela.`
+      : `Le devis${ref} est déjà lié à un autre chantier : il y reste lié.`
+  }
+  // Un motif du serveur (rôle sans droit de liaison…) remplace le renvoi vers « Associar orçamento », qu'il exclurait.
+  if (issue.motif) return isPt ? `Obra criada, mas o orçamento${ref} não foi associado. ${issue.motif}` : `Chantier créé, mais le devis${ref} n’a pas été lié. ${issue.motif}`
+  return isPt
+    ? `Obra criada, mas o orçamento${ref} não foi associado: use « Associar orçamento ».`
+    : `Chantier créé, mais le devis${ref} n’a pas été lié : utilisez « Lier un devis ».`
+}
+
 function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }
+
+/** Marque du pluriel en portugais : singulier pour 1 seulement (« 1 dia », « 0 dias ») — « 1 dias » vu en prod le 28/11/2026. */
+const sPt = (n: number) => (n === 1 ? '' : 's')
+/** Marque du pluriel en français : pluriel à partir de 2 (« 0 jour », « 1 jour », « 2 jours »). */
+const sFr = (n: number) => (n >= 2 ? 's' : '')
 
 /**
  * Statut enregistré d'un devis ou d'une facture (anglais ou français selon l'origine), affiché en portugais :
@@ -141,6 +280,28 @@ function progressColor(pct: number, statut: string): string {
 
 const STATUTS_CHANTIER = ['En attente', 'En cours', 'Terminé', 'Annulé'] as const
 const STATUTS_PT: Record<string, string> = { 'En attente': 'Pendente', 'En cours': 'Em curso', 'Terminé': 'Concluída', 'Annulé': 'Anulada' }
+
+/**
+ * Pastille de la liste : chantier soumis à l'alerte météo (26/11/2026). Grisée quand la position GPS manque : aucune
+ * alerte ne part alors, ni notification ni e-mail.
+ */
+function PastilleAlerteMeteo({ latitude, longitude, isV5, isPt }: { latitude: unknown; longitude: unknown; isV5: boolean; isPt: boolean }) {
+  const nom = isPt ? 'Meteorologia' : 'Météo'
+  if (!positionPourAlerte(latitude, longitude)) {
+    return (
+      <span className={isV5 ? 'v5-badge v5-badge-gray' : 'v22-tag v22-tag-gray'} style={{ fontSize: 9 }}
+        title={isPt ? 'Alerta meteorológico sem posição GPS: nenhum alerta é enviado' : 'Alerte météo sans position GPS : aucune alerte ne part'}>
+        🔔 {nom} — {isPt ? 'sem GPS' : 'sans GPS'}
+      </span>
+    )
+  }
+  return (
+    <span className={isV5 ? 'v5-badge v5-badge-orange' : 'v22-tag v22-tag-orange'} style={{ fontSize: 9 }}
+      title={isPt ? 'Alerta meteorológico por notificação' : 'Alerte météo par notification'}>
+      🔔 {nom}
+    </span>
+  )
+}
 /** Libellé d'un statut de chantier (valeur enregistrée en français, affichée en portugais sur /pt). */
 function libelleStatut(statut: string, isPt: boolean): string {
   return isPt ? STATUTS_PT[statut] ?? statut : statut
@@ -158,7 +319,19 @@ function sousTitreChantiers(actifs: number, isPt: boolean, lectureSeule: boolean
  * client ni montant — sans aucun bouton de création, de modification, de statut, de suppression ni de liaison de
  * devis : le serveur les lui refuserait tous (403).
  */
-export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { artisan: Artisan; orgRole?: string; lectureSeule?: boolean }) {
+export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true }: {
+  artisan: Artisan; orgRole?: string; lectureSeule?: boolean
+  /**
+   * Le compte voit les dépenses des obras (module Comptabilité BTP en lecture). Sans ce droit, la ligne de chaque obra
+   * ne montre ni gasolina ni portagens : 0 € y serait lu comme un vrai montant (relecture adverse du 29/11/2026).
+   */
+  depensesVisibles?: boolean
+  /**
+   * Saisie des achats de matériaux dans la fiche (28/11/2026). Ils s'enregistrent comme dépenses de l'obra, qui relèvent
+   * du module Comptabilité BTP (lib/btp/perimetre-compte.ts) : le tableau de bord passe le droit d'écriture sur ce module.
+   */
+  gestionMateriaux?: boolean
+}) {
   const isV5 = orgRole === 'pro_societe'
   const locale = useLocale()
   const isPt = locale === 'pt'
@@ -190,7 +363,22 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     artisanId: artisan?.id || '',
     userId: artisan?.user_id || '',
   })
-  const { settings } = useBTPSettings()
+  const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
+  // Achats de matériaux des obras (dépenses de catégorie « materiaux », montants hors IVA). Pas de reprise des anciennes
+  // dépenses du navigateur depuis cet écran : l'accueil s'en charge déjà.
+  const { items: depenses, error: erreurDepenses, add: ajouterDepense, remove: retirerDepense } = useBTPData<DepenseObra>({
+    table: 'depenses',
+    artisanId: artisan?.id || '',
+    userId: artisan?.user_id || '',
+    autoImport: false,
+  })
+  // Pointages de la société (les plus récents) : un jour passé pointé sur une obra compte ses heures réelles.
+  const { items: pointages } = useBTPData<Record<string, unknown>>({
+    table: 'pointages',
+    artisanId: artisan?.id || '',
+    userId: artisan?.user_id || '',
+    autoImport: false,
+  })
 
   const [showModal, setShowModal] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
@@ -202,10 +390,16 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
   const demandeGeoRef = useRef(0)
   const [saving, setSaving] = useState(false)
   const [geocoding, setGeocoding] = useState(false)
+  /** Durée en jours de travail en cours de frappe (null : celle des dates de la fiche est affichée). */
+  const [dureeSaisie, setDureeSaisie] = useState<string | null>(null)
+  /** Dernière durée lisible (en jours de travail) quand le début passe par une valeur vide pendant la frappe. */
+  const derniereDureeRef = useRef(0)
 
   // Devis + Membres pour l'import
   const [devisList, setDevisList] = useState<DevisSummary[]>([])
   const [membresList, setMembresList] = useState<MembreSummary[]>([])
+  /** Tous les employés, anciens compris : un ancien employé a coûté les jours où il était sur l'obra. */
+  const [membresTous, setMembresTous] = useState<MembreSummary[]>([])
   const [loadingDevis, setLoadingDevis] = useState(false)
   /** Liste des devis ouverte sous « Adresse du chantier » (bouton « Importer depuis un devis »). */
   const [choixAdresseOuvert, setChoixAdresseOuvert] = useState(false)
@@ -242,7 +436,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
           if (!lu.ok) { signalerLectureEnEchec(lu); return null }
           return lu.valeur.devis.slice(0, 50) as unknown as DevisSummary[]
         }
-        const lectureAvecLieu = await devisRequete(`${COLONNES_DEVIS_IMPORT}, ${COLONNES_LIEU_DEVIS}`)
+        const lectureAvecLieu = await devisRequete(`${COLONNES_DEVIS_IMPORT}, ${COLONNES_LIEU_DEVIS}, ${COLONNES_DELAI_DEVIS}`)
         const devisRes = lectureAvecLieu.error ? await devisRequete(`${COLONNES_DEVIS_IMPORT}, client_address`) : lectureAvecLieu
         return devisRes.data ? (devisRes.data as unknown as DevisSummary[]) : null
       }
@@ -253,7 +447,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       if (devisLus) setDevisList(devisLus)
       if (membresRes.ok) {
         const j = await membresRes.json()
-        const membres = (j.membres || []).filter((m: { actif?: boolean; prenom?: string; nom?: string; role?: string; daily_cost?: number }) => m.actif !== false)
+        // Tous les employés (le coût d'un ancien employé compte encore les jours où il était là) ; seuls les actifs se choisissent.
+        const membres = j.membres || []
         // Calculer le coût journalier via payroll engine
         const { calculateEmployeeCost } = await import('@/lib/payroll/engine')
         const country = (settings.country || 'FR') as 'FR' | 'PT'
@@ -261,6 +456,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
         const mapped: MembreSummary[] = membres.map((m: { actif?: boolean; prenom?: string; nom?: string; role?: string; poste?: string; salaire_net_mensuel?: number; salaire_net?: number; heures_hebdo?: number; panier_repas_jour?: number; indemnite_trajet_jour?: number; prime_mensuelle?: number; charges_salariales_pct?: number; charges_patronales_pct?: number; cout_horaire?: number; id: string }) => {
           const netSalary = m.salaire_net_mensuel || m.salaire_net || 0
           let dailyCost = 0
+          let coutHeure = 0
+          let indemniteJour = 0
           if (netSalary > 0) {
             const b = calculateEmployeeCost({
               country, company_type: companyType, net_salary: netSalary,
@@ -274,19 +471,25 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
               },
             })
             dailyCost = b.cost_per_day
+            coutHeure = b.cost_per_hour
+            indemniteJour = b.indemnites_jour
           } else {
             const ch = m.cout_horaire || settings.cout_horaire_ouvrier || 15
             const cp = (m.charges_patronales_pct || settings.charges_patronales_pct || 45) / 100
             dailyCost = ch * (1 + cp) * 7
+            coutHeure = ch * (1 + cp)
           }
           return {
             id: m.id, prenom: m.prenom || '', nom: m.nom || '',
             role: m.role || m.poste || 'Ouvrier',
             daily_cost: Math.round(dailyCost * 100) / 100,
+            cout_heure: Math.round(coutHeure * 100) / 100,
+            indemnite_jour: Math.round(indemniteJour * 100) / 100,
             actif: m.actif !== false,
           }
         })
-        setMembresList(mapped)
+        setMembresTous(mapped)
+        setMembresList(mapped.filter(m => m.actif))
       }
     } catch (e) { console.error('loadDevisAndMembres:', e) }
     setLoadingDevis(false)
@@ -332,16 +535,6 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     const firstDesc = items[0]?.description || ''
     const totalHT = devis.total_ht_cents / 100
 
-    // Estimer les jours à partir du devis
-    const delayDays = (devis as any).execution_delay_days || 0
-    const today = new Date().toISOString().split('T')[0]
-    let dateFin = ''
-    if (delayDays > 0) {
-      const end = new Date()
-      end.setDate(end.getDate() + delayDays)
-      dateFin = end.toISOString().split('T')[0]
-    }
-
     // Adresse : le lieu d'intervention du devis (à défaut l'adresse du client), en rue, code postal et ville. Nouvelle
     // adresse : la position d'un devis importé avant ne doit pas rester. Un devis sans l'un ni l'autre laisse une adresse
     // tapée ou retouchée à la main, mais retire celle d'un devis importé avant, inchangée (et sa position) : elle n'est
@@ -356,6 +549,16 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     else if (adresseDuDevisPrecedent) adresse = { adresse: '', codePostal: '', ville: '', ...SANS_POSITION }
     if (Object.keys(adresse).length > 0) oublierGeocodage()
     adresseImporteeRef.current = champs
+
+    // Dates (29/11/2026) : début à la date de prestation du devis (à défaut aujourd'hui) ; fin selon son délai
+    // d'exécution, compté en jours de travail de l'obra (« se o orçamento diz 7 dias tem que ser contado em dias úteis » :
+    // ni week-end chômé ni férié de son pays, samedis compris s'ils sont cochés). Avant, ces deux valeurs étaient lues
+    // dans des colonnes que la table devis n'a pas : la fin n'était jamais reprise.
+    const dateDebut = jourValide(devis.date_prestation) ? devis.date_prestation : aujourdhuiLocal()
+    const delai = lireDelaiDevis(devis.delai_execution, devis.unite_delai)
+    const ouvre = ouvreDeLaFiche({ ...form, ...adresse })
+    const finDuDevis = delai ? finSelonDelai(dateDebut, delai, ouvre) : null
+    derniereDureeRef.current = 0
     setForm(f => ({
       ...f,
       titre: firstDesc || `${isPt ? 'Orçamento' : 'Devis'} ${devis.numero}`,
@@ -363,10 +566,18 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       ...adresse,
       budget: String(totalHT),
       devis_id: devis.id,
-      dateDebut: (devis as any).prestation_date || today,
-      dateFin: dateFin || f.dateFin,
+      dateDebut,
+      dateFin: finDuDevis ?? f.dateFin,
       description: `${isPt ? 'Ref. orçamento' : 'Réf. devis'}: ${devis.numero}\n${items.map((it: { description: string }) => `• ${it.description}`).join('\n')}`,
     }))
+    // Fin reprise du devis, ou délai impossible à placer : le dire. Sans délai dans le devis : le dire seulement si la
+    // fiche n'a pas encore de fin.
+    if (finDuDevis || delai || !form.dateFin) {
+      toast.info(messageDelaiImporte({
+        delai, debut: dateDebut, fin: finDuDevis, numero: devis.numero,
+        joursTravail: finDuDevis ? joursOuvresEntre(dateDebut, finDuDevis, ouvre) : 0, parDefaut: semaineParDefaut(form.joursTravail),
+      }, isPt, dl))
+    }
 
     // Géocoder le lieu d'intervention importé. L'adresse du client (peut-être un siège) ne l'est pas d'office : la
     // position déclenche le pointage ; le gérant la vérifie, puis utilise le bouton GPS.
@@ -454,6 +665,80 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     void geocodeAdresse(form, garde)
   }
 
+  /** Employés de l'équipe habituelle qui ne sont plus actifs (désactivés ou supprimés) : affichés pour être retirés. */
+  const partisCoches = (f: ChantierForm): string[] => (f.membres_ids || []).filter(id => !membresList.some(m => m.id === id))
+
+  /**
+   * L'équipe habituelle ou la semaine de travail change (employé coché, samedi coché, jours d'un employé). Sur une obra
+   * existante, les jours passés sans liste à eux gardent l'équipe d'avant (figerJoursPasses) : ce changement ne réécrit
+   * pas qui était là ces jours-là. La route fait de même pour l'onglet Affectations du pointage.
+   */
+  const changerPlanning = (modification: Pick<Partial<ChantierForm>, 'membres_ids' | 'joursTravail' | 'dateFin'>) => {
+    const suivante = { ...form, ...modification }
+    const equipeParJour = editId
+      ? figerJoursPasses({
+        debut: form.dateDebut, aujourdhui: aujourdhuiLocal(),
+        ancienneEquipe: form.membres_ids || [], nouvelleEquipe: suivante.membres_ids || [],
+        equipeParJour: form.equipe_par_jour ?? {},
+        ...('joursTravail' in modification ? { ancienOuvre: ouvreDeLaFiche(form) } : {}),
+        ouvre: ouvreDeLaFiche(suivante),
+      })
+      : form.equipe_par_jour ?? {}
+    setForm({ ...suivante, equipe_par_jour: equipeParJour })
+  }
+
+  /** Coche ou décoche un employé de l'équipe habituelle. */
+  const basculerHabituel = (id: string) => {
+    const ids = form.membres_ids || []
+    changerPlanning({ membres_ids: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] })
+  }
+
+  /**
+   * Coche ou décoche un jour de la semaine de l'obra (samedi, dimanche…). La durée en jours de travail est gardée : la
+   * fin se déplace (travailler le samedi fait finir plus tôt). Sur une obra déjà enregistrée, seuls les jours à partir
+   * d'aujourd'hui sont recomptés (lib/btp/calendrier-obra.ts).
+   */
+  const basculerJourDeLObra = (jour: JourSemaine) => {
+    const joursTravail = basculerJourObra(form.joursTravail, jour)
+    const dateFin = finApresNouvelleSemaine(
+      form.dateDebut, form.dateFin, ouvreDeLaFiche(form), ouvreDeLaFiche({ ...form, joursTravail }),
+      editId ? aujourdhuiLocal() : undefined,
+    )
+    changerPlanning({ joursTravail, dateFin })
+  }
+
+  /** Coche ou décoche, pour un employé, un jour de la semaine où il vient sur l'obra. */
+  const basculerJourDuMembre = (id: string, jour: JourSemaine) => {
+    changerPlanning({ joursTravail: basculerJourMembre(form.joursTravail, id, jour) })
+  }
+
+  /** Nouveau début : la fin se déplace pour garder la durée en jours de travail (sans durée lisible, elle ne bouge pas). */
+  const changerDebut = (dateDebut: string) => {
+    const ouvre = ouvreDeLaFiche(form)
+    // Une date effacée ou incomplète au clavier passe par '' : la durée lue juste avant est retenue pour la date suivante
+    // (relecture adverse du 29/11/2026 : retaper le début faisait perdre un jour).
+    const duree = joursOuvresEntre(form.dateDebut, form.dateFin, ouvre)
+    if (duree > 0) derniereDureeRef.current = duree
+    // Retenue seulement pour la fiche qui a une fin (une fiche neuve sans fin n'hérite pas de celle d'une autre).
+    const aGarder = jourValide(form.dateDebut) ? duree : derniereDureeRef.current
+    const fin = aGarder > 0 && jourValide(dateDebut) && jourValide(form.dateFin) ? finApresJoursOuvres(dateDebut, aGarder, ouvre) : null
+    setForm({ ...form, dateDebut, dateFin: fin ?? form.dateFin })
+  }
+
+  /** Fin tapée à la main : elle fait foi ; une durée retenue pendant qu'on retape le début ne la remplace plus. */
+  const changerFin = (dateFin: string) => {
+    derniereDureeRef.current = 0
+    setForm({ ...form, dateFin })
+  }
+
+  /** Durée tapée en jours de travail : la fin en découle (depuis le début). Texte gardé tant que le champ a la main. */
+  const saisirDuree = (texte: string) => {
+    setDureeSaisie(texte)
+    const n = Number.parseInt(texte, 10)
+    const fin = Number.isFinite(n) && n >= 1 ? finApresJoursOuvres(form.dateDebut, n, ouvreDeLaFiche(form)) : null
+    if (fin) setForm({ ...form, dateFin: fin })
+  }
+
   // ── Save ──
   const handleSave = async () => {
     if (!form.titre.trim()) return
@@ -465,6 +750,13 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       if (!window.confirm(questionRetirerPosition(form.titre, isPt))) return
       fiche = { ...form, ...SANS_POSITION }
     }
+    // Seuls les jours qui diffèrent de l'équipe habituelle s'enregistrent (une retouche redevenue identique disparaît),
+    // et seuls les jours de la semaine des employés encore dans l'équipe.
+    fiche = {
+      ...fiche,
+      equipe_par_jour: simplifierEquipeParJour(fiche.equipe_par_jour ?? {}, fiche.membres_ids ?? [], aujourdhuiLocal(), ouvreDeLaFiche(fiche)),
+      joursTravail: formeEnregistree(fiche.joursTravail, fiche.membres_ids ?? []),
+    }
     setSaving(true)
     // En cas d'échec, le hook affiche la raison ; la fenêtre et la saisie restent pour réessayer (rien n'est perdu).
     let enregistre: boolean
@@ -475,11 +767,23 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       const modifies = ouverte ? champsModifies(ouverte, fiche) : fiche
       enregistre = Object.keys(modifies).length === 0 || await update(editId, modifies)
     } else {
-      enregistre = (await add(fiche)) !== null
+      enregistre = await creerFiche(fiche)
     }
     setSaving(false)
     if (!enregistre) return
     setShowModal(false); setEditId(null); setForm(EMPTY_FORM)
+  }
+
+  /**
+   * Crée l'obra. Créée depuis un devis, le devis lui est rattaché (devis.chantier_id), comme par « Associar orçamento » :
+   * chantiers_btp n'a pas de colonne devis_id, et sans ce rattachement l'obra ne connaissait pas son devis (Gantt,
+   * documents liés, rentabilité).
+   */
+  const creerFiche = async (fiche: ChantierForm): Promise<boolean> => {
+    const creee = await add(fiche)
+    const idCree = (creee as { id?: unknown } | null)?.id
+    if (fiche.devis_id && typeof idCree === 'string') await rattacherDevisImporte(fiche.devis_id, idCree)
+    return creee !== null
   }
 
   const handleEdit = (c: ChantierForm & { id: string }) => {
@@ -492,8 +796,16 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       statut: c.statut, description: c.description, equipe: c.equipe,
       latitude: c.latitude, longitude: c.longitude, geoRayonM: c.geoRayonM || 100,
       devis_id: c.devis_id || null, membres_ids: c.membres_ids || [],
+      alerteMeteo: c.alerteMeteo === true,
+      // Sous la forme où l'enregistrement les renvoie : rouvrir puis enregistrer sans rien toucher n'envoie rien. Les
+      // jours d'un employé sorti de l'équipe ne sont plus montrés (remis, il vient tous les jours).
+      joursTravail: formeEnregistree(c.joursTravail, c.membres_ids || []),
+      equipe_par_jour: simplifierEquipeParJour(lireEquipeParJour(c.equipe_par_jour), c.membres_ids || [], aujourdhuiLocal(), ouvreDeLaFiche(c)),
     }
-    ficheOuverteRef.current = fiche
+    // Repère : les jours tels qu'enregistrés, sans ce filtre. S'il reste en base les jours d'un employé sorti de l'équipe,
+    // l'enregistrement les retire donc aussi, au lieu de les laisser revenir quand il est remis (relecture du 29/11/2026).
+    ficheOuverteRef.current = { ...fiche, joursTravail: formeEnregistree(c.joursTravail) }
+    derniereDureeRef.current = 0
     setForm(fiche)
     setChoixAdresseOuvert(false)
     setShowModal(true)
@@ -513,81 +825,80 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
   const handleProlong = async () => {
     if (!prolongModal) return
     const c = prolongModal.chantier
-    const newEnd = new Date(c.dateFin)
-    newEnd.setDate(newEnd.getDate() + prolongDays)
     // Fenêtre gardée si la prolongation n'est pas enregistrée (le hook en affiche la raison).
-    if (await update(c.id, { dateFin: newEnd.toISOString().split('T')[0] } as any)) setProlongModal(null)
+    if (await update(c.id, { dateFin: dateFinProlongee(c.dateFin, prolongDays, aujourdhuiLocal(), ouvreDeLaFiche(c)) } as any)) setProlongModal(null)
   }
 
-  // ── Rentabilité par chantier ──
-  const getRenta = useCallback((c: ChantierForm & { id: string; statut?: string }) => {
-    const budget = Number(c.budget) || 0
-    if (!budget || !c.dateDebut || !c.dateFin) return null
-
-    const d0 = new Date(c.dateDebut)
-    const d1 = new Date(c.dateFin)
-    const now = new Date()
-    const joursPrevu = Math.max(1, Math.ceil((d1.getTime() - d0.getTime()) / (1000 * 60 * 60 * 24)))
-
-    // Jours écoulés (si en cours)
-    const joursEcoules = c.statut === 'En cours'
-      ? Math.max(0, Math.ceil((now.getTime() - d0.getTime()) / (1000 * 60 * 60 * 24)))
-      : c.statut === 'Terminé' ? joursPrevu : 0
-
-    // Coût MO par jour (employés assignés ou moyenne)
-    const membresIds: string[] = c.membres_ids || []
-    const membresAssignes = membresIds.length > 0
-      ? membresList.filter(m => membresIds.includes(m.id))
-      : []
-    const nbEmployes = membresAssignes.length || Number(c.equipe) || 1
-    const coutMOJour = membresAssignes.length > 0
-      ? membresAssignes.reduce((s, m) => s + m.daily_cost, 0)
-      : nbEmployes * (settings.cout_horaire_ouvrier || 15) * (1 + (settings.charges_patronales_pct || 45) / 100) * 7
-
-    const marginPct = settings.objectif_marge_pct || 30
-    const materiauxPct = 15 // 15% du budget pour matériaux
-    const coutMateriaux = budget * materiauxPct / 100
-    const coutMOTotal = coutMOJour * joursPrevu
-    const coutTotal = coutMOTotal + coutMateriaux
-    const beneficePrevu = budget - coutTotal
-    const margePrevu = budget > 0 ? (beneficePrevu / budget) * 100 : 0
-
-    // Retard
-    const enRetard = c.statut === 'En cours' && joursEcoules > joursPrevu
-    const joursRetard = enRetard ? joursEcoules - joursPrevu : 0
-    const perteParJourRetard = coutMOJour
-    const perteRetardTotal = joursRetard * perteParJourRetard
-    const beneficeActuel = beneficePrevu - perteRetardTotal
-
-    // Status
-    const status: 'profit' | 'warning' | 'loss' =
-      beneficeActuel > 0 && margePrevu >= 25 ? 'profit'
-        : beneficeActuel > 0 ? 'warning'
-          : 'loss'
-
-    // Fin prévue dépassée ?
-    const finDepassee = c.statut === 'En cours' && now > d1
-
-    return {
-      budget,
-      joursPrevu,
-      joursEcoules,
-      nbEmployes,
-      coutMOJour: Math.round(coutMOJour),
-      coutMOTotal: Math.round(coutMOTotal),
-      coutMateriaux: Math.round(coutMateriaux),
-      coutTotal: Math.round(coutTotal),
-      beneficePrevu: Math.round(beneficePrevu),
-      margePrevu: Math.round(margePrevu * 10) / 10,
-      enRetard,
-      joursRetard,
-      perteParJourRetard: Math.round(perteParJourRetard),
-      perteRetardTotal: Math.round(perteRetardTotal),
-      beneficeActuel: Math.round(beneficeActuel),
-      status,
-      finDepassee,
-    }
-  }, [membresList, settings])
+  // ── Rentabilité par chantier (hors IVA, équipe jour par jour, matériaux saisis : lib/btp/rentabilite-obra.ts) ──
+  const coutJourParMembre = useMemo(() => new Map(membresTous.map(m => [m.id.toLowerCase(), m.daily_cost])), [membresTous])
+  // Employés actifs, une fois les fiches chargées : un employé parti ne coûte plus rien à partir d'aujourd'hui.
+  const actifs = useMemo(
+    () => (membresTous.length > 0 ? new Set(membresList.map(m => m.id.toLowerCase())) : undefined),
+    [membresTous, membresList],
+  )
+  const coutHeureParMembre = useMemo(
+    () => new Map(membresTous.filter(m => m.cout_heure > 0).map(m => [m.id.toLowerCase(), m.cout_heure])),
+    [membresTous],
+  )
+  const indemniteJourParMembre = useMemo(
+    () => new Map(membresTous.filter(m => m.indemnite_jour > 0).map(m => [m.id.toLowerCase(), m.indemnite_jour])),
+    [membresTous],
+  )
+  /**
+   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon la langue de l'écran — le même signal que la route
+   * qui fige le passé pour l'onglet Affectations (cookie « locale »), pour que les deux appliquent les mêmes fériés.
+   */
+  const paysSociete: PaysObra = isPt ? 'PT' : 'FR'
+  const paysObra = useCallback((codePostal: unknown): PaysObra => paysDuCodePostal(codePostal) ?? paysSociete, [paysSociete])
+  /**
+   * Calendrier de l'obra (29/11/2026, lib/btp/calendrier-obra.ts) : sa semaine de travail (du lundi au vendredi par
+   * défaut, samedi et dimanche au choix), sans les fériés de son pays ; avec un employé, les jours où il vient. Sert à
+   * tout ce qui se compte en jours : durée, fin tirée du devis, prolongation, avancement, retard, main-d'œuvre.
+   */
+  const ouvreDeLaFiche = useCallback(
+    (f: Pick<ChantierForm, 'codePostal' | 'joursTravail'>): JourOuvre => calendrierObra(paysObra(f.codePostal), f.joursTravail),
+    [paysObra],
+  )
+  /** Pays de la SOCIÉTÉ (sa fiche, via les réglages) : taux et règles d'IVA de ses dépenses ; sans réglages, la langue. */
+  const paysIva: PaysObra = settings.country === 'PT' || settings.country === 'FR' ? settings.country : paysSociete
+  /** Dépenses lues : sinon, gasolina et portagens ne s'affichent pas en 0 € (montant inconnu). */
+  const depensesConnues = depensesVisibles && !erreurDepenses
+  // Pointages de la société : une liste coupée par le plafond de lecture n'est fiable qu'après son jour le plus ancien.
+  const pointagesLus = useMemo(() => lirePointages(pointages), [pointages])
+  const pointagesDepuis = useMemo(
+    () => debutPointagesFiables(pointagesLus, pointages.length >= PLAFONDS_LECTURE_BTP.pointages),
+    [pointagesLus, pointages.length],
+  )
+  const pointesSociete = useMemo(
+    () => pointagesParJour(pointagesLus, aujourdhuiLocal(), pointagesDepuis),
+    [pointagesLus, pointagesDepuis],
+  )
+  const pointesDeLObra = useCallback(
+    (chantierId: string) => pointagesParJour(pointagesLus.filter(p => p.chantierId === chantierId), aujourdhuiLocal(), pointagesDepuis),
+    [pointagesLus, pointagesDepuis],
+  )
+  /** Coût d'une journée d'ouvrier par défaut (réglages), celui de l'ancien calcul. */
+  const coutJourParDefaut = (settings.cout_horaire_ouvrier || 15) * (1 + (settings.charges_patronales_pct || 45) / 100) * 7
+  const getRenta = useCallback((c: ChantierForm & { id: string; statut?: string }, dateFin?: string) => rentabiliteObra({
+    valeurHT: Number(c.budget) || 0,
+    dateDebut: c.dateDebut,
+    dateFin: dateFin ?? c.dateFin,
+    statut: c.statut || '',
+    membresIds: c.membres_ids || [],
+    equipeParJour: lireEquipeParJour(c.equipe_par_jour),
+    coutJourParMembre,
+    coutJourParDefaut,
+    nbEmployesSansEquipe: Number(c.equipe) || 1,
+    materiauxHT: totalMateriauxHT(depenses, c.id),
+    autresDepensesHT: totalAutresDepensesHT(depenses, c.id),
+    pointesIci: pointesDeLObra(c.id),
+    pointesSociete,
+    coutHeureParMembre,
+    indemniteJourParMembre,
+    ouvre: ouvreDeLaFiche(c),
+    actifs,
+    aujourdhui: aujourdhuiLocal(),
+  }), [coutJourParMembre, coutHeureParMembre, indemniteJourParMembre, coutJourParDefaut, depenses, pointesDeLObra, pointesSociete, ouvreDeLaFiche, actifs])
 
   // ── Charger membres au mount ──
   useEffect(() => { loadDevisAndMembres() }, [loadDevisAndMembres])
@@ -651,6 +962,29 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     await loadLinkedDocs(true)
   }, [loadLinkedDocs, isPt, sousCompte])
 
+  /**
+   * Rattache à l'obra qui vient d'être créée le devis dont elle a été importée. Un devis déjà rattaché à une autre obra y
+   * reste : le déplacer le retirerait de cette obra (documents liés, rentabilité), sans qu'on l'ait demandé. L'écriture
+   * ne touche qu'un devis encore libre (`chantier_id` nul), même si la liste lue à l'ouverture de la fenêtre a vieilli.
+   * L'obra est créée dans tous les cas ; un rattachement qui échoue se dit, et « Associar orçamento » reste possible.
+   */
+  const rattacherDevisImporte = useCallback(async (devisId: string, chantierId: string) => {
+    const devis = devisList.find(d => d.id === devisId)
+    const lieAilleurs = !!devis?.chantier_id && devis.chantier_id !== chantierId
+    const issue: IssueRattachement = lieAilleurs
+      ? { etat: 'deja_rattache' }
+      : await (sousCompte ? rattacherDevisLibreInvite(devisId, chantierId, isPt) : rattacherDevisLibreTitulaire(devisId, chantierId))
+    const message = messageRattachementImporte(issue, devis?.numero ?? '', isPt)
+    if (issue.etat === 'lie') {
+      toast.success(message)
+      await loadLinkedDocs(true)
+    } else if (issue.etat === 'deja_rattache') {
+      toast.info(message)
+    } else {
+      toast.warning(message)
+    }
+  }, [devisList, isPt, sousCompte, loadLinkedDocs])
+
   // ── Filter + search ──
   const filtered = useMemo(() => {
     let list = filter === 'Tous'
@@ -665,17 +999,10 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
     return list
   }, [chantiers, filter, search])
 
-  // ── Compute advancement % ──
+  // ── Avancement : jours de travail écoulés sur les jours de travail prévus (29/11/2026 ; jours de calendrier avant) ──
   function getAdvancement(c: ChantierForm & { id: string; statut?: string }): number {
-    if (c.statut === 'Terminé') return 100
-    if (c.statut === 'En attente' || c.statut === 'Annulé') return 0
-    if (!c.dateDebut || !c.dateFin) return 0
-    const d0 = new Date(c.dateDebut).getTime()
-    const d1 = new Date(c.dateFin).getTime()
-    const now = Date.now()
-    if (d1 <= d0) return 0
-    const pct = Math.round(((now - d0) / (d1 - d0)) * 100)
-    return Math.max(0, Math.min(100, pct))
+    // Même règle que le Gantt et l'accueil (lib/btp/calendrier-obra.ts).
+    return avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
   }
 
   // ── Format date short ──
@@ -790,7 +1117,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
               {filtered.map((c: ChantierForm & { id: string; statut?: string }, idx: number) => {
                 const renta = getRenta(c)
                 const pct = getAdvancement(c)
-                const isLate = renta?.enRetard
+                // Règle commune d'Obras, du Gantt, de l'accueil et de l'Agenda (lib/btp/calendrier-obra.ts) : une obra en cours
+                // qui a perdu un jour de travail après sa fin, valeur saisie ou non (une vue sans budget a aussi son ⚠️).
+                const isLate = c.statut === 'En cours' && obraEnRetard(c.dateFin, aujourdhuiLocal(), ouvreDeLaFiche(c))
                 return (
                   <tr key={c.id}>
                     <td>CH-{String(idx + 1).padStart(3, '0')}</td>
@@ -800,7 +1129,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                           {c.titre}{isLate ? ' ⚠️' : ''}
                         </span>
                         {c.latitude && <span className={isV5 ? "v5-badge v5-badge-green" : "v22-tag v22-tag-green"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><MapPin size={9} /> GPS</span>}
-                        {c.devis_id && <span className={isV5 ? "v5-badge v5-badge-blue" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
+                        {/* Pastille « Orçamento » : un devis rattaché à l'obra (devis.chantier_id ; chantiers_btp n'a pas de devis_id). */}
+                        {(linkedDocs[c.id] ?? []).some(d => d.type === 'devis') && <span className={isV5 ? "v5-badge v5-badge-blue" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
+                        {c.alerteMeteo && <PastilleAlerteMeteo latitude={c.latitude} longitude={c.longitude} isV5={isV5} isPt={isPt} />}
                       </div>
                       {c.adresse && (
                         <div style={{ fontSize: 10, color: '#999', marginTop: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
@@ -933,6 +1264,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
               {filtered.map((c: ChantierForm & { id: string; statut?: string }) => {
                 const renta = getRenta(c)
                 if (!renta) return null
+                // Gasolina et portagens montrées à part (29/11/2026) ; « autres » = location, transport, autres. Dépenses
+                // non lues (droit, panne) : un tiret, pas 0 €.
+                const postes = depensesConnues ? repartitionDepensesObra(depenses, c.id) : null
                 const bgColor = renta.status === 'profit' ? '#E8F5E9' : renta.status === 'warning' ? '#FFF8E1' : '#FFEBEE'
                 const borderColor = renta.status === 'profit' ? '#4CAF50' : renta.status === 'warning' ? '#FFC107' : '#EF5350'
                 return (
@@ -945,23 +1279,34 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 600, color: renta.beneficeActuel >= 0 ? '#2E7D32' : '#C62828' }}>
                         {renta.status === 'profit' ? <CheckCircle2 size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> : renta.status === 'warning' ? <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> : <AlertCircle size={12} style={{ display: 'inline', verticalAlign: 'middle' }} />}
-                        {' '}{c.titre}: {renta.beneficeActuel >= 0 ? '+' : ''}{fmt(renta.beneficeActuel, dl)} €
+                        {' '}{c.titre}: {renta.beneficeActuel >= 0 ? '+' : ''}{fmt(renta.beneficeActuel, dl)} € {isPt ? 's/ IVA' : 'HT'}
                       </span>
                       <span style={{ color: '#666' }}>
-                        ({isPt ? 'Margem' : 'Marge'}: {renta.margePrevu}%)
+                        ({isPt ? 'Margem' : 'Marge'}: {renta.margePrevuePct.toLocaleString(dl)}{isPt ? '%' : ' %'})
                       </span>
+                      {/* Détail du calcul, tout hors IVA : valeur − matériaux − gasolina − portagens − autres dépenses − main-d'œuvre. */}
                       <span style={{ color: '#666' }}>
-                        {isPt ? 'Custo M.O.' : 'Coût M.O.'}: {fmt(renta.coutMOJour, dl)} €/{isPt ? 'dia' : 'j'} x {renta.joursPrevu}{isPt ? ' dias' : 'j'}
+                        {isPt ? 'Valor' : 'Budget'} {fmt(renta.valeurHT, dl)} €
+                        {' · '}{isPt ? 'Materiais' : 'Matériaux'} {fmt(renta.materiauxHT, dl)} €
+                        {renta.materiauxEstimes && (isPt ? ` (estimativa ${TAUX_MATERIAUX_ESTIME_PCT}%)` : ` (estimation ${TAUX_MATERIAUX_ESTIME_PCT} %)`)}
+                        {' · '}{isPt ? 'Gasolina' : 'Carburant'} {postes ? `${fmt(Math.round(postes.carburant), dl)} €` : '—'}
+                        {' · '}{isPt ? 'Portagens' : 'Péages'} {postes ? `${fmt(Math.round(postes.peages), dl)} €` : '—'}
+                        {postes && postes.autres > 0 && <>{' · '}{isPt ? 'Outras despesas' : 'Autres dépenses'} {fmt(Math.round(postes.autres), dl)} €</>}
+                        {' · '}{isPt ? 'Mão de obra' : 'Main-d’œuvre'} {fmt(renta.coutMOPrevu, dl)} € ({renta.joursTravailles} {isPt ? `dia${sPt(renta.joursTravailles)} de trabalho` : `jour${sFr(renta.joursTravailles)} travaillé${sFr(renta.joursTravailles)}`}
+                        {renta.joursPointes > 0 && (isPt ? `, dos quais ${renta.joursPointes} com registo de ponto` : `, dont ${renta.joursPointes} pointé${renta.joursPointes > 1 ? 's' : ''}`)}
+                        {renta.equipeEstimee && (isPt ? ', equipa estimada' : ', équipe estimée')}
+                        {renta.coutsParDefaut && (isPt ? ', custo por defeito' : ', coût par défaut')})
                       </span>
                     </div>
 
-                    {renta.enRetard && (
+                    {/* Un week-end chômé après la fin n'est pas un jour de retard : rien à dire tant qu'aucun jour de travail n'est perdu. */}
+                    {renta.enRetard && renta.joursRetard > 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 600, color: '#C62828' }}>
-                          <Siren size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {renta.joursRetard}{isPt ? ' dias de atraso' : 'j retard'} = -{fmt(renta.perteRetardTotal, dl)} €
+                          <Siren size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {libelleJoursTravail(renta.joursRetard, semaineParDefaut(c.joursTravail), isPt)}{isPt ? ' de atraso' : ' de retard'} = -{fmt(renta.coutRetard, dl)} €
                         </span>
                         <span style={{ color: '#E53935' }}>
-                          (-{fmt(renta.perteParJourRetard, dl)} €/{isPt ? 'dia' : 'jour'})
+                          (-{fmt(renta.coutJourEquipe, dl)} €/{isPt ? 'dia' : 'jour'})
                         </span>
                       </div>
                     )}
@@ -986,13 +1331,13 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
       {prolongModal && (() => {
         const c = prolongModal.chantier
         const renta = getRenta(c)
-        const newRenta = renta ? {
-          ...renta,
-          joursPrevu: renta.joursPrevu + prolongDays,
-          coutMOTotal: renta.coutMOJour * (renta.joursPrevu + prolongDays),
-          coutTotal: renta.coutMOJour * (renta.joursPrevu + prolongDays) + renta.coutMateriaux,
-          beneficePrevu: renta.budget - (renta.coutMOJour * (renta.joursPrevu + prolongDays) + renta.coutMateriaux),
-        } : null
+        // Même calcul avec la date de fin repoussée : l'équipe des jours ajoutés est celle de chaque jour (habituelle en
+        // semaine, retouches comprises), et la main-d'œuvre compte les jours de retard déjà écoulés.
+        // Jours ajoutés : des jours de travail de l'obra (un week-end chômé ne compte pas).
+        const nouvelleFin = dateFinProlongee(c.dateFin, prolongDays, aujourdhuiLocal(), ouvreDeLaFiche(c))
+        const newRenta = renta ? getRenta(c, nouvelleFin) : null
+        const coutMO = (r: NonNullable<typeof renta>) => r.coutMOPrevu + r.coutRetard
+        const parDefaut = semaineParDefaut(c.joursTravail)
         return (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             <div className={isV5 ? "v5-card" : "v22-card"} style={{ width: '100%', maxWidth: 480 }}>
@@ -1004,7 +1349,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
               </div>
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ textAlign: 'center', fontSize: 13 }}>
-                  <strong>{c.titre}</strong>{isPt ? ' · ' : ' — '}{isPt ? 'Previsto' : 'Prévu'}: {renta?.joursPrevu}{isPt ? ' dias' : ' jours'}
+                  <strong>{c.titre}</strong>{isPt ? ' · ' : ' — '}{isPt ? 'Previsto: ' : 'Prévu : '}{libelleJoursTravail(renta?.joursOuvresPrevus ?? 0, parDefaut, isPt)}
                 </div>
 
                 {/* Option 1: Clôturer */}
@@ -1028,7 +1373,9 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                       className={isV5 ? "v5-fi" : "v22-input"}
                       style={{ width: 80, textAlign: 'center', fontWeight: 600, fontSize: 14 }}
                     />
-                    <span style={{ fontSize: 12, color: '#F57F17' }}>{isPt ? 'dias a mais' : 'jours de plus'}</span>
+                    <span style={{ fontSize: 12, color: '#F57F17' }}>
+                      {uniteJoursTravail(parDefaut, isPt)}{isPt ? ` a mais: fim a ${dateLongue(nouvelleFin, dl)}` : ` de plus : fin le ${dateLongue(nouvelleFin, dl)}`}
+                    </span>
                   </div>
 
                   {/* Nouveau calcul */}
@@ -1036,16 +1383,16 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                     <div className={isV5 ? "v5-fr" : "v22-form-row"} style={{ marginTop: 10, padding: 10, background: '#fff', borderRadius: 6 }}>
                       <div>
                         <div style={{ fontSize: 10, color: '#999' }}>{isPt ? 'Novo custo M.O.' : 'Nouveau coût M.O.'}</div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: '#C62828' }}>{fmt(newRenta.coutMOTotal, dl)} €</div>
-                        <div style={{ fontSize: 10, color: '#C62828' }}>+{fmt(newRenta.coutMOTotal - renta.coutMOTotal, dl)} €</div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: '#C62828' }}>{fmt(coutMO(newRenta), dl)} €</div>
+                        <div style={{ fontSize: 10, color: '#C62828' }}>+{fmt(coutMO(newRenta) - coutMO(renta), dl)} €</div>
                       </div>
                       <div>
                         <div style={{ fontSize: 10, color: '#999' }}>{isPt ? 'Nova rentabilidade' : 'Nouvelle rentabilité'}</div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: newRenta.beneficePrevu >= 0 ? '#2E7D32' : '#C62828' }}>
-                          {newRenta.beneficePrevu >= 0 ? '+' : ''}{fmt(newRenta.beneficePrevu, dl)} €
+                        <div style={{ fontSize: 14, fontWeight: 600, color: newRenta.beneficeActuel >= 0 ? '#2E7D32' : '#C62828' }}>
+                          {newRenta.beneficeActuel >= 0 ? '+' : ''}{fmt(newRenta.beneficeActuel, dl)} € {isPt ? 's/ IVA' : 'HT'}
                         </div>
-                        <div style={{ fontSize: 10, color: newRenta.beneficePrevu < renta.beneficePrevu ? '#C62828' : '#999' }}>
-                          {fmt(newRenta.beneficePrevu - renta.beneficePrevu, dl)} €
+                        <div style={{ fontSize: 10, color: newRenta.beneficeActuel < renta.beneficeActuel ? '#C62828' : '#999' }}>
+                          {fmt(newRenta.beneficeActuel - renta.beneficeActuel, dl)} €
                         </div>
                       </div>
                     </div>
@@ -1056,7 +1403,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                     style={{ width: '100%', marginTop: 10, padding: '8px 14px', justifyContent: 'center' }}
                     onClick={handleProlong}
                   >
-                    <Calendar size={14} /> {isPt ? `Prolongar por ${prolongDays} dias` : `Prolonger de ${prolongDays} jours`}
+                    <Calendar size={14} /> {isPt ? 'Prolongar por ' : 'Prolonger de '}{libelleJoursTravail(prolongDays, parDefaut, isPt)}
                   </button>
                 </div>
               </div>
@@ -1079,6 +1426,15 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
               <p style={{ fontSize: 13, marginBottom: 12 }}>
                 {isPt ? 'Tem a certeza de que pretende eliminar esta obra?' : 'Voulez-vous vraiment supprimer ce chantier ?'}
               </p>
+              {/* La suppression délie les devis de l'obra (app/api/btp, décision du 29/11/2026) : le dire avant. Une facture
+                  liée la retient de toute façon (refus du serveur) : la phrase serait alors fausse. */}
+              {(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'devis') && !(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'facture') && (
+                <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
+                  {isPt
+                    ? 'Os orçamentos associados ficam desassociados desta obra (não são eliminados).'
+                    : 'Les devis liés seront déliés de ce chantier (ils ne sont pas supprimés).'}
+                </p>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className={isV5 ? "v5-btn" : "v22-btn"} style={{ flex: 1 }} onClick={() => setDeleteConfirm(null)}>
                   {isPt ? 'Cancelar' : 'Annuler'}
@@ -1230,40 +1586,134 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
 
               <div className={isV5 ? "v5-fr" : "v22-form-row"}>
                 <div className={isV5 ? "v5-fg" : "v22-form-group"}>
-                  <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Data de início' : 'Date de début'}</label>
-                  <input type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateDebut} onChange={e => setForm({ ...form, dateDebut: e.target.value })} />
+                  <label htmlFor="chantier-date-debut" className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Data de início' : 'Date de début'}</label>
+                  <input id="chantier-date-debut" type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateDebut} onChange={e => changerDebut(e.target.value)} />
                 </div>
                 <div className={isV5 ? "v5-fg" : "v22-form-group"}>
-                  <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Data de fim' : 'Date de fin'}</label>
-                  <input type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateFin} onChange={e => setForm({ ...form, dateFin: e.target.value })} />
+                  <label htmlFor="chantier-date-fin" className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Data de fim' : 'Date de fin'}</label>
+                  <input id="chantier-date-fin" type="date" className={isV5 ? "v5-fi" : "v22-input"} value={form.dateFin} onChange={e => changerFin(e.target.value)} />
                 </div>
               </div>
+
+              {/* ── Jours de travail de l'obra et durée (29/11/2026, lib/btp/calendrier-obra.ts) : du lundi au vendredi par
+                  défaut, samedi et dimanche au choix ; la durée se compte en jours de travail, jamais en jours de calendrier. */}
+              {(() => {
+                const langue = isPt ? 'pt' : 'fr'
+                const semaine = lireJoursTravail(form.joursTravail).semaine
+                const parDefaut = semaineParDefaut(form.joursTravail)
+                const duree = joursOuvresEntre(form.dateDebut, form.dateFin, ouvreDeLaFiche(form))
+                const sansDebut = !jourValide(form.dateDebut)
+                return (
+                  <div className={isV5 ? "v5-fg" : "v22-form-group"}>
+                    <span id="chantier-jours-travail-titre" className={isV5 ? "v5-fl" : "v22-form-label"}>
+                      {isPt ? 'Dias de trabalho da obra' : 'Jours de travail du chantier'}
+                    </span>
+                    <div role="group" aria-labelledby="chantier-jours-travail-titre" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {JOURS_SEMAINE.map(j => {
+                        const coche = semaine.includes(j)
+                        return (
+                          <label key={j} title={NOMS_JOURS[langue][j]} style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 7px', borderRadius: 4, cursor: 'pointer', fontSize: 11,
+                            border: `1px solid ${coche ? '#81C784' : '#E0E0E0'}`, background: coche ? '#E8F5E9' : '#fff',
+                          }}>
+                            {/* Le dernier jour coché reste : une obra travaille au moins un jour par semaine. */}
+                            <input type="checkbox" checked={coche} disabled={coche && semaine.length === 1}
+                              aria-label={NOMS_JOURS[langue][j]} onChange={() => basculerJourDeLObra(j)} />
+                            {NOMS_JOURS_COURTS[langue][j]}
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>
+                      {isPt
+                        ? 'De segunda a sexta-feira por defeito, sem os feriados nacionais. Marque o sábado ou o domingo se a obra também trabalha nesses dias; para um só dia, altere-o em «Equipa por dia».'
+                        : 'Du lundi au vendredi par défaut, hors jours fériés. Cochez le samedi ou le dimanche si le chantier travaille aussi ces jours-là ; pour un seul jour, modifiez-le dans « Équipe par jour ».'}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                      <label htmlFor="chantier-duree" style={{ fontSize: 12, fontWeight: 600 }}>{isPt ? 'Duração:' : 'Durée :'}</label>
+                      <input id="chantier-duree" type="number" min={1} inputMode="numeric" className={isV5 ? "v5-fi" : "v22-input"}
+                        style={{ width: 80 }} disabled={sansDebut} aria-describedby="chantier-duree-unite"
+                        value={dureeSaisie ?? (duree > 0 ? String(duree) : '')}
+                        onChange={e => saisirDuree(e.target.value)} onBlur={() => setDureeSaisie(null)} />
+                      <span id="chantier-duree-unite" style={{ fontSize: 12 }}>
+                        {uniteJoursTravail(parDefaut, isPt)}
+                        {sansDebut && (isPt ? ' (indique primeiro a data de início)' : ' (indiquez d’abord la date de début)')}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })()}
 
               {/* ── Équipe / Employés assignés ── */}
               <div className={isV5 ? "v5-fg" : "v22-form-group"}>
                 <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Colaboradores atribuídos' : 'Employés assignés'}</label>
-                {membresList.length === 0 ? (
+                {membresList.length > 0 && (
+                  <div style={{ fontSize: 11, color: '#666', marginBottom: 3 }}>
+                    {isPt
+                      ? 'Marque quem trabalha na obra e, para cada um, os dias da semana em que vem.'
+                      : 'Cochez qui travaille sur le chantier et, pour chacun, les jours de la semaine où il vient.'}
+                  </div>
+                )}
+                {membresList.length === 0 && partisCoches(form).length === 0 ? (
                   <div style={{ fontSize: 11, color: '#999', padding: 6 }}>
                     {isPt ? 'Nenhum colaborador. Adicione-os em "Equipas".' : 'Aucun employé. Ajoutez-en dans "Équipes".'}
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 150, overflowY: 'auto', padding: 3 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto', padding: 3 }}>
                     {membresList.map(m => {
                       const selected = (form.membres_ids || []).includes(m.id)
+                      const langue = isPt ? 'pt' : 'fr'
+                      const siens = joursDuMembre(form.joursTravail, m.id)
                       return (
-                        <label key={m.id} style={{
-                          display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 4, cursor: 'pointer',
-                          background: selected ? '#E8F5E9' : '#fff', border: `1px solid ${selected ? '#81C784' : '#E0E0E0'}`,
+                        <div key={m.id} style={{
+                          borderRadius: 4, background: selected ? '#E8F5E9' : '#fff', border: `1px solid ${selected ? '#81C784' : '#E0E0E0'}`,
                           fontSize: 12,
                         }}>
-                          <input type="checkbox" checked={selected}
-                            onChange={() => {
-                              const ids = form.membres_ids || []
-                              setForm({ ...form, membres_ids: selected ? ids.filter(id => id !== m.id) : [...ids, m.id] })
-                            }} />
-                          <span style={{ fontWeight: 600 }}>{m.prenom} {m.nom}</span>
-                          <span style={{ color: '#999' }}>{isPt ? ROLE_PT[m.role] ?? m.role : m.role}</span>
-                          <span style={{ color: '#C62828', marginLeft: 'auto' }}>{m.daily_cost.toFixed(0)} €/{isPt ? 'dia' : 'j'}</span>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={selected} onChange={() => basculerHabituel(m.id)} />
+                            <span style={{ fontWeight: 600 }}>{m.prenom} {m.nom}</span>
+                            <span style={{ color: '#999' }}>{isPt ? ROLE_PT[m.role] ?? m.role : m.role}</span>
+                            <span style={{ color: '#C62828', marginLeft: 'auto' }}>{m.daily_cost.toFixed(0)} €/{isPt ? 'dia' : 'j'}</span>
+                          </label>
+                          {/* Jours de la semaine où il vient (29/11/2026) : tous les jours de travail de l'obra par défaut. */}
+                          {selected && (
+                            <div role="group" aria-label={isPt ? `Dias de ${m.prenom} ${m.nom} na obra` : `Jours de ${m.prenom} ${m.nom} sur le chantier`}
+                              style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap', padding: '0 8px 5px 30px', fontSize: 11 }}>
+                              <span style={{ color: '#666', marginRight: 2 }}>{isPt ? 'Vem:' : 'Vient :'}</span>
+                              {lireJoursTravail(form.joursTravail).semaine.map(j => {
+                                const vient = siens.includes(j)
+                                return (
+                                  <label key={j} title={NOMS_JOURS[langue][j]} style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 2, padding: '1px 5px', borderRadius: 4, cursor: 'pointer',
+                                    border: `1px solid ${vient ? '#81C784' : '#E0E0E0'}`, background: '#fff', color: vient ? '#1B5E20' : '#999',
+                                  }}>
+                                    <input type="checkbox" checked={vient} aria-label={NOMS_JOURS[langue][j]}
+                                      onChange={() => basculerJourDuMembre(m.id, j)} />
+                                    {NOMS_JOURS_COURTS[langue][j]}
+                                  </label>
+                                )
+                              })}
+                              {siens.length === 0 && (
+                                <span style={{ color: '#BF360C' }}>{isPt ? 'nenhum dia: desmarque-o se não vier' : 'aucun jour : décochez-le s’il ne vient pas'}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                    {/* Employé désactivé ou supprimé resté dans l'équipe : visible pour pouvoir le retirer (il ne compte plus
+                        à partir d'aujourd'hui ; ses jours passés restent). */}
+                    {partisCoches(form).map(id => {
+                      const ancien = membresTous.find(m => m.id === id)
+                      return (
+                        <label key={id} style={{
+                          display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 4, cursor: 'pointer',
+                          background: '#FAFAFA', border: '1px dashed #BDBDBD', fontSize: 12, color: '#777',
+                        }}>
+                          <input type="checkbox" checked onChange={() => basculerHabituel(id)} />
+                          <span style={{ fontWeight: 600 }}>{ancien ? `${ancien.prenom} ${ancien.nom}` : (isPt ? 'Colaborador removido' : 'Employé supprimé')}</span>
+                          <span>{ancien ? (isPt ? 'inativo' : 'inactif') : ''}</span>
+                          <span style={{ marginLeft: 'auto', fontSize: 11 }}>{isPt ? 'desmarque para o retirar' : 'décochez pour le retirer'}</span>
                         </label>
                       )
                     })}
@@ -1275,6 +1725,65 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false }: { art
                     {isPt ? ' · ' : '— '}{isPt ? 'Custo/dia' : 'Coût/j'}: {fmt(membresList.filter(m => (form.membres_ids || []).includes(m.id)).reduce((s, m) => s + m.daily_cost, 0), dl)} €
                   </div>
                 )}
+              </div>
+
+              {/* ── Équipe jour par jour (28/11/2026) : l'équipe habituelle ci-dessus, retouchée un jour donné ── */}
+              {(() => {
+                const { debut, fin } = periodeDeLaFiche(form)
+                const pays = paysObra(form.codePostal)
+                const ouvre = ouvreDeLaFiche(form)
+                // Jours passés pointés sur l'obra ouverte : pointés à leurs heures, prévus sans pointage (même règle que le calcul).
+                const compositions = new Map([...(editId ? pointesDeLObra(editId) : new Map<string, Map<string, number | null>>())]
+                  .map(([jour, ici]) => [jour, compositionDuJour(
+                    equipeDuJour(jour, form.membres_ids || [], form.equipe_par_jour ?? {}, ouvre), ici, pointesSociete.get(jour),
+                  )]))
+                return (
+                  <EquipeParJourEditeur
+                    jours={joursEntre(debut, fin)} tronque={periodeTronquee(debut, fin)} aujourdhui={jourLocal(new Date())}
+                    ouvre={ouvre} ferie={jour => nomFerie(jour, pays, isPt)} compositions={compositions} noms={nomsDesPointes(pointagesLus)}
+                    membres={membresList} membresTous={membresTous}
+                    membresIds={form.membres_ids || []} equipeParJour={form.equipe_par_jour ?? {}}
+                    onChange={equipeParJour => setForm(f => ({ ...f, equipe_par_jour: equipeParJour }))}
+                    isPt={isPt} isV5={isV5} dl={dl}
+                  />
+                )
+              })()}
+
+              {/* ── Dépenses de l'obra, hors IVA (28/11/2026) : enregistrées tout de suite comme dépenses de l'obra ── */}
+              {gestionMateriaux && (editId ? (
+                <DepensesObraEditeur
+                  depenses={depensesDeLObra(depenses, editId)}
+                  onAjouter={async depense => (await ajouterDepense({ ...depense, chantierId: editId })) !== null}
+                  onRetirer={retirerDepense}
+                  isPt={isPt} pays={paysIva} isV5={isV5} dl={dl}
+                />
+              ) : (
+                <div className={isV5 ? "v5-fg" : "v22-form-group"} style={{ fontSize: 11, color: '#999' }}>
+                  {isPt
+                    ? 'Despesas da obra: crie a obra e depois abra-a para registar materiais e outras despesas (valores s/ IVA).'
+                    : 'Dépenses du chantier : créez le chantier, puis rouvrez-le pour saisir matériaux et autres dépenses (montants HT).'}
+                </div>
+              ))}
+
+              {/* Alerte météo par notification (26/11/2026) : seulement pour un chantier exposé aux intempéries. Placée sous les
+                  employés affectés, ceux qu'elle prévient. */}
+              <div className={isV5 ? "v5-fg" : "v22-form-group"}>
+                <label htmlFor="chantier-alerte-meteo" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12 }}>
+                  {/* Nom accessible : le titre seul ; l'aide et la note GPS en description. */}
+                  <input id="chantier-alerte-meteo" type="checkbox" checked={form.alerteMeteo}
+                    aria-labelledby="chantier-alerte-meteo-titre" aria-describedby="chantier-alerte-meteo-aide chantier-alerte-meteo-gps"
+                    onChange={e => setForm({ ...form, alerteMeteo: e.target.checked })} style={{ marginTop: 2 }} />
+                  <span>
+                    <strong id="chantier-alerte-meteo-titre">🔔 {isPt ? 'Alerta meteorológico por notificação' : 'Alerte météo par notification'}</strong>
+                    <span id="chantier-alerte-meteo-aide" style={{ display: 'block', fontSize: 11, color: '#666', marginTop: 2 }}>{aideAlerteMeteo(isPt)}</span>
+                  </span>
+                </label>
+                {/* Zone toujours présente dont seul le contenu change : un lecteur d'écran annonce la note quand elle apparaît. */}
+                <output id="chantier-alerte-meteo-gps" aria-live="polite">
+                  {form.alerteMeteo && !positionPourAlerte(form.latitude, form.longitude) && (
+                    <span style={{ display: 'block', fontSize: 11, color: '#BF360C', marginTop: 4 }}>{noteAlerteSansPosition(isPt)}</span>
+                  )}
+                </output>
               </div>
 
               <div className={isV5 ? "v5-fg" : "v22-form-group"}>

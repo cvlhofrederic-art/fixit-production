@@ -11,8 +11,10 @@ import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
+import ConditionsInterventionCard from './ConditionsInterventionCard'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
+import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
 
 interface SettingsSectionProps {
   artisan: Artisan
@@ -995,6 +997,11 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
             {saving ? `⏳ ${t('proDash.settings.pwdSaving')}` : `🔑 ${t('proDash.settings.pwdUpdate')}`}
           </button>
         </div>
+        {/* Suppression du compte (exigence Google Play), pour tout compte qui ouvre « Mon profil » (artisan, société BTP,
+            salarié de terrain compris) : la page « Mes données », où elle se confirme. */}
+        <div style={{ borderTop: `1px solid ${tv.border}`, marginTop: 16, paddingTop: 12 }}>
+          <LienSuppressionCompte langue={isPt ? 'pt' : 'fr'} style={{ fontSize: 12, color: tv.textSecondary, textDecoration: 'underline' }} />
+        </div>
       </div>
     </div>
   )
@@ -1367,6 +1374,19 @@ export default function SettingsSection({
                 </div>
               </div>
             </div>
+
+            {/* Visite et démarrage des travaux (artisan et société BTP) : affiché au client dans la recherche et sur la
+                fiche. Compte invité dans une société : conditions de la fiche de la société, reçues avec le tableau de
+                bord quand il a le droit de la modifier (sinon relues sur la fiche). Artisan et société BTP seulement. */}
+            {isV5 && (
+              <ConditionsInterventionCard
+                isV5={isV5}
+                ficheId={idFicheDocuments(artisan)}
+                conditionsDeLaSociete={estSousCompteSociete(artisan) && artisan && 'conditions_intervention' in artisan
+                  ? ((artisan as { conditions_intervention?: unknown }).conditions_intervention ?? null)
+                  : undefined}
+              />
+            )}
 
             {/* Zones d'intervention — nouvelle feature matching HTML */}
             {/* Compte invité dans une société : les zones sont celles de la fiche de la société, pas de son compte */}

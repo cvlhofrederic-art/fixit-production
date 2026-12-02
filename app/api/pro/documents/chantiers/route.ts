@@ -21,8 +21,9 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
-import { famillesLisibles, peutEcrireDocuments, societeNonResolue } from '@/lib/btp/titulaire-documents'
+import { famillesLisibles, peutEcrireDocuments, refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { COLONNES_LIEU_DEVIS } from '@/lib/btp/lieu-devis'
+import { COLONNES_DELAI_DEVIS } from '@/lib/btp/calendrier-obra'
 import { colonneRawDataAbsente } from '@/lib/documents/champs-lecture'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
 
@@ -39,7 +40,9 @@ async function lireDevis(societeId: string): Promise<Record<string, unknown>[] |
   const lire = (colonnes: string) => supabaseAdmin.from('devis').select(colonnes)
     .eq('artisan_user_id', societeId).is('deleted_at', null)
     .order('created_at', { ascending: false }).limit(PLAFOND_DEVIS)
-  let resultat = await lire(`${COLONNES_DEVIS}, ${COLONNES_LIEU_DEVIS}`)
+  // Lieu d'intervention, délai d'exécution et date de prestation : lus dans le contenu du devis (raw_data), comme pour
+  // le titulaire (l'obra créée depuis un devis en reprend l'adresse et la date de fin, en jours de travail).
+  let resultat = await lire(`${COLONNES_DEVIS}, ${COLONNES_LIEU_DEVIS}, ${COLONNES_DELAI_DEVIS}`)
   // Base sans colonne raw_data : l'ancienne colonne client_address, comme l'écran du titulaire.
   if (resultat.error && colonneRawDataAbsente(resultat.error.message)) resultat = await lire(`${COLONNES_DEVIS}, client_address`)
   if (resultat.error) {
@@ -71,7 +74,8 @@ export async function GET(request: NextRequest) {
   if (!(await checkRateLimit(`pro_documents_chantiers_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-  if (societeNonResolue(user, perimetre)) return refus('societe_non_resolue', 409)
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) return reponseRefusPerimetre(refusPerimetre)
   const lisibles = new Set(famillesLisibles(perimetre))
   if (lisibles.size === 0) return refus('aucun_droit', 403)
 
@@ -87,6 +91,11 @@ export async function GET(request: NextRequest) {
 const schemaLiaison = z.object({
   devisId: z.string().uuid(),
   chantierId: z.string().uuid(),
+  /**
+   * Ne rattacher qu'un devis encore libre (obra créée depuis ce devis, écran Obras). Un devis rattaché entre-temps à
+   * une autre obra y reste : refus 409 `devis_deja_rattache`, plutôt que de le retirer de cette obra sans le dire.
+   */
+  seulementSiLibre: z.boolean().optional(),
 })
 
 export async function POST(request: NextRequest) {
@@ -103,10 +112,11 @@ export async function POST(request: NextRequest) {
   }
   const v = validateBody(schemaLiaison, brut)
   if (!v.success) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
-  const { devisId, chantierId } = v.data
+  const { devisId, chantierId, seulementSiLibre } = v.data
 
   const perimetre = await lirePerimetreBtp(user, supabaseAdmin)
-  if (societeNonResolue(user, perimetre)) return refus('societe_non_resolue', 409)
+  const refusPerimetre = refusDuPerimetre(user, perimetre)
+  if (refusPerimetre) return reponseRefusPerimetre(refusPerimetre)
   if (!peutEcrireDocuments(perimetre, 'devis') || niveauSur(perimetre, 'chantiers') !== 'FULL') {
     return refus('aucun_droit_liaison', 403)
   }
@@ -119,13 +129,32 @@ export async function POST(request: NextRequest) {
   }
   if (!chantier) return NextResponse.json({ error: 'Chantier introuvable.' }, { status: 404 })
 
-  const { data: lies, error } = await supabaseAdmin.from('devis').update({ chantier_id: chantierId })
-    .eq('id', devisId).eq('artisan_user_id', perimetre.societeId).is('deleted_at', null).select('id')
+  let miseAJour = supabaseAdmin.from('devis').update({ chantier_id: chantierId })
+    .eq('id', devisId).eq('artisan_user_id', perimetre.societeId).is('deleted_at', null)
+  if (seulementSiLibre) miseAJour = miseAJour.is('chantier_id', null)
+  const { data: lies, error } = await miseAJour.select('id')
   if (error) {
     logger.error('[pro/documents/chantiers] liaison impossible', { error: error.message })
     return NextResponse.json({ error: 'La liaison a échoué. Réessayez.' }, { status: 500 })
   }
+  if (Array.isArray(lies) && lies.length > 0) return NextResponse.json({ ok: true })
+  if (seulementSiLibre) {
+    const dejaRattache = await rattachementActuel(perimetre.societeId, devisId)
+    if (dejaRattache === chantierId) return NextResponse.json({ ok: true })
+    if (dejaRattache) return refus('devis_deja_rattache', 409)
+  }
   // Aucune ligne touchée : le devis n'est pas (ou plus) celui de la société. Jamais un succès muet.
-  if (!Array.isArray(lies) || lies.length === 0) return NextResponse.json({ error: 'Devis introuvable.' }, { status: 404 })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ error: 'Devis introuvable.' }, { status: 404 })
+}
+
+/** Obra à laquelle un devis vivant de la société est rattaché, ou null (devis libre, absent, ou lecture en échec). */
+async function rattachementActuel(societeId: string, devisId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('devis').select('chantier_id')
+    .eq('id', devisId).eq('artisan_user_id', societeId).is('deleted_at', null).maybeSingle()
+  if (error) {
+    logger.error('[pro/documents/chantiers] rattachement du devis illisible', { error: error.message })
+    return null
+  }
+  const actuel = (data as { chantier_id?: unknown } | null)?.chantier_id
+  return typeof actuel === 'string' && actuel ? actuel : null
 }

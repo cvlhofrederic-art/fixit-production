@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
+import { accesSousCompteAFiche } from '@/lib/btp/fiche-societe'
 import { logger } from '@/lib/logger'
 import { validateBody, availabilityServicesSchema } from '@/lib/validation'
+
+// Compte invité dans une société BTP (28/11/2026) : prestations par jour de la fiche de SA société, réglées dans l'écran
+// Horaires (lib/btp/fiche-societe.ts).
+const MODULE_HORAIRES = 'horaires'
 
 // GET: Fetch dayServices config from artisan's bio marker
 export async function GET(request: NextRequest) {
@@ -72,9 +77,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch artisan data' }, { status: 500 })
     }
 
-    // Vérifier que l'utilisateur connecté est bien le propriétaire de ce profil artisan
+    // Vérifier que l'utilisateur connecté est bien le propriétaire de ce profil artisan.
+    // Compte invité : la fiche de SA société, avec le module Horaires en Complet. Pour tout autre compte, ce contrôle
+    // d'origine reste seul juge.
     if (!artisan || artisan.user_id !== user.id) {
-      return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      const acces = await accesSousCompteAFiche(user, supabaseAdmin, artisan_id, MODULE_HORAIRES, 'ecriture', 'aucun_droit_horaires')
+      if (acces instanceof NextResponse) return acces
+      if (acces !== 'autorise') {
+        return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      }
     }
 
     // Clean existing marker and add new one
