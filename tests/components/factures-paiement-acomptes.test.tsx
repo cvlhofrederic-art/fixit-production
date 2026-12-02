@@ -79,12 +79,15 @@ const DEMAIN = '2026-12-02'
 
 let setSavedDocuments: ReturnType<typeof vi.fn>
 
-async function liste(artisan: Props['artisan']) {
+let documentsAffiches: Doc[] = DOCUMENTS
+
+async function liste(artisan: Props['artisan'], documents: Doc[] = DOCUMENTS) {
+  documentsAffiches = documents
   setSavedDocuments = vi.fn()
-  localStorage.setItem(`fixit_documents_${(artisan as { id: string }).id}`, JSON.stringify(DOCUMENTS))
+  localStorage.setItem(`fixit_documents_${(artisan as { id: string }).id}`, JSON.stringify(documents))
   render(<FacturesSection {...({
     artisan, services: [], bookings: [],
-    savedDocuments: DOCUMENTS as unknown as Props['savedDocuments'],
+    savedDocuments: documents as unknown as Props['savedDocuments'],
     setSavedDocuments,
     showFactureForm: false, setShowFactureForm: vi.fn(),
     convertingDevis: null, setConvertingDevis: vi.fn(), openFactureForm: vi.fn(),
@@ -97,7 +100,7 @@ const ligneAcompte = (fenetre: HTMLElement, numero: string) =>
 
 /** Liste après les mises à jour passées à setSavedDocuments (fonction appliquée à la liste de départ). */
 function listeApres(): Doc[] {
-  let docs: Doc[] = DOCUMENTS
+  let docs: Doc[] = documentsAffiches
   for (const [maj] of setSavedDocuments.mock.calls) docs = typeof maj === 'function' ? maj(docs) : maj
   return docs
 }
@@ -375,5 +378,135 @@ describe('artisan : même fenêtre (étendue à sa demande, 02/12/2026)', () => 
 
     await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', FACTURE.id, { datePaiement: AUJOURDHUI }))
     expect(docApres('FACT-2026-010')).toMatchObject({ status: 'paid', paidAt: AUJOURDHUI })
+  })
+})
+
+describe('suites du 02/12/2026 (« fais au mieux méthode pro »)', () => {
+  // Facture avec deux acomptes émis sur elle (« → Acompte ») : 30 % payé le 20/11, 70 % à payer.
+  const AC30 = acompte('AC-2026-021', '21', { parentInvoiceNumber: 'FACT-2026-010', acomptePourcentage: 30, status: 'paid', paidAt: '2026-11-20' })
+  const AC70 = acompte('AC-2026-022', '22', { parentInvoiceNumber: 'FACT-2026-010', acomptePourcentage: 70 })
+  const DOCS_SOLDE: Doc[] = [FACTURE, AC30, AC70]
+
+  // Relecture du 02/12/2026 : solder la facture en plus de ses acomptes compterait l'encaissé deux fois (statistiques,
+  // déclaration sociale). La fenêtre le signale et n'enregistre que les acomptes.
+  const INFO_SOLDE = 'Les acomptes couvrent toute la facture FACT-2026-010 et sont payés (le dernier le 01/12/2026) : elle est réglée par eux. Ne la marquez pas payée en plus, l\'encaissé serait compté deux fois.'
+
+  it('les acomptes couvrent 100 % : la fenêtre dit la facture réglée par eux, sans la marquer payée en plus', async () => {
+    await liste(SOCIETE_FR, DOCS_SOLDE)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    expect(fenetre.querySelector('[data-paiement-solde]')).toBeNull()
+
+    fireEvent.click(within(ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement).getByRole('checkbox'))
+    // Jour du dernier acompte : celui coché à l'instant (horloge figée au 01/12/2026), après le 20/11.
+    expect((fenetre.querySelector('[data-paiement-solde]') as HTMLElement).textContent).toBe(INFO_SOLDE)
+    expect(within(fenetre.querySelector('[data-paiement-solde]') as HTMLElement).queryByRole('checkbox')).toBeNull()
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('AC-2026-022 : paiement du 01/12/2026 enregistré'))
+    expect(societe.changerEtat.mock.calls.map(c => c[2])).toEqual([AC70.id])
+    expect(docApres('FACT-2026-010').status).toBe('pending')
+  })
+
+  it('acomptes déjà tous payés : l’information apparaît dès l’ouverture, aussi sur l’onglet Facture finale', async () => {
+    await liste(SOCIETE_FR, [FACTURE, AC30, { ...AC70, status: 'paid', paidAt: '2026-12-01' }])
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    expect(within(fenetre).getByLabelText('Facture finale')).toBeChecked()
+    expect((fenetre.querySelector('[data-paiement-solde]') as HTMLElement).textContent).toBe(INFO_SOLDE)
+  })
+
+  it('acomptes émis sur le devis : aucune proposition de solde (ils se déduisent d’une facture de solde)', async () => {
+    const SUR_DEVIS = { ...AC70, parentInvoiceNumber: 'DEV-2026-005', acomptePourcentage: 100 }
+    await liste(SOCIETE_FR, [FACTURE, SUR_DEVIS])
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.click(within(ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement).getByRole('checkbox'))
+    expect(fenetre.querySelector('[data-paiement-solde]')).toBeNull()
+  })
+
+  it('document payé : bouton « Date du paiement », date seule préremplie, enregistrée seulement si elle change', async () => {
+    await liste(SOCIETE_FR)
+    const ligne = ligneDe('AC-2026-012')
+    expect(within(ligne).queryByText('Marquer payée')).toBeNull()
+    // Défaut corrigé : « Marquer envoyée » faisait repasser « envoyée » une facture payée.
+    expect(within(ligne).queryByText('Marquer envoyée')).toBeNull()
+    fireEvent.click(within(ligne).getByText('Date du paiement'))
+
+    const fenetre = screen.getByRole('dialog')
+    expect(within(fenetre).queryByText('Que règle ce paiement ?')).toBeNull()
+    const champ = within(fenetre).getByLabelText('Date du paiement AC-2026-012')
+    expect(champ).toHaveValue('2026-11-20')
+    expect(within(fenetre).getByText('Enregistrer le paiement')).toBeDisabled()
+    fireEvent.change(champ, { target: { value: '2026-11-19' } })
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', AC_SUR_DEVIS_PAYE.id, { datePaiement: '2026-11-19' }))
+    expect(docApres('AC-2026-012')).toMatchObject({ status: 'paid', paidAt: '2026-11-19' })
+  })
+
+  it('facture payée avant le 01/12 (sans date) : champ vide, rien d’inventé ; le jour choisi est enregistré', async () => {
+    await liste(SOCIETE_FR, [{ ...FACTURE, status: 'paid' }])
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Date du paiement'))
+    const fenetre = screen.getByRole('dialog')
+    const champ = within(fenetre).getByLabelText('Date du paiement FACT-2026-010')
+    expect(champ).toHaveValue('')
+    expect(within(fenetre).getByText('Enregistrer le paiement')).toBeDisabled()
+    expect(within(fenetre).getByText("Ce paiement n'a pas de date enregistrée : indiquez le jour où il a été reçu.")).toBeInTheDocument()
+    fireEvent.change(champ, { target: { value: '2026-09-15' } })
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+    await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', FACTURE.id, { datePaiement: '2026-09-15' }))
+  })
+
+  it('facture non payée qui garde un ancien jour de paiement : ignoré, date du jour et bouton actif', async () => {
+    await liste(SOCIETE_FR, [{ ...FACTURE, paidAt: '2026-11-20' }])
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    expect(within(fenetre).getByLabelText('Date du paiement FACT-2026-010')).toHaveValue(AUJOURDHUI)
+    expect(within(fenetre).getByText('Enregistrer le paiement')).toBeEnabled()
+  })
+
+  it('facture en retard : « Marquer payée » reste proposé', async () => {
+    await liste(SOCIETE_FR, [{ ...FACTURE, status: 'overdue' }])
+    expect(within(ligneDe('FACT-2026-010')).getByText('Marquer payée')).toBeInTheDocument()
+    expect(within(ligneDe('FACT-2026-010')).queryByText('Marquer envoyée')).toBeNull()
+  })
+
+  it('aucun acompte facturé : la fenêtre rappelle qu’un acompte encaissé se facture d’abord', async () => {
+    await liste(SOCIETE_FR, [FACTURE])
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.click(within(fenetre).getByLabelText('Acomptes'))
+    expect(within(fenetre).getByText("Aucun acompte facturé sur cette facture. Un acompte encaissé se facture d'abord : bouton « → Acompte » de la liste.")).toBeInTheDocument()
+  })
+
+  it('Échap ferme la fenêtre même si le focus est resté sur le bouton de la liste (constaté sur le banc)', async () => {
+    await liste(SOCIETE_FR)
+    const bouton = within(ligneDe('FACT-2026-010')).getByText('Marquer payée')
+    bouton.focus()
+    fireEvent.click(bouton)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.keyDown(bouton, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('un autre document ouvert sans fermer la fenêtre : elle repart de zéro (date enregistrée, pas celle du précédent)', async () => {
+    await liste(SOCIETE_FR)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Facture finale'))
+    expect(within(screen.getByRole('dialog')).getByLabelText('Date du paiement FACT-2026-010')).toHaveValue(AUJOURDHUI)
+    fireEvent.click(within(ligneDe('AC-2026-012')).getByText('Date du paiement'))
+    const fenetre = screen.getByRole('dialog')
+    expect(within(fenetre).getByText('Paiement de AC-2026-012')).toBeInTheDocument()
+    expect(within(fenetre).getByLabelText('Date du paiement AC-2026-012')).toHaveValue('2026-11-20')
+  })
+
+  it('e-mail d’une facture payée : le message part, le statut ne recule pas', async () => {
+    const ouvrir = vi.spyOn(window, 'open').mockImplementation(() => null)
+    await liste(SOCIETE_FR, [FACTURE, { ...AC_SUR_DEVIS_PAYE, clientEmail: 'client@exemple.fr' }])
+    fireEvent.click(within(ligneDe('AC-2026-012')).getByText('Envoyer par email'))
+    expect(ouvrir).toHaveBeenCalledTimes(1)
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    ouvrir.mockRestore()
   })
 })
