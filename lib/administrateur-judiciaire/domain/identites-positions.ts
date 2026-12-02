@@ -94,8 +94,7 @@ import { GROUPE_IDENTITE, QUALITE_IDENTITE, type GroupeIdentite } from '@/lib/da
  *   code » ; CPCE art. L. 100 ne définit pas « professionnel » et n'y renvoie pas : les reprendre ici est une lecture
  *   par analogie, à vérifier.
  *
- * 🔴 Non établi : l'usage de l'adresse reste libre, valeurs Gestéam du champ « Usage » non relevées ; parts sociales
- * d'un associé de SCI qui n'est pas lui-même titulaire d'une position (hors champ).
+ * 🔴 Non établi : l'usage de l'adresse reste libre, valeurs Gestéam du champ « Usage » non relevées.
  * Décision du 30/11/2026 (questions produit, F13) : une adresse est rattachée au syndicat pour lequel le copropriétaire
  * l'a donnée (AdresseDatee.syndicats ; à la saisie, par défaut celui du dossier en cours, « tous les syndicats »
  * seulement à sa demande : syndicatsDUneAdresseSaisie), et une notification n'utilise que les adresses données pour ce
@@ -108,6 +107,14 @@ import { GROUPE_IDENTITE, QUALITE_IDENTITE, type GroupeIdentite } from '@/lib/da
  * que la fiche client désigne pour ce syndicat. Champ imbriqué dans l'identité : aucune version de la base ; écran de
  * saisie : non fait. L'adresse d'un courrier simple (adressePourCourrierSimple) et l'adresse électronique de
  * notification (voie-notification.ts) ne changent pas.
+ * Décision du 30/11/2026 (questions produit, F14) : les parts sociales d'un associé de SCI restent hors champ : pas de
+ * suivi des parts sociales. L'associé d'une société ordinaire n'est pas copropriétaire : c'est la société qui l'est,
+ * représentée par son représentant légal (representantsLegauxA). Un seul cas compte en copropriété, celui de L. 1965
+ * art. 23, al. 1 (relu sur Légifrance le 02/12/2026) : quand plusieurs lots sont attribués à des personnes qui ont
+ * constitué une société propriétaire de ces lots, « chaque associé participe néanmoins à l'assemblée du syndicat »,
+ * avec les voix du lot dont il a la jouissance. Ce cas est couvert par la position « Associé(e) », rangée en pleine
+ * propriété et comptée dans les participations : si une telle société apparaît, vérifier que chaque associé a sa
+ * position « Associé(e) » sur le lot dont il a la jouissance. Aucun code.
  */
 
 const QUALITES_COPROPRIETE = QUALITE_IDENTITE.copropriete

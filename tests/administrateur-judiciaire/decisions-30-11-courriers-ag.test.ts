@@ -16,14 +16,19 @@ import {
   type SignatairePv,
 } from '@/lib/administrateur-judiciaire/domain/envois-electroniques'
 import {
+  QUALITES_POSITION,
   TOUS_LES_SYNDICATS,
   adresseDeNotification,
   adressePourCourrierSimple,
   controlerAdresseDeCourrierSimple,
   controlerAdresseDeNotification,
   controlerAdresses,
+  controlerDroitsLot,
   creerAdresseDatee,
   creerIdentite,
+  creerPosition,
+  estQualiteCopropriete,
+  participationsIdentite,
   syndicatsDUneAdresseSaisie,
   type AdresseDatee,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
@@ -476,5 +481,40 @@ describe('F13 — adresse rattachée au syndicat pour lequel le copropriétaire 
     expect(f13).toMatch(/gardent leur effet actuel.*« syndicat de communication à vérifier »/)
     expect(f13).toMatch(/À la reprise de Gestéam, on suit le jeu de coordonnées que la fiche client désigne pour ce syndicat/)
     expect(f13).toMatch(/D\. 1967 art\. 65, relu sur Légifrance le 02\/12\/2026/)
+  })
+})
+
+// ─── F14 — parts sociales d'un associé de SCI : hors champ ───────────────────────────────────────────────────────
+
+describe('F14 — parts sociales : hors champ ; le cas de L. 1965 art. 23, al. 1 est couvert par la position « Associé(e) »', () => {
+  it('en-tête : la décision F14 remplace la question ; seul l’usage de l’adresse reste non établi', () => {
+    const { texte } = enTeteDuModule('identites-positions')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'), texte.indexOf('Décision du 30/11/2026 (questions produit, F13)'))
+    expect(nonEtabli).toBe("🔴 Non établi : l'usage de l'adresse reste libre, valeurs Gestéam du champ « Usage » non relevées. ")
+    const f14 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F14)'))
+    expect(f14).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F14\) : les parts sociales d'un associé de SCI restent hors champ : pas de suivi des parts sociales/)
+    expect(f14).toMatch(/L\. 1965 art\. 23, al\. 1 \(relu sur Légifrance le 02\/12\/2026\)/)
+    expect(f14).toMatch(/« chaque associé participe néanmoins à l'assemblée du syndicat »/)
+    expect(f14).toMatch(/vérifier que chaque associé a sa position « Associé\(e\) » sur le lot dont il a la jouissance/)
+  })
+
+  it('le code va déjà dans ce sens : « Associé(e) » est une qualité de copropriété, comptée dans les participations', () => {
+    expect(QUALITES_POSITION).toContain('Associé(e)')
+    expect(estQualiteCopropriete('Associé(e)')).toBe(true)
+    const associe = creerPosition({
+      id: 'p-1',
+      identiteId: 'id-associe',
+      lotId: 'lot-12',
+      compteId: 'cpt-12',
+      qualite: 'Associé(e)',
+      part: { numerateur: 1, denominateur: 1 },
+      statut: 'En place',
+      dateEntree: '2026-01-05',
+      dateSortie: null,
+    })
+    // rangée en pleine propriété : seule sur le lot avec sa part entière, le contrôle des droits ne signale rien
+    expect(controlerDroitsLot([associe])).toEqual([])
+    // comptée dans les participations, même avec sa part entière (à la différence d'un plein propriétaire seul)
+    expect(participationsIdentite([associe], [], 'id-associe', JOUR)).toMatchObject([{ lotId: 'lot-12', qualite: 'Associé(e)', statut: 'En place' }])
   })
 })
