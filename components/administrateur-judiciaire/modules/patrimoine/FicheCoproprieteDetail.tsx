@@ -4,7 +4,7 @@ import { LienFiche } from '@/components/administrateur-judiciaire/modules/patrim
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Champ, Grille, GrilleFiche, Section, Tableau } from '@/components/administrateur-judiciaire/ui/FicheBlocs'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
+import { IndicateursMandat, teinteEcheance } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
@@ -64,7 +64,7 @@ export function FicheCoproprieteDetail({
               </span>
               <Pill kind={fiche.statutGestion === 'En gestion' ? 'sage' : 'amber'}>{fiche.statutGestion}</Pill>
               <IndicateursMandat copro={copro} />
-              <Pill kind={copro.pill}>Échéance {formatDateFr(copro.echeance)}</Pill>
+              <Pill kind={teinteEcheance(copro)}>Échéance {formatDateFr(copro.echeance)}</Pill>
             </div>
             {fiche.avertissement && (
               <Alert kind="warn" icon="alert" title="Avertissement">

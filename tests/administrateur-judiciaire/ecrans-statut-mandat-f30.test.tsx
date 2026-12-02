@@ -125,6 +125,24 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     expect(pastilles(boite).slice(0, 3)).toEqual(['En gestion', 'Prorogation demandée', 'Échéance 05/05/2026'])
   })
 
+  it('fiche de la copropriété (Détails) : la pastille « Échéance » garde ses couleurs d’avant', async () => {
+    await rendre(<CoproprietesModule />)
+    await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
+    for (const [nom, couleur] of [
+      ['Résidence Le Méridien', 'sage'],
+      ['Le Clos des Vignes', 'amber'],
+      ['Copropriété Les Tilleuls', 'rust'],
+      ['Villa Montaigne', 'gold'],
+    ] as const) {
+      fireEvent.click(within(blocDe(nom, '.entity-card')).getByRole('button', { name: 'Détails' }))
+      const boite = await screen.findByRole('dialog')
+      const echeance = Array.from(boite.querySelectorAll('.pill')).find((p) => /^Échéance \d/.test(p.textContent ?? ''))
+      expect(Array.from(echeance?.classList ?? []), nom).toContain(couleur)
+      fireEvent.click(within(boite).getAllByRole('button', { name: /Fermer/ })[0])
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+  })
+
   it('fiche 360 : ligne « Statut » du panneau « Mandat »', async () => {
     for (const [code, attendu] of [
       ['LM', ['En gestion']],
@@ -152,8 +170,9 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
       await rendre(<SuiviDossiersModule />)
       fireEvent.click(screen.getAllByRole('button', { name: /Ouvrir dossier/ })[0])
       const boite = await screen.findByRole('dialog')
-      const entete = within(boite).getByLabelText('Statut :').closest('div') as HTMLElement
-      expect(pastilles(entete).filter((p) => INDICATEURS.includes(p)), code).toEqual(attendu)
+      // Même bloc que la liste « Statut : » (retour à la ligne ensemble), et non une pastille isolée plus loin.
+      const blocStatut = within(boite).getByLabelText('Statut :').parentElement as HTMLElement
+      expect(pastilles(blocStatut).filter((p) => INDICATEURS.includes(p)), code).toEqual(attendu)
       cleanup()
     }
   })

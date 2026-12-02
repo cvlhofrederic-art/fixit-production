@@ -29,6 +29,15 @@ export interface IndicateursMandatProps {
   aujourdhui?: string
 }
 
+/**
+ * Teinte de la pastille « Échéance » de la fiche : celle du premier indicateur, sinon celle du statut. La pastille suivait
+ * l'état écrit dans le statut ; sans cette règle, elle passerait au vert avec « En gestion », même terme dépassé.
+ */
+export function teinteEcheance(copro: VueIndicateursMandat & { pill: string }, aujourdhui: string = DATE_DU_JOUR_ISO): string {
+  const [premier] = indicateursDeLaVue(copro, aujourdhui)
+  return premier ? TEINTES_INDICATEURS[premier] : copro.pill
+}
+
 /** Une pastille par indicateur, à placer juste après la pastille du statut. */
 export function IndicateursMandat({ copro, aujourdhui = DATE_DU_JOUR_ISO }: IndicateursMandatProps) {
   return (

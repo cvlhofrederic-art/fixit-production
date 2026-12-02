@@ -270,6 +270,8 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                 marginLeft: 'auto',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'flex-end',
+                flexWrap: 'wrap',
                 gap: 8,
               }}
             >
@@ -297,8 +299,8 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                   <option key={option}>{option}</option>
                 ))}
               </select>
+              <IndicateursMandat copro={copro} />
             </span>
-            <IndicateursMandat copro={copro} />
           </div>
           <div
             style={{
