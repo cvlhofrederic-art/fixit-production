@@ -1,5 +1,6 @@
 import { ajouterMois, dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
+  estBudgetVote,
   realiseBudget,
   type Budget,
   type Exercice,
@@ -134,8 +135,8 @@ import { estPourcentage, type FamilleTraitement, type Traitement } from '@/lib/a
  *     changement de calcul.
  * (m) Décision du 30/11/2026 (questions produit, F123) : tant que le budget de l'exercice n'est pas voté, le dernier
  *     budget voté sert de référence, avec la mention « budget de l'exercice précédent : exercice non voté »
- *     (budgetDeReference) ; le statut du budget est contrôlé (estBudgetVote) : un budget en préparation ne sert jamais de
- *     référence.
+ *     (budgetDeReference) ; le statut du budget est contrôlé (exercices-budgets.estBudgetVote, la même règle que les
+ *     appels de provisions) : un budget en préparation ne sert jamais de référence.
  */
 
 export const MOIS_PAR_AN = 12
@@ -619,25 +620,12 @@ export function controlerHausseFacture(courante: DepenseAnalytique, historique: 
 export const MENTION_BUDGET_EXERCICE_PRECEDENT = 'budget de l’exercice précédent : exercice non voté'
 
 /** Ce que le contrôle lit d'un exercice : sa période, et ce qui dit si son budget est voté. */
-export type ExerciceDuBudget = Pick<Exercice, 'ouverture' | 'cloture' | 'statut' | 'agId' | 'resolutions'>
+export type ExerciceDuBudget = Pick<Exercice, 'ouverture' | 'cloture' | 'statut' | 'resolutions'>
 
 /** Budget d'un exercice, avec l'exercice qui dit son statut. */
 export interface BudgetDExercice {
   exercice: ExerciceDuBudget
   budget: Budget
-}
-
-/** Statuts d'un exercice qui a dépassé le vote de son budget (cycle d'exercices-budgets.ts). */
-const STATUTS_APRES_VOTE: ReadonlySet<Exercice['statut']> = new Set<Exercice['statut']>(['Voté', 'Répart. en cours', 'Réparti'])
-
-/**
- * Décision du 30/11/2026 (questions produit, F123) : contrôle du statut du budget. Il est voté quand l'exercice est
- * « Voté » ou au-delà ET porte l'assemblée et la résolution qui l'approuvent (changerStatutExercice les exige au passage
- * à « Voté »). Un budget en préparation (« Préparation », « Budgété ») ne sert jamais de référence ; un exercice réparti
- * sans vote de son budget (J67, R103) n'a pas de budget voté.
- */
-export function estBudgetVote({ statut, agId, resolutions }: Pick<Exercice, 'statut' | 'agId' | 'resolutions'>): boolean {
-  return STATUTS_APRES_VOTE.has(statut) && texte(agId) !== null && texte(resolutions.budget) !== null
 }
 
 export interface BudgetDeReference {
@@ -650,8 +638,9 @@ export interface BudgetDeReference {
 }
 
 /**
- * Décision du 30/11/2026 (questions produit, F123) : budget de référence de l'alerte de dépense. Le budget de l'exercice
- * s'il est voté ; sinon le dernier budget voté (celui de l'exercice voté le plus récent parmi ceux qui finissent avant
+ * Décision du 30/11/2026 (questions produit, F123) : budget de référence de l'alerte de dépense. Le statut du budget est
+ * contrôlé par exercices-budgets.estBudgetVote, la règle des appels de provisions : un budget en préparation ne sert
+ * jamais de référence. Le budget de l'exercice s'il est voté ; sinon le dernier budget voté (celui de l'exercice voté le plus récent parmi ceux qui finissent avant
  * l'ouverture de l'exercice), avec la mention ; null s'il n'y en a aucun. Même base que les provisions appelées dans ce
  * cas (décret n° 67-223, art. 43, al. 2, relu sur Légifrance le 02/12/2026 : « budget prévisionnel précédemment voté »).
  */
@@ -884,7 +873,7 @@ export interface ParametresBudgetProgressif {
   budget: Budget
   /** Mouvements datés du syndicat (mouvementsBudgetDepuisTraitements). */
   mouvements: MouvementBudgetDate[]
-  /** Exercice contrôlé : sa période, et son statut, qui dit si son budget est voté (estBudgetVote). */
+  /** Exercice contrôlé : sa période, et son statut, qui dit si son budget est voté (exercices-budgets.estBudgetVote). */
   exercice: ExerciceDuBudget
   dateArrete: string
   /** Budgets des exercices antérieurs, pour le repli sur le dernier budget voté ; absent : aucun. */

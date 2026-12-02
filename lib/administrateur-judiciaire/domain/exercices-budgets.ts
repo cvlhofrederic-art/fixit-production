@@ -18,6 +18,9 @@ import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire
  * ou « Budgété » passe donc directement à « Répart. en cours », pour la répartition seulement ; il suit ensuite le
  * cycle jusqu'à « Réparti ». Le passage à « Voté » exige toujours l'assemblée et la résolution du budget.
  *
+ * « Budget voté » : une seule définition pour tout le domaine (estBudgetVote), lue par les appels de provisions
+ * (appels-budget.ts) et par l'alerte de dépense (analytiques.ts ; décision du 30/11/2026, questions produit, F123).
+ *
  * Décision du 30/11/2026 (questions produit, F129) : la saisie d'un exercice se ferme par une action explicite « Clôturer
  * l'exercice », tracée (qui, quand), possible seulement quand l'exercice est « Réparti » (cloturerExercice). Ni le
  * passage à « Réparti », ni l'approbation des comptes par l'assemblée ne la remplacent ; même règle quand
@@ -44,6 +47,9 @@ const passageAdmis = (avant: StatutExercice, apres: StatutExercice): boolean => 
   if (rang >= 0 && CYCLE_EXERCICE.indexOf(apres) === rang + 1) return true
   return apres === 'Répart. en cours' && BUDGET_NON_VOTE.has(avant)
 }
+
+/** Statuts d'un exercice qui a dépassé le vote de son budget (cycle ci-dessus). */
+const STATUTS_APRES_VOTE: ReadonlySet<StatutExercice> = new Set<StatutExercice>(['Voté', 'Répart. en cours', 'Réparti'])
 
 export interface ResolutionsExercice {
   budget: string | null
@@ -118,6 +124,22 @@ export function cloturerExercice(exercice: Exercice, trace: TraceClotureExercice
       `Clôture refusée : l'exercice « ${nom} » est « ${exercice.statut} » ; l'action « Clôturer l'exercice » n'est possible que pour un exercice « ${STATUT_CLOTURABLE} ».`,
     )
   return { ...exercice, clotureTracee: verifierTraceCloture(exercice, trace) }
+}
+
+/**
+ * « Budget voté » : la seule définition du domaine. Les appels de provisions (appels-budget.echeancesBudget ; L. 1965
+ * art. 14-1 : « budget voté ») et l'alerte de dépense (analytiques.budgetDeReference ; décision du 30/11/2026, questions
+ * produit, F123) la lisent toutes deux : un budget sur lequel les provisions sont appelées est le budget de référence de
+ * l'alerte. L'exercice est « Voté » ou au-delà ET porte la résolution qui approuve son budget. Un budget en préparation
+ * (« Préparation », « Budgété ») n'est jamais voté ; un exercice réparti sans vote de son budget (J67, R103) n'a pas de
+ * résolution, donc pas de budget voté.
+ * L'assemblée (agId) n'est pas relue ici : changerStatutExercice l'exige au passage à « Voté », mais creerExercice admet
+ * un exercice repris à « Voté » sans assemblée rattachée, et les provisions étaient déjà appelées sur un tel exercice.
+ * À confirmer par le référent métier : exiger aussi l'assemblée, ou la décision de l'administrateur provisoire qui en
+ * tient lieu, dans cette règle ou dès creerExercice.
+ */
+export function estBudgetVote({ statut, resolutions }: Pick<Exercice, 'statut' | 'resolutions'>): boolean {
+  return STATUTS_APRES_VOTE.has(statut) && Boolean(resolutions.budget?.trim())
 }
 
 export function creerExercice(saisie: SaisieExercice): Exercice {

@@ -13,7 +13,6 @@ import {
   controlerHausseFacture,
   creerFicheAnalytique,
   depensesDepuisTraitements,
-  estBudgetVote,
   ligneDepuisAnalytique,
   mouvementsBudgetDepuisTraitements,
   poidsEcoules,
@@ -23,9 +22,12 @@ import {
   type MouvementBudgetDate,
   type Saisonnalite,
 } from '@/lib/administrateur-judiciaire/domain/analytiques'
-import { creerBudget, type StatutExercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
+import * as moduleAnalytiques from '@/lib/administrateur-judiciaire/domain/analytiques'
+import { echeancesBudget } from '@/lib/administrateur-judiciaire/domain/appels-budget'
+import { creerBudget, creerExercice, estBudgetVote, type StatutExercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import { ecritureFactureVentilee, type LigneFacture } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
 import { PARTS_RECUPERABLES_DECRET_87_713 } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
+import { creerCleRepartition } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 
 /**
@@ -739,7 +741,6 @@ describe('décision du 30/11/2026 (questions produit, F123) — budget de réfé
     ouverture: `${annee}-01-01`,
     cloture: `${annee}-12-31`,
     statut,
-    agId: vote ? `ag-${annee}` : null,
     resolutions: resolutions(vote ? 'R5' : null),
   })
   const budgetDe = (prevuCentimes: number) => creerBudget([{ cle: '001', compte: '60300', rubrique: '240', prevuCentimes }])
@@ -748,7 +749,7 @@ describe('décision du 30/11/2026 (questions produit, F123) — budget de réfé
   /** 250 000 de chauffage engagés au 10/03/2026 : un quart de l'exercice écoulé (parts égales). */
   const mouvements: MouvementBudgetDate[] = [{ date: '2026-02-15', compte: 'TILL.60300.00000.0', cle: '001', rubrique: '240', sens: 'debit', montantCentimes: 250_000 }]
 
-  it('un budget est voté quand l’exercice est « Voté » ou au-delà, avec son assemblée et sa résolution ; jamais en préparation', () => {
+  it('un budget est voté quand l’exercice est « Voté » ou au-delà, avec la résolution qui l’approuve ; jamais en préparation', () => {
     expect(estBudgetVote(exercice(2026, 'Voté'))).toBe(true)
     expect(estBudgetVote(exercice(2026, 'Répart. en cours'))).toBe(true)
     expect(estBudgetVote(exercice(2026, 'Réparti'))).toBe(true)
@@ -758,7 +759,48 @@ describe('décision du 30/11/2026 (questions produit, F123) — budget de réfé
     expect(estBudgetVote(exercice(2026, 'Non géré'))).toBe(false)
     // Exercice réparti sans que son budget ait jamais été voté (J67, R103) : pas de résolution, pas de budget voté.
     expect(estBudgetVote(exercice(2026, 'Réparti', false))).toBe(false)
-    expect(estBudgetVote({ ...exercice(2026, 'Voté'), agId: ' ' })).toBe(false)
+  })
+
+  it('une seule définition de « budget voté » : l’alerte de dépense et les appels de provisions lisent la même règle', () => {
+    // Exercice repris directement à « Voté », avec la résolution R5 mais sans assemblée rattachée : les provisions de
+    // l'art. 14-1 sont appelées, et l'alerte de dépense se calcule sur ce même budget, sans repli ni silence.
+    const repris = creerExercice({
+      coproprieteId: 'copro-tilleuls',
+      nom: '2026',
+      ouverture: '2026-01-01',
+      cloture: '2026-12-31',
+      statut: 'Voté',
+      statutIrc: 'Non déclaré',
+      agId: null,
+      resolutions: resolutions('R5'),
+    })
+    const cles = [creerCleRepartition({ id: 'cle-001', coproprieteId: 'copro-tilleuls', code: '001', libelle: 'Charges générales', lots: [{ lotId: 'lot-1', tantiemes: 1 }] })]
+    const budget = budgetDe(800_000)
+    expect(echeancesBudget({ exercice: repris, budget, cles })).toHaveLength(4)
+    expect(budgetDeReference({ exercice: repris, budget }, [{ exercice: exercice(2025, 'Réparti'), budget: budgetDe(100_000) }])).toMatchObject({ origine: 'exercice', mention: null })
+    expect(controlerBudgetProgressif({ fiche: ficheEgale(), budget, mouvements, exercice: repris, dateArrete: '2026-03-10' })).toMatchObject({ statut: 'alerte', prevuCentimes: 800_000 })
+    // Sur toute la grille (statut, résolution, assemblée), les provisions sont refusées « non voté » exactement quand
+    // l'alerte tient le budget pour non voté.
+    for (const statut of ['Préparation', 'Budgété', 'Voté', 'Répart. en cours', 'Réparti', 'Non géré'] as const)
+      for (const resolution of ['R5', null])
+        for (const agId of ['ag-2026', null]) {
+          const e = { ...repris, statut, agId, resolutions: resolutions(resolution) }
+          const cas = `${statut}, résolution ${resolution}, assemblée ${agId}`
+          if (estBudgetVote(e)) expect(echeancesBudget({ exercice: e, budget, cles }), cas).toHaveLength(4)
+          else expect(() => echeancesBudget({ exercice: e, budget, cles }), cas).toThrow(/non voté/)
+          expect(budgetDeReference({ exercice: e, budget })?.origine ?? null, cas).toBe(estBudgetVote(e) ? 'exercice' : null)
+        }
+  })
+
+  it('garde : ni analytiques.ts ni appels-budget.ts ne portent leur propre liste des statuts d’un budget voté', () => {
+    expect(moduleAnalytiques).not.toHaveProperty('estBudgetVote')
+    for (const module of ['analytiques', 'appels-budget']) {
+      const code = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8')
+        .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+        .replaceAll(/\/\/.*$/gm, '')
+      expect(code, module).toMatch(/estBudgetVote\(/)
+      expect(code, module).not.toMatch(/'Voté'|STATUTS_BUDGET_VOTE|STATUTS_APRES_VOTE/)
+    }
   })
 
   it('budget de l’exercice voté : il sert de référence, sans mention', () => {
@@ -841,7 +883,7 @@ describe('décisions du 30/11/2026 — en-tête d’analytiques.ts : questions (
   it('F121, F122 et F123 sont des décisions : les trois questions ne sont plus posées', () => {
     expect(source).toMatch(/\(k\) Décision du 30\/11\/2026 \(questions produit, F121\) : règle gardée : la clé du syndicat l'emporte sur celle de la fiche du cabinet ; sans aucune clé, pas de ligne.*une ligne de facture peut remplacer la clé ou le compte de son analytique, avec un motif obligatoire et une trace/)
     expect(source).toMatch(/\(l\) Décision du 30\/11\/2026 \(questions produit, F122\) : aucun seuil d'alerte actif par défaut.*factures comparées en TTC.*le hors taxe ne sert qu'à l'assiette des honoraires/)
-    expect(source).toMatch(/\(m\) Décision du 30\/11\/2026 \(questions produit, F123\) : tant que le budget de l'exercice n'est pas voté, le dernier budget voté sert de référence, avec la mention.*un budget en préparation ne sert jamais de référence/)
+    expect(source).toMatch(/\(m\) Décision du 30\/11\/2026 \(questions produit, F123\) : tant que le budget de l'exercice n'est pas voté, le dernier budget voté sert de référence, avec la mention.*exercices-budgets\.estBudgetVote.*la même règle que les appels de provisions.*un budget en préparation ne sert jamais de référence/)
     expect(source).not.toMatch(/La clé est-elle portée par la fiche du cabinet ou par le syndicat \?/)
     expect(source).not.toMatch(/comparaison des factures en TTC \(retenu\) ou en HT \?/)
     expect(source).not.toMatch(/Quel budget de référence tant que le budget de l'exercice n'est pas voté \?/)
