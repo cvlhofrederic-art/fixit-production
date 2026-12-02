@@ -48,19 +48,24 @@ function requete(simu: SimulationDevisSync, table: string) {
   const filtres: Array<(l: Ligne) => boolean> = []
   let borne = Number.POSITIVE_INFINITY
   const lignes = () => (simu.tables[table] ?? []).filter((l) => filtres.every((f) => f(l))).slice(0, borne)
-  const q = {
+  // Requête attendue telle quelle (`await from(t).select().eq()…limit(n)`) : une vraie promesse, lue au tour suivant,
+  // une fois la chaîne de filtres posée.
+  const attendue = Promise.resolve().then(() => ({ data: lignes(), error: null }))
+  const q = Object.assign(attendue, {
     select: (colonnes = '*') => { simu.lectures.push({ table, colonnes }); return q },
     eq: (c: string, v: unknown) => { filtres.push((l) => l[c] === v); return q },
     neq: (c: string, v: unknown) => { filtres.push((l) => l[c] !== v); return q },
     in: (c: string, vs: unknown[]) => { filtres.push((l) => vs.includes(l[c])); return q },
     limit: (n: number) => { borne = n; return q },
-    maybeSingle: async () => {
+    maybeSingle: () => {
       const r = lignes()
-      return r.length > 1 ? { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned' } } : { data: r[0] ?? null, error: null }
+      return Promise.resolve(r.length > 1
+        ? { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned' } }
+        : { data: r[0] ?? null, error: null })
     },
-    then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve({ data: lignes(), error: null }).then(ok, ko),
-    upsert: (ligne: Ligne, opts: { onConflict: string }) => ({ select: () => ({ single: async () => upsert(simu, table, ligne, opts.onConflict) }) }),
-  }
+    upsert: (ligne: Ligne, opts: { onConflict: string }) =>
+      ({ select: () => ({ single: () => Promise.resolve(upsert(simu, table, ligne, opts.onConflict)) }) }),
+  })
   return q
 }
 
