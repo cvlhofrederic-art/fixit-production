@@ -10,7 +10,7 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 /**
  * Mise en page du module (aj-correctifs.css), décisions du référent métier du 28/11/2026 sur les pages de validation de
  * la PR « En-têtes et affichage » (points 3, 4 et 6) et des suites de la PR 799 (point 4 de la PR « téléphone »), toutes
- * au choix A, « PR à part » :
+ * au choix A, « PR à part », et décision du 02/12/2026 (#908 point 2) pour l'icône au-dessus de 768 px :
  * - le fil de la barre du haut (« Banque & recouvrement ») était tronqué sur ordinateur : la barre de recherche se réduit
  *   avant lui ;
  * - l'écran « AG élective » gardait ses deux panneaux côte à côte sur téléphone (grille écrite en ligne) ;

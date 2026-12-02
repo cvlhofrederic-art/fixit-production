@@ -184,7 +184,8 @@
 /*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
- * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone »).
+ * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
+ * l'icône au-dessus de 768 px).
  * Tests : tests/administrateur-judiciaire/correctifs-mise-en-page-module.test.tsx.
  */
 
@@ -229,8 +230,8 @@
 @media (max-width: 1024px){#aj-root .tbl tbody tr:hover td:first-child{background:var(--cream)}}
 
 /*
- * Icône des en-têtes de panneau écrasée en pastille étroite, sur tous les panneaux (de 0 à 26 px sur téléphone, 15 à 27 px
- * au-dessus selon le panneau et la largeur, au lieu de 28 px) : dans l'en-tête en ligne (flex), l'icône rétrécissait avec le
+ * Icône des en-têtes de panneau écrasée en pastille étroite, sur tous les panneaux (de 0 à 26 px sur téléphone, jusqu'à
+ * 14 px au-dessus selon le panneau et la largeur, au lieu de 28 px) : dans l'en-tête en ligne (flex), l'icône rétrécissait avec le
  * titre. Une seule règle, pour tous les panneaux et à toutes les largeurs (téléphone : décision du 28/11/2026 ; au-dessus :
  * décision du 02/12/2026, page « Suites du 01/12 », #908 point 2) : elle garde ses 28 px. Les tableaux en fiches ne sont pas
  * concernés.
