@@ -122,8 +122,8 @@
  * « Banque et recouvrement » (décision du 28/11/2026, page de validation de la PR 855, points 5 et 6 : « Nouvel arrêté »
  * coupé sur deux lignes à 375 px, titre sur deux lignes à côté du bouton à 320 px).
  * Ce dernier en-tête garde en plus son titre sur une ligne (Panel, propriété titreUneLigne, décision du 02/12/2026, #911
- * point 1) : avec les seuls 120 px, son titre se coupait encore à côté du bouton de 392 à 413 px (363 à 409 px avec un
- * arrêté en cours). Son bloc garde au moins la largeur du titre : sinon, le bouton passe dessous.
+ * point 1) : avec les seuls 120 px, son titre se coupait encore à côté du bouton de 392 à 413 px (de 363 px à environ
+ * 410 px avec un arrêté en cours, selon la date). Son bloc garde au moins la largeur du titre : sinon, le bouton passe dessous.
  * Test : correctifs-entetes-affichage.test.tsx, qui relève aussi tout autre en-tête qui le demanderait.
  */
 @media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:1 1 120px;min-width:0}}

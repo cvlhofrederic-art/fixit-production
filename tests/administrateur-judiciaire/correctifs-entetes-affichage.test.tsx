@@ -117,6 +117,11 @@ describe('« Rapprochement » : le titre reste sur une ligne, le bouton passe de
   it('RapprochementPanel.tsx le demande, et lui seul dans le module', () => {
     const demandes = fichiersTsx().filter((fichier) => fichier !== 'ui/Panel.tsx' && lireSource(...fichier.split('/')).includes('titreUneLigne'))
     expect(demandes).toEqual(['modules/finances/tresorerie/RapprochementPanel.tsx'])
+    // Propriété seule sur sa ligne, dans le bon panneau : ni coupée (titreUneLigne={false}), ni citée dans un commentaire.
+    const panneau = ouverturesDePanel(lireSource('modules', 'finances', 'tresorerie', 'RapprochementPanel.tsx')).find(({ proprietes }) =>
+      proprietes.includes('sub="Arrêtés successifs par compte'),
+    )
+    expect(panneau?.proprietes.split(/\r?\n/).map((ligne) => ligne.trim())).toContain('titreUneLigne')
   })
 
   for (const largeur of [320, 375, 393, 412, 768])
