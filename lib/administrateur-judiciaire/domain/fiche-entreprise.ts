@@ -10,7 +10,11 @@ import type { ServiceCabinet } from '@/lib/data/referentiels-gesteam-judiciaire'
  *   attestations RC décennale et RCP, Webteam ;
  * - tranche 39 : onglet Demandes et réglages de relance par service (devis, interventions : délai de relance, nombre
  *   maximum de demandes en cours, seuil d'alerte) ; relances dues et seuils lus par relance-demandes.ts (point 46).
- *   🔴 Valeurs par défaut des relances (nouvelleFicheEntreprise) non relevées dans Gestéam : à valider par Frédéric.
+ *   Décision du 30/11/2026 (questions produit, F75) : les valeurs par défaut des relances (RELANCES_PAR_DEFAUT, non
+ *   relevées dans Gestéam) sont gardées comme valeurs par défaut, à afficher sur la fiche avec la mention « valeurs par
+ *   défaut du cabinet, à ajuster » (MENTION_RELANCES_PAR_DEFAUT ; affichage non codé : écran) ; le cabinet peut les
+ *   changer une fois pour toutes dans un réglage commun, qui vaut pour toutes les nouvelles fiches
+ *   (ReglagesCabinetFicheEntreprise.relancesParDefaut, passé à nouvelleFicheEntreprise ; absent : ces valeurs).
  * Les échéances RC décennale et RCP restent portées par Prestataire (rcDecennaleEcheance, rcpEcheance, tranche 15).
  * 🔵 Seuil d'alerte « échoit bientôt » : choix d'affichage, sans texte.
  */
@@ -127,8 +131,63 @@ export function etatVigilance(le: string | null, date: string): EtatAttestation 
   return { etat: date < limite ? 'À jour' : 'À renouveler', jusquAu: limite }
 }
 
-/** Fiche complétée des valeurs par défaut (réglages de relance et de règlement courants, aucune pièce). */
-export function nouvelleFicheEntreprise(propre: Partial<FicheEntreprise> = {}): FicheEntreprise {
+/**
+ * Réglages de relance d'une fiche neuve (Décision du 30/11/2026, questions produit, F75 : valeurs gardées comme valeurs
+ * par défaut) — devis : relance après 8 jours, 5 demandes en cours au plus, alerte au-delà de 4 ; interventions : 3 jours,
+ * 10, 8. Aucun texte ne fixe ces valeurs : règles de gestion du cabinet.
+ */
+export const RELANCES_PAR_DEFAUT: RelancesService = Object.freeze({
+  devis: Object.freeze({ delaiRelanceJours: 8, maxDemandesEnCours: 5, alerteAuDela: 4 }),
+  interventions: Object.freeze({ delaiRelanceJours: 3, maxDemandesEnCours: 10, alerteAuDela: 8 }),
+})
+
+/** Mention à afficher sur la fiche à côté des réglages de relance encore par défaut (F75 ; affichage : écran, non codé). */
+export const MENTION_RELANCES_PAR_DEFAUT = 'valeurs par défaut du cabinet, à ajuster'
+
+/**
+ * Réglage commun du cabinet pour les fiches entreprise (Décision du 30/11/2026, questions produit, F75) : ses réglages de
+ * relance valent pour toutes les nouvelles fiches ; absent ou null : RELANCES_PAR_DEFAUT. Enregistrement du réglage : à
+ * brancher (aucune table ici).
+ */
+export interface ReglagesCabinetFicheEntreprise {
+  relancesParDefaut?: RelancesService | null
+}
+
+const COLONNES_RELANCE = ['devis', 'interventions'] as const
+
+function verifierRelanceDuCabinet(colonne: (typeof COLONNES_RELANCE)[number], r: RelanceEntreprise): void {
+  const entier = (n: number, minimum: number): boolean => Number.isInteger(n) && n >= minimum
+  if (!entier(r.delaiRelanceJours, 1) || !entier(r.maxDemandesEnCours, 1) || !entier(r.alerteAuDela, 0))
+    throw new Error(
+      `Réglage du cabinet, relances des ${colonne} : nombres entiers attendus (délai de relance et maximum de demandes en cours au moins égaux à 1, seuil d'alerte positif ou nul).`,
+    )
+}
+
+/** Réglages de relance d'une fiche neuve : ceux du cabinet s'il en a réglé, sinon RELANCES_PAR_DEFAUT ; toujours une copie. */
+function relancesDUneFicheNeuve(reglages: ReglagesCabinetFicheEntreprise): RelancesService {
+  const source = reglages.relancesParDefaut ?? RELANCES_PAR_DEFAUT
+  for (const colonne of COLONNES_RELANCE) verifierRelanceDuCabinet(colonne, source[colonne])
+  return { devis: { ...source.devis }, interventions: { ...source.interventions } }
+}
+
+/**
+ * Les réglages de relance de la fiche sont encore ceux d'une fiche neuve (réglage du cabinet, sinon RELANCES_PAR_DEFAUT) :
+ * la fiche les montre alors avec MENTION_RELANCES_PAR_DEFAUT (F75 ; affichage non codé).
+ */
+export function relancesSontParDefaut(fiche: Pick<FicheEntreprise, 'relances'>, reglages: ReglagesCabinetFicheEntreprise = {}): boolean {
+  const neuves = relancesDUneFicheNeuve(reglages)
+  return COLONNES_RELANCE.every((colonne) => {
+    const [a, b] = [fiche.relances[colonne], neuves[colonne]]
+    return a.delaiRelanceJours === b.delaiRelanceJours && a.maxDemandesEnCours === b.maxDemandesEnCours && a.alerteAuDela === b.alerteAuDela
+  })
+}
+
+/**
+ * Fiche complétée des valeurs par défaut (réglages de relance et de règlement courants, aucune pièce). Réglages de
+ * relance : ceux du réglage commun du cabinet, à défaut RELANCES_PAR_DEFAUT (Décision du 30/11/2026, questions produit,
+ * F75) ; un réglage propre à la fiche (`propre.relances`) prévaut.
+ */
+export function nouvelleFicheEntreprise(propre: Partial<FicheEntreprise> = {}, reglagesCabinet: ReglagesCabinetFicheEntreprise = {}): FicheEntreprise {
   return {
     numero: '',
     type: 'Fournisseur',
@@ -148,10 +207,7 @@ export function nouvelleFicheEntreprise(propre: Partial<FicheEntreprise> = {}): 
     intervientPour: [],
     exclueDe: [],
     reglement: { mode: 'Virement', delaiJours: 30, unVirementPar: 'Facture', priorite: 2, iban: null, bic: null },
-    relances: {
-      devis: { delaiRelanceJours: 8, maxDemandesEnCours: 5, alerteAuDela: 4 },
-      interventions: { delaiRelanceJours: 3, maxDemandesEnCours: 10, alerteAuDela: 8 },
-    },
+    relances: relancesDUneFicheNeuve(reglagesCabinet),
     demandes: [],
     notes: '',
     extranet: { publie: true, acces: false },
