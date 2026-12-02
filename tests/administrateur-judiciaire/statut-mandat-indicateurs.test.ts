@@ -16,9 +16,11 @@ import { enTeteDuModule } from './en-tete-module'
 
 /**
  * Décision du 30/11/2026 (questions produit, F30) : un seul champ « statut », limité aux cinq valeurs Gestéam. Un mandat
- * est créé « En gestion » ; les « En cours » déjà enregistrés sont convertis une seule fois ; « Échéance proche »,
+ * est créé « En gestion » ; les « En cours » déjà enregistrés sont convertis une seule fois ; « Fin de mission proche »,
  * « Prorogation demandée » et « Notification en cours » sont des indicateurs calculés, jamais écrits dans le statut ;
- * toute autre valeur reste signalée inconnue, et le mandat reste suivi.
+ * toute autre valeur reste signalée inconnue, et le mandat reste suivi. « Fin de mission proche » s'appelait « Échéance
+ * proche » jusqu'à la décision du 02/12/2026 (PR 927, point 3) ; l'ancien nom reste celui des statuts de la maquette déjà
+ * enregistrés.
  */
 
 const AUJOURDHUI = '2026-06-04' // jeudi
@@ -74,7 +76,7 @@ describe('indicateurs calculés à côté du statut (F30)', () => {
   it('trois indicateurs, dont aucun libellé n’est une valeur du statut', () => {
     expect(INDICATEURS_MANDAT).toEqual(['echeance_proche', 'prorogation_demandee', 'notification_en_cours'])
     expect(LIBELLES_INDICATEURS_MANDAT).toEqual({
-      echeance_proche: 'Échéance proche',
+      echeance_proche: 'Fin de mission proche',
       prorogation_demandee: 'Prorogation demandée',
       notification_en_cours: 'Notification en cours',
     })
@@ -86,7 +88,7 @@ describe('indicateurs calculés à côté du statut (F30)', () => {
     expect(indicateursMandat({ echeanceLe: '2027-03-12', prorogationDemandeeLe: null, notificationOrdonnance: 'Effectuée' }, AUJOURDHUI)).toEqual([])
   })
 
-  it('« Échéance proche » : échéance de la mission dans les 90 jours, jour même compris', () => {
+  it('« Fin de mission proche » : échéance de la mission dans les 90 jours, jour même compris', () => {
     expect(JOURS_ECHEANCE_PROCHE).toBe(90)
     const proche = (echeanceLe: string | null) => indicateursMandat({ echeanceLe }, AUJOURDHUI).includes('echeance_proche')
     expect(proche('2026-07-22')).toBe(true)

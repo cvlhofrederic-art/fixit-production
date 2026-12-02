@@ -20,13 +20,16 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
  * Écrans du mandat, décision du 30/11/2026 (questions produit, F30) : le statut du mandat est une des cinq valeurs
- * Gestéam ; « Échéance proche », « Prorogation demandée » et « Notification en cours » s'affichent à côté, calculés, et
- * le filtre des missions lit l'indicateur.
+ * Gestéam ; « Fin de mission proche », « Prorogation demandée » et « Notification en cours » s'affichent à côté, calculés,
+ * et le filtre des missions lit l'indicateur.
+ * Décision du 02/12/2026 (PR 927, point 3) : la pastille du mandat s'appelle « Fin de mission proche » sur tous les écrans
+ * (« Échéance proche » reste le nom du suivi de la prochaine tâche, 5 jours) ; dans la fenêtre du dossier, la liste
+ * s'appelle « État du dossier » et le pied donne l'état choisi dans cette liste, plus le statut du mandat.
  * Démonstration : jour du 04/06/2026 ; Le Clos des Vignes (échéance le 22/07/2026), Les Tilleuls (prorogation demandée
  * le 20/04/2026, échéance du 05/05/2026 dépassée), Villa Montaigne (notification en cours), Le Méridien (rien).
  */
 
-const INDICATEURS = ['Échéance proche', 'Prorogation demandée', 'Notification en cours']
+const INDICATEURS = ['Fin de mission proche', 'Prorogation demandée', 'Notification en cours']
 
 async function reinitialiser(): Promise<void> {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
@@ -57,6 +60,19 @@ const blocDe = (texte: string, selecteur: string): HTMLElement => {
   return bloc as HTMLElement
 }
 
+/** Fenêtre du dossier (écran « Suivi des dossiers », bouton « Ouvrir dossier »). */
+async function ouvrirDossier(code: string): Promise<HTMLElement> {
+  useSelectionDossier.setState({ code, coproprietaireId: null })
+  await rendre(<SuiviDossiersModule />)
+  fireEvent.click(screen.getAllByRole('button', { name: /Ouvrir dossier/ })[0])
+  return screen.findByRole('dialog')
+}
+
+const listeEtat = (boite: HTMLElement) => within(boite).getByLabelText('État du dossier :') as HTMLSelectElement
+
+/** Texte du pied de la fenêtre, à gauche des boutons. */
+const pied = (boite: HTMLElement): string => boite.querySelector('.modal-foot > span')?.textContent ?? ''
+
 beforeEach(reinitialiser)
 
 afterEach(() => {
@@ -70,7 +86,7 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     const panneau = blocDe('État des mandats', '.panel')
     const ligneDe = (nom: string) => pastilles(within(panneau).getByText(nom).closest('.list-row') as HTMLElement)
     expect(ligneDe('Résidence Le Méridien')).toEqual(['En gestion'])
-    expect(ligneDe('Le Clos des Vignes')).toEqual(['En gestion', 'Échéance proche'])
+    expect(ligneDe('Le Clos des Vignes')).toEqual(['En gestion', 'Fin de mission proche'])
     expect(ligneDe('Copropriété Les Tilleuls')).toEqual(['En gestion', 'Prorogation demandée'])
     expect(ligneDe('Villa Montaigne')).toEqual(['En gestion', 'Notification en cours'])
   })
@@ -80,7 +96,7 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     await waitFor(() => expect(screen.getAllByText('Villa Montaigne').length).toBeGreaterThan(0))
     const mission = (rg: string) => pastilles(screen.getByText(`RG ${rg}`).parentElement as HTMLElement)
     expect(mission('26/00892')).toEqual(['art. 46 — carence', 'En gestion'])
-    expect(mission('25/03517')).toEqual(['art. 46 — carence', 'En gestion', 'Échéance proche'])
+    expect(mission('25/03517')).toEqual(['art. 46 — carence', 'En gestion', 'Fin de mission proche'])
     expect(mission('24/04521')).toEqual(['art. 29-1 — difficulté', 'En gestion', 'Prorogation demandée'])
     expect(mission('26/01044')).toEqual(['art. 46 — carence', 'En gestion', 'Notification en cours'])
   })
@@ -112,7 +128,7 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
     const carte = (nom: string) => pastilles(blocDe(nom, '.entity-card'))
     expect(carte('Résidence Le Méridien')).toEqual(['En gestion', 'art. 46 — carence'])
-    expect(carte('Le Clos des Vignes')).toEqual(['En gestion', 'Échéance proche', 'art. 46 — carence'])
+    expect(carte('Le Clos des Vignes')).toEqual(['En gestion', 'Fin de mission proche', 'art. 46 — carence'])
     expect(carte('Copropriété Les Tilleuls')).toEqual(['En gestion', 'Prorogation demandée', 'art. 29-1 — difficulté'])
     expect(carte('Villa Montaigne')).toEqual(['En gestion', 'Notification en cours', 'art. 46 — carence'])
   })
@@ -146,7 +162,7 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
   it('fiche 360 : ligne « Statut » du panneau « Mandat »', async () => {
     for (const [code, attendu] of [
       ['LM', ['En gestion']],
-      ['CV', ['En gestion', 'Échéance proche']],
+      ['CV', ['En gestion', 'Fin de mission proche']],
       ['TL', ['En gestion', 'Prorogation demandée']],
       ['VM', ['En gestion', 'Notification en cours']],
     ] as const) {
@@ -159,20 +175,53 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     }
   })
 
-  it('fenêtre de suivi du dossier : l’indicateur est à côté du statut', async () => {
+  it('fenêtre de suivi du dossier : l’indicateur est à côté de l’état du dossier', async () => {
     for (const [code, attendu] of [
       ['LM', []],
-      ['CV', ['Échéance proche']],
+      ['CV', ['Fin de mission proche']],
       ['TL', ['Prorogation demandée']],
       ['VM', ['Notification en cours']],
     ] as const) {
-      useSelectionDossier.setState({ code, coproprietaireId: null })
-      await rendre(<SuiviDossiersModule />)
-      fireEvent.click(screen.getAllByRole('button', { name: /Ouvrir dossier/ })[0])
-      const boite = await screen.findByRole('dialog')
-      // Même bloc que la liste « Statut : » (retour à la ligne ensemble), et non une pastille isolée plus loin.
-      const blocStatut = within(boite).getByLabelText('Statut :').parentElement as HTMLElement
-      expect(pastilles(blocStatut).filter((p) => INDICATEURS.includes(p)), code).toEqual(attendu)
+      const boite = await ouvrirDossier(code)
+      // Même bloc que la liste « État du dossier : » (retour à la ligne ensemble), et non une pastille isolée plus loin.
+      const blocEtat = listeEtat(boite).parentElement as HTMLElement
+      expect(pastilles(blocEtat).filter((p) => INDICATEURS.includes(p)), code).toEqual(attendu)
+      cleanup()
+    }
+  })
+
+  it('fenêtre de suivi du dossier : la liste s’appelle « État du dossier » et garde ses quatre choix', async () => {
+    const boite = await ouvrirDossier('CV')
+    expect(within(boite).queryByLabelText('Statut :')).toBeNull()
+    expect(Array.from(listeEtat(boite).options).map((o) => o.textContent)).toEqual([
+      'En cours',
+      'En attente de pièces',
+      'À valider',
+      'Clôturé',
+    ])
+  })
+
+  it('fenêtre de suivi du dossier : le pied donne l’état choisi dans la liste, dès l’ouverture et après un choix', async () => {
+    for (const code of ['LM', 'CV', 'TL', 'VM']) {
+      const boite = await ouvrirDossier(code)
+      expect(listeEtat(boite).value, code).toBe('En cours')
+      expect(pied(boite), code).toMatch(/étapes · En cours$/)
+      fireEvent.change(listeEtat(boite), { target: { value: 'À valider' } })
+      expect(listeEtat(boite).value, code).toBe('À valider')
+      expect(pied(boite), code).toMatch(/étapes · À valider$/)
+      cleanup()
+    }
+  })
+
+  it('fenêtre de suivi du dossier : « Échéance proche » ne désigne plus que la prochaine tâche (5 jours)', async () => {
+    // Les Tilleuls : mission échue (aucune « fin proche »), tâche à 5 jours au plus. Le Clos des Vignes : l'inverse.
+    for (const [code, mission, tache] of [
+      ['TL', 0, 1],
+      ['CV', 1, 0],
+    ] as const) {
+      const textes = pastilles(await ouvrirDossier(code))
+      expect(textes.filter((p) => p === 'Fin de mission proche'), code).toHaveLength(mission)
+      expect(textes.filter((p) => p === 'Échéance proche'), code).toHaveLength(tache)
       cleanup()
     }
   })

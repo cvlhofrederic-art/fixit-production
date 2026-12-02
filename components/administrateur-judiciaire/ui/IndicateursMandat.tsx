@@ -9,10 +9,10 @@ import {
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
- * Indicateurs du mandat affichés à côté de son statut (décision du 30/11/2026, questions produit, F30) : « Échéance
- * proche », « Prorogation demandée », « Notification en cours ». Calculés à chaque affichage depuis l'échéance, la
- * demande de prorogation datée et l'état de la notification de l'ordonnance (statut-mandat.indicateursDeLaVue) ; jamais
- * écrits dans le statut. Sans indicateur, rien n'est rendu.
+ * Indicateurs du mandat affichés à côté de son statut (décision du 30/11/2026, questions produit, F30) : « Fin de mission
+ * proche » (nom choisi par la décision du 02/12/2026, PR 927, point 3), « Prorogation demandée », « Notification en
+ * cours ». Calculés à chaque affichage depuis l'échéance, la demande de prorogation datée et l'état de la notification de
+ * l'ordonnance (statut-mandat.indicateursDeLaVue) ; jamais écrits dans le statut. Sans indicateur, rien n'est rendu.
  */
 
 /** Teintes que la maquette donnait à ces trois états quand ils étaient écrits dans le statut. */

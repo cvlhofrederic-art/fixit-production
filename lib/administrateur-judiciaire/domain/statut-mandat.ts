@@ -72,16 +72,20 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   mandat est créé « En gestion » (STATUT_MANDAT_A_LA_CREATION ; db/donnees-store.ts et données de démonstration), et
  *   non plus « En cours » ; les « En cours » déjà enregistrés sont convertis une seule fois en « En gestion »
  *   (convertirStatutMaquette, conversionsStatutsMandats ; appliqué au chargement des mandats et tracé au journal
- *   d'activité, db/donnees-store.ts). « Échéance proche », « Prorogation demandée » et « Notification en cours » ne sont
- *   plus des statuts : ce sont des indicateurs calculés (indicateursMandat) depuis l'échéance de la mission, la demande
- *   de prorogation datée (Mandat.prorogationDemandeeLe) et l'état de la notification de l'ordonnance
- *   (Mandat.notifOrdonnance), affichés à côté du statut sans y être écrits. Toute autre valeur reste signalée inconnue,
- *   et le mandat reste suivi : la lecture du statut (lireStatutMandat) ne change pas. 🔵 Choix de VitFix, à confirmer
+ *   d'activité, db/donnees-store.ts). « Échéance proche » (« Fin de mission proche » depuis le 02/12/2026, ci-dessous),
+ *   « Prorogation demandée » et « Notification en cours » ne sont plus des statuts : ce sont des indicateurs calculés
+ *   (indicateursMandat) depuis l'échéance de la mission, la demande de prorogation datée (Mandat.prorogationDemandeeLe)
+ *   et l'état de la notification de l'ordonnance (Mandat.notifOrdonnance), affichés à côté du statut sans y
+ *   être écrits. Toute autre valeur reste signalée inconnue, et le mandat reste suivi : la lecture du statut
+ *   (lireStatutMandat) ne change pas. 🔵 Choix de VitFix, à confirmer
  *   par le référent métier : l'échéance est « proche » à 90 jours au plus, jour même compris (seuil de l'écran
  *   Ordonnances & missions), et une échéance dépassée n'est plus « proche » ; la prorogation est « demandée » à compter
  *   de la date de la demande, tant que cette date reste enregistrée ; la notification est « en cours » quand son état
  *   enregistré vaut « En cours » (« À notifier » ne l'est pas). Aucun indicateur n'est borné par le statut : ils disent
  *   des faits du mandat.
+ * - Décision du 02/12/2026 (PR 927, point 3) : l'indicateur « Échéance proche » s'affiche « Fin de mission proche » sur tous
+ *   les écrans ; « Échéance proche » reste le nom du suivi de la prochaine tâche (domain/suivi-dossiers.ts, 5 jours), et
+ *   celui des statuts de la maquette déjà enregistrés.
  * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
  *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
  *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
@@ -435,7 +439,7 @@ export const INDICATEURS_MANDAT = ['echeance_proche', 'prorogation_demandee', 'n
 export type IndicateurMandat = (typeof INDICATEURS_MANDAT)[number]
 
 export const LIBELLES_INDICATEURS_MANDAT: Readonly<Record<IndicateurMandat, string>> = {
-  echeance_proche: 'Échéance proche',
+  echeance_proche: 'Fin de mission proche',
   prorogation_demandee: 'Prorogation demandée',
   notification_en_cours: 'Notification en cours',
 }
@@ -457,7 +461,7 @@ export interface FaitsIndicateursMandat {
 }
 
 /**
- * Indicateurs du mandat au jour donné : « Échéance proche » (échéance du jour à JOURS_ECHEANCE_PROCHE jours ; une
+ * Indicateurs du mandat au jour donné : « Fin de mission proche » (échéance du jour à JOURS_ECHEANCE_PROCHE jours ; une
  * échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus tard du jour), « Notification en
  * cours » (état enregistré « En cours », aux espaces près). Aucun n'est écrit dans le statut.
  */
