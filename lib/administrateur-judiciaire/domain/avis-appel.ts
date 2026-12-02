@@ -242,7 +242,16 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   du fonds retenue pour l'échéance, bornée au plafond ; au-delà du plafond de la résolution, l'avis est bloqué
  *   (emploi_superieur_au_plafond) ; au-delà d'un réglage du cabinet, simple avertissement. La forme du réglage (un montant
  *   par échéance) reste à confirmer ; la saisie du plafond de la résolution sur l'opération (travaux-operations.ts) et
- *   l'enregistrement du réglage restent à brancher.
+ *   l'enregistrement du réglage restent à brancher ;
+ * - Décision du 30/11/2026 (questions produit, F117) : modèle de courrier « Copie de la décision de l'administrateur
+ *   provisoire » (gabarits-courrier.ts, copie_decision_administrateur_provisoire) : il reprend la décision (date, numéro
+ *   au registre des décisions), l'ordonnance qui fonde ses pouvoirs, et joint l'avis d'appel. L'avertissement
+ *   decision_a_joindre reste tant que le courrier n'est pas relié à l'avis (DecisionAdministrateurEcheance.courrierCopieId)
+ *   et disparaît quand il l'est. D. 1967 art. 62-9, relu sur Légifrance le 02/12/2026 (en vigueur depuis le 04/06/2004) :
+ *   « L'administrateur provisoire adresse copie aux copropriétaires de la ou des décisions prises et joint, s'il y a lieu,
+ *   l'appel de fonds correspondant » ; art. 62-8 : ses décisions sont mentionnées, à leur date, sur le registre des
+ *   décisions (le texte ne parle pas de numéro : c'est celui que le cabinet porte au registre). Enregistrement du lien et
+ *   écran : à brancher.
  *
  * 🔴 Non établi (questions pour le référent métier ou Frédéric) :
  * - pré-notification de 14 jours calendaires, séquence FRST facultative depuis 2016, caducité d'un mandat inutilisé
@@ -250,8 +259,6 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   pas des textes de loi ; v1.1 et v1.2 non lues ;
  * - « Le reste hors prélèvement et l'appel d'un compte en contentieux se règlent-ils par virement, ou selon le mode
  *   "Encaissement" (« Hors budget ») de l'onglet Banque ? » (VitFix : virement, à défaut chèque) ;
- * - « Copie des décisions de l'administrateur provisoire (art. 62-9) : faut-il un gabarit de courrier propre, auquel
- *   l'avis serait joint ? » (VitFix : avertissement « decision_a_joindre ») ;
  * - « Mandat jamais utilisé : la caducité de 36 mois court-elle de sa signature ? » (VitFix : non contrôlée) ;
  * - plafond d'emploi par lot (part du fonds attachée au lot, point 20) : non fait.
  */
@@ -566,6 +573,12 @@ export interface DecisionAdministrateurEcheance {
   echeanceId: string
   /** Référence de la décision, dont la copie accompagne l'avis. */
   decision: string
+  /**
+   * Décision du 30/11/2026 (questions produit, F117) : courrier « Copie de la décision de l'administrateur provisoire »
+   * (gabarits-courrier.ts, copie_decision_administrateur_provisoire) relié à l'avis ; absent, null ou vide : pas encore
+   * relié, l'avertissement decision_a_joindre reste.
+   */
+  courrierCopieId?: string | null
 }
 
 export interface OptionsContenuAvis {
@@ -832,6 +845,13 @@ function decisionsParEcheance(options: OptionsContenuAvis, echeances: Map<string
   }
   return parEcheance
 }
+
+/**
+ * Décision du 30/11/2026 (questions produit, F117) : échéances dont le courrier « Copie de la décision de
+ * l'administrateur provisoire » est relié à l'avis ; pour elles, plus de « décision à joindre ».
+ */
+const echeancesAvecCopieReliee = (options: OptionsContenuAvis): ReadonlySet<string> =>
+  new Set((options.decisionsAdministrateur ?? []).filter((d) => d.courrierCopieId?.trim()).map((d) => d.echeanceId))
 
 /** Décisions qui fondent les lignes dues du compte, sans doublon. */
 const decisionsDuCompte = (lignes: LigneContenuAvis[], parEcheance: Map<string, string>): string[] => [
@@ -1323,6 +1343,8 @@ interface ContexteAvis {
   emplois: Map<string, EmploiFondsCompte[]>
   /** Référence de la décision de l'administrateur provisoire par échéance (D. 1967 art. 62-9). */
   decisions: Map<string, string>
+  /** Décision du 30/11/2026 (questions produit, F117) : échéances dont la copie de la décision est reliée à l'avis. */
+  copiesReliees: ReadonlySet<string>
   /** Décision du 20/11/2026 (partie C, F108) : échéances à 0 € appelées sans écriture, pour information ; null : aucune. */
   mentionSansEcriture: MentionAvis | null
 }
@@ -1391,6 +1413,7 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
   const emploiFondsTravaux = ctx.emplois.get(compte.id) ?? []
   const souscriptionFondsTravauxCentimes = totalNature(lignes, 'fonds_travaux')
   const decisions = decisionsDuCompte(lignes, ctx.decisions)
+  const decisionsAJoindre = decisionsDuCompte(lignes.filter((l) => !ctx.copiesReliees.has(l.echeanceId)), ctx.decisions)
   const reglement = reglementDuCompte({ compteId: compte.id, numeroCompte, lignes, totalAPayerCentimes: avisCompte.totalAPayerCentimes }, options)
   return {
     compteId: compte.id,
@@ -1413,7 +1436,7 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
     modeReglement: reglement.mode,
     instructions: reglement.instructions,
     mentions: mentionsDuCompte(lignes, reglement.instructions, decisions, ctx),
-    anomalies: [...anomaliesCalendrier(options.dateEmission, exigibilites), ...anomaliesDecisions(decisions), ...reglement.anomalies],
+    anomalies: [...anomaliesCalendrier(options.dateEmission, exigibilites), ...anomaliesDecisions(decisionsAJoindre), ...reglement.anomalies],
   }
 }
 
@@ -1480,6 +1503,7 @@ export function contenuAvisAppel(avis: AvisAppels, options: OptionsContenuAvis):
     postes: postesDepuisAvis(avis, options.cles),
     emplois: emplois.parCompte,
     decisions: decisionsParEcheance(options, echeances),
+    copiesReliees: echeancesAvecCopieReliee(options),
     mentionSansEcriture: mentionEcheancesSansEcriture(options),
   }
   const parCompte = avis.parCompte.map((a) => contenuDuCompte(a, contexte))
