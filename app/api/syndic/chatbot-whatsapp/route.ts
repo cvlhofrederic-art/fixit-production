@@ -12,10 +12,11 @@
 // WhatsApp (webhook, avec son propre format de message), plus des tailles bornées (Zod). L'ancien code est dans
 // l'historique git de ce fichier. Garde : tests/api/syndic-chatbot-whatsapp-desactive.test.ts.
 // Le corps n'est pas lu, rien n'est appelé, rien n'est journalisé (les relevés de Cloudflare comptent les appels).
-// Gestionnaire `async` comme app/api/portugal-fiscal/saft-export : scripts/generate-api-docs.ts ne lit que cette forme.
+// Gestionnaire synchrone (Sonar S7503 : pas d'`async` sans `await`) : scripts/generate-api-docs.ts ne lit que les
+// gestionnaires `async`, la ligne de docs/api-reference.md est donc tenue à la main.
 
 import { NextResponse } from 'next/server'
 
-export async function POST(): Promise<NextResponse> {
+export function POST(): NextResponse {
   return NextResponse.json({ error: 'Service indisponible' }, { status: 410 })
 }

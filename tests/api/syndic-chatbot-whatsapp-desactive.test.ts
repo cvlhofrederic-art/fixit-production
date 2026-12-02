@@ -15,7 +15,7 @@ import { installerFetchIA, poserCles, reponseOpenAI } from '../helpers/faux-four
 const { POST } = await import('@/app/api/syndic/chatbot-whatsapp/route')
 
 // Next passe la requête au gestionnaire ; la route désactivée ne la lit pas.
-const gestionnaire: (requete: NextRequest) => Promise<Response> = POST
+const gestionnaire: (requete: NextRequest) => Response | Promise<Response> = POST
 
 const requeteAnonyme = () =>
   new NextRequest('http://localhost/api/syndic/chatbot-whatsapp', {
