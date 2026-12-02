@@ -129,7 +129,7 @@ export function phrasesConfirmation(constat: ConstatAnnulation): string[] {
   }
   if (constat.repriseEnPartie)
     phrases.push(
-      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
+      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
         'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     )
   return phrases

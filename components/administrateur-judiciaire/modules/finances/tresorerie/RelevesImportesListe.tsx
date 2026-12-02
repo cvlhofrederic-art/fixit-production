@@ -46,7 +46,7 @@ export function RelevesImportesListe({ lignes, occupe, onAnnuler }: Readonly<Rel
       <h4 style={STYLE_TITRE}>{`Relevés importés (${lignes.length})`}</h4>
       <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>
         Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas
-        gardé : il n’apparaît pas ici.
+        gardé : il n’apparaît pas ici.
       </p>
       <div className="tbl-wrap">
         <table className="tbl vfx-fiches" aria-label="Relevés importés" role="table">

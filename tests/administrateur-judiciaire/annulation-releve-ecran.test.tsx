@@ -263,7 +263,7 @@ describe('lignes de la liste (fonctions pures)', () => {
       'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ». Le relevé reste dans la liste, marqué « Annulé ». ' +
         'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
       'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
-      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
+      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
         'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     ])
     expect(phrasesConfirmation({ ...constat, lignes: 1, arreteEnCours: '2026-11-30' })[1]).toBe(
