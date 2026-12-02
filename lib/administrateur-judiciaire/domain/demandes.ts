@@ -21,9 +21,9 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
 
 /**
  * Demandes d'intervention et ordres de service : modèle et cycle jusqu'à la facture (point 43 du bilan 2, partie domaine).
- * Fonctions pures, montants en CENTIMES ENTIERS, dates ISO, sans écran ni table : le branchement à l'écran Ordres de
- * service (ordres-prestataire.ts, SuiviPrestataire) et une éventuelle table Dexie attendent l'accord de Frédéric. La
- * facture de la demande (rapprochement, imputation, prévu comparé au facturé) est dans facture-demande.ts.
+ * Fonctions pures, montants en CENTIMES ENTIERS, dates ISO, sans écran : le branchement à l'écran Ordres de service
+ * (ordres-prestataire.ts, SuiviPrestataire) reste à faire ; la table « demandes » de la base locale est décidée (F74,
+ * ci-dessous). La facture de la demande (rapprochement, imputation, prévu comparé au facturé) est dans facture-demande.ts.
  *
  * Gestéam — 🟢 lu :
  * - tranche 14 et tranche 43 § 15 : la demande d'intervention et l'ordre de service sont UN SEUL objet, distingué par la
@@ -109,7 +109,11 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   la clôture restent (intervention non réalisée ou contestée, facture absente, refus contradictoire, date de fin) ; la
  *   clôture forcée ne s'emploie que si la pièce manque ; l'auteur est l'identifiant du collaborateur, jamais un nom ; la
  *   demande close reste dans le suivi tant qu'elle porte sa clôture forcée (réception de la pièce après la clôture, et
- *   branchement au suivi « à faire » : à décider, non codés).
+ *   branchement au suivi « à faire » : à décider, non codés) ;
+ * - Décision du 30/11/2026 (questions produit, F74) : une seule table « demandes », où la Nature distingue les devis et
+ *   les interventions, comme Gestéam (un seul objet : tranches 14 et 43) ; les tables « devis » et « interventions »,
+ *   vides, sont retirées dans la même version de la base (db/schema.ts, version 5 ; dépôt : db/repositories.ts,
+ *   repoDemandes). Ce module traite déjà un seul objet : deux tables obligeraient à copier les données de l'une à l'autre.
  *
  * 🔵 Déduit (règles de ce module) :
  * - étape de chaque stade et avancement de la frise : voir AVANCEMENT_PAR_STADE ; « Refusée » arrête la frise à
@@ -164,8 +168,6 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  * - Référent métier : les statuts « Accepté » / « Refusé » suivent-ils la réponse au devis, et les stades « Acceptée » / « Refusée »
  *   la réponse à l'OS ?
  * - Référent métier : une demande peut-elle porter plusieurs factures (acompte puis solde) ? (admis ici)
- * - Frédéric : faut-il une table Dexie `demandes` unique (un seul objet, distingué par la Nature) à la place des tables
- *   Devis et Intervention, jamais alimentées ?
  */
 
 export const ETAPES_DEMANDE = ['Demandée', 'Acceptation', 'Réalisation', 'Facturation'] as const

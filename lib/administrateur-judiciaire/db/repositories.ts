@@ -96,10 +96,12 @@ export const repoProcurations = creerRepository(ajDb.procurations, 'procurations
 export const repoPresences = creerRepository(ajDb.presences, 'presences')
 /** Sans usage dans la maquette. */
 export const repoTravaux = creerRepository(ajDb.travaux, 'travaux')
-/** Sans usage dans la maquette. */
-export const repoDevis = creerRepository(ajDb.devis, 'devis')
-/** Sans usage dans la maquette. */
-export const repoInterventions = creerRepository(ajDb.interventions, 'interventions')
+/**
+ * Demandes (Décision du 30/11/2026, questions produit, F74) : une seule table, où la Nature distingue les devis et les
+ * interventions (domain/demandes.ts) ; elle remplace les tables « devis » et « interventions », vides, retirées en
+ * version 5 de la base. Sans usage à l'écran pour l'instant : le branchement de l'écran Ordres de service reste à faire.
+ */
+export const repoDemandes = creerRepository(ajDb.demandes, 'demandes')
 /** Store des données (lecture) ; écrit par enregistrerSinistre (db/sinistres.ts, écran Sinistres en mode réel). */
 export const repoSinistres = creerRepository(ajDb.sinistres, 'sinistres')
 /**

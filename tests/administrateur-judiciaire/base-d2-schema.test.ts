@@ -3,9 +3,11 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { repoDemandes } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type ChampsSuivi } from '@/lib/administrateur-judiciaire/db/schema'
 import { echeancesBudget } from '@/lib/administrateur-judiciaire/domain/appels-budget'
+import { creerDemande, modeleDeNature } from '@/lib/administrateur-judiciaire/domain/demandes'
 import { suivreEcheances } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import { creerBudget, creerExercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import { echeancesCotisationFondsTravaux } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
@@ -20,6 +22,9 @@ import { creerTraitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  * lectures de l'écran Appels ; les index uniques refusent les doublons ; les échéances, dont l'identifiant n'est unique
  * qu'au sein du syndicat (D1), sont rangées sous la clé [syndicat + identifiant]. Données fictives.
  * Version 4 (imputation des encaissements aux comptes D2) : une table de plus, « encaissements », après ces six tables.
+ * Version 5 (Décision du 30/11/2026, questions produit, F74) : une seule table « demandes », où la Nature distingue les
+ * devis et les interventions ; les tables « devis » et « interventions » de la version 1, vides, sont retirées dans la
+ * même version.
  */
 
 const SUIVI: ChampsSuivi = { createdAt: '2026-11-19T09:00:00.000Z', updatedAt: '2026-11-19T09:00:00.000Z', createdBy: null, updatedBy: null }
@@ -37,6 +42,12 @@ const TABLES_V3: [string, string][] = [
 /** Table de la version 4 : les encaissements des copropriétaires, lus par syndicat (D1). */
 const TABLES_V4: [string, string][] = [['encaissements', 'id, coproprieteId']]
 
+/** Table de la version 5 (F74) : les demandes, lues par syndicat (D1), par mandat et par entreprise. */
+const TABLES_V5: [string, string][] = [['demandes', 'id, coproprieteId, mandatId, prestataireId']]
+
+/** Tables de la version 1 retirées en version 5 (F74) : jamais alimentées. */
+const TABLES_RETIREES_V5 = ['devis', 'interventions']
+
 const indexDe = (t: (typeof ajDb.tables)[number]): string => [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')
 
 /** Tables des versions 1 et 2, figées par l'oracle (scénario « schema »). */
@@ -46,7 +57,7 @@ function tablesV1V2(): [string, string][] {
   }
   const schema = oracle.cas.find((c) => c.id === 'schema')
   if (!schema) throw new Error('Scénario « schema » absent de l’oracle.')
-  return schema.attendu.tables.filter(([nom]) => ![...TABLES_V3, ...TABLES_V4].some(([apres]) => apres === nom))
+  return schema.attendu.tables.filter(([nom]) => ![...TABLES_V3, ...TABLES_V4, ...TABLES_V5].some(([apres]) => apres === nom))
 }
 
 const cle = (coproprieteId: string, surcharge: Partial<CleRepartition> = {}): CleRepartition =>
@@ -108,18 +119,71 @@ beforeEach(async () => {
   await viderBaseLocale()
 })
 
-describe('version 3 : six tables ajoutées, versions 1 et 2 inchangées ; version 4 : la table des encaissements', () => {
-  it('version 4 : les six tables de la version 3 dans l’ordre du bloc, puis « encaissements », avec leurs index exacts', () => {
-    expect(ajDb.verno).toBe(4)
+describe('version 3 : six tables ajoutées ; version 4 : la table des encaissements ; version 5 : la table des demandes', () => {
+  it('version 5 : les six tables de la version 3 dans l’ordre du bloc, puis « encaissements », puis « demandes », avec leurs index exacts', () => {
+    expect(ajDb.verno).toBe(5)
     const toutes = ajDb.tables.map((t): [string, string] => [t.name, indexDe(t)])
-    expect(toutes.slice(-(TABLES_V3.length + TABLES_V4.length))).toEqual([...TABLES_V3, ...TABLES_V4])
+    expect(toutes.slice(-(TABLES_V3.length + TABLES_V4.length + TABLES_V5.length))).toEqual([...TABLES_V3, ...TABLES_V4, ...TABLES_V5])
   })
 
-  it('les tables des versions 1 et 2 sont toutes là, dans le même ordre, index inchangés', () => {
+  it('les tables des versions 1 et 2 sont là, dans le même ordre, index inchangés, sauf « devis » et « interventions », retirées (F74)', () => {
     const avant = tablesV1V2()
-    expect(avant).toHaveLength(44)
+    expect(avant).toHaveLength(42)
     const toutes = ajDb.tables.map((t): [string, string] => [t.name, indexDe(t)])
     expect(toutes.slice(0, avant.length)).toEqual(avant)
+    const noms = ajDb.tables.map((t) => t.name)
+    for (const retiree of TABLES_RETIREES_V5) expect(noms, retiree).not.toContain(retiree)
+    expect(noms.filter((nom) => nom === 'demandes')).toEqual(['demandes'])
+  })
+})
+
+describe('Décision du 30/11/2026 (questions produit, F74) — une seule table « demandes », où la Nature distingue devis et interventions', () => {
+  const modele = (nature: string) => {
+    const trouve = modeleDeNature(nature)
+    if (!trouve) throw new Error(`Modèle absent du test : ${nature}`)
+    return trouve
+  }
+  const saisie = (id: string, surcharge: { coproprieteId?: string; mandatId?: string; prestataireId?: string } = {}) => ({
+    id,
+    coproprieteId: 'C1',
+    mandatId: 'M1',
+    prestataireId: 'ent-1',
+    demandeLe: '2026-10-01',
+    objet: 'Recherche de fuite colonne',
+    ...surcharge,
+  })
+
+  it('la table reçoit une demande de devis et un ordre de service du domaine, et les rend tels quels', async () => {
+    const devis = { ...creerDemande(saisie('dem-devis'), modele('Demande devis Copro')), ...SUIVI }
+    const intervention = { ...creerDemande(saisie('dem-os'), modele('OS Copro')), ...SUIVI }
+    await ajDb.demandes.bulkAdd([devis, intervention])
+    expect(await ajDb.demandes.get('dem-devis')).toEqual(devis)
+    expect(await ajDb.demandes.get('dem-os')).toEqual(intervention)
+    expect((await ajDb.demandes.toArray()).map((d) => [d.id, d.nature, d.type]).sort()).toEqual([
+      ['dem-devis', 'Demande devis Copro', 'devis'],
+      ['dem-os', 'OS Copro', 'intervention'],
+    ])
+  })
+
+  it('index : les demandes d’un syndicat, d’un mandat, d’une entreprise', async () => {
+    const os = modele('OS Copro')
+    await ajDb.demandes.bulkAdd([
+      { ...creerDemande(saisie('d-1'), os), ...SUIVI },
+      { ...creerDemande(saisie('d-2', { coproprieteId: 'C2', mandatId: 'M2' }), os), ...SUIVI },
+      { ...creerDemande(saisie('d-3', { prestataireId: 'ent-2' }), os), ...SUIVI },
+    ])
+    const ids = async (index: string, valeur: string) => (await ajDb.demandes.where(index).equals(valeur).primaryKeys()).sort()
+    expect(await ids('coproprieteId', 'C1')).toEqual(['d-1', 'd-3'])
+    expect(await ids('mandatId', 'M2')).toEqual(['d-2'])
+    expect(await ids('prestataireId', 'ent-1')).toEqual(['d-1', 'd-2'])
+  })
+
+  it('dépôt de la table : création, lecture et journal d’activité', async () => {
+    const { id, ...sansId } = creerDemande(saisie('dem-depot'), modele('OS Copro'))
+    const creee = await repoDemandes.create(sansId, { id, actor: 'test' })
+    expect(creee).toMatchObject({ id: 'dem-depot', nature: 'OS Copro', type: 'intervention', statut: 'En cours', createdBy: 'test' })
+    expect((await repoDemandes.list()).map((d) => d.id)).toEqual(['dem-depot'])
+    expect(await ajDb.activityLog.where('entite').equals('demandes').count()).toBe(1)
   })
 })
 

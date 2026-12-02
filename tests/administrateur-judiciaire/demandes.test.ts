@@ -386,6 +386,17 @@ describe('Décision du 30/11/2026 (questions produit, F73) — clôture forcée 
   })
 })
 
+describe('Décision du 30/11/2026 (questions produit, F74) — une seule table « demandes »', () => {
+  it('en-tête : la décision F74 remplace la question de la table unique ; plus aucun accord attendu pour la table', () => {
+    const { texte } = enTeteDuModule('demandes')
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F74) : une seule table « demandes », où la Nature distingue les devis et les interventions')
+    expect(texte).toContain('les tables « devis » et « interventions », vides, sont retirées dans la même version de la base')
+    const questions = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(questions).not.toContain('faut-il une table Dexie')
+    expect(texte).not.toContain('une éventuelle table Dexie')
+  })
+})
+
 describe('statutFactureDemande et codificationFacture (T43 § 15)', () => {
   it('statut de la facture rapprochée, tiré des axes saisie et comptable (🔵)', () => {
     expect(statutFactureDemande({ statutSaisie: 'Enregistrée', comptabilisee: true })).toBe('Comptabilisée')
