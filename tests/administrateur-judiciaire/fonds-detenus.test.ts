@@ -1,6 +1,10 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { creerReglagesComptesCabinet } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { ajouterJours, avancerAuJourOuvrable } from '@/lib/administrateur-judiciaire/domain/dates'
+import { empreinteDuContenu, serialisationCanonique, sha256Hex } from '@/lib/administrateur-judiciaire/domain/empreinte'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import * as moduleFonds from '@/lib/administrateur-judiciaire/domain/fonds-detenus'
 import {
@@ -11,12 +15,17 @@ import {
   creerCategoriesMission,
   creerPerimetreFondsDetenus,
   echeancesFondsDetenusDeLAnnee,
+  ecrituresPosterieuresAuGel,
+  empreinteEtatTrimestriel,
+  figerEtatTrimestriel,
   fondsDetenusA,
   maximumInterneFondsDetenus,
   prochainesEcheancesFondsDetenus,
+  reediterEtatTrimestriel,
   rubriqueDuCompte,
   type CompteFondsDetenus,
   type DonneesFondsDetenus,
+  type EtatTrimestrielFige,
   type MandatFondsDetenus,
 } from '@/lib/administrateur-judiciaire/domain/fonds-detenus'
 import { creerTraitement, type FamilleTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
@@ -770,5 +779,305 @@ describe('fonds détenus — en-tête et vocabulaire', () => {
   it('ne présente jamais un calcul de « pointe » : aucune fonction ni constante ainsi nommée', () => {
     expect(Object.keys(moduleFonds).filter((nom) => /pointe/i.test(nom))).toEqual([])
     expect(texte).toMatch(/loi Hoguet/)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F97) — état trimestriel figé à sa production', () => {
+  const GEL = { id: 'etat-2026-t2', finTrimestre: '2026-06-30', date: '2026-07-08', heure: '10:42' }
+  const figer = (d: DonneesFondsDetenus = donnees(), saisie = GEL): EtatTrimestrielFige => figerEtatTrimestriel(saisie, d, {}, [])
+
+  it('fige l’état avec la date, l’heure et l’empreinte du contenu ; le contenu est celui des fonds détenus à la fin du trimestre', () => {
+    const fige = figer()
+    expect(fige).toMatchObject({ id: 'etat-2026-t2', debutTrimestre: '2026-04-01', finTrimestre: '2026-06-30', figeLe: '2026-07-08', figeA: '10:42' })
+    expect(fige.etat).toEqual(fondsDetenusA('2026-06-30', donnees()))
+    expect(fige.empreinte).toMatch(/^[0-9a-f]{64}$/)
+    expect(fige.empreinte).toBe(empreinteEtatTrimestriel(fige))
+    // Écritures connues au gel, par syndicat : toutes celles datées au plus tard de la fin du trimestre.
+    expect(fige.ecrituresRetenues).toEqual([
+      { coproprieteId: 'copro-tilleuls', traitementIds: ['till-1', 'till-2', 'till-3'] },
+      { coproprieteId: 'copro-acacias', traitementIds: ['acac-1', 'acac-2'] },
+    ])
+  })
+
+  it('empreinte déterministe : même contenu, même empreinte, quelle que soit l’heure du gel ; un seul chiffre changé la change', () => {
+    const fige = figer()
+    expect(figer(donnees(), { ...GEL, id: 'autre', date: '2026-07-09', heure: '08:00' }).empreinte).toBe(fige.empreinte)
+    const unCentimeDePlus = donnees({
+      comptabilites: [
+        { coproprieteId: 'copro-tilleuls', traitements: [...traitementsTill.slice(0, 2), sortie('till-3', '2026-06-15', TILL_CDC, 200_001), traitementsTill[3]] },
+        { coproprieteId: 'copro-acacias', traitements: traitementsAcac },
+      ],
+    })
+    expect(figer(unCentimeDePlus).empreinte).not.toBe(fige.empreinte)
+    // SHA-256 : valeurs connues de la chaîne vide et de « abc » (FIPS 180-4), puis une chaîne accentuée (UTF-8), pour
+    // vérifier le calcul lui-même.
+    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
+    expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+    expect(sha256Hex('é€ — 1 000,00')).toBe(createHash('sha256').update('é€ — 1 000,00', 'utf8').digest('hex'))
+    // Longueurs autour des limites de bloc (55, 56, 63, 64, 65 octets) et message de plusieurs blocs.
+    for (const longueur of [55, 56, 63, 64, 65, 119, 120, 560]) {
+      const texte = 'a'.repeat(longueur)
+      expect(sha256Hex(texte), `${longueur} octets`).toBe(createHash('sha256').update(texte, 'utf8').digest('hex'))
+    }
+    // Sérialisation canonique : l'ordre de construction des objets ne change pas l'empreinte ; l'ordre d'une liste, si.
+    expect(serialisationCanonique({ b: 1, a: [2, { d: null, c: 'x' }], e: undefined })).toBe('{"a":[2,{"c":"x","d":null}],"b":1}')
+    expect(empreinteDuContenu({ a: 1, b: 2 })).toBe(empreinteDuContenu({ b: 2, a: 1 }))
+    expect(empreinteDuContenu([1, 2])).not.toBe(empreinteDuContenu([2, 1]))
+    expect(() => serialisationCanonique({ a: Number.NaN })).toThrow(/nombre non fini/)
+  })
+
+  it('la réédition relit l’état figé et ne recalcule jamais : une écriture passée après coup ne la change pas', () => {
+    const fige = figer()
+    const apresCoup = donnees({
+      comptabilites: [
+        { coproprieteId: 'copro-tilleuls', traitements: [...traitementsTill, sortie('till-tardive', '2026-06-20', TILL_CDC, 70_000)] },
+        { coproprieteId: 'copro-acacias', traitements: traitementsAcac },
+      ],
+    })
+    // Le recalcul d'aujourd'hui diffère ; la réédition, qui ne reçoit pas les comptes, rend l'état tel qu'il a été produit.
+    expect(fondsDetenusA('2026-06-30', apresCoup).totalCentimes).toBe(fige.etat.totalCentimes - 70_000)
+    expect(reediterEtatTrimestriel).toHaveLength(1)
+    const reedition = reediterEtatTrimestriel(fige)
+    expect(reedition).toEqual({ id: 'etat-2026-t2', finTrimestre: '2026-06-30', figeLe: '2026-07-08', figeA: '10:42', empreinte: fige.empreinte, etat: fige.etat })
+    expect(reedition.etat.totalCentimes).toBe(1_700_000)
+  })
+
+  it('la réédition refuse un état figé dont le contenu ne correspond plus à son empreinte', () => {
+    const fige = figer()
+    const altere: EtatTrimestrielFige = { ...fige, etat: { ...fige.etat, totalCentimes: fige.etat.totalCentimes + 1 } }
+    expect(() => reediterEtatTrimestriel(altere)).toThrow(/État trimestriel « etat-2026-t2 » : contenu différent de son empreinte/)
+  })
+
+  it('alerte : une écriture datée du trimestre mais passée après le gel est listée, avec ce qu’elle change', () => {
+    const fige = figer()
+    expect(ecrituresPosterieuresAuGel(fige, donnees().comptabilites)).toEqual({
+      etatId: 'etat-2026-t2',
+      figeLe: '2026-07-08',
+      figeA: '10:42',
+      duTrimestre: [],
+      anterieuresAuTrimestre: [],
+      message: null,
+    })
+    const facture = t('till-facture', 'Saisie de factures', '2026-05-12', [
+      ['TILL.61500.00000.0', 'debit', 40_000],
+      ['TILL.40100.FOURN.0', 'credit', 40_000],
+    ])
+    const comptabilites = [
+      {
+        coproprieteId: 'copro-tilleuls',
+        traitements: [
+          ...traitementsTill,
+          sortie('till-tardive', '2026-06-20', TILL_CDC, 70_000),
+          facture,
+          entree('till-ancienne', '2026-03-15', TILL_CDC, 10_000),
+          entree('till-suivante', '2026-07-02', TILL_CDC, 5_000),
+        ],
+      },
+      { coproprieteId: 'copro-acacias', traitements: traitementsAcac },
+    ]
+    const alerte = ecrituresPosterieuresAuGel(fige, comptabilites)
+    expect(alerte.duTrimestre).toEqual([
+      { coproprieteId: 'copro-tilleuls', traitementId: 'till-facture', date: '2026-05-12', famille: 'Saisie de factures', modifieLesFonds: false },
+      { coproprieteId: 'copro-tilleuls', traitementId: 'till-tardive', date: '2026-06-20', famille: 'Règlement de factures', modifieLesFonds: true },
+    ])
+    // Une écriture antérieure au trimestre change aussi le solde de fin de trimestre : listée à part.
+    expect(alerte.anterieuresAuTrimestre).toEqual([
+      { coproprieteId: 'copro-tilleuls', traitementId: 'till-ancienne', date: '2026-03-15', famille: 'Encaissement', modifieLesFonds: true },
+    ])
+    expect(alerte.message).toBe(
+      'État trimestriel au 30/06/2026, figé le 08/07/2026 à 10:42 : 3 écritures datées au plus tard de la fin du trimestre ont été passées après le gel (2 datées du trimestre, 1 antérieure), dont 2 sur les comptes de l’état : l’état envoyé diffère des comptes d’aujourd’hui.',
+    )
+  })
+
+  it('alerte au singulier, et sans écriture sur les comptes de l’état : l’état envoyé garde ses chiffres', () => {
+    const fige = figer()
+    const facture = t('till-facture', 'Saisie de factures', '2026-05-12', [
+      ['TILL.61500.00000.0', 'debit', 40_000],
+      ['TILL.40100.FOURN.0', 'credit', 40_000],
+    ])
+    const alerte = ecrituresPosterieuresAuGel(fige, [
+      { coproprieteId: 'copro-tilleuls', traitements: [...traitementsTill, facture] },
+      { coproprieteId: 'copro-acacias', traitements: traitementsAcac },
+    ])
+    expect(alerte.message).toBe(
+      'État trimestriel au 30/06/2026, figé le 08/07/2026 à 10:42 : 1 écriture datée au plus tard de la fin du trimestre a été passée après le gel (1 datée du trimestre, 0 antérieure), aucune sur les comptes de l’état : ses soldes ne changent pas.',
+    )
+  })
+
+  it('le contrôle exige la comptabilité de chaque syndicat de l’état figé', () => {
+    const fige = figer()
+    expect(() => ecrituresPosterieuresAuGel(fige, [{ coproprieteId: 'copro-tilleuls', traitements: traitementsTill }])).toThrow(/Comptabilité du syndicat copro-acacias absente/)
+  })
+
+  it('refuse un gel mal formé : identifiant, fin de trimestre, date, heure, gel avant la fin du trimestre, état déjà figé', () => {
+    expect(() => figer(donnees(), { ...GEL, id: ' ' })).toThrow(/sans identifiant/)
+    expect(() => figer(donnees(), { ...GEL, finTrimestre: '2026-06-29' })).toThrow(/fin de trimestre attendue \(31\/03, 30\/06, 30\/09 ou 31\/12\)/)
+    expect(() => figer(donnees(), { ...GEL, date: '08/07/2026' })).toThrow(/AAAA-MM-JJ/)
+    expect(() => figer(donnees(), { ...GEL, heure: '25:00' })).toThrow(/heure invalide/)
+    expect(() => figer(donnees(), { ...GEL, date: '2026-06-29' })).toThrow(/ne peut pas être figé avant la fin du trimestre/)
+    expect(() => figerEtatTrimestriel(GEL, donnees(), {}, [{ id: 'etat-2026-t2' }])).toThrow(/déjà figé/)
+  })
+
+  it('l’état figé est gelé en profondeur : rien ne le modifie après coup', () => {
+    const fige = figer()
+    expect(Object.isFrozen(fige)).toBe(true)
+    expect(Object.isFrozen(fige.etat)).toBe(true)
+    expect(Object.isFrozen(fige.etat.comptes[0])).toBe(true)
+    expect(Object.isFrozen(fige.ecrituresRetenues[0].traitementIds)).toBe(true)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F100) — compte déclaré par deux mandats successifs', () => {
+  const compteCourant = () => compte({ banqueId: 'b-acac-courant', compte512: ACAC_COURANT, iban: IBAN_A })
+  /** Ancien mandat jusqu'au 30/06/2026 (jour de fin, exclu) ; nouveau mandat à partir du 30/06/2026 (jour de début, inclus). */
+  const ancien = (surcharge: Partial<MandatFondsDetenus> = {}): MandatFondsDetenus => ({
+    ...mandatAcac(),
+    mandatId: 'm-acac-ancien',
+    comptes: [compteCourant()],
+    debut: '2025-01-10',
+    fin: '2026-06-30',
+    ...surcharge,
+  })
+  const nouveau = (surcharge: Partial<MandatFondsDetenus> = {}): MandatFondsDetenus => mandatAcac({ debut: '2026-06-30', ...surcharge })
+  const calcul = (date: string, mandats: MandatFondsDetenus[]) => fondsDetenusA(date, donnees({ mandats: [mandatTill(), ...mandats] }))
+  const courant = (date: string, mandats: MandatFondsDetenus[]) => calcul(date, mandats).comptes.find((l) => l.compte512 === ACAC_COURANT)
+
+  it('veille du changement : le compte va à l’ancien mandat, en cours ce jour-là', () => {
+    const fonds = calcul('2026-06-29', [nouveau(), ancien()])
+    expect(courant('2026-06-29', [nouveau(), ancien()])).toMatchObject({
+      mandatId: 'm-acac-ancien',
+      mandatIds: ['m-acac', 'm-acac-ancien'],
+      categorie: 'sj',
+      soldeCentimes: 500_000,
+      mutualise: false,
+    })
+    expect(fonds.anomalies).toEqual([])
+    expect(fonds.nonVentileCentimes).toBe(0)
+    expect(fonds.mandats.map((m) => [m.mandatId, m.fondsDetenusCentimes, m.nombreComptes, m.complet])).toEqual([
+      ['m-till', 1_100_000, 2, true],
+      ['m-acac', 100_000, 1, true],
+      ['m-acac-ancien', 500_000, 1, true],
+    ])
+  })
+
+  it('jour du changement : jour de début inclus, jour de fin exclu : le compte va au nouveau mandat', () => {
+    expect(courant('2026-06-30', [nouveau(), ancien()])).toMatchObject({ mandatId: 'm-acac', mandatIds: ['m-acac', 'm-acac-ancien'] })
+    const fonds = calcul('2026-12-31', [nouveau(), ancien()])
+    expect(fonds.anomalies).toEqual([])
+    expect(fonds.mandats.map((m) => [m.mandatId, m.fondsDetenusCentimes, m.nombreComptes, m.complet])).toEqual([
+      ['m-till', 1_100_000, 2, true],
+      ['m-acac', 480_000, 2, true],
+      ['m-acac-ancien', 0, 0, true],
+    ])
+    expect(fonds.totalCentimes).toBe(1_580_000)
+  })
+
+  it('chevauchement (passation non saisie) : comportement gardé : compte attribué à aucun mandat, les deux signalés incomplets', () => {
+    const fonds = calcul('2026-12-31', [nouveau(), ancien({ fin: null })])
+    expect(courant('2026-12-31', [nouveau(), ancien({ fin: null })])).toMatchObject({
+      mandatId: null,
+      mandatIds: ['m-acac', 'm-acac-ancien'],
+      categorie: null,
+      mutualise: true,
+    })
+    expect(fonds.anomalies.map((a) => [a.code, a.gravite, a.mandatIds])).toEqual([['compte_partage_entre_mandats', 'bloquant', ['m-acac', 'm-acac-ancien']]])
+    expect(fonds.mandats.filter((m) => m.coproprieteId === 'copro-acacias').map((m) => [m.mandatId, m.complet])).toEqual([
+      ['m-acac', false],
+      ['m-acac-ancien', false],
+    ])
+  })
+
+  it('dates absentes : comportement actuel (aucun départage) ; aucun mandat en cours à la date : compte attribué à aucun', () => {
+    expect(courant('2026-12-31', [mandatAcac(), ancien({ debut: undefined, fin: undefined })])).toMatchObject({ mandatId: null })
+    // Entre la fin de l'ancien mandat et le début du nouveau, aucun des deux n'est en cours.
+    const trou = calcul('2026-07-15', [nouveau({ debut: '2026-08-01' }), ancien()])
+    expect(trou.comptes.find((l) => l.compte512 === ACAC_COURANT)).toMatchObject({ mandatId: null })
+    expect(trou.anomalies.map((a) => a.code)).toEqual(['compte_partage_entre_mandats'])
+  })
+
+  it('solde négatif d’un compte attribué par les dates : découvert du mandat en cours, jamais « servi par un autre mandat »', () => {
+    const decouvert = donnees({
+      mandats: [mandatTill(), nouveau(), ancien()],
+      comptabilites: [
+        { coproprieteId: 'copro-tilleuls', traitements: traitementsTill },
+        { coproprieteId: 'copro-acacias', traitements: [...traitementsAcac, sortie('acac-4', '2026-09-01', ACAC_COURANT, 600_000)] },
+      ],
+    })
+    expect(fondsDetenusA('2026-09-30', decouvert).anomalies.map((a) => [a.code, a.mandatIds])).toEqual([['compte_solde_negatif', ['m-acac']]])
+  })
+
+  it('le filtre de mandats suit l’attribution : le compte n’apparaît que sous le mandat qui le détient à la date', () => {
+    const d = donnees({ mandats: [mandatTill(), nouveau(), ancien()] })
+    expect(fondsDetenusA('2026-12-31', d, { mandatIds: ['m-acac-ancien'] }).comptes).toEqual([])
+    expect(fondsDetenusA('2026-12-31', d, { mandatIds: ['m-acac'] }).comptes.map((l) => [l.banqueId, l.mandatId])).toEqual([
+      ['b-acac-courant', 'm-acac'],
+      ['b-acac-ft', 'm-acac'],
+    ])
+  })
+
+  it('refuse des dates de mandat mal formées ou inversées', () => {
+    expect(() => calcul('2026-12-31', [nouveau({ debut: '30/06/2026' })])).toThrow(/Mandat m-acac : date de début invalide/)
+    expect(() => calcul('2026-12-31', [nouveau({ debut: '2026-06-30', fin: '2026-06-30' })])).toThrow(/Mandat m-acac : fin \(2026-06-30\) au plus tard à son début/)
+  })
+
+  it('l’indicateur interne sur une période ne lit pas les dates des mandats (aucune attribution par mandat)', () => {
+    const d = donnees({ mandats: [mandatTill(), nouveau(), ancien()] })
+    expect(maximumInterneFondsDetenus('2026-01-01', '2026-12-31', d).maximumCentimes).toBe(1_900_000)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F101) — indicateur interne du maximum, hors de tout état réglementaire', () => {
+  const RACINE = join(__dirname, '..', '..')
+  const fichiersTs = (dossier: string): string[] =>
+    readdirSync(dossier, { withFileTypes: true }).flatMap((e) => {
+      const chemin = join(dossier, e.name)
+      if (e.isDirectory()) return fichiersTs(chemin)
+      return /\.tsx?$/.test(e.name) ? [chemin] : []
+    })
+
+  it('garde : aucun module du domaine ni aucun écran n’appelle maximumInterneFondsDetenus', () => {
+    const appelants = [join(RACINE, 'lib', 'administrateur-judiciaire'), join(RACINE, 'components', 'administrateur-judiciaire')]
+      .flatMap(fichiersTs)
+      .filter((chemin) => /maximumInterneFondsDetenus/.test(readFileSync(chemin, 'utf8')))
+      .map((chemin) => chemin.slice(RACINE.length + 1).replaceAll('\\', '/'))
+    expect(appelants).toEqual(['lib/administrateur-judiciaire/domain/fonds-detenus.ts'])
+  })
+
+  it('garde : dans son module, aucune autre fonction ne l’appelle ; aucun état (fonds à une date, état figé, réédition, annexe) ne porte de maximum', () => {
+    const source = readFileSync(join(RACINE, 'lib', 'administrateur-judiciaire', 'domain', 'fonds-detenus.ts'), 'utf8')
+    const code = source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/\/\/.*$/gm, '')
+    expect(code.match(/maximumInterneFondsDetenus/g)).toEqual(['maximumInterneFondsDetenus'])
+    const fonds = fondsDetenusA('2026-06-30', donnees())
+    const fige = figerEtatTrimestriel({ id: 'e', finTrimestre: '2026-06-30', date: '2026-07-01', heure: '09:00' }, donnees(), {}, [])
+    for (const etat of [fonds, fige, reediterEtatTrimestriel(fige), annexeSoldeBancaireEtSuspens(fonds, [])])
+      expect(JSON.stringify(etat)).not.toMatch(/maximum|indicateur_interne/i)
+  })
+
+  it('libellé fixe : « indicateur interne, sans valeur réglementaire »', () => {
+    expect(moduleFonds.LIBELLE_MAXIMUM_INTERNE).toBe('Maximum des fonds détenus sur la période : indicateur interne, sans valeur réglementaire')
+    expect(maximumInterneFondsDetenus('2026-01-01', '2026-12-31', donnees()).libelle).toBe(moduleFonds.LIBELLE_MAXIMUM_INTERNE)
+  })
+})
+
+describe('décisions du 30/11/2026 — en-tête de fonds-detenus.ts', () => {
+  const { texte, item } = enTeteDuModule('fonds-detenus')
+
+  it('F97, F100 et F101 sont des décisions : leurs questions ne sont plus posées', () => {
+    expect(item('- Décision du 30/11/2026 (questions produit, F97)')).toMatch(
+      /figé au moment où il est produit.*date.*heure.*empreinte.*figerEtatTrimestriel.*reediterEtatTrimestriel.*ne recalcule jamais.*ecrituresPosterieuresAuGel/,
+    )
+    expect(item('- Décision du 30/11/2026 (questions produit, F100)')).toMatch(
+      /mandat en cours à la date du calcul.*jour de début.*jour de sa fin.*aucun mandat.*incomplets/,
+    )
+    expect(item('- Décision du 30/11/2026 (questions produit, F101)')).toMatch(
+      /maximumInterneFondsDetenus.*gardé.*ne s'affiche nulle part par défaut.*jamais dans un état envoyé au juge, au parquet, au commissaire aux comptes ou à la caisse de garantie.*« indicateur interne, sans valeur réglementaire »/,
+    )
+    expect(texte).not.toMatch(/à garder ou non/)
+    expect(texte).not.toMatch(/ne sont pas départagés par date/)
+    expect(texte).not.toMatch(/une écriture passée après coup à une date antérieure le changerait/)
+  })
+
+  it('les lignes des décisions du 30/11/2026 nomment un rôle, jamais une personne', () => {
+    for (const f of ['F97', 'F100', 'F101']) expect(item(`- Décision du 30/11/2026 (questions produit, ${f})`)).not.toMatch(/à trancher par|question pour/)
   })
 })

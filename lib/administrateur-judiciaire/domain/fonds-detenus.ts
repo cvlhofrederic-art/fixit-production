@@ -18,12 +18,13 @@ import {
   estDateIsoValide,
   type OptionsJoursFeries,
 } from '@/lib/administrateur-judiciaire/domain/dates'
+import { empreinteDuContenu } from '@/lib/administrateur-judiciaire/domain/empreinte'
 import { balance, grandLivre, type CompteGrandLivre } from '@/lib/administrateur-judiciaire/domain/etats-comptables'
 import { LIBELLES_REGIMES, regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { suspensA, type ElementRapprochement, type SuspensALaDate } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { normaliserEspaces, sansAccentsMinuscules } from '@/lib/administrateur-judiciaire/domain/texte'
-import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import type { FamilleTraitement, Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/domain/virement-interne'
 
 /**
@@ -143,16 +144,25 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  *   nature, IBAN, établissement), et un identifiant de compte ne désigne qu'un 512 : sinon les données sont refusées.
  *
  * 🔴 Non établi (note, § 4.3 et 6.6 ; à trancher par le référent métier) :
- * - rééditer un état « dans son état de la fin du trimestre » (1033.5) : le calcul relit les écritures datées au plus
- *   tard ce jour ; une écriture passée après coup à une date antérieure le changerait. La garantie relève du verrou de
- *   saisie (verrou-saisie.ts : édition figée, arrêté des comptes), que ce module ne pose pas ;
- * - mandats successifs d'un même syndicat (Frédéric, données de l'appelant) : ses comptes sont au syndicat (D1), et ce
- *   module ne connaît pas les dates des mandats ; deux mandats qui déclarent le même compte ne sont pas départagés par
- *   date (compte non ventilé) : l'appelant ne passe que les mandats qui détiennent les fonds à la date ;
+ * - Décision du 30/11/2026 (questions produit, F97) : l'état trimestriel est figé au moment où il est produit, avec la
+ *   date, l'heure et l'empreinte de son contenu (figerEtatTrimestriel, sur le principe d'etats-comptables.figerEdition ;
+ *   empreinte.ts) ; la réédition relit l'état figé (reediterEtatTrimestriel) et ne recalcule jamais (règle
+ *   professionnelle 1033.5, relue sur Légifrance le 02/12/2026, version initiale publiée au JORF) ; à côté,
+ *   ecrituresPosterieuresAuGel liste les écritures datées du trimestre mais passées après le gel : le cabinet voit que
+ *   l'état envoyé diffère des comptes d'aujourd'hui. Le verrou de saisie (verrou-saisie.ts), qui refuse une écriture
+ *   antidatée dans une période close, reste le garde-fou d'un autre module. Table et écran : à faire ;
+ * - Décision du 30/11/2026 (questions produit, F100) : un compte déclaré par deux mandats successifs d'un même syndicat
+ *   (ses comptes sont au syndicat, D1) va au mandat en cours à la date du calcul : le mandat compte dès son jour de début
+ *   et ne compte plus le jour de sa fin (MandatFondsDetenus.debut et fin, données facultatives de l'appelant ; absentes,
+ *   le mandat est tenu pour en cours). Deux mandats en cours le même jour (passation non saisie), ou aucun : le compte
+ *   n'est attribué à aucun mandat et ces mandats sont signalés incomplets, comme avant (C. com. R. 814-29, relu sur
+ *   Légifrance le 02/12/2026 : un compte par mandat reçu) ;
  * - les grilles de vérification des contrôleurs (C. com. A. 814-4, annexes 8-5-1 et 8-5-2) n'ont pas été lues par la
  *   note : elles pourraient demander d'autres chiffres ;
- * - l'indicateur interne de maximum (maximumInterneFondsDetenus) : à garder ou non (note, § 4.3, question 6). Il n'a
- *   aucune valeur réglementaire et n'est pas une « pointe de garantie ».
+ * - Décision du 30/11/2026 (questions produit, F101) : l'indicateur interne de maximum (maximumInterneFondsDetenus) est
+ *   gardé, mais il ne s'affiche nulle part par défaut, et jamais dans un état envoyé au juge, au parquet, au commissaire
+ *   aux comptes ou à la caisse de garantie ; son libellé est fixe : « indicateur interne, sans valeur réglementaire ». Il
+ *   n'est pas une « pointe de garantie » ; si personne ne le demande, il sera retiré plus tard.
  *
  * ⚪ Non trouvé (note) : comment la caisse de garantie recueille les fonds non distribués au 31 décembre, d'où aucune
  * date limite pour la cotisation. Hors de ce module : la répartition des intérêts « au prorata des soldes moyens »
@@ -334,6 +344,13 @@ export interface MandatFondsDetenus {
   fondement: string
   /** Mode de tenue propre au mandat (Mandat.modeComptesBancaires) ; null ou absent : celui du cabinet. */
   modeComptes?: ModeTenueComptes | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F100) : premier jour du mandat (AAAA-MM-JJ), inclus. Absent ou null : non
+   * fourni, le mandat est tenu pour commencé.
+   */
+  debut?: string | null
+  /** Jour de fin du mandat (AAAA-MM-JJ) : le mandat ne compte plus ce jour-là. Absent ou null : mandat sans fin connue. */
+  fin?: string | null
   comptes: readonly CompteFondsDetenus[]
 }
 
@@ -362,7 +379,10 @@ export interface OptionsFondsDetenus {
 
 /** Solde d'un compte à la date (R. 814-34 : solde par compte). */
 export interface LigneFondsDetenus {
-  /** Mandat du compte ; null : compte déclaré sous plusieurs mandats, sans ventilation (🔴, attribué à aucun). */
+  /**
+   * Mandat du compte. Compte déclaré sous plusieurs mandats : le mandat en cours à la date (décision du 30/11/2026,
+   * questions produit, F100) ; null si plusieurs mandats sont en cours ce jour-là, ou aucun (non ventilé, attribué à aucun).
+   */
   mandatId: string | null
   /** Mandats qui déclarent le compte. */
   mandatIds: string[]
@@ -475,6 +495,9 @@ interface MandatResolu {
   coproprieteId: string
   categorie: CategorieMission
   mode: ModeTenueComptes
+  /** Dates du mandat (F100) ; null : non fournie. */
+  debut: string | null
+  fin: string | null
   ventilationAbsente: boolean
   sansCompte: boolean
 }
@@ -492,7 +515,8 @@ interface CompteResolu {
 
 interface Resolution {
   mandats: MandatResolu[]
-  comptes: (CompteResolu & { mutualise: boolean | null })[]
+  /** `mandatId` : mandat auquel va le compte à la date (F100) ; null : aucun (compte non ventilé). */
+  comptes: (CompteResolu & { mandatId: string | null; mutualise: boolean | null })[]
   traitements: ReadonlyMap<string, Traitement[]>
 }
 
@@ -522,6 +546,14 @@ function verifierCompte(c: CompteFondsDetenus, m: MandatFondsDetenus): void {
     throw new Error(`${nom} : compte « ${c.compte512} » de classe 50 (fonds placés) : nature « placement » attendue (décision du 20/11/2026, partie C, F98).`)
 }
 
+/** Décision du 30/11/2026 (questions produit, F100) : dates du mandat, facultatives ; la fin suit le début. */
+function verifierDatesDuMandat({ mandatId, debut, fin }: MandatFondsDetenus): void {
+  if (debut != null && !estDateIsoValide(debut)) throw new Error(`Mandat ${mandatId} : date de début invalide (${debut}), AAAA-MM-JJ attendu.`)
+  if (fin != null && !estDateIsoValide(fin)) throw new Error(`Mandat ${mandatId} : date de fin invalide (${fin}), AAAA-MM-JJ attendu.`)
+  if (debut != null && fin != null && fin <= debut)
+    throw new Error(`Mandat ${mandatId} : fin (${fin}) au plus tard à son début (${debut}) ; le mandat ne compte plus le jour de sa fin.`)
+}
+
 function verifierMandat(m: MandatFondsDetenus, segments: Map<string, string>): void {
   if (texteVide(m.mandatId)) throw new Error('Mandat sans identifiant.')
   if (texteVide(m.coproprieteId)) throw new Error(`Mandat ${m.mandatId} sans syndicat (D1).`)
@@ -531,6 +563,7 @@ function verifierMandat(m: MandatFondsDetenus, segments: Map<string, string>): v
   if (segment !== undefined && segment !== m.segmentSyndicat)
     throw new Error(`Syndicat ${m.coproprieteId} : deux segments (« ${segment} », « ${m.segmentSyndicat} ») selon les mandats.`)
   segments.set(m.coproprieteId, m.segmentSyndicat)
+  verifierDatesDuMandat(m)
   const vus = new Set<string>()
   for (const c of m.comptes) {
     verifierCompte(c, m)
@@ -619,21 +652,46 @@ function indexerComptes(m: MandatFondsDetenus, comptes: Map<string, CompteResolu
 /**
  * Partage du compte bancaire : un sous-compte du centralisateur, un 512 déclaré sous plusieurs mandats ou un IBAN commun
  * à plusieurs mandats est partagé ; un compte identifié par son IBAN, propre au mandat ; sans IBAN, traité comme le
- * compte global de l'administrateur tant que l'IBAN n'est pas saisi (J62 : null, jamais supposé propre).
+ * compte global de l'administrateur tant que l'IBAN n'est pas saisi (J62 : null, jamais supposé propre). `detenteurs` :
+ * le mandat auquel va le compte à la date (F100 : des mandats successifs ne se partagent pas le compte), sinon tous
+ * ceux qui le déclarent.
  */
-function partageDuCompte(c: CompteResolu, mandatsParIban: ReadonlyMap<string, ReadonlySet<string>>): boolean | null {
-  if (c.nature === 'sous_compte_centralisateur' || c.mandatIds.length > 1) return true
+function partageDuCompte(c: CompteResolu, detenteurs: readonly string[], mandatsParIban: ReadonlyMap<string, ReadonlySet<string>>): boolean | null {
+  if (c.nature === 'sous_compte_centralisateur' || detenteurs.length > 1) return true
   if (c.iban === null) return null
   return (mandatsParIban.get(c.iban)?.size ?? 0) > 1
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F100) : le mandat compte dès son jour de début, et ne compte plus le jour de
+ * sa fin ; une date non fournie ne borne rien.
+ */
+const estEnCoursA = ({ debut, fin }: Pick<MandatResolu, 'debut' | 'fin'>, date: string): boolean =>
+  (debut === null || debut <= date) && (fin === null || date < fin)
+
+/**
+ * Mandat auquel va un compte : le seul qui le déclare ; déclaré par plusieurs mandats (F100), le seul en cours à la date ;
+ * plusieurs en cours (passation non saisie), aucun, ou pas de date : aucun (null), comme avant la décision.
+ */
+function mandatDuCompte(c: CompteResolu, mandats: ReadonlyMap<string, MandatResolu>, date: string | undefined): string | null {
+  if (c.mandatIds.length === 1) return c.mandatIds[0]
+  if (date === undefined) return null
+  const enCours = c.mandatIds.filter((id) => {
+    const mandat = mandats.get(id)
+    return mandat !== undefined && estEnCoursA(mandat, date)
+  })
+  return enCours.length === 1 ? enCours[0] : null
 }
 
 /**
  * Lit et contrôle les données : chaque compte une fois, avec tous les mandats qui le déclarent. Le partage d'un compte
  * (même 512, même IBAN) se lit sur TOUS les mandats, filtre ou non : filtrer ne fait pas d'un compte partagé un compte
  * propre. Seuls les mandats retenus, et les comptes que l'un d'eux déclare, restent ; leur comptabilité est exigée.
- * La catégorie de chaque mandat suit les catégories du cabinet (J67, R91).
+ * La catégorie de chaque mandat suit les catégories du cabinet (J67, R91). `date` : jour du calcul, pour attribuer un
+ * compte déclaré par plusieurs mandats au mandat en cours ce jour-là (F100) ; absente (calcul sur une période) : un tel
+ * compte n'est attribué à aucun mandat.
  */
-function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | undefined, categories: CategoriesMission): Resolution {
+function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | undefined, categories: CategoriesMission, date?: string): Resolution {
   const traitements = indexerComptabilites(donnees.comptabilites)
   const retenus = new Set(mandatsRetenus(donnees.mandats, filtre).map((m) => m.mandatId))
   const segments = new Map<string, string>()
@@ -648,6 +706,8 @@ function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | unde
       coproprieteId: m.coproprieteId,
       categorie: categorieDuMandat(m.fondement, categories),
       mode,
+      debut: m.debut ?? null,
+      fin: m.fin ?? null,
       ventilationAbsente: mode === 'centralisateur_cabinet' && !m.comptes.some((c) => c.nature === 'sous_compte_centralisateur'),
       sansCompte: m.comptes.length === 0,
     }
@@ -655,12 +715,16 @@ function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | unde
   for (const m of mandats)
     if (retenus.has(m.mandatId) && !traitements.has(m.coproprieteId))
       throw new Error(`Comptabilité du syndicat ${m.coproprieteId} absente (mandat ${m.mandatId}) : ses soldes ne peuvent pas être calculés.`)
+  const parId = new Map(mandats.map((m) => [m.mandatId, m]))
+  const attribues = [...comptes.values()].map((c) => {
+    const mandatId = mandatDuCompte(c, parId, date)
+    return { ...c, mandatId, detenteurs: mandatId === null ? c.mandatIds : [mandatId] }
+  })
   const mandatsParIban = new Map<string, Set<string>>()
-  for (const c of comptes.values())
-    if (c.iban) mandatsParIban.set(c.iban, new Set([...(mandatsParIban.get(c.iban) ?? []), ...c.mandatIds]))
-  const lus = [...comptes.values()]
-    .filter((c) => c.mandatIds.some((id) => retenus.has(id)))
-    .map((c) => ({ ...c, mutualise: partageDuCompte(c, mandatsParIban) }))
+  for (const c of attribues) if (c.iban) mandatsParIban.set(c.iban, new Set([...(mandatsParIban.get(c.iban) ?? []), ...c.detenteurs]))
+  const lus = attribues
+    .filter((c) => c.detenteurs.some((id) => retenus.has(id)))
+    .map(({ detenteurs, ...c }) => ({ ...c, mutualise: partageDuCompte(c, detenteurs, mandatsParIban) }))
   return { mandats: mandats.filter((m) => retenus.has(m.mandatId)), comptes: lus, traitements }
 }
 
@@ -685,7 +749,7 @@ function lignesA(date: string, resolution: Resolution, perimetre: PerimetreFonds
   const soldes = soldesA(date, resolution)
   const categories = new Map(resolution.mandats.map((m) => [m.mandatId, m.categorie]))
   return resolution.comptes.map((c) => {
-    const mandatId = c.mandatIds.length === 1 ? c.mandatIds[0] : null
+    const { mandatId } = c
     return {
       mandatId,
       mandatIds: [...c.mandatIds],
@@ -873,7 +937,7 @@ export function fondsDetenusA(date: string, donnees: DonneesFondsDetenus, option
   verifierDate(date)
   const perimetre = perimetreRetenu(options.perimetre)
   const categories = categoriesRetenues(options.categoriesMission)
-  const resolution = resoudre(donnees, options.mandatIds, categories)
+  const resolution = resoudre(donnees, options.mandatIds, categories, date)
   const comptes = lignesA(date, resolution, perimetre)
   const mandats = fondsDesMandats(resolution.mandats, comptes)
   const inclus = comptes.filter((l) => l.inclus)
@@ -906,6 +970,200 @@ export function fondsDetenusA(date: string, donnees: DonneesFondsDetenus, option
  */
 export function controlerCouvertureA(date: string, donnees: DonneesFondsDetenus, options: Pick<OptionsFondsDetenus, 'mandatIds'> = {}): AnomalieFondsDetenus[] {
   return fondsDetenusA(date, donnees, options).anomalies.filter((a) => CODES_COUVERTURE.has(a.code))
+}
+
+// ─── État trimestriel figé (décision du 30/11/2026, questions produit, F97) ─────────────────
+
+/** Fin de trimestre : 31/03, 30/06, 30/09 ou 31/12 (C. com. R. 814-34 : états établis chaque trimestre). */
+const FIN_DE_TRIMESTRE = /^\d{4}-(?:03-31|06-30|09-30|12-31)$/
+const HEURE_DU_GEL = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/
+
+/** Gel d'un état trimestriel : l'appelant fournit l'identifiant, la date et l'heure de la production. */
+export interface SaisieGelEtatTrimestriel {
+  id: string
+  /** Fin du trimestre de l'état (AAAA-MM-JJ) : 31/03, 30/06, 30/09 ou 31/12. */
+  finTrimestre: string
+  /** Date de la production de l'état (AAAA-MM-JJ). */
+  date: string
+  /** Heure de la production (HH:MM ou HH:MM:SS). */
+  heure: string
+}
+
+/** Écritures d'un syndicat connues au gel : celles datées au plus tard de la fin du trimestre. */
+export interface EcrituresRetenuesAuGel {
+  coproprieteId: string
+  traitementIds: readonly string[]
+}
+
+/**
+ * État trimestriel figé à sa production (décision du 30/11/2026, questions produit, F97) : son contenu ne se recalcule
+ * plus. La table qui le garde et l'écran restent à faire.
+ */
+export interface EtatTrimestrielFige {
+  id: string
+  debutTrimestre: string
+  finTrimestre: string
+  /** Date du gel (AAAA-MM-JJ). */
+  figeLe: string
+  /** Heure du gel (HH:MM ou HH:MM:SS). */
+  figeA: string
+  /** Empreinte du contenu (empreinte.ts : SHA-256, 64 caractères hexadécimaux) : elle change si un seul chiffre change. */
+  empreinte: string
+  /** Contenu figé : les fonds détenus à la fin du trimestre, tels que produits. */
+  etat: FondsDetenus
+  /** Écritures connues au gel, par syndicat : elles fondent le contrôle des écritures passées après le gel. */
+  ecrituresRetenues: readonly EcrituresRetenuesAuGel[]
+}
+
+/** Copie gelée en profondeur d'un contenu fait de valeurs simples, de listes et d'objets. */
+function copieGelee<T>(valeur: T): T {
+  const geler = (v: unknown): unknown => {
+    if (v === null || typeof v !== 'object') return v
+    if (Array.isArray(v)) return Object.freeze(v.map(geler))
+    return Object.freeze(Object.fromEntries(Object.entries(v).map(([cle, contenu]) => [cle, geler(contenu)])))
+  }
+  return geler(valeur) as T
+}
+
+/** Empreinte du contenu d'un état trimestriel : sa fin de trimestre et ses fonds détenus ; ni la date ni l'heure du gel. */
+export const empreinteEtatTrimestriel = ({ finTrimestre, etat }: Pick<EtatTrimestrielFige, 'finTrimestre' | 'etat'>): string =>
+  empreinteDuContenu({ finTrimestre, etat })
+
+function verifierSaisieGel({ id, finTrimestre, date, heure }: SaisieGelEtatTrimestriel, etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[]): void {
+  if (texteVide(id)) throw new Error('État trimestriel sans identifiant.')
+  if (!estDateIsoValide(finTrimestre) || !FIN_DE_TRIMESTRE.test(finTrimestre))
+    throw new Error(`État trimestriel « ${id} » : date ${finTrimestre}, fin de trimestre attendue (31/03, 30/06, 30/09 ou 31/12).`)
+  verifierDate(date, 'Date du gel')
+  if (!HEURE_DU_GEL.test(heure)) throw new Error(`État trimestriel « ${id} » : heure invalide (${heure}), HH:MM ou HH:MM:SS attendu.`)
+  if (date < finTrimestre)
+    throw new Error(
+      `État trimestriel « ${id} » : l'état du trimestre clos le ${dateIsoVersFr(finTrimestre)} ne peut pas être figé avant la fin du trimestre (gel du ${dateIsoVersFr(date)}).`,
+    )
+  if (etatsFiges.some((fige) => fige.id === id)) throw new Error(`État trimestriel « ${id} » déjà figé.`)
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : fige l'état trimestriel au moment où il est produit, avec la date,
+ * l'heure (fournies par l'appelant) et l'empreinte de son contenu, sur le principe d'etats-comptables.figerEdition.
+ * Contenu : les fonds détenus à la fin du trimestre (fondsDetenusA). `etatsFiges` : les états déjà figés ; un état ne
+ * se fige qu'une fois. Fonction pure : le résultat est gelé en profondeur, les données reçues ne sont pas touchées.
+ * 🔵 Déduit : un état ne se fige pas avant la fin de son trimestre (comme une édition ne couvre pas l'avenir).
+ */
+export function figerEtatTrimestriel(
+  saisie: SaisieGelEtatTrimestriel,
+  donnees: DonneesFondsDetenus,
+  options: OptionsFondsDetenus = {},
+  etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[],
+): EtatTrimestrielFige {
+  verifierSaisieGel(saisie, etatsFiges)
+  const { finTrimestre } = saisie
+  const etat = fondsDetenusA(finTrimestre, donnees, options)
+  const { a, m } = decomposerDateIso(finTrimestre)
+  const traitements = indexerComptabilites(donnees.comptabilites)
+  const ecrituresRetenues = [...new Set(etat.mandats.map((mandat) => mandat.coproprieteId))].map((coproprieteId) => ({
+    coproprieteId,
+    traitementIds: (traitements.get(coproprieteId) ?? []).filter((t) => t.date <= finTrimestre).map((t) => t.id),
+  }))
+  return copieGelee({
+    id: saisie.id.trim(),
+    debutTrimestre: composerDateIso(a, m - 2, 1),
+    finTrimestre,
+    figeLe: saisie.date,
+    figeA: saisie.heure,
+    empreinte: empreinteEtatTrimestriel({ finTrimestre, etat }),
+    etat,
+    ecrituresRetenues,
+  })
+}
+
+/** Réédition d'un état trimestriel figé : l'état tel qu'il a été produit, avec la date, l'heure et l'empreinte du gel. */
+export type ReeditionEtatTrimestriel = Pick<EtatTrimestrielFige, 'id' | 'finTrimestre' | 'figeLe' | 'figeA' | 'empreinte' | 'etat'>
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : la réédition relit l'état figé et ne recalcule jamais ; elle ne
+ * reçoit donc ni les mandats ni les écritures. Refuse un état dont le contenu ne correspond plus à son empreinte.
+ */
+export function reediterEtatTrimestriel(fige: EtatTrimestrielFige): ReeditionEtatTrimestriel {
+  const { id, finTrimestre, figeLe, figeA, empreinte, etat } = fige
+  if (empreinteEtatTrimestriel(fige) !== empreinte)
+    throw new Error(`État trimestriel « ${id} » : contenu différent de son empreinte ; l'état figé a été modifié, il ne peut pas être réédité.`)
+  return { id, finTrimestre, figeLe, figeA, empreinte, etat }
+}
+
+/** Écriture passée après le gel d'un état trimestriel, datée au plus tard de la fin du trimestre. */
+export interface EcriturePosterieureAuGel {
+  coproprieteId: string
+  traitementId: string
+  date: string
+  famille: FamilleTraitement
+  /** L'écriture mouvemente un compte de l'état figé : son solde de fin de trimestre n'est plus celui de l'état envoyé. */
+  modifieLesFonds: boolean
+}
+
+export interface AlerteEcrituresApresGel {
+  etatId: string
+  figeLe: string
+  figeA: string
+  /** Écritures datées du trimestre, passées après le gel (la décision), par date. */
+  duTrimestre: EcriturePosterieureAuGel[]
+  /** 🔵 Écritures datées d'avant le trimestre, passées après le gel : elles changent aussi le solde de fin de trimestre. */
+  anterieuresAuTrimestre: EcriturePosterieureAuGel[]
+  /** Texte de l'alerte ; null : aucune écriture passée après le gel. */
+  message: string | null
+}
+
+const accorder = (nombre: number, mot: string): string => `${nombre} ${mot}${nombre > 1 ? 's' : ''}`
+
+function messageApresGel(fige: EtatTrimestrielFige, duTrimestre: number, anterieures: number, surLesComptes: number): string | null {
+  const total = duTrimestre + anterieures
+  if (total === 0) return null
+  const passees = total > 1 ? 'écritures datées au plus tard de la fin du trimestre ont été passées' : 'écriture datée au plus tard de la fin du trimestre a été passée'
+  const effet =
+    surLesComptes > 0
+      ? `dont ${surLesComptes} sur les comptes de l’état : l’état envoyé diffère des comptes d’aujourd’hui.`
+      : 'aucune sur les comptes de l’état : ses soldes ne changent pas.'
+  return (
+    `État trimestriel au ${dateIsoVersFr(fige.finTrimestre)}, figé le ${dateIsoVersFr(fige.figeLe)} à ${fige.figeA} : ${total} ${passees} après le gel ` +
+    `(${accorder(duTrimestre, 'datée')} du trimestre, ${accorder(anterieures, 'antérieure')}), ${effet}`
+  )
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : alerte qui liste les écritures datées du trimestre mais passées
+ * après le gel ; le cabinet voit que l'état envoyé diffère des comptes d'aujourd'hui. `comptabilites` : les écritures
+ * d'aujourd'hui de chaque syndicat de l'état (toutes exigées). Une écriture est « passée après le gel » quand elle est
+ * datée au plus tard de la fin du trimestre et absente des écritures connues au gel (une écriture ne porte pas sa date
+ * d'enregistrement). Rien n'est recalculé : l'état figé reste celui qui a été envoyé.
+ */
+export function ecrituresPosterieuresAuGel(fige: EtatTrimestrielFige, comptabilites: readonly ComptabiliteSyndicat[]): AlerteEcrituresApresGel {
+  const traitements = indexerComptabilites(comptabilites)
+  const nouvelles: EcriturePosterieureAuGel[] = []
+  for (const { coproprieteId, traitementIds } of fige.ecrituresRetenues) {
+    const actuels = traitements.get(coproprieteId)
+    if (!actuels) throw new Error(`Comptabilité du syndicat ${coproprieteId} absente : les écritures passées après le gel de l'état « ${fige.id} » ne peuvent pas être listées.`)
+    const connues = new Set(traitementIds)
+    const comptesDeLEtat = new Set(fige.etat.comptes.filter((l) => l.coproprieteId === coproprieteId).map((l) => l.compte512))
+    for (const t of actuels)
+      if (t.date <= fige.finTrimestre && !connues.has(t.id))
+        nouvelles.push({
+          coproprieteId,
+          traitementId: t.id,
+          date: t.date,
+          famille: t.famille,
+          modifieLesFonds: t.mouvements.some((mouvement) => comptesDeLEtat.has(mouvement.compte)),
+        })
+  }
+  nouvelles.sort((x, y) => x.date.localeCompare(y.date) || x.traitementId.localeCompare(y.traitementId))
+  const duTrimestre = nouvelles.filter((e) => e.date >= fige.debutTrimestre)
+  const anterieuresAuTrimestre = nouvelles.filter((e) => e.date < fige.debutTrimestre)
+  return {
+    etatId: fige.id,
+    figeLe: fige.figeLe,
+    figeA: fige.figeA,
+    duTrimestre,
+    anterieuresAuTrimestre,
+    message: messageApresGel(fige, duTrimestre.length, anterieuresAuTrimestre.length, nouvelles.filter((e) => e.modifieLesFonds).length),
+  }
 }
 
 // ─── Annexe : solde bancaire et suspens de rapprochement (J67, R92) ─────────────────────────
@@ -1135,11 +1393,14 @@ export interface MaximumInterneFondsDetenus {
   perimetre: PerimetreFondsDetenus
 }
 
-const LIBELLE_MAXIMUM_INTERNE = 'Maximum des fonds détenus sur la période : indicateur interne, sans valeur réglementaire'
+/** Décision du 30/11/2026 (questions produit, F101) : libellé fixe de l'indicateur. */
+export const LIBELLE_MAXIMUM_INTERNE = 'Maximum des fonds détenus sur la période : indicateur interne, sans valeur réglementaire'
 
 /**
  * Maximum, sur une période, du total des fonds détenus en fin de journée : INDICATEUR INTERNE seulement (note, § 4.2,
- * option ; 🔴 à garder ou non). Aucun texte lu ne le demande à un administrateur judiciaire inscrit.
+ * option). Aucun texte lu ne le demande à un administrateur judiciaire inscrit. Décision du 30/11/2026 (questions
+ * produit, F101) : gardé, affiché nulle part par défaut, jamais repris dans un état envoyé au juge, au parquet, au
+ * commissaire aux comptes ou à la caisse de garantie (aucun état de ce module ne l'appelle : garde de test).
  */
 export function maximumInterneFondsDetenus(du: string, au: string, donnees: DonneesFondsDetenus, options: OptionsFondsDetenus = {}): MaximumInterneFondsDetenus {
   verifierDate(du, 'Début de période')
