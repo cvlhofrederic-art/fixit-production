@@ -16,37 +16,48 @@ const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
 
 type Push = (options: { kind?: string; title?: ReactNode; desc?: ReactNode }) => number | undefined
 
-let AppelsDeFondsModule: ComponentType
-let ToastContext: typeof import('@/components/administrateur-judiciaire/ui/toast').ToastContext
-let useDonneesStore: typeof import('@/lib/administrateur-judiciaire/db/donnees-store').useDonneesStore
-let useSelectionDossier: typeof import('@/lib/administrateur-judiciaire/selection').useSelectionDossier
-let ajDb: typeof import('@/lib/administrateur-judiciaire/db/schema').ajDb
-let viderBaseLocale: () => Promise<void>
-let appelsDb: typeof import('@/lib/administrateur-judiciaire/db/appels-de-fonds')
-let encaissementsDb: typeof import('@/lib/administrateur-judiciaire/db/encaissements')
-let repos: typeof import('@/lib/administrateur-judiciaire/db/repositories')
-let d2: typeof import('@/lib/administrateur-judiciaire/domain/identites-positions')
-let segmentComptableSyndicat: typeof import('@/lib/administrateur-judiciaire/domain/journal-traitements').segmentComptableSyndicat
+/** Modules rechargés après la pose du mode « réel » : le mode est lu au chargement. */
+async function chargerModules() {
+  vi.resetModules()
+  const [ecran, toast, donnees, selection, schema, reset, appels, encaissements, depots, d2, journal, mode] = await Promise.all([
+    import('@/components/administrateur-judiciaire/modules/finances/AppelsDeFondsModule'),
+    import('@/components/administrateur-judiciaire/ui/toast'),
+    import('@/lib/administrateur-judiciaire/db/donnees-store'),
+    import('@/lib/administrateur-judiciaire/selection'),
+    import('@/lib/administrateur-judiciaire/db/schema'),
+    import('@/lib/administrateur-judiciaire/db/reset'),
+    import('@/lib/administrateur-judiciaire/db/appels-de-fonds'),
+    import('@/lib/administrateur-judiciaire/db/encaissements'),
+    import('@/lib/administrateur-judiciaire/db/repositories'),
+    import('@/lib/administrateur-judiciaire/domain/identites-positions'),
+    import('@/lib/administrateur-judiciaire/domain/journal-traitements'),
+    import('@/lib/administrateur-judiciaire/mode'),
+  ])
+  expect(mode.MODE_ACTIF).toBe('reel')
+  return {
+    AppelsDeFondsModule: ecran.AppelsDeFondsModule as ComponentType,
+    ToastContext: toast.ToastContext,
+    useDonneesStore: donnees.useDonneesStore,
+    useSelectionDossier: selection.useSelectionDossier,
+    ajDb: schema.ajDb,
+    viderBaseLocale: reset.viderBaseLocale as () => Promise<void>,
+    appelsDb: appels,
+    encaissementsDb: encaissements,
+    repos: depots,
+    d2,
+    segmentComptableSyndicat: journal.segmentComptableSyndicat,
+  }
+}
+
+let { AppelsDeFondsModule, ToastContext, useDonneesStore, useSelectionDossier, ajDb, viderBaseLocale, appelsDb, encaissementsDb, repos, d2, segmentComptableSyndicat } =
+  {} as Awaited<ReturnType<typeof chargerModules>>
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 0))
   localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
-  vi.resetModules()
-  ;({ AppelsDeFondsModule } = await import('@/components/administrateur-judiciaire/modules/finances/AppelsDeFondsModule'))
-  ;({ ToastContext } = await import('@/components/administrateur-judiciaire/ui/toast'))
-  ;({ useDonneesStore } = await import('@/lib/administrateur-judiciaire/db/donnees-store'))
-  ;({ useSelectionDossier } = await import('@/lib/administrateur-judiciaire/selection'))
-  ;({ ajDb } = await import('@/lib/administrateur-judiciaire/db/schema'))
-  ;({ viderBaseLocale } = await import('@/lib/administrateur-judiciaire/db/reset'))
-  appelsDb = await import('@/lib/administrateur-judiciaire/db/appels-de-fonds')
-  encaissementsDb = await import('@/lib/administrateur-judiciaire/db/encaissements')
-  repos = await import('@/lib/administrateur-judiciaire/db/repositories')
-  d2 = await import('@/lib/administrateur-judiciaire/domain/identites-positions')
-  ;({ segmentComptableSyndicat } = await import('@/lib/administrateur-judiciaire/domain/journal-traitements'))
-  const { MODE_ACTIF } = await import('@/lib/administrateur-judiciaire/mode')
-  expect(MODE_ACTIF).toBe('reel')
   // Chargement de tout le module après resetModules : plus de 10 s sur un poste chargé, cache de transformation froid.
+  ;({ AppelsDeFondsModule, ToastContext, useDonneesStore, useSelectionDossier, ajDb, viderBaseLocale, appelsDb, encaissementsDb, repos, d2, segmentComptableSyndicat } = await chargerModules())
 }, 60_000)
 
 afterAll(() => {
@@ -55,10 +66,14 @@ afterAll(() => {
 })
 
 const SAISIE_COPRO = { nom: 'Parc Bois Fictif', adresse: '1 rue de l’Exemple, 75000 Paris', nbLots: 3, rg: '26/00001', fondement: 'L. 1965 art. 29-1' }
+const NUMEROS_LOTS = ['1', '2', '3']
+const TANTIEMES_LOTS: Record<string, number> = { '1': 450, '2': 350, '3': 200 }
+const DATE_SUIVI = '2026-12-01T09:00:00.000Z'
 let copro: Awaited<ReturnType<ReturnType<typeof useDonneesStore.getState>['createCopropriete']>>
 let segment: string
 
-beforeEach(async () => {
+/** Remet à zéro la base locale, le magasin de données et la sélection, puis crée la copropriété fictive. */
+async function reinitialiserDossier() {
   await viderBaseLocale()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
   useDonneesStore.setState({ loaded: false, loading: false, erreur: null, coproprietes: [], mandats: [], lots: [], coproprietaires: [] })
@@ -66,20 +81,33 @@ beforeEach(async () => {
   copro = await useDonneesStore.getState().createCopropriete(SAISIE_COPRO)
   useSelectionDossier.setState({ code: copro.code, coproprietaireId: null })
   segment = segmentComptableSyndicat(copro.code)
-  const suivi = { createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z', createdBy: null, updatedBy: null }
+}
+
+/** Sans l'identifiant : le dépôt le reçoit à part, en second argument. */
+const sansId = <T extends { id: string }>({ id: _id, ...reste }: T) => reste
+
+beforeEach(async () => {
+  await reinitialiserDossier()
+  const suivi = { createdAt: DATE_SUIVI, updatedAt: DATE_SUIVI, createdBy: null, updatedBy: null }
   await ajDb.lots.bulkAdd(
-    [
-      ['L1', '1', 450],
-      ['L2', '2', 350],
-      ['L3', '3', 200],
-    ].map(([id, numero, numerateur]) => ({ id: String(id), coproprieteId: copro.id, numero: String(numero), tantiemes: { numerateur: Number(numerateur), denominateur: 1000 }, ...suivi })),
+    NUMEROS_LOTS.map((numero) => ({
+      id: `L${numero}`,
+      coproprieteId: copro.id,
+      numero,
+      tantiemes: { numerateur: TANTIEMES_LOTS[numero], denominateur: 1000 },
+      ...suivi,
+    })),
   )
-  for (const n of ['1', '2', '3']) {
-    const { id: _i, ...identite } = d2.creerIdentite({ id: `i${n}`, nature: 'physique', civilite: '', nom: `Personne ${n}`, prenom: null, telecoms: [] })
-    await repos.repoIdentites.create(identite, { id: `i${n}` })
-    const { id: _c, ...compte } = d2.creerCompteCoproprietaire({ id: `c${n}`, coproprieteId: copro.id, serie: n, libelle: `Copropriétaire ${n} (fictif)` })
-    await repos.repoComptesCoproprietaires.create(compte, { id: `c${n}` })
-    const { id: _p, ...position } = d2.creerPosition({
+  for (const n of NUMEROS_LOTS) {
+    const identite = d2.creerIdentite({ id: `i${n}`, nature: 'physique', civilite: '', nom: `Personne ${n}`, prenom: null, telecoms: [] })
+    await repos.repoIdentites.create(sansId(identite), { id: identite.id })
+  }
+  for (const n of NUMEROS_LOTS) {
+    const compte = d2.creerCompteCoproprietaire({ id: `c${n}`, coproprieteId: copro.id, serie: n, libelle: `Copropriétaire ${n} (fictif)` })
+    await repos.repoComptesCoproprietaires.create(sansId(compte), { id: compte.id })
+  }
+  for (const n of NUMEROS_LOTS) {
+    const position = d2.creerPosition({
       id: `p${n}`,
       identiteId: `i${n}`,
       lotId: `L${n}`,
@@ -90,7 +118,7 @@ beforeEach(async () => {
       dateEntree: '2020-01-01',
       dateSortie: null,
     })
-    await repos.repoPositions.create(position, { id: `p${n}` })
+    await repos.repoPositions.create(sansId(position), { id: position.id })
   }
   await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
 })
@@ -121,11 +149,11 @@ const patienter = () =>
 let pushCourant: ReturnType<typeof vi.fn<Push>> | null = null
 
 async function rendre() {
-  const push = vi.fn<Push>(() => undefined)
-  pushCourant = push
+  pushCourant = vi.fn<Push>(() => undefined)
+  const fournisseur = { push: pushCourant, dismiss: vi.fn() }
   await act(async () => {
     render(
-      <ToastContext.Provider value={{ push, dismiss: vi.fn() }}>
+      <ToastContext.Provider value={fournisseur}>
         <AppelsDeFondsModule />
       </ToastContext.Provider>,
     )
