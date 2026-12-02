@@ -44,7 +44,7 @@ beforeEach(async () => {
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
 })
 
 describe('ouverture d’un arrêté', () => {
@@ -56,7 +56,7 @@ describe('ouverture d’un arrêté', () => {
     ])
     // Ni une ligne non rattachée, ni une ligne d'un autre compte n'entrent dans le solde.
     await useDonneesStore.getState().importerReleve('C2', [{ date: '2026-05-11', libelle: 'VIR ANCIEN', montant: 1000 }])
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-05-12', libelle: 'COTISATION FONDS', montant: 300 }])
 
     const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 32_950 })
@@ -109,6 +109,27 @@ describe('ouverture d’un arrêté', () => {
     await expect(ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })).rejects.toThrow(
       /1 arrêté illisible sur ce compte/,
     )
+  })
+})
+
+describe('compte clôturé : arrêtés en lecture seule (PR de suite de la 799, point 18, décision du 26/11/2026)', () => {
+  it('clôture, déclôture et abandon refusés sur un compte clôturé ; lecture et état des arrêtés intacts', async () => {
+    const clos = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(clos.id)
+    const enCours = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
+    // Réponse du référent métier du 28/11/2026 (point #857 · 1, choix A) : un compte ne se clôture plus avec un arrêté
+    // en cours. Ce cas ne vient donc plus que d'un compte clôturé avant cette règle, écrit ici directement dans la base.
+    await expect(cloturerCompteBancaire(banqueId)).rejects.toThrow(/Un arrêté est en cours sur ce compte/)
+    await ajDb.banques.update(banqueId, { actif: false })
+    const avant = await ajDb.rapprochements.toArray()
+    const refus = /Compte bancaire clôturé : aucune écriture d’arrêté/
+    await expect(cloturerArreteCompte(enCours.id)).rejects.toThrow(refus)
+    await expect(abandonnerArreteCompte(enCours.id)).rejects.toThrow(refus)
+    await expect(decloturerArreteCompte(clos.id)).rejects.toThrow(refus)
+    await expect(ouvrirArreteCompte(banqueId, { dateArrete: '2026-06-30', soldeBanqueCentimes: 0 })).rejects.toThrow(/Compte bancaire clôturé/)
+    expect(await ajDb.rapprochements.toArray()).toEqual(avant)
+    const lus = await listerArretes(banqueId)
+    expect(lus.arretes.map((arrete) => arrete.statut)).toEqual(['Clôturé', 'En cours'])
   })
 })
 
