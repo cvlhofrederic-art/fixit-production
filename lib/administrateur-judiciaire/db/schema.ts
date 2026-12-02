@@ -434,6 +434,15 @@ export interface ChangementStatut extends EntiteEnregistree {
    */
   horsSequence?: boolean
   motif?: string | null
+  /**
+   * Ligne de correction (décision du 30/11/2026, questions produit, F18) : identifiant de la ligne dont elle corrige la
+   * date d'effet (la ligne « PV signé », ou sa dernière correction). La ligne d'origine n'est jamais modifiée ni effacée ;
+   * `dateEffet` porte la date corrigée, `motif` le motif obligatoire, `createdBy` et `createdAt` l'auteur et la date.
+   * Écrite par corrigerDateEffetStatutAg (db/statut-assemblee.ts). Non indexé, absent sur les lignes de statut.
+   */
+  corrigeLigneId?: string | null
+  /** Ligne de correction (F18) : date d'effet que la correction remplace, gardée pour la trace. Non indexé. */
+  dateEffetRemplacee?: string | null
 }
 
 export interface Resolution extends EntiteEnregistree {

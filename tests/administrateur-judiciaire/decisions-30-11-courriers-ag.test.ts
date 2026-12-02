@@ -41,6 +41,20 @@ import {
   syndicatsDUneAdresseSaisie,
   type AdresseDatee,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import {
+  controlerChaineStatutsAg,
+  controlerPreuveNotificationAg,
+  corrigerDateEffet,
+  dateNotificationAg,
+  detecterStatutsAgNonHistorises,
+  finDelaiContestationAg,
+  finDelaiContestationAgParDestinataire,
+  historiqueCorrige,
+  historiqueTrie,
+  type CourrierNotification,
+  type LigneHistoriqueComplete,
+  type SaisieCorrectionDateEffet,
+} from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
 import { creerDemandeVoiePostale, voieDeNotification } from '@/lib/administrateur-judiciaire/domain/voie-notification'
 import { enTeteDuModule } from './en-tete-module'
 
@@ -629,5 +643,232 @@ describe('F16 — désignation du conseil syndical : champ facultatif « objet �
     expect(f16).toMatch(/La fenêtre de six mois avant le terme reste la règle par défaut/)
     expect(f16).toMatch(/« renouvellement du conseil » ou « élection complémentaire »\. Rempli, il l'emporte sur la fenêtre/)
     expect(f16).toMatch(/« renouvellement ou élection complémentaire \? à préciser »/)
+  })
+})
+
+// ─── F18 — corriger une date « PV signé » par une ligne d'historique ; date de l'AG comme borne de « Notifiée » ──
+
+/** AG fictive tenue le 12/02/2026. */
+const AG_F18 = { id: 'ag-1', date: '2026-02-12' } as const
+
+const ligneStatut = (surcharge: Partial<LigneHistoriqueComplete> & { id: string }): LigneHistoriqueComplete => ({
+  entiteType: 'ag',
+  entiteId: 'ag-1',
+  statutAncien: 'PV signé',
+  statutNouveau: 'Notifiée',
+  dateEffet: '2026-02-18',
+  courrierId: null,
+  ...surcharge,
+})
+
+const CONVOQUEE = ligneStatut({ id: 'c1', statutAncien: 'Projet', statutNouveau: 'Convoquée', dateEffet: '2026-01-20' })
+/** « PV signé » saisi au 17/02 par erreur : le procès-verbal a été signé le 14/02. */
+const PV_SIGNE = ligneStatut({ id: 'c2', statutAncien: 'Convoquée', statutNouveau: 'PV signé', dateEffet: '2026-02-17' })
+const NOTIFIEE = ligneStatut({ id: 'c3', courrierId: 'k1' })
+const CHAINE = [CONVOQUEE, PV_SIGNE, NOTIFIEE]
+
+/** LRAR déposée le 16/02/2026, présentée le 18/02/2026. */
+const lrarF18 = (surcharge: Partial<CourrierNotification> = {}): CourrierNotification => ({
+  id: 'k1',
+  formeEnvoi: 'AR',
+  dateDepot: '2026-02-16',
+  datePremierePresentation: '2026-02-18',
+  dateAccuseReception: null,
+  personneId: 'id-1',
+  ...surcharge,
+})
+
+const saisieCorrection = (surcharge: Partial<SaisieCorrectionDateEffet> = {}): SaisieCorrectionDateEffet => ({
+  ligneId: 'c2',
+  dateEffet: '2026-02-14',
+  motif: ' Date de saisie   prise pour la date de signature ',
+  auteur: 'collab-1',
+  corrigeLe: '2026-03-02',
+  ...surcharge,
+})
+
+describe('F18 (1) — corrigerDateEffet : une ligne « correction », la ligne d’origine n’est jamais effacée', () => {
+  it('avant correction : la notification régulière est refusée, le courrier précède la date saisie de « PV signé »', () => {
+    expect(finDelaiContestationAg(CHAINE, [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'refuse', cause: 'courrier_anterieur_au_pv' })
+  })
+
+  it('la correction est une nouvelle ligne : elle cite la ligne corrigée, porte le motif, l’auteur et la date', () => {
+    const { correction, avertissements } = corrigerDateEffet(AG_F18, CHAINE, saisieCorrection())
+    expect(avertissements).toEqual([])
+    expect(correction).toEqual({
+      entiteType: 'ag',
+      entiteId: 'ag-1',
+      statutAncien: 'PV signé',
+      statutNouveau: 'PV signé',
+      dateEffet: '2026-02-14',
+      courrierId: null,
+      horsSequence: false,
+      motif: 'Date de saisie prise pour la date de signature',
+      corrigeLigneId: 'c2',
+      dateEffetRemplacee: '2026-02-17',
+      auteur: 'collab-1',
+      corrigeLe: '2026-03-02',
+    })
+    // rien n'est modifié dans l'historique reçu
+    expect(CHAINE).toHaveLength(3)
+    expect(PV_SIGNE.dateEffet).toBe('2026-02-17')
+  })
+
+  it('les calculs lisent la date corrigée : chaîne, borne du courrier, délai, preuve', () => {
+    const { correction } = corrigerDateEffet(AG_F18, CHAINE, saisieCorrection())
+    const corrige = [...CHAINE, { ...correction, id: 'c4' }]
+    // l'historique brut garde les quatre lignes ; l'historique corrigé rend les trois statuts, à la date corrigée
+    expect(historiqueTrie(corrige, 'ag-1').map((l) => l.id)).toEqual(['c1', 'c4', 'c2', 'c3'])
+    expect(historiqueCorrige(corrige, 'ag-1').map((l) => [l.id, l.statutNouveau, l.dateEffet])).toEqual([
+      ['c1', 'Convoquée', '2026-01-20'],
+      ['c2', 'PV signé', '2026-02-14'],
+      ['c3', 'Notifiée', '2026-02-18'],
+    ])
+    expect(controlerChaineStatutsAg(corrige, 'ag-1')).toBeNull()
+    expect(finDelaiContestationAg(corrige, [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({
+      etat: 'calcule',
+      dateEvenement: '2026-02-18',
+      echeanceSansReport: '2026-04-19',
+    })
+    expect(
+      finDelaiContestationAgParDestinataire(corrige, [lrarF18()], 'ag-1', {
+        opposantsOuDefaillants: 1,
+        notifications: [{ identiteId: 'id-1', courrierId: 'k1' }],
+      }),
+    ).toMatchObject({ etat: 'calcule' })
+    expect(controlerPreuveNotificationAg(corrige, [lrarF18()], 'ag-1')).toBeNull()
+    expect(dateNotificationAg(corrige, 'ag-1')).toBe('2026-02-18')
+    expect(detecterStatutsAgNonHistorises([{ id: 'ag-1', statut: 'Notifiée' }], corrige)).toEqual([])
+    // un courrier antérieur à la date corrigée reste refusé, et le motif dit que la date est corrigée
+    const tropTot = finDelaiContestationAg(corrige, [lrarF18({ dateDepot: '2026-02-13' })], 'ag-1', { opposantsOuDefaillants: 1 })
+    expect(tropTot).toMatchObject({ etat: 'refuse', cause: 'courrier_anterieur_au_pv' })
+    if (tropTot.etat !== 'refuse') throw new Error('refus attendu')
+    expect(tropTot.motif).toMatch(/date du 13\/02\/2026 \(dépôt\), avant la signature du procès-verbal \(14\/02\/2026, date corrigée\)/)
+  })
+
+  it('bornes : veille de l’AG refusée, jour de l’AG admis, 8e jour sans avertissement, 9e jour averti sans blocage', () => {
+    const sansNotification = [CONVOQUEE, ligneStatut({ id: 'c2', statutAncien: 'Convoquée', statutNouveau: 'PV signé', dateEffet: '2026-02-25' })]
+    expect(() => corrigerDateEffet(AG_F18, sansNotification, saisieCorrection({ dateEffet: '2026-02-11' }))).toThrow(
+      /date corrigée \(11\/02\/2026\) antérieure au jour de l'assemblée \(12\/02\/2026\).*D\. 1967 art\. 17, al\. 1/,
+    )
+    expect(corrigerDateEffet(AG_F18, sansNotification, saisieCorrection({ dateEffet: '2026-02-12' }))).toMatchObject({
+      correction: { dateEffet: '2026-02-12' },
+      avertissements: [],
+    })
+    expect(corrigerDateEffet(AG_F18, sansNotification, saisieCorrection({ dateEffet: '2026-02-20' })).avertissements).toEqual([])
+    const neuvieme = corrigerDateEffet(AG_F18, sansNotification, saisieCorrection({ dateEffet: '2026-02-21' }))
+    expect(neuvieme.correction.dateEffet).toBe('2026-02-21')
+    expect(neuvieme.avertissements).toHaveLength(1)
+    expect(neuvieme.avertissements[0]).toMatch(/21\/02\/2026.*au-delà des huit jours suivant la tenue de l'assemblée \(jusqu'au 20\/02\/2026\).*D\. 1967 art\. 17, al\. 1/)
+  })
+
+  it('motif, auteur et dates obligatoires ; seule une ligne « PV signé » de cette assemblée se corrige', () => {
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ motif: '  ' }))).toThrow(/motif obligatoire/)
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ auteur: '' }))).toThrow(/auteur/)
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ dateEffet: '14/02/2026' }))).toThrow(/AAAA-MM-JJ/)
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ corrigeLe: 'hier' }))).toThrow(/AAAA-MM-JJ/)
+    expect(() => corrigerDateEffet({ ...AG_F18, date: '' }, CHAINE, saisieCorrection())).toThrow(/Date de l'assemblée invalide/)
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ ligneId: 'inconnue' }))).toThrow(/Ligne d'historique introuvable \(id=inconnue\)/)
+    expect(() => corrigerDateEffet({ ...AG_F18, id: 'ag-2' }, CHAINE, saisieCorrection())).toThrow(/introuvable/)
+    for (const ligneId of ['c1', 'c3'])
+      expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ ligneId }))).toThrow(/seule la date d'effet de « PV signé » se corrige/)
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ dateEffet: '2026-02-17' }))).toThrow(/date inchangée/)
+  })
+
+  it('la date corrigée reste entre la ligne qui précède et celle qui suit « PV signé »', () => {
+    expect(() => corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ dateEffet: '2026-02-19' }))).toThrow(
+      /date corrigée \(19\/02\/2026\) postérieure au statut « Notifiée » \(18\/02\/2026\)/,
+    )
+    // le jour même de la notification est admis
+    expect(corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ dateEffet: '2026-02-18' })).correction.dateEffet).toBe('2026-02-18')
+    const convoqueeTard = [{ ...CONVOQUEE, dateEffet: '2026-02-15' }, PV_SIGNE, NOTIFIEE]
+    expect(() => corrigerDateEffet(AG_F18, convoqueeTard, saisieCorrection())).toThrow(/date corrigée \(14\/02\/2026\) antérieure au statut « Convoquée » \(15\/02\/2026\)/)
+  })
+
+  it('corriger de nouveau : on cite la dernière correction ; la ligne d’origine et les corrections restent toutes', () => {
+    const premiere = { ...corrigerDateEffet(AG_F18, CHAINE, saisieCorrection()).correction, id: 'c4' }
+    const corrige = [...CHAINE, premiere]
+    expect(() => corrigerDateEffet(AG_F18, corrige, saisieCorrection({ dateEffet: '2026-02-13' }))).toThrow(
+      /ligne c2 déjà corrigée par la ligne c4 : citer cette dernière correction/,
+    )
+    const seconde = corrigerDateEffet(AG_F18, corrige, saisieCorrection({ ligneId: 'c4', dateEffet: '2026-02-13', corrigeLe: '2026-03-03' }))
+    expect(seconde.correction).toMatchObject({ corrigeLigneId: 'c4', dateEffet: '2026-02-13', dateEffetRemplacee: '2026-02-14', statutNouveau: 'PV signé' })
+    const deuxFois = [...corrige, { ...seconde.correction, id: 'c5' }]
+    expect(historiqueCorrige(deuxFois, 'ag-1').find((l) => l.id === 'c2')?.dateEffet).toBe('2026-02-13')
+    expect(historiqueTrie(deuxFois, 'ag-1')).toHaveLength(5)
+    expect(controlerChaineStatutsAg(deuxFois, 'ag-1')).toBeNull()
+  })
+
+  it('une correction sans ligne corrigée, ou une ligne corrigée deux fois, rend la chaîne incomplète', () => {
+    const orpheline = { ...corrigerDateEffet(AG_F18, CHAINE, saisieCorrection()).correction, id: 'c4', corrigeLigneId: 'disparue' }
+    expect(controlerChaineStatutsAg([...CHAINE, orpheline], 'ag-1')).toMatch(/correction de date \(id=c4\) sans ligne corrigée/)
+    const double = [
+      ...CHAINE,
+      { ...corrigerDateEffet(AG_F18, CHAINE, saisieCorrection()).correction, id: 'c4' },
+      { ...corrigerDateEffet(AG_F18, CHAINE, saisieCorrection({ dateEffet: '2026-02-13' })).correction, id: 'c5' },
+    ]
+    expect(controlerChaineStatutsAg(double, 'ag-1')).toMatch(/correction de date \(id=c5\)/)
+    expect(finDelaiContestationAg(double, [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'refuse', cause: 'statuts_incomplets' })
+  })
+
+  it('sans correction, l’historique corrigé est l’historique trié', () => {
+    expect(historiqueCorrige(CHAINE, 'ag-1')).toEqual(historiqueTrie(CHAINE, 'ag-1'))
+  })
+})
+
+describe('F18 (2) — « Notifiée » sans ligne avant elle : la date de l’AG sert de borne', () => {
+  /** Passage de « Projet » à « Notifiée » hors séquence (J2) : aucune ligne avant « Notifiée ». */
+  const seule = [ligneStatut({ id: 'c3', statutAncien: 'Projet', courrierId: 'k1', horsSequence: true, motif: 'Reprise de Gestéam' })]
+  const deposeLe = (dateDepot: string) => [lrarF18({ dateDepot })]
+
+  it('courrier déposé la veille de l’AG : il ne notifie pas son procès-verbal ; le jour de l’AG est admis', () => {
+    const veille = finDelaiContestationAg(seule, deposeLe('2026-02-11'), 'ag-1', { opposantsOuDefaillants: 1, dateAg: AG_F18.date })
+    expect(veille).toMatchObject({ etat: 'refuse', cause: 'courrier_anterieur_au_pv' })
+    if (veille.etat !== 'refuse') throw new Error('refus attendu')
+    expect(veille.motif).toBe(
+      "Délai non calculé. Le courrier rattaché (id=k1) date du 11/02/2026 (dépôt), avant la tenue de l'assemblée (12/02/2026) : il ne peut pas notifier le procès-verbal d'une assemblée tenue après lui (L. 1965 art. 42, al. 2 : délai « à compter de la notification du procès-verbal »).",
+    )
+    expect(finDelaiContestationAg(seule, deposeLe('2026-02-12'), 'ag-1', { opposantsOuDefaillants: 1, dateAg: AG_F18.date })).toMatchObject({ etat: 'calcule' })
+  })
+
+  it('même borne pour le calcul par destinataire et pour la preuve R9 ; première présentation ou avis avant l’AG refusés aussi', () => {
+    const options = { opposantsOuDefaillants: 1, notifications: [{ identiteId: 'id-1', courrierId: 'k1' }], dateAg: AG_F18.date }
+    expect(finDelaiContestationAgParDestinataire(seule, deposeLe('2026-02-11'), 'ag-1', options)).toMatchObject({ etat: 'refuse', cause: 'courrier_anterieur_au_pv' })
+    expect(finDelaiContestationAgParDestinataire(seule, deposeLe('2026-02-12'), 'ag-1', options)).toMatchObject({ etat: 'calcule' })
+    expect(controlerPreuveNotificationAg(seule, deposeLe('2026-02-11'), 'ag-1', AG_F18.date)).toMatchObject({ code: 'notification_non_prouvee' })
+    expect(controlerPreuveNotificationAg(seule, deposeLe('2026-02-12'), 'ag-1', AG_F18.date)).toBeNull()
+    const presenteAvant = [lrarF18({ dateDepot: null, datePremierePresentation: '2026-02-10' })]
+    const refus = finDelaiContestationAg(seule, presenteAvant, 'ag-1', { opposantsOuDefaillants: 1, dateAg: AG_F18.date })
+    if (refus.etat !== 'refuse') throw new Error('refus attendu')
+    expect(refus.motif).toMatch(/date du 10\/02\/2026 \(première présentation\), avant la tenue de l'assemblée \(12\/02\/2026\)/)
+  })
+
+  it('sans date de l’AG donnée par l’appelant, rien ne change : rien à comparer', () => {
+    expect(finDelaiContestationAg(seule, deposeLe('2026-02-11'), 'ag-1', { opposantsOuDefaillants: 1 })).toMatchObject({ etat: 'calcule' })
+    expect(controlerPreuveNotificationAg(seule, deposeLe('2026-02-11'), 'ag-1')).toBeNull()
+  })
+
+  it('une ligne précède « Notifiée » : elle reste la borne, la date de l’AG ne la remplace pas', () => {
+    // PV signé le 17/02 (saisi) : un courrier du 16/02 reste refusé pour cette ligne, avec ou sans date de l'AG
+    const avec = finDelaiContestationAg(CHAINE, [lrarF18()], 'ag-1', { opposantsOuDefaillants: 1, dateAg: AG_F18.date })
+    if (avec.etat !== 'refuse') throw new Error('refus attendu')
+    expect(avec.motif).toMatch(/avant la signature du procès-verbal \(17\/02\/2026\)/)
+  })
+
+  it('date de l’AG invalide : erreur', () => {
+    expect(() => finDelaiContestationAg(seule, deposeLe('2026-02-12'), 'ag-1', { dateAg: '12/02/2026' })).toThrow(/Date de l'assemblée invalide/)
+  })
+
+  it('en-tête : la décision F18 remplace la question ouverte ; aucune date littérale dans le fichier', () => {
+    const { texte } = enTeteDuModule('statut-assemblee')
+    expect(texte).not.toMatch(/🔴 question ouverte : une date d'effet de « PV signé » saisie trop tard/)
+    expect(texte).not.toMatch(/rien à comparer ; 🔴/)
+    const f18 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F18)'))
+    expect(f18).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F18\) : \(1\) /)
+    expect(f18).toMatch(/nouvelle ligne d'historique « correction » \(corrigerDateEffet\)/)
+    expect(f18).toMatch(/la ligne d'origine n'est jamais effacée/)
+    expect(f18).toMatch(/les calculs lisent la date corrigée/)
+    expect(f18).toMatch(/\(2\) quand « Notifiée » n'a aucune ligne avant elle/)
+    expect(f18).toMatch(/D\. 1967 art\. 17, al\. 1, relu sur Légifrance le 02\/12\/2026/)
   })
 })

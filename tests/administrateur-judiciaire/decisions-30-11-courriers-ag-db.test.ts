@@ -1,11 +1,23 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { creerCourrierDepuisModele, enregistrerAvisElectronique, enregistrerDepot } from '@/lib/administrateur-judiciaire/db/courriers'
-import { repoCourriers, repoModelesCourrier } from '@/lib/administrateur-judiciaire/db/repositories'
+import {
+  creerCourrierDepuisModele,
+  enregistrerAvisElectronique,
+  enregistrerDepot,
+  enregistrerPremierePresentation,
+} from '@/lib/administrateur-judiciaire/db/courriers'
+import { repoAgs, repoCourriers, repoModelesCourrier } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
+import {
+  changerStatutAg,
+  corrigerDateEffetStatutAg,
+  historiqueStatutAg,
+  rattacherPreuveNotification,
+} from '@/lib/administrateur-judiciaire/db/statut-assemblee'
 import { etatNotificationCourrier } from '@/lib/administrateur-judiciaire/domain/courriers'
+import { detecterStatutsAgNonHistorises, finDelaiContestationAg, historiqueCorrige } from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
 
 /**
  * Décisions du 30/11/2026 (questions produit, sections C.2 et C.3) : couche d'enregistrement, sans écran. Base locale
@@ -133,5 +145,102 @@ describe('F12 — db/courriers : date de transmission de l’avis électronique,
     )
     await expect(repoCourriers.update(courrier.id, { pieceAvisElectroniqueId: 'doc-1' })).rejects.toThrow(/pieceAvisElectroniqueId ne s'écrit que par/)
     expect((await ajDb.courriers.get(courrier.id))?.dateAvisElectronique ?? null).toBeNull()
+  })
+})
+
+// ─── F18 — correction d'une date « PV signé » : une ligne d'historique de plus, rien d'effacé ───────────────────
+
+describe('F18 — db/statut-assemblee : corrigerDateEffetStatutAg', () => {
+  /** AG fictive tenue le 12/02/2026 ; « PV signé » saisi au 17/02 par erreur (signé le 14/02), notifiée le 18/02. */
+  const agNotifiee = async () => {
+    const ag = await repoAgs.create({ coproprieteId: 'C1', date: new Date(2026, 1, 12), nature: 'Annuelle', statut: 'Projet' })
+    await changerStatutAg(ag.id, 'Convoquée', { dateEffet: '2026-01-20' })
+    await changerStatutAg(ag.id, 'PV signé', { dateEffet: '2026-02-17' })
+    const courrier = await creerCourrierDepuisModele((await modeleAr()).id, { objet: 'Notification du PV', personneId: 'id-1', modeNotification: 'lrar' })
+    await enregistrerDepot(courrier.id, { dateDepot: '2026-02-16' })
+    await enregistrerPremierePresentation(courrier.id, '2026-02-18')
+    await changerStatutAg(ag.id, 'Notifiée', { dateEffet: '2026-02-18', courrierId: courrier.id })
+    return { agId: ag.id, courrierId: courrier.id }
+  }
+  const lignePvSigne = async (agId: string) => {
+    const ligne = (await historiqueStatutAg(agId)).find((l) => l.statutNouveau === 'PV signé' && !l.corrigeLigneId)
+    if (!ligne) throw new Error('ligne « PV signé » attendue')
+    return ligne
+  }
+  const delai = async (agId: string) =>
+    finDelaiContestationAg(await historiqueStatutAg(agId), await ajDb.courriers.toArray(), agId, { opposantsOuDefaillants: 1, dateAg: '2026-02-12' })
+
+  it('écrit une ligne de correction qui cite la ligne d’origine ; l’origine reste telle quelle ; les calculs lisent la date corrigée', async () => {
+    const { agId } = await agNotifiee()
+    expect(await delai(agId)).toMatchObject({ etat: 'refuse', cause: 'courrier_anterieur_au_pv' })
+    const origine = await lignePvSigne(agId)
+    const { correction, avertissements } = await corrigerDateEffetStatutAg(agId, {
+      ligneId: origine.id,
+      dateEffet: '2026-02-14',
+      motif: 'Date de saisie prise pour la date de signature',
+      actor: 'collab-1',
+    })
+    expect(avertissements).toEqual([])
+    expect(correction).toMatchObject({
+      entiteType: 'ag',
+      entiteId: agId,
+      statutAncien: 'PV signé',
+      statutNouveau: 'PV signé',
+      dateEffet: '2026-02-14',
+      corrigeLigneId: origine.id,
+      dateEffetRemplacee: '2026-02-17',
+      motif: 'Date de saisie prise pour la date de signature',
+      createdBy: 'collab-1',
+    })
+    // la ligne d'origine n'est ni modifiée ni effacée ; l'assemblée garde son statut
+    expect(await ajDb.changementsStatut.get(origine.id)).toEqual(origine)
+    expect(await ajDb.changementsStatut.count()).toBe(4)
+    expect((await ajDb.ags.get(agId))?.statut).toBe('Notifiée')
+    expect(detecterStatutsAgNonHistorises([{ id: agId, statut: 'Notifiée' }], await historiqueStatutAg(agId))).toEqual([])
+    expect(await delai(agId)).toMatchObject({ etat: 'calcule', echeanceSansReport: '2026-04-19' })
+    const journal = await ajDb.activityLog.where('entiteId').equals(correction.id).toArray()
+    expect(journal).toHaveLength(1)
+    expect(journal[0]).toMatchObject({ entite: 'changementsStatut', action: 'create', qui: 'collab-1', avant: null })
+  })
+
+  it('refus du domaine (veille de l’AG, motif vide, ligne d’un autre statut) ou auteur absent : rien n’est écrit', async () => {
+    const { agId } = await agNotifiee()
+    const origine = await lignePvSigne(agId)
+    const saisie = { ligneId: origine.id, dateEffet: '2026-02-14', motif: 'Erreur de saisie', actor: 'collab-1' }
+    await expect(corrigerDateEffetStatutAg(agId, { ...saisie, dateEffet: '2026-02-11' })).rejects.toThrow(/antérieure au jour de l'assemblée \(12\/02\/2026\)/)
+    await expect(corrigerDateEffetStatutAg(agId, { ...saisie, motif: ' ' })).rejects.toThrow(/motif obligatoire/)
+    await expect(corrigerDateEffetStatutAg(agId, { ...saisie, actor: ' ' })).rejects.toThrow(/auteur attendu/)
+    const notifiee = (await historiqueStatutAg(agId)).find((l) => l.statutNouveau === 'Notifiée')
+    await expect(corrigerDateEffetStatutAg(agId, { ...saisie, ligneId: notifiee?.id ?? '' })).rejects.toThrow(/seule la date d'effet de « PV signé » se corrige/)
+    await expect(corrigerDateEffetStatutAg('inconnue', saisie)).rejects.toThrow(/ags introuvable/)
+    expect(await ajDb.changementsStatut.count()).toBe(3)
+  })
+
+  it('corriger de nouveau cite la dernière correction ; au-delà du 8e jour, l’avertissement est rendu', async () => {
+    const ag = await repoAgs.create({ coproprieteId: 'C1', date: new Date(2026, 1, 12), nature: 'Annuelle', statut: 'Projet' })
+    await changerStatutAg(ag.id, 'Convoquée', { dateEffet: '2026-01-20' })
+    await changerStatutAg(ag.id, 'PV signé', { dateEffet: '2026-02-25' })
+    const origine = await lignePvSigne(ag.id)
+    const saisie = { ligneId: origine.id, dateEffet: '2026-02-21', motif: 'Erreur de saisie', actor: 'collab-1' }
+    const premiere = await corrigerDateEffetStatutAg(ag.id, saisie)
+    expect(premiere.avertissements).toHaveLength(1)
+    expect(premiere.avertissements[0]).toMatch(/au-delà des huit jours suivant la tenue de l'assemblée \(jusqu'au 20\/02\/2026\)/)
+    await expect(corrigerDateEffetStatutAg(ag.id, { ...saisie, dateEffet: '2026-02-14' })).rejects.toThrow(/déjà corrigée par la ligne/)
+    const seconde = await corrigerDateEffetStatutAg(ag.id, { ...saisie, ligneId: premiere.correction.id, dateEffet: '2026-02-14' })
+    expect(seconde.correction).toMatchObject({ corrigeLigneId: premiere.correction.id, dateEffetRemplacee: '2026-02-21' })
+    const corrige = historiqueCorrige(await historiqueStatutAg(ag.id), ag.id)
+    expect(corrige.map((l) => [l.statutNouveau, l.dateEffet])).toEqual([
+      ['Convoquée', '2026-01-20'],
+      ['PV signé', '2026-02-14'],
+    ])
+    // l'historique brut garde tout : deux lignes de statut, deux corrections
+    expect(await historiqueStatutAg(ag.id)).toHaveLength(4)
+  })
+
+  it('une ligne de correction ne se rattache pas à un courrier comme preuve de notification', async () => {
+    const { agId, courrierId } = await agNotifiee()
+    const origine = await lignePvSigne(agId)
+    const { correction } = await corrigerDateEffetStatutAg(agId, { ligneId: origine.id, dateEffet: '2026-02-14', motif: 'Erreur de saisie', actor: 'collab-1' })
+    await expect(rattacherPreuveNotification(correction.id, courrierId)).rejects.toThrow(/ligne de correction/)
   })
 })

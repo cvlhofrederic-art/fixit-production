@@ -12,7 +12,12 @@ import {
   type CertitudeRegle,
   type Delai,
 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
-import { dateIsoVersFr, estDateIsoValide, reporterAuJourOuvrable as reporterJourOuvrable } from '@/lib/administrateur-judiciaire/domain/dates'
+import {
+  ajouterJours,
+  dateIsoVersFr,
+  estDateIsoValide,
+  reporterAuJourOuvrable as reporterJourOuvrable,
+} from '@/lib/administrateur-judiciaire/domain/dates'
 import type { ReferenceJurisprudence, ReferenceTexte } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-gesteam-judiciaire'
 
@@ -52,10 +57,15 @@ import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-
  *     (L. 1965 art. 42, al. 2 : délai « à compter de la notification du procès-verbal » ; D. 1967 art. 17, al. 1 :
  *     procès-verbal signé à la fin de la séance ou dans les huit jours suivant la tenue de l'assemblée, texte lu sur
  *     Légifrance le 14/11/2026), dans le calcul par destinataire, le calcul sur une seule notification (attestation de
- *     non-recours) et la preuve R9 ; le jour même de la signature est admis ; limite : sans ligne avant « Notifiée »
- *     (passage de « Projet » hors séquence), rien à comparer ; 🔴 question ouverte : une date d'effet de « PV signé » saisie
- *     trop tard fait refuser une notification régulière, et cette date ne se corrige pas (seul le courrier se rattache
- *     après coup) ;
+ *     non-recours) et la preuve R9 ; le jour même de la signature est admis ;
+ *     Décision du 30/11/2026 (questions produit, F18) : (1) une date d'effet de « PV signé » mal saisie se corrige par une
+ *     nouvelle ligne d'historique « correction » (corrigerDateEffet), qui cite la ligne corrigée et porte un motif
+ *     obligatoire, l'auteur et la date ; la ligne d'origine n'est jamais effacée ; la date corrigée ne peut pas précéder
+ *     le jour de l'assemblée, et donne un avertissement au-delà du huitième jour suivant l'assemblée (D. 1967 art. 17,
+ *     al. 1, relu sur Légifrance le 02/12/2026) ; les calculs lisent la date corrigée (historiqueCorrige) ; (2) quand
+ *     « Notifiée » n'a aucune ligne avant elle (passage de « Projet » hors séquence), la borne est la date de l'assemblée,
+ *     toujours connue, quand l'appelant la donne (dateAg) : un courrier déposé, présenté ou avisé avant le jour de
+ *     l'assemblée ne notifie pas son procès-verbal (L. 1965 art. 42, al. 2, relu le même jour) ;
  *   - régime, accord, consentement et demande de voie postale jugés à la date du dépôt de l'envoi quand elle est saisie
  *     (sinon celle de l'événement), le point de départ restant le lendemain de l'événement (relecture du 14/11/2026,
  *     🔵 interprétation : l'expéditeur suit la règle en vigueur quand il envoie ; sondes P7, S5, S7) ;
@@ -136,10 +146,17 @@ import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-
 
 /** Ligne d'historique telle que la lisent ces fonctions (sous-ensemble de ChangementStatut). */
 export interface LigneHistoriqueStatut {
+  /** Identifiant de la ligne : il permet à une correction de la citer (F18) ; absent, la ligne ne se corrige pas. */
+  id?: string
   entiteType: string
   entiteId: string
   statutNouveau: string
   dateEffet: string
+  /**
+   * Ligne de correction (décision du 30/11/2026, questions produit, F18) : identifiant de la ligne dont elle corrige la
+   * date d'effet ; absent ou null : ligne de statut. Une correction ne change pas le statut : elle porte la date corrigée.
+   */
+  corrigeLigneId?: string | null
 }
 
 /** Ligne d'historique avec ce qu'il faut pour contrôler la chaîne et la preuve de la notification. */
@@ -213,8 +230,61 @@ export function historiqueTrie<T extends LigneHistoriqueStatut>(historique: T[],
     .map(({ ligne }) => ligne)
 }
 
-const derniereNotification = <T extends LigneHistoriqueStatut>(historique: T[], agId: string): T | undefined =>
-  historiqueTrie(historique, agId).findLast((ligne) => ligne.statutNouveau === 'Notifiée')
+// ── Correction d'une date d'effet (décision du 30/11/2026, questions produit, F18) ─────────────────────────────────
+
+const estCorrection = (ligne: LigneHistoriqueStatut): boolean => (ligne.corrigeLigneId ?? null) !== null
+
+const lignesDeLAg = <T extends LigneHistoriqueStatut>(historique: readonly T[], agId: string): T[] =>
+  historique.filter((ligne) => ligne.entiteType === 'ag' && ligne.entiteId === agId)
+
+/** Correction qui cite cette ligne, s'il y en a une. */
+const correctionDe = <T extends LigneHistoriqueStatut>(ligne: T, parLigneCitee: ReadonlyMap<string, T>): T | undefined =>
+  ligne.id === undefined ? undefined : parLigneCitee.get(ligne.id)
+
+/** Ligne de statut à sa date d'effet en vigueur ; `dateEffetSaisie` : la date d'origine, quand une correction la remplace. */
+export type LigneHistoriqueCorrigee<T extends LigneHistoriqueStatut> = T & { dateEffetSaisie?: string }
+
+/**
+ * Applique les corrections aux lignes d'une assemblée : chaque ligne de statut prend la date de la dernière correction
+ * de sa chaîne (une correction cite la ligne de statut, ou la correction qui la précède) ; les lignes de correction ne
+ * sont pas rendues. `orphelines` : corrections sans ligne corrigée, ou qui corrigent une ligne déjà corrigée.
+ */
+function appliquerCorrections<T extends LigneHistoriqueStatut>(lignes: T[]): { lignes: LigneHistoriqueCorrigee<T>[]; orphelines: T[] } {
+  const corrections = lignes.filter(estCorrection)
+  if (corrections.length === 0) return { lignes, orphelines: [] }
+  const parLigneCitee = new Map<string, T>()
+  for (const correction of corrections) {
+    const citee = correction.corrigeLigneId as string
+    if (!parLigneCitee.has(citee)) parLigneCitee.set(citee, correction)
+  }
+  const appliquees = new Set<T>()
+  const corrigees = lignes
+    .filter((ligne) => !estCorrection(ligne))
+    .map((ligne): LigneHistoriqueCorrigee<T> => {
+      let derniere: T = ligne
+      let suivante = correctionDe(derniere, parLigneCitee)
+      // une correction ne s'applique qu'une fois : une chaîne qui boucle s'arrête là
+      while (suivante !== undefined && !appliquees.has(suivante)) {
+        appliquees.add(suivante)
+        derniere = suivante
+        suivante = correctionDe(derniere, parLigneCitee)
+      }
+      return derniere === ligne ? ligne : { ...ligne, dateEffet: derniere.dateEffet, dateEffetSaisie: ligne.dateEffet }
+    })
+  return { lignes: corrigees, orphelines: corrections.filter((correction) => !appliquees.has(correction)) }
+}
+
+/**
+ * Historique d'une AG tel que les calculs le lisent (F18) : les lignes de statut, chacune à sa date d'effet corrigée
+ * quand une correction la remplace, du plus ancien au plus récent ; les lignes de correction n'y figurent pas (elles
+ * restent dans l'historique brut : historiqueTrie). Sans correction, c'est l'historique trié.
+ */
+export function historiqueCorrige<T extends LigneHistoriqueStatut>(historique: T[], agId: string): LigneHistoriqueCorrigee<T>[] {
+  return historiqueTrie(appliquerCorrections(lignesDeLAg(historique, agId)).lignes, agId)
+}
+
+const derniereNotification = <T extends LigneHistoriqueStatut>(historique: T[], agId: string): LigneHistoriqueCorrigee<T> | undefined =>
+  historiqueCorrige(historique, agId).findLast((ligne) => ligne.statutNouveau === 'Notifiée')
 
 /** Date d'effet (AAAA-MM-JJ) de la dernière notification du PV de l'AG, ou null si elle n'a jamais été notifiée. */
 export function dateNotificationAg(historique: LigneHistoriqueStatut[], agId: string): string | null {
@@ -224,11 +294,15 @@ export function dateNotificationAg(historique: LigneHistoriqueStatut[], agId: st
 /**
  * Contrôle la chaîne des statuts d'une AG (J2) : elle part de « Projet », chaque ligne part du statut où la
  * précédente est arrivée, ne recule jamais, et tout saut d'étape est marqué hors séquence avec un motif.
- * Renvoie null si la chaîne est complète, sinon le motif du refus.
+ * Renvoie null si la chaîne est complète, sinon le motif du refus. Les dates lues sont les dates corrigées (F18) ; une
+ * correction sans ligne corrigée, ou qui corrige une ligne déjà corrigée, rend la chaîne incomplète.
  */
 export function controlerChaineStatutsAg(historique: LigneHistoriqueComplete[], agId: string): string | null {
+  const [orpheline] = appliquerCorrections(lignesDeLAg(historique, agId)).orphelines
+  if (orpheline !== undefined)
+    return `Chaîne des statuts incomplète : correction de date (id=${orpheline.id ?? '—'}) sans ligne corrigée dans l'historique de l'assemblée, ou sur une ligne déjà corrigée (citée : ${orpheline.corrigeLigneId ?? '—'}).`
   let precedent = 'Projet'
-  for (const ligne of historiqueTrie(historique, agId)) {
+  for (const ligne of historiqueCorrige(historique, agId)) {
     const acte = `« ${ligne.statutNouveau} » (${ligne.dateEffet})`
     if (ligne.statutAncien !== precedent)
       return `Chaîne des statuts incomplète : ${acte} part de « ${ligne.statutAncien ?? '—'} » alors que l'assemblée était au statut « ${precedent} ».`
@@ -400,34 +474,53 @@ const MOTIF_AVIS_NON_SAISI: Readonly<Record<ModeElectronique, string>> = {
     "La date de transmission de l'avis électronique par le prestataire qualifié n'est pas saisie (justificatif de transmission, D. 1967 art. 64-5).",
 }
 
-/** Ligne de l'historique qui précède la notification du PV : un courrier antérieur ne notifie pas ce PV. */
+/**
+ * Borne des courriers de notification : la ligne de l'historique qui précède la notification du PV ou, à défaut, la
+ * tenue de l'assemblée (F18) ; un courrier antérieur ne notifie pas ce PV.
+ */
 interface BorneProcesVerbal {
-  statut: string
+  /** Statut de la ligne qui précède « Notifiée » ; null : la borne est la tenue de l'assemblée (F18). */
+  statut: string | null
   date: string
+  /** La date de la ligne vient d'une correction (F18). */
+  corrigee: boolean
+}
+
+function verifierDateAg(dateAg: string | null | undefined): string | null {
+  if (dateAg === undefined || dateAg === null) return null
+  if (!estDateIsoValide(dateAg)) throw new Error(`Date de l'assemblée invalide : « ${String(dateAg)} » (attendu AAAA-MM-JJ).`)
+  return dateAg
 }
 
 /**
  * Borne des courriers de notification (relecture du 14/11/2026, tour 2, sondes N1 et N1b) : la ligne qui précède
- * « Notifiée » dans l'historique trié, « PV signé », ou la dernière ligne avant « Notifiée » si l'étape est sautée (J2) ;
- * sans « Notifiée », la dernière ligne (celle que « Notifiée » suivra). null : aucune ligne avant (« Notifiée » est la
- * première, passage de « Projet » hors séquence), rien à comparer.
+ * « Notifiée » dans l'historique corrigé, « PV signé », ou la dernière ligne avant « Notifiée » si l'étape est sautée
+ * (J2) ; sans « Notifiée », la dernière ligne (celle que « Notifiée » suivra). Décision du 30/11/2026 (questions produit,
+ * F18) : la date lue est la date corrigée ; sans aucune ligne avant (« Notifiée » est la première, passage de « Projet »
+ * hors séquence), la borne est la date de l'assemblée (`dateAg`), quand l'appelant la donne ; sinon null, rien à comparer.
  */
-function borneProcesVerbal(historique: LigneHistoriqueStatut[], agId: string): BorneProcesVerbal | null {
-  const lignes = historiqueTrie(historique, agId)
+function borneProcesVerbal(historique: LigneHistoriqueStatut[], agId: string, dateAg: string | null = null): BorneProcesVerbal | null {
+  const lignes = historiqueCorrige(historique, agId)
   const rang = lignes.findLastIndex((ligne) => ligne.statutNouveau === 'Notifiée')
-  let precedente: LigneHistoriqueStatut | undefined
+  let precedente: LigneHistoriqueCorrigee<LigneHistoriqueStatut> | undefined
   if (rang === -1) precedente = lignes.at(-1)
   else if (rang > 0) precedente = lignes[rang - 1]
-  return precedente === undefined ? null : { statut: precedente.statutNouveau, date: precedente.dateEffet }
+  if (precedente !== undefined) return { statut: precedente.statutNouveau, date: precedente.dateEffet, corrigee: precedente.dateEffetSaisie !== undefined }
+  return dateAg === null ? null : { statut: null, date: dateAg, corrigee: false }
 }
 
-const etapeProcesVerbal = (borne: BorneProcesVerbal): string =>
-  borne.statut === 'PV signé'
-    ? `la signature du procès-verbal (${fr(borne.date)})`
-    : `le statut « ${borne.statut} » de l'assemblée (${fr(borne.date)})`
+function etapeProcesVerbal(borne: BorneProcesVerbal): string {
+  if (borne.statut === null) return `la tenue de l'assemblée (${fr(borne.date)})`
+  const date = borne.corrigee ? `${fr(borne.date)}, date corrigée` : fr(borne.date)
+  return borne.statut === 'PV signé' ? `la signature du procès-verbal (${date})` : `le statut « ${borne.statut} » de l'assemblée (${date})`
+}
 
 const MOTIF_PV_SIGNE_APRES =
   "il ne peut pas notifier le procès-verbal de cette assemblée, signé après lui (L. 1965 art. 42, al. 2 : délai « à compter de la notification du procès-verbal » ; D. 1967 art. 17, al. 1 : procès-verbal signé à la fin de la séance ou dans les huit jours suivant la tenue de l'assemblée)."
+
+/** F18 : courrier antérieur à la tenue de l'assemblée, quand « Notifiée » n'a aucune ligne avant elle. */
+const MOTIF_ASSEMBLEE_TENUE_APRES =
+  "il ne peut pas notifier le procès-verbal d'une assemblée tenue après lui (L. 1965 art. 42, al. 2 : délai « à compter de la notification du procès-verbal »)."
 
 /** Refus d'un courrier daté (dépôt, première présentation, transmission de l'avis) avant la borne ; null sinon. */
 function courrierAnterieur(
@@ -439,7 +532,7 @@ function courrierAnterieur(
   if (borne === null || date === null || date >= borne.date) return null
   return {
     cause: 'courrier_anterieur_au_pv',
-    motif: `Le courrier rattaché (id=${courrier.id}) date du ${fr(date)} (${quoi}), avant ${etapeProcesVerbal(borne)} : ${MOTIF_PV_SIGNE_APRES}`,
+    motif: `Le courrier rattaché (id=${courrier.id}) date du ${fr(date)} (${quoi}), avant ${etapeProcesVerbal(borne)} : ${borne.statut === null ? MOTIF_ASSEMBLEE_TENUE_APRES : MOTIF_PV_SIGNE_APRES}`,
   }
 }
 
@@ -588,6 +681,11 @@ export interface OptionsDelaiContestation {
   voie?: ContexteVoieNotification
   /** Destinataire professionnel (CPCE art. L. 100) ; absent ou null : non saisi, lu comme non professionnel. */
   professionnel?: boolean | null
+  /**
+   * Jour de la tenue de l'assemblée (AAAA-MM-JJ ; F18) : borne des courriers quand « Notifiée » n'a aucune ligne avant
+   * elle ; absent ou null : rien à comparer dans ce cas, comme avant la décision.
+   */
+  dateAg?: string | null
 }
 
 /**
@@ -609,9 +707,11 @@ export function finDelaiContestationAg(
     opposantsOuDefaillants = null,
     voie = {},
     professionnel = null,
+    dateAg = null,
   }: OptionsDelaiContestation = {},
 ): ResultatDelaiContestation {
   verifierNombreOpposants(opposantsOuDefaillants)
+  const tenueLe = verifierDateAg(dateAg)
   const notification = derniereNotification(historique, agId)
   if (!notification) return { etat: 'non_notifiee' }
   const motifChaine = controlerChaineStatutsAg(historique, agId)
@@ -621,7 +721,7 @@ export function finDelaiContestationAg(
     professionnel,
     voie,
     reporterAuJourOuvrable,
-    borne: borneProcesVerbal(historique, agId),
+    borne: borneProcesVerbal(historique, agId, tenueLe),
   })
   if (resultat.etat === 'refuse') return refus(resultat.cause, resultat.motif)
   const evenementNomme = resultat.mode === 'lrar' ? 'la première présentation du pli' : "la transmission de l'avis électronique"
@@ -806,19 +906,24 @@ export function finDelaiContestationAgParDestinataire(
     notifications,
     voie = {},
     reporterAuJourOuvrable = DELAI_CONTESTATION_AG_ART42.reportAuJourOuvrableParDefaut,
+    dateAg = null,
   }: {
     opposantsOuDefaillants: number | null
     notifications: readonly NotificationDestinataire[]
     voie?: ContexteVoieNotification
     reporterAuJourOuvrable?: boolean
+    /** Jour de la tenue de l'assemblée (F18) : borne des courriers quand « Notifiée » n'a aucune ligne avant elle. */
+    dateAg?: string | null
   },
 ): ResultatDelaiContestationAg {
   verifierNombreOpposants(opposantsOuDefaillants)
   verifierNotifications(notifications, opposantsOuDefaillants)
   notifications.forEach(verifierAideJuridictionnelle)
+  const tenueLe = verifierDateAg(dateAg)
   if (opposantsOuDefaillants === 0) return { etat: 'sans_contestation', motif: MOTIF_SANS_CONTESTATION }
-  // un courrier antérieur à la ligne qui précède « Notifiée » ne notifie pas ce PV (sondes N1, N1b)
-  const borne = borneProcesVerbal(historique, agId)
+  // un courrier antérieur à la ligne qui précède « Notifiée » ne notifie pas ce PV (sondes N1, N1b) ; sans ligne avant
+  // elle, la borne est la tenue de l'assemblée (F18)
+  const borne = borneProcesVerbal(historique, agId, tenueLe)
   const destinataires: ResultatDestinataire[] = notifications.map((n) => ({
     ...avecAideJuridictionnelle(
       evaluerNotification(n.courrierId, courriers, { identiteId: n.identiteId, professionnel: n.professionnel ?? null, voie, reporterAuJourOuvrable, borne }),
@@ -906,7 +1011,8 @@ export function detecterStatutsAgNonHistorises(
 ): string[] {
   return ags
     .filter((ag) => {
-      const lignes = historiqueTrie(historique, ag.id)
+      // lignes de statut seulement : une correction de date (F18) ne change pas le statut
+      const lignes = historiqueCorrige(historique, ag.id)
       const attendu = lignes.at(-1)?.statutNouveau ?? 'Projet'
       return ag.statut !== attendu
     })
@@ -924,16 +1030,146 @@ export interface AlertePreuveNotification {
 /**
  * Contrôle la preuve de la dernière notification du PV d'une AG (R9, J1, J50) : elle doit être reliée à un courrier en
  * AR dont la première présentation est saisie (retiré ou non), ou à une notification électronique dont la transmission
- * de l'avis est saisie, et qui ne précède pas la ligne qui précède « Notifiée » (relecture du 14/11/2026, tour 2).
+ * de l'avis est saisie, et qui ne précède pas la ligne qui précède « Notifiée » (relecture du 14/11/2026, tour 2) ni,
+ * sans ligne avant elle, la tenue de l'assemblée quand `dateAg` est donnée (F18).
  * Renvoie null si l'AG n'a pas été notifiée, ou si la notification est prouvée.
  */
 export function controlerPreuveNotificationAg(
   historique: (LigneHistoriqueStatut & { courrierId: string | null })[],
   courriers: readonly CourrierNotification[],
   agId: string,
+  dateAg: string | null = null,
 ): AlertePreuveNotification | null {
+  const tenueLe = verifierDateAg(dateAg)
   const derniere = derniereNotification(historique, agId)
   if (!derniere) return null
-  const preuve = courrierPreuve(derniere.courrierId, courriers, null, borneProcesVerbal(historique, agId))
+  const preuve = courrierPreuve(derniere.courrierId, courriers, null, borneProcesVerbal(historique, agId, tenueLe))
   return 'motif' in preuve ? { code: 'notification_non_prouvee', motif: preuve.motif } : null
+}
+
+// ── Correction de la date d'effet de « PV signé » (décision du 30/11/2026, questions produit, F18) ─────────────────
+
+/** Huit jours suivant la tenue de l'assemblée (D. 1967 art. 17, al. 1). */
+const JOURS_SIGNATURE_PV = 8
+
+export interface SaisieCorrectionDateEffet {
+  /** Ligne à corriger : la ligne « PV signé », ou la dernière correction de sa date. */
+  ligneId: string
+  /** Date d'effet corrigée (AAAA-MM-JJ). */
+  dateEffet: string
+  motif: string
+  /** Collaborateur qui corrige. */
+  auteur: string
+  /** Jour de la correction (AAAA-MM-JJ). */
+  corrigeLe: string
+}
+
+/** Ligne de correction prête à écrire dans l'historique, à côté de la ligne d'origine, jamais à sa place. */
+export interface CorrectionDateEffetPreparee {
+  correction: {
+    entiteType: 'ag'
+    entiteId: string
+    /** Statut de la ligne corrigée : une correction ne change pas le statut. */
+    statutAncien: string
+    statutNouveau: string
+    /** Date d'effet corrigée, lue par les calculs. */
+    dateEffet: string
+    courrierId: null
+    horsSequence: false
+    motif: string
+    corrigeLigneId: string
+    /** Date d'effet que la correction remplace (trace). */
+    dateEffetRemplacee: string
+    auteur: string
+    corrigeLe: string
+  }
+  /** Sans blocage : date corrigée au-delà du huitième jour suivant l'assemblée. */
+  avertissements: string[]
+}
+
+/** Ligne de statut dont part la chaîne de corrections de `ligne` ; undefined si la chaîne est rompue ou boucle. */
+function ligneDeStatutCorrigee(ligne: LigneHistoriqueComplete, lignes: readonly LigneHistoriqueComplete[]): LigneHistoriqueComplete | undefined {
+  const vues = new Set<LigneHistoriqueComplete>()
+  let courante: LigneHistoriqueComplete | undefined = ligne
+  while (courante !== undefined && estCorrection(courante) && !vues.has(courante)) {
+    vues.add(courante)
+    const citee: string | null = courante.corrigeLigneId ?? null
+    courante = lignes.find((l) => l.id !== undefined && l.id === citee)
+  }
+  return courante !== undefined && !estCorrection(courante) ? courante : undefined
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F18) : prépare la correction d'une date d'effet de « PV signé » mal saisie.
+ * C'est une NOUVELLE ligne d'historique, qui cite la ligne corrigée (la ligne « PV signé », ou sa dernière correction),
+ * porte un motif obligatoire, l'auteur et la date ; la ligne d'origine n'est ni modifiée ni effacée (J2 : on ajoute, on
+ * n'efface rien). Refus : date corrigée avant le jour de l'assemblée (D. 1967 art. 17, al. 1 : le procès-verbal est signé
+ * à la fin de la séance ou dans les huit jours), avant la ligne qui précède « PV signé » ou après celle qui le suit
+ * (la chaîne des statuts resterait incohérente), date inchangée, ligne introuvable, d'un autre statut ou déjà corrigée.
+ * Au-delà du huitième jour suivant l'assemblée : avertissement, sans blocage. Les calculs lisent ensuite la date
+ * corrigée (historiqueCorrige). Rien n'est écrit ici.
+ */
+export function corrigerDateEffet(
+  ag: { id: string; date: string },
+  historique: readonly LigneHistoriqueComplete[],
+  saisie: SaisieCorrectionDateEffet,
+): CorrectionDateEffetPreparee {
+  if (!estDateIsoValide(ag.date)) throw new Error(`Date de l'assemblée invalide : « ${String(ag.date)} » (attendu AAAA-MM-JJ).`)
+  if (!estDateIsoValide(saisie.dateEffet)) throw new Error(`Date d'effet corrigée invalide : « ${String(saisie.dateEffet)} » (attendu AAAA-MM-JJ).`)
+  if (!estDateIsoValide(saisie.corrigeLe)) throw new Error(`Date de la correction invalide : « ${String(saisie.corrigeLe)} » (attendu AAAA-MM-JJ).`)
+  const motif = typeof saisie.motif === 'string' ? saisie.motif.replace(/\s+/g, ' ').trim() : ''
+  if (!motif) throw new Error("Correction d'une date d'effet : motif obligatoire.")
+  const auteur = typeof saisie.auteur === 'string' ? saisie.auteur.trim() : ''
+  if (!auteur) throw new Error("Correction d'une date d'effet : auteur attendu (collaborateur qui corrige).")
+  const lignes = lignesDeLAg(historique, ag.id)
+  const citee = lignes.find((l) => l.id !== undefined && l.id === saisie.ligneId)
+  if (citee === undefined) throw new Error(`Ligne d'historique introuvable (id=${saisie.ligneId}) pour l'assemblée ${ag.id}.`)
+  const origine = ligneDeStatutCorrigee(citee, lignes)
+  if (origine?.statutNouveau !== 'PV signé')
+    throw new Error(
+      `Correction refusée : seule la date d'effet de « PV signé » se corrige (ligne ${saisie.ligneId} : « ${origine?.statutNouveau ?? citee.statutNouveau} » ; décision du 30/11/2026, F18).`,
+    )
+  const dejaCorrigee = lignes.find((l) => (l.corrigeLigneId ?? null) === saisie.ligneId)
+  if (dejaCorrigee !== undefined)
+    throw new Error(`Correction refusée : ligne ${saisie.ligneId} déjà corrigée par la ligne ${dejaCorrigee.id ?? '—'} : citer cette dernière correction.`)
+  const date = saisie.dateEffet
+  if (date === citee.dateEffet) throw new Error(`Correction refusée : date inchangée (${fr(date)}).`)
+  if (date < ag.date)
+    throw new Error(
+      `Correction refusée : date corrigée (${fr(date)}) antérieure au jour de l'assemblée (${fr(ag.date)}) ; un procès-verbal ne se signe pas avant la séance (D. 1967 art. 17, al. 1).`,
+    )
+  const effectives = historiqueCorrige([...lignes], ag.id)
+  const precedente = effectives.find((l) => l.statutNouveau === origine.statutAncien)
+  if (precedente !== undefined && date < precedente.dateEffet)
+    throw new Error(
+      `Correction refusée : date corrigée (${fr(date)}) antérieure au statut « ${precedente.statutNouveau} » (${fr(precedente.dateEffet)}), qui précède « PV signé ».`,
+    )
+  const suivante = effectives.find((l) => l.statutAncien === origine.statutNouveau && l !== origine && l.id !== origine.id)
+  if (suivante !== undefined && date > suivante.dateEffet)
+    throw new Error(
+      `Correction refusée : date corrigée (${fr(date)}) postérieure au statut « ${suivante.statutNouveau} » (${fr(suivante.dateEffet)}), qui suit « PV signé » : un procès-verbal se notifie après sa signature.`,
+    )
+  const limite = ajouterJours(ag.date, JOURS_SIGNATURE_PV)
+  return {
+    correction: {
+      entiteType: 'ag',
+      entiteId: ag.id,
+      statutAncien: origine.statutNouveau,
+      statutNouveau: origine.statutNouveau,
+      dateEffet: date,
+      courrierId: null,
+      horsSequence: false,
+      motif,
+      corrigeLigneId: saisie.ligneId,
+      dateEffetRemplacee: citee.dateEffet,
+      auteur,
+      corrigeLe: saisie.corrigeLe,
+    },
+    avertissements:
+      date > limite
+        ? [
+            `Date corrigée (${fr(date)}) au-delà des huit jours suivant la tenue de l'assemblée (jusqu'au ${fr(limite)}) : le procès-verbal est signé à la fin de la séance ou dans ces huit jours (D. 1967 art. 17, al. 1).`,
+          ]
+        : [],
+  }
 }
