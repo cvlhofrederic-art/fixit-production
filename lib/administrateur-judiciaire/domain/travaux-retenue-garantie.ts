@@ -116,6 +116,17 @@ import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrat
  *   soumettre : le lot commercial suit le lot professionnel (le b bis vise les deux, et la règle écrite ci-dessous les
  *   traitait déjà ensemble) ; la décision ne dit pas comment traiter le lot mixte : l'amélioration y est comptée et
  *   signalée « à vérifier », comme pour un usage inconnu.
+ * - Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le
+ *   total des lignes de ses factures qui ne sont pas marquées « Non déductible » ; si elle le dépasse, alerte « déduction
+ *   du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage
+ *   (alertesDeductionAuDelaDesLignesDeductibles) : la déduction est une information pour les copropriétaires, pas une
+ *   écriture, et deux saisies qui se contredisent donneraient une information fausse aux bailleurs. L'alerte reste « à
+ *   confirmer » : le sens de la marque « Non déductible » n'est pas établi (revenus fonciers, ou TVA d'un copropriétaire
+ *   assujetti : analytiques.ts, question (h) ; relevé de l'ancien logiciel attendu), et elle pourrait devenir inutile si
+ *   la « Déduction fiscale € » s'y calcule depuis les codes fiscaux des lignes. 🔵 Lecture faite en codant, à
+ *   soumettre : montants TTC des deux côtés (la déduction se saisit en regard du montant TTC du marché) ; un marché sans
+ *   déduction, ou sans aucune ligne de facture, n'est pas comparé ; la comparaison se fait dès la première facture, donc
+ *   aussi sur un marché facturé en partie.
  *
  * Règles :
  * - garantie du marché : retenue (taux stipulé, 5 % au plus, art. 1er, al. 1), caution ou aucune ; sous caution, la
@@ -262,8 +273,9 @@ import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrat
  * - Décision du 30/11/2026 (questions produit, F63) : le cabinet saisit sur le lot son usage tel qu'il ressort de l'état
  *   descriptif de division ou du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu), pour
  *   le b et le b bis du CGI art. 31 (ci-dessus) ; le champ à l'écran reste à faire ;
- * - « La marque "Non déductible" des lignes de facture (point 28) doit-elle se rapprocher de la déduction du marché ? »
- *   (VitFix : non rapprochées).
+ * - Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le
+ *   total des lignes de ses factures qui ne sont pas marquées « Non déductible » (point 28) ; au-delà, une alerte, sans
+ *   blocage (ci-dessus).
  *
  * Ajouts hors de ce module : facture-ventilee.ts — TAUX_MAXIMAL_RETENUE_GARANTIE_PCT, COMPTE_ATTENTE_RETENUE_GARANTIE,
  * plafondRetenueGarantie et retenueAuTaux (plafond au centime inférieur, retenue au taux en calcul entier bornée au
@@ -848,6 +860,8 @@ export type CodeAnomalieRetenue =
   | 'reception_non_datee'
   | 'regle_au_dela_du_du'
   | 'deduction_sur_construction'
+  /** Décision du 30/11/2026 (questions produit, F64) : déduction du marché au-delà de ses lignes de facture non marquées « Non déductible ». */
+  | 'deduction_au_dela_des_lignes_deductibles'
   | 'retenue_hors_marche'
 
 /** Anomalie au format du point 31 (travaux-budget.ts), avec l'objet concerné. */
@@ -1747,6 +1761,51 @@ export function partsDeductiblesBailleurs(
   )
   const lignes = charges.flatMap((c, rang) => (c.bailleur ? [ligneDuBailleur(c, partsTotales[rang], retenus)] : []))
   return { lignes, anomalies }
+}
+
+// ─── Déduction du marché et marque « Non déductible » des lignes (décision du 30/11/2026, F64) ──
+
+/** Ligne d'une facture du marché, telle que la facture ventilée la porte (facture-ventilee.ts, LigneFacture). */
+export interface LigneDeFactureDuMarche extends RattacheAuMarche {
+  montantTtcCentimes: number
+  /** Marque « Non déductible » de la ligne (point 28) ; absente : non marquée. */
+  nonDeductible?: boolean
+}
+
+/** Libellé décidé de l'alerte (F64). */
+export const ALERTE_DEDUCTION_AU_DELA_DES_LIGNES = 'déduction du marché supérieure aux lignes déductibles : à vérifier'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F64) — cohérence entre la part déductible saisie sur le marché (Gestéam
+ * « Déduction fiscale € ») et la marque « Non déductible » des lignes de ses factures : la déduction ne doit pas dépasser
+ * le total des lignes qui ne sont pas marquées ; au-delà, un avertissement, jamais un blocage (la déduction est une
+ * information pour les copropriétaires, pas une écriture). « À confirmer » : le sens de la marque n'est pas établi
+ * (en-tête). Un marché sans déduction, ou sans aucune ligne de facture, n'est pas comparé. Lève une erreur sur une ligne
+ * dont le montant n'est pas en centimes entiers positifs ou nuls.
+ */
+export function alertesDeductionAuDelaDesLignesDeductibles(
+  marches: readonly MarcheTravaux[],
+  lignes: readonly LigneDeFactureDuMarche[],
+): AnomalieRetenue[] {
+  return marches.flatMap((marche) => {
+    const siennes = lignes.filter(duMarche(marche))
+    const invalide = siennes.find((l) => !Number.isInteger(l.montantTtcCentimes) || l.montantTtcCentimes < 0)
+    if (invalide) throw new Error(`Marché ${marche.id} : ligne de facture de ${invalide.montantTtcCentimes} ; centimes entiers positifs ou nuls attendus.`)
+    if (marche.deductionFiscaleCentimes === 0 || siennes.length === 0) return []
+    const total = (retenues: readonly LigneDeFactureDuMarche[]): number => retenues.reduce((s, l) => s + l.montantTtcCentimes, 0)
+    const deductibles = total(siennes.filter((l) => l.nonDeductible !== true))
+    if (marche.deductionFiscaleCentimes <= deductibles) return []
+    return [
+      anomalie(
+        'deduction_au_dela_des_lignes_deductibles',
+        'avertissement',
+        marche.id,
+        `Marché ${marche.id} : ${ALERTE_DEDUCTION_AU_DELA_DES_LIGNES} (déduction saisie : ${eur(marche.deductionFiscaleCentimes)} ; lignes de facture non marquées « Non déductible » : ${eur(deductibles)}, sur ${eur(total(siennes))} facturés).`,
+        null,
+        true,
+      ),
+    ]
+  })
 }
 
 // ─── Part déductible par exercice approuvé et par lot (J67, R66) ─────────────────────────────

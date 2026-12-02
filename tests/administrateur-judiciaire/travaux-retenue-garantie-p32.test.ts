@@ -17,6 +17,7 @@ import { retourFactureApresRejet, type FactureAPayer } from '@/lib/administrateu
 import { depuisRetenuesGarantie, reglageParDefaut, selectionnerAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import { creerOperationTravaux, retenueGarantie } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 import {
+  alertesDeductionAuDelaDesLignesDeductibles,
   baseRetourApresRejet,
   creerMarcheTravaux,
   echeancesLiberationGarantie,
@@ -35,6 +36,7 @@ import {
   type ConsignationRetenue,
   type FactureDeLOperation,
   type FactureDuMarche,
+  type LigneDeFactureDuMarche,
   type MarcheTravaux,
   type RestitutionRetenue,
   type SaisieMarcheTravaux,
@@ -705,6 +707,74 @@ describe('décision du 30/11/2026 (questions produit, F63) — usage du lot selo
     expect(bloc).toContain('CGI art. 31 relu sur Légifrance le 02/12/2026 (bandeau « En vigueur au 02/12/2026 » ; version en vigueur depuis le 21/02/2026')
     expect(bloc).toContain('« locaux professionnels et commerciaux »')
     expect(texte).toContain('lot mixte : comptée et signalée « à vérifier »')
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F64) — déduction du marché comparée aux lignes de facture non marquées « Non déductible »', () => {
+  const avecDeduction = (deductionFiscaleCentimes: number) => marche({ deductionFiscaleCentimes, qualificationFiscale: 'reparation_entretien' })
+  const ligne = (montantTtcCentimes: number, nonDeductible?: boolean, marcheId = 'm1'): LigneDeFactureDuMarche => ({
+    coproprieteId: COPRO,
+    marcheId,
+    montantTtcCentimes,
+    ...(nonDeductible === undefined ? {} : { nonDeductible }),
+  })
+  // 6 000 000 centimes de lignes déductibles (dont une sans marque), 4 000 000 marqués « Non déductible ».
+  const LIGNES = [ligne(3_500_000, false), ligne(2_500_000), ligne(4_000_000, true)]
+
+  it('à l’égalité : aucune alerte', () => {
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_000)], LIGNES)).toEqual([])
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(5_999_999)], LIGNES)).toEqual([])
+  })
+
+  it('un centime au-delà : alerte « déduction du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage', () => {
+    const alertes = alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_001)], LIGNES)
+    expect(alertes).toHaveLength(1)
+    expect(alertes[0]).toMatchObject({
+      code: 'deduction_au_dela_des_lignes_deductibles',
+      gravite: 'avertissement',
+      objetId: 'm1',
+      fondement: null,
+      aConfirmer: true,
+    })
+    expect(alertes[0].message).toMatch(
+      /^Marché m1 : déduction du marché supérieure aux lignes déductibles : à vérifier \(déduction saisie : 60\s000,01\s€ ; lignes de facture non marquées « Non déductible » : 60\s000,00\s€, sur 100\s000,00\s€ facturés\)\.$/,
+    )
+    // Jamais bloquante : ni la création du marché, ni la répartition de la part déductible ne la lisent.
+    expect(alertes.every((a) => a.gravite !== 'bloquant')).toBe(true)
+  })
+
+  it('toutes les lignes marquées « Non déductible » : toute déduction saisie est signalée', () => {
+    const [alerte] = alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(4_000_000, true)])
+    expect(alerte.message).toMatch(/lignes de facture non marquées « Non déductible » : 0,00\s€, sur 40\s000,00\s€ facturés/)
+  })
+
+  it('marché sans déduction, ou sans aucune ligne de facture : rien à comparer', () => {
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(0)], LIGNES)).toEqual([])
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_001)], [])).toEqual([])
+  })
+
+  it('chaque marché se compare à ses seules lignes (même syndicat, D1)', () => {
+    const autre = marche({ id: 'm2', deductionFiscaleCentimes: 1_000_000, qualificationFiscale: 'reparation_entretien' })
+    const lignes = [...LIGNES, ligne(900_000, false, 'm2'), { ...ligne(500_000, false, 'm2'), coproprieteId: 'copro-autre' }]
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_000), autre], lignes).map((a) => a.objetId)).toEqual(['m2'])
+  })
+
+  it('saisie refusée : montant d’une ligne qui n’est pas en centimes entiers positifs ou nuls', () => {
+    expect(() => alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(12.5)])).toThrow(/Marché m1 : ligne de facture de 12.5 ; centimes entiers positifs ou nuls attendus/)
+    expect(() => alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(-1)])).toThrow(/centimes entiers positifs ou nuls/)
+  })
+
+  it('en-tête : la question devient la décision ; le sens de la marque reste à relever', () => {
+    const { texte } = enTeteDuModule('travaux-retenue-garantie')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toContain('doit-elle se rapprocher de la déduction du marché ? »')
+    expect(nonEtabli).not.toContain('(VitFix : non rapprochées)')
+    expect(nonEtabli).toContain(
+      'Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le total des lignes de ses factures qui ne sont pas marquées « Non déductible »',
+    )
+    const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+    expect(bloc).toContain('« déduction du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage')
+    expect(bloc).toContain('le sens de la marque « Non déductible » n\'est pas établi')
   })
 })
 
