@@ -34,7 +34,8 @@ import { MODE_REGLEMENT, type ModeReglement } from '@/lib/data/referentiels-gest
 /**
  * Encaissements : n° de pièce, journal de banque, statut, état imputé et traitement ; recettes hors copropriétaires
  * (point 16 du bilan 2). Fonctions pures, montants en CENTIMES ENTIERS, dates ISO, sans écran ni table : les tables et
- * l'écran (avec le retrait de l'ancien circuit donnees-store.imputerEncaissement) restent à faire (Frédéric).
+ * l'écran (avec le retrait de l'ancien circuit donnees-store.imputerEncaissement) restent à faire (le responsable du
+ * projet).
  *
  * Gestéam —
  * - 🟢 tranche 30 § Encaissements : recherche par Banque, Compte, Journal, Mode de règlement, N° pièce, Statut ; liste
@@ -170,7 +171,7 @@ import { MODE_REGLEMENT, type ModeReglement } from '@/lib/data/referentiels-gest
  *   rejeté par la banque ni pointé au rapprochement, contre-passation totale, motifs montant, compte et doublon) ;
  * - questions 8 à 10 : les encaissements qui suivent un encaissement annulé sont réimputés d'office par la couche
  *   données (db/encaissements.ts, reimputation-encaissements.ts) ; les fonctions de ce fichier ne changent pas.
- * 🔴 Non établi (questions pour Frédéric ou le référent métier) :
+ * 🔴 Non établi (questions pour le responsable du projet ou le référent métier) :
  * - « Famille "Fichier carte bancaire" : quel mode de règlement ? » (le référentiel des modes n'a pas de carte ; refusée) ;
  * - petites copropriétés sans partie double (L. 1965 art. 41-10) : non traitées.
  */
