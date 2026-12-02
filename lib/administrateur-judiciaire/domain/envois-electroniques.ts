@@ -118,7 +118,11 @@ import {
  *   président de séance, secrétaire et scrutateurs (D. 1967 art. 17, al. 1, lu sur Légifrance le 02/12/2026 : procès-verbal
  *   signé à la fin de la séance, ou dans les huit jours suivant la tenue de l'assemblée, par le président, par le
  *   secrétaire et par le ou les scrutateurs). Date proposée : le jour, à Paris, de la dernière signature lue dans
- *   l'historique. Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
+ *   l'historique. Relecture : chaque signature se vérifie dans l'historique de la demande, entre la création de la
+ *   demande et son premier passage à « Signé » ou « Stocké, signé », et pas après l'instant du contrôle quand
+ *   l'appelant le donne ; hors de ces bornes, aucune proposition (signature_hors_historique) : une signature déclarée
+ *   après coup ne déplace pas la date proposée, qui sert de borne aux courriers de notification (F18,
+ *   statut-assemblee.ts). Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
  *   l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas (sens non établi) ; le niveau de
  *   signature (J67, R16) est rendu avec la proposition, pour s'afficher à côté. 🔵 Choix de rédaction : chaque
  *   signataire prévu porte l'horodatage de sa signature, à lire dans l'historique du prestataire ; sans lui, aucune
@@ -1138,6 +1142,8 @@ export const CODES_SANS_PROPOSITION_PV_SIGNE = [
   'document_non_rattache',
   'signataire_non_prevu',
   'signature_manquante',
+  // relecture : signature datée hors de l'historique de la demande (avant sa création, après « Signé », dans le futur)
+  'signature_hors_historique',
   'date_avant_assemblee',
 ] as const
 export type CodeSansPropositionPvSigne = (typeof CODES_SANS_PROPOSITION_PV_SIGNE)[number]
@@ -1232,27 +1238,77 @@ function motifsSansProposition(
   return motifs
 }
 
+/** Options de proposerPvSigne. */
+export interface OptionsPropositionPvSigne {
+  /**
+   * Instant du contrôle (ISO 8601 avec fuseau), donné par l'appelant (fonction pure, sans horloge) : une signature datée
+   * après lui est dans le futur, refusée. Absent : seule la cohérence avec l'historique de la demande est contrôlée.
+   */
+  controleLe?: string | null
+}
+
+/**
+ * Relecture de F8 — la date de chaque signature se vérifie dans l'historique de la demande : pas avant sa création, pas
+ * après son premier passage à « Signé » ou « Stocké, signé » (tous ont alors signé ; « À relever », de sens non établi,
+ * ne sert pas de borne), pas après l'instant du contrôle quand il est donné. Un motif par signature incohérente : sans
+ * cela, une signature déclarée après coup déplacerait la date proposée, qui devient la borne des courriers de
+ * notification (statut-assemblee.ts, courrier_anterieur_au_pv).
+ */
+function motifsSignaturesHorsHistorique(
+  signature: EnvoiSignatureElectronique,
+  signataires: readonly SignatairePv[],
+  controleLe: string | null,
+): MotifSansPropositionPvSigne[] {
+  const creation = signature.historique[0]
+  const terminee = signature.historique.find((e) => STATUTS_SIGNATURE_TERMINEE.has(e.statut))
+  const leJour = (horodatage: string): string => dateIsoVersFr(jourAParis(horodatage))
+  const ecart = (signeLe: string): string | null => {
+    const le = instant(signeLe)
+    if (creation !== undefined && le < instant(creation.horodatage)) return `avant la création de la demande de signature (${leJour(creation.horodatage)})`
+    if (terminee !== undefined && le > instant(terminee.horodatage))
+      return `après le passage de la demande à « ${terminee.statut} » (${leJour(terminee.horodatage)})`
+    if (controleLe !== null && le > instant(controleLe)) return `après l'instant du contrôle (${leJour(controleLe)})`
+    return null
+  }
+  return signataires.flatMap((s) => {
+    const constat = s.signeLe === null ? null : ecart(s.signeLe)
+    if (s.signeLe === null || constat === null) return []
+    return [
+      {
+        code: 'signature_hors_historique' as const,
+        message: `Signature du ${nommerSignataire(s)} datée du ${leJour(s.signeLe)}, ${constat} : elle ne se lit pas dans l'historique de la demande, aucune date n'est proposée ; vérifier l'horodatage de cette signature sur le document signé.`,
+      },
+    ]
+  })
+}
+
 /**
  * Décision du 30/11/2026 (questions produit, F8) : « Signé » ou « Stocké, signé » ne pose jamais seul le statut d'AG
  * « PV signé ». La fonction PROPOSE « PV signé », à confirmer par un collaborateur, sans rien écrire, seulement si le
  * document signé est rattaché au procès-verbal de cette assemblée et si tous les signataires prévus ont signé (président
  * de séance, secrétaire, scrutateurs : D. 1967 art. 17, al. 1), à la date de la dernière signature lue dans l'historique
- * (jour à Paris). Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
- * l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas ; le niveau de signature est rendu avec
- * la proposition, comme avec le refus. Données invalides (date de l'assemblée, horodatage, rôle, identité en double) :
- * erreur.
+ * (jour à Paris). Chaque signature est vérifiée dans l'historique de la demande : datée avant sa création, après son
+ * premier passage à « Signé » ou « Stocké, signé », ou après l'instant du contrôle (`controleLe`, quand il est donné),
+ * elle empêche la proposition (signature_hors_historique). Une date avant la tenue de l'assemblée est refusée ; une date
+ * après le huitième jour suivant l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas ; le
+ * niveau de signature est rendu avec la proposition, comme avec le refus. Données invalides (date de l'assemblée,
+ * horodatage, rôle, identité en double) : erreur.
  */
 export function proposerPvSigne(
   signature: EnvoiSignatureElectronique,
   ag: AssembleePourPvSigne,
   signataires: readonly SignatairePv[],
+  { controleLe = null }: OptionsPropositionPvSigne = {},
 ): PropositionPvSigne {
   const { niveauSignature } = lireSignatureElectronique(signature)
   const agId = identifiant(ag.id, "de l'assemblée")
   if (!estDateIsoValide(ag.date)) throw new Error(`Date de l'assemblée invalide : « ${String(ag.date)} » (attendu AAAA-MM-JJ).`)
   verifierSignatairesPv(signataires)
+  if (controleLe !== null) instant(controleLe)
   const motifs = motifsSansProposition(signature, { ...ag, id: agId }, signataires)
   if (motifs.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs }
+  const horsHistorique = motifsSignaturesHorsHistorique(signature, signataires, controleLe)
+  if (horsHistorique.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs: horsHistorique }
   const signatures = signataires.flatMap((s) => (s.signeLe === null ? [] : [s.signeLe]))
   const dateEffet = jourAParis(signatures.reduce((a, b) => (instant(b) > instant(a) ? b : a)))
   if (dateEffet < ag.date)

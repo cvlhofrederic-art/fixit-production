@@ -83,9 +83,20 @@ const AG = { id: 'ag-1', date: '2026-11-12', pvCourrierId: 'PV-1' } as const
 /** Horodatage au fuseau de Paris (heure d'hiver). */
 const aParis = (jour: string, heure = '10:00') => `${jour}T${heure}:00+01:00`
 
-function signatureDuPv(statuts: string[], surcharge: Partial<Parameters<typeof creerEnvoiSignatureElectronique>[0]> = {}): EnvoiSignatureElectronique {
-  const envoi = creerEnvoiSignatureElectronique({ id: 'S1', courrierId: 'PV-1', horodatage: aParis('2026-11-12', '18:00'), ...surcharge })
-  return statuts.reduce((e, statut, i) => changerStatutEnvoi(e, { statut, horodatage: aParis('2026-11-12', `19:${String(i).padStart(2, '0')}`) }), envoi)
+const plusMinutes = (horodatage: string, minutes: number): string => new Date(Date.parse(horodatage) + minutes * 60_000).toISOString().replace('.000Z', 'Z')
+
+/**
+ * Demande de signature fictive du procès-verbal : créée le 12/11/2026 à 08:00 (Paris), « En cours » une minute plus tard ;
+ * les statuts suivants (« Signé »…) sont posés à `termineeLe`, à une minute d'intervalle : après la dernière signature.
+ */
+function signatureDuPv(
+  statuts: string[],
+  surcharge: Partial<Parameters<typeof creerEnvoiSignatureElectronique>[0]> = {},
+  termineeLe = aParis('2026-11-12', '19:30'),
+): EnvoiSignatureElectronique {
+  const envoi = creerEnvoiSignatureElectronique({ id: 'S1', courrierId: 'PV-1', horodatage: aParis('2026-11-12', '08:00'), ...surcharge })
+  const creeLe = envoi.historique[0].horodatage
+  return statuts.reduce((e, statut, i) => changerStatutEnvoi(e, { statut, horodatage: i === 0 ? plusMinutes(creeLe, 1) : plusMinutes(termineeLe, i - 1) }), envoi)
 }
 
 const signataires = (dernierJour: string, surcharge: Partial<Record<'president' | 'secretaire' | 'scrutateur', string | null>> = {}): SignatairePv[] => [
@@ -98,7 +109,7 @@ const SIGNE = ['En cours', 'Signé']
 
 describe('F8 — proposerPvSigne : une proposition à confirmer, jamais un statut écrit', () => {
   it('document signé rattaché au PV, tous les signataires prévus ont signé : « PV signé » proposé à la date de la dernière signature', () => {
-    const envoi = signatureDuPv(SIGNE, { niveauSignature: 'avancee' })
+    const envoi = signatureDuPv(SIGNE, { niveauSignature: 'avancee' }, aParis('2026-11-14', '11:00'))
     const proposition = proposerPvSigne(envoi, AG, signataires('2026-11-14'))
     expect(proposition).toMatchObject({
       etat: 'proposee',
@@ -125,16 +136,22 @@ describe('F8 — proposerPvSigne : une proposition à confirmer, jamais un statu
   })
 
   it('bornes : veille de l’AG refusée ; jour de l’AG et 8e jour sans avertissement ; 9e jour averti, sans blocage', () => {
-    const veille = proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-11', { president: aParis('2026-11-11', '09:00'), secretaire: aParis('2026-11-11', '09:05') }))
+    // demande créée le 10/11 et signée le 11/11, pour une assemblée dite tenue le 12/11 : historique cohérent, date refusée
+    const signeeLaVeille = signatureDuPv(SIGNE, { horodatage: aParis('2026-11-10', '08:00') }, aParis('2026-11-11', '12:00'))
+    const veille = proposerPvSigne(signeeLaVeille, AG, signataires('2026-11-11', { president: aParis('2026-11-11', '09:00'), secretaire: aParis('2026-11-11', '09:05') }))
     expect(veille.etat).toBe('aucune')
     if (veille.etat !== 'aucune') throw new Error('refus attendu')
     expect(veille.motifs.map((m) => m.code)).toEqual(['date_avant_assemblee'])
     expect(veille.motifs[0].message).toMatch(/11\/11\/2026.*avant la tenue de l'assemblée \(12\/11\/2026\)/)
 
     expect(proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-12'))).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-12', avertissements: [] })
-    expect(proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-20'))).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-20', avertissements: [] })
+    expect(proposerPvSigne(signatureDuPv(SIGNE, {}, aParis('2026-11-20', '11:00')), AG, signataires('2026-11-20'))).toMatchObject({
+      etat: 'proposee',
+      dateEffet: '2026-11-20',
+      avertissements: [],
+    })
 
-    const neuvieme = proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-21'))
+    const neuvieme = proposerPvSigne(signatureDuPv(SIGNE, {}, aParis('2026-11-21', '11:00')), AG, signataires('2026-11-21'))
     expect(neuvieme).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-21' })
     if (neuvieme.etat !== 'proposee') throw new Error('proposition attendue')
     expect(neuvieme.avertissements).toHaveLength(1)
@@ -143,8 +160,49 @@ describe('F8 — proposerPvSigne : une proposition à confirmer, jamais un statu
 
   it('la date est le jour, à Paris, de la dernière signature lue dans l’historique', () => {
     // 23:30 UTC le 13/11 : déjà le 14/11 à Paris
-    const proposition = proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-13', { scrutateur: '2026-11-13T23:30:00Z' }))
+    const proposition = proposerPvSigne(signatureDuPv(SIGNE, {}, '2026-11-13T23:45:00Z'), AG, signataires('2026-11-13', { scrutateur: '2026-11-13T23:30:00Z' }))
     expect(proposition).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-14' })
+  })
+
+  it('relecture : une signature datée après le passage de la demande à « Signé » n’est pas lue dans l’historique : pas de proposition', () => {
+    // la demande passe à « Signé » le 12/11 à 19:30 ; le scrutateur est déclaré signataire le 21/11
+    const proposition = proposerPvSigne(signatureDuPv(SIGNE, { niveauSignature: 'qualifiee' }), AG, signataires('2026-11-21'))
+    expect(proposition).toMatchObject({ etat: 'aucune', niveauSignature: 'qualifiee' })
+    if (proposition.etat !== 'aucune') throw new Error('refus attendu')
+    expect(proposition.motifs.map((m) => m.code)).toEqual(['signature_hors_historique'])
+    expect(proposition.motifs[0].message).toMatch(
+      /scrutateur \(identité ID-3\) datée du 21\/11\/2026, après le passage de la demande à « Signé » \(12\/11\/2026\).*vérifier l'horodatage/,
+    )
+    // la borne est le premier passage à « Signé » ou « Stocké, signé », pas « À relever » (sens non établi)
+    const parARelever = signatureDuPv(['En cours', 'À relever', 'Signé', 'Stocké, signé'], {}, aParis('2026-11-13', '09:00'))
+    expect(proposerPvSigne(parARelever, AG, signataires('2026-11-13', { scrutateur: aParis('2026-11-13', '09:01') }))).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-13' })
+    const apresSigne = proposerPvSigne(parARelever, AG, signataires('2026-11-13', { scrutateur: aParis('2026-11-13', '09:02') }))
+    if (apresSigne.etat !== 'aucune') throw new Error('refus attendu')
+    expect(apresSigne.motifs.map((m) => m.code)).toEqual(['signature_hors_historique'])
+    // à l'instant même du passage : admis
+    expect(proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-12', { scrutateur: aParis('2026-11-12', '19:30') }))).toMatchObject({ etat: 'proposee' })
+  })
+
+  it('relecture : une signature datée avant la création de la demande, ou après l’instant du contrôle, n’est pas admise non plus', () => {
+    // demande créée le 12/11 à 08:00 ; le président aurait signé la veille
+    const avantCreation = proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-12', { president: aParis('2026-11-11', '18:00') }))
+    if (avantCreation.etat !== 'aucune') throw new Error('refus attendu')
+    expect(avantCreation.motifs.map((m) => m.code)).toEqual(['signature_hors_historique'])
+    expect(avantCreation.motifs[0].message).toMatch(/président de séance \(identité ID-1\) datée du 11\/11\/2026, avant la création de la demande de signature \(12\/11\/2026\)/)
+
+    // historique daté du 14/11, contrôle fait le 13/11 : la signature est dans le futur
+    const future = signatureDuPv(SIGNE, {}, aParis('2026-11-14', '11:00'))
+    const dansLeFutur = proposerPvSigne(future, AG, signataires('2026-11-14'), { controleLe: aParis('2026-11-13', '09:00') })
+    if (dansLeFutur.etat !== 'aucune') throw new Error('refus attendu')
+    expect(dansLeFutur.motifs.map((m) => m.code)).toEqual(['signature_hors_historique'])
+    expect(dansLeFutur.motifs[0].message).toMatch(/scrutateur \(identité ID-3\) datée du 14\/11\/2026, après l'instant du contrôle \(13\/11\/2026\)/)
+    expect(proposerPvSigne(future, AG, signataires('2026-11-14'), { controleLe: aParis('2026-11-15', '09:00') })).toMatchObject({ etat: 'proposee', dateEffet: '2026-11-14' })
+    expect(() => proposerPvSigne(future, AG, signataires('2026-11-14'), { controleLe: '2026-11-15' })).toThrow(/Horodatage invalide/)
+
+    // les écarts se cumulent, un motif par signature
+    const deux = proposerPvSigne(signatureDuPv(SIGNE), AG, signataires('2026-11-21', { president: aParis('2026-11-11', '18:00') }))
+    if (deux.etat !== 'aucune') throw new Error('refus attendu')
+    expect(deux.motifs.map((m) => m.code)).toEqual(['signature_hors_historique', 'signature_hors_historique'])
   })
 
   it('« À relever » ne suffit pas, ni une signature en cours', () => {
@@ -209,6 +267,9 @@ describe('F8 — proposerPvSigne : une proposition à confirmer, jamais un statu
     expect(f8).toMatch(/proposerPvSigne/)
     expect(f8).toMatch(/D\. 1967 art\. 17, al\. 1, lu sur Légifrance le 02\/12\/2026/)
     expect(f8).toMatch(/« À relever » ne suffit pas/)
+    // relecture : la date de la dernière signature se vérifie dans l'historique de la demande
+    expect(f8).toMatch(/entre la création de la demande et son premier passage à « Signé » ou « Stocké, signé »/)
+    expect(f8).toMatch(/signature_hors_historique/)
   })
 })
 
