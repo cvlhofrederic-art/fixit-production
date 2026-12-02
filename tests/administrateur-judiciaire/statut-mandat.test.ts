@@ -447,7 +447,8 @@ describe('en-tête du module', () => {
     expect(item('Référent métier : « En gestion, en clôture »')).toMatch(/\?/)
     // La question du champ distinct est fermée : décision du 30/11/2026 (questions produit, F30).
     expect(texte).not.toMatch(/Faut-il un champ distinct pour le statut Gestéam/)
-    expect(item("Référent métier : faut-il refuser d'archiver")).toMatch(/\?/)
+    // La question de l'archivage avec des dossiers ouverts est fermée : décision du 30/11/2026 (questions produit, F34).
+    expect(texte).not.toMatch(/faut-il refuser d'archiver/)
     expect(texte).toMatch(/L\. 1965 art\. 29-1, IV/)
   })
 })

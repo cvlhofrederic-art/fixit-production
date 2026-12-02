@@ -82,6 +82,16 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   de la date de la demande, tant que cette date reste enregistrée ; la notification est « en cours » quand son état
  *   enregistré vaut « En cours » (« À notifier » ne l'est pas). Aucun indicateur n'est borné par le statut : ils disent
  *   des faits du mandat.
+ * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
+ *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
+ *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
+ *   l'archivage est refusé, sauf si le responsable saisit un motif (par exemple « dossier repris par le syndic élu ») :
+ *   le motif, la date et l'auteur sont conservés, avec la liste de ce qui restait ouvert. Pourquoi : un mandat archivé
+ *   sort du suivi, un contentieux oublié peut faire perdre un délai. Ce contrôle s'ajoute à la liste de contrôle du
+ *   régime (F31, controlerPassageArchive), sans la remplacer. 🔵 Choix de VitFix : quand le responsable du mandat est
+ *   connu (responsableId), le motif d'un autre auteur est refusé ; quand il n'est pas désigné, le motif est admis et son
+ *   auteur tracé. Domaine seulement : l'écran du contrôle (liste et saisie du motif) et l'enregistrement de la
+ *   dérogation restent à faire.
  *
  * Droit (relevé Légifrance du 03/11/2026, loi n° 65-557 et décret n° 67-223 en vigueur à cette date) :
  * - AUCUN TEXTE ne définit un statut du mandat ni ne règle sa borne du suivi : recherches « statut du mandat »,
@@ -157,8 +167,6 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  * 🔴 Non établi (questions) :
  * - Référent métier : « En gestion, en clôture » est-elle encore employée au cabinet (non vue en tranche 41) ? VitFix la garde telle
  *   quelle, suivie et lue comme une clôture en cours ; faut-il plutôt la convertir en « En clôture » à l'import ?
- * - Référent métier : faut-il refuser d'archiver un mandat qui a encore des dossiers ouverts (contentieux, sinistre) ou des demandes
- *   en cours, puisqu'ils sortent du suivi ? Aucun contrôle n'est codé.
  */
 
 /** Statuts qui sortent le mandat du portefeuille, du suivi « à faire » et de la balance âgée. */
@@ -815,4 +823,108 @@ export function controlerPassageArchive(entree: EntreeArchivage, aujourdhui: str
   })
   const motifs = motifsRefusArchivage(entree, points)
   return { archivable: motifs.length === 0, regime: entree.regime, finMissionLe: entree.finMissionLe, points, motifs }
+}
+
+// ─── Dossiers ouverts avant « Archivé » (décision du 30/11/2026, questions produit, F34) ─────────────
+
+/** Ce qui peut rester ouvert sur un mandat ; l'ordre est celui de la décision et du message. */
+export const NATURES_ELEMENT_OUVERT = [
+  'contentieux',
+  'sinistre',
+  'demande_en_cours',
+  'echeance_legale_non_soldee',
+  'fonds_ou_archives_non_remis',
+] as const
+export type NatureElementOuvert = (typeof NATURES_ELEMENT_OUVERT)[number]
+
+const LIBELLES_ELEMENT_OUVERT: Readonly<Record<NatureElementOuvert, string>> = {
+  contentieux: 'contentieux',
+  sinistre: 'sinistre',
+  demande_en_cours: 'demande en cours',
+  echeance_legale_non_soldee: 'échéance légale non soldée',
+  fonds_ou_archives_non_remis: 'fonds ou archives non remis',
+}
+
+/** Élément resté ouvert sur le mandat, donné par l'appelant. */
+export interface ElementOuvertMandat {
+  nature: NatureElementOuvert
+  /** Ce que l'utilisateur lira dans la liste (« Dégât des eaux, cage B »). */
+  libelle: string
+  /** Identifiant de la fiche d'origine, s'il y en a une. */
+  id?: string
+}
+
+/** Motif saisi pour archiver malgré des éléments ouverts, avec sa date et son auteur. */
+export interface DerogationArchivage {
+  motif: string
+  /** Date ISO de la saisie du motif. */
+  date: string
+  auteur: string
+}
+
+export interface EntreeDossiersOuverts {
+  elementsOuverts: readonly ElementOuvertMandat[]
+  /** Motif saisi pour passer outre et son auteur ; absent, null ou motif vide : aucun. */
+  derogation?: { motif: string; auteur: string } | null
+  /** Responsable du mandat (RolesMandat.responsableId) ; absent ou null : non désigné. */
+  responsableId?: string | null
+}
+
+export interface ControleDossiersOuverts {
+  /** Rien ne reste ouvert, ou un motif a été saisi pour passer outre. */
+  admis: boolean
+  /** Ce qui reste ouvert, regroupé dans l'ordre des natures. */
+  elementsOuverts: ElementOuvertMandat[]
+  /** Motif, date et auteur à conserver ; null : aucun motif n'a été nécessaire, ou l'archivage est refusé. */
+  derogation: DerogationArchivage | null
+  /** Refus qui cite ce qui reste ouvert, ou trace de la dérogation ; null : rien d'ouvert. */
+  message: string | null
+}
+
+function verifierElementsOuverts(elements: readonly ElementOuvertMandat[]): void {
+  for (const element of elements) {
+    if (!NATURES_ELEMENT_OUVERT.includes(element.nature)) throw new Error(`Nature d'élément ouvert inconnue : « ${element.nature} ».`)
+    if (!element.libelle.trim()) throw new Error(`Élément ouvert sans libellé (${LIBELLES_ELEMENT_OUVERT[element.nature]}).`)
+  }
+}
+
+const citerElementsOuverts = (elements: readonly ElementOuvertMandat[]): string =>
+  elements.map((element) => `${LIBELLES_ELEMENT_OUVERT[element.nature]} : ${normaliserEspaces(element.libelle)}`).join(' ; ')
+
+/**
+ * Décision du 30/11/2026 (questions produit, F34) : contrôle des dossiers ouverts avant « Archivé ». Rien d'ouvert :
+ * admis. Sinon refusé, avec la liste de ce qui reste ouvert, sauf motif saisi par le responsable : admis, et le motif,
+ * la date (jour du contrôle) et l'auteur sont rendus pour être conservés. Rien n'est appliqué ni enregistré ici.
+ */
+export function controlerDossiersOuvertsAvantArchivage(entree: EntreeDossiersOuverts, aujourdhui: string): ControleDossiersOuverts {
+  verifierDateIso(aujourdhui, 'Date du jour')
+  verifierElementsOuverts(entree.elementsOuverts)
+  const elementsOuverts = NATURES_ELEMENT_OUVERT.flatMap((nature) => entree.elementsOuverts.filter((element) => element.nature === nature))
+  if (elementsOuverts.length === 0) return { admis: true, elementsOuverts, derogation: null, message: null }
+  const nombre = elementsOuverts.length
+  const liste = citerElementsOuverts(elementsOuverts)
+  const motif = normaliserEspaces(entree.derogation?.motif ?? '')
+  if (motif === '')
+    return {
+      admis: false,
+      elementsOuverts,
+      derogation: null,
+      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Pour archiver quand même, le responsable du mandat saisit un motif (par exemple « dossier repris par le syndic élu ») ; le motif, la date et l'auteur sont conservés.`,
+    }
+  const auteur = normaliserEspaces(entree.derogation?.auteur ?? '')
+  if (auteur === '') throw new Error("Auteur du motif attendu : le motif, la date et l'auteur sont conservés.")
+  const responsableId = entree.responsableId ?? null
+  if (responsableId !== null && auteur !== responsableId)
+    return {
+      admis: false,
+      elementsOuverts,
+      derogation: null,
+      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Motif saisi par ${auteur} : seul le responsable du mandat peut passer outre.`,
+    }
+  return {
+    admis: true,
+    elementsOuverts,
+    derogation: { motif, date: aujourdhui, auteur },
+    message: `Archivage admis sur motif du ${dateIsoVersFr(aujourdhui)} (${auteur}) : « ${motif} ». ${nombre} élément${nombre > 1 ? 's restaient ouverts' : ' restait ouvert'} — ${liste}.`,
+  }
 }
