@@ -58,25 +58,25 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
-vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/aj-signalement-invitation')).clientInvitationQr }))
-vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/aj-signalement-routes')).mockCookies())
-vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/aj-signalement-routes')).mockAuth())
-vi.mock('@/lib/rate-limit', async () => (await import('../helpers/aj-signalement-routes')).mockLimites())
-vi.mock('@/lib/email', async () => (await import('../helpers/aj-signalement-routes')).mockEmail())
+vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-invitation')).clientInvitationQr }))
+vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
+vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
+vi.mock('@/lib/rate-limit', async () => (await import('../helpers/vitfixsignal-routes')).mockLimites())
+vi.mock('@/lib/email', async () => (await import('../helpers/vitfixsignal-routes')).mockEmail())
 vi.mock('@/lib/logger', async () => {
-  const { simulQr } = await import('../helpers/aj-signalement-routes')
+  const { simulQr } = await import('../helpers/vitfixsignal-routes')
   return { logger: { ...simulQr.logger, withTenant: () => simulQr.logger } }
 })
 
 const { LanguageProvider } = await import('@/lib/i18n/context')
 const { default: MesDonneesRgpd } = await import('@/components/legal/MesDonneesRgpd')
 const { DELETE } = await import('@/app/api/user/delete-account/route')
-const { baseQr } = await import('../helpers/aj-signalement-base')
-const { reinitialiserSimulQr, simulQr } = await import('../helpers/aj-signalement-routes')
-const { authQr, clientInvitationQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { baseQr } = await import('../helpers/vitfixsignal-base')
+const { reinitialiserSimulQr, simulQr } = await import('../helpers/vitfixsignal-routes')
+const { authQr, clientInvitationQr, reinitialiserAuthQr } = await import('../helpers/vitfixsignal-invitation')
 const { AuthRetryableFetchError } = await import('@supabase/supabase-js')
 const { appelsStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
-const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
+const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { suppressionEnLigneOuverte } = await import('@/lib/suppression-compte')
 
 const MESSAGE_DOCUMENTS = 'Votre compte détient des documents comptables (devis ou factures) que la loi impose de conserver : contactez le support pour supprimer votre compte.'
@@ -402,14 +402,14 @@ describe('MesDonneesRgpd — page EN : les refus de la route en anglais', () => 
 })
 
 // Relecture adverse du 28/11/2026 (reprise de la quatrième passe) : depuis que la page EN a sa table des refus, le refus
-// d'un gestionnaire AJ Signalement (403, { error: 'demande_au_cabinet', message }, sans code) y rendait le texte
+// d'un gestionnaire Vitfix Signal (403, { error: 'demande_au_cabinet', message }, sans code) y rendait le texte
 // générique, comme sur la page PT ; avant, la page EN affichait le message de la route. Chaque page dit à ce
 // gestionnaire de s'adresser à son cabinet, dans sa langue.
-describe('MesDonneesRgpd — compte AJ Signalement géré par son cabinet (403 demande_au_cabinet)', () => {
+describe('MesDonneesRgpd — compte Vitfix Signal géré par son cabinet (403 demande_au_cabinet)', () => {
   it.each([
-    ['fr', 'Votre compte AJ Signalement est géré par votre employeur : adressez votre demande au cabinet.'],
-    ['pt', 'A sua conta AJ Signalement é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.'],
-    ['en', 'Your AJ Signalement account is managed by your employer: send your request to the firm.'],
+    ['fr', 'Votre compte Vitfix Signal est géré par votre employeur : adressez votre demande au cabinet.'],
+    ['pt', 'A sua conta Vitfix Signal é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.'],
+    ['en', 'Your Vitfix Signal account is managed by your employer: send your request to the firm.'],
   ] as const)('%s : le message dit de s’adresser au cabinet, jamais le texte générique ; rien n’est supprimé', async (langue, attendu) => {
     baseQr.etat.tables.factures = []
     connecter('gestionnaire_signalement')
