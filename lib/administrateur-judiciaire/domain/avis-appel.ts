@@ -12,7 +12,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { controlerContexteFusion } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
+import { controlerContexteFusion, type CleGabaritCourrier } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
 import {
   adressePourCourrierSimple,
   controlerAdresseDeCourrierSimple,
@@ -251,12 +251,13 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  * - Décision du 30/11/2026 (questions produit, F117) : modèle de courrier « Copie de la décision de l'administrateur
  *   provisoire » (gabarits-courrier.ts, copie_decision_administrateur_provisoire) : il reprend la décision (date, numéro
  *   au registre des décisions), l'ordonnance qui fonde ses pouvoirs, et joint l'avis d'appel. L'avertissement
- *   decision_a_joindre reste tant que le courrier n'est pas relié à l'avis (DecisionAdministrateurEcheance.courrierCopieId)
- *   et disparaît quand il l'est. D. 1967 art. 62-9, relu sur Légifrance le 02/12/2026 (en vigueur depuis le 04/06/2004) :
- *   « L'administrateur provisoire adresse copie aux copropriétaires de la ou des décisions prises et joint, s'il y a lieu,
- *   l'appel de fonds correspondant » ; art. 62-8 : ses décisions sont mentionnées, à leur date, sur le registre des
- *   décisions (le texte ne parle pas de numéro : c'est celui que le cabinet porte au registre). Enregistrement du lien et
- *   écran : à brancher.
+ *   decision_a_joindre reste tant que le courrier n'est pas relié à l'avis et disparaît quand il l'est, compte par compte
+ *   (DecisionAdministrateurEcheance.copiesReliees : seul un courrier de ce modèle compte). 🔵 Déduit, à confirmer : le lien
+ *   se fait par compte, non par personne (plusieurs copropriétaires d'un même compte : à traiter avec l'écran). D. 1967
+ *   art. 62-9, relu sur Légifrance le 02/12/2026 (en vigueur depuis le 04/06/2004) : « L'administrateur provisoire adresse
+ *   copie aux copropriétaires de la ou des décisions prises et joint, s'il y a lieu, l'appel de fonds correspondant » ; art.
+ *   62-8 : ses décisions sont mentionnées, à leur date, sur le registre des décisions (le texte ne parle pas de numéro :
+ *   c'est celui que le cabinet porte au registre). Enregistrement du lien et écran : à brancher.
  *
  * 🔴 Non établi (questions pour le référent métier ou Frédéric) :
  * - pré-notification de 14 jours calendaires, séquence FRST facultative depuis 2016, caducité d'un mandat inutilisé
@@ -572,17 +573,29 @@ export interface ContenuAvisAppel {
 /** Régime de l'administrateur provisoire (fondements.ts) : L. 1965 art. 29-1 ou D. 1967 art. 47 (J67, R99). */
 export type RegimeAdministrateurProvisoire = Extract<Regime, 'ap291' | 'ap47'>
 
+/**
+ * Décision du 30/11/2026 (questions produit, F117) : courrier « Copie de la décision de l'administrateur provisoire » d'un
+ * compte, relié à l'avis. L'art. 62-9 veut la copie adressée « aux copropriétaires » : la lettre d'un compte ne vaut que
+ * pour lui.
+ */
+export interface CopieDecisionReliee {
+  compteId: string
+  /** Vide : pas de lien. */
+  courrierId: string
+  /** Modèle du courrier : seul copie_decision_administrateur_provisoire vaut lien. */
+  gabarit: CleGabaritCourrier
+}
+
 /** Décision de l'administrateur provisoire qui fonde l'appel d'une échéance (L. 1965 art. 29-1, I, al. 2 ; D. 1967 art. 62-9). */
 export interface DecisionAdministrateurEcheance {
   echeanceId: string
   /** Référence de la décision, dont la copie accompagne l'avis. */
   decision: string
   /**
-   * Décision du 30/11/2026 (questions produit, F117) : courrier « Copie de la décision de l'administrateur provisoire »
-   * (gabarits-courrier.ts, copie_decision_administrateur_provisoire) relié à l'avis ; absent, null ou vide : pas encore
-   * relié, l'avertissement decision_a_joindre reste.
+   * Décision du 30/11/2026 (questions produit, F117) : copies de la décision reliées à l'avis, compte par compte ; pour un
+   * compte sans copie reliée, l'avertissement decision_a_joindre reste.
    */
-  courrierCopieId?: string | null
+  copiesReliees?: readonly CopieDecisionReliee[]
 }
 
 export interface OptionsContenuAvis {
@@ -850,12 +863,19 @@ function decisionsParEcheance(options: OptionsContenuAvis, echeances: Map<string
   return parEcheance
 }
 
+const GABARIT_COPIE_DECISION: CleGabaritCourrier = 'copie_decision_administrateur_provisoire'
+
 /**
- * Décision du 30/11/2026 (questions produit, F117) : échéances dont le courrier « Copie de la décision de
- * l'administrateur provisoire » est relié à l'avis ; pour elles, plus de « décision à joindre ».
+ * Décision du 30/11/2026 (questions produit, F117) : par échéance, les comptes dont le courrier « Copie de la décision de
+ * l'administrateur provisoire » est relié à l'avis ; pour eux, plus de « décision à joindre ».
  */
-const echeancesAvecCopieReliee = (options: OptionsContenuAvis): ReadonlySet<string> =>
-  new Set((options.decisionsAdministrateur ?? []).filter((d) => d.courrierCopieId?.trim()).map((d) => d.echeanceId))
+const comptesAvecCopieReliee = (options: OptionsContenuAvis): ReadonlyMap<string, ReadonlySet<string>> =>
+  new Map(
+    (options.decisionsAdministrateur ?? []).map((d) => [
+      d.echeanceId,
+      new Set((d.copiesReliees ?? []).filter((c) => c.gabarit === GABARIT_COPIE_DECISION && c.courrierId.trim()).map((c) => c.compteId)),
+    ]),
+  )
 
 /** Décisions qui fondent les lignes dues du compte, sans doublon. */
 const decisionsDuCompte = (lignes: LigneContenuAvis[], parEcheance: Map<string, string>): string[] => [
@@ -1356,8 +1376,8 @@ interface ContexteAvis {
   emplois: Map<string, EmploiFondsCompte[]>
   /** Référence de la décision de l'administrateur provisoire par échéance (D. 1967 art. 62-9). */
   decisions: Map<string, string>
-  /** Décision du 30/11/2026 (questions produit, F117) : échéances dont la copie de la décision est reliée à l'avis. */
-  copiesReliees: ReadonlySet<string>
+  /** Décision du 30/11/2026 (questions produit, F117) : par échéance, les comptes dont la copie de la décision est reliée à l'avis. */
+  copiesReliees: ReadonlyMap<string, ReadonlySet<string>>
   /** Décision du 20/11/2026 (partie C, F108) : échéances à 0 € appelées sans écriture, pour information ; null : aucune. */
   mentionSansEcriture: MentionAvis | null
 }
@@ -1426,7 +1446,7 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
   const emploiFondsTravaux = ctx.emplois.get(compte.id) ?? []
   const souscriptionFondsTravauxCentimes = totalNature(lignes, 'fonds_travaux')
   const decisions = decisionsDuCompte(lignes, ctx.decisions)
-  const decisionsAJoindre = decisionsDuCompte(lignes.filter((l) => !ctx.copiesReliees.has(l.echeanceId)), ctx.decisions)
+  const decisionsAJoindre = decisionsDuCompte(lignes.filter((l) => !ctx.copiesReliees.get(l.echeanceId)?.has(compte.id)), ctx.decisions)
   const reglement = reglementDuCompte({ compteId: compte.id, numeroCompte, lignes, totalAPayerCentimes: avisCompte.totalAPayerCentimes }, options)
   return {
     compteId: compte.id,
@@ -1516,7 +1536,7 @@ export function contenuAvisAppel(avis: AvisAppels, options: OptionsContenuAvis):
     postes: postesDepuisAvis(avis, options.cles),
     emplois: emplois.parCompte,
     decisions: decisionsParEcheance(options, echeances),
-    copiesReliees: echeancesAvecCopieReliee(options),
+    copiesReliees: comptesAvecCopieReliee(options),
     mentionSansEcriture: mentionEcheancesSansEcriture(options),
   }
   const parCompte = avis.parCompte.map((a) => contenuDuCompte(a, contexte))

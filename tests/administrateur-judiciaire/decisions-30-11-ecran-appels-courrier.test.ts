@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { contenuAvisAppel, type ContenuAvisAppel, type ContenuAvisCompte, type OptionsContenuAvis } from '@/lib/administrateur-judiciaire/domain/avis-appel'
+import {
+  contenuAvisAppel,
+  type ContenuAvisAppel,
+  type ContenuAvisCompte,
+  type CopieDecisionReliee,
+  type DecisionAdministrateurEcheance,
+  type OptionsContenuAvis,
+} from '@/lib/administrateur-judiciaire/domain/avis-appel'
 import { NATURES_COMPTE_BANCAIRE, type CompteEncaissement } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import {
   CHAMPS_PAR_CONTEXTE,
@@ -111,34 +118,51 @@ describe('F117 — gabarit « Copie de la décision de l’administrateur provis
     expect(gabaritCourrier('avis_appel_fonds').champsPropres).not.toContain('decision.date')
   })
 
+  const decision = { echeanceId: '00042-T1', decision: 'Décision n° 3 du 02/10/2026 (fictive)' }
+  const avecCopies = (copiesReliees?: DecisionAdministrateurEcheance['copiesReliees']) =>
+    contenuAvisAppel(avis, options({ administrateurProvisoire: 'ap291', decisionsAdministrateur: [{ ...decision, copiesReliees }] }))
+  const copie = (compteId: string, courrierId = 'courrier-copie-3'): CopieDecisionReliee => ({ compteId, courrierId, gabarit: 'copie_decision_administrateur_provisoire' })
+  const aJoindre = (contenu: ContenuAvisAppel, compteId: string) => compteDe(contenu, compteId).anomalies.filter((a) => a.code === 'decision_a_joindre')
+
   it('l’avertissement « décision à joindre » reste tant que le courrier n’est pas relié à l’avis, et disparaît quand il l’est', () => {
-    const decision = { echeanceId: '00042-T1', decision: 'Décision n° 3 du 02/10/2026 (fictive)' }
-    const codesDuCompte = (contenu: ContenuAvisAppel) => compteDe(contenu, 'cpt-A').anomalies.map((a) => a.code)
-    const sansLien = contenuAvisAppel(avis, options({ administrateurProvisoire: 'ap291', decisionsAdministrateur: [decision] }))
-    expect(codesDuCompte(sansLien)).toContain('decision_a_joindre')
-    for (const vide of [null, undefined, '  ']) {
-      const contenu = contenuAvisAppel(avis, options({ administrateurProvisoire: 'ap291', decisionsAdministrateur: [{ ...decision, courrierCopieId: vide }] }))
-      expect(codesDuCompte(contenu)).toContain('decision_a_joindre')
+    const sansLien = avecCopies()
+    const relie = avecCopies([copie('cpt-A'), copie('cpt-B')])
+    for (const compteId of ['cpt-A', 'cpt-B']) {
+      expect(aJoindre(sansLien, compteId)).toHaveLength(1)
+      expect(aJoindre(avecCopies([]), compteId)).toHaveLength(1)
+      expect(aJoindre(relie, compteId)).toEqual([])
     }
-    const relie = contenuAvisAppel(avis, options({ administrateurProvisoire: 'ap291', decisionsAdministrateur: [{ ...decision, courrierCopieId: 'courrier-copie-3' }] }))
-    expect(codesDuCompte(relie)).not.toContain('decision_a_joindre')
-    expect(compteDe(relie, 'cpt-B').anomalies.map((a) => a.code)).not.toContain('decision_a_joindre')
     // La mention de l'avis ne dépend pas du lien : l'appel accompagne toujours la copie de la décision.
     const mention = (contenu: ContenuAvisAppel) => compteDe(contenu, 'cpt-A').mentions.find((m) => m.cle === 'decision_administrateur')?.texte
     expect(mention(relie)).toBe(mention(sansLien))
     expect(mention(relie)).toMatch(/Décision n° 3 du 02\/10\/2026 \(fictive\)/)
   })
 
+  it('la lettre du compte A ne vaut que pour le compte A : l’avertissement reste pour B', () => {
+    const contenu = avecCopies([copie('cpt-A')])
+    expect(aJoindre(contenu, 'cpt-A')).toEqual([])
+    expect(aJoindre(contenu, 'cpt-B')).toHaveLength(1)
+    // Une lettre reliée à un compte absent de l'avis n'en dispense aucun autre.
+    const autre = avecCopies([copie('cpt-Z')])
+    expect(aJoindre(autre, 'cpt-A')).toHaveLength(1)
+    expect(aJoindre(autre, 'cpt-B')).toHaveLength(1)
+  })
+
+  it('un identifiant vide ou un courrier d’un autre modèle ne vaut pas lien', () => {
+    expect(aJoindre(avecCopies([copie('cpt-A', '  ')]), 'cpt-A')).toHaveLength(1)
+    const autreModele: CopieDecisionReliee = { ...copie('cpt-A'), gabarit: 'avis_appel_fonds' }
+    expect(aJoindre(avecCopies([autreModele]), 'cpt-A')).toHaveLength(1)
+    // Plusieurs courriers pour un compte : il suffit qu'un seul soit du bon modèle.
+    expect(aJoindre(avecCopies([autreModele, copie('cpt-A')]), 'cpt-A')).toEqual([])
+  })
+
   it('deux décisions sur le même avis : seule celle dont le courrier n’est pas relié reste à joindre', () => {
-    const decisions = [
-      { echeanceId: 'B-2027-1', decision: 'Décision n° 2 du 01/10/2026 (fictive)', courrierCopieId: 'courrier-copie-2' },
-      { echeanceId: '00042-T1', decision: 'Décision n° 3 du 02/10/2026 (fictive)' },
-    ]
+    const decisions = [{ echeanceId: 'B-2027-1', decision: 'Décision n° 2 du 01/10/2026 (fictive)', copiesReliees: [copie('cpt-A', 'courrier-copie-2')] }, decision]
     const a = compteDe(contenuAvisAppel(avis, options({ administrateurProvisoire: 'ap291', decisionsAdministrateur: decisions })), 'cpt-A')
-    const aJoindre = a.anomalies.filter((x) => x.code === 'decision_a_joindre')
-    expect(aJoindre).toHaveLength(1)
-    expect(aJoindre[0].message).toMatch(/Décision n° 3/)
-    expect(aJoindre[0].message).not.toMatch(/Décision n° 2/)
+    const restantes = a.anomalies.filter((x) => x.code === 'decision_a_joindre')
+    expect(restantes).toHaveLength(1)
+    expect(restantes[0].message).toMatch(/Décision n° 3/)
+    expect(restantes[0].message).not.toMatch(/Décision n° 2/)
     expect(a.mentions.find((m) => m.cle === 'decision_administrateur')?.texte).toMatch(/Décision n° 2.*Décision n° 3/)
   })
 
@@ -150,6 +174,7 @@ describe('F117 — gabarit « Copie de la décision de l’administrateur provis
     expect(decision).toMatch(/« Copie de la décision de l'administrateur provisoire ».*date, numéro au registre des décisions.*ordonnance.*avis d'appel/)
     expect(decision).toMatch(/decision_a_joindre.*tant que le courrier n'est pas relié à l'avis/)
     expect(decision).toMatch(/art\. 62-9.*relu sur Légifrance le 02\/12\/2026/)
+    expect(decision).toMatch(/compte par compte.*copiesReliees.*à confirmer.*par compte, non par personne/)
     expect(enTeteDuModule('gabarits-courrier').texte).toMatch(/Décision du 30\/11\/2026 \(questions produit, F117\).*copie_decision_administrateur_provisoire/)
   })
 })
