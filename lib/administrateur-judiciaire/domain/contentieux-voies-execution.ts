@@ -171,6 +171,36 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   sans contrôle de date ; contentieux-assurance-impayes.controlerSouscriptionAssuranceImpayes en fait une alerte, jamais
  *   un refus.
  *
+ * Décisions du 30/11/2026 (questions produit, C.7 ; textes relus sur Légifrance le 02/12/2026, versions en vigueur à
+ * cette date) :
+ * - F46 : la recevabilité du dossier de surendettement du débiteur (fait daté du dossier : contentieux.ts) suspend et
+ *   interdit les procédures d'exécution diligentées contre ses biens. suspensionSurendettement en donne la durée ;
+ *   controlerExecutionSousSurendettement signale toute saisie en cours (commandement daté, saisie cochée, saisie
+ *   immobilière engagée) : avertissement non bloquant, comme J43, et pour les mêmes raisons (la suspension est l'effet de
+ *   la recevabilité, non d'un contrôle de VitFix ; une mesure engagée avant elle est un fait exact). Le message dit deux
+ *   limites : la vente forcée déjà ordonnée, l'expulsion. Textes : C. consom. art. L. 722-2 (en vigueur depuis le
+ *   01/07/2016) : la recevabilité de la demande emporte suspension et interdiction des procédures d'exécution
+ *   diligentées à l'encontre des biens du débiteur ainsi que des cessions de rémunération, pour les dettes autres
+ *   qu'alimentaires ; L. 722-3 (en vigueur depuis le 01/01/2018) : jusqu'à l'approbation du plan conventionnel de
+ *   redressement, la décision imposant les mesures, le jugement prononçant un rétablissement personnel sans liquidation
+ *   judiciaire ou le jugement d'ouverture d'un rétablissement personnel avec liquidation judiciaire, sans excéder deux
+ *   ans ; L. 722-4 (en vigueur depuis le 01/07/2016) : en cas de saisie immobilière, lorsque la vente forcée a été
+ *   ordonnée, le report de la date d'adjudication ne peut résulter que d'une décision du juge chargé de la saisie
+ *   immobilière, saisi à cette fin par la commission, pour causes graves et dûment justifiées ; L. 722-5 (version en
+ *   vigueur depuis le 20/11/2026, ordonnance n° 2025-1154, art. 3) : interdiction pour le débiteur de payer, en tout ou
+ *   partie, une créance autre qu'alimentaire née avant, sauf autorisation du juge des contentieux de la protection
+ *   (al. 2) ; L. 722-6 à L. 722-9 : la suspension des mesures d'expulsion du logement est prononcée par le juge des
+ *   contentieux de la protection, saisi par la commission, hors celles fondées sur un jugement d'adjudication. Ces
+ *   textes ont été relus sur Légifrance le 02/12/2026. 🔵 l'expulsion n'est pas nommée parmi les mesures (L. 722-2 ne la
+ *   vise pas) ; le dernier jour des deux ans est compté dans la suspension (lecture prudente : ne pas relancer un jour
+ *   trop tôt) ; le jour de la fin saisie, la suspension a pris fin. Limites : la vente forcée ordonnée n'est pas un
+ *   champ du dossier (le message rappelle toujours la limite) ; L. 722-2 vise les procédures d'exécution, il ne dit rien
+ *   de l'action au fond (point non lu). 🔴 À confirmer par le référent métier : L. 722-5, al. 1, se termine par « elles
+ *   emportent aussi interdiction de prendre toute garantie ou sûreté » ; la décision notait que l'effet de la
+ *   recevabilité sur l'inscription de l'hypothèque légale du syndicat n'avait pas été lu. VitFix ne tranche pas :
+ *   controlerHypothequeSousSurendettement signale, sans bloquer et « à confirmer », une hypothèque inscrite pendant la
+ *   suspension.
+ *
  * 🔵 Déduit :
  * - la saisie immobilière est ENGAGÉE dès qu'une de ses dates (Engagée le, Audience éventuelle, Adjudication) est saisie ;
  *   cochée sans date, elle se prépare (projet de résolution) et n'exige encore rien ; son PREMIER ACTE est la date la
@@ -464,11 +494,17 @@ export const FONDEMENT_SUSPENSION_EXECUTION = 'C. civ. art. 1343-5, al. 4'
 /** C. civ. art. 1343-5, al. 4, première phrase (relue sur Légifrance le 06/11/2026, puis le 17/11/2026). */
 const SUSPENSION_PAR_LE_JUGE = "« La décision du juge suspend les procédures d'exécution qui auraient été engagées par le créancier. »"
 
-/** Mesures engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière, expulsion datée. */
-function mesuresEngagees(voies: VoiesExecutionContentieux): string[] {
+/** Saisies engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière. */
+function saisiesEngagees(voies: VoiesExecutionContentieux): string[] {
   const mesures: string[] = SAISIES_EXECUTION.filter((s) => voies.saisies.includes(s.cle)).map((s) => s.libelle)
   const premier = premierActeSaisie(voies.saisieImmobiliere)
   if (premier !== null) mesures.push(libelleActe(premier))
+  return mesures
+}
+
+/** Mesures engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière, expulsion datée. */
+function mesuresEngagees(voies: VoiesExecutionContentieux): string[] {
+  const mesures = saisiesEngagees(voies)
   if (voies.expulsionLe !== null) mesures.push(`${DATES_VOIES.expulsionLe.datee} du ${dateIsoVersFr(voies.expulsionLe)}`)
   return mesures
 }
@@ -516,6 +552,148 @@ export function controlerExecutionSousEcheancierDuJuge(dossier: DossierSousEchea
     mesures,
     message: `Case « Échéancier » cochée (échéancier fixé par décision du juge) et exécution engagée sur le même dossier : ${mesures.join(' ; ')}. ${SUSPENSION_PAR_LE_JUGE} (${FONDEMENT_SUSPENSION_EXECUTION}) : vérifier sur la décision, dont le dossier ne porte ni la date ni les délais, l'état de ces mesures.`,
     fondement: FONDEMENT_SUSPENSION_EXECUTION,
+  }
+}
+
+// ─── Saisie en cours sous la recevabilité du surendettement (décision du 30/11/2026, F46) ────────────────────────
+
+/** « Cette suspension et cette interdiction ne peuvent excéder deux ans. » (C. consom. art. L. 722-3, al. 2). */
+export const DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS = 24
+
+export const FONDEMENT_SUSPENSION_SURENDETTEMENT = 'C. consom. art. L. 722-2 à L. 722-5'
+
+/** Autorisation du juge des contentieux de la protection d'accomplir un acte interdit (C. consom. art. L. 722-5, al. 2). */
+export interface AutorisationJugeSurendettement {
+  /** Date de la décision du juge. */
+  decideLe: string
+  /** Ce que la décision autorise (texte libre) ; absent ou null : non renseigné. */
+  objet?: string | null
+}
+
+/** Faits du surendettement portés par le dossier, typés par leur structure (contentieux.DossierContentieux y répond). */
+export interface FaitsSurendettement {
+  /** « Recevabilité du dossier de surendettement » : date de la décision ; absente ou null : aucune. */
+  surendettementRecevableLe?: string | null
+  /** Fin de la suspension : plan approuvé, mesures imposées, jugement de rétablissement personnel (L. 722-3) ; null : pas encore. */
+  surendettementFinSuspensionLe?: string | null
+  /** « Autorisation du juge » (L. 722-5, al. 2) ; absente ou null : aucune. */
+  surendettementAutorisationDuJuge?: AutorisationJugeSurendettement | null
+}
+
+export interface SuspensionSurendettement {
+  recevableLe: string
+  /** Fin saisie (plan, mesures imposées, jugement) ; null : pas encore. */
+  finLe: string | null
+  /** Terme légal : deux ans après la recevabilité (L. 722-3, al. 2). */
+  finAuPlusTardLe: string
+  /** La suspension court au jour donné ; sans jour donné, tant qu'aucune fin n'est saisie. */
+  enCours: boolean
+  /** Pourquoi elle ne court pas ; null quand elle court. */
+  cause: 'pas_encore_recevable' | 'fin_saisie' | 'deux_ans_ecoules' | null
+}
+
+/**
+ * Suspension des procédures d'exécution née de la recevabilité du surendettement (F46 ; C. consom. art. L. 722-2 et
+ * L. 722-3) : de la date de recevabilité à la fin saisie (ce jour-là, elle a pris fin), deux ans au plus (🔵 dernier
+ * jour compris). null sans recevabilité datée. Sans `aujourdhui`, les faits sont lus tels quels (en cours tant qu'aucune
+ * fin n'est saisie ; le terme des deux ans n'est pas contrôlé).
+ */
+export function suspensionSurendettement(dossier: FaitsSurendettement, aujourdhui?: string): SuspensionSurendettement | null {
+  if (aujourdhui !== undefined) verifierAujourdhui(aujourdhui)
+  const recevableLe = dossier.surendettementRecevableLe ?? null
+  if (recevableLe === null) return null
+  const finLe = dossier.surendettementFinSuspensionLe ?? null
+  const finAuPlusTardLe = ajouterMois(recevableLe, DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS)
+  let cause: SuspensionSurendettement['cause'] = null
+  if (aujourdhui !== undefined && aujourdhui < recevableLe) cause = 'pas_encore_recevable'
+  else if (finLe !== null && (aujourdhui === undefined || finLe <= aujourdhui)) cause = 'fin_saisie'
+  else if (aujourdhui !== undefined && aujourdhui > finAuPlusTardLe) cause = 'deux_ans_ecoules'
+  return { recevableLe, finLe, finAuPlusTardLe, enCours: cause === null, cause }
+}
+
+export interface AlerteExecutionSousSurendettement {
+  code: 'execution_engagee_sous_surendettement'
+  /** Avertissement, non bloquant, comme J43 (décision du 30/11/2026, F46). */
+  gravite: 'avertissement'
+  bloquant: false
+  /** Commandement daté, puis saisies engagées, dans l'ordre de la fiche ; l'expulsion n'y figure pas. */
+  mesures: string[]
+  message: string
+  fondement: string
+}
+
+/** Dossier lu sous la recevabilité du surendettement, typé par sa structure (contentieux.DossierContentieux y répond). */
+export interface DossierSousSurendettement extends FaitsSurendettement {
+  voiesExecution?: VoiesExecutionContentieux
+  /** Jalons du dossier : seul le commandement est lu (il engage la procédure d'exécution : J67, R43). */
+  jalons?: Partial<Record<'commandement', string>>
+}
+
+/** Limites dites par le message (F46) : vente forcée déjà ordonnée (L. 722-4) ; expulsion (L. 722-6 et suivants). */
+const LIMITES_SUSPENSION_SURENDETTEMENT =
+  "Deux limites : si la vente forcée d'une saisie immobilière est déjà ordonnée, seul le juge chargé de la saisie immobilière peut reporter l'adjudication, saisi par la commission (art. L. 722-4) ; l'expulsion n'est pas visée : sa suspension relève du juge (art. L. 722-6 et suivants)."
+
+function rappelAutorisationDuJuge(autorisation: AutorisationJugeSurendettement | null | undefined): string {
+  if (estAbsent(autorisation)) return ''
+  const objet = autorisation.objet ? ` : ${autorisation.objet}` : ''
+  return ` Autorisation du juge des contentieux de la protection du ${dateIsoVersFr(autorisation.decideLe)} (art. L. 722-5, al. 2)${objet} ; elle porte sur les actes du débiteur : vérifier sa portée sur la décision.`
+}
+
+/**
+ * Décision du 30/11/2026 (F46) : dossier de surendettement déclaré recevable et saisie en cours sur le même dossier
+ * (commandement daté, saisie cochée, saisie immobilière engagée), tant que la suspension court à `aujourdhui` :
+ * avertissement non bloquant, qui nomme chaque mesure et dit les deux limites ; null sinon. Signale, ne refuse pas.
+ */
+export function controlerExecutionSousSurendettement(
+  dossier: DossierSousSurendettement,
+  aujourdhui: string,
+): AlerteExecutionSousSurendettement | null {
+  const suspension = suspensionSurendettement(dossier, aujourdhui)
+  if (suspension === null || !suspension.enCours) return null
+  const commandement = dossier.jalons?.commandement
+  const mesures = [
+    ...(commandement ? [`Commandement daté du ${dateIsoVersFr(commandement)} : procédure d'exécution engagée`] : []),
+    ...(dossier.voiesExecution === undefined ? [] : saisiesEngagees(dossier.voiesExecution)),
+  ]
+  if (mesures.length === 0) return null
+  return {
+    code: 'execution_engagee_sous_surendettement',
+    gravite: 'avertissement',
+    bloquant: false,
+    mesures,
+    message: `Dossier de surendettement déclaré recevable le ${dateIsoVersFr(suspension.recevableLe)} et saisie en cours sur le même dossier : ${mesures.join(' ; ')}. La recevabilité emporte suspension et interdiction des procédures d'exécution diligentées à l'encontre des biens du débiteur (C. consom. art. L. 722-2), jusqu'au plan, aux mesures imposées ou au jugement de rétablissement personnel, deux ans au plus (art. L. 722-3 : au plus tard le ${dateIsoVersFr(suspension.finAuPlusTardLe)}) : vérifier l'état de ces mesures. ${LIMITES_SUSPENSION_SURENDETTEMENT}${rappelAutorisationDuJuge(dossier.surendettementAutorisationDuJuge)}`,
+    fondement: FONDEMENT_SUSPENSION_SURENDETTEMENT,
+  }
+}
+
+export interface AlerteHypothequeSousSurendettement {
+  code: 'hypotheque_inscrite_sous_surendettement'
+  gravite: 'avertissement'
+  bloquant: false
+  /** Lecture du texte non tranchée : à confirmer par le référent métier. */
+  aConfirmer: true
+  message: string
+  fondement: string
+}
+
+/**
+ * 🔴 À confirmer (en-tête, F46) : hypothèque inscrite pendant la suspension née de la recevabilité du surendettement.
+ * C. consom. art. L. 722-5, al. 1, in fine : la suspension et l'interdiction « emportent aussi interdiction de prendre
+ * toute garantie ou sûreté ». Sa portée sur l'hypothèque légale du syndicat n'est pas tranchée : avertissement non
+ * bloquant, « à confirmer » ; null hors de la suspension ou sans date d'inscription.
+ */
+export function controlerHypothequeSousSurendettement(dossier: DossierSousSurendettement): AlerteHypothequeSousSurendettement | null {
+  const inscriteLe = dossier.voiesExecution?.hypotheque?.inscriteLe ?? null
+  if (inscriteLe === null) return null
+  const suspension = suspensionSurendettement(dossier, inscriteLe)
+  if (suspension === null || !suspension.enCours) return null
+  return {
+    code: 'hypotheque_inscrite_sous_surendettement',
+    gravite: 'avertissement',
+    bloquant: false,
+    aConfirmer: true,
+    message: `Hypothèque inscrite le ${dateIsoVersFr(inscriteLe)}, après la recevabilité du dossier de surendettement (${dateIsoVersFr(suspension.recevableLe)}) : la suspension et l'interdiction des procédures d'exécution « emportent aussi interdiction de prendre toute garantie ou sûreté » (C. consom. art. L. 722-5, al. 1) ; portée sur l'hypothèque légale du syndicat à confirmer avant de s'en prévaloir.`,
+    fondement: 'C. consom. art. L. 722-5, al. 1',
   }
 }
 

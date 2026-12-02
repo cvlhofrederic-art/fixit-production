@@ -12,6 +12,7 @@ import {
   fraisCommissaireJusticeAReporter,
   genererEcheancier,
   mentionOrigineEcheancier,
+  partagerDettesSurendettement,
   suivreEcheancier,
   totalPostesCreance,
   type Condamnation,
@@ -388,6 +389,42 @@ describe('F45 — origines de l’échéancier et mention « art. 29-5, V »', (
 
   it('refuse une mention qui n’est ni oui ni non', () => {
     expect(() => controlerEcheancier(echeances, { ...amiable, individualiseArt29_5V: 'oui' as never })).toThrow(/oui ou non/)
+  })
+})
+
+/**
+ * Décision du 30/11/2026 (questions produit, F46) : les dettes nées avant la recevabilité du surendettement ne sont plus
+ * relancées ; les charges nées après se relancent normalement (C. consom. art. L. 722-5, al. 1 : créance « née
+ * antérieurement à la suspension ou à l'interdiction »).
+ */
+describe('F46 — surendettement : dettes nées avant (gelées) et charges nées après (relancées normalement)', () => {
+  const RECEVABLE_LE = '2026-03-10'
+  const postes = [
+    { id: 'provision-T1-2026', neeLe: '2026-01-01' },
+    { id: 'provision-T2-2026', neeLe: '2026-04-01' },
+    { id: 'travaux-2025', neeLe: '2025-11-15' },
+    { id: 'provision-T3-2026', neeLe: '2026-07-01' },
+  ]
+
+  it('partage les postes selon leur date de naissance, dans l’ordre reçu', () => {
+    expect(partagerDettesSurendettement(RECEVABLE_LE, postes)).toEqual({
+      gelees: ['provision-T1-2026', 'travaux-2025'],
+      relancables: ['provision-T2-2026', 'provision-T3-2026'],
+      aConfirmer: [],
+    })
+  })
+
+  it('🔵 une dette née le jour même de la recevabilité est gelée par prudence, et signalée « à confirmer »', () => {
+    expect(partagerDettesSurendettement(RECEVABLE_LE, [{ id: 'appel-du-jour', neeLe: RECEVABLE_LE }])).toEqual({
+      gelees: ['appel-du-jour'],
+      relancables: [],
+      aConfirmer: ['appel-du-jour'],
+    })
+  })
+
+  it('refuse une date non ISO', () => {
+    expect(() => partagerDettesSurendettement('10/03/2026', postes)).toThrow(/recevabilité.*AAAA-MM-JJ/)
+    expect(() => partagerDettesSurendettement(RECEVABLE_LE, [{ id: 'p-x', neeLe: '2026-02-30' }])).toThrow(/p-x.*AAAA-MM-JJ/)
   })
 })
 

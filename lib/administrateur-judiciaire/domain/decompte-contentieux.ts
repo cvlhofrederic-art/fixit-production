@@ -500,6 +500,40 @@ export function premiereEcheanceImpayee(
   return suivi?.echeances.find(enRetard) ?? null
 }
 
+/** Poste lu pour le partage : son identifiant et la date de naissance de la créance, donnée par l'appelant. */
+export interface PosteDateDeNaissance {
+  id: string
+  neeLe: string
+}
+
+export interface PartageDettesSurendettement {
+  /** Dettes nées avant la recevabilité : gelées, plus aucune relance tant que la suspension court. */
+  gelees: string[]
+  /** Charges nées après : relancées normalement. */
+  relancables: string[]
+  /** Dettes nées le jour même de la recevabilité : gelées par prudence, à confirmer. */
+  aConfirmer: string[]
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F46) : partage des postes d'un débiteur dont le dossier de surendettement
+ * est recevable. Le débiteur ne peut plus payer une créance « née antérieurement à la suspension ou à l'interdiction »
+ * (C. consom. art. L. 722-5, al. 1, relu sur Légifrance le 02/12/2026) : ces dettes sont gelées, VitFix ne les relance
+ * plus ; les charges nées après se relancent normalement. 🔵 Née le jour même : gelée par prudence, « à confirmer ». La
+ * date de naissance d'une créance de charges n'est pas définie ici : l'appelant la donne (point à faire trancher).
+ */
+export function partagerDettesSurendettement(recevableLe: string, postes: readonly PosteDateDeNaissance[]): PartageDettesSurendettement {
+  verifierDate('la recevabilité du surendettement', recevableLe)
+  const partage: PartageDettesSurendettement = { gelees: [], relancables: [], aConfirmer: [] }
+  for (const poste of postes) {
+    verifierDate(`la naissance du poste ${poste.id}`, poste.neeLe)
+    if (poste.neeLe > recevableLe) partage.relancables.push(poste.id)
+    else partage.gelees.push(poste.id)
+    if (poste.neeLe === recevableLe) partage.aConfirmer.push(poste.id)
+  }
+  return partage
+}
+
 /** Délais de grâce : report ou échelonnement « dans la limite de deux années » (C. civ. art. 1343-5). */
 export const DUREE_MAX_DELAIS_GRACE_MOIS = 24
 

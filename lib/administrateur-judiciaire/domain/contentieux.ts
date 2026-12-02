@@ -14,6 +14,8 @@ import {
   creerVoiesExecution,
   executionEngagee,
   exigerAutorisationVente,
+  suspensionSurendettement,
+  type AutorisationJugeSurendettement,
   type SourceDecisionContentieux,
   type VoiesExecutionContentieux,
 } from '@/lib/administrateur-judiciaire/domain/contentieux-voies-execution'
@@ -108,10 +110,32 @@ import {
  *   travaux, une par annuité (annuites-travaux-art-33.ts) : une annuité pas encore échue n'est pas due ; une annuité
  *   échue et impayée est un impayé ordinaire ; il ne met pas le débiteur au groupe 6. Art. 33 relu sur Légifrance le
  *   02/12/2026 (version en vigueur depuis le 24/03/2012).
- * - 🔴 (Frédéric) Un dossier de surendettement déclaré recevable interdit au débiteur de payer ses dettes antérieures et
- *   suspend les exécutions (C. consom. art. L. 722-2 et L. 722-5) : un échéancier d'une autre origine que
- *   'surendettement' devrait alors cesser d'être actif. La recevabilité n'est pas le plan (origine 'surendettement') :
- *   faut-il, en plus de l'origine, un fait daté « recevabilité du surendettement » sur le contentieux ?
+ * - Décision du 30/11/2026 (questions produit, F46) : fait daté « recevabilité du dossier de surendettement »
+ *   (`surendettementRecevableLe`, date de la décision) et champ « autorisation du juge »
+ *   (`surendettementAutorisationDuJuge`). Un dossier de surendettement déclaré recevable n'est pas le plan (origine
+ *   'surendettement', F45). Textes relus sur Légifrance le 02/12/2026 (détail : en-tête de
+ *   contentieux-voies-execution.ts) : la recevabilité emporte suspension et interdiction des procédures d'exécution
+ *   diligentées à l'encontre des biens du débiteur (C. consom. art. L. 722-2), jusqu'au plan, aux mesures imposées ou au
+ *   jugement de rétablissement personnel, deux ans au plus (art. L. 722-3) ; si la vente forcée d'une saisie immobilière
+ *   est déjà ordonnée, seul le juge chargé de la saisie immobilière peut reporter l'adjudication, saisi par la
+ *   commission (art. L. 722-4) ; le débiteur ne peut plus payer, en tout ou partie, une créance autre qu'alimentaire née
+ *   avant, sauf autorisation du juge des contentieux de la protection (art. L. 722-5, al. 1 et 2, version en vigueur
+ *   depuis le 20/11/2026 : l'ordonnance n° 2025-1154 y ajoute certains découverts, sans effet ici). Effets codés : (1)
+ *   tant que la suspension court (contentieux-voies-execution.suspensionSurendettement), les dettes nées avant ne sont
+ *   plus relancées et le dossier ne passe jamais au groupe 9 : relanceDuContentieux rend le groupe 6, avec la marque
+ *   `gel: 'surendettement'` ; echeanceImpayeeASignaler ne signale plus l'échéance d'un échéancier d'une autre origine ;
+ *   (2) avertissement non bloquant sur toute saisie en cours, avec ses deux limites
+ *   (contentieux-voies-execution.controlerExecutionSousSurendettement) ; (3) les charges nées après se relancent
+ *   normalement (decompte-contentieux.partagerDettesSurendettement, qui reçoit la date de naissance de chaque poste) ;
+ *   (4) la suspension prend fin à la date saisie (`surendettementFinSuspensionLe` : plan, mesures imposées, jugement ;
+ *   champ ajouté pour coder ce terme), au plus tard deux ans après la recevabilité ; le plan qui suit est un échéancier
+ *   d'origine « surendettement ». 🔴 À trancher par le référent métier : le texte de la décision laisse le choix entre
+ *   le groupe 6 et un état « suspendu : surendettement » ; le groupe 6 est codé (aucun nouvel état), la marque `gel`
+ *   permet d'en afficher la cause. Limites : l'autorisation du juge n'a pas d'effet calculé (elle porte sur les actes du
+ *   débiteur) ; l'exception des créances locatives sous délais de la loi n° 89-462 (art. L. 722-5, al. 3) n'est pas
+ *   modélisée ; la date de naissance d'une créance de charges n'est pas définie ici (donnée de l'appelant) ; les
+ *   relances « non réglé » et « suite au commandement » du suivi « à faire » ne lisent pas encore ce gel : branchement à
+ *   faire (suivi-a-faire.ts).
  * - 🟢 J67, R40 (décision du 17/11/2026) : un échéancier amiable en cours ne bloque pas l'exigibilité des
  *   provisions qui échoient ensuite. La provision est exigible le premier jour de chaque trimestre ou de la période fixée
  *   par l'AG, sans exception pour un copropriétaire qui a un échéancier (L. 1965 art. 14-1) ; l'art. 19-2 ne prévoit aucun
@@ -236,6 +260,18 @@ export interface SaisieContentieux {
    * Absent : non dénoncé.
    */
   echeancierDenonceLe?: string | null
+  /**
+   * « Recevabilité du dossier de surendettement » (décision du 30/11/2026, F46) : date de la décision ; dès cette date,
+   * les dettes nées avant ne sont plus relancées. Absent : aucune.
+   */
+  surendettementRecevableLe?: string | null
+  /**
+   * Fin de la suspension née de la recevabilité (F46) : approbation du plan, décision imposant les mesures, jugement de
+   * rétablissement personnel (C. consom. art. L. 722-3). Absent : pas encore ; deux ans au plus dans tous les cas.
+   */
+  surendettementFinSuspensionLe?: string | null
+  /** « Autorisation du juge » (F46 ; C. consom. art. L. 722-5, al. 2) : date et objet de la décision. Absent : aucune. */
+  surendettementAutorisationDuJuge?: AutorisationJugeSurendettement | null
 }
 
 export type DossierContentieux = SaisieContentieux
@@ -265,6 +301,41 @@ function identifiantFacultatif(libelle: string, valeur: string | null | undefine
 function faitDateFacultatif<C extends string>(champ: C, valeur: string | null | undefined): Partial<Record<C, string>> {
   verifierDate(champ, valeur)
   return valeur == null ? {} : ({ [champ]: valeur } as Record<C, string>)
+}
+
+type ChampsSurendettement = {
+  surendettementRecevableLe?: string
+  surendettementFinSuspensionLe?: string
+  surendettementAutorisationDuJuge?: AutorisationJugeSurendettement
+}
+
+/**
+ * Faits du surendettement (F46), normalisés s'ils sont saisis, absents sinon (null vaut absence). Refuse une date non
+ * ISO, une fin de suspension ou une autorisation du juge sans recevabilité, ou datée avant elle.
+ */
+function champsSurendettement(
+  saisie: Pick<SaisieContentieux, 'surendettementRecevableLe' | 'surendettementFinSuspensionLe' | 'surendettementAutorisationDuJuge'>,
+): ChampsSurendettement {
+  const recevableLe = saisie.surendettementRecevableLe ?? null
+  const finLe = saisie.surendettementFinSuspensionLe ?? null
+  const autorisation = saisie.surendettementAutorisationDuJuge ?? null
+  verifierDate('surendettementRecevableLe', recevableLe)
+  verifierDate('surendettementFinSuspensionLe', finLe)
+  verifierDate('surendettementAutorisationDuJuge.decideLe', autorisation?.decideLe)
+  if (recevableLe === null) {
+    if (finLe !== null) throw new Error('Fin de la suspension du surendettement sans recevabilité datée : dater la recevabilité, ou rien.')
+    if (autorisation !== null) throw new Error('Autorisation du juge (surendettement) sans recevabilité datée : dater la recevabilité, ou rien.')
+    return {}
+  }
+  if (finLe !== null && finLe < recevableLe) throw new Error('Fin de la suspension du surendettement datée avant la recevabilité.')
+  if (autorisation !== null && autorisation.decideLe < recevableLe) throw new Error('Autorisation du juge (surendettement) datée avant la recevabilité.')
+  const champs: ChampsSurendettement = { surendettementRecevableLe: recevableLe }
+  if (finLe !== null) champs.surendettementFinSuspensionLe = finLe
+  if (autorisation !== null) {
+    const objet = (autorisation.objet ?? '').replace(/\s+/g, ' ').trim()
+    champs.surendettementAutorisationDuJuge = { decideLe: autorisation.decideLe, objet: objet === '' ? null : objet }
+  }
+  return champs
 }
 
 type ChampsPoint56 = Pick<SaisieContentieux, 'mandatId' | 'compteId' | 'decision' | 'voiesExecution'>
@@ -297,13 +368,24 @@ export function creerDossierContentieux(saisie: SaisieContentieux): DossierConte
     verifierDate(cle, date)
   }
   for (const [role, intervenant] of Object.entries(saisie.intervenants)) verifierDate(`${role}.transmisLe`, intervenant.transmisLe)
-  const { mandatId, compteId, decision, voiesExecution, echeancierDenonceLe, ...reste } = saisie
+  const {
+    mandatId,
+    compteId,
+    decision,
+    voiesExecution,
+    echeancierDenonceLe,
+    surendettementRecevableLe,
+    surendettementFinSuspensionLe,
+    surendettementAutorisationDuJuge,
+    ...reste
+  } = saisie
   return {
     ...reste,
     objet: saisie.objet.replace(/\s+/g, ' ').trim(),
     ...assuranceNormalisee(saisie.assuranceImpayes),
     ...champsVoiesExecution({ mandatId, compteId, decision, voiesExecution }),
     ...faitDateFacultatif('echeancierDenonceLe', echeancierDenonceLe),
+    ...champsSurendettement({ surendettementRecevableLe, surendettementFinSuspensionLe, surendettementAutorisationDuJuge }),
   }
 }
 
@@ -355,7 +437,17 @@ export const JALONS_ACCOMPLIS: readonly JalonProcedure[] = [
 ]
 
 /** Libellé accordé de chaque date du dossier, pour les messages (« Jugement daté », « Audience datée »). */
-const DATEE: Record<JalonProcedure | RoleIntervenant | 'dateOuverture' | 'dateCloture' | 'echeancierDenonceLe', string> = {
+type ChampDateDuDossier =
+  | JalonProcedure
+  | RoleIntervenant
+  | 'dateOuverture'
+  | 'dateCloture'
+  | 'echeancierDenonceLe'
+  | 'surendettementRecevableLe'
+  | 'surendettementFinSuspensionLe'
+  | 'surendettementAutorisationDuJuge'
+
+const DATEE: Record<ChampDateDuDossier, string> = {
   dateOuverture: 'Ouverture datée',
   dateCloture: 'Clôture datée',
   miseEnDemeure: 'Mise en demeure datée',
@@ -370,6 +462,9 @@ const DATEE: Record<JalonProcedure | RoleIntervenant | 'dateOuverture' | 'dateCl
   avocat: "Transmission à l'avocat datée",
   expert: "Transmission à l'expert datée",
   echeancierDenonceLe: "Dénonciation de l'échéancier datée",
+  surendettementRecevableLe: 'Recevabilité du dossier de surendettement datée',
+  surendettementFinSuspensionLe: 'Fin de la suspension du surendettement datée',
+  surendettementAutorisationDuJuge: 'Autorisation du juge (surendettement) datée',
 }
 
 export interface AnomalieDateContentieux {
@@ -400,6 +495,9 @@ export function controlerPlausibiliteDatesContentieux(
       false,
     ]),
     ['echeancierDenonceLe', dossier.echeancierDenonceLe, false],
+    ['surendettementRecevableLe', dossier.surendettementRecevableLe, false],
+    ['surendettementFinSuspensionLe', dossier.surendettementFinSuspensionLe, false],
+    ['surendettementAutorisationDuJuge', dossier.surendettementAutorisationDuJuge?.decideLe, false],
   ]
   verifierAujourdhui(aujourdhui)
   const anomalies: AnomalieDateContentieux[] = []
@@ -538,29 +636,45 @@ export const CONSIGNE_ECHEANCIER_IMPAYE = "vérifier la clause de déchéance de
 /**
  * Échéance impayée à signaler sur le dossier (décision du 30/11/2026, F44) : la première échéance échue non soldée, dès
  * le lendemain de l'échéance, ou après le délai de tolérance du cabinet (0 jour par défaut ; ce n'est pas un délai
- * légal). null sans échéance impayée, ou quand l'échéancier est dénoncé à `aujourdhui` : il n'y a plus rien à dénoncer.
+ * légal). null sans échéance impayée, ou quand l'échéancier est dénoncé à `aujourdhui` : il n'y a plus rien à dénoncer ;
+ * null aussi tant que court la suspension née de la recevabilité du surendettement (F46) : l'échéance d'un échéancier
+ * d'une autre origine n'est plus relancée.
  */
 export function echeanceImpayeeASignaler(
-  dossier: Pick<DossierContentieux, 'echeancierDenonceLe'>,
+  dossier: Pick<DossierContentieux, 'echeancierDenonceLe' | 'surendettementRecevableLe' | 'surendettementFinSuspensionLe'>,
   suivi: SuiviEcheancier | null | undefined,
   aujourdhui: string,
   toleranceJours?: number,
 ): EcheanceSuivie | null {
   const impayee = premiereEcheanceImpayee(suivi, aujourdhui, toleranceJours)
-  return faitAccompli(dossier.echeancierDenonceLe, aujourdhui) ? null : impayee
+  if (faitAccompli(dossier.echeancierDenonceLe, aujourdhui)) return null
+  return suspensionSurendettement(dossier, aujourdhui)?.enCours === true ? null : impayee
+}
+
+/** Stade et groupe de relance d'un dossier ; `gel` : relances gelées par la recevabilité du surendettement (F46). */
+export interface RelanceDuContentieux {
+  stade: CodeStadeRelance
+  groupe: CodeGroupeRelance
+  /** Présent tant que court la suspension : les dettes nées avant ne sont plus relancées, jamais le groupe 9. */
+  gel?: 'surendettement'
 }
 
 /**
  * Stade et groupe de relance d'un dossier de recouvrement : étape déduite des faits datés, protocole d'accord (groupe 6)
  * tant que l'échéancier est actif (grille ou case « Échéancier », J33 ; aucune Particularité : J44), échéance impayée
  * comprise, jusqu'à sa dénonciation (F44 : le groupe redevient alors 0 ou 9 selon l'étape). null pour un autre type de
- * contentieux. `aujourdhui` : voir echeancierDuContentieux.
+ * contentieux. `aujourdhui` : voir echeancierDuContentieux. Décision du 30/11/2026 (F46) : tant que court la suspension
+ * née de la recevabilité du surendettement, le dossier ouvert est au groupe 6, jamais au groupe 9, avec la marque `gel`
+ * (le choix entre ce groupe et un état « suspendu : surendettement » reste à trancher : en-tête).
  */
 export function relanceDuContentieux(
   dossier: DossierContentieux,
   suivi: SuiviEcheancier | null | undefined,
   aujourdhui?: string,
-): { stade: CodeStadeRelance; groupe: CodeGroupeRelance } | null {
+): RelanceDuContentieux | null {
   const etape = etapeRecouvrementContentieux(dossier)
-  return etape === null ? null : relanceDepuisEtape(etape, echeancierDuContentieux(dossier, suivi, aujourdhui).actif)
+  if (etape === null) return null
+  if (etape !== 'solde' && suspensionSurendettement(dossier, aujourdhui)?.enCours === true)
+    return { stade: relanceDepuisEtape(etape, true).stade, groupe: '6', gel: 'surendettement' }
+  return relanceDepuisEtape(etape, echeancierDuContentieux(dossier, suivi, aujourdhui).actif)
 }

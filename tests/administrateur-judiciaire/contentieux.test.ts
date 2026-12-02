@@ -508,6 +508,125 @@ describe('F44 — échéance impayée, échéancier dénoncé, tolérance avant 
   })
 })
 
+/**
+ * Décision du 30/11/2026 (questions produit, F46) : fait daté « recevabilité du dossier de surendettement » et champ
+ * « autorisation du juge ». Les dettes nées avant ne sont plus relancées du tout (ni les échéances d'un autre échéancier,
+ * ni la procédure) et le dossier ne repasse jamais au groupe 9 pour elles, jusqu'au plan, aux mesures imposées ou au
+ * jugement de rétablissement personnel, deux ans au plus. Le texte laisse le choix entre le groupe 6 et un état
+ * « suspendu : surendettement » : le groupe 6 est codé, la marque `gel` dit la cause (point à faire trancher).
+ */
+describe('F46 — recevabilité du surendettement : relances gelées, jamais le groupe 9', () => {
+  const RECEVABLE_LE = '2026-03-10'
+  const echeances = genererEcheancier({ nombre: 3, tousLes: 1, unite: 'mois', premiereLe: '2026-04-05', montantCentimes: 100_000 })
+  const suiviAu = (aujourdhui: string) => suivreEcheancier(echeances, [], aujourdhui)
+  const dossier = (surcharge: Partial<SaisieContentieux> = {}) => creerDossierContentieux(saisie(surcharge))
+  const enProcedure = { jalons: { assignation: '2026-02-10' } }
+
+  it('les faits sont facultatifs, contrôlés à la création, absents quand rien n’est saisi', () => {
+    const sans = dossier()
+    expect(sans).not.toHaveProperty('surendettementRecevableLe')
+    expect(sans).not.toHaveProperty('surendettementFinSuspensionLe')
+    expect(sans).not.toHaveProperty('surendettementAutorisationDuJuge')
+    const avec = dossier({
+      surendettementRecevableLe: RECEVABLE_LE,
+      surendettementFinSuspensionLe: '2026-09-15',
+      surendettementAutorisationDuJuge: { decideLe: '2026-04-22', objet: '  Paiement des  charges courantes ' },
+    })
+    expect(avec.surendettementRecevableLe).toBe(RECEVABLE_LE)
+    expect(avec.surendettementFinSuspensionLe).toBe('2026-09-15')
+    expect(avec.surendettementAutorisationDuJuge).toEqual({ decideLe: '2026-04-22', objet: 'Paiement des charges courantes' })
+    expect(dossier({ surendettementRecevableLe: RECEVABLE_LE, surendettementAutorisationDuJuge: { decideLe: '2026-04-22' } }).surendettementAutorisationDuJuge).toEqual({
+      decideLe: '2026-04-22',
+      objet: null,
+    })
+    expect(dossier({ surendettementRecevableLe: null, surendettementAutorisationDuJuge: null })).not.toHaveProperty('surendettementRecevableLe')
+  })
+
+  it('refuse une date invalide, une fin de suspension ou une autorisation du juge sans recevabilité, ou datée avant elle', () => {
+    expect(() => dossier({ surendettementRecevableLe: '10/03/2026' })).toThrow(/Date invalide pour surendettementRecevableLe/)
+    expect(() => dossier({ surendettementFinSuspensionLe: '2026-09-15' })).toThrow(/sans recevabilité/)
+    expect(() => dossier({ surendettementAutorisationDuJuge: { decideLe: '2026-04-22' } })).toThrow(/sans recevabilité/)
+    expect(() => dossier({ surendettementRecevableLe: RECEVABLE_LE, surendettementFinSuspensionLe: '2026-03-01' })).toThrow(/avant la recevabilité/)
+    expect(() => dossier({ surendettementRecevableLe: RECEVABLE_LE, surendettementAutorisationDuJuge: { decideLe: '2026-03-01' } })).toThrow(
+      /avant la recevabilité/,
+    )
+    expect(() => dossier({ surendettementRecevableLe: RECEVABLE_LE, surendettementAutorisationDuJuge: { decideLe: '22/04/2026' } })).toThrow(/AAAA-MM-JJ/)
+  })
+
+  it('dès la recevabilité, un dossier en procédure ne reste pas au groupe 9 : groupe 6, relances gelées', () => {
+    const recevable = dossier({ ...enProcedure, surendettementRecevableLe: RECEVABLE_LE })
+    expect(relanceDuContentieux(recevable, null, '2026-03-09')).toEqual({ stade: '9', groupe: '9' })
+    expect(relanceDuContentieux(recevable, null, RECEVABLE_LE)).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    expect(relanceDuContentieux(recevable, null, '2027-01-15')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    // avant la procédure aussi : plus aucune relance des dettes nées avant
+    expect(relanceDuContentieux(dossier({ surendettementRecevableLe: RECEVABLE_LE }), null, '2026-06-01')).toEqual({
+      stade: '1',
+      groupe: '6',
+      gel: 'surendettement',
+    })
+  })
+
+  it('ni l’échéance impayée d’un autre échéancier, ni sa dénonciation ne ramènent le dossier au groupe 9 pendant la suspension', () => {
+    const recevable = dossier({ ...enProcedure, surendettementRecevableLe: RECEVABLE_LE, echeancierDenonceLe: '2026-06-10' })
+    expect(echeancierDuContentieux(recevable, suiviAu('2026-06-15'), '2026-06-15').actif).toBe(false)
+    expect(relanceDuContentieux(recevable, suiviAu('2026-06-15'), '2026-06-15')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    // l'échéance impayée d'un échéancier d'une autre origine n'est plus signalée (« dénoncer ou non » : dette gelée)
+    const sousEcheancier = dossier({ surendettementRecevableLe: RECEVABLE_LE })
+    expect(echeanceImpayeeASignaler(sousEcheancier, suiviAu('2026-05-20'), '2026-05-20')).toBeNull()
+    expect(echeanceImpayeeASignaler(dossier(), suiviAu('2026-05-20'), '2026-05-20')).toMatchObject({ rang: 1 })
+  })
+
+  it('la suspension prend fin au plan, aux mesures imposées ou au jugement (date saisie), deux ans au plus : la relance reprend', () => {
+    const finSaisie = dossier({ ...enProcedure, surendettementRecevableLe: RECEVABLE_LE, surendettementFinSuspensionLe: '2026-09-15' })
+    expect(relanceDuContentieux(finSaisie, null, '2026-09-14')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    expect(relanceDuContentieux(finSaisie, null, '2026-09-15')).toEqual({ stade: '9', groupe: '9' })
+    // le plan qui suit est un échéancier actif (origine « surendettement », F45) : groupe 6, sans gel
+    const plan = suivreEcheancier(genererEcheancier({ nombre: 12, tousLes: 1, unite: 'mois', premiereLe: '2026-10-05', montantCentimes: 20_000 }), [], '2026-09-20')
+    expect(relanceDuContentieux(finSaisie, plan, '2026-09-20')).toEqual({ stade: '9', groupe: '6' })
+    const sansFin = dossier({ ...enProcedure, surendettementRecevableLe: RECEVABLE_LE })
+    expect(relanceDuContentieux(sansFin, null, '2028-03-10')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+    expect(relanceDuContentieux(sansFin, null, '2028-03-11')).toEqual({ stade: '9', groupe: '9' })
+  })
+
+  it('sans date du jour, une recevabilité datée sans fin de suspension est lue comme en cours', () => {
+    expect(relanceDuContentieux(dossier({ ...enProcedure, surendettementRecevableLe: RECEVABLE_LE }), null)).toEqual({
+      stade: '9',
+      groupe: '6',
+      gel: 'surendettement',
+    })
+  })
+
+  it('un dossier clos reste « Compte à jour », groupe 0 ; un autre type de contentieux n’a pas de relance', () => {
+    expect(relanceDuContentieux(dossier({ dateCloture: '2026-05-01', surendettementRecevableLe: RECEVABLE_LE }), null, '2026-06-01')).toEqual({
+      stade: '0',
+      groupe: '0',
+    })
+    expect(relanceDuContentieux(dossier({ type: 'Garantie décennale', surendettementRecevableLe: RECEVABLE_LE }), null, '2026-06-01')).toBeNull()
+  })
+
+  it('l’autorisation du juge ne change pas la relance : elle porte sur les actes du débiteur', () => {
+    const autorise = dossier({
+      ...enProcedure,
+      surendettementRecevableLe: RECEVABLE_LE,
+      surendettementAutorisationDuJuge: { decideLe: '2026-04-22', objet: 'Paiement des charges' },
+    })
+    expect(relanceDuContentieux(autorise, null, '2026-06-01')).toEqual({ stade: '9', groupe: '6', gel: 'surendettement' })
+  })
+
+  it('des faits datés après aujourd’hui sont signalés (faits accomplis)', () => {
+    const futur = dossier({
+      surendettementRecevableLe: '2027-01-10',
+      surendettementFinSuspensionLe: '2027-06-10',
+      surendettementAutorisationDuJuge: { decideLe: '2027-02-01' },
+    })
+    expect(controlerPlausibiliteDatesContentieux(futur, '2026-12-02').map((a) => [a.champ, a.nature])).toEqual([
+      ['surendettementRecevableLe', 'future'],
+      ['surendettementFinSuspensionLe', 'future'],
+      ['surendettementAutorisationDuJuge', 'future'],
+    ])
+  })
+})
+
 describe('contentieux — en-tête du point 57 : sources et points ouverts', () => {
   // Les lignes de commentaire sont recollées : une phrase de l'en-tête peut courir sur plusieurs lignes.
   const source = readFileSync(
@@ -584,6 +703,24 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(f44).toMatch(/le groupe redevient 0 « Relance » ou 9 « Contentieux » selon l'étape/)
     expect(f44).toMatch(/TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut/)
     expect(f44).toMatch(/ce n'est pas un délai légal/)
+  })
+
+  it('F46 : la marque 🔴 de la recevabilité du surendettement est fermée par la décision du 30/11/2026 ; le choix « groupe 6 ou état suspendu » reste à trancher', () => {
+    expect(source).not.toMatch(/faut-il, en plus de l'origine, un fait daté « recevabilité du surendettement » sur le contentieux/)
+    const f46 = source.slice(source.indexOf('Décision du 30/11/2026 (questions produit, F46)'), source.indexOf('J67, R40 (décision du 17/11/2026)'))
+    expect(f46).toContain('Décision du 30/11/2026 (questions produit, F46) : fait daté « recevabilité du dossier de surendettement »')
+    expect(f46).toMatch(/`surendettementRecevableLe`/)
+    expect(f46).toMatch(/`surendettementAutorisationDuJuge`/)
+    expect(f46).toMatch(/Textes relus sur Légifrance le 02\/12\/2026/)
+    expect(f46).toMatch(/C\. consom\. art\. L\. 722-2/)
+    expect(f46).toMatch(/deux ans au plus \(art\. L\. 722-3/)
+    expect(f46).toMatch(/art\. L\. 722-4/)
+    expect(f46).toMatch(/art\. L\. 722-5, al\. 1 et 2, version en vigueur depuis le 20\/11\/2026/)
+    expect(f46).toMatch(/relanceDuContentieux rend le groupe 6, avec la marque `gel: 'surendettement'`/)
+    expect(f46).toMatch(/controlerExecutionSousSurendettement/)
+    expect(f46).toMatch(/partagerDettesSurendettement/)
+    expect(f46).toMatch(/🔴 À trancher par le référent métier : le texte de la décision laisse le choix entre le groupe 6 et un état « suspendu : surendettement » ; le groupe 6 est codé/)
+    expect(f46).toMatch(/branchement à faire/)
   })
 
   it('F47 : la marque 🔴 de la phase « Déclaration Assurance » est fermée par la décision du 30/11/2026', () => {

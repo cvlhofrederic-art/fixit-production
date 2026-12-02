@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { controlerSouscriptionAssuranceImpayes } from '@/lib/administrateur-judiciaire/domain/contentieux-assurance-impayes'
 import {
+  DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS,
   GARANTIE_ENCHERE_MINIMUM_CENTIMES,
   SAISIES_EXECUTION,
   SANS_VOIES_EXECUTION,
@@ -10,6 +11,8 @@ import {
   controlerAutorisationSaisieVente,
   controlerDatesVoiesExecution,
   controlerExecutionSousEcheancierDuJuge,
+  controlerExecutionSousSurendettement,
+  controlerHypothequeSousSurendettement,
   creerDecisionContentieux,
   creerVoiesExecution,
   engagerSaisieImmobiliere,
@@ -18,6 +21,7 @@ import {
   garantieEnchereCentimes,
   postesHorsInscriptionHypotheque,
   saisieVenteEngagee,
+  suspensionSurendettement,
   type AssembleeLiee,
   type ContexteAutorisationVente,
   type SaisieVoiesExecution,
@@ -886,6 +890,148 @@ describe('J43 — case « Échéancier » cochée et exécution déjà engagée 
   })
 })
 
+/**
+ * Décision du 30/11/2026 (questions produit, F46) : fait daté « recevabilité du dossier de surendettement » et champ
+ * « autorisation du juge ». Dès la recevabilité, avertissement non bloquant sur toute saisie en cours (comme J43), avec
+ * deux limites : vente forcée déjà ordonnée (seul le juge de la saisie immobilière reporte l'adjudication, à la demande
+ * de la commission) ; l'expulsion n'est pas visée. Suspension jusqu'au plan, aux mesures imposées ou au jugement de
+ * rétablissement personnel, deux ans au plus (C. consom. art. L. 722-2 à L. 722-5, relus le 02/12/2026).
+ */
+describe('F46 — recevabilité du surendettement : suspension des saisies, signalée (C. consom. art. L. 722-2 à L. 722-5)', () => {
+  const RECEVABLE_LE = '2026-03-10'
+  const dossierAvec = (surcharge: SaisieVoiesExecution, faits: Record<string, unknown> = {}) => ({
+    voiesExecution: voies(surcharge),
+    surendettementRecevableLe: RECEVABLE_LE,
+    ...faits,
+  })
+
+  describe('durée de la suspension', () => {
+    it('deux ans au plus : la suspension court de la recevabilité jusqu’à son terme, borné à 24 mois', () => {
+      expect(DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS).toBe(24)
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, '2026-03-09')).toMatchObject({ enCours: false, cause: 'pas_encore_recevable' })
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, RECEVABLE_LE)).toEqual({
+        recevableLe: RECEVABLE_LE,
+        finLe: null,
+        finAuPlusTardLe: '2028-03-10',
+        enCours: true,
+        cause: null,
+      })
+      // 🔵 le dernier jour des deux ans est encore couvert (lecture prudente : ne pas relancer un jour trop tôt)
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, '2028-03-10')).toMatchObject({ enCours: true })
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, '2028-03-11')).toMatchObject({ enCours: false, cause: 'deux_ans_ecoules' })
+    })
+
+    it('elle prend fin à la date saisie : plan, mesures imposées ou jugement de rétablissement personnel', () => {
+      const faits = { surendettementRecevableLe: RECEVABLE_LE, surendettementFinSuspensionLe: '2026-09-15' }
+      expect(suspensionSurendettement(faits, '2026-09-14')).toMatchObject({ enCours: true, finLe: '2026-09-15' })
+      expect(suspensionSurendettement(faits, '2026-09-15')).toMatchObject({ enCours: false, cause: 'fin_saisie' })
+    })
+
+    it('sans recevabilité datée : aucune suspension ; sans date du jour : les faits sont lus tels quels', () => {
+      expect(suspensionSurendettement({}, '2026-06-01')).toBeNull()
+      expect(suspensionSurendettement({ surendettementRecevableLe: null })).toBeNull()
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE })).toMatchObject({ enCours: true })
+      expect(suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE, surendettementFinSuspensionLe: '2026-09-15' })).toMatchObject({
+        enCours: false,
+        cause: 'fin_saisie',
+      })
+      expect(() => suspensionSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, '01/06/2026')).toThrow(/AAAA-MM-JJ/)
+    })
+  })
+
+  it('saisies cochées, saisie immobilière engagée, commandement : un avertissement, non bloquant, qui nomme chaque mesure et dit les deux limites', () => {
+    const alerte = controlerExecutionSousSurendettement(
+      {
+        ...dossierAvec({ saisies: ['attribution', 'arretSalaire'], saisieImmobiliere: { engageeLe: '2026-02-02' } }),
+        jalons: { commandement: '2026-01-20' },
+      },
+      '2026-06-01',
+    )
+    expect(alerte).toMatchObject({
+      code: 'execution_engagee_sous_surendettement',
+      gravite: 'avertissement',
+      bloquant: false,
+      fondement: 'C. consom. art. L. 722-2 à L. 722-5',
+    })
+    expect(alerte?.mesures).toEqual([
+      "Commandement daté du 20/01/2026 : procédure d'exécution engagée",
+      'Saisie attribution',
+      'Saisie arrêt salaire',
+      'Engagement de la saisie immobilière daté du 02/02/2026',
+    ])
+    expect(alerte?.message).toMatch(/^Dossier de surendettement déclaré recevable le 10\/03\/2026 et saisie en cours sur le même dossier : /)
+    expect(alerte?.message).toContain("suspension et interdiction des procédures d'exécution diligentées à l'encontre des biens du débiteur (C. consom. art. L. 722-2)")
+    expect(alerte?.message).toContain('deux ans au plus (art. L. 722-3 : au plus tard le 10/03/2028)')
+    // limite 1 : vente forcée déjà ordonnée
+    expect(alerte?.message).toContain(
+      "si la vente forcée d'une saisie immobilière est déjà ordonnée, seul le juge chargé de la saisie immobilière peut reporter l'adjudication, saisi par la commission (art. L. 722-4)",
+    )
+    // limite 2 : l'expulsion
+    expect(alerte?.message).toContain("l'expulsion n'est pas visée : sa suspension relève du juge (art. L. 722-6 et suivants)")
+    expect(alerte?.message).not.toMatch(/Autorisation du juge/)
+  })
+
+  it('l’expulsion n’est pas une saisie visée : seule, elle ne déclenche rien ; avec une saisie, elle n’est pas nommée parmi les mesures', () => {
+    expect(controlerExecutionSousSurendettement(dossierAvec({ expulsionLe: '2026-02-20' }), '2026-06-01')).toBeNull()
+    const alerte = controlerExecutionSousSurendettement(dossierAvec({ expulsionLe: '2026-02-20', saisies: ['mobiliere'] }), '2026-06-01')
+    expect(alerte?.mesures).toEqual(['Saisie mobilière'])
+  })
+
+  it('l’autorisation du juge des contentieux de la protection est rappelée dans le message', () => {
+    const alerte = controlerExecutionSousSurendettement(
+      dossierAvec({ saisies: ['attribution'] }, { surendettementAutorisationDuJuge: { decideLe: '2026-04-22', objet: 'Paiement des charges du 1er trimestre 2026' } }),
+      '2026-06-01',
+    )
+    expect(alerte?.message).toContain(
+      'Autorisation du juge des contentieux de la protection du 22/04/2026 (art. L. 722-5, al. 2) : Paiement des charges du 1er trimestre 2026',
+    )
+    expect(alerte?.message).toMatch(/elle porte sur les actes du débiteur : vérifier sa portée sur la décision/)
+  })
+
+  it('rien à signaler : pas de recevabilité, avant elle, après la fin de la suspension, sans saisie, hypothèque seule, case « Échéancier » seule', () => {
+    expect(controlerExecutionSousSurendettement({ voiesExecution: voies({ saisies: ['attribution'] }) }, '2026-06-01')).toBeNull()
+    expect(controlerExecutionSousSurendettement(dossierAvec({ saisies: ['attribution'] }), '2026-03-09')).toBeNull()
+    expect(controlerExecutionSousSurendettement(dossierAvec({ saisies: ['attribution'] }), '2028-03-11')).toBeNull()
+    expect(
+      controlerExecutionSousSurendettement(dossierAvec({ saisies: ['attribution'] }, { surendettementFinSuspensionLe: '2026-09-15' }), '2026-09-15'),
+    ).toBeNull()
+    expect(controlerExecutionSousSurendettement(dossierAvec({}), '2026-06-01')).toBeNull()
+    expect(controlerExecutionSousSurendettement(dossierAvec({ hypotheque: { inscriteLe: '2026-02-01' } }), '2026-06-01')).toBeNull()
+    expect(controlerExecutionSousSurendettement(dossierAvec({ caseEcheancier: true }), '2026-06-01')).toBeNull()
+    expect(controlerExecutionSousSurendettement({ surendettementRecevableLe: RECEVABLE_LE }, '2026-06-01')).toBeNull()
+    expect(() => controlerExecutionSousSurendettement(dossierAvec({ saisies: ['attribution'] }), '01/06/2026')).toThrow(/AAAA-MM-JJ/)
+  })
+
+  it('🔴 à confirmer : une hypothèque inscrite pendant la suspension est signalée, sans blocage (L. 722-5, al. 1, in fine)', () => {
+    const pendant = controlerHypothequeSousSurendettement(dossierAvec({ hypotheque: { inscriteLe: '2026-05-12', montantCentimes: 480_000 } }))
+    expect(pendant).toMatchObject({
+      code: 'hypotheque_inscrite_sous_surendettement',
+      gravite: 'avertissement',
+      bloquant: false,
+      aConfirmer: true,
+      fondement: 'C. consom. art. L. 722-5, al. 1',
+    })
+    expect(pendant?.message).toContain('« emportent aussi interdiction de prendre toute garantie ou sûreté »')
+    expect(pendant?.message).toMatch(/portée sur l'hypothèque légale du syndicat à confirmer/)
+    // inscrite avant la recevabilité, après la fin de la suspension, ou sans date : rien
+    expect(controlerHypothequeSousSurendettement(dossierAvec({ hypotheque: { inscriteLe: '2026-03-09' } }))).toBeNull()
+    expect(
+      controlerHypothequeSousSurendettement(dossierAvec({ hypotheque: { inscriteLe: '2026-10-01' } }, { surendettementFinSuspensionLe: '2026-09-15' })),
+    ).toBeNull()
+    expect(controlerHypothequeSousSurendettement(dossierAvec({ hypotheque: { montantCentimes: 480_000 } }))).toBeNull()
+    expect(controlerHypothequeSousSurendettement({ voiesExecution: voies({ hypotheque: { inscriteLe: '2026-05-12' } }) })).toBeNull()
+  })
+
+  it('signaler n’est pas refuser : le dossier se crée avec la recevabilité et la saisie ; J43 reste produit à part', () => {
+    const dossier = creerDossierContentieux(
+      saisie({ surendettementRecevableLe: RECEVABLE_LE, voiesExecution: voies({ caseEcheancier: true, saisies: ['attribution'] }) }),
+    )
+    expect(controlerExecutionSousSurendettement(dossier, '2026-06-01')?.mesures).toEqual(['Saisie attribution'])
+    expect(controlerExecutionSousEcheancierDuJuge(dossier)?.mesures).toEqual(['Saisie attribution'])
+    expect(phaseSuggeree(dossier).phase).toBe('Exécution en cours')
+  })
+})
+
 describe('voies d’exécution — garantie de l’enchérisseur et hypothèque', () => {
   it('garantie : 10 % de la mise à prix, au moins 3 000 € (CPCE R. 322-41), arrondie au centime supérieur', () => {
     expect(GARANTIE_ENCHERE_MINIMUM_CENTIMES).toBe(300_000)
@@ -1048,6 +1194,24 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     const branchements = source.slice(source.indexOf('Branchements à faire plus tard'), source.indexOf('Référentiel des saisies (tenu à part du point 29)'))
     expect(branchements).toMatch(/controlerExecutionSousEcheancierDuJuge \(J43\)/)
     expect(branchements).toMatch(/qu'aucun flux n'appelle encore : à produire dans le suivi « à faire » et la fiche du contentieux \(écran : Frédéric\)/)
+  })
+
+  it('rubrique « Décisions du 30/11/2026 » : F46, textes du surendettement relus sur Légifrance le 02/12/2026, gravité de l’avertissement', () => {
+    const decisions3011 = source.slice(source.indexOf('Décisions du 30/11/2026'), source.indexOf('🔵 Déduit :'))
+    expect(decisions3011).toMatch(/F46 : /)
+    expect(decisions3011).toMatch(/controlerExecutionSousSurendettement/)
+    expect(decisions3011).toMatch(/suspensionSurendettement/)
+    expect(decisions3011).toMatch(/C\. consom\. art\. L\. 722-2 \(en vigueur depuis le 01\/07\/2016\)/)
+    expect(decisions3011).toMatch(/L\. 722-3 \(en vigueur depuis le 01\/01\/2018\)/)
+    expect(decisions3011).toMatch(/L\. 722-4/)
+    expect(decisions3011).toMatch(/L\. 722-5 \(version en vigueur depuis le 20\/11\/2026, ordonnance n° 2025-1154, art\. 3\)/)
+    expect(decisions3011).toMatch(/L\. 722-6 à L\. 722-9/)
+    expect(decisions3011).toMatch(/relus sur Légifrance le 02\/12\/2026/)
+    expect(decisions3011).toMatch(/avertissement non bloquant, comme J43/)
+    expect(decisions3011).toMatch(/l'expulsion n'est pas nommée parmi les mesures/)
+    expect(decisions3011).toMatch(/le dernier jour des deux ans est compté dans la suspension/)
+    expect(decisions3011).toMatch(/🔴 À confirmer par le référent métier : L\. 722-5, al\. 1, se termine par « elles emportent aussi interdiction de prendre toute garantie ou sûreté »/)
+    expect(decisions3011).toMatch(/controlerHypothequeSousSurendettement/)
   })
 
   it('l’en-tête de contentieux.ts renvoie au point 56', () => {
