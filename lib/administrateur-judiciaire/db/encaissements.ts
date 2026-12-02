@@ -55,6 +55,7 @@ import {
   mouvementsReclassement,
   ordreDesEncaissements,
   postesSansSuffixe,
+  RefusDeReimputation,
   rejouerSuffixe,
   SUITE_REFUS_REIMPUTATION,
   traitementReclassement,
@@ -204,13 +205,20 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *      🔵 Choix fait en codant : si les suivants ne peuvent pas être rejoués (compte en écart, garde du rejeu à blanc,
  *      désignation qui n'avait pas joué), le rejet de la banque est écrit QUAND MÊME, sans les réimputer, et le résultat
  *      le dit (`suivantsNonReimputes`, avec le motif) : le relevé porte ce débit, le refuser laisserait le 512 faux ; la
- *      garde du rejeu à blanc refuse ensuite toute réimputation de ce compte. Un jour de saisie hors des exercices
+ *      garde du rejeu à blanc refuse ensuite toute réimputation de ce compte. Seuls ces refus attendus
+ *      (reimputation-encaissements.RefusDeReimputation) sont rendus ainsi : toute autre erreur est une anomalie
+ *      technique, relancée telle quelle, et rien n'est écrit. Un jour de saisie hors des exercices
  *      ouverts, ou antérieur à une pièce corrigée, refuse au contraire le rejet (il suffit de corriger le jour), comme
- *      pour la correction des reclassements de l'encaissement rejeté.
+ *      pour la correction des reclassements de l'encaissement rejeté. 🔵 Limite de ce choix, à soumettre avec lui : le
+ *      jour de la saisie ne se « corrige » pas quand aucun exercice ouvert dans VitFix ne le comprend (début janvier,
+ *      exercice suivant pas encore ouvert : un chèque de décembre rejeté et suivi d'un virement ne peut pas être
+ *      annulé, et aucun écran n'ouvre un exercice hors de l'écriture d'un appel) ; le 512 reste alors en désaccord avec
+ *      le relevé, ce que le choix précédent voulait éviter.
  *    - Rejet de la banque du paiement en retard qui avait CAUSÉ une réimputation (question 10 : « contre-passer le
  *      reclassement et rendre au virement son imputation d'avant ») : c'est ce même rejeu sans lui. Dans le cas simple,
  *      la pièce écrite contre-passe le reclassement ligne pour ligne et chaque encaissement retrouve l'imputation de
- *      sa pièce d'origine ; l'entrée d'historique nomme les reclassements défaits (`defait`). 🔵 Choix fait en codant :
+ *      sa pièce d'origine ; l'entrée d'historique nomme les reclassements défaits (`defait`) et, par leur jour, les
+ *      mises à jour sans pièce défaites (`misesAJourDefaites` : question 18), et la mention les cite. 🔵 Choix fait en codant :
  *      le rejeu, plutôt que la recopie de l'imputation d'avant, parce que d'autres encaissements ont pu être saisis
  *      depuis ; les deux donnent le même résultat tant qu'il n'y en a pas.
  *    - Erreur de saisie (question 8) : même rejeu, cause « erreur de saisie ». L'annulation pour erreur est une
@@ -289,15 +297,38 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   (jour, cause, imputation d'avant, mention) et l'entrée datée du journal d'activité (avant, après). Aucune écriture
  *   du grand livre ne change : même compte 450, même appel d'origine (arrêté du 14/03/2005, art. 5 : aucun document
  *   comptable n'est altéré).
- * - Question 5 : aucun écart, la décision suit le rapport.
+ * - Question 5 : aucun écart au rapport, la décision le suit. 🔵 Lecture contraire possible, à connaître : l'arrêté du
+ *   14/03/2005, art. 9, affecte les versements, « à défaut d'indication contraire », à la dette la plus ancienne
+ *   (C. civ. art. 1342-10, al. 2 : « à défaut d'indication par le débiteur »). On peut y lire la règle par défaut qui
+ *   reprend quand la désignation ne trouve plus son objet : la part sans objet irait alors à la dette échue la plus
+ *   ancienne, au lieu de rester « à imputer ». Aucun texte lu ne tranche entre les deux lectures (🔴 non établi) ; la
+ *   décision du référent métier tient, le code ne change pas.
+ *   Risque tant que la réimputation du reliquat (F105) n'est pas décidée : un compte peut porter à la fois un reste dû et
+ *   un crédit « à imputer » (essai de la question 5 : 472,51 € restant dus et 100,00 € de crédit, le T1 2027 échu
+ *   restant dû). Une relance, une mise en demeure ou un état daté fondés sur le seul reste dû (SoldeCompte.resteDuCentimes)
+ *   demanderaient 100,00 € de trop : ils doivent partir du solde du compte (SoldeCompte.soldeCentimes : reste dû moins
+ *   crédit à imputer). Aucun écran ni document (relance, état daté) ne lit encore ces soldes ; à signaler au référent
+ *   métier avant le premier branchement.
  *
  * 🔵 CHOIX FAITS EN CODANT les décisions du 30/11/2026, à soumettre au référent métier (solution prudente codée)
  * - Question 5 : la somme désignée reste affectée aux postes désignés, dans leur ordre ; avec plusieurs postes désignés,
  *   ce qu'un poste ne peut plus recevoir va d'abord au poste désigné suivant, puis au reliquat. Une désignation qui
  *   n'avait PAS joué (paiement partiel non accepté, poste déjà soldé à la saisie) et dont l'effet changerait au rejeu
  *   reste refusée : la décision ne vise que la désignation qui a joué.
+ * - Question 5, poste désigné redevenu PLUS dû qu'à la saisie (rejet de la banque ou annulation pour erreur d'un
+ *   encaissement antérieur qui l'avait entamé : questions 8 à 10) : la somme désignée reste celle que la saisie a
+ *   affectée, plafonnée par ce que le poste pouvait alors recevoir ; le rejeu ne l'augmente pas. Exemple : E1 règle
+ *   40 € du poste B ; P (150 €) désigne B et en solde les 60 € restants ; E1 est rejeté : P ne porte toujours que 60 €
+ *   sur B, les 90 € restants suivent la règle légale (au besoin vers une dette plus ancienne), et B reste dû de 40 €
+ *   alors que le débiteur l'avait désigné. Le paiement partiel (C. civ. art. 1342-4) n'est pas recontrôlé au rejeu.
+ *   Ce cas est hors de la lettre de la question 5 (poste « soldé ou entamé »). Autres choix : porter la désignation
+ *   jusqu'au nouveau reste dû du poste, ou refuser ce rejeu jusqu'à une décision. Essai :
+ *   reimputation-encaissements.test.ts.
  * - Question 9 : suivants qui ne se rejouent pas : le rejet de la banque est écrit sans les réimputer, le résultat le
  *   signale (point 8) ; l'autre choix serait de refuser le rejet.
+ * - Question 9, jour de la saisie hors des exercices ouverts (ou antérieur à une pièce corrigée) alors qu'une pièce de
+ *   reclassement des suivants est à écrire : le rejet de la banque est REFUSÉ (point 8, avec sa limite). Autre choix :
+ *   écrire le rejet et rendre les suivants dans `suivantsNonReimputes` avec ce motif, comme pour un compte en écart.
  * - Question 8 : encaissements postérieurs qui ne se rejouent pas : l'annulation pour erreur est refusée (point 8).
  * - Question 10 : la réimputation causée est défaite par le rejeu des suivants sans le chèque, non par la recopie de
  *   l'imputation d'avant (point 8). La même règle s'applique à l'annulation pour erreur de saisie de la pièce d'un
@@ -316,8 +347,11 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  * - Réimputation du reliquat (F105) : non décidée ; la garde du rejeu à blanc (question 4) tient jusque-là.
  *
  * SOURCES (vérifiées le 25/11/2026 ; arrêté du 14/03/2005, art. 4, 5 et 9, relus sur Légifrance le 02/12/2026, version
- * en vigueur au 01/12/2026)
- * - C. civ. art. 1342-10 : imputation des paiements ; l'indication du débiteur prime.
+ * en vigueur au 01/12/2026 ; l'art. 9 et C. civ. art. 1342-10 relus de nouveau le 02/12/2026, tous deux dans leur version
+ * en vigueur depuis le 01/10/2016). Droit français seulement : le module ne se développe qu'en France (décision du
+ * 28/11/2026) ; aucun texte de l'Union européenne ne règle l'imputation des paiements d'un copropriétaire.
+ * - C. civ. art. 1342-10 : imputation des paiements ; l'indication du débiteur prime ; à défaut, dettes échues, puis
+ *   intérêt du débiteur, puis la plus ancienne, puis au prorata.
  * - Arrêté du 14/03/2005 : art. 1 (partie double), art. 2 (journal chronologique, numéroté et daté), art. 4 (libellé qui
  *   identifie la pièce justificative), art. 5 (documents sans altération ; écriture erronée annulée par une écriture
  *   contraire), art. 9 (aucune compensation ; versements affectés, à défaut d'indication contraire, à la dette la plus
@@ -900,15 +934,23 @@ async function verifierLesDatesDesReclassements(
       )
 }
 
+/** Réimputations défaites par celle qui suit une annulation (question 10). */
+interface ReimputationsDefaites {
+  /** Leurs pièces de reclassement. */
+  pieces: string[]
+  /** Le jour de celles qui n'ont pas de pièce (question 18 : mise à jour sans pièce), pour que la trace les nomme aussi. */
+  sansPiece: string[]
+}
+
 /**
- * Décision du 30/11/2026 (question 10) — pièces de reclassement que les encaissements annulés (`annules`) avaient causées
- * pour cet encaissement en étant saisis en retard : la réimputation qui suit leur annulation les défait. Un reclassement
- * causé aussi par un autre paiement en retard, non annulé, n'est pas compté.
+ * Décision du 30/11/2026 (question 10) — réimputations que les encaissements annulés (`annules`) avaient causées pour cet
+ * encaissement en étant saisis en retard : la réimputation qui suit leur annulation les défait. Une réimputation causée
+ * aussi par un autre paiement en retard, non annulé, n'est pas comptée.
  */
-const reclassementsDefaits = (e: LigneEncaissement, annules: readonly string[]): string[] =>
-  (e.reimputations ?? []).flatMap((r) =>
-    r.traitementId !== null && r.cause.type === 'encaissement-en-retard' && r.cause.encaissementIds.every((id) => annules.includes(id)) ? [r.traitementId] : [],
-  )
+function reimputationsDefaites(e: LigneEncaissement, annules: readonly string[]): ReimputationsDefaites {
+  const causees = (e.reimputations ?? []).filter((r) => r.cause.type === 'encaissement-en-retard' && r.cause.encaissementIds.every((id) => annules.includes(id)))
+  return { pieces: causees.flatMap((r) => (r.traitementId === null ? [] : [r.traitementId])), sansPiece: causees.flatMap((r) => (r.traitementId === null ? [r.le] : [])) }
+}
 
 /** La cause, telle que la mention de chaque encaissement réimputé la cite. */
 function causeMentionnee(cause: CauseDuRejeu, ids: readonly string[]): CauseMentionnee {
@@ -935,7 +977,7 @@ async function ecrireReclassement(
   const enCause = cause.idsParCompte.get(compte.id) ?? []
   const numeroDe = (pieceId: string | null): number | null => donnees.pieces.find((p) => p.id === pieceId)?.numero ?? null
   const encaissements = changes.map(({ avant, rejeu }, i): LigneEncaissement => {
-    const defait = cause.type === 'encaissement-en-retard' ? [] : reclassementsDefaits(avant, enCause)
+    const defaites: ReimputationsDefaites = cause.type === 'encaissement-en-retard' ? { pieces: [], sansPiece: [] } : reimputationsDefaites(avant, enCause)
     const reimputation: ReimputationEcrite = {
       traitementId: piece?.id ?? null,
       le: cause.saisiLe,
@@ -954,10 +996,12 @@ async function ecrireReclassement(
         saisiLe: cause.saisiLe,
         reimpute: { id: avant.id, date: avant.date, numeroPiece: numeroDe(avant.traitementId) },
         sansObjetCentimes: rejeu.apres.designation?.sansObjetCentimes ?? 0,
-        defaits: defait.flatMap((id) => numeroDe(id) ?? []),
+        defaits: defaites.pieces.flatMap((id) => numeroDe(id) ?? []),
+        misesAJourDefaites: defaites.sansPiece,
         sansPiece: piece === null,
       }),
-      ...(defait.length > 0 ? { defait } : {}),
+      ...(defaites.pieces.length > 0 ? { defait: defaites.pieces } : {}),
+      ...(defaites.sansPiece.length > 0 ? { misesAJourDefaites: defaites.sansPiece } : {}),
     }
     return { ...avant, imputation: rejeu.apres, reimputations: [...(avant.reimputations ?? []), reimputation], updatedAt: maintenant, updatedBy: actor }
   })
@@ -1100,8 +1144,9 @@ export function ecrireEncaissements(
  * encaissements annulés (`retires` : rejeté par la banque, ou ceux d'une pièce annulée pour erreur de saisie), avec le
  * cœur de la conception, point 6 : garde du rejeu à blanc (les suivants se rejouent d'abord à l'identique AVEC les
  * encaissements retirés), puis vrai rejeu SANS eux, chacun à sa date. Fonction pure, à appeler avant toute écriture, sur
- * les données lues avant l'annulation. Lève une erreur si un compte suivi est en écart (ses postes ne se relisent pas),
- * si un suivant ne se rejoue pas à l'identique, ou si une désignation qui n'avait pas joué changerait d'effet.
+ * les données lues avant l'annulation. Refus attendus, levés comme des RefusDeReimputation : un compte suivi est en
+ * écart (ses postes ne se relisent pas), un suivant ne se rejoue pas à l'identique, ou une désignation qui n'avait pas
+ * joué changerait d'effet. Toute autre erreur est une anomalie technique : les appelants la relancent telle quelle.
  * Question 10 : quand l'encaissement annulé est un paiement saisi en retard qui avait causé une réimputation, ce rejeu la
  * défait : les suivants retrouvent l'imputation qu'ils auraient sans lui, et la pièce écrite contre-passe le reclassement.
  */
@@ -1109,7 +1154,10 @@ function preparerLaReimputationDesSuivants(retires: readonly LigneEncaissement[]
   const suffixes = suffixesApresRetrait(retires, donnees)
   if (suffixes.size === 0) return []
   const etat = etatDe(donnees)
-  for (const compteId of suffixes.keys()) verifierSansEcart(compteId, etat.ecarts)
+  for (const compteId of suffixes.keys()) {
+    const ecart = etat.ecarts.find((e) => e.compteId === compteId)
+    if (ecart) throw new RefusDeReimputation(ecart.message)
+  }
   const sansSuffixe = postesSansSuffixe([...suffixes.values()].flat().map(aRejouer), etat.postes)
   for (const suffixe of suffixes.values()) verifierRejeuABlanc(suffixe.map(aRejouer), sansSuffixe)
   const sansLesRetires = postesSansSuffixe(retires.filter((r) => suffixes.has(r.compteId)).map(aRejouer), sansSuffixe)
@@ -1267,7 +1315,9 @@ function verifierJourDeLaCorrectionDesReclassements(aujourdhui: string, copropri
  * banque, préparée avant toute écriture. Le rejet de la banque est un fait du relevé : s'ils ne peuvent pas être rejoués
  * (compte en écart, garde du rejeu à blanc, désignation qui n'avait pas joué), le rejet s'écrit quand même, sans les
  * réimputer, et le résultat le dit (`nonReimputes`, avec le motif). 🔵 Choix fait en codant, à soumettre au référent
- * métier : refuser le rejet laisserait le compte 512 en désaccord avec le relevé.
+ * métier : refuser le rejet laisserait le compte 512 en désaccord avec le relevé. Seuls ces refus attendus
+ * (RefusDeReimputation) sont rendus ainsi : toute autre erreur est une anomalie technique, relancée telle quelle ; la
+ * transaction s'arrête, rien n'est écrit, et l'appelant la reçoit au lieu d'un faux refus métier.
  */
 function suivantsDuRejet(rejete: LigneEncaissement, donnees: DonneesSyndicat, segmentSyndicat: string): { prepares: ReclassementPrepare[]; nonReimputes?: SuivantsNonReimputes } {
   const suffixe = suffixesApresRetrait([rejete], donnees).get(rejete.compteId) ?? []
@@ -1275,8 +1325,8 @@ function suivantsDuRejet(rejete: LigneEncaissement, donnees: DonneesSyndicat, se
   try {
     return { prepares: preparerLaReimputationDesSuivants([rejete], donnees, segmentSyndicat) }
   } catch (erreur) {
-    const motif = erreur instanceof Error ? erreur.message : String(erreur)
-    return { prepares: [], nonReimputes: { compteId: rejete.compteId, encaissementIds: suffixe.map((e) => e.id), motif } }
+    if (!(erreur instanceof RefusDeReimputation)) throw erreur
+    return { prepares: [], nonReimputes: { compteId: rejete.compteId, encaissementIds: suffixe.map((e) => e.id), motif: erreur.message } }
   }
 }
 
@@ -1429,13 +1479,15 @@ async function verifierJourDeLaCorrection(aujourdhui: string, origine: PieceTrai
  * réimputer fausserait l'ordre des paiements (C. civ. art. 1342-10). Préparée avant toute écriture. L'annulation pour
  * erreur de saisie est une correction voulue, pas un fait de la banque : si ces encaissements ne peuvent pas être rejoués
  * (compte en écart, garde du rejeu à blanc, désignation qui n'avait pas joué), elle est REFUSÉE, rien n'est écrit, et le
- * refus dit pourquoi.
+ * refus dit pourquoi. Seuls ces refus attendus (RefusDeReimputation) sont habillés ainsi : toute autre erreur est une
+ * anomalie technique, relancée telle quelle.
  */
 function suivantsDeLaPiece(origine: PieceTraitementEnregistree, duLot: readonly LigneEncaissement[], donnees: DonneesSyndicat, segmentSyndicat: string): ReclassementPrepare[] {
   try {
     return preparerLaReimputationDesSuivants(duLot, donnees, segmentSyndicat)
   } catch (erreur) {
-    const motif = (erreur instanceof Error ? erreur.message : String(erreur)).replace(/\.$/, '')
+    if (!(erreur instanceof RefusDeReimputation)) throw erreur
+    const motif = erreur.message.replace(/\.$/, '')
     throw new Error(
       `Pièce n° ${origine.numero} : les encaissements postérieurs de ses comptes ne peuvent pas être réimputés d'office dans l'ordre des dates (${motif}). Annulation refusée, rien n'est écrit : une pièce suivie d'autres encaissements ne s'annule pour erreur de saisie qu'avec leur réimputation (décision du 30/11/2026, question 8) ; signaler cette pièce pour qu'elle soit traitée.`,
       { cause: erreur },

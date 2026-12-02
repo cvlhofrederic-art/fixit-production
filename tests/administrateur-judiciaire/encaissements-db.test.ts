@@ -22,6 +22,7 @@ import { ajDb, type Banque, type ChampsSuivi, type Copropriete, type Lot, type M
 import { annulerPieceTraitement, changerStatutTraitement, marquerPieceEncaissementsAnnulee } from '@/lib/administrateur-judiciaire/db/traitements'
 import type { JournalEncaissement } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
 import { creerCompteCoproprietaire, creerIdentite, creerPosition } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import * as reimputationEncaissements from '@/lib/administrateur-judiciaire/domain/reimputation-encaissements'
 import type { SousComptes450 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 
 /**
@@ -1868,6 +1869,38 @@ describe('Décision du 30/11/2026 (question 18) — réimputation qui ne déplac
     expect(misAJour?.imputation.lignes.reduce((s, l) => s + l.montantCentimes, 0)).toBe(15)
     expect((await lireEtatDesComptes('C1')).ecarts).toEqual([])
   })
+  it('question 10 — le paiement en retard qui n’avait causé qu’une mise à jour sans pièce est rejeté par la banque : la mise à jour est défaite, l’historique et la mention le disent', async () => {
+    await appelerAvecDeuxLotsAuCompte1()
+    const janvier = await ecrireEncaissements('C1', [virement('c1', 10_000, { id: 'enc-janvier' })], OPTIONS)
+    // Le chèque de 30,00 € désigne le poste du lot 4 : les 10,00 € du virement passent du lot 4 au lot 1, sans pièce.
+    const retard = await ecrireEncaissements('C1', [cheque(3_000, { postesDesignes: [`${T4_2026}:L4`] })], EN_RETARD)
+    expect(retard.misesAJourSansPiece.map((m) => m.encaissements.map((e) => e.id))).toEqual([['enc-janvier']])
+    const avant = await compter()
+    const rejet = await annuler('C1', 'enc-cheque', { date: '2027-01-05', motif: 'Chèque impayé', piece: 'AVIS-0023', aujourdhui: '2027-02-20' }, { actor: 'test' })
+    // Une seule pièce, l'annulation du chèque : le virement retrouve sa répartition entre les lots, sans pièce.
+    expect(await compter()).toEqual({ pieces: avant.pieces + 1, encaissements: avant.encaissements, journal: avant.journal + 3 })
+    expect(rejet.reimputations).toEqual([])
+    expect(rejet.suivantsNonReimputes).toBeUndefined()
+    expect(rejet.misesAJourSansPiece.map((m) => [m.compteId, m.encaissements.map((e) => e.id)])).toEqual([['c1', ['enc-janvier']]])
+    const [retabli] = rejet.misesAJourSansPiece[0].encaissements
+    expect(retabli.imputation).toEqual(janvier.encaissements[0].imputation)
+    // L'historique garde les deux mises à jour ; la seconde nomme la première, qu'elle défait, par son jour (elle n'a pas de pièce).
+    expect(retabli.reimputations).toHaveLength(2)
+    expect(retabli.reimputations?.[1]).toMatchObject({
+      traitementId: null,
+      le: '2027-02-20',
+      cause: { type: 'rejet-de-la-banque', encaissementIds: ['enc-cheque'], traitementId: retard.piece.id, date: '2026-12-20', annulationId: rejet.piece.id },
+      mouvements: [],
+      misesAJourDefaites: ['2027-02-15'],
+    })
+    expect(retabli.reimputations?.[1]).not.toHaveProperty('defait')
+    expect(retabli.reimputations?.[1].mention).toMatch(
+      /encaissement réimputé enc-janvier du 15\/01\/2027 \(pièce n° 3\)\. Mise à jour sans pièce du 15\/02\/2027, causée par l'encaissement annulé, défaite\. Imputation mise à jour sans pièce de reclassement : /,
+    )
+    expect(await ajDb.encaissements.get('enc-janvier')).toEqual(retabli)
+    expect(rejet.encaissement).not.toHaveProperty('reclassementIds')
+    expect((await lireEtatDesComptes('C1')).ecarts).toEqual([])
+  })
 })
 
 describe('Décision du 30/11/2026 (question 5) — désignation du débiteur devenue sans objet : la part du paiement qui ne trouve plus l’appel désigné reste « à imputer », au crédit du compte', () => {
@@ -1962,5 +1995,44 @@ describe('Décision du 30/11/2026 (question 9) — rejet de la banque d’un enc
     )
     expect(await compter()).toEqual(avant)
     expect((await ajDb.encaissements.get('enc-cheque'))?.statut).toBe('Enregistré')
+  })
+
+  it('anomalie technique pendant la préparation de la réimputation des suivants : relancée telle quelle, jamais prise pour un refus métier ; rien n’est écrit', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
+    const avant = await compter()
+    const espion = vi.spyOn(reimputationEncaissements, 'rejouerSuffixe').mockImplementationOnce(() => {
+      throw new TypeError('anomalie fictive')
+    })
+    try {
+      await expect(annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0024' })).rejects.toThrow(TypeError)
+      expect(espion).toHaveBeenCalledTimes(1)
+    } finally {
+      espion.mockRestore()
+    }
+    expect(await compter()).toEqual(avant)
+    expect((await ajDb.encaissements.get('enc-cheque'))?.statut).toBe('Enregistré')
+    // Sans l'anomalie, le même rejet s'écrit et réimpute le suivant.
+    const { reimputations, suivantsNonReimputes } = await annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0024' })
+    expect(suivantsNonReimputes).toBeUndefined()
+    expect(reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-suivant']])
+  })
+
+  it('question 8 — même anomalie pendant l’annulation pour erreur de saisie : relancée telle quelle, jamais présentée comme un refus de réimputer', async () => {
+    await appeler()
+    const premier = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-1' })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-2' })], OPTIONS)
+    const avant = await compter()
+    const espion = vi.spyOn(reimputationEncaissements, 'rejouerSuffixe').mockImplementationOnce(() => {
+      throw new TypeError('anomalie fictive')
+    })
+    try {
+      await expect(corriger(premier.piece.id)).rejects.toThrow(TypeError)
+      expect(espion).toHaveBeenCalledTimes(1)
+    } finally {
+      espion.mockRestore()
+    }
+    expect(await compter()).toEqual(avant)
   })
 })

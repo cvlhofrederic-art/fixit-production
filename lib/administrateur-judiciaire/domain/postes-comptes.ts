@@ -145,6 +145,12 @@ export interface ReimputationEcrite {
    * encaissement en étant saisi en retard, et que cette réimputation défait. Absent sinon.
    */
   defait?: string[]
+  /**
+   * Décision du 30/11/2026 (questions 10 et 18) : jour (`le`) de chaque mise à jour sans pièce que l'encaissement annulé
+   * avait causée pour cet encaissement en étant saisi en retard, et que cette réimputation défait ; elle n'a pas de pièce
+   * à nommer dans `defait`. Absent sinon.
+   */
+  misesAJourDefaites?: string[]
 }
 
 /**

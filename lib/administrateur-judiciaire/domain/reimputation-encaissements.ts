@@ -39,7 +39,10 @@ import { creerTraitement, type LigneMouvement, type OrigineMouvement, type Trait
  *    l'à-venir. Si ce rejeu ne redonne pas son imputation courante (montant par poste, reliquat, désignations ignorées,
  *    désignation partielle refusée, part d'une désignation devenue sans objet), la réimputation est REFUSÉE et le refus
  *    nomme l'encaissement et dit pourquoi ; une erreur levée pendant ce rejeu (poste désigné inconnu) est rendue comme ce
- *    refus, avec sa cause. Toute différence constatée après le vrai rejeu est donc due au seul paiement en retard (ou au
+ *    refus, avec sa cause, sauf une erreur de programmation (TypeError, RangeError, ReferenceError), relancée telle
+ *    quelle : une anomalie technique ne passe pas pour un refus métier. Les refus attendus de la réimputation sont des
+ *    RefusDeReimputation : l'appelant qui poursuit malgré un refus (rejet de la banque) ne retient qu'eux.
+ *    Toute différence constatée après le vrai rejeu est donc due au seul paiement en retard (ou au
  *    seul encaissement annulé). Décision du 30/11/2026 (question 4) : ce refus est gardé jusqu'à la décision sur la
  *    réimputation du reliquat (F105). Cas que cette garde refuse : appel écrit après coup mais exigible avant la date de
  *    l'encaissement ; encaissement « à imputer sur l'à-venir » suivi d'un appel écrit après coup ; encaissement antérieur
@@ -54,8 +57,19 @@ import { creerTraitement, type LigneMouvement, type OrigineMouvement, type Trait
  *    reliquat « à imputer », au crédit du compte (45000, sans appel d'origine), et n'est JAMAIS portée d'office sur une
  *    autre dette ; le reste du paiement, que le débiteur n'avait pas affecté, suit la règle légale. L'imputation rejouée
  *    garde la somme affectée et la part sans objet (ImputationEcrite.designation) : un rejeu ultérieur les retrouve, et la
- *    désignation reprend son poste s'il redevient dû (rejet de la banque du paiement en retard). 🔴 Aucun texte ne règle
- *    le sort d'une désignation devenue sans objet : c'est une décision du référent métier.
+ *    désignation reprend son poste s'il redevient dû (rejet de la banque du paiement en retard). 🔴 Non établi : aucun
+ *    texte lu ne dit expressément ce que devient une désignation devenue sans objet. 🔵 Lecture contraire possible :
+ *    l'arrêté du 14/03/2005, art. 9, affecte les versements, « à défaut d'indication contraire », à la dette la plus
+ *    ancienne ; on peut y lire la règle qui reprend quand la désignation ne trouve plus son objet (détail et
+ *    conséquence pour les relances : db/encaissements.ts, écarts au rapport de droit). C'est une décision du référent
+ *    métier.
+ *    🔵 Choix fait en codant, à soumettre : la somme désignée est celle que la SAISIE a affectée aux postes désignés
+ *    (sommeDesignee), plafonnée par ce qu'ils pouvaient alors recevoir. Si un poste désigné redevient PLUS dû qu'à la
+ *    saisie (rejet de la banque ou annulation pour erreur d'un encaissement antérieur qui l'avait entamé), le rejeu ne
+ *    l'augmente pas : le poste désigné peut rester dû alors que le paiement le couvrait, le reste du paiement suivant
+ *    la règle légale, au besoin vers une dette plus ancienne ; et le paiement partiel (art. 1342-4) n'est pas
+ *    recontrôlé au rejeu (`designationPartielleRefusee` reste faux). Ce cas est hors de la lettre de la question 5,
+ *    qui vise un poste « soldé ou entamé ».
  *    Hors de cette décision, refus gardé : une désignation qui N'AVAIT PAS joué (paiement partiel non accepté,
  *    art. 1342-4, ou poste déjà soldé à la saisie) et dont le signalement changerait au rejeu (elle jouerait, ou un autre
  *    poste désigné serait soldé). Refusée avant et après, elle ne refuse rien ; la part imputée par la règle légale bouge.
@@ -108,6 +122,23 @@ const eurosDe = (centimes: number): string => formatEurosCentimes(centimes / 100
 const nommer = (e: Encaissement): string => `Encaissement ${e.id} du ${dateIsoVersFr(e.date)}`
 /** Fin commune des refus de la réimputation (domaine et db/encaissements.ts). */
 export const SUITE_REFUS_REIMPUTATION = "Réimputation refusée, rien n'est écrit"
+
+/**
+ * Refus ATTENDU de la réimputation : garde du rejeu à blanc, désignation qui n'avait pas joué, compte en écart
+ * (db/encaissements.ts). L'appelant qui poursuit malgré un refus (rejet de la banque : le relevé porte le débit) ou qui
+ * l'habille (annulation pour erreur de saisie) ne retient que lui : toute autre erreur est une anomalie technique, qu'il
+ * relance telle quelle.
+ */
+export class RefusDeReimputation extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'RefusDeReimputation'
+  }
+}
+
+/** Erreur de programmation, ou valeur levée qui n'est pas une erreur : jamais un refus métier. */
+const estUneAnomalie = (erreur: unknown): boolean =>
+  !(erreur instanceof Error) || erreur instanceof TypeError || erreur instanceof RangeError || erreur instanceof ReferenceError
 
 /** Postes relus, moins les lignes courantes de chaque encaissement du suffixe (imputation-encaissements.desimputerEncaissement). */
 export function postesSansSuffixe(suffixe: readonly EncaissementARejouer[], postes: PosteDette[]): PosteDette[] {
@@ -172,6 +203,8 @@ function rejouerCommeALaSaisie({ encaissement, courante }: EncaissementARejouer,
  * ou désignation qui n'a pas joué (paiement partiel non accepté, postes déjà soldés à la saisie). Elle se lit sur
  * l'imputation rejouée (`designation`), sinon sur les lignes des postes désignés : à la saisie, un poste désigné ne
  * reçoit rien de la règle légale (il est soldé par la désignation, ou le paiement est épuisé).
+ * 🔵 Choix fait en codant, à soumettre (conception, point 6) : cette somme est celle de la saisie ; elle n'augmente pas
+ * quand un poste désigné redevient plus dû qu'à la saisie.
  */
 function sommeDesignee({ encaissement, courante }: EncaissementARejouer): number | null {
   const designes = new Set(encaissement.postesDesignes ?? [])
@@ -184,7 +217,9 @@ function sommeDesignee({ encaissement, courante }: EncaissementARejouer): number
  * Décision du 30/11/2026 (question 5) — rejeu d'un encaissement dont la désignation a joué (conception, point 6) : la
  * somme désignée (`affecteCentimes`) va aux postes désignés, dans l'ordre désigné, à hauteur de ce qui leur reste dû ;
  * ce qui ne les trouve plus reste « à imputer » ; le reste du paiement suit la règle légale, à sa date. Un poste désigné
- * soldé avant ce paiement est signalé ignoré, comme à la saisie.
+ * soldé avant ce paiement est signalé ignoré, comme à la saisie. Le paiement partiel (C. civ. art. 1342-4) n'est pas
+ * recontrôlé : `designationPartielleRefusee` reste faux, même si la somme désignée ne solde plus son poste (🔵 choix fait
+ * en codant, à soumettre).
  */
 function rejouerLaDesignation({ encaissement, courante }: EncaissementARejouer, affecteCentimes: number, postes: PosteDette[]): RejeuDUnEncaissement {
   if (affecteCentimes > encaissement.montantCentimes)
@@ -235,8 +270,8 @@ function rejouerUn(aRejouer: EncaissementARejouer, postes: PosteDette[]): RejeuD
   return affecte === null ? rejouerCommeALaSaisie(aRejouer, postes) : rejouerLaDesignation(aRejouer, affecte, postes)
 }
 
-function refusDuRejeuABlanc(encaissement: Encaissement, cause: string): Error {
-  return new Error(
+function refusDuRejeuABlanc(encaissement: Encaissement, cause: string): RefusDeReimputation {
+  return new RefusDeReimputation(
     `${nommer(encaissement)} : son imputation écrite ne se rejoue pas à l'identique sur les postes d'aujourd'hui (${cause}). ${SUITE_REFUS_REIMPUTATION} : la réimputation dans l'ordre des dates ne rejoue que des imputations qu'elle retrouve telles qu'elles ont été écrites (décision du 30/11/2026, question 4 : refus gardé jusqu'à la décision sur la réimputation du reliquat) ; un appel écrit après coup, une demande d'imputation sur les appels à venir suivie d'un appel, un encaissement antérieur annulé sans réimputation des suivants ou un poste désigné disparu ne se rejouent pas ; signaler cet encaissement pour qu'il soit traité.`,
   )
 }
@@ -252,6 +287,7 @@ export function verifierRejeuABlanc(suffixe: readonly EncaissementARejouer[], sa
     try {
       rejeu = rejouerUn(aRejouer, postes)
     } catch (erreur) {
+      if (estUneAnomalie(erreur)) throw erreur
       throw refusDuRejeuABlanc(aRejouer.encaissement, (erreur instanceof Error ? erreur.message : String(erreur)).replace(/\.$/, ''))
     }
     const constats = differences(aRejouer.courante, rejeu.apres, ['écrits', 'au rejeu'])
@@ -274,7 +310,7 @@ function verifierDesignationSansEffet(aRejouer: EncaissementARejouer, apres: Imp
   if (constats.length === 0) return
   const cites = designes.map((id) => `« ${id} »`).join(', ')
   const objet = designes.length > 1 ? `les postes ${cites}` : `le poste ${cites}`
-  throw new Error(
+  throw new RefusDeReimputation(
     `${nommer(encaissement)} : le débiteur a désigné ${objet} en payant (C. civ. art. 1342-10, al. 1), sa désignation n'avait pas joué, et la réimputation changerait son effet (${constats.join(' ; ')}). ${SUITE_REFUS_REIMPUTATION} : la décision du 30/11/2026 (question 5) ne couvre que la désignation qui a joué et dont le poste est soldé ou entamé ; signaler cet encaissement pour qu'il soit traité.`,
   )
 }
@@ -384,8 +420,9 @@ function citerLaCause(cause: CauseMentionnee, saisiLe: string): string {
  * sur chaque encaissement réimputé : fondement, compte, cause (paiement saisi en retard avec sa pièce et le jour de sa
  * saisie ; encaissement rejeté par la banque ou annulé pour erreur de saisie avec sa pièce d'annulation et le jour de la
  * réimputation), encaissement réimputé avec sa pièce ; puis, s'il y a lieu (décisions du 30/11/2026) : la part d'une
- * désignation du débiteur devenue sans objet (question 5), les reclassements défaits (question 10), l'absence de pièce
- * (question 18). Le journal des traitements n'a pas de libellé d'écriture : voir db/encaissements.ts.
+ * désignation du débiteur devenue sans objet (question 5), les reclassements défaits et, par leur jour, les mises à jour
+ * sans pièce défaites (questions 10 et 18), l'absence de pièce (question 18). Le journal des traitements n'a pas de
+ * libellé d'écriture : voir db/encaissements.ts.
  */
 export function mentionReimputation({
   serie,
@@ -394,6 +431,7 @@ export function mentionReimputation({
   reimpute,
   sansObjetCentimes = 0,
   defaits = [],
+  misesAJourDefaites = [],
   sansPiece = false,
 }: {
   serie: string
@@ -405,6 +443,8 @@ export function mentionReimputation({
   sansObjetCentimes?: number
   /** Numéros des pièces de reclassement que l'encaissement annulé avait causées, défaites par cette réimputation. */
   defaits?: readonly number[]
+  /** Jours (AAAA-MM-JJ) des mises à jour sans pièce que l'encaissement annulé avait causées, défaites par cette réimputation. */
+  misesAJourDefaites?: readonly string[]
   /** Aucune pièce de reclassement : seule la répartition entre les lots d'un même appel change. */
   sansPiece?: boolean
 }): string {
@@ -412,6 +452,10 @@ export function mentionReimputation({
   const suites: string[] = []
   if (sansObjetCentimes > 0) suites.push(` Désignation du débiteur devenue sans objet (C. civ. art. 1342-10, al. 1) : ${eurosDe(sansObjetCentimes)} laissés « à imputer » au crédit du compte.`)
   if (defaits.length > 0) suites.push(` Reclassement${defaits.length > 1 ? 's' : ''} ${defaits.map((n) => `n° ${n}`).join(', ')}, causé${defaits.length > 1 ? 's' : ''} par l'encaissement annulé, défait${defaits.length > 1 ? 's' : ''}.`)
+  if (misesAJourDefaites.length > 0) {
+    const pluriel = misesAJourDefaites.length > 1 ? 's' : ''
+    suites.push(` Mise${pluriel} à jour sans pièce ${misesAJourDefaites.map((jour) => `du ${dateIsoVersFr(jour)}`).join(', ')}, causée${pluriel} par l'encaissement annulé, défaite${pluriel}.`)
+  }
   if (sansPiece) suites.push(" Imputation mise à jour sans pièce de reclassement : seule la répartition entre les lots d'un même appel change, aucune ligne n'est à écrire au compte 450.")
   return `Réimputation dans l'ordre des dates (C. civ. art. 1342-10 ; arrêté du 14/03/2005, art. 9) du compte ${serie} : ${citerLaCause(cause, saisiLe)} ; encaissement réimputé ${reimpute.id} du ${dateIsoVersFr(reimpute.date)} (${piece}).${suites.join('')}`
 }

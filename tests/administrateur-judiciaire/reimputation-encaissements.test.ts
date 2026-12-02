@@ -6,6 +6,7 @@ import {
   mouvementsReclassement,
   ordreDesEncaissements,
   postesSansSuffixe,
+  RefusDeReimputation,
   rejouerSuffixe,
   traitementReclassement,
   verifierRejeuABlanc,
@@ -160,6 +161,22 @@ describe('garde du rejeu à blanc : une imputation écrite qui ne se rejoue pas 
     const sansLeFonds = postesSansSuffixe(ecrits, postes).filter((p) => p.id !== 'FT:L1')
     expect(() => verifierRejeuABlanc(ecrits, sansLeFonds)).toThrow(/Encaissement enc-janvier du 15\/01\/2027 : son imputation écrite ne se rejoue pas.*Poste désigné inconnu \(id=FT:L1\).*Réimputation refusée/)
   })
+
+  it('les refus de la garde sont des refus attendus (RefusDeReimputation) ; une erreur de programmation pendant le rejeu est relancée telle quelle, jamais rendue comme un refus', () => {
+    const { ecrits, postes } = ecrire([encaisse('enc-janvier', '2027-01-15', 2_250, { postesDesignes: ['FT:L1'] })])
+    const sans = postesSansSuffixe(ecrits, postes)
+    expect(() => verifierRejeuABlanc(ecrits, sans.filter((p) => p.id !== 'FT:L1'))).toThrow(RefusDeReimputation)
+    expect(() => verifierRejeuABlanc([{ ...ecrits[0], courante: { ...ecrits[0].courante, designationsIgnorees: ['T1:L1'] } }], sans)).toThrow(RefusDeReimputation)
+    // Imputation gardée sans ses lignes (donnée corrompue) : la lecture de la somme désignée lève une TypeError.
+    const corrompue = { ...ecrits[0], courante: { ...ecrits[0].courante, lignes: undefined } } as unknown as EncaissementARejouer
+    expect(() => verifierRejeuABlanc([corrompue], sans)).toThrow(TypeError)
+    expect(() => verifierRejeuABlanc([corrompue], sans)).not.toThrow(/ne se rejoue pas à l'identique/)
+  })
+
+  it('désignation qui n’avait pas joué et dont l’effet changerait : refus attendu (RefusDeReimputation)', () => {
+    const { ecrits, postes } = ecrire([encaisse('enc-janvier', '2027-01-15', 10_000, { postesDesignes: ['T4:L1'] })])
+    expect(() => inserer(encaisse('enc-cheque', '2026-12-20', 20_000), ecrits, postes)).toThrow(RefusDeReimputation)
+  })
 })
 
 describe('Décision du 30/11/2026 (question 5) — désignation du débiteur (C. civ. art. 1342-10, al. 1) devenue sans objet : reliquat « à imputer »', () => {
@@ -235,6 +252,47 @@ describe('Décision du 30/11/2026 (question 5) — désignation du débiteur (C.
     expect(() => inserer(encaisse('enc-cheque', '2026-12-20', 20_000), ecrits, postes)).toThrow(
       /Encaissement enc-janvier du 15\/01\/2027 : le débiteur a désigné le poste « T4:L1 » en payant \(C\. civ\. art\. 1342-10, al\. 1\), sa désignation n'avait pas joué.*désignation partielle refusée : oui avant, non après.*Réimputation refusée, rien n'est écrit : la décision du 30\/11\/2026 \(question 5\) ne couvre que la désignation qui a joué/,
     )
+  })
+})
+
+describe('Choix fait en codant, à soumettre — poste désigné redevenu PLUS dû qu’à la saisie (rejet d’un encaissement antérieur)', () => {
+  it('la somme désignée reste celle de la saisie : le poste désigné reste dû, le reste du paiement suit la règle légale ; le paiement partiel (C. civ. art. 1342-4) n’est pas recontrôlé', () => {
+    // T3 (200,00 €, exigible le 01/07/2026) est plus ancien que T4 (100,00 €, exigible le 01/10/2026).
+    const postes = [poste('T3', 'Budget', '2026-07-01', 20_000), poste('T4', 'Budget', '2026-10-01', 10_000)]
+    // enc-1 : 40,00 € sur le T4 désigné, paiement partiel accepté. enc-2 : 150,00 €, le débiteur désigne le T4 ; il en
+    // solde les 60,00 € restants, et les 90,00 € qu'il n'a pas affectés vont au T3, dette la plus ancienne.
+    const { ecrits, postes: apres } = ecrire(
+      [
+        encaisse('enc-1', '2026-11-15', 4_000, { postesDesignes: ['T4:L1'], designationPartielleAcceptee: true }),
+        encaisse('enc-2', '2026-12-15', 15_000, { postesDesignes: ['T4:L1'] }),
+      ],
+      postes,
+    )
+    const [premier, second] = ecrits
+    expect(parPoste(second.courante)).toEqual([
+      ['T4:L1', 6_000],
+      ['T3:L1', 9_000],
+    ])
+    expect(second.courante.designationPartielleRefusee).toBe(false)
+    // enc-1 est rejeté par la banque : enc-2 se rejoue sans lui, le T4 désigné est de nouveau dû de 100,00 €.
+    const sansSuffixe = postesSansSuffixe([second], apres)
+    expect(() => verifierRejeuABlanc([second], sansSuffixe)).not.toThrow()
+    const { rejeux, postes: rejoues } = rejouerSuffixe([second], postesSansSuffixe([premier], sansSuffixe))
+    // La somme désignée reste 60,00 €, celle de la saisie : le T4 garde 40,00 € dus alors que le débiteur l'avait désigné
+    // et que son paiement de 150,00 € le couvrait ; les 90,00 € restent sur le T3. L'imputation ne change pas.
+    expect(rejeux[0].change).toBe(false)
+    expect(parPoste(rejeux[0].apres)).toEqual([
+      ['T4:L1', 6_000],
+      ['T3:L1', 9_000],
+    ])
+    expect(rejeux[0].apres).toMatchObject({ resteAImputerCentimes: 0, designationsIgnorees: [], designation: { affecteCentimes: 6_000, sansObjetCentimes: 0 } })
+    expect(rejoues.map((p) => [p.id, p.montantCentimes - p.regleCentimes])).toEqual([
+      ['T3:L1', 11_000],
+      ['T4:L1', 4_000],
+    ])
+    // Art. 1342-4 : ces 60,00 € ne soldent plus le T4, et le paiement partiel n'avait pas été accepté pour enc-2 ; le rejeu
+    // ne le recontrôle pas et ne le signale pas.
+    expect(rejeux[0].apres.designationPartielleRefusee).toBe(false)
   })
 })
 
@@ -322,6 +380,14 @@ describe('pièce de reclassement : interne au compte 450, sans mouvement de banq
     )
     expect(mentionReimputation({ serie: '00001', cause: enRetard, saisiLe: '2027-02-15', reimpute, sansPiece: true })).toMatch(
       /\(pièce n° 3\)\. Imputation mise à jour sans pièce de reclassement : seule la répartition entre les lots d'un même appel change, aucune ligne n'est à écrire au compte 450\.$/,
+    )
+    // Questions 10 et 18 : le chèque rejeté n'avait causé qu'une mise à jour sans pièce ; elle est nommée par son jour.
+    const rejet = { type: 'rejet-de-la-banque' as const, ids: ['enc-cheque'], date: '2026-12-20', numeroPiece: 4, numeroAnnulation: 6 }
+    expect(mentionReimputation({ serie: '00001', cause: rejet, saisiLe: '2027-02-20', reimpute, misesAJourDefaites: ['2027-02-15'], sansPiece: true })).toMatch(
+      /\(pièce n° 3\)\. Mise à jour sans pièce du 15\/02\/2027, causée par l'encaissement annulé, défaite\. Imputation mise à jour sans pièce de reclassement : /,
+    )
+    expect(mentionReimputation({ serie: '00001', cause: rejet, saisiLe: '2027-02-20', reimpute, defaits: [5], misesAJourDefaites: ['2027-02-15', '2027-02-17'] })).toMatch(
+      /Reclassement n° 5, causé par l'encaissement annulé, défait\. Mises à jour sans pièce du 15\/02\/2027, du 17\/02\/2027, causées par l'encaissement annulé, défaites\.$/,
     )
   })
 
