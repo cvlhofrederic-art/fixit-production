@@ -167,6 +167,16 @@ describe('F78 — visa interne exigé dans quatre cas', () => {
     expect(sortie().visa).toBe('Sortie libre')
   })
 
+  it('(2) ce n’est pas un réglage : un cabinet ne peut pas sortir l’exécution forcée du visa', () => {
+    const sansExecutionForcee: ReglesVisaOs = { ...REGLES_VISA_PAR_DEFAUT, executionForceeSoumise: false as never }
+    for (const d of [huissier(), demande()])
+      expect(() => motifsVisa(d, sortie(d), { regles: sansExecutionForcee })).toThrow(/Réglage du visa refusé.*exécution forcée.*F78/)
+    expect(() => creerSortieOs(huissier(), PRETE, { regles: sansExecutionForcee })).toThrow(/Réglage du visa refusé/)
+    // le réglage par défaut, et un réglage du cabinet qui le garde, passent
+    const duCabinet: ReglesVisaOs = { ...SEUIL_100, executionForceeSoumise: true }
+    expect(codes(motifsVisa(huissier(), sortie(huissier()), { regles: duCabinet }))).toContain('execution_forcee')
+  })
+
   it('(3) toute convention avec une entreprise liée au cabinet : visa nécessaire (D. 1967 art. 39)', () => {
     const motifs = motifsVisa(demande(), sortie(demande(), { entrepriseLiee: true }))
     expect(codes(motifs)).toEqual(['convention_liee'])
@@ -236,6 +246,20 @@ describe('F78 — ni le rédacteur ni le signataire ne visent leur propre pièce
     expect('redacteurId' in sortie(d)).toBe(false)
     const parDirection = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, evenement('col-direction', 'Direction', '09:00'))
     expect(() => donnerVisa(parDirection, d, VISA_DIRECTION)).toThrow(/autre collaborateur/)
+  })
+
+  it('cabinet où une seule personne a le rôle Direction et signe les OS : personne ne vise l’OS d’exécution forcée, qui ne part pas (à confirmer par le référent métier)', () => {
+    const d = huissier()
+    const s = demanderVisa(sortie(d, { signataireId: 'col-direction' }), d, DEMANDE_GESTION)
+    expect(() => donnerVisa(s, d, VISA_DIRECTION)).toThrow(/signataire.*F78/)
+    expect(codes(controlerAvantEnvoiOs(d, s, CONTEXTE).filter((a) => a.gravite === 'bloquant'))).toContain('visa_manquant')
+    // issues d'aujourd'hui : une seconde personne Direction, ou le rôle Juridique réglé par le cabinet
+    expect(donnerVisa(s, d, evenement('col-direction-2', 'Direction', '10:00')).visa).toBe('Visa donné')
+    const juridique: ReglesVisaOs = { ...REGLES_VISA_PAR_DEFAUT, rolesViseurs: new Set<RoleCabinet>(['Juridique']) }
+    expect(donnerVisa(s, d, evenement('col-juriste', 'Juridique', '10:00'), juridique).visa).toBe('Visa donné')
+    const { questions } = enTeteEnvoi()
+    expect(questions).toContain('une seule personne a le rôle Direction et signe les OS')
+    expect(questions).toMatch(/visa de l'ordre de service \(F78\)[^]*à confirmer par le référent métier/)
   })
 
   it('visa donné, puis le viseur devient signataire : l’envoi est bloqué, et la revue fait retomber le visa', () => {

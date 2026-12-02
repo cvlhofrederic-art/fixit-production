@@ -443,7 +443,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
  * - Décision du 30/11/2026 (questions produit, F78) : visa interne exigé dans quatre cas : (1) un seuil de L. 1965
  *   art. 21, al. 2 voté est atteint (déjà codé : consultation_conseil_syndical, mise_en_concurrence) ; (2) tout OS
- *   d'exécution forcée, confié à un commissaire de justice (execution_forcee : REGLES_VISA_PAR_DEFAUT le soumet d'office) ;
+ *   d'exécution forcée, confié à un commissaire de justice (execution_forcee : soumis d'office ; ce n'est pas un réglage
+ *   du cabinet, des règles qui l'en sortent sont refusées, verifierReglesVisa) ;
  *   (3) toute convention avec une entreprise liée au cabinet (D. 1967 art. 39 ; déjà codé : convention_liee) ; (4) à
  *   partir d'un montant fixé par le cabinet (seuil_cabinet : seuilPrevuTtcCentimes, réglage vide par défaut). Le viseur a
  *   le rôle Direction par défaut, ou Juridique au choix du cabinet (ROLES_VISEURS_ADMIS : aucun autre rôle ne se règle).
@@ -595,6 +596,12 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * - Question produit, courriers (même circuit, décision 4) : quels motifs déclenchent leur visa, et sur quels champs
  *   porte-t-il (empreinte) ? La décision du 30/11/2026 (questions produit, F78) règle le visa de l'ordre de service et
  *   n'en dit rien.
+ * - Question produit, visa de l'ordre de service (F78), à confirmer par le référent métier : par défaut seule la
+ *   Direction vise, et le signataire ne vise pas sa propre pièce. Dans un cabinet où une seule personne a le rôle
+ *   Direction et signe les OS, personne ne peut donc viser un OS soumis au visa, dont tout OS d'exécution forcée : il ne
+ *   part pas tant qu'une seconde personne Direction ne vise pas, ou que le cabinet ne règle pas le rôle Juridique. Garder
+ *   tel quel et le dire à l'écran, ou admettre en dernier recours un autre viseur ? En attendant : comportement gardé
+ *   (blocage, par prudence).
  *
  * Branché au point 46 : suivi-a-faire.ts, famille « demandes » et nature « relance_os » (relancesOsDues, lu par
  * depuisDemandes ; attendus et relanceAFixer en plus des champs d'ElementAFaire, dont aConfirmer, toujours faux, garde
@@ -1349,8 +1356,11 @@ export interface ReglesVisaOs {
   seuilPrevuTtcCentimes: number | null
   /** Natures soumises au visa (comparées sans casse ni accents). */
   naturesSoumises: ReadonlySet<string>
-  /** Tout OS d'exécution forcée (confié à un commissaire de justice) demande un visa : vrai d'office (F78). */
-  executionForceeSoumise: boolean
+  /**
+   * Tout OS d'exécution forcée (confié à un commissaire de justice) demande un visa (F78) : toujours vrai. Ce n'est pas un
+   * réglage du cabinet ; des règles reprises d'ailleurs avec une autre valeur sont refusées (verifierReglesVisa).
+   */
+  executionForceeSoumise: true
   /** Rôles qui visent : pris dans ROLES_VISEURS_ADMIS, au moins un (F78). */
   rolesViseurs: ReadonlySet<RoleCabinet>
 }
@@ -1437,7 +1447,17 @@ const motif = (code: CodeMotifVisa, message: string, fondement: string | null = 
 const motifPrevuInconnu = (): MotifVisa =>
   motif('prevu_inconnu', 'Prévu inconnu (ni prix ni devis associé) : les seuils du visa ne peuvent pas être appréciés.')
 
+/** Règles du visa (F78) : l'exécution forcée y est soumise d'office ; des règles qui l'en sortent sont refusées. */
+function verifierReglesVisa(regles: ReglesVisaOs): void {
+  const soumise: unknown = regles.executionForceeSoumise
+  if (soumise !== true)
+    throw new Error(
+      "Réglage du visa refusé : tout OS d'exécution forcée (confié à un commissaire de justice) est soumis au visa, ce n'est pas un réglage du cabinet — Décision du 30/11/2026 (questions produit, F78).",
+    )
+}
+
 function motifsDeGestion(d: Demande, regles: ReglesVisaOs): MotifVisa[] {
+  verifierReglesVisa(regles)
   const motifs: MotifVisa[] = []
   const prevu = prevuDemande(d)
   const seuil = regles.seuilPrevuTtcCentimes
@@ -1446,7 +1466,7 @@ function motifsDeGestion(d: Demande, regles: ReglesVisaOs): MotifVisa[] {
     motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle interne du cabinet.`))
   const natures = new Set([...regles.naturesSoumises].map(normaliserTexte))
   if (natures.has(normaliserTexte(d.nature))) motifs.push(motif('nature_soumise', `Nature « ${d.nature} » soumise au visa : règle de gestion.`))
-  if (d.executionForcee && regles.executionForceeSoumise)
+  if (d.executionForcee)
     motifs.push(
       motif(
         'execution_forcee',
