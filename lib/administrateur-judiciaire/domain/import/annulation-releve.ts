@@ -258,24 +258,35 @@ function elementsQuiCitent(elements: readonly ElementRapprochement[], ids: Reado
   return elements.filter((element) => ids.has(element.id) || (element.pieces ?? []).some((piece) => ids.has(piece.id))).length
 }
 
+/** Constat d'un relevé, et ce qu'il faut pour choisir le refus à dire parmi plusieurs relevés (annulation-import.ts). */
+export interface ExamenAnnulation {
+  constat: ConstatAnnulation
+  /** Nombre d'arrêtés clôturés à déclôturer pour lever le refus ; 0 : aucun refus, ou un refus que la déclôture ne lève pas. */
+  arretesADecloturer: number
+}
+
 /**
  * Constat avant l'annulation d'un relevé : ce qui serait annulé, ce qui la refuse (voir l'ordre dans l'en-tête), et ce
  * qu'il faut dire avant de confirmer. Fait au clic par l'écran, puis de nouveau dans la transaction d'écriture, qui
  * fait foi.
  */
-export function constaterAnnulation({
+export const constaterAnnulation = (entree: EntreeConstatAnnulation): ConstatAnnulation => examinerAnnulation(entree).constat
+
+/** Examen d'un relevé : son constat (constaterAnnulation), et les arrêtés que son refus demande de déclôturer. */
+export function examinerAnnulation({
   releve,
   ecritures,
   arretes,
   illisibles,
   compteCloture,
   autresReleves,
-}: EntreeConstatAnnulation): ConstatAnnulation {
+}: EntreeConstatAnnulation): ExamenAnnulation {
   const duReleve = ecrituresDuReleve(ecritures, releve.id),
-    base = { lignes: duReleve.banque.length, aVentiler: duReleve.aVentiler.length, arreteEnCours: null, repriseEnPartie: false }
-  if (releve.annulation) return { ...base, refus: `Relevé déjà annulé le ${dateIsoVersFr(releve.annulation.le)}.` }
+    base = { lignes: duReleve.banque.length, aVentiler: duReleve.aVentiler.length, arreteEnCours: null, repriseEnPartie: false },
+    refuse = (refus: string): ExamenAnnulation => ({ constat: { ...base, refus }, arretesADecloturer: 0 })
+  if (releve.annulation) return refuse(`Relevé déjà annulé le ${dateIsoVersFr(releve.annulation.le)}.`)
   const illisible = refusArretesIllisibles(illisibles)
-  if (illisible) return { ...base, refus: illisible }
+  if (illisible) return refuse(illisible)
 
   const dates = duReleve.banque.map((ecriture) => dateVersIso(ecriture.date) ?? ''),
     periode = lignesEnPeriodeArretee(arretes, releve.banqueId, dates),
@@ -286,7 +297,7 @@ export function constaterAnnulation({
       refusDesImputations(duReleve.imputations.length),
       refusDesRenvois(duReleve.renvois.length + pointes),
     ].filter((motif): motif is string => motif !== null)
-  return {
+  const constat = {
     ...base,
     refus: refusDeLaPeriode(sansIssue, periode, compteCloture),
     arreteEnCours: arreteEnCoursQuiCouvre(arretes, releve, dates),
@@ -295,6 +306,9 @@ export function constaterAnnulation({
         autre.id !== releve.id && !estReleveAnnule(autre) && autre.nombreMouvementsRepris < autre.nombreMouvements && memeCompteEnBanque(autre, releve),
     ),
   }
+  // Les arrêtés d'un compte clôturé ne se déclôturent plus : le refus est alors sans issue.
+  const decloturable = sansIssue.length === 0 && !compteCloture
+  return { constat, arretesADecloturer: decloturable ? (periode?.arretesConcernes ?? 0) : 0 }
 }
 
 /** Fin du refus d'un relevé de fiche clôturée couvert par un arrêté clôturé (décision du 02/12/2026, point 913 · 2 A). */

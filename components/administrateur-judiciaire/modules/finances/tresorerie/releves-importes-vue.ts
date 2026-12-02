@@ -1,10 +1,11 @@
 import { LIBELLES_FORMAT_RELEVE } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { libelleCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
 import type { CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import type { ControleAnnulationImport } from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { ConstatAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { formaterMontantMineur } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
-import { MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 
 /**
  * Liste « Relevés importés » du panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point
@@ -16,6 +17,8 @@ import { MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@/lib/administrate
  * - Ordre : dernier import d'abord (jour de l'import, puis instant du premier relevé enregistré de l'import), et, dans
  *   un même import, l'ordre du fichier. Chaque relevé d'un import a son propre instant d'enregistrement : c'est
  *   `importId` qui les relie ; un relevé gardé avant ce champ forme un import à lui seul.
+ * - « Annuler tout l'import » (décision du 02/12/2026, point 913 · 4, choix A) : proposé une fois par fichier, sur son
+ *   premier relevé en place dans l'ordre de l'affichage, si le fichier a encore au moins deux relevés en place.
  * 🔵 Choix à valider : ordre, colonnes, dix relevés montrés d'abord, relevés annulés montrés.
  */
 
@@ -43,6 +46,8 @@ export interface LigneReleveImporte {
   annulation: { le: string; motif: string } | null
   /** Nom complet du bouton d'annulation, pour les lecteurs d'écran. */
   nomBouton: string
+  /** « Annuler tout l'import » : l'import, et le nom complet du bouton ; null : pas proposé sur cette ligne. */
+  importEntier: { importId: string; nomBouton: string } | null
   releve: ReleveListe
 }
 
@@ -83,8 +88,25 @@ function ligne(releve: ReleveListe, comptes: readonly CompteAffiche[]): LigneRel
       motif: annulation.precision ? `${MOTIFS_ANNULATION_RELEVE[annulation.motif]} · ${annulation.precision}` : MOTIFS_ANNULATION_RELEVE[annulation.motif],
     },
     nomBouton: `Annuler le relevé ${periode}, ${compte}`,
+    importEntier: null,
     releve,
   }
+}
+
+/** Lignes avec « Annuler tout l'import » sur le premier relevé en place de chaque fichier qui en a au moins deux. */
+function avecImportsEntiers(lignes: readonly LigneReleveImporte[]): LigneReleveImporte[] {
+  const enPlace = new Map<string, LigneReleveImporte[]>()
+  for (const uneLigne of lignes) {
+    const { importId } = uneLigne.releve
+    if (importId && !estReleveAnnule(uneLigne.releve)) enPlace.set(importId, [...(enPlace.get(importId) ?? []), uneLigne])
+  }
+  return lignes.map((uneLigne) => {
+    const { importId } = uneLigne.releve,
+      duFichier = (importId && enPlace.get(importId)) || []
+    if (!importId || duFichier.length < 2 || duFichier[0] !== uneLigne) return uneLigne
+    const nomBouton = `Annuler tout l’import du ${uneLigne.importeLe}, ${duFichier.length} relevés, ${uneLigne.compte}`
+    return { ...uneLigne, importEntier: { importId, nomBouton } }
+  })
 }
 
 /** Lignes de la liste, dans l'ordre de l'affichage (voir l'en-tête). */
@@ -98,41 +120,137 @@ export function lignesRelevesImportes(releves: readonly ReleveListe[], comptes: 
     if (connu === undefined || instant < connu) instants.set(cle(releve), instant)
   }
   const instant = (releve: ReleveListe): string => instants.get(cle(releve)) ?? ''
-  return [...releves]
+  const triees = [...releves]
     .sort(
       (a, b) =>
         b.dateImport.localeCompare(a.dateImport) || instant(b).localeCompare(instant(a)) || cle(b).localeCompare(cle(a)) || a.rang - b.rang,
     )
     .map((releve) => ligne(releve, comptes))
+  return avecImportsEntiers(triees)
 }
 
 /** « CFONB 120 · 12 lignes · importé le 20/11/2026 », sous le nom du relevé dans la confirmation. */
 export function resumeDuReleve({ format, releve, importeLe }: LigneReleveImporte, constat: Pick<ConstatAnnulation, 'lignes'>): string {
-  const lignes = constat.lignes === 0 ? 'aucune ligne' : `${constat.lignes} ligne${constat.lignes > 1 ? 's' : ''}`
-  return `${format} · ${lignes} · importé le ${importeLe}${releve.nombreMouvementsRepris < releve.nombreMouvements ? ' (repris en partie)' : ''}`
+  return `${format} · ${compterLignes(constat.lignes)} · importé le ${importeLe}${reprisEnPartie(releve) ? ' (repris en partie)' : ''}`
 }
 
-const SUITE = 'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
+const reprisEnPartie = (releve: ReleveImporte): boolean => releve.nombreMouvementsRepris < releve.nombreMouvements
+
+/** « aucune ligne », « 1 ligne », « 12 lignes ». */
+function compterLignes(nombre: number): string {
+  if (nombre === 0) return 'aucune ligne'
+  return nombre > 1 ? `${nombre} lignes` : '1 ligne'
+}
+
+/** Fin commune aux deux confirmations. */
+const REIMPORT = 'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
+
+/** « Elles ne comptent plus dans le solde du compte et ne sont plus affichées. » */
+const sortieDuSolde = (lignes: number): string =>
+  lignes > 1
+    ? 'Elles ne comptent plus dans le solde du compte et ne sont plus affichées.'
+    : 'Elle ne compte plus dans le solde du compte et n’est plus affichée.'
+
+/** Arrêté en cours qui couvre ce qui est annulé ; `lignes` : celles qui sortent de son solde compta. */
+function phraseArreteEnCours(date: string, lignes: number): string {
+  const recalcul = lignes === 0 ? '.' : '\u00A0: son solde compta sera recalculé.'
+  return `Un arrêté est en cours sur ce compte, au ${dateIsoVersFr(date)}${recalcul} Vérifier son solde banque.`
+}
+
+/** Autre relevé repris en partie ; `source` : d'où venaient déjà ses mouvements. */
+const phraseRepriseEnPartie = (source: string): string =>
+  `Un autre relevé de ce compte a été repris en partie\u00A0: ses mouvements déjà venus de ${source} ne seront pas rétablis. ` +
+  'Pour les retrouver\u00A0: annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.'
 
 /** Ce que fait l'annulation, dit avant de confirmer : une phrase par paragraphe, selon le constat du domaine. */
 export function phrasesConfirmation(constat: ConstatAnnulation): string[] {
   const { lignes } = constat,
-    effet =
-      lignes === 0
-        ? 'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ».'
-        : `${lignes > 1 ? `Les ${lignes} lignes de ce relevé sont annulées` : 'La ligne de ce relevé est annulée'} par des écritures contraires. ` +
-          `${lignes > 1 ? 'Elles ne comptent plus' : 'Elle ne compte plus'} dans le solde du compte et ${lignes > 1 ? 'ne sont plus affichées' : 'n’est plus affichée'}.`,
-    phrases = [`${effet} ${SUITE}`]
-  if (constat.arreteEnCours) {
-    const recalcul = lignes === 0 ? '.' : ' : son solde compta sera recalculé.'
-    phrases.push(`Un arrêté est en cours sur ce compte, au ${dateIsoVersFr(constat.arreteEnCours)}${recalcul} Vérifier son solde banque.`)
-  }
-  if (constat.repriseEnPartie)
-    phrases.push(
-      'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
-        'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
-    )
+    phrases = [`${effetReleve(lignes)} Le relevé reste dans la liste, marqué «\u00A0Annulé\u00A0». ${REIMPORT}`]
+  if (constat.arreteEnCours) phrases.push(phraseArreteEnCours(constat.arreteEnCours, lignes))
+  if (constat.repriseEnPartie) phrases.push(phraseRepriseEnPartie('ce relevé-ci'))
   return phrases
+}
+
+function effetReleve(lignes: number): string {
+  if (lignes === 0) return 'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans «\u00A0Nouvel arrêté\u00A0».'
+  const annulees = lignes > 1 ? `Les ${lignes} lignes de ce relevé sont annulées` : 'La ligne de ce relevé est annulée'
+  return `${annulees} par des écritures contraires. ${sortieDuSolde(lignes)}`
+}
+
+/** Les mêmes phrases pour « Annuler tout l'import ». */
+export function phrasesConfirmationImport(constat: ControleAnnulationImport): string[] {
+  const { lignes, dejaAnnules } = constat,
+    nombre = constat.releves.length,
+    phrases = [`${effetImport(nombre, lignes)} Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ${REIMPORT}`]
+  if (dejaAnnules === 1) phrases.push('1 relevé de cet import est déjà annulé\u00A0: il ne change pas.')
+  if (dejaAnnules > 1) phrases.push(`${dejaAnnules} relevés de cet import sont déjà annulés\u00A0: ils ne changent pas.`)
+  if (constat.arreteEnCours) phrases.push(phraseArreteEnCours(constat.arreteEnCours, constat.lignesArreteEnCours))
+  if (constat.repriseEnPartie) phrases.push(phraseRepriseEnPartie('cet import'))
+  return phrases
+}
+
+function effetImport(releves: number, lignes: number): string {
+  if (lignes === 0)
+    return `Les ${releves} relevés de cet import n’ont aucune ligne. Leurs soldes de clôture ne seront plus proposés dans «\u00A0Nouvel arrêté\u00A0».`
+  const annulees = lignes > 1 ? `Leurs ${lignes} lignes sont annulées` : 'Leur seule ligne est annulée'
+  return `Les ${releves} relevés de cet import sont annulés en une fois. ${annulees} par des écritures contraires. ${sortieDuSolde(lignes)}`
+}
+
+/** Textes de la fenêtre de confirmation, pour un relevé ou pour tout un import. */
+export interface TextesAnnulation {
+  /** Titre de la fenêtre, et libellé du bouton qui confirme. */
+  titre: string
+  /** « Relevé du 01/10/2026 au 31/10/2026 », « Import du 20/11/2026 ». */
+  objet: string
+  /** Fiches de compte touchées. */
+  comptes: string
+  resume: string
+  phrases: readonly string[]
+}
+
+export const textesAnnulationReleve = (uneLigne: LigneReleveImporte, constat: ConstatAnnulation): TextesAnnulation => ({
+  titre: 'Annuler le relevé',
+  objet: `Relevé ${uneLigne.periode}`,
+  comptes: uneLigne.compte,
+  resume: resumeDuReleve(uneLigne, constat),
+  phrases: phrasesConfirmation(constat),
+})
+
+/** Ce qu'un import annulé a de commun : son jour et les fiches de compte touchées (une seule en pratique). */
+function reperesImport(constat: ControleAnnulationImport, comptes: readonly CompteAffiche[]): { objet: string; comptes: string } {
+  const releves = constat.releves.map(({ releve }) => releve)
+  return {
+    objet: `Import du ${releves.length > 0 ? dateIsoVersFr(releves[0].dateImport) : '—'}`,
+    comptes: [...new Set(releves.map((releve) => nomDeLaFiche(releve, comptes)))].join(', '),
+  }
+}
+
+/** Textes de « Annuler tout l'import » : nombre de relevés et de lignes, période couverte, comptes touchés. */
+export function textesAnnulationImport(constat: ControleAnnulationImport, comptes: readonly CompteAffiche[]): TextesAnnulation {
+  const releves = constat.releves.map(({ releve }) => releve),
+    formats = [...new Set(releves.map((releve) => LIBELLES_FORMAT_RELEVE[releve.format]))].join(', '),
+    dates = releves.flatMap((releve) => [releve.dateOuverture, releve.dateCloture]).sort((a, b) => a.localeCompare(b)),
+    periode = dates.length > 0 ? `, ${periodeDuReleve({ dateOuverture: dates[0], dateCloture: dates[dates.length - 1] })}` : ''
+  return {
+    titre: 'Annuler tout l’import',
+    ...reperesImport(constat, comptes),
+    resume: `${formats} · ${releves.length} relevés${periode} · ${compterLignes(constat.lignes)}${releves.some(reprisEnPartie) ? ' (repris en partie)' : ''}`,
+    phrases: phrasesConfirmationImport(constat),
+  }
+}
+
+/** Message et annonce d'une annulation réussie de tout un import. */
+export function resultatAnnulationImport(
+  constat: ControleAnnulationImport,
+  comptes: readonly CompteAffiche[],
+  fait: { releves: number; lignes: number },
+): { desc: string; annonce: string } {
+  const { objet, comptes: touches } = reperesImport(constat, comptes),
+    releves = `${fait.releves} relevés`
+  return {
+    desc: `${objet}\u00A0: ${releves} annulés (${compterLignes(fait.lignes)}) sur «\u00A0${touches}\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
+    annonce: `${objet} annulé\u00A0: ${releves}.`,
+  }
 }
 
 /** Texte du message d'une annulation réussie. */

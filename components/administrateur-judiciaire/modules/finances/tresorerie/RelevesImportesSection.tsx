@@ -7,14 +7,23 @@ import { enFileEcrituresTresorerie } from '@/components/administrateur-judiciair
 import {
   descriptionAnnulation,
   lignesRelevesImportes,
+  resultatAnnulationImport,
+  textesAnnulationImport,
+  textesAnnulationReleve,
   type LigneReleveImporte,
   type ReleveListe,
+  type TextesAnnulation,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { RelevesImportesListe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesListe'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { annulerReleveImporte, controlerAnnulationReleve } from '@/lib/administrateur-judiciaire/db/annulation-releve'
+import {
+  annulerImport,
+  annulerReleveImporte,
+  controlerAnnulationImport,
+  controlerAnnulationReleve,
+} from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
-import type { ConstatAnnulation, SaisieAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
+import type { SaisieAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 
 /**
  * Bas du panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point #858 · 9, choix A) : la liste
@@ -30,8 +39,48 @@ import type { ConstatAnnulation, SaisieAnnulation } from '@/lib/administrateur-j
  *   panneau est abandonnée par l'appelant (elle a été faite avec les anciens relevés), et le résultat est annoncé aux
  *   lecteurs d'écran. Les lignes annulées quittent « Lignes de relevé » et les soldes : l'écran les écarte lui-même
  *   (lignesVivantes, TresorerieModule.tsx), les écritures contraires étant ajoutées à son état par l'écriture.
+ * - « Annuler tout l'import » (décision du 02/12/2026, point 913 · 4, choix A) : le même chemin, sur tous les relevés en
+ *   place d'un fichier ; tout ou rien, dans une seule transaction.
  * Les boutons sont inactifs pendant un import, un constat ou une annulation.
  */
+
+/** Annulation à confirmer : les textes de la fenêtre, et l'écriture, qui rend le message et l'annonce de sa réussite. */
+interface AnnulationAConfirmer {
+  textes: TextesAnnulation
+  annuler: (saisie: SaisieAnnulation) => Promise<{ title: string; desc: string; annonce: string }>
+}
+
+/** Constat d'un relevé ou de tout un import : son refus, ou l'annulation à confirmer. */
+type Constat = { refus: string } | AnnulationAConfirmer
+
+async function constatDuReleve(coproprieteId: string, ligne: LigneReleveImporte): Promise<Constat> {
+  const constat = await controlerAnnulationReleve(coproprieteId, ligne.id)
+  if (constat.refus) return { refus: constat.refus }
+  return {
+    textes: textesAnnulationReleve(ligne, constat),
+    annuler: async (saisie) => {
+      const { releve } = await annulerReleveImporte(coproprieteId, ligne.id, saisie)
+      return {
+        title: 'Relevé annulé',
+        desc: descriptionAnnulation(ligne, releve.annulation?.lignes ?? 0),
+        annonce: `Relevé ${ligne.periode} annulé.`,
+      }
+    },
+  }
+}
+
+async function constatDeLImport(coproprieteId: string, importId: string, comptes: readonly CompteAffiche[]): Promise<Constat> {
+  const constat = await controlerAnnulationImport(coproprieteId, importId)
+  if (constat.refus) return { refus: constat.refus }
+  return {
+    textes: textesAnnulationImport(constat, comptes),
+    annuler: async (saisie) => {
+      const { releves } = await annulerImport(coproprieteId, importId, saisie),
+        lignes = releves.reduce((total, releve) => total + (releve.annulation?.lignes ?? 0), 0)
+      return { title: 'Import annulé', ...resultatAnnulationImport(constat, comptes, { releves: releves.length, lignes }) }
+    },
+  }
+}
 
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 
@@ -59,7 +108,7 @@ export function RelevesImportesSection({
   apresAnnulation,
 }: Readonly<RelevesImportesSectionProps>) {
   const { push } = useToast()
-  const [cible, setCible] = useState<{ ligne: LigneReleveImporte; constat: ConstatAnnulation } | null>(null)
+  const [cible, setCible] = useState<AnnulationAConfirmer | null>(null)
   const [constatEnCours, setConstatEnCours] = useState(false)
   const [annonce, setAnnonce] = useState('')
   const lignes = lignesRelevesImportes(relevesImportes, comptes)
@@ -71,13 +120,13 @@ export function RelevesImportesSection({
     relireArretes()
   }
 
-  const demander = async (ligne: LigneReleveImporte) => {
+  const demander = async (constater: (coproprieteId: string) => Promise<Constat>) => {
     if (!copro || constatEnCours) return
     setConstatEnCours(true)
     try {
-      const constat = await controlerAnnulationReleve(copro.id, ligne.id)
-      if (constat.refus) refuser(constat.refus)
-      else setCible({ ligne, constat })
+      const constat = await constater(copro.id)
+      if ('refus' in constat) refuser(constat.refus)
+      else setCible(constat)
     } catch (erreur) {
       refuser(messageErreur(erreur))
     } finally {
@@ -86,12 +135,11 @@ export function RelevesImportesSection({
   }
 
   const confirmer = async (saisie: SaisieAnnulation): Promise<boolean> => {
-    if (!copro || !cible) return false
-    const { ligne } = cible
+    if (!cible) return false
     try {
-      const { releve } = await enFileEcrituresTresorerie(() => annulerReleveImporte(copro.id, ligne.id, saisie))
-      push({ kind: 'success', title: 'Relevé annulé', desc: descriptionAnnulation(ligne, releve.annulation?.lignes ?? 0) })
-      setAnnonce(`Relevé ${ligne.periode} annulé.`)
+      const { annonce: resultat, ...message } = await enFileEcrituresTresorerie(() => cible.annuler(saisie))
+      push({ kind: 'success', ...message })
+      setAnnonce(resultat)
       setCible(null)
       apresAnnulation()
       relireReleves()
@@ -107,8 +155,13 @@ export function RelevesImportesSection({
       <p className="sr-only" aria-live="polite">
         {annonce}
       </p>
-      <RelevesImportesListe lignes={lignes} occupe={occupe || constatEnCours || cible !== null} onAnnuler={(ligne) => void demander(ligne)} />
-      {cible && <AnnulationReleveModal ligne={cible.ligne} constat={cible.constat} onClose={() => setCible(null)} onConfirmer={confirmer} />}
+      <RelevesImportesListe
+        lignes={lignes}
+        occupe={occupe || constatEnCours || cible !== null}
+        onAnnuler={(ligne) => void demander((coproprieteId) => constatDuReleve(coproprieteId, ligne))}
+        onAnnulerImport={(importId) => void demander((coproprieteId) => constatDeLImport(coproprieteId, importId, comptes))}
+      />
+      {cible && <AnnulationReleveModal textes={cible.textes} onClose={() => setCible(null)} onConfirmer={confirmer} />}
     </>
   )
 }

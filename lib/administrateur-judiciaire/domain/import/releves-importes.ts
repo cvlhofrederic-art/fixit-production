@@ -34,8 +34,8 @@ import type { FormatReleveStructure, MouvementReleve, ReleveCompte } from '@/lib
  * annulées) ; il n'est jamais supprimé. Un relevé annulé ne compte plus : il n'est plus « déjà importé », ses lignes ne
  * donnent plus d'empreinte de mouvement (dejaImporteSurCompte), et il n'est jamais le dernier relevé du compte
  * (dernierReleveAu). Chaque fonction l'écarte elle-même : aucun appelant n'a à filtrer. `importId` relie les relevés
- * d'un même import (un fichier CFONB porte souvent un relevé par jour) : ordre de la liste, et annulation par import si
- * elle est décidée. Les deux champs sont facultatifs et non indexés : aucune version de la base.
+ * d'un même import (un fichier CFONB porte souvent un relevé par jour) : ordre de la liste, et annulation de tout
+ * l'import (décision du 02/12/2026, point 913 · 4 A ; annulation-import.ts). Les deux champs sont facultatifs et non indexés : aucune version de la base.
  * 🔵 À valider (lien avec le point #858 · 2 A) : un relevé annulé n'est plus comparé non plus pour « même identifiant »
  * ni « même période » ; un relevé corrigé par la banque peut donc être importé après l'annulation du relevé gardé.
  */

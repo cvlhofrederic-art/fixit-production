@@ -8,6 +8,7 @@ import { TresorerieModule } from '@/components/administrateur-judiciaire/modules
 import {
   lignesRelevesImportes,
   phrasesConfirmation,
+  phrasesConfirmationImport,
   RELEVES_MONTRES,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { RelevesImportesListe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesListe'
@@ -96,8 +97,10 @@ const lignes = () => within(tableau()).getAllByRole('row').slice(1)
 const cellules = (ligne: HTMLElement) => within(ligne).getAllByRole('cell')
 // Sans le joint insécable posé entre « … » et la fin de l'IBAN.
 const textes = (ligne: HTMLElement) => cellules(ligne).map((cellule) => (cellule.textContent ?? '').replaceAll('⁠', ''))
+const boutonsImport = () => dansImport().queryAllByRole('button', { name: /^Annuler tout l’import / }) as HTMLButtonElement[]
 const boutonsAnnuler = () => dansImport().queryAllByRole('button', { name: /^Annuler le relevé du / }) as HTMLButtonElement[]
 const fenetre = () => screen.getByRole('dialog', { name: 'Annuler le relevé' })
+const fenetreImport = () => screen.getByRole('dialog', { name: 'Annuler tout l’import' })
 const titreLignes = () => screen.getByRole('heading', { level: 3, name: /^Lignes de relevé/ }).textContent
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 
@@ -119,6 +122,15 @@ async function ouvrirConfirmation(rang = 0) {
 
 /** Bouton « Annuler le relevé » de la confirmation : attend le message de réussite ou de refus. */
 const confirmer = () => cliquer(within(fenetre()).getByRole('button', { name: 'Annuler le relevé' }), true)
+
+/** « Annuler tout l'import » : le constat est lu dans la base, puis la confirmation s'ouvre. */
+async function ouvrirConfirmationImport() {
+  await cliquer(boutonsImport()[0])
+  await screen.findByRole('dialog', { name: 'Annuler tout l’import' }, { timeout: 5000 })
+}
+
+/** Bouton « Annuler tout l'import » de la confirmation : attend le message de réussite ou de refus. */
+const confirmerImport = () => cliquer(within(fenetreImport()).getByRole('button', { name: 'Annuler tout l’import' }), true)
 
 describe('liste des relevés importés, dans le panneau « Importer un relevé »', () => {
   it('sans relevé gardé : la section n’est pas affichée', async () => {
@@ -238,10 +250,62 @@ describe('lignes de la liste (fonctions pures)', () => {
     expect(RELEVES_MONTRES).toBe(10)
   })
 
+  // Décision du 02/12/2026 (point 913 · 4, choix A).
+  it('« Annuler tout l’import » : une fois par fichier, sur son premier relevé en place, s’il en reste au moins deux', () => {
+    const annulation = { le: '2026-11-21', motif: 'autre' as const, precision: 'Essai', lignes: 12, aVentiler: 0 }
+    const proposes = (lus: Parameters<typeof lignesRelevesImportes>[0]) =>
+      lignesRelevesImportes(lus, [])
+        .filter((ligne) => ligne.importEntier !== null)
+        .map((ligne) => [ligne.id, ligne.importEntier?.importId, ligne.importEntier?.nomBouton])
+    const trois = [1, 2, 3].map((rang) => releve(`t${rang}`, { importId: 'I1', rang }))
+    expect(proposes(trois)).toEqual([['t1', 'I1', 'Annuler tout l’import du 20/11/2026, 3 relevés, Compte inconnu']])
+    // Le premier est déjà annulé : le bouton passe au suivant, et ne compte que les relevés en place.
+    expect(proposes([{ ...trois[0], annulation }, trois[1], trois[2]])).toEqual([
+      ['t2', 'I1', 'Annuler tout l’import du 20/11/2026, 2 relevés, Compte inconnu'],
+    ])
+    expect(proposes([{ ...trois[0], annulation }, { ...trois[1], annulation }, trois[2]])).toEqual([])
+    // Un seul relevé par fichier, ou relevés gardés avant l'identifiant d'import : jamais proposé.
+    expect(proposes([releve('a', { importId: 'I1' }), releve('b', { importId: 'I2' })])).toEqual([])
+    expect(proposes([releve('a'), releve('b')])).toEqual([])
+    // Deux fichiers : un bouton chacun.
+    expect(proposes([...trois, ...[1, 2].map((rang) => releve(`u${rang}`, { importId: 'I2', rang }))]).map(([id]) => id).sort()).toEqual(['t1', 'u1'])
+  })
+
+  it('phrases de la confirmation de tout un import', () => {
+    const parReleve = { lignes: 6, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+      deux = ['a', 'b'].map((id) => ({ releve: releve(id), constat: parReleve })),
+      constat = { ...parReleve, lignes: 12, lignesArreteEnCours: 0, releves: deux, dejaAnnules: 0 }
+    expect(phrasesConfirmationImport(constat)).toEqual([
+      'Les 2 relevés de cet import sont annulés en une fois. Leurs 12 lignes sont annulées par des écritures contraires. ' +
+        'Elles ne comptent plus dans le solde du compte et ne sont plus affichées. Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ' +
+        'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
+    ])
+    expect(phrasesConfirmationImport({ ...constat, lignes: 1, lignesArreteEnCours: 1, arreteEnCours: '2026-11-30', repriseEnPartie: true, dejaAnnules: 1 })).toEqual([
+      'Les 2 relevés de cet import sont annulés en une fois. Leur seule ligne est annulée par des écritures contraires. ' +
+        'Elle ne compte plus dans le solde du compte et n’est plus affichée. Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ' +
+        'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
+      '1 relevé de cet import est déjà annulé\u00A0: il ne change pas.',
+      'Un arrêté est en cours sur ce compte, au 30/11/2026\u00A0: son solde compta sera recalculé. Vérifier son solde banque.',
+      'Un autre relevé de ce compte a été repris en partie\u00A0: ses mouvements déjà venus de cet import ne seront pas rétablis. ' +
+        'Pour les retrouver\u00A0: annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
+    ])
+    const vides = phrasesConfirmationImport({ ...constat, lignes: 0, arreteEnCours: '2026-11-30', dejaAnnules: 2 })
+    expect(vides[0]).toMatch(/^Les 2 relevés de cet import n’ont aucune ligne\. Leurs soldes de clôture ne seront plus proposés dans «\u00A0Nouvel arrêté\u00A0»\. Les relevés restent/)
+    expect(vides.slice(1)).toEqual([
+      '2 relevés de cet import sont déjà annulés\u00A0: ils ne changent pas.',
+      'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
+    ])
+  })
+
   it('plus de dix relevés : dix montrés, puis tous sur demande ; boutons inactifs pendant un import', () => {
     const douze = Array.from({ length: 12 }, (_, rang) => releve(`r${String(rang).padStart(2, '0')}`, { importId: 'I1', rang: rang + 1 }))
-    const annuler = vi.fn()
-    const { rerender } = render(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} onAnnuler={annuler} />)
+    const annuler = vi.fn(),
+      annulerImport = vi.fn()
+    const { rerender } = render(
+      <RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} onAnnuler={annuler} onAnnulerImport={annulerImport} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler tout l’import du 20/11/2026, 12 relevés, Compte inconnu' }))
+    expect(annulerImport.mock.calls[0]).toEqual(['I1'])
     expect(screen.getByRole('heading', { level: 4, name: 'Relevés importés (12)' })).toBeInTheDocument()
     expect(screen.getAllByRole('row')).toHaveLength(1 + 10)
     fireEvent.click(screen.getAllByRole('button', { name: /^Annuler le relevé du / })[1])
@@ -249,7 +313,8 @@ describe('lignes de la liste (fonctions pures)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Voir les 12 relevés' }))
     expect(screen.getAllByRole('row')).toHaveLength(1 + 12)
     expect(screen.queryByRole('button', { name: /^Voir les/ })).toBeNull()
-    rerender(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe onAnnuler={annuler} />)
+    rerender(<RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe onAnnuler={annuler} onAnnulerImport={annulerImport} />)
+    expect(screen.getByRole('button', { name: /^Annuler tout l’import / })).toBeDisabled()
     for (const bouton of screen.getAllByRole('button', { name: /^Annuler le relevé du / })) expect(bouton).toBeDisabled()
   })
 
@@ -432,5 +497,107 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     expect(dernierToast()).toEqual({ kind: 'warn', title: 'Annulation refusée', desc: `Relevé déjà annulé le ${AUJOURDHUI_FR}.` })
     expect(screen.getByRole('dialog', { name: 'Annuler le relevé' })).toBeInTheDocument()
     await waitFor(() => expect(textes(lignes()[0])[7]).toContain(`Annulé le ${AUJOURDHUI_FR}`))
+  })
+})
+
+// Décision du 02/12/2026 (point 913 · 4, choix A).
+describe('« Annuler tout l’import » : tous les relevés d’un fichier, en une fois', () => {
+  it('bouton dans la cellule « État » du premier relevé, sous « Annuler ce relevé » ; absent pour un fichier d’un seul relevé', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    expect(boutonsImport()).toHaveLength(1)
+    const [bouton] = boutonsImport()
+    expect(bouton).toHaveTextContent('Annuler tout l’import')
+    expect(bouton.getAttribute('aria-label')).toBe(`Annuler tout l’import du ${AUJOURDHUI_FR}, 2 relevés, Compte principal · …7849`)
+    expect(bouton.closest('td')?.dataset.label).toBe('État')
+    expect(bouton.closest('tr')).toBe(lignes()[0])
+    expect(bouton.compareDocumentPosition(boutonsAnnuler()[0]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    // Atteint au clavier : un vrai bouton, qui garde sa place dans l'ordre de tabulation.
+    bouton.focus()
+    expect(document.activeElement).toBe(bouton)
+    expect(bouton.tabIndex).toBe(0)
+  })
+
+  it('fichier d’un seul relevé, ou dont il ne reste qu’un relevé en place : pas de bouton', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    const [premier] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', premier.id, { motif: 'mauvaise_fiche' })
+    await rendre()
+    expect(boutonsImport()).toEqual([])
+    expect(boutonsAnnuler()).toHaveLength(1)
+  })
+
+  it('confirmation : relevés, lignes et compte dits ; « Retour » n’écrit rien ; un seul motif pour tous', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    const nombre = await ajDb.ecritures.count()
+    await ouvrirConfirmationImport()
+    const texte = fenetreImport().textContent ?? ''
+    expect(texte).toContain(`Import du ${AUJOURDHUI_FR} · Compte principal · …7849`)
+    expect(texte).toContain('CFONB 120 · 2 relevés, du 30/09/2026 au 06/10/2026 · 5 lignes')
+    expect(texte).toContain('Les 2 relevés de cet import sont annulés en une fois. Leurs 5 lignes sont annulées par des écritures contraires.')
+    expect(within(fenetreImport()).getByRole('button', { name: 'Annuler tout l’import' })).toBeDisabled()
+    expect(within(fenetreImport()).getByLabelText(/^Motif/)).toBeInTheDocument()
+    expect(within(fenetreImport()).getByLabelText(/^Précision/)).toBeInTheDocument()
+    await cliquer(within(fenetreImport()).getByRole('button', { name: 'Retour' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await ajDb.ecritures.count()).toBe(nombre)
+    expect((await listerRelevesImportes('C2')).every((releve) => releve.annulation == null)).toBe(true)
+  })
+
+  it('confirmée : tous les relevés « Annulé », plus aucune ligne ni bouton, message, annonce', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    await rendre()
+    await ouvrirConfirmationImport()
+    fireEvent.change(within(fenetreImport()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await confirmerImport()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(dernierToast()).toEqual({
+      kind: 'success',
+      title: 'Import annulé',
+      desc: `Import du ${AUJOURDHUI_FR}\u00A0: 2 relevés annulés (5 lignes) sur «\u00A0Compte principal · …7849\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
+    })
+    await waitFor(() => {
+      for (const ligne of lignes()) expect(textes(ligne)[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé sur la mauvaise fiche de compte`)
+    })
+    expect([boutonsAnnuler(), boutonsImport()]).toEqual([[], []])
+    expect(titreLignes()).toBe('Lignes de relevé (0)')
+    expect(Array.from(panneauImport().querySelectorAll('.sr-only[aria-live="polite"]')).map((zone) => zone.textContent)).toContain(
+      `Import du ${AUJOURDHUI_FR} annulé\u00A0: 2 relevés.`,
+    )
+  })
+
+  it('refus au clic (un encaissement imputé) : message qui nomme le relevé, la fenêtre ne s’ouvre pas, rien n’est annulé', async () => {
+    const [virement] = await importerHorsEcran(CFONB_UN_COMPTE)
+    const etat = useDonneesStore.getState()
+    const lots = new Set(etat.lots.filter((lot) => lot.coproprieteId === 'C2').map((lot) => lot.id))
+    const personne = etat.coproprietaires.find((candidat) => lots.has(candidat.lotId)) as { id: string }
+    await etat.imputerEncaissement(virement.id, personne.id, AUJOURDHUI_ISO)
+    await rendre()
+    await cliquer(boutonsImport()[0], true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation refusée' })
+    expect((dernierToast() as { desc?: string } | undefined)?.desc).toMatch(
+      /^Aucun relevé de cet import n’est annulé, à cause du relevé du 30\/09\/2026 au 05\/10\/2026\. 1 encaissement de ce relevé est imputé/,
+    )
+    expect((await listerRelevesImportes('C2')).every((releve) => releve.annulation == null)).toBe(true)
+  })
+
+  it('refus à l’écriture (un relevé annulé entre-temps ailleurs, il n’en reste qu’un) : message, fenêtre gardée, liste relue', async () => {
+    await importerHorsEcran(CFONB_UN_COMPTE)
+    const [premier] = await listerRelevesImportes('C2')
+    await rendre()
+    await ouvrirConfirmationImport()
+    fireEvent.change(within(fenetreImport()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await annulerReleveImporte('C2', premier.id, { motif: 'mauvaise_fiche' })
+    await confirmerImport()
+    expect(dernierToast()).toEqual({
+      kind: 'warn',
+      title: 'Annulation refusée',
+      desc: 'Il ne reste qu’un relevé à annuler dans cet import\u00A0: utiliser «\u00A0Annuler ce relevé\u00A0».',
+    })
+    expect(fenetreImport()).toBeInTheDocument()
+    await waitFor(() => expect(textes(lignes()[0])[7]).toContain(`Annulé le ${AUJOURDHUI_FR}`))
+    expect(boutonsImport()).toEqual([])
   })
 })

@@ -4,13 +4,16 @@ import { marquerReleveAnnule } from '@/lib/administrateur-judiciaire/db/releves-
 import { repoEcritures } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type Ecriture, type ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
+import { constaterAnnulationImport, type ConstatAnnulationImport } from '@/lib/administrateur-judiciaire/domain/import/annulation-import'
 import {
   constaterAnnulation,
   ecrituresContraires,
   validerSaisieAnnulation,
   type ConstatAnnulation,
+  type EntreeConstatAnnulation,
   type SaisieAnnulation,
 } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
+import { estReleveAnnule, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -31,30 +34,66 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   C'est aussi la date des écritures contraires (règle validée le 17/11/2026, J67, R121 et R122 : domaine).
  * - Le relevé gardé n'est modifié que par marquerReleveAnnule (db/releves-importes.ts), qui ne pose que `annulation`.
  * - Les arrêtés abandonnés de la fiche ne sont pas lus : ils sont hors de toute règle.
+ * « Annuler tout l'import » (décision du 02/12/2026, point 913 · 4, choix A ; domain/import/annulation-import.ts) : tous
+ * les relevés en place d'un même fichier, dans UNE transaction. Chaque relevé y est écrit comme s'il était annulé seul
+ * (ecrireAnnulation) ; un refus, ou une erreur au milieu, ne laisse rien d'écrit. Les relevés du fichier déjà annulés sont
+ * laissés de côté. Un relevé gardé avant `importId` n'a pas d'import connu : il ne s'annule que seul.
  * Aucune migration : `annulation` est un champ non indexé du relevé gardé et de l'écriture (base en version 5, inchangée).
  */
 
 const INTROUVABLE = 'Relevé introuvable pour cette copropriété.'
+const IMPORT_INTROUVABLE = 'Import introuvable pour cette copropriété.'
 
 /** Constat d'une annulation, avec le relevé gardé qu'il concerne. */
 export interface ControleAnnulation extends ConstatAnnulation {
   releve: ReleveImporteEnregistre
 }
 
+/** Constat de l'annulation de tout un import, avec le nombre de ses relevés déjà annulés, laissés de côté. */
+export interface ControleAnnulationImport extends ConstatAnnulationImport {
+  dejaAnnules: number
+}
+
 /** Tables lues par le constat, écrites par l'annulation. */
 const tables = () => [ajDb.relevesImportes, ajDb.ecritures, ajDb.journaux, ajDb.rapprochements, ajDb.banques, ajDb.activityLog]
+
+/** Écritures du journal et relevés gardés de la copropriété. */
+interface LuesDeLaCopropriete {
+  ecritures: Ecriture[]
+  releves: ReleveImporteEnregistre[]
+}
+
+async function lireCopropriete(coproprieteId: string): Promise<LuesDeLaCopropriete> {
+  const journaux = await ajDb.journaux.where('coproprieteId').equals(coproprieteId).primaryKeys()
+  return {
+    ecritures: await ajDb.ecritures.where('journalId').anyOf(journaux).toArray(),
+    releves: await ajDb.relevesImportes.where('coproprieteId').equals(coproprieteId).toArray(),
+  }
+}
+
+/** Ce que le constat d'un relevé demande : les arrêtés et l'état de sa fiche de compte sont relus. */
+async function entreeDuConstat(releve: ReleveImporteEnregistre, { ecritures, releves }: LuesDeLaCopropriete): Promise<EntreeConstatAnnulation> {
+  const { arretes, illisibles } = await listerArretes(releve.banqueId),
+    compte = await ajDb.banques.get(releve.banqueId)
+  return { releve, ecritures, arretes, illisibles, compteCloture: compte?.actif === false, autresReleves: releves }
+}
 
 /** Relit ce que le constat demande et le rend avec les écritures du journal. À appeler dans une transaction. */
 async function constater(coproprieteId: string, releveId: string): Promise<{ controle: ControleAnnulation; ecritures: Ecriture[] }> {
   const releve = await ajDb.relevesImportes.get(releveId)
   if (releve?.coproprieteId !== coproprieteId) throw new Error(INTROUVABLE)
-  const journaux = await ajDb.journaux.where('coproprieteId').equals(coproprieteId).primaryKeys(),
-    ecritures = await ajDb.ecritures.where('journalId').anyOf(journaux).toArray(),
-    { arretes, illisibles } = await listerArretes(releve.banqueId),
-    compte = await ajDb.banques.get(releve.banqueId),
-    autresReleves = await ajDb.relevesImportes.where('coproprieteId').equals(coproprieteId).toArray()
-  const constat = constaterAnnulation({ releve, ecritures, arretes, illisibles, compteCloture: compte?.actif === false, autresReleves })
-  return { controle: { ...constat, releve }, ecritures }
+  const lues = await lireCopropriete(coproprieteId)
+  return { controle: { ...constaterAnnulation(await entreeDuConstat(releve, lues)), releve }, ecritures: lues.ecritures }
+}
+
+/** Le même constat pour tous les relevés en place d'un import, dans l'ordre du fichier. À appeler dans une transaction. */
+async function constaterImport(coproprieteId: string, importId: string): Promise<{ controle: ControleAnnulationImport; ecritures: Ecriture[] }> {
+  const lues = await lireCopropriete(coproprieteId),
+    duFichier = importId ? lues.releves.filter((releve) => releve.importId === importId).sort((a, b) => a.rang - b.rang) : []
+  if (duFichier.length === 0) throw new Error(IMPORT_INTROUVABLE)
+  const entrees: EntreeConstatAnnulation[] = []
+  for (const releve of duFichier) if (!estReleveAnnule(releve)) entrees.push(await entreeDuConstat(releve, lues))
+  return { controle: { ...constaterAnnulationImport(entrees), dejaAnnules: duFichier.length - entrees.length }, ecritures: lues.ecritures }
 }
 
 /**
@@ -65,11 +104,44 @@ export async function controlerAnnulationReleve(coproprieteId: string, releveId:
   return ajDb.transaction('r', tables(), async () => (await constater(coproprieteId, releveId)).controle)
 }
 
+/** Constat en lecture seule de l'annulation de tout un import. Lève « Import introuvable pour cette copropriété. ». */
+export async function controlerAnnulationImport(coproprieteId: string, importId: string): Promise<ControleAnnulationImport> {
+  return ajDb.transaction('r', tables(), async () => (await constaterImport(coproprieteId, importId)).controle)
+}
+
 export interface AnnulationFaite {
   /** Relevé gardé, marqué « Annulé ». */
   releve: ReleveImporteEnregistre
   /** Écritures contraires passées (512 puis 471). */
   contraires: Ecriture[]
+}
+
+interface AnnulationAEcrireEnBase {
+  releve: ReleveImporte
+  constat: Pick<ConstatAnnulation, 'lignes' | 'aVentiler'>
+  /** Écritures du journal de la copropriété, telles que le constat les a lues. */
+  ecritures: readonly Ecriture[]
+  saisie: ReturnType<typeof validerSaisieAnnulation>
+  actor: string | null
+}
+
+/** Écrit l'annulation d'un relevé dont le constat n'a pas de refus. À appeler dans la transaction du constat. */
+async function ecrireAnnulation({ releve, constat, ecritures, saisie, actor }: AnnulationAEcrireEnBase): Promise<AnnulationFaite> {
+  const { motif, precision } = saisie,
+    contraires: Ecriture[] = []
+  for (const contraire of ecrituresContraires(ecritures, releve, { le: AUJOURDHUI_ISO, motif }))
+    contraires.push(await repoEcritures.create(contraire, { actor }))
+  const annule = await marquerReleveAnnule(
+    releve.id,
+    { le: AUJOURDHUI_ISO, motif, precision, lignes: constat.lignes, aVentiler: constat.aVentiler },
+    { actor },
+  )
+  return { releve: annule, contraires }
+}
+
+/** L'état de l'écran reçoit les écritures contraires, une fois la transaction validée. */
+function ajouterAuStore(contraires: readonly Ecriture[]): void {
+  useDonneesStore.setState((etat) => ({ ecritures: [...etat.ecritures, ...contraires] }))
 }
 
 /**
@@ -82,21 +154,44 @@ export async function annulerReleveImporte(
   saisie: SaisieAnnulation,
   options: OptionsEcriture = {},
 ): Promise<AnnulationFaite> {
-  const { motif, precision } = validerSaisieAnnulation(saisie),
+  const valide = validerSaisieAnnulation(saisie),
     actor = options.actor ?? null
   const faite = await ajDb.transaction('rw', tables(), async () => {
     const { controle, ecritures } = await constater(coproprieteId, releveId)
     if (controle.refus) throw new Error(controle.refus)
-    const contraires: Ecriture[] = []
-    for (const contraire of ecrituresContraires(ecritures, controle.releve, { le: AUJOURDHUI_ISO, motif }))
-      contraires.push(await repoEcritures.create(contraire, { actor }))
-    const releve = await marquerReleveAnnule(
-      releveId,
-      { le: AUJOURDHUI_ISO, motif, precision, lignes: controle.lignes, aVentiler: controle.aVentiler },
-      { actor },
-    )
-    return { releve, contraires }
+    return ecrireAnnulation({ releve: controle.releve, constat: controle, ecritures, saisie: valide, actor })
   })
-  useDonneesStore.setState((etat) => ({ ecritures: [...etat.ecritures, ...faite.contraires] }))
+  ajouterAuStore(faite.contraires)
   return faite
+}
+
+export interface AnnulationImportFaite {
+  /** Relevés gardés, marqués « Annulé », dans l'ordre du fichier. */
+  releves: ReleveImporteEnregistre[]
+  /** Écritures contraires passées, relevé par relevé. */
+  contraires: Ecriture[]
+}
+
+/**
+ * Annule tous les relevés en place d'un import, avec un seul motif (voir l'en-tête). Lève le motif du refus, sans rien
+ * écrire : saisie incomplète, import introuvable, moins de deux relevés en place, ou un relevé refusé.
+ */
+export async function annulerImport(
+  coproprieteId: string,
+  importId: string,
+  saisie: SaisieAnnulation,
+  options: OptionsEcriture = {},
+): Promise<AnnulationImportFaite> {
+  const valide = validerSaisieAnnulation(saisie),
+    actor = options.actor ?? null
+  const faites = await ajDb.transaction('rw', tables(), async () => {
+    const { controle, ecritures } = await constaterImport(coproprieteId, importId)
+    if (controle.refus) throw new Error(controle.refus)
+    const annulations: AnnulationFaite[] = []
+    for (const { releve, constat } of controle.releves) annulations.push(await ecrireAnnulation({ releve, constat, ecritures, saisie: valide, actor }))
+    return annulations
+  })
+  const contraires = faites.flatMap((faite) => faite.contraires)
+  ajouterAuStore(contraires)
+  return { releves: faites.map((faite) => faite.releve), contraires }
 }

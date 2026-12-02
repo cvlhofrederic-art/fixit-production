@@ -1,15 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  phrasesConfirmation,
-  resumeDuReleve,
-  type LigneReleveImporte,
-} from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
+import type { TextesAnnulation } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
-import { PRECISION_ANNULATION_MAX, type ConstatAnnulation, type SaisieAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
+import { PRECISION_ANNULATION_MAX, type SaisieAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { MOTIFS_ANNULATION_RELEVE, type MotifAnnulationReleve } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 
 /**
@@ -19,13 +15,14 @@ import { MOTIFS_ANNULATION_RELEVE, type MotifAnnulationReleve } from '@/lib/admi
  * demande son motif. Aucune règle ici : le constat vient du domaine, l'écriture (db/annulation-releve.ts) le refait et
  * fait foi ; un refus est signalé par un message, la fenêtre restant ouverte.
  * « Retour », et non « Annuler », ferme sans rien faire : deux boutons « Annuler… » côte à côte se confondraient.
+ * Décision du 02/12/2026 (point 913 · 4, choix A) : la même fenêtre, avec ses propres textes, confirme « Annuler tout
+ * l'import » (textesAnnulationImport) ; un seul motif et une seule précision pour tous ses relevés.
  * 🔵 Textes, motifs et précision obligatoire pour « Autre erreur » : à valider.
  */
 
 export interface AnnulationReleveModalProps {
-  ligne: LigneReleveImporte
-  /** Constat fait au clic : nombre de lignes, arrêté en cours, relevé repris en partie. */
-  constat: ConstatAnnulation
+  /** Textes d'un relevé ou de tout un import, d'après le constat fait au clic. */
+  textes: TextesAnnulation
   onClose: () => void
   /** Annule ; renvoie vrai si la fenêtre peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onConfirmer: (saisie: SaisieAnnulation) => Promise<boolean>
@@ -33,7 +30,7 @@ export interface AnnulationReleveModalProps {
 
 const estMotif = (valeur: string): valeur is MotifAnnulationReleve => Object.hasOwn(MOTIFS_ANNULATION_RELEVE, valeur)
 
-export function AnnulationReleveModal({ ligne, constat, onClose, onConfirmer }: Readonly<AnnulationReleveModalProps>) {
+export function AnnulationReleveModal({ textes, onClose, onConfirmer }: Readonly<AnnulationReleveModalProps>) {
   const [motif, setMotif] = useState('')
   const [precision, setPrecision] = useState('')
   const [enCours, setEnCours] = useState(false)
@@ -46,16 +43,16 @@ export function AnnulationReleveModal({ ligne, constat, onClose, onConfirmer }: 
   }
   return (
     <Modal open onClose={onClose} labelledBy="annulation-releve-titre">
-      <ModalHeader id="annulation-releve-titre" icon="ban" title="Annuler le relevé" onClose={onClose} />
+      <ModalHeader id="annulation-releve-titre" icon="ban" title={textes.titre} onClose={onClose} />
       <ModalBody>
         <p style={{ margin: 0, fontSize: 13 }}>
-          <b>{`Relevé ${ligne.periode}`}</b>
-          {` · ${ligne.compte}`}
+          <b>{textes.objet}</b>
+          {` · ${textes.comptes}`}
         </p>
         <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
-          {resumeDuReleve(ligne, constat)}
+          {textes.resume}
         </p>
-        {phrasesConfirmation(constat).map((phrase) => (
+        {textes.phrases.map((phrase) => (
           <p key={phrase} className="muted" style={{ margin: '8px 0 0', fontSize: 12.5 }}>
             {phrase}
           </p>
@@ -90,7 +87,7 @@ export function AnnulationReleveModal({ ligne, constat, onClose, onConfirmer }: 
         </button>
         <button type="button" className="btn gold" onClick={() => void confirmer()} disabled={enCours || !complet}>
           <Icon name="ban" />
-          Annuler le relevé
+          {textes.titre}
         </button>
       </ModalFooter>
     </Modal>

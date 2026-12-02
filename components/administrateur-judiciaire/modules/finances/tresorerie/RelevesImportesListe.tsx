@@ -15,6 +15,8 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
  * modèle de « Arrêtés du compte » ; sur téléphone, une fiche par relevé (classe vfx-fiches, étiquette de chaque valeur
  * dans data-label : décision du 26/11/2026, rb-c04 A). Aucune règle ici : le clic est rendu à l'appelant, qui contrôle
  * l'annulation avant d'ouvrir la confirmation.
+ * Décision du 02/12/2026 (point 913 · 4, choix A) : « Annuler tout l'import », sous « Annuler ce relevé », sur le premier
+ * relevé en place d'un fichier qui en a au moins deux (releves-importes-vue.ts).
  * Sans relevé gardé, rien n'est affiché. Au-delà de dix relevés, les suivants s'affichent sur demande (un fichier CFONB
  * peut porter un relevé par jour).
  */
@@ -23,6 +25,8 @@ const STYLE_TITRE = { fontSize: 12, fontWeight: 700, color: 'var(--navy-300)', m
 const STYLE_MONTANT = { textAlign: 'right', whiteSpace: 'nowrap' } as const
 /** « Annuler ce relevé » tient sur une ligne, dans le tableau comme dans la fiche du téléphone. */
 const STYLE_BOUTON = { whiteSpace: 'nowrap' } as const
+/** Les deux boutons d'un relevé, l'un sous l'autre, à la même largeur : la colonne et la fiche du téléphone ne s'élargissent pas. */
+const STYLE_BOUTONS = { display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch', gap: 6 } as const
 /** Relevé annulé : ligne en gris, comme les textes secondaires voisins. */
 const STYLE_ANNULE = { color: 'var(--navy-300)' } as const
 
@@ -35,9 +39,38 @@ export interface RelevesImportesListeProps {
   /** Vrai pendant un import ou une annulation : les boutons sont inactifs. */
   occupe: boolean
   onAnnuler: (ligne: LigneReleveImporte) => void
+  onAnnulerImport: (importId: string) => void
 }
 
-export function RelevesImportesListe({ lignes, occupe, onAnnuler }: Readonly<RelevesImportesListeProps>) {
+/** Boutons d'un relevé en place : « Annuler ce relevé » et, s'il y a lieu, « Annuler tout l'import ». */
+function BoutonsReleve({ ligne, occupe, onAnnuler, onAnnulerImport }: Readonly<Omit<RelevesImportesListeProps, 'lignes'> & { ligne: LigneReleveImporte }>) {
+  const { importEntier } = ligne,
+    annuler = (
+      <button type="button" className="btn sm" style={STYLE_BOUTON} aria-label={ligne.nomBouton} disabled={occupe} onClick={() => onAnnuler(ligne)}>
+        <Icon name="ban" />
+        Annuler ce relevé
+      </button>
+    )
+  if (!importEntier) return annuler
+  return (
+    <span style={STYLE_BOUTONS}>
+      {annuler}
+      <button
+        type="button"
+        className="btn sm"
+        style={STYLE_BOUTON}
+        aria-label={importEntier.nomBouton}
+        disabled={occupe}
+        onClick={() => onAnnulerImport(importEntier.importId)}
+      >
+        <Icon name="ban" />
+        Annuler tout l’import
+      </button>
+    </span>
+  )
+}
+
+export function RelevesImportesListe({ lignes, occupe, onAnnuler, onAnnulerImport }: Readonly<RelevesImportesListeProps>) {
   const [toutMontrer, setToutMontrer] = useState(false)
   if (lignes.length === 0) return null
   const montrees = toutMontrer ? lignes : lignes.slice(0, RELEVES_MONTRES)
@@ -91,10 +124,7 @@ export function RelevesImportesListe({ lignes, occupe, onAnnuler }: Readonly<Rel
                       <span style={{ display: 'block', fontSize: 11 }}>{ligne.annulation.motif}</span>
                     </span>
                   ) : (
-                    <button type="button" className="btn sm" style={STYLE_BOUTON} aria-label={ligne.nomBouton} disabled={occupe} onClick={() => onAnnuler(ligne)}>
-                      <Icon name="ban" />
-                      Annuler ce relevé
-                    </button>
+                    <BoutonsReleve ligne={ligne} occupe={occupe} onAnnuler={onAnnuler} onAnnulerImport={onAnnulerImport} />
                   )}
                 </td>
               </tr>
