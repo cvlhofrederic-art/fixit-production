@@ -279,7 +279,10 @@ export { MOTIFS_ANNULATION_REGLEMENT, type MotifAnnulationReglement }
  *   mandataireCommunId pour l'avis principal : lecture à la date de l'avis à brancher, enregistrement de la liste aussi.
  * - Décision du 30/11/2026 (questions produit, F86) : un seul objet « règlement », avec un champ « objet » : facture
  *   fournisseur, ou remboursement de solde (ReglementFournisseur.objet, OBJETS_REGLEMENT). Le remboursement débite le
- *   compte 450 du copropriétaire (arrêté du 14 mars 2005, art. 10). Il passe par les mêmes statuts, les mêmes ordres de
+ *   compte 450 du copropriétaire (arrêté du 14 mars 2005, art. 10, version en vigueur depuis le 01/01/2017, relu sur
+ *   Légifrance le 02/12/2026 : le compte 450 enregistre les créances et, le cas échéant, les dettes du syndicat envers
+ *   chaque copropriétaire ; l'article ne décrit pas l'écriture du remboursement, dont le sens, débit du 450 par le
+ *   crédit du compte de trésorerie, est déduit, 🔵). Il passe par les mêmes statuts, les mêmes ordres de
  *   virement et le même rapprochement bancaire : l'objet acceptait déjà ces bénéficiaires, un objet frère doublerait le
  *   circuit de banque et ses contrôles. Déduit (🔵) : l'objet est écrit à la création, d'après le bénéficiaire
  *   (copropriétaire ou indivisaire : remboursement de solde ; fournisseur ou cabinet : facture fournisseur, traitement

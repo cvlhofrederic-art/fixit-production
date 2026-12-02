@@ -749,6 +749,9 @@ describe('F86 — un seul objet « règlement », avec un champ « objet » : fa
     expect(texte).toContain('Décision du 30/11/2026 (questions produit, F86) :')
     expect(texte).toContain('un seul objet « règlement », avec un champ « objet » : facture fournisseur, ou remboursement de solde')
     expect(texte).toContain('arrêté du 14 mars 2005, art. 10')
+    // art. 10 relu : il dit ce que le compte 450 enregistre, pas l'écriture du remboursement, dont le sens est déduit
+    expect(texte).toContain('arrêté du 14 mars 2005, art. 10, version en vigueur depuis le 01/01/2017, relu sur Légifrance le 02/12/2026')
+    expect(texte).toContain("l'article ne décrit pas l'écriture du remboursement")
     expect(questions).not.toContain('remboursement de solde (copropriétaire, indivisaire) dans ce même objet, ou dans un objet frère')
   })
 })
