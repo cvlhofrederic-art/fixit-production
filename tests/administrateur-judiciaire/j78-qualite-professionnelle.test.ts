@@ -428,10 +428,9 @@ describe('J78 — en-têtes', () => {
       'accord sans date valable écarté : J59, étendu par J66 (validé le 17/11/2026) à tout usage, consentement de J53 compris ; code : accordElectroniqueEnVigueur, voie-notification.ts, PR #728',
     )
     expect(texte).not.toContain('à confirmer par le référent métier')
-    // le fichier dont les commentaires sont à mettre à jour est nommé : voie-notification.ts, pas celui-ci
-    expect(texte).toContain(
-      "les commentaires de voie-notification.ts (accordElectroniqueEnVigueur, estAccordSansDateValable, en-tête) disent encore l'extension « à confirmer » : à mettre à jour à part",
-    )
+    // les commentaires de voie-notification.ts citent désormais J66 : plus de « à mettre à jour à part »
+    expect(texte).not.toContain("disent encore l'extension « à confirmer »")
+    expect(texte).not.toContain('à mettre à jour à part')
     expect(texte).not.toContain('les commentaires de ce fichier')
   })
 
