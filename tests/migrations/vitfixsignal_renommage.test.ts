@@ -8,7 +8,8 @@
 //   - AUCUN autre ordre : ni CREATE, ni ALTER, ni DROP, ni DELETE, ni INSERT, ni GRANT / REVOKE ; aucune table
 //     signalements_qr_* n'est écrite ;
 //   - chaque commentaire des migrations du dépôt qui nomme le produit y est repris au mot près (aucun oublié) ;
-//   - une seule transaction, rejouable ; elle passe après toutes les migrations existantes.
+//   - une seule transaction, rejouable ; elle passe après toutes les migrations du produit (signalements_qr_*). Les
+//     migrations d'autres domaines (BTP, judiciaire…) peuvent la suivre : elle ne touche à aucune de leurs tables.
 // Son exécution sur un vrai PostgreSQL : tests/migrations/vitfixsignal_renommage.execution.test.ts.
 
 import { readdirSync } from 'node:fs'
@@ -34,10 +35,15 @@ const commentaires = (texte: string): string[] =>
 const NOM_DU_PRODUIT = /Vitfix Signal|vitfixsignal/
 
 describe('migration 20261126b : place et forme', () => {
-  it('passe après toutes les migrations existantes (ordre des noms de fichier)', () => {
+  it('passe après toutes les migrations du produit (ordre des noms de fichier)', () => {
     const fichiers = readdirSync(join(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort()
-    expect(fichiers.at(-1)).toBe(FICHIER)
-    for (const precedente of MIGRATIONS_SIGNALEMENTS_QR) expect(precedente < FICHIER, precedente).toBe(true)
+    expect(fichiers).toContain(FICHIER)
+    // Toutes les migrations du produit présentes dans le dossier sont dans la chaîne du banc PGlite et la précèdent. Une
+    // nouvelle migration du produit doit être relue (commentaires au nouveau nom) avant d'être ajoutée à cette chaîne.
+    const duProduit = fichiers.filter((f) => f !== FICHIER && /signalements_qr|vitfixsignal/.test(f))
+    expect(duProduit).toEqual([...MIGRATIONS_SIGNALEMENTS_QR])
+    for (const precedente of duProduit) expect(precedente < FICHIER, precedente).toBe(true)
+    // Les migrations d'autres domaines peuvent la suivre dans l'ordre des noms : aucune contrainte sur elles.
   })
 
   it('une seule transaction, délai de verrou borné', () => {
