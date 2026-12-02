@@ -70,7 +70,7 @@ describe('solde d’ouverture enregistré sur le compte', () => {
 
   it('création sans solde d’ouverture (absent ou vide) : la ligne ne porte pas ces champs', async () => {
     const sans = await enregistrerCompteBancaire('C2', saisie())
-    const vide = await enregistrerCompteBancaire('C2', saisie({ soldeOuverture: { montant: '', au: '' } }))
+    const vide = await enregistrerCompteBancaire('C2', saisie({ iban: null, soldeOuverture: { montant: '', au: '' } }))
     for (const compte of [sans, vide]) {
       const ligne = await ajDb.banques.get(compte.id)
       expect(ligne).not.toHaveProperty('soldeOuvertureCentimes')
