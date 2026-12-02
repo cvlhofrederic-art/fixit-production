@@ -34,8 +34,12 @@ vi.mock('@/components/DocumentCancelModal', async () => (await import('../helper
 vi.mock('@/components/ConfirmDraftDeleteDialog', async () => (await import('../helpers/simulations-listes-documents')).composantVide())
 vi.mock('@/lib/pdf/download-saved-devis', async () => (await import('../helpers/simulations-listes-documents')).telechargementPdfMuet())
 vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
+// « Marcar como paga » d'une société BTP passe par le serveur avec le jour du paiement (01/12/2026).
+const societe = vi.hoisted(() => ({ changerEtat: vi.fn() }))
+vi.mock('@/lib/documents/societe-client', () => ({ changerEtatDocumentSociete: societe.changerEtat }))
 
 import { toast } from 'sonner'
+import { formaterDatePaiement } from '@/lib/documents/date-paiement'
 import FacturesSection, { AcompteQuickModal } from '@/components/dashboard/FacturesSection'
 import { misesAJourBase } from '../helpers/simulations-listes-documents'
 
@@ -98,8 +102,9 @@ beforeEach(() => {
   misesAJourBase.length = 0
   ecran.locale = 'pt'
   role.valeur = 'pro_societe'
+  societe.changerEtat.mockResolvedValue({ ok: true, valeur: true })
 })
-afterEach(() => { cleanup() })
+afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('Faturas de uma sociedade BTP em /pt', () => {
   it('lista: botões e tipos em português, nenhuma chave bruta nem texto francês', async () => {
@@ -117,11 +122,22 @@ describe('Faturas de uma sociedade BTP em /pt', () => {
     expect(titres.filter(t => t.includes('proDash.') || FRANCAIS.test(t))).toEqual([])
   })
 
-  it('« Marcar como paga »: mensagem em português', async () => {
+  it('« Marcar como paga »: janela de pagamento e mensagem em português, adiantamento pago hoje', async () => {
+    // Horloge figée (01/12/2026, 10 h, heure du poste) : le jour par défaut de la fenêtre est connu d'avance.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 1, 10, 0))
     await liste(SOCIETE_PT)
     fireEvent.click(within(ligneDe('FA-2026-001')).getByText('Marcar como paga'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Fatura FA-2026-001 marcada como paga'))
-    expect(misesAJourBase).toEqual([{ table: 'factures', valeurs: { status: 'paid' }, colonne: 'id', valeur: ADIANTAMENTO.id }])
+    // Depuis le 01/12/2026, une fenêtre demande le jour du paiement (aujourd'hui par défaut).
+    const janela = screen.getByRole('dialog')
+    expect(within(janela).getByText('Pagamento de FA-2026-001')).toBeInTheDocument()
+    expect(janela.textContent).not.toContain('proDash.')
+    expect(janela.textContent).not.toMatch(FRANCAIS)
+    fireEvent.click(within(janela).getByText('Registar o pagamento'))
+    const hoje = '2026-12-01'
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`FA-2026-001: pagamento de ${formaterDatePaiement(hoje)} registado`))
+    expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', ADIANTAMENTO.id, { datePaiement: hoje })
+    expect(misesAJourBase).toEqual([])
   })
 
   it('« → Nota de crédito »: janela em português, nota de crédito redigida em português (ficha pt)', async () => {
