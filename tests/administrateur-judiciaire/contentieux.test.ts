@@ -21,6 +21,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/contentieux'
 import { creerVoiesExecution } from '@/lib/administrateur-judiciaire/domain/contentieux-voies-execution'
 import {
+  ORIGINES_ECHEANCIER,
   TOLERANCE_ECHEANCIER_IMPAYE_JOURS,
   controlerEcheancier,
   genererEcheancier,
@@ -330,12 +331,15 @@ describe('contentieux — échéancier actif et relance', () => {
     expect(relanceDuContentieux(dossier({ type: 'Garantie décennale' }), aVenir)).toBeNull()
   })
 
-  it('🔴 l’origine de l’échéancier n’est pas lue : des délais de grâce du juge donnent aussi le groupe 6', () => {
-    const decision = { origine: 'delais_grace', decideLe: '2026-03-20', contradictoire: true } as const
-    expect(controlerEcheancier(echeances, decision)).toEqual([])
+  it('F45 : le groupe 6 vaut pour toute origine d’échéancier actif ; l’origine n’est pas lue par la relance', () => {
+    expect([...ORIGINES_ECHEANCIER]).toEqual(['amiable', 'accord_homologue', 'delais_grace', 'surendettement'])
     const juge = dossier({ jalons: { assignation: '2026-02-10', jugement: '2026-03-20' } })
-    expect(relanceDuContentieux(juge, aVenir)).toEqual({ stade: '9', groupe: '6' })
-    expect(echeancierDuContentieux(juge, aVenir)).toEqual({ actif: true, source: 'grille', grilleActive: true })
+    for (const origine of ORIGINES_ECHEANCIER) {
+      // la décision qualifie la grille (contrôles propres à l'origine) ; la relance ne reçoit que la grille
+      expect(controlerEcheancier(echeances, { origine, decideLe: '2026-03-20', contradictoire: true })).toEqual([])
+      expect(relanceDuContentieux(juge, aVenir)).toEqual({ stade: '9', groupe: '6' })
+      expect(echeancierDuContentieux(juge, aVenir)).toEqual({ actif: true, source: 'grille', grilleActive: true })
+    }
   })
 
   /**
@@ -593,10 +597,23 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(f47).toMatch(/etapeRecouvrementContentieux et relanceDuContentieux ne la lisent pas/)
   })
 
-  it('les questions sur le groupe 6 citent l’origine de l’échéancier déjà modélisée', () => {
+  it('F45 : la marque 🔴 des origines est fermée par la décision du 30/11/2026 ; art. 29-5 et 33 relus le 02/12/2026', () => {
     expect(source).toMatch(/ORIGINES_ECHEANCIER/)
     expect(source).toMatch(/DecisionEcheancier\.origine/)
-    expect(source).toMatch(/Quelles origines mettent le débiteur au groupe 6/)
+    expect(source).not.toMatch(/Quelles origines mettent le débiteur au groupe 6/)
+    expect(source).not.toMatch(/faut-il l'ajouter, et met-il le débiteur au groupe 6/)
+    expect(source).not.toMatch(/l'origine de l'échéancier \(non lue, 🔴 ci-dessous\)/)
     expect(source).not.toMatch(/distincts de l'échéancier amiable du bloc Échéancier/)
+    const f45 = source.slice(source.indexOf('Décision du 30/11/2026 (questions produit, F45)'), source.indexOf('Un dossier de surendettement déclaré recevable'))
+    expect(f45).toContain("Décision du 30/11/2026 (questions produit, F45) : le groupe 6 vaut pour toute origine d'échéancier actif")
+    expect(f45).toMatch(/\(amiable, accord_homologue, delais_grace, surendettement\), liste inchangée/)
+    expect(f45).toMatch(/echeancierActif, echeancierDuContentieux et relanceDuContentieux ne lisent donc pas l'origine/)
+    expect(f45).toMatch(/l'afficher à côté du groupe relève de l'écran \(non codé\)/)
+    expect(f45).toMatch(/« dès lors qu'ils ne compromettent pas la réalisation du plan d'apurement » \(L\. 1965 art\. 29-5, V, relu sur Légifrance le 02\/12\/2026/)
+    expect(f45).toMatch(/entrent dans l'origine « amiable », avec la mention facultative « art\. 29-5, V »/)
+    expect(f45).toMatch(/J67, R42/)
+    expect(f45).toMatch(/annuites-travaux-art-33\.ts/)
+    expect(f45).toMatch(/une annuité pas encore échue n'est pas due ; une annuité échue et impayée est un impayé ordinaire/)
+    expect(f45).toMatch(/Art\. 33 relu sur Légifrance le 02\/12\/2026/)
   })
 })

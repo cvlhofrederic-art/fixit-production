@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DUREE_MAX_DELAIS_GRACE_MOIS,
+  MENTION_ECHEANCIER_INDIVIDUALISE,
+  ORIGINES_ECHEANCIER,
   POSTES_JUGEMENT,
   POSTE_FRAIS_COMMISSAIRE_JUSTICE,
   calculerDecompte,
@@ -9,6 +11,7 @@ import {
   ecartMontantDemande,
   fraisCommissaireJusticeAReporter,
   genererEcheancier,
+  mentionOrigineEcheancier,
   suivreEcheancier,
   totalPostesCreance,
   type Condamnation,
@@ -332,6 +335,59 @@ describe('échéancier — contrôles', () => {
       'premiere_avant_decision',
     ])
     expect(controlerEcheancier([], { origine: 'amiable', decideLe: '2026-10-15' })).toEqual([])
+  })
+})
+
+/**
+ * Décision du 30/11/2026 (questions produit, F45) : ORIGINES_ECHEANCIER est inchangé ; les échéanciers individualisés que
+ * l'administrateur provisoire peut conclure (L. 1965 art. 29-5, V) entrent dans l'origine « amiable », avec une mention
+ * « art. 29-5, V » conseillée, facultative ; le paiement par annuités de l'art. 33 n'est pas une origine d'échéancier.
+ */
+describe('F45 — origines de l’échéancier et mention « art. 29-5, V »', () => {
+  const echeances = genererEcheancier({ nombre: 3, montantCentimes: 1_000, tousLes: 1, unite: 'mois', premiereLe: '2026-11-15' })
+  const amiable = { origine: 'amiable' as const, decideLe: '2026-10-15' }
+
+  it('la liste des origines est inchangée : l’art. 33 n’y entre pas', () => {
+    expect([...ORIGINES_ECHEANCIER]).toEqual(['amiable', 'accord_homologue', 'delais_grace', 'surendettement'])
+    expect(() => controlerEcheancier(echeances, { origine: 'art_33' as never, decideLe: '2026-10-15' })).toThrow(/Origine d'échéancier inconnue/)
+  })
+
+  it('la mention est facultative : absente par défaut, « art. 29-5, V » quand l’échéancier amiable est individualisé', () => {
+    expect(MENTION_ECHEANCIER_INDIVIDUALISE).toBe('art. 29-5, V')
+    expect(mentionOrigineEcheancier(amiable)).toBeNull()
+    expect(mentionOrigineEcheancier({ ...amiable, individualiseArt29_5V: false })).toBeNull()
+    expect(mentionOrigineEcheancier({ ...amiable, individualiseArt29_5V: true })).toBe('art. 29-5, V')
+    expect(controlerEcheancier(echeances, { ...amiable, individualiseArt29_5V: true })).toEqual([])
+  })
+
+  it('la mention ne vaut que pour l’origine « amiable » : signalée ailleurs, et non rendue', () => {
+    for (const origine of ['accord_homologue', 'surendettement'] as const) {
+      const decision = { origine, decideLe: '2026-10-15', individualiseArt29_5V: true }
+      expect(mentionOrigineEcheancier(decision)).toBeNull()
+      expect(controlerEcheancier(echeances, decision).map((a) => a.code)).toEqual(['mention_29_5_hors_amiable'])
+    }
+    // sans échéance saisie, la mention mal placée est signalée quand même
+    expect(controlerEcheancier([], { origine: 'accord_homologue', decideLe: '2026-10-15', individualiseArt29_5V: true }).map((a) => a.code)).toEqual([
+      'mention_29_5_hors_amiable',
+    ])
+  })
+
+  it('J67, R42 : la mention ne se cite que sous l’administration provisoire de l’art. 29-1 ; régime non donné : non contrôlé', () => {
+    const individualise = { ...amiable, individualiseArt29_5V: true }
+    expect(controlerEcheancier(echeances, individualise, { regime: 'ap291' })).toEqual([])
+    expect(controlerEcheancier(echeances, individualise, { regime: null })).toEqual([])
+    for (const regime of ['sj', 'ap47'] as const) {
+      const alertes = controlerEcheancier(echeances, individualise, { regime })
+      expect(alertes.map((a) => a.code)).toEqual(['mention_29_5_hors_administration_provisoire'])
+      expect(alertes[0].message).toMatch(/L\. 1965 art\. 29-5, V/)
+      expect(alertes[0].message).toMatch(/art\. 29-1/)
+    }
+    // sans la mention, le régime ne change rien
+    expect(controlerEcheancier(echeances, amiable, { regime: 'sj' })).toEqual([])
+  })
+
+  it('refuse une mention qui n’est ni oui ni non', () => {
+    expect(() => controlerEcheancier(echeances, { ...amiable, individualiseArt29_5V: 'oui' as never })).toThrow(/oui ou non/)
   })
 })
 

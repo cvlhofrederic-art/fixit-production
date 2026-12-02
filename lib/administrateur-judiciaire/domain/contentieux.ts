@@ -74,8 +74,8 @@ import {
  *   bénéfice du terme s'il ne fournit pas les sûretés promises ou diminue celles qui garantissent l'obligation (1305-4).
  * - 🔵 Le groupe de relance 6 (protocole d'accord) se DÉDUIT de l'échéancier du débiteur : la grille
  *   (decompte-contentieux.suivreEcheancier), active tant qu'une échéance n'est pas soldée, échue ou non, QUELLE QUE SOIT
- *   l'origine de l'échéancier (non lue, 🔴 ci-dessous), ou la case « Échéancier » du bloc Voie d'exécution (J33,
- *   ci-dessous).
+ *   l'origine de l'échéancier (non lue : décision du 30/11/2026, F45, ci-dessous), ou la case « Échéancier » du bloc Voie
+ *   d'exécution (J33, ci-dessous).
  * - Décision du 30/11/2026 (questions produit, F44) : une échéance échue restée impayée laisse le débiteur au groupe 6
  *   tant que le gestionnaire n'a pas dénoncé l'échéancier ; echeancierActif est inchangé. Aucun texte lu ne fait tomber
  *   un échéancier dès le premier retard : ce qui n'est dû qu'à terme ne peut être exigé avant l'échéance (C. civ. art.
@@ -92,15 +92,22 @@ import {
  *   l'alerte : réglage du cabinet, TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut
  *   (decompte-contentieux.premiereEcheanceImpayee ; suivi-a-faire.DelaisSuiviContentieux.joursToleranceEcheancier) ; ce
  *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage.
- * - 🔴 (Frédéric) La grille n'est pas seulement amiable : decompte-contentieux.ts qualifie l'échéancier par
- *   `DecisionEcheancier.origine`, dans ORIGINES_ECHEANCIER (amiable, accord_homologue, delais_grace, surendettement).
- *   Quelles origines mettent le débiteur au groupe 6 « Protocole d'accord » ? Aujourd'hui `echeancierActif` ne lit que
- *   la grille (`SuiviEcheancier`), et `echeancierDuContentieux` et `relanceDuContentieux` la grille et la case
- *   « Échéancier » (J33) : des délais de grâce du juge ou un plan de surendettement donnent aussi le groupe 6 (un test le
- *   montre). Si la réponse dépend de
- *   l'origine, ces trois fonctions recevront l'origine (ou la `DecisionEcheancier`) en paramètre facultatif. Le
- *   paiement par annuités de la loi art. 33 n'a pas d'origine dans ORIGINES_ECHEANCIER : faut-il l'ajouter, et met-il le
- *   débiteur au groupe 6 ?
+ * - Décision du 30/11/2026 (questions produit, F45) : le groupe 6 vaut pour toute origine d'échéancier actif. La grille
+ *   n'est pas seulement amiable : decompte-contentieux.ts qualifie l'échéancier par `DecisionEcheancier.origine`, dans
+ *   ORIGINES_ECHEANCIER (amiable, accord_homologue, delais_grace, surendettement), liste inchangée ; dans les quatre
+ *   cas, le débiteur suit un calendrier reconnu par un accord ou une décision, et ses relances ne montent pas au groupe
+ *   9 pendant ce temps. echeancierActif, echeancierDuContentieux et relanceDuContentieux ne lisent donc pas l'origine
+ *   (un test le montre pour les quatre) ; l'afficher à côté du groupe relève de l'écran (non codé). Les échéanciers
+ *   individualisés que l'administrateur provisoire peut conclure avec les copropriétaires, « dès lors qu'ils ne
+ *   compromettent pas la réalisation du plan d'apurement » (L. 1965 art. 29-5, V, relu sur Légifrance le 02/12/2026 ;
+ *   version en vigueur depuis le 29/01/2017), entrent dans l'origine « amiable », avec la mention facultative « art.
+ *   29-5, V » (`DecisionEcheancier.individualiseArt29_5V`, decompte-contentieux.mentionOrigineEcheancier ; sous
+ *   l'administration provisoire de l'art. 29-1 seulement : J67, R42). Le paiement par annuités de la loi art. 33 n'a pas
+ *   d'origine dans ORIGINES_ECHEANCIER et n'en reçoit pas : ce n'est pas un accord sur une dette en retard, c'est un droit
+ *   du copropriétaire qui n'a pas donné son accord aux travaux. Il se traite comme des dates d'exigibilité des postes de
+ *   travaux, une par annuité (annuites-travaux-art-33.ts) : une annuité pas encore échue n'est pas due ; une annuité
+ *   échue et impayée est un impayé ordinaire ; il ne met pas le débiteur au groupe 6. Art. 33 relu sur Légifrance le
+ *   02/12/2026 (version en vigueur depuis le 24/03/2012).
  * - 🔴 (Frédéric) Un dossier de surendettement déclaré recevable interdit au débiteur de payer ses dettes antérieures et
  *   suspend les exécutions (C. consom. art. L. 722-2 et L. 722-5) : un échéancier d'une autre origine que
  *   'surendettement' devrait alors cesser d'être actif. La recevabilité n'est pas le plan (origine 'surendettement') :
