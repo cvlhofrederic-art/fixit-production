@@ -87,8 +87,13 @@ import { elementCommeFicheLiee, type FicheElementHonoraires } from '@/lib/admini
  *    courrier → copie a été vue.
  * 4. Référent métier : l'ordre des nœuds frères suit-il la nature puis la date (proposé), ou l'ordre de création ? Les boutons Haut
  *    et Bas réordonnent-ils l'arbre (ordre enregistré) ou déplacent-ils seulement la sélection ?
- * 5. Frédéric : le statut d'un document (« À traiter », « Terminé » vus dans le Flux) devient-il un champ de
- *    DocumentLocal, ou vient-il de la GED (point 64) ? En attendant, l'appelant le passe (null par défaut).
+ * 5. Décision du 30/11/2026 (questions produit, F125) : le statut d'un document (« À traiter », « Terminé » vus dans le
+ *    Flux) est un champ facultatif de la fiche du document (DocumentLocal.statut), vide par défaut et non indexé (pas
+ *    de recherche rapide sur ce champ, aucune version de la base). Texte libre en attendant la liste des statuts de
+ *    Gestéam (question 7), puis liste fermée. Il ne se tire pas de la GED (point 64) : la GED dit ce qu'est la pièce
+ *    (catégorie, type), le statut dit où en est son traitement ; il ne se fusionne jamais avec le statut du courrier
+ *    (Règle 5). documentEnPieceFlux le lit sur la fiche ; le statut passé par l'appelant ne sert plus que si la fiche
+ *    n'en porte pas. Aucun texte en jeu. Le champ de saisie relève de l'écran (non codé).
  * 6. Référent métier : un document peut-il avoir plusieurs origines (pièce jointe à deux courriers) ou plusieurs suites ? La fiche
  *    ne montre qu'un champ de chaque, et un seul de chaque est porté ici. Un même courrier, une même demande peuvent-ils
  *    être la Suite de plusieurs documents ? Ils sont alors rangés sous un seul parent par Flux, les autres signalés.
@@ -115,8 +120,9 @@ import { elementCommeFicheLiee, type FicheElementHonoraires } from '@/lib/admini
  *   sert la gestion des archives que ces articles confient au syndic, et par lui à l'administrateur provisoire, sans
  *   en être une exigence.
  *
- * Branchement à faire avec Frédéric (schema.ts non modifié) : sur DocumentLocal, un champ facultatif non indexé
- * `origineSuite?: OrigineSuitePiece` (et le statut, question 5) ; sur Courrier et DocumentLocal, les rattachements aux
+ * Branchement à faire avec Frédéric (schema.ts : seul le statut du document y est ajouté, question 5, F125) : sur
+ * DocumentLocal, un champ facultatif non indexé `origineSuite?: OrigineSuitePiece` ; sur Courrier et DocumentLocal, les
+ * rattachements aux
  * dossiers (point 47), passés ici en `dossiers` en attendant ; corriger alors le commentaire de Courrier (schema.ts),
  * qui annonce origine et suite sans champ. L'écran Accès → Flux appelle construireArbreFlux avec les pièces converties
  * (courrierEnPieceFlux, documentEnPieceFlux, etapesEnPiecesFlux, honorairesEnPieceFlux, demandeEnPieceFlux) et les
@@ -263,19 +269,31 @@ export interface DocumentPourFlux {
   entiteId: string
   nom: string
   dateCreation: Date
-}
-
-export interface OptionsDocumentFlux extends OptionsPieceFlux {
-  /** Question 5 : pas de statut sur DocumentLocal aujourd'hui. */
+  /** Statut de traitement de la fiche du document (F125) ; absent ou vide : aucun. */
   statut?: string | null
 }
 
+export interface OptionsDocumentFlux extends OptionsPieceFlux {
+  /** Statut passé par l'appelant : lu seulement quand la fiche du document n'en porte pas (question 5, F125). */
+  statut?: string | null
+}
+
+/** Statut saisi sur la fiche du document (F125) : texte libre, espaces réduits et rognés ; vide : absent. */
+export function statutDocumentSaisi(texte: string | null | undefined): string | undefined {
+  const statut = (texte ?? '').replace(/\s+/g, ' ').trim()
+  return statut === '' ? undefined : statut
+}
+
+/**
+ * Document en pièce du Flux : date de création, nom en objet, statut de sa propre fiche (décision du 30/11/2026, F125 :
+ * jamais tiré de la GED, jamais celui d'un courrier), à défaut celui que passe l'appelant, sinon aucun.
+ */
 export function documentEnPieceFlux(document: DocumentPourFlux, options: OptionsDocumentFlux = {}): PieceFlux {
   return {
     id: document.id,
     nature: 'Document',
     date: dateDeCreation(`Document ${document.id}`, document.dateCreation),
-    statut: options.statut ?? null,
+    statut: statutDocumentSaisi(document.statut) ?? options.statut ?? null,
     objet: document.nom,
     tiers: texteOuNull(options.tiers),
     rattachements: [...(options.dossiers ?? []), ...rattachementsDuDocument(document)],
