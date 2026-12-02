@@ -93,9 +93,13 @@ import {
  *   c'est un fait accompli, comme les jalons) ; l'alerte « dénoncer ou non » cesse alors. Délai de tolérance avant
  *   l'alerte : réglage du cabinet, TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut
  *   (decompte-contentieux.premiereEcheanceImpayee ; suivi-a-faire.DelaisSuiviContentieux.joursToleranceEcheancier) ; ce
- *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage. Limite :
- *   la dénonciation est portée par le dossier, pas par l'échéancier (la grille n'est pas enregistrée) ; un nouvel
- *   échéancier conclu après elle suppose d'effacer cette date, tant que l'échéancier n'est pas une fiche à part.
+ *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage. La
+ *   dénonciation est portée par le dossier, pas par l'échéancier (la grille n'est pas enregistrée) : elle ne vise que
+ *   l'échéancier en cours à sa date. Une grille dont toutes les échéances tombent après elle est un nouvel échéancier,
+ *   conclu depuis : il est actif (groupe 6, pas le groupe 9) et son échéance impayée est signalée de nouveau, sans
+ *   effacer la date (grilleConclueApres). 🔵 Limites, tant que l'échéancier n'est pas une fiche à part : un échéancier
+ *   dénoncé avant sa première échéance est lu comme un nouvel échéancier (défaut prudent : groupe 6) ; la case
+ *   « Échéancier » n'a pas de date, la dénonciation la couvre toujours.
  * - Décision du 30/11/2026 (questions produit, F45) : le groupe 6 vaut pour toute origine d'échéancier actif. La grille
  *   n'est pas seulement amiable : decompte-contentieux.ts qualifie l'échéancier par `DecisionEcheancier.origine`, dans
  *   ORIGINES_ECHEANCIER (amiable, accord_homologue, delais_grace, surendettement), liste inchangée ; dans les quatre
@@ -613,9 +617,19 @@ const faitAccompli = (date: string | null | undefined, aujourdhui: string | unde
   date != null && (aujourdhui === undefined || date <= aujourdhui)
 
 /**
+ * Nouvel échéancier conclu après la dénonciation (F44) : une grille dont TOUTES les échéances tombent après elle. La
+ * dénonciation, portée par le dossier, ne vise que l'échéancier en cours à sa date : elle ne rend pas inactive cette
+ * grille. 🔵 Une échéance le jour de la dénonciation, ou avant : c'est l'échéancier dénoncé. Aucune grille : faux.
+ */
+const grilleConclueApres = (suivi: SuiviEcheancier | null | undefined, denonceLe: string): boolean =>
+  suivi != null && suivi.echeances.length > 0 && suivi.echeances.every((echeance) => echeance.date > denonceLe)
+
+/**
  * Échéancier du dossier (J33) : la case « Échéancier » cochée le rend actif, source « décision du juge », quelle que soit
  * la grille (🔵) ; sinon la grille seule, source « grille ». Décision du 30/11/2026 (F44) : dénoncé (« échéancier dénoncé
- * le » daté au plus tard à `aujourdhui` ; sans `aujourdhui`, dès qu'il est daté), il n'est plus actif, grille ou case.
+ * le » daté au plus tard à `aujourdhui` ; sans `aujourdhui`, dès qu'il est daté), il n'est plus actif, grille ou case ;
+ * sauf la grille conclue après la dénonciation (toutes ses échéances tombent après elle) : c'est un nouvel échéancier,
+ * lu seul, source « grille », sans date de dénonciation.
  */
 export function echeancierDuContentieux(
   dossier: Pick<DossierContentieux, 'voiesExecution' | 'echeancierDenonceLe'>,
@@ -624,10 +638,12 @@ export function echeancierDuContentieux(
 ): EcheancierDuContentieux {
   if (aujourdhui !== undefined) verifierAujourdhui(aujourdhui)
   const grilleActive = echeancierActif(suivi)
+  const grilleSeule: EcheancierDuContentieux = { actif: grilleActive, source: grilleActive ? 'grille' : null, grilleActive }
   const denonceLe = dossier.echeancierDenonceLe
-  if (faitAccompli(denonceLe, aujourdhui)) return { actif: false, source: null, grilleActive, denonceLe }
+  if (faitAccompli(denonceLe, aujourdhui))
+    return grilleConclueApres(suivi, denonceLe) ? grilleSeule : { actif: false, source: null, grilleActive, denonceLe }
   if (dossier.voiesExecution?.caseEcheancier === true) return { actif: true, source: 'decision_du_juge', grilleActive }
-  return { actif: grilleActive, source: grilleActive ? 'grille' : null, grilleActive }
+  return grilleSeule
 }
 
 /**
@@ -638,9 +654,10 @@ export const CONSIGNE_ECHEANCIER_IMPAYE = "vérifier la clause de déchéance de
 /**
  * Échéance impayée à signaler sur le dossier (décision du 30/11/2026, F44) : la première échéance échue non soldée, dès
  * le lendemain de l'échéance, ou après le délai de tolérance du cabinet (0 jour par défaut ; ce n'est pas un délai
- * légal). null sans échéance impayée, ou quand l'échéancier est dénoncé à `aujourdhui` : il n'y a plus rien à dénoncer ;
- * null aussi tant que court la suspension née de la recevabilité du surendettement (F46) : l'échéance d'un échéancier
- * d'une autre origine n'est plus relancée.
+ * légal). null sans échéance impayée, ou quand l'échéancier est dénoncé à `aujourdhui` : il n'y a plus rien à dénoncer
+ * (l'échéance d'un nouvel échéancier, conclu après la dénonciation, est signalée de nouveau) ; null aussi tant que court
+ * la suspension née de la recevabilité du surendettement (F46) : l'échéance d'un échéancier d'une autre origine n'est
+ * plus relancée.
  */
 export function echeanceImpayeeASignaler(
   dossier: Pick<DossierContentieux, 'echeancierDenonceLe' | 'surendettementRecevableLe' | 'surendettementFinSuspensionLe'>,
@@ -649,8 +666,21 @@ export function echeanceImpayeeASignaler(
   toleranceJours?: number,
 ): EcheanceSuivie | null {
   const impayee = premiereEcheanceImpayee(suivi, aujourdhui, toleranceJours)
-  if (faitAccompli(dossier.echeancierDenonceLe, aujourdhui)) return null
-  return suspensionSurendettement(dossier, aujourdhui)?.enCours === true ? null : impayee
+  const denonceLe = dossier.echeancierDenonceLe
+  if (faitAccompli(denonceLe, aujourdhui) && !grilleConclueApres(suivi, denonceLe)) return null
+  return relancesGeleesParSurendettement(dossier, aujourdhui) ? null : impayee
+}
+
+/**
+ * Décision du 30/11/2026 (F46) : vrai tant que court, à `aujourdhui`, la suspension née de la recevabilité du dossier de
+ * surendettement : les dettes nées avant ne sont plus relancées du tout (ni l'échéance d'un autre échéancier, ni la
+ * suite d'un commandement, ni l'absence de règlement). Le gel vaut pour le dossier entier (limite : en-tête).
+ */
+export function relancesGeleesParSurendettement(
+  dossier: Pick<DossierContentieux, 'surendettementRecevableLe' | 'surendettementFinSuspensionLe'>,
+  aujourdhui?: string,
+): boolean {
+  return suspensionSurendettement(dossier, aujourdhui)?.enCours === true
 }
 
 /** Stade et groupe de relance d'un dossier ; `gel` : relances gelées par la recevabilité du surendettement (F46). */
@@ -664,7 +694,8 @@ export interface RelanceDuContentieux {
 /**
  * Stade et groupe de relance d'un dossier de recouvrement : étape déduite des faits datés, protocole d'accord (groupe 6)
  * tant que l'échéancier est actif (grille ou case « Échéancier », J33 ; aucune Particularité : J44), échéance impayée
- * comprise, jusqu'à sa dénonciation (F44 : le groupe redevient alors 0 ou 9 selon l'étape). null pour un autre type de
+ * comprise, jusqu'à sa dénonciation (F44 : le groupe redevient alors 0 ou 9 selon l'étape ; un nouvel échéancier conclu
+ * après elle redonne le groupe 6). null pour un autre type de
  * contentieux. `aujourdhui` : voir echeancierDuContentieux. Décision du 30/11/2026 (F46) : tant que court la suspension
  * née de la recevabilité du surendettement, le dossier ouvert est au groupe 6, jamais au groupe 9, avec la marque `gel`
  * (le choix entre ce groupe et un état « suspendu : surendettement » reste à trancher : en-tête).

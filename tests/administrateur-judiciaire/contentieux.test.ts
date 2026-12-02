@@ -443,6 +443,64 @@ describe('F44 — échéance impayée, échéancier dénoncé, tolérance avant 
     expect(relanceDuContentieux(caseCochee, null, DENONCE_LE)).toEqual({ stade: '9', groupe: '9' })
   })
 
+  describe('un nouvel échéancier conclu après la dénonciation', () => {
+    // dénonciation du premier échéancier le 01/03/2026 ; nouvel échéancier de six mois à partir du 05/10/2026
+    const ANCIENNE_DENONCIATION = '2026-03-01'
+    const nouvelles = genererEcheancier({ nombre: 6, tousLes: 1, unite: 'mois', premiereLe: '2026-10-05', montantCentimes: 50_000 })
+    const nouveauAu = (aujourdhui: string, regleCentimes = 0) =>
+      suivreEcheancier(nouvelles, regleCentimes > 0 ? [{ id: 'R9', date: '2026-10-05', montantCentimes: regleCentimes }] : [], aujourdhui)
+    const enProcedure = () => dossier({ jalons: { assignation: '2026-02-10' }, echeancierDenonceLe: ANCIENNE_DENONCIATION })
+
+    it('il est actif : groupe 6, pas le groupe 9 (la dénonciation ne vise que l’échéancier en cours à sa date)', () => {
+      expect(echeancierDuContentieux(enProcedure(), nouveauAu('2026-09-20'), '2026-09-20')).toEqual({ actif: true, source: 'grille', grilleActive: true })
+      expect(relanceDuContentieux(enProcedure(), nouveauAu('2026-09-20'), '2026-09-20')).toEqual({ stade: '9', groupe: '6' })
+      // sans date du jour, même lecture : la dénonciation est accomplie, mais elle ne vise pas cette grille
+      expect(relanceDuContentieux(enProcedure(), nouveauAu('2026-09-20'))).toEqual({ stade: '9', groupe: '6' })
+      expect(relanceDuContentieux(dossier({ echeancierDenonceLe: ANCIENNE_DENONCIATION }), nouveauAu('2026-09-20'), '2026-09-20')).toEqual({ stade: '1', groupe: '6' })
+    })
+
+    it('son échéance impayée est signalée de nouveau, et le débiteur reste au groupe 6', () => {
+      expect(echeanceImpayeeASignaler(enProcedure(), nouveauAu('2026-10-20'), '2026-10-20')).toMatchObject({ rang: 1, date: '2026-10-05' })
+      expect(relanceDuContentieux(enProcedure(), nouveauAu('2026-10-20'), '2026-10-20')).toEqual({ stade: '9', groupe: '6' })
+    })
+
+    it('soldé, il n’est plus actif : le groupe de l’étape, sans date de dénonciation (elle visait le précédent)', () => {
+      const solde = nouveauAu('2027-04-01', 300_000)
+      expect(echeancierDuContentieux(enProcedure(), solde, '2027-04-01')).toEqual({ actif: false, source: null, grilleActive: false })
+      expect(relanceDuContentieux(enProcedure(), solde, '2027-04-01')).toEqual({ stade: '9', groupe: '9' })
+    })
+
+    it('une grille dont une échéance tombe le jour de la dénonciation, ou avant : c’est l’échéancier dénoncé', () => {
+      const leJourMeme = dossier({ jalons: { assignation: '2026-02-10' }, echeancierDenonceLe: '2026-10-05' })
+      expect(echeancierDuContentieux(leJourMeme, nouveauAu('2026-10-20'), '2026-10-20')).toEqual({
+        actif: false,
+        source: null,
+        grilleActive: true,
+        denonceLe: '2026-10-05',
+      })
+      expect(relanceDuContentieux(leJourMeme, nouveauAu('2026-10-20'), '2026-10-20')).toEqual({ stade: '9', groupe: '9' })
+      expect(echeanceImpayeeASignaler(leJourMeme, nouveauAu('2026-10-20'), '2026-10-20')).toBeNull()
+    })
+
+    it('case « Échéancier » dénoncée, puis nouvelle grille : la dénonciation couvre la case (sans date), pas la grille conclue après', () => {
+      const caseDenoncee = dossier({
+        jalons: { assignation: '2026-02-10' },
+        voiesExecution: creerVoiesExecution({ caseEcheancier: true }),
+        echeancierDenonceLe: ANCIENNE_DENONCIATION,
+      })
+      expect(echeancierDuContentieux(caseDenoncee, nouveauAu('2026-09-20'), '2026-09-20')).toEqual({ actif: true, source: 'grille', grilleActive: true })
+      expect(echeancierDuContentieux(caseDenoncee, null, '2026-09-20')).toMatchObject({ actif: false, denonceLe: ANCIENNE_DENONCIATION })
+    })
+
+    it('suivi « à faire » : l’alerte « échéancier impayé » du nouvel échéancier reparaît malgré l’ancienne dénonciation', () => {
+      const natures = depuisContentieux(
+        [{ id: 'C1', mandatId: 'M1', libelle: 'Lot 12', dossier: enProcedure(), echeancier: nouveauAu('2026-10-20') }],
+        '2026-10-20',
+      ).map((e) => e.nature)
+      expect(natures).toContain('echeancier_impaye')
+    })
+  })
+
   it('le fait daté est facultatif, contrôlé à la création, absent quand rien n’est saisi', () => {
     expect(dossier()).not.toHaveProperty('echeancierDenonceLe')
     expect(dossier({ echeancierDenonceLe: null })).not.toHaveProperty('echeancierDenonceLe')
@@ -703,6 +761,11 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(f44).toMatch(/le groupe redevient 0 « Relance » ou 9 « Contentieux » selon l'étape/)
     expect(f44).toMatch(/TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut/)
     expect(f44).toMatch(/ce n'est pas un délai légal/)
+    // la dénonciation ne vise que l'échéancier en cours à sa date : un nouvel échéancier conclu après elle est actif
+    expect(f44).toMatch(/elle ne vise que l'échéancier en cours à sa date/)
+    expect(f44).toMatch(/Une grille dont toutes les échéances tombent après elle est un nouvel échéancier/)
+    expect(f44).toMatch(/un échéancier dénoncé avant sa première échéance est lu comme un nouvel échéancier \(défaut prudent : groupe 6\)/)
+    expect(f44).not.toMatch(/suppose d'effacer cette date/)
   })
 
   it('F46 : la marque 🔴 de la recevabilité du surendettement est fermée par la décision du 30/11/2026 ; le choix « groupe 6 ou état suspendu » reste à trancher', () => {
