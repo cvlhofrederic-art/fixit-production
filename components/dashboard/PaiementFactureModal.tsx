@@ -35,7 +35,10 @@ const TEXTES_ONGLET: Record<Onglet, { titre: string; aide: string }> = {
 const remplir = (modele: string, valeurs: Record<string, string | number>): string =>
   modele.replace(/\{(\w+)\}/g, (brut, cle: string) => (cle in valeurs ? String(valeurs[cle]) : brut))
 
-const numeroDe = (doc: object): string => String((doc as { docNumber?: unknown }).docNumber ?? '')
+const numeroDe = (doc: object): string => {
+  const numero = (doc as { docNumber?: unknown }).docNumber
+  return typeof numero === 'string' ? numero : ''
+}
 
 /**
  * Jour refusé pour un acompte de la fenêtre : coché sans jour, ou jour hors bornes. Un acompte déjà payé dont on efface
@@ -60,13 +63,13 @@ function acomptesAEnregistrer<T extends object>(acomptes: T[], jours: Record<str
   return choisis
 }
 
-function ChampDate({ valeur, onChange, libelle, max, valide }: {
+function ChampDate({ valeur, onChange, libelle, max, valide }: Readonly<{
   valeur: string
   onChange: (v: string) => void
   libelle: string
   max: string
   valide: (j: string) => boolean
-}) {
+}>) {
   const refuse = valeur !== '' && !valide(valeur)
   return (
     <input
@@ -84,7 +87,7 @@ function ChampDate({ valeur, onChange, libelle, max, valide }: {
   )
 }
 
-function ChoixOnglet({ onglet, onChoisir, tp }: { onglet: Onglet; onChoisir: (o: Onglet) => void; tp: Traduire }) {
+function ChoixOnglet({ onglet, onChoisir, tp }: Readonly<{ onglet: Onglet; onChoisir: (o: Onglet) => void; tp: Traduire }>) {
   return (
     <>
       <p style={{ margin: '0 0 8px', fontSize: 13, color: '#444', fontWeight: 600 }}>{tp('question')}</p>
@@ -114,7 +117,7 @@ function ChoixOnglet({ onglet, onChoisir, tp }: { onglet: Onglet; onChoisir: (o:
   )
 }
 
-function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, champDate, tp }: {
+function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, champDate, tp }: Readonly<{
   numero: string
   ordre: number
   montant: string
@@ -125,7 +128,7 @@ function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, 
   onJour: (v: string) => void
   champDate: (valeur: string, onChange: (v: string) => void, libelle: string) => ReactNode
   tp: Traduire
-}) {
+}>) {
   const vert = paye || jour !== undefined
   const couleur = vert ? VERT_FONCE : '#111'
   const libelleOrdre = Number.isFinite(ordre) && ordre > 0 ? ` · ${tp('acompteNumero', { ordre })}` : ''
@@ -153,7 +156,7 @@ function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, 
   )
 }
 
-function ListeAcomptes<T extends object>({ acomptes, jours, setJours, montant, champDate, aujourdHui, tp }: {
+function ListeAcomptes<T extends object>({ acomptes, jours, setJours, montant, champDate, aujourdHui, tp }: Readonly<{
   acomptes: T[]
   jours: Record<string, string>
   setJours: Dispatch<SetStateAction<Record<string, string>>>
@@ -161,7 +164,7 @@ function ListeAcomptes<T extends object>({ acomptes, jours, setJours, montant, c
   champDate: (valeur: string, onChange: (v: string) => void, libelle: string) => ReactNode
   aujourdHui: string
   tp: Traduire
-}) {
+}>) {
   if (acomptes.length === 0) {
     return <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tp('aucunAcompte')}</p>
   }
@@ -207,7 +210,7 @@ export default function PaiementFactureModal<T extends object>({
   aujourdHui,
   onClose,
   onConfirm,
-}: {
+}: Readonly<{
   /** Document dont on a cliqué « Payée » : une facture (deux onglets) ou un acompte (le jour seulement). */
   facture: T
   /** Acomptes émis rattachés à la facture (lib/documents/paiement-facture.ts, acomptesDeLaFacture). */
@@ -220,7 +223,7 @@ export default function PaiementFactureModal<T extends object>({
   aujourdHui: string
   onClose: () => void
   onConfirm: (paiements: PaiementSaisi<T>[]) => Promise<void> | void
-}) {
+}>) {
   const tp: Traduire = (cle, valeurs = {}) => remplir(t(`proDash.factures.paiement.${cle}`), valeurs)
   const montant = (doc: T) =>
     `${montantTtc(doc).toLocaleString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
@@ -265,14 +268,14 @@ export default function PaiementFactureModal<T extends object>({
       role="dialog"
       aria-modal="true"
       aria-labelledby="paiement-modal-title"
-      onClick={onClose}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={e => { if (e.key === 'Escape') onClose() }}
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
       }}
     >
       <div
-        onClick={e => e.stopPropagation()}
         style={{
           background: '#fff', borderRadius: 8, padding: 24, maxWidth: 560, width: '92%',
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)', maxHeight: '90vh', overflowY: 'auto',

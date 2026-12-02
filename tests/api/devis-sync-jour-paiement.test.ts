@@ -14,48 +14,15 @@
 // Données fictives.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { randomUUID } from 'node:crypto'
+import type { SimulationDevisSync } from '../helpers/simulation-devis-sync'
 
 type Ligne = Record<string, unknown>
 
 const simu = vi.hoisted(() => ({
-  tables: {} as Record<string, Array<Record<string, unknown>>>,
-  ecritures: [] as Array<{ table: string; ligne: Record<string, unknown> }>,
-  lectures: [] as Array<{ table: string; colonnes: string }>,
-  utilisateur: null as null | { id: string; app_metadata: Record<string, unknown> },
-}))
+  tables: {}, ecritures: [], lectures: [], utilisateur: null, avantEcriture: null,
+}) as SimulationDevisSync)
 
-function upsert(table: string, ligne: Ligne, onConflict: string) {
-  const lignes = (simu.tables[table] ??= [])
-  const cles = onConflict.split(',')
-  const existante = lignes.find((l) => cles.every((c) => ligne[c] !== undefined && l[c] === ligne[c]))
-  if (existante) Object.assign(existante, ligne)
-  else lignes.push({ id: ligne.id ?? randomUUID(), ...ligne })
-  simu.ecritures.push({ table, ligne })
-  return { data: { id: (existante ?? ligne).id }, error: null }
-}
-
-function requete(table: string) {
-  const filtres: Array<(l: Ligne) => boolean> = []
-  let borne = Number.POSITIVE_INFINITY
-  const lignes = () => (simu.tables[table] ?? []).filter((l) => filtres.every((f) => f(l))).slice(0, borne)
-  const q = {
-    select: (colonnes = '*') => { simu.lectures.push({ table, colonnes }); return q },
-    eq: (c: string, v: unknown) => { filtres.push((l) => l[c] === v); return q },
-    neq: (c: string, v: unknown) => { filtres.push((l) => l[c] !== v); return q },
-    in: (c: string, vs: unknown[]) => { filtres.push((l) => vs.includes(l[c])); return q },
-    limit: (n: number) => { borne = n; return q },
-    maybeSingle: async () => {
-      const r = lignes()
-      return r.length > 1 ? { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned' } } : { data: r[0] ?? null, error: null }
-    },
-    then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve({ data: lignes(), error: null }).then(ok, ko),
-    upsert: (ligne: Ligne, opts: { onConflict: string }) => ({ select: () => ({ single: async () => upsert(table, ligne, opts.onConflict) }) }),
-  }
-  return q
-}
-
-vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (table: string) => requete(table) } }))
+vi.mock('@/lib/supabase-server', async () => (await import('../helpers/simulation-devis-sync')).supabaseServeurSimule(simu))
 vi.mock('@/lib/auth-helpers', async (io) => (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => simu.utilisateur))
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))

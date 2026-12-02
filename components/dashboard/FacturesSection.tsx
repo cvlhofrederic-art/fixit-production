@@ -111,6 +111,21 @@ const messageAnnulationNumeroEnDouble = (numero: string, tx: TraducteurDevisBtp)
  * (lib/devis-btp-traduction-pt.json), français tel quel sinon. L'artisan garde son écran d'origine (règle n° 1,
  * .claude/rules/artisan-vs-btp.md : la demande du 28/11/2026 portait sur le BTP).
  */
+/**
+ * Message d'un refus du serveur pour un paiement (fenêtre « Payée »), ou null quand la facture passe « payée » dans
+ * ce navigateur seulement : titulaire ou artisan dont la facture n'est pas en base (synchro refusée), comme avant,
+ * quand l'UPDATE du navigateur ne touchait aucune ligne. Code connu : traduit ; sans code : le texte du serveur,
+ * en français, sauf sur un écran portugais, qui garde son propre message (`repli`).
+ */
+function messageRefusPaiement(
+  refus: { message: string; code?: string },
+  contexte: { sousCompte: boolean; estPt: boolean; repli: string },
+): string | null {
+  if (refus.code === 'document_introuvable' && !contexte.sousCompte) return null
+  if (refus.code && Object.hasOwn(MESSAGES_REFUS_DOCUMENTS, refus.code)) return messageRefusDocuments(refus, contexte.estPt)
+  return !contexte.estPt && refus.message ? refus.message : contexte.repli
+}
+
 function traducteurListe(orgRole: OrgRole | undefined, locale: string): TraducteurDevisBtp {
   return traducteurDevisBtp(orgRole === 'pro_societe' ? locale : 'fr')
 }
@@ -616,15 +631,11 @@ function FacturesSectionV5({
     if (id && isStableDocId(id)) {
       // Serveur (société, titulaire compris, et artisan) : le jour est écrit dans le contenu du document (raw_data).
       const resultat = await changerEtatDocumentSociete('marquer_payee', 'facture', id, { datePaiement: jour })
-      if (resultat.ok) return null
-      // Titulaire ou artisan, facture restée dans ce navigateur (absente de la base : synchro refusée) : comme avant, elle
-      // passe « payée » ici seulement — l'UPDATE du navigateur ne touchait aucune ligne.
-      if (resultat.code === 'document_introuvable' && !estSousCompteSociete(artisan)) return null
-      if (resultat.code && Object.hasOwn(MESSAGES_REFUS_DOCUMENTS, resultat.code)) {
-        return messageRefusDocuments(resultat, locale === 'pt')
-      }
-      // Refus sans code : le texte du serveur est en français ; un écran portugais garde son propre message.
-      return locale !== 'pt' && resultat.message ? resultat.message : textePaiement('echec', { numero: doc.docNumber || '' })
+      return resultat.ok ? null : messageRefusPaiement(resultat, {
+        sousCompte: estSousCompteSociete(artisan),
+        estPt: locale === 'pt',
+        repli: textePaiement('echec', { numero: doc.docNumber || '' }),
+      })
     }
     if (estSousCompteSociete(artisan)) {
       return tx("Impossible d'enregistrer « payée » pour {numero} : rouvrez-le depuis la liste.", { numero: doc.docNumber || tx('ce document') })

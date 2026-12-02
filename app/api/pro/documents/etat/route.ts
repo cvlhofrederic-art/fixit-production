@@ -22,6 +22,7 @@
 //     supprime pas — la série légale ne doit pas perdre de numéro.
 
 import { NextResponse, type NextRequest } from 'next/server'
+import type { User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { getAuthUser, isProSocieteRole } from '@/lib/auth-helpers'
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -123,68 +124,95 @@ async function marquerPayee(id: string, proprietaire: string, datePaiement: stri
   return NextResponse.json({ ok: true, ...(datePaiement ? { datePaiement } : {}) })
 }
 
-export async function POST(request: NextRequest) {
-  const user = await getAuthUser(request)
-  if (!user) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
-  if (!(await checkRateLimit(`pro_doc_etat_${user.id}`, 30, 60_000))) return rateLimitResponse()
+type DemandeEtat = z.infer<typeof schemaEtat>
 
+/** Corps de la requête validé, ou la réponse 400 à rendre. */
+async function lireDemande(request: NextRequest): Promise<{ ok: true; demande: DemandeEtat } | { ok: false; reponse: NextResponse }> {
   let brut: unknown
   try {
     brut = await request.json()
   } catch {
-    return NextResponse.json({ error: 'Corps de requête invalide' }, { status: 400 })
+    return { ok: false, reponse: NextResponse.json({ error: 'Corps de requête invalide' }, { status: 400 }) }
   }
   const v = validateBody(schemaEtat, brut)
-  if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 })
+  if (!v.success) return { ok: false, reponse: NextResponse.json({ error: v.error }, { status: 400 }) }
+  return { ok: true, demande: v.data }
+}
 
-  const { action, docType, id } = v.data
+/** Refus de principe, avant toute lecture en base ; null si la demande peut continuer. */
+function refusDeLaDemande(user: User, demande: DemandeEtat): NextResponse | null {
+  const { action, docType, id } = demande
   // « Payée » sert aussi l'artisan depuis le 01/12/2026 (même fenêtre, accord de Frédéric) : hors compte de société,
   // proprietairePourEcriture rend le compte lui-même, et la ligne reste bornée à ses propres factures, exactement ce
   // que la RLS laissait écrire depuis son navigateur. La suppression d'un brouillon reste réservée aux sociétés.
   if (action !== 'marquer_payee' && !isProSocieteRole(user)) {
     return NextResponse.json({ error: 'Réservé aux comptes de société' }, { status: 403 })
   }
-  const table: 'devis' | 'factures' = docType === 'facture' ? 'factures' : 'devis'
-  const datePaiement = action === 'marquer_payee' ? v.data.datePaiement : undefined
+  const datePaiement = action === 'marquer_payee' ? demande.datePaiement : undefined
   if (datePaiement !== undefined && !dateDePaiementValide(datePaiement, dernierJourAccepteServeur())) {
     return refusCode('date_paiement_invalide', 400)
   }
-
   if (!isStableDocId(id)) {
     return NextResponse.json(
       { error: 'Ce document n’a pas d’identifiant stable : rouvrez-le depuis la liste avant de le modifier.' },
       { status: 400 },
     )
   }
-  if (action === 'marquer_payee' && table !== 'factures') {
+  if (action === 'marquer_payee' && docType !== 'facture') {
     return NextResponse.json({ error: 'Seule une facture peut être marquée payée.' }, { status: 400 })
   }
+  return null
+}
+
+/**
+ * Statut de la ligne, bornée au propriétaire (un identifiant connu d'ailleurs ne suffit pas à toucher le document
+ * d'une autre société), ou la réponse d'échec à rendre.
+ */
+async function lireStatut(
+  table: 'devis' | 'factures',
+  id: string,
+  proprietaire: string,
+): Promise<{ ok: true; statut: string | null } | { ok: false; reponse: NextResponse }> {
+  const { data: existante, error } = await supabaseAdmin
+    .from(table)
+    .select('id, status, deleted_at')
+    .eq('id', id)
+    .eq('artisan_user_id', proprietaire)
+    .maybeSingle()
+  if (error) {
+    logger.error('[pro/documents/etat] lecture impossible', { table, error: error.message })
+    return { ok: false, reponse: NextResponse.json({ error: 'Document illisible. Réessayez dans un instant.' }, { status: 500 }) }
+  }
+  if (!existante) return { ok: false, reponse: refusCode('document_introuvable', 404) }
+  return { ok: true, statut: (existante as { status?: string | null }).status ?? null }
+}
+
+export async function POST(request: NextRequest) {
+  const user = await getAuthUser(request)
+  if (!user) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
+  if (!(await checkRateLimit(`pro_doc_etat_${user.id}`, 30, 60_000))) return rateLimitResponse()
+
+  const lue = await lireDemande(request)
+  if (!lue.ok) return lue.reponse
+  const { demande } = lue
+  const refus = refusDeLaDemande(user, demande)
+  if (refus) return refus
+
+  const { action, id } = demande
+  const table: 'devis' | 'factures' = demande.docType === 'facture' ? 'factures' : 'devis'
+  const datePaiement = action === 'marquer_payee' ? demande.datePaiement : undefined
 
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
   // Rôle sans droit d'écriture (403 sans code) : codé ici, pour que l'écran l'affiche dans sa langue au lieu d'un
   // « réessayez » qui ne changerait rien. Même texte français qu'avant.
   if (!acces.ok) return reponseRefusTitulaire(acces.code || acces.status !== 403 ? acces : { ...acces, code: 'aucun_droit_modification' })
 
-  // Ligne bornée au propriétaire : un identifiant connu d'ailleurs ne suffit pas à toucher le document d'une
-  // autre société.
-  const { data: existante, error: erreurLecture } = await supabaseAdmin
-    .from(table)
-    .select('id, status, deleted_at')
-    .eq('id', id)
-    .eq('artisan_user_id', acces.proprietaire)
-    .maybeSingle()
+  const ligne = await lireStatut(table, id, acces.proprietaire)
+  if (!ligne.ok) return ligne.reponse
 
-  if (erreurLecture) {
-    logger.error('[pro/documents/etat] lecture impossible', { table, error: erreurLecture.message })
-    return NextResponse.json({ error: 'Document illisible. Réessayez dans un instant.' }, { status: 500 })
-  }
-  if (!existante) return refusCode('document_introuvable', 404)
-
-  const statut = (existante as { status?: string | null }).status ?? null
-
-  if (action === 'supprimer_brouillon') return supprimerBrouillon(table, id, acces.proprietaire, statut)
+  if (action === 'supprimer_brouillon') return supprimerBrouillon(table, id, acces.proprietaire, ligne.statut)
   // Annulée, remboursée, brouillon : le déclencheur de la base refuserait le passage (migration 079) avec une erreur
   // 500 muette ; le motif est dit ici. Sans jour de paiement (appel d'avant le 01/12/2026), rien ne change.
-  if (datePaiement && !STATUTS_PAYABLES.has(statut ?? '')) return refusCode('facture_non_payable', 409)
+  if (datePaiement && !STATUTS_PAYABLES.has(ligne.statut ?? '')) return refusCode('facture_non_payable', 409)
   return marquerPayee(id, acces.proprietaire, datePaiement)
 }

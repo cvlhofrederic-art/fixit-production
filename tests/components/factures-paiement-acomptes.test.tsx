@@ -233,6 +233,20 @@ describe('« Marquer payée » d’une facture BTP : acomptes ou facture finale'
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('fermeture : clic sur le fond ou Échap ; un clic dans le cadre ne ferme pas', async () => {
+    await liste(SOCIETE_FR)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    fireEvent.click(screen.getByText('Que règle ce paiement ?'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByLabelText('Facture finale'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    fireEvent.click(screen.getByRole('dialog'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(societe.changerEtat).not.toHaveBeenCalled()
+  })
+
   it('acompte : la fenêtre ne demande que le jour', async () => {
     await liste(SOCIETE_FR)
     fireEvent.click(within(ligneDe('AC-2026-011')).getByText('Marquer payée'))
