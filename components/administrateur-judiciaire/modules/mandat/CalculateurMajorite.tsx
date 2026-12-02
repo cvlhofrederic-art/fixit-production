@@ -17,7 +17,7 @@ export type SaisieVoteCalculateur = Record<ChampVoteCalculateur, string>
 export interface CalculateurMajoriteProps {
   /** Tantièmes totaux de la copropriété (10 000 par défaut). */
   voixTotales?: number
-  /** Nombre de copropriétaires (0 par défaut, affiché « ? »). */
+  /** Nombre de copropriétaires enregistrés, peut-être moins que le syndicat (0 par défaut, affiché « ? »). */
   membresTotaux?: number
   /** Origine des chiffres, ajoutée au sous-titre. */
   source?: string
@@ -36,8 +36,8 @@ const SAISIE_VIDE: SaisieVoteCalculateur = {
  *
  * Décision du 30/11/2026 (questions produit, F20) : les passerelles affichées suivent la règle du module des résolutions
  * (majorites-ag.ts, resolutions-ag.ts). Le calculateur ne demande ni la nature de la décision ni le nombre de membres
- * présents, représentés ou ayant voté par correspondance : sous le tiers (art. 25-1) et quand la moitié de tous les
- * copropriétaires n'est pas atteinte (art. 26-1), le texte énonce la condition au lieu de conclure.
+ * présents, représentés ou ayant voté par correspondance, et ne reçoit que les copropriétaires enregistrés : sous le tiers
+ * (art. 25-1) et une fois le tiers des voix atteint (art. 26-1), le texte énonce la condition au lieu de conclure.
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),
@@ -47,6 +47,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
       {
         voixTotales,
         membresTotaux,
+        membresEnregistres: true,
         pour: nombre('pour'),
         contre: nombre('contre'),
         abstention: nombre('abstention'),

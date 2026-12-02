@@ -45,7 +45,7 @@ describe('F20 — calculateur de majorités à l’écran', () => {
     )
   })
 
-  it('art. 26 : la moitié se dit des membres présents, représentés ou ayant voté par correspondance', async () => {
+  it('art. 26 : l’écran ne connaît que les copropriétaires enregistrés, il énonce la condition au lieu de conclure', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={40} />)
     fireEvent.change(screen.getByRole('combobox', { name: 'Majorité' }), { target: { value: 'art26' } })
     saisir('Voix pour', '4000')
@@ -53,7 +53,7 @@ describe('F20 — calculateur de majorités à l’écran', () => {
     saisir('Copropriétaires pour (nombre)', '20')
     const resultat = () => (screen.getByText('Art. 26-1').parentElement as HTMLElement).textContent
     expect(resultat()).toBe(
-      "Art. 26-1 · Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25.",
+      "Art. 26-1 · Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (20) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (40 au plus) : à vérifier sur la feuille de présence.",
     )
     saisir('Copropriétaires pour (nombre)', '12')
     expect(resultat()).toMatch(/si le nombre de copropriétaires pour \(12\) atteint la moitié des membres présents, représentés ou ayant voté par correspondance \(24 au plus\) : à vérifier sur la feuille de présence\./)

@@ -81,6 +81,25 @@ describe('art. 26-1 — passerelle de l’art. 26', () => {
     expect(p.detail).not.toMatch(/non réunies/)
   })
 
+  it('copropriétaires enregistrés seulement (liste peut-être incomplète) : jamais « acquis », la condition est énoncée', () => {
+    // 2 pour sur 3 enregistrés, dans un syndicat qui peut en compter plus : avec 20 votants, la moitié n'est pas atteinte.
+    expect(passerelle(vote({ pour: 4_000, contre: 4_000, membresTotaux: 3, membresPour: 2, membresEnregistres: true }), 'art26')).toEqual({
+      article: 'art26-1',
+      possible: false,
+      detail:
+        "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (2) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (4 au plus) : à vérifier sur la feuille de présence.",
+    })
+    for (const membresPour of [1, 20, 40])
+      for (const pour of [3_334, 5_000, 6_666])
+        expect(passerelle(vote({ pour, membresPour, membresEnregistres: true }), 'art26'), `${membresPour} / ${pour}`).toMatchObject({
+          possible: false,
+          detail: expect.stringMatching(/à vérifier sur la feuille de présence\.$/),
+        })
+    // Le reste ne change pas : sous le tiers des voix, ou sans copropriétaire pour, conditions non réunies.
+    for (const v of [vote({ pour: 3_000, membresPour: 21, membresEnregistres: true }), vote({ pour: 4_000, membresPour: 0, membresEnregistres: true })])
+      expect(passerelle(v, 'art26').detail).toBe("Conditions de l'art. 26-1 non réunies.")
+  })
+
   it('nombre de copropriétaires inconnu (0) : jamais « acquis », la condition est énoncée', () => {
     expect(passerelle(vote({ voixTotales: 900, membresTotaux: 0, pour: 300, abstention: 600, membresPour: 3 }), 'art26')).toMatchObject({
       possible: false,
@@ -155,5 +174,6 @@ describe('en-tête de majorites-ag.ts', () => {
     expect(texte).toMatch(/resolutions-ag\.ts/)
     expect(texte).toMatch(/sauf ceux des passerelles des art\. 25-1 et 26-1/)
     expect(texte).toMatch(/relus sur Légifrance le 02\/12\/2026/)
+    expect(texte).toMatch(/copropriétaires enregistrés/)
   })
 })

@@ -24,7 +24,10 @@
  *   de TOUS les membres (nombre connu, non nul), car ils le sont alors de tout sous-ensemble de votants ; sinon, avec au
  *   moins un copropriétaire pour, `possible` faux et le texte énonce la condition, à vérifier sur la feuille de présence
  *   (le module des résolutions exige ce nombre dans le même cas) ; aucun copropriétaire pour, ou tiers non atteint :
- *   conditions non réunies.
+ *   conditions non réunies. L'écran ne connaît que les copropriétaires enregistrés (liste peut-être incomplète,
+ *   membresEnregistres) : la moitié de tous les membres n'y est alors jamais tenue pour acquise.
+ * Le résultat du vote lui-même (majorité en nombre de l'art. 26) se calcule toujours sur membresTotaux, comme dans la
+ * maquette : sur une liste incomplète, « Adoptée » peut être faux. Hors de la décision F20, soumis au référent produit.
  */
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
@@ -33,6 +36,8 @@ export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
 export interface VoteAssemblee {
   voixTotales: number
   membresTotaux: number
+  /** Vrai : membresTotaux ne compte que les copropriétaires enregistrés, peut-être moins que le syndicat ; faux par défaut. */
+  membresEnregistres?: boolean
   pour: number
   contre: number
   abstention: number
@@ -98,8 +103,9 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       adopte = majoriteEnNombre && deuxTiersVoix,
       tiersDesVoix = vote.pour >= vote.voixTotales / 3,
       // Art. 26-1 : la moitié se compte sur les membres présents, représentés ou ayant voté par correspondance, que le
-      // calculateur ne connaît pas. La moitié de tous les membres (nombre connu) vaut pour tout sous-ensemble de votants.
-      moitieDeTousLesMembres = vote.membresTotaux > 0 && membresPour >= vote.membresTotaux / 2,
+      // calculateur ne connaît pas. La moitié de tous les membres (nombre connu) vaut pour tout sous-ensemble de votants ;
+      // un nombre de copropriétaires enregistrés ne la donne pas, le syndicat peut en compter plus.
+      moitieDeTousLesMembres = !vote.membresEnregistres && vote.membresTotaux > 0 && membresPour >= vote.membresTotaux / 2,
       secondVoteAcquis = tiersDesVoix && moitieDeTousLesMembres,
       secondVoteAVerifier = tiersDesVoix && !moitieDeTousLesMembres && membresPour > 0
     return {
