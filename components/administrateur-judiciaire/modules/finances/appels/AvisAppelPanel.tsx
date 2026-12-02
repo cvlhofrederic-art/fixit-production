@@ -221,7 +221,7 @@ function EcritureAppel({
     <div>
       <h4 style={STYLE_TITRE}>Écriture « Appel de fonds »</h4>
       {vue.ecriture?.mouvements.map((m) => (
-        <div key={`${m.sens}-${m.compte}`} className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <div key={`${m.sens}-${m.compte}-${m.origine?.type === 'appel' ? m.origine.appelId : ''}`} className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span>{m.compte}</span>
           <span>{`${m.sens === 'debit' ? 'D' : 'C'} ${eur(m.montantCentimes)}`}</span>
         </div>
