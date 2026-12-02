@@ -144,4 +144,23 @@ describe('Comptes bancaires en démonstration', () => {
     expect(lignes.every((ligne) => ligne.coproprieteId === 'C2')).toBe(true)
     expect(push.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte enregistré' })
   })
+
+  it('« Renseigner l’immeuble » écrit dans la base locale de démonstration (table « immeubles »), comme les comptes', async () => {
+    const { push } = await rendre()
+    fireEvent.click(within(panneau()).getByRole('button', { name: 'Renseigner l’immeuble' }))
+    const boite = within(screen.getByRole('dialog'))
+    fireEvent.change(boite.getByLabelText('Destination de l’immeuble'), { target: { value: 'sans_habitation' } })
+    await act(async () => {
+      fireEvent.click(boite.getByRole('button', { name: 'Enregistrer' }))
+    })
+    await waitFor(() => expect(push.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Données de l’immeuble enregistrées' }))
+    await patienter()
+    const lignes = await ajDb.immeubles.toArray()
+    expect(lignes).toHaveLength(1)
+    expect(lignes[0]).toMatchObject({
+      coproprieteId: 'C2',
+      donneesFondsTravaux: { destination: 'sans_habitation', dateReception: null, lotsBureaux: null },
+    })
+    expect(within(panneau()).getByText('Fonds de travaux non obligatoire')).toBeInTheDocument()
+  })
 })
