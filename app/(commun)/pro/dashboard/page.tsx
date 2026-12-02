@@ -654,11 +654,12 @@ function DashboardPage() {
   }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; artisan inchangé.
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
-    transformBookingToDevis(booking)
+    transformBookingToDevis(booking, { dateDuRendezVous: orgRole !== 'pro_societe' })
     navigateTo('devis')
     setSidebarOpen(false)
-  }, [transformBookingToDevis, navigateTo])
+  }, [transformBookingToDevis, navigateTo, orgRole])
 
   // ── Devis → Facture : confirmation modal + deferred navigation ──
   const [showFactureConvModal, setShowFactureConvModal] = useState(false)

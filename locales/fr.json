@@ -2644,7 +2644,31 @@
       "toAvoirAlreadyTitle": "Un avoir a déjà été émis sur cette facture",
       "emailSalutation": "Bonjour",
       "emailCorps": "Veuillez trouver ci-joint votre facture N°{docNumber} d'un montant de {montant} € HT.",
-      "emailFormule": "Cordialement"
+      "emailFormule": "Cordialement",
+      "paiement": {
+        "titre": "Paiement de {numero}",
+        "question": "Que règle ce paiement ?",
+        "ongletAcomptes": "Acomptes",
+        "ongletAcomptesAide": "Un ou plusieurs acomptes de cette facture",
+        "ongletFinale": "Facture finale",
+        "ongletFinaleAide": "Le solde : la facture est réglée",
+        "aucunAcompte": "Aucun acompte facturé sur cette facture. Un acompte encaissé se facture d'abord : bouton « → Acompte » de la liste.",
+        "cocherAcomptes": "Cochez les acomptes reçus :",
+        "acompteNumero": "Acompte {ordre}",
+        "payeLe": "Payé le",
+        "payeeLe": "Payée le {date}",
+        "datePaiement": "Date du paiement",
+        "aideDate": "Date du jour par défaut : modifiable si le paiement a été reçu un autre jour.",
+        "aideDateInconnue": "Ce paiement n'a pas de date enregistrée : indiquez le jour où il a été reçu.",
+        "dateInvalide": "Date invalide : choisissez aujourd'hui ou un jour passé.",
+        "annuler": "Annuler",
+        "enregistrer": "Enregistrer le paiement",
+        "toastUn": "{numero} : paiement du {date} enregistré",
+        "toastPlusieurs": "{nombre} paiements enregistrés : {numeros}",
+        "echec": "Le paiement de {numero} n'a pas été enregistré. Réessayez.",
+        "boutonDateTitre": "Noter ou corriger la date du paiement",
+        "soldeAcomptes": "Les acomptes couvrent toute la facture {numero} et sont payés (le dernier le {date}) : elle est réglée par eux. Ne la marquez pas payée en plus, l'encaissé serait compté deux fois."
+      }
     },
     "documentsListe": {
       "toutTelecharger": "Tout télécharger",
