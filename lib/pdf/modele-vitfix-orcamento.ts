@@ -463,6 +463,11 @@ class DocumentVitfix extends MiseEnPageGabarit {
     return prazoExecucao(this.e.executionDelay).replace(/\bdias corridos\b/g, 'dias de calendário').replace(/\bdia corrido\b/g, 'dia de calendário')
   }
 
+  /** Date de début du chantier saisie dans le devis (champ « Início da obra », prestationDate), en jj/mm/aaaa ; '' sans date. */
+  private inicio(): string {
+    return datePt(this.e.prestationDate)
+  }
+
   private validade(): string {
     const v = this.e.docValidity
     if (!v) return ''
@@ -657,7 +662,10 @@ class DocumentVitfix extends MiseEnPageGabarit {
 
   private meta() {
     const e = this.e
-    const prazo = this.prazo() || (e.prestationDate ? `Início em ${datePt(e.prestationDate)}` : '')
+    // Délai et début du chantier dans la même case, sur deux lignes (« 15 dias úteis » puis « Início em 10/12/2026 ») :
+    // avant le 01/12/2026, la date de début n'apparaissait que sans délai, alors que le délai est obligatoire.
+    const inicio = this.inicio() ? `Início em ${this.inicio()}` : ''
+    const prazo = [this.prazo(), inicio].filter(Boolean).join('\n')
     const cases: Array<[string, string]> = [
       ['Data de emissão', datePt(e.docDate)],
       ['Validade', this.validade()],
@@ -1224,7 +1232,8 @@ class DocumentVitfix extends MiseEnPageGabarit {
         r.siteAddress ? `local: ${textePdf(r.siteAddress)}` : '',
       ].filter(Boolean).join(' · ')
       itens.push([
-        { texte: insecables(`Relatório de intervenção n.º ${textePdf(r.rapportNumber)}`), gras: true, couleur: COR.texte },
+        // Relatório de la société Vitfix : son PDF s'intitule « Relatório Técnico » (lib/pdf/modele-vitfix-relatorio.ts).
+        { texte: insecables(`Relatório técnico n.º ${textePdf(r.rapportNumber)}`), gras: true, couleur: COR.texte },
         { texte: insecables(` anexo a este orçamento${detalhe ? ` (${detalhe})` : ''}.`) },
       ])
     }
@@ -1325,11 +1334,14 @@ class DocumentVitfix extends MiseEnPageGabarit {
     const garantia = this.garantia
       ? `Garantia de ${this.garantia} sobre a execução dos trabalhos, a contar da data de receção, sem prejuízo das garantias legais imperativas e da garantia do fabricante para os produtos.`
       : 'A execução está coberta pela garantia legal aplicável, a contar da receção dos trabalhos, sem prejuízo da garantia do fabricante para os produtos.'
+    // Début du chantier saisi dans le devis : la clause du délai le reprend entre parenthèses, rattaché au début et non
+    // au délai (« …, a contar do início dos trabalhos (previsto para 10/12/2026). »).
+    const previsto = this.inicio() ? ` (previsto para ${this.inicio()})` : ''
     const clausulas: Array<[string, Fragment[]]> = [
       ['Preço', [{ texte: 'Preço global e fixo para os trabalhos identificados com o cliente, para o âmbito descrito, firme durante a validade do orçamento (' }, this.ouPointilles(this.validade()), { texte: ').' }]],
       ['IVA', this.clausulaIva()],
       ['Pagamento', this.clausulaPagamento()],
-      ['Prazo e condições climatéricas', [this.ouPointilles(this.prazo()), { texte: ', a contar do início dos trabalhos. Os trabalhos exteriores executam-se com tempo seco: com chuva ou condições climatéricas impeditivas, os trabalhos são reagendados e o prazo é prorrogado, sem qualquer penalização.' }]],
+      ['Prazo e condições climatéricas', [this.ouPointilles(this.prazo()), { texte: `, a contar do início dos trabalhos${previsto}. Os trabalhos exteriores executam-se com tempo seco: com chuva ou condições climatéricas impeditivas, os trabalhos são reagendados e o prazo é prorrogado, sem qualquer penalização.` }]],
       ['Trabalhos adicionais e situações ocultas', [{ texte: 'Qualquer trabalho não previsto no presente orçamento, ou tornado necessário por situações ocultas detetadas durante a execução, é objeto de orçamento complementar escrito e só é executado após aceitação do cliente.' }]],
       ['Garantia', [{ texte: insecables(`${garantia} Excluem-se o desgaste normal, os danos causados por terceiros ou por uso indevido e a falta de manutenção.`) }]],
       ['Danos preexistentes', [{ texte: 'O estado das zonas de intervenção é registado em fotografia antes do início dos trabalhos. Os danos preexistentes não são imputáveis à ' }, this.ouPointilles(this.nome()), { texte: '.' }]],

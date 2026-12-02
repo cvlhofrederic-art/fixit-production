@@ -202,4 +202,21 @@ describe('POST /api/document-cancel', () => {
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Test 500 error' }) as never)
     expect(res.status).toBe(500)
   })
+
+  it('compte invité dont la ligne d’équipe est illisible (panne) : 503 perimetre_illisible, rien n’est annulé', async () => {
+    // Avant le 28/11/2026 : 409 « aucune société active », sans code, comme si le compte avait été retiré.
+    mockGetAuthUser.mockResolvedValue({
+      id: '00000000-0000-4000-8000-0000000000a1',
+      app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: '00000000-0000-4000-8000-0000000000b1' },
+    })
+    mockCheckRateLimit.mockResolvedValue(true)
+    // La même chaîne sert à lire la ligne d'équipe du compte (resolveCompanyId, puis la relecture) : elle échoue.
+    mockSelectByNumero.mockResolvedValue({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } })
+    const { POST } = await import('@/app/api/document-cancel/route')
+    const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Erreur de saisie client' }) as never)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/pas pu être vérifié/i), code: 'perimetre_illisible' })
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
 })

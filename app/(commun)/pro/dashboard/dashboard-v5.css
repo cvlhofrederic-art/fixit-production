@@ -45,6 +45,8 @@
 .v5-sb-icon { width: 15px; text-align: center; font-size: 12px; flex-shrink: 0; }
 .v5-sb-label { overflow: hidden; text-overflow: ellipsis; }
 .v5-sb-badge { background: #E53935; color: #fff; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 8px; margin-left: auto; flex-shrink: 0; }
+/* Pastille « en service » de Fixy (rubrique Agents IA, BTP pro), reprise du menu du syndic v54 (.dotSt). */
+.v5-sb-pastille { width: 6px; height: 6px; border-radius: 50%; background: #3F7A60; margin-left: auto; flex-shrink: 0; }
 .v5-sb-bottom { border-top: 1px solid var(--v5-sidebar-border); padding-top: .4rem; margin-top: auto; }
 .v5-sb-i.logout { color: #E53935; }
 .v5-sb-i.logout:hover { background: #FFEBEE; border-left-color: #E53935; color: #C62828; }

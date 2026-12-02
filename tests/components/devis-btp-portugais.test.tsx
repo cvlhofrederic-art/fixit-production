@@ -362,3 +362,61 @@ describe('langue de la société, pas de l\'écran', () => {
     expect(await pdfTelecharge('Télécharger PDF')).toEqual({ locale: 'fr', taxe: 'TVA', designation: 'devis.designation' })
   })
 })
+
+// Demande de Frédéric du 01/12/2026 : « Dans les devis il faut pouvoir marquer quand commence le chantier aussi. On n'a
+// pas cette option, on n'a que le délai. » La date existait sous le nom « Date de prestation » / « Data da prestação » :
+// sur un devis, elle s'appelle maintenant « Début du chantier » / « Início da obra » (Obras la reprend déjà comme date de
+// début de l'obra importée) ; une facture garde « Date de prestation ».
+describe('début du chantier sur le devis', () => {
+  const BROUILLON = {
+    id: '6f1c2a34-0000-4000-8000-00000000d001', savedAt: '2026-12-01T10:00:00.000Z', docNumber: '', status: 'brouillon',
+    docType: 'devis', clientName: 'Cliente Teste', executionDelayDays: 15, executionDelayType: 'ouvres',
+    lines: [{ id: 1, description: 'Limpeza de telhado', qty: 1, unit: 'f', priceHT: 900, tvaRate: 23, totalHT: 900 }],
+    materialLines: [], fraisLines: [],
+  }
+  const brouillonsEnregistres = () => JSON.parse(localStorage.getItem(`fixit_drafts_${SOCIETE_PT.id}`) || '[]')
+
+  it('orçamento en portugais : champ date « Início da obra », plus « Data da prestação »', () => {
+    monter()
+    expect(screen.getByLabelText(/^Início da obra/)).toHaveAttribute('type', 'date')
+    expect(screen.queryByText('Data da prestação')).toBeNull()
+  })
+
+  it('devis en français : champ date « Début du chantier »', () => {
+    langue.locale = 'fr'
+    monter()
+    expect(screen.getByLabelText(/^Début du chantier/)).toHaveAttribute('type', 'date')
+    expect(screen.queryByText('Date de prestation')).toBeNull()
+  })
+
+  it('facture : le champ reste « Data da prestação » / « Date de prestation »', () => {
+    monter({ ...BROUILLON, docType: 'facture' })
+    expect(screen.getByLabelText(/^Data da prestação/)).toHaveAttribute('type', 'date')
+    expect(screen.queryByText('Início da obra')).toBeNull()
+    cleanup()
+    langue.locale = 'fr'
+    monter({ ...BROUILLON, docType: 'facture' })
+    expect(screen.getByLabelText(/^Date de prestation/)).toHaveAttribute('type', 'date')
+  })
+
+  it('date saisie : aperçu des mentions, enregistrée avec le devis et relue à la réouverture', async () => {
+    const { container } = monter(BROUILLON)
+    fireEvent.change(screen.getByLabelText(/^Início da obra/), { target: { value: '2026-12-10' } })
+    const mentions = container.querySelector('.dv-mentions')?.textContent || ''
+    expect(mentions).toContain('Prazo de execução estimado : 15 dias úteis.')
+    expect(mentions).toContain('Início da obra previsto em 10/12/2026.')
+    await waitFor(() => expect(brouillonsEnregistres()[0]?.prestationDate).toBe('2026-12-10'), { timeout: 5000 })
+    const [enregistre] = brouillonsEnregistres()
+    expect(enregistre.executionDelayDays).toBe(15)
+    cleanup()
+    monter(enregistre)
+    expect(screen.getByLabelText(/^Início da obra/)).toHaveValue('2026-12-10')
+  })
+
+  it('date saisie : passée au PDF du formulaire', async () => {
+    monter({ ...BROUILLON, id: '6f1c2a34-0000-4000-8000-00000000d002', sentAt: '2026-12-01T10:00:00.000Z', docNumber: 'ORC-2026-002', status: 'envoye', prestationDate: '2026-12-10' })
+    fireEvent.click(screen.getByText('Descarregar PDF'))
+    await waitFor(() => expect(pdf.entrees).toHaveLength(1))
+    expect(pdf.entrees[0].prestationDate).toBe('2026-12-10')
+  })
+})
