@@ -135,6 +135,16 @@ describe('Décision du 30/11/2026 (questions produit, F75) — réglages de rela
     expect(relancesSontParDefaut(ajustee)).toBe(false)
   })
 
+  it('un réglage propre à un service prévaut sur « relances » : la fiche n’est plus aux valeurs par défaut, même égales', () => {
+    const neuve = nouvelleFicheEntreprise()
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: {} })).toBe(true)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: undefined } })).toBe(true)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: DU_CABINET } })).toBe(false)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: RELANCES_PAR_DEFAUT } })).toBe(false)
+    const { texte } = enTeteDuModule('fiche-entreprise')
+    expect(texte).toContain('Limite connue : la comparaison se fait avec le réglage actuel du cabinet')
+  })
+
   it('en-tête : la décision F75 remplace la marque des valeurs par défaut', () => {
     const { texte } = enTeteDuModule('fiche-entreprise')
     expect(texte).toContain('Décision du 30/11/2026 (questions produit, F75) :')

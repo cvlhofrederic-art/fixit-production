@@ -14,7 +14,10 @@ import type { ServiceCabinet } from '@/lib/data/referentiels-gesteam-judiciaire'
  *   relevées dans Gestéam) sont gardées comme valeurs par défaut, à afficher sur la fiche avec la mention « valeurs par
  *   défaut du cabinet, à ajuster » (MENTION_RELANCES_PAR_DEFAUT ; affichage non codé : écran) ; le cabinet peut les
  *   changer une fois pour toutes dans un réglage commun, qui vaut pour toutes les nouvelles fiches
- *   (ReglagesCabinetFicheEntreprise.relancesParDefaut, passé à nouvelleFicheEntreprise ; absent : ces valeurs).
+ *   (ReglagesCabinetFicheEntreprise.relancesParDefaut, passé à nouvelleFicheEntreprise ; absent : ces valeurs). La
+ *   mention vaut tant que la fiche n'a ni réglage ajusté ni réglage propre à un service (relancesSontParDefaut). Limite
+ *   connue : la comparaison se fait avec le réglage actuel du cabinet ; la fiche ne garde pas l'origine de ses valeurs,
+ *   et une fiche créée avant un changement de ce réglage n'est plus vue « par défaut ».
  * - Décision du 30/11/2026 (questions produit, F80) : la fiche porte le champ « lien avec le cabinet ou ses
  *   collaborateurs » (FicheEntreprise.lienCabinet, LIBELLE_LIEN_CABINET) : « aucun » ou « lien déclaré », avec la nature
  *   du lien, la date de la déclaration et son auteur (declarerLienCabinet) ; chaque demande le reprend automatiquement
@@ -235,9 +238,15 @@ function relancesDUneFicheNeuve(reglages: ReglagesCabinetFicheEntreprise): Relan
 
 /**
  * Les réglages de relance de la fiche sont encore ceux d'une fiche neuve (réglage du cabinet, sinon RELANCES_PAR_DEFAUT) :
- * la fiche les montre alors avec MENTION_RELANCES_PAR_DEFAUT (F75 ; affichage non codé).
+ * la fiche les montre alors avec MENTION_RELANCES_PAR_DEFAUT (F75 ; affichage non codé). Un réglage propre à un service
+ * (relancesParService), qui prévaut sur `relances` (relance-demandes.ts), est un ajustement : la fiche n'est plus « par
+ * défaut », même à valeurs égales. Limite connue : voir l'en-tête (comparaison avec le réglage actuel du cabinet).
  */
-export function relancesSontParDefaut(fiche: Pick<FicheEntreprise, 'relances'>, reglages: ReglagesCabinetFicheEntreprise = {}): boolean {
+export function relancesSontParDefaut(
+  fiche: Pick<FicheEntreprise, 'relances' | 'relancesParService'>,
+  reglages: ReglagesCabinetFicheEntreprise = {},
+): boolean {
+  if (Object.values(fiche.relancesParService ?? {}).some(Boolean)) return false
   const neuves = relancesDUneFicheNeuve(reglages)
   return COLONNES_RELANCE.every((colonne) => {
     const [a, b] = [fiche.relances[colonne], neuves[colonne]]
