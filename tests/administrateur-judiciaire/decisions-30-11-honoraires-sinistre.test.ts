@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { creerRattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
-import { creerElement, preparerFacture, qualifierElement, type SaisieElement } from '@/lib/administrateur-judiciaire/domain/honoraires-facturation'
+import { creerElement, preparerFacture, qualifierElement } from '@/lib/administrateur-judiciaire/domain/honoraires-facturation'
 import {
   HEURES_A_L_OUVERTURE_SINISTRE,
   cadreRemunerationDuRegime,
@@ -14,6 +12,7 @@ import {
   type CadreRemunerationSinistre,
   type OuvertureSinistre,
 } from '@/lib/administrateur-judiciaire/domain/honoraires-sinistre'
+import { commentaireAvant, DECISION, saisie } from './aide-decisions-30-11'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -22,33 +21,6 @@ import { enTeteDuModule } from './en-tete-module'
  * d'un sinistre en administration provisoire, justificatif pour le juge à 500 lots et plus). Domaine seul. Données
  * fictives.
  */
-
-const DECISION = (n: number): RegExp => new RegExp(String.raw`Décision du 30/11/2026 \(questions produit, F${n}\)`)
-
-/** Commentaire qui précède une déclaration du module (ramené sur une ligne). */
-function commentaireAvant(module: string, declaration: string): string {
-  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8').replaceAll('\r\n', '\n')
-  const fin = source.indexOf(declaration)
-  if (fin < 0) throw new Error(`${module} : « ${declaration} » introuvable.`)
-  return source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n\s*\*\s+/g, ' ')
-}
-
-const saisie = (surcharge: Partial<SaisieElement> = {}): SaisieElement => ({
-  id: 'el-1',
-  coproprieteId: 'copro-bois-fictif',
-  mandatId: 'mandat-gestion',
-  date: '2026-10-05',
-  dossier: 'Gestion',
-  nature: 'Honoraires',
-  tarif: 'Gestion - HONORAIRES',
-  calcul: 'Coût unitaire',
-  quantite: 1,
-  prixUnitaireHtDixMilliemes: 10_000_000,
-  soumisTva: true,
-  tauxTvaPct: 20,
-  destinataire: 'Syndicat des copropriétaires',
-  ...surcharge,
-})
 
 
 // ─── C.1 — Honoraires de sinistre (F6, F7) ──────────────────────────────────────────────────

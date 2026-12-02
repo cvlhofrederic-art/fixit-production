@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { creerRattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
 import { creerElement, type ElementAFacturer, type SaisieElement } from '@/lib/administrateur-judiciaire/domain/honoraires-facturation'
@@ -15,6 +13,7 @@ import {
   type FaitsDeductionsMandat,
 } from '@/lib/administrateur-judiciaire/domain/honoraires-tableau'
 import type { AffectationMandat } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
+import { commentaireAvant, DECISION, saisie } from './aide-decisions-30-11'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -24,34 +23,7 @@ import { enTeteDuModule } from './en-tete-module'
  * aucune table. Données fictives.
  */
 
-const DECISION = (n: number): RegExp => new RegExp(String.raw`Décision du 30/11/2026 \(questions produit, F${n}\)`)
-
-/** Commentaire qui précède une déclaration du module (ramené sur une ligne). */
-function commentaireAvant(module: string, declaration: string): string {
-  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8').replaceAll('\r\n', '\n')
-  const fin = source.indexOf(declaration)
-  if (fin < 0) throw new Error(`${module} : « ${declaration} » introuvable.`)
-  return source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n\s*\*\s+/g, ' ')
-}
-
 // ─── C.1 — Tableau des honoraires (F1, F2, F4) ──────────────────────────────────────────────
-
-const saisie = (surcharge: Partial<SaisieElement> = {}): SaisieElement => ({
-  id: 'el-1',
-  coproprieteId: 'copro-bois-fictif',
-  mandatId: 'mandat-gestion',
-  date: '2026-10-05',
-  dossier: 'Gestion',
-  nature: 'Honoraires',
-  tarif: 'Gestion - HONORAIRES',
-  calcul: 'Coût unitaire',
-  quantite: 1,
-  prixUnitaireHtDixMilliemes: 10_000_000,
-  soumisTva: true,
-  tauxTvaPct: 20,
-  destinataire: 'Syndicat des copropriétaires',
-  ...surcharge,
-})
 
 const creer = (s: Partial<SaisieElement> = {}): ElementAFacturer => creerElement(saisie(s), 'judiciaire')
 
@@ -319,6 +291,20 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     expect(() =>
       tableau([{ mandatId: 'mandat-ap', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: -5, deductionHtEquivalentCentimes: 0 }] }]),
     ).toThrow(/assureur/i)
+  })
+
+  it('refus : équivalent HT de la déduction de l’assureur invalide ; frais imputés sans référence d’ordonnance ou au montant invalide', () => {
+    expect(() =>
+      tableau([{ mandatId: 'mandat-ap', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: 5, deductionHtEquivalentCentimes: -1 }] }]),
+    ).toThrow(/équivalent HT/i)
+    expect(() => tableau([{ mandatId: 'mandat-ap', fraisImputesAuSyndic: { ordonnance: '  ', montantCentimes: 80_000 } }])).toThrow(/référence de l'ordonnance/)
+    expect(() => tableau([{ mandatId: 'mandat-ap', fraisImputesAuSyndic: { ordonnance: 'Ordonnance du 03/09/2026', montantCentimes: -1 } }])).toThrow(/frais imputés au syndic/)
+  })
+
+  it('frais imputés au syndic sans montant : « montant non précisé », rien n’est déduit', () => {
+    const t = tableau([{ mandatId: 'mandat-ap', fraisImputesAuSyndic: { ordonnance: 'Ordonnance du 03/09/2026', montantCentimes: null } }])
+    expect(t.lignes[0].deductions.totalHtCentimes).toBe(0)
+    expect(t.signalements[0].message).toMatch(/montant non précisé/)
   })
 
   it('un mandat sans élément dans la période n’a pas de ligne : ses déductions n’apparaissent pas', () => {

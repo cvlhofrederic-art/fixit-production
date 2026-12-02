@@ -612,19 +612,21 @@ export function instancierModeleSansEtapesNeesDuCourrier(
       (etape.delaiJours ?? 0) > 0 &&
       complet.etapes.slice(i + 1).some((suivante) => gardees.has(suivante.etapeType) && suivante.delaiJours !== null),
   )
-  const une = etapesNeesDuCourrier.length === 1
   return {
     liste: instancierModele(allege, { ...instanciation, ids }),
     etapesNeesDuCourrier,
     limitesAvancees,
-    message:
-      etapesNeesDuCourrier.length === 0
-        ? null
-        : `Liste « ${complet.titre} » créée sans ${titres} : ${une ? 'cette étape naît' : 'ces étapes naissent'} du courrier (règle active du cabinet, J64), à l’envoi du courrier que la règle vise.` +
-          (limitesAvancees
-            ? ` Le délai ${une ? 'de cette étape' : 'de ces étapes'} n’est plus compté : les limites des étapes suivantes sont avancées d’autant.`
-            : ''),
+    message: etapesNeesDuCourrier.length === 0 ? null : messageEtapesNeesDuCourrier(complet.titre, titres, etapesNeesDuCourrier.length === 1, limitesAvancees),
   }
+}
+
+/** Message de la liste créée sans les étapes nées du courrier (J64) ; `une` : une seule étape retirée. */
+function messageEtapesNeesDuCourrier(titreListe: string, titres: string, une: boolean, limitesAvancees: boolean): string {
+  const naissance = une ? 'cette étape naît' : 'ces étapes naissent'
+  const debut = `Liste « ${titreListe} » créée sans ${titres} : ${naissance} du courrier (règle active du cabinet, J64), à l’envoi du courrier que la règle vise.`
+  if (!limitesAvancees) return debut
+  const delai = une ? 'de cette étape' : 'de ces étapes'
+  return `${debut} Le délai ${delai} n’est plus compté : les limites des étapes suivantes sont avancées d’autant.`
 }
 
 // ─── Lecture des deux champs de l'étape ─────────────────────────────────────────────────────

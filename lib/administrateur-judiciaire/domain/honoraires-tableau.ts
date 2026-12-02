@@ -621,6 +621,30 @@ function couvreTouteLaMission(mandatId: string, mission: FaitsDeductionsMandat['
   return periode.du <= mission.du && periode.au >= mission.au
 }
 
+/** Refus : montant de déduction de l'assureur ou équivalent HT invalide. */
+function verifierSoldesSinistres(mandatId: string, soldes: NonNullable<FaitsDeductionsMandat['soldesSinistres']>): void {
+  for (const solde of soldes) {
+    verifierCentimes(solde.deductionCentimes, `Mandat ${mandatId} : déduction de l'assureur`)
+    if (solde.deductionHtEquivalentCentimes !== null)
+      verifierCentimes(solde.deductionHtEquivalentCentimes, `Mandat ${mandatId} : équivalent HT de la déduction de l'assureur`)
+  }
+}
+
+/** Refus : ordonnance qui impute les frais au syndic sans référence, ou montant invalide. */
+function verifierFraisImputes(mandatId: string, frais: { ordonnance: string; montantCentimes: number | null }): void {
+  if (!frais.ordonnance.trim()) throw new Error(`Mandat ${mandatId} : référence de l'ordonnance qui impute les frais au syndic attendue.`)
+  if (frais.montantCentimes !== null) verifierCentimes(frais.montantCentimes, `Mandat ${mandatId} : frais imputés au syndic`)
+}
+
+/** Total TTC des déductions de l'assureur, et total HT (null dès qu'un solde n'a pas d'équivalent HT). */
+function totauxAssureur(soldes: NonNullable<FaitsDeductionsMandat['soldesSinistres']>): { assureurTtcCentimes: number; assureurHtCentimes: number | null } {
+  const equivalents = soldes.map((solde) => solde.deductionHtEquivalentCentimes)
+  return {
+    assureurTtcCentimes: soldes.reduce((s, solde) => s + solde.deductionCentimes, 0),
+    assureurHtCentimes: equivalents.every((ht): ht is number => ht !== null) ? equivalents.reduce((s, ht) => s + ht, 0) : null,
+  }
+}
+
 /**
  * Faits contrôlés, par mandat, pour un tableau de la période donnée. Refus : mandat vide ou cité deux fois, montant ou
  * nombre de lots invalides, soldes de sinistres sans leur cadre, période de mission invalide. Signalements, dans
@@ -634,25 +658,17 @@ function faitsParMandat(faits: readonly FaitsDeductionsMandat[], periode: { du: 
     if (parMandat.has(mandatId)) throw new Error(`Déductions : mandat ${mandatId} cité deux fois.`)
     const { reductionAdHocHtCentimes, signalements } = reductionApresMandatAdHoc(mandatId, fait.mandatAdHocPrecedent)
     const soldes = fait.soldesSinistres ?? []
-    for (const solde of soldes) {
-      verifierCentimes(solde.deductionCentimes, `Mandat ${mandatId} : déduction de l'assureur`)
-      if (solde.deductionHtEquivalentCentimes !== null)
-        verifierCentimes(solde.deductionHtEquivalentCentimes, `Mandat ${mandatId} : équivalent HT de la déduction de l'assureur`)
-    }
+    verifierSoldesSinistres(mandatId, soldes)
     const cadre = cadreDesSoldes(mandatId, fait)
-    const equivalents = soldes.map((solde) => solde.deductionHtEquivalentCentimes)
-    const assureurTtcCentimes = soldes.reduce((s, solde) => s + solde.deductionCentimes, 0)
+    const { assureurTtcCentimes, assureurHtCentimes } = totauxAssureur(soldes)
     const frais = fait.fraisImputesAuSyndic ?? null
-    if (frais !== null) {
-      if (!frais.ordonnance.trim()) throw new Error(`Mandat ${mandatId} : référence de l'ordonnance qui impute les frais au syndic attendue.`)
-      if (frais.montantCentimes !== null) verifierCentimes(frais.montantCentimes, `Mandat ${mandatId} : frais imputés au syndic`)
-    }
+    if (frais !== null) verifierFraisImputes(mandatId, frais)
     const couverte = couvreTouteLaMission(mandatId, fait.periodeMission, periode)
     const deductionChiffree = reductionAdHocHtCentimes > 0 || assureurTtcCentimes > 0
     parMandat.set(mandatId, {
       reductionAdHocHtCentimes,
       assureurTtcCentimes,
-      assureurHtCentimes: equivalents.every((ht): ht is number => ht !== null) ? equivalents.reduce((s, ht) => s + ht, 0) : null,
+      assureurHtCentimes,
       signalements: [
         ...signalements,
         ...(cadre === 'remuneration_fixee_par_le_juge' && assureurTtcCentimes > 0 ? [signalementAssureurPresenteAuJuge(mandatId)] : []),

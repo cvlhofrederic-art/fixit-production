@@ -31,7 +31,6 @@ import {
   courrierOrigineDeLElement,
   creerElement,
   type ElementAFacturer,
-  type SaisieElement,
 } from '@/lib/administrateur-judiciaire/domain/honoraires-facturation'
 import {
   ETAPE_TYPE_COPIE_AU_CS_POUR_INFO,
@@ -46,6 +45,7 @@ import {
   renommerModele,
   type ModeleListeControle,
 } from '@/lib/administrateur-judiciaire/domain/modeles-etapes'
+import { commentaireAvant, DECISION, saisie } from './aide-decisions-30-11'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -55,33 +55,6 @@ import { enTeteDuModule } from './en-tete-module'
  * l'enchaînement), F27 (relance d'une étape automatique : 30 jours) et F28 (accusé de réalisation sans adresse
  * électronique). Domaine seul : aucun écran, aucune table. Données fictives.
  */
-
-const DECISION = (n: number): RegExp => new RegExp(String.raw`Décision du 30/11/2026 \(questions produit, F${n}\)`)
-
-/** Commentaire qui précède une déclaration du module (ramené sur une ligne). */
-function commentaireAvant(module: string, declaration: string): string {
-  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8').replaceAll('\r\n', '\n')
-  const fin = source.indexOf(declaration)
-  if (fin < 0) throw new Error(`${module} : « ${declaration} » introuvable.`)
-  return source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n\s*\*\s+/g, ' ')
-}
-
-const saisie = (surcharge: Partial<SaisieElement> = {}): SaisieElement => ({
-  id: 'el-1',
-  coproprieteId: 'copro-bois-fictif',
-  mandatId: 'mandat-gestion',
-  date: '2026-10-05',
-  dossier: 'Gestion',
-  nature: 'Honoraires',
-  tarif: 'Gestion - HONORAIRES',
-  calcul: 'Coût unitaire',
-  quantite: 1,
-  prixUnitaireHtDixMilliemes: 10_000_000,
-  soumisTva: true,
-  tauxTvaPct: 20,
-  destinataire: 'Syndicat des copropriétaires',
-  ...surcharge,
-})
 
 
 // ─── C.4 — Lignes d'honoraires d'un courrier (F22) ──────────────────────────────────────────
