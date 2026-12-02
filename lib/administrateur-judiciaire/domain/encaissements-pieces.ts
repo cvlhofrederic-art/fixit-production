@@ -1,5 +1,6 @@
 import { estCompteDuFondsTravaux, type MarquesFondsTravaux } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { ajouterJours, dateIsoVersFr, estAnneeImprobable, estDateIsoValide, messagePlausibilite } from '@/lib/administrateur-judiciaire/domain/dates'
+import { FAMILLE_ANNULATION_ERREUR_DE_SAISIE } from '@/lib/administrateur-judiciaire/domain/familles-traitement'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { numeroCompteCoproprietaire, type CompteCoproprietaire } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import {
@@ -241,7 +242,7 @@ export interface AnnulationEncaissement {
    * saisie : la note de correction, avec le numéro de la pièce d'origine.
    */
   piece: string
-  /** Traitement « Annulation d'encaissement » qui porte l'écriture contraire. */
+  /** Traitement qui porte l'écriture contraire : « Annulation d'encaissement », ou, pour une erreur de saisie, « Annulation d'encaissement pour erreur de saisie ». */
   traitementId: string
   /** Date de l'écriture contraire : la date du fait, ou le premier jour ouvert si elle tombe en période close (J67, R123). */
   dateComptable: string
@@ -716,13 +717,19 @@ export function traitementEncaissements(
 
 // ─── Annulation d'un encaissement (décision du 20/11/2026, partie C, F110) ─────────────────
 
-/** Famille de l'écriture contraire d'un encaissement annulé (référentiel FAMILLE_TRAITEMENT, bloc Encaissement). */
+/**
+ * Famille de l'écriture contraire d'un encaissement rejeté par la banque (référentiel FAMILLE_TRAITEMENT, bloc
+ * Encaissement). L'annulation pour erreur de saisie a la sienne (FAMILLE_ANNULATION_ERREUR_DE_SAISIE, familles-traitement.ts :
+ * décision du 30/11/2026, question 12).
+ */
 export const FAMILLE_ANNULATION_ENCAISSEMENT: FamilleTraitement = "Annulation d'encaissement"
+export { FAMILLE_ANNULATION_ERREUR_DE_SAISIE }
 
 /**
  * Famille des écritures internes au compte 450, sans banque (référentiel FAMILLE_TRAITEMENT, bloc Mouvements) : pièce de
- * reclassement d'une réimputation dans l'ordre des dates (reimputation-encaissements.ts) et sa contre-passation. 🔵 Son
- * usage dans Gestéam n'a pas été observé (à valider : db/encaissements.ts).
+ * reclassement d'une réimputation dans l'ordre des dates (reimputation-encaissements.ts) et sa contre-passation. Décision
+ * du 30/11/2026 (question 3) : cette famille est gardée pour la pièce de reclassement. 🔵 Son usage dans Gestéam n'a pas
+ * été observé.
  */
 export const FAMILLE_CORRECTION_MOUVEMENTS: FamilleTraitement = 'Correction de mouvements'
 
@@ -1029,7 +1036,7 @@ export const MOTIFS_ERREUR_DE_SAISIE = ['montant', 'compte', 'doublon'] as const
 export type MotifErreurDeSaisie = (typeof MOTIFS_ERREUR_DE_SAISIE)[number]
 
 export interface SaisieAnnulationPiece {
-  /** Identifiant du traitement « Annulation d'encaissement » à créer. */
+  /** Identifiant du traitement « Annulation d'encaissement pour erreur de saisie » à créer. */
   id: string
   /** Jour de la correction (AAAA-MM-JJ) : date de l'écriture contraire, et de la correction des reclassements. */
   date: string
@@ -1075,8 +1082,9 @@ function verifierAAnnulerPourErreur(e: EncaissementEnregistre, ecriture: Traitem
 /**
  * Décision du 24/11/2026 (question 6, option 4) — annulation d'une pièce d'encaissement pour ERREUR DE SAISIE (montant,
  * compte, doublon), à part du rejet de la banque : écriture contraire de TOUTE la pièce, 512 compris, dans un traitement
- * « Annulation d'encaissement » (🔵 seule paire d'annulation du référentiel ; à valider) qui renvoie (annule) à la pièce,
- * daté du jour de la correction, jamais avant elle. Chaque encaissement de la pièce passe « Annulé », `nature:
+ * « Annulation d'encaissement pour erreur de saisie » (décision du 30/11/2026, question 12 : famille propre, que le journal
+ * distingue du rejet de la banque ; familles-traitement.ts) qui renvoie (annule) à la pièce, daté du jour de la correction,
+ * jamais avant elle. Chaque encaissement de la pièce passe « Annulé », `nature:
  * 'erreur-saisie'`, avec le motif, la note de correction (numéro de la pièce d'origine) et la mention. Les lignes de
  * chaque encaissement sont retrouvées dans la pièce (mêmes lignes que le rejet de la banque) ; TOUTES les lignes de la
  * pièce doivent être prises, sinon refus (elle porte autre chose que les encaissements passés). Pour les encaissements
@@ -1103,9 +1111,9 @@ export function annulerPieceEncaissements(
   }
   const lignes = aContrePasser.flatMap((l) => l.origine)
   const piece = `Note de correction du ${dateIsoVersFr(saisie.date)} (pièce d'origine n° ${saisie.numeroPiece})`
-  const { date: dateComptable } = dateHorsVerrou(verrou, { dateDuFait: saisie.date, reference: piece, famille: FAMILLE_ANNULATION_ENCAISSEMENT, comptes: lignes.map((l) => l.compte) })
+  const { date: dateComptable } = dateHorsVerrou(verrou, { dateDuFait: saisie.date, reference: piece, famille: FAMILLE_ANNULATION_ERREUR_DE_SAISIE, comptes: lignes.map((l) => l.compte) })
   const traitement = creerTraitement(
-    { id: saisie.id, famille: FAMILLE_ANNULATION_ENCAISSEMENT, date: dateComptable, annule: ecriture.id, mouvements: lignes.map(contrePassee) },
+    { id: saisie.id, famille: FAMILLE_ANNULATION_ERREUR_DE_SAISIE, date: dateComptable, annule: ecriture.id, mouvements: lignes.map(contrePassee) },
     { verrou },
   )
   const correction = traitementCorrection(aContrePasser.flatMap((l) => l.correction), { id: saisie.correctionId ?? '', date: dateComptable }, verrou)

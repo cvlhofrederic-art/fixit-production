@@ -1373,7 +1373,8 @@ describe('Décision du 24/11/2026 (question 6, option 4) — annulation d’une 
     )
     expect(await compter()).toEqual(avant)
     const { piece, annulation, correction, encaissements, postes } = await corriger(doublon.piece.id, {}, { actor: 'test' })
-    expect(annulation).toMatchObject({ numero: 5, famille: "Annulation d'encaissement", date: '2027-02-15', statut: 'Enregistré', coproprieteId: 'C1', mandatId: 'M1' })
+    // Décision du 30/11/2026 (question 12) : une famille propre, que le journal distingue du rejet de la banque.
+    expect(annulation).toMatchObject({ numero: 5, famille: "Annulation d'encaissement pour erreur de saisie", date: '2027-02-15', statut: 'Enregistré', coproprieteId: 'C1', mandatId: 'M1' })
     expect(annulation.traitement.annule).toBe(doublon.piece.id)
     expect(sansTraitement(annulation.traitement.mouvements)).toEqual([
       { compte: 'ACAC.51200.00000.0', sens: 'credit', montantCentimes: 27_000 },
@@ -1418,7 +1419,7 @@ describe('Décision du 24/11/2026 (question 6, option 4) — annulation d’une 
       { ...OPTIONS, famille: 'Fichier Virement reçus' },
     )
     const { annulation, encaissements, piece } = await corriger(lot.piece.id, { motif: 'compte', explication: 'fichier de virements d’un autre syndicat' })
-    expect(annulation.famille).toBe("Annulation d'encaissement")
+    expect(annulation.famille).toBe("Annulation d'encaissement pour erreur de saisie")
     expect(annulation.traitement.mouvements.map((m) => [m.sens, m.compte, m.montantCentimes])).toEqual([
       ['credit', 'ACAC.51200.00000.0', 20_000],
       ['debit', 'ACAC.45000.00001.0', 20_000],
@@ -1565,11 +1566,16 @@ describe('Décision du 24/11/2026 (question 6, option 4) — annulation d’une 
     await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, 'inconnue')).rejects.toThrow(sansEcritureContraire)
     await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, autre.piece.id)).rejects.toThrow(sansEcritureContraire)
     await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, rejetAutre.piece.id)).rejects.toThrow(sansEcritureContraire)
-    // Le rejet de la banque d'enc-b renvoie bien à la pièce du lot, mais enc-a reste actif : la pièce ne passe pas « Annulé ».
-    await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, rejet.piece.id)).rejects.toThrow(
-      /Pièce n° 3 : l'écriture contraire n° 5 ne contre-passe pas toutes ses lignes \(rejet de la banque d'un seul encaissement \?\) ; la pièce ne passe « Annulé » qu'avec l'écriture contraire de toute la pièce/,
-    )
+    // Décision du 30/11/2026 (question 12) : le rejet de la banque d'enc-b renvoie bien à la pièce du lot, mais sa famille,
+    // « Annulation d'encaissement », n'est pas celle de l'annulation pour erreur de saisie : la pièce ne passe pas « Annulé ».
+    await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, rejet.piece.id)).rejects.toThrow(sansEcritureContraire)
+    await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, rejet.piece.id)).rejects.toThrow(/« Annulation d'encaissement pour erreur de saisie », même syndicat, renvoi à la pièce/)
     expect(await compter()).toEqual(avant)
+    // Une écriture de la bonne famille qui ne contre-passe qu'une partie de la pièce (enc-a reste actif) est refusée aussi.
+    await ajDb.traitements.update(rejet.piece.id, { famille: "Annulation d'encaissement pour erreur de saisie" })
+    await expect(marquerPieceEncaissementsAnnulee(lot.piece.id, rejet.piece.id)).rejects.toThrow(
+      /Pièce n° 3 : l'écriture contraire n° 5 ne contre-passe pas toutes ses lignes ; la pièce ne passe « Annulé » qu'avec l'écriture contraire de toute la pièce/,
+    )
     expect((await ajDb.traitements.get(lot.piece.id))?.statut).toBe('Enregistré')
     // Écriture contraire d'un autre syndicat (D1), puis pièce déjà imputée.
     await ajDb.traitements.update(rejet.piece.id, { coproprieteId: 'C2' })
