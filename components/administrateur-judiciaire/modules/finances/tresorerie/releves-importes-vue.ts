@@ -18,7 +18,9 @@ import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@
  *   un même import, l'ordre du fichier. Chaque relevé d'un import a son propre instant d'enregistrement : c'est
  *   `importId` qui les relie ; un relevé gardé avant ce champ forme un import à lui seul.
  * - « Annuler tout l'import » (décision du 02/12/2026, point 913 · 4, choix A) : proposé une fois par fichier, sur son
- *   premier relevé en place dans l'ordre de l'affichage, si le fichier a encore au moins deux relevés en place.
+ *   premier relevé en place dans l'ordre de l'affichage, si le fichier a encore au moins deux relevés en place. Son nom
+ *   et l'annonce de sa réussite disent la période de ces relevés (retour de la relecture du 02/12/2026) : deux imports du
+ *   même jour sur le même compte ne se distinguaient pas.
  * 🔵 Choix à valider : ordre, colonnes, dix relevés montrés d'abord, relevés annulés montrés.
  */
 
@@ -70,6 +72,12 @@ function nomDeLaFiche(releve: ReleveImporte, comptes: readonly CompteAffiche[]):
 export const periodeDuReleve = (releve: Pick<ReleveImporte, 'dateOuverture' | 'dateCloture'>): string =>
   `du ${dateIsoVersFr(releve.dateOuverture)} au ${dateIsoVersFr(releve.dateCloture)}`
 
+/** Période couverte par des relevés, au moins un : de la première ouverture à la dernière clôture. */
+function periodeCouverte(releves: readonly ReleveImporte[]): string {
+  const dates = releves.flatMap((releve) => [releve.dateOuverture, releve.dateCloture]).sort((a, b) => a.localeCompare(b))
+  return dates.length > 0 ? periodeDuReleve({ dateOuverture: dates[0], dateCloture: dates[dates.length - 1] }) : ''
+}
+
 function ligne(releve: ReleveListe, comptes: readonly CompteAffiche[]): LigneReleveImporte {
   const compte = nomDeLaFiche(releve, comptes),
     periode = periodeDuReleve(releve),
@@ -104,7 +112,8 @@ function avecImportsEntiers(lignes: readonly LigneReleveImporte[]): LigneReleveI
     const { importId } = uneLigne.releve,
       duFichier = (importId && enPlace.get(importId)) || []
     if (!importId || duFichier.length < 2 || duFichier[0] !== uneLigne) return uneLigne
-    const nomBouton = `Annuler tout l’import du ${uneLigne.importeLe}, ${duFichier.length} relevés, ${uneLigne.compte}`
+    const periode = periodeCouverte(duFichier.map(({ releve }) => releve)),
+      nomBouton = `Annuler tout l’import du ${uneLigne.importeLe}, ${duFichier.length} relevés ${periode}, ${uneLigne.compte}`
     return { ...uneLigne, importEntier: { importId, nomBouton } }
   })
 }
@@ -216,25 +225,33 @@ export const textesAnnulationReleve = (uneLigne: LigneReleveImporte, constat: Co
   phrases: phrasesConfirmation(constat),
 })
 
-/** Ce qu'un import annulé a de commun : son jour et les fiches de compte touchées (une seule en pratique). */
-function reperesImport(constat: ControleAnnulationImport, comptes: readonly CompteAffiche[]): { objet: string; comptes: string } {
+/** Ce qu'un import annulé a de commun : son jour, la période de ses relevés et les fiches de compte touchées (une seule en pratique). */
+function reperesImport(constat: ControleAnnulationImport, comptes: readonly CompteAffiche[]): { objet: string; periode: string; comptes: string } {
   const releves = constat.releves.map(({ releve }) => releve)
   return {
     objet: `Import du ${releves.length > 0 ? dateIsoVersFr(releves[0].dateImport) : '—'}`,
+    periode: periodeCouverte(releves),
     comptes: [...new Set(releves.map((releve) => nomDeLaFiche(releve, comptes)))].join(', '),
   }
+}
+
+/** « · dont 2 relevés repris en partie » ; vide : aucun. */
+function dontReprisEnPartie(releves: readonly ReleveImporte[]): string {
+  const nombre = releves.filter(reprisEnPartie).length
+  if (nombre === 0) return ''
+  return ` · dont ${nombre} ${nombre > 1 ? 'relevés repris' : 'relevé repris'} en partie`
 }
 
 /** Textes de « Annuler tout l'import » : nombre de relevés et de lignes, période couverte, comptes touchés. */
 export function textesAnnulationImport(constat: ControleAnnulationImport, comptes: readonly CompteAffiche[]): TextesAnnulation {
   const releves = constat.releves.map(({ releve }) => releve),
     formats = [...new Set(releves.map((releve) => LIBELLES_FORMAT_RELEVE[releve.format]))].join(', '),
-    dates = releves.flatMap((releve) => [releve.dateOuverture, releve.dateCloture]).sort((a, b) => a.localeCompare(b)),
-    periode = dates.length > 0 ? `, ${periodeDuReleve({ dateOuverture: dates[0], dateCloture: dates[dates.length - 1] })}` : ''
+    { objet, periode, comptes: touches } = reperesImport(constat, comptes)
   return {
     titre: 'Annuler tout l’import',
-    ...reperesImport(constat, comptes),
-    resume: `${formats} · ${releves.length} relevés${periode} · ${compterLignes(constat.lignes)}${releves.some(reprisEnPartie) ? ' (repris en partie)' : ''}`,
+    objet,
+    comptes: touches,
+    resume: `${formats} · ${releves.length} relevés, ${periode} · ${compterLignes(constat.lignes)}${dontReprisEnPartie(releves)}`,
     phrases: phrasesConfirmationImport(constat),
   }
 }
@@ -245,11 +262,11 @@ export function resultatAnnulationImport(
   comptes: readonly CompteAffiche[],
   fait: { releves: number; lignes: number },
 ): { desc: string; annonce: string } {
-  const { objet, comptes: touches } = reperesImport(constat, comptes),
+  const { objet, periode, comptes: touches } = reperesImport(constat, comptes),
     releves = `${fait.releves} relevés`
   return {
     desc: `${objet}\u00A0: ${releves} annulés (${compterLignes(fait.lignes)}) sur «\u00A0${touches}\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
-    annonce: `${objet} annulé\u00A0: ${releves}.`,
+    annonce: `${objet} annulé\u00A0: ${releves} ${periode}.`,
   }
 }
 

@@ -12,6 +12,8 @@ import {
   phrasesConfirmation,
   phrasesConfirmationImport,
   RELEVES_MONTRES,
+  resultatAnnulationImport,
+  textesAnnulationImport,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { RelevesImportesListe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesListe'
 import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
@@ -285,10 +287,10 @@ describe('lignes de la liste (fonctions pures)', () => {
         .filter((ligne) => ligne.importEntier !== null)
         .map((ligne) => [ligne.id, ligne.importEntier?.importId, ligne.importEntier?.nomBouton])
     const trois = [1, 2, 3].map((rang) => releve(`t${rang}`, { importId: 'I1', rang }))
-    expect(proposes(trois)).toEqual([['t1', 'I1', 'Annuler tout l’import du 20/11/2026, 3 relevés, Compte inconnu']])
+    expect(proposes(trois)).toEqual([['t1', 'I1', 'Annuler tout l’import du 20/11/2026, 3 relevés du 01/10/2026 au 31/10/2026, Compte inconnu']])
     // Le premier est déjà annulé : le bouton passe au suivant, et ne compte que les relevés en place.
     expect(proposes([{ ...trois[0], annulation }, trois[1], trois[2]])).toEqual([
-      ['t2', 'I1', 'Annuler tout l’import du 20/11/2026, 2 relevés, Compte inconnu'],
+      ['t2', 'I1', 'Annuler tout l’import du 20/11/2026, 2 relevés du 01/10/2026 au 31/10/2026, Compte inconnu'],
     ])
     expect(proposes([{ ...trois[0], annulation }, { ...trois[1], annulation }, trois[2]])).toEqual([])
     // Un seul relevé par fichier, ou relevés gardés avant l'identifiant d'import : jamais proposé.
@@ -296,6 +298,55 @@ describe('lignes de la liste (fonctions pures)', () => {
     expect(proposes([releve('a'), releve('b')])).toEqual([])
     // Deux fichiers : un bouton chacun.
     expect(proposes([...trois, ...[1, 2].map((rang) => releve(`u${rang}`, { importId: 'I2', rang }))]).map(([id]) => id).sort()).toEqual(['t1', 'u1'])
+  })
+
+  // Retour de la relecture du 02/12/2026 : même jour, même compte, même nombre de relevés.
+  it('deux imports du même jour sur le même compte : deux noms de bouton et deux annonces, par la période des relevés en place', () => {
+    const jours = (importId: string, debuts: readonly string[]) =>
+      debuts.map((debut, rang) => releve(`${importId}-${rang}`, { importId, rang: rang + 1, dateOuverture: debut, dateCloture: debut }))
+    const mars = jours('I1', ['2026-03-03', '2026-03-01', '2026-03-02']),
+      avril = jours('I2', ['2026-04-01', '2026-04-02'])
+    // Le relevé du 03/03 est déjà annulé : la période est celle des relevés en place.
+    mars[0] = { ...mars[0], annulation: { le: '2026-11-21', motif: 'autre', precision: 'Essai', lignes: 12, aVentiler: 0 } }
+    const noms = lignesRelevesImportes([...mars, ...avril], []).flatMap((ligne) => (ligne.importEntier ? [ligne.importEntier.nomBouton] : []))
+    expect([...noms].sort()).toEqual([
+      'Annuler tout l’import du 20/11/2026, 2 relevés du 01/03/2026 au 02/03/2026, Compte inconnu',
+      'Annuler tout l’import du 20/11/2026, 2 relevés du 01/04/2026 au 02/04/2026, Compte inconnu',
+    ])
+    const annonce = (releves: readonly ReturnType<typeof releve>[]) =>
+      resultatAnnulationImport(
+        {
+          lignes: 4,
+          aVentiler: 0,
+          refus: null,
+          arreteEnCours: null,
+          lignesArreteEnCours: 0,
+          repriseEnPartie: false,
+          dejaAnnules: 0,
+          releves: releves.map((unReleve) => ({
+            releve: unReleve,
+            constat: { lignes: 2, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+          })),
+        },
+        [],
+        { releves: releves.length, lignes: 4 },
+      ).annonce
+    expect(annonce(mars.slice(1))).toBe('Import du 20/11/2026 annulé\u00A0: 2 relevés du 01/03/2026 au 02/03/2026.')
+    expect(annonce(avril)).toBe('Import du 20/11/2026 annulé\u00A0: 2 relevés du 01/04/2026 au 02/04/2026.')
+  })
+
+  // Retour de la relecture du 02/12/2026 : « 5 lignes (repris en partie) » ne disait pas combien de relevés.
+  it('résumé de tout un import : le nombre de relevés repris en partie est dit', () => {
+    const entier = { nombreMouvements: 3, nombreMouvementsRepris: 3 },
+      partiel = { nombreMouvements: 5, nombreMouvementsRepris: 3 }
+    const resume = (champs: readonly Partial<ReleveImporte>[]) => {
+      const constat = { lignes: 3, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+        releves = champs.map((champ, rang) => ({ releve: releve(`p${rang}`, { rang: rang + 1, ...champ }), constat }))
+      return textesAnnulationImport({ ...constat, lignes: 3 * champs.length, lignesArreteEnCours: 0, dejaAnnules: 0, releves }, []).resume
+    }
+    expect(resume([entier, entier])).toBe('CFONB 120 · 2 relevés, du 01/10/2026 au 31/10/2026 · 6 lignes')
+    expect(resume([entier, partiel])).toBe('CFONB 120 · 2 relevés, du 01/10/2026 au 31/10/2026 · 6 lignes · dont 1 relevé repris en partie')
+    expect(resume([partiel, entier, partiel])).toBe('CFONB 120 · 3 relevés, du 01/10/2026 au 31/10/2026 · 9 lignes · dont 2 relevés repris en partie')
   })
 
   it('phrases de la confirmation de tout un import', () => {
@@ -331,7 +382,7 @@ describe('lignes de la liste (fonctions pures)', () => {
     const { rerender } = render(
       <RelevesImportesListe lignes={lignesRelevesImportes(douze, [])} occupe={false} enPause={false} onAnnuler={annuler} onAnnulerImport={annulerImport} />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Annuler tout l’import du 20/11/2026, 12 relevés, Compte inconnu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler tout l’import du 20/11/2026, 12 relevés du 01/10/2026 au 31/10/2026, Compte inconnu' }))
     expect(annulerImport.mock.calls[0]).toEqual(['I1'])
     expect(screen.getByRole('heading', { level: 4, name: 'Relevés importés (12)' })).toBeInTheDocument()
     expect(screen.getAllByRole('row')).toHaveLength(1 + 10)
@@ -530,13 +581,13 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
 
 // Décision du 02/12/2026 (point 913 · 4, choix A).
 describe('« Annuler tout l’import » : tous les relevés d’un fichier, en une fois', () => {
-  it('bouton dans la cellule « État » du premier relevé, sous « Annuler ce relevé » ; absent pour un fichier d’un seul relevé', async () => {
+  it('bouton dans la cellule « État » du premier relevé, sous « Annuler ce relevé »', async () => {
     await importerHorsEcran(CFONB_UN_COMPTE)
     await rendre()
     expect(boutonsImport()).toHaveLength(1)
     const [bouton] = boutonsImport()
     expect(bouton).toHaveTextContent('Annuler tout l’import')
-    expect(bouton.getAttribute('aria-label')).toBe(`Annuler tout l’import du ${AUJOURDHUI_FR}, 2 relevés, Compte principal · …7849`)
+    expect(bouton.getAttribute('aria-label')).toBe(`Annuler tout l’import du ${AUJOURDHUI_FR}, 2 relevés du 30/09/2026 au 06/10/2026, Compte principal · …7849`)
     expect(bouton.closest('td')?.dataset.label).toBe('État')
     expect(bouton.closest('tr')).toBe(lignes()[0])
     expect(bouton.compareDocumentPosition(boutonsAnnuler()[0]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
@@ -546,7 +597,15 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
     expect(bouton.tabIndex).toBe(0)
   })
 
-  it('fichier d’un seul relevé, ou dont il ne reste qu’un relevé en place : pas de bouton', async () => {
+  it('fichier d’un seul relevé : pas de bouton', async () => {
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    expect(await listerRelevesImportes('C2')).toHaveLength(1)
+    await rendre()
+    expect(boutonsImport()).toEqual([])
+    expect(boutonsAnnuler()).toHaveLength(1)
+  })
+
+  it('fichier de deux relevés dont il ne reste qu’un en place : pas de bouton', async () => {
     await importerHorsEcran(CFONB_UN_COMPTE)
     const [premier] = await listerRelevesImportes('C2')
     await annulerReleveImporte('C2', premier.id, { motif: 'mauvaise_fiche' })
@@ -591,7 +650,7 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
     expect([boutonsAnnuler(), boutonsImport()]).toEqual([[], []])
     expect(titreLignes()).toBe('Lignes de relevé (0)')
     expect(Array.from(panneauImport().querySelectorAll('.sr-only[aria-live="polite"]')).map((zone) => zone.textContent)).toContain(
-      `Import du ${AUJOURDHUI_FR} annulé\u00A0: 2 relevés.`,
+      `Import du ${AUJOURDHUI_FR} annulé\u00A0: 2 relevés du 30/09/2026 au 06/10/2026.`,
     )
   })
 
