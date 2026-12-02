@@ -18,6 +18,7 @@ import type { MarcheTravaux } from '@/lib/administrateur-judiciaire/domain/trava
 import {
   affectationFondsDeLOperation,
   compteDeChargeDeLOperation,
+  estOperationUrgente,
   etatPartFondsTravaux,
   FONDEMENT_POUVOIRS_AG,
   pouvoirsDeLAffectationParLAdministrateur,
@@ -190,6 +191,17 @@ import {
  *   J55) ; le marché, connu avant les factures, sert à la prévision présentée au juge, la facture au réalisé. 🔵 Lecture
  *   faite en codant : les montants hors taxes sont donnés ligne par ligne par l'appelant (le marché ne porte que son
  *   montant TTC) ; une ligne de facture peut porter sa nature même quand son marché n'en a pas.
+ * - Décision du 30/11/2026 (questions produit, F68) : les travaux urgents entrent dans l'assiette du droit proportionnel :
+ *   la nature « travaux urgents », déjà retenue (J55), est proposée pour les marchés d'une opération de travaux urgents
+ *   (natureDepenseParDefautDeLOperation) ; ses charges vont au 672 de l'opération (compteProposePourLePoste, par
+ *   compteDeChargeDeLOperation) ; le fonds de travaux ne la finance que sur une décision d'affectation ou une ordonnance
+ *   de l'art. 29-14, 2° : sans décision d'assemblée, l'emploi n'est plus refusé pour ce seul motif (le constat d'urgence
+ *   fonde l'opération), il passe le contrôle d'affectation comme les autres. Arrêté du 8 octobre 2015, art. 11, relu sur
+ *   Légifrance le 02/12/2026 (en vigueur depuis le 12/10/2015) : le droit porte sur les travaux de l'art. 44 « ou des
+ *   travaux urgents au sens de l'article 37 du même décret votés en assemblée générale ou décidés par l'administrateur
+ *   provisoire en vertu des pouvoirs de l'assemblée générale que le juge lui a confiés ». Écart relevé, à soumettre : le
+ *   compte provisoire présenté au juge garde donc son refus d'une opération sans décision ; une opération de travaux
+ *   urgents n'y entre qu'avec la décision qui la fonde (assemblée, ou administrateur provisoire qui en a les pouvoirs).
  *
  * Règles :
  * - budget de l'opération en quatre postes (Travaux, Dommages-ouvrage, Honoraires cabinet, Honoraires presta.) : montant
@@ -834,7 +846,9 @@ function refusCleSansPart(operation: OperationTravaux, { cleId, partCle }: Conte
 function refusCertainDeLOperation(operation: OperationTravaux): RefusEmploiFonds | null {
   const { numero } = operation
   const rappel = operation.nePasUtiliserFondsTravaux ? ` L'opération est aussi marquée ${CASE_NE_PAS_UTILISER}.` : ''
-  if (!operation.decision)
+  // F68 : une opération de travaux urgents est fondée par son constat d'urgence ; son emploi du fonds reste soumis à
+  // une décision d'affectation ou à une ordonnance de l'art. 29-14, 2° (contrôle d'affectation, plus bas).
+  if (!operation.decision && !estOperationUrgente(operation))
     return {
       cause: 'decision_manquante',
       motif: `Opération ${numero} sans décision (statut « ${operation.statut} ») : aucune dépense décidée à financer par le fonds de travaux.${rappel}`,
@@ -982,7 +996,7 @@ function anomaliesDeLEmploi(operation: OperationTravaux, emploi: EmploiFondsTrav
   const anomalies: AnomalieBudgetTravaux[] = []
   if (operation.nePasUtiliserFondsTravaux)
     anomalies.push(anomalie('emploi_fonds_exclu', 'bloquant', `${objet} alors que l'opération ${numero} est marquée ${CASE_NE_PAS_UTILISER}.`, null, true))
-  if (!operation.decision)
+  if (!operation.decision && !estOperationUrgente(operation))
     anomalies.push(
       anomalie(
         'emploi_sans_decision',
@@ -1663,6 +1677,14 @@ export const LIBELLE_DEPENSE_A_QUALIFIER = 'à qualifier'
 
 const RAISON_A_QUALIFIER =
   "Nature non saisie : dépense « à qualifier », hors de l'assiette du droit proportionnel tant qu'elle ne l'est pas (décision du 30/11/2026, F61)"
+
+/**
+ * Décision du 30/11/2026 (questions produit, F68) — nature proposée par défaut pour les marchés d'une opération : « travaux
+ * urgents » pour une opération de travaux urgents (retenue dans l'assiette : arrêté du 8 octobre 2015, art. 11 ; D. 1967
+ * art. 37) ; null sinon : la nature se saisit sur la ligne de marché (F61). Une proposition, jamais une saisie d'office.
+ */
+export const natureDepenseParDefautDeLOperation = (operation: Pick<OperationTravaux, 'typeOperation'>): NatureDepenseTravaux | null =>
+  estOperationUrgente(operation) ? 'travaux_urgents' : null
 
 /** Dépense hors taxes de l'opération, avec sa nature (J55) ; nature null : « à qualifier » (F61). */
 export interface DepenseOperationTravaux {

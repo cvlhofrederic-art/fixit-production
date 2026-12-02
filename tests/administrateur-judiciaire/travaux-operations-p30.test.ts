@@ -919,13 +919,13 @@ describe('en-tête : textes cités et questions ouvertes', () => {
     )
   })
 
-  it('D. 1967 art. 35 : le syndic « peut exiger » ; travaux urgents (art. 37) posés en question, hors de ce module', () => {
+  it('D. 1967 art. 35 : le syndic « peut exiger » ; travaux urgents (art. 37) : un type d’opération de ce module (décision du 30/11/2026, F68)', () => {
     expect(texte).not.toMatch(/le syndic exige les provisions/)
     expect(texte).toContain('art. 35 : « Le syndic peut exiger le versement » (3° : des provisions de ces dépenses)')
     expect(texte).toMatch(/art\. 37, par dérogation à l'art\. 35 : en cas d'urgence, une provision d'au plus le tiers du devis estimatif/)
-    expect(texte).toContain(
-      '« Les travaux urgents (L. 1965 art. 18, I ; D. 1967 art. 37 ; compte 672 "Travaux urgents" ; Gestéam "Appel travaux urgents" et "Travaux urgents - Provisions") forment-ils une filière distincte de l\'opération décidée ? »',
-    )
+    expect(texte).not.toContain('forment-ils une filière distincte de l\'opération décidée ? »')
+    expect(texte).not.toContain('hors de ce module, 🔴 ci-dessous')
+    expect(texte).toContain("travaux urgents de sauvegarde, L. 1965 art. 18, I : type d'opération « travaux urgents », décision du 30/11/2026, F68, ci-dessous")
   })
 
   it('décision qui tombe (jugement, nouvelle assemblée) : décidée le 20/11/2026 (partie C, F67), la question quitte le 🔴', () => {

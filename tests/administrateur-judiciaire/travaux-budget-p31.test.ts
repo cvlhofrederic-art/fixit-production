@@ -29,6 +29,7 @@ import {
   droitProportionnelTravauxAdministrateurProvisoire,
   droitsProportionnelsTravauxParOperation,
   marquerNePasUtiliserFondsTravaux,
+  natureDepenseParDefautDeLOperation,
   POSTES_BUDGET_TRAVAUX,
   suiviFinancierOperationTravaux,
   type BudgetOperationTravaux,
@@ -1003,6 +1004,76 @@ describe('décision du 30/11/2026 (questions produit, F61) — nature de la dép
     expect(nonEtabli).toContain('Décision du 30/11/2026 (questions produit, F61) : la nature se saisit sur la ligne de marché (un marché = une nature), et la facture la reprend par défaut')
     expect(texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))).toContain(
       "Sans nature saisie, la dépense reste « à qualifier » et n'entre pas dans l'assiette du droit proportionnel",
+    )
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F68) — travaux urgents : fonds de travaux, compte de charge et assiette du droit proportionnel', () => {
+  const urgente = (surcharge: Partial<SaisieOperationTravaux> = {}): OperationTravaux =>
+    creerOperationTravaux(
+      saisie({
+        numero: '00050',
+        libelle: 'Étaiement du porche',
+        typeOperation: 'urgente',
+        urgence: { constat: { constateLe: '2026-11-02', motif: 'Risque de chute de maçonnerie', collaborateurId: 'collab-1' } },
+        decision: null,
+        budgetTtcCentimes: 3_000_000,
+        financementFondsTravauxCentimes: 600_000,
+        affectationFonds: { objet: 'redressement_29_14', autorisationJuge: 'Ordonnance du 03/11/2026' },
+        tranches: [{ date: '2026-11-10', tauxPct: 30 }],
+        ...surcharge,
+      }),
+    )
+  const emploi = { montantCentimes: 200_000 }
+
+  it('emploi du fonds admis sur une ordonnance de l’art. 29-14, 2°, sans attendre la décision de l’assemblée', () => {
+    expect(controlerEmploiFondsOperation(urgente(), emploi)).toMatchObject({ autorise: true })
+  })
+
+  it('emploi du fonds refusé sans décision d’affectation : le syndic décide seul des travaux urgents, pas de l’usage du fonds', () => {
+    const controle = controlerEmploiFondsOperation(urgente({ affectationFonds: { objet: 'travaux_urgents' } }), emploi)
+    expect(controle).toMatchObject({ autorise: false, cause: 'decision_manquante' })
+    expect(controle.motif).toMatch(/Le syndic décide seul des travaux urgents, pas de l’usage du fonds/)
+    // Sans part du fonds : aucun emploi, comme pour toute opération.
+    expect(controlerEmploiFondsOperation(urgente({ financementFondsTravauxCentimes: 0, affectationFonds: null }), emploi)).toMatchObject({ autorise: false, cause: 'sans_part' })
+  })
+
+  it('une opération décidée sans décision reste refusée (« aucune dépense décidée à financer »)', () => {
+    const projet = operation({ decision: null })
+    expect(controlerEmploiFondsOperation(projet, emploi)).toMatchObject({ autorise: false, cause: 'decision_manquante' })
+  })
+
+  it('compte proposé pour les charges de l’opération : le 672, y compris la dommages-ouvrage et les honoraires des prestataires', () => {
+    for (const poste of ['travaux', 'dommagesOuvrage', 'honorairesPrestataires'] as const)
+      expect(compteProposePourLePoste(urgente(), poste)).toMatchObject({ planCode: '67200', intitule: 'Travaux urgents' })
+    expect(compteProposePourLePoste(urgente(), 'honorairesCabinet')).toBeNull()
+  })
+
+  it('ces travaux entrent dans l’assiette du droit proportionnel : nature « travaux urgents » proposée pour leurs marchés', () => {
+    expect(natureDepenseParDefautDeLOperation(urgente())).toBe('travaux_urgents')
+    expect(natureDepenseParDefautDeLOperation(operation())).toBeNull()
+    const assiette = assietteDroitProportionnelTravaux([{ nature: natureDepenseParDefautDeLOperation(urgente()), montantHtCentimes: 2_500_000 }])
+    expect(assiette).toMatchObject({ montantHtRetenuCentimes: 2_500_000, montantHtExcluCentimes: 0, montantHtAQualifierCentimes: 0 })
+    expect(assiette.depenses[0].raison).toBe('D. 1967 art. 37 (travaux urgents)')
+  })
+
+  it('compte provisoire présenté au juge : l’opération urgente y entre avec la décision qui la fonde ; sans elle, refus de l’art. 11', () => {
+    const depenses = [{ nature: 'travaux_urgents' as const, montantHtCentimes: 2_500_000 }]
+    const decision = { date: '2026-11-05', resolution: 'Décision n° 14', origine: 'administrateur' as const, pouvoirsAgConfies: 'tous' as const }
+    const compte = compteProvisoireDroitsProportionnelsTravaux([{ numero: '00050', decision, depenses }], { nbLots: 40 })
+    expect(compte.lignes[0]).toMatchObject({ montantHtRetenuCentimes: 2_500_000, origineDecision: 'administrateur' })
+    expect(compte.lignes[0].droit.droitHtCentimes).toBe(25_000 + 18_750)
+    expect(() => compteProvisoireDroitsProportionnelsTravaux([{ numero: '00050', decision: null, depenses }], { nbLots: 40 })).toThrow(
+      /sans décision : le droit proportionnel porte sur les travaux votés en assemblée ou décidés par l'administrateur provisoire \(arrêté du 8 octobre 2015, art\. 11\)/,
+    )
+  })
+
+  it('en-tête de travaux-budget.ts : décision citée, lecture de l’art. 11 dite', () => {
+    const { texte } = enTeteDuModule('travaux-budget')
+    const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+    expect(bloc).toContain('Décision du 30/11/2026 (questions produit, F68) : les travaux urgents entrent dans l\'assiette du droit proportionnel')
+    expect(bloc).toContain(
+      "« ou des travaux urgents au sens de l'article 37 du même décret votés en assemblée générale ou décidés par l'administrateur provisoire en vertu des pouvoirs de l'assemblée générale que le juge lui a confiés »",
     )
   })
 })
