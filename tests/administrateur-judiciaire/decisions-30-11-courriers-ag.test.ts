@@ -1120,6 +1120,9 @@ describe('F19 — mise en concurrence (D. 1967 art. 19) : une liste de candidatu
     expect(f19).toMatch(/le second vote de l'art\. 25-1 ou de l'art\. 26-1 est refusé tant que chaque candidature n'a pas eu son premier vote/)
     expect(f19).toMatch(/D\. 1967 art\. 19, relu sur Légifrance le 02\/12\/2026/)
     expect(f19).toMatch(/Le contenu d'un amendement n'est pas géré : texte libre, déjà porté par le procès-verbal/)
+    // relecture : la passerelle reste celle de la résolution, la passerelle par candidature est une question ouverte
+    expect(f19).toMatch(/La passerelle \(art\. 25-1 ou 26-1\) reste celle de la résolution/)
+    expect(f19).toMatch(/Passerelle appréciée candidature par candidature : question soumise au référent métier/)
     expect(f19).toMatch(/majorites-ag\.ts \(calculateur affiché\) : correction décidée le 30\/11\/2026 \(questions produit, F20\), faite avec l'écran/)
   })
 })

@@ -39,7 +39,11 @@ import type { Bulletin, LignePresence } from '@/lib/administrateur-judiciaire/do
  * vote »). Le contenu d'un amendement n'est pas géré : texte libre, déjà porté par le procès-verbal. 🔵 Choix de
  * rédaction : la résolution garde un seul premier vote et un seul second vote ; la liste dit, candidature par
  * candidature, que le premier vote a eu lieu, avec son résultat ; le second vote propre à chaque candidature et le choix
- * entre plusieurs candidatures ne sont pas modélisés.
+ * entre plusieurs candidatures ne sont pas modélisés. La passerelle (art. 25-1 ou 26-1) reste celle de la résolution : le
+ * second vote ne s'ouvre que par le premier vote de la résolution (voterResolution) ; le vote d'une candidature
+ * (voterCandidature) ne l'ouvre pas, même si elle recueille seule le tiers des voix, et une résolution rejetée au premier
+ * vote n'a pas de second vote. Passerelle appréciée candidature par candidature : question soumise au référent métier, à
+ * traiter avec l'écran des votes.
  * majorites-ag.ts (calculateur affiché) : correction décidée le 30/11/2026 (questions produit, F20), faite avec l'écran ;
  * en attendant, sa passerelle de l'art. 25-1 annonce une nouvelle assemblée sous le tiers pour toute décision, et celle
  * de l'art. 26-1 compte la moitié sur tous les membres. Ce module applique le texte en vigueur.
