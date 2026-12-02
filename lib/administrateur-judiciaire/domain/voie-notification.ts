@@ -130,7 +130,6 @@ import type { Identite } from '@/lib/administrateur-judiciaire/domain/identites-
  * un accord que la loi ne mentionnait plus ; deux lectures, aucun arrêt) ; elle ne fait jamais courir un délai à tort.
  * voieDeNotification ne calcule rien avant cette date ; le calcul du délai (statut-assemblee.ts) en décide.
  *
- * 🔴 Non établi :
  * Décision du 30/11/2026 (questions produit, F17) : la liste « Mode d'envoi » de l'écran d'AG (AgElectiveModule.tsx)
  * propose « Voie électronique : LRE (D. 1967 art. 64, 1°) », « Voie électronique : prestataire qualifié (art. 64, 2°) »,
  * « LRAR (voie postale demandée, art. 64-1) », « Remise contre émargement (art. 64-3) » ; reste à faire, plus tard : un

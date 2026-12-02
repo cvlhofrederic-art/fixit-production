@@ -48,5 +48,7 @@ describe('F17 — liste « Mode d’envoi » de la convocation de l’AG', () =>
     expect(texte).toMatch(/Décision du 30\/11\/2026 \(questions produit, F17\)/)
     expect(texte).toMatch(/« Voie électronique : LRE \(D\. 1967 art\. 64, 1°\) », « Voie électronique : prestataire qualifié \(art\. 64, 2°\) », « LRAR \(voie postale demandée, art\. 64-1\) », « Remise contre émargement \(art\. 64-3\) »/)
     expect(texte).not.toMatch(/est à revoir avec/)
+    // La seule question encore ouverte de cet en-tête est close : plus aucune marque rouge.
+    expect(texte).not.toMatch(/🔴/)
   })
 })
