@@ -443,9 +443,10 @@ describe('en-tête du module', () => {
     expect(item('Restent sur tous les mandats')).toMatch(/la réponse de Fixy sur une copropriété citée/)
   })
 
-  it('pose les questions ouvertes au référent métier et Frédéric', () => {
+  it('pose les questions ouvertes au référent métier', () => {
     expect(item('Référent métier : « En gestion, en clôture »')).toMatch(/\?/)
-    expect(item('Frédéric et le référent métier : `Mandat.statut`')).toMatch(/\?/)
+    // La question du champ distinct est fermée : décision du 30/11/2026 (questions produit, F30).
+    expect(texte).not.toMatch(/Faut-il un champ distinct pour le statut Gestéam/)
     expect(item("Référent métier : faut-il refuser d'archiver")).toMatch(/\?/)
     expect(texte).toMatch(/L\. 1965 art\. 29-1, IV/)
   })

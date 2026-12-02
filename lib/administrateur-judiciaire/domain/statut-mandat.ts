@@ -1,7 +1,9 @@
 import {
   ajouterJours,
   ajouterMois,
+  dateFrVersIso,
   dateIsoVersFr,
+  dateVersIso,
   estAnneeImprobable,
   estDateIsoValide,
   messagePlausibilite,
@@ -66,6 +68,20 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   (mentionArchivesExclus, quand un dossier ouvert à la date est écarté ainsi). Le suivi du jour (portefeuille,
  *   « à faire », demandes, échéances, Fixy) lit le statut courant, sans date de référence. La date de fin de mission sert
  *   aussi à la règle des cinq ans (L. 1965 art. 29-1, IV).
+ * - Décision du 30/11/2026 (questions produit, F30) : un seul champ « statut », limité aux cinq valeurs Gestéam. Un
+ *   mandat est créé « En gestion » (STATUT_MANDAT_A_LA_CREATION ; db/donnees-store.ts et données de démonstration), et
+ *   non plus « En cours » ; les « En cours » déjà enregistrés sont convertis une seule fois en « En gestion »
+ *   (convertirStatutMaquette, conversionsStatutsMandats ; appliqué au chargement des mandats et tracé au journal
+ *   d'activité, db/donnees-store.ts). « Échéance proche », « Prorogation demandée » et « Notification en cours » ne sont
+ *   plus des statuts : ce sont des indicateurs calculés (indicateursMandat) depuis l'échéance de la mission, la demande
+ *   de prorogation datée (Mandat.prorogationDemandeeLe) et l'état de la notification de l'ordonnance
+ *   (Mandat.notifOrdonnance), affichés à côté du statut sans y être écrits. Toute autre valeur reste signalée inconnue,
+ *   et le mandat reste suivi : la lecture du statut (lireStatutMandat) ne change pas. 🔵 Choix de VitFix, à confirmer
+ *   par le référent métier : l'échéance est « proche » à 90 jours au plus, jour même compris (seuil de l'écran
+ *   Ordonnances & missions), et une échéance dépassée n'est plus « proche » ; la prorogation est « demandée » à compter
+ *   de la date de la demande, tant que cette date reste enregistrée ; la notification est « en cours » quand son état
+ *   enregistré vaut « En cours » (« À notifier » ne l'est pas). Aucun indicateur n'est borné par le statut : ils disent
+ *   des faits du mandat.
  *
  * Droit (relevé Légifrance du 03/11/2026, loi n° 65-557 et décret n° 67-223 en vigueur à cette date) :
  * - AUCUN TEXTE ne définit un statut du mandat ni ne règle sa borne du suivi : recherches « statut du mandat »,
@@ -141,10 +157,6 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  * 🔴 Non établi (questions) :
  * - Référent métier : « En gestion, en clôture » est-elle encore employée au cabinet (non vue en tranche 41) ? VitFix la garde telle
  *   quelle, suivie et lue comme une clôture en cours ; faut-il plutôt la convertir en « En clôture » à l'import ?
- * - Frédéric et le référent métier : `Mandat.statut` porte aujourd'hui des états d'affichage de la maquette (« En cours » à la création,
- *   db/donnees-store.ts ; démonstration, components/administrateur-judiciaire/data/coproprietes.ts), tous signalés
- *   inconnus ici. Faut-il un champ distinct pour le statut Gestéam, ou convertir ces états en « En gestion » ? (schéma et
- *   écrans : hors de ce module.)
  * - Référent métier : faut-il refuser d'archiver un mandat qui a encore des dossiers ouverts (contentieux, sinistre) ou des demandes
  *   en cours, puisqu'ils sortent du suivi ? Aucun contrôle n'est codé.
  */
@@ -373,6 +385,106 @@ export function filtrerMandatsSuivis<T extends { id: string; statut?: string | n
     horsSuivi: mandats.filter((m) => horsSuivi.has(m.id)),
     anomalies,
   }
+}
+
+// ─── Création, conversion des « En cours » et indicateurs calculés (décision du 30/11/2026, questions produit, F30) ───
+
+/** Statut écrit à la création d'un mandat : « En gestion », et non plus l'état « En cours » de la maquette. */
+export const STATUT_MANDAT_A_LA_CREATION: StatutMandat = 'En gestion'
+
+/** État d'affichage que la maquette écrivait à la création : le seul que la décision convertit. */
+const STATUT_MAQUETTE_A_CONVERTIR = 'En cours'
+
+const estStatutAConvertir = (statut: string | null | undefined): statut is string =>
+  typeof statut === 'string' && normaliserEspaces(statut) === STATUT_MAQUETTE_A_CONVERTIR
+
+/**
+ * « En cours » (aux espaces superflus près) devient « En gestion » ; toute autre valeur est rendue telle quelle, sans
+ * correspondance devinée (elle reste signalée inconnue par lireStatutMandat). Idempotent.
+ */
+export function convertirStatutMaquette<T extends string | null | undefined>(statut: T): T | StatutMandat {
+  return estStatutAConvertir(statut) ? STATUT_MANDAT_A_LA_CREATION : statut
+}
+
+export interface ConversionStatutMandat {
+  mandatId: string
+  /** Valeur enregistrée avant la conversion, telle quelle. */
+  avant: string
+  apres: StatutMandat
+}
+
+/** Mandats dont le statut enregistré est à convertir (« En cours ») ; vide une fois la conversion appliquée. */
+export function conversionsStatutsMandats(mandats: readonly { id: string; statut?: string | null }[]): ConversionStatutMandat[] {
+  return mandats.flatMap(({ id, statut }) =>
+    estStatutAConvertir(statut) ? [{ mandatId: id, avant: statut, apres: STATUT_MANDAT_A_LA_CREATION }] : [],
+  )
+}
+
+/** Indicateurs calculés, affichés à côté du statut sans y être écrits ; l'ordre est celui de l'affichage. */
+export const INDICATEURS_MANDAT = ['echeance_proche', 'prorogation_demandee', 'notification_en_cours'] as const
+export type IndicateurMandat = (typeof INDICATEURS_MANDAT)[number]
+
+export const LIBELLES_INDICATEURS_MANDAT: Readonly<Record<IndicateurMandat, string>> = {
+  echeance_proche: 'Échéance proche',
+  prorogation_demandee: 'Prorogation demandée',
+  notification_en_cours: 'Notification en cours',
+}
+
+/** 🔵 Échéance « proche » : dans ce nombre de jours au plus, jour même compris (seuil de l'écran Ordonnances & missions). */
+export const JOURS_ECHEANCE_PROCHE = 90
+
+/** État de `Mandat.notifOrdonnance` qui fonde l'indicateur « Notification en cours ». */
+const NOTIFICATION_ORDONNANCE_EN_COURS = 'En cours'
+
+/** Faits du mandat qui fondent les indicateurs ; dates ISO. */
+export interface FaitsIndicateursMandat {
+  /** Échéance de la mission (terme fixé par l'ordonnance, prorogations comprises) ; null : non saisie. */
+  echeanceLe: string | null
+  /** Date de la demande de prorogation ; absente ou null : aucune demande enregistrée. */
+  prorogationDemandeeLe?: string | null
+  /** État enregistré de la notification de l'ordonnance (valeur libre de `Mandat.notifOrdonnance`). */
+  notificationOrdonnance?: string | null
+}
+
+/**
+ * Indicateurs du mandat au jour donné : « Échéance proche » (échéance du jour à JOURS_ECHEANCE_PROCHE jours ; une
+ * échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus tard du jour), « Notification en
+ * cours » (état enregistré « En cours », aux espaces près). Aucun n'est écrit dans le statut.
+ */
+export function indicateursMandat(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  verifierDateIso(aujourdhui, 'Date du jour')
+  verifierDateFacultative(faits.echeanceLe, 'Échéance de la mission')
+  verifierDateFacultative(faits.prorogationDemandeeLe, 'Date de la demande de prorogation')
+  const { echeanceLe, prorogationDemandeeLe = null, notificationOrdonnance = null } = faits
+  const actifs: Readonly<Record<IndicateurMandat, boolean>> = {
+    echeance_proche: echeanceLe !== null && echeanceLe >= aujourdhui && echeanceLe <= ajouterJours(aujourdhui, JOURS_ECHEANCE_PROCHE),
+    prorogation_demandee: prorogationDemandeeLe !== null && prorogationDemandeeLe <= aujourdhui,
+    notification_en_cours: notificationOrdonnance !== null && normaliserEspaces(notificationOrdonnance) === NOTIFICATION_ORDONNANCE_EN_COURS,
+  }
+  return INDICATEURS_MANDAT.filter((indicateur) => actifs[indicateur])
+}
+
+/** Champs d'une vue copropriété (base ou démonstration) lus pour les indicateurs : Date locale ou « JJ/MM/AAAA ». */
+export interface VueIndicateursMandat {
+  echeance?: Date | string | null
+  prorogationDemandeeLe?: Date | string | null
+  notifOrdonnance?: string | null
+}
+
+/** Date d'une vue → ISO ; null pour une valeur absente ou illisible (copropriété sans mandat : horodatage de création). */
+const dateDeVueVersIso = (valeur: Date | string | null | undefined): string | null =>
+  typeof valeur === 'string' ? dateFrVersIso(valeur) : dateVersIso(valeur ?? null)
+
+/** Indicateurs d'une copropriété affichée (indicateursMandat) ; une date illisible ne fonde aucun indicateur. */
+export function indicateursDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  return indicateursMandat(
+    {
+      echeanceLe: dateDeVueVersIso(vue.echeance),
+      prorogationDemandeeLe: dateDeVueVersIso(vue.prorogationDemandeeLe),
+      notificationOrdonnance: vue.notifOrdonnance,
+    },
+    aujourdhui,
+  )
 }
 
 // ─── Passages « En clôture » et « Archivé » (décision du 20/11/2026, partie C, F31) ─────────────
