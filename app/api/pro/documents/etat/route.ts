@@ -1,14 +1,18 @@
-// POST /api/pro/documents/etat — deux mutations que le navigateur ne peut pas faire pour un salarié invité.
+// POST /api/pro/documents/etat — « payée » (avec son jour de paiement) et suppression d'un brouillon, côté serveur.
 //
 // « Marquer payée » et la suppression d'un brouillon étaient écrites DEPUIS LE NAVIGATEUR, en comptant sur la RLS
 // pour borner la ligne touchée. Pour un salarié invité, la RLS ne renvoie pas d'erreur : elle FILTRE. L'UPDATE
 // touchait zéro ligne, `error` valait null, et l'écran annonçait « payée » avant de la retrouver impayée au
 // rechargement. Un mensonge silencieux sur l'état d'une facture est le pire défaut possible pour une secrétaire.
 //
-// Ces deux écritures passent donc par ici quand le compte n'est pas le titulaire de la société : rôle vérifié,
-// ligne bornée au propriétaire côté serveur, et un échec qui se voit. Depuis le 01/12/2026, « Payée » avec son jour
-// de paiement (fenêtre « Payée » de la liste des factures BTP) passe ici pour TOUTE société, titulaire compris : le
-// jour est écrit dans le contenu du document (`raw_data`), qui ne se complète pas sans risque depuis le navigateur.
+// Ces écritures passent donc par ici : rôle vérifié, ligne bornée au propriétaire côté serveur, et un échec qui se
+// voit. La suppression d'un brouillon ne sert qu'aux salariés invités d'une société. « Payée » sert, depuis le
+// 01/12/2026, TOUT compte du tableau de bord pro (société, titulaire compris, et artisan, à la demande de Frédéric) :
+// la fenêtre « Payée » de la liste des factures y envoie le jour du paiement, écrit dans le contenu du document
+// (`raw_data`), qui ne se complète pas sans risque depuis le navigateur. Hors société, le propriétaire est le compte
+// lui-même (proprietairePourEcriture) : exactement les lignes que la RLS `factures_owner_update` lui laissait écrire.
+// Revers connu : écrite par la clé de service, la ligne du registre d'audit (déclencheur 080/085) n'a pas d'auteur
+// (auth.uid() nul), comme pour /api/document-cancel et /api/devis/sync.
 //
 // Deux refus de principe :
 //   - cible désignée par son seul numéro : refusée. Une société BTP peut porter deux documents distincts au même
@@ -36,7 +40,7 @@ const schemaEtat = z.object({
   action: z.enum(['marquer_payee', 'supprimer_brouillon']),
   docType: z.enum(['devis', 'facture']),
   id: z.string().min(1).max(100),
-  // « Payée » : jour du paiement (AAAA-MM-JJ), choisi dans la fenêtre « Payée » de la liste des factures BTP
+  // « Payée » : jour du paiement (AAAA-MM-JJ), choisi dans la fenêtre « Payée » de la liste des factures
   // (01/12/2026). Absent : comportement d'avant, statut seul.
   // Forme contrôlée plus bas (dateDePaiementValide), pour un refus que l'écran traduit.
   datePaiement: z.string().max(40).optional(),
@@ -122,9 +126,6 @@ async function marquerPayee(id: string, proprietaire: string, datePaiement: stri
 export async function POST(request: NextRequest) {
   const user = await getAuthUser(request)
   if (!user) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
-  if (!isProSocieteRole(user)) {
-    return NextResponse.json({ error: 'Réservé aux comptes de société' }, { status: 403 })
-  }
   if (!(await checkRateLimit(`pro_doc_etat_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
   let brut: unknown
@@ -137,6 +138,12 @@ export async function POST(request: NextRequest) {
   if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 })
 
   const { action, docType, id } = v.data
+  // « Payée » sert aussi l'artisan depuis le 01/12/2026 (même fenêtre, accord de Frédéric) : hors compte de société,
+  // proprietairePourEcriture rend le compte lui-même, et la ligne reste bornée à ses propres factures, exactement ce
+  // que la RLS laissait écrire depuis son navigateur. La suppression d'un brouillon reste réservée aux sociétés.
+  if (action !== 'marquer_payee' && !isProSocieteRole(user)) {
+    return NextResponse.json({ error: 'Réservé aux comptes de société' }, { status: 403 })
+  }
   const table: 'devis' | 'factures' = docType === 'facture' ? 'factures' : 'devis'
   const datePaiement = action === 'marquer_payee' ? v.data.datePaiement : undefined
   if (datePaiement !== undefined && !dateDePaiementValide(datePaiement, dernierJourAccepteServeur())) {

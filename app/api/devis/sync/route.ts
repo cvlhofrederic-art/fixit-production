@@ -452,10 +452,10 @@ export async function POST(request: NextRequest) {
     }, { status: 409 })
   }
 
-  // Jour de paiement d'une facture de société BTP (fenêtre « Payée » de la liste des factures, 01/12/2026) : il vit
-  // dans le contenu du document (raw_data.paidAt), que le formulaire BTP ne connaît pas. Une facture payée enregistrée
-  // depuis le formulaire l'aurait effacé : il est repris de la base quand le document reçu n'en porte pas.
-  const contenu = estSocieteBtp && table === 'factures' && existingId && currentStatus === 'paid' && incomingStatus === 'paid'
+  // Jour de paiement d'une facture (fenêtre « Payée » de la liste des factures, société BTP et artisan, 01/12/2026) :
+  // il vit dans le contenu du document (raw_data.paidAt), que les formulaires ne connaissent pas. Une facture payée
+  // enregistrée depuis le formulaire l'aurait effacé : il est repris de la base quand le document reçu n'en porte pas.
+  const contenu = table === 'factures' && existingId && currentStatus === 'paid' && incomingStatus === 'paid'
     ? await contenuAvecJourDePaiement(docRec, existingId, proprietaire)
     : doc
 

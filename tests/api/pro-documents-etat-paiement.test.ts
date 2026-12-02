@@ -193,6 +193,42 @@ describe('« Payée » avec son jour de paiement', () => {
     expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
   })
 
+  it('artisan (02/12/2026) : ses propres factures seulement, comme la RLS de son navigateur', async () => {
+    const ARTISAN = '00000000-0000-4000-9400-000000000001'
+    const SA_FACTURE = '3d1a7e42-0000-4000-8000-0000000000b1'
+    h.base.lignes.factures.push({ id: SA_FACTURE, artisan_user_id: ARTISAN, numero: 'FACT-2026-004', status: 'pending', raw_data: { docNumber: 'FACT-2026-004' } })
+    h.user = { id: ARTISAN, app_metadata: { role: 'artisan' } }
+
+    expect((await payer(SA_FACTURE, '2026-11-28')).status).toBe(200)
+    expect(ligne(SA_FACTURE)).toMatchObject({ status: 'paid', paid_at: '2026-11-28T12:00:00.000Z', raw_data: { docNumber: 'FACT-2026-004', paidAt: '2026-11-28' } })
+    // La facture d'une société, connue par son identifiant : hors d'atteinte.
+    const { status, json } = await payer(ACOMPTE, '2026-11-28')
+    expect(status).toBe(404)
+    expect(json.code).toBe('document_introuvable')
+    expect(ligne(ACOMPTE).status).toBe('pending')
+  })
+
+  it('compte ancien sans rôle (tableau de bord artisan par défaut) : « Payée » sur ses factures', async () => {
+    const COMPTE = '00000000-0000-4000-9400-000000000002'
+    const SA_FACTURE = '3d1a7e42-0000-4000-8000-0000000000b2'
+    h.base.lignes.factures.push({ id: SA_FACTURE, artisan_user_id: COMPTE, numero: 'FACT-2026-001', status: 'pending', raw_data: {} })
+    h.user = { id: COMPTE, app_metadata: {} }
+
+    expect((await payer(SA_FACTURE, '2026-11-28')).status).toBe(200)
+    expect(ligne(SA_FACTURE).status).toBe('paid')
+  })
+
+  it('artisan : la suppression d’un brouillon reste réservée aux sociétés', async () => {
+    h.user = { id: '00000000-0000-4000-9400-000000000003', app_metadata: { role: 'artisan' } }
+    const res = await POST(new NextRequest('https://vitfix.io/api/pro/documents/etat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'supprimer_brouillon', docType: 'facture', id: ACOMPTE }),
+    }))
+    expect(res.status).toBe(403)
+    expect(requetes(h.base, 'factures')).toHaveLength(0)
+  })
+
   it('salariée invitée (secrétaire, factures en écriture) : même écriture, sous la société', async () => {
     const id = '00000000-0000-4000-9300-000000000001'
     h.user = { id, app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }

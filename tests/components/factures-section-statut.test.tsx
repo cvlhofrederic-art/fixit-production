@@ -119,47 +119,9 @@ describe('FacturesSection V5 — filtre statut + Marquer payée', () => {
     expect(screen.queryByText('FACT-2026-022')).not.toBeInTheDocument()
   })
 
-  it('artisan : « Marquer payée » → statut paid (state) + sync DB, sans fenêtre (inchangé)', async () => {
-    role.valeur = 'artisan'
-    const setSavedDocuments = vi.fn()
-    render(<FacturesSection {...props(setSavedDocuments, [FACT_EMISE])} />)
-    await waitFor(() => expect(screen.getByText('FACT-2026-020')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Marquer payée'))
-
-    // markPaid attend désormais la confirmation DB AVANT de mettre à jour l'UI
-    // (toast « payée » seulement après succès) → on attend l'appel async.
-    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
-    // State : la facture passe à 'paid'
-    const updater = setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[]
-    const result = updater([FACT_EMISE]) as Array<{ docNumber: string; status: string }>
-    expect(result.find(d => d.docNumber === 'FACT-2026-020')?.status).toBe('paid')
-    // DB : UPDATE status=paid sur factures par id
-    expect(from).toHaveBeenCalledWith('factures')
-    expect(update).toHaveBeenCalledWith({ status: 'paid' })
-    expect(eq).toHaveBeenCalledWith('id', '50e30094-3af7-442b-b2b0-4e8c8fc12b64')
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(changerEtat).not.toHaveBeenCalled()
-  })
-
-  it('artisan : « Marquer payée » sur doc LEGACY (id horodaté non-UUID) → sync DB par numéro (inchangé)', async () => {
-    role.valeur = 'artisan'
-    // Doc legacy (créé avant stableDocId) : id = Date.now() → isStableDocId false.
-    // Sans repli, le bouton ne persistait rien en DB (perte au rechargement).
-    const legacy = { ...FACT_EMISE, id: '1779539827817', docNumber: 'FACT-2026-007', status: 'pending' }
-    const setSavedDocuments = vi.fn()
-    render(<FacturesSection {...props(setSavedDocuments, [legacy])} />)
-    await waitFor(() => expect(screen.getByText('FACT-2026-007')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Marquer payée'))
-
-    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
-    // id non-UUID → pas de clé `id` exploitable : ciblage par `numero` (la RLS
-    // factures_owner_update borne déjà au propriétaire). Mirror de /api/devis/sync.
-    expect(from).toHaveBeenCalledWith('factures')
-    expect(update).toHaveBeenCalledWith({ status: 'paid' })
-    expect(eq).toHaveBeenCalledWith('numero', 'FACT-2026-007')
-  })
-
-  it('BTP : « Marquer payée » → fenêtre, puis statut paid avec le jour, écrit par le serveur', async () => {
+  // Société BTP et artisan (fenêtre étendue à l'artisan le 02/12/2026) : même parcours.
+  it.each(['pro_societe', 'artisan'] as const)('%s : « Marquer payée » → fenêtre, puis statut paid avec le jour, écrit par le serveur', async (r) => {
+    role.valeur = r
     figerHorloge()
     const setSavedDocuments = vi.fn()
     render(<FacturesSection {...props(setSavedDocuments, [FACT_EMISE])} />)
@@ -174,11 +136,12 @@ describe('FacturesSection V5 — filtre statut + Marquer payée', () => {
     const result = updater([FACT_EMISE]) as Array<{ docNumber: string; status: string; paidAt?: string }>
     expect(result.find(d => d.docNumber === 'FACT-2026-020')).toMatchObject({ status: 'paid', paidAt: AUJOURDHUI })
     expect(changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', '50e30094-3af7-442b-b2b0-4e8c8fc12b64', { datePaiement: AUJOURDHUI })
-    // Plus d'UPDATE depuis le navigateur pour une société : le jour va dans le contenu du document, côté serveur.
+    // Plus d'UPDATE depuis le navigateur : le jour va dans le contenu du document, côté serveur.
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('BTP : doc LEGACY (id non-UUID) → fenêtre, puis UPDATE par numéro comme avant ; le jour reste dans le navigateur', async () => {
+  it.each(['pro_societe', 'artisan'] as const)('%s : doc LEGACY (id non-UUID) → fenêtre, puis UPDATE par numéro comme avant ; le jour reste dans le navigateur', async (r) => {
+    role.valeur = r
     figerHorloge()
     const legacy = { ...FACT_EMISE, id: '1779539827817', docNumber: 'FACT-2026-007', status: 'pending' }
     const setSavedDocuments = vi.fn()

@@ -8,7 +8,9 @@
 //   - société BTP, facture payée en base, document reçu sans jour : le jour de la base est gardé ;
 //   - document reçu avec son jour : il fait foi ;
 //   - facture pas encore payée en base : rien n'est inventé ;
-//   - artisan : contenu enregistré tel qu'il est reçu, sans lecture de plus (règle n° 1).
+//   - artisan (fenêtre étendue le 02/12/2026) : même protection. Son formulaire n'envoie jamais « payée » (brouillon
+//     ou envoyé : refusé en 409 sur une facture payée) ; un document « payé » sans jour ne lui arrive que par l'import
+//     des documents du navigateur au démarrage (importLocalStorageDocsToSupabase), d'une copie antérieure au paiement.
 // Données fictives.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -125,13 +127,12 @@ describe('synchro d’une facture BTP payée : le jour de paiement est gardé', 
     expect(simu.lectures.filter((l) => l.colonnes === 'raw_data')).toHaveLength(0)
   })
 
-  it('artisan : contenu enregistré tel quel, sans lecture de plus (règle n° 1)', async () => {
+  it('artisan : copie « payée » sans jour (import du navigateur au démarrage), le jour en base est gardé', async () => {
     simu.utilisateur = { id: COMPTE, app_metadata: { role: 'artisan' } }
 
     const { status } = await synchroniser(duFormulaire())
 
     expect(status).toBe(200)
-    expect(contenuEnBase()).not.toHaveProperty('paidAt')
-    expect(simu.lectures.filter((l) => l.colonnes === 'raw_data')).toHaveLength(0)
+    expect(contenuEnBase()).toMatchObject({ status: 'paid', paidAt: '2026-11-28' })
   })
 })

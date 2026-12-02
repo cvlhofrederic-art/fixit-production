@@ -8,8 +8,8 @@
 // Ce test monte la liste avec les vrais dictionnaires (locales/*.json) et vérifie : les deux onglets ; les acomptes
 // de la facture (émis sur elle ou sur son devis), verts une fois cochés ou déjà payés, avec leur jour (aujourd'hui par
 // défaut, modifiable, jamais dans le futur) ; la facture finale avec son jour ; l'écriture par le serveur avec le jour
-// et la copie du navigateur (fixit_documents_*) ; le badge « Payée le … » ; le même écran en portugais ; l'artisan
-// inchangé (règle n° 1). Données fictives.
+// et la copie du navigateur (fixit_documents_*) ; le badge « Payée le … » ; le même écran en portugais ; la même
+// fenêtre pour l'artisan (étendue à sa demande le 02/12/2026). Données fictives.
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -329,18 +329,37 @@ describe('refus du serveur : le vrai motif, jamais un « réessayez » qui ne ch
   })
 })
 
-describe('artisan : inchangé (règle n° 1, la demande porte sur le BTP)', () => {
-  it('« Marquer payée » sans fenêtre, statut seul depuis le navigateur ; badge « Payée » sans jour', async () => {
+describe('artisan : même fenêtre (étendue à sa demande, 02/12/2026)', () => {
+  it('acomptes et facture finale, jour du paiement, écriture par le serveur ; badge « Payée le … »', async () => {
     role.valeur = 'artisan'
     await liste(SOCIETE_FR)
-    expect(within(ligneDe('AC-2026-012')).getByText('Payée')).toBeInTheDocument()
+    expect(within(ligneDe('AC-2026-012')).getByText('Payée le 20/11/2026')).toBeInTheDocument()
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
 
-    fireEvent.click(within(ligneDe('AC-2026-011')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    expect(within(fenetre).getByLabelText('Acomptes')).toBeChecked()
+    expect([...fenetre.querySelectorAll('[data-paiement-acompte]')].map(e => e.getAttribute('data-paiement-acompte')))
+      .toEqual(['AC-2026-011', 'AC-2026-012'])
+    const ligne = ligneAcompte(fenetre, 'AC-2026-011') as HTMLElement
+    fireEvent.click(within(ligne).getByRole('checkbox'))
+    fireEvent.change(within(ligne).getByLabelText('Date du paiement AC-2026-011'), { target: { value: HIER } })
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
 
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Facture AC-2026-011 marquée payée'))
-    expect(misesAJourBase).toEqual([{ table: 'factures', valeurs: { status: 'paid' }, colonne: 'id', valeur: AC_SUR_FACTURE.id }])
-    expect(societe.changerEtat).not.toHaveBeenCalled()
-    expect(docApres('AC-2026-011')).not.toHaveProperty('paidAt')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`AC-2026-011 : paiement du ${formaterDatePaiement(HIER)} enregistré`))
+    expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', AC_SUR_FACTURE.id, { datePaiement: HIER })
+    expect(docApres('AC-2026-011')).toMatchObject({ status: 'paid', paidAt: HIER })
+    // Plus d'UPDATE « statut seul » depuis le navigateur : le jour part avec le statut.
+    expect(misesAJourBase).toEqual([])
+  })
+
+  it('facture finale d’un artisan : la facture et son jour', async () => {
+    role.valeur = 'artisan'
+    await liste(SOCIETE_FR)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Facture finale'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', FACTURE.id, { datePaiement: AUJOURDHUI }))
+    expect(docApres('FACT-2026-010')).toMatchObject({ status: 'paid', paidAt: AUJOURDHUI })
   })
 })
