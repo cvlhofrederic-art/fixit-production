@@ -10,7 +10,7 @@ export function commentaireAvant(module: string, declaration: string): string {
   const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8').replaceAll('\r\n', '\n')
   const fin = source.indexOf(declaration)
   if (fin < 0) throw new Error(`${module} : « ${declaration} » introuvable.`)
-  return source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n\s*\*\s+/g, ' ')
+  return source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n[ \t]*\*[ \t]+/g, ' ')
 }
 
 /** Saisie d'un élément d'honoraires de gestion (données fictives), avec surcharge. */
