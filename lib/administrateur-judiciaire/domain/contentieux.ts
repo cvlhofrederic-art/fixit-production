@@ -93,7 +93,9 @@ import {
  *   c'est un fait accompli, comme les jalons) ; l'alerte « dénoncer ou non » cesse alors. Délai de tolérance avant
  *   l'alerte : réglage du cabinet, TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut
  *   (decompte-contentieux.premiereEcheanceImpayee ; suivi-a-faire.DelaisSuiviContentieux.joursToleranceEcheancier) ; ce
- *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage.
+ *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage. Limite :
+ *   la dénonciation est portée par le dossier, pas par l'échéancier (la grille n'est pas enregistrée) ; un nouvel
+ *   échéancier conclu après elle suppose d'effacer cette date, tant que l'échéancier n'est pas une fiche à part.
  * - Décision du 30/11/2026 (questions produit, F45) : le groupe 6 vaut pour toute origine d'échéancier actif. La grille
  *   n'est pas seulement amiable : decompte-contentieux.ts qualifie l'échéancier par `DecisionEcheancier.origine`, dans
  *   ORIGINES_ECHEANCIER (amiable, accord_homologue, delais_grace, surendettement), liste inchangée ; dans les quatre

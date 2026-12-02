@@ -1030,7 +1030,9 @@ export interface ContentieuxSuivi {
 
 /**
  * Contentieux ouvert : suite à donner n jours après le commandement, sauf dossier soldé. Dossier de recouvrement :
- * échéancier du débiteur impayé, à la première échéance échue non soldée ; soldé (solde connu ≤ 0) mais non clos : à
+ * échéancier du débiteur impayé, à la première échéance échue non soldée (contentieux.echeanceImpayeeASignaler : après
+ * le délai de tolérance du cabinet, sauf échéancier dénoncé ou relances gelées par le surendettement ; décisions du
+ * 30/11/2026, F44 et F46) ; soldé (solde connu ≤ 0) mais non clos : à
  * clore ; sinon relance n jours après le dernier règlement (ou l'ouverture), sauf échéancier en cours et respecté. Solde
  * inconnu : ni relance ni clôture. Un dossier clos ne donne rien.
  */
