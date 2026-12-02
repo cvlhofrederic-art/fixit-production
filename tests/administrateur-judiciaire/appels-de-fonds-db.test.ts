@@ -156,7 +156,10 @@ describe('« Nouvel appel de fonds » : une échéance « Prévu »', () => {
   it('clé générale refusée sur des tantièmes incomplets (la part des autres lots serait appelée aux lots saisis) : rien n’est écrit', async () => {
     // Lot 3 sans tantièmes : il serait hors de la clé, les lots 1 et 2 paieraient sa part.
     await ajDb.lots.update('L3', { tantiemes: { numerateur: 0, denominateur: 1000 } })
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/lot 3 sans tantièmes/i)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow('Clé générale impossible : lot 3 sans tantièmes')
+    // N° déjà écrit « Lot 3 » : le mot n'est pas redoublé (décision du 02/12/2026, #917 point 3).
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow('Clé générale impossible : Lot 3 sans tantièmes')
     // Lot 3 absent : 800/1000 enregistrés.
     await ajDb.lots.delete('L3')
     await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/800\/1000/)

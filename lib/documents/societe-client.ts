@@ -139,8 +139,12 @@ export async function changerEtatDocumentSociete(
   action: 'marquer_payee' | 'supprimer_brouillon',
   docType: 'devis' | 'facture',
   id: string,
+  /** « Payée » : jour du paiement (AAAA-MM-JJ), écrit en base avec le statut (fenêtre « Payée » des factures BTP). */
+  options: { datePaiement?: string } = {},
 ): Promise<ResultatLecture<true>> {
-  const envoye = await appeler('/api/pro/documents/etat', { action, docType, id })
+  const corps: Record<string, unknown> = { action, docType, id }
+  if (options.datePaiement) corps.datePaiement = options.datePaiement
+  const envoye = await appeler('/api/pro/documents/etat', corps)
   return envoye.ok ? { ok: true, valeur: true } : envoye
 }
 

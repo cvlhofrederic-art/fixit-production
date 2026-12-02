@@ -140,7 +140,11 @@ export function useBookings(
     setShowBookingDetail(true)
   }, [])
 
-  const transformBookingToDevis = useCallback((booking: Booking) => {
+  /**
+   * Devis prérempli depuis une réservation. `dateDuRendezVous: false` (société BTP) : le devis ne reprend pas la date du
+   * rendez-vous comme date de prestation / début du chantier.
+   */
+  const transformBookingToDevis = useCallback((booking: Booking, options: { dateDuRendezVous?: boolean } = {}) => {
     const serviceName = booking.services?.name || (isPt ? 'Serviço' : 'Prestation')
     const priceHT = booking.price_ht || 0
     const notesStr = booking.notes || ''
@@ -174,7 +178,10 @@ export function useBookings(
       clientPhone,
       clientAddress: booking.address || '',
       interventionAddress: booking.address || '',
-      prestationDate: booking.booking_date || '',
+      // Société BTP (options.dateDuRendezVous === false) : sur son devis, ce champ est le début du chantier
+      // (« Início da obra ») ; la date d'un rendez-vous (souvent une visite) n'en est pas un (décision de Frédéric
+      // du 02/12/2026 : « pas cohérent »). Elle reste dans les notes (« Demande du … »). Artisan : inchangé.
+      prestationDate: options.dateDuRendezVous === false ? '' : booking.booking_date || '',
       lines,
       notes: [
         `Demande du ${booking.booking_date || ''}${booking.booking_time ? ' à ' + booking.booking_time.substring(0, 5) : ''}`,

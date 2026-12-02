@@ -25,7 +25,7 @@ import {
   type BornesExercice,
   type EcheanceAppelSuivie,
 } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
-import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
+import { libelleLot as libelleLotDuDomaine, type Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   controlerDroitsLot,
   positionsEnPlace,
@@ -33,7 +33,6 @@ import {
   type Identite,
   type Position,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
-import { DEJA_PREFIXE_LOT } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import { preparerLotPrelevements, type LotPrelevements, type MotifExclusion } from '@/lib/administrateur-judiciaire/domain/prelevements-sepa'
 import {
   avisDAppel,
@@ -156,10 +155,7 @@ const nomLot = (lots: readonly LotAppel[], lotId: string | null): string => lots
  * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » ou « Lots » (« Lot 4 », « Lot12 », « LOTS 3-4 ») est
  * écrit tel quel, sans redoubler le mot (« Lot Lot 4 »).
  */
-export const libelleLot = (numero: string): string => {
-  const net = numero.trim()
-  return DEJA_PREFIXE_LOT.test(net) ? net : `Lot ${net}`
-}
+export const libelleLot = (numero: string): string => libelleLotDuDomaine(numero.trim())
 
 const nomIdentite = (i: Pick<Identite, 'nom' | 'prenom'> | undefined): string => (i ? [i.nom, i.prenom].filter(Boolean).join(' ') : 'Identité inconnue')
 

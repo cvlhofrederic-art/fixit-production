@@ -3,7 +3,7 @@
  * layout.tsx) : aj.css est générée par scripts/administrateur-judiciaire/extraire-maquette.mjs et réécrite à chaque
  * extraction, elle ne se corrige donc pas à la main. Tous les sélecteurs sont scopés sous #aj-root.
  * Tests : tests/administrateur-judiciaire/correctifs-boutons-pastilles.test.ts, correctifs-cadre-telephone.test.tsx,
- * correctifs-rapprochement-telephone.test.tsx et correctifs-entetes-affichage.test.tsx.
+ * correctifs-rapprochement-telephone.test.tsx, correctifs-entetes-affichage.test.tsx et correctifs-mise-en-page-module.test.tsx.
  */
 
 /*
@@ -113,15 +113,36 @@
 @media (min-width: 769px){#aj-root:has([role="dialog"][aria-label="Fixy"]) .vfx-toast-viewport{bottom:24px;right:478px;max-width:min(380px,calc(100vw - 494px))}}
 
 /*
+ * Messages (toasts) au-dessus des fenêtres du module (réponse du référent métier du 28/11/2026, PR 848, point 9, choix A) :
+ * leur z-index (--z-toast : 500) passait sous le voile des fenêtres (.modal-backdrop : 1000, flou de 2 px). Le message
+ * d'un refus affiché pendant qu'une fenêtre reste ouverte (« Enregistrement impossible » d'un compte bancaire, IBAN
+ * invalide, « Ouverture refusée » d'un arrêté…) était flou et assombri sur ordinateur, caché par la fenêtre sur téléphone.
+ * 1001 : juste au-dessus du voile des fenêtres, donc aussi de la palette ⌘K (--z-cmdk : 600) et des infobulles
+ * (--z-tooltip : 700) ; sous le lien d'évitement (9999). Rien d'autre ne change : cette règle ne déclare que le z-index,
+ * la place, la taille et l'aspect des messages restent ceux du correctif ci-dessus (messages sur le bouton Fixy), à
+ * chaque largeur. Sur téléphone, le message (pleine largeur, à 74 px du bas) couvre le bas de la fenêtre le temps de son
+ * affichage (4 à 6 s, × pour fermer).
+ */
+#aj-root .vfx-toast-viewport{z-index:1001}
+
+/*
  * En-tête de l'avis d'appel coincé (« Avis d'appel par copropriétaire ») : sous 769 px, le titre se réduisait à côté du
  * sélecteur de l'appel (trois lignes à 375 px). Le bloc du titre garde au moins 120 px ; sinon, les contrôles passent à la
  * ligne, toujours à droite. Seulement pour les en-têtes qui le demandent (Panel, propriété controlesALaLigne) : l'avis
  * d'appel (décision du 22/11/2026) ; les comptes bancaires du mandat, la rédaction automatique du dossier du juge, le
  * « Relevé des diligences » et les tableaux de bord « Suivi budgétaire cumulé » et « État des mandats » (décision du
- * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07).
+ * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07), « Échéances prioritaires » (décision du 28/11/2026,
+ * page de validation « En-têtes et affichage », point 6 : lien sous le titre à 320 px, et de 1025 à 1100 px, règle plus bas)
+ * et l'en-tête « Rapprochement bancaire » de l'écran
+ * « Banque et recouvrement » (décision du 28/11/2026, page de validation de la PR 855, points 5 et 6 : « Nouvel arrêté »
+ * coupé sur deux lignes à 375 px, titre sur deux lignes à côté du bouton à 320 px).
+ * Ce dernier en-tête garde en plus son titre sur une ligne (Panel, propriété titreUneLigne, décision du 02/12/2026, #911
+ * point 1) : avec les seuls 120 px, son titre se coupait encore à côté du bouton de 392 à 413 px (de 363 px à environ
+ * 410 px avec un arrêté en cours, selon la date). Son bloc garde au moins la largeur du titre : sinon, le bouton passe dessous.
  * Test : correctifs-entetes-affichage.test.tsx, qui relève aussi tout autre en-tête qui le demanderait.
  */
 @media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:1 1 120px;min-width:0}}
+@media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne.vfx-titre-une-ligne>div:not(.h-ico):not(.right){min-width:auto}#aj-root .panel-head.vfx-titre-une-ligne h3{white-space:nowrap}}
 
 /*
  * Écran « Banque et recouvrement » sur téléphone (décision du 26/11/2026, points rb-c04 et rb-c06 de la page de validation
@@ -137,14 +158,62 @@
  * portent la classe vfx-fiches changent ; au-dessus de 768 px, rien ne change.
  */
 @media (max-width: 768px){
-#aj-root .tbl.vfx-fiches{min-width:0}
-#aj-root .tbl.vfx-fiches,#aj-root .tbl.vfx-fiches tbody,#aj-root .tbl.vfx-fiches tbody tr{display:block}
-#aj-root .tbl.vfx-fiches thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-#aj-root .tbl.vfx-fiches tbody tr{padding:10px 14px;border-bottom:1px solid var(--line)}
-#aj-root .tbl.vfx-fiches tbody tr:last-child{border-bottom:none}
-#aj-root .tbl.vfx-fiches tbody td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-bottom:none;text-align:right}
-#aj-root .tbl.vfx-fiches tbody td:first-child{position:static;box-shadow:none;background:transparent}
-#aj-root .tbl.vfx-fiches tbody td::before{content:attr(data-label);flex:none;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--navy-300);text-align:left}
+#aj-root .tbl.vfx-fiches,#aj-root table.vfx-comptes.vfx-fiches{min-width:0}
+#aj-root .tbl.vfx-fiches,#aj-root .tbl.vfx-fiches tbody,#aj-root .tbl.vfx-fiches tbody tr,#aj-root table.vfx-comptes.vfx-fiches,#aj-root table.vfx-comptes.vfx-fiches tbody,#aj-root table.vfx-comptes.vfx-fiches tbody tr{display:block}
+#aj-root .tbl.vfx-fiches thead,#aj-root table.vfx-comptes.vfx-fiches thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#aj-root .tbl.vfx-fiches tbody tr,#aj-root table.vfx-comptes.vfx-fiches tbody tr{padding:10px 14px;border-bottom:1px solid var(--line)}
+#aj-root .tbl.vfx-fiches tbody tr:last-child,#aj-root table.vfx-comptes.vfx-fiches tbody tr:last-child{border-bottom:none}
+#aj-root .tbl.vfx-fiches tbody td,#aj-root table.vfx-comptes.vfx-fiches tbody td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-bottom:none;text-align:right}
+#aj-root .tbl.vfx-fiches tbody td:first-child,#aj-root table.vfx-comptes.vfx-fiches tbody td:first-child{position:static;box-shadow:none;background:transparent}
+#aj-root .tbl.vfx-fiches tbody td::before,#aj-root table.vfx-comptes.vfx-fiches tbody td::before{content:attr(data-label);flex:none;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--navy-300);text-align:left}
+#aj-root .tbl.vfx-fiches tbody td>.vfx-fiche-valeur,#aj-root table.vfx-comptes.vfx-fiches tbody td>.vfx-fiche-valeur{min-width:0;max-width:100%}
+/* IBAN : l'écriture en ligne (nowrap) cède sur la fiche, il se coupe entre ses groupes de 4 chiffres plutôt que de défiler dans un cadre caché. */
+#aj-root table.vfx-comptes.vfx-fiches tbody td .vfx-fiche-iban .mono{white-space:normal!important}
+#aj-root .tbl.vfx-fiches tbody td>select{min-width:0;max-width:65%}
+}
+
+/*
+ * Suite de la PR 799 (décision du 26/11/2026, points c05 B et c06) : « Comptes bancaires du mandat », « Lignes de relevé »
+ * et le tableau des lignes retenues de l'analyse d'un relevé passent, sous 769 px, en une fiche par ligne, comme les deux
+ * tableaux ci-dessus (tests : correctifs-tableaux-telephone.test.tsx). Les deux derniers utilisent DataTable (prop fiches) ;
+ * les comptes ont leur propre tableau, qui n'a pas la classe .tbl : sa mise en page de bureau (jusqu'ici écrite en ligne dans
+ * ComptesBancairesPanel.tsx, largeur minimale de 640 px dans le cadre qui défile) passe ici, à l'identique, pour que
+ * le téléphone puisse la changer. Les boutons d'une ligne (Modifier, Clôturer, Imputer à…) restent dans leur cellule, qui
+ * garde son étiquette. Au-dessus de 768 px, rien ne change.
+ */
+#aj-root table.vfx-comptes{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+/*
+ * Détails de la fiche d'un compte (relecture du 27/11/2026) : l'étiquette « Solde » reprenait la police à chasse fixe de sa
+ * cellule (elle garde sa police sur ordinateur, seule l'étiquette de la fiche revient à celle du module) ; une cellule vide
+ * (« Actions » d'un compte clôturé) n'affiche pas son étiquette seule ; les pastilles de « Nature » se calent à droite,
+ * comme le texte de leur cellule.
+ */
+@media (max-width: 768px){
+#aj-root table.vfx-comptes.vfx-fiches tbody td::before{font-family:Manrope,system-ui,sans-serif}
+#aj-root table.vfx-comptes.vfx-fiches tbody td:empty::before{display:none}
+#aj-root table.vfx-comptes.vfx-fiches tbody td .vfx-fiche-pastilles{justify-content:flex-end}
+}
+
+/*
+ * Analyse d'un relevé, fiche d'une ligne retenue (décision du 28/11/2026, point 856 · 2 A) : « Copropriétaire » (liste) et
+ * « Imputation proposée » passent sous leur étiquette, sur toute la largeur de la fiche (la liste n'était lisible qu'à 65 %,
+ * « Exemple Alpha · L » sans le lot ni le solde ; l'imputation tenait sur 3 lignes à côté de la pastille). Sur toute
+ * la largeur, le lot devient lisible ; la liste native coupe encore la fin de l'option, donc le solde, à 375 px. Colonnes portant
+ * pleineLargeur (DataTable) : classe vfx-fiche-pleine. Les autres champs et le bureau (au-dessus de 768 px) ne changent pas.
+ */
+@media (max-width: 768px){
+#aj-root .tbl.vfx-fiches tbody td.vfx-fiche-pleine{flex-direction:column;align-items:stretch;gap:4px;text-align:left}
+#aj-root .tbl.vfx-fiches tbody td.vfx-fiche-pleine>select{width:100%;max-width:100%}
+}
+
+/*
+ * Analyse d'un relevé, fiche d'une ligne retenue (décision du 01/12/2026, point 856 · 1) : la liste native coupe la fin de
+ * l'option à 375 px, donc le solde. Le lot et le solde du copropriétaire choisi s'écrivent sous la liste, sur téléphone
+ * seulement ; sur ordinateur (au-dessus de 768 px), la liste suffit et rien ne change.
+ */
+#aj-root .vfx-copro-choisi{display:none}
+@media (max-width: 768px){
+#aj-root .tbl.vfx-fiches tbody td.vfx-fiche-pleine>.vfx-copro-choisi{display:block;font-size:12px;color:var(--navy-300)}
 }
 
 /*
@@ -159,6 +228,12 @@
 #aj-root .vfx-import-actions>span{order:-1}
 #aj-root .vfx-import-actions>.btn{flex-shrink:0}
 }
+
+/*
+ * PR 799, relevés importés : les pastilles de la colonne « État » de « Relevés lus » (« Déjà importé », « Non repris, à vérifier »)
+ * passaient sur deux lignes à 1440 px. Elles restent sur une ligne, à toute largeur (la fiche du téléphone les aligne à droite).
+ */
+#aj-root .vfx-etat-releve .pill{white-space:nowrap}
 
 /*
  * Première cellule d'en-tête des tableaux restée blanche (décision du 26/11/2026, page de validation de la PR 799, point
@@ -179,6 +254,100 @@
  */
 #aj-root .vfx-grille-echeances-mandats{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
 @media (max-width: 768px){#aj-root .vfx-grille-echeances-mandats{grid-template-columns:1fr}}
+
+/*
+ * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
+ * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
+ * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
+ * l'icône au-dessus de 768 px).
+ * Tests : tests/administrateur-judiciaire/correctifs-mise-en-page-module.test.tsx.
+ */
+
+/*
+ * Fil de la barre du haut tronqué sur ordinateur (« Banque & recouvrement » : 100 à 109 px affichés sur 137 à 1440 px).
+ * La barre donne la priorité au sélecteur de copropriété (choix du 29/10/2026, aj-selecteur-copro.css) ; le fil et la barre
+ * de recherche se réduisaient ensemble, au prorata de leur largeur, et la recherche s'arrêtait à 150 px. Elle se réduit
+ * maintenant avant le fil : un facteur de réduction de 100000 (celui du fil reste 1) lui fait absorber tout le manque
+ * de place (avec 1000, le fil perdait encore 0,3 px et ses dernières lettres passaient en points de suspension), et son minimum passe à 108 px, de quoi garder sa loupe et son raccourci « Ctrl K » (bordures 2, marges 20,
+ * loupe 14, deux écarts de 8, raccourci 52 px) ; le texte d'invite, lui, se coupe par des points de suspension. Le fil ne se
+ * réduit qu'une fois la recherche à son minimum. Le sélecteur garde sa priorité (largeur minimale de son contenu, inchangée).
+ * Sous 1280 px la barre de recherche est déjà remplacée par la loupe : rien ne change.
+ */
+#aj-root .vfx-recherche-globale{flex-shrink:100000;min-width:108px}
+
+/*
+ * Écran « AG élective » sur téléphone : ses deux panneaux restaient côte à côte (grille écrite en ligne dans
+ * AgElectiveModule.tsx, 1.3fr 1fr) ; « Projet d'ordre du jour » n'avait que 39 px pour son titre et son bouton « Modifier »
+ * sortait de l'écran. Même correctif que le tableau de bord ci-dessous : l'un sous l'autre sous 769 px, rien ne change au-dessus.
+ * Le fichier du module est touché par une maquette en cours : la règle retrouve la grille par son attribut style (!important,
+ * une déclaration en ligne l'emporte sinon) et par le panneau « Étapes de la convocation » (canal-progress), pour ne pas
+ * viser la grille de même forme de Cockpit.tsx. À remplacer par une classe quand ce fichier sera libre.
+ */
+@media (max-width: 768px){#aj-root div[style*="grid-template-columns: 1.3fr 1fr"]:has(> .panel .canal-progress){grid-template-columns:1fr !important}}
+
+/*
+ * « Suivi budgétaire cumulé » : quatre colonnes serrées sur téléphone (grille écrite en ligne dans TableauDeBordModule.tsx,
+ * 1.1fr 1fr 1fr 1.2fr) ; la dernière colonne tombait à 71 px à 641 px d'écran, et le panneau coupait les deux dernières plus bas.
+ * Elle passe ici, identique à 700 px et au-dessus (mesuré : quatre colonnes d'au moins 121 px, rien ne change). Sous 700 px :
+ * une colonne, puis deux dès que la place le permet (colonnes de 150 px au moins, et d'au moins la moitié de la place moins
+ * la moitié de l'écart : jamais trois ni quatre, une troisième colonne laissant une quatrième case seule sur sa ligne) ;
+ * écart de 18 px entre les lignes et de 24 px entre les colonnes.
+ */
+#aj-root .vfx-grille-suivi-budgetaire{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.2fr;gap:32px;align-items:flex-end;margin-bottom:22px}
+@media (max-width: 699px){#aj-root .vfx-grille-suivi-budgetaire{grid-template-columns:repeat(auto-fit,minmax(max(150px,calc(50% - 12px)),1fr));gap:18px 24px}}
+
+/*
+ * Première colonne des tableaux au survol d'une ligne, sous 1025 px : la ligne se colore (--cream) mais la première colonne,
+ * collante, garde son fond blanc opaque (règle de la cellule ci-dessus). Elle prend la couleur du survol. Au-dessus de 1024 px,
+ * rien ne change.
+ */
+@media (max-width: 1024px){#aj-root .tbl tbody tr:hover td:first-child{background:var(--cream)}}
+
+/*
+ * Icône des en-têtes de panneau écrasée en pastille étroite, sur tous les panneaux (de 0 à 26 px sur téléphone, jusqu'à
+ * 14 px au-dessus selon le panneau et la largeur, au lieu de 28 px) : dans l'en-tête en ligne (flex), l'icône rétrécissait avec le
+ * titre. Une seule règle, pour tous les panneaux et à toutes les largeurs (téléphone : décision du 28/11/2026 ; au-dessus :
+ * décision du 02/12/2026, page « Suites du 01/12 », #908 point 2) : elle garde ses 28 px. Les tableaux en fiches ne sont pas
+ * concernés.
+ */
+#aj-root .panel-head .h-ico{flex-shrink:0}
+
+/*
+ * « Échéances prioritaires » entre 1025 et 1100 px : le titre passait sur deux lignes (mesuré dans Chrome : deux lignes de
+ * 1025 à 1050 px, une seule ensuite). Même motif que sous 769 px (règle vfx-entete-a-la-ligne plus haut) : le titre garde sa
+ * largeur de texte et le lien passe sous lui quand la place manque. Réservé à ce panneau (premier de la grille
+ * vfx-grille-echeances-mandats, TableauDeBordModule.tsx) : la décision du 28/11/2026 ne nomme que lui ; les autres en-têtes
+ * à la ligne ne changent pas à ces largeurs. Au-dessus de 1100 px, rien ne change.
+ */
+@media (min-width: 1025px) and (max-width: 1100px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:0 1 auto;min-width:0}}
+
+/*
+ * Listes déroulantes et petites valeurs grises des tableaux (décision du 28/11/2026, point 3 de la page des suites de la
+ * PR 799, choix A ; test : correctifs-listes-contraste.test.ts).
+ *
+ * Listes : la remise à zéro de aj.css (« all: revert ») rend aux <select> l'aspect du navigateur (angles droits, cadre noir
+ * fin, police du système) partout où aucune règle ne les habille : « Imputer à… » de « Lignes de relevé », « Copropriétaire
+ * ligne N » de l'analyse d'un relevé, heures du planning, majorité du calculateur, type de document de la rédaction
+ * automatique, fiche 360, sélecteur de copropriété… Elles prennent l'aspect des listes de champ (.field select, aj.css) :
+ * mêmes cadre, angles, fond, remplissage, corps et couleur. Pas de largeur : une liste de tableau ou de ligne garde la
+ * sienne. Écrite avec :where, à la priorité de la remise à zéro (placée après elle, elle l'emporte) : les règles de champ,
+ * du sélecteur de contexte des agents et du rôle, comme tout style écrit dans la page, passent devant. Les listes en
+ * bouton (select.btn) gardent leur aspect de bouton.
+ */
+#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+
+/*
+ * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
+ * proposée d'un relevé analysé…) : 11 px en --navy-300, 5,48:1 sur blanc. Le seuil AA (4,5:1) était déjà tenu, mais la
+ * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
+ * le composant : seul !important passe devant. Le sélecteur ne lit ni l'espace ni l'ordre du style (React les écrit
+ * « font-size: 11px; color: … » côté navigateur, sans espace côté serveur). Seulement dans une cellule de tableau.
+ * Écrans touchés : « Lignes de relevé » (Sens), notes de l'analyse d'un relevé et ligne « type · préparé par » du circuit
+ * de validation (même aspect ; à confirmer par le référent métier). Limite connue : le sélecteur lit des morceaux du style
+ * en ligne, il retiendrait aussi un 11 px autre qu'une taille de police ou un --navy-300 en fond ; aucun cas de ce genre
+ * dans une cellule aujourd'hui. Une classe posée sur ces valeurs serait plus sûre (elle touche les composants).
+ */
+#aj-root .tbl td [style*="--navy-300"][style*="11px"]{color:var(--navy-500)!important}
 
 /*
  * Restes du point ct-09 de la page de validation de la PR 834 (« Défauts vus au passage », accord du 26/11/2026 : les

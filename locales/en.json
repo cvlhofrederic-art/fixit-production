@@ -801,7 +801,31 @@
       "aucuneFacture": "No invoices",
       "creerPremiereFacture": "Create your first compliant invoice",
       "creerFacture": "+ Create an invoice",
-      "supprimerFactureConfirm": "Delete this invoice"
+      "supprimerFactureConfirm": "Delete this invoice",
+      "paiement": {
+        "titre": "Payment of {numero}",
+        "question": "What does this payment settle?",
+        "ongletAcomptes": "Deposits",
+        "ongletAcomptesAide": "One or more deposit invoices of this invoice",
+        "ongletFinale": "Final invoice",
+        "ongletFinaleAide": "The balance: the invoice is settled",
+        "aucunAcompte": "No deposit invoiced on this invoice. A deposit received must be invoiced first, from the list.",
+        "cocherAcomptes": "Tick the deposits received:",
+        "acompteNumero": "Deposit {ordre}",
+        "payeLe": "Paid on",
+        "payeeLe": "Paid on {date}",
+        "datePaiement": "Payment date",
+        "aideDate": "Today by default: change it if the payment was received on another day.",
+        "aideDateInconnue": "This payment has no recorded date: enter the day it was received.",
+        "dateInvalide": "Invalid date: choose today or an earlier day.",
+        "annuler": "Cancel",
+        "enregistrer": "Save the payment",
+        "toastUn": "{numero}: payment of {date} saved",
+        "toastPlusieurs": "{nombre} payments saved: {numeros}",
+        "echec": "The payment of {numero} was not saved. Try again.",
+        "boutonDateTitre": "Record or correct the payment date",
+        "soldeAcomptes": "The deposits cover the whole invoice {numero} and are paid (the last one on {date}): it is settled by them. Do not also mark it paid, the amount received would be counted twice."
+      }
     },
     "settings": {
       "title": "Settings",
