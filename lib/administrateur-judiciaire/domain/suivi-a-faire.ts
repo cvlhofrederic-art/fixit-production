@@ -6,7 +6,13 @@ import {
   type MotifControlePno,
   type ReglagesPnoCabinet,
 } from '@/lib/administrateur-judiciaire/domain/assurance-pno-lots'
-import { etapeRecouvrementContentieux, type DossierContentieux } from '@/lib/administrateur-judiciaire/domain/contentieux'
+import {
+  CONSIGNE_ECHEANCIER_IMPAYE,
+  echeanceImpayeeASignaler,
+  etapeRecouvrementContentieux,
+  relancesGeleesParSurendettement,
+  type DossierContentieux,
+} from '@/lib/administrateur-judiciaire/domain/contentieux'
 import { dateLimiteResiliation, factureEnRetard, type FacturationContrat } from '@/lib/administrateur-judiciaire/domain/contrats-facturation'
 import {
   ajouterJours,
@@ -1000,6 +1006,8 @@ export function depuisSinistres(
 export interface DelaisSuiviContentieux {
   joursApresCommandement: number
   joursSansReglement: number
+  /** Décision du 30/11/2026 (F44) : tolérance avant l'alerte « échéancier impayé » ; absente : 0 jour. Pas un délai légal. */
+  joursToleranceEcheancier?: number
 }
 
 /** 🔵 Valeurs par défaut de GESTION, modifiables par le cabinet ; aucune n'est un délai légal. */
@@ -1023,9 +1031,13 @@ export interface ContentieuxSuivi {
 
 /**
  * Contentieux ouvert : suite à donner n jours après le commandement, sauf dossier soldé. Dossier de recouvrement :
- * échéancier du débiteur impayé, à la première échéance échue non soldée ; soldé (solde connu ≤ 0) mais non clos : à
+ * échéancier du débiteur impayé, à la première échéance échue non soldée (contentieux.echeanceImpayeeASignaler : après
+ * le délai de tolérance du cabinet, sauf échéancier dénoncé ou relances gelées par le surendettement ; décisions du
+ * 30/11/2026, F44 et F46) ; soldé (solde connu ≤ 0) mais non clos : à
  * clore ; sinon relance n jours après le dernier règlement (ou l'ouverture), sauf échéancier en cours et respecté. Solde
- * inconnu : ni relance ni clôture. Un dossier clos ne donne rien.
+ * inconnu : ni relance ni clôture. Un dossier clos ne donne rien. F46 : tant que court la suspension née de la
+ * recevabilité du surendettement (contentieux.relancesGeleesParSurendettement), ni suite au commandement ni relance
+ * « aucun règlement depuis » : les dettes gelées ne sont plus relancées ; un dossier soldé reste à clore.
  */
 export function depuisContentieux(
   items: ContentieuxSuivi[],
@@ -1045,7 +1057,8 @@ export function depuisContentieux(
     const solde = soldeDuCentimes ?? (dossier.montantDemandeCentimes > 0 ? dossier.montantDemandeCentimes : null)
     const solde0 = solde !== null && solde <= 0
     const { commandement } = dossier.jalons
-    if (commandement && !solde0)
+    const gele = relancesGeleesParSurendettement(dossier, aujourdhui)
+    if (commandement && !solde0 && !gele)
       elements.push(
         elementSuivi('contentieux', 'suite_commandement', `${id}:suite_commandement`, {
           ...champs,
@@ -1054,12 +1067,12 @@ export function depuisContentieux(
         }),
       )
     if (etapeRecouvrementContentieux(dossier) === null) return elements
-    const impayee = echeancier?.respecte === false ? echeancier.echeances.find((e) => e.date < aujourdhui && e.payeCentimes < e.montantCentimes) : undefined
+    const impayee = echeanceImpayeeASignaler(dossier, echeancier, aujourdhui, delais.joursToleranceEcheancier)
     if (impayee)
       elements.push(
         elementSuivi('contentieux', 'echeancier_impaye', `${id}:echeancier_impaye`, {
           ...champs,
-          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)}`,
+          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)} : ${CONSIGNE_ECHEANCIER_IMPAYE}`,
           date: impayee.date,
         }),
       )
@@ -1073,7 +1086,7 @@ export function depuisContentieux(
           date: depuis,
         }),
       )
-    else if (!(echeancier?.respecte === true && echeancier.prochaine !== null))
+    else if (!gele && !(echeancier?.respecte === true && echeancier.prochaine !== null))
       elements.push(
         elementSuivi('contentieux', 'non_regle', `${id}:non_regle`, {
           ...champs,
