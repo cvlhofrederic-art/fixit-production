@@ -307,3 +307,31 @@
  * à la ligne ne changent pas à ces largeurs. Au-dessus de 1100 px, rien ne change.
  */
 @media (min-width: 1025px) and (max-width: 1100px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:0 1 auto;min-width:0}}
+
+/*
+ * Listes déroulantes et petites valeurs grises des tableaux (décision du 28/11/2026, point 3 de la page des suites de la
+ * PR 799, choix A ; test : correctifs-listes-contraste.test.ts).
+ *
+ * Listes : la remise à zéro de aj.css (« all: revert ») rend aux <select> l'aspect du navigateur (angles droits, cadre noir
+ * fin, police du système) partout où aucune règle ne les habille : « Imputer à… » de « Lignes de relevé », « Copropriétaire
+ * ligne N » de l'analyse d'un relevé, heures du planning, majorité du calculateur, type de document de la rédaction
+ * automatique, fiche 360, sélecteur de copropriété… Elles prennent l'aspect des listes de champ (.field select, aj.css) :
+ * mêmes cadre, angles, fond, remplissage, corps et couleur. Pas de largeur : une liste de tableau ou de ligne garde la
+ * sienne. Écrite avec :where, à la priorité de la remise à zéro (placée après elle, elle l'emporte) : les règles de champ,
+ * du sélecteur de contexte des agents et du rôle, comme tout style écrit dans la page, passent devant. Les listes en
+ * bouton (select.btn) gardent leur aspect de bouton.
+ */
+#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+
+/*
+ * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
+ * proposée d'un relevé analysé…) : 11 px en --navy-300, 5,48:1 sur blanc. Le seuil AA (4,5:1) était déjà tenu, mais la
+ * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
+ * le composant : seul !important passe devant. Le sélecteur ne lit ni l'espace ni l'ordre du style (React les écrit
+ * « font-size: 11px; color: … » côté navigateur, sans espace côté serveur). Seulement dans une cellule de tableau.
+ * Écrans touchés : « Lignes de relevé » (Sens), notes de l'analyse d'un relevé et ligne « type · préparé par » du circuit
+ * de validation (même aspect ; à confirmer par le référent métier). Limite connue : le sélecteur lit des morceaux du style
+ * en ligne, il retiendrait aussi un 11 px autre qu'une taille de police ou un --navy-300 en fond ; aucun cas de ce genre
+ * dans une cellule aujourd'hui. Une classe posée sur ces valeurs serait plus sûre (elle touche les composants).
+ */
+#aj-root .tbl td [style*="--navy-300"][style*="11px"]{color:var(--navy-500)!important}
