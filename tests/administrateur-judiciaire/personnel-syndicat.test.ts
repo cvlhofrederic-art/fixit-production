@@ -14,6 +14,11 @@ import {
   PARTS_RECUPERABLES_DECRET_87_713,
   PLAN_PAIE_PAR_DEFAUT,
   QUALITES_PERSONNEL,
+  LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR,
+  anomaliesRepriseSalairesEnCompteFournisseur,
+  proposerReclassementSalaire,
+  traitementReclassementSalaire,
+  type Solde401Repris,
   TYPES_DOCUMENT_EMPLOYEUR,
   anomaliesBloquantesPaie,
   categorieRecuperable,
@@ -944,6 +949,111 @@ describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
   const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
   const bloc = entete.slice(entete.indexOf('Décisions du 30/11/2026'), entete.indexOf('🔵 Déduit'))
 
+  describe('F38 — salaires tenus en compte fournisseur : signalés à la reprise, reclassement validé à la main', () => {
+    const solde = (champs: Partial<Solde401Repris> = {}): Solde401Repris => ({
+      compte: 'M001.40100.GARD1.0',
+      soldeCrediteurCentimes: 150_000,
+      typeTiers: 'Salarié',
+      ...champs,
+    })
+    const exercice = { debut: '2026-01-01', fin: '2026-12-31', clos: false }
+    const reclassement = { salarie: gardien, contexte: CTX, date: '2026-10-30', exercice, pieceReference: 'Bulletin 09/2026' }
+
+    it('la reprise liste chaque solde 401 ouvert au nom d’un salarié, avec son montant : tiers « Salarié », ou contrat « Prestation » lié à un salarié', () => {
+      const soldes = [
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', soldeCrediteurCentimes: 42_000, typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-2' }),
+        solde({ compte: 'M001.40100.PLOMB.0', typeTiers: 'Fournisseur' }),
+        solde({ compte: 'M001.40100.SOLDE.0', soldeCrediteurCentimes: 0 }),
+        // Contrat « Prestation » sans salarié lié : un vrai prestataire.
+        solde({ compte: 'M001.40100.NETTO.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: null }),
+      ]
+      const anomalies = anomaliesRepriseSalairesEnCompteFournisseur(soldes)
+      expect(anomalies.map((a) => [a.code, a.compte, a.soldeCrediteurCentimes, a.motif, a.salarieId])).toEqual([
+        ['salaire_en_compte_fournisseur', 'M001.40100.GARD1.0', 150_000, 'tiers_salarie', null],
+        ['salaire_en_compte_fournisseur', 'M001.40100.MENAG.0', 42_000, 'contrat_prestation', 'sal-2'],
+      ])
+      expect(LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR).toBe('salaire tenu en compte fournisseur')
+      expect(anomalies[0].message).toBe(
+        'Reprise : salaire tenu en compte fournisseur : compte M001.40100.GARD1.0, tiers « Salarié », solde créditeur de 150000 centimes ; signalé, jamais reclassé d’office : le reclassement au 421 du salarié se valide à la main, dans l’exercice ouvert.',
+      )
+      expect(anomalies[1].message).toMatch(/contrat « Prestation » lié au salarié sal-2, solde créditeur de 42000 centimes/)
+      expect(anomalies[0].fondement).toBe('Arrêté du 14 mars 2005, art. 3, 7 et 10 ; décision du 30/11/2026, F38')
+    })
+
+    it('un solde débiteur est signalé aussi, avec son sens ; aucun reclassement n’est proposé pour lui', () => {
+      const [debiteur] = anomaliesRepriseSalairesEnCompteFournisseur([solde({ soldeCrediteurCentimes: -8_000 })])
+      expect(debiteur).toMatchObject({ code: 'salaire_en_compte_fournisseur', soldeCrediteurCentimes: -8_000 })
+      expect(debiteur.message).toMatch(/solde débiteur de 8000 centimes/)
+      expect(() => proposerReclassementSalaire(debiteur, reclassement)).toThrow(/solde débiteur : aucun reclassement proposé/)
+    })
+
+    it('saisies refusées : compte qui n’est pas un 401, solde qui n’est pas en centimes entiers', () => {
+      expect(() => anomaliesRepriseSalairesEnCompteFournisseur([solde({ compte: 'M001.42100.00001.0' })])).toThrow(/compte fournisseur 401 attendu/)
+      expect(() => anomaliesRepriseSalairesEnCompteFournisseur([solde({ soldeCrediteurCentimes: 12.5 })])).toThrow(/centimes entiers/)
+    })
+
+    it('reclassement proposé : débit du 401 du salarié, crédit de son 421, daté dans l’exercice ouvert, avec la référence de la pièce ; jamais passé d’office', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      const proposition = proposerReclassementSalaire(anomalie, reclassement)
+      expect(proposition).toEqual({
+        compte401: 'M001.40100.GARD1.0',
+        compte421: 'M001.42100.00001.0',
+        montantCentimes: 150_000,
+        date: '2026-10-30',
+        pieceReference: 'Bulletin 09/2026',
+        libelle: 'Reclassement du salaire tenu en compte fournisseur (M001.40100.GARD1.0 vers M001.42100.00001.0), pièce Bulletin 09/2026',
+        mouvements: [
+          { compte: 'M001.40100.GARD1.0', sens: 'debit', montantCentimes: 150_000 },
+          { compte: 'M001.42100.00001.0', sens: 'credit', montantCentimes: 150_000 },
+        ],
+        aValider: true,
+      })
+      // La proposition n'est pas une écriture : sans validation du comptable, rien n'est passé.
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: ' ', le: '2026-10-30' })).toThrow(
+        /validation du comptable du cabinet attendue/,
+      )
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '30/10/2026' })).toThrow(/date de validation invalide/)
+      const { traitement, libelle } = traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '2026-10-30' })
+      expect(traitement.famille).toBe('Saisie de mouvements')
+      expect(traitement.date).toBe('2026-10-30')
+      expect(traitement.mouvements.map((m) => [m.compte, m.sens, m.montantCentimes])).toEqual([
+        ['M001.40100.GARD1.0', 'debit', 150_000],
+        ['M001.42100.00001.0', 'credit', 150_000],
+      ])
+      expect(libelle).toBe(
+        'Reclassement du salaire tenu en compte fournisseur (M001.40100.GARD1.0 vers M001.42100.00001.0), pièce Bulletin 09/2026 ; validé par compta-1 le 30/10/2026',
+      )
+    })
+
+    it('jamais dans un exercice clos, ni hors de l’exercice ouvert (bornes incluses)', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, exercice: { ...exercice, clos: true } })).toThrow(
+        /exercice clos : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas/,
+      )
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, date: '2025-12-31' })).toThrow(/hors de l'exercice ouvert \(du 01\/01\/2026 au 31\/12\/2026\)/)
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, date: '2027-01-01' })).toThrow(/hors de l'exercice ouvert/)
+      expect(proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-01-01' }).date).toBe('2026-01-01')
+      expect(proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-12-31' }).date).toBe('2026-12-31')
+    })
+
+    it('refus : pièce sans référence (art. 4), compte d’un autre syndicat (D1), salarié qui n’est pas celui du compte', () => {
+      const [anomalie, liee] = anomaliesRepriseSalairesEnCompteFournisseur([
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-2' }),
+      ])
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, pieceReference: '  ' })).toThrow(/référence de la pièce attendue/)
+      expect(() => proposerReclassementSalaire({ ...anomalie, compte: 'M002.40100.GARD1.0' }, reclassement)).toThrow(/autre syndicat \(segment « M001 » attendu, D1\)/)
+      expect(() => proposerReclassementSalaire(liee, reclassement)).toThrow(/compte lié au salarié sal-2, fiche fournie : sal-1/)
+    })
+
+    it('en-tête : décision citée, branchement dit', () => {
+      expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
+      expect(bloc).toMatch(/débit du 401 du salarié, crédit du 421 du salarié, avec la référence de la pièce \(arrêté du 14 mars 2005, art\. 4\), jamais dans un exercice clos/)
+      expect(entete).toMatch(/statuts-facture\.ts et imputation-facture\.ts appellent controlerFactureHorsPaie depuis la décision du 30\/11\/2026 \(F38\)/)
+    })
+  })
+
   it('F36 : case « logé dans l’immeuble (accessoire du contrat) », oui, non ou non saisie ; deux obligations de plus', () => {
     expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true }).logeDansLImmeuble).toBe(true)
     expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false }).logeDansLImmeuble).toBe(false)
@@ -1043,8 +1153,10 @@ describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
     for (const marqueur of ['🟢', '🔵', '🔴']) expect(entete).toContain(marqueur)
   })
 
-  it('🔴 questions exactes : reclassement des 401 « salarié », famille « Paie »', () => {
-    expect(nonEtabli).toMatch(/reclasser les soldes 401 « salarié » en 421/)
+  it('F38 : la question n° 1 (reclassement des 401 « salarié ») devient la décision ; 🔴 restant : famille « Paie »', () => {
+    expect(nonEtabli).not.toMatch(/faut-il reclasser les soldes 401 « salarié » en 421/)
+    expect(nonEtabli).toMatch(/1\. Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
+    expect(nonEtabli).toMatch(/la première question du n° 1 : décision du 30\/11\/2026, F38/)
     expect(nonEtabli).toMatch(/famille « Paie »/)
   })
 

@@ -1,7 +1,9 @@
 import { validerIban } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import type { LigneFacture } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
 import type { StatutOrdre } from '@/lib/administrateur-judiciaire/domain/ordres-banque'
-import type { ModeReglement } from '@/lib/data/referentiels-gesteam-judiciaire'
+import { controlerFactureHorsPaie, type AnomaliePaie } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
+import type { ModeReglement, TypeEntreprise } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Statuts d'une facture fournisseur et sélection pour un ordre de virement (cartographie Gestéam, tranche 43 § 3).
@@ -54,6 +56,14 @@ import type { ModeReglement } from '@/lib/data/referentiels-gesteam-judiciaire'
  *   faite par une autre personne que celle qui a saisi l'IBAN, avec sa source (courrier de l'entreprise, RIB), et tracée
  *   (verifierIbanApresRejet) ; les autres motifs de rejet suivent J9 sans changement ; les validations du bon à payer
  *   (paiement-fournisseurs.ts), qui portent sur le même montant, restent acquises.
+ *
+ * Décision du 30/11/2026 (questions produit, F38) : une facture qui porte des salaires (641), des charges sociales (642)
+ * ou la taxe sur les salaires (643), ou dont le tiers est un salarié enregistré comme fournisseur, ne reçoit ni bon à
+ * payer ni acompte à régler, et n'entre dans aucun ordre de virement (controlerFactureHorsPaie de personnel-syndicat.ts ;
+ * motif d'écart « salaire_en_facture ») : le salaire se constate au 421 et se règle par la paie. Le contrôle lit les
+ * comptes de charge des lignes et le type du tiers que la facture porte (FactureAPayer.controleHorsPaie) ; sans eux, la
+ * facture n'est pas contrôlée ici (branchement à faire : l'appelant qui construit FactureAPayer les fournit). Le retrait
+ * du bon à payer et la sortie d'un ordre non émis restent possibles.
  */
 
 export const STATUTS_SAISIE_FACTURE = ['Pré-saisie', 'En saisie', 'Enregistrée', 'Rgt. partiel', 'Réglée', 'Non réglée'] as const
@@ -133,6 +143,12 @@ export interface FactureAPayer {
   annulations?: AnnulationReglementFacture[]
   /** IBAN changés ou confirmés après un rejet pour coordonnées (Décision du 20/11/2026, partie C, F92) ; absent : aucun. */
   verificationsIban?: VerificationIban[]
+  /**
+   * Décision du 30/11/2026 (questions produit, F38) — ce que le contrôle « hors paie » lit de la facture : les comptes de
+   * charge de ses lignes et le type de son tiers (TYPE_ENTREPRISE, null s'il n'est pas connu) ; absent ou null : facture
+   * non contrôlée ici.
+   */
+  controleHorsPaie?: { lignes: readonly Pick<LigneFacture, 'comptePlan'>[]; typeTiers: TypeEntreprise | null } | null
 }
 
 /** Rejet ou retour, après émission, d'un virement qui réglait la facture (J9). */
@@ -191,6 +207,27 @@ function verifierSansContestation(facture: FactureAPayer, nouveau: StatutRegleme
 }
 
 /**
+ * Décision du 30/11/2026 (questions produit, F38) — anomalies « hors paie » de la facture (controlerFactureHorsPaie) :
+ * ligne au 641, 642 ou 643, tiers « Salarié » ; vide si tout va bien, ou si la facture ne porte pas les données du contrôle.
+ */
+export function anomaliesHorsPaieDeLaFacture(facture: Pick<FactureAPayer, 'controleHorsPaie'>): AnomaliePaie[] {
+  const controle = facture.controleHorsPaie ?? null
+  return controle === null ? [] : controlerFactureHorsPaie(controle.lignes, controle.typeTiers)
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F38) : une facture qui porte la paie, ou dont le tiers est un salarié, ne
+ * reçoit ni bon à payer ni acompte à régler et n'entre dans aucun ordre ; la sortie d'un ordre non émis reste possible.
+ */
+function verifierHorsPaie(facture: FactureAPayer, nouveau: StatutReglementFacture): void {
+  if (!VERS_LE_PAIEMENT.has(nouveau) || facture.statutReglement === 'En règlement') return
+  const anomalies = anomaliesHorsPaieDeLaFacture(facture)
+  if (anomalies.length === 0) return
+  const quoi = nouveau === 'En règlement' ? 'Ordre de virement refusé' : 'Bon à payer refusé'
+  throw new Error(`${quoi} : facture ${facture.id} : ${anomalies.map((a) => a.message).join(' ')} — Décision du 30/11/2026 (questions produit, F38).`)
+}
+
+/**
  * Décision du 20/11/2026 (partie C, F92) : après un rejet pour coordonnées, la facture revenue « Bon à payer » n'entre
  * dans aucun nouvel ordre tant que l'IBAN n'est pas changé ou confirmé (verifierIbanApresRejet).
  */
@@ -217,6 +254,7 @@ export function changerStatutReglement<F extends FactureAPayer>(
     throw new Error(`Transition refusée : « ${facture.statutReglement} » → « ${nouveau} ».`)
   controlerSortieOrdre(facture, nouveau, ordre)
   verifierSansContestation(facture, nouveau)
+  verifierHorsPaie(facture, nouveau)
   verifierIbanPourOrdre(facture, nouveau)
   if (nouveau === 'Bon à payer' || nouveau === 'Acompte à régler') {
     if (!STATUTS_SAISIE_PAYABLES.has(facture.statutSaisie))
@@ -468,6 +506,8 @@ export type MotifEcart =
   | 'intervention_contestee'
   /** Revenue après un rejet pour coordonnées, IBAN pas encore changé ou confirmé (Décision du 20/11/2026, partie C, F92). */
   | 'iban_a_confirmer'
+  /** Facture qui porte la paie (641, 642, 643) ou dont le tiers est un salarié (Décision du 30/11/2026, questions produit, F38). */
+  | 'salaire_en_facture'
 
 export interface SelectionOrdre<F extends FactureAPayer = FactureAPayer> {
   retenues: F[]
@@ -492,6 +532,7 @@ export const montantARegler = (facture: FactureAPayer): number =>
 function motifCircuit(facture: FactureAPayer): MotifEcart | null {
   if (facture.mode !== 'Virement') return 'mode'
   if (!STATUTS_REGLEMENT_SELECTIONNABLES.has(facture.statutReglement)) return 'pas_de_bon_a_payer'
+  if (anomaliesHorsPaieDeLaFacture(facture).length > 0) return 'salaire_en_facture'
   if ((facture.interventionContestee ?? null) !== null) return 'intervention_contestee'
   if (ibanAVerifier(facture) !== null) return 'iban_a_confirmer'
   if (!facture.comptabilisee) return 'non_comptabilisee'
