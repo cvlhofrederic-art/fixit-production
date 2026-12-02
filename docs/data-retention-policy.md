@@ -71,7 +71,7 @@ Vérification, chaque mois (lecture seule) : `select jobname, schedule, active f
 
 1. **Vérification d'identité** : session du compte et mot de confirmation tapé sur la page.
 2. **Refus, avant toute écriture** : compte fermé à la suppression en ligne (syndic, super admin, « vue en tant que »,
-   403) ; compte d'un gestionnaire AJ Signalement, géré par son cabinet (403) ; compte qui détient des devis ou des
+   403) ; compte d'un gestionnaire Vitfix Signal, géré par son cabinet (403) ; compte qui détient des devis ou des
    factures (409 : le support traite la demande, devis et factures conservés 10 ans) ; fichiers impossibles à relever
    (503).
 3. **Relevé des fichiers, en lecture seule** : dossiers du compte et de sa fiche dans les seaux de dépôt, sessions de

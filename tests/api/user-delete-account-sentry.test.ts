@@ -44,23 +44,23 @@ vi.mock('@sentry/nextjs', async () => {
     } as never),
   }
 })
-vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/aj-signalement-invitation')).clientInvitationQr }))
-vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/aj-signalement-routes')).mockCookies())
-vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/aj-signalement-routes')).mockAuth())
-vi.mock('@/lib/rate-limit', async () => (await import('../helpers/aj-signalement-routes')).mockLimites())
-vi.mock('@/lib/email', async () => (await import('../helpers/aj-signalement-routes')).mockEmail())
+vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-invitation')).clientInvitationQr }))
+vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
+vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
+vi.mock('@/lib/rate-limit', async () => (await import('../helpers/vitfixsignal-routes')).mockLimites())
+vi.mock('@/lib/email', async () => (await import('../helpers/vitfixsignal-routes')).mockEmail())
 // lib/logger.ts n'est pas simulé : c'est lui qui passe le contexte à Sentry.
 
 await import('@/sentry.server.config')
 const Sentry = await import('@sentry/nextjs')
 const { parseEnvelope } = await vi.importActual<typeof import('@sentry/core')>('@sentry/core')
 const { logger } = await import('@/lib/logger')
-const { baseQr } = await import('../helpers/aj-signalement-base')
-const { reinitialiserSimulQr, requeteQr, simulQr } = await import('../helpers/aj-signalement-routes')
-const { authQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { baseQr } = await import('../helpers/vitfixsignal-base')
+const { reinitialiserSimulQr, requeteQr, simulQr } = await import('../helpers/vitfixsignal-routes')
+const { authQr, reinitialiserAuthQr } = await import('../helpers/vitfixsignal-invitation')
 const { poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
-const A = await import('../helpers/aj-signalement-acces')
-const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
+const A = await import('../helpers/vitfixsignal-acces')
+const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { DELETE } = await import('@/app/api/user/delete-account/route')
 
 const ARTISAN = { id: '0a000000-0000-4000-8000-000000000001', email: 'artisan@exemple.test', app_metadata: { role: 'artisan' } }

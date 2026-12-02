@@ -1,7 +1,7 @@
 // tests/lib/suppression-compte-fichiers.test.ts
 //
 // lib/suppression-compte-fichiers.ts seul, devant le stockage simulé (tests/helpers/stockage-simule.ts) et la base
-// simulée (tests/helpers/aj-signalement-base.ts) : fichiers d'un compte relevés avant sa suppression, puis effacés
+// simulée (tests/helpers/vitfixsignal-base.ts) : fichiers d'un compte relevés avant sa suppression, puis effacés
 // (DELETE /api/user/delete-account, 27/11/2026, puis relectures adverses du même jour).
 // - dossiersDuCompte : les dossiers où seul le serveur écrit pour le compte, dans les trois seaux de dépôt, et son index
 //   du suivi GPS ; tout dossier que /api/upload, les routes d'inscription, /api/artisan-photos et /api/save-logo peuvent
@@ -37,7 +37,7 @@ const M = await import('@/lib/suppression-compte-fichiers')
 const { DOSSIERS_PROPRIETAIRE, DOSSIERS_RACINE, SEAUX_DEPOT } = await import('@/lib/storage/dossiers-depot')
 const { StoragePathError } = await import('@/lib/security/storage-path')
 const { appelsStockageQr, clientStockageQr, erreurTelechargementAbsentQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
-const { baseQr } = await import('../helpers/aj-signalement-base')
+const { baseQr } = await import('../helpers/vitfixsignal-base')
 const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
 
 const U = '0a000000-0000-4000-8000-000000000001'
