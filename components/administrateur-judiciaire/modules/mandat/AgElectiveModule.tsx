@@ -66,6 +66,8 @@ const ETAPES_CONVOCATION_AG: EtapeConvocationAg[] = [
  * réception vaut pour qui a demandé la voie postale (art. 64-1), et la convocation peut être remise contre émargement
  * (art. 64-3) ; l'« accord exprès » n'est plus dans le décret (articles relus sur Légifrance le 02/12/2026). Une lettre
  * recommandée électronique adressée à un non-professionnel demande toujours son consentement (CPCE art. L. 100).
+ * Décision du 02/12/2026 (PR 927, point 1) : la liste s'ouvre sur une ligne vide (pas de LRE choisie sans y penser), et le
+ * champ occupe toute la largeur de la fenêtre (textes longs).
  */
 const MODES_ENVOI_CONVOCATION = [
   'Voie électronique : LRE (D. 1967 art. 64, 1°)',
@@ -307,7 +309,8 @@ export function AgElectiveModule() {
           {
             label: "Mode d'envoi",
             type: 'select',
-            options: MODES_ENVOI_CONVOCATION,
+            options: ['', ...MODES_ENVOI_CONVOCATION],
+            full: true,
           },
           {
             label: 'Délai de convocation',
