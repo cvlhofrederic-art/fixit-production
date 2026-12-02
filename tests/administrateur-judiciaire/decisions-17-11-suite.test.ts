@@ -195,8 +195,10 @@ describe('J58 — après un échec d’envoi électronique : créer un nouveau c
     const { texte, item } = enTeteDuModule('envois-electroniques')
     expect(texte).toContain('décision du 17/11/2026 (J58)')
     expect(texte).not.toMatch(/nouvelle tentative après « Échec » ou « Reçu en erreur » reste rattachée au même courrier/)
-    // Relecture : l'envoi abandonné en « Préparation » ne se clôt que par « Échec », qui impose désormais un nouveau courrier.
-    expect(item('- 🔴 Questions au référent métier')).toMatch(/abandonné en « Préparation ».*depuis J58, cet « Échec » impose un nouveau courrier/)
+    // Décision du 30/11/2026 (questions produit, F9) : un envoi jamais parti ne passe plus par « Échec » ; il se clôt
+    // par la sortie « Abandonné », et J58 ne joue pas pour lui.
+    expect(item('- 🔴 Questions au référent métier')).not.toMatch(/abandonné en « Préparation »/)
+    expect(item('- Décision du 30/11/2026 (questions produit, F9)')).toMatch(/ce n'est pas un « Échec » : rien n'est parti, J58 ne joue pas/)
   })
 })
 
