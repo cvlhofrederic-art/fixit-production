@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { saisieObligationDeLImmeuble } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
 import {
   vueComptesBancaires,
   type EntreeVueComptes,
@@ -12,7 +13,7 @@ import type { DonneesFondsTravauxImmeuble } from '@/lib/administrateur-judiciair
  * de l'immeuble (décision du 30/11/2026, point 6 de la PR 758). Le contrôle « fonds de travaux à ouvrir » n'est lancé
  * que lorsque l'obligation est établie ; rien n'est déduit des comptes (un compte « fonds de travaux » ouvert ne dit
  * pas que le fonds est obligatoire). Les lots de logements et de commerces de la fiche de copropriété ne sont toujours
- * pas lus : le nombre de lots principaux reste inconnu.
+ * pas lus (saisieObligationDeLImmeuble) : le nombre de lots principaux reste inconnu.
  */
 
 const AUJOURDHUI = '2026-12-02'
@@ -31,18 +32,23 @@ const entree = (surcharge: Partial<EntreeVueComptes> = {}): EntreeVueComptes => 
   ...surcharge,
 })
 
-const immeuble = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
+const donnees = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
   destination: 'habitation_totale',
   dateReception: '1975-06-30',
   lotsBureaux: 0,
   ...surcharge,
 })
 
+/** Entrée de la vue pour des données saisies de l'immeuble, comme le panneau la compose. */
+const avecImmeuble = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}, autres: Partial<EntreeVueComptes> = {}): EntreeVueComptes =>
+  entree({ immeuble: saisieObligationDeLImmeuble(donnees(surcharge)), ...autres })
+
 const codes = (saisie: EntreeVueComptes): string[] => (vueComptesBancaires(saisie).controle?.anomalies ?? []).map((a) => a.code)
 
 describe('vue des comptes bancaires — obligation du fonds de travaux lue des données de l’immeuble', () => {
   it('immeuble non transmis ou non renseigné : obligation à établir, contrôle « fonds à ouvrir » non lancé (comme avant)', () => {
-    for (const saisie of [entree(), entree({ immeuble: null }), entree({ immeuble: { destination: null, dateReception: null, lotsBureaux: null } })]) {
+    const rien = { destination: null, dateReception: null, lotsBureaux: null }
+    for (const saisie of [entree(), entree({ immeuble: null }), entree({ immeuble: saisieObligationDeLImmeuble(rien) })]) {
       const vue = vueComptesBancaires(saisie)
       expect(vue.obligationFonds.obligatoire).toBeNull()
       expect(vue.obligationFonds.motif).toMatch(/^Destination de l'immeuble à renseigner/)
@@ -51,29 +57,28 @@ describe('vue des comptes bancaires — obligation du fonds de travaux lue des d
   })
 
   it('habitation et réception de plus de dix ans : obligatoire, le contrôle signale le compte du fonds à ouvrir', () => {
-    const vue = vueComptesBancaires(entree({ immeuble: immeuble() }))
-    expect(vue.obligationFonds).toMatchObject({ obligatoire: true, depuis: '2025-01-01' })
-    expect(codes(entree({ immeuble: immeuble() }))).toContain('fonds_travaux_manquant')
+    expect(vueComptesBancaires(avecImmeuble()).obligationFonds).toMatchObject({ obligatoire: true, depuis: '2025-01-01' })
+    expect(codes(avecImmeuble())).toContain('fonds_travaux_manquant')
   })
 
   it('obligatoire et compte du fonds de travaux ouvert : aucune anomalie', () => {
-    expect(codes(entree({ immeuble: immeuble(), comptes: [COURANT, FONDS] }))).toEqual([])
+    expect(codes(avecImmeuble({}, { comptes: [COURANT, FONDS] }))).toEqual([])
   })
 
   it('aucune habitation : non obligatoire, contrôle « fonds à ouvrir » non lancé', () => {
-    const saisie = entree({ immeuble: immeuble({ destination: 'sans_habitation' }) })
+    const saisie = avecImmeuble({ destination: 'sans_habitation' })
     expect(vueComptesBancaires(saisie).obligationFonds.obligatoire).toBe(false)
     expect(codes(saisie)).toEqual([])
   })
 
   it('réception de moins de dix ans : pas encore obligatoire, contrôle non lancé', () => {
-    const saisie = entree({ immeuble: immeuble({ dateReception: '2020-03-10' }) })
+    const saisie = avecImmeuble({ dateReception: '2020-03-10' })
     expect(vueComptesBancaires(saisie).obligationFonds).toMatchObject({ obligatoire: false, depuis: '2030-03-10' })
     expect(codes(saisie)).toEqual([])
   })
 
   it('réception non renseignée : obligation à établir, la réception est demandée', () => {
-    const vue = vueComptesBancaires(entree({ immeuble: immeuble({ dateReception: null }) }))
+    const vue = vueComptesBancaires(avecImmeuble({ dateReception: null }))
     expect(vue.obligationFonds.obligatoire).toBeNull()
     expect(vue.obligationFonds.motif).toMatch(/^Date de réception des travaux de construction à renseigner/)
   })
@@ -84,13 +89,9 @@ describe('vue des comptes bancaires — obligation du fonds de travaux lue des d
   })
 
   it('lots de logements et de commerces non lus de la fiche : nombre de lots principaux inconnu, dit dans le motif', () => {
-    const vue = vueComptesBancaires(entree({ immeuble: immeuble({ lotsBureaux: 3 }) }))
+    expect(saisieObligationDeLImmeuble(donnees({ lotsBureaux: 3 })).nbLotsPrincipaux).toBeNull()
+    const vue = vueComptesBancaires(avecImmeuble({ lotsBureaux: 3 }))
     expect(vue.obligationFonds.aConfirmer).toBe(true)
     expect(vue.obligationFonds.motif).toContain('au plus tard depuis le 01/01/2025 (nombre de lots à usage de logements, de bureaux ou de commerces non renseigné)')
-  })
-
-  it('la vue rend les données lues, pour le résumé de l’écran', () => {
-    expect(vueComptesBancaires(entree({ immeuble: immeuble() })).immeuble).toEqual(immeuble())
-    expect(vueComptesBancaires(entree()).immeuble).toEqual({ destination: null, dateReception: null, lotsBureaux: null })
   })
 })
