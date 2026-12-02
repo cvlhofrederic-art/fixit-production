@@ -7,6 +7,7 @@ import { soldeHonorairesSinistre } from '@/lib/administrateur-judiciaire/domain/
 import {
   LIBELLES_DEDUCTIONS_HONORAIRES,
   LIBELLE_CUMUL_CONTROLE_COUTS,
+  MESSAGE_DEDUCTIONS_NON_DATEES,
   MESSAGE_ELEMENT_SUR_MANDAT_PROSPECT,
   TAUX_REDUCTION_MANDAT_AD_HOC_PCT,
   TYPES_DEDUCTION_HONORAIRES,
@@ -186,6 +187,7 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
   const affectations = [affectation('mandat-ap', 'En gestion'), affectation('mandat-b', 'En gestion', 'col-2')]
   const parametres = { ...OCTOBRE, regroupement: 'Mandat' } as const
   const tableau = (deductions: readonly FaitsDeductionsMandat[] = []) => tableauDesHonoraires(elements, affectations, parametres, [], { deductions })
+  const nonDatees = (mandatId: string) => ({ nature: 'deductions_non_datees', niveau: 'a_verifier', mandatId, elementId: null, message: MESSAGE_DEDUCTIONS_NON_DATEES })
 
   it('types de déduction : réduction après un mandat ad hoc, sommes de l’assureur ; taux de 25 % (arrêté du 8 octobre 2015, art. 2)', () => {
     expect(TYPES_DEDUCTION_HONORAIRES).toEqual(['mandat_ad_hoc_precedent', 'assureur'])
@@ -220,7 +222,7 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     expect(t.total.deductions.parType.mandat_ad_hoc_precedent.htCentimes).toBe(62_500)
     expect(t.total.deductions.brut.htCentimes).toBe(200_000)
     expect(t.total.deductions.netHtCentimes).toBe(137_500)
-    expect(t.signalements).toEqual([])
+    expect(t.signalements).toEqual([nonDatees('mandat-ap')])
   })
 
   it('arrondi au centime, demi au-dessus', () => {
@@ -243,11 +245,12 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
 
   it('500 lots et plus : la réduction est calculée et marquée « à confirmer » (l’art. 2 vise la rémunération de l’art. 1er)', () => {
     const sous = tableau([{ mandatId: 'mandat-ap', mandatAdHocPrecedent: { precedent: true, montantHtArreteCentimes: 600_000, nbLots: 499 } }])
-    expect(sous.signalements).toEqual([])
+    expect(sous.signalements).toEqual([nonDatees('mandat-ap')])
     const auSeuil = tableau([{ mandatId: 'mandat-ap', mandatAdHocPrecedent: { precedent: true, montantHtArreteCentimes: 600_000, nbLots: 500 } }])
     expect(auSeuil.lignes[0].deductions.parType.mandat_ad_hoc_precedent.htCentimes).toBe(150_000)
     expect(auSeuil.signalements).toEqual([
       expect.objectContaining({ nature: 'reduction_mandat_ad_hoc_a_confirmer', niveau: 'a_confirmer', mandatId: 'mandat-ap', elementId: null }),
+      nonDatees('mandat-ap'),
     ])
     expect(auSeuil.signalements[0].message).toMatch(/à confirmer/)
   })
@@ -259,13 +262,17 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     ]
     const solde = soldeHonorairesSinistre(honorairesSinistre, 'sin-7', [36_000], 'tarif_administrateur_provisoire')
     expect(solde).toMatchObject({ deductionCentimes: 36_000, deductionHtEquivalentCentimes: 30_000 })
-    const t = tableau([{ mandatId: 'mandat-ap', soldesSinistres: [solde, { deductionCentimes: 12_000, deductionHtEquivalentCentimes: 10_000 }] }])
+    const t = tableau([
+      { mandatId: 'mandat-ap', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [solde, { deductionCentimes: 12_000, deductionHtEquivalentCentimes: 10_000 }] },
+    ])
     expect(t.lignes[0].deductions.parType.assureur).toEqual({ htCentimes: 40_000, ttcCentimes: 48_000 })
     expect(t.lignes[0].deductions.netHtCentimes).toBe(60_000)
   })
 
   it('assureur : sans équivalent HT (plusieurs taux de TVA), le net HT n’est pas calculé plutôt que faussé', () => {
-    const t = tableau([{ mandatId: 'mandat-ap', soldesSinistres: [{ deductionCentimes: 36_000, deductionHtEquivalentCentimes: null }] }])
+    const t = tableau([
+      { mandatId: 'mandat-ap', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: 36_000, deductionHtEquivalentCentimes: null }] },
+    ])
     expect(t.lignes[0].deductions.parType.assureur).toEqual({ htCentimes: null, ttcCentimes: 36_000 })
     expect(t.lignes[0].deductions.totalHtCentimes).toBeNull()
     expect(t.lignes[0].deductions.netHtCentimes).toBeNull()
@@ -276,7 +283,7 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     const t = tableauDesHonoraires(elements, [affectation('mandat-ap', 'En gestion'), affectation('mandat-b', 'En gestion')], { ...OCTOBRE, regroupement: 'Responsable' }, [], {
       deductions: [
         { mandatId: 'mandat-ap', mandatAdHocPrecedent: { precedent: true, montantHtArreteCentimes: 100_000, nbLots: 40 } },
-        { mandatId: 'mandat-b', soldesSinistres: [{ deductionCentimes: 6_000, deductionHtEquivalentCentimes: 5_000 }] },
+        { mandatId: 'mandat-b', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: 6_000, deductionHtEquivalentCentimes: 5_000 }] },
       ],
     })
     expect(t.lignes).toHaveLength(1)
@@ -309,7 +316,9 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     expect(() =>
       tableau([{ mandatId: 'mandat-ap', mandatAdHocPrecedent: { precedent: false, montantHtArreteCentimes: 100_000 } as never }]),
     ).toThrow(/mandat ad hoc/i)
-    expect(() => tableau([{ mandatId: 'mandat-ap', soldesSinistres: [{ deductionCentimes: -5, deductionHtEquivalentCentimes: 0 }] }])).toThrow(/assureur/i)
+    expect(() =>
+      tableau([{ mandatId: 'mandat-ap', cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: -5, deductionHtEquivalentCentimes: 0 }] }]),
+    ).toThrow(/assureur/i)
   })
 
   it('un mandat sans élément dans la période n’a pas de ligne : ses déductions n’apparaissent pas', () => {
@@ -323,5 +332,138 @@ describe('F4 — déductions dans des colonnes à part (brut, déductions par ty
     expect(texte).not.toMatch(/doivent-elles figurer au tableau \?/)
     expect(texte).toMatch(/pénalités du contrat type \(points 6\.1 et 6\.2\) : sans objet/)
     expect(texte).toMatch(/arrêté du 8 octobre 2015, art\. 2 \(version en vigueur depuis le 01\/01\/2020, relu sur Légifrance le 02\/12\/2026\)/)
+  })
+})
+
+describe('F4 — déductions non datées : le net d’une période ne se cumule pas avec celui d’une autre (relecture du 02/12/2026)', () => {
+  // Mandat ad hoc arrêté à 4 000 € HT : réduction de 25 %, soit 1 000 € HT, qui ne vaut qu'une fois sur toute la mission.
+  const elements = [
+    creer({ id: 'el-jan', mandatId: 'mandat-ap', date: '2026-01-15', prixUnitaireHtDixMilliemes: 20_000_000 }),
+    creer({ id: 'el-fev', mandatId: 'mandat-ap', date: '2026-02-10', prixUnitaireHtDixMilliemes: 15_000_000 }),
+  ]
+  const affectations = [affectation('mandat-ap', 'En gestion')]
+  const adHoc = { precedent: true, montantHtArreteCentimes: 400_000, nbLots: 40 } as const
+  const tableau = (periode: { du: string; au: string }, fait: Omit<FaitsDeductionsMandat, 'mandatId'>) =>
+    tableauDesHonoraires(elements, affectations, { ...periode, regroupement: 'Mandat' }, [], { deductions: [{ mandatId: 'mandat-ap', ...fait }] })
+  const JANVIER = { du: '2026-01-01', au: '2026-01-31' }
+  const FEVRIER = { du: '2026-02-01', au: '2026-02-28' }
+  const signalement = { nature: 'deductions_non_datees', niveau: 'a_verifier', mandatId: 'mandat-ap', elementId: null, message: MESSAGE_DEDUCTIONS_NON_DATEES }
+
+  it('message exact : la déduction est reportée en entier, le net ne se cumule pas', () => {
+    expect(MESSAGE_DEDUCTIONS_NON_DATEES).toBe(
+      "Déductions du mandat non datées : elles sont reportées en entier sur ce tableau, dont la période ne couvre pas toute la mission (ou dont la mission n'est pas précisée). " +
+        "Ne pas cumuler ce net avec celui d'une autre période : la même déduction y serait comptée de nouveau.",
+    )
+  })
+
+  it('deux tableaux mensuels reportent chacun la réduction entière (1 000 € déduits deux fois) : chacun est signalé', () => {
+    const janvier = tableau(JANVIER, { mandatAdHocPrecedent: adHoc })
+    const fevrier = tableau(FEVRIER, { mandatAdHocPrecedent: adHoc })
+    expect(janvier.lignes[0].deductions).toMatchObject({ brut: { htCentimes: 200_000 }, totalHtCentimes: 100_000, netHtCentimes: 100_000 })
+    expect(fevrier.lignes[0].deductions).toMatchObject({ brut: { htCentimes: 150_000 }, totalHtCentimes: 100_000, netHtCentimes: 50_000 })
+    expect(janvier.lignes[0].signalements).toEqual([signalement])
+    expect(fevrier.signalements).toEqual([signalement])
+  })
+
+  it('mission terminée, toute dans la période du tableau : la déduction n’y est comptée qu’une fois, pas de signalement', () => {
+    const mission = { du: '2026-01-05', au: '2026-02-20' }
+    const entier = tableau({ du: '2026-01-01', au: '2026-02-28' }, { mandatAdHocPrecedent: adHoc, periodeMission: mission })
+    expect(entier.lignes[0].deductions).toMatchObject({ brut: { htCentimes: 350_000 }, totalHtCentimes: 100_000, netHtCentimes: 250_000 })
+    expect(entier.signalements).toEqual([])
+    const bornesExactes = tableau(mission, { mandatAdHocPrecedent: adHoc, periodeMission: mission })
+    expect(bornesExactes.signalements).toEqual([])
+  })
+
+  it('mission en cours (sans date de fin), ou période plus courte que la mission : signalé', () => {
+    const enCours = tableau({ du: '2026-01-01', au: '2026-02-28' }, { mandatAdHocPrecedent: adHoc, periodeMission: { du: '2026-01-05', au: null } })
+    expect(enCours.signalements).toEqual([signalement])
+    const mission = { du: '2026-01-05', au: '2026-02-20' }
+    expect(tableau(JANVIER, { mandatAdHocPrecedent: adHoc, periodeMission: mission }).signalements).toEqual([signalement])
+    expect(tableau({ du: '2026-01-06', au: '2026-02-28' }, { mandatAdHocPrecedent: adHoc, periodeMission: mission }).signalements).toEqual([signalement])
+    expect(tableau({ du: '2026-01-01', au: '2026-02-19' }, { mandatAdHocPrecedent: adHoc, periodeMission: mission }).signalements).toEqual([signalement])
+  })
+
+  it('sommes de l’assureur : même report en entier, même signalement', () => {
+    const t = tableau(JANVIER, { cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: 12_000, deductionHtEquivalentCentimes: 10_000 }] })
+    expect(t.signalements).toEqual([signalement])
+  })
+
+  it('aucune déduction chiffrée (aucun fait, « non », montant non arrêté, déduction nulle) : rien à signaler à ce titre', () => {
+    expect(tableau(JANVIER, {}).signalements).toEqual([])
+    expect(tableau(JANVIER, { mandatAdHocPrecedent: { precedent: false } }).signalements).toEqual([])
+    const sansMontant = tableau(JANVIER, { mandatAdHocPrecedent: { precedent: true, montantHtArreteCentimes: null, nbLots: 40 } })
+    expect(sansMontant.signalements.map((s) => s.nature)).toEqual(['mandat_ad_hoc_sans_montant_arrete'])
+    const nulle = tableau(JANVIER, { cadreSinistres: 'tarif_administrateur_provisoire', soldesSinistres: [{ deductionCentimes: 0, deductionHtEquivalentCentimes: 0 }] })
+    expect(nulle.signalements).toEqual([])
+  })
+
+  it('regroupement Responsable : un signalement par mandat qui porte une déduction', () => {
+    const t = tableauDesHonoraires(
+      [...elements, creer({ id: 'el-b', mandatId: 'mandat-b', date: '2026-01-20' })],
+      [affectation('mandat-ap', 'En gestion'), affectation('mandat-b', 'En gestion')],
+      { ...JANVIER, regroupement: 'Responsable' },
+      [],
+      { deductions: [{ mandatId: 'mandat-ap', mandatAdHocPrecedent: adHoc }, { mandatId: 'mandat-b', mandatAdHocPrecedent: { ...adHoc, montantHtArreteCentimes: 200_000 } }] },
+    )
+    expect(t.lignes[0].signalements.map((s) => [s.nature, s.mandatId])).toEqual([
+      ['deductions_non_datees', 'mandat-ap'],
+      ['deductions_non_datees', 'mandat-b'],
+    ])
+  })
+
+  it('refus : période de mission invalide (date non ISO, fin avant le début)', () => {
+    expect(() => tableau(JANVIER, { mandatAdHocPrecedent: adHoc, periodeMission: { du: '05/01/2026', au: null } })).toThrow(/mission/i)
+    expect(() => tableau(JANVIER, { mandatAdHocPrecedent: adHoc, periodeMission: { du: '2026-01-05', au: '2026-13-01' } })).toThrow(/mission/i)
+    expect(() => tableau(JANVIER, { mandatAdHocPrecedent: adHoc, periodeMission: { du: '2026-02-05', au: '2026-01-05' } })).toThrow(/mission/i)
+  })
+
+  it('en-tête : le choix de codage dit le signalement ; la question (dater les faits, ou toute la mission) reste à trancher', () => {
+    const { texte } = enTeteDuModule('honoraires-tableau')
+    expect(texte).toMatch(/signalement « deductions_non_datees »/)
+    expect(texte).toMatch(/ne se cumule pas avec celui d'une autre période/)
+  })
+})
+
+describe('F4 — sommes de l’assureur à 500 lots et plus : déduction présentée au juge, non imposée (J67, R8 ; relecture du 02/12/2026)', () => {
+  const elements = [creer({ id: 'el-a1', mandatId: 'mandat-ap' })]
+  const affectations = [affectation('mandat-ap', 'En gestion')]
+  const solde = { deductionCentimes: 36_000, deductionHtEquivalentCentimes: 30_000 }
+  const tableau = (fait: Omit<FaitsDeductionsMandat, 'mandatId'>) =>
+    tableauDesHonoraires(elements, affectations, { ...OCTOBRE, regroupement: 'Mandat' }, [], { deductions: [{ mandatId: 'mandat-ap', ...fait }] })
+
+  it('cadre « rémunération fixée par le juge » (500 lots et plus) : la déduction reste calculée, et elle est signalée', () => {
+    const t = tableau({ cadreSinistres: 'remuneration_fixee_par_le_juge', soldesSinistres: [solde] })
+    expect(t.lignes[0].deductions.parType.assureur).toEqual({ htCentimes: 30_000, ttcCentimes: 36_000 })
+    expect(t.lignes[0].deductions.netHtCentimes).toBe(70_000)
+    const presentee = t.signalements.filter((s) => s.nature === 'deduction_assureur_presentee_au_juge')
+    expect(presentee).toEqual([expect.objectContaining({ niveau: 'a_signaler', mandatId: 'mandat-ap', elementId: null })])
+    expect(presentee[0].message).toMatch(/500 lots et plus/)
+    expect(presentee[0].message).toMatch(/présentée au juge, sans être imposée/)
+    expect(presentee[0].message).toMatch(/arrêté du 8 octobre 2015, art\. 3/)
+    expect(t.signalements.map((s) => s.nature)).toEqual(['deduction_assureur_presentee_au_juge', 'deductions_non_datees'])
+  })
+
+  it.each(['tarif_administrateur_provisoire', 'remuneration_fixee_par_le_president', 'regime_inconnu', 'contrat_type_syndic'] as const)(
+    'cadre « %s » : pas ce signalement',
+    (cadreSinistres) => {
+      const t = tableau({ cadreSinistres, soldesSinistres: [solde] })
+      expect(t.signalements.some((s) => s.nature === 'deduction_assureur_presentee_au_juge')).toBe(false)
+    },
+  )
+
+  it('déduction nulle à 500 lots et plus : rien à présenter', () => {
+    const t = tableau({ cadreSinistres: 'remuneration_fixee_par_le_juge', soldesSinistres: [{ deductionCentimes: 0, deductionHtEquivalentCentimes: 0 }] })
+    expect(t.signalements).toEqual([])
+  })
+
+  it('refus : des soldes de sinistres sans le cadre dans lequel ils ont été calculés ; cadre inconnu', () => {
+    expect(() => tableau({ soldesSinistres: [solde] })).toThrow(/cadre de rémunération des sinistres attendu/i)
+    expect(() => tableau({ cadreSinistres: 'autre' as never, soldesSinistres: [solde] })).toThrow(/cadre/i)
+    expect(tableau({ soldesSinistres: [] }).signalements).toEqual([])
+  })
+
+  it('en-tête : le renvoi à R8 est écrit', () => {
+    const { texte } = enTeteDuModule('honoraires-tableau')
+    expect(texte).toMatch(/présentée au juge, sans être imposée \(deduction_assureur_presentee_au_juge ; J67, R8\)/)
   })
 })
