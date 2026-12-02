@@ -6,7 +6,7 @@ import {
   type EtatNotificationCourrier,
   type ModeNotification,
 } from '@/lib/administrateur-judiciaire/domain/courriers'
-import { dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { ajouterJours, dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { normaliserEspaces } from '@/lib/administrateur-judiciaire/domain/texte'
 import {
   retourPasEncoreEnVigueur,
@@ -110,14 +110,26 @@ import {
  *   eIDAS » de la démonstration (SignatureElectroniqueModule.tsx, non modifié) ne doit jamais s'afficher sans ce niveau :
  *   écran de Frédéric ; enregistrement du niveau : à brancher.
  *
+ * Décisions du 30/11/2026 (questions produit, section C.2) :
+ * - Décision du 30/11/2026 (questions produit, F8) : signature électronique et procès-verbal. Pas de lien automatique :
+ *   « Signé » ou « Stocké, signé » ne pose jamais seul le statut d'AG « PV signé » (J2, statut-assemblee.ts).
+ *   proposerPvSigne rend une PROPOSITION, à confirmer par un collaborateur, sans écrire de statut, seulement si le
+ *   document signé est rattaché au procès-verbal de cette assemblée et si tous les signataires prévus ont signé :
+ *   président de séance, secrétaire et scrutateurs (D. 1967 art. 17, al. 1, lu sur Légifrance le 02/12/2026 : procès-verbal
+ *   signé à la fin de la séance, ou dans les huit jours suivant la tenue de l'assemblée, par le président, par le
+ *   secrétaire et par le ou les scrutateurs). Date proposée : le jour, à Paris, de la dernière signature lue dans
+ *   l'historique. Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
+ *   l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas (sens non établi) ; le niveau de
+ *   signature (J67, R16) est rendu avec la proposition, pour s'afficher à côté. 🔵 Choix de rédaction : chaque
+ *   signataire prévu porte l'horodatage de sa signature, à lire dans l'historique du prestataire ; sans lui, aucune
+ *   proposition (le collaborateur pose « PV signé » lui-même, comme aujourd'hui). Écran de la proposition : non fait.
+ *
  * Non établi :
  * - 🔴 Sens de chaque statut de la console Notifications : aucun n'est rattaché par 07_DECISIONS_JURIDIQUES.md à un
  *   événement précis de l'envoi : « Envoyé OK » peut être le dépôt ou la transmission, « Reçu » la réception ou le
  *   téléchargement (qui ne compte pas), « Reçu en erreur » un refus ou un rejet. Pour l'établir : la documentation du
  *   prestataire branché (correspondance entre ses statuts et la preuve de dépôt, l'avis, le téléchargement), puis une
  *   décision du référent métier.
- * - 🔴 Signature électronique et procès-verbal : « Signé » ne pose pas le statut d'AG « PV signé » (J2,
- *   statut-assemblee.ts) : lien à décider (relevé du 17/11/2026, partie C, F8).
  * - 🔴 Questions au référent métier : les transitions et les finaux déduits (« Reçu en erreur » final, « Échec » jamais
  *   après « Envoyé OK », « Expiré » sans prolongation, « À relever » avant « Signé » et non l'inverse) sont-ils ceux du
  *   prestataire retenu ? Un envoi abandonné en « Préparation » ne se clôt qu'en passant par « Attente d'envoi » puis
@@ -957,5 +969,192 @@ export function lireSignatureElectronique(envoi: EnvoiSignatureElectronique): Le
     signatureConstateeLe: envoi.historique.find((e) => STATUTS_SIGNATURE_OBTENUE.has(e.statut))?.horodatage ?? null,
     niveauSignature,
     valeurProbante: signatureObtenue ? valeurProbanteSignature(niveauSignature) : null,
+  }
+}
+
+// ─── Proposition « PV signé » (décision du 30/11/2026, questions produit, F8) ────────────────────────────────────
+
+/** Signataires du procès-verbal (D. 1967 art. 17, al. 1) : le président, le secrétaire et le ou les scrutateurs. */
+export const ROLES_SIGNATAIRE_PV = ['president_de_seance', 'secretaire', 'scrutateur'] as const
+export type RoleSignatairePv = (typeof ROLES_SIGNATAIRE_PV)[number]
+
+const LIBELLES_ROLES_SIGNATAIRE_PV: Record<RoleSignatairePv, string> = {
+  president_de_seance: 'président de séance',
+  secretaire: 'secrétaire',
+  scrutateur: 'scrutateur',
+}
+
+/** Rôles sans lesquels aucun procès-verbal n'est signé ; les scrutateurs ne sont prévus que si l'assemblée en a désigné. */
+const ROLES_SIGNATAIRE_PV_REQUIS: readonly RoleSignatairePv[] = ['president_de_seance', 'secretaire']
+
+/** Signataire prévu du procès-verbal : une identité (D2), jamais un nom. */
+export interface SignatairePv {
+  role: RoleSignatairePv
+  identiteId: string
+  /** Horodatage de sa signature, lu dans l'historique du prestataire (ISO 8601 avec fuseau) ; null : n'a pas signé. */
+  signeLe: string | null
+}
+
+/** Assemblée dont le procès-verbal est signé : jour de sa tenue et courrier (document) de son procès-verbal. */
+export interface AssembleePourPvSigne {
+  id: string
+  /** Jour de la tenue de l'assemblée (AAAA-MM-JJ). */
+  date: string
+  /** Courrier du procès-verbal de cette assemblée ; null : aucun rattaché. */
+  pvCourrierId: string | null
+}
+
+export const CODES_SANS_PROPOSITION_PV_SIGNE = [
+  'signature_non_terminee',
+  'document_non_rattache',
+  'signataire_non_prevu',
+  'signature_manquante',
+  'date_avant_assemblee',
+] as const
+export type CodeSansPropositionPvSigne = (typeof CODES_SANS_PROPOSITION_PV_SIGNE)[number]
+
+export interface MotifSansPropositionPvSigne {
+  code: CodeSansPropositionPvSigne
+  message: string
+}
+
+/**
+ * Proposition de passer l'assemblée à « PV signé » : jamais un statut écrit. Le collaborateur la confirme, puis le
+ * changement passe par le seul point d'écriture du statut (changerStatutAg, db/statut-assemblee.ts).
+ */
+export type PropositionPvSigne =
+  | {
+      etat: 'proposee'
+      agId: string
+      statut: 'PV signé'
+      /** Jour, à Paris, de la dernière signature lue dans l'historique. */
+      dateEffet: string
+      aConfirmer: true
+      /** Affiché à côté de la proposition (J67, R16). */
+      niveauSignature: NiveauSignatureElectronique
+      valeurProbante: ValeurProbanteSignature
+      /** Sans blocage : date au-delà du huitième jour suivant l'assemblée. */
+      avertissements: string[]
+      justification: string
+    }
+  | { etat: 'aucune'; agId: string; niveauSignature: NiveauSignatureElectronique; motifs: MotifSansPropositionPvSigne[] }
+
+/** Statuts où le document signé est relevé : « À relever » n'en est pas (sens non établi ; décision F8). */
+const STATUTS_SIGNATURE_TERMINEE: ReadonlySet<StatutSignatureElectronique> = new Set<StatutSignatureElectronique>(['Signé', 'Stocké, signé'])
+
+/** Huit jours suivant la tenue de l'assemblée (D. 1967 art. 17, al. 1). */
+export const JOURS_SIGNATURE_PV_APRES_AG = 8
+
+const JOUR_A_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** Jour (AAAA-MM-JJ), au fuseau de Paris, d'un horodatage ISO 8601 avec fuseau. */
+function jourAParis(horodatage: string): string {
+  const parties = JOUR_A_PARIS.formatToParts(new Date(instant(horodatage)))
+  const lire = (type: 'year' | 'month' | 'day'): string => parties.find((p) => p.type === type)?.value ?? ''
+  return `${lire('year')}-${lire('month')}-${lire('day')}`
+}
+
+function verifierSignatairesPv(signataires: readonly SignatairePv[]): void {
+  const vus = new Set<string>()
+  for (const s of signataires) {
+    if (!(ROLES_SIGNATAIRE_PV as readonly string[]).includes(s.role))
+      throw new Error(`Rôle « ${String(s.role)} » inconnu pour un signataire du procès-verbal (${ROLES_SIGNATAIRE_PV.join(', ')} attendu).`)
+    const identiteId = identifiant(s.identiteId, 'du signataire du procès-verbal')
+    if (vus.has(identiteId)) throw new Error(`Signataire du procès-verbal en double : identité ${identiteId}.`)
+    vus.add(identiteId)
+    if (s.signeLe !== null) instant(s.signeLe)
+  }
+}
+
+const nommerSignataire = (s: SignatairePv): string => `${LIBELLES_ROLES_SIGNATAIRE_PV[s.role]} (identité ${s.identiteId.trim()})`
+
+/** Motifs qui empêchent toute proposition, avant de lire la date : statut, rattachement, signataires. */
+function motifsSansProposition(
+  signature: EnvoiSignatureElectronique,
+  ag: AssembleePourPvSigne,
+  signataires: readonly SignatairePv[],
+): MotifSansPropositionPvSigne[] {
+  const motifs: MotifSansPropositionPvSigne[] = []
+  if (!STATUTS_SIGNATURE_TERMINEE.has(signature.statut))
+    motifs.push({
+      code: 'signature_non_terminee',
+      message:
+        signature.statut === 'À relever'
+          ? 'Demande de signature au statut « À relever » : « À relever » ne suffit pas, le document signé doit être relevé (« Signé » ou « Stocké, signé »).'
+          : `Demande de signature au statut « ${signature.statut} » : aucune proposition avant « Signé » ou « Stocké, signé ».`,
+    })
+  if (ag.pvCourrierId === null || ag.pvCourrierId !== signature.courrierId)
+    motifs.push({
+      code: 'document_non_rattache',
+      message: `Le document signé (courrier ${signature.courrierId}) n'est pas rattaché au procès-verbal de l'assemblée ${ag.id}.`,
+    })
+  const rolesManquants = ROLES_SIGNATAIRE_PV_REQUIS.filter((role) => !signataires.some((s) => s.role === role))
+  if (rolesManquants.length > 0)
+    motifs.push({
+      code: 'signataire_non_prevu',
+      message: `Signataire du procès-verbal non renseigné : ${rolesManquants.map((role) => LIBELLES_ROLES_SIGNATAIRE_PV[role]).join(', ')} (D. 1967 art. 17, al. 1 : le président, le secrétaire et le ou les scrutateurs).`,
+    })
+  const sansSignature = signataires.filter((s) => s.signeLe === null)
+  if (sansSignature.length > 0)
+    motifs.push({
+      code: 'signature_manquante',
+      message: `Signature manquante : ${sansSignature.map(nommerSignataire).join(', ')} ; tous les signataires prévus signent le procès-verbal (D. 1967 art. 17, al. 1).`,
+    })
+  return motifs
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F8) : « Signé » ou « Stocké, signé » ne pose jamais seul le statut d'AG
+ * « PV signé ». La fonction PROPOSE « PV signé », à confirmer par un collaborateur, sans rien écrire, seulement si le
+ * document signé est rattaché au procès-verbal de cette assemblée et si tous les signataires prévus ont signé (président
+ * de séance, secrétaire, scrutateurs : D. 1967 art. 17, al. 1), à la date de la dernière signature lue dans l'historique
+ * (jour à Paris). Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
+ * l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas ; le niveau de signature est rendu avec
+ * la proposition, comme avec le refus. Données invalides (date de l'assemblée, horodatage, rôle, identité en double) :
+ * erreur.
+ */
+export function proposerPvSigne(
+  signature: EnvoiSignatureElectronique,
+  ag: AssembleePourPvSigne,
+  signataires: readonly SignatairePv[],
+): PropositionPvSigne {
+  const { niveauSignature } = lireSignatureElectronique(signature)
+  const agId = identifiant(ag.id, "de l'assemblée")
+  if (!estDateIsoValide(ag.date)) throw new Error(`Date de l'assemblée invalide : « ${String(ag.date)} » (attendu AAAA-MM-JJ).`)
+  verifierSignatairesPv(signataires)
+  const motifs = motifsSansProposition(signature, { ...ag, id: agId }, signataires)
+  if (motifs.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs }
+  const signatures = signataires.flatMap((s) => (s.signeLe === null ? [] : [s.signeLe]))
+  const dateEffet = jourAParis(signatures.reduce((a, b) => (instant(b) > instant(a) ? b : a)))
+  if (dateEffet < ag.date)
+    return {
+      etat: 'aucune',
+      agId,
+      niveauSignature,
+      motifs: [
+        {
+          code: 'date_avant_assemblee',
+          message: `Dernière signature le ${dateIsoVersFr(dateEffet)}, avant la tenue de l'assemblée (${dateIsoVersFr(ag.date)}) : un procès-verbal ne se signe pas avant la séance (D. 1967 art. 17, al. 1) ; vérifier la date de l'assemblée et le document signé.`,
+        },
+      ],
+    }
+  const limite = ajouterJours(ag.date, JOURS_SIGNATURE_PV_APRES_AG)
+  const valeurProbante = valeurProbanteSignature(niveauSignature)
+  const horsDelai =
+    dateEffet > limite
+      ? [
+          `Dernière signature le ${dateIsoVersFr(dateEffet)}, au-delà des huit jours suivant la tenue de l'assemblée (jusqu'au ${dateIsoVersFr(limite)}) : le procès-verbal est signé à la fin de la séance ou dans ces huit jours (D. 1967 art. 17, al. 1).`,
+        ]
+      : []
+  return {
+    etat: 'proposee',
+    agId,
+    statut: 'PV signé',
+    dateEffet,
+    aConfirmer: true,
+    niveauSignature,
+    valeurProbante,
+    avertissements: horsDelai,
+    justification: `« PV signé » proposé au ${dateIsoVersFr(dateEffet)}, jour de la dernière signature lue dans l'historique, à confirmer par un collaborateur : le document signé est rattaché au procès-verbal de l'assemblée et ses ${signataires.length} signataires prévus ont signé (D. 1967 art. 17, al. 1). ${valeurProbante.message}`,
   }
 }
