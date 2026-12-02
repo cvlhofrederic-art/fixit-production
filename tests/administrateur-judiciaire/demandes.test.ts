@@ -365,6 +365,17 @@ describe('Décision du 30/11/2026 (questions produit, F73) — clôture forcée 
     expect(terminerDemande(avecPv, [comptabilisee('f-1')], '2026-10-20').clotureForcee).toBeUndefined()
   })
 
+  it('rien à forcer non plus quand la pièce ne bloque pas la clôture : demande refusée sans réalisation ni facture', () => {
+    const refusee = changerStade(demande({}, OS_PV), 'Refusée', { date: '2026-10-02' })
+    expect(controlerCloture(refusee, [])).toEqual([])
+    expect(() => terminerDemandeSansPiece(refusee, [], FORCAGE)).toThrow(/ne bloque pas la clôture.*rien à forcer.*terminerDemande/)
+    const close = terminerDemande(refusee, [], '2026-10-20')
+    expect(close).toMatchObject({ statut: 'Terminé', termineeLe: '2026-10-20' })
+    expect(close.clotureForcee).toBeUndefined()
+    // elle n'entre donc pas dans le suivi des pièces manquantes
+    expect(demandesCloseesSansPiece([close])).toEqual([])
+  })
+
   it('l’élément reste visible dans le suivi : les demandes closes sans leur pièce se relisent, de la plus ancienne à la plus récente', () => {
     const forcee = terminerDemandeSansPiece(sansPv(), [comptabilisee('f-1')], FORCAGE)
     const autre = terminerDemandeSansPiece(rattacherFacture(validee({ id: 'dem-2' }, OS_PV), 'f-2'), [comptabilisee('f-2')], {

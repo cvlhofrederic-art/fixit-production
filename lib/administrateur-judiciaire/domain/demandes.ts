@@ -833,8 +833,9 @@ export function terminerDemande(d: Demande, factures: readonly FactureDeDemande[
 /**
  * Décision du 30/11/2026 (questions produit, F73) : clôture forcée d'une demande dont la pièce exigée en retour manque,
  * avec un motif obligatoire, son auteur et la date, tracés (Demande.clotureForcee). Le motif ne lève que la pièce : tout
- * autre blocage de la clôture refuse encore (controlerCloture). Pièce reçue, ou aucune pièce exigée : rien à forcer,
- * passer par terminerDemande.
+ * autre blocage de la clôture refuse encore (controlerCloture). Pièce reçue, aucune pièce exigée, ou pièce qui ne bloque
+ * pas la clôture (demande refusée sans réalisation ni facture, que terminerDemande clôt sans contrôle) : rien à forcer,
+ * passer par terminerDemande ; une telle demande n'entre donc pas dans le suivi des pièces manquantes.
  */
 export function terminerDemandeSansPiece(d: Demande, factures: readonly FactureDeDemande[], saisie: SaisieClotureForcee): Demande {
   const { date } = saisie
@@ -842,6 +843,11 @@ export function terminerDemandeSansPiece(d: Demande, factures: readonly FactureD
   verifierModifiable(d)
   const manquante = pieceManquante(d)
   if (manquante === null) throw new Error(`Demande ${d.id} : aucune pièce exigée ne manque, rien à forcer ; passer par terminerDemande.`)
+  const cloture = controlerCloture(d, factures)
+  if (!cloture.some((a) => a.code === 'piece_exigee_absente'))
+    throw new Error(
+      `Demande ${d.id} : la pièce exigée (${LIBELLE_PIECE[manquante]}) ne bloque pas la clôture de cette demande, rien à forcer ; passer par terminerDemande.`,
+    )
   const motif = texteOuNull(saisie.motif)
   if (motif === null)
     throw new Error(
@@ -851,7 +857,7 @@ export function terminerDemandeSansPiece(d: Demande, factures: readonly FactureD
   if (collaborateurId === null) throw new Error(`Demande ${d.id} : clôture forcée ; identifiant du collaborateur qui la force attendu.`)
   verifierDateDeFin(d, date)
   verifierSansBloquant(
-    controlerCloture(d, factures).filter((a) => a.code !== 'piece_exigee_absente'),
+    cloture.filter((a) => a.code !== 'piece_exigee_absente'),
     `Demande ${d.id} non terminée`,
   )
   return { ...d, statut: 'Terminé', termineeLe: date, clotureForcee: { le: date, motif, collaborateurId, pieceManquante: manquante } }
