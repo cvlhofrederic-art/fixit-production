@@ -295,7 +295,9 @@ export default function AgentChatPage({
                   // Réponses de l'agent en Markdown (MarkdownIA gère les retours à la ligne).
                   whiteSpace: msg.role === 'user' ? 'pre-wrap' : undefined,
                   background: msg.role === 'user' ? 'var(--v54-gold-500)' : 'var(--v54-cream)',
-                  color: msg.role === 'user' ? '#fff' : 'var(--v54-ink)',
+                  // Texte de la bulle de l'utilisateur : blanc sur l'or du syndic ; une page qui change l'or (BTP : jaune clair)
+                  // donne sa couleur lisible par --v54-texte-sur-or.
+                  color: msg.role === 'user' ? 'var(--v54-texte-sur-or, #fff)' : 'var(--v54-ink)',
                 }}
               >
                 {msg.role === 'assistant' ? <MarkdownIA texte={msg.content} /> : msg.content}

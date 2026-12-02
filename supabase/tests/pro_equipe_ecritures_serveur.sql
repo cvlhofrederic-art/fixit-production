@@ -33,7 +33,8 @@
 --   n'en dit rien d'autre) vaut celle de la dernière lecture de son corps en production notée ici. Dernière lecture :
 --   22/11/2026 vers 21:40 UTC, empreinte 7d361d930b33 (corps de 20261122_numerotation_portugaise, md5 contrôlé identique
 --   au fichier) ; après 20261122b_numerotation_portugaise_artisans, attendue 3dd9f0e9fe70 (corps de cette migration,
---   prosrc en LF). Contrôle d'autorisation (le compte lui-même, ou un membre actif de la société, lu dans
+--   prosrc en LF) ; après 20261201_serie_adiantamento_pt (préfixe AD au lieu de FA, rien d'autre), attendue
+--   fc946a91b3c6. Contrôle d'autorisation (le compte lui-même, ou un membre actif de la société, lu dans
 --   pro_team_members), seule écriture dans doc_sequences, lecture de profiles_artisan (préfixes portugais), sans
 --   EXECUTE, un seul commentaire d'une ligne. Si
 --   l'empreinte a changé, relire son corps, puis noter la date et l'empreinte, ici ou hors du dépôt (règle des

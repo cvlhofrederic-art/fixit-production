@@ -10,13 +10,16 @@
  *   documents réellement chargés par la page.
  * Relecture adverse du 14/11/2026 : les alertes lisent le statut des documents comme les listes Devis et Factures
  * (un brouillon ou une facture annulée ne vaut pas facture, un devis annulé ne vaut pas devis), un brouillon sans
- * numéro est nommé sans référence, et le retard d'un chantier se calcule à un seul endroit (`finDepassee`).
+ * numéro est nommé sans référence, et le retard d'un chantier se calcule à un seul endroit (`chantierEnRetard` ; en
+ * jours de travail de l'obra depuis le 30/11/2026, comme Obras et le Gantt).
  * Lecture seule : rien ici n'écrit ni ne modifie un chantier ou un document.
  */
 
 // `estDuType` et `estAnnule` vivaient ici. Elles sont descendues dans le module partagé des documents le
 // 26/11/2026, quatre écrans posant la même question — et deux d'entre eux y répondaient faux.
 import { estAnnule, estDuType } from '@/lib/documents/liste-effective'
+import { calendrierDeLaFiche, obraEnRetard } from '@/lib/btp/calendrier-obra'
+import type { PaysObra } from '@/lib/btp/jours-feries'
 
 export interface ChantierAccueil {
   id: string
@@ -29,6 +32,9 @@ export interface ChantierAccueil {
   acompte_recu?: number | string | null
   marge_prevue_pct?: number | string | null
   dateFin?: string | null
+  /** Pays (fériés) et semaine de travail de l'obra : le retard se compte en jours de travail, comme dans Obras. */
+  codePostal?: string | null
+  joursTravail?: unknown
 }
 
 /** Un devis ou une facture tel qu'enregistré par les formulaires (`docType`) ou par d'anciens écrans (`type`). */
@@ -107,17 +113,26 @@ export function jourLocal(date: Date): string {
 }
 
 /**
- * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas un retard.
- * Seule règle de retard de l'accueil, pour l'alerte comme pour la ligne du tableau « Chantiers en cours ».
- * Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.
+ * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas dépassé.
+ * Ce n'est plus la règle du retard de l'accueil (chantierEnRetard, en jours de travail depuis le 30/11/2026), qui
+ * attend qu'un jour de travail soit perdu. Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.
  */
 export function finDepassee(dateFin: string | null | undefined, maintenant: Date): boolean {
   const jour = String(dateFin ?? '').slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(jour) && jour < jourLocal(maintenant)
 }
 
+/**
+ * Chantier en retard, la règle d'Obras et du Gantt (obraEnRetard, lib/btp/calendrier-obra.ts, 30/11/2026) : au moins un
+ * jour de travail de son calendrier est passé depuis sa fin, aujourd'hui compris. Un samedi chômé après une fin le
+ * vendredi ne déclenche plus l'alerte ; le lundi, si. Pays : son code postal, sinon `paysParDefaut` (langue de l'écran).
+ */
+export function chantierEnRetard(c: ChantierAccueil, maintenant: Date, paysParDefaut: PaysObra | null): boolean {
+  return obraEnRetard(String(c.dateFin ?? '').slice(0, 10), jourLocal(maintenant), calendrierDeLaFiche(c, paysParDefaut))
+}
+
 export interface AlertesChantiers {
-  /** Date de fin dépassée (le dernier jour n'est pas en retard), ni terminé ni annulé. */
+  /** En retard (chantierEnRetard : un jour de travail perdu après la fin), ni terminé ni annulé. */
   enRetard: ChantierAccueil[]
   /** Terminés dont le client n'a aucune facture émise : un brouillon ou une facture annulée ne compte pas. */
   terminesSansFacture: ChantierAccueil[]
@@ -129,9 +144,10 @@ export function alertesChantiers(
   chantiers: readonly ChantierAccueil[],
   documents: DocumentsAccueil,
   maintenant: Date,
+  paysParDefaut: PaysObra | null = null,
 ): AlertesChantiers {
   const lisibles = documentsLisibles(documents)
-  const enRetard = chantiers.filter(c => c.statut !== 'Terminé' && c.statut !== 'Annulé' && finDepassee(c.dateFin, maintenant))
+  const enRetard = chantiers.filter(c => c.statut !== 'Terminé' && c.statut !== 'Annulé' && chantierEnRetard(c, maintenant, paysParDefaut))
 
   // Facturé = une facture émise et non annulée porte ce client. Une facture d'acompte ou un avoir comptent comme
   // une facture : règle inchangée, laissée à la décision du propriétaire.

@@ -17,7 +17,7 @@ import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { PersonneCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, libelleLot } from '@/lib/administrateur-judiciaire/domain/format'
 
 /**
  * Résultat de l'analyse d'un relevé (panneau « Importer un relevé ») : lignes non lues, doublons écartés, lignes
@@ -212,28 +212,36 @@ function CelluleCoproprietaire({ ligne, personnes, selections, setSelections }: 
         débit
       </span>
     )
+  const choisie = personnes.find((personne) => personne.id === selections[ligne.i])
   return (
-    <select
-      aria-label={`Copropriétaire ligne ${ligne.i + 1}`}
-      value={selections[ligne.i] || ''}
-      onChange={(evenement) =>
-        setSelections((precedentes) => ({
-          ...precedentes,
-          [ligne.i]: evenement.target.value,
-        }))
-      }
-    >
-      <option value="">Ne pas imputer</option>
-      {personnes.map((personne) => (
-        <option value={personne.id} key={personne.id}>
-          {personne.nom}
-          {' · '}
-          {personne.lot}
-          {' · '}
-          {formatEurosCentimes(personne.solde)}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label={`Copropriétaire ligne ${ligne.i + 1}`}
+        value={selections[ligne.i] || ''}
+        onChange={(evenement) =>
+          setSelections((precedentes) => ({
+            ...precedentes,
+            [ligne.i]: evenement.target.value,
+          }))
+        }
+      >
+        <option value="">Ne pas imputer</option>
+        {personnes.map((personne) => (
+          <option value={personne.id} key={personne.id}>
+            {personne.nom}
+            {' · '}
+            {personne.lot}
+            {' · '}
+            {formatEurosCentimes(personne.solde)}
+          </option>
+        ))}
+      </select>
+      {choisie && (
+        <span className="vfx-copro-choisi" data-testid={`copro-choisi-ligne-${ligne.i + 1}`}>
+          {`${libelleLot(choisie.lot)} · Solde : ${formatEurosCentimes(choisie.solde)}`}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -241,19 +249,20 @@ function CelluleCoproprietaire({ ligne, personnes, selections, setSelections }: 
 function CelluleImputationProposee({ ligne }: Readonly<{ ligne: LigneRetenue }>) {
   if (!ligne.confiance) return <span style={STYLE_DISCRET}>{ligne.motif}</span>
   return (
-    <>
+    <span className="vfx-fiche-valeur">
       <Pill kind={PILL_CONFIANCE_RAPPROCHEMENT[ligne.confiance].kind} noDot>
         {PILL_CONFIANCE_RAPPROCHEMENT[ligne.confiance].label}
       </Pill>{' '}
       <span style={STYLE_DISCRET}>{ligne.motif}</span>
-    </>
+    </span>
   )
 }
 
-/** Lignes retenues avec le copropriétaire proposé. */
+/** Lignes retenues avec le copropriétaire proposé ; sur téléphone, une fiche par ligne (DataTable, prop fiches). */
 function TableauLignesRetenues({ analyse, personnes, selections, setSelections }: Readonly<ResultatAnalyseReleveProps>) {
   return (
     <DataTable
+      fiches="Lignes retenues du relevé"
       rowKey="i"
       columns={[
         {
@@ -274,11 +283,13 @@ function TableauLignesRetenues({ analyse, personnes, selections, setSelections }
         },
         {
           h: 'Copropriétaire',
+          pleineLargeur: true,
           render: (ligne) => <CelluleCoproprietaire ligne={ligne} personnes={personnes} selections={selections} setSelections={setSelections} />,
         },
         {
           // Imputation proposée à un copropriétaire : « Rapprochement » désigne le rapprochement bancaire (rb-19 A, décision du 26/11/2026).
           h: 'Imputation proposée',
+          pleineLargeur: true,
           render: (ligne) => <CelluleImputationProposee ligne={ligne} />,
         },
       ]}

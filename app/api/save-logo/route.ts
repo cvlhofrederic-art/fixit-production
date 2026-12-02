@@ -12,7 +12,8 @@ import { envoyerImageArtisan, lireImageDataUrl, supprimerImageArtisan } from '@/
  * Photo de profil ou logo de l'artisan connecté (profiles_artisan.profile_photo_url ou logo_url), envoyé par le
  * dashboard (SettingsSection) en data: URL base64.
  *
- * L'image part dans Supabase Storage (bucket public profile-photos, comme /api/upload) et la colonne reçoit l'URL
+ * L'image part dans Supabase Storage (bucket public profile-photos, comme /api/upload), sous le dossier de la fiche
+ * modifiée ({profiles|logos}/{fiche}/…, où la suppression du compte la retrouve), et la colonne reçoit l'URL
  * https publique : une data: URL de plusieurs centaines de Ko alourdissait tout ce qui lit la fiche (page publique
  * de 3 Mo, recherche, dashboard : Sentry V et W). Plus aucune data: URL n'est écrite en base (contrainte check de
  * la migration 20261028) : si l'envoi échoue (bucket absent ou privé, erreur réseau), la route répond 502,
@@ -72,7 +73,8 @@ export async function POST(request: NextRequest) {
 
     // Storage seul : plus aucune data: URL en base. Si l'envoi échoue, l'artisan garde son image précédente et
     // reçoit une erreur explicite (le formulaire l'affiche).
-    const envoi = await envoyerImageArtisan(supabaseAdmin, col, image)
+    // Rangée sous la fiche qu'elle illustre (celle de la société pour un compte invité) : l'image part avec elle.
+    const envoi = await envoyerImageArtisan(supabaseAdmin, col, image, artisan.id)
     if (!envoi.ok) {
       logger.error(
         '[save-logo] Envoi dans Storage impossible',

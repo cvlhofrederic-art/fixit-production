@@ -8,7 +8,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
-import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { useTranslation } from '@/lib/i18n/context'
 import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
@@ -20,7 +20,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -33,8 +33,13 @@ import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
 import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { agentDeLaSection } from '@/lib/btp/agents/agents'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
+import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
+import { annulerNotification } from '@/lib/notifications'
+import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 
 // Section loading spinner — shown while JS chunks load
 const SectionLoader = () => (
@@ -97,8 +102,15 @@ const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTP
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
+// Alerte météo de la veille sur le téléphone (appli seulement, 26/11/2026) : n'affiche rien.
+const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/AlertesMeteoTelephone'), { ssr: false })
+// Agenda de la société BTP (29/11/2026) : plusieurs agendas, réunions et rendez-vous typés, chantiers, chronogramme.
+const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
+// Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
+const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
 // V5 layout components
 const V5Sidebar = dynamic(() => import('@/components/dashboard/V5Sidebar'), { loading: SectionLoader })
@@ -207,7 +219,11 @@ function DashboardPage() {
   const svcHook = useServices(artisan?.id, t)
   const { services, setServices, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm, savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif } = svcHook
 
-  const absHook = useAbsences(artisan?.id, isPt)
+  // Agenda et horaires d'un compte invité : ceux de la fiche de SA société (idFicheDocuments) ; le cache du navigateur
+  // reste rangé sous son propre compte. Pour un artisan ou le gérant, les deux identifiants sont les mêmes.
+  const ficheAgenda = idFicheDocuments(artisan)
+  const agendaDeLaSociete = estSousCompteSociete(artisan)
+  const absHook = useAbsences(artisan?.id, isPt, ficheAgenda)
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
@@ -550,12 +566,14 @@ function DashboardPage() {
 
   // Lazy-load calendar/horaires data when first visited
   useEffect(() => {
-    if ((activePage === 'calendar' || activePage === 'horaires') && artisan?.id) {
-      loadCalendarData(artisan.id).then((apiAbsences) => {
-        if (apiAbsences && apiAbsences.length > 0) setAbsences(apiAbsences)
+    if ((activePage === 'calendar' || activePage === 'horaires') && ficheAgenda) {
+      // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
+      void loadCalendarData(ficheAgenda, !agendaDeLaSociete).then((apiAbsences) => {
+        // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
+        if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
       })
     }
-  }, [activePage, artisan?.id, loadCalendarData, setAbsences])
+  }, [activePage, ficheAgenda, agendaDeLaSociete, loadCalendarData, setAbsences])
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
@@ -587,6 +605,7 @@ function DashboardPage() {
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
       settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
       bibliotheque: 'Bibliothèque',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const PAGE_TITLES_PT: Record<string, string> = {
       home: 'Painel', revenus: 'Receitas', stats: 'Estatísticas', prestations: 'Serviços', motifs: 'Serviços',
@@ -602,6 +621,7 @@ function DashboardPage() {
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
       settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
       bibliotheque: 'Biblioteca',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const titles = locale === 'pt' ? PAGE_TITLES_PT : PAGE_TITLES_FR
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
@@ -634,11 +654,12 @@ function DashboardPage() {
   }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; artisan inchangé.
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
-    transformBookingToDevis(booking)
+    transformBookingToDevis(booking, { dateDuRendezVous: orgRole !== 'pro_societe' })
     navigateTo('devis')
     setSidebarOpen(false)
-  }, [transformBookingToDevis, navigateTo])
+  }, [transformBookingToDevis, navigateTo, orgRole])
 
   // ── Devis → Facture : confirmation modal + deferred navigation ──
   const [showFactureConvModal, setShowFactureConvModal] = useState(false)
@@ -759,6 +780,10 @@ function DashboardPage() {
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
   const handleLogout = async () => {
+    // Société BTP : les alertes météo programmées sur ce téléphone ne sonnent plus après la déconnexion (26/11/2026).
+    if (orgRole === 'pro_societe') await annulerAlertesProgrammees(annulerNotification)
+    // Rappels de l'agenda programmés sur ce téléphone (29/11/2026) : ne sonnent plus après la déconnexion.
+    if (orgRole === 'pro_societe') await annulerRappelsTelephone(annulerNotification)
     await supabase.auth.signOut()
     window.location.href = `/${locale}/`
   }
@@ -1056,7 +1081,24 @@ function DashboardPage() {
           )}
 
           {/* ────── AGENDA ────── */}
-          {activePage === 'calendar' && (
+          {activePage === 'calendar' && orgRole === 'pro_societe' && artisan && (
+            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
+            <AgendaBtpSection
+              artisan={artisan} bookings={bookings} pendingBookings={pendingBookings}
+              getCalendarHours={getCalendarHours} availability={availability}
+              isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
+              showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
+              newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
+              updateBookingStatus={updateBookingStatus}
+              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              onNavigate={navigateTo}
+              showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
+              showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
+              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking}
+            />
+            </SectionErrorBoundary>
+          )}
+          {activePage === 'calendar' && orgRole !== 'pro_societe' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <CalendarSection
               artisan={artisan!} bookings={bookings} services={services}
@@ -1399,7 +1441,9 @@ function DashboardPage() {
           {/* ────── CHANTIERS V2 (Société BTP) — Supabase + GPS ────── */}
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
-            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')} />
+            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
+              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
+              depensesVisibles={isProGerant || proCanWrite('compta_btp')} />
             </FiletSocieteBtp>
           )}
 
@@ -1407,7 +1451,7 @@ function DashboardPage() {
           {activePage === 'gantt' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no planeamento Gantt' : 'Erreur dans le planning Gantt'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} devisParLeServeur={estSousCompteSociete(artisan)} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1472,6 +1516,14 @@ function DashboardPage() {
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
             </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── AGENTS IA (Société BTP) — Fixy, Max Expert, Léa, Alfredo, Tempo, comme le dashboard syndic v54.
+              Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
+          {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
+            <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
+              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} />
             </FiletSocieteBtp>
           )}
 
@@ -1681,6 +1733,16 @@ function DashboardPage() {
         }
       `}</style>
 
+      {/* Alerte météo des chantiers soumis à l'alerte, sur le téléphone (appli seulement) : gérant comme salariés. */}
+      {orgRole === 'pro_societe' && artisan && (
+        <AlertesMeteoTelephone artisanId={artisan.id} userId={artisan.user_id || ''} isPt={isPt} />
+      )}
+
+      {/* Rappels de l'agenda de la société (réunions, rendez-vous, fins de chantier) : pour les comptes qui voient l'agenda. */}
+      {orgRole === 'pro_societe' && artisan && !droitsEnChargement && (isProGerant || proCanAccess('calendar')) && (
+        <RappelsAgendaBtp ficheId={artisan.id} isPt={isPt} onOuvrirAgenda={() => navigateTo('calendar')} />
+      )}
+
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de
           ce qu'il reçoit (25/11/2026 : « uniquement » la météo, son chantier et le pointage). */}
       {artisan && !salarieDeTerrain && (
@@ -1724,17 +1786,20 @@ function DashboardPage() {
             }
           }}
           onNavigate={navigateTo}
+          // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
+          avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              fetch(`/api/availability?artisan_id=${artisan.id}`),
+              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${artisan.id}`),
+              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
-              lireAbsencesArtisan(artisan.id),
+              lireAbsencesArtisan(ficheAgenda ?? artisan.id),
             ])
             const availJson = await availRes.json()
             setAvailability(availJson.data || [])
@@ -1742,13 +1807,15 @@ function DashboardPage() {
             if (bkRes.data) setBookings(bkRes.data)
             try {
               const dsJson = await dsRes.json()
-              if (dsJson.dayServices) setDayServices(dsJson.dayServices)
+              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
+              if (dsJson.data) setDayServices(dsJson.data)
             } catch { toast.error('Erreur lors du chargement des disponibilités') }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.
               const absencesLues = absencesDetaillees(absJson.data)
-              if (absencesLues) setAbsences(absencesLues)
+              // Même fusion qu'à l'ouverture de l'agenda : les saisies gardées dans le navigateur restent affichées.
+              if (absencesLues) setAbsences(prev => fusionnerAbsences(absencesLues, prev))
             } catch { toast.error('Erreur lors du chargement des absences') }
           }}
         />

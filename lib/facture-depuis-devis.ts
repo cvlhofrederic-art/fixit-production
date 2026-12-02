@@ -187,7 +187,7 @@ const MESSAGES: Record<TvaLocale, Record<CleMessage, (detail: string, montant?: 
     devis_refuse: () => 'Ce devis a été refusé : il ne peut pas être facturé.',
     client_manquant: () => 'Renseignez le nom du client sur le devis avant de le facturer.',
     montant_nul: () => 'Ce devis n\'a aucun montant à facturer. Ouvrez-le pour le compléter.',
-    prestation_future: (date) => `La prestation est prévue le ${date} : avant cette date, émettez une facture d'acompte.`,
+    prestation_future: (date) => `Le chantier commence le ${date} : avant cette date, émettez une facture d'acompte.`,
     deja_facture: (numeros) => `Ce devis a déjà été facturé (${numeros}). Émettez un avoir sur cette facture avant de refacturer.`,
     situations_emises: (numeros) => `Des factures de situation ont déjà été émises sur ce devis (${numeros}) : établissez la facture de solde depuis l'écran Factures.`,
     acomptes_couvrent_le_devis: (numeros) => `Les acomptes déjà facturés (${numeros}) couvrent la totalité du devis : il ne reste rien à facturer.`,
@@ -202,7 +202,7 @@ const MESSAGES: Record<TvaLocale, Record<CleMessage, (detail: string, montant?: 
     devis_refuse: () => 'Este orçamento foi recusado: não pode ser faturado.',
     client_manquant: () => 'Indique o nome do cliente no orçamento antes de o faturar.',
     montant_nul: () => 'Este orçamento não tem nenhum montante a faturar. Abra-o para o completar.',
-    prestation_future: (date) => `A prestação está prevista para ${date}: antes dessa data, emita uma fatura de adiantamento.`,
+    prestation_future: (date) => `A obra começa em ${date}: antes dessa data, emita uma fatura de adiantamento.`,
     deja_facture: (numeros) => `Este orçamento já foi faturado (${numeros}). Emita uma nota de crédito sobre essa fatura antes de voltar a faturar.`,
     situations_emises: (numeros) => `Já foram emitidas faturas de situação sobre este orçamento (${numeros}): emita a fatura de saldo a partir do ecrã Faturas.`,
     acomptes_couvrent_le_devis: (numeros) => `Os adiantamentos já faturados (${numeros}) cobrem a totalidade do orçamento: não resta nada a faturar.`,
@@ -348,8 +348,10 @@ export function buildFactureDepuisDevis(devis: DocumentLike, options: OptionsFac
     docType: 'facture',
     // Antidatage interdit : la facture est datée du jour de son émission, jamais du devis.
     docDate: aujourdHui,
-    // Travaux réalisés : à défaut de date de prestation sur le devis, celle de la facture.
-    prestationDate: prestation || aujourdHui,
+    // Date de la prestation = jour d'émission de la facture finale, jamais celle du devis : sur un devis, ce champ est le
+    // DÉBUT du chantier (« Início da obra », 01/12/2026), alors que la facture doit dire quand les travaux sont faits
+    // (décision de Frédéric du 02/12/2026). Le début ne sert qu'au refus « prestation future » ci-dessus.
+    prestationDate: aujourdHui,
     ...devisLinkFields(devis as { id?: unknown; docNumber?: unknown }),
     factureSubType: 'standard',
     // Régime explicite : la synchronisation retombe sinon sur « classique » pour un ancien devis.

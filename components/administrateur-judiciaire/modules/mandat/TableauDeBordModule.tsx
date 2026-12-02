@@ -119,7 +119,7 @@ const STYLE_SURTITRE_TOTAL = {
 
 /**
  * Tableau de bord, page d'accueil et vue de tous les mandats : accueil du cabinet ; en tête, l'état général repris de
- * l'ancienne page « Aujourd'hui » (décision de Hugo du 29/10/2026) : alerte d'échéance dépassée, radar des mandats et
+ * l'ancienne page « Aujourd'hui » (décision du 29/10/2026) : alerte d'échéance dépassée, radar des mandats et
  * échéances légales du portefeuille (moteur de délais légaux) ; puis actions rapides, génération express d'actes (cible
  * des actes pré-rédigés de la palette, du bouton « Actes » de la fiche 360 et des actes ouverts par Fixy), indicateurs,
  * suivi budgétaire cumulé, échéances prioritaires et état des mandats. Sert aussi d'écran de repli du shell pour toute
@@ -286,15 +286,8 @@ export function TableauDeBordModule() {
           </>
         }
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.1fr 1fr 1fr 1.2fr',
-            gap: 32,
-            alignItems: 'flex-end',
-            marginBottom: 22,
-          }}
-        >
+        {/* Grille dans aj-correctifs.css : une ou deux colonnes sur téléphone, jamais plus (décision du 28/11/2026). */}
+        <div className="vfx-grille-suivi-budgetaire">
           <div>
             <div style={STYLE_SURTITRE_TOTAL}>Budgets cumulés</div>
             <div
@@ -447,6 +440,7 @@ export function TableauDeBordModule() {
         <Panel
           title="Échéances prioritaires"
           icon="scale"
+          controlesALaLigne
           right={
             <a
               style={{
