@@ -156,6 +156,17 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *   reclassement automatique changerait des soldes repris sans contrôle humain, et des comptes approuvés ne se
  *   réécrivent pas. 🔵 Lecture faite en codant : un solde débiteur est signalé avec son sens, sans reclassement proposé
  *   (la décision ne donne que le sens débit du 401, crédit du 421) ; le reclassement porte sur tout le solde ouvert.
+ * - Décision du 30/11/2026 (questions produit, F40) : pas de nouvelle famille pour l'instant : la paie reste en « Saisie
+ *   de mouvements », sans annulation possible (correction par écriture contraire, comme aujourd'hui). Seul ajout : un
+ *   repère sur le traitement (origine « paie », plus la période et la référence du bulletin dans le libellé), qui permet
+ *   d'afficher un « journal de paie » filtré (TraitementDePaie.reperePaie, posé par traitementConstatationPaie ;
+ *   journalDePaie, filtré par période et par salarié). Pourquoi : les familles de traitement viennent de l'ancien
+ *   logiciel, une famille propre à VitFix créerait un écart de plus à la reprise ; une paie déjà déclarée en DSN ne
+ *   doit pas disparaître, l'écriture contraire est la bonne correction (arrêté du 14 mars 2005, art. 4 : le libellé
+ *   identifie la pièce ; art. 5 : écriture contraire). 🔵 Lecture faite en codant : le repère est porté par l'objet
+ *   traitement rendu, sans champ ajouté au type Traitement de traitements.ts ; le journal montre aussi l'écriture
+ *   contraire d'une paie (traitement qui la désigne par `annule`), sous la période et le salarié de cette paie ; les
+ *   règlements de paie, écritures de banque, n'y sont pas.
  *
  * 🔵 Déduit :
  * - confirmé par la décision du 20/11/2026 (partie C, F39), marque à retirer après la validation du comptable du cabinet :
@@ -202,14 +213,15 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *
  * 🔴 Non établi (questions exactes pour Frédéric ou le référent métier ; les n° 7 et 10 sont tranchés : J25 et J40, et les n° 6 et 8 :
  *   J67, R38 et R39, ci-dessus ; les n° 4, 5 et 9, et la seconde question du n° 1 : décisions du 20/11/2026, partie C,
- *   F41, F42, F43 et F39, ci-dessus ; la première question du n° 1 : décision du 30/11/2026, F38, ci-dessus) :
+ *   F41, F42, F43 et F39, ci-dessus ; la première question du n° 1 : décision du 30/11/2026, F38, et le n° 2 : décision
+ *   du 30/11/2026, F40, ci-dessus) :
  * 1. Décision du 30/11/2026 (questions produit, F38) : signaler, ne pas reclasser automatiquement : la pratique Gestéam
  *    (salaire réglé comme une facture, 401 au nom du salarié, contrat « Prestation ») contredit l'arrêté ; à la reprise
  *    d'un dossier, les soldes 401 « salarié » sont listés en anomalie, et leur reclassement en 421 se valide à la main,
  *    dans l'exercice ouvert.
- * 2. Constatation de la paie passée en « Saisie de mouvements » : FAMILLE_TRAITEMENT n'a pas de famille « Paie », et
- *    annulerTraitement refuse « Saisie de mouvements » (correction par écriture contraire). Faut-il une famille « Paie »
- *    dédiée ?
+ * 2. Décision du 30/11/2026 (questions produit, F40) : pas de nouvelle famille pour l'instant : la constatation de la
+ *    paie reste en « Saisie de mouvements » (FAMILLE_TRAITEMENT n'a pas de famille « Paie »), qu'annulerTraitement
+ *    refuse (correction par écriture contraire) ; un repère « origine paie » sur le traitement suffit au journal de paie.
  * 3. Quels sont, dans Gestéam, les codes à 5 caractères des comptes 421, 431, 432, 442, 642, 643 et 644 ? Et sous quel
  *    code est l'entrée « prévoyance » des 64xxx (642xx ou 644xx ; relevé L3-12) ? Un 644xx voudrait dire que le cabinet
  *    suit l'autre lecture que J67, R39 : le référent métier choisira.
@@ -230,7 +242,8 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  * Branchements à faire plus tard (fichiers non modifiés ici) : facture-ventilee.ts (controlerVentilation) : appeler
  * controlerFactureHorsPaie ; reglements-fournisseurs.ts : refuser un
  * fournisseur de type « Salarié » ; ordres-banque.ts et rapprochement-pieces.ts : accepter un ReglementPaie dans un ordre
- * de virement et propager « Rapproché » ; traitements.ts et référentiels : famille « Paie » si elle est décidée (🔴 2).
+ * de virement et propager « Rapproché » ; traitements.ts et référentiels : une famille « Paie » pourra venir plus tard, avec la même règle (pas d'annulation),
+ * si un écran « journal de paie » à part entière est voulu (décision du 30/11/2026, F40).
  * Tables (Frédéric) : conserver chaque bulletin constaté avec le traitementId de sa constatation (BulletinPaieConstate),
  * relu avec le grand livre par controlerReglementPaie, et chaque règlement écrit avec son traitementId
  * (ReglementPaieEcrit), relu avec le grand livre par controlerReglementPaie et par le suivi employeur. Enregistrement à
@@ -910,7 +923,10 @@ export function ecrituresConstatationPaie(b: BulletinPaie, salarie: SalarieSyndi
   return lignes.filter((l) => l.montantCentimes > 0)
 }
 
-/** 🔴 2 — aucune famille « Paie » dans FAMILLE_TRAITEMENT. */
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — pas de famille « Paie » : la constatation reste en « Saisie de
+ * mouvements », sans annulation possible (correction par écriture contraire).
+ */
 export const FAMILLE_CONSTATATION_PAIE: FamilleTraitement = 'Saisie de mouvements'
 /** 🔵 — comme le remboursement d'un solde de copropriétaire ; annulable (« Annulation de règlements »). */
 export const FAMILLE_REGLEMENT_PAIE: FamilleTraitement = 'Règlement de soldes de compte'
@@ -920,18 +936,90 @@ export interface BulletinPaieConstate extends BulletinPaie {
   traitementId: string
 }
 
+/** Décision du 30/11/2026 (questions produit, F40) — origine d'un traitement de paie. */
+export const ORIGINE_PAIE = 'paie'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — repère d'un traitement de paie : son origine, la période et la
+ * référence du bulletin (reprises dans le libellé de la pièce : arrêté du 14 mars 2005, art. 4), et le salarié
+ * (identifiant seulement).
+ */
+export interface ReperePaie {
+  origine: typeof ORIGINE_PAIE
+  annee: number
+  mois: number
+  bulletinId: string
+  salarieId: string
+  /** « Paie <mois>/<année>, bulletin <référence> ». */
+  libelle: string
+}
+
+/** Traitement « Saisie de mouvements » qui porte le repère de la paie (F40) : aucune famille nouvelle. */
+export type TraitementDePaie = Traitement & { reperePaie: ReperePaie }
+
+export const estTraitementDePaie = (traitement: Traitement): traitement is TraitementDePaie =>
+  (traitement as Partial<TraitementDePaie>).reperePaie?.origine === ORIGINE_PAIE
+
 /**
  * Traitement de la paie d'un bulletin, avec le libellé de sa pièce (art. 4), et le bulletin constaté, relié à ce
  * traitement (à conserver : c'est lui que lit le contrôle du règlement du net, rien n'étant dû avant la constatation).
+ * Le traitement porte le repère « origine paie » (décision du 30/11/2026, questions produit, F40), à conserver avec lui.
  */
 export function traitementConstatationPaie(
   { id, date }: { id: string; date: string },
   b: BulletinPaie,
   salarie: SalarieSyndicat,
   ctx: ContextePaie,
-): { traitement: Traitement; libelle: string; bulletin: BulletinPaieConstate } {
-  const traitement = creerTraitement({ id, famille: FAMILLE_CONSTATATION_PAIE, date, mouvements: ecrituresConstatationPaie(b, salarie, ctx) })
-  return { traitement, libelle: `Paie ${libellePeriode(b.annee, b.mois)}, bulletin ${b.id}`, bulletin: { ...b, traitementId: traitement.id } }
+): { traitement: TraitementDePaie; libelle: string; bulletin: BulletinPaieConstate } {
+  const ecrit = creerTraitement({ id, famille: FAMILLE_CONSTATATION_PAIE, date, mouvements: ecrituresConstatationPaie(b, salarie, ctx) })
+  const libelle = `Paie ${libellePeriode(b.annee, b.mois)}, bulletin ${b.id}`
+  const traitement: TraitementDePaie = { ...ecrit, reperePaie: { origine: ORIGINE_PAIE, annee: b.annee, mois: b.mois, bulletinId: b.id, salarieId: salarie.id, libelle } }
+  return { traitement, libelle, bulletin: { ...b, traitementId: traitement.id } }
+}
+
+/** Ligne du journal de paie : le traitement, son libellé, son repère, et l'écriture contraire qui le corrige ou qu'il est. */
+export interface LigneJournalDePaie {
+  traitement: Traitement
+  libelle: string
+  /** Repère de la paie ; pour une écriture contraire, celui de la paie qu'elle corrige. */
+  repere: ReperePaie
+  /** Identifiant de la paie que cette écriture contraire corrige ; null pour une paie. */
+  corrige: string | null
+  /** Identifiant de l'écriture contraire qui corrige cette paie ; null : aucune. */
+  corrigePar: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — « journal de paie » filtré : les traitements qui portent le repère
+ * « origine paie » et les écritures contraires qui les corrigent (traitement qui désigne une paie par `annule`), par
+ * date puis identifiant ; filtre facultatif par année, par mois (avec son année) et par salarié. Aucune famille
+ * « Paie » : les traitements restent des « Saisie de mouvements ». Les règlements de paie n'y sont pas.
+ */
+export function journalDePaie(
+  traitements: readonly Traitement[],
+  filtre: { annee?: number; mois?: number; salarieId?: string } = {},
+): LigneJournalDePaie[] {
+  if (filtre.mois !== undefined) {
+    if (filtre.annee === undefined) throw new Error('Journal de paie : un mois se filtre avec son année.')
+    if (!estPeriodeValide(filtre.annee, filtre.mois)) throw new Error(`Période ${filtre.mois}/${filtre.annee} : mois de 1 à 12 et année sur 4 chiffres attendus.`)
+  }
+  const paies = new Map(traitements.filter(estTraitementDePaie).map((t) => [t.id, t]))
+  const corrigePar = new Map(traitements.flatMap((t) => (t.annule !== undefined && paies.has(t.annule) ? [[t.annule, t.id] as const] : [])))
+  const lignes = traitements.flatMap((traitement): LigneJournalDePaie[] => {
+    if (estTraitementDePaie(traitement))
+      return [{ traitement, libelle: traitement.reperePaie.libelle, repere: traitement.reperePaie, corrige: null, corrigePar: corrigePar.get(traitement.id) ?? null }]
+    const corrigee = traitement.annule === undefined ? undefined : paies.get(traitement.annule)
+    if (corrigee === undefined) return []
+    return [{ traitement, libelle: `Écriture contraire de : ${corrigee.reperePaie.libelle}`, repere: corrigee.reperePaie, corrige: corrigee.id, corrigePar: null }]
+  })
+  return lignes
+    .filter(
+      ({ repere }) =>
+        (filtre.annee === undefined || repere.annee === filtre.annee) &&
+        (filtre.mois === undefined || repere.mois === filtre.mois) &&
+        (filtre.salarieId === undefined || repere.salarieId === filtre.salarieId),
+    )
+    .sort((a, b) => a.traitement.date.localeCompare(b.traitement.date) || a.traitement.id.localeCompare(b.traitement.id))
 }
 
 /** Taxe sur les salaires constatée (montant fourni, jamais calculé ici) : débit 643 / crédit 442. */

@@ -15,7 +15,11 @@ import {
   PLAN_PAIE_PAR_DEFAUT,
   QUALITES_PERSONNEL,
   LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR,
+  FAMILLE_CONSTATATION_PAIE,
+  ORIGINE_PAIE,
   anomaliesRepriseSalairesEnCompteFournisseur,
+  estTraitementDePaie,
+  journalDePaie,
   proposerReclassementSalaire,
   traitementReclassementSalaire,
   type Solde401Repris,
@@ -48,6 +52,7 @@ import {
   type SalarieSyndicat,
 } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
 import { annulerTraitement, creerTraitement, mouvementsARepartir, type LigneMouvement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { FAMILLE_TRAITEMENT } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 const CTX: ContextePaie = { segmentSyndicat: 'M001', plan: PLAN_PAIE_PAR_DEFAUT }
 
@@ -283,7 +288,7 @@ describe('constatation de la paie (le bulletin vient du prestataire de paie)', (
     expect(() => ecrituresConstatationPaie(bulletin({ salarieId: 'sal-2' }), gardien, CTX)).toThrow(/sal-2/)
   })
 
-  it('traitement « Saisie de mouvements » (🔴 famille Paie), libellé de la pièce ; les 64x sont à répartir', () => {
+  it('traitement « Saisie de mouvements » (pas de famille « Paie » : F40), libellé de la pièce ; les 64x sont à répartir', () => {
     expect(constatation.traitement.famille).toBe('Saisie de mouvements')
     expect(constatation.libelle).toBe('Paie 09/2026, bulletin bul-2026-09')
     expect(mouvementsARepartir([constatation.traitement], { du: '2026-09-01', au: '2026-09-30' }).map((m) => m.compte)).toEqual([
@@ -647,10 +652,10 @@ describe('règlement du net : rien n’est dû sur un bulletin avant sa constata
     expect(controlerReglementPaie(reglement({ le: '2026-09-30' }), veille)).toEqual([])
   })
 
-  it('constatation annulée (famille « Paie » annulable, 🔴 2) : rien n’est dû sur le bulletin', () => {
+  it('constatation corrigée par une écriture contraire (pas de famille « Paie » : F40) : rien n’est dû sur le bulletin', () => {
     const annulation = creerTraitement({
       id: 'tr-annul-paie-09',
-      famille: 'Annulation de règlements',
+      famille: 'Saisie de mouvements',
       date: '2026-10-01',
       annule: 'tr-paie-09',
       mouvements: constatation.traitement.mouvements.map(({ compte, sens, montantCentimes }) => ({
@@ -1054,6 +1059,82 @@ describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
     })
   })
 
+  describe('F40 — pas de famille « Paie » : un repère « origine paie » sur le traitement, et un journal de paie filtré', () => {
+    const octobre = traitementConstatationPaie({ id: 'tr-paie-10', date: '2026-10-31' }, bulletin({ id: 'bul-2026-10', mois: 10 }), gardien, CTX)
+    const employe = creerSalarieSyndicat({ ...gardien, id: 'sal-2', identiteId: 'identite-2', qualite: "Employé d'immeuble", auxiliaire421: '00002' })
+    const paieEmploye = traitementConstatationPaie({ id: 'tr-paie-09-b', date: '2026-09-30' }, bulletin({ id: 'bul-2026-09-b', salarieId: 'sal-2' }), employe, CTX)
+    const reglementNet = traitementReglementPaie('tr-reg-09', reglement(), {
+      salarie: gardien,
+      bulletin: constatation.bulletin,
+      contexte: CTX,
+      traitements: [constatation.traitement],
+      reglements: [],
+    })
+    const contraire = creerTraitement({
+      id: 'tr-contraire-10',
+      famille: 'Saisie de mouvements',
+      date: '2026-11-05',
+      annule: 'tr-paie-10',
+      mouvements: octobre.traitement.mouvements.map(({ compte, sens, montantCentimes }) => ({
+        compte,
+        sens: sens === 'debit' ? ('credit' as const) : ('debit' as const),
+        montantCentimes,
+      })),
+    })
+    const grandLivre = [reglementNet.traitement, contraire, octobre.traitement, paieEmploye.traitement, constatation.traitement]
+
+    it('aucune nouvelle famille : la constatation reste en « Saisie de mouvements », sans annulation possible', () => {
+      expect(FAMILLE_CONSTATATION_PAIE).toBe('Saisie de mouvements')
+      expect(constatation.traitement.famille).toBe('Saisie de mouvements')
+      expect(Object.values(FAMILLE_TRAITEMENT).flat()).not.toContain('Paie')
+      expect(() => annulerTraitement(constatation.traitement, { id: 'x', date: '2026-10-01' })).toThrow(/Aucune annulation observée pour la famille « Saisie de mouvements »/)
+    })
+
+    it('repère sur le traitement : origine « paie », période et référence du bulletin dans le libellé', () => {
+      expect(ORIGINE_PAIE).toBe('paie')
+      expect(constatation.traitement.reperePaie).toEqual({
+        origine: 'paie',
+        annee: 2026,
+        mois: 9,
+        bulletinId: 'bul-2026-09',
+        salarieId: 'sal-1',
+        libelle: 'Paie 09/2026, bulletin bul-2026-09',
+      })
+      expect(constatation.libelle).toBe('Paie 09/2026, bulletin bul-2026-09')
+      expect(estTraitementDePaie(constatation.traitement)).toBe(true)
+      // Ni le règlement du net (journal de banque), ni une écriture ordinaire ne portent le repère.
+      expect(estTraitementDePaie(reglementNet.traitement)).toBe(false)
+      expect(estTraitementDePaie(contraire)).toBe(false)
+    })
+
+    it('journal de paie : les seuls traitements d’origine « paie », par date puis identifiant, avec leurs écritures contraires', () => {
+      expect(journalDePaie(grandLivre).map((l) => [l.traitement.id, l.libelle, l.corrige, l.corrigePar])).toEqual([
+        ['tr-paie-09', 'Paie 09/2026, bulletin bul-2026-09', null, null],
+        ['tr-paie-09-b', 'Paie 09/2026, bulletin bul-2026-09-b', null, null],
+        ['tr-paie-10', 'Paie 10/2026, bulletin bul-2026-10', null, 'tr-contraire-10'],
+        ['tr-contraire-10', 'Écriture contraire de : Paie 10/2026, bulletin bul-2026-10', 'tr-paie-10', null],
+      ])
+      expect(journalDePaie([reglementNet.traitement])).toEqual([])
+      expect(journalDePaie([])).toEqual([])
+    })
+
+    it('journal filtré par période et par salarié ; une écriture contraire suit la période et le salarié de la paie qu’elle corrige', () => {
+      expect(journalDePaie(grandLivre, { annee: 2026, mois: 9 }).map((l) => l.traitement.id)).toEqual(['tr-paie-09', 'tr-paie-09-b'])
+      expect(journalDePaie(grandLivre, { annee: 2026, mois: 10 }).map((l) => l.traitement.id)).toEqual(['tr-paie-10', 'tr-contraire-10'])
+      expect(journalDePaie(grandLivre, { salarieId: 'sal-2' }).map((l) => l.traitement.id)).toEqual(['tr-paie-09-b'])
+      expect(journalDePaie(grandLivre, { annee: 2026 })).toHaveLength(4)
+      expect(journalDePaie(grandLivre, { annee: 2025 })).toEqual([])
+      expect(() => journalDePaie(grandLivre, { mois: 9 })).toThrow(/Journal de paie : un mois se filtre avec son année/)
+      expect(() => journalDePaie(grandLivre, { annee: 2026, mois: 13 })).toThrow(/Période 13\/2026/)
+    })
+
+    it('en-tête : décision citée ; une famille « Paie » pourra venir plus tard, avec la même règle', () => {
+      expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F40\) : pas de nouvelle famille pour l'instant : la paie reste en « Saisie de mouvements », sans annulation possible/)
+      expect(bloc).toMatch(/un repère sur le traitement \(origine « paie », plus la période et la référence du bulletin dans le libellé\)/)
+      expect(entete).toMatch(/une famille « Paie » pourra venir plus tard, avec la même règle \(pas d'annulation\)/)
+    })
+  })
+
   it('F36 : case « logé dans l’immeuble (accessoire du contrat) », oui, non ou non saisie ; deux obligations de plus', () => {
     expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true }).logeDansLImmeuble).toBe(true)
     expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false }).logeDansLImmeuble).toBe(false)
@@ -1153,11 +1234,14 @@ describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
     for (const marqueur of ['🟢', '🔵', '🔴']) expect(entete).toContain(marqueur)
   })
 
-  it('F38 : la question n° 1 (reclassement des 401 « salarié ») devient la décision ; 🔴 restant : famille « Paie »', () => {
+  it('F38 et F40 : les questions n° 1 (reclassement des 401 « salarié ») et n° 2 (famille « Paie ») deviennent des décisions', () => {
     expect(nonEtabli).not.toMatch(/faut-il reclasser les soldes 401 « salarié » en 421/)
     expect(nonEtabli).toMatch(/1\. Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
     expect(nonEtabli).toMatch(/la première question du n° 1 : décision du 30\/11\/2026, F38/)
-    expect(nonEtabli).toMatch(/famille « Paie »/)
+    expect(nonEtabli).not.toMatch(/Faut-il une famille « Paie » dédiée/)
+    expect(nonEtabli).toMatch(/2\. Décision du 30\/11\/2026 \(questions produit, F40\) : pas de nouvelle famille pour l'instant/)
+    expect(nonEtabli).toMatch(/le n° 2 : décision du 30\/11\/2026, F40/)
+    expect(source).not.toContain('🔴 2')
   })
 
   it('décisions du 20/11/2026 (partie C, F39, F41, F42, F43) : citées, les questions 🔴 n° 1 (seconde partie), 4, 5 et 9 retirées', () => {
