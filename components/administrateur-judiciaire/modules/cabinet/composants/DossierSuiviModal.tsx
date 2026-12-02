@@ -11,6 +11,7 @@ import {
 } from '@/components/administrateur-judiciaire/data/suivi-dossiers'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { ProgressBar } from '@/components/administrateur-judiciaire/ui/ProgressBar'
@@ -297,6 +298,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                 ))}
               </select>
             </span>
+            <IndicateursMandat copro={copro} />
           </div>
           <div
             style={{
