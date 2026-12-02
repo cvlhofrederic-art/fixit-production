@@ -39,6 +39,8 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * à suivre, et un relevé CFONB 120 de même compte et de même période qu'un relevé gardé, mais de soldes différents, y
  * figure aussi ; point #858 · 6 A, le bandeau « Lignes enregistrées sans relevé gardé » ne s'affiche que si une de ces
  * lignes est datée dans la période d'un relevé analysé.
+ * Réponses du référent métier du 01/12/2026 : point #858 · 7 B, ce bandeau ne s'affiche que pour la période des relevés
+ * nouveaux ; point #858 · 8 C, il lit aussi les lignes des autres fiches du même IBAN, et un CSV ne les reprend pas.
  * Base de démonstration (Le Clos des Vignes, C2 ; date figée au 04/06/2026), fichiers fictifs.
  */
 
@@ -498,6 +500,88 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     await rendre()
     analyser(CAMT_UN_RELEVE)
     expect(titresAlertes()).toEqual(['Lignes enregistrées sans relevé gardé'])
+  })
+})
+
+describe('réponses du référent métier du 01/12/2026 : période des relevés nouveaux (point #858 · 7 B), fiches du même IBAN lues comme une seule (point #858 · 8 C)', () => {
+  const TEXTE_BANDEAU =
+    'Des lignes de ce compte viennent d’un CSV ou d’un import fait avant que les relevés soient gardés : un relevé qui les contient n’est pas reconnu. ' +
+    'Vérifier la période avant d’importer : un relevé importé deux fois compterait deux fois dans le solde du compte.'
+  const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
+  const lignesDe = async (compteId: string) => (await ajDb.ecritures.toArray()).filter((ecriture) => ecriture.compte === `512-${compteId}`)
+
+  it('point 7 B, relevé déjà importé et ligne sans relevé gardé datée dans sa période : seul le bandeau « Relevé déjà importé », rien ne sera importé', async () => {
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await importerHorsEcran(CAMT_UN_RELEVE)
+    await rendre()
+    analyser(CAMT_UN_RELEVE)
+    expect(titresAlertes()).toEqual(['Relevé déjà importé'])
+    expect(etatsRelevesLus()).toEqual(['Déjà importé'])
+    expect(boutonImporter()).toBeDisabled()
+  })
+
+  it('point 7 B, un relevé déjà importé et un relevé nouveau : le bandeau des lignes sans relevé ne s’affiche que pour la période du relevé nouveau', async () => {
+    // Relevé 1 du 30/09 au 05/10/2026, importé ; relevé 2 du 05/10 au 06/10/2026, nouveau. Ligne sans relevé du 02/10/2026.
+    const premier = lireReleve(CFONB_UN_COMPTE).releves[0]
+    await importerReleveSurCompte('C2', banqueId, [...premier.mouvements], [{ releve: premier, repris: premier.mouvements }])
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await rendre()
+    analyser(CFONB_UN_COMPTE)
+    expect(etatsRelevesLus()).toEqual(['Déjà importé', 'Contrôlé'])
+    expect(titresAlertes()).toEqual(['Relevé déjà importé'])
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    expect(boutonImporter()).toBeEnabled()
+  })
+
+  it('point 8 C, ligne sans relevé gardé sur la fiche clôturée du même IBAN, compte recréé : le bandeau s’affiche, texte inchangé ; un CSV ne reprend pas cette ligne', async () => {
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await cloturerCompteBancaire(banqueId)
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    await rendre()
+    // Seul compte actif : choisi d'office.
+    analyser(CAMT_UN_RELEVE)
+    expect(titresAlertes()).toEqual(['Lignes enregistrées sans relevé gardé'])
+    expect(alerte('Lignes enregistrées sans relevé gardé')?.textContent).toContain(TEXTE_BANDEAU)
+    expect(boutonImporter()).toHaveTextContent('Importer 4 lignes')
+    expect(boutonImporter()).toBeEnabled()
+
+    analyser(CSV)
+    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
+    expect(alerte('1 doublon déjà importé, écarté')?.textContent).toContain('02/10/2026 VIR CHARGES')
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    await importerALEcran()
+    expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Relevé importé' })
+    // Le mouvement du 02/10/2026 reste écrit une seule fois dans la copropriété, sur la fiche clôturée.
+    expect((await lignesDe(recree.id)).map((ecriture) => ecriture.libelle)).toEqual(['VIR SEPA'])
+    expect((await lignesDe(banqueId)).map((ecriture) => ecriture.libelle)).toEqual(['VIR CHARGES'])
+  })
+
+  it('point 8 C, ligne sans relevé gardé sur une autre fiche active du même IBAN (fiche en double écrite avant le refus) : bandeau et doublon de même', async () => {
+    const principal = await ajDb.banques.get(banqueId)
+    if (!principal) throw new Error('Compte principal introuvable.')
+    const double = { ...principal, id: 'banque-en-double', libelle: 'Compte en double' }
+    await ajDb.banques.add(double)
+    await importerReleveSurCompte('C2', double.id, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await rendre()
+    fireEvent.change(dansImport().getByLabelText('Compte bancaire du relevé'), { target: { value: banqueId } })
+    analyser(CAMT_UN_RELEVE)
+    expect(titresAlertes()).toEqual(['Lignes enregistrées sans relevé gardé'])
+    expect(alerte('Lignes enregistrées sans relevé gardé')?.textContent).toContain(TEXTE_BANDEAU)
+    analyser(CSV)
+    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+  })
+
+  it('point 8 C, fiche d’un autre IBAN : ses lignes ne comptent pas, ni bandeau ni doublon', async () => {
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
+    await importerReleveSurCompte('C2', autre.id, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await rendre()
+    fireEvent.change(dansImport().getByLabelText('Compte bancaire du relevé'), { target: { value: banqueId } })
+    analyser(CAMT_UN_RELEVE)
+    expect(titresAlertes()).toEqual([])
+    analyser(CSV)
+    expect(titresAlertes()).toEqual([])
+    expect(boutonImporter()).toHaveTextContent('Importer 2 lignes')
   })
 })
 

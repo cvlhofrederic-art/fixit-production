@@ -30,6 +30,9 @@ import { origineDuMouvement, releveImporte, type ReleveImporte } from '@/lib/adm
  * fichier ») ; la marche à suivre du motif « période » ne parle plus du CFONB 120 (le relevé analysé peut être un
  * camt.053) et ne fait plus demander un relevé « sur une autre période » (une période qui chevauche la première serait
  * acceptée, et ses mouvements sans référence repris une seconde fois).
+ * Réponses du référent métier du 01/12/2026 : point #858 · 7 B, seule la période des relevés nouveaux, ceux qui seront
+ * importés, fait dire cette limite ; point #858 · 8 C, les lignes des autres fiches du même IBAN, actives ou clôturées,
+ * sont lues comme celles d'une seule fiche (doublons d'un CSV, limite).
  */
 
 const dossier = join(__dirname, 'fixtures', 'releves')
@@ -477,5 +480,190 @@ describe('lignes sans relevé gardé : importées d’un CSV ou avant que les re
     expect(analyse.retenues).toHaveLength(4)
     expect(analyse.relevesDejaImportes).toEqual([])
     expect(analyse.limiteEmpreintes).toBeNull()
+  })
+})
+
+describe('réponse du référent métier du 01/12/2026, point #858 · 7 B : seule la période des relevés qui seront importés (relevés nouveaux) compte', () => {
+  // Ligne du 02/10/2026, sans relevé gardé : dans la période du premier relevé des deux fichiers (du 30/09/2026 au 05/10/2026).
+  const ancienne = { compte: '512-B1', date: new Date(2026, 9, 2), libelle: 'VIR ANCIEN', montant: 10, sens: 'debit' } as const
+
+  it('relevé déjà importé, seul dans le fichier : la limite n’est pas dite, même pour une ligne datée dans sa période', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves
+    const analyse = analyserReleve(entree(CAMT_UN_RELEVE, { relevesImportes: [garde(premier, 'R1')], lignesBanque: [...lignesDe(premier, 'R1'), ancienne] }))
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['importe_avant'])
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+
+  it('un relevé déjà importé, un relevé nouveau : seule la période du relevé nouveau compte', () => {
+    // Relevé 1 du 30/09 au 05/10/2026, déjà importé ; relevé 2 du 05/10 au 06/10/2026, nouveau.
+    const [premier] = lireReleve(CFONB_UN_COMPTE).releves,
+      limite = (jour: number) =>
+        analyserReleve(
+          entree(CFONB_UN_COMPTE, {
+            relevesImportes: [garde(premier, 'R1')],
+            lignesBanque: [...lignesDe(premier, 'R1'), { ...ancienne, date: new Date(2026, 9, jour) }],
+          }),
+        ).limiteEmpreintes
+    expect(limite(2)).toBeNull()
+    expect(limite(4)).toBeNull()
+    // Bornes du relevé nouveau comprises.
+    expect(limite(5)).toBe('compte')
+    expect(limite(6)).toBe('compte')
+    expect(limite(7)).toBeNull()
+  })
+
+  it('relevé non repris, à vérifier : il ne sera pas importé, sa période ne compte pas', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves
+    const analyse = analyserReleve(
+      entree(CAMT_UN_RELEVE, { relevesImportes: [{ ...garde(premier, 'R1'), soldeClotureMineur: 1 }], lignesBanque: [ancienne] }),
+    )
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['a_verifier'])
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+
+  it('relevé nouveau dont un mouvement est déjà venu d’un autre relevé : il sera importé, sa période compte', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves,
+      ancien: ReleveCompte = {
+        ...premier,
+        identifiant: 'RELEVE-2026-10-01-A',
+        dateCloture: '2026-10-01',
+        soldeClotureMineur: premier.soldeOuvertureMineur + premier.mouvements[0].montantMineur,
+        totalCreditsMineur: premier.mouvements[0].montantMineur,
+        totalDebitsMineur: 0,
+        mouvements: [premier.mouvements[0]],
+      }
+    const analyse = analyserReleve(
+      entree(CAMT_UN_RELEVE, { relevesImportes: [garde(ancien, 'R0')], lignesBanque: [...lignesDe(ancien, 'R0'), { ...ancienne, date: new Date(2026, 9, 4) }] }),
+    )
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['nouveau'])
+    expect(analyse.limiteEmpreintes).toBe('compte')
+  })
+
+  it('ligne à la date illisible : dite si un relevé nouveau sera importé, jamais si rien ne sera importé', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves,
+      illisible = { ...ancienne, date: new Date(Number.NaN) }
+    expect(analyserReleve(entree(CAMT_UN_RELEVE, { lignesBanque: [illisible] })).limiteEmpreintes).toBe('compte')
+    const analyse = analyserReleve(entree(CAMT_UN_RELEVE, { relevesImportes: [garde(premier, 'R1')], lignesBanque: [...lignesDe(premier, 'R1'), illisible] }))
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['importe_avant'])
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+})
+
+describe('réponse du référent métier du 01/12/2026, point #858 · 8 C : les lignes des autres fiches du même IBAN, actives ou clôturées, sont lues comme celles d’une seule fiche', () => {
+  const IBAN_AUTRE = 'FR7630006000011234567890189'
+  // B2 (clôturée) et B3 (active, fiche en double) : même IBAN que B1, saisi avec des espaces ou en minuscules. B4 : autre
+  // IBAN. B5 et B6 : sans IBAN.
+  const comptes: EntreeAnalyseReleve['comptes'] = [
+    { id: 'B1', libelle: 'Compte principal · …7849', cloture: false, iban: IBAN_FIXTURE },
+    { id: 'B2', libelle: 'Ancien compte · …7849', cloture: true, iban: 'FR76 1234 5000 1000 0123 4567 849' },
+    { id: 'B3', libelle: 'Compte en double · …7849', cloture: false, iban: IBAN_FIXTURE.toLowerCase() },
+    { id: 'B4', libelle: 'Autre compte · …0189', cloture: false, iban: IBAN_AUTRE },
+    { id: 'B5', libelle: 'Compte sans IBAN', cloture: false, iban: null },
+    { id: 'B6', libelle: 'Autre compte sans IBAN', cloture: true, iban: null },
+  ]
+  // Ligne du 02/10/2026, sans relevé gardé : dans la période du relevé analysé (du 30/09/2026 au 05/10/2026). Fiche « » : ligne
+  // non rattachée à un compte (« 512 » seul).
+  const ligneSur = (fiche: string) =>
+    ({ compte: fiche === '' ? '512' : `512-${fiche}`, date: new Date(2026, 9, 2), libelle: 'VIR ANCIEN', montant: 10, sens: 'debit' }) as const
+  const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR ANCIEN;10,00\n05/10/2026;VIR SEPA;350,00'
+
+  describe('CSV : une ligne déjà enregistrée sur l’une de ces fiches n’est pas reprise', () => {
+    const lecture = (fiche: string, surcharge: Partial<EntreeAnalyseReleve> = {}) => {
+      const analyse = analyserReleve(entree(CSV, { comptes, lignesBanque: [ligneSur(fiche)], ...surcharge }))
+      return { doublons: analyse.doublons.map((ligne) => ligne.libelle), retenues: analyse.retenues.map((ligne) => ligne.libelle) }
+    }
+    const ecartee = { doublons: ['VIR ANCIEN'], retenues: ['VIR SEPA'] }
+    const reprise = { doublons: [], retenues: ['VIR ANCIEN', 'VIR SEPA'] }
+
+    it('ligne enregistrée sur une fiche clôturée du même IBAN : écartée comme doublon', () => {
+      expect(lecture('B2')).toEqual(ecartee)
+    })
+
+    it('ligne enregistrée sur une autre fiche active du même IBAN (fiche en double) : écartée comme doublon', () => {
+      expect(lecture('B3')).toEqual(ecartee)
+    })
+
+    it('ligne du compte choisi, ou non rattachée à un compte : écartée, comme avant', () => {
+      expect(lecture('B1')).toEqual(ecartee)
+      expect(lecture('')).toEqual(ecartee)
+    })
+
+    it('ligne d’une fiche d’un autre IBAN, sans IBAN, ou que l’écran ne connaît pas : reprise, comme avant', () => {
+      expect(lecture('B4')).toEqual(reprise)
+      expect(lecture('B5')).toEqual(reprise)
+      expect(lecture('B9')).toEqual(reprise)
+      // Fiches de la copropriété non reçues : seule la fiche choisie est lue, comme avant.
+      expect(lecture('B2', { comptes: undefined })).toEqual(reprise)
+    })
+
+    it('compte choisi sans IBAN : aucune autre fiche n’est le même compte, pas même une autre fiche sans IBAN', () => {
+      const sansIban = { compte: { id: 'B5', iban: null } }
+      expect(lecture('B6', sansIban)).toEqual(reprise)
+      expect(lecture('B1', sansIban)).toEqual(reprise)
+      expect(lecture('B5', sansIban)).toEqual(ecartee)
+    })
+  })
+
+  describe('relevé structuré : le bandeau « Lignes enregistrées sans relevé gardé » lit aussi ces fiches', () => {
+    const limite = (fiches: readonly string[], surcharge: Partial<EntreeAnalyseReleve> = {}) =>
+      analyserReleve(entree(CAMT_UN_RELEVE, { comptes, lignesBanque: fiches.map(ligneSur), ...surcharge })).limiteEmpreintes
+
+    it('ligne sans relevé gardé sur une fiche clôturée ou sur une autre fiche active du même IBAN : dite comme une ligne de ce compte', () => {
+      expect(limite(['B2'])).toBe('compte')
+      expect(limite(['B3'])).toBe('compte')
+    })
+
+    it('avec une ligne non rattachée à un compte : les deux sont dites', () => {
+      expect(limite(['B2', ''])).toBe('compte_et_non_rattachees')
+    })
+
+    it('fiche d’un autre IBAN, sans IBAN, ou que l’écran ne connaît pas : sans effet, comme avant', () => {
+      expect(limite(['B4', 'B5', 'B9'])).toBeNull()
+      expect(limite(['B2'], { comptes: undefined })).toBeNull()
+    })
+
+    it('la date de ces lignes compte de même : hors de la période du relevé nouveau, la limite n’est pas dite', () => {
+      const horsPeriode = { ...ligneSur('B2'), date: new Date(2026, 4, 10) }
+      expect(analyserReleve(entree(CAMT_UN_RELEVE, { comptes, lignesBanque: [horsPeriode] })).limiteEmpreintes).toBeNull()
+    })
+
+    it('mouvement de même date, montant et libellé qu’une ligne d’une autre fiche du même IBAN : gardé, avec l’avertissement', () => {
+      const [premier] = lireReleve(CAMT_UN_RELEVE).releves,
+        semblable = { compte: '512-B2', date: new Date(2026, 9, 1), libelle: premier.mouvements[0].libelle, montant: 350, sens: 'debit' } as const
+      const analyse = analyserReleve(entree(CAMT_UN_RELEVE, { comptes, lignesBanque: [semblable] }))
+      expect(analyse.retenues).toHaveLength(4)
+      expect(analyse.avertissements).toEqual([
+        '1 mouvement de même date, même montant et même libellé qu’une ligne déjà enregistrée sur ce compte : relevé peut-être déjà importé, à vérifier.',
+      ])
+      expect(analyse.limiteEmpreintes).toBe('compte')
+      // Fiche d'un autre IBAN : ni avertissement, ni limite.
+      const ailleurs = analyserReleve(entree(CAMT_UN_RELEVE, { comptes, lignesBanque: [{ ...semblable, compte: '512-B4' }] }))
+      expect(ailleurs.avertissements).toEqual([])
+      expect(ailleurs.limiteEmpreintes).toBeNull()
+    })
+  })
+
+  it('relevés déjà gardés : un relevé gardé sur une autre fiche du même IBAN reste reconnu, ses lignes ne font dire aucune limite', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves
+    const analyse = analyserReleve(
+      entree(CAMT_UN_RELEVE, { comptes, relevesImportes: [garde(premier, 'R1', 'B2')], lignesBanque: lignesDe(premier, 'R1', '512-B2') }),
+    )
+    expect(analyse.releves.map((releve) => releve.etat)).toEqual(['importe_avant'])
+    expect(analyse.relevesDejaImportes).toEqual([
+      'Relevé 1 (IBAN FR7612345000100001234567849, du 30/09/2026 au 05/10/2026) : déjà importé le 20/11/2026 sur un autre compte de la copropriété (« Ancien compte · …7849 », clôturé), ses 4 mouvements ne sont pas repris.',
+    ])
+    expect(analyse.avertissements).toEqual([])
+    expect(analyse.limiteEmpreintes).toBeNull()
+  })
+
+  it('CSV : la ligne écrite sur une autre fiche du même IBAN par l’import d’un relevé gardé est un doublon de même', () => {
+    const [premier] = lireReleve(CAMT_UN_RELEVE).releves,
+      mouvement = premier.mouvements[0],
+      [annee, mois, jour] = mouvement.date.split('-'),
+      csv = `Date;Libellé;Montant\n${jour}/${mois}/${annee};${mouvement.libelle};350,00\n05/10/2026;VIR NOUVEAU;12,00`
+    const analyse = analyserReleve(entree(csv, { comptes, relevesImportes: [garde(premier, 'R1', 'B2')], lignesBanque: lignesDe(premier, 'R1', '512-B2') }))
+    expect(analyse.format).toBe('csv')
+    expect(analyse.doublons.map((ligne) => ligne.montant)).toEqual([350])
+    expect(analyse.retenues.map((ligne) => ligne.libelle)).toEqual(['VIR NOUVEAU'])
   })
 })

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { cloturerArreteCompte, decloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
@@ -29,6 +29,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * - Un fichier qui porte un relevé déjà importé et un relevé nouveau dans la période arrêtée : les deux bandeaux, le
  *   bouton inactif ; après la déclôture, le relevé nouveau s'importe et est gardé à son tour.
  * - Un relevé nouveau sans ligne à écrire n'entre dans le solde d'aucune période : il s'enregistre, arrêté clôturé ou non.
+ * - Réponse du référent métier du 01/12/2026 (point #858 · 8, choix C), fiches du même IBAN lues comme une seule : une ligne
+ *   déjà enregistrée dans la période arrêtée de la fiche clôturée n'est ni reprise sur la fiche recréée, ni changée (une
+ *   période close ne se touche pas : J67, R121) ; écartée, elle ne bloque pas l'import, comme un doublon du compte choisi.
  * Base de démonstration (Le Clos des Vignes, C2), fichiers fictifs.
  */
 
@@ -247,6 +250,42 @@ describe('écran : relevé déjà importé et période arrêtée, ensemble', () 
     expect(titresAlertes()).toEqual(['Import bloqué'])
     expect(etatsRelevesLus()).toEqual(['Contrôlé', 'Contrôlé'])
     expect(boutonImporter()).toHaveTextContent('Importer 5 lignes')
+    expect(boutonImporter()).toBeDisabled()
+  })
+
+  it('fiches du même IBAN (point #858 · 8 C) : un CSV ne reprend pas une ligne de la période arrêtée de la fiche clôturée, et rien n’y change', async () => {
+    const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
+    const etatDeLaFiche = async () => JSON.stringify([await lignesDuCompte(), await ajDb.rapprochements.where('bancaireId').equals(banqueId).toArray()])
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await cloturerAu('2026-10-02')
+    await cloturerCompteBancaire(banqueId)
+    const avant = await etatDeLaFiche()
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    await rendre()
+    analyser(CSV)
+    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
+    expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+    await cliquerEtAttendre(boutonImporter())
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Relevé importé' })
+    const recrees = (await ajDb.ecritures.toArray()).filter((ecriture) => ecriture.compte === compteBanque(recree.id))
+    expect(recrees.map((ecriture) => ecriture.libelle)).toEqual(['VIR SEPA'])
+    expect(await etatDeLaFiche()).toBe(avant)
+  })
+
+  it('doublon daté dans la période arrêtée du compte choisi, enregistré sur une autre fiche du même IBAN : écarté, il ne bloque pas l’import', async () => {
+    const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
+    await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
+    await cloturerCompteBancaire(banqueId)
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const ouvert = await ouvrirArreteCompte(recree.id, { dateArrete: '2026-10-02', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(ouvert.id)
+    await rendre()
+    analyser(CSV)
+    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
+    expect(boutonImporter()).toBeEnabled()
+    // Une ligne qui n'est sur aucune fiche reste bloquée par la période arrêtée du compte choisi, comme avant.
+    analyser(CSV.replace('450,00', '451,00'))
+    expect(titresAlertes()).toContain('Import bloqué')
     expect(boutonImporter()).toBeDisabled()
   })
 

@@ -52,6 +52,9 @@ import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/impor
  * venus d'un autre relevé) s'enregistre : le bouton devient « Enregistrer le relevé ». Sans cela, ce relevé ne serait
  * jamais gardé : il repasserait « Contrôlé » à chaque analyse, et « Nouvel arrêté » proposerait le solde du relevé
  * précédent.
+ * Réponse du référent métier du 01/12/2026 (point #858 · 8, choix C) : l'analyse reçoit l'IBAN de chaque fiche, et lit les
+ * lignes des autres fiches du même IBAN que le compte choisi comme celles d'une seule fiche (doublons d'un CSV, bandeau
+ * « Lignes enregistrées sans relevé gardé ») ; aucun élément d'écran nouveau.
  * Décision du 26/11/2026 (PR 799) : sur téléphone, « Importer N lignes » passe sous la phrase, en entier (rb-c06 A, classe
  * vfx-import-actions, règles de aj-correctifs.css) ; le motif « Aucun compte bancaire actif » n'est dit qu'une fois (rb-c08 A).
  * Décision du 26/11/2026 (PR 799, rb-04 A), période arrêtée protégée : un relevé dont une ligne retenue est datée au plus
@@ -271,7 +274,7 @@ export function ImportRelevePanel({
       lignesBanque,
       personnes: personnes.map((personne) => ({ id: personne.id, nom: personne.nom, solde: personne.solde })),
       relevesImportes,
-      comptes: comptes.map((compte) => ({ id: compte.id, libelle: libelleCompte(compte), cloture: !compte.actif })),
+      comptes: comptes.map((compte) => ({ id: compte.id, libelle: libelleCompte(compte), cloture: !compte.actif, iban: compte.iban })),
     })
     setAnalyse(resultat)
     setSelections(selectionsProposees(resultat))
