@@ -186,6 +186,16 @@
 }
 
 /*
+ * Analyse d'un relevé, fiche d'une ligne retenue (décision du 01/12/2026, point 856 · 1) : la liste native coupe la fin de
+ * l'option à 375 px, donc le solde. Le lot et le solde du copropriétaire choisi s'écrivent sous la liste, sur téléphone
+ * seulement ; sur ordinateur (au-dessus de 768 px), la liste suffit et rien ne change.
+ */
+#aj-root .vfx-copro-choisi{display:none}
+@media (max-width: 768px){
+#aj-root .tbl.vfx-fiches tbody td.vfx-fiche-pleine>.vfx-copro-choisi{display:block;font-size:12px;color:var(--navy-300)}
+}
+
+/*
  * rb-c06 : « Importer N lignes » partageait sa ligne avec la phrase d'explication et se retrouvait écrasé à 70 px, texte
  * coupé (« Impor / 6 lign »). Sous 769 px, le bloc passe en colonne : la phrase au-dessus, le bouton dessous, à sa largeur
  * naturelle. Sur ordinateur, le bouton puis la phrase, centrés sur la ligne, comme avant (l'alignement vertical, écrit

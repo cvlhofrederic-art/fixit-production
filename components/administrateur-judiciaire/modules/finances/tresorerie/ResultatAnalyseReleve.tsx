@@ -158,28 +158,36 @@ function CelluleCoproprietaire({ ligne, personnes, selections, setSelections }: 
         débit
       </span>
     )
+  const choisie = personnes.find((personne) => personne.id === selections[ligne.i])
   return (
-    <select
-      aria-label={`Copropriétaire ligne ${ligne.i + 1}`}
-      value={selections[ligne.i] || ''}
-      onChange={(evenement) =>
-        setSelections((precedentes) => ({
-          ...precedentes,
-          [ligne.i]: evenement.target.value,
-        }))
-      }
-    >
-      <option value="">Ne pas imputer</option>
-      {personnes.map((personne) => (
-        <option value={personne.id} key={personne.id}>
-          {personne.nom}
-          {' · '}
-          {personne.lot}
-          {' · '}
-          {formatEurosCentimes(personne.solde)}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label={`Copropriétaire ligne ${ligne.i + 1}`}
+        value={selections[ligne.i] || ''}
+        onChange={(evenement) =>
+          setSelections((precedentes) => ({
+            ...precedentes,
+            [ligne.i]: evenement.target.value,
+          }))
+        }
+      >
+        <option value="">Ne pas imputer</option>
+        {personnes.map((personne) => (
+          <option value={personne.id} key={personne.id}>
+            {personne.nom}
+            {' · '}
+            {personne.lot}
+            {' · '}
+            {formatEurosCentimes(personne.solde)}
+          </option>
+        ))}
+      </select>
+      {choisie && (
+        <span className="vfx-copro-choisi" data-testid={`copro-choisi-ligne-${ligne.i + 1}`}>
+          {`Lot ${choisie.lot} · Solde : ${formatEurosCentimes(choisie.solde)}`}
+        </span>
+      )}
+    </>
   )
 }
 

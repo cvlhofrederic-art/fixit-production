@@ -18,6 +18,8 @@ import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-dem
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 import type { ComptesBancairesLus } from '@/lib/administrateur-judiciaire/db/use-comptes-bancaires'
+import type { PersonneCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
+import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { feuillesALargeur, retirerFeuilles, STYLES } from './regles-a-largeur'
 
@@ -73,9 +75,14 @@ async function monterComptes(actif = true) {
   return screen.getByRole('table', { name: 'Comptes bancaires du mandat' })
 }
 
+const PERSONNES_ANALYSE = [
+  { id: 'P1', nom: 'Exemple Alpha', lot: '27 — Apt 4G', solde: -1840 },
+  { id: 'P2', nom: 'Exemple Bêta', lot: '3', solde: 25.5 },
+] as unknown as PersonneCopropriete[]
+
 async function monterAnalyse() {
   await act(async () => {
-    render(toast(<ImportRelevePanel copro={COPRO} comptes={[]} etatComptes="lu" personnes={[]} lignesBanque={[]} />), {
+    render(toast(<ImportRelevePanel copro={COPRO} comptes={[]} etatComptes="lu" personnes={PERSONNES_ANALYSE} lignesBanque={[]} />), {
       container: racine(),
     })
   })
@@ -280,5 +287,38 @@ describe('analyse d’un relevé : copropriétaire et imputation sous leur étiq
     feuillesALargeur(375)
     const table = await monterAnalyse()
     expect(getComputedStyle(cellule(table, 'Montant')).flexDirection).toBe('row')
+  })
+})
+
+describe('analyse d’un relevé : lot et solde du copropriétaire choisi sous la liste (décision du 01/12/2026, point 856 · 1)', () => {
+  const solde = (table: HTMLElement) => within(table).queryByTestId('copro-choisi-ligne-1')
+
+  it('rien sous la liste tant qu’aucun copropriétaire n’est choisi', async () => {
+    const table = await monterAnalyse()
+    fireEvent.change(within(table).getByLabelText('Copropriétaire ligne 1'), { target: { value: '' } })
+    expect(solde(table)).toBeNull()
+  })
+
+  it('affiche « Lot … · Solde : … » du copropriétaire choisi, et suit le choix', async () => {
+    const table = await monterAnalyse()
+    const liste = within(table).getByLabelText('Copropriétaire ligne 1')
+    fireEvent.change(liste, { target: { value: 'P1' } })
+    expect(solde(table)?.textContent).toBe(`Lot 27 — Apt 4G · Solde : ${formatEurosCentimes(-1840)}`)
+    fireEvent.change(liste, { target: { value: 'P2' } })
+    expect(solde(table)?.textContent).toBe(`Lot 3 · Solde : ${formatEurosCentimes(25.5)}`)
+  })
+
+  it('visible sur téléphone (375 px), masqué sur ordinateur (769 px)', async () => {
+    for (const [largeur, affichage] of [
+      [375, 'block'],
+      [769, 'none'],
+    ] as const) {
+      cleanup()
+      retirerFeuilles()
+      feuillesALargeur(largeur)
+      const table = await monterAnalyse()
+      fireEvent.change(within(table).getByLabelText('Copropriétaire ligne 1'), { target: { value: 'P1' } })
+      expect(getComputedStyle(solde(table) as HTMLElement).display).toBe(affichage)
+    }
   })
 })
