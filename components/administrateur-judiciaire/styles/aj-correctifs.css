@@ -131,11 +131,18 @@
  * ligne, toujours à droite. Seulement pour les en-têtes qui le demandent (Panel, propriété controlesALaLigne) : l'avis
  * d'appel (décision du 22/11/2026) ; les comptes bancaires du mandat, la rédaction automatique du dossier du juge, le
  * « Relevé des diligences » et les tableaux de bord « Suivi budgétaire cumulé » et « État des mandats » (décision du
- * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07) et « Échéances prioritaires » (décision du 28/11/2026,
- * page de validation « En-têtes et affichage », point 6 : lien sous le titre à 320 px, et de 1025 à 1100 px, règle plus bas).
+ * 26/11/2026, page de validation de la PR 834, points ct-01 et ct-07), « Échéances prioritaires » (décision du 28/11/2026,
+ * page de validation « En-têtes et affichage », point 6 : lien sous le titre à 320 px, et de 1025 à 1100 px, règle plus bas)
+ * et l'en-tête « Rapprochement bancaire » de l'écran
+ * « Banque et recouvrement » (décision du 28/11/2026, page de validation de la PR 855, points 5 et 6 : « Nouvel arrêté »
+ * coupé sur deux lignes à 375 px, titre sur deux lignes à côté du bouton à 320 px).
+ * Ce dernier en-tête garde en plus son titre sur une ligne (Panel, propriété titreUneLigne, décision du 02/12/2026, #911
+ * point 1) : avec les seuls 120 px, son titre se coupait encore à côté du bouton de 392 à 413 px (de 363 px à environ
+ * 410 px avec un arrêté en cours, selon la date). Son bloc garde au moins la largeur du titre : sinon, le bouton passe dessous.
  * Test : correctifs-entetes-affichage.test.tsx, qui relève aussi tout autre en-tête qui le demanderait.
  */
 @media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:1 1 120px;min-width:0}}
+@media (max-width: 768px){#aj-root .panel-head.vfx-entete-a-la-ligne.vfx-titre-une-ligne>div:not(.h-ico):not(.right){min-width:auto}#aj-root .panel-head.vfx-titre-une-ligne h3{white-space:nowrap}}
 
 /*
  * Écran « Banque et recouvrement » sur téléphone (décision du 26/11/2026, points rb-c04 et rb-c06 de la page de validation
@@ -307,3 +314,31 @@
  * à la ligne ne changent pas à ces largeurs. Au-dessus de 1100 px, rien ne change.
  */
 @media (min-width: 1025px) and (max-width: 1100px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .panel-head.vfx-entete-a-la-ligne{flex-wrap:wrap}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .vfx-entete-a-la-ligne>div:not(.h-ico):not(.right){flex:0 1 auto;min-width:0}}
+
+/*
+ * Listes déroulantes et petites valeurs grises des tableaux (décision du 28/11/2026, point 3 de la page des suites de la
+ * PR 799, choix A ; test : correctifs-listes-contraste.test.ts).
+ *
+ * Listes : la remise à zéro de aj.css (« all: revert ») rend aux <select> l'aspect du navigateur (angles droits, cadre noir
+ * fin, police du système) partout où aucune règle ne les habille : « Imputer à… » de « Lignes de relevé », « Copropriétaire
+ * ligne N » de l'analyse d'un relevé, heures du planning, majorité du calculateur, type de document de la rédaction
+ * automatique, fiche 360, sélecteur de copropriété… Elles prennent l'aspect des listes de champ (.field select, aj.css) :
+ * mêmes cadre, angles, fond, remplissage, corps et couleur. Pas de largeur : une liste de tableau ou de ligne garde la
+ * sienne. Écrite avec :where, à la priorité de la remise à zéro (placée après elle, elle l'emporte) : les règles de champ,
+ * du sélecteur de contexte des agents et du rôle, comme tout style écrit dans la page, passent devant. Les listes en
+ * bouton (select.btn) gardent leur aspect de bouton.
+ */
+#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+
+/*
+ * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
+ * proposée d'un relevé analysé…) : 11 px en --navy-300, 5,48:1 sur blanc. Le seuil AA (4,5:1) était déjà tenu, mais la
+ * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
+ * le composant : seul !important passe devant. Le sélecteur ne lit ni l'espace ni l'ordre du style (React les écrit
+ * « font-size: 11px; color: … » côté navigateur, sans espace côté serveur). Seulement dans une cellule de tableau.
+ * Écrans touchés : « Lignes de relevé » (Sens), notes de l'analyse d'un relevé et ligne « type · préparé par » du circuit
+ * de validation (même aspect ; à confirmer par le référent métier). Limite connue : le sélecteur lit des morceaux du style
+ * en ligne, il retiendrait aussi un 11 px autre qu'une taille de police ou un --navy-300 en fond ; aucun cas de ce genre
+ * dans une cellule aujourd'hui. Une classe posée sur ces valeurs serait plus sûre (elle touche les composants).
+ */
+#aj-root .tbl td [style*="--navy-300"][style*="11px"]{color:var(--navy-500)!important}

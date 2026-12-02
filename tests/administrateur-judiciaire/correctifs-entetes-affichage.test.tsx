@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 
 /**
@@ -52,7 +53,7 @@ const demandeLaLigne = ({ proprietes, indentation }: { proprietes: string; inden
   new RegExp(`^${indentation}  controlesALaLigne$`, 'm').test(proprietes)
 
 /** En-têtes qui passent à la ligne, par fichier : avis d'appel (PR 834), puis ceux de cette PR. */
-const ATTENDUS: readonly [string, string][] = [
+const ATTENDUS: readonly [string, string | null][] = [
   ['modules/finances/appels/AvisAppelPanel.tsx', 'Avis d’appel par copropriétaire'],
   ['modules/finances/tresorerie/ComptesBancairesPanel.tsx', 'Comptes bancaires du mandat'],
   ['modules/mandat/composants/RedactionAutomatiqueJuge.tsx', 'Mode IA · rédaction automatique'],
@@ -61,15 +62,25 @@ const ATTENDUS: readonly [string, string][] = [
   ['modules/mandat/TableauDeBordModule.tsx', 'État des mandats'],
   // Décision du 28/11/2026, page de validation « En-têtes et affichage », point 6 : à 320 px, le lien passe sous le titre.
   ['modules/mandat/TableauDeBordModule.tsx', 'Échéances prioritaires'],
+  // Titre calculé (« Rapprochement au JJ/MM/AAAA » ou « Rapprochement bancaire ») : relevé par son sous-titre, test ci-dessous.
+  ['modules/finances/tresorerie/RapprochementPanel.tsx', null],
 ]
 
 describe('en-têtes coincés : le contenu de droite passe sous le titre (ct-01, ct-07)', () => {
-  for (const [fichier, titre] of ATTENDUS.slice(1))
+  for (const [fichier, titre] of ATTENDUS.slice(1).filter((a): a is [string, string] => a[1] !== null))
     it(`${fichier.split('/').at(-1)} : « ${titre} » demande le retour à la ligne`, () => {
       const panneau = ouverturesDePanel(lireSource(...fichier.split('/'))).find(({ proprietes }) => titreDe(proprietes) === titre)
       expect(panneau, `panneau « ${titre} » introuvable`).toBeDefined()
       expect(panneau && demandeLaLigne(panneau)).toBe(true)
     })
+
+  it('RapprochementPanel.tsx : l’en-tête « Rapprochement » demande le retour à la ligne (décision du 28/11/2026, #855·5 et #855·6)', () => {
+    const panneau = ouverturesDePanel(lireSource('modules', 'finances', 'tresorerie', 'RapprochementPanel.tsx')).find(({ proprietes }) =>
+      proprietes.includes('sub="Arrêtés successifs par compte'),
+    )
+    expect(panneau, 'panneau « Rapprochement » introuvable').toBeDefined()
+    expect(panneau && demandeLaLigne(panneau)).toBe(true)
+  })
 
   it('aucun autre en-tête du module ne le demande (chaque ajout est soumis avec ses captures)', () => {
     const demandes = fichiersTsx()
@@ -92,6 +103,55 @@ describe('en-têtes coincés : le contenu de droite passe sous le titre (ct-01, 
     const attendues: Record<string, number> = {}
     for (const [fichier] of ATTENDUS) attendues[fichier] = (attendues[fichier] ?? 0) + 1
     expect(occurrences).toEqual(attendues)
+  })
+})
+
+describe('« Rapprochement » : le titre reste sur une ligne, le bouton passe dessous (décision du 02/12/2026, #911 point 1)', () => {
+  const monterEntete = (proprietes: { controlesALaLigne?: boolean; titreUneLigne?: boolean }) =>
+    render(
+      <div id="aj-root" lang="fr">
+        <Panel title="Rapprochement bancaire" icon="check" right={<button type="button">Nouvel arrêté</button>} {...proprietes} />
+      </div>,
+    )
+  const style = (selecteur: string) => getComputedStyle(document.querySelector(selecteur) as Element)
+  const BLOC_TITRE = '.panel-head>div:not(.h-ico):not(.right)'
+
+  it('RapprochementPanel.tsx le demande, et lui seul dans le module', () => {
+    const demandes = fichiersTsx().filter((fichier) => fichier !== 'ui/Panel.tsx' && lireSource(...fichier.split('/')).includes('titreUneLigne'))
+    expect(demandes).toEqual(['modules/finances/tresorerie/RapprochementPanel.tsx'])
+    // Propriété seule sur sa ligne, dans le bon panneau : ni coupée (titreUneLigne={false}), ni citée dans un commentaire.
+    const panneau = ouverturesDePanel(lireSource('modules', 'finances', 'tresorerie', 'RapprochementPanel.tsx')).find(({ proprietes }) =>
+      proprietes.includes('sub="Arrêtés successifs par compte'),
+    )
+    expect(panneau?.proprietes.split(/\r?\n/).map((ligne) => ligne.trim())).toContain('titreUneLigne')
+  })
+
+  for (const largeur of [320, 375, 393, 412, 768])
+    it(`à ${largeur} px : titre sur une ligne, bloc d’au moins la largeur du titre`, () => {
+      feuillesALargeur(largeur)
+      monterEntete({ controlesALaLigne: true, titreUneLigne: true })
+      expect(style('.panel-head h3').whiteSpace).toBe('nowrap')
+      expect(style(BLOC_TITRE).minWidth).toBe('auto')
+      expect(style('.panel-head').flexWrap).toBe('wrap')
+    })
+
+  it('à 375 px, les autres en-têtes qui passent à la ligne ne changent pas', () => {
+    feuillesALargeur(375)
+    monterEntete({ controlesALaLigne: true })
+    expect(style('.panel-head h3').whiteSpace).not.toBe('nowrap')
+    expect(['0', '0px']).toContain(style(BLOC_TITRE).minWidth)
+  })
+
+  it('à 769 px : rien ne change', () => {
+    feuillesALargeur(769)
+    monterEntete({ controlesALaLigne: true, titreUneLigne: true })
+    expect(style('.panel-head h3').whiteSpace).not.toBe('nowrap')
+    expect(style('.panel-head').flexWrap).not.toBe('wrap')
+  })
+
+  it('sans controlesALaLigne, la propriété ne fait rien', () => {
+    monterEntete({ titreUneLigne: true })
+    expect(document.querySelector('.panel-head')?.className).toBe('panel-head')
   })
 })
 

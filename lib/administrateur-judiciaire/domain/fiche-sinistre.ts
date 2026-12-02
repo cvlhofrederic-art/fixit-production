@@ -15,6 +15,7 @@ import {
   erreursSaisieSinistre,
   PRESCRIPTION_MOIS,
   statutSinistre,
+  TYPE_CATASTROPHE_NATURELLE,
   type AssuranceSinistre,
   type FicheSinistre,
   type SaisieSinistre,
@@ -178,12 +179,27 @@ function anomaliesParties(fiche: FicheSinistre, refs: readonly string[] | null |
     )
 }
 
+/** Date d'un fait accompli, jamais datée après aujourd'hui : alerte ; année improbable (faute de frappe) : bloquant. */
+function plausibiliteFaitAccompli(champ: ChampAnomalieFiche, datee: string, date: string | null, aujourdhui: string): AnomalieFiche[] {
+  const nature = date ? plausibiliteDate(date, aujourdhui, { futurAdmis: false }) : null
+  if (!date || !nature) return []
+  const message = messagePlausibilite(datee, date, nature)
+  return [nature === 'annee_improbable' ? bloquant(champ, message) : alerte(champ, message)]
+}
+
 /** Ouverture du dossier : un fait accompli, jamais daté après aujourd'hui (année improbable : bloquant). */
 function plausibiliteOuverture(dateOuverture: string | null, aujourdhui: string): AnomalieFiche[] {
-  const nature = dateOuverture ? plausibiliteDate(dateOuverture, aujourdhui, { futurAdmis: false }) : null
-  if (!dateOuverture || !nature) return []
-  const message = messagePlausibilite('Ouverture datée', dateOuverture, nature)
-  return [nature === 'annee_improbable' ? bloquant('dateOuverture', message) : alerte('dateOuverture', message)]
+  return plausibiliteFaitAccompli('dateOuverture', 'Ouverture datée', dateOuverture, aujourdhui)
+}
+
+/**
+ * Catastrophe naturelle, publication de l'arrêté au Journal officiel (décision du 30/11/2026, partie C, F54) : un fait
+ * accompli, jamais daté après aujourd'hui (alerte) ; année improbable : bloquant, aucun repère n'en part. Un autre type
+ * ignore ce champ (masqué à l'écran) : rien à contrôler.
+ */
+function plausibilitePublicationArrete(fiche: FicheSinistre, aujourdhui: string): AnomalieFiche[] {
+  if (fiche.type !== TYPE_CATASTROPHE_NATURELLE) return []
+  return plausibiliteFaitAccompli('datePublicationArreteCatNat', "Publication de l'arrêté datée", fiche.datePublicationArreteCatNat ?? null, aujourdhui)
 }
 
 /** Statut choisi à l'écran ⇔ « Clos le » (bloquant dans les deux sens). */
@@ -245,6 +261,7 @@ export function controlerFicheSinistre(fiche: FicheSinistre, contexte: ContexteC
     ...anomalies,
     ...anomaliesDatesExistantes(fiche, contexte.aujourdhui),
     ...anomaliesDatesGesteam(fiche, contexte.aujourdhui),
+    ...plausibilitePublicationArrete(fiche, contexte.aujourdhui),
     ...anomaliesStatut(fiche, contexte.statutSaisi),
     ...anomaliesContrat(fiche, contexte.contratChoisi),
     ...anomaliesIndemnites(fiche),
@@ -472,6 +489,7 @@ const CHAMPS_FICHE_RELUS = [
   'notes',
   'responsable',
   'assistant',
+  'datePublicationArreteCatNat',
 ] as const satisfies readonly (keyof SaisieSinistre)[]
 
 /** Champs texte (date comprise) ou null de l'assurance. */
@@ -522,6 +540,7 @@ const SAISIE_PAR_DEFAUT: Pick<SaisieSinistre, (typeof CHAMPS_FICHE_RELUS)[number
   notes: '',
   responsable: null,
   assistant: null,
+  datePublicationArreteCatNat: null,
 }
 
 const ASSURANCE_VIDE: Required<AssuranceSinistre> = {
@@ -590,6 +609,7 @@ const CHAMPS_TEXTE_OU_NULL = [
   'bail',
   'heureExpertise',
   'dateForclusion',
+  'datePublicationArreteCatNat',
 ] as const
 const CHAMPS_BOOLEENS = [
   'partiesCommunesLesees',
