@@ -1,5 +1,6 @@
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
+import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 
 /**
  * Comptes bancaires d'un mandat (décision D-BANQUE du 27/10/2026). Fonctions pures, montants en CENTIMES ENTIERS,
@@ -244,7 +245,12 @@ export interface CompteBancaireMandat {
   /** Null pour un compte sans IBAN propre (Caisse des dépôts non renseignée, sous-compte centralisateur). */
   iban: string | null
   actif: boolean
-  soldeCentimes: number
+  /** Solde connu du compte ; null : non connu ici, le rappel d'un compte repris n'est pas lancé pour lui. */
+  soldeCentimes: number | null
+  /** Nom saisi du compte, en tête du rappel ; absent ou vide : le rappel commence par la nature. */
+  nom?: string
+  /** Compte repris qui tenait le fonds de travaux (MarquesFondsTravaux) : rappel propre. */
+  tenaitFondsTravaux?: boolean
 }
 
 export interface ContexteComptesMandat {
@@ -260,6 +266,7 @@ export type CodeAnomalieComptes =
   | 'fonds_travaux_confondu'
   | 'iban_invalide'
   | 'compte_repris_a_solder'
+  | 'compte_repris_a_cloturer'
 
 export interface AnomalieComptes {
   code: CodeAnomalieComptes
@@ -271,11 +278,15 @@ export interface AnomalieComptes {
 }
 
 /**
- * Rappel « compte repris à solder » : alerte de gestion, sans texte cité ni délai, une par compte repris actif au solde
- * non nul. Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : l'écran le lance de nouveau pour un
+ * Rappel d'un compte repris encore ouvert : alerte de gestion, sans texte cité ni délai, une par compte repris actif au
+ * solde connu. Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : l'écran le lance de nouveau pour un
  * compte repris actif dont le solde d'ouverture est saisi (comptes-bancaires-vue.ts passe au contrôle le solde connu du
- * compte) ; le rappel lui-même est inchangé. Textes lus sur Légifrance le 28/11/2026 et relus le 01/12/2026 (versions en
- * vigueur à cette date) ; ce n'est pas un avis juridique :
+ * compte). Textes affichés, décisions du 02/12/2026 (page « Suites du 01/12 », #912, choix A) : nom du compte en tête et
+ * solde (1), « ancien syndic ou administrateur » (2), compte qui tenait le fonds de travaux (3), soldé mais ouvert (8), à
+ * découvert (9). Pour un compte qui tenait le fonds, la vérification du point 3 précède aussi les textes des points 8 et 9
+ * (à soumettre) ; savoir s'il peut rester le compte séparé du fonds est une question de droit, à confirmer par un juriste.
+ * Textes lus sur Légifrance le 28/11/2026 et relus le 01/12/2026 (versions en vigueur à cette date) ; ce n'est pas un
+ * avis juridique :
  * - 🟢 L. 1965 art. 18-2 (en vigueur depuis le 11/04/2024, modifié par la loi n° 2024-322 du 9 avril 2024, art. 55) :
  *   l'ancien syndic remet au nouveau, dans les quinze jours de la cessation de ses fonctions, la situation de trésorerie,
  *   les références des comptes bancaires du syndicat et les coordonnées de la banque ; dans le mois, les documents et
@@ -307,11 +318,36 @@ export interface AnomalieComptes {
  *   R. 814-41, lu le 17/11/2026, J67 en tête de fichier ; non relu ici) pourrait fonder le virement du solde ; son
  *   application à l'administration provisoire d'une copropriété reste à confirmer : le rappel ne le cite pas.
  */
-const RAPPEL_COMPTE_REPRIS_A_SOLDER: AnomalieComptes = {
-  code: 'compte_repris_a_solder',
-  gravite: 'alerte',
-  message: "Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.",
-  fondement: null,
+function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
+  if (c.nature !== 'repris_ancien_gestionnaire' || c.soldeCentimes === null) return null
+  const nature = NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle
+  const nom = c.nom?.trim()
+  const compte = nom ? `${nom} : ${nature.charAt(0).toLowerCase()}${nature.slice(1)}` : nature
+  // Séparateur des milliers visible dans la police du texte, comme les montants des arrêtés (rb-c02 A).
+  const montant = formatEurosCentimes(c.soldeCentimes / 100).replaceAll('\u202f', '\u00a0')
+  return {
+    code: c.soldeCentimes === 0 ? 'compte_repris_a_cloturer' : 'compte_repris_a_solder',
+    gravite: 'alerte',
+    message: `${compte} ${etatEtConsigne(c.soldeCentimes, montant, c.tenaitFondsTravaux === true)}`,
+    fondement: null,
+  }
+}
+
+/** État du compte repris et ce qui reste à faire, selon son solde et selon qu'il tenait le fonds de travaux. */
+function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boolean): string {
+  const avecFonds = (etat: string, sinon: string): string =>
+    `${etat}, qui tenait le fonds de travaux. Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, ${sinon}`
+  if (soldeCentimes === 0) return tenaitFonds ? avecFonds('soldé', 'le clôturer.') : 'soldé. Le clôturer.'
+  if (soldeCentimes < 0) {
+    const etat = `à découvert (${montant})`
+    return tenaitFonds
+      ? avecFonds(etat, 'régulariser le découvert puis le clôturer.')
+      : `${etat}. Régulariser le découvert puis le clôturer.`
+  }
+  const etat = `non soldé (${montant})`
+  return tenaitFonds
+    ? avecFonds(etat, 'virer son solde sur le nouveau compte séparé du fonds puis le clôturer.')
+    : `${etat}. Virer le solde sur le compte du mandat puis le clôturer.`
 }
 
 /**
@@ -360,8 +396,10 @@ export function controlerComptesMandat(contexte: ContexteComptesMandat): Anomali
         fondement: null,
       })
 
-  for (const c of actifs)
-    if (c.nature === 'repris_ancien_gestionnaire' && c.soldeCentimes !== 0) anomalies.push({ ...RAPPEL_COMPTE_REPRIS_A_SOLDER })
+  for (const c of actifs) {
+    const rappel = rappelCompteRepris(c)
+    if (rappel) anomalies.push(rappel)
+  }
 
   return anomalies
 }

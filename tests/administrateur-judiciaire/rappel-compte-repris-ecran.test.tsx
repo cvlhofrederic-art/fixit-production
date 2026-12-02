@@ -26,7 +26,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
 
-const RAPPEL = "Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer."
+const REPRIS = "Ancien compte : compte repris de l'ancien syndic ou administrateur"
+const RAPPEL = `${REPRIS} non soldé (1\u00a0500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.`
+const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
 const SOLDE_INCONNU = "Compte repris de l'ancien syndic ou administrateur : solde inconnu ici."
 const NON_LANCE = "Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé."
 const CONFORMES = 'Comptes conformes au mode appliqué.'
@@ -97,16 +99,18 @@ describe('Rappel « solder puis clôturer » : compte repris au solde d’ouvert
     expect(panneauComptes().textContent).not.toContain('ce rappel ne lit pas encore le solde du compte')
   })
 
-  it('solde nul : aucun rappel, « Comptes conformes au mode appliqué. », aucun bandeau sur le rappel', async () => {
+  it('solde nul, compte encore ouvert : rappel « clôturer » seul, plus de « Comptes conformes » (#912 point 8)', async () => {
     await ajouter()
     await ajouterRepris('0')
     await rendre()
     expect(lignesComptes()[1].textContent).toContain(euros(0))
-    expect(titresAlertes()).toContain(CONFORMES)
+    expect(titresAlertes()).toContain(A_CLOTURER)
+    expect(alerteDe(A_CLOTURER).className).toContain('warn')
+    expect(titresAlertes()).not.toContain(CONFORMES)
     expect(titresAlertes().filter((titre) => titre.includes('non soldé') || titre.includes('solder puis clôturer') || titre.includes('solde inconnu'))).toEqual([])
   })
 
-  it('le rappel suit le solde du tableau : soldé par une ligne de relevé importée après le solde d’ouverture, il disparaît', async () => {
+  it('le rappel suit le solde du tableau : soldé par une ligne de relevé importée après le solde d’ouverture, il ne reste qu’à clôturer', async () => {
     await ajouter()
     const repris = await ajouterRepris('500')
     await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR VERS COMPTE DU MANDAT', montant: -500 }])
@@ -114,8 +118,9 @@ describe('Rappel « solder puis clôturer » : compte repris au solde d’ouvert
     await rendre()
     expect(lignesComptes()[1].textContent).toContain(euros(0))
     expect(lignesComptes()[1].textContent).toContain('dont ouverture')
-    expect(titresAlertes()).not.toContain(RAPPEL)
-    expect(titresAlertes()).toContain(CONFORMES)
+    expect(titresAlertes().filter((titre) => titre.includes('non soldé'))).toEqual([])
+    expect(titresAlertes()).toContain(A_CLOTURER)
+    expect(titresAlertes()).not.toContain(CONFORMES)
   })
 
   it('compte repris clôturé au solde non nul : plus de rappel', async () => {

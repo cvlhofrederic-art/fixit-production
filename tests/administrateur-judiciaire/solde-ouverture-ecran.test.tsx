@@ -326,7 +326,9 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(lignesComptes()[0].textContent).toContain(euros(500))
     expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
     // Contrôle « compte repris à solder » réactivé (décision du 28/11/2026, point 6 ; rappel-compte-repris-ecran.test.tsx).
-    expect(titresAlertes()).toContain("Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.")
+    expect(titresAlertes()).toContain(
+      "Ancien compte : compte repris de l'ancien syndic ou administrateur non soldé (500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.",
+    )
   })
 
   it('compte repris au solde d’ouverture saisi, avec un compte courant : jamais « Comptes conformes » tant qu’il garde un solde', async () => {
@@ -336,7 +338,9 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(lignesComptes()[1].textContent).toContain(euros(500))
     // Le contrôle « compte repris à solder » lit le solde du compte : son rappel remplace « Comptes conformes » et le bandeau « non lancé ».
     expect(titresAlertes()).not.toContain('Comptes conformes au mode appliqué.')
-    expect(titresAlertes()).toContain("Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.")
+    expect(titresAlertes()).toContain(
+      "Ancien compte : compte repris de l'ancien syndic ou administrateur non soldé (500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.",
+    )
     expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.")
     expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
   })
