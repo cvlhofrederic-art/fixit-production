@@ -154,11 +154,17 @@ function compterLignes(nombre: number): string {
 /** Fin commune aux deux confirmations. */
 const REIMPORT = 'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
 
-/** « Elles ne comptent plus dans le solde du compte et ne sont plus affichées. » */
-const sortieDuSolde = (lignes: number): string =>
-  lignes > 1
-    ? 'Elles ne comptent plus dans le solde du compte et ne sont plus affichées.'
-    : 'Elle ne compte plus dans le solde du compte et n’est plus affichée.'
+/**
+ * Ce que deviennent les lignes annulées, au moins une. Celles datées du jour du solde d'ouverture du compte ou d'avant
+ * n'entraient pas dans son solde (retour de la relecture du 02/12/2026) : seules les autres sont dites n'y compter plus.
+ */
+function sortieDuSolde({ lignes, lignesDansLeSolde }: Pick<ConstatAnnulation, 'lignes' | 'lignesDansLeSolde'>): string {
+  if (lignesDansLeSolde === 0) return lignes > 1 ? 'Elles ne sont plus affichées.' : 'Elle n’est plus affichée.'
+  if (lignes === 1) return 'Elle ne compte plus dans le solde du compte et n’est plus affichée.'
+  if (lignesDansLeSolde === lignes) return 'Elles ne comptent plus dans le solde du compte et ne sont plus affichées.'
+  const verbe = lignesDansLeSolde > 1 ? 'ne comptent plus' : 'ne compte plus'
+  return `Elles ne sont plus affichées\u00A0; ${lignesDansLeSolde} d’entre elles ${verbe} dans le solde du compte.`
+}
 
 /** Arrêté en cours qui couvre ce qui est annulé ; `lignes` : celles qui sortent de son solde compta. */
 function phraseArreteEnCours(date: string, lignes: number): string {
@@ -173,24 +179,23 @@ const phraseRepriseEnPartie = (source: string): string =>
 
 /** Ce que fait l'annulation, dit avant de confirmer : une phrase par paragraphe, selon le constat du domaine. */
 export function phrasesConfirmation(constat: ConstatAnnulation): string[] {
-  const { lignes } = constat,
-    phrases = [`${effetReleve(lignes)} Le relevé reste dans la liste, marqué «\u00A0Annulé\u00A0». ${REIMPORT}`]
-  if (constat.arreteEnCours) phrases.push(phraseArreteEnCours(constat.arreteEnCours, lignes))
+  const phrases = [`${effetReleve(constat)} Le relevé reste dans la liste, marqué «\u00A0Annulé\u00A0». ${REIMPORT}`]
+  if (constat.arreteEnCours) phrases.push(phraseArreteEnCours(constat.arreteEnCours, constat.lignesArreteEnCours))
   if (constat.repriseEnPartie) phrases.push(phraseRepriseEnPartie('ce relevé-ci'))
   return phrases
 }
 
-function effetReleve(lignes: number): string {
+function effetReleve(constat: ConstatAnnulation): string {
+  const { lignes } = constat
   if (lignes === 0) return 'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans «\u00A0Nouvel arrêté\u00A0».'
   const annulees = lignes > 1 ? `Les ${lignes} lignes de ce relevé sont annulées` : 'La ligne de ce relevé est annulée'
-  return `${annulees} par des écritures contraires. ${sortieDuSolde(lignes)}`
+  return `${annulees} par des écritures contraires. ${sortieDuSolde(constat)}`
 }
 
 /** Les mêmes phrases pour « Annuler tout l'import ». */
 export function phrasesConfirmationImport(constat: ControleAnnulationImport): string[] {
-  const { lignes, dejaAnnules } = constat,
-    nombre = constat.releves.length,
-    phrases = [`${effetImport(nombre, lignes)} Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ${REIMPORT}`]
+  const { dejaAnnules } = constat,
+    phrases = [`${effetImport(constat)} Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ${REIMPORT}`]
   if (dejaAnnules === 1) phrases.push('1 relevé de cet import est déjà annulé\u00A0: il ne change pas.')
   if (dejaAnnules > 1) phrases.push(`${dejaAnnules} relevés de cet import sont déjà annulés\u00A0: ils ne changent pas.`)
   if (constat.arreteEnCours) phrases.push(phraseArreteEnCours(constat.arreteEnCours, constat.lignesArreteEnCours))
@@ -198,11 +203,13 @@ export function phrasesConfirmationImport(constat: ControleAnnulationImport): st
   return phrases
 }
 
-function effetImport(releves: number, lignes: number): string {
+function effetImport(constat: ControleAnnulationImport): string {
+  const { lignes } = constat,
+    releves = constat.releves.length
   if (lignes === 0)
     return `Les ${releves} relevés de cet import n’ont aucune ligne. Leurs soldes de clôture ne seront plus proposés dans «\u00A0Nouvel arrêté\u00A0».`
   const annulees = lignes > 1 ? `Leurs ${lignes} lignes sont annulées` : 'Leur seule ligne est annulée'
-  return `Les ${releves} relevés de cet import sont annulés en une fois. ${annulees} par des écritures contraires. ${sortieDuSolde(lignes)}`
+  return `Les ${releves} relevés de cet import sont annulés en une fois. ${annulees} par des écritures contraires. ${sortieDuSolde(constat)}`
 }
 
 /** Textes de la fenêtre de confirmation, pour un relevé ou pour tout un import. */

@@ -317,6 +317,7 @@ describe('lignes de la liste (fonctions pures)', () => {
       resultatAnnulationImport(
         {
           lignes: 4,
+          lignesDansLeSolde: 4,
           aVentiler: 0,
           refus: null,
           arreteEnCours: null,
@@ -325,7 +326,7 @@ describe('lignes de la liste (fonctions pures)', () => {
           dejaAnnules: 0,
           releves: releves.map((unReleve) => ({
             releve: unReleve,
-            constat: { lignes: 2, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+            constat: { lignes: 2, lignesDansLeSolde: 2, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
           })),
         },
         [],
@@ -340,25 +341,59 @@ describe('lignes de la liste (fonctions pures)', () => {
     const entier = { nombreMouvements: 3, nombreMouvementsRepris: 3 },
       partiel = { nombreMouvements: 5, nombreMouvementsRepris: 3 }
     const resume = (champs: readonly Partial<ReleveImporte>[]) => {
-      const constat = { lignes: 3, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+      const constat = { lignes: 3, lignesDansLeSolde: 3, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
         releves = champs.map((champ, rang) => ({ releve: releve(`p${rang}`, { rang: rang + 1, ...champ }), constat }))
-      return textesAnnulationImport({ ...constat, lignes: 3 * champs.length, lignesArreteEnCours: 0, dejaAnnules: 0, releves }, []).resume
+      return textesAnnulationImport({ ...constat, lignes: 3 * champs.length, lignesDansLeSolde: 3 * champs.length, dejaAnnules: 0, releves }, []).resume
     }
     expect(resume([entier, entier])).toBe('CFONB 120 · 2 relevés, du 01/10/2026 au 31/10/2026 · 6 lignes')
     expect(resume([entier, partiel])).toBe('CFONB 120 · 2 relevés, du 01/10/2026 au 31/10/2026 · 6 lignes · dont 1 relevé repris en partie')
     expect(resume([partiel, entier, partiel])).toBe('CFONB 120 · 3 relevés, du 01/10/2026 au 31/10/2026 · 9 lignes · dont 2 relevés repris en partie')
   })
 
+  // Retour de la relecture du 02/12/2026 : les lignes du jour du solde d'ouverture ou d'avant n'entrent pas dans le solde du compte.
+  it('lignes déjà comprises dans le solde d’ouverture : la confirmation ne dit pas que le solde change', () => {
+    const constat = { lignes: 4, lignesDansLeSolde: 4, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
+      deux = ['a', 'b'].map((id) => ({ releve: releve(id), constat }))
+    const unReleve = (lignesDansLeSolde: number, lignes = 4) => phrasesConfirmation({ ...constat, lignes, lignesDansLeSolde })[0].split(' Le relevé reste')[0]
+    expect(unReleve(4)).toBe(
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne comptent plus dans le solde du compte et ne sont plus affichées.',
+    )
+    expect(unReleve(3)).toBe(
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 3 d’entre elles ne comptent plus dans le solde du compte.',
+    )
+    expect(unReleve(1)).toBe(
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 1 d’entre elles ne compte plus dans le solde du compte.',
+    )
+    expect(unReleve(0)).toBe('Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées.')
+    expect(unReleve(1, 1)).toBe('La ligne de ce relevé est annulée par des écritures contraires. Elle ne compte plus dans le solde du compte et n’est plus affichée.')
+    expect(unReleve(0, 1)).toBe('La ligne de ce relevé est annulée par des écritures contraires. Elle n’est plus affichée.')
+    const toutLImport = (lignesDansLeSolde: number, lignes = 8) =>
+      phrasesConfirmationImport({ ...constat, lignes, lignesDansLeSolde, releves: deux, dejaAnnules: 0 })[0].split(' Les relevés restent')[0]
+    const debut = 'Les 2 relevés de cet import sont annulés en une fois. Leurs 8 lignes sont annulées par des écritures contraires.'
+    expect(toutLImport(8)).toBe(`${debut} Elles ne comptent plus dans le solde du compte et ne sont plus affichées.`)
+    expect(toutLImport(5)).toBe(`${debut} Elles ne sont plus affichées\u00A0; 5 d’entre elles ne comptent plus dans le solde du compte.`)
+    expect(toutLImport(0)).toBe(`${debut} Elles ne sont plus affichées.`)
+    expect(toutLImport(0, 1)).toBe('Les 2 relevés de cet import sont annulés en une fois. Leur seule ligne est annulée par des écritures contraires. Elle n’est plus affichée.')
+    // Arrêté en cours : « sera recalculé » seulement si une ligne sort de son solde compta.
+    const arreteEnCours = '2026-11-30',
+      sansRecalcul = 'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
+      avecRecalcul = 'Un arrêté est en cours sur ce compte, au 30/11/2026\u00A0: son solde compta sera recalculé. Vérifier son solde banque.'
+    expect(phrasesConfirmation({ ...constat, arreteEnCours })[1]).toBe(sansRecalcul)
+    expect(phrasesConfirmation({ ...constat, arreteEnCours, lignesArreteEnCours: 1 })[1]).toBe(avecRecalcul)
+    expect(phrasesConfirmationImport({ ...constat, arreteEnCours, releves: deux, dejaAnnules: 0 })[1]).toBe(sansRecalcul)
+    expect(phrasesConfirmationImport({ ...constat, arreteEnCours, lignesArreteEnCours: 2, releves: deux, dejaAnnules: 0 })[1]).toBe(avecRecalcul)
+  })
+
   it('phrases de la confirmation de tout un import', () => {
-    const parReleve = { lignes: 6, aVentiler: 0, refus: null, arreteEnCours: null, repriseEnPartie: false },
+    const parReleve = { lignes: 6, lignesDansLeSolde: 6, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
       deux = ['a', 'b'].map((id) => ({ releve: releve(id), constat: parReleve })),
-      constat = { ...parReleve, lignes: 12, lignesArreteEnCours: 0, releves: deux, dejaAnnules: 0 }
+      constat = { ...parReleve, lignes: 12, lignesDansLeSolde: 12, releves: deux, dejaAnnules: 0 }
     expect(phrasesConfirmationImport(constat)).toEqual([
       'Les 2 relevés de cet import sont annulés en une fois. Leurs 12 lignes sont annulées par des écritures contraires. ' +
         'Elles ne comptent plus dans le solde du compte et ne sont plus affichées. Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ' +
         'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
     ])
-    expect(phrasesConfirmationImport({ ...constat, lignes: 1, lignesArreteEnCours: 1, arreteEnCours: '2026-11-30', repriseEnPartie: true, dejaAnnules: 1 })).toEqual([
+    expect(phrasesConfirmationImport({ ...constat, lignes: 1, lignesDansLeSolde: 1, lignesArreteEnCours: 1, arreteEnCours: '2026-11-30', repriseEnPartie: true, dejaAnnules: 1 })).toEqual([
       'Les 2 relevés de cet import sont annulés en une fois. Leur seule ligne est annulée par des écritures contraires. ' +
         'Elle ne compte plus dans le solde du compte et n’est plus affichée. Les relevés restent dans la liste, marqués «\u00A0Annulé\u00A0». ' +
         'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
@@ -367,7 +402,7 @@ describe('lignes de la liste (fonctions pures)', () => {
       'Un autre relevé de ce compte a été repris en partie\u00A0: ses mouvements déjà venus de cet import ne seront pas rétablis. ' +
         'Pour les retrouver\u00A0: annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     ])
-    const vides = phrasesConfirmationImport({ ...constat, lignes: 0, arreteEnCours: '2026-11-30', dejaAnnules: 2 })
+    const vides = phrasesConfirmationImport({ ...constat, lignes: 0, lignesDansLeSolde: 0, arreteEnCours: '2026-11-30', dejaAnnules: 2 })
     expect(vides[0]).toMatch(/^Les 2 relevés de cet import n’ont aucune ligne\. Leurs soldes de clôture ne seront plus proposés dans «\u00A0Nouvel arrêté\u00A0»\. Les relevés restent/)
     expect(vides.slice(1)).toEqual([
       '2 relevés de cet import sont déjà annulés\u00A0: ils ne changent pas.',
@@ -397,19 +432,19 @@ describe('lignes de la liste (fonctions pures)', () => {
   })
 
   it('phrases de la confirmation selon le cas', () => {
-    const constat = { lignes: 12, aVentiler: 3, refus: null, arreteEnCours: null, repriseEnPartie: false }
+    const constat = { lignes: 12, lignesDansLeSolde: 12, aVentiler: 3, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false }
     expect(phrasesConfirmation(constat)).toEqual([
       'Les 12 lignes de ce relevé sont annulées par des écritures contraires. Elles ne comptent plus dans le solde du compte et ne sont plus affichées. ' +
         'Le relevé reste dans la liste, marqué « Annulé ». Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
     ])
-    expect(phrasesConfirmation({ ...constat, lignes: 0, aVentiler: 0, arreteEnCours: '2026-11-30', repriseEnPartie: true })).toEqual([
+    expect(phrasesConfirmation({ ...constat, lignes: 0, lignesDansLeSolde: 0, aVentiler: 0, arreteEnCours: '2026-11-30', repriseEnPartie: true })).toEqual([
       'Ce relevé n’a aucune ligne. Son solde de clôture ne sera plus proposé dans « Nouvel arrêté ». Le relevé reste dans la liste, marqué « Annulé ». ' +
         'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.',
       'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
       'Un autre relevé de ce compte a été repris en partie : ses mouvements déjà venus de ce relevé-ci ne seront pas rétablis. ' +
         'Pour les retrouver : annuler aussi cet autre relevé, puis importer de nouveau les deux fichiers.',
     ])
-    expect(phrasesConfirmation({ ...constat, lignes: 1, arreteEnCours: '2026-11-30' })[1]).toBe(
+    expect(phrasesConfirmation({ ...constat, lignes: 1, lignesDansLeSolde: 1, arreteEnCours: '2026-11-30', lignesArreteEnCours: 1 })[1]).toBe(
       'Un arrêté est en cours sur ce compte, au 30/11/2026 : son solde compta sera recalculé. Vérifier son solde banque.',
     )
   })
@@ -542,6 +577,9 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     expect(dejaComprises()?.textContent).toContain('2 lignes de relevé datées')
 
     await ouvrirConfirmation()
+    expect(fenetre().textContent).toContain(
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 2 d’entre elles ne comptent plus dans le solde du compte.',
+    )
     fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
     await confirmer()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

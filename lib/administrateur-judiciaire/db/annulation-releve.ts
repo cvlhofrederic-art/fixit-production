@@ -14,6 +14,7 @@ import {
   type SaisieAnnulation,
 } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { estReleveAnnule, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { soldeOuvertureEnregistre } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -71,11 +72,19 @@ async function lireCopropriete(coproprieteId: string): Promise<LuesDeLaCoproprie
   }
 }
 
-/** Ce que le constat d'un relevé demande : les arrêtés et l'état de sa fiche de compte sont relus. */
+/** Ce que le constat d'un relevé demande : les arrêtés, l'état et le solde d'ouverture de sa fiche de compte sont relus. */
 async function entreeDuConstat(releve: ReleveImporteEnregistre, { ecritures, releves }: LuesDeLaCopropriete): Promise<EntreeConstatAnnulation> {
   const { arretes, illisibles } = await listerArretes(releve.banqueId),
     compte = await ajDb.banques.get(releve.banqueId)
-  return { releve, ecritures, arretes, illisibles, compteCloture: compte?.actif === false, autresReleves: releves }
+  return {
+    releve,
+    ecritures,
+    arretes,
+    illisibles,
+    compteCloture: compte?.actif === false,
+    soldeOuverture: compte ? soldeOuvertureEnregistre(compte) : null,
+    autresReleves: releves,
+  }
 }
 
 /** Relit ce que le constat demande et le rend avec les écritures du journal. À appeler dans une transaction. */

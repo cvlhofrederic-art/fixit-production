@@ -328,6 +328,18 @@ describe('solde d’ouverture du compte et relevé annulé', () => {
     expect(lignesAvantOuverture(await ecritures(), banqueId, OUVERTURE)).toBe(2)
   })
 
+  it('le constat relit le solde d’ouverture de la fiche : 2 lignes sur 4 comptent dans le solde du compte et dans l’arrêté en cours', async () => {
+    await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-04', soldeBanqueCentimes: 0 })
+    const [garde] = await listerRelevesImportes('C2')
+    // 03/05 et 05/05 comptent dans le solde du compte ; 03/05 seule dans l'arrêté du 04/05.
+    expect(await controlerAnnulationReleve('C2', garde.id)).toMatchObject({
+      lignes: 4,
+      lignesDansLeSolde: 2,
+      arreteEnCours: '2026-05-04',
+      lignesArreteEnCours: 1,
+    })
+  })
+
   it('arrêté en cours avant l’annulation, puis arrêté du jour de l’annulation : solde compta = solde d’ouverture, à la clôture comme à l’ouverture', async () => {
     const mai = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: OUVERTURE.centimes })
     expect(mai.soldeComptaCentimes).toBe(47_294)

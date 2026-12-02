@@ -29,19 +29,20 @@ export interface ConstatDuReleve {
   constat: ConstatAnnulation
 }
 
-/** Constat sur tout l'import : `lignes` et `aVentiler` sont des totaux, `refus` vaut pour l'import entier. */
+/** Constat sur tout l'import : les nombres de lignes et d'écritures sont des totaux, `refus` vaut pour l'import entier. */
 export interface ConstatAnnulationImport extends ConstatAnnulation {
   /** Relevés qui seraient annulés, dans l'ordre reçu. */
   releves: readonly ConstatDuReleve[]
-  /** Lignes des relevés que couvre l'arrêté en cours : 0, son solde compta ne change pas. */
-  lignesArreteEnCours: number
 }
 
 const RELEVES_MIN = 2
 
 type ExamenDuReleve = ExamenAnnulation & { releve: ReleveImporte }
 
-const totalLignes = (constats: readonly ConstatAnnulation[]): number => constats.reduce((total, constat) => total + constat.lignes, 0)
+type NombreDuConstat = 'lignes' | 'lignesDansLeSolde' | 'aVentiler' | 'lignesArreteEnCours'
+
+const somme = (constats: readonly ConstatAnnulation[], nombre: NombreDuConstat): number =>
+  constats.reduce((total, constat) => total + constat[nombre], 0)
 
 /** Constat avant l'annulation de tout l'import (voir l'en-tête) : une entrée par relevé en place. */
 export function constaterAnnulationImport(entrees: readonly EntreeConstatAnnulation[]): ConstatAnnulationImport {
@@ -50,15 +51,15 @@ export function constaterAnnulationImport(entrees: readonly EntreeConstatAnnulat
       releve: entree.releve,
       ...examinerAnnulation({ ...entree, autresReleves: entree.autresReleves.filter((autre) => !ids.has(autre.id)) }),
     })),
-    constats = examens.map(({ constat }) => constat),
-    sousArrete = constats.filter(({ arreteEnCours }) => arreteEnCours !== null)
+    constats = examens.map(({ constat }) => constat)
   return {
     releves: examens.map(({ releve, constat }) => ({ releve, constat })),
-    lignes: totalLignes(constats),
-    aVentiler: constats.reduce((total, { aVentiler }) => total + aVentiler, 0),
+    lignes: somme(constats, 'lignes'),
+    lignesDansLeSolde: somme(constats, 'lignesDansLeSolde'),
+    aVentiler: somme(constats, 'aVentiler'),
     refus: refusDeLImport(entrees, examens),
-    arreteEnCours: sousArrete.at(0)?.arreteEnCours ?? null,
-    lignesArreteEnCours: totalLignes(sousArrete),
+    arreteEnCours: constats.find(({ arreteEnCours }) => arreteEnCours !== null)?.arreteEnCours ?? null,
+    lignesArreteEnCours: somme(constats, 'lignesArreteEnCours'),
     repriseEnPartie: constats.some(({ repriseEnPartie }) => repriseEnPartie),
   }
 }

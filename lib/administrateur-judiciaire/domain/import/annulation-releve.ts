@@ -13,6 +13,7 @@ import {
   type ArreteRapprochement,
   type ElementRapprochement,
 } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
+import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
 /**
  * Annulation d'un relevé importé par erreur (décision du 28/11/2026 du référent métier, point #858 · 9 de la page des
@@ -41,7 +42,9 @@ import {
  *   doit faire de même.
  * - L'écriture contraire n'est pas contrôlée par la période arrêtée d'un rapprochement : elle n'entre dans le solde
  *   d'aucun arrêté (lignesVivantes l'écarte avec l'écriture qu'elle annule). Ce sont les LIGNES du relevé qui le sont
- *   (refus 3 ci-dessous) : les retirer changerait le solde figé d'un arrêté clôturé.
+ *   (refus 3 ci-dessous) : les retirer changerait le solde figé d'un arrêté clôturé. Depuis la PR 848, ce n'est pas vrai
+ *   de celles datées du jour du solde d'ouverture du compte ou d'avant, déjà comprises dans ce solde : le refus vaut
+ *   quand même pour elles, comme à l'import (décision du 26/11/2026, rb-04 A).
  * - 🔴 Non contrôlé : le verrou de saisie (exercice clos, édition figée). Ce circuit d'écritures (journal de banque de
  *   l'écran) n'en compose aucun, l'import non plus. L'écriture contraire étant datée du jour courant, elle ne tombe
  *   dans un exercice clos que si l'exercice du jour l'est déjà.
@@ -71,6 +74,9 @@ import {
  * Décision du 02/12/2026 (point 913 · 2, choix A, accord du référent métier) : les arrêtés d'un compte clôturé sont en
  * lecture seule (PR 857) et ne se déclôturent plus. Le refus d'un relevé de fiche clôturée couvert par un arrêté clôturé
  * le dit, à la fin de son texte (SANS_DECLOTURE) ; la règle ne change pas.
+ * Retour de la relecture du 02/12/2026 : les lignes datées du jour du solde d'ouverture du compte ou d'avant n'entrent ni
+ * dans le solde du compte ni dans celui d'un arrêté (PR 848 ; db/sous-comptes-banque.ts). Le constat compte à part celles
+ * qui y entrent (lignesDansLeSolde, lignesArreteEnCours) : la confirmation n'annonce que ce qui change vraiment.
  */
 
 /** Renvoi d'une écriture contraire à ce qu'elle annule. */
@@ -206,6 +212,8 @@ export interface EntreeConstatAnnulation {
   illisibles: number
   /** Fiche de compte clôturée. */
   compteCloture: boolean
+  /** Solde d'ouverture de la fiche de compte ; null : aucun. */
+  soldeOuverture: SoldeOuverture | null
   /** Autres relevés gardés de la copropriété. */
   autresReleves: readonly ReleveImporte[]
 }
@@ -213,12 +221,16 @@ export interface EntreeConstatAnnulation {
 export interface ConstatAnnulation {
   /** Écritures de banque (512) du relevé qui seraient annulées. */
   lignes: number
+  /** Parmi elles, celles qui comptent dans le solde du compte : datées après son solde d'ouverture (toutes, s'il n'en a pas). */
+  lignesDansLeSolde: number
   /** Écritures d'attente (471) qui le seraient avec elles. */
   aVentiler: number
   /** Motif du refus ; null : l'annulation est possible. */
   refus: string | null
   /** Date de l'arrêté en cours de la fiche qui couvre le relevé (AAAA-MM-JJ) : à dire avant la confirmation ; null : aucun. */
   arreteEnCours: string | null
+  /** Lignes qui sortiraient du solde compta de cet arrêté ; 0 : il ne change pas. */
+  lignesArreteEnCours: number
   /** Un autre relevé en place du même compte en banque a été repris en partie : ses mouvements écartés ne reviendront pas. */
   repriseEnPartie: boolean
 }
@@ -279,16 +291,26 @@ export function examinerAnnulation({
   arretes,
   illisibles,
   compteCloture,
+  soldeOuverture,
   autresReleves,
 }: EntreeConstatAnnulation): ExamenAnnulation {
   const duReleve = ecrituresDuReleve(ecritures, releve.id),
-    base = { lignes: duReleve.banque.length, aVentiler: duReleve.aVentiler.length, arreteEnCours: null, repriseEnPartie: false },
+    dates = duReleve.banque.map((ecriture) => dateVersIso(ecriture.date) ?? ''),
+    datesDuSolde = dates.filter((date) => soldeOuverture === null || date > soldeOuverture.au),
+    base = {
+      lignes: duReleve.banque.length,
+      lignesDansLeSolde: datesDuSolde.length,
+      aVentiler: duReleve.aVentiler.length,
+      arreteEnCours: null,
+      lignesArreteEnCours: 0,
+      repriseEnPartie: false,
+    },
     refuse = (refus: string): ExamenAnnulation => ({ constat: { ...base, refus }, arretesADecloturer: 0 })
   if (releve.annulation) return refuse(`Relevé déjà annulé le ${dateIsoVersFr(releve.annulation.le)}.`)
   const illisible = refusArretesIllisibles(illisibles)
   if (illisible) return refuse(illisible)
 
-  const dates = duReleve.banque.map((ecriture) => dateVersIso(ecriture.date) ?? ''),
+  const arreteEnCours = arreteEnCoursQuiCouvre(arretes, releve, dates),
     periode = lignesEnPeriodeArretee(arretes, releve.banqueId, dates),
     ids = new Set([...duReleve.banque, ...duReleve.aVentiler].map((ecriture) => ecriture.id)),
     pointes = elementsQuiCitent(arretes.flatMap((arrete) => arrete.elements), ids),
@@ -300,7 +322,8 @@ export function examinerAnnulation({
   const constat = {
     ...base,
     refus: refusDeLaPeriode(sansIssue, periode, compteCloture),
-    arreteEnCours: arreteEnCoursQuiCouvre(arretes, releve, dates),
+    arreteEnCours,
+    lignesArreteEnCours: arreteEnCours === null ? 0 : datesDuSolde.filter((date) => date <= arreteEnCours).length,
     repriseEnPartie: autresReleves.some(
       (autre) =>
         autre.id !== releve.id && !estReleveAnnule(autre) && autre.nombreMouvementsRepris < autre.nombreMouvements && memeCompteEnBanque(autre, releve),

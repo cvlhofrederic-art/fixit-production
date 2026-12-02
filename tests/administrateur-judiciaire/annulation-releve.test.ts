@@ -117,6 +117,7 @@ const entree = (surcharge: Partial<Parameters<typeof constaterAnnulation>[0]> = 
   arretes: [] as ArreteRapprochement[],
   illisibles: 0,
   compteCloture: false,
+  soldeOuverture: null,
   autresReleves: [] as ReleveImporte[],
   ...surcharge,
 })
@@ -203,7 +204,15 @@ const PLUS_DEPUIS_CET_ECRAN = ' Les arrêtés d’un compte clôturé ne se déc
 
 describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () => {
   it('rien ne s’y oppose : nombre de lignes et de 471, aucun refus', () => {
-    expect(constaterAnnulation(entree())).toEqual({ lignes: 3, aVentiler: 1, refus: null, arreteEnCours: null, repriseEnPartie: false })
+    expect(constaterAnnulation(entree())).toEqual({
+      lignes: 3,
+      lignesDansLeSolde: 3,
+      aVentiler: 1,
+      refus: null,
+      arreteEnCours: null,
+      lignesArreteEnCours: 0,
+      repriseEnPartie: false,
+    })
   })
 
   it('relevé sans ligne reprise (gardé pour son seul solde) : aucun refus', () => {
@@ -331,6 +340,32 @@ describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () 
   it('arrêté en cours seul : pas de refus, sa date est rendue ; arrêté antérieur aux lignes : rien', () => {
     expect(constaterAnnulation(entree({ arretes: [arrete('2026-11-30', 'En cours')] }))).toMatchObject({ refus: null, arreteEnCours: '2026-11-30' })
     expect(constaterAnnulation(entree({ arretes: [arrete('2026-09-30', 'En cours')] }))).toMatchObject({ refus: null, arreteEnCours: null })
+  })
+
+  // Retour de la relecture du 02/12/2026. Lignes du relevé : 05/10, 12/10 et 20/10.
+  it('solde d’ouverture : seules les lignes datées après son jour comptent dans le solde du compte', () => {
+    const dansLeSolde = (au: string | null) =>
+      constaterAnnulation(entree({ soldeOuverture: au === null ? null : { centimes: 100, au } })).lignesDansLeSolde
+    expect([dansLeSolde(null), dansLeSolde('2026-10-04'), dansLeSolde('2026-10-05'), dansLeSolde('2026-10-12'), dansLeSolde('2026-10-20')]).toEqual([3, 3, 2, 1, 0])
+    // Ligne sans date lisible : déjà comprise dans le solde d'ouverture, comme dans le solde du compte.
+    const sansDate = [{ ...E1, date: new Date(Number.NaN) }, E2, D1, V1]
+    expect(constaterAnnulation(entree({ ecritures: sansDate, soldeOuverture: { centimes: 100, au: '2026-01-01' } }))).toMatchObject({ lignes: 3, lignesDansLeSolde: 2 })
+  })
+
+  it('solde d’ouverture et arrêté en cours : lignes qui sortent de son solde compta', () => {
+    const sousArrete = (au: string | null) =>
+      constaterAnnulation(entree({ arretes: [arrete('2026-10-15', 'En cours')], soldeOuverture: au === null ? null : { centimes: 100, au } }))
+    expect(sousArrete(null)).toMatchObject({ arreteEnCours: '2026-10-15', lignesArreteEnCours: 2 })
+    expect(sousArrete('2026-10-05')).toMatchObject({ arreteEnCours: '2026-10-15', lignesArreteEnCours: 1 })
+    // Aucune n'y entre : l'arrêté est toujours annoncé (son solde banque a pu être repris du relevé).
+    expect(sousArrete('2026-10-12')).toMatchObject({ arreteEnCours: '2026-10-15', lignesArreteEnCours: 0 })
+  })
+
+  it('solde d’ouverture : le refus par période arrêtée ne change pas (décision du 26/11/2026, rb-04 A)', () => {
+    const arretes = [arrete('2026-10-15', 'Clôturé')]
+    const sans = constaterAnnulation(entree({ arretes })).refus
+    expect(sans).toMatch(/^2 lignes sont datées au plus tard du 15\/10\/2026/)
+    expect(constaterAnnulation(entree({ arretes, soldeOuverture: { centimes: 100, au: '2026-10-12' } })).refus).toBe(sans)
   })
 
   it('autre relevé en place du même compte en banque repris en partie : signalé ; annulé ou d’un autre compte : non', () => {

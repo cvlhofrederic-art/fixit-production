@@ -84,6 +84,7 @@ const entrees = (surcharge: Partial<EntreeConstatAnnulation> = {}, releves: read
     arretes: [],
     illisibles: 0,
     compteCloture: false,
+    soldeOuverture: null,
     autresReleves: releves,
     ...surcharge,
   }))
@@ -158,6 +159,14 @@ describe('constat de l’annulation de tout un import', () => {
   it('arrêté en cours : rendu avec le nombre de lignes qui en sortent', () => {
     const constat = constaterAnnulationImport(entrees({ arretes: [arrete('2026-10-15', 'En cours')] }))
     expect(constat).toMatchObject({ refus: null, arreteEnCours: '2026-10-15', lignes: 3, lignesArreteEnCours: 2 })
+  })
+
+  it('solde d’ouverture : lignes du solde et lignes de l’arrêté en cours comptées sur tout l’import', () => {
+    const arretes = [arrete('2026-10-15', 'En cours')]
+    const avec = (au: string) => constaterAnnulationImport(entrees({ arretes, soldeOuverture: { centimes: 100, au } }))
+    expect(constaterAnnulationImport(entrees({ arretes }))).toMatchObject({ lignes: 3, lignesDansLeSolde: 3, lignesArreteEnCours: 2 })
+    expect(avec('2026-10-05')).toMatchObject({ lignes: 3, lignesDansLeSolde: 2, lignesArreteEnCours: 1, arreteEnCours: '2026-10-15' })
+    expect(avec('2026-10-20')).toMatchObject({ lignes: 3, lignesDansLeSolde: 0, lignesArreteEnCours: 0, arreteEnCours: '2026-10-15' })
   })
 
   it('relevé repris en partie : signalé s’il vient d’un autre import, pas s’il est annulé avec les autres', () => {
