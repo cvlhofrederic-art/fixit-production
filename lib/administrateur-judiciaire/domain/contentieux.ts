@@ -36,7 +36,8 @@ import {
  * particularité n'est pas reprise dans VitFix : décision J44).
  *
  * La PHASE est saisie par le gestionnaire. VitFix en suggère une d'après les faits datés et signale l'écart : il ne la
- * remplace jamais. « Règlement amiable » et « Déclaration Assurance » ne se déduisent d'aucune date.
+ * remplace jamais. « Règlement amiable » ne se déduit d'aucune date ; « Déclaration Assurance » se propose d'après la
+ * déclaration à l'assureur impayés, sur les seuls dossiers de recouvrement (décision du 30/11/2026, F47, ci-dessous).
  * Stades et groupes de relance : listes du paramétrage cabinet (tranche 27) ; leur correspondance avec les étapes de
  * recouvrement est 🔵 DÉDUITE, à valider avec le cabinet.
  *
@@ -96,9 +97,14 @@ import {
  *   caractère infructueux (mise en demeure « restée infructueuse », art. 19-2 ; point non tranché). Textes lus sur
  *   Légifrance le 17/11/2026 : L. 1965 art. 14-1 et 19-2
  *   (en vigueur depuis le 01/01/2023, loi n° 2021-1104, art. 171) ; C. civ. art. 1305-2 (depuis le 01/10/2016).
- * - 🔴 (Frédéric) Faut-il que `phaseSuggeree` propose « Déclaration Assurance » dès qu'une déclaration à l'assureur
- *   impayés est datée sur un dossier de recouvrement ? Aujourd'hui cette phase ne se déduit d'aucune date (un test le
- *   garde) : la date « Déclaré le » n'est pas lue par `phaseSuggeree`.
+ * - Décision du 30/11/2026 (questions produit, F47) : sur un dossier « Recouvrement de charges/loyer », « Couverture
+ *   impayés » cochée et « Déclaré le » daté font proposer « Déclaration Assurance » par `phaseSuggeree`, comme
+ *   suggestion seulement, si la phase déduite des autres faits vient avant dans la liste Gestéam (Ouverture, Mise en
+ *   demeure, Règlement amiable, Transmis à l'huissier, Transmis à l'avocat). Elle n'est jamais proposée à la place d'une
+ *   phase plus avancée (Procédure Judiciaire, Exécution en cours, Clos) ; « Règlement amiable » reste non déductible ;
+ *   rien ne change pour les autres types de contentieux, où une phase « Déclaration Assurance » saisie à la main reste
+ *   tolérée. Aucun texte en jeu. C'est une suggestion de phase, pas une étape du recouvrement :
+ *   etapeRecouvrementContentieux et relanceDuContentieux ne la lisent pas.
  *
  * Décisions du 03/11/2026 (registre des décisions juridiques, J33 ; question 26 de la liste) :
  * - J33 : la case « Échéancier » du bloc Voie d'exécution (tranche 42) désigne l'échéancier fixé par décision du juge
@@ -379,9 +385,26 @@ function phaseDesFaits(dossier: DossierContentieux): PhaseContentieux {
   return 'Ouverture'
 }
 
-/** Phase cohérente avec les faits datés ; `ecart` si elle diffère de la phase saisie. */
+const TYPE_RECOUVREMENT: TypeContentieux = 'Recouvrement de charges/loyer'
+const PHASE_DECLARATION_ASSURANCE: PhaseContentieux = 'Déclaration Assurance'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F47) : dossier de recouvrement, « Couverture impayés » cochée et « Déclaré
+ * le » daté : « Déclaration Assurance » si la phase des autres faits vient avant elle dans la liste Gestéam ; sinon cette
+ * phase, inchangée.
+ */
+function phaseAvecDeclarationAssurance(dossier: DossierContentieux, phaseDesAutresFaits: PhaseContentieux): PhaseContentieux {
+  const assurance = dossier.assuranceImpayes
+  const declaree = dossier.type === TYPE_RECOUVREMENT && assurance?.couverture === true && Boolean(assurance.declareLe)
+  return declaree && RANG_PHASE(phaseDesAutresFaits) < RANG_PHASE(PHASE_DECLARATION_ASSURANCE) ? PHASE_DECLARATION_ASSURANCE : phaseDesAutresFaits
+}
+
+/**
+ * Phase cohérente avec les faits datés, déclaration à l'assureur impayés comprise (F47) ; `ecart` si elle diffère de la
+ * phase saisie. Une phase non déductible saisie à la main reste valable tant qu'aucun fait postérieur n'existe.
+ */
 export function phaseSuggeree(dossier: DossierContentieux): { phase: PhaseContentieux; ecart: boolean } {
-  const deduite = phaseDesFaits(dossier)
+  const deduite = phaseAvecDeclarationAssurance(dossier, phaseDesFaits(dossier))
   const phase =
     PHASES_NON_DEDUCTIBLES.includes(dossier.phase) && RANG_PHASE(deduite) < RANG_PHASE(dossier.phase) ? dossier.phase : deduite
   return { phase, ecart: phase !== dossier.phase }

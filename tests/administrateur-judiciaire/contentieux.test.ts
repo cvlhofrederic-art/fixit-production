@@ -165,15 +165,72 @@ describe('contentieux — phase suggérée d’après les faits datés', () => {
     })
   })
 
-  it('la date « Déclaré le » de l’assurance impayés ne donne pas la phase « Déclaration Assurance » (🔴 Frédéric)', () => {
-    const declare = avec({ assuranceImpayes: { couverture: true, declareLe: '2026-03-10', sinistreId: null } })
-    expect(phaseSuggeree(declare)).toEqual({ phase: 'Ouverture', ecart: false })
-    expect(etapeRecouvrementContentieux(declare)).toBe('amiable')
-    const enDemeure = avec({
-      jalons: { miseEnDemeure: '2026-02-01' },
-      assuranceImpayes: { couverture: true, declareLe: '2026-03-10', sinistreId: 'S-1' },
+  /**
+   * Décision du 30/11/2026 (questions produit, F47) : sur un dossier « Recouvrement de charges/loyer », « Couverture
+   * impayés » cochée et « Déclaré le » daté font PROPOSER « Déclaration Assurance », si la phase déduite des autres faits
+   * vient avant dans la liste Gestéam ; jamais à la place d'une phase plus avancée ; rien pour les autres types.
+   */
+  describe('F47 — « Déclaration Assurance » proposée d’après la déclaration à l’assureur impayés', () => {
+    const declaree = { couverture: true, declareLe: '2026-03-10', sinistreId: null }
+
+    it.each([
+      ['Ouverture', {}],
+      ['Mise en demeure', { jalons: { miseEnDemeure: '2026-02-01' } }],
+      ["Transmis à l'huissier", { jalons: { miseEnDemeure: '2026-02-01' }, ...transmis('huissier') }],
+      ["Transmis à l'avocat", { jalons: { miseEnDemeure: '2026-02-01' }, ...transmis('avocat') }],
+    ] as const)('phase des autres faits « %s » : « Déclaration Assurance » est proposée', (phaseDesAutresFaits, surcharge) => {
+      const sans = avec(surcharge as Partial<SaisieContentieux>)
+      expect(phaseSuggeree(sans).phase).toBe(phaseDesAutresFaits)
+      const dossier = avec({ ...(surcharge as Partial<SaisieContentieux>), assuranceImpayes: declaree })
+      expect(phaseSuggeree(dossier)).toEqual({ phase: 'Déclaration Assurance', ecart: true })
+      // suggestion seulement : la phase saisie reste celle du gestionnaire
+      expect(dossier.phase).toBe('Ouverture')
     })
-    expect(phaseSuggeree(enDemeure).phase).toBe('Mise en demeure')
+
+    it.each([
+      ['Procédure Judiciaire', { jalons: { assignation: '2026-04-10' } }],
+      ['Exécution en cours', { jalons: { jugement: '2026-07-01', commandement: '2026-08-10' } }],
+      ['Clos', { dateCloture: '2026-09-01' }],
+    ] as const)('jamais à la place d’une phase plus avancée (« %s »)', (phase, surcharge) => {
+      expect(phaseSuggeree(avec({ ...(surcharge as Partial<SaisieContentieux>), assuranceImpayes: declaree })).phase).toBe(phase)
+    })
+
+    it('les trois conditions sont nécessaires : couverture cochée, « Déclaré le » daté, dossier de recouvrement', () => {
+      expect(phaseSuggeree(avec({ assuranceImpayes: { couverture: false, declareLe: '2026-03-10', sinistreId: null } })).phase).toBe('Ouverture')
+      expect(phaseSuggeree(avec({ assuranceImpayes: { couverture: true, declareLe: null, sinistreId: 'S-1' } })).phase).toBe('Ouverture')
+      expect(phaseSuggeree(avec({ type: 'Garantie décennale', assuranceImpayes: declaree })).phase).toBe('Ouverture')
+      expect(phaseSuggeree(avec({})).phase).toBe('Ouverture')
+    })
+
+    it('la phase saisie « Déclaration Assurance » concorde alors avec la suggestion (aucun écart)', () => {
+      const dossier = avec({ phase: 'Déclaration Assurance', jalons: { miseEnDemeure: '2026-02-01' }, assuranceImpayes: declaree })
+      expect(phaseSuggeree(dossier)).toEqual({ phase: 'Déclaration Assurance', ecart: false })
+    })
+
+    it('« Règlement amiable » reste non déductible ; saisi, il cède à la suggestion « Déclaration Assurance », qui vient après lui', () => {
+      const dossier = avec({ phase: 'Règlement amiable', jalons: { miseEnDemeure: '2026-02-01' }, assuranceImpayes: declaree })
+      expect(phaseSuggeree(dossier)).toEqual({ phase: 'Déclaration Assurance', ecart: true })
+      expect(phaseSuggeree(avec({ jalons: { miseEnDemeure: '2026-02-01' } })).phase).not.toBe('Règlement amiable')
+    })
+
+    it('la tolérance d’une phase « Déclaration Assurance » saisie à la main reste, sans déclaration datée ni dossier de recouvrement', () => {
+      expect(phaseSuggeree(avec({ phase: 'Déclaration Assurance', type: 'Garantie décennale' }))).toEqual({
+        phase: 'Déclaration Assurance',
+        ecart: false,
+      })
+      expect(phaseSuggeree(avec({ phase: 'Déclaration Assurance', jalons: { miseEnDemeure: '2026-02-01' } }))).toEqual({
+        phase: 'Déclaration Assurance',
+        ecart: false,
+      })
+    })
+
+    it('une suggestion, pas une étape : l’étape de recouvrement et la relance ne lisent pas la déclaration à l’assureur', () => {
+      const declare = avec({ assuranceImpayes: declaree })
+      expect(etapeRecouvrementContentieux(declare)).toBe('amiable')
+      expect(relanceDuContentieux(declare, null)).toEqual({ stade: '1', groupe: '0' })
+      const enDemeure = avec({ jalons: { miseEnDemeure: '2026-02-01' }, assuranceImpayes: declaree })
+      expect(etapeRecouvrementContentieux(enDemeure)).toBe('mise_en_demeure')
+    })
   })
 })
 
@@ -377,6 +434,17 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(decisions0611).toMatch(/echeancierDuContentieux et relanceDuContentieux/)
     expect(source).not.toMatch(/faut-il signaler une mesure d'exécution engagée/)
     expect(source).not.toMatch(/La « Particularité » \(question 25\) reste ouverte/)
+  })
+
+  it('F47 : la marque 🔴 de la phase « Déclaration Assurance » est fermée par la décision du 30/11/2026', () => {
+    expect(source).not.toMatch(/Faut-il que `phaseSuggeree` propose « Déclaration Assurance »/)
+    expect(source).not.toMatch(/« Règlement amiable » et « Déclaration Assurance » ne se déduisent d'aucune date/)
+    const f47 = source.slice(source.indexOf('Décision du 30/11/2026 (questions produit, F47)'))
+    expect(f47).toContain('Décision du 30/11/2026 (questions produit, F47) : sur un dossier « Recouvrement de charges/loyer »')
+    expect(f47).toMatch(/« Couverture impayés » cochée et « Déclaré le » daté/)
+    expect(f47).toContain("Elle n'est jamais proposée à la place d'une phase plus avancée (Procédure Judiciaire, Exécution en cours, Clos)")
+    expect(f47).toMatch(/« Règlement amiable » reste non déductible/)
+    expect(f47).toMatch(/etapeRecouvrementContentieux et relanceDuContentieux ne la lisent pas/)
   })
 
   it('les questions sur le groupe 6 citent l’origine de l’échéancier déjà modélisée', () => {
