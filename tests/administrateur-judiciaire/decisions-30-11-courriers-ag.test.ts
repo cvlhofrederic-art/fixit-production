@@ -15,6 +15,18 @@ import {
   type EnvoiSignatureElectronique,
   type SignatairePv,
 } from '@/lib/administrateur-judiciaire/domain/envois-electroniques'
+import {
+  TOUS_LES_SYNDICATS,
+  adresseDeNotification,
+  adressePourCourrierSimple,
+  controlerAdresseDeCourrierSimple,
+  controlerAdresseDeNotification,
+  controlerAdresses,
+  creerAdresseDatee,
+  creerIdentite,
+  syndicatsDUneAdresseSaisie,
+  type AdresseDatee,
+} from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import { creerDemandeVoiePostale, voieDeNotification } from '@/lib/administrateur-judiciaire/domain/voie-notification'
 import { enTeteDuModule } from './en-tete-module'
 
@@ -345,5 +357,124 @@ describe('F12 — proposerModeNotification : un choix entre trois modes, propos�
     expect(f12).toMatch(/pièce justificative obligatoire/)
     expect(f12).toMatch(/enregistrerAvisElectronique/)
     expect(f12).toMatch(/Écrans \(choix du mode, saisie de l'avis\) : non faits, après une maquette validée/)
+  })
+})
+
+// ─── F13 — une adresse est rattachée au syndicat pour lequel elle a été donnée ───────────────────────────────────
+
+const adresse = (surcharge: Partial<AdresseDatee> = {}): AdresseDatee =>
+  creerAdresseDatee({
+    id: 'adr-1',
+    lignes: ['12 rue des Tilleuls'],
+    codePostal: '13001',
+    ville: 'Marseille',
+    pays: 'France',
+    usage: null,
+    du: '2026-01-05',
+    au: null,
+    communiqueeLe: '2026-01-05',
+    origine: 'coproprietaire',
+    ...surcharge,
+  })
+
+const fiche = (adresses: AdresseDatee[]) =>
+  creerIdentite({ id: 'id-1', nature: 'physique', civilite: 'Madame', nom: 'Durand', prenom: null, telecoms: [], adresses })
+
+const JOUR = '2026-11-17'
+
+describe('F13 — adresse rattachée au syndicat pour lequel le copropriétaire l’a donnée', () => {
+  it('une adresse porte un ou plusieurs syndicats, ou « tous » ; absent : inconnu (adresse d’avant la décision)', () => {
+    expect(adresse({ syndicats: [' SDC-A ', 'SDC-B'] }).syndicats).toEqual(['SDC-A', 'SDC-B'])
+    expect(adresse({ syndicats: TOUS_LES_SYNDICATS }).syndicats).toBe('tous')
+    expect(adresse()).not.toHaveProperty('syndicats')
+    expect(adresse({ syndicats: null }).syndicats).toBeNull()
+    expect(() => adresse({ syndicats: [] })).toThrow(/au moins un syndicat/)
+    expect(() => adresse({ syndicats: ['SDC-A', ' '] })).toThrow(/identifiant de syndicat vide/)
+    expect(() => adresse({ syndicats: ['SDC-A', 'SDC-A'] })).toThrow(/en double/)
+    expect(() => adresse({ syndicats: ['SDC-A', 'tous'] })).toThrow(/« tous » ne se mêle pas/)
+    expect(() => adresse({ syndicats: 'SDC-A' as never })).toThrow(/liste de syndicats ou « tous »/)
+  })
+
+  it('à la saisie : par défaut le syndicat du dossier en cours ; « tous les syndicats » seulement à la demande du copropriétaire', () => {
+    expect(syndicatsDUneAdresseSaisie('SDC-A')).toEqual(['SDC-A'])
+    expect(syndicatsDUneAdresseSaisie(' SDC-A ', { tousLesSyndicats: false })).toEqual(['SDC-A'])
+    expect(syndicatsDUneAdresseSaisie('SDC-A', { tousLesSyndicats: true })).toBe('tous')
+    expect(() => syndicatsDUneAdresseSaisie(' ')).toThrow(/syndicat du dossier en cours attendu/)
+  })
+
+  it('une notification n’utilise que les adresses données pour ce syndicat ou pour « tous »', () => {
+    const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
+    const pourB = adresse({ id: 'adr-b', syndicats: ['SDC-B'], du: '2026-06-01', communiqueeLe: '2026-06-01' })
+    const identite = fiche([pourA, pourB])
+    expect(adresseDeNotification(identite, JOUR, 'SDC-A')?.id).toBe('adr-a')
+    expect(adresseDeNotification(identite, JOUR, 'SDC-B')?.id).toBe('adr-b')
+    expect(adresseDeNotification(identite, JOUR, 'SDC-C')).toBeNull()
+    expect(controlerAdresseDeNotification(identite, JOUR, 'SDC-A')).toEqual([])
+    const [sansAdresse, ...autres] = controlerAdresseDeNotification(identite, JOUR, 'SDC-C')
+    expect(autres).toEqual([])
+    expect(sansAdresse.code).toBe('sans_adresse')
+    expect(sansAdresse.message).toMatch(/Aucune adresse postale communiquée au 2026-11-17 pour le syndicat SDC-C/)
+    expect(sansAdresse.message).toMatch(/« adr-a », « adr-b » \(données pour un autre syndicat\).*D\. 1967 art\. 65.*F13/)
+    // « tous les syndicats » : l'adresse vaut pour chacun, la dernière à prendre effet l'emporte
+    const pourTous = adresse({ id: 'adr-tous', syndicats: TOUS_LES_SYNDICATS, du: '2026-09-01', communiqueeLe: '2026-09-01' })
+    const avecTous = fiche([pourA, pourB, pourTous])
+    for (const syndicat of ['SDC-A', 'SDC-B', 'SDC-C']) expect(adresseDeNotification(avecTous, JOUR, syndicat)?.id).toBe('adr-tous')
+    expect(controlerAdresseDeNotification(avecTous, JOUR, 'SDC-C')).toEqual([])
+  })
+
+  it('adresse déjà enregistrée sans syndicat : effet gardé, avec l’alerte « syndicat de communication à vérifier »', () => {
+    const ancienne = adresse({ id: 'adr-ancienne' })
+    const identite = fiche([ancienne])
+    expect(adresseDeNotification(identite, JOUR, 'SDC-A')?.id).toBe('adr-ancienne')
+    const alertes = controlerAdresseDeNotification(identite, JOUR, 'SDC-A')
+    expect(alertes.map((a) => a.code)).toEqual(['syndicat_a_verifier'])
+    expect(alertes[0].message).toMatch(/Adresse « adr-ancienne » : syndicat de communication à vérifier/)
+    expect(alertes[0].message).toMatch(/D\. 1967 art\. 65.*décision du 30\/11\/2026, F13/)
+    // origine inconnue et syndicat inconnu : les deux alertes
+    const reprise = fiche([adresse({ id: 'adr-reprise', origine: null })])
+    expect(controlerAdresseDeNotification(reprise, JOUR, 'SDC-A').map((a) => a.code)).toEqual(['origine_a_verifier', 'syndicat_a_verifier'])
+    // une adresse donnée depuis pour ce syndicat prend le pas : plus d'alerte
+    const depuis = fiche([ancienne, adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-10-01', communiqueeLe: '2026-10-01' })])
+    expect(adresseDeNotification(depuis, JOUR, 'SDC-A')?.id).toBe('adr-a')
+    expect(controlerAdresseDeNotification(depuis, JOUR, 'SDC-A')).toEqual([])
+    // pour un autre syndicat, l'adresse sans syndicat garde son effet, avec l'alerte
+    expect(adresseDeNotification(depuis, JOUR, 'SDC-B')?.id).toBe('adr-ancienne')
+    expect(controlerAdresseDeNotification(depuis, JOUR, 'SDC-B').map((a) => a.code)).toEqual(['syndicat_a_verifier'])
+  })
+
+  it('sans syndicat fourni par l’appelant, rien ne change : ni filtre, ni alerte (écran des appels de fonds inchangé)', () => {
+    const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
+    const ancienne = adresse({ id: 'adr-ancienne', du: '2026-06-01', communiqueeLe: '2026-06-01' })
+    const identite = fiche([pourA, ancienne])
+    expect(adresseDeNotification(identite, JOUR)?.id).toBe('adr-ancienne')
+    expect(controlerAdresseDeNotification(identite, JOUR)).toEqual([])
+    expect(controlerAdresses(identite, JOUR)).toEqual([])
+    // le courrier simple (avis d'appel de fonds) n'est pas une notification : inchangé
+    expect(adressePourCourrierSimple(identite, JOUR)?.id).toBe('adr-ancienne')
+    expect(controlerAdresseDeCourrierSimple(identite, JOUR)).toEqual([])
+    expect(() => adresseDeNotification(identite, JOUR, ' ')).toThrow(/Syndicat attendu/)
+  })
+
+  it('adresses concurrentes et adresse échue se jugent parmi les adresses du syndicat', () => {
+    const a1 = adresse({ id: 'adr-a1', syndicats: ['SDC-A'] })
+    const b1 = adresse({ id: 'adr-b1', syndicats: ['SDC-B'] })
+    // même prise d'effet, deux syndicats différents : pas de concurrence pour chacun d'eux
+    expect(controlerAdresseDeNotification(fiche([a1, b1]), JOUR, 'SDC-A')).toEqual([])
+    expect(controlerAdresses(fiche([a1, b1]), JOUR).map((a) => a.code)).toEqual(['adresses_concurrentes'])
+    const close = adresse({ id: 'adr-close', syndicats: ['SDC-A'], au: '2026-06-30' })
+    expect(controlerAdresseDeNotification(fiche([close, b1]), JOUR, 'SDC-A').map((a) => a.code)).toEqual(['adresse_echue'])
+  })
+
+  it('en-tête : la décision F13 remplace la question du jeu de coordonnées ; la règle de reprise y est écrite', () => {
+    const { texte } = enTeteDuModule('identites-positions')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'), texte.indexOf('Décision du 30/11/2026 (questions produit, F13)'))
+    expect(nonEtabli).toMatch(/l'usage de l'adresse reste libre/)
+    expect(nonEtabli).not.toMatch(/jeu de coordonnées par compte ou par syndicat/)
+    const f13 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F13)'))
+    expect(f13).toMatch(/une adresse est rattachée au syndicat pour lequel le copropriétaire l'a donnée/)
+    expect(f13).toMatch(/« tous les syndicats » seulement à sa demande/)
+    expect(f13).toMatch(/gardent leur effet actuel.*« syndicat de communication à vérifier »/)
+    expect(f13).toMatch(/À la reprise de Gestéam, on suit le jeu de coordonnées que la fiche client désigne pour ce syndicat/)
+    expect(f13).toMatch(/D\. 1967 art\. 65, relu sur Légifrance le 02\/12\/2026/)
   })
 })
