@@ -229,11 +229,13 @@
 @media (max-width: 1024px){#aj-root .tbl tbody tr:hover td:first-child{background:var(--cream)}}
 
 /*
- * Icône des en-têtes de panneau écrasée en pastille étroite sur téléphone, sur tous les panneaux (de 0 à 26 px selon le panneau, au lieu de 28 px) :
- * dans l'en-tête en ligne (flex), l'icône rétrécissait avec le titre. Une seule règle, pour tous les panneaux : elle garde ses
- * 28 px. Les tableaux en fiches ne sont pas concernés. Au-dessus de 768 px, rien ne change.
+ * Icône des en-têtes de panneau écrasée en pastille étroite, sur tous les panneaux (de 0 à 26 px sur téléphone, 15 à 27 px
+ * au-dessus selon le panneau et la largeur, au lieu de 28 px) : dans l'en-tête en ligne (flex), l'icône rétrécissait avec le
+ * titre. Une seule règle, pour tous les panneaux et à toutes les largeurs (téléphone : décision du 28/11/2026 ; au-dessus :
+ * décision du 02/12/2026, page « Suites du 01/12 », #908 point 2) : elle garde ses 28 px. Les tableaux en fiches ne sont pas
+ * concernés.
  */
-@media (max-width: 768px){#aj-root .panel-head .h-ico{flex-shrink:0}}
+#aj-root .panel-head .h-ico{flex-shrink:0}
 
 /*
  * « Échéances prioritaires » entre 1025 et 1100 px : le titre passait sur deux lignes (mesuré dans Chrome : deux lignes de

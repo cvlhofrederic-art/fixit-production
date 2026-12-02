@@ -16,7 +16,7 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * - l'écran « AG élective » gardait ses deux panneaux côte à côte sur téléphone (grille écrite en ligne) ;
  * - « Suivi budgétaire cumulé » gardait quatre colonnes serrées sur téléphone ; « Échéances prioritaires » passe son lien
  *   sous le titre quand la place manque ; la première colonne des tableaux reste blanche au survol sous 1025 px ;
- * - l'icône des en-têtes de panneau n'est plus écrasée sur téléphone.
+ * - l'icône des en-têtes de panneau n'est plus écrasée, à toutes les largeurs (téléphone le 28/11/2026, au-dessus le 02/12/2026).
  * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur ; la mise
  * en page a été mesurée dans Chrome avant et après (captures de la PR).
  */
@@ -201,7 +201,7 @@ describe('première colonne des tableaux au survol d’une ligne, sous 1025 px (
     })
 })
 
-describe('icône des en-têtes de panneau écrasée sur téléphone (point 4 de la décision sur les suites de la PR 799)', () => {
+describe('icône des en-têtes de panneau écrasée (point 4 de la décision sur les suites de la PR 799 ; à toutes les largeurs, décision du 02/12/2026, #908 point 2)', () => {
   const ICONE = '#aj-root .panel-head .h-ico'
 
   it('constat sans le correctif : l’icône fait 28 px de large mais rien ne l’empêche de rétrécir', () => {
@@ -210,17 +210,11 @@ describe('icône des en-têtes de panneau écrasée sur téléphone (point 4 de 
     expect(valeur(ICONE, 'flex-shrink')).toBe('')
   })
 
-  for (const largeur of [320, 375, 768])
+  for (const largeur of [320, 375, 768, 769, 1024, 1440])
     it(`à ${largeur} px : l’icône garde ses 28 px, pour tous les panneaux (une seule règle)`, () => {
       feuillesALargeur(largeur)
       expect(valeur(ICONE, 'flex-shrink')).toBe('0')
       expect(valeur(ICONE, 'width')).toBe('28px')
-    })
-
-  for (const largeur of [769, 1440])
-    it(`à ${largeur} px : rien ne change`, () => {
-      feuillesALargeur(largeur)
-      expect(valeur(ICONE, 'flex-shrink')).toBe('')
     })
 })
 
