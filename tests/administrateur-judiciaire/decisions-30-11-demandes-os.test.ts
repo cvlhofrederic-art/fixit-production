@@ -30,6 +30,20 @@ import {
   type LienCabinet,
 } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { creerRattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
+import {
+  creerCompteCoproprietaire,
+  type CompteCoproprietaire,
+  type MandataireCommunDate,
+  type Position,
+} from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import {
+  controlerBeneficiaireCompte,
+  controlerBeneficiaireIndivisaire,
+  creerReglementFournisseur,
+  mandataireCommunA,
+  type BeneficiaireReglement,
+  type SaisieReglementFournisseur,
+} from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { PiecesEntreprise } from '@/lib/administrateur-judiciaire/domain/vigilance-entreprises'
 import { enTeteDuModule } from './en-tete-module'
@@ -423,5 +437,163 @@ describe('F78 — en-tête de envoi-ordre-service.ts', () => {
     expect(questions).not.toContain('le rédacteur ou le signataire peut-il viser')
     expect(questions).toContain('courriers (même circuit, décision 4) : quels motifs déclenchent leur visa')
     expect(texte).toContain('D. 1967 art. 39, version en vigueur depuis le 04/07/2020, relu sur Légifrance le 02/12/2026')
+  })
+})
+
+// ─── Règlements (F85, F86) ────────────────────────────────────────────────────────────────────
+
+const saisieReglement = (surcharge: Partial<SaisieReglementFournisseur> = {}): SaisieReglementFournisseur => ({
+  id: 'r-1',
+  coproprieteId: 'copro-tilleuls',
+  mandatId: 'm-1',
+  banqueId: 'b-courant',
+  contrepartie512: 'TILL.51200.00001.0',
+  beneficiaire: { type: 'fournisseur', prestataireId: 'p-plomberie', auxiliaire401: 'F0012' },
+  factureId: 'f-1',
+  echeance: '2026-10-31',
+  libelle: 'Facture F-118 plomberie',
+  montantCentimes: 120_000,
+  mode: 'Chèque',
+  ...surcharge,
+})
+
+const reglement = (surcharge: Partial<SaisieReglementFournisseur> = {}) => creerReglementFournisseur(saisieReglement(surcharge), { segmentSyndicat: 'TILL' })
+
+const enTeteReglements = () => {
+  const { texte } = enTeteDuModule('reglements-fournisseurs')
+  return { texte, questions: texte.slice(texte.indexOf('🔴 Non établi')) }
+}
+
+describe('F85 — historique daté des mandataires communs d’une indivision', () => {
+  const indivisaire = (identiteId: string, surcharge: Partial<Position> = {}): Position => ({
+    id: `pos-${identiteId}`,
+    identiteId,
+    lotId: 'lot-14',
+    compteId: 'cpt-14',
+    qualite: 'Indivisaire',
+    part: { numerateur: 1, denominateur: 2 },
+    statut: 'En place',
+    dateEntree: '2020-01-15',
+    dateSortie: null,
+    ...surcharge,
+  })
+  const POSITIONS = [indivisaire('id-7'), indivisaire('id-8')]
+  /** id-7 du 10/01/2026 au 30/06/2026 (accord des indivisaires), puis id-8 depuis le 01/07/2026 (ordonnance du juge). */
+  const PREMIER: MandataireCommunDate = { identiteId: 'id-7', origine: 'accord_indivisaires', debut: '2026-01-10', fin: '2026-06-30', documentId: 'doc-accord' }
+  const SECOND: MandataireCommunDate = { identiteId: 'id-8', origine: 'ordonnance_juge', debut: '2026-07-01', fin: null, documentId: 'doc-ordonnance' }
+  const compte = (surcharge: Partial<CompteCoproprietaire> = {}): CompteCoproprietaire =>
+    creerCompteCoproprietaire({ id: 'cpt-14', coproprieteId: 'copro-tilleuls', serie: '14', libelle: 'Indivision du lot 14 (fictive)', ...surcharge })
+  const DATE = compte({ mandatairesCommuns: [PREMIER, SECOND] })
+  const versIndivisaire = (identiteId: string): BeneficiaireReglement => ({ type: 'indivisaire', compteCoproprietaireId: 'cpt-14', serie450: '00014', identiteId })
+  const a7 = reglement({ beneficiaire: versIndivisaire('id-7'), factureId: null })
+  const a8 = reglement({ id: 'r-2', beneficiaire: versIndivisaire('id-8'), factureId: null })
+  const controle = (r: typeof a7, dateReglement: string, comptes = [DATE]) => controlerBeneficiaireIndivisaire(r, POSITIONS, dateReglement, comptes)
+  const codesLe = (r: typeof a7, dateReglement: string, comptes = [DATE]) => controle(r, dateReglement, comptes).map((a) => a.code)
+
+  it('le compte garde la liste de ses mandataires communs : début, origine, fin et pièce de chacun', () => {
+    expect(DATE.mandatairesCommuns).toEqual([PREMIER, SECOND])
+    expect(compte().mandatairesCommuns).toBeUndefined()
+  })
+
+  it('règlement avant le début du premier mandataire : refusé, personne n’est en place à cette date', () => {
+    const anomalies = controle(a7, '2026-01-09')
+    expect(anomalies).toEqual([expect.objectContaining({ code: 'indivisaire_sans_mandataire_commun', fondement: 'L. 1965 art. 23, al. 2' })])
+    expect(anomalies[0].message).toMatch(/aucun mandataire commun en place le 2026-01-09/)
+    expect(anomalies[0].message).toContain('Décision du 30/11/2026 (questions produit, F85)')
+  })
+
+  it('règlement pendant le mandat : admis, du premier au dernier jour', () => {
+    for (const date of ['2026-01-10', '2026-03-15', '2026-06-30']) expect(codesLe(a7, date), date).toEqual([])
+  })
+
+  it('règlement après la fin : refusé pour l’ancien mandataire, le mandataire en place à cette date est nommé', () => {
+    const anomalies = controle(a7, '2026-07-01')
+    expect(anomalies.map((a) => a.code)).toEqual(['indivisaire_non_mandataire_commun'])
+    expect(anomalies[0].message).toMatch(/mandataire commun en place le 2026-07-01 : id-8, depuis le 2026-07-01/)
+  })
+
+  it('deux mandataires successifs : chacun reçoit les règlements de sa période, et d’elle seule', () => {
+    expect(codesLe(a8, '2026-10-29')).toEqual([])
+    expect(codesLe(a8, '2026-07-01')).toEqual([])
+    expect(codesLe(a8, '2026-03-15')).toEqual(['indivisaire_non_mandataire_commun'])
+    expect(controle(a8, '2026-03-15')[0].message).toMatch(/id-7, depuis le 2026-01-10/)
+  })
+
+  it('on lit le mandataire en place à la date du règlement, et non à la date du contrôle : un ancien paiement régulier le reste', () => {
+    // contrôlé après le changement de mandataire, le règlement du 15/03/2026 fait à l'ancien mandataire reste régulier
+    expect(mandataireCommunA(DATE, '2026-10-29')?.identiteId).toBe('id-8')
+    expect(codesLe(a7, '2026-03-15')).toEqual([])
+    expect(codesLe(a7, '2026-10-29')).toEqual(['indivisaire_non_mandataire_commun'])
+  })
+
+  it('mandataireCommunA : la période en place à la date ; personne entre deux périodes ; au jour du changement, la désignation la plus récente', () => {
+    expect(mandataireCommunA(DATE, '2026-03-15')).toEqual({ identiteId: 'id-7', periode: PREMIER, sansDates: false })
+    expect(mandataireCommunA(DATE, '2026-07-01')).toEqual({ identiteId: 'id-8', periode: SECOND, sansDates: false })
+    expect(mandataireCommunA(DATE, '2025-12-31')).toBeNull()
+    const avecTrou = compte({ mandatairesCommuns: [PREMIER, { ...SECOND, debut: '2026-09-01' }] })
+    expect(mandataireCommunA(avecTrou, '2026-08-01')).toBeNull()
+    const memeJour = compte({ mandatairesCommuns: [PREMIER, { ...SECOND, debut: '2026-06-30' }] })
+    expect(mandataireCommunA(memeJour, '2026-06-30')?.identiteId).toBe('id-8')
+    expect(mandataireCommunA(memeJour, '2026-06-29')?.identiteId).toBe('id-7')
+  })
+
+  it('compte déjà enregistré avec l’ancien champ unique : lu comme un mandataire sans dates, en place à toute date, et signalé', () => {
+    const ancien = compte({ mandataireCommunId: ' id-7 ' })
+    for (const date of ['2020-01-01', '2026-03-15', '2030-12-31'])
+      expect(mandataireCommunA(ancien, date)).toEqual({ identiteId: 'id-7', periode: null, sansDates: true })
+    expect(codesLe(a7, '2026-10-29', [ancien])).toEqual([])
+    expect(codesLe(a8, '2026-10-29', [ancien])).toEqual(['indivisaire_non_mandataire_commun'])
+    expect(mandataireCommunA(compte(), '2026-10-29')).toBeNull()
+    expect(mandataireCommunA(compte({ mandatairesCommuns: [] }), '2026-10-29')).toBeNull()
+    expect(mandataireCommunA(compte({ mandataireCommunId: 'id-7', mandatairesCommuns: [] }), '2026-10-29')?.sansDates).toBe(true)
+  })
+
+  it('la liste datée, dès qu’elle existe, prévaut sur l’ancien champ ; un mandataire repris sans date de début vaut jusqu’à sa fin', () => {
+    const lesDeux = compte({ mandataireCommunId: 'id-7', mandatairesCommuns: [SECOND] })
+    expect(mandataireCommunA(lesDeux, '2026-10-29')?.identiteId).toBe('id-8')
+    expect(mandataireCommunA(lesDeux, '2026-03-15')).toBeNull()
+    const repris: MandataireCommunDate = { identiteId: 'id-7', origine: null, debut: null, fin: '2026-06-30', documentId: null }
+    const avecRepris = compte({ mandatairesCommuns: [repris, SECOND] })
+    expect(mandataireCommunA(avecRepris, '2021-05-05')).toEqual({ identiteId: 'id-7', periode: repris, sansDates: true })
+    expect(mandataireCommunA(avecRepris, '2026-10-29')?.identiteId).toBe('id-8')
+    expect(codesLe(a7, '2021-05-05', [avecRepris])).toEqual([])
+  })
+
+  it('liste incohérente refusée : identité vide, date invalide, fin avant le début, deux mandataires qui commencent le même jour', () => {
+    const lire = (liste: MandataireCommunDate[]) => () => mandataireCommunA(compte({ mandatairesCommuns: liste }), '2026-03-15')
+    expect(lire([{ ...PREMIER, identiteId: ' ' }])).toThrow(/identité/)
+    expect(lire([{ ...PREMIER, debut: '10/01/2026' }])).toThrow(/AAAA-MM-JJ/)
+    expect(lire([{ ...PREMIER, fin: '2026-01-09' }])).toThrow(/fin .* antérieure au début/)
+    expect(lire([PREMIER, { ...SECOND, debut: '2026-01-10' }])).toThrow(/même jour/)
+    expect(() => mandataireCommunA(DATE, '15/03/2026')).toThrow(/AAAA-MM-JJ/)
+  })
+
+  it('remboursement d’un compte en indivision (bénéficiaire « copropriétaire ») : le mandataire en place à la date du règlement', () => {
+    const rembourse = (identiteId: string) =>
+      reglement({ beneficiaire: { type: 'coproprietaire', compteCoproprietaireId: 'cpt-14', serie450: '00014', identiteIds: [identiteId] }, factureId: null })
+    const codesCompte = (identiteId: string, date: string) => controlerBeneficiaireCompte(rembourse(identiteId), POSITIONS, date, [DATE]).map((a) => a.code)
+    expect(codesCompte('id-7', '2026-03-15')).toEqual([])
+    expect(codesCompte('id-7', '2026-10-29')).toEqual(['paiement_indivision_hors_mandataire'])
+    expect(codesCompte('id-8', '2026-10-29')).toEqual([])
+    expect(codesCompte('id-8', '2026-03-15')).toEqual(['paiement_indivision_hors_mandataire'])
+  })
+
+  it('les deux refus liés à la position restent (gravité non tranchée) ; daté, le message cite la désignation au lieu de « non datée »', () => {
+    const sorti = [indivisaire('id-7'), indivisaire('id-8', { dateSortie: '2026-08-31' })]
+    const anomalies = controlerBeneficiaireIndivisaire(a8, sorti, '2026-10-29', [DATE])
+    expect(anomalies.map((a) => a.code)).toEqual(['mandataire_commun_position_sortie'])
+    expect(anomalies[0].message).toMatch(/désignation du 2026-07-01/)
+    expect(anomalies[0].message).not.toMatch(/n'est pas datée/)
+    expect(anomalies[0].message).toMatch(/vérifier que la désignation vaut encore/)
+    expect(controlerBeneficiaireIndivisaire(a8, [], '2026-10-29', [DATE]).map((a) => a.code)).toEqual(['indivision_sans_indivisaire_en_place'])
+  })
+
+  it('en-tête de reglements-fournisseurs.ts : la décision F85 ferme la question de l’historique ; la gravité des deux refus reste ouverte', () => {
+    const { texte, questions } = enTeteReglements()
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F85) :')
+    expect(texte).toContain('à la date du règlement, et non à la date du contrôle')
+    for (const attendu of ['C. civ. art. 1342-2', 'C. civ. art. 815-3', 'L. 1965 art. 23, al. 2', 'relus sur Légifrance le 02/12/2026']) expect(texte, attendu).toContain(attendu)
+    expect(questions).not.toContain('sans historique des mandataires successifs')
+    expect(questions).toMatch(/gravité de ces deux refus \(bloquants par prudence\) à confirmer par le référent métier/)
   })
 })

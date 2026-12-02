@@ -12,6 +12,7 @@ import {
   estQualiteCopropriete,
   statutPositionA,
   type CompteCoproprietaire,
+  type MandataireCommunDate,
   type Position,
   type QualitePosition,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
@@ -153,7 +154,8 @@ export { MOTIFS_ANNULATION_REGLEMENT, type MotifAnnulationReglement }
  *   tiers désigné, qui n'a aucune position « Indivisaire » sur ce compte, n'a pas de position à tenir (J10 appliquée le
  *   17/11/2026 ; lecture de Claude, à confirmer par le référent métier) ; un autre bénéficiaire est refusé et sa position
  *   « Indivisaire » en place sur ce compte reste contrôlée (D2) : les deux défauts se cumulent, chacun bloquant ;
- * - la désignation n'étant pas datée, la position reste le seul signal d'un mandataire périmé (relecture du 17/11/2026) :
+ * - quand la désignation n'est pas datée (ancien champ unique ; liste datée : F85 ci-dessous), la position reste le seul
+ *   signal d'un mandataire périmé (relecture du 17/11/2026) :
  *   le mandataire désigné qui a tenu une position « Indivisaire » sur ce compte et n'en tient plus aucune en place à la
  *   date (part cédée) est refusé (mandataire_commun_position_sortie) ; sans aucun indivisaire en place sur le compte à
  *   la date, l'indivision a pu prendre fin : refus (indivision_sans_indivisaire_en_place) ; dans les deux cas, vérifier
@@ -254,12 +256,31 @@ export { MOTIFS_ANNULATION_REGLEMENT, type MotifAnnulationReglement }
  *   règlement par virement de cette facture est refusé tant que l'IBAN est à vérifier, puis s'il ne part pas vers l'IBAN
  *   changé ou confirmé (controlerIbanApresRejet) ; les autres motifs de rejet suivent J9 sans changement. 🔵 Déduit : un
  *   règlement qui ne part pas par virement n'a pas d'IBAN à contrôler.
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F85) : le compte garde la liste de ses mandataires communs
+ *   (identites-positions.ts, CompteCoproprietaire.mandatairesCommuns). Pour chacun : la date de début (accord des
+ *   indivisaires ou ordonnance du juge), la date de fin et la pièce. Pour contrôler un règlement, on prend le mandataire
+ *   en place à la date du règlement, et non à la date du contrôle (mandataireCommunA, lu par
+ *   controlerBeneficiaireIndivisaire et controlerBeneficiaireCompte) : un paiement doit être fait à la personne désignée
+ *   pour le recevoir à ce moment-là (C. civ. art. 1342-2) ; sans historique, un ancien paiement régulier paraîtrait
+ *   irrégulier après un changement de mandataire. Textes relus sur Légifrance le 02/12/2026 : L. 1965 art. 23, al. 2
+ *   (version en vigueur depuis le 01/06/2020), C. civ. art. 1342-2 (en vigueur depuis le 01/10/2016), C. civ. art. 815-3
+ *   (version en vigueur depuis le 01/01/2007 : les indivisaires titulaires d'au moins deux tiers des droits indivis
+ *   peuvent donner un mandat général d'administration). Déduit (🔵) : la date du règlement est donnée par l'appelant (le
+ *   jour du paiement) ; fin comprise dans la période ; au jour d'un changement, la désignation la plus récente vaut ; les
+ *   comptes déjà enregistrés avec le seul champ mandataireCommunId sont lus comme un mandataire sans dates, en place à
+ *   toute date, et signalés (MandataireCommunLu.sansDates) ; dès que la liste existe, elle prévaut ; un mandataire repris
+ *   sans date de début vaut jusqu'à sa fin ; une liste incohérente est refusée (erreur). L'art. 23, al. 2 ne dit pas à
+ *   quelle majorité se donne l'« accord » des indivisaires (unanimité, ou deux tiers de C. civ. art. 815-3) : VitFix
+ *   garde la pièce et ne contrôle pas cette majorité, à confirmer par le référent métier avec un juriste. Les deux refus
+ *   liés à la position du mandataire restent tels quels (gravité : question ci-dessous). avis-appel.ts lit encore
+ *   mandataireCommunId pour l'avis principal : lecture à la date de l'avis à brancher, enregistrement de la liste aussi.
  * 🔴 Non établi (à trancher par Frédéric ou le référent métier) :
  * - Gestéam passe-t-il l'écriture du « Règlement de factures » dès le traitement qui produit l'ordre (imputée plus
  *   tard), ou au paiement ? Non observé ; VitFix l'écrit au paiement (ci-dessus) ;
- * - J10, désignation non datée : le mandataire porté sur le compte vaut à la date du contrôle, sans historique des
- *   mandataires successifs ; gravité de ces deux refus (bloquants par prudence) à confirmer par le référent métier : bloquer, ou
- *   seulement avertir ;
+ * - J10, mandataire dont la position d'indivisaire a pris fin, ou compte sans indivisaire en place
+ *   (mandataire_commun_position_sortie, indivision_sans_indivisaire_en_place) : gravité de ces deux refus (bloquants par
+ *   prudence) à confirmer par le référent métier : bloquer, ou seulement avertir ;
  * - remboursement de solde (copropriétaire, indivisaire) dans ce même objet, ou dans un objet frère ;
  * - sens de « Tranche » (non observé) : donnée opaque, rattachée à des travaux ; à ne pas confondre avec les tranches
  *   d'appel « <n°>-T<n> » de travaux-operations.ts.
@@ -1269,26 +1290,89 @@ function anomaliePositionIndivisaire(r: ReglementFournisseur, b: BeneficiaireInd
   ]
 }
 
-/** J10 — le règlement va au mandataire commun désigné sur le compte débité, et à lui seul. */
-function anomalieMandataireCommun(
-  r: ReglementFournisseur,
-  b: BeneficiaireIndivisaire,
-  compte: Pick<CompteCoproprietaire, 'mandataireCommunId'>,
-): AnomalieReglement[] {
-  const mandataire = optionnel(compte.mandataireCommunId)
-  if (mandataire === null)
-    return [
-      {
-        code: 'indivisaire_sans_mandataire_commun',
-        message: `Règlement ${r.id} refusé : aucun mandataire commun désigné pour l'indivision du compte ${b.compteCoproprietaireId}. Le règlement va au seul mandataire commun des indivisaires ; le faire désigner (accord des indivisaires ou, à défaut, président du tribunal judiciaire saisi par l'un d'eux ou par le syndic) et le porter sur le compte.`,
-        fondement: FONDEMENT_MANDATAIRE_COMMUN,
-      },
-    ]
-  if (mandataire === b.identiteId.trim()) return []
+/** Ce que le compte dit de ses mandataires communs : la liste datée (F85) et l'ancien champ unique (J10). */
+type CompteAMandataires = Pick<CompteCoproprietaire, 'id' | 'mandataireCommunId' | 'mandatairesCommuns'>
+
+/** Mandataire commun lu sur un compte à une date (Décision du 30/11/2026, questions produit, F85). */
+export interface MandataireCommunLu {
+  identiteId: string
+  /** Période de la liste datée ; null : ancien champ unique mandataireCommunId. */
+  periode: MandataireCommunDate | null
+  /** Désignation sans date de début (ancien champ unique, ou mandataire repris sans date) : à dater, signalé. */
+  sansDates: boolean
+}
+
+/** Liste datée du compte, contrôlée : identité, dates AAAA-MM-JJ, fin au plus tôt le jour du début, un seul début par jour. */
+function mandatairesDates(compte: CompteAMandataires): readonly MandataireCommunDate[] {
+  const liste = compte.mandatairesCommuns ?? []
+  const debuts = new Map<string, string>()
+  for (const m of liste) {
+    const identiteId = m.identiteId.trim()
+    if (identiteId === '') throw new Error(`Compte ${compte.id} : mandataire commun sans identité dans la liste datée.`)
+    for (const [nom, date] of [
+      ['début', m.debut],
+      ['fin', m.fin],
+    ] as const)
+      if (date !== null && !estDateIsoValide(date)) throw new Error(`Compte ${compte.id} : date de ${nom} du mandataire commun ${identiteId} invalide (${date}) : AAAA-MM-JJ attendu.`)
+    if (m.debut !== null && m.fin !== null && m.fin < m.debut)
+      throw new Error(`Compte ${compte.id} : mandataire commun ${identiteId}, date de fin (${m.fin}) antérieure au début (${m.debut}).`)
+    const cle = m.debut ?? ''
+    const autre = debuts.get(cle)
+    if (autre !== undefined && autre !== identiteId)
+      throw new Error(
+        `Compte ${compte.id} : deux mandataires communs (${autre}, ${identiteId}) commencent le même jour (${m.debut ?? 'date de début inconnue'}) ; corriger la liste.`,
+      )
+    debuts.set(cle, identiteId)
+  }
+  return liste
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F85) — mandataire commun en place sur le compte à la date donnée : celle du
+ * règlement, et non celle du contrôle. Liste datée : la période qui contient la date (fin comprise ; un mandataire repris
+ * sans date de début vaut jusqu'à sa fin) ; plusieurs périodes : la désignation la plus récente. Sans liste : l'ancien
+ * champ unique mandataireCommunId, lu comme un mandataire sans dates, en place à toute date (sansDates). null : personne.
+ */
+export function mandataireCommunA(compte: CompteAMandataires, date: string): MandataireCommunLu | null {
+  if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
+  const liste = mandatairesDates(compte)
+  if (liste.length === 0) {
+    const ancien = optionnel(compte.mandataireCommunId)
+    return ancien === null ? null : { identiteId: ancien, periode: null, sansDates: true }
+  }
+  const enPlace = liste
+    .filter((m) => (m.debut === null || m.debut <= date) && (m.fin === null || date <= m.fin))
+    .reduce<MandataireCommunDate | null>((retenu, m) => (retenu === null || (m.debut ?? '') > (retenu.debut ?? '') ? m : retenu), null)
+  return enPlace === null ? null : { identiteId: enPlace.identiteId.trim(), periode: enPlace, sansDates: enPlace.debut === null }
+}
+
+const DECISION_F85 = 'Décision du 30/11/2026 (questions produit, F85)'
+
+/** « depuis le … » d'une période datée, pour les messages ; vide sans date de début. */
+const depuisLe = (lu: MandataireCommunLu): string => (lu.periode?.debut ? `, depuis le ${lu.periode.debut}` : '')
+
+/** Personne en place à la date sur un compte : jamais désigné (ancien champ vide), ou liste datée sans période à cette date (F85). */
+function messageSansMandataire(r: ReglementFournisseur, b: BeneficiaireIndivisaire, compte: CompteAMandataires, date: string): string {
+  const quoiFaire =
+    "Le règlement va au seul mandataire commun des indivisaires ; le faire désigner (accord des indivisaires ou, à défaut, président du tribunal judiciaire saisi par l'un d'eux ou par le syndic) et le porter sur le compte"
+  if ((compte.mandatairesCommuns ?? []).length === 0)
+    return `Règlement ${r.id} refusé : aucun mandataire commun désigné pour l'indivision du compte ${b.compteCoproprietaireId}. ${quoiFaire}.`
+  return `Règlement ${r.id} refusé : aucun mandataire commun en place le ${date}, date du règlement, pour l'indivision du compte ${b.compteCoproprietaireId} (liste datée des mandataires : ${DECISION_F85}). ${quoiFaire}, avec sa date de début et sa pièce.`
+}
+
+/**
+ * J10 — le règlement va au mandataire commun désigné sur le compte débité, et à lui seul ; F85 : celui qui est en place à
+ * la date du règlement.
+ */
+function anomalieMandataireCommun(r: ReglementFournisseur, b: BeneficiaireIndivisaire, compte: CompteAMandataires, date: string): AnomalieReglement[] {
+  const lu = mandataireCommunA(compte, date)
+  if (lu === null) return [{ code: 'indivisaire_sans_mandataire_commun', message: messageSansMandataire(r, b, compte, date), fondement: FONDEMENT_MANDATAIRE_COMMUN }]
+  if (lu.identiteId === b.identiteId.trim()) return []
+  const designe = lu.periode === null ? `mandataire désigné : ${lu.identiteId}` : `mandataire commun en place le ${date} : ${lu.identiteId}${depuisLe(lu)}`
   return [
     {
       code: 'indivisaire_non_mandataire_commun',
-      message: `Règlement ${r.id} refusé : l'identité ${b.identiteId} n'est pas le mandataire commun de l'indivision du compte ${b.compteCoproprietaireId} (mandataire désigné : ${mandataire}) ; régler le mandataire commun.`,
+      message: `Règlement ${r.id} refusé : l'identité ${b.identiteId} n'est pas le mandataire commun de l'indivision du compte ${b.compteCoproprietaireId} (${designe}) ; régler le mandataire commun.`,
       fondement: FONDEMENT_MANDATAIRE_COMMUN,
     },
   ]
@@ -1296,11 +1380,18 @@ function anomalieMandataireCommun(
 
 /**
  * Mandataire commun désigné (J10) : dispensé de position s'il n'a jamais tenu de position « Indivisaire » sur le compte
- * débité (tiers désigné, L. 1965 art. 23, al. 2). La désignation n'étant pas datée, la position reste le seul signal d'un
- * mandataire périmé (relecture du 17/11/2026) : sa position d'indivisaire sur ce compte n'est pas en place à la date, ou
- * aucun indivisaire n'y est en place : refus, désignation à vérifier (gravité à confirmer par le référent métier).
+ * débité (tiers désigné, L. 1965 art. 23, al. 2). La position reste un signal d'un mandataire périmé, que la désignation
+ * soit datée (F85) ou non (relecture du 17/11/2026) : sa position d'indivisaire sur ce compte n'est pas en place à la
+ * date, ou aucun indivisaire n'y est en place : refus, désignation à vérifier (gravité à confirmer par le référent métier).
+ * `designation` : ce que le message dit de la désignation (non datée, ou datée de son début).
  */
-function anomalieMandataireDesigne(r: ReglementFournisseur, b: BeneficiaireIndivisaire, positions: Position[], date: string): AnomalieReglement[] {
+function anomalieMandataireDesigne(
+  r: ReglementFournisseur,
+  b: BeneficiaireIndivisaire,
+  positions: Position[],
+  date: string,
+  designation = "la désignation n'est pas datée",
+): AnomalieReglement[] {
   const duCompte = positions.filter((p) => p.compteId === b.compteCoproprietaireId && p.qualite === 'Indivisaire')
   const siennes = duCompte.filter((p) => p.identiteId === b.identiteId)
   const enPlace = (p: Position): boolean => statutPositionA(p, date) === 'En place'
@@ -1312,7 +1403,7 @@ function anomalieMandataireDesigne(r: ReglementFournisseur, b: BeneficiaireIndiv
     return [
       {
         code: 'mandataire_commun_position_sortie',
-        message: `Règlement ${r.id} refusé : l'identité ${b.identiteId}, mandataire commun désigné sur le compte ${b.compteCoproprietaireId}, n'y est pas indivisaire en place le ${date} (${sortie === null ? 'position future' : `position sortie le ${sortie}`}) ; la désignation n'est pas datée : vérifier que la désignation vaut encore, puis mettre à jour le mandataire porté sur le compte.`,
+        message: `Règlement ${r.id} refusé : l'identité ${b.identiteId}, mandataire commun désigné sur le compte ${b.compteCoproprietaireId}, n'y est pas indivisaire en place le ${date} (${sortie === null ? 'position future' : `position sortie le ${sortie}`}) ; ${designation} : vérifier que la désignation vaut encore, puis mettre à jour le mandataire porté sur le compte.`,
         fondement: FONDEMENT_MANDATAIRE_COMMUN,
       },
     ]
@@ -1334,13 +1425,14 @@ function anomalieMandataireDesigne(r: ReglementFournisseur, b: BeneficiaireIndiv
  * indivisaire en place, est refusé (anomalieMandataireDesigne). Sans mandataire désigné, ou réglé à une autre identité :
  * refusé, et la position « Indivisaire » en place à la date sur ce compte (D2) reste contrôlée. Anomalies bloquantes,
  * cumulées. Le compte débité doit figurer parmi `comptes` (il porte le mandataire). Sans objet pour un autre
- * bénéficiaire.
+ * bénéficiaire. `date` : la date du règlement, et non celle du contrôle (Décision du 30/11/2026, questions produit,
+ * F85) ; le mandataire et les positions sont lus à cette date.
  */
 export function controlerBeneficiaireIndivisaire(
   r: ReglementFournisseur,
   positions: Position[],
   date: string,
-  comptes: Pick<CompteCoproprietaire, 'id' | 'mandataireCommunId'>[],
+  comptes: CompteAMandataires[],
 ): AnomalieReglement[] {
   if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
   const b = r.beneficiaire
@@ -1348,15 +1440,21 @@ export function controlerBeneficiaireIndivisaire(
   const compte = comptes.find((c) => c.id === b.compteCoproprietaireId)
   if (!compte)
     throw new Error(`Règlement ${r.id} : compte débité ${b.compteCoproprietaireId} non fourni ; il porte le mandataire commun des indivisaires (J10).`)
-  const auMandataire = anomalieMandataireCommun(r, b, compte)
-  if (auMandataire.length === 0) return anomalieMandataireDesigne(r, b, positions, date)
+  const auMandataire = anomalieMandataireCommun(r, b, compte, date)
+  if (auMandataire.length === 0) return anomalieMandataireDesigne(r, b, positions, date, designationDuMandataire(compte, date))
   return [...anomaliePositionIndivisaire(r, b, positions, date), ...auMandataire]
+}
+
+/** Ce que les messages disent de la désignation du mandataire en place à la date : non datée, ou datée de son début (F85). */
+function designationDuMandataire(compte: CompteAMandataires, date: string): string {
+  const debut = mandataireCommunA(compte, date)?.periode?.debut ?? null
+  return debut === null ? "la désignation n'est pas datée" : `désignation du ${debut}`
 }
 
 // ─── Bénéficiaire d'un compte en indivision ou démembré (J67, R80) ──────────────────────────
 
 type BeneficiaireCoproprietaire = Extract<BeneficiaireReglement, { type: 'coproprietaire' }>
-type CompteDuReglement = Pick<CompteCoproprietaire, 'id' | 'mandataireCommunId' | 'accordPaiementDemembrement'>
+type CompteDuReglement = Pick<CompteCoproprietaire, 'id' | 'mandataireCommunId' | 'mandatairesCommuns' | 'accordPaiementDemembrement'>
 
 /** Titulaires en place à la date, sur le compte, dont la qualité est retenue. */
 const titulairesEnPlace = (positions: readonly Position[], compteId: string, retenue: (qualite: QualitePosition) => boolean, date: string): string[] => [
@@ -1404,9 +1502,16 @@ function horsTitulaires(p: PaiementDuCompte): string {
 function anomalieIndivision(p: PaiementDuCompte, indivisaires: string[]): AnomalieReglement[] {
   if (tousEnsemble(p, indivisaires)) return []
   const { r, b } = p
-  const mandataire = optionnel(p.compte.mandataireCommunId)
+  // F85 : le mandataire en place à la date du règlement
+  const mandataire = mandataireCommunA(p.compte, p.date)?.identiteId ?? null
   if (mandataire !== null && payeSeul(p, mandataire))
-    return anomalieMandataireDesigne(r, { type: 'indivisaire', compteCoproprietaireId: b.compteCoproprietaireId, serie450: b.serie450, identiteId: mandataire }, p.positions, p.date)
+    return anomalieMandataireDesigne(
+      r,
+      { type: 'indivisaire', compteCoproprietaireId: b.compteCoproprietaireId, serie450: b.serie450, identiteId: mandataire },
+      p.positions,
+      p.date,
+      designationDuMandataire(p.compte, p.date),
+    )
   return [
     {
       code: 'paiement_indivision_hors_mandataire',
@@ -1439,7 +1544,7 @@ function anomalieDemembrement(p: PaiementDuCompte, demembrement: string[]): Anom
  * « indivisaire », la règle de J10 (controlerBeneficiaireIndivisaire) ; « copropriétaire », un règlement qui ne nomme
  * personne est refusé ; compte en indivision à la date, le mandataire commun ou tous les indivisaires ensemble ; compte
  * démembré, la personne désignée par l'accord écrit des deux ou les deux ensemble. Anomalies bloquantes, cumulées. Le
- * compte débité doit figurer parmi `comptes`. Sans objet pour un fournisseur.
+ * compte débité doit figurer parmi `comptes`. Sans objet pour un fournisseur. `date` : la date du règlement (F85).
  */
 export function controlerBeneficiaireCompte(r: ReglementFournisseur, positions: Position[], date: string, comptes: CompteDuReglement[]): AnomalieReglement[] {
   if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
