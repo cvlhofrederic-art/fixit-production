@@ -245,8 +245,10 @@ describe('écriture de l’appel', () => {
       contexte({ jusquAu: '2027-04-01', dateEmission: '2027-03-15', datePrelevement: '2027-04-05', sousComptes450: { decision: 'AG du 10/06/2026, résolution 12 (fictive)', planBudget: '45010' } }),
     )
     const debitsC1 = vue.ecriture?.mouvements.filter((m) => m.sens === 'debit' && m.compte.includes('.00001.')).map((m) => [m.compte, m.montantCentimes])
+    // Décision du 30/11/2026 (questions produit, F109) : une ligne par compte et par échéance (T1, T2, fonds de travaux).
     expect(debitsC1).toEqual([
-      ['ACAC.45010.00001.0', 72_001],
+      ['ACAC.45010.00001.0', 45_001],
+      ['ACAC.45010.00001.0', 27_000],
       ['ACAC.45000.00001.0', 1_350],
     ])
     expect(vue.equilibre?.equilibree).toBe(true)

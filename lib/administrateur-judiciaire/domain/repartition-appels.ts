@@ -8,7 +8,8 @@ import {
   type CompteCoproprietaire,
   type Position,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
-import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { creerTraitement, type LigneMouvement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import type { TypeAppelLieAuMouvement } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Répartition des charges et avis d'appel (cartographie Gestéam, tranches 21, 25 et 30). Fonctions pures, montants en
@@ -84,6 +85,17 @@ import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciair
  *   sans réglage, tout au 45000, comme avant. L'encaissement imputé sur ces postes crédite le même 450-1, le reste et le
  *   reliquat au 45000 (encaissements-pieces.traitementEncaissements, même réglage ;
  *   imputation-encaissements.estPosteDuBudget).
+ *
+ * Décision du 30/11/2026 (questions produit, F109) : l'écriture de l'appel (traitementAppelDeFonds) porte un débit 450 par
+ * compte et par échéance, chaque ligne avec son origine (traitements.ts, R8 : l'identifiant de l'échéance et son type
+ * d'appel) ; les lots d'un compte sur une même échéance sont cumulés ; les crédits restent cumulés par compte de
+ * contrepartie, une échéance à 0 centime n'écrit toujours rien, le budget reste au 450-1 quand l'AG l'a créé (J67, R104) :
+ * il y a plus de lignes, les soldes ne changent pas. 🟢 Textes relus sur Légifrance le 02/12/2026 (versions en vigueur) :
+ * arrêté du 14/03/2005, art. 4 (tout enregistrement comptable comporte un libellé qui permet d'identifier la pièce
+ * justificative, par exemple la période de l'appel de fonds et son objet), art. 5 et art. 10 (le 450 est débité de l'appel
+ * par le crédit du 701, du 102 ou du 105) ; décret n° 2005-240, art. 3, 4 et 7. Aucun de ces textes n'impose une ligne par
+ * échéance, aucun ne l'interdit : c'est un choix de tenue. Une écriture déjà enregistrée avec un seul débit par compte
+ * reste lue telle quelle (echeancier-appels.ts, postes-comptes.ts : recoupement au total du compte).
  */
 
 export interface LotCle {
@@ -122,6 +134,17 @@ export function repartir(montantCentimes: number, cle: CleRepartition): { lotId:
 export type NatureEcheance = 'budget' | 'travaux' | 'fonds_travaux'
 
 const CONTREPARTIE_PAR_DEFAUT: Record<NatureEcheance, string> = { budget: '70100', travaux: '10200', fonds_travaux: '10500' }
+
+/**
+ * Type d'appel de chaque nature d'échéance (TYPE_APPEL_LIE_AU_MOUVEMENT), porté par l'origine des lignes de l'appel
+ * (décision du 30/11/2026, questions produit, F109) : la même table que celle des postes
+ * (imputation-encaissements.postesDepuisAvis).
+ */
+export const TYPE_APPEL_DE_LA_NATURE: Readonly<Record<NatureEcheance, TypeAppelLieAuMouvement>> = {
+  budget: 'Budget',
+  travaux: 'Travaux',
+  fonds_travaux: 'Fonds travaux',
+}
 
 /** Code du plan crédité par l'appel de l'échéance : le sien, à défaut celui de sa nature. */
 export const codeContrepartie = (e: Pick<EcheanceAppel, 'nature' | 'compteContrepartie'>): string =>
@@ -320,19 +343,33 @@ export function avisDAppel({
 }
 
 /**
- * Débits d'un compte : un seul au 45000 ; avec les sous-comptes du 450 (J67, R104), le budget au 450-1 et le reste au
- * 45000. Une ligne nulle n'est pas écrite.
+ * Débits d'un compte (décision du 30/11/2026, questions produit, F109) : un par échéance de l'avis, dans l'ordre de
+ * l'avis, chacun avec son origine (l'échéance appelée et son type d'appel) ; les lots du compte sur une même échéance
+ * sont cumulés. Au 45000 ; avec les sous-comptes du 450 (J67, R104), le budget au 450-1. Une ligne nulle n'est pas écrite.
  */
-function debitsDuCompte(a: AvisCompte, compte: CompteCoproprietaire, segmentSyndicat: string, natures: ReadonlyMap<string, NatureEcheance>, sousComptes: SousComptes450 | null) {
-  const debit = (planCode: string, montantCentimes: number) => ({ compte: numeroCompteCoproprietaire(compte, segmentSyndicat, planCode), sens: 'debit' as const, montantCentimes })
-  if (!sousComptes) return [debit('45000', a.totalAppeleCentimes)]
-  const budget = a.lignes.filter((l) => natures.get(l.echeanceId) === 'budget').reduce((s, l) => s + l.centimes, 0)
-  return [debit(planDuCompteBudget(sousComptes), budget), debit('45000', a.totalAppeleCentimes - budget)]
+function debitsDuCompte(a: AvisCompte, compte: CompteCoproprietaire, segmentSyndicat: string, echeances: readonly EcheanceAppel[], sousComptes: SousComptes450 | null): LigneMouvement[] {
+  const planBudget = planDuCompteBudget(sousComptes)
+  const inconnue = a.lignes.find((l) => !echeances.some((e) => e.id === l.echeanceId))
+  if (inconnue) throw new Error(`Avis incohérent : échéance « ${inconnue.echeanceId} » absente de l'avis.`)
+  return echeances.flatMap((e): LigneMouvement[] => {
+    const montantCentimes = a.lignes.filter((l) => l.echeanceId === e.id).reduce((s, l) => s + l.centimes, 0)
+    if (montantCentimes === 0) return []
+    return [
+      {
+        compte: numeroCompteCoproprietaire(compte, segmentSyndicat, e.nature === 'budget' ? planBudget : '45000'),
+        sens: 'debit',
+        montantCentimes,
+        origine: { type: 'appel', appelId: e.id, typeAppel: TYPE_APPEL_DE_LA_NATURE[e.nature] },
+      },
+    ]
+  })
 }
 
 /**
- * Écriture de l'appel (famille « Appel de fonds ») : débit des comptes 450 (le budget au 450-1 si l'AG a créé les
- * sous-comptes : J67, R104), crédit des comptes de contrepartie ; une ligne nulle (échéance à 0 centime) n'est pas écrite.
+ * Écriture de l'appel (famille « Appel de fonds ») : un débit 450 par compte et par échéance, avec son origine (décision
+ * du 30/11/2026, questions produit, F109 ; le budget au 450-1 si l'AG a créé les sous-comptes : J67, R104), crédit des
+ * comptes de contrepartie, cumulé par compte ; une ligne nulle (échéance à 0 centime) n'est pas écrite. Refuse un avis
+ * qui porte deux fois la même échéance.
  */
 export function traitementAppelDeFonds(
   avis: AvisAppels,
@@ -346,11 +383,12 @@ export function traitementAppelDeFonds(
 ): Traitement {
   if (avis.anomalies.length > 0) throw new Error(`Appel non écrit : ${avis.anomalies.length} anomalie(s) à lever d'abord.`)
   planDuCompteBudget(sousComptes450)
-  const natures = new Map(avis.echeances.map((e) => [e.id, e.nature]))
+  const enDouble = avis.echeances.find((e, i) => avis.echeances.findIndex((x) => x.id === e.id) !== i)
+  if (enDouble) throw new Error(`Avis incohérent : échéance « ${enDouble.id} » en double.`)
   const debits = avis.parCompte.flatMap((a) => {
     const compte = comptes.find((c) => c.id === a.compteId)
     if (!compte) throw new Error(`Compte copropriétaire introuvable : « ${a.compteId} ».`)
-    return debitsDuCompte(a, compte, segmentSyndicat, natures, sousComptes450)
+    return debitsDuCompte(a, compte, segmentSyndicat, avis.echeances, sousComptes450)
   })
   const credits = new Map<string, number>()
   for (const e of avis.echeances) {
@@ -363,7 +401,7 @@ export function traitementAppelDeFonds(
     famille: 'Appel de fonds',
     date,
     mouvements: [
-      ...debits.filter((d) => d.montantCentimes > 0),
+      ...debits,
       ...[...credits.entries()].map(([code, montantCentimes]) => ({
         compte: `${segmentSyndicat}.${code}.00000.0`,
         sens: 'credit' as const,
