@@ -15,6 +15,7 @@ import {
   type AttributsMouvement,
   type FamilleTraitement,
   type LigneMouvement,
+  type OptionsTraitement,
   type SensMouvement,
   type Traitement,
 } from '@/lib/administrateur-judiciaire/domain/traitements'
@@ -149,13 +150,17 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *   comptable du cabinet peut ensuite valider un reclassement : une écriture datée dans l'exercice ouvert, débit du 401
  *   du salarié, crédit du 421 du salarié, avec la référence de la pièce (arrêté du 14 mars 2005, art. 4), jamais dans un
  *   exercice clos (proposerReclassementSalaire rend une proposition « à valider », jamais une écriture ;
- *   traitementReclassementSalaire ne l'écrit qu'avec la validation du comptable). (3) Pour les nouvelles paies, le
+ *   traitementReclassementSalaire ne l'écrit qu'avec la validation du comptable, et relit l'exercice et le verrou de
+ *   saisie au jour de cette validation : un exercice clos entre la proposition et la validation refuse l'écriture). (3)
+ *   Pour les nouvelles paies, le
  *   contrôle qui refuse une facture portant des salaires (641), des charges sociales (642) ou la taxe sur les salaires
  *   (643), et un salarié enregistré comme fournisseur, est branché (controlerFactureHorsPaie, ci-dessous). Pourquoi : le
  *   401 enregistre « les factures et mémoires d'achats de biens et services » (art. 10), pas un salaire ; un
  *   reclassement automatique changerait des soldes repris sans contrôle humain, et des comptes approuvés ne se
  *   réécrivent pas. 🔵 Lecture faite en codant : un solde débiteur est signalé avec son sens, sans reclassement proposé
- *   (la décision ne donne que le sens débit du 401, crédit du 421) ; le reclassement porte sur tout le solde ouvert.
+ *   (la décision ne donne que le sens débit du 401, crédit du 421) ; le reclassement porte sur tout le solde ouvert ;
+ *   un tiers « Salarié » sans salarié rattaché : la proposition avertit « salarié non rattaché au compte : à vérifier »
+ *   (elle n'exige pas de rattachement : à soumettre).
  * - Décision du 30/11/2026 (questions produit, F40) : pas de nouvelle famille pour l'instant : la paie reste en « Saisie
  *   de mouvements », sans annulation possible (correction par écriture contraire, comme aujourd'hui). Seul ajout : un
  *   repère sur le traitement (origine « paie », plus la période et la référence du bulletin dans le libellé), qui permet
@@ -239,6 +244,9 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  * 30/11/2026 (F38) : écriture au journal des achats refusée (ecritureFacture), bon à payer et ordre de virement refusés
  * (changerStatutReglement, selectionnerFacturesAPayer : motif « salaire_en_facture ») quand la facture porte ses lignes
  * et le type de son tiers (FactureAPayer.controleHorsPaie, à remplir par l'appelant).
+ * Reste à faire : aucun appelant ne remplit encore FactureAPayer.controleHorsPaie (avecControleHorsPaie,
+ * statuts-facture.ts) ni le typeTiers d'ecritureFacture : paiement-fournisseurs.ts et le futur enregistrement des
+ * factures ne contrôlent donc rien tant qu'ils ne les donnent pas.
  * Branchements à faire plus tard (fichiers non modifiés ici) : facture-ventilee.ts (controlerVentilation) : appeler
  * controlerFactureHorsPaie ; reglements-fournisseurs.ts : refuser un
  * fournisseur de type « Salarié » ; ordres-banque.ts et rapprochement-pieces.ts : accepter un ReglementPaie dans un ordre
@@ -1527,7 +1535,10 @@ export function anomaliesRepriseSalairesEnCompteFournisseur(soldes: readonly Sol
   })
 }
 
-/** Exercice où le reclassement est daté : ses bornes et s'il est clos (comptes arrêtés ou approuvés). */
+/**
+ * Exercice où le reclassement est daté : ses bornes et s'il est clos (comptes arrêtés ou approuvés). Il se donne deux
+ * fois, dans son état du jour : à la proposition, puis à la validation.
+ */
 export interface ExerciceDuReclassement {
   debut: string
   fin: string
@@ -1543,8 +1554,28 @@ export interface PropositionReclassementSalaire {
   pieceReference: string
   libelle: string
   mouvements: LigneMouvement[]
+  /** Points à vérifier avant de valider, jamais bloquants (salarié non rattaché au compte) ; vide : aucun. */
+  avertissements: string[]
   /** Toujours vrai : la proposition n'est jamais passée d'office (F38). */
   aValider: true
+}
+
+/**
+ * F38 : « jamais dans un exercice clos ». Refus si l'exercice est clos ou si la date du reclassement n'y tombe pas ;
+ * sert à la proposition et, de nouveau, à sa validation (l'exercice a pu être clos entre les deux).
+ */
+function verifierExerciceDuReclassement(
+  date: string,
+  exercice: ExerciceDuReclassement,
+  { sujet, refus, clos, suite }: { sujet: string; refus: string; clos: string; suite: string },
+): void {
+  if (![date, exercice.debut, exercice.fin].every(estDateIsoValide)) throw new Error(`${sujet} : dates AAAA-MM-JJ attendues.`)
+  if (exercice.clos)
+    throw new Error(`${sujet} ${refus} : ${clos} : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas (${F38})${suite}.`)
+  if (date < exercice.debut || date > exercice.fin)
+    throw new Error(
+      `${sujet} ${refus} : date du ${dateIsoVersFr(date)} hors de l'exercice ouvert (du ${dateIsoVersFr(exercice.debut)} au ${dateIsoVersFr(exercice.fin)})${suite}.`,
+    )
 }
 
 /**
@@ -1552,6 +1583,7 @@ export interface PropositionReclassementSalaire {
  * comptable du cabinet : débit du 401 du salarié, crédit de son 421, pour tout le solde ouvert, daté dans l'exercice
  * ouvert, avec la référence de la pièce (arrêté du 14 mars 2005, art. 4). Refus : exercice clos, date hors de l'exercice,
  * pièce sans référence, solde débiteur ou nul, compte d'un autre syndicat (D1), salarié qui n'est pas celui du compte.
+ * Compte d'un tiers « Salarié » sans salarié rattaché : toute fiche est admise, et la proposition en avertit.
  */
 export function proposerReclassementSalaire(
   anomalie: Pick<AnomalieRepriseSalaire, 'compte' | 'soldeCrediteurCentimes' | 'salarieId'>,
@@ -1575,15 +1607,7 @@ export function proposerReclassementSalaire(
     throw new Error(
       `Compte ${compte401} : solde débiteur : aucun reclassement proposé (la ${F38} ne prévoit que le débit du 401 et le crédit du 421) ; à traiter par le comptable du cabinet.`,
     )
-  if (![date, exercice.debut, exercice.fin].every(estDateIsoValide)) throw new Error(`Reclassement du compte ${compte401} : dates AAAA-MM-JJ attendues.`)
-  if (exercice.clos)
-    throw new Error(
-      `Reclassement du compte ${compte401} refusé : exercice clos : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas (${F38}).`,
-    )
-  if (date < exercice.debut || date > exercice.fin)
-    throw new Error(
-      `Reclassement du compte ${compte401} refusé : date du ${dateIsoVersFr(date)} hors de l'exercice ouvert (du ${dateIsoVersFr(exercice.debut)} au ${dateIsoVersFr(exercice.fin)}).`,
-    )
+  verifierExerciceDuReclassement(date, exercice, { sujet: `Reclassement du compte ${compte401}`, refus: 'refusé', clos: 'exercice clos', suite: '' })
   if (!texteRenseigne(pieceReference))
     throw new Error(`Reclassement du compte ${compte401} refusé : référence de la pièce attendue (arrêté du 14 mars 2005, art. 4).`)
   const compte421 = compte(contexte, 'remunerations', salarie.auxiliaire421)
@@ -1596,6 +1620,10 @@ export function proposerReclassementSalaire(
     pieceReference: reference,
     libelle: `Reclassement du salaire tenu en compte fournisseur (${compte401} vers ${compte421}), pièce ${reference}`,
     mouvements: [ligne(compte401, 'debit', montantCentimes), ligne(compte421, 'credit', montantCentimes)],
+    avertissements:
+      anomalie.salarieId === null
+        ? [`Salarié non rattaché au compte ${compte401} : à vérifier, avant de valider, que la fiche ${salarie.id} est bien celle du salarié de ce compte.`]
+        : [],
     aValider: true,
   }
 }
@@ -1604,16 +1632,29 @@ export function proposerReclassementSalaire(
  * Écriture du reclassement proposé, une fois validé par le comptable du cabinet (F38 : validé à la main, jamais passé
  * d'office) : « Saisie de mouvements », à la date de la proposition ; le libellé garde la pièce, le comptable (identifiant)
  * et la date de sa validation. Lève une erreur sans validation.
+ * « Jamais dans un exercice clos » se relit ici : `validation.exercice` est l'exercice dans son état au jour de la
+ * validation ; s'il a été clos depuis la proposition, ou si la date proposée n'y tombe plus, l'écriture est refusée et la
+ * proposition est à refaire. Le verrou de saisie du syndicat (point 27 : arrêté des comptes, édition figée) joue aussi.
  */
 export function traitementReclassementSalaire(
   id: string,
   proposition: PropositionReclassementSalaire,
-  validation: { comptableId: string; le: string },
+  validation: { comptableId: string; le: string; exercice: ExerciceDuReclassement },
+  { verrou }: OptionsTraitement = {},
 ): { traitement: Traitement; libelle: string } {
   if (!texteRenseigne(validation.comptableId))
     throw new Error(`Reclassement du compte ${proposition.compte401} : validation du comptable du cabinet attendue ; il n'est jamais passé d'office (${F38}).`)
   if (!estDateIsoValide(validation.le)) throw new Error(`Reclassement du compte ${proposition.compte401} : date de validation invalide (${validation.le}), AAAA-MM-JJ attendu.`)
-  const traitement = creerTraitement({ id, famille: 'Saisie de mouvements', date: proposition.date, mouvements: proposition.mouvements.map((m) => ({ ...m })) })
+  verifierExerciceDuReclassement(proposition.date, validation.exercice, {
+    sujet: `Validation du reclassement du compte ${proposition.compte401}`,
+    refus: 'refusée',
+    clos: 'exercice clos depuis la proposition',
+    suite: " ; refaire la proposition, datée dans l'exercice ouvert",
+  })
+  const traitement = creerTraitement(
+    { id, famille: 'Saisie de mouvements', date: proposition.date, mouvements: proposition.mouvements.map((m) => ({ ...m })) },
+    { verrou },
+  )
   return { traitement, libelle: `${proposition.libelle} ; validé par ${validation.comptableId.trim()} le ${dateIsoVersFr(validation.le)}` }
 }
 

@@ -1012,14 +1012,17 @@ describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
           { compte: 'M001.40100.GARD1.0', sens: 'debit', montantCentimes: 150_000 },
           { compte: 'M001.42100.00001.0', sens: 'credit', montantCentimes: 150_000 },
         ],
+        avertissements: [
+          'Salarié non rattaché au compte M001.40100.GARD1.0 : à vérifier, avant de valider, que la fiche sal-1 est bien celle du salarié de ce compte.',
+        ],
         aValider: true,
       })
       // La proposition n'est pas une écriture : sans validation du comptable, rien n'est passé.
-      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: ' ', le: '2026-10-30' })).toThrow(
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: ' ', le: '2026-10-30', exercice })).toThrow(
         /validation du comptable du cabinet attendue/,
       )
-      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '30/10/2026' })).toThrow(/date de validation invalide/)
-      const { traitement, libelle } = traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '2026-10-30' })
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '30/10/2026', exercice })).toThrow(/date de validation invalide/)
+      const { traitement, libelle } = traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '2026-10-30', exercice })
       expect(traitement.famille).toBe('Saisie de mouvements')
       expect(traitement.date).toBe('2026-10-30')
       expect(traitement.mouvements.map((m) => [m.compte, m.sens, m.montantCentimes])).toEqual([
@@ -1042,6 +1045,44 @@ describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
       expect(proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-12-31' }).date).toBe('2026-12-31')
     })
 
+    it('l’exercice se relit à la validation : proposition faite dans l’exercice ouvert, exercice clos depuis, la validation est refusée', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      // Proposition du 15/12/2026, exercice 2026 ouvert ; comptes arrêtés le 10/01/2027 ; validation tentée le 12/01/2027.
+      const proposition = proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-12-15' })
+      const validation = { comptableId: 'compta-1', le: '2027-01-12' }
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { ...exercice, clos: true } })).toThrow(
+        /Validation du reclassement du compte M001\.40100\.GARD1\.0 refusée : exercice clos depuis la proposition : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas \(décision du 30\/11\/2026, F38\) ; refaire la proposition, datée dans l'exercice ouvert\./,
+      )
+      // L'exercice ouvert au jour de la validation n'est plus celui de la proposition : refus aussi, par la date.
+      expect(() =>
+        traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { debut: '2027-01-01', fin: '2027-12-31', clos: false } }),
+      ).toThrow(/Validation du reclassement du compte M001\.40100\.GARD1\.0 refusée : date du 15\/12\/2026 hors de l'exercice ouvert \(du 01\/01\/2027 au 31\/12\/2027\)/)
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { ...exercice, fin: '31/12/2026' } })).toThrow(
+        /dates AAAA-MM-JJ attendues/,
+      )
+      // Verrou de saisie (point 27) : arrêté des comptes ou édition figée, même si l'exercice transmis est dit ouvert.
+      const verrou = [{ jusquAu: '2026-12-31', origine: 'arrete' as const, reference: 'Exercice 2026' }]
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice }, { verrou })).toThrow(
+        /Date comptable 2026-12-15 verrouillée jusqu'au 2026-12-31 inclus par l'arrêté des comptes de l'exercice « Exercice 2026 »/,
+      )
+      // Exercice toujours ouvert et date hors verrou : l'écriture est produite.
+      const verrouAnterieur = [{ jusquAu: '2025-12-31', origine: 'arrete' as const, reference: 'Exercice 2025' }]
+      const ecrit = traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice }, { verrou: verrouAnterieur })
+      expect(ecrit.traitement.date).toBe('2026-12-15')
+    })
+
+    it('salarié non rattaché au compte (tiers « Salarié » sans lien) : la proposition avertit ; rattaché, aucun avertissement', () => {
+      const [sansLien, lie] = anomaliesRepriseSalairesEnCompteFournisseur([
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-1' }),
+      ])
+      expect(sansLien.salarieId).toBeNull()
+      expect(proposerReclassementSalaire(sansLien, reclassement).avertissements).toEqual([
+        'Salarié non rattaché au compte M001.40100.GARD1.0 : à vérifier, avant de valider, que la fiche sal-1 est bien celle du salarié de ce compte.',
+      ])
+      expect(proposerReclassementSalaire(lie, reclassement).avertissements).toEqual([])
+    })
+
     it('refus : pièce sans référence (art. 4), compte d’un autre syndicat (D1), salarié qui n’est pas celui du compte', () => {
       const [anomalie, liee] = anomaliesRepriseSalairesEnCompteFournisseur([
         solde(),
@@ -1056,6 +1097,10 @@ describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
       expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
       expect(bloc).toMatch(/débit du 401 du salarié, crédit du 421 du salarié, avec la référence de la pièce \(arrêté du 14 mars 2005, art\. 4\), jamais dans un exercice clos/)
       expect(entete).toMatch(/statuts-facture\.ts et imputation-facture\.ts appellent controlerFactureHorsPaie depuis la décision du 30\/11\/2026 \(F38\)/)
+      expect(bloc).toMatch(/traitementReclassementSalaire ne l'écrit qu'avec la validation du comptable, et relit l'exercice et le verrou de saisie au jour de cette validation/)
+      expect(bloc).toMatch(/un tiers « Salarié » sans salarié rattaché : la proposition avertit « salarié non rattaché au compte : à vérifier »/)
+      // Le contrôle existe, mais aucun appelant ne lui donne encore ses données : dit comme un reste, pas comme un fait.
+      expect(entete).toMatch(/Reste à faire : aucun appelant ne remplit encore FactureAPayer\.controleHorsPaie \(avecControleHorsPaie, statuts-facture\.ts\) ni le typeTiers d'ecritureFacture/)
     })
   })
 

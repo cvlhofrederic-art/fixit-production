@@ -62,8 +62,9 @@ import type { ModeReglement, TypeEntreprise } from '@/lib/data/referentiels-gest
  * payer ni acompte à régler, et n'entre dans aucun ordre de virement (controlerFactureHorsPaie de personnel-syndicat.ts ;
  * motif d'écart « salaire_en_facture ») : le salaire se constate au 421 et se règle par la paie. Le contrôle lit les
  * comptes de charge des lignes et le type du tiers que la facture porte (FactureAPayer.controleHorsPaie) ; sans eux, la
- * facture n'est pas contrôlée ici (branchement à faire : l'appelant qui construit FactureAPayer les fournit). Le retrait
- * du bon à payer et la sortie d'un ordre non émis restent possibles.
+ * facture n'est pas contrôlée ici (branchement à faire : l'appelant qui construit FactureAPayer les fournit, avec
+ * avecControleHorsPaie ; aucun appelant ne le fait encore, paiement-fournisseurs.ts compris). Le retrait du bon à payer
+ * et la sortie d'un ordre non émis restent possibles.
  */
 
 export const STATUTS_SAISIE_FACTURE = ['Pré-saisie', 'En saisie', 'Enregistrée', 'Rgt. partiel', 'Réglée', 'Non réglée'] as const
@@ -216,6 +217,24 @@ export function anomaliesHorsPaieDeLaFacture(facture: Pick<FactureAPayer, 'contr
 }
 
 /**
+ * Décision du 30/11/2026 (questions produit, F38) — donne à la facture les données du contrôle « hors paie » : les
+ * comptes de charge des lignes de la facture ventilée et le type de son tiers (null s'il n'est pas connu). À appeler là
+ * où la FactureAPayer est construite ; sans cet appel, la facture n'est pas contrôlée. Renvoie une copie.
+ */
+export function avecControleHorsPaie<F extends FactureAPayer>(
+  facture: F,
+  { lignes, typeTiers }: { lignes: readonly Pick<LigneFacture, 'comptePlan'>[]; typeTiers: TypeEntreprise | null },
+): F {
+  return { ...facture, controleHorsPaie: { lignes: lignes.map(({ comptePlan }) => ({ comptePlan })), typeTiers } }
+}
+
+const REFUS_HORS_PAIE: Partial<Record<StatutReglementFacture, string>> = {
+  'Bon à payer': 'Bon à payer refusé',
+  'Acompte à régler': 'Acompte à régler refusé',
+  'En règlement': 'Ordre de virement refusé',
+}
+
+/**
  * Décision du 30/11/2026 (questions produit, F38) : une facture qui porte la paie, ou dont le tiers est un salarié, ne
  * reçoit ni bon à payer ni acompte à régler et n'entre dans aucun ordre ; la sortie d'un ordre non émis reste possible.
  */
@@ -223,7 +242,7 @@ function verifierHorsPaie(facture: FactureAPayer, nouveau: StatutReglementFactur
   if (!VERS_LE_PAIEMENT.has(nouveau) || facture.statutReglement === 'En règlement') return
   const anomalies = anomaliesHorsPaieDeLaFacture(facture)
   if (anomalies.length === 0) return
-  const quoi = nouveau === 'En règlement' ? 'Ordre de virement refusé' : 'Bon à payer refusé'
+  const quoi = REFUS_HORS_PAIE[nouveau] ?? 'Changement de statut refusé'
   throw new Error(`${quoi} : facture ${facture.id} : ${anomalies.map((a) => a.message).join(' ')} — Décision du 30/11/2026 (questions produit, F38).`)
 }
 

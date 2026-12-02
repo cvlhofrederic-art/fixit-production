@@ -3,6 +3,7 @@ import {
   PRIORITES_REGLEMENT,
   STATUTS_REGLEMENT_FACTURE,
   anomaliesHorsPaieDeLaFacture,
+  avecControleHorsPaie,
   STATUTS_SAISIE_FACTURE,
   changerStatutReglement,
   lireCodeStatutGesteam,
@@ -152,7 +153,7 @@ describe('décision du 30/11/2026 (questions produit, F38) — une facture ne po
     for (const champs of [salaire, tiersSalarie]) {
       const enAttente = facture('a', { statutReglement: 'En attente', ...champs })
       expect(() => changerStatutReglement(enAttente, 'Bon à payer')).toThrow(/Bon à payer refusé : facture a : .* — Décision du 30\/11\/2026 \(questions produit, F38\)/)
-      expect(() => changerStatutReglement(enAttente, 'Acompte à régler')).toThrow(/Bon à payer refusé/)
+      expect(() => changerStatutReglement(enAttente, 'Acompte à régler')).toThrow(/^Acompte à régler refusé : facture a : .* — Décision du 30\/11\/2026 \(questions produit, F38\)/)
       expect(() => changerStatutReglement(facture('a', champs), 'En règlement')).toThrow(/Ordre de virement refusé : facture a : /)
       expect(changerStatutReglement(facture('a', champs), 'En attente').statutReglement).toBe('En attente')
     }
@@ -160,6 +161,25 @@ describe('décision du 30/11/2026 (questions produit, F38) — une facture ne po
       /Compte 64100 \(frais de personnel\) : salaire, charges sociales et taxe sur les salaires ne passent pas par une facture/,
     )
     expect(changerStatutReglement(facture('a', { statutReglement: 'En attente', ...ordinaire }), 'Bon à payer').statutReglement).toBe('Bon à payer')
+  })
+
+  it('avecControleHorsPaie donne au contrôle ses données, depuis les lignes de la facture ventilée et le type du tiers', () => {
+    const nue = facture('a', { statutReglement: 'En attente' })
+    const lignes = [
+      { comptePlan: '61500', montantTtcCentimes: 12_000 },
+      { comptePlan: '64100', montantTtcCentimes: 150_000 },
+    ]
+    const portee = avecControleHorsPaie(nue, { lignes, typeTiers: 'Fournisseur' })
+    expect(portee.controleHorsPaie).toEqual({ lignes: [{ comptePlan: '61500' }, { comptePlan: '64100' }], typeTiers: 'Fournisseur' })
+    expect(nue.controleHorsPaie).toBeUndefined()
+    expect(() => changerStatutReglement(portee, 'Bon à payer')).toThrow(/Bon à payer refusé : facture a : Compte 64100/)
+    // Type du tiers non connu : seules les lignes sont contrôlées ; tiers « Salarié » : refus même sans ligne de paie.
+    expect(anomaliesHorsPaieDeLaFacture(avecControleHorsPaie(nue, { lignes: [lignes[0]], typeTiers: null }))).toEqual([])
+    expect(anomaliesHorsPaieDeLaFacture(avecControleHorsPaie(nue, { lignes: [lignes[0]], typeTiers: 'Salarié' })).map((a) => a.code)).toEqual([
+      'tiers_salarie_en_fournisseur',
+    ])
+    // Sans ce passage, la facture n'est pas contrôlée : c'est le reste à brancher chez les appelants.
+    expect(changerStatutReglement(nue, 'Bon à payer').statutReglement).toBe('Bon à payer')
   })
 
   it('une facture déjà dans un ordre non émis en sort encore ; déjà « Bon à payer », elle n’entre dans aucun ordre (motif « salaire_en_facture »)', () => {
