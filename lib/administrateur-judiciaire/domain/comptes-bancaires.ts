@@ -283,8 +283,8 @@ export interface AnomalieComptes {
  * compte repris actif dont le solde d'ouverture est saisi (comptes-bancaires-vue.ts passe au contrôle le solde connu du
  * compte). Textes affichés, décisions du 02/12/2026 (page « Suites du 01/12 », #912, choix A) : nom du compte en tête et
  * solde (1), « ancien syndic ou administrateur » (2), compte qui tenait le fonds de travaux (3), soldé mais ouvert (8), à
- * découvert (9). Pour un compte qui tenait le fonds, la vérification du point 3 précède aussi les textes des points 8 et 9
- * (à soumettre) ; savoir s'il peut rester le compte séparé du fonds est une question de droit, à confirmer par un juriste.
+ * découvert (9). Pour un compte qui tenait le fonds, la vérification du point 3 précède aussi la clôture des points 8 et
+ * 9 (deux textes à soumettre) ; le découvert, lui, est à régulariser dans tous les cas. Savoir s'il peut rester le compte séparé du fonds est une question de droit, à confirmer par un juriste.
  * Textes lus sur Légifrance le 28/11/2026 et relus le 01/12/2026 (versions en vigueur à cette date) ; ce n'est pas un
  * avis juridique :
  * - 🟢 L. 1965 art. 18-2 (en vigueur depuis le 11/04/2024, modifié par la loi n° 2024-322 du 9 avril 2024, art. 55) :
@@ -341,7 +341,7 @@ function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boo
   if (soldeCentimes < 0) {
     const etat = `à découvert (${montant})`
     return tenaitFonds
-      ? avecFonds(etat, 'régulariser le découvert puis le clôturer.')
+      ? `${etat}, qui tenait le fonds de travaux. Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.`
       : `${etat}. Régulariser le découvert puis le clôturer.`
   }
   const etat = `non soldé (${montant})`

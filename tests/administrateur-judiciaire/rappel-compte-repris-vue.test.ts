@@ -10,7 +10,7 @@ import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/form
  * du 28/11/2026, PR 848, point 6, choix A : « Le réactiver pour les comptes repris dont le solde d'ouverture est saisi,
  * dans une PR de suite »). La vue du panneau « Comptes bancaires du mandat » passe au contrôle du domaine le solde connu
  * du compte repris actif (solde d'ouverture plus les lignes importées datées après son jour, la valeur du tableau des
- * comptes) ; les autres comptes gardent le solde neutre. Sans solde d'ouverture lisible, le solde reste inconnu : le
+ * comptes) ; les autres comptes passent sans solde (null). Sans solde d'ouverture lisible, le solde reste inconnu : le
  * rappel n'est pas lancé pour ce compte, et la vue le compte à part, comme avant.
  * Décisions du 02/12/2026 (page « Suites du 01/12 », #912, choix A) : le rappel commence par le nom du compte et donne son
  * solde (1) ; il dit « ancien syndic ou administrateur » (2) ; texte propre au compte qui tenait le fonds de travaux (3), au
@@ -112,7 +112,10 @@ describe('rappel « solder puis clôturer » : comptes repris actifs au solde d�
     // Textes accordés des points 8 et 9 appliqués à ce compte : même vérification d'abord, sans quoi ils feraient clôturer
     // un compte que rien n'oblige à fermer (à soumettre).
     expect(tenait(0)).toEqual([`${REPRIS} soldé, ${FONDS_TENU} le clôturer.`])
-    expect(tenait(-3_550)).toEqual([`${REPRIS} à découvert (${euros(-35.5)}), ${FONDS_TENU} régulariser le découvert puis le clôturer.`])
+    // Le découvert est à régulariser dans tous les cas, que le compte reste celui du fonds ou non.
+    expect(tenait(-3_550)).toEqual([
+      `${REPRIS} à découvert (${euros(-35.5)}), qui tenait le fonds de travaux. Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.`,
+    ])
   })
 
   it('un rappel par compte repris, chacun nommé ; le compte courant n’en donne pas', () => {

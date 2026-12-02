@@ -233,7 +233,8 @@ function AlerteSoldesOuvertureIllisibles({ comptes }: Readonly<{ comptes: readon
  * dépôts et entrées non connues, qui ne dépendent pas du mode ; lignes de relevé déjà comprises dans un solde
  * d'ouverture ; soldes d'ouverture illisibles ; comptes repris actifs pour lesquels le rappel « solder puis clôturer »
  * n'est pas lancé. Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : ce rappel est une des anomalies
- * du domaine, lancé pour un compte repris actif au solde d'ouverture saisi et au solde non nul (comptes-bancaires-vue.ts) ;
+ * du domaine, lancé pour un compte repris actif au solde d'ouverture saisi, solde nul compris : il reste alors à clôturer
+ * (décision du 02/12/2026, #912 point 8 ; comptes-bancaires-vue.ts) ;
  * le bandeau « solde inconnu ici » reste pour un compte repris sans solde d'ouverture, et le bandeau « rappel non
  * lancé » pour le seul cas où aucun contrôle ne tourne (mode appliqué non établi).
  */
