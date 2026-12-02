@@ -8,9 +8,11 @@ import { toast } from 'sonner'
 import { signalerChargementImpossible, signalerEcritureRefusee, signalerPlafondsAtteints, useBTPSettings, type BTPSettings, type FraiFixe } from '@/lib/hooks/use-btp-data'
 import { formatPrice } from '@/lib/utils'
 import { calculateBossCost, calculateEmployeeCost } from '@/lib/payroll/engine'
-import { getCompanyTypesByCountry, resolveCompanyType } from '@/lib/config/companyTypes'
+import { getCompanyTypesByCountry } from '@/lib/config/companyTypes'
+import { paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/btp/pays-societe'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
+import { repartitionDepensesObra, type DepenseObra } from '@/lib/btp/rentabilite-obra'
 import type { ChantierContext, ChantierCosts, ChantierProfitability, KPIAlert, WorkerDetail } from '@/lib/services/pipeline-types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -41,13 +43,7 @@ function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractio
 function fmtDec(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 
 // STATUT_LABELS now derived from companyTypes config (handled dynamically below)
-// Régimes de TVA français : le libellé portugais le dit, comme les types de société (« SARL (França) »).
-const TVA_LABELS: Record<string, { fr: string; pt: string }> = {
-  reel_normal: { fr: 'Réel normal', pt: 'Regime real normal (França)' },
-  reel_simplifie: { fr: 'Réel simplifié', pt: 'Regime real simplificado (França)' },
-  franchise: { fr: 'Franchise de TVA', pt: 'Franquia de IVA (França)' },
-  mini_reel: { fr: 'Mini-réel', pt: 'Mini-real (França)' },
-}
+// Régimes de TVA / IVA : ceux du pays de la société (lib/btp/pays-societe.ts, REGIMES_TVA).
 
 const ECHEC_FRAIS_FIXE = 'Le frais fixe n\'a pas été enregistré. Réessayez dans un instant.'
 const SUPPRESSION_FRAIS_FIXE_IMPOSSIBLE = 'Le frais fixe n\'a pas été supprimé. Réessayez dans un instant.'
@@ -71,7 +67,13 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dl = isPt ? 'pt-PT' : 'fr-FR'
-  const { settings, save: saveSettings, loading: loadingS } = useBTPSettings()
+  // Pays, type de société et régime de TVA : ceux de la société (sa fiche), pas ceux de la langue de l'écran.
+  const { settings, save: saveSettings, loading: loadingS } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined)
+  // Forme juridique de la fiche (déclarée à l'inscription) : elle fait foi, le sélecteur est alors verrouillé. Seulement
+  // pour une vraie fiche lue (langue connue) : la fiche de secours du tableau de bord n'en a pas, le hook ne la suit pas.
+  const typeDeLaFiche = orgRole === 'pro_societe' && paysFicheBtp(artisan) !== null
+    ? typeDeLaFicheBtp(artisan, (settings.country || 'FR') as 'FR' | 'PT')
+    : undefined
 
   const [data, setData] = useState<RentaData[]>([])
   const [loading, setLoading] = useState(true)
@@ -90,6 +92,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   // Membres pour l'onglet équipe
   interface MembreCompta { id: string; prenom?: string; nom?: string; typeCompte?: string; type_compte?: string; type_contrat?: string; cout_horaire?: number; coutHoraire?: number; charges_pct?: number; chargesPct?: number; panier_repas_jour?: number; indemnite_trajet_jour?: number }
   const [membres, setMembres] = useState<MembreCompta[]>([])
+  // Dépenses des obras (29/11/2026) : la vue de rentabilité ne sépare que les matériaux ; gasolina et portagens se
+  // comptent ici, obra par obra, depuis les dépenses rattachées (chantier_id).
+  const [depenses, setDepenses] = useState<DepenseObra[]>([])
+  /** Liste des dépenses lue (et visible pour ce compte) : sinon gasolina et portagens sont inconnues, pas nulles. */
+  const [depensesLues, setDepensesLues] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -97,10 +104,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
         const { data: sess } = await supabase.auth.getSession()
         const headers: Record<string, string> = {}
         if (sess?.session?.access_token) headers.Authorization = `Bearer ${sess.session.access_token}`
-        const [rentaRes, membresRes, chargesRes] = await Promise.all([
+        const [rentaRes, membresRes, chargesRes, depensesRes] = await Promise.all([
           fetch('/api/btp?table=rentabilite', { headers }),
           fetch('/api/btp?table=membres', { headers }),
           fetch('/api/btp?table=charges_fixes', { headers }),
+          fetch('/api/btp?table=depenses', { headers }),
         ])
         if (rentaRes.ok) {
           const j = await rentaRes.json()
@@ -116,8 +124,15 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
           const j = await chargesRes.json()
           setChargesFixes(j.charges_fixes || [])
         }
+        if (depensesRes.ok) {
+          const j = await depensesRes.json()
+          setDepenses(j.depenses || [])
+          // Liste vide et restreinte : le compte ne voit pas les dépenses (droit), ce n'est pas « aucune dépense ».
+          setDepensesLues(!(j.restreint === true && !(j.depenses?.length > 0)))
+          signalerPlafondsAtteints(j) // au-delà de 500 dépenses, gasolina et portagens des vieilles obras manquent : on le dit
+        }
         // Une liste non chargée s'afficherait vide comme si elle l'était : on le dit.
-        if (!rentaRes.ok || !membresRes.ok || !chargesRes.ok) signalerChargementImpossible()
+        if (!rentaRes.ok || !membresRes.ok || !chargesRes.ok || !depensesRes.ok) signalerChargementImpossible()
       } catch (err) {
         console.warn('[btp] compta BTP non chargée :', err)
         signalerChargementImpossible()
@@ -128,6 +143,22 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   }, [])
 
   const selected = useMemo(() => data.find(d => d.chantier_id === selectedId) || null, [data, selectedId])
+
+  /**
+   * Où est parti l'argent d'une obra : matériaux (vue de rentabilité), gasolina et portagens (dépenses rattachées), et le
+   * reste des « autres dépenses » de la vue sans elles. Dépenses non lues : gasolina et portagens inconnues (null), les
+   * « autres » de la vue restent entières.
+   */
+  const postesDe = useCallback((d: RentaData) => {
+    if (!depensesLues) return { materiaux: d.total_materiaux, carburant: null, peages: null, autres: d.total_autres || 0 }
+    const r = repartitionDepensesObra(depenses, d.chantier_id)
+    return {
+      materiaux: d.total_materiaux, carburant: r.carburant, peages: r.peages,
+      autres: Math.max(0, (d.total_autres || 0) - r.carburant - r.peages),
+    }
+  }, [depenses, depensesLues])
+  /** Montant d'un poste, ou un tiret s'il est inconnu. */
+  const montantOuTiret = (n: number | null, suffixe = '') => (n === null ? '—' : `${fmt(n, dl)}${suffixe}`)
 
   // ── Calculs globaux ───────────────────────────────────────────────────────
   const fraisFixes = useMemo(() => {
@@ -193,11 +224,11 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
       frais_fixes_mensuel: fraisFixes,
       salaire_patron_charge: salairePatronCharge,
       amortissements: settings.amortissements_mensuels || 0,
-      taux_is: (settings.taux_is || 25) / 100,
+      taux_is: (settings.taux_is ?? 25) / 100, // 0 est un vrai taux (ENI, SNC à l'IR) : ne pas retomber sur 25 %
       nb_mois: nbMois,
     })
 
-    // Simulation fiscale avec tranches (FR 15/25% — PT 17/21%)
+    // Simulation fiscale avec tranches (FR 15/25 % — PT de l'année, 2026 : 15/19 %, lib/services/tax-simulation.ts)
     const country = (settings.country || 'FR') as 'FR' | 'PT'
     const tax = simulateTax({
       country,
@@ -383,36 +414,21 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'País' : 'Pays'}</label>
-              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.country || 'FR'}
-                onChange={e => {
-                  const c = e.target.value as 'FR' | 'PT'
-                  const defType = c === 'FR' ? 'sarl' : 'lda'
-                  const config = resolveCompanyType(defType, c)
-                  saveSettings({
-                    country: c,
-                    company_type: defType,
-                    statut_juridique: defType,
-                    taux_is: Math.round(config.default_taux_is * 100),
-                    charges_patronales_pct: Math.round(config.employer_charge_rate * 100),
-                  })
-                }}>
+              {/* Pays de la société, tiré de sa fiche : il ne se choisit pas ici (settings_btp n'a pas de colonne pays). */}
+              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.country || 'FR'} disabled
+                title={isPt ? 'País da empresa, definido pela sua ficha' : 'Pays de la société, défini par sa fiche'}>
                 <option value="FR">{isPt ? 'França' : 'France'}</option>
                 <option value="PT">Portugal</option>
               </select>
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Tipo de empresa' : 'Type de société'}</label>
-              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.company_type || settings.statut_juridique || 'sarl'}
+              <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.statut_juridique || settings.company_type || 'sarl'}
+                disabled={Boolean(typeDeLaFiche)}
+                title={typeDeLaFiche ? (isPt ? 'Forma jurídica da ficha da empresa, definida na inscrição' : 'Forme juridique de la fiche de la société, définie à l\'inscription') : undefined}
                 onChange={e => {
                   const ct = e.target.value
-                  const config = resolveCompanyType(ct, (settings.country || 'FR') as 'FR' | 'PT')
-                  saveSettings({
-                    company_type: ct,
-                    statut_juridique: ct,
-                    taux_is: Math.round(config.default_taux_is * 100),
-                    charges_patronales_pct: Math.round(config.employer_charge_rate * 100),
-                    taux_cotisations_patron: Math.round(config.boss_charge_rate * 100),
-                  })
+                  saveSettings({ company_type: ct, statut_juridique: ct, ...tauxDuType(ct, (settings.country || 'FR') as 'FR' | 'PT') })
                 }}>
                 {getCompanyTypesByCountry((settings.country || 'FR') as 'FR' | 'PT').map(ct => (
                   <option key={ct.key} value={ct.key}>{isPt ? ct.label_pt : ct.label_fr}</option>
@@ -423,12 +439,12 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Regime de IVA' : 'Régime de TVA'}</label>
               <select className={isV5 ? "v5-fi" : "v22-input"} value={settings.regime_tva}
                 onChange={e => saveSettings({ regime_tva: e.target.value })}>
-                {Object.entries(TVA_LABELS).map(([k, v]) => <option key={k} value={k}>{isPt ? v.pt : v.fr}</option>)}
+                {REGIMES_TVA[(settings.country || 'FR') as 'FR' | 'PT'].map(r => <option key={r.cle} value={r.cle}>{isPt ? r.pt : r.fr}</option>)}
               </select>
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Taxa de IRC' : 'Taux IS'} (%)</label>
-              <input type="number" className={isV5 ? "v5-fi" : "v22-input"} value={settings.taux_is || ''}
+              <input type="number" className={isV5 ? "v5-fi" : "v22-input"} value={settings.taux_is ?? ''}
                 onChange={e => saveSettings({ taux_is: Number(e.target.value) })}
                 placeholder="25" />
             </div>
@@ -746,6 +762,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                     <th>M.O.</th>
                     <th>{isPt ? 'Encarg.' : 'Charges'}</th>
                     <th>{isPt ? 'Subsíd.' : 'Indemn.'}</th>
+                    <th>{isPt ? 'Materiais' : 'Matériaux'}</th>
+                    <th>{isPt ? 'Gasolina' : 'Carburant'}</th>
+                    <th>{isPt ? 'Portagens' : 'Péages'}</th>
                     <th>{isPt ? 'Desp.' : 'Dép.'}</th>
                     <th>{isPt ? 'Lucro' : 'Bénéf.'}</th>
                     <th>{isPt ? 'Margem' : 'Marge'}</th>
@@ -759,6 +778,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                     const s = getScore(d)
                     const marge = d.ca_reel > 0 ? (d.benefice_net / d.ca_reel) * 100 : 0
                     const isSelected = d.chantier_id === selectedId
+                    const postes = postesDe(d)
                     return (
                       <tr key={d.chantier_id} onClick={() => setSelectedId(isSelected ? null : d.chantier_id)}
                         style={{ cursor: 'pointer', background: isSelected ? 'var(--v5-highlight-yellow)' : undefined }}>
@@ -768,6 +788,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                         <td style={{ color: '#C62828' }}>{fmt(d.cout_main_oeuvre_brut, dl)}</td>
                         <td style={{ color: '#EF6C00' }}>{fmt(d.cout_charges_patronales, dl)}</td>
                         <td style={{ color: '#999' }}>{fmt(d.cout_indemnites, dl)}</td>
+                        <td>{fmt(postes.materiaux, dl)}</td>
+                        <td>{montantOuTiret(postes.carburant)}</td>
+                        <td>{montantOuTiret(postes.peages)}</td>
                         <td style={{ color: '#EF6C00' }}>{fmt(d.total_depenses, dl)}</td>
                         <td style={{ fontWeight: 600, color: d.benefice_net >= 0 ? '#2E7D32' : '#C62828' }}>{fmt(d.benefice_net, dl)}</td>
                         <td style={{ fontWeight: 600, color: marge >= 15 ? '#2E7D32' : marge >= 0 ? '#EF6C00' : '#C62828' }}>{marge.toFixed(1)}%</td>
@@ -791,8 +814,10 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 <Row label={isPt ? 'M.O. bruta' : 'M.O. brute'} value={`${fmt(selected.cout_main_oeuvre_brut, dl)} €`} color="#C62828" />
                 <Row label={isPt ? 'Encargos patronais' : 'Charges patronales'} value={`${fmt(selected.cout_charges_patronales, dl)} €`} color="#EF6C00" />
                 <Row label={isPt ? 'Subsídios' : 'Indemnités'} value={`${fmt(selected.cout_indemnites, dl)} €`} color="#999" />
-                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(selected.total_materiaux, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(selected.total_autres, dl)} €`} color="#666" />
+                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(postesDe(selected).materiaux, dl)} €`} color="#EF6C00" />
+                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={montantOuTiret(postesDe(selected).carburant, ' €')} color="#EF6C00" />
+                <Row label={isPt ? 'Portagens' : 'Péages'} value={montantOuTiret(postesDe(selected).peages, ' €')} color="#EF6C00" />
+                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(postesDe(selected).autres, dl)} €`} color="#666" />
                 <div style={{ borderTop: '2px solid #E8E8E8', marginTop: 8, paddingTop: 8 }}>
                   <Row label={isPt ? 'LUCRO LÍQUIDO' : 'BÉNÉFICE NET'} value={`${fmt(selected.benefice_net, dl)} €`}
                     color={selected.benefice_net >= 0 ? '#2E7D32' : '#C62828'} bold />

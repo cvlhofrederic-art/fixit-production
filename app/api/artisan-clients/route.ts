@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import type { User } from '@supabase/supabase-js'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
-import { ficheSocieteDuSousCompte } from '@/lib/btp/fiche-societe'
+import { ficheSocieteDuSousCompte, reponsePanneDeLaFiche } from '@/lib/btp/fiche-societe'
 import { niveauSur } from '@/lib/btp/perimetre-compte'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
@@ -16,12 +16,13 @@ import { logger } from '@/lib/logger'
  * Compte invité dans une société BTP (sans fiche à lui) : la fiche de SA société, s'il a le module clients en lecture
  * (lib/permissions.ts : co-gérant et secrétaire). `demandee` : fiche désignée par l'écran, qui envoie `artisan.id`,
  * c'est-à-dire son propre compte — ou la fiche de la société ; rien d'autre ne la désigne. null pour tout autre compte,
- * qui garde le contrôle d'origine (règle n° 1).
+ * qui garde le contrôle d'origine (règle n° 1). Droits du compte momentanément illisibles : la réponse 503 à rendre
+ * (« réessayez »), pas un refus.
  */
-async function ficheDeLaSocieteVisible(user: User, demandee: string | null): Promise<string | null> {
+async function ficheDeLaSocieteVisible(user: User, demandee: string | null): Promise<string | NextResponse | null> {
   if (getUserRole(user) !== 'pro_societe') return null
   const fiche = await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) => niveauSur(perimetre, 'clients') !== 'NONE')
-  if (!fiche?.ok) return null
+  if (!fiche?.ok) return reponsePanneDeLaFiche(fiche)
   if (demandee !== null && demandee !== fiche.ficheId && demandee !== user.id) return null
   return fiche.ficheId
 }
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest) {
         .eq('user_id', user.id)
         .single()
       const idFicheSociete = ficheDuCompte ? null : await ficheDeLaSocieteVisible(user, null)
+      if (idFicheSociete instanceof NextResponse) return idFicheSociete
       const artisanProfile = ficheDuCompte ?? (idFicheSociete ? { id: idFicheSociete } : null)
       if (!artisanProfile) {
         return NextResponse.json({ error: 'Profil artisan introuvable' }, { status: 403 })
@@ -92,6 +94,7 @@ export async function GET(request: NextRequest) {
   const ficheVerifiee = artisanRow && artisanRow.user_id === user.id
     ? artisanId
     : await ficheDeLaSocieteVisible(user, artisanId)
+  if (ficheVerifiee instanceof NextResponse) return ficheVerifiee
   if (!ficheVerifiee) {
     return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
   }

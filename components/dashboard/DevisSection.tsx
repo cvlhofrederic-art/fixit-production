@@ -26,9 +26,11 @@ import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import {
   BoutonsTelechargementGroupe, CelluleSelection, EnteteSelection, FiltreStatut, IndiceResultat,
   cleDocumentBtp, useRechercheDocuments, useSelectionDocuments, useTelechargementGroupe,
@@ -508,6 +510,9 @@ function DevisSectionV5({
 }) {
   const { useBtpDesign } = useOrgRoleContext()
   const isPt = locale === 'pt'
+  // Fenêtre « Facturer » et libellé « Brouillon », écrits en français : portugais pour une société BTP sur /pt
+  // (lib/devis-btp-traduction-pt.json), français tel quel sinon ; l'artisan garde son écran (règle n° 1).
+  const tx = traducteurDevisBtp(orgRole === 'pro_societe' ? locale : 'fr')
   // Documents BTP émis en un clic (facture totale, acompte) : dans la langue de la société, pas dans celle de l'écran
   // (lib/btp/langue-documents.ts). Les messages affichés restent dans celle de l'écran (isPt).
   const langueDocuments = langueDocumentsBtp(artisan, locale)
@@ -656,7 +661,8 @@ function DevisSectionV5({
       })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data?.error || (isPt ? 'Erro' : 'Erreur'))
+        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro' : 'Erreur'), code: data?.code }, isPt))
         return
       }
       // Sync localStorage
@@ -742,7 +748,7 @@ function DevisSectionV5({
                     onBasculer={plage => selection.basculer(doc, plage)}
                     libelle={`${t('proDash.documentsListe.selectionner')} ${doc.docNumber || doc.clientName || ''}`.trim()}
                   />
-                  <td style={{ fontWeight: 600 }}>{doc.docNumber || 'Brouillon'}</td>
+                  <td style={{ fontWeight: 600 }}>{doc.docNumber || tx('Brouillon')}</td>
                   <td>{dateStr}</td>
                   <td>
                     {doc.clientName || t('proDash.devis.nonRenseigne')}
@@ -891,13 +897,13 @@ function DevisSectionV5({
       {/* « Facturer » — choix Facture totale / Facture d'acompte (méthode pro 2026, BTP). */}
       {factureChoiceDevis && (
         <div
-          role="dialog" aria-modal="true" aria-label="Type de facture"
+          role="dialog" aria-modal="true" aria-label={tx('Type de facture')}
           onClick={() => setFactureChoiceDevis(null)}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 8, padding: 24, maxWidth: 460, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.25)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>Facturer le devis {factureChoiceDevis.docNumber}</h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>Choisissez le type de facture à émettre.</p>
+            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button
                 type="button"
@@ -910,11 +916,11 @@ function DevisSectionV5({
                 }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
               >
-                Facture totale
+                {tx('Facture totale')}
                 <div style={{ fontSize: 12, color: '#666', fontWeight: 400, marginTop: 2 }}>
                   {orgRole === 'pro_societe'
-                    ? 'Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).'
-                    : 'Convertit le devis en facture (montant total).'}
+                    ? tx('Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).')
+                    : tx('Convertit le devis en facture (montant total).')}
                 </div>
               </button>
               <button
@@ -922,12 +928,12 @@ function DevisSectionV5({
                 onClick={() => { setAcompteParentDevis(factureChoiceDevis); setFactureChoiceDevis(null) }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--primary-yellow, #FFC107)', background: 'rgba(255,193,7,0.08)', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
               >
-                Facture d&apos;acompte
-                <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>Émet un acompte au % choisi (reprend l&apos;échéancier du devis).</div>
+                {tx("Facture d'acompte")}
+                <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>{tx("Émet un acompte au % choisi (reprend l'échéancier du devis).")}</div>
               </button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>Annuler</button>
+              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
             </div>
           </div>
         </div>
@@ -937,6 +943,7 @@ function DevisSectionV5({
           parent={acompteParentDevis as unknown as Parameters<typeof AcompteQuickModal>[0]['parent']}
           existingCount={0}
           emittedOrdres={emittedOrdresForDevis(acompteParentDevis.docNumber || '')}
+          langueDocument={orgRole === 'pro_societe' ? langueDocuments : undefined}
           onClose={() => setAcompteParentDevis(null)}
           onConfirm={async (params) => {
             // Émission directe d'une facture d'acompte depuis le devis (méthode

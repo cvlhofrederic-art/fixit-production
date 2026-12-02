@@ -376,6 +376,36 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     expect(soldeCompta().replaceAll(/\s/g, ' ')).toBe('0,00 €')
   })
 
+  // Solde d'ouverture (PR 848) et relevé annulé : 01/05 et 02/05 sont « déjà comprises » dans le solde d'ouverture du 02/05.
+  it('compte avec un solde d’ouverture : après l’annulation, son solde est le solde d’ouverture, sans ligne « déjà comprise » signalée', async () => {
+    await enregistrerCompteBancaire(
+      'C2',
+      {
+        nature: 'courant',
+        libelle: 'Compte principal',
+        iban: IBAN_FIXTURE,
+        bic: null,
+        etablissement: null,
+        soldeOuverture: { montant: '365,44', au: '2026-05-02' },
+      },
+      { id: banqueId },
+    )
+    await importerHorsEcran(CAMT_MAI)
+    await rendre()
+    const tableauComptes = () => screen.getByRole('table', { name: 'Comptes bancaires du mandat' })
+    const solde = () => tableauComptes().querySelector('td[data-label="Solde"] .mono')?.textContent?.replaceAll(/\s/g, ' ')
+    const dejaComprises = () => screen.queryByText(/lignes? de relevé datées? au plus tard du 02\/05\/2026, date du solde d’ouverture\./)
+    expect(solde()).toBe('472,94 €')
+    expect(dejaComprises()?.textContent).toContain('2 lignes de relevé datées')
+
+    await ouvrirConfirmation()
+    fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(solde()).toBe('365,44 €')
+    expect(dejaComprises()).toBeNull()
+  })
+
   it('refus au clic (encaissement imputé) : message « Annulation refusée », la fenêtre ne s’ouvre pas', async () => {
     const [virement] = await importerHorsEcran(CAMT_UN_RELEVE)
     const etat = useDonneesStore.getState()

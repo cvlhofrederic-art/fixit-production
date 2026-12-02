@@ -139,8 +139,12 @@ export async function changerEtatDocumentSociete(
   action: 'marquer_payee' | 'supprimer_brouillon',
   docType: 'devis' | 'facture',
   id: string,
+  /** « Payée » : jour du paiement (AAAA-MM-JJ), écrit en base avec le statut (fenêtre « Payée » des factures BTP). */
+  options: { datePaiement?: string } = {},
 ): Promise<ResultatLecture<true>> {
-  const envoye = await appeler('/api/pro/documents/etat', { action, docType, id })
+  const corps: Record<string, unknown> = { action, docType, id }
+  if (options.datePaiement) corps.datePaiement = options.datePaiement
+  const envoye = await appeler('/api/pro/documents/etat', corps)
   return envoye.ok ? { ok: true, valeur: true } : envoye
 }
 
@@ -164,9 +168,15 @@ export async function lireDocumentsDesChantiers(): Promise<ResultatLecture<Docum
 
 /**
  * Lie un devis de la société à un chantier de la société. Depuis le navigateur, la RLS filtrait la mise à jour sans
- * erreur : l'écran annonçait la liaison et rien n'avait changé.
+ * erreur : l'écran annonçait la liaison et rien n'avait changé. `seulementSiLibre` : un devis déjà rattaché à une
+ * autre obra y reste (refus `devis_deja_rattache`).
  */
-export async function lierDevisAuChantierSociete(devisId: string, chantierId: string): Promise<ResultatLecture<true>> {
-  const envoye = await appeler('/api/pro/documents/chantiers', { devisId, chantierId })
+export async function lierDevisAuChantierSociete(
+  devisId: string,
+  chantierId: string,
+  options: { seulementSiLibre?: boolean } = {},
+): Promise<ResultatLecture<true>> {
+  const corps = options.seulementSiLibre ? { devisId, chantierId, seulementSiLibre: true } : { devisId, chantierId }
+  const envoye = await appeler('/api/pro/documents/chantiers', corps)
   return envoye.ok ? { ok: true, valeur: true } : envoye
 }

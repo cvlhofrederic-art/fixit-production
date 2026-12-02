@@ -19,7 +19,12 @@ import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releve
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
-import { compteBanque, soldeCompteCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
+import {
+  compteBanque,
+  lignesAvantOuverture,
+  soldeCompteBancaireCentimes,
+  soldeCompteCentimes,
+} from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { lignesVivantes } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
@@ -258,7 +263,7 @@ describe('arrêtés du compte', () => {
     expect(await cloturerArreteCompte(arrete.id)).toMatchObject({ statut: 'Clôturé', soldeComptaCentimes: 0 })
   })
 
-  it('fiche de compte clôturée : acceptée sans arrêté clôturé ; avec, refus sans marche à suivre d’abandon, levé par la déclôture', async () => {
+  it('fiche de compte clôturée, arrêté clôturé qui couvre les lignes : refus sans marche à suivre d’abandon, que rien ne lève', async () => {
     await importer(CAMT_MAI)
     const [garde] = await listerRelevesImportes('C2')
     const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: (await solde('2026-05-31')) as number })
@@ -268,9 +273,79 @@ describe('arrêtés du compte', () => {
       'Ce compte est clôturé et 4 lignes de ce relevé sont datées au plus tard du 31/05/2026, date de son dernier arrêté clôturé : ' +
         'le relevé ne s’annule qu’après la déclôture de cet arrêté.',
     )
-    // État de cette branche (PR 857 non fusionnée) : la déclôture reste possible sur une fiche clôturée.
-    await decloturerArreteCompte(arrete.id)
+    // PR 857 : les arrêtés d'un compte clôturé sont en lecture seule, la déclôture y est refusée.
+    const avant = await photo()
+    await expect(decloturerArreteCompte(arrete.id)).rejects.toThrow('Compte bancaire clôturé : aucune écriture d’arrêté (arrêtés en lecture seule).')
+    await expect(annulerReleveImporte('C2', garde.id, MOTIF)).rejects.toThrow(/^Ce compte est clôturé/)
+    expect(await photo()).toEqual(avant)
+  })
+
+  it('fiche de compte clôturée sans arrêté clôturé : acceptée', async () => {
+    await importer(CAMT_MAI)
+    const [garde] = await listerRelevesImportes('C2')
+    await cloturerCompteBancaire(banqueId)
     await expect(annulerReleveImporte('C2', garde.id, MOTIF)).resolves.toMatchObject({ releve: { annulation: { lignes: 4 } } })
+  })
+})
+
+/**
+ * Solde d'ouverture (PR 848) et relevé annulé (PR 913). Solde du compte = solde d'ouverture + lignes datées après son
+ * jour, hors lignes annulées ET leurs écritures contraires. Le piège : une ligne datée avant le solde d'ouverture n'entre
+ * pas dans le solde, mais son écriture contraire, datée du jour de l'annulation, y entrerait seule.
+ * Relevé de mai : 01/05 +350,00 ; 02/05 -1 234,56 ; 03/05 +120,00 ; 05/05 -12,50. Ouverture au 02/05 : 365,44 €.
+ */
+describe('solde d’ouverture du compte et relevé annulé', () => {
+  const OUVERTURE = { centimes: 36_544, au: '2026-05-02' }
+  /** Solde du compte, tel que l'écran le lit : sur les lignes vivantes. */
+  const soldeDuCompte = async (jusquau?: string) => soldeCompteBancaireCentimes(lignesVivantes(await ecritures()), banqueId, OUVERTURE, jusquau)
+
+  beforeEach(async () => {
+    await enregistrerCompteBancaire(
+      'C2',
+      {
+        nature: 'courant',
+        libelle: 'Compte principal',
+        iban: IBAN_FIXTURE,
+        bic: null,
+        etablissement: null,
+        soldeOuverture: { montant: '365,44', au: OUVERTURE.au },
+      },
+      { id: banqueId },
+    )
+    await importer(CAMT_MAI)
+  })
+
+  it('le solde revient au solde d’ouverture, à toute date, et aucune ligne n’est plus « déjà comprise » dans ce solde', async () => {
+    expect(await soldeDuCompte()).toBe(47_294)
+    expect(lignesAvantOuverture(lignesVivantes(await ecritures()), banqueId, OUVERTURE)).toBe(2)
+    const [garde] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', garde.id, MOTIF)
+    for (const date of [undefined, '2026-05-02', '2026-05-31', AUJOURDHUI_ISO]) expect(await soldeDuCompte(date)).toBe(OUVERTURE.centimes)
+    expect(lignesAvantOuverture(lignesVivantes(await ecritures()), banqueId, OUVERTURE)).toBe(0)
+    // Lu sur toutes les écritures, le solde serait faux : les écritures contraires des lignes d'avant l'ouverture y entrent seules.
+    expect(soldeCompteBancaireCentimes(await ecritures(), banqueId, OUVERTURE)).not.toBe(OUVERTURE.centimes)
+    expect(lignesAvantOuverture(await ecritures(), banqueId, OUVERTURE)).toBe(2)
+  })
+
+  it('arrêté en cours avant l’annulation, puis arrêté du jour de l’annulation : solde compta = solde d’ouverture, à la clôture comme à l’ouverture', async () => {
+    const mai = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: OUVERTURE.centimes })
+    expect(mai.soldeComptaCentimes).toBe(47_294)
+    await expect(cloturerArreteCompte(mai.id)).rejects.toThrow()
+    const [garde] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', garde.id, MOTIF)
+    expect(await cloturerArreteCompte(mai.id)).toMatchObject({ statut: 'Clôturé', soldeComptaCentimes: OUVERTURE.centimes })
+    // Le jour de l'annulation est aussi la date des écritures contraires.
+    const juin = await ouvrirArreteCompte(banqueId, { dateArrete: AUJOURDHUI_ISO, soldeBanqueCentimes: OUVERTURE.centimes })
+    expect(juin.soldeComptaCentimes).toBe(OUVERTURE.centimes)
+    expect(await cloturerArreteCompte(juin.id)).toMatchObject({ statut: 'Clôturé', soldeComptaCentimes: OUVERTURE.centimes })
+  })
+
+  it('relevé importé de nouveau après l’annulation : le solde est celui d’un seul import', async () => {
+    const [garde] = await listerRelevesImportes('C2')
+    await annulerReleveImporte('C2', garde.id, MOTIF)
+    await importer(CAMT_MAI)
+    expect(await soldeDuCompte()).toBe(47_294)
+    expect(lignesAvantOuverture(lignesVivantes(await ecritures()), banqueId, OUVERTURE)).toBe(2)
   })
 })
 

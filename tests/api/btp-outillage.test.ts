@@ -150,6 +150,51 @@ describe('GET /api/btp/outillage — qui voit quoi', () => {
   })
 })
 
+describe('GET /api/btp/outillage — droits de l’encarregado illisibles (panne, 28/11/2026)', () => {
+  // Ligne d'équipe illisible : `permissions` vide, la route répondait 403 « Vous n'avez pas accès à ce module. Demandez-le
+  // à votre gérant. » ; dérogations seules illisibles : les défauts du rôle s'appliquaient, et l'outillage que le gérant
+  // avait fermé se rouvrait (200). Désormais 503 `perimetre_illisible`, à réessayer.
+  /** L'encarregado sous un compte neuf (resolveCompanyId garde 60 s une société lue) ; rend l'id de sa ligne d'équipe. */
+  const chefSousUnCompteNeuf = () => {
+    const id = randomUUID()
+    const ligne = randomUUID()
+    etat.user = { ...CHEF, id }
+    etat.tables.pro_team_members.push({ id: ligne, company_id: SOC_A, user_id: id, email: CHEF.email, role: 'CHEF_CHANTIER', is_active: true })
+    return ligne
+  }
+  const lireReponse = () =>
+    GET(new NextRequest('https://vitfix.io/api/btp/outillage?fuseau=Europe%2FLisbon', { headers: { Authorization: 'Bearer tok' } }))
+
+  it('ligne d’équipe illisible : 503 perimetre_illisible, pas acces_refuse ; la panne passée, son chantier revient', async () => {
+    chefSousUnCompteNeuf()
+    // resolveCompanyId puis la relecture de sa ligne : les deux échouent.
+    etat.pannes.set('pro_team_members', 2)
+    const res = await lireReponse()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('5')
+    expect(await res.json()).toEqual({ error: 'perimetre_illisible' })
+    expect(etat.pannes.get('pro_team_members')).toBe(0)
+    expect(ecrituresOutillage()).toEqual([])
+
+    const apres = await lire()
+    expect(apres.status).toBe(200)
+    expect(apres.json.chantiers.map((c: Ligne) => c.id)).toEqual([C_VILLA])
+  })
+
+  it('dérogations illisibles : 503, l’outillage fermé par le gérant ne se rouvre pas aux défauts du rôle', async () => {
+    const ligne = chefSousUnCompteNeuf()
+    etat.tables.pro_role_permissions.push({ id: randomUUID(), member_id: ligne, company_id: SOC_A, module_id: 'outillage', access_level: 'NONE' })
+    // Sans panne, la fermeture posée par le gérant s'applique.
+    expect(await lire()).toMatchObject({ status: 403, json: { error: 'acces_refuse' } })
+
+    etat.pannes.set('pro_role_permissions', 1)
+    const res = await lireReponse()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'perimetre_illisible' })
+    expect(etat.pannes.get('pro_role_permissions')).toBe(0)
+  })
+})
+
 describe('POST valider — la vérification du vendredi', () => {
   it('l’encarregado valide son chantier : constat signé, liste figée, pour le vendredi de la semaine', async () => {
     const corps = toutPresent()
@@ -346,5 +391,63 @@ describe('POST creer / modifier / retirer — le répertoire', () => {
     etat.user = { id: U_SEC, email: 'sec@a.example', app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOC_A } }
     expect((await lire()).json).toMatchObject({ gestion: true })
     expect((await envoyer({ action: 'creer', outil: outilValide })).status).toBe(201)
+  })
+})
+
+describe('catégorie d’un outil (migration 20261128d, 28/11/2026)', () => {
+  const ligne = (id: string) => (etat.tables.outillage_btp as Ligne[]).find(o => o.id === id) as Ligne
+
+  it('le gérant classe un outil : catégorie enregistrée et rendue ; un véhicule n’en garde jamais', async () => {
+    etat.user = GERANT_A
+    const { status, json } = await envoyer({ action: 'creer', outil: { ...outilValide, categorie: 'electroportatif' } })
+    expect(status).toBe(201)
+    expect(json.outil).toMatchObject({ nom: 'Rebarbadora', categorie: 'electroportatif' })
+    expect(ligne(json.outil.id)).toMatchObject({ categorie: 'electroportatif' })
+    const vehicule = await envoyer({ action: 'creer', outil: { ...outilValide, type: 'vehicule', nom: 'Carrinha 2', categorie: 'machines' } })
+    expect(vehicule.status).toBe(201)
+    expect(ligne(vehicule.json.outil.id)).toMatchObject({ type: 'vehicule', categorie: null })
+    expect((await lire()).json.outils.find((o: Ligne) => o.id === json.outil.id)).toMatchObject({ categorie: 'electroportatif' })
+  })
+
+  it('modifier : catégorie changée ou vidée ; absente du formulaire (écran d’avant), elle reste ; devenue véhicule, effacée', async () => {
+    etat.user = GERANT_A
+    ligne(O_BETONEIRA).categorie = 'machines'
+    const betoneira = { type: 'outil', nom: 'Betoneira', reference: null, quantite: 1, chantierId: C_VILLA, etat: 'ok', notes: null }
+    expect((await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...betoneira, notes: 'Revista' } })).status).toBe(200)
+    expect(ligne(O_BETONEIRA)).toMatchObject({ categorie: 'machines', notes: 'Revista' })
+    expect((await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...betoneira, categorie: 'autre' } })).status).toBe(200)
+    expect(ligne(O_BETONEIRA).categorie).toBe('autre')
+    expect((await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...betoneira, categorie: null } })).status).toBe(200)
+    expect(ligne(O_BETONEIRA).categorie).toBeNull()
+    ligne(O_BETONEIRA).categorie = 'machines'
+    expect((await envoyer({ action: 'modifier', id: O_BETONEIRA, outil: { ...betoneira, type: 'vehicule' } })).status).toBe(200)
+    expect(ligne(O_BETONEIRA)).toMatchObject({ type: 'vehicule', categorie: null })
+  })
+
+  it('une catégorie inconnue : 400, rien d’écrit', async () => {
+    etat.user = GERANT_A
+    expect(await envoyer({ action: 'creer', outil: { ...outilValide, categorie: 'grua' } })).toMatchObject({ status: 400 })
+    expect(ecrituresOutillage()).toEqual([])
+  })
+
+  it('migration 20261128d non appliquée : lecture normale (sans catégorie), écriture d’une catégorie 409 migration_categorie', async () => {
+    etat.user = GERANT_A
+    etat.colonnesAbsentes.add('outillage_btp.categorie')
+    const { status, json } = await lire()
+    expect(status).toBe(200)
+    expect(json.outils.every((o: Ligne) => o.categorie === null)).toBe(true)
+    expect(await envoyer({ action: 'creer', outil: { ...outilValide, categorie: 'main' } })).toMatchObject({ status: 409, json: { error: 'migration_categorie' } })
+    // Un écran d'avant la catégorie (champ absent) enregistre encore un outil.
+    expect((await envoyer({ action: 'creer', outil: { ...outilValide, chantierId: null } })).status).toBe(201)
+    // La vérification du vendredi n'écrit pas dans outillage_btp : elle marche toujours.
+    etat.user = CHEF
+    expect((await envoyer(toutPresent())).status).toBe(201)
+  })
+})
+
+describe('colonne absente ailleurs que dans la catégorie : panne ordinaire, pas « migration des catégories »', () => {
+  it('vérification du vendredi qui échoue sur une colonne inconnue : 500, sans message trompeur', async () => {
+    etat.colonnesAbsentes.add('verifications_outillage_btp.observations')
+    expect(await envoyer(toutPresent())).toMatchObject({ status: 500, json: { error: 'Erreur serveur' } })
   })
 })

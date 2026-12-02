@@ -18,6 +18,8 @@ const etat = vi.hoisted(() => ({
   devis: [] as Array<Record<string, unknown>>,
   /** Devis liés à un chantier par le bouton Lier (lecture des documents rattachés, colonne chantier_id). */
   liens: [] as Array<Record<string, unknown>>,
+  /** Factures rattachées à un chantier (lecture des documents liés). */
+  liensFactures: [] as Array<Record<string, unknown>>,
   /** Colonnes demandées à chaque select de la table devis. */
   selections: [] as string[],
   /** La première lecture des devis échoue (base sans colonne raw_data). */
@@ -27,6 +29,10 @@ const etat = vi.hoisted(() => ({
   locale: 'fr',
   /** Lignes que la mise à jour de devis (bouton Lier du titulaire) dit avoir touchées : [] = la RLS a filtré. */
   lignesLiees: [] as Array<Record<string, unknown>>,
+  /** Mises à jour de la table devis envoyées depuis le navigateur, avec leurs filtres (eq, is). */
+  misesAJourDevis: [] as Array<{ valeurs: Record<string, unknown>; filtres: Record<string, unknown> }>,
+  /** L'ajout d'un chantier échoue (le hook rend null). */
+  ajoutRefuse: false,
   /** Compte invité : lecture et liaison par le serveur (lib/documents/societe-client.ts). */
   lireDocumentsDesChantiers: vi.fn(),
   lierDevisAuChantierSociete: vi.fn(),
@@ -39,7 +45,7 @@ vi.mock('@/lib/hooks/use-btp-data', () => {
     items: [] as unknown[],
     loading: false,
     error: null,
-    add: async (item: Record<string, unknown>) => ({ id: 'c-neuf', ...item }),
+    add: async (item: Record<string, unknown>) => (etat.ajoutRefuse ? null : { id: 'c-neuf', ...item }),
     update: async (id: string, changes: Record<string, unknown>) => { etat.modifications.push({ id, changes }); return true },
     remove: async () => true,
   }
@@ -52,22 +58,34 @@ vi.mock('@/lib/btp/geocodage', async (original) => ({
 vi.mock('@/lib/supabase', () => {
   const requete = (table: string) => {
     let colonnes = ''
-    let miseAJour = false
+    let miseAJour: Record<string, unknown> | null = null
+    /** Lecture des documents rattachés : seule à filtrer `chantier_id` non nul. */
+    let rattaches = false
+    const filtres: Record<string, unknown> = {}
     const chaine: Record<string, unknown> = {}
-    for (const m of ['eq', 'is', 'in', 'not', 'order', 'limit']) chaine[m] = () => chaine
-    chaine.select = (c: string) => { colonnes = c; if (table === 'devis') etat.selections.push(c); return chaine }
-    chaine.update = () => { miseAJour = true; return chaine }
+    for (const m of ['in', 'order', 'limit']) chaine[m] = () => chaine
+    chaine.eq = (colonne: string, valeur: unknown) => { filtres[colonne] = valeur; return chaine }
+    chaine.is = (colonne: string, valeur: unknown) => { filtres[colonne] = valeur; return chaine }
+    chaine.not = () => { rattaches = true; return chaine }
+    chaine.select = (c: string) => { colonnes = c; if (table === 'devis' && !miseAJour) etat.selections.push(c); return chaine }
+    chaine.update = (valeurs: Record<string, unknown>) => { miseAJour = valeurs; return chaine }
     chaine.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => {
-      if (miseAJour) return Promise.resolve({ data: etat.lignesLiees, error: null }).then(ok, ko)
+      if (miseAJour) {
+        etat.misesAJourDevis.push({ valeurs: miseAJour, filtres: { ...filtres } })
+        return Promise.resolve({ data: etat.lignesLiees, error: null }).then(ok, ko)
+      }
+      if (table === 'factures' && rattaches) return Promise.resolve({ data: etat.liensFactures, error: null }).then(ok, ko)
       if (table !== 'devis') return Promise.resolve({ data: [], error: null }).then(ok, ko)
-      if (colonnes.includes('chantier_id')) return Promise.resolve({ data: etat.liens, error: null }).then(ok, ko)
+      if (rattaches) return Promise.resolve({ data: etat.liens, error: null }).then(ok, ko)
       if (etat.sansRawData && colonnes.includes('raw_data')) {
         return Promise.resolve({ data: null, error: { message: 'column devis.raw_data does not exist' } }).then(ok, ko)
       }
-      // Sans raw_data, la base ne rend que les colonnes demandées : le lieu tiré du contenu disparaît.
-      const lignes = colonnes.includes('raw_data')
+      // Sans raw_data, la base ne rend que les colonnes demandées : le lieu tiré du contenu disparaît. De même pour
+      // l'obra du devis (chantier_id), rendue seulement si elle est demandée.
+      const avecLieu = colonnes.includes('raw_data')
         ? etat.devis
         : etat.devis.map(({ lieu_intervention: _l, adresse_client_devis: _a, ...reste }) => reste)
+      const lignes = colonnes.includes('chantier_id') ? avecLieu : avecLieu.map(({ chantier_id: _c, ...reste }) => reste)
       return Promise.resolve({ data: lignes, error: null }).then(ok, ko)
     }
     return chaine
@@ -118,12 +136,15 @@ beforeEach(() => {
   etat.chantiers = []
   etat.devis = [DEVIS_LILAS, BROUILLON_LYON, SANS_ADRESSE]
   etat.liens = []
+  etat.liensFactures = []
   etat.selections = []
   etat.sansRawData = false
   etat.geocodage = { latitude: 43.3, longitude: 5.38, precise: true }
   etat.modifications = []
   etat.locale = 'fr'
   etat.lignesLiees = [{ id: 'd-lilas' }]
+  etat.misesAJourDevis = []
+  etat.ajoutRefuse = false
   etat.lireDocumentsDesChantiers.mockReset().mockResolvedValue({ ok: true, valeur: { devis: [], factures: [] } })
   etat.lierDevisAuChantierSociete.mockReset().mockResolvedValue({ ok: true, valeur: true })
   localStorage.clear()
@@ -546,6 +567,197 @@ describe('« Lier un devis » à un chantier', () => {
 // « Les salariés doivent uniquement recevoir les alertes météo, le chantier qui les concerne, et surtout le
 // pointage » : la page passe importDevis={false} à la Météo et lectureSeule à l'écran des chantiers.
 
+// Demande de Frédéric du 28/11/2026 : une obra créée par « Importar orçamento » est rattachée à son devis. chantiers_btp
+// n'a pas de colonne devis_id en production : sans ce rattachement (devis.chantier_id), l'obra ne connaissait pas son
+// devis (Gantt, documents liés, rentabilité), et la pastille « Devis » de la liste ne s'affichait jamais.
+describe('obra créée depuis un devis — le devis lui est rattaché', () => {
+  const creer = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Créer le chantier/ })) }) }
+  const creerDepuis = async (devisId: string, compte: typeof artisan = artisan) => {
+    render(<ChantiersBTPV2 artisan={compte} orgRole="pro_societe" />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nouveau chantier/ })) })
+    const liste = await screen.findByDisplayValue('— Sélectionner un devis —')
+    await act(async () => { fireEvent.change(liste, { target: { value: devisId } }) })
+    await creer()
+  }
+
+  it('titulaire : le devis importé est rattaché à l’obra créée, s’il est encore libre', async () => {
+    await creerDepuis('d-lilas')
+    await waitFor(() => expect(etat.misesAJourDevis).toHaveLength(1))
+    expect(etat.misesAJourDevis[0]).toEqual({ valeurs: { chantier_id: 'c-neuf' }, filtres: { id: 'd-lilas', chantier_id: null } })
+    expect(toast.success).toHaveBeenCalledWith('Devis DEV-2026-001 lié au chantier')
+    // La lecture des devis à importer demande leur obra : un devis déjà rattaché ailleurs se reconnaît.
+    const lecturesImport = etat.selections.filter(c => c.includes('items'))
+    expect(lecturesImport.length).toBeGreaterThan(0)
+    expect(lecturesImport.every(c => c.includes('chantier_id'))).toBe(true)
+    expect(screen.queryByRole('button', { name: /Créer le chantier/ })).toBeNull()
+  })
+
+  it('devis déjà rattaché à une autre obra : il y reste, l’obra est créée, un message le dit', async () => {
+    etat.devis = [{ ...DEVIS_LILAS, chantier_id: 'c-autre' }]
+    await creerDepuis('d-lilas')
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Le devis DEV-2026-001 est déjà lié à un autre chantier : il y reste lié.'))
+    expect(etat.misesAJourDevis).toEqual([])
+    expect(screen.queryByRole('button', { name: /Créer le chantier/ })).toBeNull()
+  })
+
+  it('titulaire : rattachement refusé (aucune ligne touchée) : l’obra est créée, l’avertissement renvoie à « Lier un devis »', async () => {
+    etat.lignesLiees = []
+    await creerDepuis('d-lilas')
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Chantier créé, mais le devis DEV-2026-001 n’a pas été lié : utilisez « Lier un devis ».'))
+    expect(toast.success).not.toHaveBeenCalledWith('Devis DEV-2026-001 lié au chantier')
+    expect(screen.queryByRole('button', { name: /Créer le chantier/ })).toBeNull()
+  })
+
+  it('titulaire : devis rattaché ailleurs pendant la saisie (liste vieillie) : il y reste, et le message le dit', async () => {
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nouveau chantier/ })) })
+    await act(async () => { fireEvent.change(await screen.findByDisplayValue('— Sélectionner un devis —'), { target: { value: 'd-lilas' } }) })
+    // Pendant la saisie, quelqu'un rattache DEV-2026-001 à une autre obra : l'écriture « si libre » ne touche rien.
+    etat.devis = [{ ...DEVIS_LILAS, chantier_id: 'c-autre' }]
+    etat.lignesLiees = []
+    await creer()
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Le devis DEV-2026-001 est déjà lié à un autre chantier : il y reste lié.'))
+    expect(etat.misesAJourDevis[0].filtres).toEqual({ id: 'd-lilas', chantier_id: null })
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('après le rattachement, les documents liés sont relus (pastille et liste de l’obra neuve)', async () => {
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    const lecturesLiees = () => etat.selections.filter(c => !c.includes('items') && c.includes('chantier_id')).length
+    await waitFor(() => expect(lecturesLiees()).toBeGreaterThan(0))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nouveau chantier/ })) })
+    await act(async () => { fireEvent.change(await screen.findByDisplayValue('— Sélectionner un devis —'), { target: { value: 'd-lilas' } }) })
+    const avant = lecturesLiees()
+    await creer()
+    await waitFor(() => expect(lecturesLiees()).toBe(avant + 1))
+  })
+
+  it('brouillon sans numéro : message sans numéro vide ni double espace', async () => {
+    etat.lignesLiees = [{ id: 'd-lyon' }]
+    await creerDepuis('d-lyon')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Devis lié au chantier'))
+  })
+
+  it('en portugais : le message de rattachement', async () => {
+    etat.locale = 'pt'
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nova obra/ })) })
+    const optionImport = await waitFor(() => {
+      const option = document.querySelector('option[value="d-lilas"]')
+      expect(option).toBeTruthy()
+      return option as HTMLOptionElement
+    })
+    await act(async () => { fireEvent.change(optionImport.closest('select')!, { target: { value: 'd-lilas' } }) })
+    // Liste vide : un second « Criar obra » invite à créer la première ; celui de la fenêtre est le dernier.
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /Criar obra/ }).at(-1)!) })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Orçamento DEV-2026-001 associado à obra'))
+  })
+
+  it('compte invité : le rattachement passe par le serveur, seulement si le devis est libre', async () => {
+    etat.lireDocumentsDesChantiers.mockResolvedValue({ ok: true, valeur: { devis: [{ ...DEVIS_LILAS, chantier_id: null }], factures: [] } })
+    await creerDepuis('d-lilas', INVITE)
+    await waitFor(() => expect(etat.lierDevisAuChantierSociete).toHaveBeenCalledWith('d-lilas', 'c-neuf', { seulementSiLibre: true }))
+    expect(etat.misesAJourDevis).toEqual([])
+    expect(toast.success).toHaveBeenCalledWith('Devis DEV-2026-001 lié au chantier')
+  })
+
+  it('compte invité : devis rattaché ailleurs entre-temps (refus devis_deja_rattache du serveur) : il y reste', async () => {
+    etat.lireDocumentsDesChantiers.mockResolvedValue({ ok: true, valeur: { devis: [DEVIS_LILAS], factures: [] } })
+    etat.lierDevisAuChantierSociete.mockResolvedValue({ ok: false, message: 'refus', code: 'devis_deja_rattache' })
+    await creerDepuis('d-lilas', INVITE)
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Le devis DEV-2026-001 est déjà lié à un autre chantier : il y reste lié.'))
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('compte invité refusé par le serveur : son motif, sans renvoi vers « Lier un devis » qu’il interdit', async () => {
+    etat.lireDocumentsDesChantiers.mockResolvedValue({ ok: true, valeur: { devis: [DEVIS_LILAS], factures: [] } })
+    etat.lierDevisAuChantierSociete.mockResolvedValue({ ok: false, message: 'refus', code: 'aucun_droit_liaison' })
+    await creerDepuis('d-lilas', INVITE)
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      'Chantier créé, mais le devis DEV-2026-001 n’a pas été lié. Votre rôle dans l\'entreprise ne permet pas de lier un devis à un chantier.'))
+  })
+
+  it('obra créée sans devis importé, ou création en échec : aucun rattachement', async () => {
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nouveau chantier/ })) })
+    fireEvent.change(screen.getByPlaceholderText('ex: Immeuble R+3 — Gros oeuvre'), { target: { value: 'Obra à la main' } })
+    await creer()
+    expect(etat.misesAJourDevis).toEqual([])
+
+    etat.ajoutRefuse = true
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nouveau chantier/ })) })
+    await act(async () => { fireEvent.change(await screen.findByDisplayValue('— Sélectionner un devis —'), { target: { value: 'd-lilas' } }) })
+    await creer()
+    expect(etat.misesAJourDevis).toEqual([])
+    expect(etat.lierDevisAuChantierSociete).not.toHaveBeenCalled()
+    // La fenêtre reste ouverte pour réessayer.
+    expect(screen.getByRole('button', { name: /Créer le chantier/ })).toBeTruthy()
+  })
+
+  it('pastille « Devis » de la liste : un devis rattaché à l’obra (chantier_id), et plus le devis_id que la base n’a pas', async () => {
+    // « En attente » : une obra « En cours » dont la fin est passée prend « ⚠️ » dans son titre (dépendrait du jour).
+    const enAttente = { ...VILLA, statut: 'En attente' }
+    etat.chantiers = [enAttente, { ...enAttente, id: 'c-mas', titre: 'Mas', devis_id: 'd-lyon' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    const pastilleDe = (titre: string) => {
+      const ligne = screen.getAllByRole('row').find(r => within(r).queryByText(titre, { selector: 'span' }))
+      return ligne ? [...ligne.querySelectorAll('.v5-badge-blue, .v22-tag-blue')].map(b => b.textContent?.trim()) : null
+    }
+    await waitFor(() => expect(pastilleDe('Villa')).toEqual(['Devis']))
+    expect(pastilleDe('Mas')).toEqual([])
+  })
+})
+
+// Décision de Frédéric du 29/11/2026 : supprimer une obra délie ses devis (app/api/btp). La confirmation le dit, et
+// seulement quand l'obra a des devis liés.
+describe('supprimer une obra qui a des devis liés', () => {
+  const confirmer = async (titre: string) => {
+    const ligne = screen.getAllByRole('row').find(r => within(r).queryByText(titre, { selector: 'span' }))!
+    await act(async () => { fireEvent.click(within(ligne).getByRole('button', { name: 'Supprimer' })) })
+  }
+  const avertissement = /Les devis liés seront déliés de ce chantier \(ils ne sont pas supprimés\)\./
+
+  it('la confirmation dit que les devis seront déliés, pas supprimés ; rien de tel pour une obra sans devis', async () => {
+    const enAttente = { ...VILLA, statut: 'En attente' }
+    etat.chantiers = [enAttente, { ...enAttente, id: 'c-mas', titre: 'Mas' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+
+    await confirmer('Villa')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.getByText(avertissement)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '✕' })) })
+
+    await confirmer('Mas')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.queryByText(avertissement)).toBeNull()
+  })
+
+  it('une facture est liée aussi : pas de phrase sur les devis (la suppression sera refusée par la facture)', async () => {
+    etat.chantiers = [{ ...VILLA, statut: 'En attente' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    etat.liensFactures = [{ id: 'f-1', numero: 'FACT-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoyee', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+    await confirmer('Villa')
+    expect(screen.getByText('Voulez-vous vraiment supprimer ce chantier ?')).toBeTruthy()
+    expect(screen.queryByText(avertissement)).toBeNull()
+  })
+
+  it('en portugais', async () => {
+    etat.locale = 'pt'
+    etat.chantiers = [{ ...VILLA, statut: 'En attente' }]
+    etat.liens = [{ id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', total_ht_cents: 1_250_000, status: 'envoye', chantier_id: 'c-villa' }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await waitFor(() => expect(document.querySelector('.v5-badge-blue, .v22-tag-blue')).toBeTruthy())
+    const ligne = screen.getAllByRole('row').find(r => within(r).queryByText('Villa', { selector: 'span' }))!
+    await act(async () => { fireEvent.click(within(ligne).getByRole('button', { name: 'Eliminar' })) })
+    expect(screen.getByText('Os orçamentos associados ficam desassociados desta obra (não são eliminados).')).toBeTruthy()
+  })
+})
+
 describe('salarié de terrain — la météo de ses chantiers, sans import de devis', () => {
   it('ni bouton d’import, ni lieux de devis gardés sur l’appareil : seules les prévisions de ses chantiers', async () => {
     localStorage.setItem('vitfix_btp_meteo_devis_art-1', JSON.stringify([
@@ -620,5 +832,79 @@ describe('salarié de terrain — ses chantiers en consultation', () => {
     expect(screen.getAllByRole('combobox')).toHaveLength(2)
     expect(screen.getByText('Budget')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Lier un devis/ })).toBeTruthy()
+  })
+})
+
+// ═══ Alerte météo par notification, chantier par chantier (26/11/2026) ═══
+// « soumettre un chantier à l'alerte météo par notif ou pas si cela le concerne, exemple on fait une dalle béton mais
+// il pleut » : une case dans la fiche, enregistrée avec le chantier, signalée dans la liste.
+
+const caseAlerte = () => screen.getByRole('checkbox', { name: /Alerte météo par notification/ }) as HTMLInputElement
+
+describe('fiche chantier — alerte météo par notification', () => {
+  it('cochée sur un chantier existant : seule la case est enregistrée', async () => {
+    etat.chantiers = [VILLA]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Modifier' })) })
+    expect(caseAlerte().checked).toBe(false)
+    fireEvent.click(caseAlerte())
+    await enregistrer()
+    expect(etat.modifications).toEqual([{ id: 'c-villa', changes: { alerteMeteo: true } }])
+  })
+
+  it('chantier soumis à l’alerte : signalé dans la liste, case cochée à l’ouverture', async () => {
+    etat.chantiers = [{ ...VILLA, alerteMeteo: true }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    expect(await screen.findByTitle('Alerte météo par notification')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Modifier' })) })
+    expect(caseAlerte().checked).toBe(true)
+  })
+
+  it('cochée sans position GPS : la fiche le dit, dans une zone annoncée et reliée à la case', async () => {
+    await nouvelleFiche()
+    const zone = screen.getByRole('status')
+    expect(zone.textContent).toBe('')
+    expect(caseAlerte().getAttribute('aria-describedby')?.split(' ')).toContain(zone.id)
+    expect(zone.getAttribute('aria-live')).toBe('polite')
+    fireEvent.click(caseAlerte())
+    expect(zone.textContent).toContain('L’alerte a besoin de la position GPS du chantier')
+    expect(zone.textContent).toContain('sur place (chantier « En cours »), « Placer à ma position actuelle » (écran Pointage équipes, onglet Affectations)')
+  })
+
+  it('l’aide dit qui est prévenu et comment, et la règle d’un chantier « En attente »', async () => {
+    await nouvelleFiche()
+    const aide = caseAlerte().closest('label')?.textContent ?? ''
+    expect(aide).toContain('l’appli Vitfix Pro envoie une notification aux salariés affectés et à ceux qui gèrent tous les chantiers (gérant, secrétaire), et les salariés affectés reçoivent un e-mail')
+    expect(aide).toContain('Chantier « En attente » : seulement la veille de son premier jour (notification à ceux qui gèrent les chantiers, e-mail aux salariés).')
+  })
+
+  it('nom accessible de la case : son titre seul ; l’aide et la note GPS en description', async () => {
+    await nouvelleFiche()
+    const casePlacee = caseAlerte()
+    expect(casePlacee.getAttribute('aria-labelledby')).toBe('chantier-alerte-meteo-titre')
+    expect(document.getElementById('chantier-alerte-meteo-titre')?.textContent).toBe('🔔 Alerte météo par notification')
+    expect(casePlacee.getAttribute('aria-describedby')).toBe('chantier-alerte-meteo-aide chantier-alerte-meteo-gps')
+    expect(document.getElementById('chantier-alerte-meteo-aide')?.textContent).toContain('Pour un chantier exposé aux intempéries')
+  })
+
+  it('soumis à l’alerte sans position GPS : pastille grisée « sans GPS » dans la liste', async () => {
+    etat.chantiers = [{ ...VILLA, alerteMeteo: true, latitude: null, longitude: null }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    const pastille = await screen.findByTitle('Alerte météo sans position GPS : aucune alerte ne part')
+    expect(pastille.textContent).toBe('🔔 Météo — sans GPS')
+    expect(pastille.className).toContain('v5-badge-gray')
+    expect(screen.queryByTitle('Alerte météo par notification')).toBeNull()
+  })
+
+  it('en portugais', async () => {
+    etat.locale = 'pt'
+    etat.chantiers = [{ ...VILLA, alerteMeteo: true }]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    expect((await screen.findByTitle('Alerta meteorológico por notificação')).textContent).toBe('🔔 Meteorologia')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Nova obra/ })) })
+    const caseCochee = screen.getByRole('checkbox', { name: /Alerta meteorológico por notificação/ })
+    fireEvent.click(caseCochee)
+    expect(screen.getByRole('status').textContent).toContain('É necessária a posição GPS da obra para o alerta')
+    expect(screen.getByRole('status').textContent).toContain('« Colocar na minha posição atual » (ecrã Registo de horas, separador Atribuições)')
   })
 })

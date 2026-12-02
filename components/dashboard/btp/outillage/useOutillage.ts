@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ContexteOutillage, LigneVerifieeSaisie, OutilSaisi } from '@/lib/btp/outillage-regles'
+import type { ChampsEmplacement, PointSaisi } from '@/lib/btp/outillage-emplacements'
 // Mêmes en-têtes et même fuseau que le pointage : le vendredi est celui du téléphone (Portugal ou France).
 import { enTetes, fuseauDuTelephone } from '../pointage/useContextePointage'
 
@@ -11,9 +12,14 @@ export type CorpsOutillage =
   | { action: 'creer'; outil: OutilSaisi }
   | { action: 'modifier'; id: string; outil: OutilSaisi }
   | { action: 'retirer'; id: string }
+  | ({ action: 'deplacer'; ids: string[] } & ChampsEmplacement)
+  | { action: 'creer_point'; point: PointSaisi }
+  | { action: 'modifier_point'; id: string; point: PointSaisi }
+  | { action: 'supprimer_point'; id: string }
   | { action: 'valider'; chantierId: string; lignes: LigneVerifieeSaisie[]; observations: string | null }
 
-export type ResultatOutillage = { ok: true } | { ok: false; code: string; status: number }
+/** Réussite : la réponse de la route (nombre d'éléments déplacés, ramenés au dépôt, sortis d'un véhicule…). */
+export type ResultatOutillage = { ok: true; reponse: Record<string, unknown> } | { ok: false; code: string; status: number }
 
 export type EnvoyerOutillage = (corps: CorpsOutillage) => Promise<ResultatOutillage>
 
@@ -52,9 +58,9 @@ export function useOutillage() {
         headers: { 'Content-Type': 'application/json', ...(await enTetes()) },
         body: JSON.stringify(corps.action === 'valider' ? { ...corps, fuseau } : corps),
       })
-      const reponse = await res.json().catch(() => null) as { error?: string } | null
-      if (!res.ok) return { ok: false, code: reponse?.error ?? 'erreur', status: res.status }
-      return { ok: true }
+      const reponse = await res.json().catch(() => null) as (Record<string, unknown> & { error?: string }) | null
+      if (!res.ok) return { ok: false, code: typeof reponse?.error === 'string' ? reponse.error : 'erreur', status: res.status }
+      return { ok: true, reponse: reponse ?? {} }
     } catch (err) {
       console.warn('[btp/outillage] envoi impossible :', err instanceof Error ? err.message : err)
       return { ok: false, code: 'reseau', status: 0 }
