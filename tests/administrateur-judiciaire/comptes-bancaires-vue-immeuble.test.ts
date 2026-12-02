@@ -21,6 +21,8 @@ const SUIVI = { createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09
 // IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
 const COURANT: Banque = { ...SUIVI, id: 'b-1', coproprieteId: 'c-1', nature: 'courant', iban: 'FR7630006000011234567890189', actif: true }
 const FONDS: Banque = { ...SUIVI, id: 'b-2', coproprieteId: 'c-1', nature: 'fonds_travaux', iban: 'FR1420041010050500013M02606', actif: true }
+const PLACEMENT: Banque = { ...SUIVI, id: 'b-3', coproprieteId: 'c-1', nature: 'placement', iban: 'FR1420041010050500013M02606', actif: true }
+const REPRIS: Banque = { ...SUIVI, id: 'b-4', coproprieteId: 'c-1', nature: 'repris_ancien_gestionnaire', iban: 'FR1420041010050500013M02606', actif: true }
 
 const entree = (surcharge: Partial<EntreeVueComptes> = {}): EntreeVueComptes => ({
   comptes: [COURANT],
@@ -63,6 +65,28 @@ describe('vue des comptes bancaires — obligation du fonds de travaux lue des d
 
   it('obligatoire et compte du fonds de travaux ouvert : aucune anomalie', () => {
     expect(codes(avecImmeuble({}, { comptes: [COURANT, FONDS] }))).toEqual([])
+  })
+
+  it('obligatoire et placement réservé au fonds (J71) : affiché comme tenant le fonds, aucun compte à ouvrir', () => {
+    const saisie = avecImmeuble({}, { comptes: [COURANT, { ...PLACEMENT, reserveAuFondsTravaux: true }] })
+    expect(vueComptesBancaires(saisie).comptes.map((compte) => [compte.nature, compte.tientLeFonds])).toEqual([
+      ['courant', false],
+      ['placement', true],
+    ])
+    expect(codes(saisie)).toEqual([])
+  })
+
+  it('obligatoire et placement sans la marque, ou réservé au fonds mais clôturé : le compte du fonds reste à ouvrir', () => {
+    expect(codes(avecImmeuble({}, { comptes: [COURANT, PLACEMENT] }))).toEqual(['fonds_travaux_manquant'])
+    expect(codes(avecImmeuble({}, { comptes: [COURANT, { ...PLACEMENT, reserveAuFondsTravaux: true, actif: false }] }))).toEqual(['fonds_travaux_manquant'])
+  })
+
+  // Provisoire, à faire trancher par le référent métier : le compte repris actif qui tenait le fonds le tient encore (J71).
+  it('obligatoire et compte repris qui tenait le fonds : jamais « tient le fonds » et « compte à ouvrir » à la fois', () => {
+    const saisie = avecImmeuble({}, { comptes: [COURANT, { ...REPRIS, tenaitFondsTravaux: true }] })
+    expect(vueComptesBancaires(saisie).comptes[1].tientLeFonds).toBe(true)
+    expect(codes(saisie)).toEqual([])
+    expect(codes(avecImmeuble({}, { comptes: [COURANT, REPRIS] }))).toEqual(['fonds_travaux_manquant'])
   })
 
   it('aucune habitation : non obligatoire, contrôle « fonds à ouvrir » non lancé', () => {

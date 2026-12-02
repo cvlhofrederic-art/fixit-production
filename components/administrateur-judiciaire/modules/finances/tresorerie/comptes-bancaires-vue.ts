@@ -36,7 +36,9 @@ import {
  *   répond « à établir » (obligatoire : null), avec son motif ;
  * - « la copropriété est dotée d'un fonds de travaux » (controlerComptesMandat) : le domaine n'a pas de valeur inconnue.
  *   La vue lui passe une valeur neutre, « non dotée » tant que l'obligation n'est pas établie : le contrôle « fonds de
- *   travaux manquant » est donc neutralisé ;
+ *   travaux manquant » est donc neutralisé. Obligation établie : le contrôle est lancé, et la vue lui transmet les
+ *   marques de chaque compte (repris qui tenait le fonds, placement réservé au fonds, J71), pour qu'un compte affiché
+ *   comme tenant le fonds ne soit jamais accompagné d'un « compte à ouvrir » ;
  * - solde de chaque compte : le solde affiché est celui de son sous-compte 512 (db/sous-comptes-banque.ts), somme des
  *   lignes de relevé importées sur ce compte, sans solde d'ouverture (aucune écriture d'ouverture n'existe) ; null sans
  *   aucune ligne. Ce n'est donc pas le solde réel d'un compte ouvert avant le premier relevé importé : la vue passe au
@@ -180,6 +182,8 @@ export function vueComptesBancaires(entree: EntreeVueComptes): VueComptesBancair
     iban: compte.iban,
     actif: compte.actif,
     soldeCentimes: SOLDE_NEUTRE_CONTROLE,
+    tenaitFondsTravaux: compte.tenaitFondsTravaux,
+    reserveAuFondsTravaux: compte.reserveAuFondsTravaux,
   }))
   return {
     comptes,
