@@ -51,11 +51,11 @@ import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux
  * courant est tenu pour un compte au nom du syndicat (auNomDuSyndicat), le titulaire d'un compte à la Caisse des dépôts
  * (R95 ci-dessus) ou d'un sous-compte du centralisateur n'étant pas établi.
  *
- * Réponse du référent métier du 28/11/2026 (point #858 · 7, choix A) : « Refuser une seconde fiche active du même IBAN,
- * avec un message. » Un IBAN désigne un seul compte : deux fiches actives pour le même compte sont presque toujours une
- * erreur de saisie (verifierIbanSansAutreFicheActive, appelé à l'enregistrement d'une fiche). Une fiche clôturée puis
- * recréée reste possible. Les contrôles qui lisent deux fiches actives d'un même IBAN (compteEncaissement, anomalie
- * fonds_travaux_confondu) restent : des fiches écrites avant ce refus peuvent encore exister.
+ * Réponse du référent métier du 28/11/2026 (p858-07, #858 · 7 de la page du 28/11, choix A) : « Refuser une seconde fiche
+ * active du même IBAN, avec un message. » Un IBAN désigne un seul compte : deux fiches actives pour le même compte sont
+ * presque toujours une erreur de saisie (verifierIbanSansAutreFicheActive, appelé à l'enregistrement d'une fiche). Une
+ * fiche clôturée puis recréée reste possible. Les contrôles qui lisent deux fiches actives d'un même IBAN
+ * (compteEncaissement, anomalie fonds_travaux_confondu) restent : des fiches écrites avant ce refus peuvent encore exister.
  *
  * 🔴 Non établi : l'articulation entre le compte au nom de l'administrateur (C. com. R. 814-41) et le compte séparé au nom
  *    du syndicat (L. 1965 art. 18, II, al. 3) : aucun texte lu ne dit si l'une cède devant l'autre ; l'intitulé exact des
@@ -206,7 +206,7 @@ function nomDeLaFiche(fiche: FicheCompteIban): string | null {
 }
 
 /**
- * Réponse du référent métier du 28/11/2026 (point #858 · 7, choix A) : refuse, par une erreur, l'IBAN saisi pour une fiche
+ * Réponse du référent métier du 28/11/2026 (p858-07, choix A) : refuse, par une erreur, l'IBAN saisi pour une fiche
  * active quand une autre fiche active de la copropriété le porte déjà. Les IBAN sont comparés normalisés (sans espace,
  * en majuscules), comme partout dans ce module. `fiches` : les fiches de la copropriété, actives et clôturées ;
  * `idModifie` : la fiche en cours de modification (null : création).

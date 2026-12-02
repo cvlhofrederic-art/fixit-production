@@ -39,6 +39,11 @@ import { formatEurosCentimes, libelleLot } from '@/lib/administrateur-judiciaire
  * Retour de la relecture du 28/11/2026 : un relevé de même période ou de même identifiant qu'un relevé placé plus haut dans
  * le même fichier, mais d'un autre contenu, a le même bandeau et la même pastille « Non repris, à vérifier » ; « Déjà dans
  * le fichier » ne désigne plus que le même relevé répété.
+ * Réponses du référent métier du 01/12/2026, sans élément d'écran nouveau ni texte changé (analyse-releve.ts,
+ * `limiteEmpreintes`) : q858-07 B (#858 · 7 de la page du 01/12), le bandeau des lignes sans relevé gardé ne s'affiche que
+ * pour la période des relevés nouveaux du fichier, ceux qui seront importés ; q858-08 C (#858 · 8 de la même page), il
+ * s'affiche aussi pour les lignes des autres fiches du même IBAN, actives ou clôturées, dites « de ce compte » comme celles
+ * de la fiche choisie.
  */
 
 const STYLE_DISCRET = { fontSize: 11, color: 'var(--navy-300)' } as const

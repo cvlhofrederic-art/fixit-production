@@ -42,7 +42,7 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Volontairement hors du store (aucune action ajoutée à EtatDonneesStore : sa forme est figée par l'oracle de la base
  * locale), comme db/sinistres.ts. Les règles (natures, IBAN, marques, modes) sont celles du domaine
  * (domain/comptes-bancaires.ts), qui lève l'erreur affichée : rien n'est écrit quand il refuse.
- * Réponse du référent métier du 28/11/2026 (point #858 · 7, choix A) : une seconde fiche active du même IBAN dans la
+ * Réponse du référent métier du 28/11/2026 (p858-07, choix A) : une seconde fiche active du même IBAN dans la
  * copropriété est refusée, à la création comme au changement d'IBAN (verifierIbanSansAutreFicheActive). Les fiches de la
  * copropriété sont relues et la fiche écrite dans une seule transaction : deux enregistrements lancés ensemble (double
  * clic) passent l'un après l'autre, et le second est refusé.
@@ -136,7 +136,7 @@ async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null
  * Crée ou modifie un compte de la copropriété. Une modification garde l'état du compte (actif ou clôturé) ; une marque
  * devenue sans objet (changement de nature) est remise à false. Refusé, sans écriture, pour une copropriété
  * introuvable, une nature inconnue, un IBAN invalide, une marque du fonds portée par une autre nature, ou un IBAN déjà
- * porté par une autre fiche active de la copropriété (réponse du 28/11/2026, point #858 · 7 A).
+ * porté par une autre fiche active de la copropriété (réponse du 28/11/2026, p858-07 A).
  * Solde d'ouverture (saisie.soldeOuverture, s'il est fourni) : contrôlé par le domaine (montant et date ensemble, date
  * ni invalide ni après aujourd'hui). À la création, il n'est écrit que s'il est saisi. À la modification, son changement
  * est refusé, sans aucune écriture du compte, sur un compte clôturé, daté après un arrêté du compte (réponse du référent

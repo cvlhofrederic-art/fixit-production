@@ -30,7 +30,10 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  *   (comptesAttendus) : un relevé d'un autre compte est refusé.
  * - Doublons d'un CSV : dedoublonnerReleve, inchangé, sur les lignes déjà enregistrées au sous-compte 512 du compte
  *   choisi et les lignes non rattachées (« 512 » seul, importées avant le choix du compte, dont le compte n'est pas
- *   connu) ; sans compte choisi, toutes les lignes de banque de la copropriété, comme avant.
+ *   connu) ; sans compte choisi, toutes les lignes de banque de la copropriété, comme avant. Réponse du référent métier
+ *   du 01/12/2026 (q858-08, #858 · 8 de la page du 01/12, choix C) : les lignes des autres fiches du même IBAN, actives ou
+ *   clôturées, sont lues « comme celles d'une seule fiche » (autresFichesDuMemeIban) ; un CSV ne reprend donc pas une ligne
+ *   déjà enregistrée sur l'une d'elles.
  * - Doublons d'un relevé structuré : dedoublonnerRelevesStructures, JAMAIS dedoublonnerReleve (qui confondrait deux
  *   mouvements identiques d'un relevé dont le solde vient d'être contrôlé). Décision du 26/11/2026 du référent métier
  *   (PR 799, points 10 B et 11 B) : les relevés importés sont gardés (table « relevesImportes ») avec, sur chaque ligne,
@@ -67,14 +70,23 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  *   compte ces relevés, pour l'annonce aux lecteurs d'écran.
  * - Lignes sans relevé gardé (CSV, import antérieur à la table : aucune empreinte, et aucune n'est inventée) : un relevé
  *   qui les contient n'est pas reconnu ; l'analyse d'un relevé structuré le dit (`limiteEmpreintes`), en distinguant les
- *   lignes du compte choisi des lignes non rattachées à un compte (« 512 » seul). 🔴 Non traité : de telles lignes sur
- *   une autre fiche du même IBAN ne sont pas signalées. Un mouvement de même date, montant et libellé qu'une telle ligne
- *   est gardé, avec un avertissement, comme avant. Réponse du référent métier du 28/11/2026 (point #858 · 6, choix A) :
- *   la limite n'est dite que « si la période du relevé analysé recouvre la date de ces lignes », c'est-à-dire si une de
- *   ces lignes au moins est datée dans la période d'un relevé lu du fichier, bornes comprises ; seules ces lignes
- *   décident de ce qui est dit (du compte, non rattachées, ou les deux). 🔵 Choix déduits, à valider : fichier de
- *   plusieurs relevés, la période de chacun compte, qu'il soit nouveau ou déjà importé ; une ligne à la date illisible
- *   est tenue pour datée dans la période (on ne peut pas l'exclure).
+ *   lignes du compte choisi des lignes non rattachées à un compte (« 512 » seul). Un mouvement de même date, montant et
+ *   libellé qu'une telle ligne est gardé, avec un avertissement, comme avant. Réponse du référent métier du 28/11/2026
+ *   (point #858 · 6, choix A) : la limite n'est dite que « si la période du relevé analysé recouvre la date de ces
+ *   lignes », c'est-à-dire si une de ces lignes au moins est datée dans la période d'un relevé du fichier, bornes
+ *   comprises ; seules ces lignes décident de ce qui est dit (du compte, non rattachées, ou les deux). 🔵 Choix déduit, à
+ *   valider : une ligne à la date illisible est tenue pour datée dans la période (on ne peut pas l'exclure).
+ * - Réponses du référent métier du 01/12/2026. Point q858-07 (#858 · 7 de la page du 01/12), choix B : « Ne compter que la
+ *   période des relevés qui seront importés (relevés nouveaux). » La période d'un relevé déjà importé ou à vérifier ne
+ *   fait plus dire la limite : aucun de ses mouvements n'est repris (un relevé répété dans le fichier a la période de son
+ *   premier exemplaire, qui seul décide). Point q858-08 (#858 · 8 de la même page), choix C : les lignes sans relevé gardé
+ *   des autres fiches du même IBAN, actives ou clôturées, font dire la limite comme celles du compte choisi (même bandeau,
+ *   même texte, aucun élément d'écran nouveau), et l'avertissement des mouvements semblables les lit de même. Une fiche
+ *   sans IBAN, ou que l'écran ne connaît pas, n'est rapprochée d'aucune autre. L'analyse garde la liste de ces fiches : si
+ *   elle change avant l'import, l'analyse est abandonnée (analyseValablePour, retour de la relecture du 02/12/2026).
+ *   Ne pas confondre avec les points #858 · 7 et #858 · 8 de la page du 28/11/2026 (p858-07 : refus d'une seconde fiche
+ *   active du même IBAN, domain/comptes-bancaires.ts ; p858-08 : solde d'ouverture proposé depuis le premier relevé, non
+ *   fait, après la fusion des PR 848 et 858).
  * - Import bloqué (`blocage`) : fichier structuré ou non reconnu dont la lecture a rendu une erreur (relevé refusé,
  *   fichier illisible) ; les relevés lus restent montrés. Compte choisi sans IBAN : un relevé structuré ne peut pas lui
  *   être rapproché. Un CSV garde son comportement : lignes non lues signalées, les autres importables.
@@ -166,6 +178,8 @@ export interface CompteNomme {
   libelle: string
   /** Fiche clôturée. */
   cloture: boolean
+  /** IBAN de la fiche : deux fiches du même IBAN sont un seul compte en banque (réponse du 01/12/2026, q858-08 C). Absent ou null : inconnu. */
+  iban?: string | null
 }
 
 /** Relevé analysé : lignes retenues et doublons écartés, rapprochements proposés, erreurs de lecture. */
@@ -174,6 +188,8 @@ export interface AnalyseReleve {
   compteId: string | null
   /** IBAN de ce compte au moment de l'analyse (seul compte attendu d'un relevé structuré) ; null : aucun. */
   compteIban: string | null
+  /** Autres fiches du même IBAN au moment de l'analyse, dont les lignes ont été lues (identifiants ; voir analyseValablePour). */
+  autresFiches: string[]
   format: FormatReleve
   retenues: LigneReleve[]
   doublons: LigneReleve[]
@@ -187,8 +203,8 @@ export interface AnalyseReleve {
   blocage: string | null
   /**
    * Relevé structuré : des lignes sans relevé gardé (CSV, import antérieur à la table), datées dans la période d'un relevé
-   * lu du fichier, existent sur le compte, ou sans compte ; un relevé qui les contient n'est pas reconnu (voir
-   * l'en-tête). Null : aucune.
+   * nouveau du fichier, existent sur le compte (la fiche choisie ou une autre fiche du même IBAN), ou sans compte ; un
+   * relevé qui les contient n'est pas reconnu (voir l'en-tête). Null : aucune.
    */
   limiteEmpreintes: LimiteEmpreintes | null
   /**
@@ -219,7 +235,10 @@ export interface EntreeAnalyseReleve {
   personnes: readonly CoproprietaireImputable[]
   /** Relevés importés gardés de la copropriété, toutes ses fiches de compte : tous sont comparés. Absent : aucun. */
   relevesImportes?: readonly ReleveImporte[]
-  /** Fiches de compte de la copropriété, actives et clôturées, pour dire sur laquelle un relevé a été importé. Absent : aucune. */
+  /**
+   * Fiches de compte de la copropriété, actives et clôturées : pour dire sur laquelle un relevé a été importé, et pour lire
+   * les lignes des autres fiches du même IBAN que le compte choisi. Absent : aucune.
+   */
   comptes?: readonly CompteNomme[]
 }
 
@@ -280,10 +299,32 @@ const ligneDeLEcriture = (ecriture: Pick<Ecriture, 'date' | 'libelle' | 'montant
   montant: ecriture.sens === 'debit' ? ecriture.montant : -ecriture.montant,
 })
 
-/** Lignes déjà enregistrées comparées au relevé : voir l'en-tête. */
-function lignesExistantes(entree: EntreeAnalyseReleve): LigneReleve[] {
-  const comptes = entree.compte ? new Set([compteBanque(entree.compte.id), COMPTE_BANQUE_NON_RATTACHE]) : null
-  return entree.lignesBanque.filter((ecriture) => comptes === null || comptes.has(ecriture.compte)).map(ligneDeLEcriture)
+/** IBAN comparé sans espace et en majuscules, comme partout dans le module. */
+const ibanNormalise = (iban: string | null | undefined): string => (iban ?? '').replaceAll(/\s+/g, '').toUpperCase()
+
+/**
+ * Identifiants des autres fiches de la copropriété qui portent l'IBAN du compte choisi, actives ou clôturées (réponse du
+ * référent métier du 01/12/2026, q858-08, #858 · 8 de la page du 01/12, choix C : leurs lignes sont lues « comme celles
+ * d'une seule fiche »). Aucun compte choisi, ou compte choisi sans IBAN : aucune.
+ */
+function autresFichesDuMemeIban(compte: EntreeAnalyseReleve['compte'], fiches: readonly CompteNomme[]): string[] {
+  const iban = ibanNormalise(compte?.iban)
+  if (iban === '') return []
+  return fiches.filter((fiche) => fiche.id !== compte?.id && ibanNormalise(fiche.iban) === iban).map((fiche) => fiche.id)
+}
+
+/** Sous-comptes 512 du compte choisi et des autres fiches du même IBAN ; null : aucun compte choisi. */
+const sousComptesDuMemeIban = (compte: EntreeAnalyseReleve['compte'], autresFiches: readonly string[]): ReadonlySet<string> | null =>
+  compte ? new Set([compte.id, ...autresFiches].map(compteBanque)) : null
+
+/**
+ * Lignes déjà enregistrées comparées au relevé : voir l'en-tête. `sousComptes` : ceux du compte choisi et des autres
+ * fiches du même IBAN ; null : aucun compte choisi, toutes les lignes de banque de la copropriété.
+ */
+function lignesExistantes(entree: EntreeAnalyseReleve, sousComptes: ReadonlySet<string> | null): LigneReleve[] {
+  return entree.lignesBanque
+    .filter((ecriture) => sousComptes === null || sousComptes.has(ecriture.compte) || ecriture.compte === COMPTE_BANQUE_NON_RATTACHE)
+    .map(ligneDeLEcriture)
 }
 
 /**
@@ -413,21 +454,27 @@ function messageReleveReconnu({ reconnu: { releve, comparaison }, garde }: Relev
 
 /**
  * Vrai si la date est dans la période d'un des relevés, bornes comprises (réponse du 28/11/2026, point #858 · 6 A). Date
- * illisible : tenue pour dans la période, faute de pouvoir l'exclure.
+ * illisible : tenue pour dans la période, faute de pouvoir l'exclure. Sans relevé : faux, aucune période à recouvrir.
  */
 function dansUnePeriode(date: unknown, releves: readonly ReleveCompte[]): boolean {
+  if (releves.length === 0) return false
   const iso = dateVersIso(date)
   return iso === null || releves.some((releve) => releve.dateOuverture <= iso && iso <= releve.dateCloture)
 }
 
 /**
  * Limite des lignes sans relevé gardé : voir l'en-tête ; null sans compte choisi, ou sans aucune de ces lignes datée dans
- * la période d'un relevé lu du fichier.
+ * la période d'un relevé nouveau du fichier (`nouveaux` : les relevés qui seront importés ; réponse du 01/12/2026,
+ * q858-07 B). `sousComptes` : ceux du compte choisi et des autres fiches du même IBAN (même réponse, q858-08 C).
  */
-function limiteDesEmpreintes(entree: EntreeAnalyseReleve, sousCompte: string | null, releves: readonly ReleveCompte[]): LimiteEmpreintes | null {
-  if (sousCompte === null) return null
-  const sansReleve = entree.lignesBanque.filter((ecriture) => !ecriture.releve && dansUnePeriode(ecriture.date, releves)),
-    duCompte = sansReleve.some((ecriture) => ecriture.compte === sousCompte),
+function limiteDesEmpreintes(
+  entree: EntreeAnalyseReleve,
+  sousComptes: ReadonlySet<string> | null,
+  nouveaux: readonly ReleveCompte[],
+): LimiteEmpreintes | null {
+  if (sousComptes === null) return null
+  const sansReleve = entree.lignesBanque.filter((ecriture) => !ecriture.releve && dansUnePeriode(ecriture.date, nouveaux)),
+    duCompte = sansReleve.some((ecriture) => sousComptes.has(ecriture.compte)),
     nonRattachees = sansReleve.some((ecriture) => ecriture.compte === COMPTE_BANQUE_NON_RATTACHE)
   if (duCompte) return nonRattachees ? 'compte_et_non_rattachees' : 'compte'
   return nonRattachees ? 'non_rattachees' : null
@@ -445,9 +492,13 @@ const classerReconnus = (reconnus: readonly ReleveReconnu[], gardes: readonly Re
  * fiches de compte) et les lignes qui en viennent (voir l'en-tête). Sans compte choisi, rien n'est comparé : l'import est
  * de toute façon impossible.
  */
-function lectureStructuree(lecture: LectureReleve, existantes: LigneReleve[], entree: EntreeAnalyseReleve): ResultatLecture {
-  const sousCompte = entree.compte ? compteBanque(entree.compte.id) : null,
-    gardes = entree.compte ? (entree.relevesImportes ?? []) : [],
+function lectureStructuree(
+  lecture: LectureReleve,
+  existantes: LigneReleve[],
+  entree: EntreeAnalyseReleve,
+  sousComptes: ReadonlySet<string> | null,
+): ResultatLecture {
+  const gardes = entree.compte ? (entree.relevesImportes ?? []) : [],
     resultat = dedoublonnerRelevesStructures(
       lecture.releves,
       // Seules les lignes venues d'un de ces relevés gardés donnent une empreinte, sur quelque fiche qu'elles soient.
@@ -481,9 +532,10 @@ function lectureStructuree(lecture: LectureReleve, existantes: LigneReleve[], en
       ...avertissementRessemblances(resultat.lignes, existantes),
     ],
     releves: lecture.releves.map((releve) => releveLu(releve, etat(releve))),
-    // Lignes du compte, ou non rattachées (compte inconnu), sans relevé gardé, datées dans la période d'un relevé lu : un
-    // relevé qui les contient n'est pas reconnu. Format non reconnu : aucun relevé lu, la limite n'a rien à dire.
-    limiteEmpreintes: lecture.format === 'inconnu' ? null : limiteDesEmpreintes(entree, sousCompte, lecture.releves),
+    // Lignes du compte (fiche choisie ou autre fiche du même IBAN), ou non rattachées (compte inconnu), sans relevé gardé,
+    // datées dans la période d'un relevé nouveau : un relevé qui les contient n'est pas reconnu. Format non reconnu, ou
+    // aucun relevé nouveau : la limite n'a rien à dire.
+    limiteEmpreintes: limiteDesEmpreintes(entree, sousComptes, resultat.nouveaux),
     relevesDejaImportes: messages(importesAvant),
     relevesAVerifier: messages(aVerifier),
     motifsAVerifier: MOTIFS_A_VERIFIER.filter((motif) => aVerifier.some(({ reconnu }) => reconnu.comparaison === motif)),
@@ -502,13 +554,16 @@ function blocageDuFichier(lecture: LectureReleve, compte: EntreeAnalyseReleve['c
 /** Analyse du relevé collé ou choisi, sur le compte choisi. */
 export function analyserReleve(entree: EntreeAnalyseReleve): AnalyseReleve {
   const lecture = lireReleve(entree.texte, { comptesAttendus: entree.compte?.iban ? [entree.compte.iban] : [] }),
-    existantes = lignesExistantes(entree),
-    resultat = lecture.format === 'csv' ? lectureCsv(lecture, existantes) : lectureStructuree(lecture, existantes, entree)
+    autresFiches = autresFichesDuMemeIban(entree.compte, entree.comptes ?? []),
+    sousComptes = sousComptesDuMemeIban(entree.compte, autresFiches),
+    existantes = lignesExistantes(entree, sousComptes),
+    resultat = lecture.format === 'csv' ? lectureCsv(lecture, existantes) : lectureStructuree(lecture, existantes, entree, sousComptes)
   return {
     ...resultat,
     avertissements: [...resultat.avertissements, ...avertissementAvantOuverture(resultat.retenues, entree.compte?.soldeOuverture)],
     compteId: entree.compte?.id ?? null,
     compteIban: entree.compte?.iban ?? null,
+    autresFiches,
     format: lecture.format,
     rapprochements: proposerImputations(resultat.retenues, [...entree.personnes]),
     erreurs: lecture.erreurs,
@@ -519,9 +574,16 @@ export function analyserReleve(entree: EntreeAnalyseReleve): AnalyseReleve {
 /**
  * Vrai si l'analyse vaut pour ce compte tel qu'il est maintenant : même compte et même IBAN. Un IBAN modifié après
  * l'analyse (« Modifier » de « Comptes bancaires du mandat ») la rend caduque : le relevé a été contrôlé contre l'ancien.
+ * Retour de la relecture du 02/12/2026 : il faut aussi les mêmes autres fiches de cet IBAN (`fiches` : celles de la
+ * copropriété, telles qu'elles sont maintenant). Leurs lignes ont été lues comme celles du compte : si l'IBAN de l'une
+ * d'elles est corrigé après l'analyse, une ligne écartée à cause d'elle serait perdue à l'import ; si une fiche reçoit cet
+ * IBAN, un doublon passerait. Leur libellé et leur clôture ne comptent pas.
  */
-export const analyseValablePour = (analyse: AnalyseReleve, compte: EntreeAnalyseReleve['compte']): boolean =>
-  analyse.compteId === (compte?.id ?? null) && analyse.compteIban === (compte?.iban ?? null)
+export function analyseValablePour(analyse: AnalyseReleve, compte: EntreeAnalyseReleve['compte'], fiches: readonly CompteNomme[]): boolean {
+  if (analyse.compteId !== (compte?.id ?? null) || analyse.compteIban !== (compte?.iban ?? null)) return false
+  const autresFiches = autresFichesDuMemeIban(compte, fiches)
+  return autresFiches.length === analyse.autresFiches.length && autresFiches.every((id) => analyse.autresFiches.includes(id))
+}
 
 /**
  * Analyse avec le blocage de la période arrêtée (décision du 26/11/2026, PR 799, rb-04 A ; règle et motif du domaine,
