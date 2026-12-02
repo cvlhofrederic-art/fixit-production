@@ -26,6 +26,7 @@ import { creerRattachement, FICHES_PORTEUSES, memeRattachement, type Rattachemen
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { MAJORITES_AG, type TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { ModeExerciceAdministrateurs } from '@/lib/administrateur-judiciaire/domain/mandat-judiciaire'
+import { entrepriseLieeSelonFiche, type FicheEntreprise } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { ROLES_CABINET, type RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import {
@@ -461,6 +462,18 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   vérifie qu'elles ont eu lieu). Sans montant voté, la loi n'oblige à rien : pas de seuil par défaut. En option, un seuil
  *   du cabinet (seuilPrevuTtcCentimes), désactivé par défaut, présenté comme une règle interne et jamais comme un texte
  *   (motif seuil_cabinet : aucun fondement cité).
+ * - Décision du 30/11/2026 (questions produit, F80) : la fiche entreprise porte le champ « lien avec le cabinet ou ses
+ *   collaborateurs » (fiche-entreprise.ts, FicheEntreprise.lienCabinet) : « aucun » ou « lien déclaré », avec la nature
+ *   du lien, la date de la déclaration et son auteur ; chaque demande le reprend automatiquement
+ *   (OptionsVisa.lienCabinetEntreprise, lu par lienEntreprise : motifs du visa et contrôle avant l'envoi). Le reste ne
+ *   change pas : alerte tant que le lien est inconnu, blocage si l'entreprise a changé depuis la réponse. Le lien tient à
+ *   l'entreprise, pas à la demande : le déclarer une fois évite les oublis et les réponses différentes pour une même
+ *   entreprise (D. 1967 art. 39, dernier alinéa : le syndic précise « la nature des liens » ; relu sur Légifrance le
+ *   02/12/2026). Déduit (🔵) : la fiche répond pour l'entreprise ACTUELLE de la demande seulement ; quand elle répond,
+ *   elle prévaut sur la réponse saisie à la main sur l'OS, périmée ou non ; quand elle ne dit rien, la réponse saisie sur
+ *   l'OS vaut comme avant (entrepriseLiee, entrepriseLieeDeclareePour) ; par prudence, un « lié » saisi sur l'OS pour
+ *   cette entreprise n'est pas effacé par une fiche « aucun » : la convention reste liée et l'écart est signalé
+ *   (lien_entreprise_contredit_fiche, alerte), à confirmer par le référent métier.
  *
  * 🔵 Déduit (règles de ce module) :
  * - N° (séquence par mandat : décision 1) : attribué au premier envoi (J56), une fois, puis figé ; un N° hors du format,
@@ -582,9 +595,6 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * - Question produit, courriers (même circuit, décision 4) : quels motifs déclenchent leur visa, et sur quels champs
  *   porte-t-il (empreinte) ? La décision du 30/11/2026 (questions produit, F78) règle le visa de l'ordre de service et
  *   n'en dit rien.
- * - Frédéric : la fiche entreprise portera-t-elle le lien avec le cabinet ou le syndic ? Sinon entrepriseLiee se déclare à
- *   la main, pour l'entreprise de la demande (alerte tant qu'il est inconnu, bloquant quand l'entreprise a changé depuis
- *   la réponse).
  *
  * Branché au point 46 : suivi-a-faire.ts, famille « demandes » et nature « relance_os » (relancesOsDues, lu par
  * depuisDemandes ; attendus et relanceAFixer en plus des champs d'ElementAFaire, dont aConfirmer, toujours faux, garde
@@ -601,6 +611,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * référence ; courrier de l'envoi ou de la rediffusion qui a porté l'OS, aussi pour une réception par courrier AR sans
  * AR ; première présentation tirée du courrier), puis devisCaducALaReception et preuveReceptionOs ; preuveDeDiffusion
  * avec la sortie et le courrier lié de toute ligne par courrier AR (« ar_ecart_courrier » : montrer ecartArCourrier) ;
+ * lienCabinetEntreprise tiré de la fiche de l'entreprise de la demande (Prestataire.fiche.lienCabinet ; F80), et saisie
+ * du champ sur la fiche (écran) ;
  * signataires (décision 8) : signatairesHabilites tiré du réglage du cabinet, avec la qualité de chacun (J67, R72),
  * administrateurDesigneId tiré du MANDAT (l'administrateur provisoire que la décision du président du tribunal
  * judiciaire désigne pour ce mandat, L. 1965 art. 29-1, I ; volet judiciaire de mandat-judiciaire.ts, Associé 1 et
@@ -1256,13 +1268,34 @@ function verifierLien(d: Demande, s: SortieOrdreService): void {
 }
 
 /**
- * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null : non renseignée, ou donnée pour
- * une autre entreprise (périmée).
+ * Lien porté par la fiche d'une entreprise (Décision du 30/11/2026, questions produit, F80) : l'entreprise de la fiche et
+ * son champ « lien avec le cabinet ou ses collaborateurs » (absent ou null : inconnu).
  */
-export const lienEntreprise = (
-  d: Pick<Demande, 'prestataireId'>,
-  c: Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>,
-): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+export interface LienCabinetEntreprise extends Pick<FicheEntreprise, 'lienCabinet'> {
+  prestataireId: string
+}
+
+/** Ce que la fiche dit du lien pour l'entreprise ACTUELLE de la demande (F80) ; null : fiche absente, d'une autre entreprise, ou sans déclaration. */
+const lienSelonFiche = (d: Pick<Demande, 'prestataireId'>, fiche: LienCabinetEntreprise | undefined): boolean | null =>
+  fiche !== undefined && d.prestataireId !== null && fiche.prestataireId === d.prestataireId ? entrepriseLieeSelonFiche(fiche) : null
+
+type ReponseLien = Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>
+
+/** Réponse saisie à la main sur l'OS pour l'entreprise actuelle de la demande ; null : non renseignée, ou périmée. */
+const lienSaisiSurOs = (d: Pick<Demande, 'prestataireId'>, c: ReponseLien): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+
+/**
+ * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande. La fiche de l'entreprise, quand elle
+ * répond, est reprise (F80) ; sinon la réponse saisie sur l'OS ; null : non renseignée, ou donnée pour une autre
+ * entreprise (périmée). Par prudence, un « lié » saisi sur l'OS pour cette entreprise n'est pas effacé par une fiche
+ * « aucun ».
+ */
+export function lienEntreprise(d: Pick<Demande, 'prestataireId'>, c: ReponseLien, fiche?: LienCabinetEntreprise): boolean | null {
+  const surOs = lienSaisiSurOs(d, c)
+  const selonFiche = lienSelonFiche(d, fiche)
+  if (selonFiche === null) return surOs
+  return selonFiche || surOs === true
+}
 
 /**
  * Autorisation de l'assemblée (L. 1965 art. 18-1 A, II ; D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null :
@@ -1352,6 +1385,11 @@ export interface OptionsVisa {
    * non contrôlé. Administrateurs désignés : auteurs du constat d'urgence toujours admis (Décision du 20/11/2026, partie C, F77).
    */
   mandat?: Pick<CadreMandatOs, 'pouvoirsAg' | 'administrateursIds'>
+  /**
+   * Lien avec le cabinet porté par la fiche de l'entreprise de la demande (Décision du 30/11/2026, questions produit,
+   * F80) : chaque demande le reprend ; absent, d'une autre entreprise ou sans déclaration : la réponse saisie sur l'OS vaut.
+   */
+  lienCabinetEntreprise?: LienCabinetEntreprise
 }
 
 /**
@@ -1459,10 +1497,16 @@ function motifsSeuilsArt21(prevu: number | null, decisions: readonly DecisionAnn
   return motifs
 }
 
-function motifsLegaux(d: Demande, cadre: CadreVisa, decisions: readonly DecisionAnnuelle[] | undefined, urgence: boolean): MotifVisa[] {
+function motifsLegaux(
+  d: Demande,
+  cadre: CadreVisa,
+  decisions: readonly DecisionAnnuelle[] | undefined,
+  urgence: boolean,
+  fiche: LienCabinetEntreprise | undefined,
+): MotifVisa[] {
   if (d.type !== 'intervention') return []
   const motifs = motifsSeuilsArt21(prevuDemande(d), decisions)
-  if (lienEntreprise(d, cadre) === true)
+  if (lienEntreprise(d, cadre, fiche) === true)
     motifs.push(
       motif(
         'convention_liee',
@@ -1494,7 +1538,7 @@ const decisionsDesSeuils = (options: OptionsVisa): readonly DecisionAnnuelle[] |
  * conseil syndical tombe sous urgence retenue (F77 : constat d'un signataire habilité quand la liste est fournie).
  */
 export function motifsVisa(d: Demande, cadre: CadreVisa, options: OptionsMotifsVisa = {}): MotifVisa[] {
-  const legaux = motifsLegaux(d, cadre, decisionsDesSeuils(options), urgenceRetenue(cadre, options))
+  const legaux = motifsLegaux(d, cadre, decisionsDesSeuils(options), urgenceRetenue(cadre, options), options.lienCabinetEntreprise)
   const tous = [...motifsDeGestion(d, options.regles ?? REGLES_VISA_PAR_DEFAUT), ...legaux]
   return [...new Map(tous.map((m) => [m.code, m])).values()]
 }
@@ -1884,6 +1928,7 @@ export type CodeAnomalieEnvoiOs =
   | CodeAnomalieVisa
   | 'lien_entreprise_perime'
   | 'lien_entreprise_non_renseigne'
+  | 'lien_entreprise_contredit_fiche'
   | 'convention_liee_non_autorisee'
   | 'avis_conseil_syndical_aj_absent'
   | 'date_decision_non_renseignee'
@@ -2508,7 +2553,11 @@ function anomaliesAutorisationSaisie(s: SortieOrdreService, reference: string, p
   ]
 }
 
-function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
+/**
+ * Lien non établi pour l'entreprise de la demande, quand sa fiche ne répond pas (F80 : le reste ne change pas) : réponse
+ * saisie pour une autre entreprise (bloquant), ou lien inconnu (alerte).
+ */
+function anomaliesLienNonEtabli(d: Demande, s: SortieOrdreService): AnomalieEnvoiOs[] {
   if (lienPerime(d, s))
     return [
       anomalie(
@@ -2523,11 +2572,45 @@ function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlyS
       anomalie(
         'lien_entreprise_non_renseigne',
         'alerte',
-        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital.",
+        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital. Le lien se déclare sur la fiche de l'entreprise, que chaque demande reprend (Décision du 30/11/2026, questions produit, F80).",
         FONDEMENT_LIEN,
         true,
       ),
     ]
+  return []
+}
+
+/** « Lié » saisi à la main sur l'OS pour cette entreprise, alors que sa fiche déclare « aucun » lien (F80) : écart signalé. */
+function anomaliesLienContreditFiche(d: Demande, s: SortieOrdreService, fiche: LienCabinetEntreprise | undefined): AnomalieEnvoiOs[] {
+  if (lienSelonFiche(d, fiche) !== false || lienSaisiSurOs(d, s) !== true) return []
+  const lien = fiche?.lienCabinet
+  const declaration = lien ? ` (déclaré le ${fr(lien.declareLe)} par ${lien.declarePar})` : ''
+  return [
+    anomalie(
+      'lien_entreprise_contredit_fiche',
+      'alerte',
+      `La fiche de l'entreprise ${d.prestataireId} déclare « aucun » lien avec le cabinet${declaration}, mais l'ordre de service porte la réponse « convention liée » : par prudence la convention reste traitée comme liée ; corriger la fiche si le lien existe, ou effacer la réponse de l'ordre de service (modifierSortieOs) — Décision du 30/11/2026 (questions produit, F80).`,
+      FONDEMENT_LIEN,
+      true,
+    ),
+  ]
+}
+
+function anomaliesConvention(
+  d: Demande,
+  s: SortieOrdreService,
+  codes: ReadonlySet<CodeMotifVisa>,
+  mandat: CadreMandatOs | undefined,
+  fiche: LienCabinetEntreprise | undefined,
+): AnomalieEnvoiOs[] {
+  // F80 : la fiche de l'entreprise, quand elle répond, est reprise ; sinon alerte ou blocage comme avant
+  const nonEtabli = lienSelonFiche(d, fiche) === null ? anomaliesLienNonEtabli(d, s) : []
+  if (nonEtabli.length > 0) return nonEtabli
+  return [...anomaliesLienContreditFiche(d, s, fiche), ...anomaliesAutorisation(d, s, codes, mandat)]
+}
+
+/** Convention liée (motif convention_liee) : autorisation spéciale exigée, saisie pour l'entreprise de la demande. */
+function anomaliesAutorisation(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
   if (!codes.has('convention_liee')) return []
   const pouvoirsAg = mandat?.pouvoirsAg
   const autorisation = autorisationConvention(d, s)
@@ -3106,7 +3189,7 @@ function anomaliesCadreLegal(d: Demande, s: SortieOrdreService, motifs: readonly
   const codes = new Set(motifs.map((m) => m.code))
   return [
     ...anomaliesSeuilsAdministrateur(contexte),
-    ...anomaliesConvention(d, s, codes, contexte.mandat),
+    ...anomaliesConvention(d, s, codes, contexte.mandat, contexte.lienCabinetEntreprise),
     ...anomaliesConseilSyndical(s, codes, contexte.date, decisionsDesSeuils(contexte)),
     ...anomaliesFondement(d, s, contexte),
   ]

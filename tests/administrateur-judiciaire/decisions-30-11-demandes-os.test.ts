@@ -7,11 +7,13 @@ import {
   creerSortieOs,
   demanderVisa,
   donnerVisa,
+  lienEntreprise,
   modifierSortieOs,
   motifsVisa,
   refuserVisa,
   revoirVisa,
   type ContexteEnvoiOs,
+  type LienCabinetEntreprise,
   type OptionsMotifsVisa,
   type ReglesVisaOs,
   type SaisieEvenementVisa,
@@ -19,6 +21,14 @@ import {
   type SortieOrdreService,
 } from '@/lib/administrateur-judiciaire/domain/envoi-ordre-service'
 import type { DecisionAnnuelle } from '@/lib/administrateur-judiciaire/domain/decisions-annuelles-ag'
+import {
+  LIBELLE_LIEN_CABINET,
+  LIBELLES_ETAT_LIEN_CABINET,
+  declarerLienCabinet,
+  entrepriseLieeSelonFiche,
+  nouvelleFicheEntreprise,
+  type LienCabinet,
+} from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { creerRattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { PiecesEntreprise } from '@/lib/administrateur-judiciaire/domain/vigilance-entreprises'
@@ -269,6 +279,137 @@ describe('F79 — seuils de l’art. 21 votés : visa automatique ; aucun seuil 
     expect(decisions).toContain('présenté comme une règle interne et jamais comme un texte')
     expect(questions).not.toContain('déclenchent-ils le visa automatiquement')
     expect(questions).not.toContain('faut-il un seuil par défaut du cabinet')
+  })
+})
+
+describe('F80 — le lien d’une entreprise avec le cabinet, sur sa fiche', () => {
+  const AUCUN: LienCabinet = { etat: 'aucun', declareLe: '2026-09-15', declarePar: 'col-direction' }
+  const DECLARE: LienCabinet = {
+    etat: 'lien_declare',
+    nature: 'Un collaborateur du cabinet est associé de l’entreprise',
+    declareLe: '2026-09-15',
+    declarePar: 'col-direction',
+  }
+  const surFiche = (lienCabinet: LienCabinet | null | undefined, prestataireId = 'ent-1'): LienCabinetEntreprise => ({ prestataireId, lienCabinet })
+
+  it('champ facultatif de la fiche : absent sur une fiche neuve (inconnu), « aucun » ou « lien déclaré » avec sa nature, sa date et son auteur', () => {
+    expect(LIBELLE_LIEN_CABINET).toBe('lien avec le cabinet ou ses collaborateurs')
+    expect(LIBELLES_ETAT_LIEN_CABINET).toEqual({ aucun: 'aucun', lien_declare: 'lien déclaré' })
+    const neuve = nouvelleFicheEntreprise({ numero: '00001' })
+    expect('lienCabinet' in neuve).toBe(false)
+    expect(entrepriseLieeSelonFiche(neuve)).toBeNull()
+    const sansLien = declarerLienCabinet(neuve, { etat: 'aucun', declareLe: '2026-09-15', declarePar: ' col-direction ' })
+    expect(sansLien.lienCabinet).toEqual(AUCUN)
+    expect(entrepriseLieeSelonFiche(sansLien)).toBe(false)
+    const liee = declarerLienCabinet(neuve, { ...DECLARE, nature: `  ${DECLARE.nature} ` })
+    expect(liee.lienCabinet).toEqual(DECLARE)
+    expect(entrepriseLieeSelonFiche(liee)).toBe(true)
+    // la fiche d'origine n'est pas modifiée, et le reste de la fiche est gardé
+    expect('lienCabinet' in neuve).toBe(false)
+    expect(liee.numero).toBe('00001')
+  })
+
+  it('déclaration refusée sans nature (lien déclaré), sans date valide ou sans auteur', () => {
+    const neuve = nouvelleFicheEntreprise()
+    expect(() => declarerLienCabinet(neuve, { ...DECLARE, nature: '  ' })).toThrow(/nature du lien/)
+    expect(() => declarerLienCabinet(neuve, { ...AUCUN, declareLe: '15/09/2026' })).toThrow(/AAAA-MM-JJ/)
+    expect(() => declarerLienCabinet(neuve, { ...AUCUN, declarePar: ' ' })).toThrow(/auteur/)
+    expect(() => declarerLienCabinet(neuve, { ...AUCUN, etat: 'peut-être' as never })).toThrow(/aucun.*lien déclaré/)
+  })
+
+  it('lecture prudente d’une fiche reprise d’ailleurs : « aucun » sans date ni auteur ne vaut pas réponse ; un lien déclaré incomplet reste un lien', () => {
+    expect(entrepriseLieeSelonFiche({ lienCabinet: { ...AUCUN, declarePar: '' } })).toBeNull()
+    expect(entrepriseLieeSelonFiche({ lienCabinet: { ...AUCUN, declareLe: '' } })).toBeNull()
+    expect(entrepriseLieeSelonFiche({ lienCabinet: { ...DECLARE, nature: '' } })).toBe(true)
+    expect(entrepriseLieeSelonFiche({ lienCabinet: null })).toBeNull()
+  })
+
+  it('chaque demande reprend la fiche : « aucun » lève l’alerte du lien inconnu, sans réponse saisie sur l’OS', () => {
+    const d = demande()
+    const s = sortie(d, { entrepriseLiee: null })
+    expect(codes(controlerAvantEnvoiOs(d, s, CONTEXTE))).toEqual(['lien_entreprise_non_renseigne'])
+    expect(controlerAvantEnvoiOs(d, s, { ...CONTEXTE, lienCabinetEntreprise: surFiche(AUCUN) })).toEqual([])
+    expect(lienEntreprise(d, s, surFiche(AUCUN))).toBe(false)
+    expect(lienEntreprise(d, s)).toBeNull()
+  })
+
+  it('« lien déclaré » sur la fiche : convention liée, donc visa nécessaire puis autorisation exigée, sans réponse saisie sur l’OS', () => {
+    const d = demande()
+    const options = { lienCabinetEntreprise: surFiche(DECLARE) }
+    const s = sortie(d, { entrepriseLiee: null }, options)
+    expect(s.motifsVisa).toEqual(['convention_liee'])
+    expect(s.visa).toBe('Visa nécessaire')
+    expect(lienEntreprise(d, s, surFiche(DECLARE))).toBe(true)
+    const visee = donnerVisa(demanderVisa(s, d, DEMANDE_GESTION), d, VISA_DIRECTION)
+    const anomalies = controlerAvantEnvoiOs(d, visee, { ...CONTEXTE, ...options })
+    expect(anomalies.map((a) => [a.code, a.gravite])).toEqual([['convention_liee_non_autorisee', 'bloquant']])
+    // la fiche prévaut sur un « non » saisi à la main sur l'OS
+    const nonSaisi = sortie(d, { entrepriseLiee: false }, options)
+    expect(nonSaisi.motifsVisa).toEqual(['convention_liee'])
+  })
+
+  it('le reste ne change pas : alerte tant que le lien est inconnu (fiche absente, ou fiche sans déclaration)', () => {
+    const d = demande()
+    const s = sortie(d, { entrepriseLiee: null })
+    for (const lienCabinetEntreprise of [undefined, surFiche(undefined), surFiche(null)]) {
+      const anomalies = controlerAvantEnvoiOs(d, s, { ...CONTEXTE, lienCabinetEntreprise })
+      expect(anomalies.map((a) => [a.code, a.gravite])).toEqual([['lien_entreprise_non_renseigne', 'alerte']])
+      expect(anomalies[0].message).toContain("fiche de l'entreprise")
+    }
+    // la réponse saisie à la main sur l'OS vaut toujours quand la fiche ne dit rien
+    expect(controlerAvantEnvoiOs(d, sortie(d), { ...CONTEXTE, lienCabinetEntreprise: surFiche(undefined) })).toEqual([])
+  })
+
+  it('le reste ne change pas : blocage si l’entreprise a changé depuis la réponse, sauf si la fiche de la nouvelle entreprise répond', () => {
+    const avant = demande()
+    const s = sortie(avant)
+    const apres: Demande = { ...avant, prestataireId: 'ent-2' }
+    const contexte: ContexteEnvoiOs = { ...CONTEXTE, pieces: { ...PIECES, prestataireId: 'ent-2' } }
+    expect(codes(controlerAvantEnvoiOs(apres, s, contexte))).toEqual(['lien_entreprise_perime'])
+    // la fiche de l'ancienne entreprise ne répond pas pour la nouvelle
+    expect(codes(controlerAvantEnvoiOs(apres, s, { ...contexte, lienCabinetEntreprise: surFiche(AUCUN, 'ent-1') }))).toEqual(['lien_entreprise_perime'])
+    // la fiche de la nouvelle entreprise, sans déclaration : le blocage reste
+    expect(codes(controlerAvantEnvoiOs(apres, s, { ...contexte, lienCabinetEntreprise: surFiche(undefined, 'ent-2') }))).toEqual(['lien_entreprise_perime'])
+    // la fiche de la nouvelle entreprise répond : la demande la reprend
+    expect(controlerAvantEnvoiOs(apres, s, { ...contexte, lienCabinetEntreprise: surFiche(AUCUN, 'ent-2') })).toEqual([])
+    expect(lienEntreprise(apres, s, surFiche(DECLARE, 'ent-2'))).toBe(true)
+  })
+
+  it('« lié » saisi sur l’OS, « aucun » sur la fiche : par prudence la convention reste liée, et l’écart est signalé', () => {
+    const d = demande()
+    const options = { lienCabinetEntreprise: surFiche(AUCUN) }
+    const s = sortie(d, { entrepriseLiee: true }, options)
+    expect(s.motifsVisa).toEqual(['convention_liee'])
+    expect(lienEntreprise(d, s, surFiche(AUCUN))).toBe(true)
+    const visee = donnerVisa(demanderVisa(s, d, DEMANDE_GESTION), d, VISA_DIRECTION)
+    const anomalies = controlerAvantEnvoiOs(d, visee, { ...CONTEXTE, ...options })
+    expect(anomalies.map((a) => [a.code, a.gravite])).toEqual([
+      ['lien_entreprise_contredit_fiche', 'alerte'],
+      ['convention_liee_non_autorisee', 'bloquant'],
+    ])
+    expect(anomalies[0].message).toMatch(/fiche.*aucun.*15\/09\/2026/)
+    // la réponse de l'OS effacée, la fiche est reprise : plus de convention liée ni d'écart (le visa déjà exigé reste à demander)
+    const effacee = modifierSortieOs(s, d, { entrepriseLiee: null })
+    expect(lienEntreprise(d, effacee, surFiche(AUCUN))).toBe(false)
+    expect(codes(motifsVisa(d, effacee, options))).toEqual([])
+    expect(codes(controlerAvantEnvoiOs(d, effacee, { ...CONTEXTE, ...options }))).toEqual(['visa_manquant'])
+  })
+
+  it('une demande de devis ne conclut aucun marché : le lien de la fiche ne déclenche rien', () => {
+    const devis = demande({ numero: '12.3.9' }, DEVIS)
+    expect(sortie(devis, { entrepriseLiee: null }, { lienCabinetEntreprise: surFiche(DECLARE) }).visa).toBe('Sortie libre')
+  })
+
+  it('en-têtes : la décision F80 remplace la question du lien sur la fiche', () => {
+    const { questions, decisions, texte } = enTeteEnvoi()
+    expect(decisions).toContain('Décision du 30/11/2026 (questions produit, F80) :')
+    expect(decisions).toContain('« lien avec le cabinet ou ses collaborateurs »')
+    expect(decisions).toContain('alerte tant que le lien est inconnu, blocage si l\'entreprise a changé depuis la réponse')
+    expect(questions).not.toContain('la fiche entreprise portera-t-elle le lien')
+    expect(texte).toContain('lienCabinetEntreprise')
+    const fiche = enTeteDuModule('fiche-entreprise').texte
+    expect(fiche).toContain('Décision du 30/11/2026 (questions produit, F80) :')
+    expect(fiche).toContain('D. 1967 art. 39')
   })
 })
 
