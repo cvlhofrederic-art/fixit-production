@@ -101,6 +101,16 @@ describe('France — CA encaissé : la facture parente n\'apporte que son reste'
     expect(r.montant).toBe(10000)
   })
 
+  it('un acompte payé APRÈS la période ne change pas le chiffre de cette période', async () => {
+    // Relecture adverse : le chiffre d'un trimestre clos ne doit pas bouger après coup. Saisie à rebours (acompte marqué
+    // payé après sa facture) : il compte dans sa propre période.
+    base.factures = [FACTURE(payee('2026-11-20')), ACOMPTE_1(payee('2026-12-05'))]
+    const novembre = await getCAFactures(ARTISAN, jour('2026-11-01'), jour('2026-11-30'), 'FR')
+    expect(novembre.montant).toBe(10000)
+    const decembre = await getCAFactures(ARTISAN, jour('2026-12-01'), jour('2026-12-31'), 'FR')
+    expect(decembre.montant).toBe(3000)
+  })
+
   it('facture payée sans acompte : inchangé', async () => {
     base.factures = [FACTURE(payee('2026-11-20'))]
     const r = await getCAFactures(ARTISAN, jour('2026-11-01'), jour('2026-11-30'), 'FR')

@@ -57,12 +57,22 @@ const SOLDE_DU_DEVIS = {
   lines: [ligne('Travaux', 5000), ligne('Acompte déjà facturé — AC-2026-009', -1500)],
 }
 
-function monter(activePage: 'stats' | 'revenus', orgRole: 'pro_societe' | 'artisan', documents: object[]) {
-  localStorage.setItem(`fixit_documents_${ARTISAN.id}`, JSON.stringify(documents))
+/**
+ * Documents rangés dans le stockage du navigateur (titulaire, artisan) ou, avec `depuisLeTableauDeBord`, passés par la
+ * liste du tableau de bord — le chemin réel d'une société, dont les documents sont relus depuis la base.
+ */
+function monter(
+  activePage: 'stats' | 'revenus',
+  orgRole: 'pro_societe' | 'artisan',
+  documents: object[],
+  depuisLeTableauDeBord = false,
+) {
+  if (!depuisLeTableauDeBord) localStorage.setItem(`fixit_documents_${ARTISAN.id}`, JSON.stringify(documents))
   return render(
     <StatsRevenusSection
       artisan={ARTISAN} bookings={[]} services={[]} pendingBookings={[]} completedBookings={[]}
       totalRevenue={0} activePage={activePage} orgRole={orgRole}
+      savedDocuments={depuisLeTableauDeBord ? documents as never : undefined}
     />,
   )
 }
@@ -142,6 +152,23 @@ describe.each(['pro_societe', 'artisan'] as const)('Revenus (%s) — facture ré
     expect(enAttente).toBe(prix(3500))
     // 1 500 / 5 000
     expect(recouvrement).toBe('30%')
+  })
+})
+
+describe('Société BTP — documents de la liste du tableau de bord, relus depuis la base', () => {
+  it('statuts de la base (pending, paid) : mêmes chiffres que depuis le stockage', () => {
+    // La forme relue par fetchDocumentsFromSupabase recopie raw_data : factureSubType et parentInvoiceNumber y sont.
+    const { container } = monter('revenus', 'pro_societe', [facture('pending'), acompte1('paid'), acompte2('pending')], true)
+    const [caAnnee, , enAttente, recouvrement] = indicateurs(container)
+    expect(caAnnee).toBe(prix(3000))
+    expect(enAttente).toBe(prix(7000))
+    expect(recouvrement).toBe('30%')
+  })
+
+  it('Statistiques : la facture une fois, depuis la liste du tableau de bord', () => {
+    const { container } = monter('stats', 'pro_societe', [facture('paid'), acompte1('paid'), acompte2('paid')], true)
+    expect(indicateurs(container)[0]).toBe(prix(10000))
+    expect(barreDuMois(container)).toBe('10k')
   })
 })
 

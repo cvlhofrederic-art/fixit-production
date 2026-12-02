@@ -117,9 +117,12 @@ export interface FactureLisible extends DocumentLisible {
   factureSubType?: string | null
 }
 
-const numeroDe = (doc: { docNumber?: string | null }): string => String(doc.docNumber || '').trim()
-const parentDe = (doc: { parentInvoiceNumber?: string | null }): string => String(doc.parentInvoiceNumber || '').trim()
-const sousTypeDe = (doc: { factureSubType?: string | null }): string =>
+/** Numéro d'un document, sans espaces ('' s'il n'en a pas). */
+export const numeroDe = (doc: { docNumber?: string | null }): string => String(doc.docNumber || '').trim()
+/** Numéro du document parent (facture d'un avoir, facture ou devis d'un acompte), '' s'il n'y en a pas. */
+export const parentDe = (doc: { parentInvoiceNumber?: string | null }): string => String(doc.parentInvoiceNumber || '').trim()
+/** Sous-type d'une facture : 'acompte', 'avoir', 'situation' ou 'standard' (champ absent ou vide). */
+export const sousTypeDe = (doc: { factureSubType?: string | null }): string =>
   (typeof doc.factureSubType === 'string' && doc.factureSubType.trim()) || 'standard'
 
 /**

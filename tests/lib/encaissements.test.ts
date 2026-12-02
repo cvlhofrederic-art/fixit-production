@@ -98,6 +98,54 @@ describe('chiffresDesFactures — facture réglée par des acomptes émis sur el
     expect(r.lignesEncaissees).toEqual([['AC-1', 6000], ['AC-2', 6000]])
   })
 
+  it('acomptes qui couvrent la facture à un centime près (arrondis) : soldée, rien ne reste en attente', () => {
+    // Relecture adverse : chaque acompte est arrondi au centime ligne par ligne (artisan) ou taux par taux (BTP),
+    // sans dernière échéance « par différence ». 100,06 € en 33,33 / 33,33 / 33,34 % : acomptes de 100,05 €.
+    const base = facture('pending', { lines: [ligne(100.06)] })
+    const r = resume([
+      base,
+      acompte('AC-1', 33.35, 'paid', { acomptePourcentage: 33.33 }),
+      acompte('AC-2', 33.35, 'paid', { acomptePourcentage: 33.33 }),
+      acompte('AC-3', 33.35, 'paid', { acomptePourcentage: 33.34 }),
+    ])
+    expect(r.enAttente).toEqual([])
+    expect(r.encaisse).toBe(100.05)
+    // Sans pourcentage connu (document ancien) : 4 × 25,01 € = 100,04 €, deux centimes pour quatre acomptes.
+    const r2 = resume([base, ...[1, 2, 3, 4].map((n) => acompte(`AC-${n}`, 25.01, 'paid'))])
+    expect(r2.enAttente).toEqual([])
+  })
+
+  it('un vrai reste n\'est pas pris pour un arrondi', () => {
+    const r = resume([facture('pending', { lines: [ligne(100.06)] }), acompte('AC-1', 100.0, 'paid')])
+    expect(r.enAttente).toEqual([['FACT-2026-010', 0.06]])
+  })
+
+  it('avoir TOTAL sur la facture après un acompte payé : rien en attente, jamais un montant négatif', () => {
+    // Relecture adverse : avant, l'avoir (−10 000) était rangé à part et la facture attendait 7 000 : −3 000 en attente.
+    const avoir = {
+      docType: 'facture', factureSubType: 'avoir', docNumber: 'AV-1', status: 'pending',
+      parentInvoiceNumber: 'FACT-2026-010', lines: [ligne(-10000)],
+    }
+    const r = resume([facture('pending'), acompte('AC-1', 3000, 'paid'), avoir])
+    expect(r.factures).toEqual(['FACT-2026-010', 'AV-1'])
+    expect(r.encaisse).toBe(3000)
+    expect(r.enAttente).toEqual([])
+  })
+
+  it('avoir PARTIEL sur la facture après un acompte payé : il réduit le reste de la facture', () => {
+    const avoir = {
+      docType: 'facture', factureSubType: 'avoir', docNumber: 'AV-1', status: 'pending',
+      parentInvoiceNumber: 'FACT-2026-010', lines: [ligne(-1000)],
+    }
+    const r = resume([facture('pending'), acompte('AC-1', 3000, 'paid'), avoir])
+    expect(r.enAttente).toEqual([['FACT-2026-010', 6000]])
+  })
+
+  it('facture présente deux fois sous le même numéro : ses acomptes ne sont encaissés qu\'une fois', () => {
+    const r = resume([facture('pending', { id: 'a' }), facture('pending', { id: 'b' }), acompte('AC-1', 3000, 'paid')])
+    expect(r.lignesEncaissees).toEqual([['AC-1', 3000]])
+  })
+
   it('montants au centime : pas d\'écart de virgule flottante', () => {
     const r = resume([
       facture('pending', { lines: [ligne(1000.1)] }),
