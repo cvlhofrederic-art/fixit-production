@@ -170,6 +170,18 @@ describe('en-tête de statut-mandat.ts — décision F30', () => {
     expect(decision).toMatch(/la lecture du statut \(lireStatutMandat\) ne change pas/)
   })
 
+  it('porte la décision du 02/12/2026 : nom « Fin de mission proche », règles d’affichage validées', () => {
+    const decision = item('Décision du 02/12/2026 (PR 927, points 3 et 4)')
+    expect(decision).toMatch(/« Fin de mission proche » sur tous les écrans/)
+    expect(decision).toMatch(/90 jours au plus, jour même compris/)
+    expect(decision).toMatch(/une échéance dépassée n'est plus « proche »/)
+    expect(decision).toMatch(/à partir de la date de la demande, tant que cette date reste enregistrée/)
+    expect(decision).toMatch(/tant que l'état de la notification de l'ordonnance est « En cours »/)
+    expect(decision).toMatch(/couleur de l'échéance d'après la seule date : autre PR/)
+    // Ce qui est validé n'est plus dit « à confirmer » dans la décision du 30/11/2026.
+    expect(item('Décision du 30/11/2026 (questions produit, F30)')).not.toMatch(/90 jours/)
+  })
+
   it('la question du champ distinct n’est plus ouverte', () => {
     expect(texte).not.toMatch(/Faut-il un champ distinct pour le statut Gestéam/)
   })
