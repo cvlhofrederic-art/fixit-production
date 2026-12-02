@@ -89,8 +89,11 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   lignes. Les comptes de l'arrêté sont « les seuls utilisables », avec « toute subdivision nécessaire » (arrêté du
  *   14 mars 2005, art. 7 et 8).
  * - J67, R15 : sans objet pour le cabinet (C. com. L. 811-10) : un administrateur judiciaire ne peut être syndic désigné
- *   par l'assemblée, d'où aucun blocage de « Facturable » au contrat type. Si VitFix sert un jour des syndics
- *   professionnels (question F6, Frédéric), il faudra bloquer, car une rémunération complémentaire n'est permise que
+ *   par l'assemblée, d'où aucun blocage de « Facturable » au contrat type. Décision du 30/11/2026 (questions produit,
+ *   F6) : pour le cabinet, pas de mandat de syndic ordinaire ; le cadre « contrat type de syndic » est gardé tel quel et
+ *   rien de plus n'est développé, R15 (L1-24) reste sans objet (C. com. art. L. 811-10, version en vigueur depuis le
+ *   01/09/2024, relu sur Légifrance le 02/12/2026). Si VitFix sert un jour des syndics professionnels, la règle se
+ *   rouvre : il faudra bloquer, car une rémunération complémentaire n'est permise que
  *   pour la liste limitative (L. 1965 art. 18-1 A, I), avec une correspondance entre la nature, le tarif et le
  *   destinataire de l'élément et les fondements lus : une prestation particulière de la liste limitative (D. 1967
  *   annexe 2) ; le dépassement des horaires et durées convenus au forfait (contrat type, 7.1.5) ; les frais
