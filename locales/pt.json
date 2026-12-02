@@ -2661,19 +2661,22 @@
         "ongletAcomptesAide": "Um ou mais adiantamentos desta fatura",
         "ongletFinale": "Fatura final",
         "ongletFinaleAide": "O saldo: a fatura fica liquidada",
-        "aucunAcompte": "Nenhum adiantamento emitido sobre esta fatura.",
+        "aucunAcompte": "Nenhum adiantamento faturado sobre esta fatura. Um adiantamento recebido fatura-se primeiro: botão «→ Adiantamento» da lista.",
         "cocherAcomptes": "Assinale os adiantamentos recebidos:",
         "acompteNumero": "Adiantamento {ordre}",
         "payeLe": "Pago em",
         "payeeLe": "Paga em {date}",
         "datePaiement": "Data do pagamento",
         "aideDate": "Data de hoje por omissão: pode alterá-la se o pagamento foi recebido noutro dia.",
+        "aideDateInconnue": "Este pagamento não tem data registada: indique o dia em que foi recebido.",
         "dateInvalide": "Data inválida: escolha hoje ou um dia anterior.",
         "annuler": "Cancelar",
         "enregistrer": "Registar o pagamento",
         "toastUn": "{numero}: pagamento de {date} registado",
         "toastPlusieurs": "{nombre} pagamentos registados: {numeros}",
-        "echec": "O pagamento de {numero} não foi registado. Tente novamente."
+        "echec": "O pagamento de {numero} não foi registado. Tente novamente.",
+        "boutonDateTitre": "Registar ou corrigir a data do pagamento",
+        "soldeAcomptes": "Os adiantamentos cobrem toda a fatura {numero} e estão pagos (o último em {date}): a fatura está liquidada por eles. Não a marque também como paga, o valor recebido seria contado duas vezes."
       }
     },
     "documentsListe": {

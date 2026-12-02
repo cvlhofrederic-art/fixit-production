@@ -25,7 +25,7 @@ import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { MESSAGES_REFUS_DOCUMENTS, messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { dateDuJourLocale, formaterDatePaiement } from '@/lib/documents/date-paiement'
-import { acomptesDeLaFacture, appliquerPaiement } from '@/lib/documents/paiement-facture'
+import { acomptesDeLaFacture, appliquerPaiement, clePaiement } from '@/lib/documents/paiement-facture'
 import PaiementFactureModal, { libellePayeeLe, type PaiementSaisi } from '@/components/dashboard/PaiementFactureModal'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
@@ -107,11 +107,6 @@ const messageAnnulationNumeroEnDouble = (numero: string, tx: TraducteurDevisBtp)
   tx("Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.", { numero })
 
 /**
- * Textes de la liste et de ses fenêtres encore écrits en français : portugais pour une société BTP sur /pt
- * (lib/devis-btp-traduction-pt.json), français tel quel sinon. L'artisan garde son écran d'origine (règle n° 1,
- * .claude/rules/artisan-vs-btp.md : la demande du 28/11/2026 portait sur le BTP).
- */
-/**
  * Message d'un refus du serveur pour un paiement (fenêtre « Payée »), ou null quand la facture passe « payée » dans
  * ce navigateur seulement : titulaire ou artisan dont la facture n'est pas en base (synchro refusée), comme avant,
  * quand l'UPDATE du navigateur ne touchait aucune ligne. Code connu : traduit ; sans code : le texte du serveur,
@@ -126,8 +121,21 @@ function messageRefusPaiement(
   return !contexte.estPt && refus.message ? refus.message : contexte.repli
 }
 
-function traducteurListe(orgRole: OrgRole | undefined, locale: string): TraducteurDevisBtp {
-  return traducteurDevisBtp(orgRole === 'pro_societe' ? locale : 'fr')
+/**
+ * Statuts qu'aucun bouton de la liste ne doit ramener à « envoyée » (statuts du navigateur et de la base) : avant le
+ * 02/12/2026, « Marquer envoyée » et « E-mail » le faisaient sur une facture payée, qui perdait « Payée le … » et
+ * retrouvait « Marquer payée » jusqu'au rechargement.
+ */
+const STATUTS_APRES_ENVOI = new Set(['paid', 'payee', 'cancelled', 'annule', 'refunded', 'rembourse', 'overdue', 'en_retard'])
+
+/**
+ * Textes de la liste et de ses fenêtres encore écrits en français : portugais sur /pt
+ * (lib/devis-btp-traduction-pt.json), français tel quel sinon. Société BTP depuis le 28/11/2026, artisan aussi depuis
+ * le 02/12/2026 (« fais au mieux méthode pro » : un écran, une langue). Seul l'écran change : le contenu des documents
+ * de l'artisan (échéance d'un acompte, PDF V2) reste tel qu'il était.
+ */
+function traducteurListe(locale: string): TraducteurDevisBtp {
+  return traducteurDevisBtp(locale)
 }
 
 interface FacturesSectionProps {
@@ -194,7 +202,7 @@ export default function FacturesSection({
     }
     // BTP : annulation refusée tant qu'une autre facture porte le même numéro (le serveur annule par numéro).
     if (orgRole === 'pro_societe' && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
-      toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(orgRole, locale)))
+      toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(locale)))
       return
     }
     // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
@@ -582,8 +590,8 @@ function FacturesSectionV5({
   onRemoveDoc: (doc: PersistedDocument) => void
 }) {
   const { useBtpDesign } = useOrgRoleContext()
-  // Boutons et messages écrits en français : portugais pour une société BTP sur /pt (traducteurListe).
-  const tx = traducteurListe(orgRole, locale)
+  // Boutons et messages écrits en français : portugais sur /pt (traducteurListe), société BTP et artisan.
+  const tx = traducteurListe(locale)
   const [search, setSearch] = useState('')
   // Filtre d'affichage par type (méthode pro 2026) : tous / factures / acomptes / avoirs.
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all')
@@ -940,7 +948,7 @@ function FacturesSectionV5({
                   <td><span className={badge.cls}>{badge.label}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      {doc.status !== 'envoye' && doc.status !== 'pending' && (
+                      {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                         <button className="v5-btn v5-btn-sm" onClick={e => {
                           e.stopPropagation()
                           // BTP : un brouillon sans numéro ne passe pas « envoyé » : il s'émet par « Valider et
@@ -973,6 +981,8 @@ function FacturesSectionV5({
                           window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
                           // BTP : un brouillon sans numéro reste un brouillon (il s'émet par « Valider et enregistrer »).
                           if (orgRole === 'pro_societe' && !aNumeroDefinitif({ docNumber: doc.docNumber })) return
+                          // Payée, annulée, remboursée, en retard : l'e-mail part, le statut ne recule pas.
+                          if (STATUTS_APRES_ENVOI.has(doc.status ?? '')) return
                           const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                           const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                           const now = new Date().toISOString()
@@ -1010,8 +1020,9 @@ function FacturesSectionV5({
                           {t('proDash.factures.telecharger')}
                         </button>
                       )}
-                      {/* « Marquer payée » : factures/acomptes émis non encore payés. */}
-                      {(doc.status === 'envoye' || doc.status === 'pending') && subTypeOf(doc) !== 'avoir' && doc.docType !== 'avoir' && (
+                      {/* « Marquer payée » : factures/acomptes émis non encore payés, en retard compris (le serveur l'accepte ;
+                          « Marquer envoyée » n'y ramène plus, STATUTS_APRES_ENVOI). */}
+                      {['envoye', 'pending', 'overdue', 'en_retard'].includes(doc.status ?? '') && subTypeOf(doc) !== 'avoir' && doc.docType !== 'avoir' && (
                         <button
                           className="v5-btn v5-btn-sm"
                           title={tx('Marquer cette facture comme payée')}
@@ -1022,6 +1033,20 @@ function FacturesSectionV5({
                           style={{ borderColor: '#16a34a', color: '#15803d' }}
                         >
                           {tx('Marquer payée')}
+                        </button>
+                      )}
+                      {/* Document payé : sa date de paiement se note ou se corrige (fenêtre « Payée », date seule). */}
+                      {(doc.status === 'paid' || doc.status === 'payee') && subTypeOf(doc) !== 'avoir' && doc.docType !== 'avoir' && (
+                        <button
+                          className="v5-btn v5-btn-sm"
+                          title={t('proDash.factures.paiement.boutonDateTitre')}
+                          onClick={e => {
+                            e.stopPropagation()
+                            setPaiementCible(doc)
+                          }}
+                          style={{ borderColor: '#16a34a', color: '#15803d' }}
+                        >
+                          {t('proDash.factures.paiement.datePaiement')}
                         </button>
                       )}
                       {/* Quick Actions BTP pro — méthode pro 2026 :
@@ -1084,6 +1109,7 @@ function FacturesSectionV5({
           existingCount={countAcomptesFor(acompteParent.docNumber)}
           emittedOrdres={emittedOrdresFor(acompteParent.docNumber)}
           langueDocument={orgRole === 'pro_societe' ? langueDocumentsBtp(artisan, locale) : undefined}
+          langueEcran={locale === 'pt' ? 'pt' : 'fr'}
           onClose={() => setAcompteParent(null)}
           onConfirm={async (params) => {
             // Émission DIRECTE (méthode pro 2026) : le % est appliqué à TOUTES
@@ -1133,6 +1159,8 @@ function FacturesSectionV5({
       )}
       {paiementCible && (
         <PaiementFactureModal
+          // Un document, une fenêtre neuve : sans clé, ouvrir un autre document gardait l'état (dates) du précédent.
+          key={clePaiement(paiementCible)}
           facture={paiementCible}
           acomptes={acomptesDeLaFacture(paiementCible, factureDocs)}
           montantTtc={montantTtc}
@@ -1168,6 +1196,7 @@ export function AcompteQuickModal({
   existingCount,
   emittedOrdres = [],
   langueDocument,
+  langueEcran,
   onClose,
   onConfirm,
 }: {
@@ -1176,14 +1205,20 @@ export function AcompteQuickModal({
   emittedOrdres?: number[]
   /** Société BTP : langue de ses documents (lib/btp/langue-documents.ts), où l'échéance saisie sera imprimée. */
   langueDocument?: 'fr' | 'pt'
+  /**
+   * Langue de l'écran qui ouvre la fenêtre. La liste des factures la passe (portugais sur /pt pour la société et
+   * l'artisan, 02/12/2026) ; sans elle (liste des devis), règle d'avant : portugais pour une société BTP sur /pt,
+   * français pour l'artisan, comme le reste de son écran Devis.
+   */
+  langueEcran?: 'fr' | 'pt'
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
-  // Textes : portugais pour une société BTP sur /pt, français tel quel sinon (artisan inchangé, traducteurListe).
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
-  const isPt = orgRole === 'pro_societe' && locale === 'pt'
-  const tx = traducteurListe(orgRole, locale)
+  const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
+  const isPt = langue === 'pt'
+  const tx = traducteurListe(langue)
   const formatMontant = (n: number) =>
     n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   // L'échéance est un texte du DOCUMENT : enregistrée telle quelle (« À la signature » par défaut, que
@@ -1385,10 +1420,9 @@ function AvoirQuickModal({
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
-  const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
-  const isPt = orgRole === 'pro_societe' && locale === 'pt'
-  const tx = traducteurListe(orgRole, locale)
+  const isPt = locale === 'pt'
+  const tx = traducteurListe(locale)
   const formatMontant = (n: number) =>
     n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const [motif, setMotif] = useState<string>('')

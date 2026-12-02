@@ -11,8 +11,11 @@
 // la fenêtre « Payée » de la liste des factures y envoie le jour du paiement, écrit dans le contenu du document
 // (`raw_data`), qui ne se complète pas sans risque depuis le navigateur. Hors société, le propriétaire est le compte
 // lui-même (proprietairePourEcriture) : exactement les lignes que la RLS `factures_owner_update` lui laissait écrire.
-// Revers connu : écrite par la clé de service, la ligne du registre d'audit (déclencheur 080/085) n'a pas d'auteur
-// (auth.uid() nul), comme pour /api/document-cancel et /api/devis/sync.
+// Registre d'audit (déclencheur 080/085, `user_id = auth.uid()`) : pour le titulaire des factures (artisan, gérant),
+// « payée » est écrit AU NOM de son compte (son jeton, clé publique) — l'auteur reste tracé, comme quand son
+// navigateur écrivait lui-même (02/12/2026). Un compte rattaché à la société d'un autre (salarié invité, co-gérant
+// invité), que la RLS ne laisse pas écrire, passe par la clé de service : sa ligne d'audit n'a pas d'auteur, comme
+// avant ce lot.
 //
 // Deux refus de principe :
 //   - cible désignée par son seul numéro : refusée. Une société BTP peut porter deux documents distincts au même
@@ -22,7 +25,7 @@
 //     supprime pas — la série légale ne doit pas perdre de numéro.
 
 import { NextResponse, type NextRequest } from 'next/server'
-import type { User } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { getAuthUser, isProSocieteRole } from '@/lib/auth-helpers'
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -46,6 +49,21 @@ const schemaEtat = z.object({
   // Forme contrôlée plus bas (dateDePaiementValide), pour un refus que l'écran traduit.
   datePaiement: z.string().max(40).optional(),
 })
+
+/**
+ * Client qui écrit AU NOM du compte connecté (son jeton, la clé publique) : le déclencheur d'audit enregistre alors
+ * son identifiant comme auteur. Null si le jeton ou la configuration manque : la clé de service prend le relais.
+ */
+function clientAuNomDuCompte(request: NextRequest): SupabaseClient | null {
+  const jeton = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim()
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!jeton || !url || !cle) return null
+  return createClient(url, cle, {
+    global: { headers: { Authorization: `Bearer ${jeton}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}
 
 /** Statuts d'où une facture peut passer « payée » ; 'paid' : correction du jour de paiement. */
 const STATUTS_PAYABLES = new Set(['pending', 'overdue', 'paid'])
@@ -80,6 +98,29 @@ async function supprimerBrouillon(
 }
 
 /**
+ * Écriture du passage en « payée ». Au nom du compte d'abord (`auteur`) : une ligne réellement touchée suffit. Si la
+ * RLS ne laisse rien passer (zéro ligne) ou si le jeton est refusé, la clé de service écrit à la place : le paiement
+ * est enregistré, seul l'auteur manque au registre. Une colonne absente remonte telle quelle (repli de l'appelant).
+ */
+async function ecrirePaiement(
+  auteur: SupabaseClient | null,
+  id: string,
+  proprietaire: string,
+  valeurs: Record<string, unknown>,
+): Promise<{ error: { code?: string; message?: string } | null }> {
+  if (auteur) {
+    const r = await auteur.from('factures').update(valeurs).eq('id', id).eq('artisan_user_id', proprietaire).select('id')
+    if (!r.error && (r.data?.length ?? 0) > 0) return { error: null }
+    if (r.error && colonnePaidAtAbsente(r.error)) return { error: r.error }
+    logger.warn('[pro/documents/etat] écriture au nom du compte sans effet : clé de service, auteur non tracé', {
+      error: r.error?.message ?? null,
+    })
+  }
+  const { error } = await supabaseAdmin.from('factures').update(valeurs).eq('id', id).eq('artisan_user_id', proprietaire)
+  return { error }
+}
+
+/**
  * Passage en « payée », borné au propriétaire : c'est l'écriture que la RLS filtrait sans le dire.
  *
  * Avec un jour de paiement : il est écrit dans `paid_at` (midi UTC, lu par la déclaration sociale française, « CA
@@ -87,7 +128,12 @@ async function supprimerBrouillon(
  * autre appareil, comme tout le reste du document (lib/document-sync.ts). Le reste du contenu est repris tel qu'il est
  * en base : seul `paidAt` change.
  */
-async function marquerPayee(id: string, proprietaire: string, datePaiement: string | undefined): Promise<NextResponse> {
+async function marquerPayee(
+  id: string,
+  proprietaire: string,
+  datePaiement: string | undefined,
+  auteur: SupabaseClient | null,
+): Promise<NextResponse> {
   const valeurs: Record<string, unknown> = { status: 'paid' }
   if (datePaiement) {
     valeurs.paid_at = horodatagePaiement(datePaiement)
@@ -107,8 +153,7 @@ async function marquerPayee(id: string, proprietaire: string, datePaiement: stri
     }
   }
 
-  const ecrire = (v: Record<string, unknown>) =>
-    supabaseAdmin.from('factures').update(v).eq('id', id).eq('artisan_user_id', proprietaire)
+  const ecrire = (v: Record<string, unknown>) => ecrirePaiement(auteur, id, proprietaire, v)
 
   let { error } = await ecrire(valeurs)
   if (error && 'paid_at' in valeurs && colonnePaidAtAbsente(error)) {
@@ -214,5 +259,8 @@ export async function POST(request: NextRequest) {
   // Annulée, remboursée, brouillon : le déclencheur de la base refuserait le passage (migration 079) avec une erreur
   // 500 muette ; le motif est dit ici. Sans jour de paiement (appel d'avant le 01/12/2026), rien ne change.
   if (datePaiement && !STATUTS_PAYABLES.has(ligne.statut ?? '')) return refusCode('facture_non_payable', 409)
-  return marquerPayee(id, acces.proprietaire, datePaiement)
+  // Titulaire des factures (artisan, gérant) : écriture à son nom, pour l'auteur du registre d'audit. Compte rattaché à
+  // la société d'un autre (salarié, co-gérant invité) : clé de service, sans auteur.
+  const auteur = acces.proprietaire === user.id ? clientAuNomDuCompte(request) : null
+  return marquerPayee(id, acces.proprietaire, datePaiement, auteur)
 }
