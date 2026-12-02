@@ -149,7 +149,7 @@ import { MODE_REGLEMENT, type ModeReglement } from '@/lib/data/referentiels-gest
  *   tard à la date de la vue, servies aux parts les plus anciennes d'abord ; délai d'alerte compté du jour de
  *   l'encaissement.
  * Décision du 24/11/2026 (question 6 de la page de validation, options 3 et 4, acceptée par le responsable du projet
- * puis par le référent métier ; conception et liste « À VALIDER » : db/encaissements.ts) :
+ * puis par le référent métier ; conception et décisions du 30/11/2026 : db/encaissements.ts) :
  * - rejet de la banque (F110) d'un encaissement RÉIMPUTÉ dans l'ordre des dates : DEUX écritures. L'« Annulation
  *   d'encaissement », datée du débit de la banque, contre-passe exactement les lignes de la pièce d'origine (512 et
  *   crédits d'origine) ; une « Correction de mouvements », datée du jour de la saisie et jamais avant la dernière pièce de
@@ -162,6 +162,14 @@ import { MODE_REGLEMENT, type ModeReglement } from '@/lib/data/referentiels-gest
  *   art. 1 : l'écriture contraire annule l'écriture, ensemble équilibré ; 🔵 déduit), datée du jour de la correction ;
  *   chaque encaissement passe « Annulé » avec `nature: 'erreur-saisie'`. Un encaissement saisi par erreur n'a jamais
  *   été reçu : au rapprochement, il n'est jamais pointable et reste « Annulé » à toute date.
+ * Décisions du 30/11/2026 (page de validation de la réimputation des encaissements, recommandations acceptées par le
+ * référent métier ; détail : db/encaissements.ts) :
+ * - question 12 : l'annulation pour erreur de saisie s'écrit dans sa propre famille, « Annulation d'encaissement pour
+ *   erreur de saisie » (familles-traitement.ts), distincte de l'« Annulation d'encaissement » du rejet de la banque ;
+ * - questions 13 à 16 : les refus de annulerPieceEncaissements sont gardés (pièce entière, jamais un encaissement déjà
+ *   rejeté par la banque ni pointé au rapprochement, contre-passation totale, motifs montant, compte et doublon) ;
+ * - questions 8 à 10 : les encaissements qui suivent un encaissement annulé sont réimputés d'office par la couche
+ *   données (db/encaissements.ts, reimputation-encaissements.ts) ; les fonctions de ce fichier ne changent pas.
  * 🔴 Non établi (questions pour Frédéric ou le référent métier) :
  * - « Famille "Fichier carte bancaire" : quel mode de règlement ? » (le référentiel des modes n'a pas de carte ; refusée) ;
  * - petites copropriétés sans partie double (L. 1965 art. 41-10) : non traitées.
@@ -1031,7 +1039,10 @@ export function annulerEncaissement(
 
 // ─── Annulation d'une pièce pour erreur de saisie (décision du 24/11/2026, question 6, option 4) ───
 
-/** Motifs d'une annulation pour erreur de saisie : ceux de la décision du 24/11/2026, rien d'autre. */
+/**
+ * Motifs d'une annulation pour erreur de saisie : ceux de la décision du 24/11/2026, rien d'autre. Décision du 30/11/2026
+ * (question 16) : les autres motifs (date, mode de règlement) restent refusés jusqu'à l'écran des encaissements.
+ */
 export const MOTIFS_ERREUR_DE_SAISIE = ['montant', 'compte', 'doublon'] as const
 export type MotifErreurDeSaisie = (typeof MOTIFS_ERREUR_DE_SAISIE)[number]
 
@@ -1069,10 +1080,12 @@ function verifierSaisieAnnulationPiece({ id, date, motif, explication }: SaisieA
 function verifierAAnnulerPourErreur(e: EncaissementEnregistre, ecriture: Traitement): void {
   const nom = `Encaissement ${e.id}`
   if (!e.impute || e.traitementId !== ecriture.id) throw new Error(`${nom} : il n'est pas écrit dans la pièce ${ecriture.id} ; seuls les encaissements de la pièce s'annulent avec elle.`)
+  // Décision du 30/11/2026 (question 13) : toujours la pièce entière ; refus si l'un de ses encaissements est déjà annulé.
   if (e.annulation)
     throw new Error(
       `${nom} déjà annulé le ${dateIsoVersFr(e.annulation.le)} (${e.annulation.motif}) : la pièce ${ecriture.id} ne peut plus être contre-passée entière sans passer deux fois son écriture contraire.`,
     )
+  // Décision du 30/11/2026 (question 14) : un encaissement pointé ne s'annule pas pour erreur de saisie.
   if (e.statut === 'Rapproché' || e.rapprochement !== null)
     throw new Error(`${nom} pointé au rapprochement bancaire : un mouvement pointé existe en banque, ce n'est pas une erreur de saisie à annuler par ce circuit ; le dépointer d'abord s'il a été pointé à tort.`)
   if (e.piece.remiseId !== null)

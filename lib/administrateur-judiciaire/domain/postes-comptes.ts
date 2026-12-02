@@ -43,6 +43,12 @@ import { planDuCompte } from '@/lib/administrateur-judiciaire/domain/verrou-sais
  *   art. 5) : l'imputation gardée sur l'encaissement est une information d'affectation (lettrage), mise à jour avec son
  *   historique complet, ajouté, jamais effacé. Une pièce de reclassement absente ou « Annulé » : écart du compte (le
  *   réglé ne serait plus celui du compte 450).
+ * - Décisions du 30/11/2026 (page de validation de la réimputation, recommandations acceptées par le référent métier ;
+ *   détail : db/encaissements.ts) : une réimputation a trois causes (paiement saisi en retard ; rejet de la banque d'un
+ *   encaissement suivi d'autres, question 9 ; annulation pour erreur de saisie d'une pièce suivie d'autres, question 8) ;
+ *   celle qui ne déplace l'imputation qu'entre les lots d'un même appel n'a pas de pièce (question 18 : `traitementId`
+ *   nul, mise à jour tracée au journal d'activité) ; la part d'un paiement qui ne trouve plus le poste que le débiteur
+ *   avait désigné reste « à imputer » (question 5 : `designation`).
  * - Les postes d'un appel annulé sont écartés (echeancier-appels.postesImputables) ; réglés, leur compte est en écart.
  * - `contentieux` vaut toujours false ici : le contentieux se lit encore sur l'ancienne fiche (réponse du référent métier
  *   du 22/11/2026, point ap-06 : il sera porté sur le compte D2 quand le recouvrement passera aux comptes D2). À brancher
@@ -73,17 +79,45 @@ export interface ImputationEcrite {
   designationPartielleRefusee: boolean
   /** Le débiteur a demandé l'imputation du reliquat sur ses appels à venir (art. 1305-3 : le terme lui profite). */
   imputerSurAVenir: boolean
+  /**
+   * Décision du 30/11/2026 (question 5) — désignation du débiteur rejouée par une réimputation : absent tant que
+   * l'encaissement porte l'imputation de sa saisie (la somme désignée est alors celle de ses lignes sur les postes désignés).
+   */
+  designation?: DesignationRejouee
 }
 
-/** Ce qui a causé une réimputation : le ou les paiements saisis en retard, d'une même pièce, sur le compte. */
+/**
+ * Décision du 30/11/2026 (question 5) — désignation du débiteur (C. civ. art. 1342-10, al. 1) rejouée par une
+ * réimputation : la somme que le débiteur a affectée aux postes désignés reste affectée à ces postes ; la part qui ne les
+ * trouve plus (poste soldé ou entamé par un paiement antérieur saisi en retard) reste « à imputer » au crédit du compte,
+ * comprise dans `resteAImputerCentimes`, et n'est jamais portée d'office sur une autre dette.
+ */
+export interface DesignationRejouee {
+  /** Somme affectée aux postes désignés à la saisie. */
+  affecteCentimes: number
+  /** Part de cette somme qui ne trouve plus les postes désignés : laissée « à imputer ». */
+  sansObjetCentimes: number
+}
+
+/**
+ * Ce qui a causé une réimputation, sur le compte :
+ * - « encaissement-en-retard » : le ou les paiements saisis en retard, d'une même pièce (décision du 24/11/2026,
+ *   question 6, option 3) ;
+ * - « rejet-de-la-banque » : l'encaissement rejeté par la banque, que d'autres suivaient (décision du 30/11/2026,
+ *   questions 9 et 10) ;
+ * - « erreur-de-saisie » : les encaissements d'une pièce annulée pour erreur de saisie, que d'autres suivaient (décision
+ *   du 30/11/2026, question 8).
+ */
 export interface CauseReimputation {
-  type: 'encaissement-en-retard'
-  /** Encaissements saisis en retard sur le compte, dans l'ordre reçu. */
+  type: 'encaissement-en-retard' | 'rejet-de-la-banque' | 'erreur-de-saisie'
+  /** Encaissements en cause sur le compte (saisis en retard, rejeté, ou annulés pour erreur), dans l'ordre reçu. */
   encaissementIds: string[]
-  /** Pièce de ces paiements en retard. */
+  /** Pièce d'origine de ces encaissements. */
   traitementId: string
   /** Leur date (celle de leur pièce). */
   date: string
+  /** Rejet de la banque, erreur de saisie : la pièce d'annulation. Absent pour un paiement saisi en retard. */
+  annulationId?: string
 }
 
 /**
@@ -91,17 +125,26 @@ export interface CauseReimputation {
  * la pièce de reclassement, sa cause, l'imputation d'avant et les lignes que cet encaissement porte dans la pièce.
  */
 export interface ReimputationEcrite {
-  /** Pièce « Correction de mouvements » du reclassement. */
-  traitementId: string
-  /** Date comptable du reclassement : le jour du traitement. */
+  /**
+   * Pièce « Correction de mouvements » du reclassement. Null (décision du 30/11/2026, question 18) : la réimputation ne
+   * déplace l'imputation qu'entre les lots d'un même appel, aucune ligne n'est à écrire au compte 450 ; l'imputation
+   * gardée est mise à jour sans pièce, tracée au journal d'activité, avec cette entrée d'historique.
+   */
+  traitementId: string | null
+  /** Jour du traitement : la date comptable du reclassement quand il a une pièce. */
   le: string
   cause: CauseReimputation
   /** Imputation complète d'avant ce reclassement, copiée. */
   avant: ImputationEcrite
-  /** Lignes de CET encaissement dans la pièce de reclassement (ce que son annulation contre-passera). */
+  /** Lignes de CET encaissement dans la pièce de reclassement (ce que son annulation contre-passera) ; vide sans pièce. */
   mouvements: LigneMouvement[]
   /** Mention de la pièce justificative (arrêté du 14/03/2005, art. 4 ; décret n° 2005-240, art. 6). */
   mention: string
+  /**
+   * Décision du 30/11/2026 (question 10) : pièces de reclassement que l'encaissement annulé avait causées pour cet
+   * encaissement en étant saisi en retard, et que cette réimputation défait. Absent sinon.
+   */
+  defait?: string[]
 }
 
 /**
@@ -115,7 +158,10 @@ export type EncaissementImpute = EncaissementEnregistre & {
   rang: number
   /** Réimputations successives, de la plus ancienne à la plus récente ; absent : jamais réimputé. */
   reimputations?: ReimputationEcrite[]
-  /** Sur un paiement saisi en retard : les pièces de reclassement qu'il a causées. */
+  /**
+   * Pièces de reclassement que cet encaissement a causées sur les encaissements postérieurs de son compte : en étant saisi
+   * en retard, puis, le cas échéant, en étant annulé (décision du 30/11/2026, questions 8 à 10).
+   */
   reclassementIds?: string[]
 }
 
@@ -308,10 +354,12 @@ const ecartDuCompte = (compteId: string, comptes: CompteCoproprietaire[], motif:
 
 /**
  * Pièces de reclassement d'un encaissement réimputé : chacune doit être au journal du syndicat et ne pas être « Annulé » ;
- * sinon l'imputation courante gardée sur l'encaissement n'est plus celle que le compte 450 porte : écart du compte.
+ * sinon l'imputation courante gardée sur l'encaissement n'est plus celle que le compte 450 porte : écart du compte. Une
+ * réimputation sans pièce (décision du 30/11/2026, question 18) n'a rien à recouper : le compte 450 n'a pas bougé.
  */
 function ecartsDesReclassements(e: DonneesPostes['encaissements'][number], pieces: DonneesPostes['pieces'], comptes: CompteCoproprietaire[]): EcartCompte[] {
   return (e.reimputations ?? []).flatMap((reimputation) => {
+    if (reimputation.traitementId === null) return []
     const piece = pieces.find((p) => p.id === reimputation.traitementId)
     if (piece && piece.statut !== 'Annulé') return []
     const constat = piece
