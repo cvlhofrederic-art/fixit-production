@@ -70,6 +70,22 @@ describe('Synthèse — catastrophe naturelle, date de l’arrêté lue sur la f
     expect(alerte.textContent).toContain('Prescription, repère indicatif : Survenance du 12/05/2026 + 24 mois')
   })
 
+  it('date remplie : les articles de la justification ne sont pas redits entre parenthèses (décision du 02/12/2026, #910 point 11)', () => {
+    const f = fiche({ datePublicationArreteCatNat: '2026-05-20' })
+    const { avertissement, fondements } = controle(f)
+    expect(fondements).toEqual(['C. assur. art. L. 125-2', 'C. assur. art. D. 125-6'])
+    const texte = bandeau(rendreSynthese(f)).textContent ?? ''
+    expect(texte).toContain(avertissement)
+    expect(texte).not.toContain('(C. assur. art. L. 125-2 · C. assur. art. D. 125-6)')
+    expect(texte.split('C. assur. art. L. 125-2')).toHaveLength(2)
+  })
+
+  it('date vide : sans justification, la parenthèse reste la seule citation complète (#910 point 11)', () => {
+    const f = fiche()
+    const { avertissement } = controle(f)
+    expect(bandeau(rendreSynthese(f)).textContent).toContain(`${avertissement} (C. assur. art. L. 125-2 · C. assur. art. D. 125-6)`)
+  })
+
   it('date remplie, repère dépassé sans déclaration : alerte de couleur rouille', () => {
     const f = fiche({ datePublicationArreteCatNat: '2026-05-04' })
     const alerte = bandeau(rendreSynthese(f))
@@ -125,6 +141,13 @@ describe('Fiche sinistre — champ de la date de l’arrêté (démonstration)',
   }
   const choisirType = (boite: ReturnType<typeof within>, type: string) =>
     fireEvent.change(boite.getByRole('combobox', { name: 'Type de sinistre' }), { target: { value: type } })
+
+  it('« Connaissance (si postérieure) » : le code des assurances cité sous la seule forme retenue (décision du 02/12/2026, #910 point 10)', () => {
+    const boite = ouvrirDeclaration()
+    expect(
+      boite.getByText('VitFix, hors Gestéam : connaissance du sinistre par l’assuré, si elle suit la survenance (C. assur. art. L. 113-2).'),
+    ).toBeInTheDocument()
+  })
 
   it('absent tant que le type n’est pas « Catastrophes naturelles » ; présent, facultatif, dans « Qualification », sous le type', () => {
     const boite = ouvrirDeclaration()

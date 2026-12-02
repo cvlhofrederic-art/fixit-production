@@ -74,9 +74,13 @@ const euros = (centimes: number): string => formatEurosCentimes(centimes / 100)
  * Avertissement du contrôle, suivi entre parenthèses de ses fondements qu'il ne cite pas déjà sous la même forme
  * (décision du 19/11, #759, point 20). Droit commun : le rappel cite déjà « C. assur. art. L. 113-2, 4° », la parenthèse
  * disparaît. Le domaine ne cite plus le code que sous cette forme (accord du 30/11/2026, #759, point 20).
+ * Catastrophe naturelle datée : la justification du repère cite déjà ces articles, la parenthèse disparaît (décision du
+ * 02/12/2026, #910 point 11) ; sans date, pas de justification : la parenthèse reste la seule citation complète.
  */
-function avertissementEtFondements(controle: ControleDelaiDeclaration): string {
-  const nonCites = controle.fondements.filter((fondement) => !controle.avertissement.includes(fondement))
+function avertissementEtFondements(controle: ControleDelaiDeclaration, dejaCites: readonly string[] = []): string {
+  const nonCites = controle.fondements.filter(
+    (fondement) => !controle.avertissement.includes(fondement) && !dejaCites.includes(fondement),
+  )
   return nonCites.length === 0 ? controle.avertissement : `${controle.avertissement} (${nonCites.join(' · ')})`
 }
 
@@ -96,7 +100,7 @@ function lignesReperes(reperes: ReperesDelaisSinistre | null, controle: Controle
     reperes.volPossible
       ? `Repère à confirmer : ${DELAIS_ASSURANCE_SINISTRE.declarationVolJoursOuvres} jours ouvrés s'il y a eu vol.`
       : null,
-    avertissementEtFondements(controle),
+    avertissementEtFondements(controle, memeRepere && reperes.publicationArrete !== null ? reperes.fondements : []),
     `Prescription, repère indicatif : ${reperes.justificationPrescription}`,
     reperes.prescriptionAConfirmer === null ? null : `Prescription à confirmer : ${reperes.prescriptionAConfirmer}.`,
   ]

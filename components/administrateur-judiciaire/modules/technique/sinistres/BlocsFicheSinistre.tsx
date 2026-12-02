@@ -91,7 +91,7 @@ export function BlocEnTete({ valeurs, changer, erreurs }: PropsBloc) {
         libelle="Connaissance (si postérieure)"
         cle="dateConnaissance"
         type="date"
-        hint="VitFix, hors Gestéam : connaissance du sinistre par l’assuré, si elle suit la survenance (C. assur. L. 113-2)."
+        hint="VitFix, hors Gestéam : connaissance du sinistre par l’assuré, si elle suit la survenance (C. assur. art. L. 113-2)."
       />
       <Field label="Phase" name="sinistre-phase" hint="Où en est le traitement : saisie, jamais déduite des dates.">
         <select
