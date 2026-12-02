@@ -17,7 +17,11 @@ import {
   type SourceDecisionContentieux,
   type VoiesExecutionContentieux,
 } from '@/lib/administrateur-judiciaire/domain/contentieux-voies-execution'
-import type { SuiviEcheancier } from '@/lib/administrateur-judiciaire/domain/decompte-contentieux'
+import {
+  premiereEcheanceImpayee,
+  type EcheanceSuivie,
+  type SuiviEcheancier,
+} from '@/lib/administrateur-judiciaire/domain/decompte-contentieux'
 import type { EtapeRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import {
   PHASE_CONTENTIEUX,
@@ -72,8 +76,22 @@ import {
  *   (decompte-contentieux.suivreEcheancier), active tant qu'une échéance n'est pas soldée, échue ou non, QUELLE QUE SOIT
  *   l'origine de l'échéancier (non lue, 🔴 ci-dessous), ou la case « Échéancier » du bloc Voie d'exécution (J33,
  *   ci-dessous).
- * - 🔴 (Frédéric) Une échéance échue restée impayée laisse-t-elle le débiteur en groupe 6 « avec échéancier » jusqu'à ce
- *   que le gestionnaire dénonce l'échéancier, ou le dossier repasse-t-il « sans échéancier » (groupe 9 en procédure) ?
+ * - Décision du 30/11/2026 (questions produit, F44) : une échéance échue restée impayée laisse le débiteur au groupe 6
+ *   tant que le gestionnaire n'a pas dénoncé l'échéancier ; echeancierActif est inchangé. Aucun texte lu ne fait tomber
+ *   un échéancier dès le premier retard : ce qui n'est dû qu'à terme ne peut être exigé avant l'échéance (C. civ. art.
+ *   1305-2) ; le débiteur ne peut réclamer le bénéfice du terme s'il ne fournit pas les sûretés promises ou s'il diminue
+ *   celles qui garantissent l'obligation (art. 1305-4) ; le reste dépend de la clause de déchéance de l'accord ou de la
+ *   décision du juge (C. civ. art. 1343-5, relu les 03/11 et 06/11/2026, ne dit pas ce qui suit une échéance impayée).
+ *   Art. 1305-2 et 1305-4 relus sur Légifrance le 02/12/2026 (en vigueur depuis le 01/10/2016). L'alerte « échéancier
+ *   impayé » du suivi « à faire » reste produite dès le lendemain de l'échéance, à la date de l'échéance, avec la
+ *   consigne CONSIGNE_ECHEANCIER_IMPAYE (echeanceImpayeeASignaler). Fait daté « échéancier dénoncé le »
+ *   (`echeancierDenonceLe`) : à cette date, l'échéancier cesse d'être actif, grille ou case « Échéancier », et le groupe
+ *   redevient 0 « Relance » ou 9 « Contentieux » selon l'étape du dossier ; echeancierDuContentieux et
+ *   relanceDuContentieux reçoivent la date du jour (sans elle, un échéancier daté « dénoncé le » est lu comme dénoncé :
+ *   c'est un fait accompli, comme les jalons) ; l'alerte « dénoncer ou non » cesse alors. Délai de tolérance avant
+ *   l'alerte : réglage du cabinet, TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut
+ *   (decompte-contentieux.premiereEcheanceImpayee ; suivi-a-faire.DelaisSuiviContentieux.joursToleranceEcheancier) ; ce
+ *   n'est pas un délai légal. Non codés (écran) : le champ de saisie de la dénonciation et l'écran du réglage.
  * - 🔴 (Frédéric) La grille n'est pas seulement amiable : decompte-contentieux.ts qualifie l'échéancier par
  *   `DecisionEcheancier.origine`, dans ORIGINES_ECHEANCIER (amiable, accord_homologue, delais_grace, surendettement).
  *   Quelles origines mettent le débiteur au groupe 6 « Protocole d'accord » ? Aujourd'hui `echeancierActif` ne lit que
@@ -206,6 +224,11 @@ export interface SaisieContentieux {
   decision?: SourceDecisionContentieux | null
   /** Blocs Voie d'exécution et Hypothèque (tranche 42) ; absent : aucune saisie. */
   voiesExecution?: VoiesExecutionContentieux
+  /**
+   * « Échéancier dénoncé le » (décision du 30/11/2026, F44) : fait daté ; à cette date, l'échéancier cesse d'être actif.
+   * Absent : non dénoncé.
+   */
+  echeancierDenonceLe?: string | null
 }
 
 export type DossierContentieux = SaisieContentieux
@@ -229,6 +252,12 @@ function identifiantFacultatif(libelle: string, valeur: string | null | undefine
   const id = valeur.trim()
   if (id === '') throw new Error(`${libelle} du contentieux vide : identifiant attendu, ou rien.`)
   return id
+}
+
+/** Fait daté facultatif, contrôlé s'il est saisi, absent sinon (null vaut absence). */
+function faitDateFacultatif<C extends string>(champ: C, valeur: string | null | undefined): Partial<Record<C, string>> {
+  verifierDate(champ, valeur)
+  return valeur == null ? {} : ({ [champ]: valeur } as Record<C, string>)
 }
 
 type ChampsPoint56 = Pick<SaisieContentieux, 'mandatId' | 'compteId' | 'decision' | 'voiesExecution'>
@@ -261,12 +290,13 @@ export function creerDossierContentieux(saisie: SaisieContentieux): DossierConte
     verifierDate(cle, date)
   }
   for (const [role, intervenant] of Object.entries(saisie.intervenants)) verifierDate(`${role}.transmisLe`, intervenant.transmisLe)
-  const { mandatId, compteId, decision, voiesExecution, ...reste } = saisie
+  const { mandatId, compteId, decision, voiesExecution, echeancierDenonceLe, ...reste } = saisie
   return {
     ...reste,
     objet: saisie.objet.replace(/\s+/g, ' ').trim(),
     ...assuranceNormalisee(saisie.assuranceImpayes),
     ...champsVoiesExecution({ mandatId, compteId, decision, voiesExecution }),
+    ...faitDateFacultatif('echeancierDenonceLe', echeancierDenonceLe),
   }
 }
 
@@ -318,7 +348,7 @@ export const JALONS_ACCOMPLIS: readonly JalonProcedure[] = [
 ]
 
 /** Libellé accordé de chaque date du dossier, pour les messages (« Jugement daté », « Audience datée »). */
-const DATEE: Record<JalonProcedure | RoleIntervenant | 'dateOuverture' | 'dateCloture', string> = {
+const DATEE: Record<JalonProcedure | RoleIntervenant | 'dateOuverture' | 'dateCloture' | 'echeancierDenonceLe', string> = {
   dateOuverture: 'Ouverture datée',
   dateCloture: 'Clôture datée',
   miseEnDemeure: 'Mise en demeure datée',
@@ -332,6 +362,7 @@ const DATEE: Record<JalonProcedure | RoleIntervenant | 'dateOuverture' | 'dateCl
   huissier: "Transmission à l'huissier datée",
   avocat: "Transmission à l'avocat datée",
   expert: "Transmission à l'expert datée",
+  echeancierDenonceLe: "Dénonciation de l'échéancier datée",
 }
 
 export interface AnomalieDateContentieux {
@@ -361,6 +392,7 @@ export function controlerPlausibiliteDatesContentieux(
       dossier.intervenants[role].transmisLe,
       false,
     ]),
+    ['echeancierDenonceLe', dossier.echeancierDenonceLe, false],
   ]
   verifierAujourdhui(aujourdhui)
   const anomalies: AnomalieDateContentieux[] = []
@@ -443,9 +475,9 @@ export function relanceDepuisEtape(
 }
 
 /**
- * Grille de l'échéancier du débiteur en cours (🔵) : au moins une échéance non soldée, échue ou non (🔴 voir l'en-tête).
- * Aucun échéancier, ou toutes les échéances payées : inactif. La grille seule : la case « Échéancier » (J33) se lit par
- * echeancierDuContentieux.
+ * Grille de l'échéancier du débiteur en cours (🔵) : au moins une échéance non soldée, échue ou non (décision du
+ * 30/11/2026, F44 : une échéance impayée ne le rend pas inactif). Aucun échéancier, ou toutes les échéances payées :
+ * inactif. La grille seule : la case « Échéancier » (J33) et la dénonciation (F44) se lisent par echeancierDuContentieux.
  */
 export function echeancierActif(suivi: SuiviEcheancier | null | undefined): boolean {
   return suivi?.echeances.some((echeance) => echeance.statut !== 'payee') ?? false
@@ -465,30 +497,63 @@ export interface EcheancierDuContentieux {
   source: SourceEcheancier | null
   /** La grille seule (echeancierActif), pour voir l'écart avec une case cochée. */
   grilleActive: boolean
+  /** Présent quand l'échéancier est dénoncé (F44) : date de la dénonciation, qui le rend inactif. */
+  denonceLe?: string
 }
+
+/** Le fait est daté et, si la date du jour est donnée, n'est pas postérieur à elle. */
+const faitAccompli = (date: string | null | undefined, aujourdhui: string | undefined): date is string =>
+  date != null && (aujourdhui === undefined || date <= aujourdhui)
 
 /**
  * Échéancier du dossier (J33) : la case « Échéancier » cochée le rend actif, source « décision du juge », quelle que soit
- * la grille (🔵) ; sinon la grille seule, source « grille ».
+ * la grille (🔵) ; sinon la grille seule, source « grille ». Décision du 30/11/2026 (F44) : dénoncé (« échéancier dénoncé
+ * le » daté au plus tard à `aujourdhui` ; sans `aujourdhui`, dès qu'il est daté), il n'est plus actif, grille ou case.
  */
 export function echeancierDuContentieux(
-  dossier: Pick<DossierContentieux, 'voiesExecution'>,
+  dossier: Pick<DossierContentieux, 'voiesExecution' | 'echeancierDenonceLe'>,
   suivi: SuiviEcheancier | null | undefined,
+  aujourdhui?: string,
 ): EcheancierDuContentieux {
+  if (aujourdhui !== undefined) verifierAujourdhui(aujourdhui)
   const grilleActive = echeancierActif(suivi)
+  const denonceLe = dossier.echeancierDenonceLe
+  if (faitAccompli(denonceLe, aujourdhui)) return { actif: false, source: null, grilleActive, denonceLe }
   if (dossier.voiesExecution?.caseEcheancier === true) return { actif: true, source: 'decision_du_juge', grilleActive }
   return { actif: grilleActive, source: grilleActive ? 'grille' : null, grilleActive }
 }
 
 /**
+ * Décision du 30/11/2026 (F44) : consigne qui complète le libellé de l'alerte « échéancier impayé » du suivi « à faire ».
+ */
+export const CONSIGNE_ECHEANCIER_IMPAYE = "vérifier la clause de déchéance de l'accord ou la décision du juge, puis dénoncer l'échéancier ou non"
+
+/**
+ * Échéance impayée à signaler sur le dossier (décision du 30/11/2026, F44) : la première échéance échue non soldée, dès
+ * le lendemain de l'échéance, ou après le délai de tolérance du cabinet (0 jour par défaut ; ce n'est pas un délai
+ * légal). null sans échéance impayée, ou quand l'échéancier est dénoncé à `aujourdhui` : il n'y a plus rien à dénoncer.
+ */
+export function echeanceImpayeeASignaler(
+  dossier: Pick<DossierContentieux, 'echeancierDenonceLe'>,
+  suivi: SuiviEcheancier | null | undefined,
+  aujourdhui: string,
+  toleranceJours?: number,
+): EcheanceSuivie | null {
+  const impayee = premiereEcheanceImpayee(suivi, aujourdhui, toleranceJours)
+  return faitAccompli(dossier.echeancierDenonceLe, aujourdhui) ? null : impayee
+}
+
+/**
  * Stade et groupe de relance d'un dossier de recouvrement : étape déduite des faits datés, protocole d'accord (groupe 6)
- * tant que l'échéancier est actif (grille ou case « Échéancier », J33 ; aucune Particularité : J44). null pour un autre
- * type de contentieux.
+ * tant que l'échéancier est actif (grille ou case « Échéancier », J33 ; aucune Particularité : J44), échéance impayée
+ * comprise, jusqu'à sa dénonciation (F44 : le groupe redevient alors 0 ou 9 selon l'étape). null pour un autre type de
+ * contentieux. `aujourdhui` : voir echeancierDuContentieux.
  */
 export function relanceDuContentieux(
   dossier: DossierContentieux,
   suivi: SuiviEcheancier | null | undefined,
+  aujourdhui?: string,
 ): { stade: CodeStadeRelance; groupe: CodeGroupeRelance } | null {
   const etape = etapeRecouvrementContentieux(dossier)
-  return etape === null ? null : relanceDepuisEtape(etape, echeancierDuContentieux(dossier, suivi).actif)
+  return etape === null ? null : relanceDepuisEtape(etape, echeancierDuContentieux(dossier, suivi, aujourdhui).actif)
 }

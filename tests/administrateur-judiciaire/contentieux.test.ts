@@ -2,12 +2,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  CONSIGNE_ECHEANCIER_IMPAYE,
   GROUPES_RELANCE,
   JALONS_PROCEDURE,
   SOURCES_ECHEANCIER,
   STADES_RELANCE,
   controlerChronologieContentieux,
+  controlerPlausibiliteDatesContentieux,
   creerDossierContentieux,
+  echeanceImpayeeASignaler,
   echeancierActif,
   echeancierDuContentieux,
   etapeRecouvrementContentieux,
@@ -18,10 +21,13 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/contentieux'
 import { creerVoiesExecution } from '@/lib/administrateur-judiciaire/domain/contentieux-voies-execution'
 import {
+  TOLERANCE_ECHEANCIER_IMPAYE_JOURS,
   controlerEcheancier,
   genererEcheancier,
+  premiereEcheanceImpayee,
   suivreEcheancier,
 } from '@/lib/administrateur-judiciaire/domain/decompte-contentieux'
+import { DELAIS_SUIVI_CONTENTIEUX, depuisContentieux } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 
 /**
  * Contentieux (cartographie Gestéam, tranches 20, 27 et 28) : dossier, intervenants (huissier, avocat, expert),
@@ -373,6 +379,131 @@ describe('contentieux — échéancier actif et relance', () => {
   })
 })
 
+/**
+ * Décision du 30/11/2026 (questions produit, F44) : le débiteur reste au groupe 6 tant que le gestionnaire n'a pas dénoncé
+ * l'échéancier ; l'alerte « échéancier impayé » reste produite dès le lendemain de l'échéance, avec un libellé complété ;
+ * fait daté « échéancier dénoncé le » : à cette date, l'échéancier cesse d'être actif et le groupe redevient 0 ou 9 ;
+ * délai de tolérance avant l'alerte : réglage du cabinet, 0 jour par défaut (ce n'est pas un délai légal).
+ */
+describe('F44 — échéance impayée, échéancier dénoncé, tolérance avant l’alerte', () => {
+  const echeances = genererEcheancier({ nombre: 3, tousLes: 1, unite: 'mois', premiereLe: '2026-04-05', montantCentimes: 100_000 })
+  const reglement = [{ id: 'R1', date: '2026-04-05', montantCentimes: 100_000 }]
+  const suiviAu = (aujourdhui: string) => suivreEcheancier(echeances, reglement, aujourdhui)
+  const dossier = (surcharge: Partial<SaisieContentieux> = {}) => creerDossierContentieux(saisie(surcharge))
+  const DENONCE_LE = '2026-06-10'
+  const VEILLE = '2026-06-09'
+
+  it('une échéance échue et impayée laisse le débiteur au groupe 6 tant que l’échéancier n’est pas dénoncé', () => {
+    const suivi = suiviAu('2026-05-10')
+    expect(suivi.echeances.map((e) => e.statut)).toEqual(['payee', 'impayee', 'a_venir'])
+    expect(echeancierActif(suivi)).toBe(true)
+    expect(relanceDuContentieux(dossier({ jalons: { assignation: '2026-02-10' } }), suivi, '2026-05-10')).toEqual({ stade: '9', groupe: '6' })
+    expect(relanceDuContentieux(dossier(), suivi, '2026-05-10')).toEqual({ stade: '1', groupe: '6' })
+  })
+
+  it('« échéancier dénoncé le » : la veille, l’échéancier est encore actif (groupe 6)', () => {
+    const denonce = dossier({ jalons: { assignation: '2026-02-10' }, echeancierDenonceLe: DENONCE_LE })
+    expect(echeancierDuContentieux(denonce, suiviAu(VEILLE), VEILLE)).toEqual({ actif: true, source: 'grille', grilleActive: true })
+    expect(relanceDuContentieux(denonce, suiviAu(VEILLE), VEILLE)).toEqual({ stade: '9', groupe: '6' })
+  })
+
+  it('« échéancier dénoncé le » : le jour même, il cesse d’être actif ; le groupe redevient 9 en procédure, 0 avant', () => {
+    const enProcedure = dossier({ jalons: { assignation: '2026-02-10' }, echeancierDenonceLe: DENONCE_LE })
+    expect(echeancierDuContentieux(enProcedure, suiviAu(DENONCE_LE), DENONCE_LE)).toEqual({
+      actif: false,
+      source: null,
+      grilleActive: true,
+      denonceLe: DENONCE_LE,
+    })
+    expect(relanceDuContentieux(enProcedure, suiviAu(DENONCE_LE), DENONCE_LE)).toEqual({ stade: '9', groupe: '9' })
+    const amiable = dossier({ echeancierDenonceLe: DENONCE_LE })
+    expect(relanceDuContentieux(amiable, suiviAu(DENONCE_LE), DENONCE_LE)).toEqual({ stade: '1', groupe: '0' })
+    const enDemeure = dossier({ jalons: { miseEnDemeure: '2026-02-01' }, echeancierDenonceLe: DENONCE_LE })
+    expect(relanceDuContentieux(enDemeure, suiviAu('2026-07-01'), '2026-07-01')).toEqual({ stade: '2', groupe: '0' })
+  })
+
+  it('sans date du jour, un échéancier daté « dénoncé le » est lu comme dénoncé (fait accompli, comme les jalons)', () => {
+    const denonce = dossier({ jalons: { assignation: '2026-02-10' }, echeancierDenonceLe: DENONCE_LE })
+    expect(echeancierDuContentieux(denonce, suiviAu(VEILLE)).actif).toBe(false)
+    expect(relanceDuContentieux(denonce, suiviAu(VEILLE))).toEqual({ stade: '9', groupe: '9' })
+  })
+
+  it('la dénonciation vaut aussi pour l’échéancier fixé par décision du juge (case « Échéancier », J33)', () => {
+    const caseCochee = dossier({
+      jalons: { assignation: '2026-02-10' },
+      voiesExecution: creerVoiesExecution({ caseEcheancier: true }),
+      echeancierDenonceLe: DENONCE_LE,
+    })
+    expect(echeancierDuContentieux(caseCochee, null, VEILLE)).toEqual({ actif: true, source: 'decision_du_juge', grilleActive: false })
+    expect(echeancierDuContentieux(caseCochee, null, DENONCE_LE)).toEqual({ actif: false, source: null, grilleActive: false, denonceLe: DENONCE_LE })
+    expect(relanceDuContentieux(caseCochee, null, DENONCE_LE)).toEqual({ stade: '9', groupe: '9' })
+  })
+
+  it('le fait daté est facultatif, contrôlé à la création, absent quand rien n’est saisi', () => {
+    expect(dossier()).not.toHaveProperty('echeancierDenonceLe')
+    expect(dossier({ echeancierDenonceLe: null })).not.toHaveProperty('echeancierDenonceLe')
+    expect(dossier({ echeancierDenonceLe: DENONCE_LE }).echeancierDenonceLe).toBe(DENONCE_LE)
+    expect(() => dossier({ echeancierDenonceLe: '10/06/2026' })).toThrow(/Date invalide pour echeancierDenonceLe/)
+    expect(() => echeancierDuContentieux(dossier({ echeancierDenonceLe: DENONCE_LE }), null, '10/06/2026')).toThrow(/AAAA-MM-JJ/)
+  })
+
+  it('une dénonciation datée après aujourd’hui est signalée (un fait accompli ne se date pas à l’avance)', () => {
+    const anomalies = controlerPlausibiliteDatesContentieux(dossier({ echeancierDenonceLe: '2027-01-15' }), '2026-12-02')
+    expect(anomalies).toEqual([
+      { champ: 'echeancierDenonceLe', nature: 'future', message: "Dénonciation de l'échéancier datée du 15/01/2027, après aujourd'hui." },
+    ])
+  })
+
+  describe('alerte « échéancier impayé »', () => {
+    it('sans tolérance (0 jour, valeur par défaut) : dès le lendemain de l’échéance, pas le jour même', () => {
+      expect(TOLERANCE_ECHEANCIER_IMPAYE_JOURS).toBe(0)
+      expect(echeanceImpayeeASignaler(dossier(), suiviAu('2026-05-05'), '2026-05-05')).toBeNull()
+      expect(echeanceImpayeeASignaler(dossier(), suiviAu('2026-05-06'), '2026-05-06')).toMatchObject({ rang: 2, date: '2026-05-05' })
+    })
+
+    it('tolérance du cabinet : l’alerte attend n jours après l’échéance ; sa date reste celle de l’échéance', () => {
+      expect(echeanceImpayeeASignaler(dossier(), suiviAu('2026-05-10'), '2026-05-10', 5)).toBeNull()
+      expect(echeanceImpayeeASignaler(dossier(), suiviAu('2026-05-11'), '2026-05-11', 5)).toMatchObject({ rang: 2, date: '2026-05-05' })
+      expect(premiereEcheanceImpayee(suiviAu('2026-05-11'), '2026-05-11', 5)).toMatchObject({ rang: 2, date: '2026-05-05' })
+      expect(premiereEcheanceImpayee(null, '2026-05-11')).toBeNull()
+    })
+
+    it('refuse une tolérance qui n’est pas un nombre entier de jours positif ou nul', () => {
+      expect(() => premiereEcheanceImpayee(suiviAu('2026-05-11'), '2026-05-11', -1)).toThrow(/tolérance/i)
+      expect(() => premiereEcheanceImpayee(suiviAu('2026-05-11'), '2026-05-11', 1.5)).toThrow(/tolérance/i)
+      expect(() => premiereEcheanceImpayee(suiviAu('2026-05-11'), '11/05/2026')).toThrow(/AAAA-MM-JJ/)
+    })
+
+    it('échéancier dénoncé : plus d’alerte « dénoncer ou non » à partir de la dénonciation', () => {
+      const denonce = dossier({ echeancierDenonceLe: DENONCE_LE })
+      expect(echeanceImpayeeASignaler(denonce, suiviAu(VEILLE), VEILLE)).toMatchObject({ rang: 2 })
+      expect(echeanceImpayeeASignaler(denonce, suiviAu(DENONCE_LE), DENONCE_LE)).toBeNull()
+    })
+
+    it('suivi « à faire » : élément conservé, date inchangée, libellé complété par la consigne', () => {
+      const AUJOURDHUI = '2026-05-20'
+      const element = (surcharge: Partial<SaisieContentieux> = {}, delais?: Parameters<typeof depuisContentieux>[2]) =>
+        depuisContentieux(
+          [{ id: 'C1', mandatId: 'M1', libelle: 'Lot 12', dossier: dossier(surcharge), echeancier: suiviAu(AUJOURDHUI) }],
+          AUJOURDHUI,
+          delais,
+        ).find((e) => e.nature === 'echeancier_impaye')
+      expect(CONSIGNE_ECHEANCIER_IMPAYE).toBe("vérifier la clause de déchéance de l'accord ou la décision du juge, puis dénoncer l'échéancier ou non")
+      expect(element()).toMatchObject({
+        id: 'contentieux:C1:echeancier_impaye',
+        date: '2026-05-05',
+        libelle: `Lot 12 — échéancier impayé depuis le 05/05/2026 : ${CONSIGNE_ECHEANCIER_IMPAYE}`,
+      })
+      // réglage facultatif du cabinet : absent, 0 jour ; 30 jours, l'alerte attend encore
+      expect(element({}, { ...DELAIS_SUIVI_CONTENTIEUX, joursToleranceEcheancier: 14 })).toMatchObject({ date: '2026-05-05' })
+      expect(element({}, { ...DELAIS_SUIVI_CONTENTIEUX, joursToleranceEcheancier: 30 })).toBeUndefined()
+      expect(() => element({}, { ...DELAIS_SUIVI_CONTENTIEUX, joursToleranceEcheancier: -2 })).toThrow(/tolérance/i)
+      // dénoncé : l'élément disparaît
+      expect(element({ echeancierDenonceLe: '2026-05-15' })).toBeUndefined()
+    })
+  })
+})
+
 describe('contentieux — en-tête du point 57 : sources et points ouverts', () => {
   // Les lignes de commentaire sont recollées : une phrase de l'en-tête peut courir sur plusieurs lignes.
   const source = readFileSync(
@@ -434,6 +565,21 @@ describe('contentieux — en-tête du point 57 : sources et points ouverts', () 
     expect(decisions0611).toMatch(/echeancierDuContentieux et relanceDuContentieux/)
     expect(source).not.toMatch(/faut-il signaler une mesure d'exécution engagée/)
     expect(source).not.toMatch(/La « Particularité » \(question 25\) reste ouverte/)
+  })
+
+  it('F44 : la marque 🔴 de l’échéance impayée est fermée par la décision du 30/11/2026 ; textes relus le 02/12/2026', () => {
+    expect(source).not.toMatch(/Une échéance échue restée impayée laisse-t-elle le débiteur en groupe 6/)
+    const f44 = source.slice(source.indexOf('Décision du 30/11/2026 (questions produit, F44)'), source.indexOf('Décision du 30/11/2026 (questions produit, F47)'))
+    expect(f44).toContain("Décision du 30/11/2026 (questions produit, F44) : une échéance échue restée impayée laisse le débiteur au groupe 6 tant que le gestionnaire n'a pas dénoncé l'échéancier")
+    expect(f44).toMatch(/echeancierActif est inchangé/)
+    expect(f44).toMatch(/C\. civ\. art\. 1305-2/)
+    expect(f44).toMatch(/art\. 1305-4/)
+    expect(f44).toMatch(/relus sur Légifrance le 02\/12\/2026/)
+    expect(f44).toMatch(/CONSIGNE_ECHEANCIER_IMPAYE/)
+    expect(f44).toMatch(/« échéancier dénoncé le » \(`echeancierDenonceLe`\)/)
+    expect(f44).toMatch(/le groupe redevient 0 « Relance » ou 9 « Contentieux » selon l'étape/)
+    expect(f44).toMatch(/TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0 jour par défaut/)
+    expect(f44).toMatch(/ce n'est pas un délai légal/)
   })
 
   it('F47 : la marque 🔴 de la phase « Déclaration Assurance » est fermée par la décision du 30/11/2026', () => {

@@ -475,6 +475,30 @@ export function suivreEcheancier(
   }
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F44) : délai de tolérance avant l'alerte « échéancier impayé », en jours après
+ * l'échéance. Réglage du cabinet, 0 jour par défaut (l'alerte part le lendemain de l'échéance) ; ce n'est pas un délai légal.
+ */
+export const TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0
+
+/**
+ * Première échéance échue et non soldée à signaler à `aujourdhui` (F44) : celle dont la date, augmentée du délai de
+ * tolérance, est passée. Sa date reste celle de l'échéance. null sans échéancier ni échéance en retard. Lève une erreur
+ * si la tolérance n'est pas un nombre entier de jours positif ou nul.
+ */
+export function premiereEcheanceImpayee(
+  suivi: SuiviEcheancier | null | undefined,
+  aujourdhui: string,
+  toleranceJours: number = TOLERANCE_ECHEANCIER_IMPAYE_JOURS,
+): EcheanceSuivie | null {
+  verifierDate("aujourd'hui", aujourdhui)
+  if (!Number.isInteger(toleranceJours) || toleranceJours < 0)
+    throw new Error(`Délai de tolérance de l'échéancier invalide (${toleranceJours}) : nombre entier de jours positif ou nul attendu.`)
+  const enRetard = (echeance: EcheanceSuivie): boolean =>
+    echeance.payeCentimes < echeance.montantCentimes && ajouterJours(echeance.date, toleranceJours) < aujourdhui
+  return suivi?.echeances.find(enRetard) ?? null
+}
+
 /** Délais de grâce : report ou échelonnement « dans la limite de deux années » (C. civ. art. 1343-5). */
 export const DUREE_MAX_DELAIS_GRACE_MOIS = 24
 

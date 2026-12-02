@@ -6,7 +6,12 @@ import {
   type MotifControlePno,
   type ReglagesPnoCabinet,
 } from '@/lib/administrateur-judiciaire/domain/assurance-pno-lots'
-import { etapeRecouvrementContentieux, type DossierContentieux } from '@/lib/administrateur-judiciaire/domain/contentieux'
+import {
+  CONSIGNE_ECHEANCIER_IMPAYE,
+  echeanceImpayeeASignaler,
+  etapeRecouvrementContentieux,
+  type DossierContentieux,
+} from '@/lib/administrateur-judiciaire/domain/contentieux'
 import { dateLimiteResiliation, factureEnRetard, type FacturationContrat } from '@/lib/administrateur-judiciaire/domain/contrats-facturation'
 import {
   ajouterJours,
@@ -1000,6 +1005,8 @@ export function depuisSinistres(
 export interface DelaisSuiviContentieux {
   joursApresCommandement: number
   joursSansReglement: number
+  /** Décision du 30/11/2026 (F44) : tolérance avant l'alerte « échéancier impayé » ; absente : 0 jour. Pas un délai légal. */
+  joursToleranceEcheancier?: number
 }
 
 /** 🔵 Valeurs par défaut de GESTION, modifiables par le cabinet ; aucune n'est un délai légal. */
@@ -1054,12 +1061,12 @@ export function depuisContentieux(
         }),
       )
     if (etapeRecouvrementContentieux(dossier) === null) return elements
-    const impayee = echeancier?.respecte === false ? echeancier.echeances.find((e) => e.date < aujourdhui && e.payeCentimes < e.montantCentimes) : undefined
+    const impayee = echeanceImpayeeASignaler(dossier, echeancier, aujourdhui, delais.joursToleranceEcheancier)
     if (impayee)
       elements.push(
         elementSuivi('contentieux', 'echeancier_impaye', `${id}:echeancier_impaye`, {
           ...champs,
-          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)}`,
+          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)} : ${CONSIGNE_ECHEANCIER_IMPAYE}`,
           date: impayee.date,
         }),
       )
