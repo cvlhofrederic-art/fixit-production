@@ -864,7 +864,9 @@ describe('décision du 30/11/2026 (questions produit, F36) — salarié logé : 
     const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
     expect(entete).toMatch(/C\. trav\. L7211-2, L7212-1, R7212-1, L7213-2, L7213-6 et R7213-8, relus sur Légifrance le 02\/12\/2026 \(bandeau « En vigueur au 02\/12\/2026 »/)
     expect(entete).toMatch(/« logeant dans l'immeuble au titre d'accessoire au contrat de travail »/)
-    expect(entete).toMatch(/« ne peut être obligé à quitter son logement est de trois mois »/)
+    expect(entete).toMatch(
+      /R7212-1 : « Le délai minimum avant lequel, en application de l'article L\. 7212-1, le salarié dont le contrat de travail est rompu à l'initiative de l'employeur ne peut être obligé à quitter son logement est de trois mois\. »/,
+    )
     expect(entete).toMatch(/« est de huit jours »/)
     expect(entete).toMatch(/Décision du 30\/11\/2026 \(questions produit, F36\) : une case oui \/ non « logé dans l'immeuble \(accessoire du contrat\) » sur la fiche du salarié, sans la catégorie A ou B de la convention collective/)
     const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))

@@ -58,8 +58,10 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   au titre d'accessoire au contrat de travail », en assure la garde, la surveillance et l'entretien, ou une partie de
  *   ces fonctions ; L7212-1 : le salarié dont le contrat est rompu à l'initiative de l'employeur ne peut être obligé à
  *   quitter son logement avant un délai minimum fixé par décret, ou sans le paiement d'une indemnité, égale au prix de
- *   la location trimestrielle d'un logement équivalent et des avantages en nature qu'il perçoit ; R7212-1 : ce délai
- *   « ne peut être obligé à quitter son logement est de trois mois » ; L7213-2 : pendant le congé annuel, le salarié
+ *   la location trimestrielle d'un logement équivalent et des avantages en nature qu'il perçoit ; R7212-1 : « Le délai
+ *   minimum avant lequel, en application de l'article L. 7212-1, le salarié dont le contrat de travail est rompu à
+ *   l'initiative de l'employeur ne peut être obligé à quitter son logement est de trois mois. » (page relue le
+ *   02/12/2026 pour recopier la phrase entière) ; L7213-2 : pendant le congé annuel, le salarié
  *   assure lui-même son remplacement, avec l'accord et sous la responsabilité de l'employeur ; L7213-6 : l'employeur
  *   déclare, dans un délai réglementaire, s'il accepte le remplaçant proposé ; R7213-8 : ce délai « est de huit jours » ;
  * - C. trav. R4624-10 : visite d'information et de prévention « dans un délai qui n'excède pas trois mois à compter de la
@@ -184,7 +186,8 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   (rupturesEmployeur ; la date saisie est celle de la rupture, notification ou fin du contrat : non écrit) ;
  *   (2) congés : réception de la proposition de remplaçant + 8 jours, pour la réponse de l'employeur
  *   (propositionsRemplacant). Salarié non logé : aucune des deux ; case non saisie : aucune non plus, et une alerte non
- *   bloquante le dit (alertesEmployeur, « salarie_loge_non_saisi »). 🔵 Lecture faite en codant cette décision :
+ *   bloquante le dit (alertesEmployeur, « salarie_loge_non_saisi » : alerte ajoutée en codant, que la décision ne
+ *   demande pas : à soumettre). 🔵 Lecture faite en codant cette décision :
  *   l'échéance du logement se solde par la date où le logement est libéré ou l'indemnité payée (logementRegleLe), celle
  *   du remplaçant par la date de la réponse (reponseLe) ; huit jours comptés un par un, trois mois de quantième à
  *   quantième ; un salarié sorti n'a plus de remplaçant à faire accepter, le délai du logement court après sa sortie.
