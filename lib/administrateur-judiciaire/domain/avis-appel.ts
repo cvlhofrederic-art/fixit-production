@@ -2,8 +2,10 @@ import { validerIban, type CompteEncaissement } from '@/lib/administrateur-judic
 import { preparerCourrier } from '@/lib/administrateur-judiciaire/domain/courriers'
 import { ajouterJours, ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
+  AFFECTATION_FONDS_TRAVAUX,
   controlerAffectationFondsTravaux,
   controlerSeuilFondsTravaux,
+  estDecisionAdministrateurProvisoire,
   type DecaissementFondsTravaux,
   type ObjetDecaissementFondsTravaux,
   type ReglagesFondsTravaux,
@@ -238,11 +240,14 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   l'opération × le taux de la tranche, comme avant (plafondEmploiFondsRetenu). L. 1965 art. 14-2-1, relu sur Légifrance
  *   le 02/12/2026 (version en vigueur depuis le 01/01/2023) : l'assemblée peut affecter tout ou partie des sommes du
  *   fonds, en tenant compte des parties communes spéciales et des clés de répartition ; le texte ne fixe aucun plafond par
- *   échéance : le plafond est une règle de gestion. 🔵 Déduit, à confirmer : l'information portée sur l'avis est la part
- *   du fonds retenue pour l'échéance, bornée au plafond ; au-delà du plafond de la résolution, l'avis est bloqué
- *   (emploi_superieur_au_plafond) ; au-delà d'un réglage du cabinet, simple avertissement. La forme du réglage (un montant
- *   par échéance) reste à confirmer ; la saisie du plafond de la résolution sur l'opération (travaux-operations.ts) et
- *   l'enregistrement du réglage restent à brancher ;
+ *   échéance : le plafond est une règle de gestion. 🔵 Déduit, à confirmer : l'avis porte la part entière du fonds retenue
+ *   pour l'échéance, jamais réduite au plafond, car c'est elle qui a servi à calculer le montant appelé ; le plafond ne
+ *   fait que la contrôler : dépassé, l'avis est bloqué (emploi_superieur_au_plafond), ou seulement averti si le plafond
+ *   vient du réglage du cabinet. L'alerte nomme l'acte qui affecte le fonds (résolution, ordonnance du juge ou décision de
+ *   l'administrateur provisoire) ; un emploi refusé n'en produit pas. Le contrôle se fait par échéance : une tranche
+ *   répartie sur plusieurs clés fait plusieurs échéances, et leur total n'est pas comparé au plafond de la tranche. La
+ *   forme du réglage (un montant par échéance) reste à confirmer ; le contrôle par tranche, la saisie du plafond sur
+ *   l'opération (travaux-operations.ts) et l'enregistrement du réglage restent à brancher ;
  * - Décision du 30/11/2026 (questions produit, F117) : modèle de courrier « Copie de la décision de l'administrateur
  *   provisoire » (gabarits-courrier.ts, copie_decision_administrateur_provisoire) : il reprend la décision (date, numéro
  *   au registre des décisions), l'ordonnance qui fonde ses pouvoirs, et joint l'avis d'appel. L'avertissement
@@ -322,8 +327,9 @@ export interface EmploiFondsEcheance {
   plafondCentimes: number
   /**
    * Décision du 30/11/2026 (questions produit, F115) : plafond de l'échéance lu sur la résolution d'affectation (montant
-   * ou part affectée à l'opération, pris pour la tranche) ; absent ou null : la résolution ne le fixe pas, ou il n'est pas
-   * saisi (réglage du cabinet à défaut, sinon la part ci-dessus).
+   * ou part affectée à l'opération, pris pour la tranche), ou sur l'ordonnance ou la décision de l'administrateur
+   * provisoire qui en tient lieu ; absent ou null : l'acte ne le fixe pas, ou il n'est pas saisi (réglage du cabinet à
+   * défaut, sinon la part ci-dessus).
    */
   plafondResolutionCentimes?: number | null
   affectation: {
@@ -352,12 +358,10 @@ export interface ReglagePlafondEmploiFonds {
   plafondParEcheanceCentimes: number
 }
 
-/** Décision du 30/11/2026 (questions produit, F115) : plafond retenu pour une échéance, et ce que l'avis en porte. */
+/** Décision du 30/11/2026 (questions produit, F115) : plafond retenu pour une échéance ; il contrôle la part du fonds. */
 export interface PlafondEmploiFondsRetenu {
   plafondCentimes: number
   source: SourcePlafondEmploiFonds
-  /** Montant porté sur l'avis pour information : la part du fonds retenue pour l'échéance, bornée au plafond. */
-  emploiCentimes: number
   /** Part du fonds retenue pour l'échéance au-delà du plafond ; 0 : dans le plafond. */
   depassementCentimes: number
 }
@@ -904,24 +908,29 @@ function controlerEmploi(emploi: EmploiFondsEcheance, echeance: EcheanceAppel): 
 
 const estPlafondValide = (centimes: unknown): centimes is number => Number.isInteger(centimes) && (centimes as number) >= 0
 
+/** Acte qui affecte le fonds à la dépense, nommé dans les messages : ordonnance du juge, décision de l'administrateur provisoire, sinon résolution. */
+function acteDAffectation({ affectation }: EmploiFondsEcheance): string {
+  if (AFFECTATION_FONDS_TRAVAUX[affectation.objet].base === 'autorisation_juge') return "l'ordonnance du juge"
+  return estDecisionAdministrateurProvisoire(affectation.decisionAg) ? "la décision de l'administrateur provisoire" : "la résolution d'affectation"
+}
+
 /**
  * Décision du 30/11/2026 (questions produit, F115) — plafond d'emploi du fonds de travaux d'une échéance : celui lu sur la
- * résolution d'affectation d'abord ; à défaut, le réglage du cabinet ; sans l'un ni l'autre, la part du fonds de
- * l'opération pour la tranche, comme avant. 🔵 À confirmer : l'avis porte la part du fonds bornée au plafond retenu. Refuse
- * un plafond qui n'est pas en centimes entiers, positif ou nul.
+ * résolution d'affectation d'abord (ou sur l'acte qui en tient lieu) ; à défaut, le réglage du cabinet ; sans l'un ni
+ * l'autre, la part du fonds de l'opération pour la tranche, comme avant. Refuse un plafond qui n'est pas en centimes
+ * entiers, positif ou nul.
  */
 export function plafondEmploiFondsRetenu(emploi: EmploiFondsEcheance, reglage: ReglagePlafondEmploiFonds | null = null): PlafondEmploiFondsRetenu {
   const part = emploi.plafondCentimes
   const retenir = (plafondCentimes: number, source: SourcePlafondEmploiFonds): PlafondEmploiFondsRetenu => ({
     plafondCentimes,
     source,
-    emploiCentimes: Math.min(part, plafondCentimes),
     depassementCentimes: Math.max(0, part - plafondCentimes),
   })
   const lu = emploi.plafondResolutionCentimes
   if (lu !== null && lu !== undefined) {
     if (!estPlafondValide(lu))
-      throw new Error(`Emploi du fonds de travaux sur « ${emploi.echeanceId} » : plafond de la résolution d'affectation invalide (${lu}), centimes entiers positifs ou nuls attendus.`)
+      throw new Error(`Emploi du fonds de travaux sur « ${emploi.echeanceId} » : plafond de ${acteDAffectation(emploi)} invalide (${lu}), centimes entiers positifs ou nuls attendus.`)
     return retenir(lu, 'resolution_affectation')
   }
   if (!reglage) return retenir(part, 'part_operation')
@@ -932,17 +941,20 @@ export function plafondEmploiFondsRetenu(emploi: EmploiFondsEcheance, reglage: R
 
 /**
  * Décision du 30/11/2026 (questions produit, F115) : alerte quand le plafond vient du réglage du cabinet ; part du fonds
- * au-delà du plafond : bloquant pour le plafond d'une résolution (🔵 à confirmer), avertissement pour un réglage.
+ * au-delà du plafond : bloquant pour le plafond d'une résolution ou de l'acte qui en tient lieu (🔵 à confirmer),
+ * avertissement pour un réglage. L'avis porte dans tous les cas la part entière : c'est elle que le fonds finance.
  */
 function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEcheance, retenu: PlafondEmploiFondsRetenu): AnomalieAvis[] {
   const duReglage = retenu.source === 'reglage_cabinet'
+  const acte = acteDAffectation(emploi)
+  const origine = duReglage ? 'du réglage du cabinet' : `de ${acte}`
   const anomalies: AnomalieAvis[] = []
   if (duReglage)
     anomalies.push(
       anomalie(
         'plafond_emploi_reglage_cabinet',
         'avertissement',
-        `${echeance.libelle} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (${eur(retenu.plafondCentimes)}), faute de plafond lu sur la résolution d'affectation : le lire sur la résolution et le saisir (décision du 30/11/2026, questions produit, F115).`,
+        `${echeance.libelle} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (${eur(retenu.plafondCentimes)}), faute de plafond lu sur ${acte} : l'y lire et le saisir (décision du 30/11/2026, questions produit, F115).`,
       ),
     )
   if (retenu.depassementCentimes > 0)
@@ -950,7 +962,7 @@ function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEche
       anomalie(
         'emploi_superieur_au_plafond',
         duReglage ? 'avertissement' : 'bloquant',
-        `${echeance.libelle} : la part du fonds de travaux retenue pour cette échéance (${eur(emploi.plafondCentimes)}) dépasse le plafond ${duReglage ? 'du réglage du cabinet' : "de la résolution d'affectation"} (${eur(retenu.plafondCentimes)}) : seul le plafond est porté sur l'avis pour information, alors que le montant appelé a été calculé avec la part entière ; corriger la part du fonds de l'opération ou le plafond${duReglage ? '' : ' ; blocage à confirmer'} (décision du 30/11/2026, questions produit, F115).`,
+        `${echeance.libelle} : la part du fonds de travaux retenue pour cette échéance (${eur(emploi.plafondCentimes)}) dépasse le plafond ${origine} (${eur(retenu.plafondCentimes)}) : l'avis porte la part entière, avec laquelle le montant appelé a été calculé ; corriger la part du fonds de l'opération ou le plafond${duReglage ? '' : ' ; blocage à confirmer'} (décision du 30/11/2026, questions produit, F115).`,
       ),
     )
   return anomalies
@@ -965,11 +977,11 @@ function informationEmploiFonds(emplois: EmploiFondsCompte[]): Pick<ContenuAvisC
   return { emploiFondsTravauxCentimes: total, libelleEmploiFondsTravaux: total > 0 ? `financé par le fonds de travaux : ${eur(total)} (pour information)` : null }
 }
 
-/** Plafond réparti sur la clé de la dépense (art. 14-2-1, I, al. 7), rattaché aux comptes par les lignes de l'avis. */
-function ventilerUnEmploi(avis: AvisAppels, echeance: EcheanceAppel, plafondCentimes: number, cles: CleRepartition[]) {
+/** Part du fonds répartie sur la clé de la dépense (art. 14-2-1, I, al. 7), rattachée aux comptes par les lignes de l'avis. */
+function ventilerUnEmploi(avis: AvisAppels, echeance: EcheanceAppel, partCentimes: number, cles: CleRepartition[]) {
   const cle = cles.find((c) => c.id === echeance.cleId)
   if (!cle) throw new Error(`Clé « ${echeance.cleId} » de l'échéance « ${echeance.id} » absente des clés fournies.`)
-  return repartir(plafondCentimes, cle)
+  return repartir(partCentimes, cle)
     .filter((part) => part.centimes > 0)
     .map((part) => ({
       compteId: compteDuLot(avis, echeance.id, part.lotId),
@@ -1003,11 +1015,12 @@ function ventilerEmploisFonds(
     const echeance = echeanceDe(echeances, emploi.echeanceId)
     const controle = controlerEmploi(emploi, echeance)
     const retenu = plafondEmploiFondsRetenu(emploi, options.reglagePlafondEmploiFonds ?? null)
-    anomalies.push(...controle, ...anomaliesPlafondEmploi(echeance, emploi, retenu))
+    anomalies.push(...controle)
     totalCentimes += emploi.plafondCentimes
-    // Décision du 30/11/2026 (questions produit, F115) : l'information n'est portée que si l'emploi du fonds est autorisé.
+    // Décision du 30/11/2026 (questions produit, F115) : ni information ni alerte de plafond si l'emploi du fonds n'est pas autorisé.
     if (controle.some((a) => a.code === 'emploi_fonds_non_autorise')) continue
-    for (const { compteId, emploi: part } of ventilerUnEmploi(avis, echeance, retenu.emploiCentimes, options.cles))
+    anomalies.push(...anomaliesPlafondEmploi(echeance, emploi, retenu))
+    for (const { compteId, emploi: part } of ventilerUnEmploi(avis, echeance, emploi.plafondCentimes, options.cles))
       parCompte.set(compteId, [...(parCompte.get(compteId) ?? []), part])
   }
   return { parCompte, anomalies: [...anomalies, ...anomaliesSoldeFonds(options, totalCentimes)] }
