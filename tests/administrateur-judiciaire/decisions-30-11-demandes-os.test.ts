@@ -18,6 +18,7 @@ import {
   type SaisieSortieOs,
   type SortieOrdreService,
 } from '@/lib/administrateur-judiciaire/domain/envoi-ordre-service'
+import type { DecisionAnnuelle } from '@/lib/administrateur-judiciaire/domain/decisions-annuelles-ag'
 import { creerRattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { PiecesEntreprise } from '@/lib/administrateur-judiciaire/domain/vigilance-entreprises'
@@ -94,26 +95,28 @@ const enTeteEnvoi = () => {
   }
 }
 
+/** Seuil de l'art. 21 voté par l'assemblée (montant TTC, en centimes). */
+const seuilVote = (type: 'seuil_consultation_cs' | 'seuil_mise_en_concurrence', montantCentimes: number): DecisionAnnuelle => ({
+  id: `dec-${type}`,
+  coproprieteId: 'copro-1',
+  type,
+  date: '2026-04-01',
+  source: { origine: 'assemblee', agId: 'ag-1', resolutionId: `res-${type}` },
+  exerciceId: null,
+  montantCentimes,
+  autorisee: null,
+  delegataire: null,
+  objet: null,
+  autoriseDepenses: null,
+  dureeMois: null,
+  prendEffetLe: null,
+  terme: null,
+  designesIds: [],
+})
+
 describe('F78 — visa interne exigé dans quatre cas', () => {
   it('(1) un seuil de l’art. 21 voté est atteint : visa nécessaire (déjà codé)', () => {
-    const seuil = {
-      id: 'dec-seuil',
-      coproprieteId: 'copro-1',
-      type: 'seuil_consultation_cs' as const,
-      date: '2026-04-01',
-      source: { origine: 'assemblee' as const, agId: 'ag-1', resolutionId: 'res-1' },
-      exerciceId: null,
-      montantCentimes: 100_000,
-      autorisee: null,
-      delegataire: null,
-      objet: null,
-      autoriseDepenses: null,
-      dureeMois: null,
-      prendEffetLe: null,
-      terme: null,
-      designesIds: [],
-    }
-    expect(sortie(demande(), {}, { decisionsAgEnVigueur: [seuil] }).motifsVisa).toEqual(['consultation_conseil_syndical'])
+    expect(sortie(demande(), {}, { decisionsAgEnVigueur: [seuilVote('seuil_consultation_cs', 100_000)] }).motifsVisa).toEqual(['consultation_conseil_syndical'])
   })
 
   it('(2) tout OS d’exécution forcée est soumis au visa d’office, sans réglage du cabinet', () => {
@@ -221,6 +224,51 @@ describe('F78 — ni le rédacteur ni le signataire ne visent leur propre pièce
     const visee = donnerVisa(demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, DEMANDE_GESTION), d, VISA_DIRECTION)
     const change: Demande = { ...d, objet: 'Remplacement complet de la colonne' }
     expect(codes(controlerAvantEnvoiOs(change, visee, { ...CONTEXTE, regles: SEUIL_100 }))).toEqual(['visa_a_revoir'])
+  })
+})
+
+describe('F79 — seuils de l’art. 21 votés : visa automatique ; aucun seuil par défaut', () => {
+  // la demande de test vaut 1 200,00 € TTC
+  it('le visa se déclenche seul quand le montant prévu TTC atteint un seuil voté, montant égal compris', () => {
+    const auSeuil = { decisionsAgEnVigueur: [seuilVote('seuil_consultation_cs', 120_000), seuilVote('seuil_mise_en_concurrence', 120_000)] }
+    const s = sortie(demande(), {}, auSeuil)
+    expect(s.visa).toBe('Visa nécessaire')
+    expect(s.motifsVisa).toEqual(['consultation_conseil_syndical', 'mise_en_concurrence'])
+    const motifs = motifsVisa(demande(), s, auSeuil)
+    for (const m of motifs) {
+      expect(m.fondement).toMatch(/L. 1965 art. 21, al. 2/)
+      expect(m.message).toContain('TTC')
+      expect(m.message).toContain('montant égal compris')
+    }
+    const sousLeSeuil = { decisionsAgEnVigueur: [seuilVote('seuil_consultation_cs', 120_001)] }
+    expect(sortie(demande(), {}, sousLeSeuil).visa).toBe('Sortie libre')
+  })
+
+  it('sans montant voté : pas de seuil par défaut, sortie libre', () => {
+    expect(REGLES_VISA_PAR_DEFAUT.seuilPrevuTtcCentimes).toBeNull()
+    expect(sortie(demande(), {}, { decisionsAgEnVigueur: [] }).visa).toBe('Sortie libre')
+    expect(sortie().visa).toBe('Sortie libre')
+    const tresGros = demande({ prix: { montantTtcCentimes: 90_000_000, remiseCentimes: 0, tauxTvaPct: 10, baseHtCentimes: 81_818_182 } })
+    expect(sortie(tresGros, {}, { decisionsAgEnVigueur: [] }).visa).toBe('Sortie libre')
+  })
+
+  it('seuil du cabinet, en option : désactivé par défaut, présenté comme une règle interne et jamais comme un texte', () => {
+    const [motif, ...autres] = motifsVisa(demande(), sortie(), { regles: SEUIL_100 })
+    expect(autres).toEqual([])
+    expect(motif.code).toBe('seuil_cabinet')
+    expect(motif.fondement).toBeNull()
+    expect(motif.aConfirmer).toBe(false)
+    expect(motif.message).toContain('seuil du cabinet')
+    expect(motif.message).toContain('règle interne du cabinet')
+    expect(motif.message).not.toMatch(/art.|L. 1965|D. 1967|loi|décret/i)
+  })
+
+  it('en-tête : la décision F79 remplace la question du déclenchement automatique', () => {
+    const { questions, decisions } = enTeteEnvoi()
+    expect(decisions).toContain('Décision du 30/11/2026 (questions produit, F79) :')
+    expect(decisions).toContain('présenté comme une règle interne et jamais comme un texte')
+    expect(questions).not.toContain('déclenchent-ils le visa automatiquement')
+    expect(questions).not.toContain('faut-il un seuil par défaut du cabinet')
   })
 })
 

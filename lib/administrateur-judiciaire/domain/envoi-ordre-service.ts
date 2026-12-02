@@ -455,6 +455,12 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   signataire ou rédacteur est à revoir (visa_a_revoir, bloquant ; la revue le fait retomber) ; le seuil du cabinet
  *   compte le montant égal (« à partir de », comme les seuils de l'art. 21), la décision disant « au-delà » : à confirmer
  *   par le référent métier.
+ * - Décision du 30/11/2026 (questions produit, F79) : le visa se déclenche automatiquement quand le montant prévu de
+ *   l'OS, TTC, atteint un seuil voté de L. 1965 art. 21, al. 2 (comportement gardé : la consultation du conseil syndical
+ *   et la mise en concurrence sont obligatoires « à partir » de ces montants, comparés en TTC, décision J6 ; le visa
+ *   vérifie qu'elles ont eu lieu). Sans montant voté, la loi n'oblige à rien : pas de seuil par défaut. En option, un seuil
+ *   du cabinet (seuilPrevuTtcCentimes), désactivé par défaut, présenté comme une règle interne et jamais comme un texte
+ *   (motif seuil_cabinet : aucun fondement cité).
  *
  * 🔵 Déduit (règles de ce module) :
  * - N° (séquence par mandat : décision 1) : attribué au premier envoi (J56), une fois, puis figé ; un N° hors du format,
@@ -576,9 +582,6 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * - Question produit, courriers (même circuit, décision 4) : quels motifs déclenchent leur visa, et sur quels champs
  *   porte-t-il (empreinte) ? La décision du 30/11/2026 (questions produit, F78) règle le visa de l'ordre de service et
  *   n'en dit rien.
- * - Frédéric ou le référent métier : les seuils de L. 1965 art. 21, al. 2 déclenchent-ils le visa automatiquement (oui ici) ? Sans montant
- *   fixé par l'assemblée, la consultation n'est pas obligatoire : faut-il un seuil par défaut du cabinet
- *   (seuilPrevuTtcCentimes, règle de gestion) ?
  * - Frédéric : la fiche entreprise portera-t-elle le lien avec le cabinet ou le syndic ? Sinon entrepriseLiee se déclare à
  *   la main, pour l'entreprise de la demande (alerte tant qu'il est inconnu, bloquant quand l'entreprise a changé depuis
  *   la réponse).
@@ -1402,7 +1405,7 @@ function motifsDeGestion(d: Demande, regles: ReglesVisaOs): MotifVisa[] {
   const seuil = regles.seuilPrevuTtcCentimes
   if (seuil !== null && prevu === null) motifs.push(motifPrevuInconnu())
   else if (seuil !== null && prevu !== null && prevu >= seuil)
-    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle de gestion.`))
+    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle interne du cabinet.`))
   const natures = new Set([...regles.naturesSoumises].map(normaliserTexte))
   if (natures.has(normaliserTexte(d.nature))) motifs.push(motif('nature_soumise', `Nature « ${d.nature} » soumise au visa : règle de gestion.`))
   if (d.executionForcee && regles.executionForceeSoumise)
@@ -1698,7 +1701,8 @@ function verifierViseur(c: CircuitVisa, piece: PieceVisee, viseur: EvenementVisa
 /**
  * Action du visa sur une pièce de sortie (copie) : transition permise, horodatage jamais antérieur à la pièce ni au dernier
  * événement, viseur habilité, autre que le demandeur, le rédacteur et le signataire de la pièce (F78), refus motivé ;
- * « demande » et « donne » figent l'empreinte de la pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est contrôlé par l'appelant.
+ * « demande » et « donne » figent l'empreinte de la pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est
+ * contrôlé par l'appelant.
  */
 export function appliquerActionVisa<C extends CircuitVisa>(
   c: C,
