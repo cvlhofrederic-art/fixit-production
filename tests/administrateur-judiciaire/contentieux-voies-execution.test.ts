@@ -1332,6 +1332,8 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(decisions3011).toMatch(/le poursuivant ne peut être déclaré adjudicataire que pour la mise à prix initiale/)
     expect(decisions3011).toMatch(/miseAPrixDeLaVente/)
     expect(decisions3011).toMatch(/garantieEnchereDeLaVente/)
+    expect(decisions3011).toMatch(/CPCE R\. 322-41, relu sur Légifrance le 02\/12\/2026 : en vigueur depuis le 01\/06\/2012/)
+    expect(decisions3011).not.toMatch(/R\. 322-41, non relu/)
     expect(decisions3011).toMatch(/🔴 lecture à confirmer par le référent métier/)
     expect(decisions3011).toMatch(/L'affichage des deux montants relève de l'écran \(non codé\)/)
     expect(nonEtabli).not.toMatch(/ 8\. /)

@@ -217,7 +217,9 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   adjudicataire que pour la mise à prix initiale. Les deux montants ont donc chacun un effet : celui du juge pour la
  *   vente, celui qui est voté pour l'adjudication d'office (l'alerte de F48 porte sur la mise à prix votée).
  *   miseAPrixDeLaVente rend celle du juge si elle existe, sinon celle qui est votée ; garantieEnchereDeLaVente calcule
- *   sur elle la garantie de l'enchérisseur (CPCE R. 322-41, non relu le 02/12/2026) : 🔴 lecture à confirmer par le
+ *   sur elle la garantie de l'enchérisseur (CPCE R. 322-41, relu sur Légifrance le 02/12/2026 : en vigueur depuis le
+ *   01/06/2012, « 10 % du montant de la mise à prix », 3 000 € au moins ; le texte ne dit pas laquelle quand le juge en
+ *   a fixé une autre) : 🔴 lecture à confirmer par le
  *   référent métier (`aConfirmer` quand la mise à prix du juge sert de base). L'affichage des deux montants relève de
  *   l'écran (non codé).
  * - F50 (question 8 fermée) : les libellés de Gestéam restent à l'écran, avec la désignation du code à côté, comme
