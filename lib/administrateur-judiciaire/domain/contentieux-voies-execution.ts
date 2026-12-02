@@ -220,6 +220,15 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   sur elle la garantie de l'enchérisseur (CPCE R. 322-41, non relu le 02/12/2026) : 🔴 lecture à confirmer par le
  *   référent métier (`aConfirmer` quand la mise à prix du juge sert de base). L'affichage des deux montants relève de
  *   l'écran (non codé).
+ * - F50 (question 8 fermée) : les libellés de Gestéam restent à l'écran, avec la désignation du code à côté, comme
+ *   aujourd'hui (« Saisie arrêt salaire », « Saisie arrêt loyer » : ce que le cabinet voit tous les jours ; les alertes
+ *   de ce module, lues à l'écran, les emploient). Dans les courriers et les actes produits par VitFix, la désignation du
+ *   code est employée (designationSaisie) : saisie-vente, saisie-attribution, saisie des rémunérations. Le code des
+ *   procédures civiles d'exécution n'emploie plus « saisie-arrêt » ; intitulés lus dans son sommaire sur Légifrance le
+ *   02/12/2026 : « La saisie-attribution » (art. L. 211-1 à L. 211-5), « La saisie et la cession des rémunérations »
+ *   (art. L. 212-1 à L. 212-16), « La saisie-vente » (art. L. 221-1 à L. 221-6) ; les articles eux-mêmes n'ont pas été
+ *   relus ce jour-là. SAISIES_EXECUTION est inchangé. Constat du 02/12/2026 : aucun gabarit de courrier ni acte ne nomme
+ *   une saisie (gabarits-courrier.ts, domain/actes/) ; un test le garde, la règle vaut pour ceux qui viendront.
  *
  * 🔵 Déduit :
  * - la saisie immobilière est ENGAGÉE dès qu'une de ses dates (Engagée le, Audience éventuelle, Adjudication) est saisie ;
@@ -256,10 +265,11 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   al. 3), pas celles du syndicat contre un copropriétaire : elle ne bloque pas la saisie ;
  * - garantie de l'enchérisseur arrondie au centime supérieur (le texte ne dit rien de l'arrondi).
  *
- * 🔴 Non établi — questions exactes (les n° 3 et 5, tranchées par J35 et J36, et les n° 1, 2, 4 et 9, tranchées par J67,
- * ci-dessus, sont retirées ; les numéros restent ceux que le code cite) :
- * 8. (Frédéric) Libellés : ceux de Gestéam (« Saisie arrêt salaire », « Saisie arrêt loyer ») ou ceux du code (saisie des
- *    rémunérations, saisie-attribution) ? VitFix garde ceux de Gestéam et donne la désignation du code.
+ * 🔴 Non établi — questions exactes : toutes les questions numérotées sont fermées (les n° 3 et 5 par J35 et J36, les
+ * n° 1, 2, 4 et 9 par J67, les n° 6, 7 et 8 par les décisions du 30/11/2026, F48 à F50, ci-dessus ; les numéros restent
+ * ceux que le code cite). Restent les deux points « à confirmer » des décisions du 30/11/2026 : l'hypothèque inscrite
+ * pendant la suspension du surendettement (F46) et la garantie de l'enchérisseur calculée sur la mise à prix du juge
+ * (F49).
  *
  * Branchements à faire plus tard (fichiers d'autres PR, écran) : suivi « à faire » (audience d'adjudication à venir,
  * saisie en vue de la vente non autorisée ; NATURES_SUIVI.contentieux est figé) ; alerte de
@@ -271,7 +281,11 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  * avis du conseil syndical (art. 62-7) ; table des contentieux et onglet Règlements (Frédéric) ; contrat d'assurance
  * impayés relié à sa décision de souscription (J67, R47) : aucun champ du contrat ne la porte, enregistrement à brancher,
  * alerte à produire sur la fiche du contrat (écran : Frédéric) ; hypothèque spéciale de C. civ. art. 2402, 3° (J67, R46),
- * à modéliser dans le module des ventes de lots (opposition sur le prix).
+ * à modéliser dans le module des ventes de lots (opposition sur le prix). Décisions du 30/11/2026 : aucun flux
+ * n'appelle encore controlerExecutionSousSurendettement ni controlerHypothequeSousSurendettement (F46),
+ * controlerMontantsVenteLot (F48), garantieEnchereDeLaVente (F49) ni designationSaisie (F50) : à produire dans le suivi
+ * « à faire », la fiche du contentieux et les gabarits (écran et gabarits : hors de ce module) ; champs de saisie de la
+ * mise à prix du juge et affichage des deux montants (F49) : écran.
  */
 
 // ─── Référentiel des saisies (tenu à part du point 29) ─────────────────────────────────────────────────────────────
@@ -296,6 +310,22 @@ export const SAISIES_EXECUTION = [
 export type SaisieExecution = (typeof SAISIES_EXECUTION)[number]['cle']
 
 const CLES_SAISIES: ReadonlySet<string> = new Set(SAISIES_EXECUTION.map((s) => s.cle))
+
+/** Où la saisie est nommée : à l'écran, ou dans un courrier ou un acte produit par VitFix. */
+export type UsageDesignationSaisie = 'ecran' | 'courrier_ou_acte'
+
+/**
+ * Décision du 30/11/2026 (F50) : nom d'une saisie selon l'usage. À l'écran, le libellé de Gestéam (la désignation du
+ * code s'affiche à côté) ; dans un courrier ou un acte, la désignation du code. Lève une erreur pour une saisie ou un
+ * usage inconnus.
+ */
+export function designationSaisie(cle: SaisieExecution, usage: UsageDesignationSaisie): string {
+  const saisie = SAISIES_EXECUTION.find((s) => s.cle === cle)
+  if (saisie === undefined) throw new Error(`Saisie inconnue : « ${String(cle)} ».`)
+  if (usage === 'ecran') return saisie.libelle
+  if (usage === 'courrier_ou_acte') return saisie.designationCode
+  throw new Error(`Usage inconnu pour nommer une saisie : « ${String(usage)} ».`)
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

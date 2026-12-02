@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { controlerSouscriptionAssuranceImpayes } from '@/lib/administrateur-judiciaire/domain/contentieux-assurance-impayes'
@@ -16,6 +16,7 @@ import {
   controlerMontantsVenteLot,
   creerDecisionContentieux,
   creerVoiesExecution,
+  designationSaisie,
   engagerSaisieImmobiliere,
   executionEngagee,
   exigerAutorisationVente,
@@ -129,6 +130,62 @@ describe('voies d’exécution — référentiel des saisies (tranche 42)', () =
     })
     expect(Object.isFrozen(SANS_VOIES_EXECUTION)).toBe(true)
     expect(Object.isFrozen(SANS_VOIES_EXECUTION.saisies)).toBe(true)
+  })
+})
+
+/**
+ * Décision du 30/11/2026 (questions produit, F50) : libellés de Gestéam à l'écran, avec la désignation du code à côté,
+ * comme aujourd'hui ; dans les courriers et les actes produits par VitFix, la désignation du code.
+ */
+describe('F50 — libellé d’une saisie : Gestéam à l’écran, désignation du code dans les courriers et les actes', () => {
+  it('SAISIES_EXECUTION est inchangé : libellé Gestéam, désignation du code et fondement de chaque case', () => {
+    expect(SAISIES_EXECUTION).toEqual([
+      { cle: 'mobiliere', libelle: 'Saisie mobilière', designationCode: 'Saisie-vente', fondement: null },
+      { cle: 'attribution', libelle: 'Saisie attribution', designationCode: 'Saisie-attribution', fondement: 'CPCE art. L. 211-1' },
+      { cle: 'arretSalaire', libelle: 'Saisie arrêt salaire', designationCode: 'Saisie des rémunérations', fondement: 'CPCE art. L. 212-1 et suivants' },
+      {
+        cle: 'arretLoyer',
+        libelle: 'Saisie arrêt loyer',
+        designationCode: 'Saisie-attribution des loyers dus au copropriétaire',
+        fondement: 'CPCE art. L. 211-1 ; L. 1965 art. 19, al. 5 et 19-2, al. 4',
+      },
+    ])
+  })
+
+  it('à l’écran : le libellé de Gestéam', () => {
+    expect(SAISIES_EXECUTION.map((s) => designationSaisie(s.cle, 'ecran'))).toEqual([
+      'Saisie mobilière',
+      'Saisie attribution',
+      'Saisie arrêt salaire',
+      'Saisie arrêt loyer',
+    ])
+  })
+
+  it('dans un courrier ou un acte : la désignation du code, jamais « saisie arrêt »', () => {
+    const designations = SAISIES_EXECUTION.map((s) => designationSaisie(s.cle, 'courrier_ou_acte'))
+    expect(designations).toEqual([
+      'Saisie-vente',
+      'Saisie-attribution',
+      'Saisie des rémunérations',
+      'Saisie-attribution des loyers dus au copropriétaire',
+    ])
+    for (const designation of designations) expect(designation).not.toMatch(/arr[êe]t/i)
+  })
+
+  it('refuse une saisie ou un usage inconnus', () => {
+    expect(() => designationSaisie('conservatoire' as never, 'ecran')).toThrow(/Saisie inconnue/)
+    expect(() => designationSaisie('attribution', 'affiche' as never)).toThrow(/Usage inconnu/)
+  })
+
+  it('aucun acte ni gabarit de courrier ne nomme une saisie par son libellé Gestéam', () => {
+    const dossierActes = join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'actes')
+    const fichiers = [...readdirSync(dossierActes).map((nom) => join(dossierActes, nom)), join(dossierActes, '..', 'gabarits-courrier.ts')]
+    expect(fichiers.length).toBeGreaterThan(3)
+    for (const fichier of fichiers) {
+      const texte = readFileSync(fichier, 'utf8')
+      for (const { libelle } of SAISIES_EXECUTION) expect(texte, `${fichier} : « ${libelle} »`).not.toContain(libelle)
+      expect(texte, fichier).not.toMatch(/saisie[- ]arr[êe]t/i)
+    }
   })
 })
 
@@ -1277,7 +1334,14 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(decisions3011).toMatch(/garantieEnchereDeLaVente/)
     expect(decisions3011).toMatch(/🔴 lecture à confirmer par le référent métier/)
     expect(decisions3011).toMatch(/L'affichage des deux montants relève de l'écran \(non codé\)/)
-    expect(nonEtabli).toMatch(/ 8\. \(Frédéric\) Libellés/)
+    expect(nonEtabli).not.toMatch(/ 8\. /)
+    expect(decisions3011).toMatch(/F50 \(question 8 fermée\) : les libellés de Gestéam restent à l'écran, avec la désignation du code à côté/)
+    expect(decisions3011).toMatch(/Dans les courriers et les actes produits par VitFix, la désignation du code est employée \(designationSaisie\)/)
+    expect(decisions3011).toMatch(/« La saisie et la cession des rémunérations »/)
+    expect(decisions3011).toMatch(/aucun gabarit de courrier ni acte ne nomme une saisie/)
+    const liste = source.slice(source.indexOf('🔴 Non établi'), source.indexOf('Branchements à faire plus tard'))
+    expect(liste).toMatch(/toutes les questions numérotées sont fermées/)
+    expect(liste).not.toMatch(/\(Frédéric\)/)
     expect(source).not.toMatch(/case « Échéancier » est conservée sans effet/)
   })
 
