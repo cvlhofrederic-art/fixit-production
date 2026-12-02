@@ -128,11 +128,15 @@ import { estPourcentage, type FamilleTraitement, type Traitement } from '@/lib/a
  *     fiche du cabinet ; sans aucune clé, pas de ligne (arrêté du 14/03/2005, art. 2, relu sur Légifrance le 02/12/2026 :
  *     balance selon les clés du règlement de copropriété). Nouveau : une ligne de facture peut remplacer la clé ou le
  *     compte de son analytique, avec un motif obligatoire et une trace (ImputationAnalytique.remplacement ;
- *     LigneFacture.remplacementAnalytique).
+ *     LigneFacture.remplacementAnalytique). Si l'appelant fournit les clés du syndicat, une clé de remplacement absente
+ *     de cette liste est refusée dès la saisie. 🔵 À confirmer : le compte de remplacement n'est contrôlé que sur sa
+ *     forme, comme celui de la fiche (ni sa classe ni sa présence au plan) ; la rubrique, le code fiscal et la marque
+ *     « non déductible » restent ceux de la fiche.
  * (l) Décision du 30/11/2026 (questions produit, F122) : aucun seuil d'alerte actif par défaut (pas d'alerte sans choix
  *     du cabinet ; un écran peut proposer des valeurs d'exemple, non activées) ; factures comparées en TTC (arrêté du
- *     14/03/2005, art. 3, relu le 02/12/2026) ; le hors taxe ne sert qu'à l'assiette des honoraires (J55). Aucun
- *     changement de calcul.
+ *     14/03/2005, art. 3, relu le 02/12/2026) ; le hors taxe ne sert qu'à l'assiette des honoraires de travaux (J55).
+ *     Aucun changement de calcul. 🔵 À part, hors de la décision : le hors taxe fourni est aussi la base d'honoraires de la
+ *     ligne (honorairesLigne), quelle que soit la dépense ; son emploi reste la question (f), non tranchée.
  * (m) Décision du 30/11/2026 (questions produit, F123) : tant que le budget de l'exercice n'est pas voté, le dernier
  *     budget voté sert de référence, avec la mention « budget de l'exercice précédent : exercice non voté »
  *     (budgetDeReference) ; le statut du budget est contrôlé (exercices-budgets.estBudgetVote, la même règle que les
@@ -383,6 +387,16 @@ export interface RemplacementAnalytique {
   le: string
 }
 
+/** Contrôles facultatifs de l'imputation, fournis par l'appelant. */
+export interface ControlesImputationAnalytique {
+  /**
+   * Codes des clés de répartition du syndicat (arrêté du 14/03/2005, art. 2 : balance selon les clés du règlement de
+   * copropriété). Fournis : une clé de remplacement absente de la liste est refusée. Absents : aucun contrôle ici, la clé
+   * inconnue est relevée plus tard par la régularisation des charges (« cle_inconnue »).
+   */
+  clesDuSyndicat?: readonly string[]
+}
+
 /** Clé et compte retenus pour la ligne, avec la trace du remplacement s'il y en a un. */
 interface CleEtCompteDeLigne {
   cle: string | null
@@ -393,9 +407,15 @@ interface CleEtCompteDeLigne {
 /**
  * Décision du 30/11/2026 (questions produit, F121) : applique le remplacement de la ligne à la clé retenue (syndicat, à
  * défaut fiche) et au compte de la fiche. Refuse un remplacement sans motif, sans auteur, à la date invalide, sans objet
- * (ni clé ni compte), sans effet (valeur déjà retenue) ou vers un compte mal formé.
+ * (ni clé ni compte), sans effet (valeur déjà retenue), vers un compte mal formé ou, si les clés du syndicat sont
+ * fournies, vers une clé qui n'en fait pas partie.
  */
-function appliquerRemplacement(fiche: FicheAnalytique, cleRetenue: string | null, remplacement: RemplacementAnalytique | null | undefined): CleEtCompteDeLigne {
+function appliquerRemplacement(
+  fiche: FicheAnalytique,
+  cleRetenue: string | null,
+  remplacement: RemplacementAnalytique | null | undefined,
+  clesDuSyndicat: readonly string[] | undefined,
+): CleEtCompteDeLigne {
   if (!remplacement) return { cle: cleRetenue, comptePlan: fiche.comptePlan, trace: null }
   const objet = `Remplacement de la clé ou du compte de l'analytique ${fiche.code}`
   const motif = texte(remplacement.motif)
@@ -407,6 +427,11 @@ function appliquerRemplacement(fiche: FicheAnalytique, cleRetenue: string | null
   const comptePlan = texte(remplacement.comptePlan)
   if (!cle && !comptePlan) throw new Error(`${objet} : indiquer la clé ou le compte qui remplace.`)
   if (cle && cle === cleRetenue) throw new Error(`${objet} : clé ${cle} déjà retenue, rien à remplacer.`)
+  if (cle && clesDuSyndicat !== undefined) {
+    const connues = clesDuSyndicat.map((code) => code.trim())
+    if (!connues.includes(cle))
+      throw new Error(`${objet} : clé ${cle} absente des clés de répartition du syndicat (${connues.join(', ') || 'aucune'}).`)
+  }
   if (comptePlan && !/^[0-9A-Z]{5}$/.test(comptePlan)) throw new Error(`Compte « ${comptePlan} » : code du plan sur 5 caractères attendu.`)
   if (comptePlan && comptePlan === fiche.comptePlan) throw new Error(`${objet} : compte ${comptePlan} déjà celui de l'analytique, rien à remplacer.`)
   return {
@@ -446,14 +471,15 @@ const estCentimesPositifs = (montant: number): boolean => Number.isSafeInteger(m
  * le compte de son analytique (saisie.remplacement : motif obligatoire, auteur, date) ; elle en garde la trace
  * (remplacementAnalytique), et la règle du compte 644 suit le compte retenu. Refuse une fiche invalide ou hors service,
  * un montant nul, négatif ou non entier (creerTraitement le refuserait à l'écriture), une ligne sans clé.
+ * `controles.clesDuSyndicat`, facultatif : refuse une clé de remplacement absente des clés du syndicat.
  */
-export function ligneDepuisAnalytique(fiche: FicheAnalytique, saisie: ImputationAnalytique): LigneFacture {
+export function ligneDepuisAnalytique(fiche: FicheAnalytique, saisie: ImputationAnalytique, controles: ControlesImputationAnalytique = {}): LigneFacture {
   exigerFicheValide(fiche)
   if (fiche.horsService) throw new Error(`Analytique ${fiche.code} hors service : imputation refusée.`)
   const { montantTtcCentimes } = saisie
   if (!estCentimesPositifs(montantTtcCentimes))
     throw new Error(`Montant invalide (${montantTtcCentimes}) : centimes entiers strictement positifs attendus.`)
-  const { cle, comptePlan, trace } = appliquerRemplacement(fiche, cleEffective(fiche, saisie.cleSyndicat), saisie.remplacement)
+  const { cle, comptePlan, trace } = appliquerRemplacement(fiche, cleEffective(fiche, saisie.cleSyndicat), saisie.remplacement, controles.clesDuSyndicat)
   if (!cle) throw new Error(`Analytique ${fiche.code} sans clé : choisir la clé du syndicat.`)
   return {
     comptePlan,

@@ -699,6 +699,21 @@ describe('décision du 30/11/2026 (questions produit, F121) — clé de réparti
     expect(avec({ comptePlan: '615' })).toThrow(/Compte « 615 » : code du plan sur 5 caractères attendu/)
   })
 
+  it('clés du syndicat fournies : une clé de remplacement inconnue est refusée dès la saisie ; sans la liste, rien ne change', () => {
+    const saisie = { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, cle: '009' } }
+    // Sans la liste : comme avant, la clé inconnue n'est relevée qu'à la régularisation des charges.
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), saisie).cleRepartition).toBe('009')
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), saisie, {}).cleRepartition).toBe('009')
+    expect(() => ligneDepuisAnalytique(fiche({ cle: '001' }), saisie, { clesDuSyndicat: ['001', '002'] })).toThrow(
+      /Remplacement de la clé ou du compte de l'analytique 010 : clé 009 absente des clés de répartition du syndicat \(001, 002\)/,
+    )
+    expect(() => ligneDepuisAnalytique(fiche({ cle: '001' }), saisie, { clesDuSyndicat: [] })).toThrow(/clé 009 absente des clés de répartition du syndicat \(aucune\)/)
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), saisie, { clesDuSyndicat: ['001', ' 009 '] }).cleRepartition).toBe('009')
+    // La liste ne sert qu'à la clé qui remplace : un remplacement du seul compte n'est pas concerné.
+    const compteSeul = { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, comptePlan: '61500' } }
+    expect(ligneDepuisAnalytique(fiche({ cle: '001' }), compteSeul, { clesDuSyndicat: ['001', '002'] }).comptePlan).toBe('61500')
+  })
+
   it('la part récupérable suit le compte retenu : un compte 644 de remplacement met la ligne à 0 %', () => {
     const ligne = ligneDepuisAnalytique(fiche({ cle: '001' }), { montantTtcCentimes: 12_000, remplacement: { ...REMPLACEMENT, comptePlan: '64400' } })
     expect(ligne).toMatchObject({ comptePlan: '64400', recupLocatairePct: 0 })
@@ -794,12 +809,12 @@ describe('décision du 30/11/2026 (questions produit, F123) — budget de réfé
 
   it('garde : ni analytiques.ts ni appels-budget.ts ne portent leur propre liste des statuts d’un budget voté', () => {
     expect(moduleAnalytiques).not.toHaveProperty('estBudgetVote')
-    for (const module of ['analytiques', 'appels-budget']) {
-      const code = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${module}.ts`), 'utf8')
+    for (const nomModule of ['analytiques', 'appels-budget']) {
+      const code = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', `${nomModule}.ts`), 'utf8')
         .replaceAll(/\/\*[\s\S]*?\*\//g, '')
         .replaceAll(/\/\/.*$/gm, '')
-      expect(code, module).toMatch(/estBudgetVote\(/)
-      expect(code, module).not.toMatch(/'Voté'|STATUTS_BUDGET_VOTE|STATUTS_APRES_VOTE/)
+      expect(code, nomModule).toMatch(/estBudgetVote\(/)
+      expect(code, nomModule).not.toMatch(/'Voté'|STATUTS_BUDGET_VOTE|STATUTS_APRES_VOTE/)
     }
   })
 
@@ -882,7 +897,7 @@ describe('décisions du 30/11/2026 — en-tête d’analytiques.ts : questions (
 
   it('F121, F122 et F123 sont des décisions : les trois questions ne sont plus posées', () => {
     expect(source).toMatch(/\(k\) Décision du 30\/11\/2026 \(questions produit, F121\) : règle gardée : la clé du syndicat l'emporte sur celle de la fiche du cabinet ; sans aucune clé, pas de ligne.*une ligne de facture peut remplacer la clé ou le compte de son analytique, avec un motif obligatoire et une trace/)
-    expect(source).toMatch(/\(l\) Décision du 30\/11\/2026 \(questions produit, F122\) : aucun seuil d'alerte actif par défaut.*factures comparées en TTC.*le hors taxe ne sert qu'à l'assiette des honoraires/)
+    expect(source).toMatch(/\(l\) Décision du 30\/11\/2026 \(questions produit, F122\) : aucun seuil d'alerte actif par défaut.*factures comparées en TTC.*le hors taxe ne sert qu'à l'assiette des honoraires de travaux \(J55\)\. Aucun changement de calcul\. 🔵 À part, hors de la décision : .*base d'honoraires de la ligne \(honorairesLigne\).*question \(f\)/)
     expect(source).toMatch(/\(m\) Décision du 30\/11\/2026 \(questions produit, F123\) : tant que le budget de l'exercice n'est pas voté, le dernier budget voté sert de référence, avec la mention.*exercices-budgets\.estBudgetVote.*la même règle que les appels de provisions.*un budget en préparation ne sert jamais de référence/)
     expect(source).not.toMatch(/La clé est-elle portée par la fiche du cabinet ou par le syndicat \?/)
     expect(source).not.toMatch(/comparaison des factures en TTC \(retenu\) ou en HT \?/)
