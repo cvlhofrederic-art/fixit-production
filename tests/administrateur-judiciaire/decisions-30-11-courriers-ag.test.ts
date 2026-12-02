@@ -539,7 +539,7 @@ describe('F13 — adresse rattachée au syndicat pour lequel le copropriétaire 
     expect(texte).toMatch(/Tout nouveau chemin de saisie d'une adresse donne le syndicat du dossier à creerAdresseDatee, ou passe par syndicatsDUneAdresseSaisie/)
   })
 
-  it('sans syndicat donné : le message ne cite aucun syndicat et ne nomme que les adresses « autre » écartées', () => {
+  it('sans syndicat donné : le message ne cite aucun syndicat', () => {
     const pourA = adresse({ id: 'adr-a', syndicats: ['SDC-A'], du: '2026-03-01', communiqueeLe: '2026-03-01' })
     const [sansAdresse] = controlerAdresseDeNotification(fiche([]), JOUR)
     expect(sansAdresse.message).toBe('Aucune adresse postale communiquée au 2026-11-17.')
