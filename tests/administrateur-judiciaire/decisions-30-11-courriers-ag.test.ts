@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  LIBELLE_ENVOI_ABANDONNE,
+  STATUTS_NOTIFICATION_ELECTRONIQUE,
+  abandonnerEnvoi,
   changerStatutEnvoi,
+  creerEnvoiNotificationElectronique,
   creerEnvoiSignatureElectronique,
+  estEnvoiAbandonne,
+  lireNotificationElectronique,
   proposerPvSigne,
+  transitionsPermises,
+  type EnvoiNotificationElectronique,
   type EnvoiSignatureElectronique,
   type SignatairePv,
 } from '@/lib/administrateur-judiciaire/domain/envois-electroniques'
@@ -148,5 +156,126 @@ describe('F8 — proposerPvSigne : une proposition à confirmer, jamais un statu
     expect(f8).toMatch(/proposerPvSigne/)
     expect(f8).toMatch(/D\. 1967 art\. 17, al\. 1, lu sur Légifrance le 02\/12\/2026/)
     expect(f8).toMatch(/« À relever » ne suffit pas/)
+  })
+})
+
+// ─── F9 — sortie « Abandonné », propre à VitFix, pour un envoi jamais parti ──────────────────────────────────────
+
+const H = (heure: string) => `2026-11-17T${heure}:00Z`
+const courrierLre = { id: 'C1', formeEnvoi: 'Email', modeNotification: 'lre', dateDepot: null } as const
+
+const notification = (surcharge: Partial<Parameters<typeof creerEnvoiNotificationElectronique>[0]> = {}): EnvoiNotificationElectronique =>
+  creerEnvoiNotificationElectronique({ id: 'E1', courrier: courrierLre, horodatage: H('08:00'), ...surcharge })
+
+const abandon = { motif: ' Destinataire   changé avant l’envoi ', auteur: 'collab-1', horodatage: H('09:30') }
+
+const enchainer = (envoi: EnvoiNotificationElectronique, statuts: string[]): EnvoiNotificationElectronique =>
+  statuts.reduce((e, statut, i) => changerStatutEnvoi(e, { statut, horodatage: H(`09:0${i}`) }), envoi)
+
+describe('F9 — abandonnerEnvoi : clore un envoi jamais parti, avec un motif', () => {
+  it('depuis « Préparation » : l’envoi est abandonné, avec motif, auteur et date ; son statut Gestéam ne change pas', () => {
+    const depart = notification()
+    const abandonne = abandonnerEnvoi(depart, abandon)
+    expect(abandonne.abandon).toEqual({ motif: 'Destinataire changé avant l’envoi', auteur: 'collab-1', horodatage: H('09:30') })
+    expect(abandonne.statut).toBe('Préparation')
+    expect(abandonne.historique).toEqual(depart.historique)
+    expect(estEnvoiAbandonne(abandonne)).toBe(true)
+    // l'envoi reçu n'est pas modifié
+    expect(depart.abandon).toBeUndefined()
+    expect(estEnvoiAbandonne(depart)).toBe(false)
+  })
+
+  it('depuis « Attente d’envoi » aussi ; refusé une fois l’envoi « En cours », parti ou final', () => {
+    const attente = enchainer(notification(), ["Attente d'envoi"])
+    expect(estEnvoiAbandonne(abandonnerEnvoi(attente, abandon))).toBe(true)
+    const enCours = enchainer(notification(), ["Attente d'envoi", 'En cours'])
+    expect(() => abandonnerEnvoi(enCours, abandon)).toThrow(
+      /Abandon refusé : l'envoi E1 est au statut « En cours ».*seulement depuis « Préparation » ou « Attente d'envoi »/,
+    )
+    expect(() => abandonnerEnvoi(enchainer(notification(), ["Attente d'envoi", 'En cours', 'Échec']), abandon)).toThrow(/Abandon refusé/)
+  })
+
+  it('motif écrit obligatoire, auteur obligatoire, date valide et non antérieure au dernier changement', () => {
+    expect(() => abandonnerEnvoi(notification(), { ...abandon, motif: '   ' })).toThrow(/motif écrit obligatoire/)
+    expect(() => abandonnerEnvoi(notification(), { ...abandon, auteur: '' })).toThrow(/auteur/)
+    expect(() => abandonnerEnvoi(notification(), { ...abandon, horodatage: '2026-11-17' })).toThrow(/Horodatage invalide/)
+    expect(() => abandonnerEnvoi(notification(), { ...abandon, horodatage: H('07:59') })).toThrow(/antérieur au dernier changement de statut/)
+    expect(() => abandonnerEnvoi(abandonnerEnvoi(notification(), abandon), abandon)).toThrow(/déjà abandonné/)
+  })
+
+  it('« Abandonné » n’est pas un statut de la liste Gestéam, ni un « Échec »', () => {
+    expect(STATUTS_NOTIFICATION_ELECTRONIQUE).toEqual(['Préparation', "Attente d'envoi", 'En cours', 'Envoyé OK', 'Échec', 'Reçu', 'Reçu en erreur'])
+    expect(STATUTS_NOTIFICATION_ELECTRONIQUE as readonly string[]).not.toContain(LIBELLE_ENVOI_ABANDONNE)
+    const abandonne = abandonnerEnvoi(notification(), abandon)
+    expect(abandonne.statut).not.toBe('Échec')
+    expect(abandonne.historique.map((e) => e.statut)).toEqual(['Préparation'])
+  })
+
+  it('un envoi abandonné ne change plus de statut et n’ouvre aucune transition', () => {
+    const abandonne = abandonnerEnvoi(notification(), abandon)
+    expect(transitionsPermises(abandonne)).toEqual({ sansMotif: [], avecMotif: [] })
+    expect(() => changerStatutEnvoi(abandonne, { statut: "Attente d'envoi", horodatage: H('10:00') })).toThrow(
+      /Envoi électronique E1 : abandonné le 2026-11-17T09:30:00Z \(motif : Destinataire changé avant l’envoi\), plus aucun changement/,
+    )
+  })
+
+  it('le même courrier repart après un abandon s’il n’a aucune date de dépôt ; sinon, nouveau courrier', () => {
+    const abandonne = abandonnerEnvoi(notification(), abandon)
+    const nouveau = notification({ id: 'E2', horodatage: H('10:00'), envoisExistants: [abandonne] })
+    expect(nouveau).toMatchObject({ id: 'E2', courrierId: 'C1', statut: 'Préparation' })
+    expect(() =>
+      notification({ id: 'E2', horodatage: H('10:00'), courrier: { ...courrierLre, dateDepot: '2026-11-16' }, envoisExistants: [abandonne] }),
+    ).toThrow(/l'envoi E1 du courrier C1 est abandonné et le courrier a une date de dépôt \(16\/11\/2026\) : pour un nouvel envoi, créer un nouveau courrier/)
+    // date de dépôt non fournie par l'appelant : défaut prudent, refus
+    expect(() =>
+      notification({ id: 'E2', horodatage: H('10:00'), courrier: { id: 'C1', formeEnvoi: 'Email', modeNotification: 'lre' }, envoisExistants: [abandonne] }),
+    ).toThrow(/date de dépôt du courrier C1 non fournie/)
+    // la nouvelle tentative ne remonte pas avant l'abandon
+    expect(() => notification({ id: 'E2', horodatage: H('09:29'), envoisExistants: [abandonne] })).toThrow(/antérieur à l'abandon de l'envoi E1/)
+  })
+
+  it('sans abandon, rien ne change : « Préparation » bloque toujours une nouvelle tentative ; un « Échec » impose un nouveau courrier (J58)', () => {
+    expect(() => notification({ id: 'E2', envoisExistants: [notification()] })).toThrow(/encore au statut « Préparation »/)
+    const echec = enchainer(notification(), ["Attente d'envoi", 'Échec'])
+    expect(() => notification({ id: 'E2', horodatage: H('11:00'), envoisExistants: [echec] })).toThrow(/J58/)
+  })
+
+  it('un envoi reçu avec un abandon incohérent est refusé (statut parti, motif vide)', () => {
+    const enCours = enchainer(notification(), ["Attente d'envoi", 'En cours'])
+    expect(() => transitionsPermises({ ...enCours, abandon: { motif: 'x', auteur: 'collab-1', horodatage: H('09:30') } })).toThrow(
+      /abandon incohérent : statut « En cours »/,
+    )
+    expect(() => transitionsPermises({ ...notification(), abandon: { motif: ' ', auteur: 'collab-1', horodatage: H('09:30') } })).toThrow(
+      /abandon incohérent : motif/,
+    )
+  })
+
+  it('la lecture d’un envoi abandonné reste celle du courrier : aucune notification, aucune alerte de plus', () => {
+    const lecture = lireNotificationElectronique(abandonnerEnvoi(notification(), abandon), {
+      id: 'C1',
+      formeEnvoi: 'Email',
+      modeNotification: 'lre',
+      dateDepot: null,
+      datePremierePresentation: null,
+      dateAccuseReception: null,
+      dateAvisElectronique: null,
+    })
+    expect(lecture).toMatchObject({ statut: 'Préparation', etatCourrier: 'non_envoye', alertes: [] })
+  })
+
+  it('une demande de signature ne s’abandonne pas : elle s’annule (statut « Annulé » de la console eSignature)', () => {
+    const demande = creerEnvoiSignatureElectronique({ id: 'S9', courrierId: 'C1', horodatage: H('08:00') })
+    expect(() => abandonnerEnvoi(demande as never, abandon)).toThrow(/pas une notification électronique/)
+  })
+
+  it('en-tête : la décision F9 remplace la question ; les transitions déduites restent une question ouverte', () => {
+    const { texte, item } = enTeteDuModule('envois-electroniques')
+    expect(texte).not.toMatch(/faut-il un motif, ou un abandon propre à VitFix/)
+    const f9 = item('- Décision du 30/11/2026 (questions produit, F9)')
+    expect(f9).toMatch(/« Abandonné » \(abandonnerEnvoi\)/)
+    expect(f9).toMatch(/seulement depuis « Préparation » ou « Attente d'envoi »/)
+    expect(f9).toMatch(/pas un statut de la liste Gestéam/)
+    expect(f9).toMatch(/aucune date de dépôt/)
+    expect(item('🔴 Questions au référent métier')).toMatch(/sont-ils ceux du prestataire retenu \?$/)
   })
 })
