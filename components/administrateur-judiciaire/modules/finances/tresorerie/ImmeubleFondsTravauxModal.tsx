@@ -12,41 +12,71 @@ import {
 
 /**
  * Formulaire « Immeuble — données du fonds de travaux » (décision du 30/11/2026, point 6 de la PR 758) : destination de
- * l'immeuble, date de réception des travaux de construction, lots de bureaux. Trois champs, chacun peut rester vide
+ * l'immeuble, date de réception des travaux de construction, lots de bureaux ; et (décision du 02/12/2026, #920 · 2,
+ * choix A) année de construction, lots de logements, lots de commerces. Six champs, chacun peut rester vide
  * (non renseigné). Aucune case « fonds constitué », rien n'est déduit d'un compte. Sur les composants des formulaires du
  * module (Modal, Field), comme CompteBancaireModal. Aucune règle ici : l'enregistrement (db/immeuble-fonds-travaux.ts)
  * contrôle par le domaine, et l'écran signale un refus par un toast, le formulaire restant ouvert.
- * Lots de bureaux : une saisie que le navigateur ne lit pas comme un nombre (« 3e ») rend un champ vide ; elle est lue
+ * Champs en nombre : une saisie que le navigateur ne lit pas comme un nombre (« 3e ») rend un champ vide ; elle est lue
  * sur le champ (validity.badInput) et transmise comme telle au domaine, qui la refuse, au lieu d'être enregistrée en
  * silence comme « non renseigné ».
- * L'emplacement de cette saisie reste au choix du référent métier (proposition soumise en captures).
+ * Le formulaire s'ouvre depuis le bandeau (décision du 02/12/2026, #920 · 1, choix A) ; textes validés le même jour
+ * (#920 · 4, choix A). 🔵 Libellés et aides des trois champs ajoutés, et nouvelle aide des lots de bureaux : proposés, à
+ * valider par le référent métier.
  */
 
 const DESTINATIONS = Object.entries(DESTINATIONS_IMMEUBLE) as [DestinationImmeuble, { libelle: string }][]
 
-interface Valeurs {
+type CleNombre = 'anneeConstruction' | 'lotsLogements' | 'lotsBureaux' | 'lotsCommerces'
+
+const aideLots = (autres: string): string => `Pris en compte avec les lots de ${autres}, quand les trois nombres sont saisis. Vide : inconnu.`
+
+/** Champs en nombre, dans l'ordre du formulaire (les lots dans l'ordre de la loi n° 2021-1104, art. 171, VI). */
+const CHAMPS_NOMBRE: readonly { cle: CleNombre; nom: string; libelle: string; aide: string }[] = [
+  {
+    cle: 'anneeConstruction',
+    nom: 'immeuble-annee-construction',
+    libelle: 'Année de construction',
+    aide: 'Prise en compte seulement si la date de réception est inconnue : réception supposée au plus tard le 31/12 de cette année, à confirmer. Vide : inconnue.',
+  },
+  { cle: 'lotsLogements', nom: 'immeuble-lots-logements', libelle: 'Lots de logements', aide: aideLots('bureaux et de commerces') },
+  { cle: 'lotsBureaux', nom: 'immeuble-lots-bureaux', libelle: 'Lots de bureaux', aide: aideLots('logements et de commerces') },
+  { cle: 'lotsCommerces', nom: 'immeuble-lots-commerces', libelle: 'Lots de commerces', aide: aideLots('logements et de bureaux') },
+]
+
+interface Valeurs extends Record<CleNombre, string> {
   destination: DestinationImmeuble | ''
   dateReception: string
-  lotsBureaux: string
 }
+
+const texteDuNombre = (nombre: number | null): string => (nombre === null ? '' : String(nombre))
 
 const valeursInitiales = (donnees: DonneesFondsTravauxImmeuble): Valeurs => ({
   destination: donnees.destination ?? '',
   dateReception: donnees.dateReception ?? '',
-  lotsBureaux: donnees.lotsBureaux === null ? '' : String(donnees.lotsBureaux),
+  anneeConstruction: texteDuNombre(donnees.anneeConstruction),
+  lotsLogements: texteDuNombre(donnees.lotsLogements),
+  lotsBureaux: texteDuNombre(donnees.lotsBureaux),
+  lotsCommerces: texteDuNombre(donnees.lotsCommerces),
 })
 
-const lotsDepuis = (texte: string): number | null => (texte.trim() === '' ? null : Number(texte.replace(',', '.')))
+const nombreDepuis = (texte: string): number | null => (texte.trim() === '' ? null : Number(texte.replace(',', '.')))
 
 /**
- * Saisie transmise : un champ vide vaut « non renseigné » (null) ; le nombre de lots est contrôlé par le domaine.
- * `lotsIllisibles` : le champ des lots porte une saisie qui n'est pas un nombre (NaN, que le domaine refuse).
+ * Saisie transmise : un champ vide vaut « non renseigné » (null) ; les nombres sont contrôlés par le domaine.
+ * `illisible` : le champ porte une saisie qui n'est pas un nombre (NaN, que le domaine refuse).
  */
-const saisieDepuis = (valeurs: Valeurs, lotsIllisibles: boolean): DonneesFondsTravauxImmeuble => ({
-  destination: valeurs.destination === '' ? null : valeurs.destination,
-  dateReception: valeurs.dateReception === '' ? null : valeurs.dateReception,
-  lotsBureaux: lotsIllisibles ? Number.NaN : lotsDepuis(valeurs.lotsBureaux),
-})
+function saisieDepuis(valeurs: Valeurs, illisible: (cle: CleNombre) => boolean): DonneesFondsTravauxImmeuble {
+  const nombre = (cle: CleNombre) => (illisible(cle) ? Number.NaN : nombreDepuis(valeurs[cle]))
+  return {
+    destination: valeurs.destination === '' ? null : valeurs.destination,
+    dateReception: valeurs.dateReception === '' ? null : valeurs.dateReception,
+    anneeConstruction: nombre('anneeConstruction'),
+    lotsLogements: nombre('lotsLogements'),
+    lotsBureaux: nombre('lotsBureaux'),
+    lotsCommerces: nombre('lotsCommerces'),
+  }
+}
 
 export interface ImmeubleFondsTravauxModalProps {
   /** Données enregistrées, qui pré-remplissent le formulaire. */
@@ -59,14 +89,14 @@ export interface ImmeubleFondsTravauxModalProps {
 export function ImmeubleFondsTravauxModal({ donnees, onClose, onEnregistrer }: Readonly<ImmeubleFondsTravauxModalProps>) {
   const [valeurs, setValeurs] = useState<Valeurs>(() => valeursInitiales(donnees))
   const [enCours, setEnCours] = useState(false)
-  const champLots = useRef<HTMLInputElement>(null)
+  const champsNombre = useRef<Partial<Record<CleNombre, HTMLInputElement | null>>>({})
   const changer = <K extends keyof Valeurs>(cle: K, valeur: Valeurs[K]) =>
     setValeurs((precedentes) => ({ ...precedentes, [cle]: valeur }))
 
   const enregistrer = async () => {
     if (enCours) return
     setEnCours(true)
-    const ferme = await onEnregistrer(saisieDepuis(valeurs, champLots.current?.validity.badInput === true))
+    const ferme = await onEnregistrer(saisieDepuis(valeurs, (cle) => champsNombre.current[cle]?.validity.badInput === true))
     if (!ferme) setEnCours(false)
   }
 
@@ -110,22 +140,21 @@ export function ImmeubleFondsTravauxModal({ donnees, onClose, onEnregistrer }: R
               onChange={(evenement) => changer('dateReception', evenement.target.value)}
             />
           </Field>
-          <Field
-            label="Lots de bureaux"
-            name="immeuble-lots-bureaux"
-            hint="Enregistrés, pas encore pris en compte : les lots de logements et de commerces ne sont pas saisis. Vide : inconnu."
-            full
-          >
-            <input
-              ref={champLots}
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={valeurs.lotsBureaux}
-              onChange={(evenement) => changer('lotsBureaux', evenement.target.value)}
-            />
-          </Field>
+          {CHAMPS_NOMBRE.map(({ cle, nom, libelle, aide }) => (
+            <Field key={cle} label={libelle} name={nom} hint={aide} full>
+              <input
+                ref={(champ) => {
+                  champsNombre.current[cle] = champ
+                }}
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                value={valeurs[cle]}
+                onChange={(evenement) => changer(cle, evenement.target.value)}
+              />
+            </Field>
+          ))}
         </FieldRow>
       </ModalBody>
       <ModalFooter>

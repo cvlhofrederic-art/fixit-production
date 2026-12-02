@@ -1,10 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  BandeauObligationFonds,
-  saisieObligationDeLImmeuble,
-} from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
+import { BandeauObligationFonds } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
 import {
   ClotureCompteModal,
   CompteBancaireModal,
@@ -42,6 +39,7 @@ import {
   type ModeTenueComptes,
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { saisieObligationDepuisImmeuble } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -414,7 +412,7 @@ export interface ComptesBancairesPanelProps {
 export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<ComptesBancairesPanelProps>) {
   const [edition, setEdition] = useState<Edition>(null)
   const { push } = useToast()
-  // Données de l'immeuble lues par l'obligation du fonds de travaux (destination, réception, lots de bureaux).
+  // Données de l'immeuble lues par l'obligation du fonds de travaux (destination, réception ou construction, lots).
   const immeuble = useImmeubleFondsTravaux(copro?.id ?? null, (message) =>
     push({ kind: 'warn', title: 'Données de l’immeuble illisibles', desc: message }),
   )
@@ -432,7 +430,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
     choixMandat: mandat?.modeComptesBancaires,
     fondement: copro?.fondement ?? '',
     aujourdhui: AUJOURDHUI_ISO,
-    immeuble: saisieObligationDeLImmeuble(immeuble.donnees),
+    immeuble: saisieObligationDepuisImmeuble(immeuble.donnees),
   })
   const pret = !!copro && !lus.chargement && !lus.erreur
   const choixMandat: string = mandat?.modeComptesBancaires ?? ''

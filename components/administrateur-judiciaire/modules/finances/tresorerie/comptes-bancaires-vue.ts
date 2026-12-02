@@ -32,13 +32,13 @@ import {
  * Vue du panneau « Comptes bancaires du mandat » : ce que rend le domaine (domain/comptes-bancaires.ts,
  * domain/fonds-travaux.ts) sur les comptes lus dans la base locale. Aucune règle propre à l'écran.
  * Données de l'immeuble lues par obligationFondsTravaux (décision du 30/11/2026, point 6 de la PR 758) : destination,
- * date de réception et lots de bureaux sont saisis depuis le panneau (BandeauObligationFonds, db/immeuble-fonds-travaux.ts)
- * et reçus ici (`immeuble`) ; non transmis, ils sont passés comme non renseignés (null). Rien n'est déduit des comptes :
+ * date de réception et lots de bureaux ; et (décision du 02/12/2026, #920 · 2, choix A) année de construction, lots de
+ * logements et de commerces. Elles sont saisies depuis le panneau (BandeauObligationFonds, db/immeuble-fonds-travaux.ts)
+ * et reçues ici (`immeuble`) ; non transmises, elles sont passées comme non renseignées (null). La fiche de copropriété
+ * (lots d'habitation et de commerce, 0 par défaut) n'est pas lue. Destination non renseignée, ou ni réception ni année de
+ * construction : le domaine répond « à établir » (obligatoire : null), avec son motif. Rien n'est déduit des comptes :
  * un compte « fonds de travaux » ouvert ne dit pas que le fonds est obligatoire.
  * Entrées du domaine que la base ne stocke pas :
- * - lots de logements et de commerces : la fiche de copropriété (lots d'habitation et de commerce, 0 par défaut) n'est
- *   toujours pas lue, choix provisoire gardé par la même décision. Destination ou réception non renseignée : le domaine
- *   répond « à établir » (obligatoire : null), avec son motif ;
  * - « la copropriété est dotée d'un fonds de travaux » (controlerComptesMandat) : le domaine n'a pas de valeur inconnue.
  *   La vue lui passe une valeur neutre, « non dotée » tant que l'obligation n'est pas établie : le contrôle « fonds de
  *   travaux manquant » est donc neutralisé ;

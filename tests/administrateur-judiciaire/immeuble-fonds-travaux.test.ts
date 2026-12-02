@@ -12,7 +12,8 @@ import {
 /**
  * Données de l'immeuble lues par l'obligation du fonds de travaux (décision du 30/11/2026, validation de l'écran de
  * trésorerie, point 6 de la PR 758) : destination de l'immeuble, date de réception des travaux de construction, lots de
- * bureaux. Saisies, jamais déduites : ni case « fonds constitué », ni lecture d'un compte bancaire.
+ * bureaux ; décision du 02/12/2026 (réponse du référent métier, #920 · 2, choix A) : lots de logements, lots de commerces
+ * et année de construction. Saisies, jamais déduites : ni case « fonds constitué », ni lecture d'un compte bancaire.
  *
  * Le droit — 🟢 texte officiel relu sur Légifrance le 02/12/2026 :
  * - L. 1965 art. 14-2-1, I, al. 1 (version unique, en vigueur depuis le 01/01/2023) : immeuble à destination totale ou
@@ -27,6 +28,7 @@ import {
 const AUJOURDHUI = '2026-12-02'
 
 const donnees = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
+  ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
   destination: 'habitation_totale',
   dateReception: '1975-06-30',
   lotsBureaux: 2,
@@ -44,10 +46,18 @@ describe('destination de l’immeuble', () => {
 })
 
 describe('saisie des données de l’immeuble', () => {
-  it('saisie complète : gardée telle quelle, trois champs et pas un de plus (aucune case « fonds constitué »)', () => {
-    const creees = creerDonneesFondsTravauxImmeuble(donnees(), AUJOURDHUI)
-    expect(creees).toEqual({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 2 })
-    expect(Object.keys(creees).sort((a, b) => a.localeCompare(b))).toEqual(['dateReception', 'destination', 'lotsBureaux'])
+  it('saisie complète : gardée telle quelle, six champs et pas un de plus (aucune case « fonds constitué »)', () => {
+    const complete = donnees({ anneeConstruction: 1974, lotsLogements: 30, lotsCommerces: 4 })
+    const creees = creerDonneesFondsTravauxImmeuble(complete, AUJOURDHUI)
+    expect(creees).toEqual({
+      destination: 'habitation_totale',
+      dateReception: '1975-06-30',
+      anneeConstruction: 1974,
+      lotsLogements: 30,
+      lotsBureaux: 2,
+      lotsCommerces: 4,
+    })
+    expect(Object.keys(creees)).toHaveLength(6)
   })
 
   it('un champ supplémentaire transmis n’est pas enregistré', () => {
@@ -59,7 +69,10 @@ describe('saisie des données de l’immeuble', () => {
     expect(creerDonneesFondsTravauxImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES, AUJOURDHUI)).toEqual({
       destination: null,
       dateReception: null,
+      anneeConstruction: null,
+      lotsLogements: null,
       lotsBureaux: null,
+      lotsCommerces: null,
     })
   })
 
@@ -94,124 +107,195 @@ describe('saisie des données de l’immeuble', () => {
     expect(() => creerDonneesFondsTravauxImmeuble(donnees(), '02/12/2026')).toThrow(/AAAA-MM-JJ/)
   })
 
-  it('lots de bureaux : entier positif ou nul', () => {
-    expect(creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: 0 }), AUJOURDHUI).lotsBureaux).toBe(0)
+  it.each([
+    ['lotsLogements', 'logements'],
+    ['lotsBureaux', 'bureaux'],
+    ['lotsCommerces', 'commerces'],
+  ] as const)('%s : entier positif ou nul ; une saisie qui n’est pas un nombre est refusée sans jargon (pas de « NaN »)', (cle, nom) => {
+    expect(creerDonneesFondsTravauxImmeuble(donnees({ [cle]: 0 }), AUJOURDHUI)[cle]).toBe(0)
     for (const invalide of [-1, 1.5])
-      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: invalide }), AUJOURDHUI)).toThrow(
-        `Nombre de lots de bureaux invalide (${invalide}) : entier positif ou nul attendu.`,
+      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ [cle]: invalide }), AUJOURDHUI)).toThrow(
+        `Nombre de lots de ${nom} invalide (${invalide}) : entier positif ou nul attendu.`,
+      )
+    for (const illisible of [Number.NaN, Number.POSITIVE_INFINITY])
+      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ [cle]: illisible }), AUJOURDHUI)).toThrow(
+        `Nombre de lots de ${nom} invalide (la saisie n'est pas un nombre) : entier positif ou nul attendu.`,
       )
   })
 
-  it('lots de bureaux : une saisie qui n’est pas un nombre est refusée, et le refus le dit sans jargon (pas de « NaN »)', () => {
-    for (const illisible of [Number.NaN, Number.POSITIVE_INFINITY])
-      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: illisible }), AUJOURDHUI)).toThrow(
-        "Nombre de lots de bureaux invalide (la saisie n'est pas un nombre) : entier positif ou nul attendu.",
+  it('année de construction : année entière, au plus l’année en cours (comme l’attend l’obligation du fonds)', () => {
+    for (const admise of [2026, 1930, 1880, 1000])
+      expect(creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: admise }), AUJOURDHUI).anneeConstruction).toBe(admise)
+    expect(() => creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: 1930.5 }), AUJOURDHUI)).toThrow(
+      'Année de construction invalide (1930.5) : année entière attendue.',
+    )
+    expect(() => creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: Number.NaN }), AUJOURDHUI)).toThrow(
+      "Année de construction invalide (la saisie n'est pas un nombre) : année entière attendue.",
+    )
+    expect(() => creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: 2027 }), AUJOURDHUI)).toThrow(
+      "Année de construction (2027) postérieure à l'année en cours (2026).",
+    )
+  })
+
+  it('année de construction à deux chiffres (« 75 » pour 1975) : refusée comme faute de frappe, comme la réception', () => {
+    for (const improbable of [75, 999, 0, -5])
+      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: improbable }), AUJOURDHUI)).toThrow(
+        `Année de construction (${improbable}) : année improbable (faute de frappe ?).`,
       )
+  })
+
+  it('« Habitation, en totalité » avec des lots de bureaux ou de commerces : accepté', () => {
+    const mixte = donnees({ lotsLogements: 30, lotsBureaux: 2, lotsCommerces: 4 })
+    expect(creerDonneesFondsTravauxImmeuble(mixte, AUJOURDHUI)).toEqual(mixte)
   })
 })
 
 describe('lecture des données enregistrées', () => {
+  const lire = (valeur: unknown) => lireDonneesFondsTravauxImmeuble(valeur, AUJOURDHUI)
+
   it('rien d’enregistré : tout est non renseigné', () => {
-    expect(lireDonneesFondsTravauxImmeuble(undefined)).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
-    expect(lireDonneesFondsTravauxImmeuble(null)).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
+    expect(lire(undefined)).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
+    expect(lire(null)).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
   })
 
   it('données enregistrées : relues telles quelles', () => {
-    expect(lireDonneesFondsTravauxImmeuble(donnees())).toEqual(donnees())
+    const complete = donnees({ anneeConstruction: 1974, lotsLogements: 30, lotsCommerces: 4 })
+    expect(lire(complete)).toEqual(complete)
+  })
+
+  it('données enregistrées avec les trois premiers champs seulement : les trois nouveaux sont lus « non renseignés »', () => {
+    expect(lire({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 2 })).toEqual(donnees())
   })
 
   it('champ illisible : lu comme non renseigné, les autres gardés (l’écran le redemande)', () => {
-    expect(lireDonneesFondsTravauxImmeuble({ destination: 'bureaux', dateReception: '1975-06-30', lotsBureaux: 2 })).toEqual(
-      donnees({ destination: null }),
-    )
-    expect(lireDonneesFondsTravauxImmeuble({ destination: 'sans_habitation', dateReception: '30/06/1975', lotsBureaux: '2' })).toEqual({
-      destination: 'sans_habitation',
-      dateReception: null,
-      lotsBureaux: null,
-    })
-    expect(lireDonneesFondsTravauxImmeuble('texte')).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
+    expect(lire({ destination: 'bureaux', dateReception: '1975-06-30', lotsBureaux: 2 })).toEqual(donnees({ destination: null }))
+    expect(
+      lire({
+        destination: 'sans_habitation',
+        dateReception: '30/06/1975',
+        anneeConstruction: '1930',
+        lotsLogements: -1,
+        lotsBureaux: '2',
+        lotsCommerces: 1.5,
+      }),
+    ).toEqual({ ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES, destination: 'sans_habitation' })
+    expect(lire('texte')).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
+  })
+
+  it('année de construction enregistrée que l’obligation refuserait (future, improbable) : non renseignée, l’écran ne tombe pas', () => {
+    for (const anneeConstruction of [2027, 75, 1930.5]) {
+      const lues = lire(donnees({ dateReception: null, anneeConstruction }))
+      expect(lues.anneeConstruction).toBeNull()
+      expect(() => obligationFondsTravaux(saisieObligationDepuisImmeuble(lues), AUJOURDHUI)).not.toThrow()
+    }
   })
 
   it('résumé de ce qui est saisi, champ par champ', () => {
-    expect(resumeDonneesFondsTravauxImmeuble(donnees())).toBe(
-      'Habitation, en totalité · réception le 30/06/1975 · 2 lots de bureaux',
+    expect(resumeDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: 1974, lotsLogements: 30, lotsCommerces: 4 }))).toBe(
+      'Habitation, en totalité · réception le 30/06/1975 · construction en 1974 · 30 lots de logements · 2 lots de bureaux · 4 lots de commerces',
     )
-    expect(resumeDonneesFondsTravauxImmeuble(donnees({ destination: 'sans_habitation', dateReception: null, lotsBureaux: 1 }))).toBe(
-      'Aucune habitation (bureaux, commerces, autre destination) · réception non renseignée · 1 lot de bureaux',
+    expect(
+      resumeDonneesFondsTravauxImmeuble(
+        donnees({ destination: 'sans_habitation', dateReception: null, lotsLogements: 0, lotsBureaux: 1, lotsCommerces: 1 }),
+      ),
+    ).toBe(
+      'Aucune habitation (bureaux, commerces, autre destination) · réception non renseignée · année de construction non renseignée · aucun lot de logements · 1 lot de bureaux · 1 lot de commerces',
     )
     expect(resumeDonneesFondsTravauxImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)).toBe(
-      'Destination non renseignée · réception non renseignée · lots de bureaux non renseignés',
-    )
-    expect(resumeDonneesFondsTravauxImmeuble(donnees({ lotsBureaux: 0 }))).toBe(
-      'Habitation, en totalité · réception le 30/06/1975 · aucun lot de bureaux',
+      'Destination non renseignée · réception non renseignée · année de construction non renseignée · lots de logements non renseignés · lots de bureaux non renseignés · lots de commerces non renseignés',
     )
   })
 })
 
 describe('des données de l’immeuble à l’obligation du fonds de travaux', () => {
-  const lotsInconnus = { logements: null, commerces: null }
-
   it('destination : habitation en totalité ou en partie = oui ; aucune habitation = non ; non renseignée = inconnue', () => {
     const lue = (destination: DonneesFondsTravauxImmeuble['destination']) =>
-      saisieObligationDepuisImmeuble(donnees({ destination }), lotsInconnus).destinationHabitation
+      saisieObligationDepuisImmeuble(donnees({ destination })).destinationHabitation
     expect(lue('habitation_totale')).toBe(true)
     expect(lue('habitation_partielle')).toBe(true)
     expect(lue('sans_habitation')).toBe(false)
     expect(lue(null)).toBeNull()
   })
 
-  it('la date de réception passe telle quelle ; aucune année de construction, aucune dispense n’est inventée', () => {
-    expect(saisieObligationDepuisImmeuble(donnees(), lotsInconnus)).toEqual({
+  it('la date de réception et l’année de construction passent telles quelles ; aucune dispense n’est inventée', () => {
+    expect(saisieObligationDepuisImmeuble(donnees())).toEqual({
       destinationHabitation: true,
       dateReception: '1975-06-30',
+      anneeConstruction: null,
+      nbLotsPrincipaux: null,
+    })
+    expect(saisieObligationDepuisImmeuble(donnees({ dateReception: null, anneeConstruction: 1930 }))).toEqual({
+      destinationHabitation: true,
+      dateReception: null,
+      anneeConstruction: 1930,
       nbLotsPrincipaux: null,
     })
   })
 
   it('lots principaux : logements + bureaux + commerces, seulement quand les trois sont connus', () => {
-    expect(saisieObligationDepuisImmeuble(donnees({ lotsBureaux: 2 }), { logements: 30, commerces: 4 }).nbLotsPrincipaux).toBe(36)
-    expect(saisieObligationDepuisImmeuble(donnees({ lotsBureaux: 0 }), { logements: 30, commerces: 0 }).nbLotsPrincipaux).toBe(30)
-    expect(saisieObligationDepuisImmeuble(donnees({ lotsBureaux: null }), { logements: 30, commerces: 4 }).nbLotsPrincipaux).toBeNull()
-    expect(saisieObligationDepuisImmeuble(donnees(), { logements: null, commerces: 4 }).nbLotsPrincipaux).toBeNull()
-    expect(saisieObligationDepuisImmeuble(donnees(), { logements: 30, commerces: null }).nbLotsPrincipaux).toBeNull()
+    const total = (lotsLogements: number | null, lotsBureaux: number | null, lotsCommerces: number | null) =>
+      saisieObligationDepuisImmeuble(donnees({ lotsLogements, lotsBureaux, lotsCommerces })).nbLotsPrincipaux
+    expect(total(30, 2, 4)).toBe(36)
+    expect(total(30, 0, 0)).toBe(30)
+    expect(total(0, 0, 0)).toBe(0)
+    expect(total(30, null, 4)).toBeNull()
+    expect(total(null, 2, 4)).toBeNull()
+    expect(total(30, 2, null)).toBeNull()
   })
 
   it('rien de saisi : obligation à établir, la destination est demandée', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES, lotsInconnus), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES), AUJOURDHUI)
     expect(obligation.obligatoire).toBeNull()
-    expect(obligation.motif).toMatch(/^Destination de l'immeuble à renseigner/)
+    // Décision du 02/12/2026 (#920 · 4, choix A, retouche 1) : « destiné à l'habitation », l'usage ne compte pas.
+    expect(obligation.motif).toBe(
+      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation.",
+    )
   })
 
   it('destination saisie, réception inconnue : obligation à établir, la réception est demandée', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: null }), lotsInconnus), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: null })), AUJOURDHUI)
     expect(obligation.obligatoire).toBeNull()
     expect(obligation.motif).toBe('Date de réception des travaux de construction à renseigner : le fonds est obligatoire 10 ans après.')
   })
 
+  it('réception inconnue, année de construction saisie : obligatoire, réception supposée au 31/12, à confirmer', () => {
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: null, anneeConstruction: 1930 })), AUJOURDHUI)
+    expect(obligation).toMatchObject({ obligatoire: true, depuis: '2025-01-01', aConfirmer: true })
+    expect(obligation.motif).toContain("Réception supposée au plus tard le 31/12 de l'année de construction (1930) : à confirmer.")
+  })
+
+  it('réception et année de construction saisies : la réception seule est lue', () => {
+    const avec = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: '2020-03-10', anneeConstruction: 1930 })), AUJOURDHUI)
+    const sans = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: '2020-03-10' })), AUJOURDHUI)
+    expect(avec).toEqual(sans)
+  })
+
   it('aucune habitation : fonds non obligatoire, quelle que soit la réception', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ destination: 'sans_habitation' }), lotsInconnus), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ destination: 'sans_habitation' })), AUJOURDHUI)
     expect(obligation).toMatchObject({ obligatoire: false, aConfirmer: false })
   })
 
   it('habitation, réception de plus de dix ans, lots inconnus : obligatoire, au plus tard depuis le 01/01/2025', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees(), lotsInconnus), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees()), AUJOURDHUI)
     expect(obligation).toMatchObject({ obligatoire: true, depuis: '2025-01-01', aConfirmer: true, regime: 'art_14_2_1' })
     expect(obligation.motif).toMatch(/^Fonds de travaux obligatoire au plus tard depuis le 01\/01\/2025/)
   })
 
   it('habitation, réception de plus de dix ans, 36 lots principaux : obligatoire depuis le 01/01/2025, sans réserve', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees(), { logements: 30, commerces: 4 }), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ lotsLogements: 30, lotsCommerces: 4 })), AUJOURDHUI)
     expect(obligation).toMatchObject({ obligatoire: true, depuis: '2025-01-01', aConfirmer: false })
   })
 
   it('plus de 200 lots principaux, bureaux compris : obligatoire depuis le 01/01/2023', () => {
-    const saisie = saisieObligationDepuisImmeuble(donnees({ destination: 'habitation_partielle', lotsBureaux: 21 }), { logements: 170, commerces: 10 })
+    const saisie = saisieObligationDepuisImmeuble(
+      donnees({ destination: 'habitation_partielle', lotsLogements: 170, lotsBureaux: 21, lotsCommerces: 10 }),
+    )
     expect(saisie.nbLotsPrincipaux).toBe(201)
     expect(obligationFondsTravaux(saisie, AUJOURDHUI)).toMatchObject({ obligatoire: true, depuis: '2023-01-01' })
   })
 
   it('habitation, réception de moins de dix ans : pas encore obligatoire, date donnée', () => {
-    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: '2020-03-10' }), lotsInconnus), AUJOURDHUI)
+    const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: '2020-03-10' })), AUJOURDHUI)
     expect(obligation).toMatchObject({ obligatoire: false, depuis: '2030-03-10' })
   })
 })

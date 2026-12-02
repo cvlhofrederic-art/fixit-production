@@ -26,7 +26,10 @@ const AUJOURDHUI = '2026-12-02'
 const saisie = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
   destination: 'habitation_partielle',
   dateReception: '1975-06-30',
+  anneeConstruction: 1974,
+  lotsLogements: 30,
   lotsBureaux: 2,
+  lotsCommerces: 4,
   ...surcharge,
 })
 
@@ -61,6 +64,14 @@ describe('Données de l’immeuble pour le fonds de travaux — lecture', () => 
     expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
   })
 
+  it('ligne enregistrée avant les trois nouveaux champs (décision du 02/12/2026) : ils sont lus « non renseignés »', async () => {
+    const { destination, dateReception, lotsBureaux } = saisie()
+    await repoImmeubles.create({ coproprieteId, donneesFondsTravaux: { destination, dateReception, lotsBureaux } as never })
+    expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(
+      saisie({ anneeConstruction: null, lotsLogements: null, lotsCommerces: null }),
+    )
+  })
+
   it('valeur enregistrée illisible : le champ est lu comme non renseigné', async () => {
     await repoImmeubles.create({ coproprieteId, donneesFondsTravaux: { ...saisie(), destination: 'bureaux' as never } })
     expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(saisie({ destination: null }))
@@ -78,19 +89,18 @@ describe('Données de l’immeuble pour le fonds de travaux — enregistrement',
     expect(journal.map((entree) => entree.action)).toEqual(['create'])
   })
 
-  it('nouvelle saisie : la même ligne est modifiée, les trois champs remplacés', async () => {
+  it('nouvelle saisie : la même ligne est modifiée, tous les champs remplacés', async () => {
     const premier = await enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie(), { aujourdhui: AUJOURDHUI })
     const second = await enregistrerDonneesFondsTravauxImmeuble(
       coproprieteId,
-      { destination: 'sans_habitation', dateReception: null, lotsBureaux: null },
+      { ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES, destination: 'sans_habitation' },
       { aujourdhui: AUJOURDHUI, actor: 'u-1' },
     )
     expect(second.id).toBe(premier.id)
     expect(await ajDb.immeubles.count()).toBe(1)
     expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual({
+      ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
       destination: 'sans_habitation',
-      dateReception: null,
-      lotsBureaux: null,
     })
     const journal = await ajDb.activityLog.where('entite').equals('immeubles').toArray()
     expect(journal.map((entree) => `${entree.action} par ${entree.qui}`).sort((a, b) => a.localeCompare(b))).toEqual(['create par null', 'update par u-1'])
@@ -125,13 +135,22 @@ describe('Données de l’immeuble pour le fonds de travaux — enregistrement',
     expect(await ajDb.immeubles.count()).toBe(0)
   })
 
-  it('saisie refusée par le domaine (réception future, lots négatifs, destination inconnue) : rien n’est écrit', async () => {
+  it('saisie refusée par le domaine (réception ou construction future, lots invalides, destination inconnue) : rien n’est écrit', async () => {
     await expect(
       enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ dateReception: '2026-12-03' }), { aujourdhui: AUJOURDHUI }),
     ).rejects.toThrow(/postérieure à aujourd'hui/)
     await expect(enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ lotsBureaux: -1 }), { aujourdhui: AUJOURDHUI })).rejects.toThrow(
       /Nombre de lots de bureaux invalide/,
     )
+    await expect(enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ lotsLogements: 1.5 }), { aujourdhui: AUJOURDHUI })).rejects.toThrow(
+      /Nombre de lots de logements invalide/,
+    )
+    await expect(enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ lotsCommerces: -2 }), { aujourdhui: AUJOURDHUI })).rejects.toThrow(
+      /Nombre de lots de commerces invalide/,
+    )
+    await expect(
+      enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ anneeConstruction: 2027 }), { aujourdhui: AUJOURDHUI }),
+    ).rejects.toThrow(/postérieure à l'année en cours/)
     await expect(
       enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ destination: 'bureaux' as never }), { aujourdhui: AUJOURDHUI }),
     ).rejects.toThrow(/Destination de l'immeuble inconnue/)

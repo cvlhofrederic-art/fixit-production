@@ -6,12 +6,7 @@ import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { enregistrerDonneesFondsTravauxImmeuble } from '@/lib/administrateur-judiciaire/db/immeuble-fonds-travaux'
-import {
-  saisieObligationDepuisImmeuble,
-  type LotsLogementsEtCommerces,
-  type ObligationFondsTravaux,
-  type SaisieObligationFondsTravaux,
-} from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
+import type { ObligationFondsTravaux } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import {
   resumeDonneesFondsTravauxImmeuble,
   type DonneesFondsTravauxImmeuble,
@@ -25,25 +20,21 @@ import {
  * saisi, et ouvre le formulaire (ImmeubleFondsTravauxModal). Obligation non établie : le contrôle « fonds de travaux à
  * ouvrir » n'est pas lancé, et le bandeau le dit. L'enregistrement (db/immeuble-fonds-travaux.ts) est confirmé ou
  * refusé par un toast, puis la base est relue.
- * L'emplacement de cette saisie reste au choix du référent métier (proposition soumise en captures).
+ * Décisions du 02/12/2026 (réponses du référent métier) : la saisie reste ici, dans le bandeau (#920 · 1, choix A) ;
+ * lots de logements, lots de commerces et année de construction se saisissent aussi, la fiche de copropriété n'est pas
+ * lue (#920 · 2, choix A) ; le bandeau reste affiché une fois l'immeuble renseigné (#920 · 3, choix A) ; textes validés,
+ * avec deux retouches (#920 · 4, choix A).
  */
 
 /**
- * Lots de logements et de commerces : la fiche de copropriété (0 par défaut, non saisis en données réelles) n'est pas
- * lue, choix provisoire gardé par la même décision. Le nombre de lots principaux reste donc inconnu, lots de bureaux
- * saisis ou non : depuis le 01/01/2025, il ne change que la date depuis laquelle le fonds est obligatoire (« au plus
- * tard depuis le… », à confirmer), jamais l'obligation.
+ * Obligation non établie : le contrôle du compte à ouvrir n'est pas lancé. Guillemet fermant attaché au mot d'avant
+ * (espace insécable), pour ne pas passer seul au début d'une ligne sur téléphone (#920 · 4, retouche 2).
  */
-const LOTS_NON_LUS: LotsLogementsEtCommerces = { logements: null, commerces: null }
-
-/** Entrée d'obligationFondsTravaux pour les données saisies de l'immeuble (passée à la vue du panneau). */
-export const saisieObligationDeLImmeuble = (donnees: DonneesFondsTravauxImmeuble): SaisieObligationFondsTravaux =>
-  saisieObligationDepuisImmeuble(donnees, LOTS_NON_LUS)
+const CONTROLE_NON_LANCE = "Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé."
 
 const STYLE_LIGNE = { display: 'block', fontSize: 12, marginTop: 4 } as const
 
-const estRienDeSaisi = (donnees: DonneesFondsTravauxImmeuble): boolean =>
-  donnees.destination === null && donnees.dateReception === null && donnees.lotsBureaux === null
+const estRienDeSaisi = (donnees: DonneesFondsTravauxImmeuble): boolean => Object.values(donnees).every((valeur) => valeur === null)
 
 /**
  * Titre du bandeau. « Non obligatoire » est réservé à la sortie de l'obligation sans date (aucune habitation) ; quand le
@@ -91,7 +82,7 @@ export function BandeauObligationFonds({ coproprieteId, obligation, donnees, rel
   return (
     <>
       <Alert kind="" icon="info" title={titreObligation(obligation)}>
-        {etablie ? obligation.motif : `${obligation.motif} Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.`}
+        {etablie ? obligation.motif : `${obligation.motif} ${CONTROLE_NON_LANCE}`}
         {obligation.alertes.map((alerte) => (
           <span key={alerte.code} style={STYLE_LIGNE}>
             {alerte.message}

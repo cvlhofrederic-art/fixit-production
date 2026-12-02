@@ -3,14 +3,19 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentType, ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
+  type DonneesFondsTravauxImmeuble,
+} from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
 
 /**
  * Écran « Banque et recouvrement », panneau « Comptes bancaires du mandat », EN MODE DONNÉES RÉELLES : saisie des
  * données de l'immeuble lues par l'obligation du fonds de travaux (décision du 30/11/2026, point 6 de la PR 758) —
  * destination, date de réception des travaux de construction, lots de bureaux. Aucune case « fonds constitué », rien
- * n'est déduit d'un compte. L'écran de la saisie reste au choix du référent métier : cette variante (formulaire ouvert
- * depuis le bandeau de l'obligation) est celle proposée, soumise en captures. Le mode est lu au chargement des modules :
- * il est posé dans le stockage, puis les modules sont rechargés (comme comptes-bancaires-ecran-reel).
+ * n'est déduit d'un compte. Décisions du 02/12/2026 (réponses du référent métier, #920 · 1 à 5, choix A) : la saisie
+ * reste dans le bandeau, toujours affiché ; trois champs de plus (année de construction, lots de logements, lots de
+ * commerces) ; textes validés, avec deux retouches. Le mode est lu au chargement des modules : il est posé dans le
+ * stockage, puis les modules sont rechargés (comme comptes-bancaires-ecran-reel).
  */
 
 const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
@@ -114,14 +119,29 @@ const NON_OBLIGATOIRE = 'Fonds de travaux non obligatoire'
 const PAS_ENCORE = 'Fonds de travaux pas encore obligatoire'
 const COMPTE_A_OUVRIR = 'Fonds de travaux : ouvrir un compte séparé, distinct de la trésorerie courante.'
 
+const LIBELLES = {
+  destination: 'Destination de l’immeuble',
+  reception: 'Réception des travaux de construction',
+  annee: 'Année de construction',
+  logements: 'Lots de logements',
+  bureaux: 'Lots de bureaux',
+  commerces: 'Lots de commerces',
+} as const
+type Champ = keyof typeof LIBELLES
+
 /** Remplit le formulaire ouvert ; un champ non cité garde sa valeur. */
-function remplir(champs: { destination?: string; reception?: string; bureaux?: string }) {
+function remplir(champs: Partial<Record<Champ, string>>) {
   const boite = dialogue()
-  if (champs.destination !== undefined) fireEvent.change(boite.getByLabelText('Destination de l’immeuble'), { target: { value: champs.destination } })
-  if (champs.reception !== undefined)
-    fireEvent.change(boite.getByLabelText('Réception des travaux de construction'), { target: { value: champs.reception } })
-  if (champs.bureaux !== undefined) fireEvent.change(boite.getByLabelText('Lots de bureaux'), { target: { value: champs.bureaux } })
+  for (const [champ, value] of Object.entries(champs) as [Champ, string][])
+    fireEvent.change(boite.getByLabelText(LIBELLES[champ]), { target: { value } })
 }
+
+const donnees = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
+  ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
+  ...surcharge,
+})
+const enregistrerEnBase = (surcharge: Partial<DonneesFondsTravauxImmeuble>) =>
+  immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, donnees(surcharge))
 
 async function enregistrer() {
   const toasts = pushCourant?.mock.calls.length ?? 0
@@ -139,14 +159,14 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     await rendre()
     const texte = bandeau(NON_ETABLIE)?.textContent ?? ''
     expect(texte).toContain(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation. Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.",
+      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation. Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.",
     )
     expect(texte).not.toContain("n'existe pas encore")
     expect(within(bandeau(NON_ETABLIE) as HTMLElement).getByRole('button', { name: 'Renseigner l’immeuble' })).toBeInTheDocument()
     expect(dansPanneau().queryByLabelText(/Destination/)).toBeNull()
   })
 
-  it('formulaire : trois champs, tous vides, aucune case à cocher (pas de « fonds constitué »)', async () => {
+  it('formulaire : six champs, tous vides, aucune case à cocher (pas de « fonds constitué »)', async () => {
     await rendre()
     ouvrirSaisie()
     const boite = dialogue()
@@ -158,23 +178,27 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
         .map((option) => option.textContent),
     ).toEqual(['— À renseigner —', 'Habitation, en totalité', 'Habitation, en partie (immeuble mixte)', 'Aucune habitation (bureaux, commerces, autre destination)'])
     expect(boite.getByLabelText('Réception des travaux de construction')).toHaveValue('')
-    expect(boite.getByLabelText('Lots de bureaux')).toHaveValue(null)
+    for (const champ of ['annee', 'logements', 'bureaux', 'commerces'] as const)
+      expect(boite.getByLabelText(LIBELLES[champ])).toHaveValue(null)
+    expect(Array.from(screen.getByRole('dialog').querySelectorAll('label')).map((libelle) => libelle.textContent)).toEqual(Object.values(LIBELLES))
     expect(boite.queryAllByRole('checkbox')).toHaveLength(0)
     expect(screen.getByRole('dialog').textContent).not.toMatch(/constitué/i)
   })
 
-  it('aides des champs : la destination est celle du règlement de copropriété ; les lots de bureaux ne sont pas dits « comptés »', async () => {
+  it('aides des champs : destination du règlement de copropriété ; année à défaut de réception ; lots comptés à trois', async () => {
     await rendre()
     ouvrirSaisie()
     const aides = Array.from(screen.getByRole('dialog').querySelectorAll('.field-hint')).map((aide) => aide.textContent)
     expect(aides).toEqual([
       'Destination de l’immeuble selon le règlement de copropriété, pas l’usage de fait des lots. Le fonds de travaux n’est obligatoire que si elle est d’habitation, en totalité ou en partie.',
       'Le fonds devient obligatoire dix ans après. Vide : inconnue.',
-      'Enregistrés, pas encore pris en compte : les lots de logements et de commerces ne sont pas saisis. Vide : inconnu.',
+      'Prise en compte seulement si la date de réception est inconnue : réception supposée au plus tard le 31/12 de cette année, à confirmer. Vide : inconnue.',
+      'Pris en compte avec les lots de bureaux et de commerces, quand les trois nombres sont saisis. Vide : inconnu.',
+      'Pris en compte avec les lots de logements et de commerces, quand les trois nombres sont saisis. Vide : inconnu.',
+      'Pris en compte avec les lots de logements et de bureaux, quand les trois nombres sont saisis. Vide : inconnu.',
     ])
-    // L. 1965 art. 14-2-1, I : « à destination totale ou partielle d'habitation », pas l'usage ; et tant que logements
-    // et commerces ne sont pas lus, le nombre de lots principaux reste inconnu : l'aide ne promet pas le contraire.
-    expect(screen.getByRole('dialog').textContent).not.toMatch(/à usage d’habitation|Comptés avec/)
+    // L. 1965 art. 14-2-1, I : « à destination totale ou partielle d'habitation », pas l'usage.
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/à usage d.habitation|pas encore pris en compte/)
   })
 
   it('habitation et réception de plus de dix ans : enregistré dans « immeubles », fonds obligatoire, compte à ouvrir signalé', async () => {
@@ -190,12 +214,12 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     expect(lignes).toHaveLength(1)
     expect(lignes[0]).toMatchObject({
       coproprieteId: copro.id,
-      donneesFondsTravaux: { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 },
+      donneesFondsTravaux: donnees({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 }),
     })
     expect(titresAlertes()).not.toContain(NON_ETABLIE)
     const texte = bandeau(OBLIGATOIRE)?.textContent ?? ''
     expect(texte).toContain('Fonds de travaux obligatoire au plus tard depuis le 01/01/2025')
-    expect(texte).toContain('Saisi : Habitation, en totalité · réception le 30/06/1975 · aucun lot de bureaux.')
+    expect(texte).toContain('Saisi : Habitation, en totalité · réception le 30/06/1975 · année de construction non renseignée · lots de logements non renseignés · aucun lot de bureaux · lots de commerces non renseignés.')
     expect(texte).toContain('Fondement : L. 1965 art. 14-2-1, I')
     // Obligation établie : le contrôle « fonds de travaux à ouvrir » est lancé (aucun compte du fonds).
     expect(titresAlertes()).toContain(COMPTE_A_OUVRIR)
@@ -205,7 +229,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   it('fonds obligatoire et compte du fonds de travaux ouvert : comptes conformes', async () => {
     await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
     await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: '', etablissement: '' })
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_partielle', dateReception: '1975-06-30', lotsBureaux: 2 })
+    await enregistrerEnBase({ destination: 'habitation_partielle', dateReception: '1975-06-30', lotsBureaux: 2 })
     await rendre()
     expect(titresAlertes()).toContain(OBLIGATOIRE)
     expect(titresAlertes()).toContain('Comptes conformes au mode appliqué.')
@@ -222,7 +246,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
       etablissement: '',
       reserveAuFondsTravaux: true,
     })
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 })
+    await enregistrerEnBase({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 })
     await rendre()
     expect(titresAlertes()).toContain(OBLIGATOIRE)
     expect(titresAlertes()).not.toContain(COMPTE_A_OUVRIR)
@@ -236,12 +260,72 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     await enregistrer()
     const texte = bandeau(NON_ETABLIE)?.textContent ?? ''
     expect(texte).toContain('Date de réception des travaux de construction à renseigner : le fonds est obligatoire 10 ans après.')
-    expect(texte).toContain('Saisi : Habitation, en partie (immeuble mixte) · réception non renseignée · lots de bureaux non renseignés.')
-    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual({
-      destination: 'habitation_partielle',
-      dateReception: null,
-      lotsBureaux: null,
+    expect(texte).toContain('Saisi : Habitation, en partie (immeuble mixte) · réception non renseignée · année de construction non renseignée · lots de logements non renseignés · lots de bureaux non renseignés · lots de commerces non renseignés.')
+    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual(donnees({ destination: 'habitation_partielle' }))
+  })
+
+  it('les trois nombres de lots saisis : le bandeau donne la date de départ, sans « nombre de lots non renseigné »', async () => {
+    await rendre()
+    ouvrirSaisie()
+    remplir({ destination: 'habitation_partielle', reception: '1975-06-30', logements: '60', bureaux: '2', commerces: '4' })
+    await enregistrer()
+    const texte = bandeau(OBLIGATOIRE)?.textContent ?? ''
+    expect(texte).toContain('Fonds de travaux obligatoire depuis le 01/01/2024')
+    expect(texte).not.toContain('nombre de lots à usage de logements, de bureaux ou de commerces non renseigné')
+    expect(texte).toContain('60 lots de logements · 2 lots de bureaux · 4 lots de commerces.')
+  })
+
+  it('un nombre de lots manque : « au plus tard », nombre de lots dit non renseigné (comme avant)', async () => {
+    await enregistrerEnBase({ destination: 'habitation_partielle', dateReception: '1975-06-30', lotsLogements: 60, lotsBureaux: 2 })
+    await rendre()
+    expect(bandeau(OBLIGATOIRE)?.textContent).toContain(
+      'obligatoire au plus tard depuis le 01/01/2025 (nombre de lots à usage de logements, de bureaux ou de commerces non renseigné)',
+    )
+  })
+
+  it('réception inconnue, année de construction saisie : le bandeau répond, à confirmer, et le compte à ouvrir est signalé', async () => {
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await rendre()
+    ouvrirSaisie()
+    remplir({ destination: 'habitation_totale', annee: '1930' })
+    await enregistrer()
+    const texte = bandeau(OBLIGATOIRE)?.textContent ?? ''
+    expect(texte).toContain("Réception supposée au plus tard le 31/12 de l'année de construction (1930) : à confirmer.")
+    expect(texte).toContain('réception non renseignée · construction en 1930')
+    expect(titresAlertes()).toContain(COMPTE_A_OUVRIR)
+  })
+
+  it('année de construction improbable (« 75 ») ou future : toast, formulaire resté ouvert, rien d’écrit', async () => {
+    await rendre()
+    ouvrirSaisie()
+    for (const [annee, refus] of [
+      ['75', 'année improbable'],
+      ['2999', "postérieure à l'année en cours"],
+    ]) {
+      remplir({ annee })
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible' })
+      expect(String(dernierToast()?.desc)).toContain(refus)
+    }
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(await ajDb.immeubles.count()).toBe(0)
+  })
+
+  it('immeuble entièrement renseigné et compte du fonds ouvert : le bandeau reste affiché, avec « Modifier ces données »', async () => {
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: '', etablissement: '' })
+    await enregistrerEnBase({
+      destination: 'habitation_totale',
+      dateReception: '1975-06-30',
+      anneeConstruction: 1974,
+      lotsLogements: 30,
+      lotsBureaux: 0,
+      lotsCommerces: 0,
     })
+    await rendre()
+    expect(titresAlertes()).toContain('Comptes conformes au mode appliqué.')
+    const reste = within(bandeau(OBLIGATOIRE) as HTMLElement)
+    expect(reste.getByRole('button', { name: 'Modifier ces données' })).toBeInTheDocument()
   })
 
   it('aucune habitation : fonds non obligatoire, contrôle « fonds à ouvrir » non lancé', async () => {
@@ -260,24 +344,34 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('réception de moins de dix ans : titre « pas encore obligatoire » (et non « non obligatoire »), date annoncée', async () => {
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '2020-03-10', lotsBureaux: 0 })
+    await enregistrerEnBase({ destination: 'habitation_totale', dateReception: '2020-03-10', lotsBureaux: 0 })
     await rendre()
     expect(titresAlertes()).not.toContain(NON_OBLIGATOIRE)
     expect(bandeau(PAS_ENCORE)?.textContent).toContain('Fonds de travaux pas encore obligatoire : il le sera le 10/03/2030, 10 ans après la réception.')
   })
 
   it('« Modifier ces données » : formulaire pré-rempli, nouvelle saisie enregistrée sur la même ligne', async () => {
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
+    await enregistrerEnBase({
+      destination: 'habitation_totale',
+      dateReception: '1975-06-30',
+      anneeConstruction: 1974,
+      lotsLogements: 30,
+      lotsBureaux: 3,
+      lotsCommerces: 4,
+    })
     await rendre()
     fireEvent.click(dansPanneau().getByRole('button', { name: 'Modifier ces données' }))
     const boite = dialogue()
     expect(boite.getByLabelText('Destination de l’immeuble')).toHaveDisplayValue('Habitation, en totalité')
     expect(boite.getByLabelText('Réception des travaux de construction')).toHaveValue('1975-06-30')
     expect(boite.getByLabelText('Lots de bureaux')).toHaveValue(3)
-    remplir({ destination: '', reception: '', bureaux: '' })
+    expect(boite.getByLabelText('Année de construction')).toHaveValue(1974)
+    expect(boite.getByLabelText('Lots de logements')).toHaveValue(30)
+    expect(boite.getByLabelText('Lots de commerces')).toHaveValue(4)
+    remplir({ destination: '', reception: '', annee: '', logements: '', bureaux: '', commerces: '' })
     await enregistrer()
     expect(await ajDb.immeubles.count()).toBe(1)
-    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual({ destination: null, dateReception: null, lotsBureaux: null })
+    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual(donnees())
     expect(titresAlertes()).toContain(NON_ETABLIE)
     // Tout est redevenu non renseigné : le bandeau ne rappelle aucune saisie.
     expect(bandeau(NON_ETABLIE)?.textContent).not.toContain('Saisi :')
@@ -295,33 +389,45 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     expect(dialogue().getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
   })
 
-  it('lots de bureaux : un nombre à virgule est refusé', async () => {
+  it.each([
+    ['logements', 'Nombre de lots de logements invalide (1.5)'],
+    ['bureaux', 'Nombre de lots de bureaux invalide (1.5)'],
+    ['commerces', 'Nombre de lots de commerces invalide (1.5)'],
+    ['annee', 'Année de construction invalide (1.5)'],
+  ] as const)('%s : un nombre à virgule est refusé', async (champ, refus) => {
     await rendre()
     ouvrirSaisie()
-    remplir({ bureaux: '1.5' })
+    remplir({ [champ]: '1.5' })
     await enregistrer()
     expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible' })
-    expect(String(dernierToast()?.desc)).toContain('Nombre de lots de bureaux invalide (1.5)')
+    expect(String(dernierToast()?.desc)).toContain(refus)
     expect(await ajDb.immeubles.count()).toBe(0)
   })
 
-  it('lots de bureaux : une saisie que le navigateur ne lit pas comme un nombre (« 3e ») est refusée, sans écraser la valeur enregistrée', async () => {
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
+  it.each([
+    ['logements', 'Nombre de lots de logements invalide'],
+    ['bureaux', 'Nombre de lots de bureaux invalide'],
+    ['commerces', 'Nombre de lots de commerces invalide'],
+    ['annee', 'Année de construction invalide'],
+  ] as const)('%s : une saisie que le navigateur ne lit pas comme un nombre (« 3e ») est refusée, sans écraser la valeur enregistrée', async (nom, refus) => {
+    await enregistrerEnBase({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
     await rendre()
     fireEvent.click(dansPanneau().getByRole('button', { name: 'Modifier ces données' }))
-    const champ = dialogue().getByLabelText('Lots de bureaux') as HTMLInputElement
+    const champ = dialogue().getByLabelText(LIBELLES[nom]) as HTMLInputElement
     // Comme un navigateur : un champ numérique dont la saisie est invalide rend une valeur vide et « badInput ».
     fireEvent.change(champ, { target: { value: '' } })
     Object.defineProperty(champ, 'validity', { configurable: true, value: { badInput: true } })
     await enregistrer()
     expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible' })
-    expect(String(dernierToast()?.desc)).toContain("Nombre de lots de bureaux invalide (la saisie n'est pas un nombre)")
+    expect(String(dernierToast()?.desc)).toContain(`${refus} (la saisie n'est pas un nombre)`)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
+    expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual(
+      donnees({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 }),
+    )
   })
 
   it('lots de bureaux : un champ vraiment vide reste « non renseigné »', async () => {
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
+    await enregistrerEnBase({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 3 })
     await rendre()
     fireEvent.click(dansPanneau().getByRole('button', { name: 'Modifier ces données' }))
     remplir({ bureaux: '' })
@@ -341,7 +447,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('changement de copropriété : les données de l’autre immeuble ne sont pas montrées', async () => {
-    await immeubleDb.enregistrerDonneesFondsTravauxImmeuble(copro.id, { destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 })
+    await enregistrerEnBase({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsBureaux: 0 })
     await rendre()
     expect(titresAlertes()).toContain(OBLIGATOIRE)
     await act(async () => {

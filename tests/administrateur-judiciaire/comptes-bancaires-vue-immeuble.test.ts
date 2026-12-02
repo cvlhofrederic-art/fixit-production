@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { saisieObligationDeLImmeuble } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
 import {
   vueComptesBancaires,
   type EntreeVueComptes,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import type { Banque } from '@/lib/administrateur-judiciaire/db/schema'
 import { creerReglagesComptesCabinet } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
-import type { DonneesFondsTravauxImmeuble } from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
+import { saisieObligationDepuisImmeuble } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
+import {
+  DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
+  type DonneesFondsTravauxImmeuble,
+} from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
 
 /**
  * Vue du panneau « Comptes bancaires du mandat » : l'obligation du fonds de travaux se calcule sur les données saisies
  * de l'immeuble (décision du 30/11/2026, point 6 de la PR 758). Le contrôle « fonds de travaux à ouvrir » n'est lancé
  * que lorsque l'obligation est établie ; rien n'est déduit des comptes (un compte « fonds de travaux » ouvert ne dit
- * pas que le fonds est obligatoire). Les lots de logements et de commerces de la fiche de copropriété ne sont toujours
- * pas lus (saisieObligationDeLImmeuble) : le nombre de lots principaux reste inconnu.
+ * pas que le fonds est obligatoire). Décision du 02/12/2026 (#920 · 2, choix A) : lots de logements, lots de commerces et
+ * année de construction sont saisis aussi ; la fiche de copropriété n'est toujours pas lue.
  */
 
 const AUJOURDHUI = '2026-12-02'
@@ -35,6 +38,7 @@ const entree = (surcharge: Partial<EntreeVueComptes> = {}): EntreeVueComptes => 
 })
 
 const donnees = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
+  ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
   destination: 'habitation_totale',
   dateReception: '1975-06-30',
   lotsBureaux: 0,
@@ -43,14 +47,14 @@ const donnees = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesF
 
 /** Entrée de la vue pour des données saisies de l'immeuble, comme le panneau la compose. */
 const avecImmeuble = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}, autres: Partial<EntreeVueComptes> = {}): EntreeVueComptes =>
-  entree({ immeuble: saisieObligationDeLImmeuble(donnees(surcharge)), ...autres })
+  entree({ immeuble: saisieObligationDepuisImmeuble(donnees(surcharge)), ...autres })
 
 const codes = (saisie: EntreeVueComptes): string[] => (vueComptesBancaires(saisie).controle?.anomalies ?? []).map((a) => a.code)
 
 describe('vue des comptes bancaires — obligation du fonds de travaux lue des données de l’immeuble', () => {
   it('immeuble non transmis ou non renseigné : obligation à établir, contrôle « fonds à ouvrir » non lancé (comme avant)', () => {
-    const rien = { destination: null, dateReception: null, lotsBureaux: null }
-    for (const saisie of [entree(), entree({ immeuble: null }), entree({ immeuble: saisieObligationDeLImmeuble(rien) })]) {
+    const rien = saisieObligationDepuisImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES)
+    for (const saisie of [entree(), entree({ immeuble: null }), entree({ immeuble: rien })]) {
       const vue = vueComptesBancaires(saisie)
       expect(vue.obligationFonds.obligatoire).toBeNull()
       expect(vue.obligationFonds.motif).toMatch(/^Destination de l'immeuble à renseigner/)
@@ -112,10 +116,21 @@ describe('vue des comptes bancaires — obligation du fonds de travaux lue des d
     expect(vue.obligationFonds.obligatoire).toBeNull()
   })
 
-  it('lots de logements et de commerces non lus de la fiche : nombre de lots principaux inconnu, dit dans le motif', () => {
-    expect(saisieObligationDeLImmeuble(donnees({ lotsBureaux: 3 })).nbLotsPrincipaux).toBeNull()
-    const vue = vueComptesBancaires(avecImmeuble({ lotsBureaux: 3 }))
+  it('un nombre de lots manque : nombre de lots principaux inconnu, dit dans le motif', () => {
+    const vue = vueComptesBancaires(avecImmeuble({ lotsBureaux: 3, lotsLogements: 30 }))
     expect(vue.obligationFonds.aConfirmer).toBe(true)
     expect(vue.obligationFonds.motif).toContain('au plus tard depuis le 01/01/2025 (nombre de lots à usage de logements, de bureaux ou de commerces non renseigné)')
+  })
+
+  it('les trois nombres de lots saisis : la date de départ est connue, sans réserve', () => {
+    const vue = vueComptesBancaires(avecImmeuble({ lotsLogements: 60, lotsBureaux: 3, lotsCommerces: 4 }))
+    expect(vue.obligationFonds).toMatchObject({ obligatoire: true, depuis: '2024-01-01', aConfirmer: false })
+    expect(vue.obligationFonds.motif).not.toContain('non renseigné')
+  })
+
+  it('réception inconnue mais année de construction saisie : obligatoire (à confirmer), le compte à ouvrir est signalé', () => {
+    const saisie = avecImmeuble({ dateReception: null, anneeConstruction: 1930 })
+    expect(vueComptesBancaires(saisie).obligationFonds).toMatchObject({ obligatoire: true, aConfirmer: true })
+    expect(codes(saisie)).toContain('fonds_travaux_manquant')
   })
 })

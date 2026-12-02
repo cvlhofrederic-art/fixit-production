@@ -763,29 +763,24 @@ export interface SaisieObligationFondsTravaux {
 }
 
 /**
- * Lots de logements et de commerces du syndicat, comptés avec les lots de bureaux de l'immeuble (loi n° 2021-1104, art.
- * 171, VI : « lots à usage de logements, de bureaux ou de commerces ») ; null : non renseigné.
- */
-export interface LotsLogementsEtCommerces {
-  logements: number | null
-  commerces: number | null
-}
-
-/**
  * Décision du 30/11/2026 (validation de l'écran de trésorerie, point 6 de la PR 758) — des données saisies de l'immeuble
- * (immeuble-juridique.ts : destination, date de réception, lots de bureaux) à la saisie lue par obligationFondsTravaux.
- * Rien n'est déduit : destination non renseignée, réception inconnue ou un seul des trois nombres de lots manquant
- * restent inconnus (null), et l'obligation répond « à établir » ou « à confirmer ». Ni année de construction, ni dispense
- * de l'ancien art. 14-2 : elles ne se saisissent pas encore.
- * 🔵 Déduit du texte : les lots principaux sont la somme des lots de logements, de bureaux et de commerces.
+ * (immeuble-juridique.ts) à la saisie lue par obligationFondsTravaux. Décision du 02/12/2026 (réponse du référent métier,
+ * #920 · 2, choix A) : lots de logements, lots de commerces et année de construction se saisissent avec la destination, la
+ * date de réception et les lots de bureaux ; l'année n'est lue qu'à défaut de réception (contexteObligation, inchangé).
+ * Rien n'est déduit : destination non renseignée, ni réception ni année, ou un seul des trois nombres de lots manquant
+ * restent inconnus (null), et l'obligation répond « à établir » ou « à confirmer ». La dispense de l'ancien art. 14-2 ne
+ * se saisit pas encore.
+ * 🔵 Déduit du texte : les lots principaux sont la somme des lots de logements, de bureaux et de commerces (loi
+ * n° 2021-1104, art. 171, VI : « lots à usage de logements, de bureaux ou de commerces »).
  */
-export function saisieObligationDepuisImmeuble(donnees: DonneesFondsTravauxImmeuble, lots: LotsLogementsEtCommerces): SaisieObligationFondsTravaux {
-  const { destination, dateReception, lotsBureaux } = donnees
-  const tousConnus = lots.logements !== null && lotsBureaux !== null && lots.commerces !== null
+export function saisieObligationDepuisImmeuble(donnees: DonneesFondsTravauxImmeuble): SaisieObligationFondsTravaux {
+  const { destination, dateReception, anneeConstruction, lotsLogements, lotsBureaux, lotsCommerces } = donnees
+  const tousConnus = lotsLogements !== null && lotsBureaux !== null && lotsCommerces !== null
   return {
     destinationHabitation: destination === null ? null : DESTINATIONS_IMMEUBLE[destination].habitation,
     dateReception,
-    nbLotsPrincipaux: tousConnus ? (lots.logements as number) + (lotsBureaux as number) + (lots.commerces as number) : null,
+    anneeConstruction,
+    nbLotsPrincipaux: tousConnus ? lotsLogements + lotsBureaux + lotsCommerces : null,
   }
 }
 
@@ -1045,7 +1040,8 @@ export function obligationFondsTravaux(saisie: SaisieObligationFondsTravaux, dat
       obligatoire: null,
       depuis: null,
       aConfirmer: true,
-      motif: "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation.",
+      // Texte validé par le référent métier (décision du 02/12/2026, #920 · 4, retouche 1).
+      motif: "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation.",
     })
   const ctx = contexteObligation(saisie, date)
   if (ctx === null)

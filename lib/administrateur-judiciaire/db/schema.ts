@@ -284,8 +284,9 @@ export interface Immeuble extends EntiteEnregistree {
   referencesJuridiques?: import('@/lib/administrateur-judiciaire/domain/immeuble-juridique').ReferencesJuridiques
   diagnostics?: import('@/lib/administrateur-judiciaire/domain/immeuble-juridique').Diagnostic[]
   /**
-   * Destination, date de réception et lots de bureaux, lus par l'obligation du fonds de travaux (décision du 30/11/2026,
-   * point 6 de la PR 758 ; db/immeuble-fonds-travaux.ts). Optionnel et non indexé : aucun changement de version de la base.
+   * Destination, date de réception et lots de bureaux (décision du 30/11/2026, point 6 de la PR 758), année de
+   * construction, lots de logements et de commerces (décision du 02/12/2026, #920 · 2), lus par l'obligation du fonds de
+   * travaux (db/immeuble-fonds-travaux.ts). Optionnel et non indexé : aucun changement de version de la base.
    */
   donneesFondsTravaux?: import('@/lib/administrateur-judiciaire/domain/immeuble-juridique').DonneesFondsTravauxImmeuble
 }

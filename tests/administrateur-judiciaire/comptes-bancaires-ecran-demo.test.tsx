@@ -159,7 +159,14 @@ describe('Comptes bancaires en démonstration', () => {
     expect(lignes).toHaveLength(1)
     expect(lignes[0]).toMatchObject({
       coproprieteId: 'C2',
-      donneesFondsTravaux: { destination: 'sans_habitation', dateReception: null, lotsBureaux: null },
+      donneesFondsTravaux: {
+        destination: 'sans_habitation',
+        dateReception: null,
+        anneeConstruction: null,
+        lotsLogements: null,
+        lotsBureaux: null,
+        lotsCommerces: null,
+      },
     })
     expect(within(panneau()).getByText('Fonds de travaux non obligatoire')).toBeInTheDocument()
   })

@@ -317,7 +317,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     // Décision du 30/11/2026 (point 6 de la PR 758) : la saisie existe (fonds-travaux-saisie-ecran.test.tsx), ouverte
     // depuis le bandeau ; toujours aucun champ dans le panneau lui-même.
     expect(bandeau?.textContent).toContain(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation. Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.",
+      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation. Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.",
     )
     expect(bandeau?.textContent).not.toContain("n'existe pas encore")
     expect(within(bandeau as HTMLElement).getByRole('button', { name: 'Renseigner l’immeuble' })).toBeInTheDocument()
