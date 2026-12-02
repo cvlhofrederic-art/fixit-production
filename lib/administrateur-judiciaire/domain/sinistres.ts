@@ -69,8 +69,8 @@ import {
  * Décision du 30/11/2026 (partie C, F54 ; écran : #759, point 9) : la règle propre de la catastrophe naturelle, attendue
  * par la relecture de R49. La fiche porte un champ facultatif, la date de publication au Journal officiel de l'arrêté
  * (datePublicationArreteCatNat ; hors Gestéam). Remplie, elle donne le repère « publication + 30 jours » calendaires,
- * comptés du lendemain, sans report (J67, R55), à la place des cinq jours ouvrés, sans raison « à confirmer » ; le délai
- * du contrat ne déplace pas le repère, mais s'il mène plus loin, la raison « à confirmer » le signale (voir
+ * comptés du lendemain, sans report (J67, R55), à la place des cinq jours ouvrés. Ce repère est sans réserve (aucune raison « à confirmer »), sauf si le
+ * délai du contrat mène plus loin : il ne déplace pas le repère, mais une raison « à confirmer » le signale (voir
  * contratPlusLongAConfirmer). Vide (ou d'une année improbable) : repli sur la connaissance + cinq jours ouvrés, « à
  * confirmer », avec la raison « déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir ». Un autre type
  * ignore ce champ. 🟢 Textes relus sur Légifrance le 01/12/2026 : C. assur. art. L. 125-2, al. 4 (en vigueur depuis le
