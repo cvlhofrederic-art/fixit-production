@@ -322,10 +322,16 @@ export function buildAcompteParTauxPrefill(
   const notes = locale === 'pt'
     ? `Adiantamento de ${pourcentage} % (n.º ${params.ordre} de ${params.total}) por conta ${estDevis ? 'do' : 'da'} ${referenceMinuscule}. Vencimento: ${traducteurDevisBtp('pt')(params.declencheur)}.`
     : `Acompte de ${pourcentage} % (n° ${params.ordre} sur ${params.total}) sur ${estDevis ? 'le' : 'la'} ${referenceMinuscule}. Échéance : ${params.declencheur}.`
+  const aujourdHui = dateDuJourLocale()
   return {
     ...buildAcomptePrefill(parent, { ...params, percentage: pourcentageArrondi }),
     // Date d'émission dans le fuseau du poste, comme la facture émise directement.
-    docDate: dateDuJourLocale(),
+    docDate: aujourdHui,
+    // Acompte tiré d'un devis : date de prestation = jour d'émission, comme la facture finale (lib/facture-depuis-devis.ts).
+    // Sans cela, buildAcomptePrefill recopie celle du devis, c'est-à-dire le DÉBUT du chantier (« Início da obra »),
+    // postérieur à l'acompte encaissé (décision de Frédéric du 02/12/2026). Acompte tiré d'une facture : la date des
+    // travaux de cette facture est gardée.
+    ...(estDevis ? { prestationDate: aujourdHui } : {}),
     lines: buildAcompteLinesParTaux(parent, pourcentageArrondi, options),
     laborLines: undefined,
     materialLines: [],
