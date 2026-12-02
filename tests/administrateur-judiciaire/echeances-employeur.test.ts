@@ -766,6 +766,114 @@ describe('J67, R37 — DUERP : rappel de dépôt sur le portail, ou de conservat
   })
 })
 
+describe('décision du 30/11/2026 (questions produit, F36) — salarié logé : logement après la rupture (3 mois) et remplaçant des congés (8 jours)', () => {
+  const loge = creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true })
+  const logeSorti = creerSalarieSyndicat({ ...loge, sortieLe: '2026-09-01' })
+
+  it('rupture à l’initiative de l’employeur : aucun départ imposé avant la date de la rupture + 3 mois, point de départ à confirmer', () => {
+    const [logement] = de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le: '2026-08-31' }] }), 'logement_salarie_loge')
+    expect(logement).toMatchObject({
+      cle: 'logement_salarie_loge:sal-1',
+      date: '2026-11-30',
+      salarieId: 'sal-1',
+      nature: 'legale',
+      aConfirmer: true,
+      fondement: 'C. trav. art. L7212-1 et R7212-1 ; point de départ à confirmer (décision du 30/11/2026, F36)',
+    })
+    expect(logement.libelle).toBe(
+      "Logement du salarié logé : aucun départ imposé avant le 30/11/2026 (3 mois après la rupture du 31/08/2026 à l'initiative de l'employeur), sauf paiement d'une indemnité égale au prix de la location trimestrielle d'un logement équivalent et des avantages en nature",
+    )
+  })
+
+  it('bornes des trois mois : même quantième, ramené à la fin du mois d’arrivée', () => {
+    const date = (le: string) =>
+      de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le }] }), 'logement_salarie_loge')[0].date
+    expect(date('2026-09-15')).toBe('2026-12-15')
+    expect(date('2026-11-30')).toBe('2027-02-28')
+    expect(date('2027-11-30')).toBe('2028-02-29')
+    expect(date('2026-10-31')).toBe('2027-01-31')
+  })
+
+  it('logement libéré, ou indemnité payée : échéance soldée', () => {
+    const rupture = { salarieId: 'sal-1', le: '2026-08-31', logementRegleLe: '2026-10-15' }
+    expect(de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [rupture] }), 'logement_salarie_loge')).toEqual([])
+  })
+
+  it('remplaçant proposé pour le congé annuel : réponse de l’employeur au plus tard 8 jours après la réception, point de départ à confirmer', () => {
+    const proposition = { id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26' }
+    const [reponse] = de(echeances({ salaries: [loge], propositionsRemplacant: [proposition] }), 'remplacant_conges')
+    expect(reponse).toMatchObject({
+      cle: 'remplacant_conges:rempl-1',
+      date: '2026-11-03',
+      salarieId: 'sal-1',
+      nature: 'legale',
+      aConfirmer: true,
+      fondement: 'C. trav. art. L7213-2, L7213-6 et R7213-8 ; point de départ à confirmer (décision du 30/11/2026, F36)',
+    })
+    expect(reponse.libelle).toBe(
+      "Remplaçant proposé par le salarié logé pour son congé annuel (proposition reçue le 26/10/2026) : réponse de l'employeur, accord ou refus, au plus tard le 03/11/2026",
+    )
+    // Bornes : huit jours comptés un par un, d'un mois et d'une année à l'autre.
+    const date = (recueLe: string) => de(echeances({ salaries: [loge], propositionsRemplacant: [{ ...proposition, recueLe }] }), 'remplacant_conges')[0].date
+    expect(date('2026-10-01')).toBe('2026-10-09')
+    expect(date('2026-12-24')).toBe('2027-01-01')
+    // Réponse donnée : échéance soldée.
+    expect(de(echeances({ salaries: [loge], propositionsRemplacant: [{ ...proposition, reponseLe: '2026-10-30' }] }), 'remplacant_conges')).toEqual([])
+  })
+
+  it('salarié non logé, ou case non saisie : aucune échéance ; case non saisie : alerte non bloquante', () => {
+    const nonLoge = creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false, sortieLe: '2026-09-01' })
+    const nonSaisi = creerSalarieSyndicat({ ...gardien, sortieLe: '2026-09-01' })
+    const saisies = { suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le: '2026-08-31' }] }
+    for (const salarie of [nonLoge, nonSaisi]) expect(de(echeances({ salaries: [salarie], ...saisies }), 'logement_salarie_loge')).toEqual([])
+    expect(alertesEmployeur(etat({ salaries: [nonLoge], ...saisies }), AUJ)).toEqual([])
+    expect(alertesEmployeur(etat({ salaries: [nonSaisi], ...saisies }), AUJ)).toEqual([
+      {
+        code: 'salarie_loge_non_saisi',
+        message:
+          "Salarié sal-1 : rupture à l'initiative de l'employeur ou proposition de remplaçant saisie, mais la case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : ni le délai de trois mois du logement ni celui de huit jours du remplaçant ne sont suivis.",
+        fondement: 'C. trav. art. L7211-2 ; décision du 30/11/2026, F36',
+        aConfirmer: false,
+      },
+    ])
+    const propositionsRemplacant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26' }]
+    expect(de(echeances({ propositionsRemplacant }), 'remplacant_conges')).toEqual([])
+    expect(alertesEmployeur(etat({ propositionsRemplacant }), AUJ).map((a) => a.code)).toEqual(['salarie_loge_non_saisi'])
+  })
+
+  it('salarié logé sorti : plus de remplaçant à accepter ; le délai du logement, lui, court après la sortie', () => {
+    const propositionsRemplacant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-08-10' }]
+    expect(de(echeances({ salaries: [logeSorti], suivisMedicaux: [], propositionsRemplacant }), 'remplacant_conges')).toEqual([])
+  })
+
+  it('saisies refusées : salarié inconnu, date invalide, deux ruptures pour un salarié, réponse antérieure à la proposition, case qui n’est pas oui ou non', () => {
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: [{ salarieId: 'sal-9', le: '2026-08-31' }] })).toThrow(/Salarié sal-9 inconnu/)
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: [{ salarieId: 'sal-1', le: '31/08/2026' }] })).toThrow(/Date invalide/)
+    const deux = [
+      { salarieId: 'sal-1', le: '2026-08-31' },
+      { salarieId: 'sal-1', le: '2026-09-15' },
+    ]
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: deux })).toThrow(/Salarié sal-1 : une seule rupture à l'initiative de l'employeur attendue/)
+    const avant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26', reponseLe: '2026-10-25' }]
+    expect(() => echeances({ salaries: [loge], propositionsRemplacant: avant })).toThrow(/Proposition de remplaçant rempl-1 : réponse antérieure à la réception/)
+    expect(() => creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: 'oui' as unknown as boolean })).toThrow(/« logé dans l'immeuble \(accessoire du contrat\) » : oui ou non attendu/)
+  })
+
+  it('en-tête : textes relus le 02/12/2026, décision citée, plus de « hors champ »', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'echeances-employeur.ts'), 'utf8')
+    const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
+    expect(entete).toMatch(/C\. trav\. L7211-2, L7212-1, R7212-1, L7213-2, L7213-6 et R7213-8, relus sur Légifrance le 02\/12\/2026 \(bandeau « En vigueur au 02\/12\/2026 »/)
+    expect(entete).toMatch(/« logeant dans l'immeuble au titre d'accessoire au contrat de travail »/)
+    expect(entete).toMatch(/« ne peut être obligé à quitter son logement est de trois mois »/)
+    expect(entete).toMatch(/« est de huit jours »/)
+    expect(entete).toMatch(/Décision du 30\/11\/2026 \(questions produit, F36\) : une case oui \/ non « logé dans l'immeuble \(accessoire du contrat\) » sur la fiche du salarié, sans la catégorie A ou B de la convention collective/)
+    const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toMatch(/Hors champ/)
+    expect(nonEtabli).not.toMatch(/catégorie B\) et employé non logé \(A\)/)
+    expect(nonEtabli).toMatch(/Décision du 30\/11\/2026 \(questions produit, F36\) : logement du salarié logé licencié/)
+  })
+})
+
 describe('assemblage et adaptateur vers le suivi « à faire »', () => {
   it('échéances triées par date ; contrôles d’entrée', () => {
     const toutes = echeances({ derniereDsn: { annee: 2026, mois: 7 }, adhesionSanteTravailLe: null })

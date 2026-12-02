@@ -939,6 +939,25 @@ describe('identifiants du syndicat employeur', () => {
   })
 })
 
+describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
+  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'personnel-syndicat.ts'), 'utf8')
+  const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
+  const bloc = entete.slice(entete.indexOf('Décisions du 30/11/2026'), entete.indexOf('🔵 Déduit'))
+
+  it('F36 : case « logé dans l’immeuble (accessoire du contrat) », oui, non ou non saisie ; deux obligations de plus', () => {
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true }).logeDansLImmeuble).toBe(true)
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false }).logeDansLImmeuble).toBe(false)
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: null }).logeDansLImmeuble).toBeNull()
+    expect(gardien.logeDansLImmeuble).toBeUndefined()
+    expect(() => creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: 1 as unknown as boolean })).toThrow(/oui ou non attendu \(décision du 30\/11\/2026, F36\)/)
+    expect(OBLIGATIONS_EMPLOYEUR).toContain('logement_salarie_loge')
+    expect(OBLIGATIONS_EMPLOYEUR).toContain('remplacant_conges')
+    expect(bloc).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F36\) : la fiche du salarié porte une case oui \/ non « logé dans l'immeuble \(accessoire du contrat\) » \(C\. trav\. L7211-2, relu sur Légifrance le 02\/12\/2026\), sans la catégorie A ou B de la convention collective/,
+    )
+  })
+})
+
 describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
   const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'personnel-syndicat.ts'), 'utf8')
   const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')

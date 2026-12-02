@@ -53,6 +53,15 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  * - C. trav. R7214-5 et R7214-6 : l'employeur d'un gardien adhère à un service de santé au travail interentreprises,
  *   adhésion « demandée dans le délai d'un mois à compter de l'engagement du premier salarié » ; L7211-3, 7° : surveillance
  *   médicale de droit commun (L7214-1, visite annuelle propre aux concierges, abrogé) ;
+ * - C. trav. L7211-2, L7212-1, R7212-1, L7213-2, L7213-6 et R7213-8, relus sur Légifrance le 02/12/2026 (bandeau « En
+ *   vigueur au 02/12/2026 » ; tous en vigueur depuis le 01/05/2008) : L7211-2 vise le salarié qui, « logeant dans l'immeuble
+ *   au titre d'accessoire au contrat de travail », en assure la garde, la surveillance et l'entretien, ou une partie de
+ *   ces fonctions ; L7212-1 : le salarié dont le contrat est rompu à l'initiative de l'employeur ne peut être obligé à
+ *   quitter son logement avant un délai minimum fixé par décret, ou sans le paiement d'une indemnité, égale au prix de
+ *   la location trimestrielle d'un logement équivalent et des avantages en nature qu'il perçoit ; R7212-1 : ce délai
+ *   « ne peut être obligé à quitter son logement est de trois mois » ; L7213-2 : pendant le congé annuel, le salarié
+ *   assure lui-même son remplacement, avec l'accord et sous la responsabilité de l'employeur ; L7213-6 : l'employeur
+ *   déclare, dans un délai réglementaire, s'il accepte le remplaçant proposé ; R7213-8 : ce délai « est de huit jours » ;
  * - C. trav. R4624-10 : visite d'information et de prévention « dans un délai qui n'excède pas trois mois à compter de la
  *   prise effective du poste de travail » ;
  * - C. trav. R4624-16 à R4624-18, R4624-24, R4624-28 et R4624-31, relus sur Légifrance le 03/11/2026 (bandeau « En vigueur au
@@ -166,6 +175,20 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   les versions successives 40 ans et affiche un avis sur leurs modalités d'accès (R4121-4). La loi ne fixe aucun
  *   délai propre au dépôt : aucune échéance datée, mais un rappel de gestion « à confirmer » à chaque mise à jour.
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.6 ; textes relus sur Légifrance le 02/12/2026) :
+ * - Décision du 30/11/2026 (questions produit, F36) : une case oui / non « logé dans l'immeuble (accessoire du contrat) »
+ *   sur la fiche du salarié, sans la catégorie A ou B de la convention collective (non relue) : SalarieSyndicat.
+ *   logeDansLImmeuble (personnel-syndicat.ts). Pour un salarié logé, deux échéances, au point de départ « à confirmer »
+ *   (aucun des textes ne l'écrit) : (1) rupture à l'initiative de l'employeur : date de la rupture + 3 mois, avant
+ *   laquelle il ne peut pas être obligé de quitter le logement, sauf paiement de l'indemnité de L7212-1
+ *   (rupturesEmployeur ; la date saisie est celle de la rupture, notification ou fin du contrat : non écrit) ;
+ *   (2) congés : réception de la proposition de remplaçant + 8 jours, pour la réponse de l'employeur
+ *   (propositionsRemplacant). Salarié non logé : aucune des deux ; case non saisie : aucune non plus, et une alerte non
+ *   bloquante le dit (alertesEmployeur, « salarie_loge_non_saisi »). 🔵 Lecture faite en codant cette décision :
+ *   l'échéance du logement se solde par la date où le logement est libéré ou l'indemnité payée (logementRegleLe), celle
+ *   du remplaçant par la date de la réponse (reponseLe) ; huit jours comptés un par un, trois mois de quantième à
+ *   quantième ; un salarié sorti n'a plus de remplaçant à faire accepter, le délai du logement court après sa sortie.
+ *
  * 🔵 Déduit :
  * - Gestéam : aucun calcul de ces échéances observé dans les tranches relevées (tranche 38, réglage du Suivi : aucun bloc
  *   employeur) ;
@@ -223,9 +246,10 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  * 7. Référent métier (R37) : le portail de dépôt du DUERP est-il ouvert ? Non vérifié sur une source officielle ; selon la réponse,
  *    le rappel de dépôt devient ferme ou disparaît. Non suivis faute de texte lu (CCN non lue sur Légifrance le
  *    17/11/2026) : contribution conventionnelle à la formation et date de collecte de la contribution au paritarisme
- *    (CCN art. 7, 6 : 0,02 %) ; piste : demander au prestataire de paie si elles sont payées avec la paie. Hors champ :
- *    logement du gardien licencié (L7212-1, R7212-1 : trois mois) et remplaçant pendant les congés (L7213-2, R7213-8 :
- *    huit jours), qui demandent de distinguer gardien logé (catégorie B) et employé non logé (A).
+ *    (CCN art. 7, 6 : 0,02 %) ; piste : demander au prestataire de paie si elles sont payées avec la paie.
+ *    Décision du 30/11/2026 (questions produit, F36) : logement du salarié logé licencié (L7212-1, R7212-1 : trois mois)
+ *    et remplaçant pendant les congés (L7213-2, L7213-6, R7213-8 : huit jours) suivis pour le seul salarié « logé dans
+ *    l'immeuble (accessoire du contrat) », case de sa fiche, ci-dessus.
  * 9. Frédéric ou le référent métier : la catégorie de suivi du salarié (suivi individuel simple, R4624-16 : cinq ans au plus ; suivi
  *    adapté, R4624-17 : trois ans au plus, notamment pour un travailleur handicapé, titulaire d'une pension d'invalidité
  *    ou travailleur de nuit ; suivi individuel renforcé, R4624-28 : quatre ans, visite intermédiaire à deux ans) n'est
@@ -295,6 +319,31 @@ export interface FinDeContratSignalee {
   le: string
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — rupture du contrat de travail à l'initiative de l'employeur d'un
+ * salarié logé (C. trav. L7212-1 et R7212-1 : aucun départ imposé du logement avant trois mois, sauf indemnité).
+ */
+export interface RuptureInitiativeEmployeur {
+  salarieId: string
+  /** Date de la rupture saisie ; notification ou fin du contrat : aucun texte ne l'écrit (point de départ « à confirmer »). */
+  le: string
+  /** Logement libéré, ou indemnité de L7212-1 payée, le ; absent ou null : délai à suivre. */
+  logementRegleLe?: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — remplaçant proposé par le salarié logé pour son congé annuel
+ * (C. trav. L7213-2) : l'employeur dit s'il l'accepte dans les huit jours (L7213-6 et R7213-8).
+ */
+export interface PropositionRemplacant {
+  id: string
+  salarieId: string
+  /** Réception de la proposition par l'employeur ; point de départ non écrit par les textes (« à confirmer »). */
+  recueLe: string
+  /** Réponse de l'employeur, accord ou refus, donnée le ; absente ou null : à donner. */
+  reponseLe?: string | null
+}
+
 export interface SuiviMedical {
   salarieId: string
   derniereVisiteLe: string | null
@@ -357,6 +406,10 @@ export interface EtatEmployeur {
   arrets: readonly ArretTravail[]
   /** J67, R35 — signalements en DSN de la fin d'un contrat de travail déjà faits ; absent : aucun. */
   finsDeContratSignalees?: readonly FinDeContratSignalee[]
+  /** Décision du 30/11/2026 (questions produit, F36) — ruptures à l'initiative de l'employeur, une par salarié au plus ; absent : aucune. */
+  rupturesEmployeur?: readonly RuptureInitiativeEmployeur[]
+  /** Décision du 30/11/2026 (questions produit, F36) — remplaçants proposés pour les congés ; absent : aucun. */
+  propositionsRemplacant?: readonly PropositionRemplacant[]
   /**
    * deposeLe (J67, R37) : dépôt de la version sur le portail, ou sa conservation avec les précédentes (R4121-4),
    * constaté le ; absent ou null : non constaté.
@@ -404,6 +457,11 @@ const MOIS_VISITE_INFORMATION = 3
 const MOIS_VISITE_CCN = 24
 const MOIS_VISITE_CODE_MAX = 60
 const JOURS_VISITE_REPRISE = 8
+/** C. trav. R7212-1 : « trois mois » (décision du 30/11/2026, F36). */
+const MOIS_LOGEMENT_APRES_RUPTURE = 3
+/** C. trav. R7213-8 : « huit jours » (décision du 30/11/2026, F36). */
+const JOURS_REPONSE_REMPLACANT = 8
+const F36 = 'décision du 30/11/2026, F36'
 const SEUIL_ACCIDENT_TRAVAIL_JOURS = 30
 const SEUIL_NON_PROFESSIONNEL_JOURS: Record<ReferenceMedicale, number> = { ccn_1043: 30, code_du_travail: 60 }
 /** R4624-31, version du 01/01/2017 au 31/03/2022 (décret n° 2016-1908) : 30 jours pour la maladie ou l'accident non professionnel. */
@@ -832,6 +890,59 @@ function echeancesReprise(etat: EtatEmployeur, aujourdhui: string, reglages: Reg
     }))
 }
 
+// ─── Salarié logé (décision du 30/11/2026, questions produit, F36) ──────────────────────────
+
+const salariesLoges = (salaries: readonly SalarieSyndicat[]): Map<string, SalarieSyndicat> =>
+  new Map(salaries.filter((s) => s.logeDansLImmeuble === true).map((s) => [s.id, s]))
+
+/**
+ * Logement du salarié logé dont le contrat est rompu à l'initiative de l'employeur : aucun départ imposé avant trois mois
+ * (C. trav. L7212-1 et R7212-1), sauf indemnité ; la date saisie est celle de la rupture, point de départ « à confirmer ».
+ * Le délai court après la sortie du salarié ; soldé quand le logement est libéré ou l'indemnité payée.
+ */
+function echeancesLogement(etat: EtatEmployeur): EcheanceEmployeur[] {
+  const loges = salariesLoges(etat.salaries)
+  return (etat.rupturesEmployeur ?? [])
+    .filter((r) => loges.has(r.salarieId) && (r.logementRegleLe ?? null) === null)
+    .map((r) => {
+      const date = ajouterMois(r.le, MOIS_LOGEMENT_APRES_RUPTURE)
+      return {
+        obligation: 'logement_salarie_loge',
+        cle: `logement_salarie_loge:${r.salarieId}`,
+        libelle: `Logement du salarié logé : aucun départ imposé avant le ${dateIsoVersFr(date)} (${MOIS_LOGEMENT_APRES_RUPTURE} mois après la rupture du ${dateIsoVersFr(r.le)} à l'initiative de l'employeur), sauf paiement d'une indemnité égale au prix de la location trimestrielle d'un logement équivalent et des avantages en nature`,
+        date,
+        salarieId: r.salarieId,
+        nature: 'legale',
+        aConfirmer: true,
+        fondement: `C. trav. art. L7212-1 et R7212-1 ; point de départ à confirmer (${F36})`,
+      }
+    })
+}
+
+/**
+ * Remplaçant proposé par le salarié logé pour son congé annuel : réponse de l'employeur dans les huit jours (C. trav.
+ * L7213-2, L7213-6 et R7213-8), comptés de la réception de la proposition, point de départ « à confirmer ». Un salarié
+ * sorti n'a plus de remplaçant à faire accepter.
+ */
+function echeancesRemplacant(etat: EtatEmployeur, aujourdhui: string): EcheanceEmployeur[] {
+  const loges = salariesLoges(nonSortis(etat.salaries, aujourdhui))
+  return (etat.propositionsRemplacant ?? [])
+    .filter((p) => loges.has(p.salarieId) && (p.reponseLe ?? null) === null)
+    .map((p) => {
+      const date = ajouterJours(p.recueLe, JOURS_REPONSE_REMPLACANT)
+      return {
+        obligation: 'remplacant_conges',
+        cle: `remplacant_conges:${p.id}`,
+        libelle: `Remplaçant proposé par le salarié logé pour son congé annuel (proposition reçue le ${dateIsoVersFr(p.recueLe)}) : réponse de l'employeur, accord ou refus, au plus tard le ${dateIsoVersFr(date)}`,
+        date,
+        salarieId: p.salarieId,
+        nature: 'legale',
+        aConfirmer: true,
+        fondement: `C. trav. art. L7213-2, L7213-6 et R7213-8 ; point de départ à confirmer (${F36})`,
+      }
+    })
+}
+
 // ─── DUERP ──────────────────────────────────────────────────────────────────────────────────
 
 function revueDuerp(misAJourLe: string, effectif: number, reglages: ReglagesSuiviEmployeur): EcheanceEmployeur[] {
@@ -1113,7 +1224,14 @@ function verifierRattachements(etat: EtatEmployeur): void {
   const autre = etat.salaries.find((s) => s.coproprieteId !== etat.coproprieteId)
   if (autre) throw new Error(`Salarié ${autre.id} du syndicat ${autre.coproprieteId}, employeur : syndicat ${etat.coproprieteId} (D1).`)
   const ids = new Set(etat.salaries.map((s) => s.id))
-  const rattaches = [...etat.suivisMedicaux, ...etat.arrets, ...etat.bulletins, ...(etat.finsDeContratSignalees ?? [])]
+  const rattaches = [
+    ...etat.suivisMedicaux,
+    ...etat.arrets,
+    ...etat.bulletins,
+    ...(etat.finsDeContratSignalees ?? []),
+    ...(etat.rupturesEmployeur ?? []),
+    ...(etat.propositionsRemplacant ?? []),
+  ]
   const inconnu = rattaches.find((x) => !ids.has(x.salarieId))
   if (inconnu) throw new Error(`Salarié ${inconnu.salarieId} inconnu de l'employeur (syndicat ${etat.coproprieteId}).`)
 }
@@ -1128,12 +1246,25 @@ function verifierDates(etat: EtatEmployeur): void {
     ...etat.suivisMedicaux.flatMap((s) => [s.derniereVisiteLe, s.prochaineLe]),
     ...etat.arrets.flatMap((a) => [a.du, a.repriseLe, a.visiteRepriseLe, a.debutSignaleLe ?? null, a.finSignaleeLe ?? null]),
     ...(etat.finsDeContratSignalees ?? []).map((f) => f.le),
+    ...(etat.rupturesEmployeur ?? []).flatMap((r) => [r.le, r.logementRegleLe ?? null]),
+    ...(etat.propositionsRemplacant ?? []).flatMap((p) => [p.recueLe, p.reponseLe ?? null]),
     ...etat.reglements.map((r) => r.le),
   ]
   const invalide = dates.find((date) => date !== null && !estDateIsoValide(date))
   if (invalide !== undefined) throw new Error(`Date invalide (${invalide}) : AAAA-MM-JJ attendu.`)
   const arret = etat.arrets.find((a) => a.repriseLe !== null && a.repriseLe < a.du)
   if (arret) throw new Error(`Arrêt ${arret.id} : reprise avant le premier jour d'absence.`)
+}
+
+/** F36 — une seule rupture à l'initiative de l'employeur par salarié ; réponse sur le remplaçant au plus tôt à la réception. */
+function verifierSalarieLoge(etat: EtatEmployeur): void {
+  const vus = new Set<string>()
+  for (const { salarieId } of etat.rupturesEmployeur ?? []) {
+    if (vus.has(salarieId)) throw new Error(`Salarié ${salarieId} : une seule rupture à l'initiative de l'employeur attendue (${F36}).`)
+    vus.add(salarieId)
+  }
+  const avant = (etat.propositionsRemplacant ?? []).find((p) => typeof p.reponseLe === 'string' && p.reponseLe < p.recueLe)
+  if (avant) throw new Error(`Proposition de remplaçant ${avant.id} : réponse antérieure à la réception de la proposition.`)
 }
 
 const estBooleenOuAbsent = (valeur: unknown): boolean => !estRenseigne(valeur) || typeof valeur === 'boolean'
@@ -1222,6 +1353,7 @@ function verifierEtat(etat: EtatEmployeur): void {
   verifierRattachements(etat)
   verifierDates(etat)
   for (const arret of etat.arrets) verifierArret(arret)
+  verifierSalarieLoge(etat)
   verifierBulletins(etat)
   verifierReglements(etat)
   verifierTaxe(etat.taxeSalaires)
@@ -1250,13 +1382,15 @@ export function echeancesEmployeur(
     ...echeancesAdhesion(etat, aujourdhui),
     ...echeancesMedecine(etat, aujourdhui, reglages),
     ...echeancesReprise(etat, aujourdhui, reglages),
+    ...echeancesLogement(etat),
+    ...echeancesRemplacant(etat, aujourdhui),
     ...echeancesDuerp(etat, aujourdhui, reglages),
     ...echeancesSalaire(etat),
     ...echeancesTaxeSalaires(etat, aujourdhui),
   ].sort((x, y) => x.date.localeCompare(y.date) || x.cle.localeCompare(y.cle))
 }
 
-export type CodeAlerteEmployeur = 'effectif_proche_seuil' | 'taxe_salaires_exoneration'
+export type CodeAlerteEmployeur = 'effectif_proche_seuil' | 'taxe_salaires_exoneration' | 'salarie_loge_non_saisi'
 
 /** Alerte de l'employeur, sans date : jamais bloquante. */
 export interface AlerteEmployeur {
@@ -1283,11 +1417,30 @@ function alertesTaxeSalaires(taxe: TaxeSalairesSuivie | null, aujourdhui: string
   return [{ code: 'taxe_salaires_exoneration', message, fondement, aConfirmer: true }]
 }
 
-/** Alertes de l'employeur (écran : Frédéric) : effectif proche d'un seuil (J67, R34), avis d'exonération de la taxe (R33). */
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — rupture ou proposition de remplaçant saisie pour un salarié dont la
+ * case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : sans elle, aucun délai n'est suivi.
+ */
+function alertesSalarieLoge(etat: EtatEmployeur): AlerteEmployeur[] {
+  const concernes = new Set([...(etat.rupturesEmployeur ?? []), ...(etat.propositionsRemplacant ?? [])].map((x) => x.salarieId))
+  return etat.salaries
+    .filter((s) => concernes.has(s.id) && (s.logeDansLImmeuble ?? null) === null)
+    .map((s) => ({
+      code: 'salarie_loge_non_saisi',
+      message: `Salarié ${s.id} : rupture à l'initiative de l'employeur ou proposition de remplaçant saisie, mais la case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : ni le délai de trois mois du logement ni celui de huit jours du remplaçant ne sont suivis.`,
+      fondement: `C. trav. art. L7211-2 ; ${F36}`,
+      aConfirmer: false,
+    }))
+}
+
+/**
+ * Alertes de l'employeur : effectif proche d'un seuil (J67, R34), avis d'exonération de la taxe (R33), case « logé » non
+ * saisie (décision du 30/11/2026, F36) ; leur écran reste à décider.
+ */
 export function alertesEmployeur(etat: EtatEmployeur, aujourdhui: string): AlerteEmployeur[] {
   verifierAujourdhui(aujourdhui)
   verifierEtat(etat)
-  return [...alertesEffectif(etat.effectif), ...alertesTaxeSalaires(etat.taxeSalaires, aujourdhui)]
+  return [...alertesEffectif(etat.effectif), ...alertesTaxeSalaires(etat.taxeSalaires, aujourdhui), ...alertesSalarieLoge(etat)]
 }
 
 /**

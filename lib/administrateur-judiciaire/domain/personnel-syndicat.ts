@@ -138,6 +138,12 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *   le règlement, ni le suivi employeur (anomaliesBloquantesPaie). Lien : J67, R35 (signalement en DSN de la fin du
  *   contrat, echeances-employeur.ts).
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.6) :
+ * - Décision du 30/11/2026 (questions produit, F36) : la fiche du salarié porte une case oui / non « logé dans
+ *   l'immeuble (accessoire du contrat) » (C. trav. L7211-2, relu sur Légifrance le 02/12/2026), sans la catégorie A ou B
+ *   de la convention collective : logeDansLImmeuble ; elle ouvre les deux échéances du salarié logé (logement à trois
+ *   mois après la rupture, réponse sur le remplaçant des congés à huit jours : echeances-employeur.ts).
+ *
  * 🔵 Déduit :
  * - confirmé par la décision du 20/11/2026 (partie C, F39), marque à retirer après la validation du comptable du cabinet :
  *   un salaire n'est ni une facture ni un achat (art. 3 et 10) : le net à payer est crédité au 421 du salarié (sous-compte
@@ -292,6 +298,10 @@ export const OBLIGATIONS_EMPLOYEUR = [
   'duerp',
   'salaire',
   'taxe_salaires',
+  /** Décision du 30/11/2026 (questions produit, F36) : logement du salarié logé après la rupture (C. trav. L7212-1, R7212-1). */
+  'logement_salarie_loge',
+  /** Décision du 30/11/2026 (questions produit, F36) : réponse sur le remplaçant des congés (C. trav. L7213-6, R7213-8). */
+  'remplacant_conges',
 ] as const
 export type ObligationEmployeur = (typeof OBLIGATIONS_EMPLOYEUR)[number]
 
@@ -452,6 +462,12 @@ export interface SalarieSyndicat {
    * absentes ou null : non saisies (le taux repris de l'analytique reste « à confirmer »).
    */
   tachesContrat?: TacheContrat | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F36) — case « logé dans l'immeuble (accessoire du contrat) » (C. trav.
+   * L7211-2), oui ou non, sans la catégorie A ou B de la convention collective ; absente ou null : non saisie (aucun des
+   * deux délais du salarié logé n'est suivi : echeances-employeur.ts).
+   */
+  logeDansLImmeuble?: boolean | null
 }
 
 export function creerSalarieSyndicat(saisie: SalarieSyndicat): SalarieSyndicat {
@@ -467,6 +483,9 @@ export function creerSalarieSyndicat(saisie: SalarieSyndicat): SalarieSyndicat {
   const taches = saisie.tachesContrat ?? null
   if (taches !== null && !TACHES_ADMISES.has(taches))
     throw new Error(`Tâches du contrat « ${String(taches)} » : ${TACHES_CONTRAT.join(', ')} attendu (décret n° 87-713, art. 2).`)
+  const loge = saisie.logeDansLImmeuble ?? null
+  if (loge !== null && typeof loge !== 'boolean')
+    throw new Error(`Salarié ${saisie.id}, case « logé dans l'immeuble (accessoire du contrat) » : oui ou non attendu (décision du 30/11/2026, F36).`)
   return { ...saisie }
 }
 
