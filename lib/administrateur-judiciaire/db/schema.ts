@@ -181,8 +181,9 @@ export interface Impaye extends EntiteEnregistree {
 }
 
 /**
- * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance ») ou journal des pièces
- * de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
+ * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance » : proposée « Ordonnance
+ * de désignation » et à confirmer par le gestionnaire, décision du 30/11/2026, F124 ; typologie-documents.ts) ou journal
+ * des pièces de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
  */
 export interface DocumentLocal extends EntiteEnregistree {
   entiteType: string
