@@ -310,7 +310,7 @@ describe('Synthèse — repères de délai, présentés comme des signaux', () =
     }
   })
 
-  it('dommages-ouvrage et catastrophe naturelle : fondements absents du texte, toujours ajoutés entre parenthèses', () => {
+  it('dommages-ouvrage, et catastrophe naturelle sans date d’arrêté : fondements absents du texte, ajoutés entre parenthèses', () => {
     for (const type of ['Dommages Ouvrage', 'Catastrophes naturelles'] as const) {
       const f = fiche({ type, dateDeclaration: null, dateExpertise: null, phase: 'Général' })
       const { avertissement, fondements } = controle(f)

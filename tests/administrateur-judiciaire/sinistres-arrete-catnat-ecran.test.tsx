@@ -76,7 +76,8 @@ describe('Synthèse — catastrophe naturelle, date de l’arrêté lue sur la f
     expect(fondements).toEqual(['C. assur. art. L. 125-2', 'C. assur. art. D. 125-6'])
     const texte = bandeau(rendreSynthese(f)).textContent ?? ''
     expect(texte).toContain(avertissement)
-    expect(texte).not.toContain('(C. assur. art. L. 125-2 · C. assur. art. D. 125-6)')
+    // Aucune parenthèse à la fin de l'avertissement, même réduite à un seul des deux articles.
+    expect(texte).not.toContain(`${avertissement} (`)
     expect(texte.split('C. assur. art. L. 125-2')).toHaveLength(2)
   })
 
@@ -110,7 +111,10 @@ describe('Synthèse — catastrophe naturelle, date de l’arrêté lue sur la f
   })
 
   it('date d’une année improbable : la synthèse s’affiche, sans repère, la date est à corriger', () => {
-    const alerte = bandeau(rendreSynthese(fiche({ datePublicationArreteCatNat: '9999-12-15' })))
+    const f = fiche({ datePublicationArreteCatNat: '9999-12-15' })
+    const alerte = bandeau(rendreSynthese(f))
+    // Pas de justification affichée : la parenthèse reste la seule citation complète (#910 point 11).
+    expect(alerte.textContent).toContain(`${controle(f).avertissement} (C. assur. art. L. 125-2 · C. assur. art. D. 125-6)`)
     expect(alerte.querySelector('b')?.textContent).toBe(
       "Publication de l'arrêté datée du 15/12/9999 : année improbable (faute de frappe ?). Pas de repère : corriger la date.",
     )
