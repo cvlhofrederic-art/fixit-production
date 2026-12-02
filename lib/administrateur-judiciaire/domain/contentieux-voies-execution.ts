@@ -200,6 +200,14 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   recevabilité sur l'inscription de l'hypothèque légale du syndicat n'avait pas été lu. VitFix ne tranche pas :
  *   controlerHypothequeSousSurendettement signale, sans bloquer et « à confirmer », une hypothèque inscrite pendant la
  *   suspension.
+ * - F48 (question 6 fermée) : 0 € est accepté pour les sommes estimées définitivement perdues, sans alerte : c'est le
+ *   cas normal quand la vente doit couvrir la dette. 0 € est accepté aussi pour la mise à prix, avec une alerte non
+ *   bloquante (controlerMontantsVenteLot) : « mise à prix nulle : sans enchère, le syndicat serait déclaré adjudicataire
+ *   d'office à ce montant (CPCE art. L. 322-6, al. 1) et deviendrait propriétaire du lot ; vérifier ».
+ *   creerVoiesExecution est inchangé (montant ≥ 0 accepté). CPCE art. L. 322-6 (en vigueur depuis le 01/06/2012) : le
+ *   montant de la mise à prix est fixé par le créancier poursuivant ; à défaut d'enchère, celui-ci est déclaré
+ *   adjudicataire d'office à ce montant (al. 1) ; le texte ne fixe aucun minimum ; le débiteur peut seulement, en cas
+ *   d'insuffisance manifeste, saisir le juge (al. 2). Un refus bloquerait une donnée possible : une alerte suffit.
  *
  * 🔵 Déduit :
  * - la saisie immobilière est ENGAGÉE dès qu'une de ses dates (Engagée le, Audience éventuelle, Adjudication) est saisie ;
@@ -238,7 +246,6 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *
  * 🔴 Non établi — questions exactes (les n° 3 et 5, tranchées par J35 et J36, et les n° 1, 2, 4 et 9, tranchées par J67,
  * ci-dessus, sont retirées ; les numéros restent ceux que le code cite) :
- * 6. (Frédéric) Une mise à prix ou des sommes perdues égales à 0 € sont-elles admises ? VitFix accepte un montant ≥ 0.
  * 7. (Frédéric) Faut-il un second champ pour la mise à prix fixée par le juge (CPCE L. 322-6, al. 2), distincte de la
  *    mise à prix initiale votée ? VitFix n'en garde qu'une.
  * 8. (Frédéric) Libellés : ceux de Gestéam (« Saisie arrêt salaire », « Saisie arrêt loyer ») ou ceux du code (saisie des
@@ -1415,6 +1422,35 @@ export function controlerDatesVoiesExecution(dossier: DossierDatesVoiesExecution
 }
 
 // ─── Mise à prix et hypothèque ───────────────────────────────────────────────────────────────────────────────────
+
+export const FONDEMENT_ADJUDICATION_D_OFFICE = 'CPCE art. L. 322-6, al. 1'
+
+export interface AlerteVenteLot {
+  code: 'mise_a_prix_nulle'
+  /** Avertissement, non bloquant (décision du 30/11/2026, F48). */
+  gravite: 'avertissement'
+  bloquant: false
+  message: string
+  fondement: string
+}
+
+/**
+ * Décision du 30/11/2026 (F48) : montants de la vente du lot. Une mise à prix à 0 € est acceptée et signalée, sans
+ * blocage : à défaut d'enchère, le créancier poursuivant est déclaré adjudicataire d'office à ce montant (CPCE art.
+ * L. 322-6, al. 1). Des sommes estimées définitivement perdues à 0 € ne donnent aucune alerte.
+ */
+export function controlerMontantsVenteLot(voies: VoiesExecutionContentieux | null | undefined): AlerteVenteLot[] {
+  if (voies?.venteLot?.miseAPrixCentimes !== 0) return []
+  return [
+    {
+      code: 'mise_a_prix_nulle',
+      gravite: 'avertissement',
+      bloquant: false,
+      message: `Mise à prix nulle : sans enchère, le syndicat serait déclaré adjudicataire d'office à ce montant (${FONDEMENT_ADJUDICATION_D_OFFICE}) et deviendrait propriétaire du lot ; vérifier.`,
+      fondement: FONDEMENT_ADJUDICATION_D_OFFICE,
+    },
+  ]
+}
 
 /** Plancher de la garantie de l'enchérisseur : 3 000 € (CPCE R. 322-41, al. 1). */
 export const GARANTIE_ENCHERE_MINIMUM_CENTIMES = 300_000

@@ -13,6 +13,7 @@ import {
   controlerExecutionSousEcheancierDuJuge,
   controlerExecutionSousSurendettement,
   controlerHypothequeSousSurendettement,
+  controlerMontantsVenteLot,
   creerDecisionContentieux,
   creerVoiesExecution,
   engagerSaisieImmobiliere,
@@ -158,7 +159,7 @@ describe('voies d’exécution — création et normalisation', () => {
     expect(() => voies({ hypotheque: { inscriteLe: 'hier' } })).toThrow(/Hypothèque/)
   })
 
-  it('refuse un montant qui n’est pas un entier de centimes positif ou nul ; admet zéro (🔴 Frédéric)', () => {
+  it('refuse un montant qui n’est pas un entier de centimes positif ou nul ; admet zéro (décision du 30/11/2026, F48)', () => {
     expect(() => voies({ hypotheque: { montantCentimes: -1 } })).toThrow(/centimes entiers/)
     expect(() => voies({ venteLot: { miseAPrixCentimes: 12.5 } })).toThrow(/Mise à prix/)
     expect(() => voies({ venteLot: { sommesEstimeesPerduesCentimes: Number.NaN } })).toThrow(/Sommes estimées/)
@@ -1032,6 +1033,49 @@ describe('F46 — recevabilité du surendettement : suspension des saisies, sign
   })
 })
 
+/**
+ * Décision du 30/11/2026 (questions produit, F48) : 0 € accepté pour les sommes estimées définitivement perdues, sans
+ * alerte ; 0 € accepté aussi pour la mise à prix, avec une alerte non bloquante (CPCE art. L. 322-6, al. 1, relu le
+ * 02/12/2026 : à défaut d'enchère, le créancier poursuivant est déclaré adjudicataire d'office à ce montant).
+ */
+describe('F48 — mise à prix ou sommes perdues à 0 €', () => {
+  it('creerVoiesExecution est inchangé : 0 € accepté pour les deux montants, et pour la saisie engagée', () => {
+    expect(voies({ venteLot: { miseAPrixCentimes: 0, sommesEstimeesPerduesCentimes: 0 } }).venteLot).toEqual({
+      miseAPrixCentimes: 0,
+      sommesEstimeesPerduesCentimes: 0,
+    })
+    const dossier = dossierVente({ engageeLe: '2026-05-04' }, DECISION_AG, { miseAPrixCentimes: 0, sommesEstimeesPerduesCentimes: 0 })
+    expect(() => exigerAutorisationVente(dossier.voiesExecution, dossier.decision)).not.toThrow()
+    expect(controlerAutorisationSaisieVente(dossier, CONTEXTE_AG).cause).toBe('admise')
+  })
+
+  it('sommes estimées définitivement perdues à 0 € : aucune alerte (cas normal quand la vente doit couvrir la dette)', () => {
+    expect(controlerMontantsVenteLot(voies({ venteLot: { miseAPrixCentimes: 5_000_000, sommesEstimeesPerduesCentimes: 0 } }))).toEqual([])
+  })
+
+  it('mise à prix à 0 € : alerte non bloquante, avec le texte de la décision', () => {
+    const alertes = controlerMontantsVenteLot(voies({ venteLot: { miseAPrixCentimes: 0, sommesEstimeesPerduesCentimes: 120_000 } }))
+    expect(alertes).toEqual([
+      {
+        code: 'mise_a_prix_nulle',
+        gravite: 'avertissement',
+        bloquant: false,
+        message:
+          "Mise à prix nulle : sans enchère, le syndicat serait déclaré adjudicataire d'office à ce montant (CPCE art. L. 322-6, al. 1) et deviendrait propriétaire du lot ; vérifier.",
+        fondement: 'CPCE art. L. 322-6, al. 1',
+      },
+    ])
+  })
+
+  it('rien à signaler : mise à prix positive, non saisie, aucune vente du lot, aucune voie d’exécution', () => {
+    expect(controlerMontantsVenteLot(voies({ venteLot: VENTE }))).toEqual([])
+    expect(controlerMontantsVenteLot(voies({ venteLot: { sommesEstimeesPerduesCentimes: 0 } }))).toEqual([])
+    expect(controlerMontantsVenteLot(voies({}))).toEqual([])
+    expect(controlerMontantsVenteLot(undefined)).toEqual([])
+    expect(controlerMontantsVenteLot(null)).toEqual([])
+  })
+})
+
 describe('voies d’exécution — garantie de l’enchérisseur et hypothèque', () => {
   it('garantie : 10 % de la mise à prix, au moins 3 000 € (CPCE R. 322-41), arrondie au centime supérieur', () => {
     expect(GARANTIE_ENCHERE_MINIMUM_CENTIMES).toBe(300_000)
@@ -1085,9 +1129,15 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     expect(source).toMatch(/manque dans Gestéam/)
   })
 
-  it('pose la question 🔴 du zéro euro ; celles de la majorité, des montants de l’administrateur provisoire et du plafond de l’hypothèque sont fermées (J67)', () => {
+  it('la question 🔴 du zéro euro est fermée (F48) ; celles de la majorité, des montants de l’administrateur provisoire et du plafond de l’hypothèque aussi (J67)', () => {
     const nonEtabli = source.slice(source.indexOf('🔴 Non établi'), source.indexOf('Branchements à faire plus tard'))
-    expect(nonEtabli).toMatch(/égales à 0 € sont-elles admises/)
+    expect(nonEtabli).not.toMatch(/égales à 0 € sont-elles admises/)
+    const decisions3011 = source.slice(source.indexOf('Décisions du 30/11/2026'), source.indexOf('🔵 Déduit :'))
+    expect(decisions3011).toMatch(/F48 \(question 6 fermée\) : 0 € est accepté pour les sommes estimées définitivement perdues, sans alerte/)
+    expect(decisions3011).toMatch(/0 € est accepté aussi pour la mise à prix, avec une alerte non bloquante/)
+    expect(decisions3011).toMatch(/controlerMontantsVenteLot/)
+    expect(decisions3011).toMatch(/CPCE art\. L\. 322-6 \(en vigueur depuis le 01\/06\/2012\)/)
+    expect(decisions3011).toMatch(/aucun minimum/)
     expect(nonEtabli).not.toMatch(/ 1\. \(Frédéric ou le référent métier\) La décision qui autorise la saisie/)
     expect(nonEtabli).not.toMatch(/ 2\. \(Frédéric\) L'administrateur provisoire/)
     expect(nonEtabli).not.toMatch(/ 4\. \(Frédéric\) Quel plafond/)
@@ -1136,7 +1186,7 @@ describe('voies d’exécution — en-têtes : sources et points ouverts', () =>
     // questions 3 et 5 tranchées (J35, J36), puis 1, 2, 4 et 9 (J67) : retirées de la liste 🔴, sans renuméroter les autres
     expect(nonEtabli).not.toMatch(/3\. Tranchée le 03\/11\/2026/)
     expect(nonEtabli).not.toMatch(/5\. Tranchée le 03\/11\/2026/)
-    expect(nonEtabli).toMatch(/ 6\. \(Frédéric\) Une mise à prix ou des sommes perdues égales à 0 €/)
+    expect(nonEtabli).not.toMatch(/ 6\. /)
     expect(nonEtabli).toMatch(/ 7\. \(Frédéric\) Faut-il un second champ pour la mise à prix/)
     expect(nonEtabli).toMatch(/ 8\. \(Frédéric\) Libellés/)
     expect(source).not.toMatch(/case « Échéancier » est conservée sans effet/)
