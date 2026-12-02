@@ -1099,6 +1099,60 @@ function ligneDeStatutCorrigee(ligne: LigneHistoriqueComplete, lignes: readonly 
   return courante !== undefined && !estCorrection(courante) ? courante : undefined
 }
 
+/** Dates, motif et auteur d'une correction : dates ISO, motif et auteur non vides (nettoyés). */
+function verifierSaisieCorrection(ag: { date: string }, saisie: SaisieCorrectionDateEffet): { motif: string; auteur: string } {
+  for (const [libelle, date] of [
+    ["Date de l'assemblée", ag.date],
+    ["Date d'effet corrigée", saisie.dateEffet],
+    ['Date de la correction', saisie.corrigeLe],
+  ] as const)
+    if (!estDateIsoValide(date)) throw new Error(`${libelle} invalide : « ${String(date)} » (attendu AAAA-MM-JJ).`)
+  const motif = typeof saisie.motif === 'string' ? saisie.motif.replace(/\s+/g, ' ').trim() : ''
+  if (!motif) throw new Error("Correction d'une date d'effet : motif obligatoire.")
+  const auteur = typeof saisie.auteur === 'string' ? saisie.auteur.trim() : ''
+  if (!auteur) throw new Error("Correction d'une date d'effet : auteur attendu (collaborateur qui corrige).")
+  return { motif, auteur }
+}
+
+/**
+ * Ligne citée par la correction et ligne de statut d'origine : la ligne citée existe pour cette assemblée, sa chaîne
+ * part d'une ligne « PV signé », et elle n'est pas déjà corrigée (sinon, citer sa dernière correction).
+ */
+function ligneACorriger(
+  agId: string,
+  lignes: readonly LigneHistoriqueComplete[],
+  ligneId: string,
+): { citee: LigneHistoriqueComplete; origine: LigneHistoriqueComplete } {
+  const citee = lignes.find((l) => l.id !== undefined && l.id === ligneId)
+  if (citee === undefined) throw new Error(`Ligne d'historique introuvable (id=${ligneId}) pour l'assemblée ${agId}.`)
+  const origine = ligneDeStatutCorrigee(citee, lignes)
+  if (origine?.statutNouveau !== 'PV signé')
+    throw new Error(
+      `Correction refusée : seule la date d'effet de « PV signé » se corrige (ligne ${ligneId} : « ${origine?.statutNouveau ?? citee.statutNouveau} » ; décision du 30/11/2026, F18).`,
+    )
+  const dejaCorrigee = lignes.find((l) => (l.corrigeLigneId ?? null) === ligneId)
+  if (dejaCorrigee !== undefined)
+    throw new Error(`Correction refusée : ligne ${ligneId} déjà corrigée par la ligne ${dejaCorrigee.id ?? '—'} : citer cette dernière correction.`)
+  return { citee, origine }
+}
+
+/**
+ * La date corrigée reste entre la ligne qui précède « PV signé » et celle qui le suit (dates corrigées) : sinon la
+ * chaîne des statuts deviendrait incohérente, et plus aucun délai ne se calculerait.
+ */
+function refuserHorsDesLignesVoisines(date: string, origine: LigneHistoriqueComplete, effectives: readonly LigneHistoriqueComplete[]): void {
+  const precedente = effectives.find((l) => l.statutNouveau === origine.statutAncien)
+  if (precedente !== undefined && date < precedente.dateEffet)
+    throw new Error(
+      `Correction refusée : date corrigée (${fr(date)}) antérieure au statut « ${precedente.statutNouveau} » (${fr(precedente.dateEffet)}), qui précède « PV signé ».`,
+    )
+  const suivante = effectives.find((l) => l.statutAncien === origine.statutNouveau && l.id !== origine.id)
+  if (suivante !== undefined && date > suivante.dateEffet)
+    throw new Error(
+      `Correction refusée : date corrigée (${fr(date)}) postérieure au statut « ${suivante.statutNouveau} » (${fr(suivante.dateEffet)}), qui suit « PV signé » : un procès-verbal se notifie après sa signature.`,
+    )
+}
+
 /**
  * Décision du 30/11/2026 (questions produit, F18) : prépare la correction d'une date d'effet de « PV signé » mal saisie.
  * C'est une NOUVELLE ligne d'historique, qui cite la ligne corrigée (la ligne « PV signé », ou sa dernière correction),
@@ -1114,41 +1168,16 @@ export function corrigerDateEffet(
   historique: readonly LigneHistoriqueComplete[],
   saisie: SaisieCorrectionDateEffet,
 ): CorrectionDateEffetPreparee {
-  if (!estDateIsoValide(ag.date)) throw new Error(`Date de l'assemblée invalide : « ${String(ag.date)} » (attendu AAAA-MM-JJ).`)
-  if (!estDateIsoValide(saisie.dateEffet)) throw new Error(`Date d'effet corrigée invalide : « ${String(saisie.dateEffet)} » (attendu AAAA-MM-JJ).`)
-  if (!estDateIsoValide(saisie.corrigeLe)) throw new Error(`Date de la correction invalide : « ${String(saisie.corrigeLe)} » (attendu AAAA-MM-JJ).`)
-  const motif = typeof saisie.motif === 'string' ? saisie.motif.replace(/\s+/g, ' ').trim() : ''
-  if (!motif) throw new Error("Correction d'une date d'effet : motif obligatoire.")
-  const auteur = typeof saisie.auteur === 'string' ? saisie.auteur.trim() : ''
-  if (!auteur) throw new Error("Correction d'une date d'effet : auteur attendu (collaborateur qui corrige).")
+  const { motif, auteur } = verifierSaisieCorrection(ag, saisie)
   const lignes = lignesDeLAg(historique, ag.id)
-  const citee = lignes.find((l) => l.id !== undefined && l.id === saisie.ligneId)
-  if (citee === undefined) throw new Error(`Ligne d'historique introuvable (id=${saisie.ligneId}) pour l'assemblée ${ag.id}.`)
-  const origine = ligneDeStatutCorrigee(citee, lignes)
-  if (origine?.statutNouveau !== 'PV signé')
-    throw new Error(
-      `Correction refusée : seule la date d'effet de « PV signé » se corrige (ligne ${saisie.ligneId} : « ${origine?.statutNouveau ?? citee.statutNouveau} » ; décision du 30/11/2026, F18).`,
-    )
-  const dejaCorrigee = lignes.find((l) => (l.corrigeLigneId ?? null) === saisie.ligneId)
-  if (dejaCorrigee !== undefined)
-    throw new Error(`Correction refusée : ligne ${saisie.ligneId} déjà corrigée par la ligne ${dejaCorrigee.id ?? '—'} : citer cette dernière correction.`)
+  const { citee, origine } = ligneACorriger(ag.id, lignes, saisie.ligneId)
   const date = saisie.dateEffet
   if (date === citee.dateEffet) throw new Error(`Correction refusée : date inchangée (${fr(date)}).`)
   if (date < ag.date)
     throw new Error(
       `Correction refusée : date corrigée (${fr(date)}) antérieure au jour de l'assemblée (${fr(ag.date)}) ; un procès-verbal ne se signe pas avant la séance (D. 1967 art. 17, al. 1).`,
     )
-  const effectives = historiqueCorrige([...lignes], ag.id)
-  const precedente = effectives.find((l) => l.statutNouveau === origine.statutAncien)
-  if (precedente !== undefined && date < precedente.dateEffet)
-    throw new Error(
-      `Correction refusée : date corrigée (${fr(date)}) antérieure au statut « ${precedente.statutNouveau} » (${fr(precedente.dateEffet)}), qui précède « PV signé ».`,
-    )
-  const suivante = effectives.find((l) => l.statutAncien === origine.statutNouveau && l !== origine && l.id !== origine.id)
-  if (suivante !== undefined && date > suivante.dateEffet)
-    throw new Error(
-      `Correction refusée : date corrigée (${fr(date)}) postérieure au statut « ${suivante.statutNouveau} » (${fr(suivante.dateEffet)}), qui suit « PV signé » : un procès-verbal se notifie après sa signature.`,
-    )
+  refuserHorsDesLignesVoisines(date, origine, historiqueCorrige(lignes, ag.id))
   const limite = ajouterJours(ag.date, JOURS_SIGNATURE_PV)
   return {
     correction: {
