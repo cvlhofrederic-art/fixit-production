@@ -88,10 +88,12 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   l'archivage est refusé, sauf si le responsable saisit un motif (par exemple « dossier repris par le syndic élu ») :
  *   le motif, la date et l'auteur sont conservés, avec la liste de ce qui restait ouvert. Pourquoi : un mandat archivé
  *   sort du suivi, un contentieux oublié peut faire perdre un délai. Ce contrôle s'ajoute à la liste de contrôle du
- *   régime (F31, controlerPassageArchive), sans la remplacer. 🔵 Choix de VitFix : quand le responsable du mandat est
- *   connu (responsableId), le motif d'un autre auteur est refusé ; quand il n'est pas désigné, le motif est admis et son
- *   auteur tracé. Domaine seulement : l'écran du contrôle (liste et saisie du motif) et l'enregistrement de la
- *   dérogation restent à faire.
+ *   régime (F31, controlerPassageArchive), sans la remplacer : controlerArchivage enchaîne les deux, pour qu'aucun ne
+ *   soit oublié. 🔵 Choix de VitFix : quand le responsable du mandat est connu (responsableId), le motif d'un autre auteur
+ *   est refusé ; quand il n'est pas désigné, le motif est admis et son auteur tracé. L'auteur se compare par son
+ *   identifiant (auteurId), les messages citent son nom (auteurNom). Domaine seulement, appelé par aucun écran :
+ *   l'archivage n'est pas encore refusé dans l'application ; l'écran du contrôle (liste et saisie du motif) et
+ *   l'enregistrement de la dérogation restent à faire.
  *
  * Droit (relevé Légifrance du 03/11/2026, loi n° 65-557 et décret n° 67-223 en vigueur à cette date) :
  * - AUCUN TEXTE ne définit un statut du mandat ni ne règle sa borne du suivi : recherches « statut du mandat »,
@@ -854,19 +856,25 @@ export interface ElementOuvertMandat {
   id?: string
 }
 
+/** Auteur du motif : identifiant comparé au responsable du mandat, nom affiché dans les messages. */
+export interface AuteurDerogation {
+  /** Identifiant de l'utilisateur, jamais un nom affiché (celui de RolesMandat.responsableId). */
+  auteurId: string
+  auteurNom: string
+}
+
 /** Motif saisi pour archiver malgré des éléments ouverts, avec sa date et son auteur. */
-export interface DerogationArchivage {
+export interface DerogationArchivage extends AuteurDerogation {
   motif: string
   /** Date ISO de la saisie du motif. */
   date: string
-  auteur: string
 }
 
 export interface EntreeDossiersOuverts {
   elementsOuverts: readonly ElementOuvertMandat[]
   /** Motif saisi pour passer outre et son auteur ; absent, null ou motif vide : aucun. */
-  derogation?: { motif: string; auteur: string } | null
-  /** Responsable du mandat (RolesMandat.responsableId) ; absent ou null : non désigné. */
+  derogation?: ({ motif: string } & AuteurDerogation) | null
+  /** Identifiant du responsable du mandat (RolesMandat.responsableId) ; absent ou null : non désigné. */
   responsableId?: string | null
 }
 
@@ -886,6 +894,16 @@ function verifierElementsOuverts(elements: readonly ElementOuvertMandat[]): void
     if (!NATURES_ELEMENT_OUVERT.includes(element.nature)) throw new Error(`Nature d'élément ouvert inconnue : « ${element.nature} ».`)
     if (!element.libelle.trim()) throw new Error(`Élément ouvert sans libellé (${LIBELLES_ELEMENT_OUVERT[element.nature]}).`)
   }
+}
+
+/** Identifiant et nom de l'auteur du motif, tous deux obligatoires. */
+function lireAuteurDerogation(derogation: EntreeDossiersOuverts['derogation']): AuteurDerogation {
+  const auteurId = derogation?.auteurId.trim() ?? ''
+  const auteurNom = normaliserEspaces(derogation?.auteurNom ?? '')
+  const rappel = "le motif, la date et l'auteur sont conservés."
+  if (auteurId === '') throw new Error(`Identifiant de l'auteur du motif attendu : ${rappel}`)
+  if (auteurNom === '') throw new Error(`Nom de l'auteur du motif attendu : ${rappel}`)
+  return { auteurId, auteurNom }
 }
 
 const citerElementsOuverts = (elements: readonly ElementOuvertMandat[]): string =>
@@ -911,20 +929,48 @@ export function controlerDossiersOuvertsAvantArchivage(entree: EntreeDossiersOuv
       derogation: null,
       message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Pour archiver quand même, le responsable du mandat saisit un motif (par exemple « dossier repris par le syndic élu ») ; le motif, la date et l'auteur sont conservés.`,
     }
-  const auteur = normaliserEspaces(entree.derogation?.auteur ?? '')
-  if (auteur === '') throw new Error("Auteur du motif attendu : le motif, la date et l'auteur sont conservés.")
+  const auteur = lireAuteurDerogation(entree.derogation)
   const responsableId = entree.responsableId ?? null
-  if (responsableId !== null && auteur !== responsableId)
+  if (responsableId !== null && auteur.auteurId !== responsableId)
     return {
       admis: false,
       elementsOuverts,
       derogation: null,
-      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Motif saisi par ${auteur} : seul le responsable du mandat peut passer outre.`,
+      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Motif saisi par ${auteur.auteurNom} : seul le responsable du mandat peut passer outre.`,
     }
   return {
     admis: true,
     elementsOuverts,
-    derogation: { motif, date: aujourdhui, auteur },
-    message: `Archivage admis sur motif du ${dateIsoVersFr(aujourdhui)} (${auteur}) : « ${motif} ». ${nombre} élément${nombre > 1 ? 's restaient ouverts' : ' restait ouvert'} — ${liste}.`,
+    derogation: { motif, date: aujourdhui, ...auteur },
+    message: `Archivage admis sur motif du ${dateIsoVersFr(aujourdhui)} (${auteur.auteurNom}) : « ${motif} ». ${nombre} élément${nombre > 1 ? 's restaient ouverts' : ' restait ouvert'} — ${liste}.`,
   }
+}
+
+export interface EntreeControleArchivage {
+  /** Liste de contrôle du régime (F31). */
+  passage: EntreeArchivage
+  /** Dossiers restés ouverts et motif éventuel (F34). */
+  dossiersOuverts: EntreeDossiersOuverts
+}
+
+export interface ResultatControleArchivage {
+  /** Les deux contrôles sont passés ; l'archivage reste une décision prise à la main par le responsable du mandat. */
+  admis: boolean
+  passage: ControleAvantArchivage
+  dossiersOuverts: ControleDossiersOuverts
+  /** Messages de ce qui empêche d'archiver, la liste de contrôle d'abord ; vide : admis. */
+  refus: string[]
+}
+
+/**
+ * Contrôle unique avant « Archivé » : liste de contrôle du régime (F31, controlerPassageArchive) et dossiers ouverts (F34,
+ * controlerDossiersOuvertsAvantArchivage). Les deux doivent passer ; le motif du responsable ne vaut que pour les dossiers
+ * ouverts, jamais pour la liste de contrôle. Rien n'est appliqué ni enregistré ici.
+ */
+export function controlerArchivage(entree: EntreeControleArchivage, aujourdhui: string): ResultatControleArchivage {
+  const passage = controlerPassageArchive(entree.passage, aujourdhui)
+  const dossiersOuverts = controlerDossiersOuvertsAvantArchivage(entree.dossiersOuverts, aujourdhui)
+  const refus = passage.motifs.map(({ message }) => message)
+  if (!dossiersOuverts.admis && dossiersOuverts.message !== null) refus.push(dossiersOuverts.message)
+  return { admis: passage.archivable && dossiersOuverts.admis, passage, dossiersOuverts, refus }
 }
