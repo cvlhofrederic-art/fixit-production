@@ -130,6 +130,8 @@ async function insererJeuDemo(): Promise<void> {
         statut: copro.statut,
         pill: copro.pill,
         notifOrdonnance: copro.notifOrdonnance,
+        // Décision du 30/11/2026 (questions produit, F30) : la demande de prorogation est un champ daté, pas un statut.
+        ...(copro.prorogationDemandeeLe ? { prorogationDemandeeLe: dateFrVersDate(copro.prorogationDemandeeLe) } : {}),
       },
       {
         actor: ACTEUR_SEED_DEMO,
