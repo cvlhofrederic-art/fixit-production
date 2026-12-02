@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { MODES_NOTIFICATION, preparerCourrier, proposerModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
 import {
+  OBJETS_DESIGNATION_CS,
+  avertissementsObjetDesignationCs,
+  creerDecisionAnnuelle,
+  decisionsEnVigueur,
+  echeancesMandatsEtDelegations,
+  type DecisionAnnuelle,
+  type SaisieDecisionAnnuelle,
+} from '@/lib/administrateur-judiciaire/domain/decisions-annuelles-ag'
+import {
   LIBELLE_ENVOI_ABANDONNE,
   STATUTS_NOTIFICATION_ELECTRONIQUE,
   abandonnerEnvoi,
@@ -516,5 +525,109 @@ describe('F14 — parts sociales : hors champ ; le cas de L. 1965 art. 23, al. 1
     expect(controlerDroitsLot([associe])).toEqual([])
     // comptée dans les participations, même avec sa part entière (à la différence d'un plein propriétaire seul)
     expect(participationsIdentite([associe], [], 'id-associe', JOUR)).toMatchObject([{ lotId: 'lot-12', qualite: 'Associé(e)', statut: 'En place' }])
+  })
+})
+
+// ─── F16 — objet de la désignation du conseil syndical : renouvellement ou élection complémentaire ──────────────
+
+const designationCs = (surcharge: Partial<SaisieDecisionAnnuelle> = {}): DecisionAnnuelle =>
+  creerDecisionAnnuelle({
+    id: 'cs-1',
+    coproprieteId: 'copro-1',
+    type: 'mandat_cs',
+    date: '2026-05-20',
+    source: { origine: 'assemblee', agId: 'ag-1', resolutionId: 'res-1' },
+    exerciceId: null,
+    dureeMois: 36,
+    designesIds: ['p1', 'p2', 'p3'],
+    ...surcharge,
+  })
+
+const echeancesCloses = (liste: DecisionAnnuelle[]) => Object.fromEntries(echeancesMandatsEtDelegations(liste).map((e) => [e.objetId, e.accomplie]))
+
+describe('F16 — désignation du conseil syndical : champ facultatif « objet »', () => {
+  // conseil désigné le 20/05/2026 pour 36 mois : terme le 19/05/2029, fenêtre de six mois ouverte le 19/11/2028
+  const conseil = designationCs()
+  const horsFenetre = (surcharge: Partial<SaisieDecisionAnnuelle> = {}) => designationCs({ id: 'cs-2', date: '2027-05-20', designesIds: ['p4'], ...surcharge })
+  const dansLaFenetre = (surcharge: Partial<SaisieDecisionAnnuelle> = {}) => designationCs({ id: 'cs-3', date: '2028-11-20', designesIds: ['p5'], ...surcharge })
+
+  it('le champ est facultatif, propre à la désignation du conseil syndical, à deux valeurs', () => {
+    expect(OBJETS_DESIGNATION_CS).toEqual(['renouvellement', 'election_complementaire'])
+    expect(conseil.terme).toBe('2029-05-19')
+    expect(conseil).not.toHaveProperty('objetDesignationCs')
+    expect(designationCs({ objetDesignationCs: null })).not.toHaveProperty('objetDesignationCs')
+    expect(designationCs({ objetDesignationCs: 'renouvellement' }).objetDesignationCs).toBe('renouvellement')
+    expect(designationCs({ objetDesignationCs: 'election_complementaire' }).objetDesignationCs).toBe('election_complementaire')
+    expect(() => designationCs({ objetDesignationCs: 'autre' as never })).toThrow(/objet de la désignation.*renouvellement du conseil.*élection complémentaire/)
+    // le champ « objet » en texte libre des autres types reste refusé pour le conseil syndical, et inversement
+    expect(() => designationCs({ objet: 'Renouvellement' })).toThrow(/champ « objet » est sans objet/)
+    expect(() => designationCs({ type: 'mandat_syndic', designesIds: [], objetDesignationCs: 'renouvellement' })).toThrow(
+      /champ « objet de la désignation » est sans objet pour ce type de décision/,
+    )
+  })
+
+  it('vide : la fenêtre de six mois s’applique, comme avant', () => {
+    expect(echeancesCloses([conseil, horsFenetre()])).toEqual({ 'cs-1': false, 'cs-2': false })
+    expect(echeancesCloses([conseil, dansLaFenetre()])).toEqual({ 'cs-1': true, 'cs-3': false })
+    expect(echeancesCloses([conseil, designationCs({ id: 'cs-4', date: '2028-11-19', designesIds: ['p5'] })])['cs-1']).toBe(false)
+  })
+
+  it('rempli, il l’emporte sur la fenêtre : « renouvellement » hors fenêtre clôt l’échéance du conseil', () => {
+    expect(echeancesCloses([conseil, horsFenetre({ objetDesignationCs: 'renouvellement' })])).toEqual({ 'cs-1': true, 'cs-2': false })
+    // AG tardive : désignation après le terme, déjà reconnue par la fenêtre, confirmée par l'objet
+    const tardive = designationCs({ id: 'cs-5', date: '2029-09-15', designesIds: ['p5'], objetDesignationCs: 'renouvellement' })
+    expect(echeancesCloses([conseil, tardive])['cs-1']).toBe(true)
+  })
+
+  it('rempli, il l’emporte sur la fenêtre : « élection complémentaire » dans la fenêtre ne renouvelle pas le conseil', () => {
+    expect(echeancesCloses([conseil, dansLaFenetre({ objetDesignationCs: 'election_complementaire' })])).toEqual({ 'cs-1': false, 'cs-3': false })
+    // une autre désignation, sans objet et dans la fenêtre, renouvelle toujours le conseil
+    const renouvelle = designationCs({ id: 'cs-6', date: '2029-05-10', designesIds: ['p6'] })
+    expect(echeancesCloses([conseil, dansLaFenetre({ objetDesignationCs: 'election_complementaire' }), renouvelle])['cs-1']).toBe(true)
+  })
+
+  it('J67, R23 inchangée : chaque membre désigné de nouveau, l’échéance est close quel que soit l’objet', () => {
+    const tous = horsFenetre({ designesIds: ['p1', 'p2', 'p3'], objetDesignationCs: 'election_complementaire' })
+    expect(echeancesCloses([conseil, tous])['cs-1']).toBe(true)
+  })
+
+  it('vide et hors fenêtre, au-delà du terme : avertissement « renouvellement ou élection complémentaire ? à préciser »', () => {
+    const avertissements = avertissementsObjetDesignationCs([conseil, horsFenetre()])
+    expect(avertissements).toHaveLength(1)
+    expect(avertissements[0]).toMatchObject({ code: 'objet_designation_cs_a_preciser', decisionId: 'cs-2', designationPrecedenteId: 'cs-1' })
+    expect(avertissements[0].message).toMatch(/Désignation du conseil syndical du 20\/05\/2027 \(terme le 19\/05\/2030\)/)
+    expect(avertissements[0].message).toMatch(/au-delà du terme du conseil désigné le 20\/05\/2026 \(19\/05\/2029\)/)
+    expect(avertissements[0].message).toMatch(/renouvellement ou élection complémentaire \? à préciser/)
+    expect(avertissements[0].message).toMatch(/décision du 30\/11\/2026, F16/)
+  })
+
+  it('aucun avertissement : objet rempli, désignation dans la fenêtre, terme aligné, ou tous les membres désignés de nouveau', () => {
+    expect(avertissementsObjetDesignationCs([conseil])).toEqual([])
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre({ objetDesignationCs: 'renouvellement' })])).toEqual([])
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre({ objetDesignationCs: 'election_complementaire' })])).toEqual([])
+    expect(avertissementsObjetDesignationCs([conseil, dansLaFenetre()])).toEqual([])
+    // élection complémentaire alignée sur le terme en cours : elle ne porte personne au-delà du terme
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre({ dureeMois: 24 })])).toEqual([])
+    // J67, R23 : chaque membre désigné de nouveau, l'ancienne désignation est close
+    expect(avertissementsObjetDesignationCs([conseil, horsFenetre({ designesIds: ['p1', 'p2', 'p3'] })])).toEqual([])
+    // la limite de la fenêtre : veille de son ouverture avertie, jour suivant non
+    expect(avertissementsObjetDesignationCs([conseil, designationCs({ id: 'cs-4', date: '2028-11-19', designesIds: ['p5'] })])).toHaveLength(1)
+  })
+
+  it('les décisions en vigueur ne changent pas : l’objet ne joue que sur l’échéance suivie', () => {
+    const avec = decisionsEnVigueur([conseil, horsFenetre({ objetDesignationCs: 'renouvellement' })], '2027-06-01')
+    const sans = decisionsEnVigueur([conseil, horsFenetre()], '2027-06-01')
+    expect(avec.map((d) => [d.id, d.designesIds])).toEqual(sans.map((d) => [d.id, d.designesIds]))
+  })
+
+  it('en-tête : la décision F16 remplace la question ; la fenêtre reste la règle par défaut', () => {
+    const { texte } = enTeteDuModule('decisions-annuelles-ag')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toMatch(/la fenêtre de six mois avant le terme suffit-elle/)
+    const f16 = texte.slice(texte.indexOf('Décision du 30/11/2026 (questions produit, F16)'), texte.indexOf('🔴 Non établi'))
+    expect(f16).toMatch(/^Décision du 30\/11\/2026 \(questions produit, F16\) : /)
+    expect(f16).toMatch(/La fenêtre de six mois avant le terme reste la règle par défaut/)
+    expect(f16).toMatch(/« renouvellement du conseil » ou « élection complémentaire »\. Rempli, il l'emporte sur la fenêtre/)
+    expect(f16).toMatch(/« renouvellement ou élection complémentaire \? à préciser »/)
   })
 })
