@@ -253,8 +253,13 @@ function AlerteSoldesOuvertureIllisibles({ comptes }: Readonly<{ comptes: readon
 /**
  * Alertes du domaine : anomalies (ou comptes conformes), seulement quand le mode se résout ; information Caisse des
  * dépôts et entrées non connues, qui ne dépendent pas du mode ; lignes de relevé déjà comprises dans un solde
- * d'ouverture ; soldes d'ouverture illisibles ; comptes repris actifs, avec ou sans solde d'ouverture, tant que le rappel
- * « solder puis clôturer » n'est pas lancé.
+ * d'ouverture ; soldes d'ouverture illisibles ; comptes repris actifs pour lesquels le rappel « solder puis clôturer »
+ * n'est pas lancé. Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : ce rappel est une des anomalies
+ * du domaine, lancé pour un compte repris actif au solde d'ouverture saisi, solde nul compris : il reste alors à clôturer
+ * (décision du 02/12/2026, #912 point 8 ; comptes-bancaires-vue.ts) ;
+ * le bandeau « solde inconnu ici » reste pour un compte repris sans solde d'ouverture, et le bandeau « rappel non
+ * lancé » pour le seul cas où aucun contrôle ne tourne (mode appliqué non établi). Ce dernier dit « un compte repris
+ * encore ouvert » : il couvre aussi un compte repris à 0 € (décision du 03/12/2026, #912 point b2, choix A).
  */
 function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
   return (
@@ -299,14 +304,14 @@ function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
           le solde du compte avant le premier relevé importé.
         </Alert>
       )}
-      {vue.reprisAvecSoldeOuverture > 0 && (
+      {vue.reprisRappelNonLance > 0 && (
         <Alert
           kind=""
           icon="info"
           title={`${NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle} : rappel « solder puis clôturer » non lancé.`}
         >
-          Le solde d’ouverture est saisi, mais ce rappel ne lit pas encore le solde du compte : un compte repris qui garde
-          un solde n’est pas signalé ici.
+          Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris
+          encore ouvert n’est pas signalé ici.
         </Alert>
       )}
       {vue.illisibles > 0 && (
