@@ -186,3 +186,29 @@ describe('PDF V2 portugais — livre resolução (28/11/2026)', () => {
     expect(contenu).toContain('proporcional')
   })
 })
+
+// Devis artisan (03/12/2026, « Corrige côté artisan ») : la date saisie dans « Date début prestation » / « Início dos
+// trabalhos » est le début des travaux ; la case du PDF le dit. Une facture garde « DATE PRESTATION ».
+// (Les lettres accentuées sont encodées à part par jsPDF : on lit la fin du libellé.)
+describe('PDF V2 — case du début des travaux sur un devis', () => {
+  it('devis français : « DÉBUT DES TRAVAUX » avec la date saisie, plus « DATE PRESTATION »', async () => {
+    const contenu = texte((await generateDevisPdfV2(buildV2Input(parametres({ prestationDate: '2026-12-10' })))).output('arraybuffer'))
+    expect(contenu).toContain('BUT DES TRAVAUX)')
+    expect(contenu).toContain('(10/12/2026)')
+    expect(contenu).not.toContain('(DATE PRESTATION)')
+  })
+
+  // Libellé prêt mais pas encore atteint en ligne : au 03/12/2026, aucun appelant ne passe `locale: 'pt'` au PDF V2.
+  it('devis portugais (locale « pt » fournie) : « INÍCIO DOS TRABALHOS »', async () => {
+    const entree = { ...buildV2Input(parametres({ prestationDate: '2026-12-10' })), locale: 'pt' as const }
+    const contenu = texte((await generateDevisPdfV2(entree)).output('arraybuffer'))
+    expect(contenu).toContain('CIO DOS TRABALHOS)')
+    expect(contenu).not.toContain('DATA DA PRESTA')
+  })
+
+  it('facture : la case reste « DATE PRESTATION »', async () => {
+    const contenu = texte((await generateDevisPdfV2(buildV2Input(parametres({ docType: 'facture', docNumber: 'FACT-2026-080', prestationDate: '2026-12-10' })))).output('arraybuffer'))
+    expect(contenu).toContain('(DATE PRESTATION)')
+    expect(contenu).not.toContain('BUT DES TRAVAUX)')
+  })
+})

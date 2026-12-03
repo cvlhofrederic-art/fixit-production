@@ -84,6 +84,7 @@ export function DossierJugeModule() {
   return (
     <>
       <PageHead
+        className="page-head-actions-a-la-ligne"
         eyebrow="Mandat judiciaire · chantier 3"
         title="Dossier du juge"
         lede="Rapport au juge et aide-mémoire d'audience composés depuis les données réelles du mandat. Ce que la base ne sait pas est dit absent, jamais inventé."

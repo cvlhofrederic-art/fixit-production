@@ -20,7 +20,6 @@ vi.mock('@/lib/auth-helpers', async (orig) => ({
   getAuthUser: vi.fn(async () => ({ id: 'u-syndic', app_metadata: { role: 'syndic' } })),
 }))
 
-const { POST: chatbotWhatsapp } = await import('@/app/api/syndic/chatbot-whatsapp/route')
 const { POST: analyseDevisSyndic } = await import('@/app/api/syndic/analyse-devis/route')
 const { generateDraftReply } = await import('@/lib/syndic/alfredo-draft')
 const { classifyEmailWithGroq } = await import('@/lib/syndic/alfredo-classify')
@@ -43,15 +42,6 @@ beforeEach(() => {
 afterEach(() => {
   remettreCles()
   vi.unstubAllGlobals()
-})
-
-describe('/api/syndic/chatbot-whatsapp', () => {
-  it('appelle Groq avec openai/gpt-oss-120b, effort bas et budget majoré', async () => {
-    const appels = installerFetchIA(() => reponseOpenAI('{"reply":"Obrigado, vamos tratar.","intent":"incident","confidence":0.9,"shouldCreateIncident":true}'))
-    const corps = (await (await chatbotWhatsapp(requete('/api/syndic/chatbot-whatsapp', { message: 'Há uma fuga de água.' }))).json()) as { intent: string }
-    expect(corps.intent).toBe('incident')
-    expect(versGroq(appels)[0].corps).toMatchObject({ model: GROQ_MODEL_PRIMARY, reasoning_effort: 'low', max_tokens: 500 + MARGE_RAISONNEMENT })
-  })
 })
 
 describe('/api/syndic/analyse-devis (mode seguro)', () => {

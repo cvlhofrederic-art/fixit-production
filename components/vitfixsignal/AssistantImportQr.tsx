@@ -27,7 +27,8 @@
 import { useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Carte, Champ, CLASSES_SAISIE, Encadre, type TonBadge } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Carte, Champ, Encadre, type TonBadge } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import ChoixBureauQr from '@/components/vitfixsignal/ChoixBureauQr'
 import { messageEchecAvecBureauQr, messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
 import { useChoixBureauFicheQr } from '@/components/vitfixsignal/useChoixBureauFicheQr'
@@ -467,7 +468,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
 
   // ── Rendu ───────────────────────────────────────────────────────────────────
 
-  if (cabinets === null) return <p role="status" className="text-base text-[#4A5E78]">{I.chargementCabinets}</p>
+  if (cabinets === null) return <p role="status" className="text-base text-[#555555]">{I.chargementCabinets}</p>
   if (cabinets.length === 0) {
     return (
       <div className="space-y-4">
@@ -488,7 +489,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
       <section className="space-y-4">
         <Champ id={`${idBase}-cabinet`} etiquette={I.cabinet}>
           <select
-            id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE} disabled={occupe !== null}
+            id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE_QR} disabled={occupe !== null}
             onChange={(e) => choisirCabinet(e.target.value)}
           >
             <option value="">{I.choisirCabinet}</option>
@@ -503,7 +504,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
           <input
             id={`${idBase}-fichier`} type="file" accept=".xlsx,.csv" disabled={!cabinet || occupe !== null}
             aria-describedby={`${idBase}-fichier-aide`}
-            className="block w-full text-base text-[#0D1B2E] file:mr-3 file:min-h-[44px] file:rounded-xl file:border file:border-[#C9B99A] file:bg-white file:px-4 file:font-semibold"
+            className="block w-full text-base text-[#0D0D0D] file:mr-3 file:min-h-[44px] file:rounded-lg file:border file:border-[#858585] file:bg-white file:px-4 file:font-semibold"
             onChange={(e) => {
               const choisi = e.target.files?.[0]
               e.target.value = ''
@@ -511,25 +512,25 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
             }}
           />
         </Champ>
-        {occupe === 'lecture' && <p role="status" className="text-base text-[#4A5E78]">{I.lecture}</p>}
+        {occupe === 'lecture' && <p role="status" className="text-base text-[#555555]">{I.lecture}</p>}
         {erreurLecture && <Encadre ton="erreur">{erreurLecture}</Encadre>}
       </section>
 
       {lecture && (
         <section className="space-y-4">
-          <h3 className="text-lg font-bold text-[#0D1B2E]">{I.correspondance}</h3>
-          <p className="text-sm text-[#4A5E78]">{I.correspondanceAide}</p>
+          <h3 className="text-lg font-bold text-[#0D0D0D]">{I.correspondance}</h3>
+          <p className="text-sm text-[#555555]">{I.correspondanceAide}</p>
           {lecture.avertissements.map((a) => <Encadre key={a} ton="avertissement">{a}</Encadre>)}
           {lecture.tronque && <Encadre ton="avertissement">{I.lignesTronquees}</Encadre>}
           {lecture.feuilles.length > 1 && (
             <Champ id={`${idBase}-feuille`} etiquette={I.feuille}>
-              <select id={`${idBase}-feuille`} value={lecture.feuille ?? ''} className={CLASSES_SAISIE} disabled={occupe !== null} onChange={(e) => { void choisirFeuille(e.target.value) }}>
+              <select id={`${idBase}-feuille`} value={lecture.feuille ?? ''} className={CLASSES_SAISIE_QR} disabled={occupe !== null} onChange={(e) => { void choisirFeuille(e.target.value) }}>
                 {lecture.feuilles.map((f) => <option key={f.nom} value={f.nom}>{f.visible ? f.nom : remplir(I.feuilleMasquee, { nom: f.nom })}</option>)}
               </select>
             </Champ>
           )}
           <Champ id={`${idBase}-entetes`} etiquette={I.ligneEntetes}>
-            <select id={`${idBase}-entetes`} value={indexEntetes} className={CLASSES_SAISIE} onChange={(e) => choisirLigneEntetes(Number(e.target.value))}>
+            <select id={`${idBase}-entetes`} value={indexEntetes} className={CLASSES_SAISIE_QR} onChange={(e) => choisirLigneEntetes(Number(e.target.value))}>
               {lecture.lignes.slice(0, LIGNES_ENTETES_CHERCHEES_QR).map((l, i) => (
                 <option key={i} value={i}>{remplir(I.ligneEntetesOption, { n: i + 1, apercu: l.filter((c) => c.trim()).slice(0, 4).join(' · ').slice(0, 80) })}</option>
               ))}
@@ -545,7 +546,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
                   aide={colonne === undefined ? undefined : exemples.length > 0 ? remplir(I.exemples, { valeurs: exemples.join(' · ') }) : I.aucunExemple}
                 >
                   <select
-                    id={`${idBase}-${champ}`} value={colonne === undefined ? '' : String(colonne)} className={CLASSES_SAISIE}
+                    id={`${idBase}-${champ}`} value={colonne === undefined ? '' : String(colonne)} className={CLASSES_SAISIE_QR}
                     onChange={(e) => relier(champ, e.target.value)}
                   >
                     <option value="">{I.ignorer}</option>
@@ -557,11 +558,11 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
               )
             })}
           </div>
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D1B2E]">
-            <input type="checkbox" checked={adresseComplete} onChange={(e) => { setAdresseComplete(e.target.checked); setVerifie(null) }} className="h-5 w-5 shrink-0 accent-[#C9A84C]" />
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
+            <input type="checkbox" checked={adresseComplete} onChange={(e) => { setAdresseComplete(e.target.checked); setVerifie(null) }} className="h-5 w-5 shrink-0 accent-[#0D0D0D]" />
             <span>{I.adresseComplete}</span>
           </label>
-          <Bouton variante="principal" icone="check" disabled={!cabinet || occupe !== null} onClick={() => { void verifier() }}>
+          <Bouton variante="secondaire" icone="check" disabled={!cabinet || occupe !== null} onClick={() => { void verifier() }}>
             {occupe === 'verification' ? I.verification : I.verifier}
           </Bouton>
         </section>
@@ -571,10 +572,10 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
 
       {verifie && !resultat && (
         <section className="space-y-4">
-          <h3 className="text-lg font-bold text-[#0D1B2E]">{I.apercu}</h3>
-          <p className="text-base text-[#1F2D3D]">{remplir(I.resume, { creer: nbCreer, completer: nbCompleter, ignorer: compte('ignorer'), erreurs: nbErreurs })}</p>
+          <h3 className="text-lg font-bold text-[#0D0D0D]">{I.apercu}</h3>
+          <p className="text-base text-[#333333]">{remplir(I.resume, { creer: nbCreer, completer: nbCompleter, ignorer: compte('ignorer'), erreurs: nbErreurs })}</p>
           <Champ id={`${idBase}-filtre`} etiquette={I.filtre}>
-            <select id={`${idBase}-filtre`} value={filtre} className={CLASSES_SAISIE} onChange={(e) => setFiltre(e.target.value as Filtre)}>
+            <select id={`${idBase}-filtre`} value={filtre} className={CLASSES_SAISIE_QR} onChange={(e) => setFiltre(e.target.value as Filtre)}>
               {(Object.keys(I.filtres) as Filtre[]).map((f) => <option key={f} value={f}>{I.filtres[f]}</option>)}
             </select>
           </Champ>
@@ -583,9 +584,9 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
             <Carte ton="ambre" titre={remplir(I.inconnus, { n: inconnus.length })} sousTitre={I.inconnusAide} className="space-y-3">
               <div className="space-y-3">
               {inconnusDansDomaines.map((g) => (
-                <Champ key={g.email} id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })}>
+                <Champ key={g.email} id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })} question>
                   <input
-                    id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE}
+                    id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE_QR}
                     onChange={(e) => setNomsInconnus((n) => ({ ...n, [g.email]: e.target.value }))}
                   />
                 </Champ>
@@ -593,15 +594,15 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
               {inconnusHorsDomaines.length > 0 && <p className="text-sm text-[#7A4D00]">{I.horsDomaineFiches}</p>}
               {inconnusHorsDomaines.map((g) => (
                 <div key={g.email} className="space-y-2">
-                  <Champ id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })}>
+                  <Champ id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })} question>
                     <input
-                      id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE}
+                      id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE_QR}
                       onChange={(e) => setNomsInconnus((n) => ({ ...n, [g.email]: e.target.value }))}
                     />
                   </Champ>
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D1B2E]">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
                     <input
-                      type="checkbox" checked={forcerInconnus[g.email] === true} className="h-5 w-5 shrink-0 accent-[#C9A84C]"
+                      type="checkbox" checked={forcerInconnus[g.email] === true} className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                       onChange={(e) => setForcerInconnus((f) => ({ ...f, [g.email]: e.target.checked }))}
                     />
                     <span>{remplir(I.forcerFiche, { email: g.email })}</span>
@@ -633,8 +634,8 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
           {horsDomaine && (
             <div className="space-y-2">
               <Encadre ton="avertissement">{I.horsDomaine}</Encadre>
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D1B2E]">
-                <input type="checkbox" checked={confirmerHorsDomaine} onChange={(e) => setConfirmerHorsDomaine(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#C9A84C]" />
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
+                <input type="checkbox" checked={confirmerHorsDomaine} onChange={(e) => setConfirmerHorsDomaine(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0D0D0D]" />
                 <span>{I.confirmerHorsDomaine}</span>
               </label>
             </div>
@@ -657,11 +658,11 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
           </Encadre>
           {resultat.exports.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <Bouton variante="or" icone="documents" disabled={occupe !== null} onClick={() => { void telechargerAffiches() }}>{I.affiches}</Bouton>
+              <Bouton variante="fort" icone="documents" disabled={occupe !== null} onClick={() => { void telechargerAffiches() }}>{I.affiches}</Bouton>
               <Bouton variante="secondaire" icone="documents" onClick={exporter}>{I.export}</Bouton>
             </div>
           )}
-          {avancement && <p role="status" className="text-base text-[#4A5E78]">{remplir(I.affichesAvancement, avancement)}</p>}
+          {avancement && <p role="status" className="text-base text-[#555555]">{remplir(I.affichesAvancement, avancement)}</p>}
           <Bouton variante="discret" onClick={onFermer}>{I.fermer}</Bouton>
         </section>
       )}
@@ -687,9 +688,9 @@ function LigneApercuQr({ ligne, choix, onDoublon, onProbable }: Readonly<PropsLi
     ? [['ignorer', I.choixIgnorer], ['completer', I.choixCompleter], ...(doublon.forcable ? [['forcer', I.choixPasDoublon] as [ChoixDoublon, string]] : [])]
     : []
   return (
-    <div role="group" aria-label={titre} className="space-y-2 rounded-xl border border-[#E4DDD0] bg-white p-3">
+    <div role="group" aria-label={titre} className="space-y-2 rounded-xl border border-[#EFEFEF] bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-base font-semibold text-[#0D1B2E]">{titre}{ligne.nom ? ` — ${ligne.nom}` : ''}</p>
+        <p className="text-base font-semibold text-[#0D0D0D]">{titre}{ligne.nom ? ` — ${ligne.nom}` : ''}</p>
         <Badge ton={TON_ETAT[ligne.etat]}>{I.etats[ligne.etat]}</Badge>
       </div>
       {ligne.messages.length > 0 && (
@@ -699,11 +700,11 @@ function LigneApercuQr({ ligne, choix, onDoublon, onProbable }: Readonly<PropsLi
       )}
       {ligne.action !== 'aucune' && options.length > 0 && (
         <fieldset className="space-y-1">
-          <legend className="text-sm font-semibold text-[#0D1B2E]">{I.choixLigne}</legend>
+          <legend className="text-sm font-semibold text-[#0D0D0D]">{I.choixLigne}</legend>
           {options.map(([valeur, libelle]) => (
-            <label key={valeur} className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D1B2E]">
+            <label key={valeur} className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
               <input
-                type="radio" name={`${idBase}-choix`} value={valeur} checked={choisi === valeur} className="h-5 w-5 shrink-0 accent-[#C9A84C]"
+                type="radio" name={`${idBase}-choix`} value={valeur} checked={choisi === valeur} className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                 onChange={() => onDoublon(ligne, valeur)}
               />
               <span>{libelle}</span>
@@ -712,8 +713,8 @@ function LigneApercuQr({ ligne, choix, onDoublon, onProbable }: Readonly<PropsLi
         </fieldset>
       )}
       {ligne.action !== 'aucune' && doublon?.certitude === 'probable' && (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D1B2E]">
-          <input type="checkbox" checked={choix.creerSiDoublonProbable} onChange={(e) => onProbable(ligne, e.target.checked)} className="h-5 w-5 shrink-0 accent-[#C9A84C]" />
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
+          <input type="checkbox" checked={choix.creerSiDoublonProbable} onChange={(e) => onProbable(ligne, e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0D0D0D]" />
           <span>{I.choixCreerProbable}</span>
         </label>
       )}

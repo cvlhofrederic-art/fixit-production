@@ -22,7 +22,7 @@
 // PR 3, lot 4 (diffusion aux déclarants) : message d'information sur l'immeuble AU NOM DU CABINET, avec ses en-têtes de
 // désinscription, et copie au cabinet (section « Diffusion aux déclarants », en fin de fichier).
 // Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : dans l'ACCUSÉ DE RÉCEPTION seulement,
-// en pièce jointe EN LIGNE (cid, envoi unitaire sendEmail), dans une rangée blanche au-dessus du bandeau bleu nuit ;
+// en pièce jointe EN LIGNE (cid, envoi unitaire sendEmail), dans une rangée blanche au-dessus du bandeau noir ;
 // jamais une image distante (aucun suivi d'ouverture possible). Les e-mails de signalement aux destinataires partent en
 // lot (sendBatchEmails), que Resend ne laisse porter aucune pièce jointe : ils restent SANS logo. Les messages de
 // diffusion et leur copie restent sans aucune image (garantie « pas de promotion », droit § 4.1).
@@ -95,8 +95,8 @@ const SANS_DESTINATAIRE_CABINET_QR =
 
 function ligne(libelle: string, valeurHtml: string): string {
   return `<tr>
-      <td style="padding:8px 12px 8px 0;font-size:13px;color:#4A5E78;white-space:nowrap;vertical-align:top;">${libelle}</td>
-      <td style="padding:8px 0;font-size:15px;color:#0D1B2E;vertical-align:top;">${valeurHtml}</td>
+      <td style="padding:8px 12px 8px 0;font-size:13px;color:#555555;white-space:nowrap;vertical-align:top;">${libelle}</td>
+      <td style="padding:8px 0;font-size:15px;color:#0D0D0D;vertical-align:top;">${valeurHtml}</td>
     </tr>`
 }
 
@@ -114,24 +114,24 @@ export function templateSignalementQr({
   const urgent = s.priorite === 'urgente'
   const d = TEXTES_TABLEAU_QR.detail
   const lignes = [
-    ligne('Copropriété', `<strong>${e(copropriete.nom)}</strong>${copropriete.adresse ? `<br/><span style="color:#4A5E78;">${e(copropriete.adresse)}</span>` : ''}`),
+    ligne('Copropriété', `<strong>${e(copropriete.nom)}</strong>${copropriete.adresse ? `<br/><span style="color:#555555;">${e(copropriete.adresse)}</span>` : ''}`),
     // Copropriété sans adresse : celle que la position du déclarant a permis de proposer (texte saisi par le public, échappé).
     s.adresseProposee ? ligne(d.adresseProposee, e(s.adresseProposee)) : '',
     ligne('Déclarant', `<strong>${e(s.prenom)} ${e(s.nom)}</strong>`),
     s.qualiteDeclarant ? ligne(d.qualite, e(libelleQualiteQr(s.qualiteDeclarant))) : '',
-    ligne('Téléphone', `<a href="tel:${e(telephoneLien)}" style="color:#0D1B2E;">${e(s.telephone)}</a>`),
-    ligne('E-mail', `<a href="mailto:${e(s.email)}" style="color:#0D1B2E;">${e(s.email)}</a>`),
+    ligne('Téléphone', `<a href="tel:${e(telephoneLien)}" style="color:#0D0D0D;">${e(s.telephone)}</a>`),
+    ligne('E-mail', `<a href="mailto:${e(s.email)}" style="color:#0D0D0D;">${e(s.email)}</a>`),
     ligne('Lot', `${s.batiment ? `bât. ${e(s.batiment)} · ` : ''}étage ${e(s.etage)} · lot ${e(s.numLot)}`),
     ligne('Lieu du problème', e(lieuSignalementQr(s))),
     s.signalementLieId ? ligne(d.signalementLie, `<strong>${e(texteSignalementLieQr(s.signalementLieId))}</strong>`) : '',
     ligne('Type', e(s.typeIntervention)),
-    ligne('Urgence', urgent ? '<strong style="color:#9B2C20;">Urgent</strong>' : e(LIBELLE_PRIORITE_QR[s.priorite])),
+    ligne('Urgence', urgent ? '<strong style="color:#B3261E;">Urgent</strong>' : e(LIBELLE_PRIORITE_QR[s.priorite])),
     ligne('Déposé le', e(dateHeureParis(s.creeLe))),
     ligne('Numéro', e(numeroSignalementQr(s.id))),
   ].join('')
   const urlTableau = `${origine.replace(/\/+$/, '')}${CHEMIN_TABLEAU_QR}`
   const boutonVers = (url: string, libelle: string) => `<p style="margin:16px 0 0;">
-            <a href="${e(url)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">${libelle}</a>
+            <a href="${e(url)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">${libelle}</a>
           </p>`
   // Bouton de l'espace global : l'administrateur seul. Gestionnaire à l'accès ouvert (PR 2) : l'espace de son cabinet,
   // sans jeton ; gestionnaire sans accès : la phrase de la PR 1 ; adresse saisie : rien ; adresse de contact du cabinet
@@ -143,15 +143,15 @@ export function templateSignalementQr({
   let phraseSuivi: string | null = null
   if (destinataire === 'gestionnaire' && !suiviGestionnaire) phraseSuivi = SUIVI_PAR_CABINET_QR
   else if (destinataire === 'cabinet') phraseSuivi = SANS_DESTINATAIRE_CABINET_QR
-  const suivi = phraseSuivi ? `<p style="margin:8px 0 0;font-size:13px;color:#4A5E78;">${phraseSuivi}</p>` : ''
+  const suivi = phraseSuivi ? `<p style="margin:8px 0 0;font-size:13px;color:#555555;">${phraseSuivi}</p>` : ''
   const rappel = mention
-    ? `<p style="margin:0 0 16px;padding:10px 14px;background:#F7F4EE;border-radius:10px;color:#0D1B2E;font-size:14px;">${e(mention)}</p>`
+    ? `<p style="margin:0 0 16px;padding:10px 14px;background:#FAFAFA;border:1.5px solid #EFEFEF;border-radius:14px;color:#0D0D0D;font-size:14px;">${e(mention)}</p>`
     : ''
 
   const corps = `${urgent ? '<p style="margin:0 0 16px;padding:10px 14px;background:#FBE4E1;border-radius:10px;color:#6E1C13;font-size:14px;font-weight:600;">Le déclarant indique une urgence (fuite importante, panne d’ascenseur, danger).</p>' : ''}
           ${rappel}<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${lignes}</table>
           ${blocDescription('Description', description)}
-          <p style="margin:24px 0 0;font-size:13px;color:#4A5E78;">Répondre à cet e-mail écrit directement au déclarant.</p>
+          <p style="margin:24px 0 0;font-size:13px;color:#555555;">Répondre à cet e-mail écrit directement au déclarant.</p>
           ${suivi}${bouton}`
   const html = cadreEmailQr({
     langue: 'fr',
@@ -164,13 +164,20 @@ export function templateSignalementQr({
 
 /** Libellé puis description (déjà échappée, retours à la ligne en <br/>). */
 function blocDescription(libelle: string, descriptionHtml: string): string {
-  return `<p style="margin:20px 0 6px;font-size:13px;color:#4A5E78;">${libelle}</p>
-          <div style="padding:14px 16px;background:#F7F4EE;border-radius:12px;font-size:15px;line-height:1.55;color:#0D1B2E;">${descriptionHtml}</div>`
+  return `<p style="margin:20px 0 6px;font-size:13px;color:#555555;">${libelle}</p>
+          <div style="padding:14px 16px;background:#FAFAFA;border:1.5px solid #EFEFEF;border-radius:14px;font-size:15px;line-height:1.55;color:#0D0D0D;">${descriptionHtml}</div>`
 }
 
+/** Polices des e-mails : celles du site ; les messageries qui ne chargent pas les polices web retombent sur Arial. */
+const POLICE_TITRE_EMAIL_QR = "'Montserrat',Arial,Helvetica,sans-serif"
+const POLICE_CORPS_EMAIL_QR = "'DM Sans',Arial,Helvetica,sans-serif"
+
+/** Logo en texte (« VIT » jaune, « FIX » et « Signal » blancs), toujours sur le bandeau noir : décision du 02/12/2026. */
+const LOGO_EMAIL_QR = `<span role="img" aria-label="Vitfix Signal"><span style="font-family:'Montserrat','Arial Black',Arial,sans-serif;font-weight:900;font-size:22px;line-height:1;letter-spacing:-0.6px;color:#FFFFFF;"><span style="color:#FFD600;">VIT</span>FIX</span><span style="font-family:${POLICE_TITRE_EMAIL_QR};font-size:21px;font-weight:800;letter-spacing:-0.4px;color:#FFFFFF;"> Signal</span></span>`
+
 /**
- * Cadre commun des e-mails : bandeau (« VITFIX SIGNAL » par défaut ; nom du cabinet pour une diffusion, PR 3) et
- * titre, contenu, pied de page. Contenus déjà échappés. `logoHtml` (accusé de réception seulement, 13/11/2026) : rangée
+ * Cadre commun des e-mails (maquette H du 02/12/2026) : bandeau noir avec le logo ; pour une diffusion (PR 3, message au nom du
+ * cabinet : aucune mention de Vitfix, art. 21.4), le nom du cabinet remplace le logo ; titre, contenu, pied de page. Contenus déjà échappés. `logoHtml` (accusé de réception seulement, 13/11/2026) : rangée
  * blanche du logo du cabinet, au-dessus du bandeau ; absente, le HTML est octet pour octet celui d'avant.
  */
 function cadreEmailQr(p: {
@@ -179,20 +186,20 @@ function cadreEmailQr(p: {
   return `<!DOCTYPE html>
 <html lang="${p.langue}">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="margin:0;padding:0;background:#F7F4EE;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F7F4EE;padding:32px 16px;">
+<body style="margin:0;padding:0;background:#FAFAFA;font-family:${POLICE_CORPS_EMAIL_QR};">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAFA;padding:32px 16px;">
     <tr><td align="center">
-      <table width="600" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06);">${p.logoHtml ? `
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border:1px solid #EFEFEF;border-radius:16px;overflow:hidden;box-shadow:0 4px 30px rgba(0,0,0,0.10);">${p.logoHtml ? `
         ${p.logoHtml}` : ''}
-        <tr><td style="background:#0D1B2E;padding:24px 32px;">
-          <span style="color:#C9A84C;font-size:13px;font-weight:700;letter-spacing:1.5px;">${p.bandeauHtml ?? 'VITFIX SIGNAL'}</span><br/>
-          <span style="color:#FFFFFF;font-size:22px;font-weight:700;">${p.titreHtml}</span>
+        <tr><td style="background:#0D0D0D;padding:24px 32px 26px;">
+          ${p.bandeauHtml ? `<span style="font-family:${POLICE_TITRE_EMAIL_QR};font-weight:900;font-size:16px;line-height:1.2;letter-spacing:-0.3px;color:#FFFFFF;">${p.bandeauHtml}</span>` : LOGO_EMAIL_QR}
+          <div style="margin-top:12px;font-family:${POLICE_TITRE_EMAIL_QR};color:#FFFFFF;font-size:22px;font-weight:800;letter-spacing:-0.5px;">${p.titreHtml}</div>
         </td></tr>
         <tr><td style="padding:28px 32px;">
           ${p.corpsHtml}
         </td></tr>
-        <tr><td style="background:#F7F4EE;padding:18px 32px;border-top:1px solid #E4DDD0;">
-          <p style="margin:0;font-size:12px;color:#8A9BB0;text-align:center;">${p.piedHtml}</p>
+        <tr><td style="background:#FAFAFA;padding:18px 32px;border-top:1px solid #EFEFEF;">
+          <p style="margin:0;font-size:12px;color:#6B6B6B;text-align:center;">${p.piedHtml}</p>
         </td></tr>
       </table>
     </td></tr>
@@ -209,7 +216,7 @@ export const CID_LOGO_CABINET_QR = 'logo-cabinet'
 export const BOITE_LOGO_EMAIL_QR: BoiteLogoQr = { largeur: 240, hauteur: 64 }
 
 /**
- * Rangée du logo : fond blanc (un logo sombre serait illisible sur le bandeau bleu nuit), image appelée par cid (jamais
+ * Rangée du logo : fond blanc (un logo sombre serait illisible sur le bandeau noir), image appelée par cid (jamais
  * une adresse distante), texte alternatif = nom du cabinet (échappé), dimensions en attributs ET en style (Outlook
  * ignore max-height ; proportions gardées, jamais agrandie).
  */
@@ -303,14 +310,14 @@ export interface ParametresConfirmationAdresseQr {
  */
 export function templateConfirmationAdresseQr({ nomCourt, cabinet, lien }: ParametresConfirmationAdresseQr): { subject: string; html: string } {
   const e = echapperHtml
-  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D1B2E;">${texte}</p>`
+  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
   const corps = `${paragraphe(`Bonjour ${e(nomCourt)},`)}
           ${paragraphe(`${e(cabinet)} vous a désigné(e) comme gestionnaire dans Vitfix Signal. Confirmez votre adresse pour recevoir les signalements de vos copropriétés (ils contiennent les coordonnées des résidents qui les déposent). Ce lien est valable 7 jours.`)}
           <p style="margin:20px 0;">
-            <a href="${e(lien)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Confirmer mon adresse</a>
+            <a href="${e(lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Confirmer mon adresse</a>
           </p>
           ${paragraphe(`<strong>Vous n’êtes pas ${e(nomCourt)}, gestionnaire chez ${e(cabinet)} ?</strong> Ouvrez le lien et cliquez « Ce n’est pas moi » : le cabinet sera prévenu et vous ne recevrez rien.`)}
-          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
+          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#555555;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#555555;">Politique de confidentialité</a></p>`
   const html = cadreEmailQr({
     langue: 'fr',
     titreHtml: 'Confirmez votre adresse',
@@ -339,14 +346,14 @@ export type ParametresAccesGestionnaireQr = ParametresConfirmationAdresseQr
  */
 export function templateAccesGestionnaireQr({ nomCourt, cabinet, lien }: ParametresAccesGestionnaireQr): { subject: string; html: string } {
   const e = echapperHtml
-  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D1B2E;">${texte}</p>`
+  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
   const corps = `${paragraphe(`Bonjour ${e(nomCourt)},`)}
           ${paragraphe(`${e(cabinet)} vous ouvre un accès à son espace Vitfix Signal : vous y suivrez les signalements de vos copropriétés et pourrez changer leur statut. Choisissez votre mot de passe pour créer votre compte professionnel. Ce lien est valable 7 jours et ne sert qu’une fois.`)}
           <p style="margin:20px 0;">
-            <a href="${e(lien)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Ouvrir mon accès</a>
+            <a href="${e(lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Ouvrir mon accès</a>
           </p>
           ${paragraphe(`<strong>Vous n’êtes pas ${e(nomCourt)}, gestionnaire chez ${e(cabinet)} ?</strong> Ouvrez le lien et cliquez « Ce n’est pas moi » : le cabinet sera prévenu et aucun compte ne sera créé.`)}
-          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#4A5E78;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#4A5E78;">Politique de confidentialité</a></p>`
+          <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#555555;">Vos nom et adresse professionnelle sont traités par votre employeur pour le suivi des signalements (Vitfix, sous-traitant). Durée : le temps de votre mission, puis 12 mois. Contact : votre employeur. <a href="https://vitfix.io/fr/confidentialite/" style="color:#555555;">Politique de confidentialité</a></p>`
   const html = cadreEmailQr({
     langue: 'fr',
     titreHtml: 'Votre accès à Vitfix Signal',
@@ -421,9 +428,9 @@ export function alerteSignalementEnAttenteQr(signalementId: string, situation: S
 
 export function templateAlerteAdministrateurQr(p: { objet: string; texte: string; lien: string }): { subject: string; html: string } {
   const e = echapperHtml
-  const corps = `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0D1B2E;">${e(p.texte)}</p>
+  const corps = `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0D0D0D;">${e(p.texte)}</p>
           <p style="margin:16px 0 0;">
-            <a href="${e(p.lien)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Ouvrir Vitfix Signal</a>
+            <a href="${e(p.lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Ouvrir Vitfix Signal</a>
           </p>`
   const html = cadreEmailQr({
     langue: 'fr', titreHtml: 'Alerte', corpsHtml: corps,
@@ -670,7 +677,7 @@ function ligneInformationConfirmationQr(t: TextesConfirmationQr, politique: Poli
   if (!cabinet) return ''
   const e = echapperHtml
   return `
-          <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#4A5E78;">${e(remplir(t.traitesPar, { cabinet }))} <a href="${e(politique.url)}" style="color:#4A5E78;">${e(t.politique)}</a></p>`
+          <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#555555;">${e(remplir(t.traitesPar, { cabinet }))} <a href="${e(politique.url)}" style="color:#555555;">${e(t.politique)}</a></p>`
 }
 
 /**
@@ -719,8 +726,8 @@ export function templateConfirmationQr({
     ligne(t.type, e(s.typeIntervention)),
     ligne(t.urgence, e(t.priorites[s.priorite])),
   ].join('')
-  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D1B2E;">${texte}</p>`
-  const intertitre = (texte: string) => `<p style="margin:24px 0 6px;font-size:13px;font-weight:700;color:#4A5E78;">${texte}</p>`
+  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
+  const intertitre = (texte: string) => `<p style="margin:24px 0 6px;font-size:13px;font-weight:700;color:#555555;">${texte}</p>`
   // Ajouts de la PR 3, collés aux blocs qui les précèdent : absents, le HTML est octet pour octet celui d'avant.
   const annonce = annoncerDiffusion
     ? `
@@ -737,7 +744,7 @@ export function templateConfirmationQr({
           ${intertitre(t.suiteTitre)}
           ${paragraphe(t.suite, '0')}
           ${paragraphe(t.conserverNumero, '12px 0 0')}${annonce}
-          <p style="margin:24px 0 0;font-size:13px;color:#4A5E78;">${t.pasDeReponse}<br/>${t.pasVous}</p>${ligneInformationConfirmationQr(t, politique)}`
+          <p style="margin:24px 0 0;font-size:13px;color:#555555;">${t.pasDeReponse}<br/>${t.pasVous}</p>${ligneInformationConfirmationQr(t, politique)}`
   const html = cadreEmailQr({
     langue: s.langue, titreHtml: t.titre, corpsHtml: corps, piedHtml: t.piedDePage, ...(logo ? { logoHtml: rangeeLogoEmailQr(logo) } : {}),
   })
@@ -1021,7 +1028,7 @@ function lignePerimetreDiffusionQr(t: TextesDiffusionQr, copropriete: string, po
   return debut
 }
 
-const STYLE_BOUTON_QR = 'display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;'
+const STYLE_BOUTON_QR = 'display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;'
 
 /**
  * Message de diffusion (et d'annonce, H1) d'une diffusion figée, pour le lien de page d'un destinataire : objet, HTML et
@@ -1042,19 +1049,19 @@ export function templateDiffusionQr(diffusion: DiffusionFigeeQr, jetonPage: stri
   const traitesPar = remplir(t.traitesPar, { cabinet })
   const contact = remplir(t.contact, { contact: diffusion.contactEmail })
 
-  const paragraphe = (html: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D1B2E;">${html}</p>`
-  const corps = `<p style="margin:0 0 18px;font-size:13px;line-height:1.5;color:#4A5E78;">${e(perimetre)}</p>
+  const paragraphe = (html: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${html}</p>`
+  const corps = `<p style="margin:0 0 18px;font-size:13px;line-height:1.5;color:#555555;">${e(perimetre)}</p>
           ${paragraphe(e(t.bonjour))}
-          <div style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0D1B2E;">${e(texte).replace(/\n/g, '<br/>')}</div>
+          <div style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0D0D0D;">${e(texte).replace(/\n/g, '<br/>')}</div>
           ${paragraphe(e(cabinet), '0 0 22px')}
-          <p style="margin:0;font-size:13px;line-height:1.5;color:#4A5E78;">${e(t.raison)}</p>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;border:1px solid #E4DDD0;border-radius:12px;border-collapse:separate;">
+          <p style="margin:0;font-size:13px;line-height:1.5;color:#555555;">${e(t.raison)}</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;border:1px solid #EFEFEF;border-radius:14px;border-collapse:separate;">
             <tr><td style="padding:16px 18px;">
-              <p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#0D1B2E;">${e(t.encadre)}</p>
+              <p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#0D0D0D;">${e(t.encadre)}</p>
               <a href="${e(urlPage)}" style="${STYLE_BOUTON_QR}">${e(t.bouton)}</a>
             </td></tr>
           </table>`
-  const piedHtml = `${e(envoyePar)} ${e(traitesPar)} <a href="${e(diffusion.politiqueUrl)}" style="color:#4A5E78;">${e(t.politique)}</a> · ${e(contact)} ${e(t.pasDeReponse)}`
+  const piedHtml = `${e(envoyePar)} ${e(traitesPar)} <a href="${e(diffusion.politiqueUrl)}" style="color:#555555;">${e(t.politique)}</a> · ${e(contact)} ${e(t.pasDeReponse)}`
   const html = cadreEmailQr({ langue: diffusion.langue, bandeauHtml: e(cabinet), titreHtml: e(t.titre), corpsHtml: corps, piedHtml })
 
   const text = [
@@ -1203,10 +1210,10 @@ export function templateCopieCabinetDiffusionQr(d: DiffusionFigeeQr): { subject:
     destinataires: remplir(d.nbDestinataires === 1 ? t.personne : t.personnes, { n: d.nbDestinataires }),
     perimetre: nettoyerLigneDiffusionQr(d.libellePerimetre),
   })
-  const corps = `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#0D1B2E;">${e(envoi)}</p>
+  const corps = `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#0D0D0D;">${e(envoi)}</p>
           <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${ligne(e(t.copropriete), e(copropriete))}${ligne(e(t.objet), `<strong>${e(objet)}</strong>`)}</table>
           ${blocDescription(e(t.message), e(texte).replace(/\n/g, '<br/>'))}
-          <p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#4A5E78;">${e(t.raison)}</p>`
+          <p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#555555;">${e(t.raison)}</p>`
   const html = cadreEmailQr({ langue: d.langue, titreHtml: e(t.titre), corpsHtml: corps, piedHtml: e(t.piedDePage) })
   const text = [
     t.titre,

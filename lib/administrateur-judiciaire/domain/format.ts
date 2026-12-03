@@ -71,3 +71,6 @@ const DEJA_PREFIXE_LOT = /^lots?(?!\p{L})/iu
 
 /** « Lot <n°> » ; un n° déjà écrit « Lot … » ou « Lots … » (lots de la démonstration, listes importées) n'est pas préfixé une seconde fois. */
 export const libelleLot = (numero: string): string => (DEJA_PREFIXE_LOT.test(numero) ? numero : `Lot ${numero}`)
+
+/** Le même dans une phrase : « lot <n°> », sans redoubler le mot d'un n° déjà écrit « Lot … » (décision du 02/12/2026, #917 point 3). */
+export const lotDansUnePhrase = (numero: string): string => (DEJA_PREFIXE_LOT.test(numero) ? numero : `lot ${numero}`)

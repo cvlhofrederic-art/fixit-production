@@ -52,19 +52,19 @@ export default function SignalementsSemblablesQr({ semblables, choix, onChoisir,
               const id = `${idBase}-${s.numero}`
               const meme = choix?.type === 'meme' && choix.numero === s.numero
               return (
-                <li key={s.numero} className="flex flex-col gap-2 rounded-xl border border-[#E4DDD0] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={s.numero} className="flex flex-col gap-2 rounded-xl border border-[#EFEFEF] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div id={id} className="min-w-0">
-                    <p className="text-base text-[#0D1B2E]">
+                    <p className="text-base text-[#0D0D0D]">
                       <span className="font-semibold">{remplir(tq.semblableNumero, { numero: s.numero })}</span>
                       {' · '}
                       {s.typeIntervention}
                     </p>
-                    <p className="text-sm text-[#4A5E78]">
+                    <p className="text-sm text-[#555555]">
                       {s.zone} · {dateLongue(s.creeLe, langue)} · {tq.statutsSemblables[s.statut]}
                     </p>
                   </div>
                   <Bouton
-                    variante={meme ? 'or' : 'secondaire'}
+                    variante={meme ? 'fort' : 'secondaire'}
                     petit
                     aria-pressed={meme}
                     aria-describedby={id}
@@ -77,11 +77,11 @@ export default function SignalementsSemblablesQr({ semblables, choix, onChoisir,
             })}
           </ul>
           <div className="mt-3">
-            <Bouton variante={autre ? 'or' : 'secondaire'} petit aria-pressed={autre} onClick={() => onChoisir({ type: 'autre' })}>
+            <Bouton variante={autre ? 'fort' : 'secondaire'} petit aria-pressed={autre} onClick={() => onChoisir({ type: 'autre' })}>
               {tq.autreProbleme}
             </Bouton>
           </div>
-          <p aria-live="polite" className="mt-3 text-sm text-[#0D1B2E]">{resumeChoix(choix, tq)}</p>
+          <p aria-live="polite" className="mt-3 text-sm text-[#0D0D0D]">{resumeChoix(choix, tq)}</p>
         </Carte>
       )}
     </>
