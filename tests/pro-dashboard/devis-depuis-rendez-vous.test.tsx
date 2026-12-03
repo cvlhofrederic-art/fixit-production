@@ -25,7 +25,7 @@ describe('devis prérempli depuis un rendez-vous', () => {
     expect(devis.prestationDate).toBe('2026-12-16')
   })
 
-  it('société BTP (dateDuRendezVous: false) : aucun début du chantier ; la date du rendez-vous reste dans les notes', () => {
+  it('dateDuRendezVous: false sans langueNote : aucun début du chantier, ancienne note (la page ajoute langueNote pour une société, voir note-rendez-vous.test.ts)', () => {
     const { result } = renderHook(() => useBookings({ id: 'fiche-1' }, [], true))
     let devis: Record<string, unknown> = {}
     act(() => { devis = result.current.transformBookingToDevis(RENDEZ_VOUS, { dateDuRendezVous: false }) as Record<string, unknown> })
