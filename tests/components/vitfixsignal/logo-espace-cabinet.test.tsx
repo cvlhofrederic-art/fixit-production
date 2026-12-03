@@ -1,12 +1,12 @@
 // tests/components/vitfixsignal/logo-espace-cabinet.test.tsx
 //
 // Logo d'un cabinet client dans l'espace du cabinet (demande du 13/11/2026 ; brouillon soumis à Frédéric) :
-//   - connexion professionnelle (vitfix.io/<identifiant>/connexion/) : le logo À LA PLACE de l'icône dorée, en haut de
+//   - connexion professionnelle (vitfix.io/<identifiant>/connexion/) : le logo en PREMIER élément de la carte (sans bande, sans logo Vitfix) :
 //     la carte blanche ; nom du cabinet et titre inchangés ;
 //   - ouverture de l'accès (/invitation/) et confirmation d'adresse (/confirmation-adresse/) : le logo en haut de la
 //     carte, au-dessus du titre, dès l'ouverture (avant la lecture du lien) ;
 //   - suivi du gestionnaire (/suivi/) : le logo dans l'en-tête blanc de la page, à partir de 640 px (jamais sur la barre
-//     latérale bleu nuit, où un logo sombre serait illisible), d'après GET /moi ; espace global du super admin : aucun ;
+//     latérale noire, où un logo sombre serait illisible), d'après GET /moi ; espace global du super admin : aucun ;
 //   - texte alternatif = nom du cabinet ; image de la route publique versionnée, dimensions réservées (aucun décalage
 //     au chargement), aucune adresse d'origine transmise (referrerpolicy no-referrer) ;
 // Pages serveur : tests/components/vitfixsignal/logo-pages-espace-cabinet.test.tsx.
@@ -80,13 +80,12 @@ function expectLogo(image: HTMLElement, largeur: number, hauteur: number) {
 }
 
 describe('connexion professionnelle du cabinet', () => {
-  it('le logo du cabinet sous la bande noire du logo Vitfix Signal, avant le nom du cabinet et le titre', async () => {
+  it('le logo est le PREMIER élément de la carte (sans bande, sans logo Vitfix) ; nom du cabinet et titre inchangés', async () => {
     window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
     const { container } = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET, LOGO)} />)
     await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
     const carte = container.querySelector('.rounded-2xl') as HTMLElement
-    const [bande, premier, nom, titre] = [...carte.children] as HTMLElement[]
-    expect(within(bande).getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
+    const [premier, nom, titre] = [...carte.children] as HTMLElement[]
     expectLogo(premier, 130, 48)
     expect(carte.querySelector('.bg-gradient-to-br')).toBeNull()
     expect(nom).toHaveTextContent('Cabinet Exemple')
@@ -112,11 +111,10 @@ describe('ouverture de l’accès et confirmation d’adresse', () => {
     window.history.replaceState(null, '', `/cabinet-exemple/${chemin}/#${JETON_LIEN}`)
     const { container } = render(rendre(LOGO))
     const carte = container.querySelector('.rounded-2xl') as HTMLElement
-    expect(within(carte.children[0] as HTMLElement).getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
-    expectLogo(carte.children[1] as HTMLElement, 130, 48)
-    expect(carte.children[2].tagName).toBe('H1')
+    expectLogo(carte.children[0] as HTMLElement, 130, 48)
+    expect(carte.children[1].tagName).toBe('H1')
     await screen.findByText(/Marie E\./)
-    expectLogo(carte.children[1] as HTMLElement, 130, 48)
+    expectLogo(carte.children[0] as HTMLElement, 130, 48)
     expect(screen.getAllByRole('img', { name: 'Cabinet Exemple' })).toHaveLength(1)
   })
 

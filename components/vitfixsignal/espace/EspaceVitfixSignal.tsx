@@ -34,7 +34,7 @@
 // Cabinets et Gestionnaires, toast sur la page profil.
 // Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : dans l'espace d'un cabinet, le logo
 // de SON cabinet (GET /moi) est posé dans l'en-tête blanc de la page, à gauche du nom de la vue, à partir de 640 px de
-// large ; jamais sur la barre latérale bleu nuit (un logo sombre y serait illisible), ni sur téléphone (le titre de la
+// large ; jamais sur la barre latérale noire (un logo sombre y serait illisible), ni sur téléphone (le titre de la
 // vue y serait tronqué : essai à 375 px ; le nom du cabinet reste dans l'en-tête). Sans logo, l'en-tête est celui
 // d'avant ; espace global du super admin : aucun logo.
 // Bureaux des cabinets (migration 20261119, écran E4) : la page profil reçoit les cabinets de l'espace (« Changer de
@@ -386,7 +386,7 @@ function CoquilleEspaceQr({ role, lienAdmin, onDeconnexion, cabinetNom, vueGesti
             ) : textesEntete}
             <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
               {lienAdmin && <Bouton variante="discret" petit href={lienAdmin} icone="cadenas">{E.panneauAdmin}</Bouton>}
-              <Bouton variante="secondaire" petit icone="deconnexion" onClick={onDeconnexion}>{E.seDeconnecter}</Bouton>
+              <Bouton variante="secondaire" petit icone="deconnexion" className="rounded-[30px]!" onClick={onDeconnexion}>{E.seDeconnecter}</Bouton>
             </div>
           </div>
         </header>

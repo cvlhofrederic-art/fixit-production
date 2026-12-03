@@ -411,7 +411,7 @@ export default function ModaleCoproprieteQr({
         </label>
       )}
       {copropriete && finMissionLue && (
-        <Champ id={`${idBase}-fin-mission`} etiquette={TD.finMission.champ} aide={TD.finMission.aide}>
+        <Champ id={`${idBase}-fin-mission`} etiquette={TD.finMission.champ} aide={TD.finMission.aide} question>
           <input
             id={`${idBase}-fin-mission`} type="date" value={finMission} onChange={(e) => setFinMission(e.target.value)}
             aria-describedby={`${idBase}-fin-mission-aide`} className={CLASSES_SAISIE_QR}
@@ -472,7 +472,7 @@ export default function ModaleCoproprieteQr({
           {suppression ? (
             <div className="space-y-3">
               <Encadre ton="avertissement">{g.supprimerAide}</Encadre>
-              <Champ id={`${idBase}-suppression`} etiquette={g.nomConfirmation}>
+              <Champ id={`${idBase}-suppression`} etiquette={g.nomConfirmation} question>
                 <input id={`${idBase}-suppression`} value={nomSuppression} onChange={(e) => setNomSuppression(e.target.value)} autoComplete="off" className={CLASSES_SAISIE_QR} />
               </Champ>
               <div className="flex flex-col gap-3 sm:flex-row">

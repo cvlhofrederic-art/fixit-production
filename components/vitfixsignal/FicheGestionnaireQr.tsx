@@ -332,7 +332,7 @@ export default function FicheGestionnaireQr({
                 <input id={`${idBase}-nom`} value={nouveauNom} onChange={(e) => setNouveauNom(e.target.value)} maxLength={120} className={CLASSES_SAISIE_QR} />
               </Champ>
               <div className="flex flex-wrap gap-2">
-                <Bouton variante="principal" type="submit" petit disabled={occupe}>{G.enregistrer}</Bouton>
+                <Bouton variante="secondaire" type="submit" petit disabled={occupe}>{G.enregistrer}</Bouton>
                 <Bouton variante="secondaire" petit disabled={occupe} onClick={() => setPanneau(null)}>{G.annuler}</Bouton>
               </div>
             </form>
@@ -483,7 +483,7 @@ function PanneauBureauQr({ id, fiche, occupe, onEnregistrer, onAnnuler }: Readon
         vide={fiche.bureau ? BG.aucunAutre : BG.aucunOuvert} onChange={setChoix} onReessayer={() => { void recharger() }}
       />
       <div className="flex flex-wrap gap-2">
-        <Bouton variante="principal" type="submit" petit disabled={occupe || !choisi}>{G.enregistrer}</Bouton>
+        <Bouton variante="secondaire" type="submit" petit disabled={occupe || !choisi}>{G.enregistrer}</Bouton>
         <Bouton variante="secondaire" petit disabled={occupe} onClick={onAnnuler}>{G.annuler}</Bouton>
       </div>
     </form>

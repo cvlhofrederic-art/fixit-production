@@ -241,14 +241,14 @@ function LigneBureauQr({ bureau: b, libre, idRenommer, onRenommer, onBasculer }:
 function RenommageBureauQr({ bureau: b, saisie, libre, idNouveauNom, onSaisie, onEnregistrer, onAnnuler }: PropsLigne & Readonly<{ saisie: string }>) {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onEnregistrer(b) }}>
-      <Champ id={idNouveauNom} etiquette={remplir(B.nouveauNom, { nom: b.nom })}>
+      <Champ id={idNouveauNom} etiquette={remplir(B.nouveauNom, { nom: b.nom })} question>
         <input
           id={idNouveauNom} value={saisie} maxLength={NOM_BUREAU_MAX_QR} autoComplete="off" onChange={(e) => onSaisie(e.target.value)}
           className={CLASSES_SAISIE_QR}
         />
       </Champ>
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Bouton variante="principal" type="submit" disabled={!libre} className="flex-1">{G.enregistrer}</Bouton>
+        <Bouton variante="fort" type="submit" disabled={!libre} className="flex-1">{G.enregistrer}</Bouton>
         <Bouton variante="secondaire" disabled={!libre} className="flex-1" onClick={() => onAnnuler(b)}>{G.annuler}</Bouton>
       </div>
     </form>

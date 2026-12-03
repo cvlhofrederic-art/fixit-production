@@ -11,7 +11,7 @@
 // ou échec n'empêchent rien. Adresse connue : elle est affichée et aucune position n'est demandée.
 // PR 3, lot 7 : l'information à la collecte (politique du cabinet), lue par la page serveur, est passée au formulaire.
 // Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : lu par la page serveur, posé dans un
-// bandeau BLANC au-dessus de l'en-tête bleu nuit (un logo sombre y reste lisible), aligné sur la colonne de la page ;
+// bandeau BLANC au-dessus de l'en-tête noir (un logo sombre y reste lisible), aligné sur la colonne de la page ;
 // sans logo, la page est celle d'avant.
 // R70 du dossier téléphonie (14/11/2026, brouillon : textes du référent métier, présentation Frédéric, portugais H4) : la confirmation
 // d'un signalement envoyé comme urgent répète la consigne renforcée d'appel aux secours (ConsigneSecoursQr.tsx).

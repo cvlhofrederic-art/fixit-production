@@ -481,7 +481,7 @@ function VueTableauDeBordQr({ liste }: Readonly<{ liste: PropsListeSignalementsQ
           [T.kpis.resolus, compteurs.resolus],
         ] as const).map(([libelle, valeur], i) => (
           <div key={libelle} className={`px-3 pb-4 pt-[18px] text-center md:px-4 md:pb-[22px] md:pt-6 ${CLASSES_FILET_COMPTEUR_QR[i]}`}>
-            <p className="font-[family-name:var(--font-montserrat)] text-4xl font-black leading-none tracking-[-0.03em] tabular-nums text-[#0D0D0D] md:text-5xl">{valeur}</p>
+            <p className="font-[family-name:var(--font-montserrat)] text-4xl font-black leading-none! tracking-[-0.03em] tabular-nums text-[#0D0D0D] md:text-5xl">{valeur}</p>
             <p className="mt-2 font-[family-name:var(--font-montserrat)] text-[13.5px] font-bold text-[#0D0D0D] md:text-sm">{libelle}</p>
           </div>
         ))}

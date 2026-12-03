@@ -34,7 +34,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, Champ, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
-import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
+import { CLASSES_BOUTON_SUR_ENCADRE_QR, CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { ChoixCoproprietesQr } from '@/components/vitfixsignal/ChoixMultipleQr'
 import ChoixBureauQr, { EchecLectureBureauxQr } from '@/components/vitfixsignal/ChoixBureauQr'
 import { messageEchecAvecBureauQr, messageEchecQr, messageEchecReactivationQr } from '@/components/vitfixsignal/messageEchecQr'
@@ -297,10 +297,10 @@ export default function ListeGestionnairesQr({
         <Encadre ton="info">
           <p>{G.acces.groupeAide}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Bouton variante="principal" petit icone="envoyer" disabled={occupe !== null} onClick={() => { void ouvrirGroupe() }}>
+            <Bouton variante="fort" petit icone="envoyer" disabled={occupe !== null} onClick={() => { void ouvrirGroupe() }}>
               {remplir(G.acces.confirmerGroupe, { n: ouvrables.length })}
             </Bouton>
-            <Bouton variante="secondaire" petit disabled={occupe !== null} onClick={() => setConfirmerGroupe(false)}>{G.annuler}</Bouton>
+            <Bouton variante="secondaire" petit className={CLASSES_BOUTON_SUR_ENCADRE_QR} disabled={occupe !== null} onClick={() => setConfirmerGroupe(false)}>{G.annuler}</Bouton>
           </div>
         </Encadre>
       )}

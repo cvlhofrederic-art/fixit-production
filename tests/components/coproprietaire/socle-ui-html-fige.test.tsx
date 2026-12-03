@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  Badge, Bouton, Carte, CLASSES_SAISIE, Champ, ChoixCartes, Deplie, Encadre, EtatVide, Frise, Icone, Ligne, Modale, Montant,
+  Badge, Bouton, BoutonCopier, Carte, CLASSES_SAISIE, Champ, ChoixCartes, Deplie, Encadre, EtatVide, Frise, Icone, Ligne, Modale, Montant,
   type TonBadge, type TonCarte, type TonEncadre, type VarianteBouton,
 } from '@/components/coproprietaire-dashboard/ui'
 
@@ -58,6 +58,19 @@ describe('socle du portail : HTML sans fournisseur de thème', () => {
   it('Champ', () => {
     expect(html(<Champ id="f" etiquette="Nom" aide="Aide"><input id="f" className={CLASSES_SAISIE} /></Champ>)).toMatchSnapshot()
     expect(html(<Champ id="f" etiquette="Nom" erreur="Erreur"><input id="f" /></Champ>)).toMatchSnapshot()
+  })
+  it('BoutonCopier (état initial)', () => { expect(html(<BoutonCopier texte="x" libelle="Copier" libelleCopie="Copié" />)).toMatchSnapshot() })
+  it('Encadre : rôle status explicite sur les tons d’erreur et d’avertissement, rôle alert sur les autres', () => {
+    for (const ton of TONS_ENCADRE) expect(html(<Encadre ton={ton} role="status">Message</Encadre>)).toMatchSnapshot()
+    expect(html(<Encadre ton="info" role="alert">Message</Encadre>)).toMatchSnapshot()
+  })
+  it('Champ : aide ET erreur (l’erreur l’emporte), sans aide ni erreur', () => {
+    expect(html(<Champ id="f" etiquette="Nom" aide="Aide" erreur="Erreur"><input id="f" /></Champ>)).toMatchSnapshot()
+    expect(html(<Champ id="f" etiquette="Nom"><input id="f" /></Champ>)).toMatchSnapshot()
+  })
+  it('ChoixCartes : valeur vide (aucun choix coché), sans option', () => {
+    expect(html(<ChoixCartes nom="n" legende="Question" valeur="" onChange={() => {}} options={[{ valeur: 'a', libelle: 'A' }, { valeur: 'b', libelle: 'B', description: 'db' }]} />)).toMatchSnapshot()
+    expect(html(<ChoixCartes nom="n" legende="Question" valeur="" onChange={() => {}} options={[]} />)).toMatchSnapshot()
   })
   it('CLASSES_SAISIE', () => { expect(CLASSES_SAISIE).toMatchSnapshot() })
 })

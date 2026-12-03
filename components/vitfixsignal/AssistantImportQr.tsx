@@ -562,7 +562,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
             <input type="checkbox" checked={adresseComplete} onChange={(e) => { setAdresseComplete(e.target.checked); setVerifie(null) }} className="h-5 w-5 shrink-0 accent-[#0D0D0D]" />
             <span>{I.adresseComplete}</span>
           </label>
-          <Bouton variante="principal" icone="check" disabled={!cabinet || occupe !== null} onClick={() => { void verifier() }}>
+          <Bouton variante="secondaire" icone="check" disabled={!cabinet || occupe !== null} onClick={() => { void verifier() }}>
             {occupe === 'verification' ? I.verification : I.verifier}
           </Bouton>
         </section>
@@ -584,7 +584,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
             <Carte ton="ambre" titre={remplir(I.inconnus, { n: inconnus.length })} sousTitre={I.inconnusAide} className="space-y-3">
               <div className="space-y-3">
               {inconnusDansDomaines.map((g) => (
-                <Champ key={g.email} id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })}>
+                <Champ key={g.email} id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })} question>
                   <input
                     id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE_QR}
                     onChange={(e) => setNomsInconnus((n) => ({ ...n, [g.email]: e.target.value }))}
@@ -594,7 +594,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
               {inconnusHorsDomaines.length > 0 && <p className="text-sm text-[#7A4D00]">{I.horsDomaineFiches}</p>}
               {inconnusHorsDomaines.map((g) => (
                 <div key={g.email} className="space-y-2">
-                  <Champ id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })}>
+                  <Champ id={`${idBase}-inconnu-${g.email}`} etiquette={remplir(I.nomInconnu, { email: g.email })} question>
                     <input
                       id={`${idBase}-inconnu-${g.email}`} value={nomsInconnus[g.email] ?? g.nomPropose} maxLength={120} className={CLASSES_SAISIE_QR}
                       onChange={(e) => setNomsInconnus((n) => ({ ...n, [g.email]: e.target.value }))}
@@ -658,7 +658,7 @@ export default function AssistantImportQr({ cabinets, origine, onFermer, onImpor
           </Encadre>
           {resultat.exports.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <Bouton variante="secondaire" icone="documents" disabled={occupe !== null} onClick={() => { void telechargerAffiches() }}>{I.affiches}</Bouton>
+              <Bouton variante="fort" icone="documents" disabled={occupe !== null} onClick={() => { void telechargerAffiches() }}>{I.affiches}</Bouton>
               <Bouton variante="secondaire" icone="documents" onClick={exporter}>{I.export}</Bouton>
             </div>
           )}

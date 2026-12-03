@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { motDePasseConforme } from '@/lib/auth/lien-email'
 import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
-import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
+import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, CLASSES_TITRE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import { accepterAccesQr, contesterAccesQr, lireLienAccesQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
 import { TEXTES_INVITATION_ACCES_QR as T } from '@/lib/vitfixsignal/affichage-gestion'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
@@ -193,9 +193,8 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
   return (
     <EnveloppeApparenceQr variante="public" lang="fr" className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-10">
       <div className={CLASSES_CARTE_PAGE_QR}>
-        <BandeLogoQr />
-        {logo && <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}
-        <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]">{T.titre}</h1>
+        {logo ? <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" /> : <BandeLogoQr />}
+        <h1 className={CLASSES_TITRE_PAGE_QR}>{T.titre}</h1>
         <div className="mt-5 space-y-4">
           {etat.statut === 'lecture' && <p role="status" className="text-base text-[#555555]">{T.verification}</p>}
 
@@ -236,7 +235,7 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
                         type="button"
                         onClick={() => setVoir((v) => !v)}
                         aria-label={voir ? T.masquer : T.afficher}
-                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]"
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]!"
                       >
                         {voir ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                       </button>

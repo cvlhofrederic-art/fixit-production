@@ -626,7 +626,7 @@ export default function FormulaireDiffusionQr({
               )}
               {avecNomBatiment && (
                 <div>
-                  <Champ id={ids.nomBatiment} etiquette={TD.portee.nomBatiment} aide={TD.portee.nomAide}>
+                  <Champ id={ids.nomBatiment} etiquette={TD.portee.nomBatiment} aide={TD.portee.nomAide} question>
                     <input
                       id={ids.nomBatiment} value={nomBatiment} maxLength={50} autoComplete="off" className={CLASSES_SAISIE_QR}
                       aria-invalid={invalide('nomBatiment')} aria-describedby={decrire(`${ids.nomBatiment}-aide`, erreurs.nomBatiment && `${ids.nomBatiment}-erreur`)}
@@ -638,7 +638,7 @@ export default function FormulaireDiffusionQr({
               )}
               {avecNomEtage && (
                 <div>
-                  <Champ id={ids.nomEtage} etiquette={TD.portee.nomEtage} aide={TD.portee.nomAide}>
+                  <Champ id={ids.nomEtage} etiquette={TD.portee.nomEtage} aide={TD.portee.nomAide} question>
                     <input
                       id={ids.nomEtage} value={nomEtage} maxLength={50} autoComplete="off" className={CLASSES_SAISIE_QR}
                       aria-invalid={invalide('nomEtage')} aria-describedby={decrire(`${ids.nomEtage}-aide`, erreurs.nomEtage && `${ids.nomEtage}-erreur`)}
@@ -663,7 +663,7 @@ export default function FormulaireDiffusionQr({
           <legend className="px-1 text-base font-semibold text-[#0D0D0D]">{TD.instruction.legende}</legend>
           <p id={ids.aideInstruction} className="text-sm text-[#555555]">{TD.instruction.aide}</p>
           <div>
-            <Champ id={ids.reference} etiquette={TD.instruction.reference}>
+            <Champ id={ids.reference} etiquette={TD.instruction.reference} question>
               <input
                 id={ids.reference} value={reference} maxLength={200} autoComplete="off" className={CLASSES_SAISIE_QR}
                 aria-invalid={invalide('reference')} aria-describedby={decrire(ids.aideInstruction, erreurs.reference && `${ids.reference}-erreur`)}
@@ -673,7 +673,7 @@ export default function FormulaireDiffusionQr({
             {erreurChamp('reference')}
           </div>
           <div>
-            <Champ id={ids.date} etiquette={TD.instruction.date}>
+            <Champ id={ids.date} etiquette={TD.instruction.date} question>
               <input
                 id={ids.date} type="date" value={dateInstruction} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE_QR}
                 aria-invalid={invalide('date')} aria-describedby={decrire(erreurs.date && `${ids.date}-erreur`)}

@@ -92,7 +92,7 @@ export default function FenetreDepartGestionnaireQr({
         <section className="space-y-3">
           <h3 className="text-base font-bold text-[#0D0D0D]">{remplir(G.depart.seul, { n: groupes.seul.length })}</h3>
           {groupes.seul.length > 1 && (
-            <Champ id={`${idBase}-meme`} etiquette={G.depart.memePourToutes}>
+            <Champ id={`${idBase}-meme`} etiquette={G.depart.memePourToutes} question>
               <select
                 id={`${idBase}-meme`} value={meme} className={CLASSES_SAISIE_QR}
                 onChange={(e) => {
@@ -107,7 +107,7 @@ export default function FenetreDepartGestionnaireQr({
           <ul className="space-y-3">
             {groupes.seul.map((a, i) => (
               <li key={a.coproprieteId}>
-                <Champ id={`${idBase}-${i}`} etiquette={remplir(G.depart.successeur, { nom: a.nom })}>
+                <Champ id={`${idBase}-${i}`} etiquette={remplir(G.depart.successeur, { nom: a.nom })} question>
                   <select
                     id={`${idBase}-${i}`} value={choix[a.coproprieteId] ?? ''} className={CLASSES_SAISIE_QR}
                     onChange={(e) => setChoix((c) => ({ ...c, [a.coproprieteId]: e.target.value }))}

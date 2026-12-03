@@ -2,8 +2,8 @@
 //
 // Logo d'un cabinet client (demande du 13/11/2026), non-régression : SANS logo (cabinet qui n'en a pas, ou
 // migration 20261114 non appliquée), l'espace du cabinet (connexion, suivi, invitation, confirmation d'adresse) et la
-// page publique ouverte par le QR code rendent EXACTEMENT le même DOM qu'avant le logo. Les instantanés ci-dessous ont
-// été écrits sur le code d'avant le logo (commit 055e7f24) : ils ne doivent plus bouger.
+// page publique ouverte par le QR code rendent la MÊME structure qu'avant le logo (hors apparence du 02/12/2026, voir plus bas). Les instantanés ci-dessous ont
+// été écrits sur le code d'avant le logo (commit 055e7f24) ; régénérés ensuite pour l'apparence.
 // Seule exception, voulue et sans lien avec le logo : les corrections d'affichage du 20/11/2026 (point h-02 validé)
 // changent des classes de la coquille de l'espace, avec ou sans logo — sous-titre de la barre latérale
 // (truncate → line-clamp-2 break-words), rangée de l'en-tête (flex-wrap), bloc de ses textes (grow), première et
@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('sans logo : DOM identique à celui d’avant le logo', () => {
+describe('sans logo : structure identique à celle d’avant le logo (apparence du 02/12/2026)', () => {
   it('connexion professionnelle du cabinet : en-tête de la carte (icône, nom du cabinet, titre)', async () => {
     window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
     const { container } = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET)} />)
@@ -74,44 +74,22 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
         <div
           class="-mx-6 -mt-6 mb-6 bg-[#0D0D0D] px-6 py-[18px] md:-mx-8 md:-mt-8 md:mb-8 md:px-8 md:py-[22px]"
         >
-          <span
-            aria-label="Vitfix Signal"
-            class="inline-flex items-baseline gap-[0.3em] whitespace-nowrap leading-none font-[family-name:var(--font-montserrat)] text-2xl md:text-[27px]"
-            role="img"
-          >
-            <span
-              aria-hidden="true"
-              class="font-black tracking-[-0.03em] text-white"
-            >
-              <b
-                class="font-black text-[#FFD600]"
-              >
-                VIT
-              </b>
-              FIX
-            </span>
-            <span
-              aria-hidden="true"
-              class="font-extrabold tracking-[-0.02em] text-white"
-            >
-              Signal
-            </span>
-          </span>
-        </div>,
-        <p
-          class="mb-3"
-        >
-          <span
-            class="inline-flex min-h-[26px] max-w-full items-center rounded-full bg-[#FFD600] px-[13px] py-[3px] font-[family-name:var(--font-montserrat)] text-[12.5px] font-bold leading-snug text-[#0D0D0D]"
+          <p
+            class="font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-white md:text-[27px]"
           >
             Cabinet Exemple
-          </span>
-        </p>,
+          </p>
+        </div>,
         <h1
-          class="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D] md:text-3xl"
+          class="font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-[#0D0D0D] md:text-3xl"
         >
           Connexion professionnelle
         </h1>,
+        <p
+          class="mt-2 text-base text-[#555555]"
+        >
+          Espace réservé aux professionnels. Connectez-vous avec votre adresse e-mail et votre mot de passe.
+        </p>,
       ]
     `)
   })
@@ -139,10 +117,10 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
             >
               <span
                 aria-hidden="true"
-                class="font-black tracking-[-0.03em] text-white"
+                class="font-black leading-[1]! tracking-[-0.03em] text-white"
               >
                 <b
-                  class="font-black text-[#FFD600]"
+                  class="font-black leading-[1]! text-[#FFD600]"
                 >
                   VIT
                 </b>
@@ -150,14 +128,14 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
               </span>
               <span
                 aria-hidden="true"
-                class="font-extrabold tracking-[-0.02em] text-white"
+                class="font-extrabold leading-[1]! tracking-[-0.02em] text-white"
               >
                 Signal
               </span>
             </span>
           </div>
           <h1
-            class="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]"
+            class="font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-[#0D0D0D]"
           >
             Ouverture de votre accès
           </h1>
@@ -191,7 +169,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                   <input
                     aria-describedby="qr-invitation-mot-de-passe-aide"
                     autocomplete="new-password"
-                    class="block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B] focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D] focus:ring-2 focus:ring-[#FFD600] pr-14"
+                    class="block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B]! focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D]! focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! focus:ring-2 focus:ring-[#FFD600] pr-14"
                     id="qr-invitation-mot-de-passe"
                     name="password"
                     required=""
@@ -200,7 +178,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                   />
                   <button
                     aria-label="Afficher les mots de passe"
-                    class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]"
+                    class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]!"
                     type="button"
                   >
                     <svg
@@ -243,7 +221,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                 </label>
                 <input
                   autocomplete="new-password"
-                  class="block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B] focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D] focus:ring-2 focus:ring-[#FFD600]"
+                  class="block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B]! focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D]! focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! focus:ring-2 focus:ring-[#FFD600]"
                   id="qr-invitation-confirmation"
                   name="password-confirmation"
                   required=""
@@ -278,7 +256,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                 class="flex flex-col gap-3 sm:flex-row"
               >
                 <button
-                  class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D] disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]  border-[1.5px] border-[#FFD600] bg-[#FFD600] text-[#0D0D0D] hover:bg-[#FFDE33] flex-1"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!  border-[1.5px] border-[#FFD600] bg-[#FFD600] text-[#0D0D0D] hover:bg-[#FFDE33] flex-1"
                   type="submit"
                 >
                   <svg
@@ -303,7 +281,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                   </span>
                 </button>
                 <button
-                  class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D] disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] flex-1"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] flex-1"
                   type="button"
                 >
                   <span>
@@ -341,10 +319,10 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
             >
               <span
                 aria-hidden="true"
-                class="font-black tracking-[-0.03em] text-white"
+                class="font-black leading-[1]! tracking-[-0.03em] text-white"
               >
                 <b
-                  class="font-black text-[#FFD600]"
+                  class="font-black leading-[1]! text-[#FFD600]"
                 >
                   VIT
                 </b>
@@ -352,14 +330,14 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
               </span>
               <span
                 aria-hidden="true"
-                class="font-extrabold tracking-[-0.02em] text-white"
+                class="font-extrabold leading-[1]! tracking-[-0.02em] text-white"
               >
                 Signal
               </span>
             </span>
           </div>
           <h1
-            class="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]"
+            class="font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-[#0D0D0D]"
           >
             Confirmation de votre adresse
           </h1>
@@ -380,7 +358,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
               class="flex flex-col gap-3 sm:flex-row"
             >
               <button
-                class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D] disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]  border-[1.5px] border-[#FFD600] bg-[#FFD600] text-[#0D0D0D] hover:bg-[#FFDE33] flex-1"
+                class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!  border-[1.5px] border-[#FFD600] bg-[#FFD600] text-[#0D0D0D] hover:bg-[#FFDE33] flex-1"
                 type="button"
               >
                 <svg
@@ -405,7 +383,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
                 </span>
               </button>
               <button
-                class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D] disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] flex-1"
+                class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-[18px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] flex-1"
                 type="button"
               >
                 <span>
@@ -440,10 +418,10 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
             >
               <span
                 aria-hidden="true"
-                class="font-black tracking-[-0.03em] text-white"
+                class="font-black leading-[1]! tracking-[-0.03em] text-white"
               >
                 <b
-                  class="font-black text-[#FFD600]"
+                  class="font-black leading-[1]! text-[#FFD600]"
                 >
                   VIT
                 </b>
@@ -451,7 +429,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
               </span>
               <span
                 aria-hidden="true"
-                class="font-extrabold tracking-[-0.02em] text-white"
+                class="font-extrabold leading-[1]! tracking-[-0.02em] text-white"
               >
                 Signal
               </span>
@@ -492,10 +470,10 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
         >
           <span
             aria-hidden="true"
-            class="font-black tracking-[-0.03em] text-white"
+            class="font-black leading-[1]! tracking-[-0.03em] text-white"
           >
             <b
-              class="font-black text-[#FFD600]"
+              class="font-black leading-[1]! text-[#FFD600]"
             >
               VIT
             </b>
@@ -503,7 +481,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
           </span>
           <span
             aria-hidden="true"
-            class="font-extrabold tracking-[-0.02em] text-white"
+            class="font-extrabold leading-[1]! tracking-[-0.02em] text-white"
           >
             Signal
           </span>
@@ -554,7 +532,7 @@ describe('sans logo : DOM identique à celui d’avant le logo', () => {
             class="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
           >
             <button
-              class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D] disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] "
+              class="inline-flex items-center justify-center gap-2 rounded-lg font-[family-name:var(--font-montserrat)] font-bold leading-tight transition-colors min-h-[44px] px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!  border-[1.5px] border-[#FFD600] bg-white text-[#0D0D0D] hover:bg-[#FFF5C4] rounded-[30px]!"
               type="button"
             >
               <svg

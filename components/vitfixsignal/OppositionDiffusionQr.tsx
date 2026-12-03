@@ -49,7 +49,7 @@ export default function OppositionDiffusionQr({
     <div className="space-y-3 rounded-xl border border-[#EFEFEF] p-4" aria-busy={occupe}>
       <Encadre ton="avertissement">{t.aide}</Encadre>
       <div>
-        <Champ id={idDate} etiquette={t.date}>
+        <Champ id={idDate} etiquette={t.date} question>
           <input
             id={idDate} type="date" value={date} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE_QR}
             aria-invalid={erreurDate ? true : undefined} aria-describedby={erreurDate ? `${idDate}-erreur` : undefined}

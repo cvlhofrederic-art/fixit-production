@@ -23,6 +23,7 @@ import {
   rappelMoisDiffusionQr, type CoproprieteEcranDiffusionQr, type GardeDiffusionQr, type ProfilDiffusionQr,
 } from '@/lib/vitfixsignal/affichage-ecran-diffusion'
 import { lignesIssueEnvoiDiffusionQr, messageEchecDiffusionQr, poursuivreEnvoiDiffusionQr } from '@/components/vitfixsignal/envoiDiffusionQr'
+import { CLASSES_BOUTON_SUR_ENCADRE_QR } from '@/components/vitfixsignal/apparence'
 
 type Liste =
   | { etat: 'chargement' }
@@ -192,8 +193,8 @@ function LigneHistoriqueQr({
           <Encadre ton="avertissement">
             <p>{remplir(h.aConfirmer, { date: dateHeureParis(reprise.creeLe) })}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Bouton variante="principal" petit onClick={onConfirmer}>{h.confirmerReprise}</Bouton>
-              <Bouton variante="secondaire" petit onClick={onAnnulerReprise}>{TD.boutons.annuler}</Bouton>
+              <Bouton variante="fort" petit onClick={onConfirmer}>{h.confirmerReprise}</Bouton>
+              <Bouton variante="secondaire" petit className={CLASSES_BOUTON_SUR_ENCADRE_QR} onClick={onAnnulerReprise}>{TD.boutons.annuler}</Bouton>
             </div>
           </Encadre>
         </div>

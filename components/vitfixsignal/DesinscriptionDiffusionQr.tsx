@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
-import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
+import { BandeNeutreQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, CLASSES_TITRE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import {
   lireLienDesinscriptionQr, opposerDesinscriptionQr, opposerParAdresseDesinscriptionQr, reprendreDesinscriptionQr,
   type CodeDesinscriptionQr, type LectureDesinscriptionQr,
@@ -319,8 +319,8 @@ export default function DesinscriptionDiffusionQr({
   return (
     <EnveloppeApparenceQr variante="public" balise="main" lang={langue} className="flex min-h-screen items-start justify-center bg-white px-4 py-10 sm:items-center">
       <div className={CLASSES_CARTE_PAGE_QR}>
-        <BandeLogoQr />
-        <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]">{T.titre}</h1>
+        <BandeNeutreQr />
+        <h1 className={CLASSES_TITRE_PAGE_QR}>{T.titre}</h1>
         <div className="mt-5 space-y-4">{contenu}</div>
         {politique && (
           <p className="mt-8 border-t border-[#EFEFEF] pt-4 text-sm text-[#555555]">

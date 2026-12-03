@@ -19,7 +19,7 @@ import { confirmerAdresseQr, contesterAdresseQr, lireLienConfirmationQr, type Co
 import { TEXTES_CONFIRMATION_QR as C } from '@/lib/vitfixsignal/affichage-gestion'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
-import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
+import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_TITRE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 
 /** Jeton signé du lien (lib/equipe) : 48 hexadécimaux, un point, 64 hexadécimaux. */
 const FORMAT_JETON_LIEN_QR = /^[a-f0-9]{48}\.[a-f0-9]{64}$/
@@ -124,9 +124,8 @@ export default function ConfirmationAdresseQr({ identifiant, logo = null }: Read
   return (
     <EnveloppeApparenceQr variante="public" lang="fr" className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-10">
       <div className={CLASSES_CARTE_PAGE_QR}>
-        <BandeLogoQr />
-        {logo && <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}
-        <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]">{C.titre}</h1>
+        {logo ? <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" /> : <BandeLogoQr />}
+        <h1 className={CLASSES_TITRE_PAGE_QR}>{C.titre}</h1>
         <div className="mt-5 space-y-4">
           {etat.statut === 'lecture' && <p role="status" className="text-base text-[#555555]">{C.verification}</p>}
 

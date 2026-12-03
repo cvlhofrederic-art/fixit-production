@@ -1,3 +1,5 @@
+'use client'
+
 // ── Apparence de « Vitfix Signal » ───────────────────────────────────────────
 //
 // Décision du 02/12/2026 (maquettes validées par écrit par le référent métier) : Vitfix Signal prend les couleurs et
@@ -12,13 +14,16 @@
 // contour des champs #858585 (3,69:1 sur blanc), jaune doux #FFF5C4. Jamais de texte jaune sur fond clair ; focus visible ;
 // cibles de 44 px au moins. Titres Montserrat 900, interface Montserrat 600 à 800 (variable --font-montserrat posée par
 // la coquille racine), texte DM Sans (police du site).
+//
+// Priorité sur app/globals.css (commun au site, non modifié) : ses règles sans calque (contour de focus #FFC107, opacité des
+// boutons désactivés, couleur des textes d'exemple, interligne des p et span) l'emportent sur les utilitaires Tailwind ;
+// les classes qui doivent gagner portent donc « ! » (important).
 
 import type { ReactNode } from 'react'
 import { FournisseurThemeUi, THEME_UI_DEFAUT, type ThemeUi } from '@/components/coproprietaire-dashboard/ui'
 
 /** Police des titres et de l'interface (Montserrat, servie par app/polices.css). */
 export const POLICE_TITRE_QR = 'font-[family-name:var(--font-montserrat)]'
-
 
 const ETIQUETTE_BASE = POLICE_TITRE_QR + ' mb-[7px] block font-bold uppercase leading-snug tracking-[0.08em] text-[#555555]'
 
@@ -48,8 +53,8 @@ function themeSignal(tailleEtiquette: 'text-[13px]' | 'text-[11.5px]'): ThemeUi 
       base: 'inline-flex items-center justify-center gap-2 rounded-lg ' + POLICE_TITRE_QR + ' font-bold leading-tight transition-colors',
       petit: 'min-h-[44px] px-3 text-sm',
       normal: 'min-h-[44px] px-[18px] text-sm',
-      focus: 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]',
-      desactive: 'disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B]',
+      focus: 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg!',
+      desactive: 'disabled:cursor-not-allowed disabled:border-[#EFEFEF] disabled:bg-[#EFEFEF] disabled:text-[#6B6B6B] disabled:opacity-100!',
       variantes: {
         principal: 'border-[1.5px] border-[#FFD600] bg-[#FFD600] text-[#0D0D0D] hover:bg-[#FFDE33]',
         fort: 'border-[1.5px] border-[#0D0D0D] bg-[#0D0D0D] text-white hover:bg-[#2A2A2A]',
@@ -89,7 +94,7 @@ function themeSignal(tailleEtiquette: 'text-[13px]' | 'text-[11.5px]'): ThemeUi 
     montant: POLICE_TITRE_QR + ' font-black tabular-nums text-[#0D0D0D]',
     deplie: {
       conteneur: 'group rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-white',
-      resume: 'flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 rounded-[14px] px-4 py-2 text-base ' + POLICE_TITRE_QR + ' font-bold text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]',
+      resume: 'flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 rounded-[14px] px-4 py-2 text-base ' + POLICE_TITRE_QR + ' font-bold text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]!',
     },
     modale: {
       dialogue: d.modale.dialogue,
@@ -122,7 +127,7 @@ export const THEME_SIGNAL_PUBLIC: ThemeUi = themeSignal('text-[13px]')
 
 /** Champ de saisie : fond #FAFAFA, contour #858585 de 1,5 px, 48 px, 16 px (pas de zoom automatique sur iPhone), focus noir + jaune. */
 export const CLASSES_SAISIE_QR =
-  'block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B] focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D] focus:ring-2 focus:ring-[#FFD600]'
+  'block min-h-[48px] w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-4 py-[11px] text-base leading-snug text-[#0D0D0D] placeholder:text-[#6B6B6B]! focus:border-[#0D0D0D] focus:bg-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#0D0D0D]! focus-visible:outline-[#0D0D0D]! focus-visible:rounded-lg! focus:ring-2 focus:ring-[#FFD600]'
 
 /** Surtitre : pastille jaune, texte noir, bas de casse (jamais de jaune sur fond clair, jamais de capitales forcées). */
 export const CLASSES_PASTILLE_QR =
@@ -130,23 +135,23 @@ export const CLASSES_PASTILLE_QR =
 
 /** Lien souligné en noir (« Mot de passe oublié ? », liens des pages publiques). */
 export const CLASSES_LIEN_QR =
-  POLICE_TITRE_QR + ' inline-flex min-h-[44px] items-center text-sm font-bold text-[#0D0D0D] underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]'
+  POLICE_TITRE_QR + ' inline-flex min-h-[44px] items-center text-sm font-bold text-[#0D0D0D] underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D0D0D]!'
 
 /** Étiquette de rubrique en capitales (« Afficher », « Lien ouvert par le QR code ») : même style que les étiquettes de champ de l'espace. */
 export const CLASSES_ETIQUETTE_RUBRIQUE_QR =
   POLICE_TITRE_QR + ' text-[11.5px] font-bold uppercase leading-snug tracking-[0.08em] text-[#555555]'
 
-/** Tuile grise (texte d'explication, bloc de description). */
-export const CLASSES_TUILE_QR = 'rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-5 py-[18px]'
+/** Bouton « secondaire » posé dans un encadré jaune doux ou ambre : contour noir visible, et fond blanc au survol (le jaune doux serait invisible). */
+export const CLASSES_BOUTON_SUR_ENCADRE_QR = 'border-[#0D0D0D]! hover:bg-white!'
 
-/** Interface (boutons de barre, menus) : Montserrat. */
+/** Menus de l'espace (Montserrat). */
 export const CLASSES_MENU_QR = {
   /** Barre latérale noire ; l'entrée ouverte est sur fond jaune. */
   lateral: {
     nav: 'flex-1 overflow-y-auto px-3 pb-[18px] pt-1',
     liste: 'space-y-1',
-    lien: 'flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 ' + POLICE_TITRE_QR + ' text-[14.5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFD600]',
-    actif: 'bg-[#FFD600] font-bold text-[#0D0D0D] focus-visible:outline-white',
+    lien: 'flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 ' + POLICE_TITRE_QR + ' text-[14.5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFD600]!',
+    actif: 'bg-[#FFD600] font-bold text-[#0D0D0D] focus-visible:outline-white!',
     inactif: 'font-semibold text-[#ECECE8] hover:bg-white/10 hover:text-white',
   },
   /** Barre du bas (téléphone) : noire, vue ouverte en jaune. */
@@ -157,7 +162,7 @@ export const CLASSES_MENU_QR = {
     inactif: 'font-medium text-[#ECECE8]',
     puceActive: 'bg-[#FFD600] text-[#0D0D0D]',
     puce: 'flex h-[26px] w-11 items-center justify-center rounded-[13px]',
-    focus: 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFD600]',
+    focus: 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFD600]!',
   },
 } as const
 
@@ -171,23 +176,45 @@ export const CLASSES_MENU_QR = {
 export function LogoVitfixSignal({ className = '' }: Readonly<{ className?: string }>) {
   return (
     <span role="img" aria-label="Vitfix Signal" className={'inline-flex items-baseline gap-[0.3em] whitespace-nowrap leading-none ' + POLICE_TITRE_QR + ' ' + className}>
-      <span aria-hidden="true" className="font-black tracking-[-0.03em] text-white"><b className="font-black text-[#FFD600]">VIT</b>FIX</span>
-      <span aria-hidden="true" className="font-extrabold tracking-[-0.02em] text-white">Signal</span>
+      <span aria-hidden="true" className="font-black leading-[1]! tracking-[-0.03em] text-white"><b className="font-black leading-[1]! text-[#FFD600]">VIT</b>FIX</span>
+      <span aria-hidden="true" className="font-extrabold leading-[1]! tracking-[-0.02em] text-white">Signal</span>
     </span>
   )
 }
+
+/** Titre (h1) des pages sans coquille : Montserrat 900, 24 px. */
+export const CLASSES_TITRE_PAGE_QR = POLICE_TITRE_QR + ' text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-[#0D0D0D]'
 
 /** Carte centrée des pages sans coquille (connexion, invitation, confirmation d'adresse, désinscription). */
 export const CLASSES_CARTE_PAGE_QR =
   'w-full max-w-lg overflow-hidden rounded-2xl border-[0.75px] border-[#EFEFEF] bg-white p-6 shadow-[0_4px_30px_rgba(0,0,0,0.10)] md:p-8'
 
-/** Bande noire en tête d'une carte de page (logo sur noir), à poser en premier dans une carte CLASSES_CARTE_PAGE_QR. */
+const CLASSES_BANDE_QR = '-mx-6 -mt-6 mb-6 bg-[#0D0D0D] px-6 py-[18px] md:-mx-8 md:-mt-8 md:mb-8 md:px-8 md:py-[22px]'
+
+/**
+ * Bande noire en tête d'une carte de page (logo sur noir), à poser en premier dans une carte CLASSES_CARTE_PAGE_QR. Réservée à
+ * la connexion générale et aux pages qui nomment déjà Vitfix et n'ont pas de logo de cabinet.
+ */
 export function BandeLogoQr() {
   return (
-    <div className="-mx-6 -mt-6 mb-6 bg-[#0D0D0D] px-6 py-[18px] md:-mx-8 md:-mt-8 md:mb-8 md:px-8 md:py-[22px]">
+    <div className={CLASSES_BANDE_QR}>
       <LogoVitfixSignal className="text-2xl md:text-[27px]" />
     </div>
   )
+}
+
+/** Bande noire portant le nom d'un cabinet (connexion d'un cabinet sans logo) : aucune marque Vitfix. */
+export function BandeNomQr({ nom }: Readonly<{ nom: string }>) {
+  return (
+    <div className={CLASSES_BANDE_QR}>
+      <p className={POLICE_TITRE_QR + ' text-2xl font-black leading-[1.15]! tracking-[-0.03em] text-white md:text-[27px]'}>{nom}</p>
+    </div>
+  )
+}
+
+/** Bande noire neutre, sans texte ni logo (page qui ne porte aucune marque Vitfix : désinscription, décision F3). */
+export function BandeNeutreQr() {
+  return <div aria-hidden="true" className="-mx-6 -mt-6 mb-6 h-3 bg-[#0D0D0D] md:-mx-8 md:-mt-8 md:mb-8" />
 }
 
 // ── Enveloppe ────────────────────────────────────────────────────────────────
@@ -216,4 +243,3 @@ export function EnveloppeApparenceQr({ variante = 'espace', balise = 'div', id, 
     </FournisseurThemeUi>
   )
 }
-

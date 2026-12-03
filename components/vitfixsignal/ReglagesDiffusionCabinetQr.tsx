@@ -179,7 +179,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
     const decrit = [aide ? `${id(cle)}-aide` : null, refus ? `${id(cle)}-erreur` : null].filter((x): x is string => x !== null).join(' ')
     return (
       <div>
-        <Champ id={id(cle)} etiquette={etiquette} aide={aide}>
+        <Champ id={id(cle)} etiquette={etiquette} aide={aide} question>
           <input
             id={id(cle)} type={type} value={saisie[cle]} autoComplete="off" spellCheck={false} className={CLASSES_SAISIE_QR}
             max={type === 'date' ? aujourdhuiParisEcranQr() : undefined} aria-describedby={decrit || undefined}

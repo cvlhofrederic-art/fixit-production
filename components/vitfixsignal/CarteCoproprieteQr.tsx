@@ -29,7 +29,7 @@
 import { useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, BoutonCopier, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
-import { CLASSES_ETIQUETTE_RUBRIQUE_QR } from '@/components/vitfixsignal/apparence'
+import { CLASSES_BOUTON_SUR_ENCADRE_QR, CLASSES_ETIQUETTE_RUBRIQUE_QR } from '@/components/vitfixsignal/apparence'
 import QrCodeSvg from '@/components/vitfixsignal/QrCodeSvg'
 import { urlSignalementQr, type CoproprieteQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_TABLEAU_QR as T, dateHeureParis, destinatairesAffichesQr, resumeCompteursQr } from '@/lib/vitfixsignal/affichage'
@@ -270,7 +270,7 @@ function CarteSuperAdminQr({
               <p>{remplir(T.derniereAdresseProposee, { date: dateHeureParis(proposee.le), adresse: proposee.adresse })}</p>
               {onUtiliserAdresse && (
                 <div className="mt-2">
-                  <Bouton variante="secondaire" icone="adresse" petit disabled={enregistrement} onClick={() => { void utiliserAdresse() }}>
+                  <Bouton variante="secondaire" icone="adresse" petit className={CLASSES_BOUTON_SUR_ENCADRE_QR} disabled={enregistrement} onClick={() => { void utiliserAdresse() }}>
                     {enregistrement ? T.enregistrementAdresse : T.utiliserAdresse}
                   </Bouton>
                 </div>

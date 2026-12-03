@@ -25,7 +25,7 @@ import { createPortal } from 'react-dom'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Bouton, Encadre, Modale } from '@/components/coproprietaire-dashboard/ui'
 import FormulaireDiffusionQr from '@/components/vitfixsignal/FormulaireDiffusionQr'
-import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
+import { CLASSES_BOUTON_SUR_ENCADRE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import HistoriqueDiffusionsQr from '@/components/vitfixsignal/HistoriqueDiffusionsQr'
 import { DELAI_REPRISE_DIFFUSION_MS } from '@/components/vitfixsignal/envoiDiffusionQr'
 import {
@@ -147,7 +147,7 @@ export default function FenetreDiffusionQr({
               <p className="mt-1">{TD.fermeture.aide}</p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <Bouton variante="danger" petit onClick={() => { setAvis(null); executer(suiteAbandon) }}>{TD.fermeture.abandonner}</Bouton>
-                <Bouton variante="secondaire" petit data-continuer="" onClick={() => setAvis(null)}>{TD.fermeture.continuer}</Bouton>
+                <Bouton variante="secondaire" petit className={CLASSES_BOUTON_SUR_ENCADRE_QR} data-continuer="" onClick={() => setAvis(null)}>{TD.fermeture.continuer}</Bouton>
               </div>
             </Encadre>
           )}

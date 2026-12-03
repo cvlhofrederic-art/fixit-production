@@ -393,7 +393,7 @@ function RattachementQr({ cabinets, coproprietes, onFait }: Readonly<PropsRattac
             </div>
           </div>
         ) : (
-          <Bouton variante="principal" icone="immeuble" onClick={demander}>{G.cabinets.rattacher}</Bouton>
+          <Bouton variante="secondaire" icone="immeuble" onClick={demander}>{G.cabinets.rattacher}</Bouton>
         )}
       </div>
     </Carte>

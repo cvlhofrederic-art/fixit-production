@@ -44,7 +44,7 @@ describe('chaque racine du module pose l’apparence', () => {
   })
 
   it('la connexion professionnelle passe par la page pleine (qui pose l’apparence, variante publique)', () => {
-    expect(lire('espace/ConnexionEspaceQr.tsx')).toMatch(/<PagePleineQr variante="public">/)
+    expect(lire('espace/ConnexionEspaceQr.tsx')).toMatch(/<PagePleineQr variante="public"/)
   })
 
   it('page publique du QR code : racine marquée, en-tête noir avec le logo, fond blanc', () => {
