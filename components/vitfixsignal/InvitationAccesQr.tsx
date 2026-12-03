@@ -264,7 +264,7 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
                         checked={politique}
                         onChange={(e) => setPolitique(e.target.checked)}
                         {...attributsErreur(ID_POLITIQUE, erreurs.politique)}
-                        className="h-5 w-5 accent-[#0D0D0D]"
+                        className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                       />
                       <span>
                         {T.politique}{' '}

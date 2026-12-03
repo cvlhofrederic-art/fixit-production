@@ -326,7 +326,7 @@ export default function ListeGestionnairesQr({
 
 // ── Filtres « Cabinet » et « Bureau » ─────────────────────────────────────────
 
-const CLASSES_FILTRE = 'min-h-[44px] rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]'
+const CLASSES_FILTRE = 'min-h-[44px] max-w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]'
 
 interface PropsFiltres {
   idBase: string

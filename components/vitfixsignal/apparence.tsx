@@ -106,7 +106,7 @@ function themeSignal(tailleEtiquette: 'text-[13px]' | 'text-[11.5px]'): ThemeUi 
       option: 'flex min-h-[52px] cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors',
       actif: 'border-[#0D0D0D] bg-[#FFF5C4]',
       inactif: 'border-[#858585] bg-[#FAFAFA] hover:border-[#0D0D0D]',
-      radio: 'mt-1 h-5 w-5 accent-[#0D0D0D]',
+      radio: 'mt-1 h-5 w-5 shrink-0 accent-[#0D0D0D]',
       libelle: 'block text-base font-medium text-[#0D0D0D]',
       description: 'block text-sm text-[#555555]',
     },
