@@ -374,6 +374,80 @@ describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes',
     expect(Array.from(blocEcriture().querySelectorAll('button'))).toEqual([bouton, boutonEcrire()])
   })
 
+  describe('« Replier la liste » : le bouton reste à l’écran', () => {
+    /** Bas du bandeau resté collé en haut de l'écran, qui couvre ce qui passe dessous. */
+    const BAS_BANDEAU = 48
+    const HAUTEUR_BOUTON = 36
+    const defiler = vi.fn()
+
+    /**
+     * jsdom ne calcule aucune mise en page : le bouton de la liste est à `hautOuvert` px du haut de l'écran tant qu'elle
+     * est ouverte, à `hautReplie` px une fois repliée (la page a raccourci). Hors de l'écran, aucun point n'est trouvé.
+     */
+    const simulerEcran = (bouton: HTMLElement, hautReplie: number, hautOuvert = 400) => {
+      vi.spyOn(bouton, 'getBoundingClientRect').mockImplementation(() => {
+        const top = bouton.getAttribute('aria-expanded') === 'true' ? hautOuvert : hautReplie
+        return { x: 0, y: top, left: 0, right: 160, top, bottom: top + HAUTEUR_BOUTON, width: 160, height: HAUTEUR_BOUTON, toJSON: () => ({}) }
+      })
+      const elementAuPoint = (_x: number, y: number): Element | null => {
+        if (y < 0 || y > window.innerHeight) return null
+        return y < BAS_BANDEAU ? document.body : bouton
+      }
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: elementAuPoint })
+      Object.defineProperty(bouton, 'scrollIntoView', { configurable: true, value: defiler })
+    }
+    /** Douze comptes, liste ouverte au clavier puis repliée ; rend le bouton. */
+    const ouvrirPuisReplier = async (hautReplie: number) => {
+      await rendreDouzeComptes()
+      const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+      simulerEcran(bouton, hautReplie)
+      bouton.focus()
+      deplier()
+      expect(defiler).not.toHaveBeenCalled()
+      fireEvent.click(bouton)
+      expect(texteDe(bouton)).toBe('Afficher les 12 comptes')
+      return bouton
+    }
+
+    beforeEach(() => defiler.mockReset())
+
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'elementFromPoint')
+    })
+
+    it.each([
+      ['au-dessus de l’écran', -98],
+      ['coupé par le haut de l’écran', -10],
+      ['sous le bandeau du haut', 8],
+      ['à moitié sous le bandeau du haut', BAS_BANDEAU - 10],
+      ['coupé par le bas de l’écran', window.innerHeight - 10],
+    ])('bouton %s : il est ramené à l’écran, sans animation imposée, et garde le focus', async (_cas, hautReplie) => {
+      const bouton = await ouvrirPuisReplier(hautReplie)
+      // Ni « smooth » ni autre réglage : le défilement suit celui de la page, sans animation.
+      expect(defiler.mock.calls).toEqual([[{ block: 'nearest' }]])
+      expect(document.activeElement).toBe(bouton)
+    })
+
+    it('à l’ouverture, la page ne bouge pas, même si le bouton descend sous l’écran', async () => {
+      await rendreDouzeComptes()
+      const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+      simulerEcran(bouton, 400, window.innerHeight + 500)
+      deplier()
+      expect(texteDe(bouton)).toBe('Replier la liste')
+      expect(defiler).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['juste sous le bandeau du haut', BAS_BANDEAU],
+      ['au milieu de l’écran', 300],
+      ['tout en bas de l’écran', window.innerHeight - HAUTEUR_BOUTON],
+    ])('bouton %s : la page ne bouge pas, le focus reste sur lui', async (_cas, hautReplie) => {
+      const bouton = await ouvrirPuisReplier(hautReplie)
+      expect(defiler).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(bouton)
+    })
+  })
+
   it('un autre appel choisi : la liste est de nouveau repliée', async () => {
     await preparerDossier(DOUZE_LOTS)
     const cle = await troisEcheances()

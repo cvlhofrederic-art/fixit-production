@@ -1,6 +1,7 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ConfirmerAppelModal, OuvrirExerciceModal } from '@/components/administrateur-judiciaire/modules/finances/appels/AppelsModals'
 import {
   COMPTES_APERCU_REPLIE,
@@ -236,6 +237,15 @@ function LigneEcriture({
 }
 
 /**
+ * Vrai si le haut et le bas de l'élément se voient : dans l'écran, et sans rien par-dessus (le bandeau du mode et, sur
+ * grand écran, la barre du haut y restent collés).
+ */
+function estVisible(element: HTMLElement): boolean {
+  const { left, width, top, bottom } = element.getBoundingClientRect()
+  return [top + 1, bottom - 1].every((y) => element.contains(document.elementFromPoint?.(left + width / 2, y)))
+}
+
+/**
  * Lignes de l'écriture (décision du 02/12/2026, points 1 et 2 de la page de validation de la PR) : le total de chaque
  * compte, puis une ligne par échéance (une seule échéance : la ligne du compte suffit). Au-delà de trois comptes, la liste
  * est repliée et un bouton affiche tout ; l'écriture enregistrée n'en dépend pas.
@@ -247,6 +257,14 @@ function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
   const repliable = comptes.length > COMPTES_APERCU_REPLIE
   const toutAfficher = deplie || !repliable
   const affiches = toutAfficher ? comptes : comptes.slice(0, COMPTES_APERCU_REPLIE)
+  /**
+   * Replier raccourcit la page : sur téléphone, le bouton sortait de l'écran. Il y est ramené s'il n'est plus visible
+   * (repli affiché d'abord : flushSync), par un défilement immédiat ; sinon la page ne bouge pas. Il garde le focus.
+   */
+  const basculer = ({ currentTarget: bouton }: ReactMouseEvent<HTMLButtonElement>) => {
+    flushSync(() => setDeplie(!deplie))
+    if (deplie && !estVisible(bouton)) bouton.scrollIntoView?.({ block: 'nearest' })
+  }
   return (
     <>
       <ul id={idListe} style={STYLE_LISTE_ECRITURE}>
@@ -272,7 +290,7 @@ function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
           ))}
       </ul>
       {repliable && (
-        <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} aria-expanded={deplie} aria-controls={idListe} onClick={() => setDeplie(!deplie)}>
+        <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} aria-expanded={deplie} aria-controls={idListe} onClick={basculer}>
           {deplie ? 'Replier la liste' : `Afficher les ${comptes.length} comptes`}
         </button>
       )}
