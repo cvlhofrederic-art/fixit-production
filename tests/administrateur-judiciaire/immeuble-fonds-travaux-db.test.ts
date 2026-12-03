@@ -13,6 +13,7 @@ import {
   DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES,
   type DonneesFondsTravauxImmeuble,
 } from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
+import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Données de l'immeuble lues par l'obligation du fonds de travaux (décision du 30/11/2026, point 6 de la PR 758) :
@@ -22,6 +23,8 @@ import {
  */
 
 const AUJOURDHUI = '2026-12-02'
+/** Année du jour du mode actif : celle que la base passe au domaine quand l'appelant ne donne pas de jour. */
+const ANNEE_EN_COURS = Number(DATE_DU_JOUR_ISO.slice(0, 4))
 
 const saisie = (surcharge: Partial<DonneesFondsTravauxImmeuble> = {}): DonneesFondsTravauxImmeuble => ({
   destination: 'habitation_partielle',
@@ -75,6 +78,18 @@ describe('Données de l’immeuble pour le fonds de travaux — lecture', () => 
   it('valeur enregistrée illisible : le champ est lu comme non renseigné', async () => {
     await repoImmeubles.create({ coproprieteId, donneesFondsTravaux: { ...saisie(), destination: 'bureaux' as never } })
     expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(saisie({ destination: null }))
+  })
+
+  it('année de construction enregistrée postérieure à l’année en cours : non renseignée (la lecture passe le jour courant au domaine)', async () => {
+    const immeuble = await repoImmeubles.create({ coproprieteId, donneesFondsTravaux: saisie({ anneeConstruction: ANNEE_EN_COURS + 1 }) })
+    expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(saisie({ anneeConstruction: null }))
+    await repoImmeubles.update(immeuble.id, { donneesFondsTravaux: saisie({ anneeConstruction: ANNEE_EN_COURS }) })
+    expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(saisie({ anneeConstruction: ANNEE_EN_COURS }))
+  })
+
+  it('nombre de lots énorme enregistré (hors de l’écran) : non renseigné', async () => {
+    await repoImmeubles.create({ coproprieteId, donneesFondsTravaux: saisie({ lotsLogements: 1e308 }) })
+    expect(await lireDonneesFondsTravauxDeLaCopropriete(coproprieteId)).toEqual(saisie({ lotsLogements: null }))
   })
 })
 
@@ -154,6 +169,25 @@ describe('Données de l’immeuble pour le fonds de travaux — enregistrement',
     await expect(
       enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ destination: 'bureaux' as never }), { aujourdhui: AUJOURDHUI }),
     ).rejects.toThrow(/Destination de l'immeuble inconnue/)
+    expect(await ajDb.immeubles.count()).toBe(0)
+  })
+
+  it('sans jour donné, le jour courant sert : année suivante refusée, rien n’est écrit ; année en cours admise', async () => {
+    await expect(enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ anneeConstruction: ANNEE_EN_COURS + 1 }))).rejects.toThrow(
+      `Année de construction (${ANNEE_EN_COURS + 1}) postérieure à l'année en cours (${ANNEE_EN_COURS}).`,
+    )
+    expect(await ajDb.immeubles.count()).toBe(0)
+    const immeuble = await enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ anneeConstruction: ANNEE_EN_COURS }))
+    expect(immeuble.donneesFondsTravaux).toEqual(saisie({ anneeConstruction: ANNEE_EN_COURS }))
+  })
+
+  it('nombres de lots énormes, chacun ou en total : refus, rien n’est écrit', async () => {
+    await expect(
+      enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ lotsLogements: 1e308, lotsBureaux: 1e308, lotsCommerces: 0 }), { aujourdhui: AUJOURDHUI }),
+    ).rejects.toThrow(/Nombre de lots de logements invalide/)
+    await expect(
+      enregistrerDonneesFondsTravauxImmeuble(coproprieteId, saisie({ lotsLogements: Number.MAX_SAFE_INTEGER }), { aujourdhui: AUJOURDHUI }),
+    ).rejects.toThrow(/Nombre de lots invalide/)
     expect(await ajDb.immeubles.count()).toBe(0)
   })
 

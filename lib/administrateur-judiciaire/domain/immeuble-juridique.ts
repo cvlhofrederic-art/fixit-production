@@ -194,7 +194,10 @@ export const ANNEE_PLANCHER_RECEPTION = 1000
 const RECEPTION = 'Date de réception des travaux de construction'
 const estDestinationConnue = (valeur: unknown): valeur is DestinationImmeuble =>
   typeof valeur === 'string' && Object.hasOwn(DESTINATIONS_IMMEUBLE, valeur)
-const estNombreDeLots = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= 0
+/** Entier sûr : au-delà, le total des lots perd son exactitude, puis devient infini, ce que l'obligation refuse. */
+const estNombreDeLots = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isSafeInteger(valeur) && valeur >= 0
+type LotsComptes = Pick<DonneesFondsTravauxImmeuble, (typeof LOTS_COMPTES)[number][0]>
+const totalLots = (lots: LotsComptes): number => LOTS_COMPTES.reduce((total, [cle]) => total + (lots[cle] ?? 0), 0)
 /** Année de construction que l'obligation du fonds sait lire : entière, plausible, au plus l'année d'aujourd'hui. */
 const estAnneeConstruction = (valeur: unknown, aujourdhui: string): valeur is number =>
   typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= ANNEE_PLANCHER_RECEPTION && valeur <= decomposerDateIso(aujourdhui).a
@@ -212,8 +215,8 @@ function verifierAnneeConstruction(annee: number, aujourdhui: string): void {
 /**
  * Saisie contrôlée : destination connue, réception valide et jamais postérieure à aujourd'hui, année de construction
  * entière et jamais postérieure à l'année en cours, lots de logements, de bureaux et de commerces entiers positifs ou
- * nuls ; chaque champ peut rester non renseigné (null). Seuls ces six champs sont gardés. Aucun contrôle croisé
- * (réception et année, destination et lots).
+ * nuls, et leur total avec eux (entiers sûrs) ; chaque champ peut rester non renseigné (null). Seuls ces six champs sont
+ * gardés. Aucun contrôle croisé (réception et année, destination et lots).
  */
 export function creerDonneesFondsTravauxImmeuble(saisie: DonneesFondsTravauxImmeuble, aujourdhui: string): DonneesFondsTravauxImmeuble {
   verifierAujourdhui(aujourdhui)
@@ -231,25 +234,32 @@ export function creerDonneesFondsTravauxImmeuble(saisie: DonneesFondsTravauxImme
     if (lots !== null && !estNombreDeLots(lots))
       throw new Error(`Nombre de lots de ${nom} invalide (${nombreRefuse(lots)}) : entier positif ou nul attendu.`)
   }
+  // Même texte que le contrôle du total par l'obligation (fonds-travaux.ts : verifierSaisieObligation).
+  const total = totalLots(saisie)
+  if (!estNombreDeLots(total)) throw new Error(`Nombre de lots invalide (${total}) : entier positif ou nul attendu.`)
   return { destination, dateReception, anneeConstruction, lotsLogements, lotsBureaux, lotsCommerces }
 }
 
 /**
  * Lecture d'une valeur enregistrée : un champ absent ou illisible (destination inconnue, date invalide, nombre qui n'en
- * est pas un, année de construction que l'obligation refuserait au jour `aujourdhui`) est lu comme non renseigné ;
- * l'obligation reste alors « à établir » et l'écran redemande la donnée. Une valeur enregistrée avant les trois champs
- * de la décision du 02/12/2026 se relit donc sans conversion.
+ * est pas un ou qui est énorme, année de construction que l'obligation refuserait au jour `aujourdhui`) est lu comme non
+ * renseigné ; de même les trois nombres de lots quand seul leur total est énorme. L'obligation reste alors « à établir »
+ * ou « à confirmer », et l'écran redemande la donnée. Une valeur enregistrée avant les trois champs de la décision du
+ * 02/12/2026 se relit donc sans conversion.
  */
 export function lireDonneesFondsTravauxImmeuble(valeur: unknown, aujourdhui: string): DonneesFondsTravauxImmeuble {
   if (typeof valeur !== 'object' || valeur === null) return { ...DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES }
   const { destination, dateReception, anneeConstruction, lotsLogements, lotsBureaux, lotsCommerces } = valeur as Record<string, unknown>
+  const lots: LotsComptes = {
+    lotsLogements: estNombreDeLots(lotsLogements) ? lotsLogements : null,
+    lotsBureaux: estNombreDeLots(lotsBureaux) ? lotsBureaux : null,
+    lotsCommerces: estNombreDeLots(lotsCommerces) ? lotsCommerces : null,
+  }
   return {
     destination: estDestinationConnue(destination) ? destination : null,
     dateReception: estDateIsoValide(dateReception) ? dateReception : null,
     anneeConstruction: estAnneeConstruction(anneeConstruction, aujourdhui) ? anneeConstruction : null,
-    lotsLogements: estNombreDeLots(lotsLogements) ? lotsLogements : null,
-    lotsBureaux: estNombreDeLots(lotsBureaux) ? lotsBureaux : null,
-    lotsCommerces: estNombreDeLots(lotsCommerces) ? lotsCommerces : null,
+    ...(estNombreDeLots(totalLots(lots)) ? lots : { lotsLogements: null, lotsBureaux: null, lotsCommerces: null }),
   }
 }
 

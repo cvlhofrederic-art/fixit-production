@@ -123,6 +123,31 @@ describe('saisie des données de l’immeuble', () => {
       )
   })
 
+  // Relecture du 03/12/2026 : sans cette limite, le total des lots devenait infini et l'obligation levait une erreur à l'affichage.
+  it.each([
+    ['lotsLogements', 'logements'],
+    ['lotsBureaux', 'bureaux'],
+    ['lotsCommerces', 'commerces'],
+  ] as const)('%s : un nombre énorme (au-delà des entiers sûrs) est refusé', (cle, nom) => {
+    const dernierAdmis = Number.MAX_SAFE_INTEGER
+    const seul = donnees({ lotsBureaux: null, [cle]: dernierAdmis })
+    expect(creerDonneesFondsTravauxImmeuble(seul, AUJOURDHUI)[cle]).toBe(dernierAdmis)
+    for (const enorme of [dernierAdmis + 1, 1e308])
+      expect(() => creerDonneesFondsTravauxImmeuble(donnees({ [cle]: enorme }), AUJOURDHUI)).toThrow(
+        `Nombre de lots de ${nom} invalide (${enorme}) : entier positif ou nul attendu.`,
+      )
+  })
+
+  it('total des lots énorme (chaque nombre est admis, leur somme ne l’est pas) : refusé', () => {
+    const dernierAdmis = Number.MAX_SAFE_INTEGER
+    const lots = (lotsLogements: number | null, lotsBureaux: number | null, lotsCommerces: number | null) =>
+      donnees({ lotsLogements, lotsBureaux, lotsCommerces })
+    for (const trop of [lots(dernierAdmis, dernierAdmis, 0), lots(dernierAdmis, 0, 1), lots(null, dernierAdmis, 1)])
+      expect(() => creerDonneesFondsTravauxImmeuble(trop, AUJOURDHUI)).toThrow(/^Nombre de lots invalide \(\d+\) : entier positif ou nul attendu\.$/)
+    const juste = lots(dernierAdmis - 1, 1, 0)
+    expect(creerDonneesFondsTravauxImmeuble(juste, AUJOURDHUI)).toEqual(juste)
+  })
+
   it('année de construction : année entière, au plus l’année en cours (comme l’attend l’obligation du fonds)', () => {
     for (const admise of [2026, 1930, 1880, 1000])
       expect(creerDonneesFondsTravauxImmeuble(donnees({ anneeConstruction: admise }), AUJOURDHUI).anneeConstruction).toBe(admise)
@@ -188,6 +213,17 @@ describe('lecture des données enregistrées', () => {
       expect(lues.anneeConstruction).toBeNull()
       expect(() => obligationFondsTravaux(saisieObligationDepuisImmeuble(lues), AUJOURDHUI)).not.toThrow()
     }
+  })
+
+  it('nombres de lots énormes enregistrés : lus « non renseignés », l’obligation se calcule et l’écran ne tombe pas', () => {
+    const obligation = (lues: DonneesFondsTravauxImmeuble) => obligationFondsTravaux(saisieObligationDepuisImmeuble(lues), AUJOURDHUI)
+    const unEnorme = lire(donnees({ lotsLogements: 1e308, lotsBureaux: 1e308, lotsCommerces: 4 }))
+    expect(unEnorme).toEqual(donnees({ lotsBureaux: null, lotsCommerces: 4 }))
+    expect(obligation(unEnorme)).toMatchObject({ obligatoire: true, depuis: '2025-01-01', aConfirmer: true })
+    // Chaque nombre est admis, leur total ne l'est pas : les trois sont redemandés.
+    const totalEnorme = lire(donnees({ lotsLogements: Number.MAX_SAFE_INTEGER, lotsBureaux: 1, lotsCommerces: 0 }))
+    expect(totalEnorme).toEqual(donnees({ lotsBureaux: null }))
+    expect(obligation(totalEnorme)).toMatchObject({ obligatoire: true, depuis: '2025-01-01', aConfirmer: true })
   })
 
   it('résumé de ce qui est saisi, champ par champ', () => {

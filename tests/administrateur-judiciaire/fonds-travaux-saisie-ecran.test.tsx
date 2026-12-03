@@ -33,6 +33,9 @@ let ajDb: typeof import('@/lib/administrateur-judiciaire/db/schema').ajDb
 let viderBaseLocale: () => Promise<void>
 let comptesDb: typeof import('@/lib/administrateur-judiciaire/db/comptes-bancaires')
 let immeubleDb: typeof import('@/lib/administrateur-judiciaire/db/immeuble-fonds-travaux')
+let repoImmeubles: typeof import('@/lib/administrateur-judiciaire/db/repositories').repoImmeubles
+/** Année du jour lu par l'écran (mode réel), fixée au chargement des modules. */
+let anneeEnCours: number
 
 beforeAll(async () => {
   localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
@@ -45,8 +48,10 @@ beforeAll(async () => {
   ;({ viderBaseLocale } = await import('@/lib/administrateur-judiciaire/db/reset'))
   comptesDb = await import('@/lib/administrateur-judiciaire/db/comptes-bancaires')
   immeubleDb = await import('@/lib/administrateur-judiciaire/db/immeuble-fonds-travaux')
-  const { MODE_ACTIF } = await import('@/lib/administrateur-judiciaire/mode')
+  ;({ repoImmeubles } = await import('@/lib/administrateur-judiciaire/db/repositories'))
+  const { DATE_DU_JOUR_ISO, MODE_ACTIF } = await import('@/lib/administrateur-judiciaire/mode')
   expect(MODE_ACTIF).toBe('reel')
+  anneeEnCours = Number(DATE_DU_JOUR_ISO.slice(0, 4))
   // Délai explicite : le rechargement des modules de l'écran dépasse les 10 s par défaut sur un poste chargé.
 }, 60_000)
 
@@ -309,6 +314,45 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     }
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(await ajDb.immeubles.count()).toBe(0)
+  })
+
+  it('année suivante saisie : refusée (l’enregistrement passe le jour courant au domaine), rien d’écrit', async () => {
+    await rendre()
+    ouvrirSaisie()
+    remplir({ annee: String(anneeEnCours + 1) })
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible' })
+    expect(String(dernierToast()?.desc)).toContain(`postérieure à l'année en cours (${anneeEnCours})`)
+    expect(await ajDb.immeubles.count()).toBe(0)
+  })
+
+  it('année suivante déjà en base (écrite hors de l’écran) : non renseignée, le bandeau reste affiché', async () => {
+    await repoImmeubles.create({ coproprieteId: copro.id, donneesFondsTravaux: donnees({ destination: 'habitation_totale', anneeConstruction: anneeEnCours + 1 }) })
+    await rendre()
+    const texte = bandeau(NON_ETABLIE)?.textContent ?? ''
+    expect(texte).toContain('Date de réception des travaux de construction à renseigner')
+    expect(texte).toContain('année de construction non renseignée')
+  })
+
+  it('nombres de lots énormes : refusés par un toast, rien d’écrit, le bandeau reste affiché', async () => {
+    await rendre()
+    ouvrirSaisie()
+    remplir({ destination: 'habitation_totale', reception: '1975-06-30', logements: '1e308', bureaux: '1e308', commerces: '0' })
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible' })
+    expect(String(dernierToast()?.desc)).toContain('Nombre de lots de logements invalide (1e+308) : entier positif ou nul attendu.')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(await ajDb.immeubles.count()).toBe(0)
+    expect(titresAlertes()).toContain(NON_ETABLIE)
+  })
+
+  it('nombres de lots énormes déjà en base : lus non renseignés, l’écran ne tombe pas', async () => {
+    await repoImmeubles.create({
+      coproprieteId: copro.id,
+      donneesFondsTravaux: donnees({ destination: 'habitation_totale', dateReception: '1975-06-30', lotsLogements: 1e308, lotsBureaux: 1e308, lotsCommerces: 0 }),
+    })
+    await rendre()
+    expect(bandeau(OBLIGATOIRE)?.textContent).toContain('lots de logements non renseignés · lots de bureaux non renseignés · aucun lot de commerces.')
   })
 
   it('immeuble entièrement renseigné et compte du fonds ouvert : le bandeau reste affiché, avec « Modifier ces données »', async () => {
