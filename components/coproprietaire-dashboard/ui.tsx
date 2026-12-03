@@ -475,14 +475,14 @@ export function ChoixCartes<T extends string>({
 }
 
 /** Champ de formulaire avec étiquette visible et aide. */
-export function Champ({ id, etiquette, aide, erreur, question = false, children }: { id: string; etiquette: ReactNode; aide?: ReactNode; erreur?: ReactNode; question?: boolean; children: ReactNode }) {
+export function Champ({ id, etiquette, aide, erreur, question = false, children }: Readonly<{ id: string; etiquette: ReactNode; aide?: ReactNode; erreur?: ReactNode; question?: boolean; children: ReactNode }>) {
   const t = useThemeUi().champ
+  const texteAide = aide ? <p id={`${id}-aide`} className={t.aide}>{aide}</p> : null
   return (
     <div>
       <label htmlFor={id} className={question ? t.question : t.etiquette}>{etiquette}</label>
       {children}
-      {erreur ? <p id={`${id}-aide`} role="status" className={t.erreur}>{erreur}</p>
-        : aide ? <p id={`${id}-aide`} className={t.aide}>{aide}</p> : null}
+      {erreur ? <p id={`${id}-aide`} role="status" className={t.erreur}>{erreur}</p> : texteAide}
     </div>
   )
 }

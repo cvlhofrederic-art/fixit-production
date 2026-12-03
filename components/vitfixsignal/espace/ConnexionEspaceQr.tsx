@@ -186,7 +186,8 @@ export default function ConnexionEspaceQr({ contexte }: Readonly<PropsConnexionE
 
   // Place du logo d'un cabinet inchangée (décision d-10) : avec un logo, il est le premier élément de la carte, sans bande ;
   // un cabinet sans logo a une bande noire à son nom, sans marque Vitfix ; la connexion générale garde la bande « VITFIX Signal ».
-  const bandeConnexion = contexte.logo ? null : contexte.cabinet ? <BandeNomQr nom={contexte.nom} /> : undefined
+  const bandeSansLogo = contexte.cabinet ? <BandeNomQr nom={contexte.nom} /> : undefined
+  const bandeConnexion = contexte.logo ? null : bandeSansLogo
   return (
     <PagePleineQr variante="public" bande={bandeConnexion}>
       {contexte.logo && <ImageLogoCabinetQr logo={contexte.logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}

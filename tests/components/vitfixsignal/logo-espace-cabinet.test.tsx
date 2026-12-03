@@ -16,7 +16,7 @@
 import React from 'react'
 import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { contexteConnexionCabinetQr } from '@/lib/vitfixsignal/connexion-espace'
+import { CONTEXTE_CONNEXION_GLOBAL_QR, contexteConnexionCabinetQr } from '@/lib/vitfixsignal/connexion-espace'
 
 const simul = vi.hoisted(() => ({
   getUser: vi.fn(),
@@ -91,6 +91,22 @@ describe('connexion professionnelle du cabinet', () => {
     expect(nom).toHaveTextContent('Cabinet Exemple')
     expect(titre.tagName).toBe('H1')
     expect(screen.getAllByRole('img', { name: 'Cabinet Exemple' })).toHaveLength(1)
+  })
+
+  it('cabinet sans logo : son nom en tête de carte, aucune marque Vitfix ; connexion générale : logo « Vitfix Signal »', async () => {
+    window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
+    const cabinet = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET, null)} />)
+    await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
+    const carte = cabinet.container.querySelector('.rounded-2xl') as HTMLElement
+    expect(carte.firstElementChild).toHaveTextContent('Cabinet Exemple')
+    expect(carte.textContent).not.toMatch(/vitfix/i)
+    expect(screen.queryByRole('img', { name: /vitfix/i })).toBeNull()
+    cabinet.unmount()
+
+    window.history.replaceState(null, '', '/fr/vitfixsignal/connexion/')
+    render(<ConnexionEspaceQr contexte={CONTEXTE_CONNEXION_GLOBAL_QR} />)
+    await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
+    expect(screen.getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
   })
 
   it('contexte : clé « logo » seulement quand il y en a un (contexte d’avant sinon)', () => {

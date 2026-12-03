@@ -97,7 +97,4 @@ describe('logo d’un cabinet : sa place ne change pas', () => {
       expect(lire(f)).toMatch(/\{logo \? <ImageLogoCabinetQr[^>]*\/> : <BandeLogoQr \/>\}/)
     }
   })
-  it('connexion : bande nulle avec logo, bande au nom du cabinet sinon, logo Vitfix pour la connexion générale', () => {
-    expect(lire('espace/ConnexionEspaceQr.tsx')).toMatch(/contexte\.logo \? null : contexte\.cabinet \? <BandeNomQr nom=\{contexte\.nom\} \/> : undefined/)
-  })
 })
