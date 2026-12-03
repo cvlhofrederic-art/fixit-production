@@ -11,6 +11,7 @@ import {
   lireSaisieSoldeOuverture,
   memeSoldeOuverture,
   refusArreteAvantOuverture,
+  refusChangementSoldeOuverture,
   refusDeclotureUnParUn,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
@@ -367,6 +368,17 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     expect(refusDeclotureUnParUn(message(juin, [arrete('2026-05-31', 'En cours')]))).toBe(false)
     expect(refusDeclotureUnParUn('Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.')).toBe(false)
     expect(refusDeclotureUnParUn('')).toBe(false)
+  })
+
+  it('refusChangementSoldeOuverture : le refus en texte, ou null ; verifierChangementSoldeOuverture lève le même', () => {
+    const changement = (arretes: Pick<ArreteRapprochement, 'dateArrete' | 'statut'>[], compteActif = true) => ({ avant: null, apres: avant, compteActif, arretes })
+    expect(refusChangementSoldeOuverture(changement([]))).toBeNull()
+    expect(refusChangementSoldeOuverture(changement([arrete('2026-05-31', 'En cours')]))).toBeNull()
+    for (const refuse of [changement([], false), changement([arrete('2026-05-31', 'Clôturé')]), changement([arrete('2026-01-31', 'En cours')])]) {
+      const refus = refusChangementSoldeOuverture(refuse)
+      expect(refus).toMatch(/olde d’ouverture/)
+      expect(() => verifierChangementSoldeOuverture(refuse)).toThrow(new Error(refus ?? ''))
+    }
   })
 
   it('la phrase reprise est celle du refus d’import de la PR 847, mot pour mot', () => {

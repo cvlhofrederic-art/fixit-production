@@ -3,6 +3,7 @@ import {
   MODE_COMPTES_ADMINISTRATEUR_PROVISOIRE,
   MODES_TENUE_COMPTES,
   NATURES_COMPTE_BANCAIRE,
+  autreFicheActiveDuMemeIban,
   controlerComptesMandat,
   creerReglagesComptesCabinet,
   estCompteDuFondsTravaux,
@@ -237,6 +238,17 @@ describe('seconde fiche active du même IBAN : refusée (réponse du référent 
     const double: FicheCompteIban = { ...principal, id: 'B2', libelle: 'Compte en double' }
     expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, double], 'B2')).not.toThrow()
     expect(() => verifierIbanSansAutreFicheActive('fr76 3000 6000 0112 3456 7890 189', [principal, double], 'B1')).not.toThrow()
+  })
+
+  it('autreFicheActiveDuMemeIban : la fiche qui ferait refuser l’IBAN, ou aucune', () => {
+    const double: FicheCompteIban = { ...principal, id: 'B2', libelle: 'Compte en double' }
+    expect(autreFicheActiveDuMemeIban('fr76 3000 6000 0112 3456 7890 189', [principal])).toBe(principal)
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [principal], 'B9')).toBe(principal)
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [{ ...principal, actif: false }])).toBeUndefined()
+    expect(autreFicheActiveDuMemeIban(IBAN_B, [principal])).toBeUndefined()
+    expect(autreFicheActiveDuMemeIban(null, [{ id: 'B3', iban: null, actif: true }])).toBeUndefined()
+    // IBAN inchangé : fiches en double d'avant la règle, chacune reste modifiable.
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [principal, double], 'B2')).toBeUndefined()
   })
 
   it('nom de la fiche citée : son libellé, à défaut le libellé de sa nature, à défaut rien', () => {

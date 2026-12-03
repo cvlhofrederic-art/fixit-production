@@ -1,15 +1,23 @@
 import './fuseau-paris'
 import { describe, expect, it } from 'vitest'
 import { analyserReleve, avecSoldeOuverture } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
-import { avertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
+import { avertissementCompteRecree, type EntreeCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import { comptesLisibles, type EcritureSolde } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import type { Banque } from '@/lib/administrateur-judiciaire/db/schema'
 import { soldeCompteBancaireCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
+import { arretesConnus } from '@/lib/administrateur-judiciaire/db/use-arretes'
+import type { ArreteRapprochement, StatutArrete } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
+import {
+  lireSaisieSoldeOuverture,
+  verifierChangementSoldeOuverture,
+} from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
 /**
  * Compte clôturé puis recréé avec le même IBAN (q858b-01, #858 · b1, choix A, décision du 02/12/2026) : le calcul des
  * soldes ne change pas ; un avertissement dit de saisir le solde d'ouverture de la fiche recréée. Fonctions pures,
  * données fictives.
+ * Relecture du 02/12/2026 : l'avertissement n'est dit que si son conseil serait accepté tel quel (arrêtés de la fiche
+ * recréée, date au plus tard d'aujourd'hui, IBAN d'aucune autre fiche active).
  */
 
 const IBAN = 'FR7612345000100001234567849'
@@ -37,8 +45,34 @@ const ecriture = (banqueId: string, jour: string, montant: number): EcritureSold
 /** Exemple de la page de validation : + 1 000,00 le 05/05 et − 300,00 le 12/05 sur la fiche clôturée. */
 const LIGNES_CLOTURE = [ecriture('B1', '2026-05-12', -300), ecriture('B1', '2026-05-05', 1000)]
 
-const avertir = (banques: readonly Banque[], ecritures: readonly EcritureSolde[] = LIGNES_CLOTURE, iban: string | null = IBAN) =>
-  avertissementCompteRecree(iban, comptesLisibles(banques, ecritures), ecritures)
+const AUJOURDHUI = '2026-06-04'
+
+const arrete = (dateArrete: string, statut: StatutArrete): ArreteRapprochement => ({
+  id: `A-${dateArrete}`,
+  banqueId: 'B2',
+  dateArrete,
+  soldeBanqueCentimes: 0,
+  soldeComptaCentimes: 0,
+  statut,
+  elements: [],
+})
+
+/** Sans autre précision : nouvelle fiche, sans arrêté, au 04/06/2026. */
+const avertir = (
+  banques: readonly Banque[],
+  ecritures: readonly EcritureSolde[] = LIGNES_CLOTURE,
+  iban: string | null = IBAN,
+  suite: Partial<EntreeCompteRecree> = {},
+) =>
+  avertissementCompteRecree({
+    compteId: null,
+    iban,
+    comptes: comptesLisibles(banques, ecritures),
+    ecritures,
+    arretes: [],
+    aujourdhui: AUJOURDHUI,
+    ...suite,
+  })
 
 const TITRE = 'Un compte clôturé a le même IBAN : « Compte principal ».'
 const CONSEIL =
@@ -94,6 +128,96 @@ describe('avertissement du compte recréé (avertissementCompteRecree)', () => {
     // Sans solde d'ouverture : 500,00 (la banque dit 1 200,00). Avec 700,00 à la fin du 12/05 : 1 200,00.
     expect(soldeCompteBancaireCentimes(recree, 'B2', null, '2026-05-31')).toBe(50_000)
     expect(soldeCompteBancaireCentimes(recree, 'B2', { centimes: 70_000, au: '2026-05-12' }, '2026-05-31')).toBe(120_000)
+  })
+})
+
+describe('avertissement dit seulement si son conseil peut être suivi tel quel (relecture du 02/12/2026)', () => {
+  const CLOTURE = banque('B1')
+  const RECREEE = banque('B2', { actif: true, libelle: 'Compte recréé' })
+  const surFiche = (arretes: readonly ArreteRapprochement[] | null, ecritures = LIGNES_CLOTURE) =>
+    avertir([CLOTURE, RECREEE], ecritures, IBAN, { compteId: 'B2', arretes })
+
+  it('arrêté clôturé de la fiche recréée, du dernier jour connu ou d’après : le solde est juste, aucun avertissement', () => {
+    // Exemple de la relecture : + 1 000,00 puis − 1 000,00 sur l'ancienne fiche, arrêtés clôturés fin avril et fin mai.
+    const soldee = [ecriture('B1', '2026-03-05', 1000), ecriture('B1', '2026-03-12', -1000), ecriture('B2', '2026-04-10', 450)]
+    expect(surFiche([], soldee)?.conseil).toContain('à la fin du 12/03/2026')
+    expect(surFiche([arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'Clôturé')], soldee)).toBeNull()
+    expect(surFiche([arrete('2026-03-12', 'Clôturé')], soldee)).toBeNull()
+  })
+
+  it('arrêté clôturé daté avant le dernier jour connu : le solde d’ouverture conseillé serait refusé, aucun avertissement', () => {
+    expect(surFiche([arrete('2026-04-30', 'Clôturé')])).toBeNull()
+    expect(surFiche([arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'En cours')])).toBeNull()
+  })
+
+  it('arrêté en cours : dit s’il est daté du dernier jour connu ou d’après, pas s’il est daté d’avant (conseil refusé)', () => {
+    expect(surFiche([arrete('2026-05-31', 'En cours')])).toEqual({ titre: TITRE, conseil: CONSEIL })
+    expect(surFiche([arrete('2026-05-12', 'En cours')])).toEqual({ titre: TITRE, conseil: CONSEIL })
+    expect(surFiche([arrete('2026-05-11', 'En cours')])).toBeNull()
+  })
+
+  it('arrêtés pas encore lus, non lus ou illisibles : le conseil n’est pas sûr, aucun avertissement', () => {
+    expect(surFiche(null)).toBeNull()
+    const lus = { chargement: false, erreur: null, arretes: [arrete('2026-05-31', 'En cours')], illisibles: 0 }
+    expect(arretesConnus(lus)).toEqual(lus.arretes)
+    expect(arretesConnus({ ...lus, chargement: true })).toBeNull()
+    expect(arretesConnus({ ...lus, erreur: 'Base locale fermée.' })).toBeNull()
+    // Arrêté illisible : l'enregistrement du solde d'ouverture est refusé tant qu'il reste.
+    expect(arretesConnus({ ...lus, illisibles: 1 })).toBeNull()
+  })
+
+  it('jour après aujourd’hui (ligne, ou solde d’ouverture écrit hors de l’écran) : jamais conseillé', () => {
+    const future = ecriture('B1', '2026-10-05', 80)
+    expect(avertir([CLOTURE], [...LIGNES_CLOTURE, future])?.conseil).toBe(CONSEIL)
+    expect(avertir([CLOTURE], [future])).toBeNull()
+    expect(avertir([CLOTURE], [ecriture('B1', AUJOURDHUI, 80)])?.conseil).toContain('à la fin du 04/06/2026')
+    const ouverture = banque('B1', { soldeOuvertureCentimes: 50_000, soldeOuvertureAu: '2026-06-05' })
+    expect(avertir([ouverture])?.conseil).toBe(CONSEIL)
+    expect(avertir([ouverture], [])).toBeNull()
+  })
+
+  it('jour d’une année improbable (faute de frappe) : jamais conseillé', () => {
+    const ouverture = (au: string) => banque('B1', { soldeOuvertureCentimes: 50_000, soldeOuvertureAu: au })
+    expect(avertir([ouverture('0026-05-01')], [])).toBeNull()
+    expect(avertir([ouverture('0026-05-01')])?.conseil).toBe(CONSEIL)
+  })
+
+  it('plusieurs comptes clôturés, l’un daté seulement après aujourd’hui : il n’est pas nommé', () => {
+    const futur = banque('B3', { libelle: 'Compte futur' })
+    expect(avertir([CLOTURE, futur], [...LIGNES_CLOTURE, ecriture('B3', '2026-10-05', 80)])).toEqual({ titre: TITRE, conseil: CONSEIL })
+  })
+
+  it('IBAN que porte une autre fiche active : la fiche serait refusée pour son IBAN, aucun avertissement', () => {
+    const autre = banque('B3', { actif: true, libelle: 'Autre compte' })
+    // Nouvelle fiche, puis fiche qui change d'IBAN.
+    expect(avertir([CLOTURE, RECREEE])).toBeNull()
+    expect(avertir([CLOTURE, RECREEE, { ...autre, iban: IBAN_AUTRE }], LIGNES_CLOTURE, IBAN, { compteId: 'B3' })).toBeNull()
+    // Fiches en double d'avant ce refus, IBAN inchangé : l'enregistrement est admis, l'avertissement reste.
+    expect(avertir([CLOTURE, RECREEE, autre], LIGNES_CLOTURE, IBAN, { compteId: 'B2' })?.titre).toBe(TITRE)
+  })
+
+  it('pour chaque suite d’arrêtés, l’avertissement est dit si, et seulement si, le solde conseillé est admis par l’enregistrement', () => {
+    const jours = ['2026-04-30', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-31']
+    const suites: ArreteRapprochement[][] = [[]]
+    for (const jour of jours) {
+      suites.push([arrete(jour, 'En cours')], [arrete(jour, 'Clôturé')])
+      for (const suivant of jours.filter((autre) => autre > jour))
+        suites.push([arrete(jour, 'Clôturé'), arrete(suivant, 'Clôturé')], [arrete(jour, 'Clôturé'), arrete(suivant, 'En cours')])
+    }
+    const admis = (arretes: readonly ArreteRapprochement[]): boolean => {
+      const apres = lireSaisieSoldeOuverture({ montant: '700', au: '2026-05-12' }, AUJOURDHUI)
+      try {
+        verifierChangementSoldeOuverture({ avant: null, apres, compteActif: true, arretes })
+        return true
+      } catch (erreur) {
+        expect(String(erreur)).toContain('Solde d’ouverture')
+        return false
+      }
+    }
+    expect(suites).toHaveLength(31)
+    for (const suite of suites) expect([suite, surFiche(suite) !== null]).toEqual([suite, admis(suite)])
+    // Aucun arrêté, ou un arrêté en cours daté du 12, du 13 ou du 31 mai.
+    expect(suites.filter((suite) => surFiche(suite) !== null)).toHaveLength(4)
   })
 })
 

@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { ToastContext, ToastProvider, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { cloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
@@ -31,6 +31,8 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * n'est pas le cas : compte clôturé, solde d'ouverture à reprendre dans la base locale. » (point 7, choix B).
  * Décisions du 02/12/2026 : les deux refus qui disent comment déclôturer plusieurs arrêtés restent affichés jusqu'au clic
  * sur « × » (q858b-02 A) ; « Nouvel arrêté », la phrase d'explication est masquée quand le solde est inconnu (q858b-03 A).
+ * Relecture du même jour : ce refus nomme le compte, un seul est affiché à la fois, et il est fermé quand on quitte l'écran
+ * ou quand on change de copropriété.
  * Correctif : l'avertissement « lignes déjà comprises » d'une analyse de relevé suit le solde d'ouverture du compte.
  */
 
@@ -556,9 +558,12 @@ describe('Solde d’ouverture : rapprochement', () => {
   })
 
   describe('refus qui disent comment déclôturer plusieurs arrêtés (q858b-02 A, décision du 02/12/2026)', () => {
+    /** Le compte est nommé comme dans les listes de comptes de l'écran : son nom et la fin de son IBAN. */
+    const TITRE_REFUS = 'Enregistrement impossible : Compte principal · …0189'
+
     /** Compte à deux arrêtés clôturés (15/05 et 31/05/2026), sans ou avec solde d'ouverture. */
-    async function deuxArretesClotures(soldeOuverture?: { montant: string; au: string }) {
-      const { id } = await ajouter({ soldeOuverture })
+    async function deuxArretesClotures(soldeOuverture?: { montant: string; au: string }, saisie: Partial<SaisieCompteBancaire> = {}) {
+      const { id } = await ajouter({ soldeOuverture, ...saisie })
       await importerReleveSurCompte('C2', id, RELEVE)
       const ouverture = soldeOuverture ? 100_000 : 0
       for (const [dateArrete, lignes] of [
@@ -576,13 +581,14 @@ describe('Solde d’ouverture : rapprochement', () => {
       await enregistrer()
       expect(dernierToast()).toMatchObject({
         kind: 'warn',
-        title: 'Enregistrement impossible',
+        title: TITRE_REFUS,
         desc: expect.stringMatching(/^Solde d’ouverture refusé : .* Un abandon est définitif : l’arrêté abandonné est à refaire\.$/),
         duration: 0,
       })
       saisirOuverture('1329,50', '2026-05-01')
       await enregistrer()
       expect(dernierToast()).toMatchObject({
+        title: TITRE_REFUS,
         desc: expect.stringMatching(/^Solde d’ouverture non modifié : 2 arrêtés clôturés .* Un abandon est définitif : l’arrêté abandonné est à refaire\.$/),
         duration: 0,
       })
@@ -601,6 +607,7 @@ describe('Solde d’ouverture : rapprochement', () => {
       // Refus court entre les deux : durée ordinaire, le refus à relire reste.
       saisirOuverture('cent euros', '2026-05-01')
       await enregistrer()
+      expect(dernierToast()).toMatchObject({ title: 'Enregistrement impossible' })
       expect(dernierToast()).not.toHaveProperty('duration')
       expect(dismissCourant).not.toHaveBeenCalled()
       saisirOuverture('800', '2026-05-01')
@@ -612,6 +619,112 @@ describe('Solde d’ouverture : rapprochement', () => {
       await enregistrer()
       expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
       expect(dismissCourant).toHaveBeenCalledTimes(1)
+    })
+
+    it('compte renommé dans le même formulaire : le refus le nomme comme le tableau, où il est inchangé', async () => {
+      await deuxArretesClotures()
+      await rendre()
+      ouvrirModifier()
+      fireEvent.change(dialogue().getByLabelText('Libellé'), { target: { value: 'Nouveau nom' } })
+      saisirOuverture('1329,50', '2026-05-01')
+      await enregistrer()
+      expect(dernierToast()).toMatchObject({ title: TITRE_REFUS, duration: 0 })
+      expect(lignesComptes()[0].textContent).toContain('Compte principal')
+    })
+
+    describe('avec le vrai fournisseur de toasts (relecture du 02/12/2026)', () => {
+      /** Refus à relire affichés (les autres toasts sont laissés de côté). */
+      const refusAffiches = () =>
+        Array.from(document.querySelectorAll('.vfx-toast')).filter((toast) => toast.textContent?.includes('un par un, du plus récent au plus ancien')) as HTMLElement[]
+      const titres = () => refusAffiches().map((toast) => toast.querySelector('.vfx-toast__title')?.textContent)
+      let montrer: (ecran: boolean) => Promise<void>
+
+      /** Écran sous le fournisseur, qui reste monté quand l'écran est quitté, comme dans l'application. */
+      async function rendreApplication() {
+        const application = (ecran: boolean) => <ToastProvider>{ecran && <TresorerieModule />}</ToastProvider>
+        let rendu: ReturnType<typeof render> | undefined
+        montrer = async (ecran) => {
+          await act(async () => {
+            if (rendu) rendu.rerender(application(ecran))
+            else rendu = render(application(ecran))
+          })
+          await patienter()
+          await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+        }
+        await montrer(true)
+      }
+
+      const cliquerEnregistrer = () =>
+        act(async () => {
+          fireEvent.click(dialogue().getByRole('button', { name: 'Enregistrer' }))
+        })
+
+      /** « Modifier » d'un compte, solde d'ouverture refusé, fenêtre fermée. */
+      async function refuser(compte = 'Compte principal') {
+        fireEvent.click(screen.getByRole('button', { name: `Modifier ${compte}` }))
+        saisirOuverture('1329,50', '2026-05-01')
+        await cliquerEnregistrer()
+        await waitFor(() => expect(titres()).toContain(`Enregistrement impossible : ${compte} · …${compte === 'Compte principal' ? '0189' : '2606'}`))
+        fireEvent.click(dialogue().getByRole('button', { name: 'Annuler' }))
+        await patienter()
+      }
+
+      it('écran quitté : le refus est fermé ; cinq refus, l’écran quitté entre chacun : un seul message à la fois', async () => {
+        await deuxArretesClotures()
+        await rendreApplication()
+        for (let tour = 1; tour <= 5; tour++) {
+          await refuser()
+          expect(titres()).toEqual([TITRE_REFUS])
+          await montrer(false)
+          expect(refusAffiches()).toEqual([])
+          await montrer(true)
+          expect(refusAffiches()).toEqual([])
+        }
+      })
+
+      it('autre copropriété choisie : le refus est fermé, et ne revient pas au retour', async () => {
+        await deuxArretesClotures()
+        await rendreApplication()
+        await refuser()
+        expect(titres()).toEqual([TITRE_REFUS])
+        await act(async () => useSelectionDossier.getState().choisirCopro('TL'))
+        await patienter()
+        expect(panneauComptes().textContent).not.toContain('Compte principal')
+        expect(refusAffiches()).toEqual([])
+        await act(async () => useSelectionDossier.getState().choisirCopro(null))
+        await patienter()
+        expect(lignesComptes()[0].textContent).toContain('Compte principal')
+        expect(refusAffiches()).toEqual([])
+      })
+
+      it('même écran, même copropriété : le refus reste, fenêtre fermée ; celui d’un autre compte le remplace ; « × » le ferme', async () => {
+        await deuxArretesClotures()
+        await deuxArretesClotures(undefined, { nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B })
+        await rendreApplication()
+        await refuser()
+        await patienter()
+        expect(titres()).toEqual([TITRE_REFUS])
+        await refuser('Fonds de travaux')
+        expect(titres()).toEqual(['Enregistrement impossible : Fonds de travaux · …2606'])
+        fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
+        expect(refusAffiches()).toEqual([])
+      })
+    })
+
+    it('écran quitté, ou copropriété changée, pendant l’enregistrement : le refus arrivé après garde une durée ordinaire', async () => {
+      await deuxArretesClotures()
+      const partir = [() => cleanup(), () => act(() => useSelectionDossier.getState().choisirCopro('TL'))]
+      for (const quitter of partir) {
+        useSelectionDossier.setState({ code: null, coproprietaireId: null })
+        await rendre()
+        ouvrirModifier()
+        saisirOuverture('1329,50', '2026-05-01')
+        fireEvent.click(dialogue().getByRole('button', { name: 'Enregistrer' }))
+        quitter()
+        await waitFor(() => expect(dernierToast()).toMatchObject({ title: TITRE_REFUS }))
+        expect(dernierToast()).not.toHaveProperty('duration')
+        cleanup()
+      }
     })
   })
 })

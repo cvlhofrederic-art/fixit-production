@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AvertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
+import type { AvertissementCompteRecree, EntreeCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import { ibanGroupe, type CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -9,6 +9,7 @@ import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import type { SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import { arretesConnus, useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import { NATURES_COMPTE_BANCAIRE, type NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -25,6 +26,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * choix A).
  * Décision du 02/12/2026 (q858b-01, #858 · b1, choix A) : IBAN d'un compte clôturé, un avertissement dit de saisir le solde
  * d'ouverture (compte-recree.ts), sous ces deux champs, tant que l'un d'eux est vide ; il ne bloque pas l'enregistrement.
+ * Relecture du 02/12/2026 : il n'est dit que si ce solde serait admis ; « Modifier » lit donc les arrêtés du compte à son
+ * ouverture.
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
@@ -78,7 +81,7 @@ export interface CompteBancaireModalProps {
   /** Compte à modifier ; null : nouveau compte. */
   compte: CompteAffiche | null
   /** Avertissement d'un compte clôturé du même IBAN que celui saisi ; null : aucun. */
-  avertirCompteRecree: (iban: string) => AvertissementCompteRecree | null
+  avertirCompteRecree: (saisie: Pick<EntreeCompteRecree, 'compteId' | 'iban' | 'arretes'>) => AvertissementCompteRecree | null
   onClose: () => void
   /** Enregistre ; renvoie vrai si la modale peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onEnregistrer: (saisie: SaisieCompteBancaire) => Promise<boolean>
@@ -92,7 +95,10 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEn
     setValeurs((precedentes) => ({ ...precedentes, [cle]: valeur }))
 
   const ouvertureIncomplete = valeurs.soldeOuverture.trim() === '' || valeurs.soldeOuvertureAu === ''
-  const recree = ouvertureIncomplete ? avertirCompteRecree(valeurs.iban) : null
+  // Un échec de lecture ne retire que l'avertissement : pas de toast ici, l'enregistrement relit les arrêtés et dit son refus.
+  const arretesLus = useArretesRapprochement(compte?.id ?? null, null)
+  const arretes = compte ? arretesConnus(arretesLus) : []
+  const recree = ouvertureIncomplete ? avertirCompteRecree({ compteId: compte?.id ?? null, iban: valeurs.iban, arretes }) : null
 
   const enregistrer = async () => {
     if (enCours) return

@@ -282,8 +282,8 @@ describe('écran : relevé déjà importé et période arrêtée, ensemble', () 
     await cloturerArreteCompte(ouvert.id)
     await rendre()
     analyser(CSV)
-    // « 1 avertissement » : solde d'ouverture à saisir sur la fiche recréée (q858b-01 A, décision du 02/12/2026).
-    expect(titresAlertes()).toEqual(['1 avertissement', '1 doublon déjà importé, écarté'])
+    // Arrêté clôturé de la fiche recréée : pas d'avertissement du compte recréé (relecture du 02/12/2026).
+    expect(titresAlertes()).toEqual(['1 doublon déjà importé, écarté'])
     expect(boutonImporter()).toBeEnabled()
     // Une ligne qui n'est sur aucune fiche reste bloquée par la période arrêtée du compte choisi, comme avant.
     analyser(CSV.replace('450,00', '451,00'))

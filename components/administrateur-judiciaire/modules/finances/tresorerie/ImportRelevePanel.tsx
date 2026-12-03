@@ -32,10 +32,11 @@ import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import type { Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
-import { useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
+import { arretesConnus, useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import type { PersonneCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Panneau « Importer un relevé » de l'écran « Banque et recouvrement », déplacé de TresorerieModule.tsx. Le relevé
@@ -70,7 +71,8 @@ import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/impor
  * Correctif du 02/12/2026 : l'avertissement des lignes déjà comprises dans le solde d'ouverture est recalculé de même à
  * chaque affichage (avecSoldeOuverture), sur le compte choisi tel qu'il est maintenant. Décision du même jour (q858b-01,
  * #858 · b1, choix A) : compte sans solde d'ouverture, dont un compte clôturé porte l'IBAN, un avertissement dit de saisir
- * ce solde (compte-recree.ts) ; il part dès qu'il est saisi.
+ * ce solde (compte-recree.ts) ; il part dès qu'il est saisi. Relecture du même jour : il n'est dit que si ce solde serait
+ * admis, arrêtés du compte compris.
  * Réponses du référent métier du 28/11/2026 (corrections de la PR 799) : la phrase à côté du bouton dit « encaissements
  * imputés », le mot « rapprochement » étant réservé au rapprochement bancaire (cr-02) ; sans compte actif, le motif
  * « Aucun compte bancaire actif … » est dit près du bouton « Importer N lignes », là où l'on est bloqué, dans le bandeau
@@ -277,7 +279,16 @@ export function ImportRelevePanel({
   if (analyse && !analyseValablePour(analyse, compteChoisi, fiches)) setAnalyse(null)
   // Analyse affichée : celle du fichier, avec les avertissements du solde d'ouverture du compte, puis le blocage de la
   // période arrêtée d'après les arrêtés lus (rb-04 A).
-  const recree = compteChoisi && avertissementCompteRecree(compteChoisi.iban, comptes, lignesBanque)
+  const recree =
+    compteChoisi &&
+    avertissementCompteRecree({
+      compteId: compteChoisi.id,
+      iban: compteChoisi.iban,
+      comptes,
+      ecritures: lignesBanque,
+      arretes: arretesConnus(arretesLus),
+      aujourdhui: AUJOURDHUI_ISO,
+    })
   const analyseAffichee =
     analyse && avecPeriodeArretee(avecSoldeOuverture(analyse, compteChoisi?.soldeOuverture ?? null, recree), arretesLus.arretes)
   // Motif dit une seule fois (rb-c08), dans le bandeau « Import impossible » placé près du bouton d'import ; « Aucun compte
