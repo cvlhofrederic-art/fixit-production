@@ -37,7 +37,8 @@ import {
   CHAMPS_COORDONNEES, DESCRIPTION_MIN_QR, VALEURS_INITIALES_QR, construireSaisieQr, erreursCoordonnees, formulaireComplet,
   lieuLogementQr, messageErreurChamp, type ChampCoordonnees, type LieuQr, type UrgenceQr, type ValeursFormulaireQr,
 } from '@/lib/vitfixsignal/formulaire'
-import { Bouton, Carte, Champ, ChoixCartes, CLASSES_SAISIE, Encadre, type OptionChoix } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Carte, Champ, ChoixCartes, Encadre, type OptionChoix } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import SignalementsSemblablesQr, { type ChoixSemblableQr } from '@/components/vitfixsignal/SignalementsSemblablesQr'
 import { useSignalementsSemblablesQr } from '@/components/vitfixsignal/useSignalementsSemblablesQr'
 import { ConsigneSecoursQr, ConsigneSecoursUrgenteQr } from '@/components/vitfixsignal/ConsigneSecoursQr'
@@ -240,7 +241,7 @@ export default function FormulaireSignalementQr({
                     required
                     aria-invalid={erreurChamp ? true : undefined}
                     aria-describedby={description}
-                    className={CLASSES_SAISIE}
+                    className={CLASSES_SAISIE_QR}
                   >
                     <option value="">{tq.choisirBatiment}</option>
                     {batiments.map((b) => <option key={b} value={b}>{b}</option>)}
@@ -255,7 +256,7 @@ export default function FormulaireSignalementQr({
                     required
                     aria-invalid={erreurChamp ? true : undefined}
                     aria-describedby={description}
-                    className={CLASSES_SAISIE}
+                    className={CLASSES_SAISIE_QR}
                     {...ATTRIBUTS_CHAMP[champ]}
                   />
                 )}
@@ -285,8 +286,8 @@ export default function FormulaireSignalementQr({
           />
 
           {valeurs.lieu === 'communes' && (
-            <Champ id={idZone} etiquette={t.demandes.zone}>
-              <select id={idZone} value={valeurs.zone} onChange={(e) => changer('zone', e.target.value)} className={CLASSES_SAISIE}>
+            <Champ id={idZone} etiquette={t.demandes.zone} question>
+              <select id={idZone} value={valeurs.zone} onChange={(e) => changer('zone', e.target.value)} className={CLASSES_SAISIE_QR}>
                 <option value="">{t.demandes.choisirZone}</option>
                 {ZONES_COMMUNES[langue].map((z) => <option key={z} value={z}>{z}</option>)}
                 <option value={LOCAL[langue].autreZoneValeur}>{t.demandes.autreZone}</option>
@@ -302,8 +303,8 @@ export default function FormulaireSignalementQr({
             tq={tq}
           />
 
-          <Champ id={idType} etiquette={t.demandes.typeProbleme}>
-            <select id={idType} value={valeurs.type} onChange={(e) => changer('type', e.target.value)} className={CLASSES_SAISIE}>
+          <Champ id={idType} etiquette={t.demandes.typeProbleme} question>
+            <select id={idType} value={valeurs.type} onChange={(e) => changer('type', e.target.value)} className={CLASSES_SAISIE_QR}>
               <option value="">{t.demandes.choisirType}</option>
               {TYPES_PROBLEME[langue].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
             </select>
@@ -312,6 +313,7 @@ export default function FormulaireSignalementQr({
           <Champ
             id={idDescription}
             etiquette={t.demandes.decrivez}
+            question
             aide={longueur > 0 && manque > 0 ? remplir(t.demandes.descriptionEncore, { n: manque }) : t.demandes.descriptionMinimum}
           >
             <textarea
@@ -322,7 +324,7 @@ export default function FormulaireSignalementQr({
               placeholder={t.demandes.decrivezPlaceholder}
               aria-describedby={`${idDescription}-aide`}
               maxLength={5000}
-              className={`${CLASSES_SAISIE} resize-y`}
+              className={`${CLASSES_SAISIE_QR} resize-y`}
             />
           </Champ>
 
@@ -351,9 +353,9 @@ export default function FormulaireSignalementQr({
             >
               {envoi ? tq.envoiEnCours : tq.envoyer}
             </Bouton>
-            <p className="text-center text-sm text-[#4A5E78]">{tq.transmis}</p>
+            <p className="text-center text-sm text-[#555555]">{tq.transmis}</p>
             {information && (
-              <p className="text-center text-sm text-[#4A5E78]">
+              <p className="text-center text-sm text-[#555555]">
                 {mentionInformationQr(tq, information)}{' '}
                 <a href={information.politiqueUrl} target="_blank" rel="noopener noreferrer" className="underline">
                   {tq.politiqueConfidentialite}

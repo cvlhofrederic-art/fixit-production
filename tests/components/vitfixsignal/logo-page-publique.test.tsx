@@ -2,8 +2,8 @@
 //
 // Logo d'un cabinet client sur la page publique ouverte par le QR code (vitfix.io/<identifiant>/signalement/<jeton>/ ;
 // demande du 13/11/2026, brouillon soumis à Frédéric) :
-//   - le logo dans un bandeau BLANC au-dessus de l'en-tête bleu nuit (un logo sombre y reste lisible), aligné sur la
-//     colonne de la page ; l'en-tête bleu nuit, le formulaire et le pied sont ceux d'avant ; texte alternatif = nom du
+//   - le logo dans un bandeau BLANC au-dessus de l'en-tête noir (un logo sombre y reste lisible), aligné sur la
+//     colonne de la page ; l'en-tête noir, le formulaire et le pied sont ceux d'avant ; texte alternatif = nom du
 //     cabinet ; aucune adresse d'origine transmise (le chemin de la page porte le jeton du QR code) ;
 //   - page serveur : logo lu par l'id du cabinet de la copropriété (lireLogoPageCabinetQr), APRÈS les contrôles du chemin
 //     (jamais pour une page refusée), en même temps que l'information à la collecte ; aucun logo (cabinet sans logo,
@@ -45,7 +45,7 @@ describe('composant de la page publique', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ semblables: [] }), { status: 200, headers: { 'content-type': 'application/json' } })))
   })
 
-  it('le logo dans un bandeau blanc AU-DESSUS de l’en-tête bleu nuit ; en-tête, formulaire et pied d’avant', async () => {
+  it('le logo dans un bandeau blanc AU-DESSUS de l’en-tête noir ; en-tête, formulaire et pied d’avant', async () => {
     const { default: AppSignalementQr } = await vi.importActual<typeof import('@/components/vitfixsignal/AppSignalementQr')>('@/components/vitfixsignal/AppSignalementQr')
     const sans = render(<AppSignalementQr jeton={JETON} copropriete={COPRO} langue="fr" />)
     const enteteAvant = (sans.container.querySelector('header') as HTMLElement).outerHTML

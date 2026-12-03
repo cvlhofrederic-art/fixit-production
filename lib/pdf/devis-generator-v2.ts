@@ -378,6 +378,8 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     execDelay:      isPt ? 'PRAZO DE EXECUÇÃO'     : "DÉLAI D'EXÉCUTION",
     toBeAgreed:     isPt ? 'A combinar'            : 'À convenir',
     prestationDate: isPt ? 'DATA DA PRESTAÇÃO'     : 'DATE PRESTATION',
+    // Devis : la date saisie est le début des travaux (champ « Date début prestation » / « Início dos trabalhos »).
+    startDate:      isPt ? 'INÍCIO DOS TRABALHOS'  : 'DÉBUT DES TRAVAUX',
     dueDate:        isPt ? 'VENCIMENTO'            : "DATE D'ÉCHÉANCE",
     invoiceNum:     isPt ? 'N.º FATURA'            : 'N° FACTURE',
     designation:    isPt ? 'DESCRIÇÃO'             : 'DÉSIGNATION',
@@ -806,7 +808,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
         { label: T.dateEmission,   value: formatDate(input.devis.date_emission, dateLocale) },
         { label: T.validity,       value: `${input.devis.validite_jours} ${T.days}` },
         { label: T.execDelay,      value: input.devis.delai_execution || T.toBeAgreed },
-        { label: T.prestationDate, value: input.devis.date_prestation ? formatDate(input.devis.date_prestation, dateLocale) : '—' },
+        { label: T.startDate,      value: input.devis.date_prestation ? formatDate(input.devis.date_prestation, dateLocale) : '—' },
       ]
 
   const dateVSeps = [60.52, 103.05, 147.51]
