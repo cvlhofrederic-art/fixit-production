@@ -7,7 +7,7 @@
 // contrastes ≥ 4,5:1, icônes SVG au trait toujours accompagnées d'un libellé, jamais d'emoji.
 // Les cartes cliquables sont des <button> ; les choix sont des boutons radio ou aria-pressed.
 
-import React, { useEffect, useId, useRef, type ReactNode } from 'react'
+import React, { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
 
 export const COULEURS = {
   navy: '#0D1B2E',
@@ -19,6 +19,122 @@ export const COULEURS = {
   encre2: '#4A5E78',
   encre3: '#4A5E78',
 } as const
+
+// ── Thème par contexte ────────────────────────────────────────────────────────
+//
+// Décision du 02/12/2026 : Vitfix Signal reprend ce socle avec d'autres couleurs, sans toucher au portail
+// copropriétaire. Chaque composant lit ses classes dans le thème du contexte ; sans fournisseur, c'est
+// THEME_UI_DEFAUT, qui contient exactement les chaînes d'origine (HTML identique, garde :
+// tests/components/coproprietaire/socle-ui-html-fige.test.tsx). Le thème de Vitfix Signal : components/vitfixsignal/apparence.tsx.
+
+export interface ThemeUi {
+  carte: { base: string; fonds: Record<TonCarte, string>; titre: string; sousTitre: string }
+  ligne: { rangee: string; etiquette: string; valeur: string }
+  bouton: { base: string; petit: string; normal: string; focus: string; desactive: string; variantes: Record<VarianteBouton, string> }
+  badge: { base: string; tons: Record<TonBadge, string> }
+  encadre: { base: string; contenu: string; tons: Record<TonEncadre, { fond: string; icone: NomIcone; pastille: string }> }
+  etatVide: { conteneur: string; icone: string; texte: string }
+  montant: string
+  deplie: { conteneur: string; resume: string }
+  modale: { dialogue: string; titre: string; fermer: string }
+  choix: { legende: string; option: string; actif: string; inactif: string; radio: string; libelle: string; description: string }
+  champ: { etiquette: string; question: string; erreur: string; aide: string }
+}
+
+export const THEME_UI_DEFAUT: ThemeUi = {
+  carte: {
+    base: 'rounded-2xl border shadow-sm',
+    fonds: {
+      neutre: 'bg-white border-[#E4DDD0]',
+      or: 'bg-[#FBF6E9] border-[#C9A84C]',
+      vert: 'bg-[#EEF7F0] border-[#7FB08A]',
+      rouge: 'bg-[#FDEEEC] border-[#D98B82]',
+      gris: 'bg-[#F7F4EE] border-[#E4DDD0]',
+      ambre: 'bg-[#FFF6E5] border-[#E2B15A]',
+    },
+    titre: 'text-lg font-bold text-[#0D1B2E] leading-snug',
+    sousTitre: 'text-sm text-[#4A5E78] mt-1',
+  },
+  ligne: {
+    rangee: 'flex flex-col sm:flex-row sm:items-baseline sm:gap-4 py-2 border-b border-[#E4DDD0] last:border-b-0',
+    etiquette: 'text-sm text-[#4A5E78] sm:w-48 shrink-0',
+    valeur: 'text-base text-[#0D1B2E] break-words',
+  },
+  bouton: {
+    base: 'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors',
+    petit: 'min-h-[44px] px-3 text-sm',
+    normal: 'min-h-[44px] px-4 text-base',
+    focus: 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]',
+    desactive: 'disabled:opacity-50 disabled:cursor-not-allowed',
+    variantes: {
+      principal: 'bg-[#0D1B2E] text-white hover:bg-[#152338] border border-transparent',
+      fort: 'bg-[#0D1B2E] text-white hover:bg-[#152338] border border-transparent',
+      or: 'bg-[#C9A84C] text-[#0D1B2E] hover:bg-[#D9BC6A] border border-transparent',
+      secondaire: 'bg-white text-[#0D1B2E] border border-[#C9B99A] hover:bg-[#F7F4EE]',
+      discret: 'bg-transparent text-[#0D1B2E] border border-transparent hover:bg-[#F7F4EE] underline-offset-4',
+      danger: 'bg-white text-[#9B2C20] border border-[#D98B82] hover:bg-[#FDEEEC]',
+    },
+  },
+  badge: {
+    base: 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold leading-tight',
+    tons: {
+      vert: 'bg-[#E3F2E7] text-[#1E6B3A] border-[#9FD0AB]',
+      ambre: 'bg-[#FFF1D6] text-[#7A4D00] border-[#E8C27A]',
+      rouge: 'bg-[#FBE4E1] text-[#8F2419] border-[#E6A099]',
+      gris: 'bg-[#EEEAE2] text-[#3F4F63] border-[#D5CCBB]',
+      bleu: 'bg-[#E4EEF9] text-[#1F4E86] border-[#A8C4E6]',
+      or: 'bg-[#F6ECD2] text-[#6F5313] border-[#D9BC6A]',
+    },
+  },
+  encadre: {
+    base: 'flex items-start gap-3 rounded-xl border px-4 py-3 text-base',
+    contenu: 'min-w-0 flex-1',
+    tons: {
+      info: { fond: 'bg-[#E4EEF9] border-[#A8C4E6] text-[#1F3A5F]', icone: 'info', pastille: 'mt-0.5' },
+      succes: { fond: 'bg-[#E3F2E7] border-[#9FD0AB] text-[#1E4D2E]', icone: 'check', pastille: 'mt-0.5' },
+      erreur: { fond: 'bg-[#FBE4E1] border-[#E6A099] text-[#6E1C13]', icone: 'alerte', pastille: 'mt-0.5' },
+      avertissement: { fond: 'bg-[#FFF1D6] border-[#E8C27A] text-[#5C3A00]', icone: 'alerte', pastille: 'mt-0.5' },
+    },
+  },
+  etatVide: {
+    conteneur: 'rounded-2xl border border-dashed border-[#C9B99A] bg-[#FBF9F4] px-6 py-10 text-center',
+    icone: 'mx-auto text-[#8A7B5C]',
+    texte: 'mt-3 text-base text-[#4A5E78]',
+  },
+  montant: 'font-bold tabular-nums text-[#0D1B2E]',
+  deplie: {
+    conteneur: 'group rounded-xl border border-[#E4DDD0] bg-white',
+    resume: 'flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-semibold text-[#0D1B2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C] rounded-xl',
+  },
+  modale: {
+    dialogue: 'max-h-[100dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh_-_2rem)] sm:rounded-2xl sm:p-6',
+    titre: 'text-xl font-bold text-[#0D1B2E] outline-none',
+    fermer: 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#4A5E78] hover:bg-[#F7F4EE]',
+  },
+  choix: {
+    legende: 'mb-2 text-base font-semibold text-[#0D1B2E]',
+    option: 'flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors',
+    actif: 'border-[#C9A84C] bg-[#FBF6E9]',
+    inactif: 'border-[#E4DDD0] bg-white hover:border-[#C9B99A]',
+    radio: 'mt-1 h-5 w-5 accent-[#C9A84C]',
+    libelle: 'block text-base font-medium text-[#0D1B2E]',
+    description: 'block text-sm text-[#4A5E78]',
+  },
+  champ: {
+    etiquette: 'mb-1.5 block text-base font-semibold text-[#0D1B2E]',
+    question: 'mb-1.5 block text-base font-semibold text-[#0D1B2E]',
+    erreur: 'mt-1.5 text-sm text-[#8F2419]',
+    aide: 'mt-1.5 text-sm text-[#4A5E78]',
+  },
+}
+
+const ContexteThemeUi = createContext<ThemeUi>(THEME_UI_DEFAUT)
+
+/** Fournisseur de thème : à poser à la racine d'un module qui a sa propre apparence (Vitfix Signal). */
+export const FournisseurThemeUi = ContexteThemeUi.Provider
+
+/** Thème en cours (celui du fournisseur le plus proche, sinon THEME_UI_DEFAUT). */
+export const useThemeUi = (): ThemeUi => useContext(ContexteThemeUi)
 
 // ── Icônes (trait 1.8, 24 × 24) ──────────────────────────────────────────────
 
@@ -79,15 +195,6 @@ export function Icone({ nom, taille = 20, className = '' }: { nom: NomIcone; tai
 
 export type TonCarte = 'neutre' | 'or' | 'vert' | 'rouge' | 'gris' | 'ambre'
 
-const FONDS_CARTE: Record<TonCarte, string> = {
-  neutre: 'bg-white border-[#E4DDD0]',
-  or: 'bg-[#FBF6E9] border-[#C9A84C]',
-  vert: 'bg-[#EEF7F0] border-[#7FB08A]',
-  rouge: 'bg-[#FDEEEC] border-[#D98B82]',
-  gris: 'bg-[#F7F4EE] border-[#E4DDD0]',
-  ambre: 'bg-[#FFF6E5] border-[#E2B15A]',
-}
-
 export function Carte({
   titre, sousTitre, actions, ton = 'neutre', children, className = '', id,
 }: {
@@ -99,13 +206,14 @@ export function Carte({
   className?: string
   id?: string
 }) {
+  const t = useThemeUi().carte
   return (
-    <section id={id} className={`rounded-2xl border shadow-sm ${FONDS_CARTE[ton]} ${className}`}>
+    <section id={id} className={`${t.base} ${t.fonds[ton]} ${className}`}>
       {(titre || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0">
-            {titre && <h2 className="text-lg font-bold text-[#0D1B2E] leading-snug">{titre}</h2>}
-            {sousTitre && <p className="text-sm text-[#4A5E78] mt-1">{sousTitre}</p>}
+            {titre && <h2 className={t.titre}>{titre}</h2>}
+            {sousTitre && <p className={t.sousTitre}>{sousTitre}</p>}
           </div>
           {/* max-w-full : une rangée de boutons plus large que la carte passe à la ligne au lieu de sortir de l'écran
               (shrink-0 la tenait sinon à la largeur de tous ses boutons sur une ligne) ; sans effet tant qu'elle tient. */}
@@ -119,25 +227,19 @@ export function Carte({
 
 /** Ligne « étiquette : valeur » lisible, pour les détails. */
 export function Ligne({ etiquette, children }: { etiquette: ReactNode; children: ReactNode }) {
+  const t = useThemeUi().ligne
   return (
-    <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-4 py-2 border-b border-[#E4DDD0] last:border-b-0">
-      <dt className="text-sm text-[#4A5E78] sm:w-48 shrink-0">{etiquette}</dt>
-      <dd className="text-base text-[#0D1B2E] break-words">{children}</dd>
+    <div className={t.rangee}>
+      <dt className={t.etiquette}>{etiquette}</dt>
+      <dd className={t.valeur}>{children}</dd>
     </div>
   )
 }
 
 // ── Boutons ──────────────────────────────────────────────────────────────────
 
-export type VarianteBouton = 'principal' | 'or' | 'secondaire' | 'discret' | 'danger'
-
-const STYLES_BOUTON: Record<VarianteBouton, string> = {
-  principal: 'bg-[#0D1B2E] text-white hover:bg-[#152338] border border-transparent',
-  or: 'bg-[#C9A84C] text-[#0D1B2E] hover:bg-[#D9BC6A] border border-transparent',
-  secondaire: 'bg-white text-[#0D1B2E] border border-[#C9B99A] hover:bg-[#F7F4EE]',
-  discret: 'bg-transparent text-[#0D1B2E] border border-transparent hover:bg-[#F7F4EE] underline-offset-4',
-  danger: 'bg-white text-[#9B2C20] border border-[#D98B82] hover:bg-[#FDEEEC]',
-}
+/** « fort » : l'action forte d'une fiche (noir dans Vitfix Signal) ; identique à « principal » dans l'apparence d'origine. */
+export type VarianteBouton = 'principal' | 'fort' | 'or' | 'secondaire' | 'discret' | 'danger'
 
 type PropsBouton = {
   variante?: VarianteBouton
@@ -154,13 +256,14 @@ type PropsBouton = {
 /** Bouton (ou lien stylé) de 44 px minimum, texte 16 px, focus doré visible. */
 export function Bouton(props: PropsBouton) {
   const { variante = 'secondaire', icone, pleineLargeur = false, petit = false, children, className = '' } = props
+  const t = useThemeUi().bouton
   const classes = [
-    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors',
-    petit ? 'min-h-[44px] px-3 text-sm' : 'min-h-[44px] px-4 text-base',
-    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]',
-    'disabled:opacity-50 disabled:cursor-not-allowed',
+    t.base,
+    petit ? t.petit : t.normal,
+    t.focus,
+    t.desactive,
     pleineLargeur ? 'w-full' : '',
-    STYLES_BOUTON[variante],
+    t.variantes[variante],
     className,
   ].join(' ')
   if (props.href !== undefined) {
@@ -185,20 +288,12 @@ export function Bouton(props: PropsBouton) {
 
 export type TonBadge = 'vert' | 'ambre' | 'rouge' | 'gris' | 'bleu' | 'or'
 
-const STYLES_BADGE: Record<TonBadge, string> = {
-  vert: 'bg-[#E3F2E7] text-[#1E6B3A] border-[#9FD0AB]',
-  ambre: 'bg-[#FFF1D6] text-[#7A4D00] border-[#E8C27A]',
-  rouge: 'bg-[#FBE4E1] text-[#8F2419] border-[#E6A099]',
-  gris: 'bg-[#EEEAE2] text-[#3F4F63] border-[#D5CCBB]',
-  bleu: 'bg-[#E4EEF9] text-[#1F4E86] border-[#A8C4E6]',
-  or: 'bg-[#F6ECD2] text-[#6F5313] border-[#D9BC6A]',
-}
-
 /** Statut en mots sur fond coloré, avec un repère de forme pour les daltoniens. */
 export function Badge({ ton, children, className = '' }: { ton: TonBadge; children: ReactNode; className?: string }) {
+  const t = useThemeUi().badge
   const repere = ton === 'vert' ? '✓' : ton === 'rouge' ? '!' : ton === 'ambre' ? '•' : ''
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold leading-tight ${STYLES_BADGE[ton]} ${className}`}>
+    <span className={`${t.base} ${t.tons[ton]} ${className}`}>
       {repere && <span aria-hidden="true">{repere}</span>}
       <span>{children}</span>
     </span>
@@ -207,29 +302,24 @@ export function Badge({ ton, children, className = '' }: { ton: TonBadge; childr
 
 export type TonEncadre = 'info' | 'succes' | 'erreur' | 'avertissement'
 
-const STYLES_ENCADRE: Record<TonEncadre, { fond: string; icone: NomIcone }> = {
-  info: { fond: 'bg-[#E4EEF9] border-[#A8C4E6] text-[#1F3A5F]', icone: 'info' },
-  succes: { fond: 'bg-[#E3F2E7] border-[#9FD0AB] text-[#1E4D2E]', icone: 'check' },
-  erreur: { fond: 'bg-[#FBE4E1] border-[#E6A099] text-[#6E1C13]', icone: 'alerte' },
-  avertissement: { fond: 'bg-[#FFF1D6] border-[#E8C27A] text-[#5C3A00]', icone: 'alerte' },
-}
-
 /** Message persistant (jamais une simple notification qui s'efface). */
 export function Encadre({ ton, children, role, className = '' }: { ton: TonEncadre; children: ReactNode; role?: 'alert' | 'status'; className?: string }) {
-  const s = STYLES_ENCADRE[ton]
+  const t = useThemeUi().encadre
+  const s = t.tons[ton]
   return (
-    <div role={role ?? (ton === 'erreur' ? 'alert' : 'status')} className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-base ${s.fond} ${className}`}>
-      <Icone nom={s.icone} taille={22} className="mt-0.5" />
-      <div className="min-w-0 flex-1">{children}</div>
+    <div role={role ?? (ton === 'erreur' ? 'alert' : 'status')} className={`${t.base} ${s.fond} ${className}`}>
+      <Icone nom={s.icone} taille={22} className={s.pastille} />
+      <div className={t.contenu}>{children}</div>
     </div>
   )
 }
 
 export function EtatVide({ texte, action, icone = 'info' }: { texte: ReactNode; action?: ReactNode; icone?: NomIcone }) {
+  const t = useThemeUi().etatVide
   return (
-    <div className="rounded-2xl border border-dashed border-[#C9B99A] bg-[#FBF9F4] px-6 py-10 text-center">
-      <Icone nom={icone} taille={32} className="mx-auto text-[#8A7B5C]" />
-      <p className="mt-3 text-base text-[#4A5E78]">{texte}</p>
+    <div className={t.conteneur}>
+      <Icone nom={icone} taille={32} className={t.icone} />
+      <p className={t.texte}>{texte}</p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
   )
@@ -237,7 +327,8 @@ export function EtatVide({ texte, action, icone = 'info' }: { texte: ReactNode; 
 
 /** Montant mis en valeur. */
 export function Montant({ valeur, grand = false, className = '' }: { valeur: string; grand?: boolean; className?: string }) {
-  return <span className={`${grand ? 'text-2xl md:text-3xl' : 'text-xl'} font-bold tabular-nums text-[#0D1B2E] ${className}`}>{valeur}</span>
+  const t = useThemeUi().montant
+  return <span className={`${grand ? 'text-2xl md:text-3xl' : 'text-xl'} ${t} ${className}`}>{valeur}</span>
 }
 
 // ── Frise d'étapes (demandes) ────────────────────────────────────────────────
@@ -275,9 +366,10 @@ export function Frise({ etapes, label }: { etapes: EtapeFrise[]; label: string }
 
 /** Bloc repliable natif (details/summary), accessible au clavier. */
 export function Deplie({ titre, titreOuvert, children, ouvert = false, className = '' }: { titre: ReactNode; titreOuvert?: ReactNode; children: ReactNode; ouvert?: boolean; className?: string }) {
+  const t = useThemeUi().deplie
   return (
-    <details open={ouvert} className={`group rounded-xl border border-[#E4DDD0] bg-white ${className}`}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-semibold text-[#0D1B2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C] rounded-xl">
+    <details open={ouvert} className={`${t.conteneur} ${className}`}>
+      <summary className={t.resume}>
         <span className={titreOuvert ? 'group-open:hidden' : undefined}>{titre}</span>
         {titreOuvert && <span className="hidden group-open:inline">{titreOuvert}</span>}
         <Icone nom="chevron-bas" taille={20} className="transition-transform group-open:rotate-180" />
@@ -289,6 +381,7 @@ export function Deplie({ titre, titreOuvert, children, ouvert = false, className
 
 /** Fenêtre de confirmation : Échap ferme, le focus arrive sur le titre, le fond est inerte. */
 export function Modale({ titre, onFermer, children, labelFermer }: { titre: ReactNode; onFermer: () => void; children: ReactNode; labelFermer: string }) {
+  const t = useThemeUi().modale
   const idTitre = useId()
   const refTitre = useRef<HTMLHeadingElement>(null)
   const refDialogue = useRef<HTMLDivElement>(null)
@@ -329,11 +422,11 @@ export function Modale({ titre, onFermer, children, labelFermer }: { titre: Reac
         // Hauteur bornée à l'écran, défilement DANS la fenêtre : le fond est figé (overflow hidden), une fenêtre plus
         // haute que l'écran était sinon centrée hors de portée (titre et boutons du bas injoignables). La barre de
         // défilement appartient à la fenêtre : un clic dessus n'est pas un « clic dehors ».
-        className="max-h-[100dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh_-_2rem)] sm:rounded-2xl sm:p-6"
+        className={t.dialogue}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={idTitre} ref={refTitre} tabIndex={-1} className="text-xl font-bold text-[#0D1B2E] outline-none">{titre}</h2>
-          <button type="button" onClick={onFermer} aria-label={labelFermer} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#4A5E78] hover:bg-[#F7F4EE]">
+          <h2 id={idTitre} ref={refTitre} tabIndex={-1} className={t.titre}>{titre}</h2>
+          <button type="button" onClick={onFermer} aria-label={labelFermer} className={t.fermer}>
             <Icone nom="fermer" taille={22} />
           </button>
         </div>
@@ -355,23 +448,24 @@ export interface OptionChoix<T extends string> {
 export function ChoixCartes<T extends string>({
   nom, legende, options, valeur, onChange,
 }: { nom: string; legende: ReactNode; options: OptionChoix<T>[]; valeur: T | ''; onChange: (v: T) => void }) {
+  const t = useThemeUi().choix
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-2 text-base font-semibold text-[#0D1B2E]">{legende}</legend>
+      <legend className={t.legende}>{legende}</legend>
       {options.map(o => {
         const actif = o.valeur === valeur
         return (
           <label
             key={o.valeur}
-            className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors ${actif ? 'border-[#C9A84C] bg-[#FBF6E9]' : 'border-[#E4DDD0] bg-white hover:border-[#C9B99A]'}`}
+            className={`${t.option} ${actif ? t.actif : t.inactif}`}
           >
             <input
               type="radio" name={nom} value={o.valeur} checked={actif} onChange={() => onChange(o.valeur)}
-              className="mt-1 h-5 w-5 accent-[#C9A84C]"
+              className={t.radio}
             />
             <span className="min-w-0">
-              <span className="block text-base font-medium text-[#0D1B2E]">{o.libelle}</span>
-              {o.description && <span className="block text-sm text-[#4A5E78]">{o.description}</span>}
+              <span className={t.libelle}>{o.libelle}</span>
+              {o.description && <span className={t.description}>{o.description}</span>}
             </span>
           </label>
         )
@@ -381,13 +475,14 @@ export function ChoixCartes<T extends string>({
 }
 
 /** Champ de formulaire avec étiquette visible et aide. */
-export function Champ({ id, etiquette, aide, erreur, children }: { id: string; etiquette: ReactNode; aide?: ReactNode; erreur?: ReactNode; children: ReactNode }) {
+export function Champ({ id, etiquette, aide, erreur, question = false, children }: { id: string; etiquette: ReactNode; aide?: ReactNode; erreur?: ReactNode; question?: boolean; children: ReactNode }) {
+  const t = useThemeUi().champ
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-base font-semibold text-[#0D1B2E]">{etiquette}</label>
+      <label htmlFor={id} className={question ? t.question : t.etiquette}>{etiquette}</label>
       {children}
-      {erreur ? <p id={`${id}-aide`} role="status" className="mt-1.5 text-sm text-[#8F2419]">{erreur}</p>
-        : aide ? <p id={`${id}-aide`} className="mt-1.5 text-sm text-[#4A5E78]">{aide}</p> : null}
+      {erreur ? <p id={`${id}-aide`} role="status" className={t.erreur}>{erreur}</p>
+        : aide ? <p id={`${id}-aide`} className={t.aide}>{aide}</p> : null}
     </div>
   )
 }
