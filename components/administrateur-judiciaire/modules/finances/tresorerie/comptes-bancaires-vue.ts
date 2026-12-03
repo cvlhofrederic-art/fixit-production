@@ -47,12 +47,17 @@ import {
  *   pas le solde réel d'un compte ouvert avant le premier relevé importé ; null sans solde d'ouverture ni ligne ;
  * - solde d'ouverture illisible (même réponse, point 8, choix A) : écrit hors de l'écran sans date ou mal formé, il
  *   n'entre dans aucun solde ; le compte est marqué, pour que le panneau le signale par un bandeau ;
- * - contrôle « compte repris à solder » : toujours neutralisé (la vue passe au contrôle un solde neutre de 0, lu comme
- *   « soldé »). Il pourrait désormais être lancé pour un compte repris dont le solde d'ouverture est saisi ; ce n'est pas
- *   fait ici, la décision ne le prévoit pas (point à soumettre). Tant qu'il ne tourne pas, tout compte repris actif est
- *   signalé, pour que « Comptes conformes au mode appliqué » ne couvre jamais un compte repris non soldé sans le dire
- *   (relecture du 27/11/2026) : un bandeau pour ceux dont le solde reste inconnu (sans solde d'ouverture), un autre pour
- *   ceux dont le solde d'ouverture est saisi, que le rappel ne lit pas encore.
+ * - contrôle « compte repris à solder » (décision du référent métier du 28/11/2026, PR 848, point 6, choix A : « Le
+ *   réactiver pour les comptes repris dont le solde d'ouverture est saisi ») : la vue passe au contrôle le solde connu
+ *   d'un compte repris actif au solde d'ouverture saisi et lisible, la valeur même du tableau des comptes (solde
+ *   d'ouverture plus les lignes importées datées après son jour), avec son nom ; le domaine rend un rappel par compte
+ *   (domain/comptes-bancaires.ts, où sont les textes lus), solde nul compris : il reste alors à clôturer (décision du
+ *   02/12/2026, #912 point 8). Les autres comptes passent sans solde (null), que le contrôle ne lit pas pour eux. Un
+ *   compte repris sans solde d'ouverture (ou au solde d'ouverture illisible) passe aussi sans solde : le rappel n'est pas
+ *   lancé pour lui, et un bandeau le dit, comme avant, pour que « Comptes conformes au mode appliqué » ne couvre jamais
+ *   un compte repris non soldé sans le dire (relecture du 27/11/2026). Le rappel fait partie des contrôles du mode : quand le mode ne se
+ *   résout pas, aucun contrôle ne tourne, et la vue compte les comptes repris actifs au solde d'ouverture saisi, pour
+ *   que l'écran dise que le rappel n'est pas lancé.
  */
 
 /** Compte lisible (nature connue), prêt à afficher. */
@@ -99,10 +104,13 @@ export interface VueComptesBancaires {
   erreurMode: string | null
   informations: InformationComptes[]
   obligationFonds: ObligationFondsTravaux
-  /** Comptes repris actifs sans solde d'ouverture : leur solde n'est pas connu ici. */
+  /** Comptes repris actifs sans solde d'ouverture : leur solde n'est pas connu ici, le rappel « à solder » ne les lit pas. */
   reprisSansSoldeConnu: number
-  /** Comptes repris actifs au solde d'ouverture saisi : solde connu, mais le contrôle « à solder » ne le lit pas encore. */
-  reprisAvecSoldeOuverture: number
+  /**
+   * Comptes repris actifs au solde d'ouverture saisi que le rappel « à solder » ne lit pas, faute de contrôle (mode non
+   * résolu) ; 0 dès que le contrôle tourne.
+   */
+  reprisRappelNonLance: number
   /** Pratique du cabinet pour un administrateur provisoire (J37), proposée, jamais imposée ; null sinon. */
   pratiqueAdministrateurProvisoire: ModeTenueComptes | null
 }
@@ -131,8 +139,15 @@ const IMMEUBLE_NON_RENSEIGNE: SaisieObligationFondsTravaux = {
   nbLotsPrincipaux: null,
 }
 
-/** Solde neutre passé au contrôle (lu comme « soldé ») : le contrôle « compte repris à solder » reste neutralisé (voir l'en-tête). */
-const SOLDE_NEUTRE_CONTROLE = 0
+/** Compte repris de l'ancien gestionnaire, actif : seul compte dont le contrôle lit le solde. */
+const estReprisActif = (compte: CompteAffiche): boolean => compte.actif && compte.nature === 'repris_ancien_gestionnaire'
+
+/**
+ * Solde passé au contrôle : le solde du tableau pour un compte repris actif au solde d'ouverture saisi (jamais null
+ * alors, soldeCompteBancaireCentimes) ; null, non lu, pour tout autre compte (voir l'en-tête).
+ */
+const soldePourControle = (compte: CompteAffiche): number | null =>
+  estReprisActif(compte) && compte.soldeOuverture !== null ? compte.soldeCentimes : null
 
 const estNatureConnue = (nature: unknown): nature is NatureCompteBancaire =>
   typeof nature === 'string' && Object.hasOwn(NATURES_COMPTE_BANCAIRE, nature)
@@ -199,13 +214,15 @@ export function vueComptesBancaires(entree: EntreeVueComptes): VueComptesBancair
   const comptes = comptesLisibles(entree.comptes, entree.ecritures)
   const { resolu, erreurMode } = resoudreMode(entree.reglagesCabinet, entree.choixMandat)
   const obligationFonds = obligationFondsTravaux(IMMEUBLE_NON_RENSEIGNE, entree.aujourdhui)
-  const reprisActifs = comptes.filter((compte) => compte.actif && compte.nature === 'repris_ancien_gestionnaire')
+  const reprisActifs = comptes.filter(estReprisActif)
   const reprisSansSoldeConnu = reprisActifs.filter((compte) => compte.soldeOuverture === null).length
   const controles: CompteBancaireMandat[] = comptes.map((compte) => ({
     nature: compte.nature,
     iban: compte.iban,
     actif: compte.actif,
-    soldeCentimes: SOLDE_NEUTRE_CONTROLE,
+    soldeCentimes: soldePourControle(compte),
+    nom: compte.libelle,
+    tenaitFondsTravaux: compte.tenaitFondsTravaux,
   }))
   return {
     comptes,
@@ -221,7 +238,7 @@ export function vueComptesBancaires(entree: EntreeVueComptes): VueComptesBancair
     informations: informationsComptesMandat(controles),
     obligationFonds,
     reprisSansSoldeConnu,
-    reprisAvecSoldeOuverture: reprisActifs.length - reprisSansSoldeConnu,
+    reprisRappelNonLance: resolu ? 0 : reprisActifs.length - reprisSansSoldeConnu,
     pratiqueAdministrateurProvisoire: estAdministrateurProvisoire(entree.fondement) ? MODE_COMPTES_ADMINISTRATEUR_PROVISOIRE : null,
   }
 }

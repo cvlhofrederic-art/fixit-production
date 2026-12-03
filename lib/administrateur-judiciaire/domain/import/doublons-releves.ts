@@ -160,6 +160,12 @@ function identifiantCompte(compte: CompteReleve): string | null {
   return compte.autreIdentifiant ? `AUTRE ${compte.autreIdentifiant}` : null
 }
 
+/** Vrai si les deux relevés sont du même compte en banque (IBAN, ou RIB comparé à la partie nationale d'un IBAN FR ou MC). */
+export function memeCompteEnBanque(a: Pick<EmpreinteReleve, 'compte'>, b: Pick<EmpreinteReleve, 'compte'>): boolean {
+  const compte = identifiantCompte(a.compte)
+  return compte !== null && compte === identifiantCompte(b.compte)
+}
+
 const memeContenu = (a: EmpreinteReleve, b: EmpreinteReleve): boolean =>
   a.dateOuverture === b.dateOuverture &&
   a.dateCloture === b.dateCloture &&
