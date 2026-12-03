@@ -12,6 +12,7 @@ import {
   lireModeComptes,
   resoudreModeComptes,
   validerIban,
+  verifierIbanSansAutreFicheActive,
   verifierMarquesFondsTravaux,
   type ModeComptesLu,
   type ModeTenueComptes,
@@ -24,6 +25,7 @@ import {
   soldeOuvertureEnregistre,
   verifierChangementSoldeOuverture,
   type SaisieSoldeOuverture,
+  type SoldeOuverture,
 } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -40,6 +42,10 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Volontairement hors du store (aucune action ajoutée à EtatDonneesStore : sa forme est figée par l'oracle de la base
  * locale), comme db/sinistres.ts. Les règles (natures, IBAN, marques, modes) sont celles du domaine
  * (domain/comptes-bancaires.ts), qui lève l'erreur affichée : rien n'est écrit quand il refuse.
+ * Réponse du référent métier du 28/11/2026 (p858-07, choix A) : une seconde fiche active du même IBAN dans la
+ * copropriété est refusée, à la création comme au changement d'IBAN (verifierIbanSansAutreFicheActive). Les fiches de la
+ * copropriété sont relues et la fiche écrite dans une seule transaction : deux enregistrements lancés ensemble (double
+ * clic) passent l'un après l'autre, et le second est refusé.
  */
 
 /** Saisie d'un compte bancaire. Les textes vides (ou faits d'espaces) sont enregistrés à null. */
@@ -105,15 +111,38 @@ function champsCompte(saisie: SaisieCompteBancaire): ChampsCompte {
   }
 }
 
+/** Champs du solde d'ouverture écrits sur le compte ; null : aucun (retiré). */
+const champsOuverture = (ouverture: SoldeOuverture | null): Pick<Banque, 'soldeOuvertureCentimes' | 'soldeOuvertureAu'> => ({
+  soldeOuvertureCentimes: ouverture?.centimes ?? null,
+  soldeOuvertureAu: ouverture?.au ?? null,
+})
+
+/**
+ * Champs à écrire pour le solde d'ouverture saisi d'un compte existant : aucun s'il n'a pas changé. Lève le refus du
+ * domaine si son changement n'est pas permis. À appeler dans la transaction qui écrit le compte.
+ */
+async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null): Promise<Partial<Banque>> {
+  // Compte disparu : l'erreur « introuvable » est celle du repository, à l'écriture.
+  const existant = await repoBanques.get(id)
+  const avant = existant ? soldeOuvertureEnregistre(existant) : null
+  if (!existant || memeSoldeOuverture(avant, apres)) return {}
+  const compteActif = existant.actif !== false
+  // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés.
+  verifierChangementSoldeOuverture({ avant, apres, compteActif, arretes: compteActif ? await arretesSurs(id) : [] })
+  return champsOuverture(apres)
+}
+
 /**
  * Crée ou modifie un compte de la copropriété. Une modification garde l'état du compte (actif ou clôturé) ; une marque
  * devenue sans objet (changement de nature) est remise à false. Refusé, sans écriture, pour une copropriété
- * introuvable, une nature inconnue, un IBAN invalide ou une marque du fonds portée par une autre nature.
+ * introuvable, une nature inconnue, un IBAN invalide, une marque du fonds portée par une autre nature, ou un IBAN déjà
+ * porté par une autre fiche active de la copropriété (réponse du 28/11/2026, p858-07 A).
  * Solde d'ouverture (saisie.soldeOuverture, s'il est fourni) : contrôlé par le domaine (montant et date ensemble, date
  * ni invalide ni après aujourd'hui). À la création, il n'est écrit que s'il est saisi. À la modification, son changement
  * est refusé, sans aucune écriture du compte, sur un compte clôturé, daté après un arrêté du compte (réponse du référent
  * métier du 28/11/2026, PR 848, point 4), sous un arrêté clôturé qui couvre sa date (déclôturer d'abord) ou tant qu'un
  * arrêté illisible pourrait en cacher un ; inchangé, il n'est pas réécrit.
+ * Les deux contrôles (IBAN, puis solde d'ouverture) et l'écriture sont dans une seule transaction.
  */
 export async function enregistrerCompteBancaire(
   coproprieteId: string,
@@ -123,22 +152,17 @@ export async function enregistrerCompteBancaire(
   if (!(await repoCoproprietes.get(coproprieteId))) throw new Error(`Copropriété introuvable (id=${coproprieteId}).`)
   const champs = champsCompte(saisie)
   const ecriture = { actor: options.actor ?? null }
-  const id = options.id
-  if (saisie.soldeOuverture === undefined)
-    return id ? repoBanques.update(id, champs, ecriture) : repoBanques.create({ ...champs, coproprieteId, actif: true }, ecriture)
-  const ouverture = lireSaisieSoldeOuverture(saisie.soldeOuverture, options.aujourdhui ?? AUJOURDHUI_ISO)
-  const champsOuverture = { soldeOuvertureCentimes: ouverture?.centimes ?? null, soldeOuvertureAu: ouverture?.au ?? null }
-  if (!id) return repoBanques.create({ ...champs, ...(ouverture ? champsOuverture : {}), coproprieteId, actif: true }, ecriture)
-  return ajDb.transaction('rw', [ajDb.banques, ajDb.rapprochements, ajDb.activityLog], async () => {
-    // Compte disparu : l'erreur « introuvable » est celle du repository, à l'écriture.
-    const existant = await repoBanques.get(id)
-    const avant = existant ? soldeOuvertureEnregistre(existant) : null
-    if (!existant || memeSoldeOuverture(avant, ouverture)) return repoBanques.update(id, champs, ecriture)
-    const compteActif = existant.actif !== false
-    // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés.
-    verifierChangementSoldeOuverture({ avant, apres: ouverture, compteActif, arretes: compteActif ? await arretesSurs(id) : [] })
-    return repoBanques.update(id, { ...champs, ...champsOuverture }, ecriture)
+  const id = options.id ?? null
+  const { soldeOuverture } = saisie
+  // Champ absent de la saisie : le solde d'ouverture du compte n'est pas touché (distinct de null : aucun, ou retiré).
+  const ouverture = soldeOuverture === undefined ? undefined : lireSaisieSoldeOuverture(soldeOuverture, options.aujourdhui ?? AUJOURDHUI_ISO)
+  const enregistre = await ajDb.transaction('rw', [ajDb.banques, ajDb.rapprochements, ajDb.activityLog], async () => {
+    verifierIbanSansAutreFicheActive(champs.iban ?? null, await repoBanques.list({ coproprieteId }), id)
+    if (!id) return repoBanques.create({ ...champs, ...(ouverture ? champsOuverture(ouverture) : {}), coproprieteId, actif: true }, ecriture)
+    const changes = ouverture === undefined ? {} : await changementSoldeOuverture(id, ouverture)
+    return repoBanques.update(id, { ...champs, ...changes }, ecriture)
   })
+  return enregistre
 }
 
 /**

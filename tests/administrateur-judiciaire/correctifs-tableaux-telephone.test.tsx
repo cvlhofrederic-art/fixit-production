@@ -83,9 +83,20 @@ const PERSONNES_ANALYSE = [
 
 async function monterAnalyse() {
   await act(async () => {
-    render(toast(<ImportRelevePanel copro={COPRO} comptes={[]} etatComptes="lu" personnes={PERSONNES_ANALYSE} lignesBanque={[]} />), {
-      container: racine(),
-    })
+    render(
+      toast(
+        <ImportRelevePanel
+          copro={COPRO}
+          comptes={[]}
+          etatComptes="lu"
+          personnes={PERSONNES_ANALYSE}
+          lignesBanque={[]}
+          relevesImportes={[]}
+          relireReleves={() => undefined}
+        />,
+      ),
+      { container: racine() },
+    )
   })
   fireEvent.change(screen.getByLabelText('Relevé bancaire'), { target: { value: 'Date;Libellé;Montant\n04/06/2026;VIR SEPA;10,00' } })
   fireEvent.click(screen.getByRole('button', { name: /Analyser/ }))
