@@ -31,6 +31,8 @@ const RAPPEL = `${REPRIS} non soldé (1\u00a0500,00\u00a0€). Virer le solde su
 const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
 const SOLDE_INCONNU = "Compte repris de l'ancien syndic ou administrateur : solde inconnu ici."
 const NON_LANCE = "Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé."
+const TEXTE_NON_LANCE =
+  'Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris encore ouvert n’est pas signalé ici.'
 const CONFORMES = 'Comptes conformes au mode appliqué.'
 
 const patienter = () =>
@@ -158,21 +160,37 @@ describe('Rappel « solder puis clôturer » : ce qui ne change pas', () => {
 })
 
 describe('Rappel « solder puis clôturer » : mode du mandat illisible', () => {
-  it('aucun contrôle ne tourne : le bandeau « rappel non lancé » reste, et dit pourquoi', async () => {
-    await ajouter()
-    await ajouterRepris('1500')
+  /** Valeur inconnue écrite hors de l'écran : le mode ne se résout pas, aucun contrôle ne tourne. */
+  async function rendreModeIllisible() {
     const mandat = (await ajDb.mandats.toArray()).find((candidat) => candidat.coproprieteId === 'C2')
     expect(mandat).toBeDefined()
     await ajDb.mandats.update(mandat?.id ?? '', { modeComptesBancaires: 'livret' as never })
     await chargerStore()
     await rendre()
     expect(titresAlertes()).toContain('Mode du mandat illisible')
+  }
+
+  it('aucun contrôle ne tourne : le bandeau « rappel non lancé » reste, et dit pourquoi', async () => {
+    await ajouter()
+    await ajouterRepris('1500')
+    await rendreModeIllisible()
     expect(titresAlertes()).not.toContain(CONFORMES)
     expect(titresAlertes()).not.toContain(RAPPEL)
     expect(titresAlertes()).toContain(NON_LANCE)
-    expect(alerteDe(NON_LANCE).textContent).toContain(
-      'Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris qui garde un solde n’est pas signalé ici.',
-    )
+    expect(alerteDe(NON_LANCE).textContent).toContain(TEXTE_NON_LANCE)
     expect(panneauComptes().textContent).not.toContain('ce rappel ne lit pas encore le solde du compte')
+  })
+
+  it('compte repris à 0 €, encore ouvert : le bandeau le couvre aussi (décision du 03/12/2026, #912 point b2, choix A)', async () => {
+    await ajouter()
+    await ajouterRepris('0')
+    await rendreModeIllisible()
+    expect(lignesComptes()[1].textContent).toContain(euros(0))
+    expect(titresAlertes()).not.toContain(CONFORMES)
+    expect(titresAlertes()).not.toContain(A_CLOTURER)
+    expect(titresAlertes()).not.toContain(SOLDE_INCONNU)
+    expect(titresAlertes()).toContain(NON_LANCE)
+    expect(alerteDe(NON_LANCE).textContent).toContain(TEXTE_NON_LANCE)
+    expect(panneauComptes().textContent).not.toContain('qui garde un solde')
   })
 })

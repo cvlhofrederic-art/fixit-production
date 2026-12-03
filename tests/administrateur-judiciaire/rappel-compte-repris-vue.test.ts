@@ -110,7 +110,7 @@ describe('rappel « solder puis clôturer » : comptes repris actifs au solde d�
       `${REPRIS} non soldé (${euros(8000)}), ${FONDS_TENU} virer son solde sur le nouveau compte séparé du fonds puis le clôturer.`,
     ])
     // Textes accordés des points 8 et 9 appliqués à ce compte : même vérification d'abord, sans quoi ils feraient clôturer
-    // un compte que rien n'oblige à fermer (à soumettre).
+    // un compte que rien n'oblige à fermer (textes acceptés, décision du 03/12/2026, #912 point b1, choix A).
     expect(tenait(0)).toEqual([`${REPRIS} soldé, ${FONDS_TENU} le clôturer.`])
     // Le découvert est à régulariser dans tous les cas, que le compte reste celui du fonds ou non.
     expect(tenait(-3_550)).toEqual([

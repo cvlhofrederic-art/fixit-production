@@ -258,7 +258,8 @@ function AlerteSoldesOuvertureIllisibles({ comptes }: Readonly<{ comptes: readon
  * du domaine, lancé pour un compte repris actif au solde d'ouverture saisi, solde nul compris : il reste alors à clôturer
  * (décision du 02/12/2026, #912 point 8 ; comptes-bancaires-vue.ts) ;
  * le bandeau « solde inconnu ici » reste pour un compte repris sans solde d'ouverture, et le bandeau « rappel non
- * lancé » pour le seul cas où aucun contrôle ne tourne (mode appliqué non établi).
+ * lancé » pour le seul cas où aucun contrôle ne tourne (mode appliqué non établi). Ce dernier dit « un compte repris
+ * encore ouvert » : il couvre aussi un compte repris à 0 € (décision du 03/12/2026, #912 point b2, choix A).
  */
 function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
   return (
@@ -309,8 +310,8 @@ function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
           icon="info"
           title={`${NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle} : rappel « solder puis clôturer » non lancé.`}
         >
-          Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris qui
-          garde un solde n’est pas signalé ici.
+          Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris
+          encore ouvert n’est pas signalé ici.
         </Alert>
       )}
       {vue.illisibles > 0 && (
