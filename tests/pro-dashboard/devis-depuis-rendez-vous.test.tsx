@@ -25,13 +25,13 @@ describe('devis prérempli depuis un rendez-vous', () => {
     expect(devis.prestationDate).toBe('2026-12-16')
   })
 
-  it('dateDuRendezVous: false sans langueNote : aucun début du chantier, ancienne note (la page ajoute langueNote pour une société, voir note-rendez-vous.test.ts)', () => {
+  it('dateDuRendezVous: false : aucun début du chantier, la date du rendez-vous reste dans la note (langue de l\'écran sans langueDocument)', () => {
     const { result } = renderHook(() => useBookings({ id: 'fiche-1' }, [], true))
     let devis: Record<string, unknown> = {}
     act(() => { devis = result.current.transformBookingToDevis(RENDEZ_VOUS, { dateDuRendezVous: false }) as Record<string, unknown> })
     expect(devis.prestationDate).toBe('')
     expect(result.current.convertingDevis.prestationDate).toBe('')
-    expect(devis.notes).toContain('Demande du 2026-12-16 à 09:30')
+    expect(devis.notes).toContain('Pedido de 16/12/2026 às 09:30')
     expect(devis).toMatchObject({ docType: 'devis', clientName: 'Cliente Exemplo', interventionAddress: 'Rua do Exemplo 10, Porto' })
     expect(result.current.showDevisForm).toBe(true)
   })
