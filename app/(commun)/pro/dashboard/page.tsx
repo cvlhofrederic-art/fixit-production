@@ -656,12 +656,13 @@ function DashboardPage() {
   }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
-  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) et la note du rendez-vous
-  // est écrite dans la langue de ses documents (03/12/2026) ; artisan inchangé.
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
+  // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
+  // (celle de son formulaire), par défaut dans le hook.
   const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
     transformBookingToDevis(booking, orgRole === 'pro_societe'
-      ? { dateDuRendezVous: false, langueNote: langueDocumentsSociete }
+      ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
       : { dateDuRendezVous: true })
     navigateTo('devis')
     setSidebarOpen(false)

@@ -692,7 +692,7 @@ describe('devis créé depuis un rendez-vous de l\'agenda', () => {
     expect(versDevis).toBeTypeOf('function')
     act(() => { versDevis(RENDEZ_VOUS) })
     // Note du rendez-vous dans la langue des documents de la société (03/12/2026) : ici une fiche française.
-    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueNote: 'fr' })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'fr' })
   })
 
   it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
@@ -746,13 +746,13 @@ describe('notes d\'un devis BTP prérempli : langue des documents de la sociét�
     return (useBookings as unknown as () => { transformBookingToDevis: Mock; setConvertingDevis: Mock })()
   }
 
-  it('Agenda BTP : langueNote « pt » pour une fiche portugaise sur un écran français', async () => {
+  it('Agenda BTP : langueDocument « pt » pour une fiche portugaise sur un écran français', async () => {
     mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
     await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
     const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
     expect(versDevis).toBeTypeOf('function')
     act(() => { versDevis(RENDEZ_VOUS) })
-    expect((await reservations()).transformBookingToDevis).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueNote: 'pt' })
+    expect((await reservations()).transformBookingToDevis).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'pt' })
   })
 
   it('ordre de mission : notes portugaises, date souhaitée en jj/mm/aaaa, pas de début du chantier', async () => {
