@@ -28,6 +28,7 @@ import {
   type SaisieCompteBancaire,
 } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { controlerClotureCompteBancaire } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import type { ComptesBancairesLus } from '@/lib/administrateur-judiciaire/db/use-comptes-bancaires'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import {
@@ -69,73 +70,89 @@ function indicationMandat(aUnMandat: boolean, pratique: ModeTenueComptes | null)
 }
 
 const STYLE_SECONDAIRE = { display: 'block', fontSize: 11.5 } as const
-/** IBAN jamais renvoyé à la ligne : il se relit chiffre à chiffre. Sur téléphone, le tableau défile alors dans son cadre .tbl-wrap. */
+/** IBAN jamais renvoyé à la ligne : il se relit chiffre à chiffre (sur téléphone, la fiche le coupe entre ses groupes de chiffres : règle de aj-correctifs.css). */
 const STYLE_IBAN = { whiteSpace: 'nowrap' } as const
 
 /**
- * Tableau des comptes, repris de la maquette (Nature, IBAN, Solde ; mêmes styles en ligne), complété du libellé, du BIC
+ * Tableau des comptes, repris de la maquette (Nature, IBAN, Solde ; styles de la table dans aj-correctifs.css), complété du libellé, du BIC
  * et de l'établissement, des pastilles (fonds de travaux, clôture) et des actions. Dans un cadre .tbl-wrap : sur
- * téléphone, il garde une largeur minimale de 640 px et défile dans ce cadre, l'IBAN jamais renvoyé à la ligne, sans
- * faire déborder la page.
+ * ordinateur, largeur minimale de 640 px (classe vfx-comptes, aj-correctifs.css) ; sous 769 px, une fiche par compte (classe
+ * vfx-fiches, étiquette de chaque valeur dans data-label, rôles ARIA de tableau conservés), sans défilement de côté ;
+ * Modifier et Clôturer restent dans la cellule « Actions ». Chaque valeur est dans un seul bloc (vfx-fiche-valeur) :
+ * la cellule de la fiche est une ligne flex, qui rangerait sinon le texte, le libellé et les pastilles côte à côte.
  */
 function TableauComptes({ comptes, ouvrir }: Readonly<{ comptes: readonly CompteAffiche[]; ouvrir: (edition: Edition) => void }>) {
   return (
     <div className="tbl-wrap" style={{ marginBottom: 12 }}>
-      <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640, fontSize: 13 }}>
-        <thead>
-          <tr>
-            <th style={{ textAlign: 'left' }}>Nature</th>
-            <th style={{ textAlign: 'left' }}>IBAN</th>
-            <th style={{ textAlign: 'right' }}>Solde</th>
-            <th style={{ textAlign: 'right' }}>Actions</th>
+      <table className="vfx-comptes vfx-fiches" aria-label="Comptes bancaires du mandat" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" style={{ textAlign: 'left' }}>
+              Nature
+            </th>
+            <th role="columnheader" style={{ textAlign: 'left' }}>
+              IBAN
+            </th>
+            <th role="columnheader" style={{ textAlign: 'right' }}>
+              Solde
+            </th>
+            <th role="columnheader" style={{ textAlign: 'right' }}>
+              Actions
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {comptes.map((compte) => (
-            <tr key={compte.id}>
-              <td>
-                {NATURES_COMPTE_BANCAIRE[compte.nature].libelle}
-                {compte.libelle && (
-                  <span className="muted" style={STYLE_SECONDAIRE}>
-                    {compte.libelle}
-                  </span>
-                )}
-                {(compte.tientLeFonds || !compte.actif) && (
-                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                    {compte.tientLeFonds && (
-                      <Pill kind="sage" noDot>
-                        Tient le fonds de travaux
-                      </Pill>
-                    )}
-                    {!compte.actif && (
-                      <Pill kind="navy" noDot>
-                        Clôturé
-                      </Pill>
-                    )}
-                  </span>
-                )}
+            <tr key={compte.id} role="row">
+              <td role="cell" data-label="Nature">
+                <div className="vfx-fiche-valeur">
+                  {NATURES_COMPTE_BANCAIRE[compte.nature].libelle}
+                  {compte.libelle && (
+                    <span className="muted" style={STYLE_SECONDAIRE}>
+                      {compte.libelle}
+                    </span>
+                  )}
+                  {(compte.tientLeFonds || !compte.actif) && (
+                    <span className="vfx-fiche-pastilles" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      {compte.tientLeFonds && (
+                        <Pill kind="sage" noDot>
+                          Tient le fonds de travaux
+                        </Pill>
+                      )}
+                      {!compte.actif && (
+                        <Pill kind="navy" noDot>
+                          Clôturé
+                        </Pill>
+                      )}
+                    </span>
+                  )}
+                </div>
               </td>
-              <td>
-                <span className="mono" style={STYLE_IBAN}>
-                  {compte.iban ? ibanGroupe(compte.iban) : '—'}
-                </span>
-                {(compte.bic || compte.etablissement) && (
-                  <span className="muted" style={STYLE_SECONDAIRE}>
-                    {[compte.bic, compte.etablissement].filter(Boolean).join(' · ')}
+              <td role="cell" data-label="IBAN">
+                <div className="vfx-fiche-valeur vfx-fiche-iban">
+                  <span className="mono" style={STYLE_IBAN}>
+                    {compte.iban ? ibanGroupe(compte.iban) : '—'}
                   </span>
-                )}
+                  {(compte.bic || compte.etablissement) && (
+                    <span className="muted" style={STYLE_SECONDAIRE}>
+                      {[compte.bic, compte.etablissement].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </div>
               </td>
               {/* Sous le solde, la part du solde d'ouverture du compte, quand il en a un (PR 848, point 7 ; voir l'en-tête). */}
-              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                <span className="mono">{compte.soldeCentimes === null ? '—' : formatEurosCentimes(compte.soldeCentimes / 100)}</span>
-                {compte.soldeOuverture && (
-                  <span className="muted" style={STYLE_SECONDAIRE}>
-                    {/* Séparateur des milliers visible dans la police du texte, comme les montants des arrêtés (rb-c02 A). */}
-                    {`dont ouverture ${eurosArrete(compte.soldeOuverture.centimes)} au ${dateIsoVersFr(compte.soldeOuverture.au)}`}
-                  </span>
-                )}
+              <td role="cell" data-label="Solde" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <div className="vfx-fiche-valeur">
+                  <span className="mono">{compte.soldeCentimes === null ? '—' : formatEurosCentimes(compte.soldeCentimes / 100)}</span>
+                  {compte.soldeOuverture && (
+                    <span className="muted" style={STYLE_SECONDAIRE}>
+                      {/* Séparateur des milliers visible dans la police du texte, comme les montants des arrêtés (rb-c02 A). */}
+                      {`dont ouverture ${eurosArrete(compte.soldeOuverture.centimes)} au ${dateIsoVersFr(compte.soldeOuverture.au)}`}
+                    </span>
+                  )}
+                </div>
               </td>
-              <td>
+              <td role="cell" data-label="Actions">
                 {compte.actif && (
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <button
@@ -178,6 +195,9 @@ const SAISIE_IMMEUBLE_ABSENTE = "La saisie de la destination de l'immeuble n'exi
  * Avertissement d'un compte dont des lignes de relevé sont datées du jour de son solde d'ouverture ou d'avant (décision
  * du 26/11/2026, PR 799, point 2 ; réponses du référent métier du 28/11/2026, PR 848, points 2 et 3 : solde de fin de
  * journée, « Garder ainsi ») : elles restent dans « Lignes de relevé », mais n'entrent pas dans le solde du compte.
+ * Compte clôturé (réponse du référent métier du 01/12/2026, PR 848, page de validation, point 7, choix B) : sa ligne n'a
+ * pas de bouton « Modifier » et son solde d'ouverture ne se modifie plus ; la seconde phrase, toujours sous la condition
+ * « Si ce n'est pas le cas », renvoie donc à la base locale au lieu de conseiller de corriger.
  */
 function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAffiche; au: string }>) {
   const plusieurs = compte.lignesAvantOuverture > 1
@@ -187,7 +207,9 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
       {plusieurs
         ? 'Tenues pour déjà comprises dans ce solde, elles n’entrent pas dans le solde du compte.'
         : 'Tenue pour déjà comprise dans ce solde, elle n’entre pas dans le solde du compte.'}
-      {' Si ce n’est pas le cas, corriger la date ou le montant du solde d’ouverture.'}
+      {compte.actif
+        ? ' Si ce n’est pas le cas, corriger la date ou le montant du solde d’ouverture.'
+        : ' Si ce n’est pas le cas : compte clôturé, solde d’ouverture à reprendre dans la base locale.'}
     </Alert>
   )
 }
@@ -195,9 +217,9 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
 /**
  * Conseil du bandeau des soldes d'ouverture illisibles. « Modifier » n'existe que sur la ligne d'un compte actif
  * (TableauComptes), et le solde d'ouverture d'un compte clôturé ne se modifie plus (domain/solde-ouverture-compte.ts) :
- * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte à valider
- * par le référent métier). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les comptes clôturés sont
- * nommés à part.
+ * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte validé le
+ * 01/12/2026, page de validation, point 3). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les
+ * comptes clôturés sont nommés à part.
  */
 function conseilSoldesOuvertureIllisibles(illisibles: readonly CompteAffiche[]): string {
   const clotures = illisibles.filter((compte) => !compte.actif)
@@ -322,6 +344,21 @@ function useEcrituresComptes(copro: CoproprieteVue | undefined, relire: () => vo
         return false
       }
     },
+    /**
+     * « Clôturer » d'une ligne (réponse du référent métier du 28/11/2026, PR 857, point 1, choix A) : la clôture d'un
+     * compte est refusée tant qu'un arrêté de rapprochement y est en cours. Le contrôle (db/rapprochements.ts) est fait
+     * avant la confirmation : refus dit dès le clic par un toast, avec ce qu'il faut faire, sans confirmation à valider
+     * pour rien (un toast émis sous une fenêtre ouverte se lit mal) ; sinon `confirmer` ouvre la confirmation, qui
+     * avertit si le solde n'est pas nul (point 5, CompteBancaireModal.tsx). L'écriture contrôle encore.
+     */
+    demanderCloture: async (compte: CompteAffiche, confirmer: () => void) => {
+      try {
+        await controlerClotureCompteBancaire(compte.id)
+        confirmer()
+      } catch (erreur) {
+        refuser('Clôture impossible', erreur)
+      }
+    },
     cloturer: async (compte: CompteAffiche): Promise<boolean> => {
       try {
         await cloturerCompteBancaire(compte.id)
@@ -375,6 +412,11 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
   const [edition, setEdition] = useState<Edition>(null)
   const mandat = useDonneesStore((etat) => etat.mandats.find((candidat) => candidat.id === copro?.mandatId))
   const ecritures = useEcrituresComptes(copro, lus.relire, () => setEdition(null))
+  // « Clôturer » : la confirmation ne s'ouvre qu'une fois la clôture contrôlée (arrêté en cours : refus par toast).
+  const ouvrir = (demande: Edition) => {
+    if (demande?.type === 'cloturer') void ecritures.demanderCloture(demande.compte, () => setEdition(demande))
+    else setEdition(demande)
+  }
   const vue = vueComptesBancaires({
     comptes: lus.comptes,
     ecritures: ecrituresBanque,
@@ -482,7 +524,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
                 {/* Comptes affichés même quand le mode ne se résout pas : un compte créé reste visible. */}
                 {vue.comptes.length > 0 && (
                   <>
-                    <TableauComptes comptes={vue.comptes} ouvrir={setEdition} />
+                    <TableauComptes comptes={vue.comptes} ouvrir={ouvrir} />
                     <p className="muted" style={{ fontSize: 12, margin: '0 0 14px' }}>
                       Solde par compte : solde d’ouverture saisi sur le compte, plus les lignes de relevé importées sur
                       son sous-compte 512 datées après le jour de ce solde ; sans solde d’ouverture, somme des lignes

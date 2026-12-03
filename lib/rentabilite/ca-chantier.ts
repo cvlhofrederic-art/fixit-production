@@ -42,8 +42,13 @@ export interface DocumentDeChantier {
   docNumber?: string
   docType?: string
   type?: string
-  /** Numéro de la facture qu'un avoir solde. Sert à ne pas laisser un avoir orphelin dans le chiffre d'affaires. */
+  /**
+   * Numéro de la facture qu'un avoir solde, ou sur laquelle un acompte a été émis. Sert à ne pas laisser un avoir
+   * orphelin dans le chiffre d'affaires, et à ne pas compter deux fois une facture et ses acomptes.
+   */
   parentInvoiceNumber?: string | null
+  /** 'acompte', 'avoir', 'situation' ou 'standard'. */
+  factureSubType?: string | null
   /** Rattachement explicite (colonne `chantier_id` en base, `chantierId` dans le navigateur). Souvent absent. */
   chantierId?: string | null
 }
@@ -100,7 +105,8 @@ export function caParChantier(
 
   // `facturesDuChiffreAffaires` écarte les annulées ET les avoirs qu'elles laissaient orphelins : sans cela,
   // une facture annulée que son avoir avait soldée laissait ici la seule ligne négative, et le CA du chantier
-  // pouvait devenir négatif.
+  // pouvait devenir négatif. Elle écarte aussi les acomptes émis sur une facture (« → Acompte ») : ils recopient le
+  // rattachement de leur facture, qui porte déjà le montant entier — le chantier recevait la facture deux fois.
   for (const doc of facturesDuChiffreAffaires(documents)) {
     if (!estDocumentEmis(doc)) continue
 

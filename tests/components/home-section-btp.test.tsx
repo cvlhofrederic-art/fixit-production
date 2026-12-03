@@ -52,8 +52,9 @@ const chantiers = [
   // Dernier jour du chantier : aujourd'hui.
   { id: 'c2', titre: 'Immeuble Lilas', client: 'SCI Les Lilas', statut: 'En cours', budget: '45000', dateDebut: '2026-10-01', dateFin: '2026-11-14', equipe: 'B' },
   { id: 'c3', titre: 'Garage Roche', client: 'M. Roche', statut: 'Annulé', budget: '9000', dateDebut: '2026-08-01', dateFin: '2026-08-20', equipe: 'B' },
-  // Devait finir hier : en retard.
-  { id: 'c4', titre: 'Toiture Martin', client: 'M. Martin', statut: 'En cours', budget: '', dateDebut: '2026-10-15', dateFin: '2026-11-13', equipe: 'A' },
+  // Devait finir hier (vendredi) : en retard aujourd'hui samedi, car cette obra travaille le samedi. Le retard se compte en
+  // jours de travail de l'obra (30/11/2026) : sans samedi travaillé, rien avant lundi (test « samedi chômé » plus bas).
+  { id: 'c4', titre: 'Toiture Martin', client: 'M. Martin', statut: 'En cours', budget: '', dateDebut: '2026-10-15', dateFin: '2026-11-13', equipe: 'A', joursTravail: { semaine: [1, 2, 3, 4, 5, 6] } },
 ]
 
 const IDENTIFIANT_BROUILLON = '7a1e0d55-1111-4222-8333-9c0b1a2d3e4f'
@@ -233,6 +234,15 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(alertesAffichees(container).some(a => a.includes('Immeuble Lilas'))).toBe(false)
     expect(texte(martin)).not.toBe('Toiture Martin') // suivi du signe d'avertissement
     expect(martin?.style.color).toBe('rgb(198, 40, 40)')
+  })
+
+  it('samedi chômé après une fin le vendredi : ni alerte ni ligne en retard (le retard commence lundi)', async () => {
+    const sansSamedi = chantiers.map(c => (c.id === 'c4' ? { ...c, joursTravail: {} } : c))
+    etat.tables = { ...etat.tables, chantiers: sansSamedi }
+    const { container } = await afficher(proprietes('pro_societe', documents))
+    const martin = [...container.querySelectorAll<HTMLElement>('table.v5-dt tbody tr td:first-child')].find(td => texte(td).startsWith('Toiture Martin'))
+    expect(texte(martin)).toBe('Toiture Martin')
+    expect(alertesAffichees(container).some(a => a.includes('Toiture Martin'))).toBe(false)
   })
 
   it('entrée nulle dans la liste des documents, ou liste absente : l’accueil s’affiche quand même', async () => {

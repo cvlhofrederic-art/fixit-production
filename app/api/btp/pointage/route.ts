@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { getAuthUser, getUserRole, isProGerant, resolveCompanyId, societeDunAutreCompte } from '@/lib/auth-helpers'
+import { getAuthUser, getUserRole, isProGerant, societeDunAutreCompte } from '@/lib/auth-helpers'
+import { resoudreSocieteDuCompte } from '@/lib/btp/perimetre-compte'
+import { ENTETES_PERIMETRE_ILLISIBLE, PerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import {
@@ -61,7 +63,7 @@ import { ecritDe } from '@/lib/btp/pointage-rejeu'
 // gardée dans created_at) : changer le fuseau du téléphone ne change pas une durée. Un départ oublié un jour précédent
 // est refermé sans heures, « à régulariser » par le gérant. Le mode automatique est refusé tant que le gérant ne l'a pas
 // activé (pointage_reglages_btp, migration 20261116).
-// Toutes les écritures visent la société résolue côté serveur (resolveCompanyId), jamais une société désignée par
+// Toutes les écritures visent la société résolue côté serveur (resoudreSocieteDuCompte), jamais une société désignée par
 // le client. Aucun pointage existant n'est réécrit, sauf la clôture des pointages ouverts de l'employé lui-même.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -87,28 +89,43 @@ interface Contexte extends DonneesSociete {
 }
 
 const refus = (status: number, error: string) => NextResponse.json({ error }, { status })
+/** Droits du compte momentanément invérifiables (panne) : 503, code lu par l'écran, à réessayer (28/11/2026). */
+const refusPerimetreIllisible = () =>
+  NextResponse.json({ error: 'perimetre_illisible' }, { status: 503, headers: ENTETES_PERIMETRE_ILLISIBLE })
 
 /**
  * Société du compte (gérant : lui-même ; sous-compte actif : sa société), ses employés, chantiers en cours, équipes
  * et l'interrupteur du pointage automatique. null pour un compte qui n'est pas une société BTP.
+ * `panneToleree` : une ligne d'équipe illisible est traitée comme avant le 27/11/2026, comme une ligne absente, au lieu
+ * de lever une erreur. Seul « Couper » le demande.
  */
-async function lireContexte(user: User): Promise<Contexte | null> {
+async function lireContexte(user: User, panneToleree = false): Promise<Contexte | null> {
   const role = getUserRole(user)
   if (role !== 'pro_societe' && role !== 'super_admin') return null
-  const societeId = await resolveCompanyId(user, supabaseAdmin)
-  if (!societeId) return null
-  // Co-gérant rattaché à une autre société sans ligne d'équipe active (désactivé) : resolveCompanyId retombe sur
-  // lui ; il n'a pas de société à son nom, et il y aurait écrit des réglages de pointage (25/11/2026). Un salarié
-  // désactivé garde sa réponse vide d'avant (aucune donnée de la société).
+  const resolution = await resoudreSocieteDuCompte(user, supabaseAdmin)
+  // Ligne d'équipe illisible (panne) : erreur à réessayer. Le salarié recevait « compte non relié à une fiche
+  // employé », sur l'écran où s'ouvre son appli (signalement du 27/11/2026).
+  if (resolution.etat === 'illisible' && !panneToleree) throw new PerimetreIllisible()
+  const societeId = resolution.etat === 'resolue' ? resolution.societeId : user.id
+  // Co-gérant rattaché à une autre société sans ligne d'équipe active (désactivé) : la résolution retombe sur lui ; il
+  // n'a pas de société à son nom, et il y aurait écrit des réglages de pointage (25/11/2026). Un salarié désactivé
+  // garde sa réponse vide d'avant (aucune donnée de la société).
   if (isProGerant(user) && societeDunAutreCompte(user) && societeId === user.id) return null
   const donnees = await lireDonneesSociete(societeId)
   return { ...donnees, gerant: isProGerant(user), resolution: membreDuCompte(donnees.membres, user.email) }
 }
 
-/** Pour le gérant : chaque employé actif a-t-il un compte de connexion actif, une invitation en attente, ou rien ? */
-async function etatDesComptes(ctx: Contexte, emailGerant: string): Promise<Record<string, StatutCompte>> {
+/**
+ * Pour le gérant : chaque employé actif a-t-il un compte de connexion actif, une invitation en attente, ou rien ?
+ * null si les comptes de l'équipe n'ont pas pu être lus : l'écran masque alors l'état au lieu d'afficher « Sans compte »
+ * pour tout le monde (28/11/2026), ce qui aurait pu pousser le gérant à réinviter toute son équipe.
+ */
+async function etatDesComptes(ctx: Contexte, emailGerant: string): Promise<Record<string, StatutCompte> | null> {
   const { data, error } = await supabaseAdmin.from('pro_team_members').select('*').eq('company_id', ctx.societeId).limit(500)
-  if (error) logger.warn('[btp/pointage] lecture des comptes de l’équipe impossible', { error: error.message })
+  if (error) {
+    logger.warn('[btp/pointage] lecture des comptes de l’équipe impossible', { error: error.message })
+    return null
+  }
   const actifs = new Set<string>([normaliserEmail(emailGerant)])
   const invites = new Set<string>()
   for (const compte of (data ?? []) as Ligne[]) {
@@ -230,13 +247,15 @@ export async function GET(request: NextRequest) {
     const ctx = await lireContexte(user)
     if (!ctx) return refus(403, 'Accès réservé aux sociétés BTP')
     const membre = ctx.resolution.statut === 'relie' ? ctx.resolution.membre : null
-    const chantiers = membre ? chantiersAffectes(membre, ctx.chantiersEnCours, ctx.equipes) : []
     const maintenant = Date.now()
+    const fuseau = fuseauValide(request.nextUrl.searchParams.get('fuseau'))
+    // Jour local du téléphone : un renfort ajouté à l'équipe du jour peut pointer sur cette obra (equipe_par_jour).
+    const chantiers = membre ? chantiersAffectes(membre, ctx.chantiersEnCours, ctx.equipes, heureLocale(maintenant, fuseau).date) : []
 
     let ouverts: Ligne[] = []
     let historique: Ligne[] = []
     if (membre) {
-      const depuis = heureLocale(maintenant - JOURS_HISTORIQUE * 86_400_000, fuseauValide(request.nextUrl.searchParams.get('fuseau'))).date
+      const depuis = heureLocale(maintenant - JOURS_HISTORIQUE * 86_400_000, fuseau).date
       const [lus, histo] = await Promise.all([
         pointagesOuverts(ctx.societeId, membre.id),
         supabaseAdmin
@@ -268,12 +287,15 @@ export async function GET(request: NextRequest) {
       ...(await telephoneDuCompte(user.id, ctx.reglageLu)),
     }
     if (ctx.gerant) {
-      corps.comptes = await etatDesComptes(ctx, user.email ?? '')
+      const comptes = await etatDesComptes(ctx, user.email ?? '')
+      if (comptes) corps.comptes = comptes
+      else corps.comptesIncertains = true
       // La colonne chantiers_btp.membres_ids vient de la migration 20261116 : sans elle, seules les équipes s'affectent.
       corps.affectationIndividuelle = ctx.chantiersEnCours.length === 0 || ctx.chantiersEnCours.some(c => 'membres_ids' in c)
     }
     return NextResponse.json(corps)
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return refusPerimetreIllisible()
     logger.error('[btp/pointage] GET', { error: err instanceof Error ? err.message : err })
     return refus(500, 'Erreur serveur')
   }
@@ -329,7 +351,8 @@ export async function POST(request: NextRequest) {
   const corps = lu.data
 
   try {
-    const ctx = await lireContexte(user)
+    // « Couper » tolère une ligne d'équipe illisible, comme avant le 27/11/2026 : il ne touche que ce téléphone-là.
+    const ctx = await lireContexte(user, corps.action === 'appareil_retirer')
     if (!ctx) return refus(403, 'Accès réservé aux sociétés BTP')
     if (corps.action === 'reglage_auto') return await reglerPointageAuto(ctx, user, corps.actif, corps.confirmation)
     // Couper le pointage en arrière-plan reste possible même sans fiche employé reliée (compte détaché entre-temps) ;
@@ -367,7 +390,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ pointage: pointagePourEcran(clos) })
     }
 
-    const chantier = chantiersAffectes(membre, ctx.chantiersEnCours, ctx.equipes).find(c => c.id === corps.chantierId)
+    const instant = instantArrivee(corps.mode, corps.observeA, maintenant)
+    // Jour de l'arrivée (heure murale du téléphone) : un renfort inscrit ce jour-là peut pointer (equipe_par_jour).
+    const jour = heureLocale(instant, fuseauValide(corps.fuseau)).date
+    const chantier = chantiersAffectes(membre, ctx.chantiersEnCours, ctx.equipes, jour).find(c => c.id === corps.chantierId)
     if (!chantier) return refus(403, 'chantier_non_affecte')
     if (corps.mode === 'geo_auto' && chantierPourTelephone(chantier).latitude === null) {
       return refus(422, 'chantier_sans_position')
@@ -379,7 +405,6 @@ export async function POST(request: NextRequest) {
     // vu la sortie) : c'est à l'employé de le terminer.
     if (corps.mode === 'geo_auto' && duJour.length > 0) return refus(409, 'pointage_different')
 
-    const instant = instantArrivee(corps.mode, corps.observeA, maintenant)
     // Un seul pointage ouvert par employé : arriver à la main sur un autre chantier clôt le précédent à cette heure.
     for (const ouvert of duJour) await clore(ctx.societeId, ouvert, changementsCloture(ouvert, Math.max(instant, reperesArrivee(ouvert).instant)))
 
@@ -389,6 +414,7 @@ export async function POST(request: NextRequest) {
     if (deja) return NextResponse.json({ pointage: pointagePourEcran(ligne), deja: true })
     return NextResponse.json({ pointage: pointagePourEcran(ligne) }, { status: 201 })
   } catch (err) {
+    if (err instanceof PerimetreIllisible) return refusPerimetreIllisible()
     logger.error('[btp/pointage] POST', { action: corps.action, error: err instanceof Error ? err.message : err })
     return refus(500, 'Erreur serveur')
   }

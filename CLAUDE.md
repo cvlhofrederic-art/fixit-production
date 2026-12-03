@@ -32,7 +32,9 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - Dev : `npm run dev` — sans `.env.local`, exporter `CI=1` (`lib/env.ts` tolère alors l'absence des variables serveur ;
   les variables publiques sont dans `wrangler.toml` `[vars]`).
 - Build local : `npm run build` · Build prod (pipeline réel) : `npm run build:cloudflare` (OpenNext).
-- Lint : `npm run lint` (`--max-warnings=1011` : 0 erreur, aucun nouvel avertissement).
+- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1112 le 30/11/2026 : 0 erreur, aucun
+  nouvel avertissement). Le plafond se baisse quand on en corrige, et ne se relève que si une montée d'outillage
+  révèle de l'existant.
 - Type check : `npx tsc --noEmit` (`NODE_OPTIONS=--max-old-space-size=8192` sur une machine à 8 Go ; le contrôle de
   `next build` ne montre qu'une erreur à la fois).
 - Tests : `npm run test` · E2E : `npm run test:e2e` — détails et parcours critiques dans `.claude/rules/testing.md`.
@@ -87,7 +89,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   paramètre vide n'est pas compilée : une règle exacte précède la règle `:path*` pour tout préfixe qui a une page racine.
 - `app/(commun)/pro/` → dashboard partagé artisan + pro_societe (BTP) — séparation par `orgRole`
 - `app/(commun)/{client,artisan}/` → landings pubs
-- `app/(commun)/coproprietaire/dashboard` → portail copropriétaire (actif depuis le 17/10/2026) : huit écrans (le super admin y a en plus un lien vers AJ Signalement)
+- `app/(commun)/coproprietaire/dashboard` → portail copropriétaire (actif depuis le 17/10/2026) : huit écrans (le super admin y a en plus un lien vers Vitfix Signal)
   `components/coproprietaire-dashboard/ecrans/`, données réelles du syndic via `GET /api/coproprietaire/espace`
   (`lib/coproprietaire/` : accès par fiche `syndic_coproprios`, filtrage de ce qu'un copropriétaire peut voir),
   démonstration `lib/coproprietaire/demo.ts`. Spécification : `components/coproprietaire-dashboard/SPECIFICATION-ECRANS.md`.
@@ -99,12 +101,12 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - `components/syndic-dashboard/v54` → Syndic v54 (PT par défaut ; version FR adaptée au droit français sous
   `/fr/syndic/v54` via `lib/syndic/v54/i18n`). PT et FR sont deux réalités juridiques : ne jamais calquer un correctif
   ou un module de l'un sur l'autre.
-- `app/(commun)/signalement/[jeton]` + `app/(commun)/aj-signalement/` + `lib/aj-signalement/` + `components/aj-signalement/` → « AJ Signalement » (04/11/2026) :
+- `app/(commun)/signalement/[jeton]` + `app/(commun)/vitfixsignal/` + `lib/vitfixsignal/` + `components/vitfixsignal/` → « Vitfix Signal » (04/11/2026) :
   signalements déposés par QR code sans compte (coordonnées obligatoires), tables `signalements_qr_*` sans lien avec `syndic_*`,
-  e-mail à l’administrateur et accusé de réception au déclarant ; tableau de bord = espace indépendant `/fr/aj-signalement/`
-  (depuis le 10/11/2026 ; super admin seul, accès décidé par `lib/aj-signalement/acces-espace.ts` et contrôlé dans le middleware).
-  Entrées : sa page de connexion professionnelle `/fr/aj-signalement/connexion/` (sans session, l’espace y renvoie), la carte
-  « AJ Signalement » du panneau admin (`/admin/dashboard`) ; le portail copropriétaire (pied de la barre latérale, menu « Plus »
+  e-mail à l’administrateur et accusé de réception au déclarant ; tableau de bord = espace indépendant `/fr/vitfixsignal/`
+  (depuis le 10/11/2026 ; super admin seul, accès décidé par `lib/vitfixsignal/acces-espace.ts` et contrôlé dans le middleware).
+  Entrées : sa page de connexion professionnelle `/fr/vitfixsignal/connexion/` (sans session, l’espace y renvoie), la carte
+  « Vitfix Signal » du panneau admin (`/admin/dashboard`) ; le portail copropriétaire (pied de la barre latérale, menu « Plus »
   sur téléphone) et l’AJ (pied de la barre latérale) n’en gardent qu’un lien, réservé au super admin : ne pas y recréer
   d’écran de signalements.
 - `app/(commun)/coproprietaire/portail` (portail léger sans compte) et `app/(commun)/syndic/` (hors v54) → code conservé, ne pas y toucher

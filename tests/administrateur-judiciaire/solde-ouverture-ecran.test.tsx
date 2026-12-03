@@ -25,6 +25,10 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * jour ou d'avant signalées, hors du solde (point 3, choix A) ; solde d'ouverture daté après un arrêté refusé (point 4,
  * choix A) ; arrêté daté avant lui refusé (point 5, choix A) ; ligne « dont ouverture … » sous le solde et nom
  * accessible « Solde d'ouverture au » (point 7, choix A) ; bandeau du solde d'ouverture illisible (point 8, choix A).
+ * Réponses du référent métier du 01/12/2026 (PR 848, page de validation) : « Nouvel arrêté » daté avant le solde
+ * d'ouverture, « Solde compta : solde inconnu avant le JJ/MM/AAAA » à la place du montant, et calendrier du champ borné
+ * à la date du solde d'ouverture (point 6, choix B) ; avertissement des lignes déjà comprises d'un compte clôturé, « Si ce
+ * n'est pas le cas : compte clôturé, solde d'ouverture à reprendre dans la base locale. » (point 7, choix B).
  */
 
 // IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
@@ -223,6 +227,40 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(panneauComptes().textContent).toContain('Tenues pour déjà comprises dans ce solde, elles n’entrent pas dans le solde du compte.')
   })
 
+  it('compte clôturé (ligne sans « Modifier ») : la seconde phrase de l’avertissement renvoie à la base locale ; compte actif : inchangée', async () => {
+    // Réponse du référent métier du 01/12/2026 (PR 848, point 7, choix B).
+    const SI_ACTIF = 'Si ce n’est pas le cas, corriger la date ou le montant du solde d’ouverture.'
+    const SI_CLOTURE = 'Si ce n’est pas le cas : compte clôturé, solde d’ouverture à reprendre dans la base locale.'
+    const alerte = (debutDuTitre: string) =>
+      Array.from(panneauComptes().querySelectorAll('.alert')).find((bloc) => bloc.querySelector('b')?.textContent?.startsWith(debutDuTitre))?.textContent ?? ''
+    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-15' } })
+    await importerReleveSurCompte('C2', id, RELEVE)
+    const autre = await ajouter({ nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B, soldeOuverture: { montant: '500', au: '2026-05-20' } })
+    await importerReleveSurCompte('C2', autre.id, RELEVE)
+    await cloturerCompteBancaire(id)
+    await rendre()
+    // Le compte clôturé n'a pas de bouton « Modifier » : le conseil « corriger » n'y serait pas faisable.
+    const ligneCloturee = lignesComptes().find((ligne) => ligne.textContent?.includes('Compte principal'))
+    expect(ligneCloturee).toBeDefined()
+    expect(within(ligneCloturee as HTMLElement).queryByRole('button', { name: /^Modifier/ })).toBeNull()
+    expect(alerte('Compte principal : 1 ligne de relevé datée au plus tard du 15/05/2026')).toBe(
+      `Compte principal : 1 ligne de relevé datée au plus tard du 15/05/2026, date du solde d’ouverture.Tenue pour déjà comprise dans ce solde, elle n’entre pas dans le solde du compte. ${SI_CLOTURE}`,
+    )
+    // Compte actif, dans le même panneau : texte inchangé.
+    expect(alerte('Fonds de travaux : 2 lignes de relevé datées au plus tard du 20/05/2026')).toBe(
+      `Fonds de travaux : 2 lignes de relevé datées au plus tard du 20/05/2026, date du solde d’ouverture.Tenues pour déjà comprises dans ce solde, elles n’entrent pas dans le solde du compte. ${SI_ACTIF}`,
+    )
+
+    // Le second compte clôturé à son tour : même phrase au pluriel, plus aucun conseil « corriger ».
+    cleanup()
+    await cloturerCompteBancaire(autre.id)
+    await rendre()
+    expect(alerte('Fonds de travaux : 2 lignes de relevé datées au plus tard du 20/05/2026')).toBe(
+      `Fonds de travaux : 2 lignes de relevé datées au plus tard du 20/05/2026, date du solde d’ouverture.Tenues pour déjà comprises dans ce solde, elles n’entrent pas dans le solde du compte. ${SI_CLOTURE}`,
+    )
+    expect(panneauComptes().textContent).not.toContain(SI_ACTIF)
+  })
+
   it('toutes les lignes après le jour du solde d’ouverture, ou compte sans solde d’ouverture : aucun avertissement', async () => {
     const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-09' } })
     await importerReleveSurCompte('C2', id, RELEVE)
@@ -365,10 +403,46 @@ describe('Solde d’ouverture : rapprochement', () => {
     expect(screen.getByRole('dialog').textContent).toContain(
       'Solde d’ouverture du 01/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
     )
-    // Arrêté daté avant le solde d'ouverture : celui-ci n'y entre pas, la phrase d'origine reste.
-    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-04-30' } })
+  })
+
+  it('« Nouvel arrêté » daté avant le solde d’ouverture : « Solde compta : solde inconnu avant le JJ/MM/AAAA » à la place du montant, calendrier borné à ce jour', async () => {
+    // Réponse du référent métier du 01/12/2026 (PR 848, point 6, choix B).
+    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
+    await importerReleveSurCompte('C2', id, RELEVE)
+    await rendre()
+    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+    const champDate = dialogue().getByLabelText('Date de l’arrêté')
+    // Le calendrier ne propose plus de date antérieure au solde d'ouverture ; le jour même reste proposé.
+    expect(champDate).toHaveAttribute('min', '2026-05-01')
+    // Date antérieure saisie au clavier : plus de montant, plus de « sous-compte 512 ».
+    fireEvent.change(champDate, { target: { value: '2026-04-30' } })
+    const inconnu = dialogue().getByText('Solde compta : solde inconnu avant le 01/05/2026')
+    expect(inconnu.tagName).toBe('P')
+    expect(inconnu.querySelector('b')).toBeNull()
+    expect(screen.getByRole('dialog').textContent).not.toContain('Solde compta du')
+    expect(screen.getByRole('dialog').textContent).not.toContain('30/04/2026')
+    expect(screen.getByRole('dialog').textContent).not.toContain(euros(0))
+    // La phrase d'explication n'est pas touchée par la réponse : elle reste celle d'une date sans solde d'ouverture.
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Lignes de relevé importées sur ce compte jusqu’à cette date ; montant recalculé jusqu’à la clôture de l’arrêté, puis figé.',
+    )
+    // Le jour même du solde d'ouverture : le montant revient.
+    fireEvent.change(champDate, { target: { value: '2026-05-01' } })
+    expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 01/05/2026 : 1 000,00 €')
+    expect(screen.getByRole('dialog').textContent).not.toContain('solde inconnu')
+  })
+
+  it('« Nouvel arrêté » d’un compte sans solde d’ouverture : calendrier non borné, solde du sous-compte 512 à toute date', async () => {
+    const { id } = await ajouter()
+    await importerReleveSurCompte('C2', id, RELEVE)
+    await rendre()
+    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+    const champDate = dialogue().getByLabelText('Date de l’arrêté')
+    expect(champDate).not.toHaveAttribute('min')
+    fireEvent.change(champDate, { target: { value: '2026-04-30' } })
     expect(screen.getByRole('dialog').textContent).toContain(`Solde compta du sous-compte 512 au 30/04/2026 : ${euros(0)}`)
     expect(screen.getByRole('dialog').textContent).toContain('Lignes de relevé importées sur ce compte jusqu’à cette date')
+    expect(screen.getByRole('dialog').textContent).not.toContain('solde inconnu')
   })
 
   it('« Nouvel arrêté » daté avant le solde d’ouverture (point 5) : refusé, « solde inconnu avant le JJ/MM/AAAA », formulaire ouvert', async () => {
@@ -400,9 +474,10 @@ describe('Solde d’ouverture : rapprochement', () => {
       'Solde d’ouverture du 10/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
     )
     expect(screen.getByRole('dialog').textContent).not.toContain('sous-compte 512')
-    // La veille : le solde d'ouverture n'y entre pas, libellé et phrase d'origine.
+    // La veille : solde inconnu (réponse du 01/12/2026, point 6), plus de montant ; phrase d'explication d'origine.
     fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-09' } })
-    expect(screen.getByRole('dialog').textContent).toContain(`Solde compta du sous-compte 512 au 09/05/2026 : ${euros(0)}`)
+    expect(dialogue().getByText('Solde compta : solde inconnu avant le 10/05/2026')).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent).not.toContain('Solde compta du')
     expect(screen.getByRole('dialog').textContent).toContain('Lignes de relevé importées sur ce compte jusqu’à cette date')
   })
 

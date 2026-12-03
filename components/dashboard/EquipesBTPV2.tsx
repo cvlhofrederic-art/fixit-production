@@ -297,7 +297,7 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
   const CONTRAT_LABELS = getContratLabels(isPt)
   const userId = artisan?.user_id || ''
 
-  const { settings } = useBTPSettings()
+  const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   const country = settings.country || 'FR'
   const companyType = settings.company_type || 'sarl'
   const companyConfig = resolveCompanyType(companyType, country)

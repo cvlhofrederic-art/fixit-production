@@ -23,8 +23,26 @@ export interface AdresseFiche {
   ville?: string | null
 }
 
-/** Deux valeurs de champ égales : absent et null se valent ; listes comparées sans tenir compte de l'ordre. */
+const estObjetSimple = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Objet à comparer : l'objet lui-même, un objet vide pour une valeur absente, null pour toute autre valeur. */
+function commeObjet(v: unknown): Record<string, unknown> | null {
+  if (estObjetSimple(v)) return v
+  return v == null ? {} : null
+}
+
+/**
+ * Deux valeurs de champ égales : absent et null se valent ; listes comparées sans tenir compte de l'ordre ; objets
+ * (équipe par jour, 28/11/2026) comparés clé par clé, un objet vide valant un objet absent.
+ */
 function memeValeur(a: unknown, b: unknown): boolean {
+  if (estObjetSimple(a) || estObjetSimple(b)) {
+    const oa = commeObjet(a)
+    const ob = commeObjet(b)
+    if (!oa || !ob) return false
+    const cles = new Set([...Object.keys(oa), ...Object.keys(ob)])
+    return [...cles].every(cle => cle in oa && cle in ob && memeValeur(oa[cle], ob[cle]))
+  }
   if (Array.isArray(a) || Array.isArray(b)) {
     const trier = (v: unknown) => (Array.isArray(v) ? v.map(String).sort((x, y) => x.localeCompare(y)) : [])
     return JSON.stringify(trier(a)) === JSON.stringify(trier(b))
@@ -89,16 +107,45 @@ export function questionGarderPosition(titre: string, isPt: boolean): string {
     + 'L’autre bouton : la retirer, ou revenir à la fiche (une seconde question suit).'
 }
 
+/** Le second moyen de poser la position, sur place, et où le trouver. */
+export function placerSurPlace(isPt: boolean): string {
+  return isPt
+    ? '« Colocar na minha posição atual » (ecrã Registo de horas, separador Atribuições)'
+    : '« Placer à ma position actuelle » (écran Pointage équipes, onglet Affectations)'
+}
+
 /** 2e question, après refus de la 1re : seul OK retire la position ; l'autre bouton revient à la fiche, rien n'est enregistré. */
 export function questionRetirerPosition(titre: string, isPt: boolean): string {
   if (isPt) {
     return `Retirar a posição GPS da obra « ${titre} » (a obra mudou de sítio)?\n\n`
-      + 'OK: retirá-la e guardar; volte a calculá-la com o botão GPS da ficha, ou na obra com « Colocar na minha posição atual » (ecrã Registo de horas, separador Atribuições).\n'
+      + `OK: retirá-la e guardar; volte a calculá-la com o botão GPS da ficha, ou na obra com ${placerSurPlace(true)}.\n`
       + 'Outro botão: voltar à ficha sem guardar nada.'
   }
   return `Retirer la position GPS du chantier « ${titre} » (le chantier a changé d’endroit) ?\n\n`
-    + 'OK : la retirer et enregistrer ; recalculez-la ensuite avec le bouton GPS de la fiche, ou sur place avec « Placer à ma position actuelle » (écran Pointage équipes, onglet Affectations).\n'
+    + `OK : la retirer et enregistrer ; recalculez-la ensuite avec le bouton GPS de la fiche, ou sur place avec ${placerSurPlace(false)}.\n`
     + 'L’autre bouton : revenir à la fiche sans rien enregistrer.'
+}
+
+/**
+ * Aide de la case « Alerte météo par notification » (26/11/2026) : qui est prévenu, comment, et quand pour un chantier
+ * pas encore commencé (règle chantierSuiviLe, lib/btp/alerte-meteo.ts). La notification part sur le téléphone de chaque
+ * compte qui voit le chantier dans l'appli Vitfix Pro : salariés affectés (chantier en cours seulement, leur vue
+ * restreinte), gérant et comptes en accès complet ; l'e-mail, aux salariés affectés.
+ */
+export function aideAlerteMeteo(isPt: boolean): string {
+  return isPt
+    ? 'Para uma obra exposta ao tempo (betão, telhado, fachada…): na véspera de chuva, geada, vento forte ou calor, a aplicação Vitfix Pro envia uma notificação aos trabalhadores atribuídos e a quem gere todas as obras (gerente, administrativo), e os trabalhadores atribuídos recebem um e-mail. Obra « Pendente »: só na véspera do primeiro dia (notificação a quem gere as obras, e-mail aos trabalhadores).'
+    : 'Pour un chantier exposé aux intempéries (béton, toiture, façade…) : la veille de la pluie, du gel, du vent fort ou de la chaleur, l’appli Vitfix Pro envoie une notification aux salariés affectés et à ceux qui gèrent tous les chantiers (gérant, secrétaire), et les salariés affectés reçoivent un e-mail. Chantier « En attente » : seulement la veille de son premier jour (notification à ceux qui gèrent les chantiers, e-mail aux salariés).'
+}
+
+/**
+ * Case cochée sur une fiche sans position GPS : l'alerte ne peut pas partir. Le placement sur place n'existe que pour
+ * un chantier en cours (l'onglet Affectations ne montre que ceux-là).
+ */
+export function noteAlerteSansPosition(isPt: boolean): string {
+  return isPt
+    ? `É necessária a posição GPS da obra para o alerta: use o botão GPS acima ou, na obra (com a obra « Em curso »), ${placerSurPlace(true)}.`
+    : `L’alerte a besoin de la position GPS du chantier : utilisez le bouton GPS ci-dessus ou, sur place (chantier « En cours »), ${placerSurPlace(false)}.`
 }
 
 /** Bouton GPS de la fiche, adresse trop vague alors que la fiche porte la position enregistrée : on la garde. */

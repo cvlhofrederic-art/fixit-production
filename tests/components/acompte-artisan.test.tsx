@@ -103,7 +103,7 @@ describe('Artisan — Factures « → Acompte »', () => {
     expect(fetchNextDocNumber).toHaveBeenLastCalledWith('acompte', 'art-1', { portugais: false })
   })
 
-  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (FA-)', async () => {
+  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (AD-)', async () => {
     const setSavedDocuments = vi.fn()
     const artisanPt = { ...ARTISAN, language: 'pt' } as Parameters<typeof FacturesSection>[0]['artisan']
     render(
@@ -174,6 +174,8 @@ describe('Artisan — Devis « Facturer » propose Totale ou Acompte', () => {
     )
     await waitFor(() => expect(screen.getByText('DEV-2026-100')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    // Règle n° 1 : le champ « Travaux terminés le » (03/12/2026) est réservé à la société BTP.
+    expect(screen.queryByLabelText(/Travaux terminés le/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
     expect(convert).toHaveBeenCalledTimes(1)
     expect((convert.mock.calls[0][0] as { docNumber: string }).docNumber).toBe('DEV-2026-100')

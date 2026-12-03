@@ -12,6 +12,7 @@ import {
   ouvrirArrete,
   refusArretesIllisibles,
   STATUT_ARRETE_ABANDONNE,
+  verifierClotureCompteBancaire,
   type ArreteAbandonne,
   type ArreteRapprochement,
   type StatutArrete,
@@ -32,8 +33,10 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Les règles sont celles du domaine (rapprochement-bancaire.ts), qui lève l'erreur affichée : un seul arrêté en cours
  * par compte, date postérieure au dernier, clôture à l'équilibre, déclôture du dernier arrêté clôturé, abandon d'un
  * arrêté en cours seulement ; et deux règles jusqu'ici propres à l'écran (décision du 26/11/2026, rb-16 A) : date
- * d'arrêté ni future ni improbable, aucune écriture tant qu'un arrêté illisible reste sur le compte. Chaque écriture
- * relit les arrêtés du compte dans sa transaction : deux écritures qui se chevauchent passent l'une après l'autre.
+ * d'arrêté ni future ni improbable, aucune écriture tant qu'un arrêté illisible reste sur le compte. Un compte clôturé
+ * garde ses arrêtés en lecture seule : ouverture, clôture, déclôture et abandon y sont refusés (arreteEtSonCompte).
+ * Chaque écriture relit les arrêtés du compte dans sa transaction : deux écritures qui se chevauchent passent l'une
+ * après l'autre.
  * Solde compta : celui du sous-compte 512 du compte à la date de l'arrêté (db/sous-comptes-banque.ts) ; aucune
  * écriture : 0. Décision du 26/11/2026 (PR 799, rb-01 C et rb-03 A) : il n'est plus figé à l'ouverture. Tant que
  * l'arrêté est en cours, la valeur enregistrée n'est que celle de l'ouverture : le solde qui vaut est recalculé sur les
@@ -50,6 +53,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Arrêté abandonné (décision du 26/11/2026, rb-01 A) : la ligne reste en base avec ses montants, statut « Abandonné »,
  * l'écriture étant tracée au journal d'activité comme les autres (repository). Elle est lue à part (`abandonnes`) :
  * aucune règle ne la reçoit, elle ne compte ni comme arrêté en cours, ni comme dernier arrêté, ni dans un solde.
+ * Réponse du référent métier du 28/11/2026 (corrections de la PR 799, cr-01 A) : l'écran affiche les arrêtés abandonnés
+ * dans « Arrêtés du compte », statut « Abandonné », sans rien en calculer ; un arrêté clôturé puis déclôturé s'abandonne
+ * comme tout arrêté en cours, et la confirmation le dit (arreteDejaCloture, lu dans le journal d'activité).
  * Aucun élément n'est encore rattaché à l'arrêté (côté compta indépendant du relevé non branché) : `elements` reste vide.
  * Période arrêtée protégée (décision du 26/11/2026, rb-04 A) : refuserImportSurPeriodeArretee, appelée par l'import d'un
  * relevé dans sa transaction d'écriture, refuse le relevé dont une ligne est datée au plus tard du dernier arrêté clôturé
@@ -100,6 +106,21 @@ export async function listerArretes(banqueId: string): Promise<ArretesLus> {
     abandonnes: lus.filter(estAbandonne).sort(parDate),
     illisibles: lignes.length - lus.length,
   }
+}
+
+/** Statut porté par un état du journal d'activité (ligne d'arrêté avant ou après une écriture) ; null : aucun. */
+const statutJournalise = (etat: unknown): unknown => (typeof etat === 'object' && etat !== null && 'statut' in etat ? etat.statut : null)
+
+/**
+ * Vrai si l'arrêté a déjà été clôturé une fois (réponse du référent métier du 28/11/2026, corrections de la PR 799,
+ * cr-01 A). Un arrêté déclôturé redevient « En cours » : sa ligne ne dit plus qu'il a été clôturé. Le journal d'activité,
+ * lui, garde chaque écriture de la ligne avec son état après (repository, entité « rapprochements ») : c'est lui qui est
+ * lu, sans rien ajouter à la ligne ni à la base. Lecture seule, pour la confirmation de l'abandon, qui dit alors que
+ * l'arrêté perd sa période arrêtée ; aucune règle n'en dépend. Arrêté inconnu, ou jamais clôturé : faux.
+ */
+export async function arreteDejaCloture(id: string): Promise<boolean> {
+  const entrees = await ajDb.activityLog.where('entiteId').equals(id).toArray()
+  return entrees.some((entree) => entree.entite === 'rapprochements' && statutJournalise(entree.apres) === 'Clôturé')
 }
 
 /**
@@ -189,11 +210,15 @@ export async function ouvrirArreteCompte(banqueId: string, saisie: SaisieArrete,
   })
 }
 
+const REFUS_COMPTE_CLOTURE = 'Compte bancaire clôturé : aucune écriture d’arrêté (arrêtés en lecture seule).'
+
 /** Arrêté lisible qui compte d'après son identifiant, avec les arrêtés de son compte ; un arrêté abandonné est refusé. */
 async function arreteEtSonCompte(id: string): Promise<{ arrete: ArreteRapprochement; duCompte: ArreteRapprochement[] }> {
   const ligne = await repoRapprochements.get(id)
   if (!ligne) throw new Error(`Arrêté introuvable : « ${id} ».`)
   if (ligne.statut === STATUT_ARRETE_ABANDONNE) throw new Error('Arrêté abandonné : ni clôture, ni déclôture, ni nouvel abandon.')
+  // Compte clôturé (décision du 26/11/2026, PR 799 point 18) : ses arrêtés se consultent, aucune écriture ne les change.
+  if ((await repoBanques.get(ligne.bancaireId))?.actif === false) throw new Error(REFUS_COMPTE_CLOTURE)
   const duCompte = await arretesSurs(ligne.bancaireId)
   const arrete = duCompte.find((candidat) => candidat.id === id)
   if (!arrete) throw new Error(`Arrêté illisible : « ${id} ».`)
@@ -225,7 +250,7 @@ export async function cloturerArreteCompte(id: string, options: OptionsEcriture 
 
 /** Déclôture le dernier arrêté clôturé d'un compte sans arrêté en cours (decloturerArrete) : son solde compta se recalcule de nouveau. */
 export async function decloturerArreteCompte(id: string, options: OptionsEcriture = {}): Promise<ArreteRapprochement> {
-  return ajDb.transaction('rw', [ajDb.rapprochements, ajDb.activityLog], async () => {
+  return ajDb.transaction('rw', [ajDb.rapprochements, ajDb.banques, ajDb.activityLog], async () => {
     const { duCompte } = await arreteEtSonCompte(id)
     const rouvert = decloturerArrete(duCompte, id)
     await repoRapprochements.update(id, { statut: rouvert.statut }, { actor: options.actor ?? null })
@@ -239,10 +264,21 @@ export async function decloturerArreteCompte(id: string, options: OptionsEcritur
  * arrêté abandonné.
  */
 export async function abandonnerArreteCompte(id: string, options: OptionsEcriture = {}): Promise<ArreteAbandonne> {
-  return ajDb.transaction('rw', [ajDb.rapprochements, ajDb.activityLog], async () => {
+  return ajDb.transaction('rw', [ajDb.rapprochements, ajDb.banques, ajDb.activityLog], async () => {
     const { arrete } = await arreteEtSonCompte(id)
     const abandonne = abandonnerArrete(arrete)
     await repoRapprochements.update(id, { statut: abandonne.statut }, { actor: options.actor ?? null })
     return abandonne
   })
+}
+
+/**
+ * Contrôle de la clôture d'un compte bancaire, sans rien écrire (réponse du référent métier du 28/11/2026, PR 857,
+ * point 1, choix A) : refusée tant qu'un arrêté est en cours sur le compte (verifierClotureCompteBancaire : le clôturer
+ * ou l'abandonner d'abord), ou qu'un arrêté illisible pourrait en cacher un (arretesSurs). L'écran l'appelle avant
+ * d'ouvrir sa confirmation, pour dire le refus dès le clic ; la clôture du compte (db/comptes-bancaires.ts) le refait
+ * dans sa transaction.
+ */
+export async function controlerClotureCompteBancaire(banqueId: string): Promise<void> {
+  verifierClotureCompteBancaire(banqueId, await arretesSurs(banqueId))
 }

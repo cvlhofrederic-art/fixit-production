@@ -5,7 +5,7 @@
 
 import { supabase } from '@/lib/supabase'
 import { NumerotationIndisponibleError } from '@/lib/emission-hors-serveur'
-import { prefixeSerie } from '@/lib/numerotation-prefixes'
+import { prefixeSerie, prefixesSerie } from '@/lib/numerotation-prefixes'
 
 export type DocSeriesType = 'devis' | 'facture' | 'avoir' | 'acompte'
 
@@ -18,7 +18,7 @@ export interface OptionsNumerotation {
   repliLocal?: boolean
   /**
    * Repli local d'un artisan dont la fiche est en portugais (fichePortugaise) : mêmes préfixes que le serveur (ORC-,
-   * FT-, FA-, NC-, migration 20261122b), au lieu de DEV-, FACT-, AC-, AV-.
+   * FT-, AD-, NC-, migrations 20261122b et 20261201), au lieu de DEV-, FACT-, AC-, AV-.
    */
   portugais?: boolean
   /**
@@ -33,8 +33,9 @@ export interface OptionsNumerotation {
 /**
  * Compteur localStorage — DERNIER recours (peut diverger entre devices).
  * Séries dédiées par type : DEV- (devis), FACT- (facture), AC- (acompte), AV- (avoir). Le serveur (next_doc_number) donne
- * ORC-, FT-, FA- et NC- à un compte dont une fiche est en portugais (migration 20261122b) ; ce repli, qui ne sert qu'aux
- * artisans, fait de même quand portugais est vrai (lib/numerotation-prefixes).
+ * ORC-, FT-, AD- et NC- à un compte dont une fiche est en portugais (migrations 20261122b et 20261201) ; ce repli, qui ne
+ * sert qu'aux artisans, fait de même quand portugais est vrai (lib/numerotation-prefixes). Le dernier numéro est cherché
+ * sous tous les préfixes de la série (AD- et l'ancien FA-) : le compteur du serveur, par type de document, continue.
  */
 export function localFallbackDocNumber(artisanId: string | undefined, docType: DocSeriesType, portugais = false): string {
   const year = new Date().getFullYear()
@@ -43,7 +44,7 @@ export function localFallbackDocNumber(artisanId: string | undefined, docType: D
     const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisanId}`) || '[]')
     const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisanId}`) || '[]')
     const all = [...docs, ...drafts]
-    const pattern = new RegExp(`^${prefix}-${year}-(\\d+)$`)
+    const pattern = new RegExp(`^(?:${prefixesSerie(docType, portugais).join('|')})-${year}-(\\d+)$`)
     const maxSeq = all
       .map((d: { docNumber?: string }) => d.docNumber?.match(pattern)?.[1])
       .filter(Boolean)
@@ -53,6 +54,21 @@ export function localFallbackDocNumber(artisanId: string | undefined, docType: D
   } catch {
     return `${prefix}-${year}-001`
   }
+}
+
+/**
+ * Refus de /api/doc-number définitif pour ce document : 403 (rôle insuffisant), 409 (société non résolue), ou 503
+ * `perimetre_illisible` (droits d'un compte invité momentanément invérifiables, 28/11/2026). Aucun repli ne doit alors
+ * délivrer de numéro : le RPC n'inspecte aucun rôle et incrémenterait le compteur de la société pour un document jamais
+ * enregistré (un trou dans sa série légale), ou tirerait le numéro d'une autre série. Le 503 est reconnu à son code :
+ * un 503 d'une autre cause garde le repli d'avant, pour l'artisan comme pour le gérant. Partagé avec la copie de
+ * components/DevisFactureFormBTP.tsx (fetchDocNumber).
+ */
+export async function refusDeNumerotation(res: Response): Promise<boolean> {
+  if (res.status === 403 || res.status === 409) return true
+  if (res.status !== 503) return false
+  const corps = await res.json().catch(() => null) as { code?: unknown } | null
+  return corps?.code === 'perimetre_illisible'
 }
 
 /**
@@ -102,7 +118,7 @@ export async function fetchNextDocNumber(
       const { number } = await res.json()
       if (number) return String(number)
     }
-    if (res.status === 403 || res.status === 409) refuseParLeServeur = true
+    refuseParLeServeur = await refusDeNumerotation(res)
   } catch { /* fallthrough */ }
 
   if (refuseParLeServeur) throw new NumerotationIndisponibleError()

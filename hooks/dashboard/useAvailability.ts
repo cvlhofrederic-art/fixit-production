@@ -4,11 +4,61 @@ import { useState, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/api-client'
 import { toast } from 'sonner'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { ecranEnPortugais, messageEchecEnregistrement, type TexteDeRepli } from '@/lib/agenda/echec-enregistrement'
 
 type SlotType = 'rdv' | 'visite'
+
+// Horaires et prestations par jour (artisan et société BTP).
+//
+// Les écritures visent la fiche dont les horaires sont affichés : idFicheDocuments(artisan), celle de la société pour
+// un compte invité, la sienne pour tous les autres (lib/documents/identite-documents.ts). Jusqu'au 28/11/2026, un
+// compte invité écrivait sur `artisan.id`, son propre compte, qui n'est la ligne d'aucune fiche : 403 sur
+// /api/availability, 500 sur /api/availability-services, sans un mot. Un enregistrement refusé se dit maintenant
+// (toast traduit) et l'écran revient à ce qui est en base. Le cache du navigateur reste rangé sous `artisan.id`.
+const ECHEC_HORAIRES: TexteDeRepli = {
+  fr: "Les horaires n'ont pas été enregistrés. Réessayez.",
+  pt: 'Os horários não foram guardados. Tente novamente.',
+}
+
+/** Signale un enregistrement qui n'a pas eu lieu (`statut` null : le serveur n'a pas répondu). */
+function signalerEchec(statut: number | null, corps: unknown = {}): void {
+  toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), ECHEC_HORAIRES))
+}
+
+interface ResultatEcriture {
+  ok: boolean
+  /** Statut HTTP ; null si le serveur n'a pas répondu. */
+  statut: number | null
+  corps: Record<string, unknown>
+}
+
+/** Écriture des horaires avec la session : la réponse lue, jamais d'exception (une panne rend `statut: null`). */
+async function ecrireHoraires(chemin: string, token: string, methode: 'POST' | 'PUT', corps: Record<string, unknown>): Promise<ResultatEcriture> {
+  try {
+    const res = await authFetch(chemin, token, { method: methode, body: JSON.stringify(corps) })
+    const lu = await res.json().catch(() => ({})) as Record<string, unknown>
+    return { ok: res.ok && !lu.error, statut: res.status, corps: lu }
+  } catch (e) {
+    console.error('[horaires] écriture impossible :', chemin, e)
+    return { ok: false, statut: null, corps: {} }
+  }
+}
+
+/** Jeton de la session ; sans session lisible, l'échec est dit et null est rendu. */
+async function jetonHoraires(): Promise<string | null> {
+  try {
+    const token = (await supabase.auth.getSession()).data.session?.access_token
+    if (!token) signalerEchec(401)
+    return token ?? null
+  } catch (e) {
+    console.error('[horaires] session illisible :', e)
+    signalerEchec(null)
+    return null
+  }
+}
 
 // Default Mon-Fri actif uniquement pour 'rdv' (la plage Visite démarre tout off)
 function defaultIsActive(slotType: SlotType, dayOfWeek: number): boolean {
@@ -49,84 +99,72 @@ export function useAvailability(
   }, [autoAccept, artisan])
 
   const toggleDayAvailability = useCallback(async (dayOfWeek: number, slotType: SlotType = 'rdv') => {
-    if (!artisan) return
+    const fiche = idFicheDocuments(artisan)
+    if (!fiche) return
     setSavingAvail(true)
+    // Calcul de l'état courant pour CE slotType (BDD ou défaut) → on envoie l'inverse
+    const existing = availability.find(a => a.day_of_week === dayOfWeek && (a.slot_type || 'rdv') === slotType)
+    const currentlyActive = existing ? existing.is_available : defaultIsActive(slotType, dayOfWeek)
+    const token = await jetonHoraires()
+    if (!token) {
+      setSavingAvail(false)
+      return
+    }
+    const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
+      artisan_id: fiche, day_of_week: dayOfWeek, slot_type: slotType, is_available: !currentlyActive,
+    })
+    if (!ecrit.ok) {
+      console.error('Toggle error:', ecrit.statut, ecrit.corps.error)
+      signalerEchec(ecrit.statut, ecrit.corps)
+      setSavingAvail(false)
+      return
+    }
     try {
-      // Calcul de l'état courant pour CE slotType (BDD ou défaut) → on envoie l'inverse
-      const existing = availability.find(a => a.day_of_week === dayOfWeek && (a.slot_type || 'rdv') === slotType)
-      const currentlyActive = existing ? existing.is_available : defaultIsActive(slotType, dayOfWeek)
-      const desired = !currentlyActive
-
-      const token = (await supabase.auth.getSession()).data.session?.access_token
-      if (!token) {
-        console.error('Toggle: no auth token')
-        setSavingAvail(false)
-        return
-      }
-      const res = await authFetch('/api/availability', token, {
-        method: 'POST',
-        body: JSON.stringify({ artisan_id: artisan.id, day_of_week: dayOfWeek, slot_type: slotType, is_available: desired }),
-      })
-      const result = await res.json()
-      if (result.error) {
-        console.error('Toggle error:', result.error)
-        setSavingAvail(false)
-        return
-      }
       // Bypass browser cache (API renvoie max-age=10) — sinon refetch sert l'état pré-toggle
-      const res2 = await fetch(`/api/availability?artisan_id=${artisan.id}`, { cache: 'no-store' })
+      const res2 = await fetch(`/api/availability?artisan_id=${fiche}`, { cache: 'no-store' })
       const { data } = await res2.json()
       setAvailability(data || [])
     } catch (e) {
-      console.error('Network error:', e)
+      // Enregistré ; seule la relecture a échoué : l'écran se met à jour à la prochaine ouverture.
+      console.error('Availability refetch error:', e)
     }
     setSavingAvail(false)
   }, [artisan, availability])
 
   const updateAvailabilityTime = useCallback(async (dayOfWeek: number, field: 'start_time' | 'end_time', value: string, slotType: SlotType = 'rdv') => {
-    if (!artisan) return
-    const token = (await supabase.auth.getSession()).data.session?.access_token
-    if (!token) {
-      console.error('UpdateTime: no auth token')
-      return
-    }
+    const fiche = idFicheDocuments(artisan)
+    if (!fiche) return
+    const token = await jetonHoraires()
+    if (!token) return
     const existing = availability.find((a) => a.day_of_week === dayOfWeek && (a.slot_type || 'rdv') === slotType)
     if (existing) {
       setAvailability(prev => prev.map(a => a.id === existing.id ? { ...a, [field]: value } : a))
-      try {
-        await authFetch('/api/availability', token, {
-          method: 'PUT',
-          body: JSON.stringify({ availability_id: existing.id, field, value }),
-        })
-      } catch (e) {
-        console.error('Time update error:', e)
-      }
-    } else {
-      // Pas de ligne en BDD : la créer via POST avec l'heure modifiée + is_available basé sur défaut
-      const body = {
-        artisan_id: artisan.id,
-        day_of_week: dayOfWeek,
-        slot_type: slotType,
-        is_available: defaultIsActive(slotType, dayOfWeek),
-        start_time: field === 'start_time' ? value : (slotType === 'visite' ? '14:00' : '08:00'),
-        end_time: field === 'end_time' ? value : (slotType === 'visite' ? '17:30' : '17:30'),
-      }
-      try {
-        const res = await authFetch('/api/availability', token, {
-          method: 'POST',
-          body: JSON.stringify(body),
-        })
-        const result = await res.json()
-        if (result.data) {
-          setAvailability(prev => [
-            ...prev.filter(a => !(a.day_of_week === dayOfWeek && (a.slot_type || 'rdv') === slotType)),
-            result.data,
-          ])
-        }
-      } catch (e) {
-        console.error('Time create error:', e)
-      }
+      const ecrit = await ecrireHoraires('/api/availability', token, 'PUT', { availability_id: existing.id, field, value })
+      if (ecrit.ok) return
+      // Rien n'est enregistré : l'heure affichée revient à celle de la base, sauf si une saisie plus récente l'a déjà
+      // remplacée (chaque changement du champ part aussitôt).
+      setAvailability(prev => prev.map(a => (a.id === existing.id && a[field] === value) ? { ...a, [field]: existing[field] } : a))
+      signalerEchec(ecrit.statut, ecrit.corps)
+      return
     }
+    // Pas de ligne en BDD : la créer via POST avec l'heure modifiée + is_available basé sur défaut
+    const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
+      artisan_id: fiche,
+      day_of_week: dayOfWeek,
+      slot_type: slotType,
+      is_available: defaultIsActive(slotType, dayOfWeek),
+      start_time: field === 'start_time' ? value : (slotType === 'visite' ? '14:00' : '08:00'),
+      end_time: field === 'end_time' ? value : (slotType === 'visite' ? '17:30' : '17:30'),
+    })
+    if (!ecrit.ok || !ecrit.corps.data) {
+      console.error('Time create error:', ecrit.statut, ecrit.corps.error)
+      signalerEchec(ecrit.statut, ecrit.corps)
+      return
+    }
+    setAvailability(prev => [
+      ...prev.filter(a => !(a.day_of_week === dayOfWeek && (a.slot_type || 'rdv') === slotType)),
+      ecrit.corps.data,
+    ])
   }, [artisan, availability])
 
   const toggleDayService = useCallback(async (dayOfWeek: number, serviceId: string) => {
@@ -137,66 +175,49 @@ export function useAvailability(
       : [...current, serviceId]
     const newDayServices = { ...dayServices, [key]: updated }
     setDayServices(newDayServices)
-    if (artisan) {
-      localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(newDayServices))
-      try {
-        const token = (await supabase.auth.getSession()).data.session?.access_token
-        if (token) {
-          const res = await authFetch('/api/availability-services', token, {
-            method: 'POST',
-            body: JSON.stringify({ artisan_id: artisan.id, dayServices: newDayServices }),
-          })
-          // Ne pas absorber silencieusement les erreurs HTTP : les remonter pour observabilité
-          if (!res.ok) {
-            const errorData = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
-            console.error('DayService save failed:', res.status, errorData)
-            // Rollback du state local — la BDD ne reflète pas notre changement
-            setDayServices(dayServices)
-            localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(dayServices))
-            return
-          }
-          const result = await res.json()
-          if (result.bio) setArtisan({ ...artisan, bio: result.bio })
-        }
-      } catch (e) {
-        console.error('DayService save error:', e)
-      }
+    const fiche = idFicheDocuments(artisan)
+    if (!artisan || !fiche) return
+    localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(newDayServices))
+    const token = await jetonHoraires()
+    const ecrit = token
+      ? await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices: newDayServices })
+      : null
+    if (ecrit?.ok) {
+      if (typeof ecrit.corps.bio === 'string' && ecrit.corps.bio) setArtisan({ ...artisan, bio: ecrit.corps.bio })
+      return
     }
+    // Rollback du state local — la BDD ne reflète pas notre changement (sans session, l'échec est déjà dit).
+    console.error('DayService save failed:', ecrit?.statut, ecrit?.corps.error)
+    setDayServices(dayServices)
+    localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(dayServices))
+    if (ecrit) signalerEchec(ecrit.statut, ecrit.corps)
   }, [artisan, dayServices, setArtisan])
 
   // Force-save de l'état dayServices courant (utilisé par bouton "Sauvegarder")
   const saveAllDayServices = useCallback(async () => {
-    if (!artisan) return false
+    const fiche = idFicheDocuments(artisan)
+    if (!artisan || !fiche) return false
     setSavingAvail(true)
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token
-      if (!token) {
-        console.error('SaveAll: no auth token')
-        setSavingAvail(false)
-        return false
-      }
-      const res = await authFetch('/api/availability-services', token, {
-        method: 'POST',
-        body: JSON.stringify({ artisan_id: artisan.id, dayServices }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
-        console.error('SaveAll error:', res.status, err)
-        setSavingAvail(false)
-        return false
-      }
-      const result = await res.json().catch(() => ({}))
-      if (result.bio) setArtisan({ ...artisan, bio: result.bio })
-    } catch (e) {
-      console.error('SaveAll error:', e)
+    const token = await jetonHoraires()
+    if (!token) {
       setSavingAvail(false)
       return false
     }
+    const ecrit = await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices })
     setSavingAvail(false)
+    if (!ecrit.ok) {
+      console.error('SaveAll error:', ecrit.statut, ecrit.corps.error)
+      signalerEchec(ecrit.statut, ecrit.corps)
+      return false
+    }
+    if (typeof ecrit.corps.bio === 'string' && ecrit.corps.bio) setArtisan({ ...artisan, bio: ecrit.corps.bio })
     return true
   }, [artisan, dayServices, setArtisan])
 
-  const loadCalendarData = useCallback(async (aid: string) => {
+  // `amorcer` : créer les créneaux par défaut qui manquent. Le tableau de bord ne le demande pas pour un compte invité :
+  // ouvrir l'agenda le premier rendrait la société « disponible » en semaine dans la recherche publique, comme si le
+  // gérant l'avait décidé, et un invité sans le module Horaires enverrait 14 écritures refusées.
+  const loadCalendarData = useCallback(async (aid: string, amorcer = true) => {
     if (calendarDataLoadedRef.current) return
     calendarDataLoadedRef.current = true
     // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
@@ -217,7 +238,7 @@ export function useAvailability(
     const missingRdv = [0, 1, 2, 3, 4, 5, 6].filter(d => !presentRdv.has(d))
     const missingVisite = [0, 1, 2, 3, 4, 5, 6].filter(d => !presentVisite.has(d))
 
-    if (missingRdv.length > 0 || missingVisite.length > 0) {
+    if (amorcer && (missingRdv.length > 0 || missingVisite.length > 0)) {
       const token = (await supabase.auth.getSession()).data.session?.access_token
       if (token) {
         const seedOps = [

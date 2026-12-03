@@ -5,6 +5,7 @@ import { vueComptesBancaires } from '@/components/administrateur-judiciaire/modu
 import type { Banque, Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import { lignesAvantOuverture, soldeCompteBancaireCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { avecSoldeComptaCourant } from '@/lib/administrateur-judiciaire/db/rapprochements'
+import { motifPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import {
   lireSaisieSoldeOuverture,
@@ -26,9 +27,16 @@ import {
  * - point 4, choix A : un solde d'ouverture daté après un arrêté du compte est refusé ;
  * - point 5, choix A : un arrêté daté avant le solde d'ouverture est refusé (« solde inconnu avant le JJ/MM/AAAA ») ;
  * - point 8, choix A : un solde d'ouverture enregistré sans date ou mal formé est reconnu, pour être signalé.
+ * Réponse du référent métier du 01/12/2026 (PR 848, point 5 de la page de validation, choix B) : avec plusieurs arrêtés
+ * clôturés, les deux refus du solde d'ouverture reprennent la phrase du refus d'import de la PR 847 (« un par un, du
+ * plus récent au plus ancien… Un abandon est définitif : l'arrêté abandonné est à refaire. »).
  */
 
 const AUJOURDHUI = '2026-06-04'
+
+/** Phrase du refus d'import de la PR 847, reprise par les deux refus du solde d'ouverture quand plusieurs arrêtés clôturés sont à déclôturer. */
+const UN_PAR_UN =
+  'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
 
 const ecriture = (compte: string, montant: number, sens: 'debit' | 'credit', date: Date): Pick<Ecriture, 'compte' | 'montant' | 'sens' | 'date'> => ({
   compte,
@@ -261,16 +269,17 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
       )
     })
 
-    it('plusieurs arrêtés : le refus nomme le premier arrêté du compte ; tous les arrêtés clôturés couvriraient la nouvelle date', () => {
+    it('plusieurs arrêtés : le refus nomme le premier arrêté du compte ; tous les arrêtés clôturés couvriraient la nouvelle date, à déclôturer un par un', () => {
+      // Réponse du référent métier du 01/12/2026 (point 5, choix B) : la phrase de la PR 847, mot pour mot.
       const clotures = [arrete('2026-04-30', 'Clôturé'), arrete('2026-03-31', 'Clôturé')]
       expect(() => verifierChangementSoldeOuverture({ avant: null, apres: juin, compteActif: true, arretes: clotures })).toThrow(
-        refusEntier('31/03/2026, clôturé', 'Le dater au plus tard du 31/03/2026, après avoir déclôturé les arrêtés clôturés du compte.'),
+        refusEntier('31/03/2026, clôturé', `Le dater au plus tard du 31/03/2026, après avoir déclôturé les arrêtés clôturés du compte ${UN_PAR_UN}`),
       )
       // L'arrêté en cours n'est pas le premier : l'abandonner ne suffit pas, mais c'est un préalable (voir le cas suivant).
       expect(() => verifierChangementSoldeOuverture({ avant: null, apres: juin, compteActif: true, arretes: [arrete('2026-05-31', 'En cours'), ...clotures] })).toThrow(
         refusEntier(
           '31/03/2026, clôturé',
-          'Le dater au plus tard du 31/03/2026, après avoir abandonné l’arrêté en cours du 31/05/2026, puis déclôturé les arrêtés clôturés du compte.',
+          `Le dater au plus tard du 31/03/2026, après avoir abandonné l’arrêté en cours du 31/05/2026, puis déclôturé les arrêtés clôturés du compte ${UN_PAR_UN}`,
         ),
       )
     })
@@ -314,9 +323,31 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
 
   it('plusieurs arrêtés clôturés couvrent la date : le message les compte et nomme le dernier, seul à pouvoir être déclôturé', () => {
     const arretes = [arrete('2026-05-10', 'Clôturé'), arrete('2026-05-31', 'Clôturé'), arrete('2026-04-30', 'Clôturé')]
+    // Message ENTIER ; réponse du référent métier du 01/12/2026 (point 5, choix B) : la phrase de la PR 847, mot pour mot.
     expect(() => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes })).toThrow(
-      'Solde d’ouverture non modifié : 2 arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du 31/05/2026.',
+      new Error(
+        `Solde d’ouverture non modifié : 2 arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du 31/05/2026, ${UN_PAR_UN}`,
+      ),
     )
+  })
+
+  it('un seul arrêté clôturé, à déclôturer ou couvrant la date : la phrase « un par un… » n’est pas dite (rien à enchaîner)', () => {
+    const messages = [
+      () => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé')] }),
+      () => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé'), arrete('2026-06-30', 'En cours')] }),
+      () => verifierChangementSoldeOuverture({ avant: null, apres: { centimes: 1, au: '2026-06-01' }, compteActif: true, arretes: [arrete('2026-04-30', 'Clôturé')] }),
+      () => verifierChangementSoldeOuverture({ avant: null, apres: { centimes: 1, au: '2026-06-01' }, compteActif: true, arretes: [arrete('2026-04-30', 'Clôturé'), arrete('2026-06-03', 'En cours')] }),
+    ]
+    for (const refuser of messages) {
+      expect(refuser).toThrow(/^Solde d’ouverture /)
+      expect(refuser).not.toThrow(/un par un|Un abandon est définitif/)
+    }
+  })
+
+  it('la phrase reprise est celle du refus d’import de la PR 847, mot pour mot', () => {
+    const motif = motifPeriodeArretee({ lignes: 2, dateArrete: '2026-05-31', arreteEnCours: null, arretesConcernes: 2, plusAncienArrete: '2026-04-30' })
+    expect(motif).toContain(`déclôturer ces arrêtés ${UN_PAR_UN}`)
+    expect(motif.endsWith(UN_PAR_UN)).toBe(true)
   })
 
   it('arrêté en cours sur le compte : le refus dit de l’abandonner avant de déclôturer (la déclôture est refusée tant qu’il existe)', () => {
@@ -328,7 +359,9 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     )
     const plusieurs = [arrete('2026-05-10', 'Clôturé'), enCours, arrete('2026-05-31', 'Clôturé')]
     expect(() => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes: plusieurs })).toThrow(
-      'Solde d’ouverture non modifié : 2 arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du 31/05/2026 (après avoir abandonné l’arrêté en cours du 30/06/2026).',
+      new Error(
+        `Solde d’ouverture non modifié : 2 arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du 31/05/2026 (après avoir abandonné l’arrêté en cours du 30/06/2026), ${UN_PAR_UN}`,
+      ),
     )
   })
 

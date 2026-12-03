@@ -307,9 +307,9 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
     expect(tudo).toContain('Gerente: acesso total e gestão das contas. Só o gerente titular cria ou retira gerentes.')
     // Droits par défaut des rôles de terrain depuis le 25/11/2026 : leurs obras, la météo et le pointage ; le
     // responsable de chantier vérifie en plus l'outillage de ses obras chaque vendredi (26/11/2026).
-    expect(tudo).toContain('Encarregado: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e a verificação das ferramentas e viaturas à sexta-feira.')
-    expect(tudo).toContain('Diretor de obra: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e a verificação das ferramentas e viaturas à sexta-feira.')
-    expect(tudo).toContain('Operário: por defeito, só as suas obras (consulta), a meteorologia e o registo de horas.')
+    expect(tudo).toContain('Encarregado: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
+    expect(tudo).toContain('Diretor de obra: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
+    expect(tudo).toContain('Operário: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e o dicionário de materiais.')
     expect(tudo).toContain('o botão « Editar » de cada membro')
     expect([...c.querySelectorAll('tbody button')].map(b => b.textContent)).toContain('Editar')
     expect(ecartsPortugais(c)).toEqual([])
@@ -344,6 +344,20 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
     cliquer(c.querySelectorAll('tbody tr')[1].querySelectorAll('button')[1])
     await pause()
     expect(etat.toasts.at(-1)).toBe('Erro')
+  })
+
+  it('Contas de utilizadores : direitos da equipa ilegíveis (503), mensagem em português e cache da lista descartada', async () => {
+    // Liste gardée par l'écran, périmée : la relecture part, tombe sur la panne, et l'ancienne liste n'est plus
+    // resservie au retour sur l'écran (« Modifier » se serait rouvert sur des dérogations fausses, 28/11/2026).
+    ;(window as unknown as Record<string, unknown>).__team_members_cache = { data: MEMBROS, at: Date.now() - 31_000 }
+    etat.routeur = async (url, init) => (url === '/api/pro/team' && !init?.method
+      ? json({ error: "Les droits de l'équipe n'ont pas pu être lus pour le moment. Réessayez dans un instant.", code: 'droits_equipe_illisibles' }, 503)
+      : json({}))
+    const c = monter('pt', <CompteUtilisateursSection artisan={{ id: 'art-1', user_id: 'u1' } as never} isGerant />)
+    await pause()
+    expect(etat.toasts).toEqual(['Não foi possível ler as permissões da equipa neste momento. Tente novamente dentro de instantes.'])
+    expect((window as unknown as Record<string, unknown>).__team_members_cache).toBeUndefined()
+    expect(ecartsPortugais(c, etat.toasts)).toEqual([])
   })
 
   it('Contas de utilizadores : « 1 conta ativa » au singulier', async () => {
