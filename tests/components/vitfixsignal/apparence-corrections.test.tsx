@@ -28,7 +28,7 @@ describe('désinscription : aucune marque Vitfix (décision F3)', () => {
 
   it('lien sans jeton (état « inconnu »)', () => {
     window.history.replaceState(null, '', '/cabinet-exemple/desinscription/')
-    const { container } = render(<DesinscriptionDiffusionQr identifiant="cabinet-exemple" />)
+    const { container } = render(<DesinscriptionDiffusionQr identifiant="cabinet-exemple" cabinet={null} />)
     sansMarque(container)
   })
 

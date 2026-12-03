@@ -48,7 +48,7 @@ describe('migration 20261126b : place et forme', () => {
     }
     // Toute migration du produit HORS de la liste doit être datée APRÈS ce fichier : une migration plus ancienne oubliée dans la
     // liste échoue ici, une nouvelle migration (plus récente) passe.
-    const horsListe = fichiers.filter((f) => f !== FICHIER && /signalements_qr|vitfixsignal/.test(f) && !MIGRATIONS_SIGNALEMENTS_QR.includes(f))
+    const horsListe = fichiers.filter((f) => f !== FICHIER && /signalements_qr|vitfixsignal/.test(f) && !(MIGRATIONS_SIGNALEMENTS_QR as readonly string[]).includes(f))
     for (const nouvelle of horsListe) expect(nouvelle > FICHIER, `${nouvelle} : migration du produit plus ancienne que ${FICHIER} et absente de MIGRATIONS_SIGNALEMENTS_QR`).toBe(true)
   })
 
