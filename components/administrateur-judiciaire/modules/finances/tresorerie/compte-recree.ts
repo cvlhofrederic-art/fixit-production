@@ -83,7 +83,7 @@ export function avertissementCompteRecree({ compteId, iban, comptes, ecritures, 
     .filter(({ jours }) => jours.length > 0)
   if (clotures.length === 0) return null
   const plusieurs = clotures.length > 1
-  const dernierJour = clotures.flatMap(({ jours }) => jours).reduce((max, jour) => (jour > max ? jour : max))
+  const dernierJour = clotures.flatMap(({ jours }) => jours).reduce((max, jour) => (jour > max ? jour : max), '')
   // Montant sans effet sur le refus d'un premier solde d'ouverture : seuls sa date et les arrêtés comptent.
   if (refusChangementSoldeOuverture({ avant: null, apres: { centimes: 0, au: dernierJour }, compteActif: true, arretes })) return null
   const noms = clotures.map(({ nom }) => `« ${nom} »`).join(', ')
