@@ -234,7 +234,7 @@ describe('sans logo : structure identique à celle d’avant le logo (apparence 
                   class="flex min-h-[44px] items-center gap-3 text-base text-[#0D0D0D]"
                 >
                   <input
-                    class="h-5 w-5 accent-[#0D0D0D]"
+                    class="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                     id="qr-invitation-politique"
                     type="checkbox"
                   />
