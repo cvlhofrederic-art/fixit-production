@@ -8,20 +8,15 @@ import { formaterDateCourte } from '@/lib/dates/date-courte'
 import type { Booking, Service } from '@/lib/types'
 
 /**
- * Note d'un devis BTP créé depuis un rendez-vous (03/12/2026) : visible par le client sur le PDF, donc dans la langue des
- * documents de la société et avec une date lisible : « Demande du 16/12/2026 à 09:30 », « Pedido de 16/12/2026 às 09:30 ».
+ * Note d'un devis créé depuis un rendez-vous (03/12/2026) : visible par le client sur le PDF, donc dans la langue du
+ * document (société BTP : celle de ses documents ; artisan : celle de l'écran) et avec une date lisible :
+ * « Demande du 16/12/2026 à 09:30 », « Pedido de 16/12/2026 às 09:30 ».
  */
 export function noteDuRendezVous(booking: Pick<Booking, 'booking_date' | 'booking_time'>, langue: 'fr' | 'pt'): string {
   const jour = String(booking.booking_date || '').slice(0, 10)
   const heure = booking.booking_time ? booking.booking_time.substring(0, 5) : ''
   const liaison = langue === 'pt' ? ' às ' : ' à '
   return (langue === 'pt' ? 'Pedido de ' : 'Demande du ') + (formaterDateCourte(jour) || jour) + (heure ? liaison + heure : '')
-}
-
-/** Note d'avant (artisan, inchangée) : « Demande du 2026-12-16 à 09:30 ». */
-function noteHistorique(booking: Pick<Booking, 'booking_date' | 'booking_time'>): string {
-  const heure = booking.booking_time ? ` à ${booking.booking_time.substring(0, 5)}` : ''
-  return `Demande du ${booking.booking_date || ''}${heure}`
 }
 
 export function useBookings(
@@ -160,14 +155,17 @@ export function useBookings(
 
   /**
    * Devis prérempli depuis une réservation. `dateDuRendezVous: false` (société BTP) : le devis ne reprend pas la date du
-   * rendez-vous comme date de prestation / début du chantier. `langueNote` (société BTP, langue de ses documents) : la
-   * note « Demande du … » est écrite dans cette langue, date en jj/mm/aaaa ; absente (artisan) : note inchangée.
+   * rendez-vous comme date de prestation / début du chantier. `langueDocument` : langue du devis (société BTP : celle de
+   * ses documents ; artisan : celle de l'écran, comme son formulaire et ses taux ; son PDF V2 reste en français au
+   * 03/12/2026, faute de langue transmise) ; elle commande la note du rendez-vous, l'intitulé par défaut de la ligne et le
+   * taux par défaut (TVA 10 % en France, IVA 23 % au Portugal). Absente : l'écran.
    */
   const transformBookingToDevis = useCallback((
     booking: Booking,
-    options: { dateDuRendezVous?: boolean; langueNote?: 'fr' | 'pt' } = {},
+    options: { dateDuRendezVous?: boolean; langueDocument?: 'fr' | 'pt' } = {},
   ) => {
-    const serviceName = booking.services?.name || (isPt ? 'Serviço' : 'Prestation')
+    const langue = options.langueDocument ?? (isPt ? 'pt' : 'fr')
+    const serviceName = booking.services?.name || (langue === 'pt' ? 'Serviço' : 'Prestation')
     const priceHT = booking.price_ht || 0
     const notesStr = booking.notes || ''
     const clientName = notesStr.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
@@ -187,7 +185,7 @@ export function useBookings(
       lineUnit = unitMap[svcUnit] || 'u'
     }
 
-    const defaultTvaRate = isPt ? 23 : 10
+    const defaultTvaRate = langue === 'pt' ? 23 : 10
     const lines = priceHT > 0
       ? [{ id: 1, description: serviceName, qty: 1, unit: lineUnit, priceHT, tvaRate: defaultTvaRate, totalHT: priceHT }]
       : [{ id: 1, description: serviceName, qty: 1, unit: lineUnit, priceHT: 0, tvaRate: defaultTvaRate, totalHT: 0 }]
@@ -206,7 +204,7 @@ export function useBookings(
       prestationDate: options.dateDuRendezVous === false ? '' : booking.booking_date || '',
       lines,
       notes: [
-        options.langueNote ? noteDuRendezVous(booking, options.langueNote) : noteHistorique(booking),
+        noteDuRendezVous(booking, langue),
         cleanNotes || '',
       ].filter(Boolean).join(' — '),
     }
