@@ -31,6 +31,7 @@ vi.mock('jspdf', () => ({
           return (...args: unknown[]) => {
             cible.appels.push([String(nom), ...args.map(relever)])
             if (nom === 'getTextWidth') return String(args[0]).length * 2
+            if (nom === 'splitTextToSize') return [args[0]]
             return nom === 'output' ? new Blob(['%PDF-simule'], { type: 'application/pdf' }) : undefined
           }
         },
@@ -167,6 +168,11 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           22,
         ],
         [
+          "splitTextToSize",
+          "Résidence Exemple",
+          180,
+        ],
+        [
           "text",
           "Résidence Exemple",
           105,
@@ -182,14 +188,19 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "normal",
         ],
         [
-          "setFontSize",
-          13,
-        ],
-        [
           "setTextColor",
           85,
           85,
           85,
+        ],
+        [
+          "setFontSize",
+          13,
+        ],
+        [
+          "splitTextToSize",
+          "12 rue Exemple, 13001 Marseille",
+          180,
         ],
         [
           "text",
@@ -454,6 +465,11 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           22,
         ],
         [
+          "splitTextToSize",
+          "Résidence Exemple",
+          180,
+        ],
+        [
           "text",
           "Résidence Exemple",
           105,
@@ -469,14 +485,19 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "normal",
         ],
         [
-          "setFontSize",
-          13,
-        ],
-        [
           "setTextColor",
           85,
           85,
           85,
+        ],
+        [
+          "setFontSize",
+          13,
+        ],
+        [
+          "splitTextToSize",
+          "12 rue Exemple, 13001 Marseille",
+          180,
         ],
         [
           "text",
@@ -722,6 +743,11 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setFontSize",
           22,
+        ],
+        [
+          "splitTextToSize",
+          "Parc Exemple",
+          180,
         ],
         [
           "text",

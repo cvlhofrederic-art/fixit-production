@@ -177,6 +177,29 @@ function dessinerLogoTexteQr(pdf: DocumentPdf, centre: number, y: number): void 
   pdf.text('Signal', x + largeurVit + largeurFix + ecart, y)
 }
 
+/** Largeur du nom et de l'adresse sur l'affiche (mm). */
+const LARGEUR_TEXTE_AFFICHE_QR = 180
+/** Interligne de jsPDF (1,15) pour une taille en points, en mm. */
+const interligneMm = (taille: number): number => taille * 1.15 * (25.4 / 72)
+
+/**
+ * Texte long de l'affiche (décision du 03/12/2026) : la plus grande des tailles proposées où il tient sur lignesMax, sinon
+ * la plus petite. La police et la taille retenues restent posées dans le document.
+ */
+function mesurerTexteAfficheQr(pdf: DocumentPdf, texte: string, tailles: readonly number[], lignesMax: number): { lignes: number; taille: number } {
+  let mesure = { lignes: 1, taille: tailles[0] }
+  for (const taille of tailles) {
+    pdf.setFontSize(taille)
+    const lignes: string[] = pdf.splitTextToSize(texte, LARGEUR_TEXTE_AFFICHE_QR)
+    mesure = { lignes: lignes.length, taille }
+    if (lignes.length <= lignesMax) break
+  }
+  return mesure
+}
+
+/** Côté du QR code (mm) : 105, réduit seulement si un nom et une adresse très longs poussent le texte du bas sur le lien. */
+const COTE_QR_AFFICHE = { normal: 105, mini: 75, basMaxi: 262 } as const
+
 /** Une affiche sur la page courante du document ; le logo du cabinet, s'il y en a un, sous le bandeau. */
 function dessinerAfficheQr(pdf: DocumentPdf, affiche: AfficheQr, logo: LogoAfficheQr | null): void {
   const largeur = 210
@@ -198,18 +221,22 @@ function dessinerAfficheQr(pdf: DocumentPdf, affiche: AfficheQr, logo: LogoAffic
     decalage = taille.hauteur + CADRE_LOGO_AFFICHE_QR.espace
   }
 
+  // Un nom ou une adresse longs descendent ce qui suit ; une ligne de nom, deux d'adresse : mise en page d'origine.
   pdf.setTextColor(13, 13, 13)
-  pdf.setFontSize(22)
-  pdf.text(affiche.nom, centre, 60 + decalage, { align: 'center', maxWidth: 180 })
+  const nom = mesurerTexteAfficheQr(pdf, affiche.nom, [22, 18, 15], 2)
+  pdf.text(affiche.nom, centre, 60 + decalage, { align: 'center', maxWidth: LARGEUR_TEXTE_AFFICHE_QR })
+  decalage += (nom.lignes - 1) * interligneMm(nom.taille)
   if (affiche.adresse) {
     pdf.setFont('helvetica', 'normal')
-    pdf.setFontSize(13)
     pdf.setTextColor(85, 85, 85)
-    pdf.text(affiche.adresse, centre, 70 + decalage, { align: 'center', maxWidth: 180 })
+    const adresse = mesurerTexteAfficheQr(pdf, affiche.adresse, [13, 10], 2)
+    pdf.text(affiche.adresse, centre, 70 + decalage, { align: 'center', maxWidth: LARGEUR_TEXTE_AFFICHE_QR })
+    decalage += Math.max(0, adresse.lignes - 2) * interligneMm(adresse.taille)
   }
 
-  const coteQr = 105
   const yQr = 80 + decalage
+  const depassement = Math.max(0, yQr + COTE_QR_AFFICHE.normal + 39 - COTE_QR_AFFICHE.basMaxi)
+  const coteQr = Math.max(COTE_QR_AFFICHE.mini, COTE_QR_AFFICHE.normal - depassement)
   // Cadre jaune de 2,2 mm autour du QR code noir sur blanc (marge de silence de 4 modules dans l'image).
   pdf.setFillColor(255, 214, 0)
   pdf.roundedRect(centre - coteQr / 2, yQr, coteQr, coteQr, 5, 5, 'F')

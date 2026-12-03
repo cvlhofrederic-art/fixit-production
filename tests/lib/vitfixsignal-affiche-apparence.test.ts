@@ -18,6 +18,7 @@ vi.mock('jspdf', () => ({
           return (...args: unknown[]) => {
             appels.push([String(nom), ...args])
             if (nom === 'getTextWidth') return String(args[0]).length * 2
+            if (nom === 'splitTextToSize') return [args[0]]
             return nom === 'output' ? new Blob(['%PDF-simule'], { type: 'application/pdf' }) : undefined
           }
         },
