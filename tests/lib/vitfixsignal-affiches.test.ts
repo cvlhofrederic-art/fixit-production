@@ -14,6 +14,8 @@ vi.mock('jspdf', () => ({
     constructor() { documents.push(this) }
     setFillColor() { return this }
     rect() { return this }
+    roundedRect() { return this }
+    getTextWidth(texte: string) { return String(texte).length * 2 }
     setTextColor() { return this }
     setFont() { return this }
     setFontSize() { return this }

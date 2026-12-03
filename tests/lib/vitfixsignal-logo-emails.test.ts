@@ -82,7 +82,7 @@ describe('accusé de réception : logo en pièce jointe en ligne', () => {
     // Aucune image distante, aucune adresse : rien à charger depuis vitfix.io ni ailleurs.
     expect(image).not.toMatch(/https?:|\/\/|data:/i)
     // Au-dessus du bandeau bleu nuit, dans la carte.
-    expect(html.indexOf('<img')).toBeLessThan(html.indexOf('background:#0D1B2E'))
+    expect(html.indexOf('<img')).toBeLessThan(html.indexOf('background:#0D0D0D'))
   })
 
   it('le reste du message est octet pour octet celui d’avant (FR et PT, annonce et politique comprises)', () => {
