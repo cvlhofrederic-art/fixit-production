@@ -66,7 +66,7 @@ describe('F17 — liste « Mode d’envoi » de la convocation de l’AG', () =>
     await rendre(<AgElectiveModule />)
     const boite = ouvrirConvocation()
     const champs = Array.from(boite.querySelectorAll('.field')).map((champ) => [
-      champ.querySelector('label')?.textContent?.replace('*', ''),
+      champ.querySelector('label')?.textContent?.replaceAll('*', ''),
       champ.classList.contains('field-full'),
     ])
     expect(champs).toEqual([
