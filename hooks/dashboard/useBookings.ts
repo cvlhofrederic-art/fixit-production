@@ -4,7 +4,25 @@ import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { parseServiceRange } from '@/lib/service-utils'
 import { devisLinkFields } from '@/lib/devis-utils'
+import { formaterDateCourte } from '@/lib/dates/date-courte'
 import type { Booking, Service } from '@/lib/types'
+
+/**
+ * Note d'un devis BTP créé depuis un rendez-vous (03/12/2026) : visible par le client sur le PDF, donc dans la langue des
+ * documents de la société et avec une date lisible : « Demande du 16/12/2026 à 09:30 », « Pedido de 16/12/2026 às 09:30 ».
+ */
+export function noteDuRendezVous(booking: Pick<Booking, 'booking_date' | 'booking_time'>, langue: 'fr' | 'pt'): string {
+  const jour = String(booking.booking_date || '').slice(0, 10)
+  const heure = booking.booking_time ? booking.booking_time.substring(0, 5) : ''
+  const liaison = langue === 'pt' ? ' às ' : ' à '
+  return (langue === 'pt' ? 'Pedido de ' : 'Demande du ') + (formaterDateCourte(jour) || jour) + (heure ? liaison + heure : '')
+}
+
+/** Note d'avant (artisan, inchangée) : « Demande du 2026-12-16 à 09:30 ». */
+function noteHistorique(booking: Pick<Booking, 'booking_date' | 'booking_time'>): string {
+  const heure = booking.booking_time ? ` à ${booking.booking_time.substring(0, 5)}` : ''
+  return `Demande du ${booking.booking_date || ''}${heure}`
+}
 
 export function useBookings(
   artisan: any,
@@ -142,9 +160,13 @@ export function useBookings(
 
   /**
    * Devis prérempli depuis une réservation. `dateDuRendezVous: false` (société BTP) : le devis ne reprend pas la date du
-   * rendez-vous comme date de prestation / début du chantier.
+   * rendez-vous comme date de prestation / début du chantier. `langueNote` (société BTP, langue de ses documents) : la
+   * note « Demande du … » est écrite dans cette langue, date en jj/mm/aaaa ; absente (artisan) : note inchangée.
    */
-  const transformBookingToDevis = useCallback((booking: Booking, options: { dateDuRendezVous?: boolean } = {}) => {
+  const transformBookingToDevis = useCallback((
+    booking: Booking,
+    options: { dateDuRendezVous?: boolean; langueNote?: 'fr' | 'pt' } = {},
+  ) => {
     const serviceName = booking.services?.name || (isPt ? 'Serviço' : 'Prestation')
     const priceHT = booking.price_ht || 0
     const notesStr = booking.notes || ''
@@ -184,7 +206,7 @@ export function useBookings(
       prestationDate: options.dateDuRendezVous === false ? '' : booking.booking_date || '',
       lines,
       notes: [
-        `Demande du ${booking.booking_date || ''}${booking.booking_time ? ' à ' + booking.booking_time.substring(0, 5) : ''}`,
+        options.langueNote ? noteDuRendezVous(booking, options.langueNote) : noteHistorique(booking),
         cleanNotes || '',
       ].filter(Boolean).join(' — '),
     }
