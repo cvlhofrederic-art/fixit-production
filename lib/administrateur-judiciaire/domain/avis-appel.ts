@@ -1300,9 +1300,12 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
 const donneUnVirement = (c: ContenuAvisCompte): boolean =>
   c.instructions?.mode === 'Virement' || (c.instructions?.mode === 'Prélèvement' && c.instructions.horsPrelevement.mode === 'Virement')
 
-/** Phrase de l'intitulé exact enregistré du compte (décision du 26/11/2026, #828 q3) ; vide quand il n'est pas renseigné. */
+/**
+ * Phrase de l'intitulé exact enregistré du compte (décision du 26/11/2026, #828 q3) ; vide quand il n'est pas renseigné.
+ * Espace insécable après le guillemet ouvrant : il ne reste pas seul en bout de ligne (décision du 03/12/2026, #916 point 3).
+ */
 const intituleEnregistre = (compte: CompteEncaissement): string =>
-  compte.designe && compte.intitule ? ` Intitulé exact enregistré pour ce compte : « ${compte.intitule} ».` : ''
+  compte.designe && compte.intitule ? ` Intitulé exact enregistré pour ce compte : «\u00A0${compte.intitule} ».` : ''
 
 /**
  * ap-03 : compte qui reçoit les règlements non désigné (bloquant), ou bénéficiaire du virement à vérifier (avertissement :

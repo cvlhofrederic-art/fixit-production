@@ -560,8 +560,17 @@ describe('ap-03 — compte qui reçoit les règlements, lu selon le mode de tenu
     const avecIntitule: CompteEncaissement = { ...CDC, intitule: 'Administrateur ès qualités, mandat fictif' }
     const anomalie = contenuAvisAppel(avis, options({ compteEncaissement: avecIntitule })).anomalies.find((a) => a.code === 'beneficiaire_a_verifier')
     expect(anomalie).toMatchObject({ gravite: 'avertissement' })
-    expect(anomalie?.message).toContain('Intitulé exact enregistré pour ce compte : « Administrateur ès qualités, mandat fictif ».')
+    expect(anomalie?.message).toContain('Intitulé exact enregistré pour ce compte : «\u00A0Administrateur ès qualités, mandat fictif ».')
     expect(anomalie?.message).toContain("vérifier l'intitulé exact du compte avant la diffusion")
+  })
+
+  it('guillemet ouvrant recollé à l’intitulé par une espace insécable, reste du message inchangé (décision du 03/12/2026, #916 point 3, A)', () => {
+    const message = (compteEncaissement: CompteEncaissement) =>
+      contenuAvisAppel(avis, options({ compteEncaissement })).anomalies.find((a) => a.code === 'beneficiaire_a_verifier')?.message
+    const sans = message(CDC)
+    const avec = message({ ...CDC, intitule: 'Administrateur ès qualités, mandat fictif' })
+    expect(sans).toBeTruthy()
+    expect(avec).toBe(`${sans} Intitulé exact enregistré pour ce compte : «\u00A0Administrateur ès qualités, mandat fictif ».`)
   })
 
   it('cotisations au fonds de travaux : l’information nomme le compte qui reçoit les règlements', () => {
