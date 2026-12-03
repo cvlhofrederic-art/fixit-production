@@ -14,7 +14,8 @@
 
 import { useEffect, useId, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { messageEchecDiffusionQr } from '@/components/vitfixsignal/envoiDiffusionQr'
 import {
   chargerReglagesDiffusionCabinetQr, reglerDiffusionCabinetQr, type ReglagesSaisisDiffusionQr,
@@ -78,7 +79,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
     return () => { actif = false }
   }, [cabinet.id])
 
-  if (lecture.etat === 'chargement') return <p role="status" className="text-base text-[#4A5E78]">{TD.chargement}</p>
+  if (lecture.etat === 'chargement') return <p role="status" className="text-base text-[#555555]">{TD.chargement}</p>
   if (lecture.etat === 'erreur' || lecture.etat === 'indisponible') {
     return (
       <div className="space-y-4">
@@ -180,7 +181,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
       <div>
         <Champ id={id(cle)} etiquette={etiquette} aide={aide}>
           <input
-            id={id(cle)} type={type} value={saisie[cle]} autoComplete="off" spellCheck={false} className={CLASSES_SAISIE}
+            id={id(cle)} type={type} value={saisie[cle]} autoComplete="off" spellCheck={false} className={CLASSES_SAISIE_QR}
             max={type === 'date' ? aujourdhuiParisEcranQr() : undefined} aria-describedby={decrit || undefined}
             aria-invalid={refus ? true : undefined} onChange={(e) => changer(cle, e.target.value)}
           />
@@ -192,7 +193,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
 
   return (
     <form className="max-h-[70vh] space-y-4 overflow-y-auto pr-1" aria-busy={occupe} noValidate onSubmit={(e) => { e.preventDefault(); void enregistrer() }}>
-      <p className="text-base text-[#1F2D3D]">{t.intro}</p>
+      <p className="text-base text-[#333333]">{t.intro}</p>
       <div>
         {r.active && r.activeeLe
           ? <Badge ton="vert">{remplir(t.activeeLe, { date: jourLongParisQr(r.activeeLe) })}</Badge>
@@ -203,14 +204,14 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
       {champ('contact', t.contact, 'email')}
       {champ('politique', t.politique, 'url', t.politiqueAide)}
       <div>
-        <label className="flex min-h-[44px] items-start gap-3 text-base text-[#0D1B2E]">
+        <label className="flex min-h-[44px] items-start gap-3 text-base text-[#0D0D0D]">
           <input
             type="checkbox" checked={declaree || saisie.declarer} disabled={declaree}
-            onChange={(e) => changer('declarer', e.target.checked)} className="mt-1 h-5 w-5 accent-[#C9A84C]"
+            onChange={(e) => changer('declarer', e.target.checked)} className="mt-1 h-5 w-5 accent-[#0D0D0D]"
           />
           <span>{t.declaration}</span>
         </label>
-        {declaree && r.politiqueDeclareeLe && <p className="pl-8 text-sm text-[#4A5E78]">{remplir(t.declareeLe, { date: jourLongParisQr(r.politiqueDeclareeLe) })}</p>}
+        {declaree && r.politiqueDeclareeLe && <p className="pl-8 text-sm text-[#555555]">{remplir(t.declareeLe, { date: jourLongParisQr(r.politiqueDeclareeLe) })}</p>}
       </div>
       {champ('contratReference', t.contratReference, 'text')}
       {champ('contratDate', t.contratDate, 'date')}
@@ -219,7 +220,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
       {erreur && <Encadre ton="erreur">{erreur}</Encadre>}
       {succes && <Encadre ton="succes">{succes}</Encadre>}
 
-      <div className="flex flex-col gap-3 border-t border-[#E4DDD0] pt-4 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-col gap-3 border-t border-[#EFEFEF] pt-4 sm:flex-row sm:flex-wrap">
         <Bouton variante="secondaire" type="submit" disabled={occupe}>{t.enregistrer}</Bouton>
         {r.active ? (
           <Bouton variante="danger" disabled={occupe} onClick={() => { void enregistrer(false) }}>{t.suspendre}</Bouton>
@@ -228,7 +229,7 @@ export default function ReglagesDiffusionCabinetQr({ cabinet, onFermer }: Readon
         )}
         <Bouton variante="discret" onClick={onFermer} disabled={occupe}>{TD.boutons.fermer}</Bouton>
       </div>
-      {r.active && <p className="text-sm text-[#4A5E78]">{t.suspendreAide}</p>}
+      {r.active && <p className="text-sm text-[#555555]">{t.suspendreAide}</p>}
     </form>
   )
 }

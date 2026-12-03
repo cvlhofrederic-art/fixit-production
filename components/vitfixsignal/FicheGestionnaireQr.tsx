@@ -29,7 +29,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Carte, Champ, CLASSES_SAISIE, Encadre, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Carte, Champ, Encadre, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import SuiviGestionnaireQr, { type PropsSuiviGestionnaireQr } from '@/components/vitfixsignal/SuiviGestionnaireQr'
 import FenetreDepartGestionnaireQr from '@/components/vitfixsignal/FenetreDepartGestionnaireQr'
 import { ChoixCoproprietesQr } from '@/components/vitfixsignal/ChoixMultipleQr'
@@ -150,7 +151,7 @@ export default function FicheGestionnaireQr({
     </>
   )
 
-  if (etat.statut === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#4A5E78]">{G.chargement}</p>
+  if (etat.statut === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#555555]">{G.chargement}</p>
   if (etat.statut === 'erreur') {
     return (
       <div className="space-y-4">
@@ -294,11 +295,11 @@ export default function FicheGestionnaireQr({
         actions={<Badge ton={TON[g.etat]}>{ETAT[g.etat]}</Badge>}
       >
         <div className="space-y-3">
-          {g.email && <p className="break-all text-base text-[#1F2D3D]">{g.email}</p>}
+          {g.email && <p className="break-all text-base text-[#333333]">{g.email}</p>}
           <div className="flex flex-wrap gap-2">
             {g.domaineForce && <Badge ton="ambre">{G.gestionnaires.domaineForce}</Badge>}
-            {g.confirmeeLe && <span className="text-sm text-[#4A5E78]">{remplir(G.gestionnaires.confirmeeLe, { date: dateParisQr(g.confirmeeLe) })}</span>}
-            {g.accesOuvertLe && <span className="text-sm text-[#4A5E78]">{remplir(G.acces.ouvertLe, { date: dateParisQr(g.accesOuvertLe) })}</span>}
+            {g.confirmeeLe && <span className="text-sm text-[#555555]">{remplir(G.gestionnaires.confirmeeLe, { date: dateParisQr(g.confirmeeLe) })}</span>}
+            {g.accesOuvertLe && <span className="text-sm text-[#555555]">{remplir(G.acces.ouvertLe, { date: dateParisQr(g.accesOuvertLe) })}</span>}
             {g.effacementDemandeLe && <Badge ton="ambre">{remplir(G.acces.effacementDemandeLe, { date: dateParisQr(g.effacementDemandeLe) })}</Badge>}
             {connexionABloquerQr(g) && <Badge ton="ambre">{G.compte.aBloquer}</Badge>}
             {connexionADebloquerQr(g) && <Badge ton="ambre">{G.compte.bloqueeBadge}</Badge>}
@@ -326,9 +327,9 @@ export default function FicheGestionnaireQr({
           </div>
 
           {panneau === 'nom' && (
-            <form className="space-y-3 border-t border-[#E4DDD0] pt-3" onSubmit={(e) => { e.preventDefault(); void renommer() }}>
+            <form className="space-y-3 border-t border-[#EFEFEF] pt-3" onSubmit={(e) => { e.preventDefault(); void renommer() }}>
               <Champ id={`${idBase}-nom`} etiquette={G.fiche.nouveauNom}>
-                <input id={`${idBase}-nom`} value={nouveauNom} onChange={(e) => setNouveauNom(e.target.value)} maxLength={120} className={CLASSES_SAISIE} />
+                <input id={`${idBase}-nom`} value={nouveauNom} onChange={(e) => setNouveauNom(e.target.value)} maxLength={120} className={CLASSES_SAISIE_QR} />
               </Champ>
               <div className="flex flex-wrap gap-2">
                 <Bouton variante="principal" type="submit" petit disabled={occupe}>{G.enregistrer}</Bouton>
@@ -340,7 +341,7 @@ export default function FicheGestionnaireQr({
             <PanneauBureauQr id={`${idBase}-bureau`} fiche={g} occupe={occupe} onEnregistrer={(b, siRefus) => { void changerBureau(b, siRefus) }} onAnnuler={() => setPanneau(null)} />
           )}
           {panneau === 'effacer' && (
-            <div className="space-y-3 border-t border-[#E4DDD0] pt-3">
+            <div className="space-y-3 border-t border-[#EFEFEF] pt-3">
               <Encadre ton="avertissement">{G.fiche.effacerAvertissement}</Encadre>
               <div className="flex flex-wrap gap-2">
                 <Bouton variante="danger" petit disabled={occupe} onClick={() => { void effacer() }}>{G.fiche.confirmerEffacer}</Bouton>
@@ -352,10 +353,10 @@ export default function FicheGestionnaireQr({
       </Carte>
 
       <Carte titre={G.fiche.envois}>
-        {envois.length === 0 ? <p className="text-sm text-[#4A5E78]">{G.fiche.aucunEnvoi}</p> : (
+        {envois.length === 0 ? <p className="text-sm text-[#555555]">{G.fiche.aucunEnvoi}</p> : (
           <ul className="space-y-2">
             {envois.map((e) => (
-              <li key={`${e.objet}-${e.creeLe}`} className="text-sm text-[#1F2D3D]">
+              <li key={`${e.objet}-${e.creeLe}`} className="text-sm text-[#333333]">
                 <span className="font-semibold">{G.fiche.objets[e.objet]}</span> — {texteEnvoi(e)}
               </li>
             ))}
@@ -369,13 +370,13 @@ export default function FicheGestionnaireQr({
 
       <Carte titre={remplir(G.fiche.attribuees, { n: attributions.length })}>
         <div className="space-y-4">
-          {attributions.length === 0 ? <p className="text-sm text-[#4A5E78]">{G.fiche.aucuneAttribuee}</p> : (
+          {attributions.length === 0 ? <p className="text-sm text-[#555555]">{G.fiche.aucuneAttribuee}</p> : (
             <ul className="space-y-2">
               {attributions.map((a) => (
-                <li key={a.coproprieteId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F4EE] px-4 py-2">
+                <li key={a.coproprieteId} className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-2">
                   <div className="min-w-0">
-                    <span className="font-semibold text-[#0D1B2E]">{a.nom}</span>
-                    <p className="text-sm text-[#4A5E78]">{remplir(G.fiche.attribueeLe, { origine: LIBELLE_ORIGINE_ATTRIBUTION_QR[a.origine], date: dateParisQr(a.creeLe) })}</p>
+                    <span className="font-semibold text-[#0D0D0D]">{a.nom}</span>
+                    <p className="text-sm text-[#555555]">{remplir(G.fiche.attribueeLe, { origine: LIBELLE_ORIGINE_ATTRIBUTION_QR[a.origine], date: dateParisQr(a.creeLe) })}</p>
                   </div>
                   {!desactive && (
                     <Bouton variante="discret" petit disabled={occupe} onClick={() => { void attribuer(attributions.filter((x) => x.coproprieteId !== a.coproprieteId).map((x) => x.coproprieteId)) }}>
@@ -402,7 +403,7 @@ export default function FicheGestionnaireQr({
 
       {communes.length > 0 && (
         <Carte titre={remplir(G.fiche.communes, { n: communes.length })} sousTitre={G.fiche.communesAide}>
-          <ul className="list-disc space-y-1 pl-5 text-base text-[#1F2D3D]">
+          <ul className="list-disc space-y-1 pl-5 text-base text-[#333333]">
             {communes.map((c) => <li key={c.id}>{c.nom}</li>)}
           </ul>
         </Carte>
@@ -410,17 +411,17 @@ export default function FicheGestionnaireQr({
 
       {creations.length > 0 && (
         <Carte titre={remplir(G.fiche.creations, { n: creations.length })}>
-          <ul className="list-disc space-y-1 pl-5 text-base text-[#1F2D3D]">
+          <ul className="list-disc space-y-1 pl-5 text-base text-[#333333]">
             {creations.map((c) => <li key={c.id}>{c.nom}</li>)}
           </ul>
         </Carte>
       )}
 
       <Carte titre={G.fiche.activite}>
-        {journal.length === 0 ? <p className="text-sm text-[#4A5E78]">{G.fiche.aucuneActivite}</p> : (
+        {journal.length === 0 ? <p className="text-sm text-[#555555]">{G.fiche.aucuneActivite}</p> : (
           <ul className="space-y-2">
             {journal.map((e) => (
-              <li key={e.id} className="text-sm text-[#1F2D3D]">
+              <li key={e.id} className="text-sm text-[#333333]">
                 {dateHeureParis(e.creeLe)} · {LIBELLE_ACTION_JOURNAL_QR[e.action]} · {auteurJournalQr(e)}{e.coproprieteNom ? ` · ${e.coproprieteNom}` : ''}
               </li>
             ))}
@@ -471,7 +472,7 @@ function PanneauBureauQr({ id, fiche, occupe, onEnregistrer, onAnnuler }: Readon
   }
   return (
     <form
-      className="space-y-3 border-t border-[#E4DDD0] pt-3"
+      className="space-y-3 border-t border-[#EFEFEF] pt-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (choisi) onEnregistrer(choisi, siRefus)

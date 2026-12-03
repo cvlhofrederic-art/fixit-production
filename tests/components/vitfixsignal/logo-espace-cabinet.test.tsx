@@ -80,12 +80,13 @@ function expectLogo(image: HTMLElement, largeur: number, hauteur: number) {
 }
 
 describe('connexion professionnelle du cabinet', () => {
-  it('le logo À LA PLACE de l’icône dorée, en haut de la carte ; nom du cabinet et titre inchangés', async () => {
+  it('le logo du cabinet sous la bande noire du logo Vitfix Signal, avant le nom du cabinet et le titre', async () => {
     window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
     const { container } = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET, LOGO)} />)
     await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
     const carte = container.querySelector('.rounded-2xl') as HTMLElement
-    const [premier, nom, titre] = [...carte.children] as HTMLElement[]
+    const [bande, premier, nom, titre] = [...carte.children] as HTMLElement[]
+    expect(within(bande).getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
     expectLogo(premier, 130, 48)
     expect(carte.querySelector('.bg-gradient-to-br')).toBeNull()
     expect(nom).toHaveTextContent('Cabinet Exemple')
@@ -111,10 +112,11 @@ describe('ouverture de l’accès et confirmation d’adresse', () => {
     window.history.replaceState(null, '', `/cabinet-exemple/${chemin}/#${JETON_LIEN}`)
     const { container } = render(rendre(LOGO))
     const carte = container.querySelector('.rounded-2xl') as HTMLElement
-    expectLogo(carte.children[0] as HTMLElement, 130, 48)
-    expect(carte.children[1].tagName).toBe('H1')
+    expect(within(carte.children[0] as HTMLElement).getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
+    expectLogo(carte.children[1] as HTMLElement, 130, 48)
+    expect(carte.children[2].tagName).toBe('H1')
     await screen.findByText(/Marie E\./)
-    expectLogo(carte.children[0] as HTMLElement, 130, 48)
+    expectLogo(carte.children[1] as HTMLElement, 130, 48)
     expect(screen.getAllByRole('img', { name: 'Cabinet Exemple' })).toHaveLength(1)
   })
 
@@ -133,7 +135,7 @@ describe('suivi du gestionnaire', () => {
     error: null,
   })
 
-  it('logo de son cabinet (GET /moi) dans l’en-tête blanc de la page ; barre latérale bleu nuit inchangée', async () => {
+  it('logo de son cabinet (GET /moi) dans l’en-tête blanc de la page ; aucun logo de cabinet dans la barre latérale noire', async () => {
     gestionnaire()
     window.history.replaceState(null, '', '/cabinet-exemple/suivi/')
     const { container } = render(<EspaceVitfixSignal cabinet={CABINET} />)

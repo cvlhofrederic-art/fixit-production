@@ -29,6 +29,7 @@
 import { useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, BoutonCopier, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_ETIQUETTE_RUBRIQUE_QR } from '@/components/vitfixsignal/apparence'
 import QrCodeSvg from '@/components/vitfixsignal/QrCodeSvg'
 import { urlSignalementQr, type CoproprieteQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_TABLEAU_QR as T, dateHeureParis, destinatairesAffichesQr, resumeCompteursQr } from '@/lib/vitfixsignal/affichage'
@@ -140,7 +141,7 @@ function CarteGestionnaireQr({
     >
       <div className="flex flex-col gap-5 sm:flex-row">
         {avecQr && (
-          <div className="shrink-0 self-center rounded-xl border border-[#E4DDD0] bg-white p-2 sm:self-start">
+          <div className="shrink-0 self-center rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-white p-2 sm:self-start">
             <QrCodeSvg texte={url} libelle={remplir(T.libelleQr, { nom: copropriete.nom })} taille={176} onMatrice={setMatrice} />
           </div>
         )}
@@ -153,21 +154,21 @@ function CarteGestionnaireQr({
           )}
           {avecQr && (
             <div>
-              <p className="text-sm font-semibold text-[#4A5E78]">{T.lien}</p>
-              <p className="break-all text-base text-[#0D1B2E]">{url}</p>
+              <p className={CLASSES_ETIQUETTE_RUBRIQUE_QR}>{T.lien}</p>
+              <p className="break-all text-base text-[#0D0D0D]">{url}</p>
               <div className="mt-2">
                 <BoutonCopier texte={url} libelle={T.copierLien} libelleCopie={T.lienCopie} />
               </div>
             </div>
           )}
-          <p className="text-sm text-[#4A5E78]">
+          <p className="text-sm text-[#555555]">
             <span className="font-semibold">{EC.copropriete.destinataires}</span>{' '}
             {copropriete.emailsDestinataires.length > 0 ? copropriete.emailsDestinataires.join(', ') : EC.copropriete.aucunDestinataire}
           </p>
-          {masquees > 0 && <p className="text-sm text-[#4A5E78]">{remplir(EC.copropriete.adressesMasquees, { n: masquees })}</p>}
-          <p className="text-sm text-[#4A5E78]">{resumeCompteursQr(copropriete)}</p>
+          {masquees > 0 && <p className="text-sm text-[#555555]">{remplir(EC.copropriete.adressesMasquees, { n: masquees })}</p>}
+          <p className="text-sm text-[#555555]">{resumeCompteursQr(copropriete)}</p>
           {(localisation || copropriete.immatriculation) && (
-            <p className="text-sm text-[#4A5E78]">
+            <p className="text-sm text-[#555555]">
               {[localisation, copropriete.immatriculation ? remplir(g.immatriculationLigne, { numero: copropriete.immatriculation }) : ''].filter(Boolean).join(' · ')}
             </p>
           )}
@@ -179,7 +180,7 @@ function CarteGestionnaireQr({
             <div className="flex flex-wrap gap-2">
               {avecQr && (
                 <>
-                  <Bouton variante="principal" icone="documents" petit disabled={!matrice || preparation} onClick={() => { void telechargerPdf() }}>
+                  <Bouton variante="fort" icone="documents" petit disabled={!matrice || preparation} onClick={() => { void telechargerPdf() }}>
                     {preparation ? T.preparation : T.affichePdf}
                   </Bouton>
                   <Bouton variante="secondaire" icone="qr" petit disabled={!matrice} onClick={telechargerPng}>{T.qrPng}</Bouton>
@@ -227,23 +228,23 @@ function CarteSuperAdminQr({
       ton={copropriete.actif ? 'neutre' : 'gris'}
     >
       <div className="flex flex-col gap-5 sm:flex-row">
-        <div className="shrink-0 self-center rounded-xl border border-[#E4DDD0] bg-white p-2 sm:self-start">
+        <div className="shrink-0 self-center rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-white p-2 sm:self-start">
           <QrCodeSvg texte={url} libelle={remplir(T.libelleQr, { nom: copropriete.nom })} taille={176} onMatrice={setMatrice} />
         </div>
         <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <p className="text-sm font-semibold text-[#4A5E78]">{T.lien}</p>
-            <p className="break-all text-base text-[#0D1B2E]">{url}</p>
+            <p className={CLASSES_ETIQUETTE_RUBRIQUE_QR}>{T.lien}</p>
+            <p className="break-all text-base text-[#0D0D0D]">{url}</p>
             <div className="mt-2">
               <BoutonCopier texte={url} libelle={T.copierLien} libelleCopie={T.lienCopie} />
             </div>
           </div>
-          <p className="text-sm text-[#4A5E78]">
+          <p className="text-sm text-[#555555]">
             <span className="font-semibold">{T.destinataires}</span> {destinatairesAffichesQr(copropriete)}
           </p>
-          <p className="text-sm text-[#4A5E78]">{resumeCompteursQr(copropriete)}</p>
+          <p className="text-sm text-[#555555]">{resumeCompteursQr(copropriete)}</p>
           {copropriete.cabinet && (
-            <div className="space-y-1 text-sm text-[#4A5E78]">
+            <div className="space-y-1 text-sm text-[#555555]">
               <p>{remplir(g.cabinetLigne, { nom: copropriete.cabinet.nom })}</p>
               {copropriete.bureau && <p>{remplir(G.bureaux.copropriete.ligne, { bureau: libelleBureauQr(copropriete.bureau) })}</p>}
               {copropriete.attribueeATous ? <Badge ton="or">{g.tousGestionnaires}</Badge> : (
@@ -256,11 +257,11 @@ function CarteSuperAdminQr({
             </div>
           )}
           {(localisation || copropriete.immatriculation) && (
-            <p className="text-sm text-[#4A5E78]">
+            <p className="text-sm text-[#555555]">
               {[localisation, copropriete.immatriculation ? remplir(g.immatriculationLigne, { numero: copropriete.immatriculation }) : ''].filter(Boolean).join(' · ')}
             </p>
           )}
-          <p className="text-sm text-[#4A5E78]">{createur} · {dateParisQr(copropriete.creeLe)}</p>
+          <p className="text-sm text-[#555555]">{createur} · {dateParisQr(copropriete.creeLe)}</p>
           {copropriete.adressesDeGestionnaires > 0 && (
             <Encadre ton="avertissement">{remplir(g.adressesGestionnaires, { n: copropriete.adressesDeGestionnaires })}</Encadre>
           )}
@@ -269,7 +270,7 @@ function CarteSuperAdminQr({
               <p>{remplir(T.derniereAdresseProposee, { date: dateHeureParis(proposee.le), adresse: proposee.adresse })}</p>
               {onUtiliserAdresse && (
                 <div className="mt-2">
-                  <Bouton variante="or" icone="adresse" petit disabled={enregistrement} onClick={() => { void utiliserAdresse() }}>
+                  <Bouton variante="secondaire" icone="adresse" petit disabled={enregistrement} onClick={() => { void utiliserAdresse() }}>
                     {enregistrement ? T.enregistrementAdresse : T.utiliserAdresse}
                   </Bouton>
                 </div>
@@ -278,7 +279,7 @@ function CarteSuperAdminQr({
           )}
           {erreur && <Encadre ton="erreur">{erreur}</Encadre>}
           <div className="flex flex-wrap gap-2">
-            <Bouton variante="principal" icone="documents" petit disabled={!matrice || preparation} onClick={() => { void telechargerPdf() }}>
+            <Bouton variante="fort" icone="documents" petit disabled={!matrice || preparation} onClick={() => { void telechargerPdf() }}>
               {preparation ? T.preparation : T.affichePdf}
             </Bouton>
             <Bouton variante="secondaire" icone="qr" petit disabled={!matrice} onClick={telechargerPng}>{T.qrPng}</Bouton>

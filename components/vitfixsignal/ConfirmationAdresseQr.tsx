@@ -19,6 +19,7 @@ import { confirmerAdresseQr, contesterAdresseQr, lireLienConfirmationQr, type Co
 import { TEXTES_CONFIRMATION_QR as C } from '@/lib/vitfixsignal/affichage-gestion'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
+import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 
 /** Jeton signé du lien (lib/equipe) : 48 hexadécimaux, un point, 64 hexadécimaux. */
 const FORMAT_JETON_LIEN_QR = /^[a-f0-9]{48}\.[a-f0-9]{64}$/
@@ -121,19 +122,20 @@ export default function ConfirmationAdresseQr({ identifiant, logo = null }: Read
   }
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center bg-[#F7F4EE] px-4 py-10" lang="fr">
-      <div className="w-full max-w-lg rounded-2xl border border-[#E4DDD0] bg-white p-6 shadow-sm md:p-8">
+    <EnveloppeApparenceQr variante="public" lang="fr" className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-10">
+      <div className={CLASSES_CARTE_PAGE_QR}>
+        <BandeLogoQr />
         {logo && <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}
-        <h1 className="font-serif text-2xl text-[#0D1B2E]">{C.titre}</h1>
+        <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]">{C.titre}</h1>
         <div className="mt-5 space-y-4">
-          {etat.statut === 'lecture' && <p role="status" className="text-base text-[#4A5E78]">{C.verification}</p>}
+          {etat.statut === 'lecture' && <p role="status" className="text-base text-[#555555]">{C.verification}</p>}
 
           {etat.statut === 'pret' && (
             <>
-              <p className="text-base font-semibold text-[#0D1B2E]">
+              <p className="text-base font-semibold text-[#0D0D0D]">
                 {remplir(C.presentation, { nomCourt: etat.nomCourt, cabinet: etat.cabinet, email: etat.email })}
               </p>
-              <p className="text-base text-[#1F2D3D]">{C.explication}</p>
+              <p className="text-base text-[#333333]">{C.explication}</p>
               {etat.erreur && <Encadre ton="erreur">{etat.erreur}</Encadre>}
               {demandeRefus ? (
                 <div className="space-y-3">
@@ -162,6 +164,6 @@ export default function ConfirmationAdresseQr({ identifiant, logo = null }: Read
           )}
         </div>
       </div>
-    </div>
+    </EnveloppeApparenceQr>
   )
 }

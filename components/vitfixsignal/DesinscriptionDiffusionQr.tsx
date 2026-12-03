@@ -14,7 +14,8 @@
 // expiré : repli par la saisie de l'adresse (réponse toujours la même). Aucune date affichée. Langue de la diffusion.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bouton, CLASSES_SAISIE, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import {
   lireLienDesinscriptionQr, opposerDesinscriptionQr, opposerParAdresseDesinscriptionQr, reprendreDesinscriptionQr,
   type CodeDesinscriptionQr, type LectureDesinscriptionQr,
@@ -198,8 +199,8 @@ export default function DesinscriptionDiffusionQr({
 
   const phrases = (
     <>
-      <p className="text-base text-[#1F2D3D]">{T.quitter}</p>
-      <p className="text-base text-[#1F2D3D]">{T.garder}</p>
+      <p className="text-base text-[#333333]">{T.quitter}</p>
+      <p className="text-base text-[#333333]">{T.garder}</p>
     </>
   )
   const boutonReprendre = (
@@ -210,7 +211,7 @@ export default function DesinscriptionDiffusionQr({
   let politique: { url: string; cabinet: string } | null = null
   switch (etat.vue) {
     case 'lecture':
-      contenu = <p role="status" className="text-base text-[#4A5E78]">{T.verification}</p>
+      contenu = <p role="status" className="text-base text-[#555555]">{T.verification}</p>
       break
     case 'reprise':
       contenu = (
@@ -221,12 +222,12 @@ export default function DesinscriptionDiffusionQr({
       )
       break
     case 'inconnu':
-      contenu = <p className="text-base text-[#1F2D3D]">{etat.contact ? remplir(T.inconnu, { contact: etat.contact }) : T.inconnuSansContact}</p>
+      contenu = <p className="text-base text-[#333333]">{etat.contact ? remplir(T.inconnu, { contact: etat.contact }) : T.inconnuSansContact}</p>
       break
     case 'ancien':
       politique = politiqueSure(etat.politiqueUrl, etat.cabinet)
       contenu = (
-        <p className="text-base text-[#1F2D3D]">
+        <p className="text-base text-[#333333]">
           {etat.contact && etat.cabinet ? remplir(T.ancien, { cabinet: etat.cabinet, contact: etat.contact }) : T.ancienSansContact}
         </p>
       )
@@ -245,7 +246,7 @@ export default function DesinscriptionDiffusionQr({
           <>
             <div ref={refResultat} tabIndex={-1} className="space-y-3 outline-none">
               <Encadre ton="succes">{T.opposeFait}</Encadre>
-              <p className="text-base text-[#1F2D3D]">{T.garder}</p>
+              <p className="text-base text-[#333333]">{T.garder}</p>
             </div>
             {levable && boutonReprendre}
           </>
@@ -253,7 +254,7 @@ export default function DesinscriptionDiffusionQr({
       } else if (info.oppose) {
         suite = (
           <>
-            <p className="text-base text-[#1F2D3D]">{T.dejaOppose}</p>
+            <p className="text-base text-[#333333]">{T.dejaOppose}</p>
             {levable && boutonReprendre}
           </>
         )
@@ -272,7 +273,7 @@ export default function DesinscriptionDiffusionQr({
       }
       contenu = (
         <>
-          <p className="text-base font-semibold text-[#0D1B2E]">{presentation}</p>
+          <p className="text-base font-semibold text-[#0D0D0D]">{presentation}</p>
           {suite}
           {etat.erreur && <Encadre ton="erreur">{messageErreur(etat.erreur, T)}</Encadre>}
         </>
@@ -284,7 +285,7 @@ export default function DesinscriptionDiffusionQr({
       politique = politiqueSure(info.politiqueUrl, info.cabinet)
       contenu = (
         <>
-          <p className="text-base text-[#1F2D3D]">{remplir(T.expireIntro, { copropriete: info.copropriete })}</p>
+          <p className="text-base text-[#333333]">{remplir(T.expireIntro, { copropriete: info.copropriete })}</p>
           {etat.envoye ? (
             <div ref={refResultat} tabIndex={-1} className="outline-none">
               <Encadre ton="succes">{T.expireFait}</Encadre>
@@ -302,7 +303,7 @@ export default function DesinscriptionDiffusionQr({
                   onChange={(e) => setEmail(e.target.value)}
                   aria-invalid={emailFaux}
                   aria-describedby={emailFaux ? `${ID_CHAMP_EMAIL}-aide` : undefined}
-                  className={CLASSES_SAISIE}
+                  className={CLASSES_SAISIE_QR}
                 />
               </Champ>
               <Bouton type="submit" variante="principal" disabled={occupe} pleineLargeur>{T.boutonOpposer}</Bouton>
@@ -316,18 +317,19 @@ export default function DesinscriptionDiffusionQr({
   }
 
   return (
-    <main lang={langue} className="flex min-h-screen items-start justify-center bg-[#F7F4EE] px-4 py-10 sm:items-center">
-      <div className="w-full max-w-lg rounded-2xl border border-[#E4DDD0] bg-white p-6 shadow-sm md:p-8">
-        <h1 className="font-serif text-2xl text-[#0D1B2E]">{T.titre}</h1>
+    <EnveloppeApparenceQr variante="public" balise="main" lang={langue} className="flex min-h-screen items-start justify-center bg-white px-4 py-10 sm:items-center">
+      <div className={CLASSES_CARTE_PAGE_QR}>
+        <BandeLogoQr />
+        <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D]">{T.titre}</h1>
         <div className="mt-5 space-y-4">{contenu}</div>
         {politique && (
-          <p className="mt-8 border-t border-[#E4DDD0] pt-4 text-sm text-[#4A5E78]">
-            <a href={politique.url} rel="noreferrer" className="text-[#1F3A5F] underline underline-offset-2">
+          <p className="mt-8 border-t border-[#EFEFEF] pt-4 text-sm text-[#555555]">
+            <a href={politique.url} rel="noreferrer" className="text-[#0D0D0D] underline underline-offset-2">
               {remplir(T.politique, { cabinet: politique.cabinet })}
             </a>
           </p>
         )}
       </div>
-    </main>
+    </EnveloppeApparenceQr>
   )
 }

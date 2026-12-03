@@ -23,7 +23,7 @@
 //   chaque cabinet (vitfix.io/<identifiant>/connexion/) passe le sien avec l'identifiant du cabinet, transmis à la
 //   décision d'accès : seul un gestionnaire de CE cabinet y entre, le super admin va dans son espace global, tout autre
 //   compte reçoit le même message neutre. Sur la page globale, un gestionnaire est envoyé vers l'espace de SON cabinet.
-// Styles de l'espace (PagePleineQr, Champ, CLASSES_SAISIE, Bouton, Encadre) : aucun nouveau système visuel.
+// Styles de l'espace (PagePleineQr, Champ, CLASSES_SAISIE_QR, Bouton, Encadre) : aucun nouveau système visuel.
 // Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : quand le contexte en porte un, il prend
 // la place de l'icône dorée en haut de la carte blanche ; sans logo, la carte est celle d'avant.
 
@@ -32,8 +32,10 @@ import { Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { verifierSessionNavigateur } from '@/lib/auth/session-navigateur'
-import { Bouton, CLASSES_SAISIE, Champ, Encadre, Icone } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import PagePleineQr from '@/components/vitfixsignal/espace/PagePleineQr'
+import { CLASSES_PASTILLE_QR } from '@/components/vitfixsignal/apparence'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
 import MotDePasseOublieQr, { CLASSES_LIEN_CONNEXION_QR } from '@/components/vitfixsignal/espace/MotDePasseOublieQr'
 import { langueDeLaPage } from '@/components/vitfixsignal/espace/useAccesEspaceQr'
@@ -183,22 +185,16 @@ export default function ConnexionEspaceQr({ contexte }: Readonly<PropsConnexionE
   }
 
   return (
-    <PagePleineQr>
-      {contexte.logo ? (
-        <ImageLogoCabinetQr logo={contexte.logo} boite={BOITE_LOGO_CARTE_QR} className="block max-w-full" />
-      ) : (
-        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-[#C9A84C] to-[#A8842A] text-[#0D1B2E]">
-          <Icone nom="qr" taille={24} />
-        </div>
-      )}
-      <p className="mt-5 text-sm font-semibold uppercase tracking-[1.5px] text-[#6F5313]">{contexte.nom}</p>
-      <h1 className="font-serif text-2xl text-[#0D1B2E] md:text-3xl">{T.titre}</h1>
+    <PagePleineQr variante="public">
+      {contexte.logo && <ImageLogoCabinetQr logo={contexte.logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}
+      <p className="mb-3"><span className={CLASSES_PASTILLE_QR}>{contexte.nom}</span></p>
+      <h1 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-2xl text-[#0D0D0D] md:text-3xl">{T.titre}</h1>
 
       {etape === 'oubli' ? (
         <MotDePasseOublieQr email={email} onEmail={setEmail} onRetour={revenirALaConnexion} />
       ) : (
         <>
-          <p className="mt-2 text-base text-[#4A5E78]">{T.aide}</p>
+          <p className="mt-2 text-base text-[#555555]">{T.aide}</p>
 
           {sansAcces && (
             <div ref={refSansAcces} tabIndex={-1} className="mt-6 outline-none">
@@ -225,7 +221,7 @@ export default function ConnexionEspaceQr({ contexte }: Readonly<PropsConnexionE
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 {...attributsErreur(ID_EMAIL, erreurs.email)}
-                className={CLASSES_SAISIE}
+                className={CLASSES_SAISIE_QR}
               />
             </Champ>
             <Champ id={ID_MOT_DE_PASSE} etiquette={T.motDePasse} erreur={erreurs.motDePasse}>
@@ -240,13 +236,13 @@ export default function ConnexionEspaceQr({ contexte }: Readonly<PropsConnexionE
                   value={motDePasse}
                   onChange={(e) => setMotDePasse(e.target.value)}
                   {...attributsErreur(ID_MOT_DE_PASSE, erreurs.motDePasse)}
-                  className={`${CLASSES_SAISIE} pr-14`}
+                  className={`${CLASSES_SAISIE_QR} pr-14`}
                 />
                 <button
                   type="button"
                   onClick={() => setVoirMotDePasse((v) => !v)}
                   aria-label={voirMotDePasse ? T.masquerMotDePasse : T.afficherMotDePasse}
-                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#4A5E78] hover:text-[#0D1B2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C]"
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]"
                 >
                   {voirMotDePasse ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                 </button>

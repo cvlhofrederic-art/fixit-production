@@ -60,6 +60,7 @@ import FenetreDiffusionQr from '@/components/vitfixsignal/FenetreDiffusionQr'
 import type { DemandeDiffusionSuiviQr } from '@/components/vitfixsignal/SuiviGestionnaireQr'
 import type { GardeDiffusionQr } from '@/lib/vitfixsignal/affichage-ecran-diffusion'
 import PagePleineQr from '@/components/vitfixsignal/espace/PagePleineQr'
+import { CLASSES_MENU_QR, CLASSES_PASTILLE_QR, EnveloppeApparenceQr, LogoVitfixSignal } from '@/components/vitfixsignal/apparence'
 import ImageLogoCabinetQr, { BOITE_LOGO_ENTETE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
 import CabinetsQr from '@/components/vitfixsignal/CabinetsQr'
 import { attendreAuPlusQr } from '@/components/vitfixsignal/attenteListesQr'
@@ -133,8 +134,8 @@ export default function EspaceVitfixSignal({ cabinet }: Readonly<PropsEspaceVitf
     <PagePleineQr>
       {/* Zone d'état native (rôle status) ; <output> n'admet que du contenu phrasé : span en block, même rendu que div et p. */}
       <output className="block text-center">
-        <span className="mx-auto mb-4 block h-12 w-12 animate-spin rounded-full border-4 border-[#C9A84C] border-t-transparent" />
-        <span className="block text-base font-medium text-[#4A5E78]">{etat.statut === 'connexion' ? E.redirectionConnexion : E.verification}</span>
+        <span className="mx-auto mb-4 block h-12 w-12 animate-spin rounded-full border-4 border-[#0D0D0D] border-t-transparent" />
+        <span className="block text-base font-medium text-[#555555]">{etat.statut === 'connexion' ? E.redirectionConnexion : E.verification}</span>
       </output>
       {etat.statut === 'connexion' && (
         <div className="mt-6"><Bouton variante="principal" href={connexion} icone="utilisateur" pleineLargeur>{E.seConnecter}</Bouton></div>
@@ -163,8 +164,8 @@ function EspaceGestionnaireQr({ identifiantCabinet, onDeconnexion }: Readonly<{ 
     return (
       <PagePleineQr titre={E.nom}>
         <output className="block text-center">
-          <span className="mx-auto mb-4 block h-12 w-12 animate-spin rounded-full border-4 border-[#C9A84C] border-t-transparent" />
-          <span className="block text-base font-medium text-[#4A5E78]">{EC.chargement}</span>
+          <span className="mx-auto mb-4 block h-12 w-12 animate-spin rounded-full border-4 border-[#0D0D0D] border-t-transparent" />
+          <span className="block text-base font-medium text-[#555555]">{EC.chargement}</span>
         </output>
       </PagePleineQr>
     )
@@ -220,9 +221,9 @@ function CoquilleEspaceQr({ role, lienAdmin, onDeconnexion, cabinetNom, vueGesti
   // sur téléphone : titre tronqué à une lettre jusqu'au 20/11/2026) ; sinon, l'en-tête d'avant, lignes tronquées comprises.
   const textesEntete = (
     <div className="min-w-0 grow">
-      <p className="w-0 min-w-full truncate text-sm font-semibold uppercase tracking-[1.5px] text-[#6F5313]">{cabinetNom ? `${E.nom} · ${cabinetNom}` : E.nom}</p>
-      <h1 ref={titre} tabIndex={-1} className="truncate font-serif text-xl text-[#0D1B2E] outline-none md:text-2xl">{entree.libelle}</h1>
-      <p className="w-0 min-w-full truncate text-sm text-[#4A5E78]">{sousTitre}</p>
+      <p className="w-0 min-w-full"><span className={CLASSES_PASTILLE_QR}><span className="truncate">{cabinetNom ? `${E.nom} · ${cabinetNom}` : E.nom}</span></span></p>
+      <h1 ref={titre} tabIndex={-1} className="mt-[7px] truncate font-[family-name:var(--font-montserrat)] font-black leading-[1.15] tracking-[-0.03em] text-[22px] text-[#0D0D0D] outline-none md:text-[28px]">{entree.libelle}</h1>
+      <p className="w-0 min-w-full truncate text-sm text-[#555555]">{sousTitre}</p>
     </div>
   )
   // Tableau chargé par TableauSignalementsQr, partagé avec les autres vues ; actualisation : rechargement demandé.
@@ -365,22 +366,17 @@ function CoquilleEspaceQr({ role, lienAdmin, onDeconnexion, cabinetNom, vueGesti
   })()
 
   return (
-    <div id="vitfixsignal" lang="fr" className="flex min-h-screen bg-[#F7F4EE]">
-      <aside className="hidden w-[260px] shrink-0 flex-col bg-[#0D1B2E] text-white md:flex" aria-label={E.nom}>
-        <div className="flex h-20 items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-[#C9A84C] to-[#A8842A] text-[#0D1B2E]">
-            <Icone nom="qr" taille={22} />
-          </div>
-          <div className="min-w-0">
-            <div className="font-serif text-lg leading-tight">{E.nom}</div>
-            <div className="line-clamp-2 break-words text-sm font-semibold uppercase tracking-[1.5px] text-[#C9A84C]">{cabinetNom || E.marque}</div>
-          </div>
+    <EnveloppeApparenceQr id="vitfixsignal" lang="fr" className="flex min-h-screen bg-white">
+      <aside className="hidden w-[260px] shrink-0 flex-col bg-[#0D0D0D] text-white md:flex" aria-label={E.nom}>
+        <div className="min-w-0 px-6 pb-5 pt-[26px]">
+          <LogoVitfixSignal className="text-[25px]" />
+          <p className="mt-2.5 line-clamp-2 break-words font-[family-name:var(--font-montserrat)] text-[11.5px] font-bold uppercase leading-snug tracking-[0.08em] text-[#A9A9A2]">{cabinetNom || E.marque}</p>
         </div>
         <MenuEspaceQr entrees={entrees} vue={vue} allerA={allerAVue} disposition="lateral" />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-[#E4DDD0] bg-white px-4 py-3 md:px-9">
+        <header className="sticky top-0 z-30 border-b border-[#EFEFEF] bg-white px-4 py-3 md:px-9">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {logo ? (
               <div className="flex min-w-0 grow items-center gap-3">
@@ -414,7 +410,7 @@ function CoquilleEspaceQr({ role, lienAdmin, onDeconnexion, cabinetNom, vueGesti
           onFermer={fermerDiffusionSuivi} demandeFermeture={demandeFermetureSuivi} onGarde={setGardeSuivi}
         />
       )}
-    </div>
+    </EnveloppeApparenceQr>
   )
 }
 
@@ -429,7 +425,7 @@ interface PropsMenu {
 
 /** Lien de la barre du bas, à la taille de libellé donnée. */
 const lienBarreDuBasQr = (taille: 'text-sm' | 'text-xs') =>
-  `flex h-full flex-col items-center justify-center gap-0.5 ${taille} font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C]`
+  `flex h-full flex-col items-center justify-center gap-0.5 ${taille} ${CLASSES_MENU_QR.bas.focus}`
 
 /**
  * Entrées de la barre du bas au-delà desquelles ses libellés sont serrés. Cinq entrées (super admin) : 75 px chacune sur
@@ -440,16 +436,10 @@ const lienBarreDuBasQr = (taille: 'text-sm' | 'text-xs') =>
 const ENTREES_BARRE_DU_BAS_LARGE_QR = 3
 
 const CLASSES_MENU = {
-  lateral: {
-    nav: 'flex-1 overflow-y-auto px-3 py-3',
-    liste: 'space-y-1',
-    lien: 'flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 text-[15px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C]',
-    actif: 'border-[#C9A84C]/40 bg-[#C9A84C]/20 text-[#F0D898]',
-    inactif: 'border-transparent text-white/80 hover:bg-white/10 hover:text-white',
-  },
+  lateral: CLASSES_MENU_QR.lateral,
   bas: {
-    nav: 'fixed inset-x-0 bottom-0 z-40 h-16 border-t border-[#E4DDD0] bg-white md:hidden',
-    liste: 'flex h-full',
+    nav: CLASSES_MENU_QR.bas.nav,
+    liste: CLASSES_MENU_QR.bas.liste,
     lien: lienBarreDuBasQr('text-sm'),
     // Plus de ENTREES_BARRE_DU_BAS_LARGE_QR entrées : text-xs, libellé centré à interligne serré (leading-tight, motif de
     // la barre du portail copropriétaire) ; « Tableau de bord » tient sur deux lignes dans la barre. px-0.5 : 4 px au
@@ -457,8 +447,8 @@ const CLASSES_MENU = {
     // Mesuré dans Chrome de 360 à 412 px : tout tient dans l'écran et dans la barre.
     lienSerre: `${lienBarreDuBasQr('text-xs')} px-0.5`,
     libelleSerre: 'text-center leading-tight',
-    actif: 'text-[#6F5313]',
-    inactif: 'text-[#4A5E78]',
+    actif: CLASSES_MENU_QR.bas.actif,
+    inactif: CLASSES_MENU_QR.bas.inactif,
   },
 } as const
 
@@ -485,7 +475,9 @@ function MenuEspaceQr({ entrees, vue, allerA, disposition }: Readonly<PropsMenu>
                 aria-current={actif ? 'page' : undefined}
                 className={`${lien} ${actif ? c.actif : c.inactif}`}
               >
-                <Icone nom={ICONES_VUES[e.vue]} taille={disposition === 'bas' ? 22 : 20} />
+                {disposition === 'bas'
+                  ? <span className={`${CLASSES_MENU_QR.bas.puce} ${actif ? CLASSES_MENU_QR.bas.puceActive : ''}`}><Icone nom={ICONES_VUES[e.vue]} taille={20} /></span>
+                  : <Icone nom={ICONES_VUES[e.vue]} taille={20} />}
                 <span className={serree ? CLASSES_MENU.bas.libelleSerre : undefined}>{e.libelle}</span>
               </a>
             </li>

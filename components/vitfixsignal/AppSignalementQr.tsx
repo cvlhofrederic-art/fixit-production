@@ -22,7 +22,8 @@ import { useState } from 'react'
 import { dateLongue, remplir, textesCopro } from '@/lib/coproprietaire/textes'
 import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
-import { Bouton, Carte, Icone } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Carte } from '@/components/coproprietaire-dashboard/ui'
+import { EnveloppeApparenceQr, LogoVitfixSignal } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
 import { useAdresseProposeeQr, type AdresseProposeeEtat } from '@/components/vitfixsignal/useAdresseProposeeQr'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
@@ -74,22 +75,19 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
   }
 
   return (
-    <div id="vitfixsignal" className="flex min-h-screen flex-col bg-[#F7F4EE] text-[#1F2D3D]">
+    <EnveloppeApparenceQr variante="public" id="vitfixsignal" className="flex min-h-screen flex-col bg-white text-[#333333]">
       {logo && (
-        <div className="border-b border-[#E4DDD0] bg-white px-4 py-3">
+        <div className="border-b border-[#EFEFEF] bg-white px-4 py-3">
           <div className="mx-auto w-full max-w-2xl">
             <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="block max-w-full" />
           </div>
         </div>
       )}
-      <header className="bg-[#0D1B2E] px-4 py-5 text-white md:py-7">
+      <header className="bg-[#0D0D0D] px-4 py-5 text-white md:py-7">
         <div className="mx-auto w-full max-w-2xl">
-          <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[1.5px] text-[#C9A84C]">
-            <Icone nom="qr" taille={18} />
-            <span>{tq.application}</span>
-          </p>
-          <h1 className="mt-2 font-serif text-2xl leading-tight md:text-3xl">{copropriete.nom}</h1>
-          {copropriete.adresse && <p className="mt-1 text-base text-white/80">{copropriete.adresse}</p>}
+          <p><LogoVitfixSignal className="text-[22px] md:text-[27px]" /></p>
+          <h1 className="mt-3 font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15] tracking-[-0.03em] text-white md:text-[32px]">{copropriete.nom}</h1>
+          {copropriete.adresse && <p className="mt-1.5 text-base text-[#ECECE8]">{copropriete.adresse}</p>}
         </div>
       </header>
 
@@ -97,8 +95,8 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
         {confirmation ? (
           <Carte ton="vert" titre={remplir(tq.confirmationTitre, { date: dateLongue(confirmation.date, langue) })}>
             <div className="space-y-2">
-              <p className="text-base font-semibold text-[#0D1B2E]">{remplir(tq.confirmationNumero, { numero: confirmation.numero })}</p>
-              <p className="text-base text-[#1F2D3D]">
+              <p className="text-base font-semibold text-[#0D0D0D]">{remplir(tq.confirmationNumero, { numero: confirmation.numero })}</p>
+              <p className="text-base text-[#333333]">
                 {remplir(tq.confirmationSuite, { telephone: confirmation.telephone, email: confirmation.email })}
               </p>
             </div>
@@ -109,13 +107,13 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
           </Carte>
         ) : (
           <>
-            <h2 className="font-serif text-xl text-[#0D1B2E] md:text-2xl">{tq.titre}</h2>
+            <h2 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl">{tq.titre}</h2>
             <p className="mb-5 mt-2 text-base">{remplir(tq.accroche, { copropriete: copropriete.nom })}</p>
             {adresse.etat !== 'inutile' && (
               <Carte titre={tq.copropriete} className="mb-6">
-                <p className="text-base font-semibold text-[#0D1B2E]">{copropriete.nom}</p>
-                <p className="mt-1 text-sm text-[#4A5E78]">{tq.geolocalisationExplication}</p>
-                <p aria-live="polite" className="mt-2 text-base text-[#1F2D3D]">{messageAdresse(adresse, tq)}</p>
+                <p className="text-base font-semibold text-[#0D0D0D]">{copropriete.nom}</p>
+                <p className="mt-1 text-sm text-[#555555]">{tq.geolocalisationExplication}</p>
+                <p aria-live="polite" className="mt-2 text-base text-[#333333]">{messageAdresse(adresse, tq)}</p>
               </Carte>
             )}
             <FormulaireSignalementQr
@@ -133,7 +131,7 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
         )}
       </main>
 
-      <footer className="px-4 pb-8 text-center text-sm text-[#4A5E78]">{tq.piedDePage}</footer>
-    </div>
+      <footer className="px-4 pb-8 text-center text-sm text-[#6B6B6B]">{tq.piedDePage}</footer>
+    </EnveloppeApparenceQr>
   )
 }

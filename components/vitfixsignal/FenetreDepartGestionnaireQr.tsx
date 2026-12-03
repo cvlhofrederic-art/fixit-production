@@ -14,7 +14,8 @@
 
 import { useId, useMemo, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
 import { departGestionnaireQr, type ResultatDepartQr } from '@/lib/vitfixsignal/api'
 import {
@@ -85,15 +86,15 @@ export default function FenetreDepartGestionnaireQr({
 
   return (
     <div className="space-y-5">
-      {contenu.attributions.length === 0 && <p className="text-base text-[#1F2D3D]">{G.depart.aucune}</p>}
+      {contenu.attributions.length === 0 && <p className="text-base text-[#333333]">{G.depart.aucune}</p>}
 
       {groupes.seul.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-base font-bold text-[#0D1B2E]">{remplir(G.depart.seul, { n: groupes.seul.length })}</h3>
+          <h3 className="text-base font-bold text-[#0D0D0D]">{remplir(G.depart.seul, { n: groupes.seul.length })}</h3>
           {groupes.seul.length > 1 && (
             <Champ id={`${idBase}-meme`} etiquette={G.depart.memePourToutes}>
               <select
-                id={`${idBase}-meme`} value={meme} className={CLASSES_SAISIE}
+                id={`${idBase}-meme`} value={meme} className={CLASSES_SAISIE_QR}
                 onChange={(e) => {
                   setMeme(e.target.value)
                   setChoix(Object.fromEntries(groupes.seul.map((a) => [a.coproprieteId, e.target.value])))
@@ -108,7 +109,7 @@ export default function FenetreDepartGestionnaireQr({
               <li key={a.coproprieteId}>
                 <Champ id={`${idBase}-${i}`} etiquette={remplir(G.depart.successeur, { nom: a.nom })}>
                   <select
-                    id={`${idBase}-${i}`} value={choix[a.coproprieteId] ?? ''} className={CLASSES_SAISIE}
+                    id={`${idBase}-${i}`} value={choix[a.coproprieteId] ?? ''} className={CLASSES_SAISIE_QR}
                     onChange={(e) => setChoix((c) => ({ ...c, [a.coproprieteId]: e.target.value }))}
                   >
                     {options}
@@ -123,9 +124,9 @@ export default function FenetreDepartGestionnaireQr({
 
       {groupes.partages.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-base font-bold text-[#0D1B2E]">{remplir(G.depart.partages, { n: groupes.partages.length })}</h3>
-          <p className="text-sm text-[#4A5E78]">{G.depart.partagesAide}</p>
-          <ul className="list-disc space-y-1 pl-5 text-base text-[#1F2D3D]">
+          <h3 className="text-base font-bold text-[#0D0D0D]">{remplir(G.depart.partages, { n: groupes.partages.length })}</h3>
+          <p className="text-sm text-[#555555]">{G.depart.partagesAide}</p>
+          <ul className="list-disc space-y-1 pl-5 text-base text-[#333333]">
             {groupes.partages.map((a) => <li key={a.coproprieteId}>{a.nom}</li>)}
           </ul>
         </section>

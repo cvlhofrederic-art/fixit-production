@@ -56,7 +56,7 @@ export default function QrCodeSvg({ texte, libelle, taille = 192, className = ''
       className={`rounded-lg bg-white ${className}`}
     >
       <rect width={cote} height={cote} fill="#FFFFFF" />
-      <path d={cheminSvgQr(matrice)} fill="#0D1B2E" />
+      <path d={cheminSvgQr(matrice)} fill="#0D0D0D" />
     </svg>
   )
 }

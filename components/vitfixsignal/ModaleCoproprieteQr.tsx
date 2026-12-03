@@ -25,7 +25,8 @@
 
 import { useEffect, useId, useMemo, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { ChoixGestionnairesQr } from '@/components/vitfixsignal/ChoixMultipleQr'
 import ChoixBureauQr from '@/components/vitfixsignal/ChoixBureauQr'
 import { messageEchecCoproprieteQr, messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
@@ -334,7 +335,7 @@ export default function ModaleCoproprieteQr({
 
   const champTexte = (cle: string, etiquette: string, valeur: string, changer: (v: string) => void, max: number) => (
     <Champ id={`${idBase}-${cle}`} etiquette={etiquette}>
-      <input id={`${idBase}-${cle}`} value={valeur} onChange={(e) => changer(e.target.value)} maxLength={max} className={CLASSES_SAISIE} />
+      <input id={`${idBase}-${cle}`} value={valeur} onChange={(e) => changer(e.target.value)} maxLength={max} className={CLASSES_SAISIE_QR} />
     </Champ>
   )
 
@@ -345,16 +346,16 @@ export default function ModaleCoproprieteQr({
       aria-busy={occupe}
     >
       <Champ id={`${idBase}-nom`} etiquette={f.nom}>
-        <input id={`${idBase}-nom`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={200} required className={CLASSES_SAISIE} />
+        <input id={`${idBase}-nom`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={200} required className={CLASSES_SAISIE_QR} />
       </Champ>
       <Champ id={`${idBase}-adresse`} etiquette={f.adresse}>
-        <input id={`${idBase}-adresse`} value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={300} className={CLASSES_SAISIE} />
+        <input id={`${idBase}-adresse`} value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={300} className={CLASSES_SAISIE_QR} />
       </Champ>
 
       {gestionAffichee && !copropriete && (cabinets ?? []).length > 0 && (
         <Champ id={`${idBase}-cabinet`} etiquette={g.cabinet}>
           <select
-            id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE}
+            id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE_QR}
             onChange={(e) => { setCabinetId(e.target.value); setGestionnaireIds([]); setATous(false); bureau.oublier(); reinitialiserAlertes() }}
           >
             <option value="">{g.sansCabinet}</option>
@@ -363,7 +364,7 @@ export default function ModaleCoproprieteQr({
         </Champ>
       )}
       {gestionAffichee && copropriete && (
-        <p className="text-sm text-[#4A5E78]">{copropriete.cabinet ? remplir(g.cabinetActuel, { nom: copropriete.cabinet.nom }) : g.sansCabinetModif}</p>
+        <p className="text-sm text-[#555555]">{copropriete.cabinet ? remplir(g.cabinetActuel, { nom: copropriete.cabinet.nom }) : g.sansCabinetModif}</p>
       )}
       {bureau.visible && (
         <ChoixBureauQr
@@ -388,24 +389,24 @@ export default function ModaleCoproprieteQr({
           inputMode="email"
           autoComplete="off"
           aria-describedby={`${idBase}-emails-aide`}
-          className={CLASSES_SAISIE}
+          className={CLASSES_SAISIE_QR}
         />
       </Champ>
 
       {gestionAffichee && cabinet && gestionnaires !== undefined && (
-        <div className="space-y-3 rounded-xl border border-[#E4DDD0] p-4">
+        <div className="space-y-3 rounded-xl border border-[#EFEFEF] p-4">
           <ChoixGestionnairesQr legende={g.gestionnaires} gestionnaires={attribuables} selection={gestionnaireIds} onChange={setGestionnaireIds} vide={g.aucunGestionnaire} />
-          <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D1B2E]">
-            <input type="checkbox" checked={aTous} onChange={(e) => setATous(e.target.checked)} className="h-5 w-5 accent-[#C9A84C]" />
+          <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D0D0D]">
+            <input type="checkbox" checked={aTous} onChange={(e) => setATous(e.target.checked)} className="h-5 w-5 accent-[#0D0D0D]" />
             <span>{g.aTous}</span>
           </label>
-          <p className="text-sm text-[#4A5E78]">{g.aTousRappel}</p>
+          <p className="text-sm text-[#555555]">{g.aTousRappel}</p>
         </div>
       )}
 
       {copropriete && (
-        <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D1B2E]">
-          <input type="checkbox" checked={actif} onChange={(e) => setActif(e.target.checked)} className="h-5 w-5 accent-[#C9A84C]" />
+        <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D0D0D]">
+          <input type="checkbox" checked={actif} onChange={(e) => setActif(e.target.checked)} className="h-5 w-5 accent-[#0D0D0D]" />
           <span>{f.actif}</span>
         </label>
       )}
@@ -413,7 +414,7 @@ export default function ModaleCoproprieteQr({
         <Champ id={`${idBase}-fin-mission`} etiquette={TD.finMission.champ} aide={TD.finMission.aide}>
           <input
             id={`${idBase}-fin-mission`} type="date" value={finMission} onChange={(e) => setFinMission(e.target.value)}
-            aria-describedby={`${idBase}-fin-mission-aide`} className={CLASSES_SAISIE}
+            aria-describedby={`${idBase}-fin-mission-aide`} className={CLASSES_SAISIE_QR}
           />
         </Champ>
       )}
@@ -451,7 +452,7 @@ export default function ModaleCoproprieteQr({
       </div>
 
       {copropriete && (
-        <div className="border-t border-[#E4DDD0] pt-4">
+        <div className="border-t border-[#EFEFEF] pt-4">
           {confirmerRemplacement ? (
             <div className="space-y-3">
               <Encadre ton="avertissement">{f.remplacerQrAide}</Encadre>
@@ -467,12 +468,12 @@ export default function ModaleCoproprieteQr({
       )}
 
       {copropriete && onSupprimee && copropriete.nbSignalements === 0 && (
-        <div className="border-t border-[#E4DDD0] pt-4">
+        <div className="border-t border-[#EFEFEF] pt-4">
           {suppression ? (
             <div className="space-y-3">
               <Encadre ton="avertissement">{g.supprimerAide}</Encadre>
               <Champ id={`${idBase}-suppression`} etiquette={g.nomConfirmation}>
-                <input id={`${idBase}-suppression`} value={nomSuppression} onChange={(e) => setNomSuppression(e.target.value)} autoComplete="off" className={CLASSES_SAISIE} />
+                <input id={`${idBase}-suppression`} value={nomSuppression} onChange={(e) => setNomSuppression(e.target.value)} autoComplete="off" className={CLASSES_SAISIE_QR} />
               </Champ>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Bouton variante="danger" disabled={occupe || nomSuppression.trim() !== copropriete.nom} onClick={() => { void supprimer() }} className="flex-1">

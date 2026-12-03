@@ -33,7 +33,8 @@
 
 import { useCallback, useId, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Champ, CLASSES_SAISIE, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Champ, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { ChoixCoproprietesQr } from '@/components/vitfixsignal/ChoixMultipleQr'
 import ChoixBureauQr, { EchecLectureBureauxQr } from '@/components/vitfixsignal/ChoixBureauQr'
 import { messageEchecAvecBureauQr, messageEchecQr, messageEchecReactivationQr } from '@/components/vitfixsignal/messageEchecQr'
@@ -199,7 +200,7 @@ export default function ListeGestionnairesQr({
       </div>
     )
   }
-  if (gestionnaires === null) return <p role="status" className="py-10 text-center text-base text-[#4A5E78]">{G.chargement}</p>
+  if (gestionnaires === null) return <p role="status" className="py-10 text-center text-base text-[#555555]">{G.chargement}</p>
 
   const fiches = fichesAfficheesQr(gestionnaires, fichesBureau.lecture)
   const visibles = filtreCabinet ? fiches.filter((g) => g.cabinet.id === filtreCabinet) : fiches
@@ -274,7 +275,7 @@ export default function ListeGestionnairesQr({
 
   return (
     <div className="space-y-6">
-      <p className="text-base text-[#1F2D3D]">{G.gestionnaires.intro}</p>
+      <p className="text-base text-[#333333]">{G.gestionnaires.intro}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FiltresListeQr
           idBase={idBase} cabinets={cabinets} filtreCabinet={filtreCabinet} onCabinet={choisirCabinet}
@@ -325,7 +326,7 @@ export default function ListeGestionnairesQr({
 
 // ── Filtres « Cabinet » et « Bureau » ─────────────────────────────────────────
 
-const CLASSES_FILTRE = 'min-h-[44px] rounded-xl border-2 border-[#E4DDD0] bg-white px-3 text-base text-[#0D1B2E]'
+const CLASSES_FILTRE = 'min-h-[44px] rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]'
 
 interface PropsFiltres {
   idBase: string
@@ -342,7 +343,7 @@ interface PropsFiltres {
 function FiltresListeQr({ idBase, cabinets, filtreCabinet, onCabinet, bureau }: Readonly<PropsFiltres>) {
   const liste = cabinets ?? []
   const cabinet = liste.length > 1 ? (
-    <label className="flex items-center gap-2 text-sm text-[#4A5E78]" htmlFor={`${idBase}-cabinet`}>
+    <label className="flex items-center gap-2 text-sm text-[#555555]" htmlFor={`${idBase}-cabinet`}>
       <span>{G.gestionnaires.filtreCabinet}</span>
       <select id={`${idBase}-cabinet`} value={filtreCabinet} onChange={(e) => onCabinet(e.target.value)} className={CLASSES_FILTRE}>
         <option value="">{G.gestionnaires.tousCabinets}</option>
@@ -360,7 +361,7 @@ function FiltresListeQr({ idBase, cabinets, filtreCabinet, onCabinet, bureau }: 
   return (
     <div className="flex max-w-full flex-1 flex-wrap items-center gap-3">
       {cabinet}
-      <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#4A5E78]" htmlFor={`${idBase}-bureau`}>
+      <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#555555]" htmlFor={`${idBase}-bureau`}>
         <span>{BF.libelle}</span>
         <select
           id={`${idBase}-bureau`} value={bureau.valeur} onChange={(e) => bureau.onChange(e.target.value)} className={`${CLASSES_FILTRE} min-w-0`}
@@ -370,7 +371,7 @@ function FiltresListeQr({ idBase, cabinets, filtreCabinet, onCabinet, bureau }: 
           <option value={FILTRE_SANS_BUREAU_QR}>{BF.aCompleter}</option>
         </select>
       </label>
-      {bureau.chargement && <p role="status" className="text-sm text-[#4A5E78]">{G.bureaux.fenetre.chargement}</p>}
+      {bureau.chargement && <p role="status" className="text-sm text-[#555555]">{G.bureaux.fenetre.chargement}</p>}
     </div>
   )
 }
@@ -390,7 +391,7 @@ interface PropsFichesListe {
 }
 
 function FichesListeQr({ lecture, visibles, cabinets, libre, onOuvrir, onAgir, onReessayer }: Readonly<PropsFichesListe>) {
-  if (lecture?.etat === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#4A5E78]">{G.chargement}</p>
+  if (lecture?.etat === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#555555]">{G.chargement}</p>
   if (lecture?.etat === 'erreur') {
     return (
       <div className="space-y-3">
@@ -421,20 +422,20 @@ interface PropsLigne {
 function LigneGestionnaireQr({ g, aCompleter, libre, onOuvrir, onAgir }: Readonly<PropsLigne>) {
   const acces = actionAccesGestionnaireQr(g)
   return (
-    <li className="rounded-2xl border border-[#E4DDD0] bg-white px-5 py-4 shadow-sm">
+    <li className="rounded-2xl border border-[#EFEFEF] bg-white px-5 py-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-[#0D1B2E]">{g.nom ?? G.fiche.ancien}</h3>
+            <h3 className="text-base font-bold text-[#0D0D0D]">{g.nom ?? G.fiche.ancien}</h3>
             <Badge ton={TON[g.etat]}>{ETAT[g.etat]}</Badge>
             {g.domaineForce && <Badge ton="ambre">{G.gestionnaires.domaineForce}</Badge>}
             {g.effacementDemandeLe && <Badge ton="ambre">{remplir(G.acces.effacementDemandeLe, { date: dateParisQr(g.effacementDemandeLe) })}</Badge>}
             {connexionABloquerQr(g) && <Badge ton="ambre">{G.compte.aBloquer}</Badge>}
             {aCompleter && <Badge ton="ambre">{BG.aCompleter}</Badge>}
           </div>
-          {g.email && <p className="break-all text-sm text-[#1F2D3D]">{g.email}</p>}
-          <p className="text-sm text-[#4A5E78]">{remplir(G.gestionnaires.compteurs, { copros: g.coproprietes, ouverts: g.ouverts, urgents: g.urgents })}</p>
-          <p className="text-sm text-[#4A5E78]">
+          {g.email && <p className="break-all text-sm text-[#333333]">{g.email}</p>}
+          <p className="text-sm text-[#555555]">{remplir(G.gestionnaires.compteurs, { copros: g.coproprietes, ouverts: g.ouverts, urgents: g.urgents })}</p>
+          <p className="text-sm text-[#555555]">
             {cabinetEtBureauQr(g.cabinet.nom, g.bureau)} · {remplir(G.gestionnaires.ajouteLe, { date: dateParisQr(g.creeLe) })}
           </p>
         </div>
@@ -545,18 +546,18 @@ function FormulaireGestionnaireQr({ cabinets, coproprietes, onFermer, onCree, on
 
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void envoyer(false) }} aria-busy={occupe}>
-      <p className="text-sm text-[#4A5E78]">{G.gestionnaires.aide}</p>
+      <p className="text-sm text-[#555555]">{G.gestionnaires.aide}</p>
       <Champ id={`${idBase}-nom`} etiquette={G.gestionnaires.nom}>
-        <input id={`${idBase}-nom`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} required autoComplete="off" className={CLASSES_SAISIE} />
+        <input id={`${idBase}-nom`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} required autoComplete="off" className={CLASSES_SAISIE_QR} />
       </Champ>
       <Champ id={`${idBase}-email`} etiquette={G.gestionnaires.email}>
         <input
           id={`${idBase}-email`} type="email" value={email} inputMode="email" autoComplete="off" spellCheck={false} required
-          onChange={(e) => { setEmail(e.target.value); setHorsDomaine(false) }} className={CLASSES_SAISIE}
+          onChange={(e) => { setEmail(e.target.value); setHorsDomaine(false) }} className={CLASSES_SAISIE_QR}
         />
       </Champ>
       <Champ id={`${idBase}-cabinet`} etiquette={G.gestionnaires.cabinet}>
-        <select id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE} onChange={(e) => choisirCabinet(e.target.value)}>
+        <select id={`${idBase}-cabinet`} value={cabinetId} className={CLASSES_SAISIE_QR} onChange={(e) => choisirCabinet(e.target.value)}>
           {cabinets.length !== 1 && <option value="">{G.gestionnaires.choisirCabinet}</option>}
           {cabinets.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
         </select>

@@ -49,7 +49,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { heureCourte, remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Carte, Encadre, EtatVide, Modale, Montant } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Carte, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_ETIQUETTE_RUBRIQUE_QR } from '@/components/vitfixsignal/apparence'
 import CarteCoproprieteQr from '@/components/vitfixsignal/CarteCoproprieteQr'
 import ModaleCoproprieteQr from '@/components/vitfixsignal/ModaleCoproprieteQr'
 import ModaleCoproprieteGestionnaireQr from '@/components/vitfixsignal/ModaleCoproprieteGestionnaireQr'
@@ -328,8 +329,8 @@ export default function TableauSignalementsQr({
   if (etat.statut === 'chargement') {
     return (
       <div className="py-16 text-center" role="status">
-        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-[#C9A84C] border-t-transparent" />
-        <p className="text-base font-medium text-[#4A5E78]">{T.chargement}</p>
+        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-[#0D0D0D] border-t-transparent" />
+        <p className="text-base font-medium text-[#555555]">{T.chargement}</p>
       </div>
     )
   }
@@ -386,7 +387,7 @@ export default function TableauSignalementsQr({
       )}
       {vue === 'signalements' && <ListeSignalementsQr {...listeDuBureauQr(liste, tableauBureau)} bureau={filtreBureauVue} />}
 
-      <p className="flex flex-wrap items-center justify-between gap-3 text-sm text-[#4A5E78]">
+      <p className="flex flex-wrap items-center justify-between gap-3 text-sm text-[#555555]">
         <span>{remplir(T.derniereMiseAJour, { heure: heureCourte(etat.miseAJourLe, 'fr') })}</span>
         <Bouton variante="discret" petit icone="actualiser" onClick={() => { void charger() }}>{T.mettreAJour}</Bouton>
       </p>
@@ -455,25 +456,34 @@ const ID_TITRE_LISTE_TDB = 'qr-tdb-liste'
  * avec le filtre par copropriété. Les carrés suivent le filtre (choix du 11/11/2026) : une copropriété choisie,
  * et les quatre carrés ne comptent qu'elle. La liste a donc toujours autant de lignes que « Reçus ».
  */
+/** Filets entre les compteurs : deux colonnes sur téléphone, quatre ensuite. */
+const CLASSES_FILET_COMPTEUR_QR = [
+  '',
+  'border-l-[1.5px] border-[#0D0D0D]/[0.14]',
+  'border-t-[1.5px] border-[#0D0D0D]/[0.14] md:border-l-[1.5px] md:border-t-0',
+  'border-l-[1.5px] border-t-[1.5px] border-[#0D0D0D]/[0.14] md:border-t-0',
+] as const
+
 function VueTableauDeBordQr({ liste }: Readonly<{ liste: PropsListeSignalementsQr }>) {
   const { signalements, filtre } = liste
   const compteurs = useMemo(() => compteursTableauQr(filtrerSignalementsQr(signalements, filtre)), [signalements, filtre])
   return (
     <>
-      <Carte ton="or">
-        <p className="text-base text-[#1F2D3D]">{T.intro}</p>
+      <Carte ton="gris">
+        <p className="text-base text-[#333333]">{T.intro}</p>
       </Carte>
-      <section aria-label={T.indicateurs} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* Quatre compteurs en bandeau jaune à chiffres noirs (maquettes du 02/12/2026), comme le bandeau de chiffres du site. */}
+      <section aria-label={T.indicateurs} className="grid grid-cols-2 overflow-hidden rounded-2xl bg-[#FFD600] md:grid-cols-4">
         {([
           [T.kpis.recus, compteurs.total],
           [T.kpis.aTraiter, compteurs.aTraiter],
           [T.kpis.enCours, compteurs.enCours],
           [T.kpis.resolus, compteurs.resolus],
-        ] as const).map(([libelle, valeur]) => (
-          <Carte key={libelle} className="text-center">
-            <Montant valeur={String(valeur)} grand />
-            <p className="mt-1 text-sm text-[#4A5E78]">{libelle}</p>
-          </Carte>
+        ] as const).map(([libelle, valeur], i) => (
+          <div key={libelle} className={`px-3 pb-4 pt-[18px] text-center md:px-4 md:pb-[22px] md:pt-6 ${CLASSES_FILET_COMPTEUR_QR[i]}`}>
+            <p className="font-[family-name:var(--font-montserrat)] text-4xl font-black leading-none tracking-[-0.03em] tabular-nums text-[#0D0D0D] md:text-5xl">{valeur}</p>
+            <p className="mt-2 font-[family-name:var(--font-montserrat)] text-[13.5px] font-bold text-[#0D0D0D] md:text-sm">{libelle}</p>
+          </div>
         ))}
       </section>
       <section aria-labelledby={ID_TITRE_LISTE_TDB} className="space-y-4">
@@ -571,9 +581,9 @@ function FiltresCoproprietesQr({ visible, filtre, onFiltre, gestionnaires, burea
   // max-w-full sur la liste : elle deviendrait « compressible » (largeur minimale nulle) et, avec le filtre « Bureau »,
   // le groupe des filtres serait écrasé à côté des boutons sur un ordinateur étroit au lieu de passer à la ligne.
   const liste = (
-    <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#4A5E78]">
-      <span>{G.copropriete.filtre}</span>
-      <select value={filtre} onChange={(e) => onFiltre(e.target.value)} className="min-h-[44px] min-w-0 rounded-xl border-2 border-[#E4DDD0] bg-white px-3 text-base text-[#0D1B2E]">
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#555555]">
+      <span className={CLASSES_ETIQUETTE_RUBRIQUE_QR}>{G.copropriete.filtre}</span>
+      <select value={filtre} onChange={(e) => onFiltre(e.target.value)} className="min-h-[44px] min-w-0 rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]">
         {(Object.keys(filtres) as Array<keyof typeof filtres>).map((cle) => <option key={cle} value={cle}>{filtres[cle]}</option>)}
         {gestionnaires.map(([id, nom]) => <option key={id} value={`gestionnaire:${id}`}>{remplir(G.copropriete.filtreGestionnaire, { nom })}</option>)}
       </select>
@@ -616,9 +626,9 @@ function CartesCoproprietesQr({ total, visibles, bureau, children }: Readonly<{
 /** Filtre « Bureau » (E7) : « Tous les bureaux », puis les bureaux ; mêmes classes que le filtre par copropriété. */
 function FiltreBureauQr({ options, valeur, onChange }: Readonly<Pick<FiltreBureauVueQr, 'options' | 'valeur' | 'onChange'>>) {
   return (
-    <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#4A5E78]">
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#555555]">
       <span>{G.bureaux.filtre.libelle}</span>
-      <select value={valeur} onChange={(e) => onChange(e.target.value)} className="min-h-[44px] min-w-0 max-w-full rounded-xl border-2 border-[#E4DDD0] bg-white px-3 text-base text-[#0D1B2E]">
+      <select value={valeur} onChange={(e) => onChange(e.target.value)} className="min-h-[44px] min-w-0 max-w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]">
         <option value="">{G.bureaux.filtre.tous}</option>
         {options.map((o) => <option key={o.id} value={o.id}>{o.libelle}</option>)}
       </select>
@@ -631,7 +641,7 @@ function LectureBureauQr({ lecture, onReessayer }: Readonly<{
   lecture: Exclude<LectureTableauBureauQr, { etat: 'pret' }>
   onReessayer?: () => void
 }>) {
-  if (lecture.etat === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#4A5E78]">{G.chargement}</p>
+  if (lecture.etat === 'chargement') return <p role="status" className="py-10 text-center text-base text-[#555555]">{G.chargement}</p>
   return (
     <div className="space-y-3">
       <Encadre ton="erreur">{lecture.message}</Encadre>
@@ -663,11 +673,11 @@ function ListeSignalementsQr({ coproprietes, signalements, filtre, onFiltre, onO
       {/* Filtre propre à l'espace, toujours visible (même avec une seule copropriété) ; aucun sélecteur extérieur.
           min-w-0 et max-w-full : un nom de copropriété très long n'élargit pas la page au-delà de l'écran. */}
       <div className={`flex flex-wrap items-center gap-3 ${titre ? 'justify-between' : 'justify-end'}`}>
-        {titre && <h2 id={titre.id} className="text-lg font-bold leading-snug text-[#0D1B2E]">{titre.texte}</h2>}
+        {titre && <h2 id={titre.id} className="text-lg font-bold leading-snug text-[#0D0D0D]">{titre.texte}</h2>}
         {bureau && <FiltreBureauQr options={bureau.options} valeur={bureau.valeur} onChange={bureau.onChange} />}
-        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#4A5E78]">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-[#555555]">
           <span>{T.filtrerCopro}</span>
-          <select value={filtre} onChange={(e) => onFiltre(e.target.value)} className="min-h-[44px] min-w-0 max-w-full rounded-xl border-2 border-[#E4DDD0] bg-white px-3 text-base text-[#0D1B2E]">
+          <select value={filtre} onChange={(e) => onFiltre(e.target.value)} className="min-h-[44px] min-w-0 max-w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]">
             <option value="">{T.toutesCopros}</option>
             {coproprietes.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
           </select>
@@ -703,20 +713,20 @@ function SignalementsVisiblesQr({ visibles, filtre, bureau, onOuvrir }: Readonly
  */
 function LigneSignalement({ signalement: s, onOuvrir }: Readonly<{ signalement: SignalementQr; onOuvrir: () => void }>) {
   return (
-    <li className="rounded-2xl border border-[#E4DDD0] bg-white px-5 py-4 shadow-sm">
+    <li className="rounded-2xl border border-[#EFEFEF] bg-white px-5 py-4 shadow-sm">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON_STATUT_QR[s.statut]}>{LIBELLE_STATUT_QR[s.statut]}</Badge>
             {s.priorite === 'urgente' && <Badge ton="rouge">{T.urgent}</Badge>}
-            <span className="text-base font-bold text-[#0D1B2E]">{s.typeIntervention}</span>
+            <span className="text-base font-bold text-[#0D0D0D]">{s.typeIntervention}</span>
           </div>
-          <p className="text-base text-[#1F2D3D]">{lieuSignalementQr(s)}</p>
-          {s.signalementLieId && <p className="text-sm font-semibold text-[#0D1B2E]">{texteSignalementLieQr(s.signalementLieId)}</p>}
-          <p className="text-sm text-[#4A5E78]">
+          <p className="text-base text-[#333333]">{lieuSignalementQr(s)}</p>
+          {s.signalementLieId && <p className="text-sm font-semibold text-[#0D0D0D]">{texteSignalementLieQr(s.signalementLieId)}</p>}
+          <p className="text-sm text-[#555555]">
             {nomDeclarantQr(s)} · {situationLotQr(s)} · {s.telephone}
           </p>
-          <p className="text-sm text-[#4A5E78]">{s.coproprieteNom} · {dateHeureParis(s.creeLe)}</p>
+          <p className="text-sm text-[#555555]">{s.coproprieteNom} · {dateHeureParis(s.creeLe)}</p>
         </div>
         <Bouton variante="secondaire" petit icone="chevron-droite" onClick={onOuvrir}>{T.voirDetail}</Bouton>
       </div>
