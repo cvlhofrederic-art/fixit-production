@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import type { TextesAnnulation } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
@@ -20,6 +21,7 @@ import { MOTIFS_ANNULATION_RELEVE, type MotifAnnulationReleve } from '@/lib/admi
  * Retours de la relecture du 02/12/2026 : pendant l'écriture, rien ne ferme la fenêtre (« Retour », Échap, la croix, le
  * fond) : elle se fermait sans arrêter l'annulation. Le bouton qui confirme est alors dit inactif (aria-disabled, clic
  * gardé) et non désactivé : Chrome retirerait le focus d'un bouton désactivé, et il serait perdu après un refus.
+ * Décision du 03/12/2026 (point 913 · b5, choix A) : « …7849 » ne se coupe plus dans la fenêtre.
  * 🔵 Textes, motifs et précision obligatoire pour « Autre erreur » : à valider.
  */
 
@@ -62,7 +64,8 @@ export function AnnulationReleveModal({ textes, onClose, onConfirmer }: Readonly
       <ModalBody>
         <p style={{ margin: 0, fontSize: 13 }}>
           <b>{textes.objet}</b>
-          {` · ${textes.comptes}`}
+          {/* « … » et la fin de l'IBAN restent sur la même ligne (joint insécable, comme dans la liste). */}
+          {` · ${textePourEcran(textes.comptes)}`}
         </p>
         <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
           {textes.resume}

@@ -270,9 +270,8 @@ describe('arrêtés du compte', () => {
     await cloturerArreteCompte(arrete.id)
     await cloturerCompteBancaire(banqueId)
     await expect(annulerReleveImporte('C2', garde.id, MOTIF)).rejects.toThrow(
-      'Ce compte est clôturé et 4 lignes de ce relevé sont datées au plus tard du 31/05/2026, date de son dernier arrêté clôturé : ' +
-        'le relevé ne s’annule qu’après la déclôture de cet arrêté. ' +
-        'Les arrêtés d’un compte clôturé ne se déclôturent plus\u00A0: ce relevé ne s’annule plus depuis cet écran.',
+      'Ce compte est clôturé et son arrêté clôturé du 31/05/2026 couvre 4 lignes de ce relevé\u00A0: ' +
+        'il ne se déclôture plus, et ce relevé ne s’annule plus depuis cet écran.',
     )
     // PR 857 : les arrêtés d'un compte clôturé sont en lecture seule, la déclôture y est refusée.
     const avant = await photo()

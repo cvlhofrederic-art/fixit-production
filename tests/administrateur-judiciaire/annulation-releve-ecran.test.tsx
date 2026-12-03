@@ -8,12 +8,14 @@ import { TresorerieModule } from '@/components/administrateur-judiciaire/modules
 import { AnnulationReleveModal } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
 import { enFileEcrituresTresorerie } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
 import {
+  descriptionAnnulation,
   lignesRelevesImportes,
   phrasesConfirmation,
   phrasesConfirmationImport,
   RELEVES_MONTRES,
   resultatAnnulationImport,
   textesAnnulationImport,
+  textesAnnulationReleve,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { RelevesImportesListe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/RelevesImportesListe'
 import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
@@ -350,6 +352,25 @@ describe('lignes de la liste (fonctions pures)', () => {
     expect(resume([partiel, entier, partiel])).toBe('CFONB 120 · 3 relevés, du 01/10/2026 au 31/10/2026 · 9 lignes · dont 2 relevés repris en partie')
   })
 
+  // Décision du 03/12/2026 (point 913 · b5, choix A) : le même joint que la liste (textePourEcran).
+  it('nom court d’un compte : « … » et les quatre chiffres sont joints dans la fenêtre et dans les messages de réussite', () => {
+    const fiche = { id: 'B1', libelle: 'Compte principal', iban: 'FR7612345000100001234567849', actif: true } as Parameters<typeof lignesRelevesImportes>[1][number],
+      JOINT = 'Compte principal · …\u20607849'
+    const constat = { lignes: 4, lignesDansLeSolde: 4, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
+      deux = ['a', 'b'].map((id) => ({ releve: releve(id), constat })),
+      duFichier = { ...constat, releves: deux, dejaAnnules: 0 }
+    const [uneLigne] = lignesRelevesImportes([releve('a')], [fiche])
+    expect(descriptionAnnulation(uneLigne, 4)).toContain(JOINT)
+    expect(resultatAnnulationImport(duFichier, [fiche], { releves: 2, lignes: 4 }).desc).toContain(JOINT)
+    for (const textesFenetre of [textesAnnulationReleve(uneLigne, constat), textesAnnulationImport(duFichier, [fiche])]) {
+      render(<AnnulationReleveModal textes={textesFenetre} onClose={() => undefined} onConfirmer={async () => false} />)
+      expect(screen.getByRole('dialog').textContent).toContain(`${textesFenetre.objet} · ${JOINT}`)
+      cleanup()
+    }
+    // Fiche non lue : rien à joindre.
+    expect(descriptionAnnulation({ ...uneLigne, compte: 'Compte inconnu' }, 4)).not.toContain('\u2060')
+  })
+
   // Retour de la relecture du 02/12/2026 : les lignes du jour du solde d'ouverture ou d'avant n'entrent pas dans le solde du compte.
   it('lignes déjà comprises dans le solde d’ouverture : la confirmation ne dit pas que le solde change', () => {
     const constat = { lignes: 4, lignesDansLeSolde: 4, aVentiler: 0, refus: null, arreteEnCours: null, lignesArreteEnCours: 0, repriseEnPartie: false },
@@ -359,21 +380,50 @@ describe('lignes de la liste (fonctions pures)', () => {
       'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne comptent plus dans le solde du compte et ne sont plus affichées.',
     )
     expect(unReleve(3)).toBe(
-      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 3 d’entre elles ne comptent plus dans le solde du compte.',
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 3 d’entre elles ne comptent plus dans le solde du compte. ' +
+        'L’autre n’y comptait pas\u00A0: elle est tenue pour déjà comprise dans le solde d’ouverture.',
     )
     expect(unReleve(1)).toBe(
-      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 1 d’entre elles ne compte plus dans le solde du compte.',
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 1 d’entre elles ne compte plus dans le solde du compte. ' +
+        'Les 3 autres n’y comptaient pas\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
     )
-    expect(unReleve(0)).toBe('Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées.')
+    expect(unReleve(0)).toBe(
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées. ' +
+        'Elles ne comptaient pas dans le solde du compte\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
+    )
+    // Deux lignes, une de chaque sorte : les deux accords au singulier.
+    expect(unReleve(1, 2)).toBe(
+      'Les 2 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 1 d’entre elles ne compte plus dans le solde du compte. ' +
+        'L’autre n’y comptait pas\u00A0: elle est tenue pour déjà comprise dans le solde d’ouverture.',
+    )
     expect(unReleve(1, 1)).toBe('La ligne de ce relevé est annulée par des écritures contraires. Elle ne compte plus dans le solde du compte et n’est plus affichée.')
-    expect(unReleve(0, 1)).toBe('La ligne de ce relevé est annulée par des écritures contraires. Elle n’est plus affichée.')
+    expect(unReleve(0, 1)).toBe(
+      'La ligne de ce relevé est annulée par des écritures contraires. Elle n’est plus affichée. ' +
+        'Elle ne comptait pas dans le solde du compte\u00A0: elle est tenue pour déjà comprise dans le solde d’ouverture.',
+    )
     const toutLImport = (lignesDansLeSolde: number, lignes = 8) =>
       phrasesConfirmationImport({ ...constat, lignes, lignesDansLeSolde, releves: deux, dejaAnnules: 0 })[0].split(' Les relevés restent')[0]
     const debut = 'Les 2 relevés de cet import sont annulés en une fois. Leurs 8 lignes sont annulées par des écritures contraires.'
     expect(toutLImport(8)).toBe(`${debut} Elles ne comptent plus dans le solde du compte et ne sont plus affichées.`)
-    expect(toutLImport(5)).toBe(`${debut} Elles ne sont plus affichées\u00A0; 5 d’entre elles ne comptent plus dans le solde du compte.`)
-    expect(toutLImport(0)).toBe(`${debut} Elles ne sont plus affichées.`)
-    expect(toutLImport(0, 1)).toBe('Les 2 relevés de cet import sont annulés en une fois. Leur seule ligne est annulée par des écritures contraires. Elle n’est plus affichée.')
+    expect(toutLImport(5)).toBe(
+      `${debut} Elles ne sont plus affichées\u00A0; 5 d’entre elles ne comptent plus dans le solde du compte. ` +
+        'Les 3 autres n’y comptaient pas\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
+    )
+    expect(toutLImport(0)).toBe(
+      `${debut} Elles ne sont plus affichées. ` +
+        'Elles ne comptaient pas dans le solde du compte\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
+    )
+    expect(toutLImport(0, 1)).toBe(
+      'Les 2 relevés de cet import sont annulés en une fois. Leur seule ligne est annulée par des écritures contraires. Elle n’est plus affichée. ' +
+        'Elle ne comptait pas dans le solde du compte\u00A0: elle est tenue pour déjà comprise dans le solde d’ouverture.',
+    )
+    // L’exemple de la page de validation (décision du 03/12/2026, point 913 · b3, choix B) : 7 lignes, dont 3 dans le solde.
+    expect(toutLImport(3, 7)).toContain(
+      'Elles ne sont plus affichées\u00A0; 3 d’entre elles ne comptent plus dans le solde du compte. ' +
+        'Les 4 autres n’y comptaient pas\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
+    )
+    // Toutes comptent, ou aucune ligne : rien de plus.
+    for (const texte of [unReleve(4), unReleve(1, 1), toutLImport(8), unReleve(0, 0), toutLImport(0, 0)]) expect(texte).not.toContain('solde d’ouverture')
     // Arrêté en cours : « sera recalculé » seulement si une ligne sort de son solde compta.
     const arreteEnCours = '2026-11-30',
       sansRecalcul = 'Un arrêté est en cours sur ce compte, au 30/11/2026. Vérifier son solde banque.',
@@ -457,7 +507,7 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     const nombre = await ajDb.ecritures.count()
     await ouvrirConfirmation()
     const dialogue = within(fenetre())
-    expect(fenetre().textContent).toContain('Relevé du 30/09/2026 au 05/10/2026 · Compte principal · …7849')
+    expect(fenetre().textContent).toContain('Relevé du 30/09/2026 au 05/10/2026 · Compte principal · …\u20607849')
     expect(fenetre().textContent).toContain(`CFONB 120 · 4 lignes · importé le ${AUJOURDHUI_FR}`)
     expect(fenetre().textContent).toContain('Les 4 lignes de ce relevé sont annulées par des écritures contraires.')
     const confirmer = dialogue.getByRole('button', { name: 'Annuler le relevé' }) as HTMLButtonElement
@@ -490,7 +540,7 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
     expect(dernierToast()).toEqual({
       kind: 'success',
       title: 'Relevé annulé',
-      desc: 'Relevé du 30/09/2026 au 05/10/2026 : 4 lignes annulées sur « Compte principal · …7849 ». Il reste dans la liste, marqué « Annulé ».',
+      desc: 'Relevé du 30/09/2026 au 05/10/2026 : 4 lignes annulées sur «\u00A0Compte principal · …\u20607849\u00A0». Il reste dans la liste, marqué « Annulé ».',
     })
     await waitFor(() => expect(textes(lignes()[0])[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé sur la mauvaise fiche de compte`))
     expect(boutonsAnnuler()).toHaveLength(1)
@@ -578,7 +628,8 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
 
     await ouvrirConfirmation()
     expect(fenetre().textContent).toContain(
-      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 2 d’entre elles ne comptent plus dans le solde du compte.',
+      'Les 4 lignes de ce relevé sont annulées par des écritures contraires. Elles ne sont plus affichées\u00A0; 2 d’entre elles ne comptent plus dans le solde du compte. ' +
+        'Les 2 autres n’y comptaient pas\u00A0: elles sont tenues pour déjà comprises dans le solde d’ouverture.',
     )
     fireEvent.change(within(fenetre()).getByLabelText(/^Motif/), { target: { value: 'mauvaise_fiche' } })
     await confirmer()
@@ -658,7 +709,7 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
     const nombre = await ajDb.ecritures.count()
     await ouvrirConfirmationImport()
     const texte = fenetreImport().textContent ?? ''
-    expect(texte).toContain(`Import du ${AUJOURDHUI_FR} · Compte principal · …7849`)
+    expect(texte).toContain(`Import du ${AUJOURDHUI_FR} · Compte principal · …\u20607849`)
     expect(texte).toContain('CFONB 120 · 2 relevés, du 30/09/2026 au 06/10/2026 · 5 lignes')
     expect(texte).toContain('Les 2 relevés de cet import sont annulés en une fois. Leurs 5 lignes sont annulées par des écritures contraires.')
     expect(within(fenetreImport()).getByRole('button', { name: 'Annuler tout l’import' })).toBeDisabled()
@@ -680,7 +731,7 @@ describe('« Annuler tout l’import » : tous les relevés d’un fichier, en u
     expect(dernierToast()).toEqual({
       kind: 'success',
       title: 'Import annulé',
-      desc: `Import du ${AUJOURDHUI_FR}\u00A0: 2 relevés annulés (5 lignes) sur «\u00A0Compte principal · …7849\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
+      desc: `Import du ${AUJOURDHUI_FR}\u00A0: 2 relevés annulés (5 lignes) sur «\u00A0Compte principal · …\u20607849\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
     })
     await waitFor(() => {
       for (const ligne of lignes()) expect(textes(ligne)[7]).toBe(`Annulé le ${AUJOURDHUI_FR}Importé sur la mauvaise fiche de compte`)

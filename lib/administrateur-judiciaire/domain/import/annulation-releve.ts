@@ -7,7 +7,7 @@ import {
   type OrigineReleve,
   type ReleveImporte,
 } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
-import { lignesEnPeriodeArretee, motifPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
+import { lignesEnPeriodeArretee, motifPeriodeArretee, type LignesEnPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import {
   refusArretesIllisibles,
   type ArreteRapprochement,
@@ -73,7 +73,8 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  * confirmation. Une fiche de compte clôturée ne refuse rien par elle-même : c'est un des cas visés par la décision.
  * Décision du 02/12/2026 (point 913 · 2, choix A, accord du référent métier) : les arrêtés d'un compte clôturé sont en
  * lecture seule (PR 857) et ne se déclôturent plus. Le refus d'un relevé de fiche clôturée couvert par un arrêté clôturé
- * le dit, à la fin de son texte (SANS_DECLOTURE) ; la règle ne change pas.
+ * le dit ; la règle ne change pas. Décision du 03/12/2026 (point 913 · b4, choix B) : il le dit en une seule phrase
+ * (refusCompteCloture), sans parler d'une déclôture qui n'est plus possible.
  * Retour de la relecture du 02/12/2026 : les lignes datées du jour du solde d'ouverture du compte ou d'avant n'entrent ni
  * dans le solde du compte ni dans celui d'un arrêté (PR 848 ; db/sous-comptes-banque.ts). Le constat compte à part celles
  * qui y entrent (lignesDansLeSolde, lignesArreteEnCours) : la confirmation n'annonce que ce qui change vraiment.
@@ -334,38 +335,41 @@ export function examinerAnnulation({
   return { constat, arretesADecloturer: decloturable ? (periode?.arretesConcernes ?? 0) : 0 }
 }
 
-/** Fin du refus d'un relevé de fiche clôturée couvert par un arrêté clôturé (décision du 02/12/2026, point 913 · 2 A). */
-const SANS_DECLOTURE = 'Les arrêtés d’un compte clôturé ne se déclôturent plus\u00A0: ce relevé ne s’annule plus depuis cet écran.'
+/**
+ * Refus d'un relevé de fiche clôturée couvert par un arrêté clôturé, ou par plusieurs : une seule phrase, qui dit ce qui
+ * bloque et qu'aucune déclôture n'est possible (décision du 03/12/2026, point 913 · b4, choix B ; elle remplace la marche
+ * à suivre de la déclôture et la phrase de la décision du 02/12/2026, point 913 · 2 A, qui se lisaient mal ensemble).
+ * - Plusieurs arrêtés : leur nombre, et les dates du plus ancien et du dernier ; « 1 ligne » quand ils n'en couvrent qu'une.
+ * - Un arrêté resté en cours sur une fiche clôturée n'est plus cité. Depuis la PR 857, l'écran ne produit plus ce cas (une
+ *   fiche ne se clôture pas tant qu'un arrêté y est en cours) : il ne reste possible que pour une fiche clôturée avant
+ *   cette règle, ou écrite hors de l'écran.
+ */
+function refusCompteCloture({ lignes, dateArrete, arretesConcernes, plusAncienArrete }: LignesEnPeriodeArretee): string {
+  const dernier = dateIsoVersFr(dateArrete)
+  if (arretesConcernes > 1)
+    return (
+      `Ce compte est clôturé et ${arretesConcernes} de ses arrêtés clôturés, du ${dateIsoVersFr(plusAncienArrete)} au ${dernier}, ` +
+      `couvrent ${lignes > 1 ? 'des lignes' : '1 ligne'} de ce relevé\u00A0: ils ne se déclôturent plus, et ce relevé ne s’annule plus depuis cet écran.`
+    )
+  return (
+    `Ce compte est clôturé et son arrêté clôturé du ${dernier} couvre ${accord(lignes, 'ligne', 'lignes')} de ce relevé\u00A0: ` +
+    'il ne se déclôture plus, et ce relevé ne s’annule plus depuis cet écran.'
+  )
+}
 
 /**
  * Refus dit, une fois connus les refus sans issue et le constat de la période arrêtée. La marche à suivre de la
  * déclôture n'est donnée que si rien d'autre ne bloque, et jamais pour une fiche de compte clôturée : un arrêté
- * abandonné ne s'y refait pas (aucun nouvel arrêté sur un compte clôturé). Pour elle, le refus dit seulement ce qui
- * est vrai (retour de la relecture du 01/12/2026) : combien d'arrêtés clôturés sont concernés, que déclôturer le
- * dernier ne suffit pas quand il y en a plusieurs, qu'un arrêté en cours empêche la déclôture, et que le relevé ne
- * s'annule plus depuis cet écran (décision du 02/12/2026).
- * Arrêté en cours sur une fiche clôturée : depuis la PR 857, l'écran ne produit plus ce cas (une fiche ne se clôture pas
- * tant qu'un arrêté y est en cours, et rien ne s'y ouvre ni ne s'y déclôture ensuite). Il reste possible pour une fiche
- * clôturée avant cette règle, ou écrite hors de l'écran : la phrase est gardée.
+ * abandonné ne s'y refait pas (aucun nouvel arrêté sur un compte clôturé). Pour elle, voir refusCompteCloture.
  */
-function refusDeLaPeriode(sansIssue: readonly string[], periode: ReturnType<typeof lignesEnPeriodeArretee>, compteCloture: boolean): string | null {
+function refusDeLaPeriode(sansIssue: readonly string[], periode: LignesEnPeriodeArretee | null, compteCloture: boolean): string | null {
   if (periode === null) return sansIssue.length > 0 ? sansIssue.join(' ') : null
-  const dateArrete = dateIsoVersFr(periode.dateArrete)
   if (sansIssue.length > 0)
     return (
-      `${sansIssue.join(' ')} Ses lignes sont aussi dans une période arrêtée (dernier arrêté clôturé du ${dateArrete}) : ` +
+      `${sansIssue.join(' ')} Ses lignes sont aussi dans une période arrêtée (dernier arrêté clôturé du ${dateIsoVersFr(periode.dateArrete)}) : ` +
       'ne déclôturer et n’abandonner aucun arrêté pour ce relevé, cela ne suffirait pas.'
     )
-  if (!compteCloture) return motifPeriodeArretee(periode, 'annulation')
-  const lignes = periode.lignes > 1 ? `${periode.lignes} lignes de ce relevé sont datées` : '1 ligne de ce relevé est datée',
-    constat = `Ce compte est clôturé et ${lignes} au plus tard du ${dateArrete}, date de son dernier arrêté clôturé`,
-    suite =
-      periode.arretesConcernes > 1
-        ? `. ${periode.arretesConcernes} arrêtés clôturés sont concernés, jusqu’à celui du ${dateIsoVersFr(periode.plusAncienArrete)} : ` +
-          'le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, et déclôturer le dernier ne suffit pas.'
-        : ' : le relevé ne s’annule qu’après la déclôture de cet arrêté.',
-    enCours = periode.arreteEnCours ? ` L’arrêté en cours du ${dateIsoVersFr(periode.arreteEnCours)} empêche toute déclôture sur ce compte.` : ''
-  return `${constat}${suite}${enCours} ${SANS_DECLOTURE}`
+  return compteCloture ? refusCompteCloture(periode) : motifPeriodeArretee(periode, 'annulation')
 }
 
 /**

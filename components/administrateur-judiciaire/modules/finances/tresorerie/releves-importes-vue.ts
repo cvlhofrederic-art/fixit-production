@@ -1,4 +1,4 @@
-import { LIBELLES_FORMAT_RELEVE } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
+import { LIBELLES_FORMAT_RELEVE, textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { libelleCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
 import type { CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import type { ControleAnnulationImport } from '@/lib/administrateur-judiciaire/db/annulation-releve'
@@ -21,6 +21,8 @@ import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@
  *   premier relevé en place dans l'ordre de l'affichage, si le fichier a encore au moins deux relevés en place. Son nom
  *   et l'annonce de sa réussite disent la période de ces relevés (retour de la relecture du 02/12/2026) : deux imports du
  *   même jour sur le même compte ne se distinguaient pas.
+ * - Décisions du 03/12/2026 : la confirmation dit pourquoi des lignes ne comptaient pas dans le solde du compte (point
+ *   913 · b3, choix B) ; « …7849 » ne se coupe plus dans la fenêtre ni dans le message de réussite (point 913 · b5, choix A).
  * 🔵 Choix à valider : ordre, colonnes, dix relevés montrés d'abord, relevés annulés montrés.
  */
 
@@ -154,16 +156,28 @@ function compterLignes(nombre: number): string {
 /** Fin commune aux deux confirmations. */
 const REIMPORT = 'Le fichier pourra être importé de nouveau, sur ce compte ou sur un autre. Sans retour depuis cet écran.'
 
+/** Pourquoi des lignes ne comptaient pas dans le solde du compte, avec les mots déjà employés par l'écran pour elles. */
+const tenuesPourComprises = (nombre: number): string =>
+  nombre > 1 ? 'elles sont tenues pour déjà comprises dans le solde d’ouverture.' : 'elle est tenue pour déjà comprise dans le solde d’ouverture.'
+
 /**
  * Ce que deviennent les lignes annulées, au moins une. Celles datées du jour du solde d'ouverture du compte ou d'avant
  * n'entraient pas dans son solde (retour de la relecture du 02/12/2026) : seules les autres sont dites n'y compter plus.
+ * La raison est dite (décision du 03/12/2026, point 913 · b3, choix B) : tenues pour déjà comprises dans ce solde
+ * d'ouverture.
  */
 function sortieDuSolde({ lignes, lignesDansLeSolde }: Pick<ConstatAnnulation, 'lignes' | 'lignesDansLeSolde'>): string {
-  if (lignesDansLeSolde === 0) return lignes > 1 ? 'Elles ne sont plus affichées.' : 'Elle n’est plus affichée.'
+  const horsSolde = lignes - lignesDansLeSolde,
+    raison = tenuesPourComprises(horsSolde)
+  if (lignesDansLeSolde === 0)
+    return lignes > 1
+      ? `Elles ne sont plus affichées. Elles ne comptaient pas dans le solde du compte\u00A0: ${raison}`
+      : `Elle n’est plus affichée. Elle ne comptait pas dans le solde du compte\u00A0: ${raison}`
   if (lignes === 1) return 'Elle ne compte plus dans le solde du compte et n’est plus affichée.'
-  if (lignesDansLeSolde === lignes) return 'Elles ne comptent plus dans le solde du compte et ne sont plus affichées.'
-  const verbe = lignesDansLeSolde > 1 ? 'ne comptent plus' : 'ne compte plus'
-  return `Elles ne sont plus affichées\u00A0; ${lignesDansLeSolde} d’entre elles ${verbe} dans le solde du compte.`
+  if (horsSolde === 0) return 'Elles ne comptent plus dans le solde du compte et ne sont plus affichées.'
+  const verbe = lignesDansLeSolde > 1 ? 'ne comptent plus' : 'ne compte plus',
+    autres = horsSolde > 1 ? `Les ${horsSolde} autres n’y comptaient pas` : 'L’autre n’y comptait pas'
+  return `Elles ne sont plus affichées\u00A0; ${lignesDansLeSolde} d’entre elles ${verbe} dans le solde du compte. ${autres}\u00A0: ${raison}`
 }
 
 /** Arrêté en cours qui couvre ce qui est annulé ; `lignes` : celles qui sortent de son solde compta. */
@@ -263,7 +277,7 @@ export function textesAnnulationImport(constat: ControleAnnulationImport, compte
   }
 }
 
-/** Message et annonce d'une annulation réussie de tout un import. */
+/** Message et annonce d'une annulation réussie de tout un import. Dans le message, « …7849 » ne se coupe pas (textePourEcran). */
 export function resultatAnnulationImport(
   constat: ControleAnnulationImport,
   comptes: readonly CompteAffiche[],
@@ -272,14 +286,14 @@ export function resultatAnnulationImport(
   const { objet, periode, comptes: touches } = reperesImport(constat, comptes),
     releves = `${fait.releves} relevés`
   return {
-    desc: `${objet}\u00A0: ${releves} annulés (${compterLignes(fait.lignes)}) sur «\u00A0${touches}\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
+    desc: `${objet}\u00A0: ${releves} annulés (${compterLignes(fait.lignes)}) sur «\u00A0${textePourEcran(touches)}\u00A0». Ils restent dans la liste, marqués «\u00A0Annulé\u00A0».`,
     annonce: `${objet} annulé\u00A0: ${releves} ${periode}.`,
   }
 }
 
-/** Texte du message d'une annulation réussie. */
+/** Texte du message d'une annulation réussie ; « …7849 » ne s'y coupe pas (textePourEcran). */
 export function descriptionAnnulation({ periode, compte }: LigneReleveImporte, lignes: number): string {
   let annulees = 'aucune ligne à annuler'
   if (lignes > 0) annulees = lignes > 1 ? `${lignes} lignes annulées` : '1 ligne annulée'
-  return `Relevé ${periode} : ${annulees} sur « ${compte} ». Il reste dans la liste, marqué « Annulé ».`
+  return `Relevé ${periode} : ${annulees} sur «\u00A0${textePourEcran(compte)}\u00A0». Il reste dans la liste, marqué « Annulé ».`
 }

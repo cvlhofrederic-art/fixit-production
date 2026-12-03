@@ -151,8 +151,18 @@ describe('constat de l’annulation de tout un import', () => {
 
   it('compte clôturé : refus du domaine, avec sa fin « ne s’annule plus depuis cet écran »', () => {
     const constat = constaterAnnulationImport(entrees({ compteCloture: true, arretes: [arrete('2026-10-08', 'Clôturé')] }))
-    expect(constat.refus).toMatch(/^Aucun relevé de cet import n’est annulé, à cause du relevé du 05\/10\/2026 au 05\/10\/2026\. Ce compte est clôturé et 1 ligne/)
-    expect(constat.refus).toContain('Les arrêtés d’un compte clôturé ne se déclôturent plus : ce relevé ne s’annule plus depuis cet écran.')
+    expect(constat.refus).toBe(
+      'Aucun relevé de cet import n’est annulé, à cause du relevé du 05/10/2026 au 05/10/2026. ' +
+        'Ce compte est clôturé et son arrêté clôturé du 08/10/2026 couvre 1 ligne de ce relevé\u00A0: ' +
+        'il ne se déclôture plus, et ce relevé ne s’annule plus depuis cet écran.',
+    )
+    // Deux arrêtés (décision du 03/12/2026, point 913 · b4, choix B) : le relevé du 12/10 n'est couvert que par le second.
+    const deux = constaterAnnulationImport(entrees({ compteCloture: true, arretes: [arrete('2026-10-08', 'Clôturé'), arrete('2026-10-15', 'Clôturé')] }))
+    expect(deux.refus).toBe(
+      'Aucun relevé de cet import n’est annulé, à cause du relevé du 05/10/2026 au 05/10/2026. ' +
+        'Ce compte est clôturé et 2 de ses arrêtés clôturés, du 08/10/2026 au 15/10/2026, couvrent 1 ligne de ce relevé\u00A0: ' +
+        'ils ne se déclôturent plus, et ce relevé ne s’annule plus depuis cet écran. 1 autre relevé de cet import est refusé aussi.',
+    )
     expect(constaterAnnulationImport(entrees({ compteCloture: true })).refus).toBeNull()
   })
 

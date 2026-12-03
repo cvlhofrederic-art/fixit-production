@@ -183,7 +183,11 @@ describe('annulation de tout l’import : tout ou rien', () => {
     const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: (await solde('2026-05-31')) as number })
     await cloturerArreteCompte(arrete.id)
     await cloturerCompteBancaire(banqueId)
-    await refuse(/Ce compte est clôturé et 4 lignes .* ce relevé ne s’annule plus depuis cet écran\. 1 autre relevé de cet import est refusé aussi\.$/)
+    await refuse(
+      'Aucun relevé de cet import n’est annulé, à cause du relevé du 30/04/2026 au 05/05/2026. ' +
+        'Ce compte est clôturé et son arrêté clôturé du 31/05/2026 couvre 4 lignes de ce relevé\u00A0: ' +
+        'il ne se déclôture plus, et ce relevé ne s’annule plus depuis cet écran. 1 autre relevé de cet import est refusé aussi.',
+    )
   })
 
   it('compte clôturé sans arrêté : accepté', async () => {

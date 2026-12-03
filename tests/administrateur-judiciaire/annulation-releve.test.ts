@@ -199,8 +199,9 @@ describe('écritures contraires', () => {
   })
 })
 
-/** Décision du 02/12/2026 (point 913 · 2, choix A) : fin du refus d'un relevé d'une fiche clôturée couvert par un arrêté clôturé. */
-const PLUS_DEPUIS_CET_ECRAN = ' Les arrêtés d’un compte clôturé ne se déclôturent plus\u00A0: ce relevé ne s’annule plus depuis cet écran.'
+/** Décision du 03/12/2026 (point 913 · b4, choix B) : fin du refus d'un relevé d'une fiche clôturée, un arrêté clôturé puis plusieurs. */
+const UN_ARRETE_FIGE = '\u00A0: il ne se déclôture plus, et ce relevé ne s’annule plus depuis cet écran.'
+const ARRETES_FIGES = '\u00A0: ils ne se déclôturent plus, et ce relevé ne s’annule plus depuis cet écran.'
 
 describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () => {
   it('rien ne s’y oppose : nombre de lignes et de 471, aucun refus', () => {
@@ -296,40 +297,38 @@ describe('constat avant l’annulation : ce qui la refuse, dans quel ordre', () 
     expect(constaterAnnulation(entree({ compteCloture: true })).refus).toBeNull()
     expect(constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-11-30', 'En cours')] })).refus).toBeNull()
     const constat = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé')] }))
-    expect(constat.refus).toBe(
-      'Ce compte est clôturé et 2 lignes de ce relevé sont datées au plus tard du 15/10/2026, date de son dernier arrêté clôturé : ' +
-        `le relevé ne s’annule qu’après la déclôture de cet arrêté.${PLUS_DEPUIS_CET_ECRAN}`,
-    )
-    expect(constat.refus).not.toMatch(/abandonner/)
+    expect(constat.refus).toBe(`Ce compte est clôturé et son arrêté clôturé du 15/10/2026 couvre 2 lignes de ce relevé${UN_ARRETE_FIGE}`)
+    expect(constat.refus).not.toMatch(/abandonner|après la déclôture/)
+    // Lignes du 05/10, du 12/10 et du 20/10 : une seule au plus tard du 08/10.
+    const uneLigne = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-08', 'Clôturé')] }))
+    expect(uneLigne.refus).toBe(`Ce compte est clôturé et son arrêté clôturé du 08/10/2026 couvre 1 ligne de ce relevé${UN_ARRETE_FIGE}`)
   })
 
-  it('fiche clôturée, plusieurs arrêtés clôturés concernés : le refus dit leur nombre, et que déclôturer le dernier ne suffit pas', () => {
+  it('fiche clôturée, plusieurs arrêtés clôturés concernés : une seule phrase, leur nombre et leurs deux dates', () => {
     // Lignes du relevé : 05/10, 12/10 et 20/10. Les arrêtés clôturés du 15/10 et du 31/10 en comptent chacun.
     const deux = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé'), arrete('2026-10-31', 'Clôturé')] }))
-    expect(deux.refus).toBe(
-      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé. ' +
-        '2 arrêtés clôturés sont concernés, jusqu’à celui du 15/10/2026 : le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, ' +
-        `et déclôturer le dernier ne suffit pas.${PLUS_DEPUIS_CET_ECRAN}`,
+    expect(deux.refus).toBe(`Ce compte est clôturé et 2 de ses arrêtés clôturés, du 15/10/2026 au 31/10/2026, couvrent des lignes de ce relevé${ARRETES_FIGES}`)
+    expect(deux.refus).not.toMatch(/abandonner|après la déclôture/)
+    // Dates dans l'ordre, quel que soit l'ordre reçu ; trois arrêtés : le premier et le dernier sont cités.
+    const trois = constaterAnnulation(
+      entree({ compteCloture: true, arretes: [arrete('2026-11-30', 'Clôturé'), arrete('2026-10-08', 'Clôturé'), arrete('2026-10-31', 'Clôturé')] }),
     )
-    expect(deux.refus).not.toMatch(/abandonner/)
+    expect(trois.refus).toBe(`Ce compte est clôturé et 3 de ses arrêtés clôturés, du 08/10/2026 au 30/11/2026, couvrent des lignes de ce relevé${ARRETES_FIGES}`)
+    // Une seule ligne sous les deux arrêtés : pas de pluriel.
+    const uneLigne = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-10-06', 'Clôturé'), arrete('2026-10-08', 'Clôturé')] }))
+    expect(uneLigne.refus).toBe(`Ce compte est clôturé et 2 de ses arrêtés clôturés, du 06/10/2026 au 08/10/2026, couvrent 1 ligne de ce relevé${ARRETES_FIGES}`)
     // Un arrêté plus ancien que toutes les lignes n'est pas concerné : message d'un seul arrêté.
     const un = constaterAnnulation(entree({ compteCloture: true, arretes: [arrete('2026-09-30', 'Clôturé'), arrete('2026-10-31', 'Clôturé')] }))
-    expect(un.refus).toBe(
-      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé : ' +
-        `le relevé ne s’annule qu’après la déclôture de cet arrêté.${PLUS_DEPUIS_CET_ECRAN}`,
-    )
+    expect(un.refus).toBe(`Ce compte est clôturé et son arrêté clôturé du 31/10/2026 couvre 3 lignes de ce relevé${UN_ARRETE_FIGE}`)
   })
 
-  it('fiche clôturée avec un arrêté en cours : le refus dit qu’il empêche la déclôture, sans dire d’abandonner', () => {
+  // Décision du 03/12/2026 (point 913 · b4, choix B) : la phrase de ce cas rare est partie avec la marche à suivre.
+  it('fiche clôturée avec un arrêté resté en cours : la même phrase, sans parler de cet arrêté', () => {
     const constat = constaterAnnulation(
       entree({ compteCloture: true, arretes: [arrete('2026-10-15', 'Clôturé'), arrete('2026-10-31', 'Clôturé'), arrete('2026-11-30', 'En cours')] }),
     )
-    expect(constat.refus).toBe(
-      'Ce compte est clôturé et 3 lignes de ce relevé sont datées au plus tard du 31/10/2026, date de son dernier arrêté clôturé. ' +
-        '2 arrêtés clôturés sont concernés, jusqu’à celui du 15/10/2026 : le relevé ne s’annule qu’après la déclôture de tous ces arrêtés, ' +
-        `et déclôturer le dernier ne suffit pas. L’arrêté en cours du 30/11/2026 empêche toute déclôture sur ce compte.${PLUS_DEPUIS_CET_ECRAN}`,
-    )
-    expect(constat.refus).not.toMatch(/abandonner/)
+    expect(constat.refus).toBe(`Ce compte est clôturé et 2 de ses arrêtés clôturés, du 15/10/2026 au 31/10/2026, couvrent des lignes de ce relevé${ARRETES_FIGES}`)
+    expect(constat.refus).not.toMatch(/abandonner|en cours/)
   })
 
   it('compte actif : ni la période arrêtée ni un arrêté en cours ne disent que le relevé ne s’annule plus', () => {
