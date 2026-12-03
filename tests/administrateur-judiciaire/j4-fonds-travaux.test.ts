@@ -525,6 +525,47 @@ describe('J4 — obligation de constituer le fonds (art. 14-2-1, I ; loi n° 202
     expect(obligationFondsTravaux(immeuble({ dateReception: null, anneeConstruction: 1880 }), AUJOURDHUI).obligatoire).toBe(true)
   })
 
+  // Relecture du 03/12/2026 (#920) : la réception supposée est « au plus tard » ; la fin des dix ans l'est donc aussi.
+  describe('seule l’année de construction est connue, dix ans finissant dans l’année en cours : le fonds est peut-être déjà obligatoire', () => {
+    const construit = (anneeConstruction: number, date: string, nbLotsPrincipaux: number | null = 30) =>
+      obligationFondsTravaux(immeuble({ dateReception: null, anneeConstruction, nbLotsPrincipaux }), date)
+
+    it.each([30, 250, null])('%s lots : la règle répond comme avant ; « au plus tard », jamais « pas encore »', (nbLots) => {
+      for (const date of ['2026-01-01', '2026-06-04', '2026-12-30']) {
+        const obligation = construit(2016, date, nbLots)
+        expect(obligation).toMatchObject({ obligatoire: false, depuis: '2026-12-31', aConfirmer: true, regime: 'art_14_2_1', peutEtreDejaObligatoire: true })
+        expect(obligation.motif).toMatch(/^Fonds de travaux obligatoire au plus tard le 31\/12\/2026/)
+        expect(obligation.motif).toContain("Réception supposée au plus tard le 31/12 de l'année de construction (2016) : à confirmer.")
+        expect(obligation.motif).not.toMatch(/pas encore|il le sera/)
+        expect(obligation.alertes).toHaveLength(1)
+        expect(obligation.alertes[0].message).toContain("la cotisation n'est obligatoire qu'à dix ans, au plus tard le 31/12/2026 (J67, R86).")
+      }
+    })
+
+    it.each([30, 250, null])('%s lots : l’année d’avant, « pas encore obligatoire » reste juste', (nbLots) => {
+      const obligation = construit(2016, '2025-12-31', nbLots)
+      expect(obligation).toMatchObject({ obligatoire: false, depuis: '2026-12-31', aConfirmer: true, peutEtreDejaObligatoire: false })
+      expect(obligation.motif).toMatch(/^Fonds de travaux pas encore obligatoire : il le sera le 31\/12\/2026/)
+      expect(obligation.alertes[0].message).toContain("la cotisation n'est obligatoire qu'à dix ans, le 31/12/2026 (J67, R86).")
+    })
+
+    it('le 31/12 de l’année : obligatoire, plus aucun doute à dire', () => {
+      expect(construit(2016, '2026-12-31')).toMatchObject({ obligatoire: true, depuis: '2026-12-31', peutEtreDejaObligatoire: false })
+    })
+
+    it.each([30, null])('%s lots : réception connue dans l’année, la date est exacte, texte inchangé', (nbLotsPrincipaux) => {
+      const obligation = obligationFondsTravaux(immeuble({ dateReception: '2016-12-31', anneeConstruction: 2016, nbLotsPrincipaux }), '2026-12-03')
+      expect(obligation).toMatchObject({ obligatoire: false, depuis: '2026-12-31', aConfirmer: false, peutEtreDejaObligatoire: false })
+      expect(obligation.motif).toMatch(/^Fonds de travaux pas encore obligatoire : il le sera le 31\/12\/2026/)
+    })
+
+    it('obligation déjà établie, à établir ou sans objet : jamais « peut-être déjà »', () => {
+      expect(construit(1975, AUJOURDHUI).peutEtreDejaObligatoire).toBe(false)
+      expect(obligationFondsTravaux(immeuble({ destinationHabitation: null }), AUJOURDHUI).peutEtreDejaObligatoire).toBe(false)
+      expect(obligationFondsTravaux(immeuble({ destinationHabitation: false }), AUJOURDHUI).peutEtreDejaObligatoire).toBe(false)
+    })
+  })
+
   it('ni réception ni année de construction : à établir', () => {
     const obligation = obligationFondsTravaux(immeuble({ dateReception: null }), AUJOURDHUI)
     expect(obligation).toMatchObject({ obligatoire: null, depuis: null, aConfirmer: true })

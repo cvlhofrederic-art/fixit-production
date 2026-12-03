@@ -133,4 +133,10 @@ describe('vue des comptes bancaires — obligation du fonds de travaux lue des d
     expect(vueComptesBancaires(saisie).obligationFonds).toMatchObject({ obligatoire: true, aConfirmer: true })
     expect(codes(saisie)).toContain('fonds_travaux_manquant')
   })
+
+  it('construction dix ans avant l’année en cours : peut-être déjà obligatoire, contrôle non lancé (règle inchangée)', () => {
+    const saisie = avecImmeuble({ dateReception: null, anneeConstruction: 2016 })
+    expect(vueComptesBancaires(saisie).obligationFonds).toMatchObject({ obligatoire: false, depuis: '2026-12-31', peutEtreDejaObligatoire: true })
+    expect(codes(saisie)).toEqual([])
+  })
 })

@@ -24,6 +24,8 @@ import {
  * lots de logements, lots de commerces et année de construction se saisissent aussi, la fiche de copropriété n'est pas
  * lue (#920 · 2, choix A) ; le bandeau reste affiché une fois l'immeuble renseigné (#920 · 3, choix A) ; textes validés,
  * avec deux retouches (#920 · 4, choix A).
+ * Relecture du 03/12/2026 : fonds peut-être déjà obligatoire (réception supposée, dix ans finissant dans l'année en
+ * cours) : le bandeau prend le titre et la phrase « non établie », déjà validés, au lieu de « pas encore obligatoire ».
  */
 
 /**
@@ -36,12 +38,18 @@ const STYLE_LIGNE = { display: 'block', fontSize: 12, marginTop: 4 } as const
 
 const estRienDeSaisi = (donnees: DonneesFondsTravauxImmeuble): boolean => Object.values(donnees).every((valeur) => valeur === null)
 
+/** Obligation établie à ce jour : le domaine répond, et sa réponse « pas encore obligatoire » est sûre. */
+const estEtablie = ({ obligatoire, peutEtreDejaObligatoire }: ObligationFondsTravaux): boolean =>
+  obligatoire !== null && !peutEtreDejaObligatoire
+
 /**
  * Titre du bandeau. « Non obligatoire » est réservé à la sortie de l'obligation sans date (aucune habitation) ; quand le
- * domaine annonce la date à laquelle le fonds deviendra obligatoire (`depuis`), le titre dit « pas encore ».
+ * domaine annonce la date à laquelle le fonds deviendra obligatoire (`depuis`), le titre dit « pas encore », sauf si
+ * le fonds est peut-être déjà obligatoire.
  */
-function titreObligation({ obligatoire, depuis }: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis'>): string {
-  if (obligatoire === null) return 'Obligation du fonds de travaux non établie'
+function titreObligation(obligation: ObligationFondsTravaux): string {
+  const { obligatoire, depuis } = obligation
+  if (!estEtablie(obligation)) return 'Obligation du fonds de travaux non établie'
   if (obligatoire) return 'Fonds de travaux obligatoire'
   return depuis === null ? 'Fonds de travaux non obligatoire' : 'Fonds de travaux pas encore obligatoire'
 }
@@ -59,7 +67,7 @@ export interface BandeauObligationFondsProps {
 export function BandeauObligationFonds({ coproprieteId, obligation, donnees, relire }: Readonly<BandeauObligationFondsProps>) {
   const { push } = useToast()
   const [saisieOuverte, setSaisieOuverte] = useState(false)
-  const etablie = obligation.obligatoire !== null
+  const repondue = obligation.obligatoire !== null
   const rienDeSaisi = estRienDeSaisi(donnees)
 
   const enregistrer = async (saisie: DonneesFondsTravauxImmeuble): Promise<boolean> => {
@@ -82,14 +90,14 @@ export function BandeauObligationFonds({ coproprieteId, obligation, donnees, rel
   return (
     <>
       <Alert kind="" icon="info" title={titreObligation(obligation)}>
-        {etablie ? obligation.motif : `${obligation.motif} ${CONTROLE_NON_LANCE}`}
+        {estEtablie(obligation) ? obligation.motif : `${obligation.motif} ${CONTROLE_NON_LANCE}`}
         {obligation.alertes.map((alerte) => (
           <span key={alerte.code} style={STYLE_LIGNE}>
             {alerte.message}
           </span>
         ))}
         {!rienDeSaisi && <span style={STYLE_LIGNE}>{`Saisi : ${resumeDonneesFondsTravauxImmeuble(donnees)}.`}</span>}
-        {etablie && <span style={STYLE_LIGNE}>{`Fondement : ${obligation.fondements.join(' ; ')}`}</span>}
+        {repondue && <span style={STYLE_LIGNE}>{`Fondement : ${obligation.fondements.join(' ; ')}`}</span>}
         <span style={{ display: 'block', marginTop: 8 }}>
           <button type="button" className="btn ghost sm" onClick={() => setSaisieOuverte(true)}>
             <Icon name="pencil" />

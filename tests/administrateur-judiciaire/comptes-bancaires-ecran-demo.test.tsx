@@ -170,4 +170,30 @@ describe('Comptes bancaires en démonstration', () => {
     })
     expect(within(panneau()).getByText('Fonds de travaux non obligatoire')).toBeInTheDocument()
   })
+
+  // Jour figé de la démonstration : 04/06/2026. Les dix ans d'un immeuble construit en 2016 finissent dans l'année.
+  it.each([
+    ['2016', 'Obligation du fonds de travaux non établie', true],
+    ['2017', 'Fonds de travaux pas encore obligatoire', false],
+  ] as const)('construction en %s, réception inconnue : titre « %s »', async (annee, titre, peutEtreDeja) => {
+    const { push } = await rendre()
+    fireEvent.click(within(panneau()).getByRole('button', { name: 'Renseigner l’immeuble' }))
+    const boite = within(screen.getByRole('dialog'))
+    fireEvent.change(boite.getByLabelText('Destination de l’immeuble'), { target: { value: 'habitation_totale' } })
+    fireEvent.change(boite.getByLabelText('Année de construction'), { target: { value: annee } })
+    await act(async () => {
+      fireEvent.click(boite.getByRole('button', { name: 'Enregistrer' }))
+    })
+    await waitFor(() => expect(push.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Données de l’immeuble enregistrées' }))
+    await patienter()
+    const titres = Array.from(panneau().querySelectorAll('.alert b')).map((b) => b.textContent)
+    expect(titres).toContain(titre)
+    expect(titres).not.toContain('Fonds de travaux : ouvrir un compte séparé, distinct de la trésorerie courante.')
+    const texte = Array.from(panneau().querySelectorAll('.alert')).find((alerte) => alerte.querySelector('b')?.textContent === titre)?.textContent ?? ''
+    expect(texte.includes('au plus tard le 31/12/2026')).toBe(peutEtreDeja)
+    expect(texte.includes('pas encore obligatoire')).toBe(!peutEtreDeja)
+    expect(texte.includes("Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.")).toBe(peutEtreDeja)
+    // Une date est annoncée dans les deux cas : le fondement reste affiché.
+    expect(texte).toContain('Fondement : L. 1965 art. 14-2-1, I')
+  })
 })

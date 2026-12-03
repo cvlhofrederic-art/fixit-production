@@ -800,6 +800,11 @@ export interface ObligationFondsTravaux {
   /** Date à partir de laquelle le fonds est obligatoire ; null si inconnue ou sans objet. */
   depuis: string | null
   aConfirmer: boolean
+  /**
+   * « Pas encore obligatoire » n'est pas sûr : la réception est supposée au plus tard le 31/12, et les dix ans, qui
+   * finissent dans l'année de la date de contrôle, sont peut-être déjà passés (`depuis` est alors une date au plus tard).
+   */
+  peutEtreDejaObligatoire: boolean
   motif: string
   fondements: string[]
   /** Régime du fonds à la date (J67, R86) ; null : à établir. */
@@ -825,9 +830,15 @@ const FONDEMENTS_REGIME: Record<RegimeFondsTravaux | 'a_etablir', string[]> = {
 
 const reponse = (
   regime: RegimeFondsTravaux | null,
-  champs: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis' | 'aConfirmer' | 'motif'>,
+  champs: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis' | 'aConfirmer' | 'motif'> & { peutEtreDejaObligatoire?: boolean },
   alertes: AlerteObligationFondsTravaux[] = [],
-): ObligationFondsTravaux => ({ ...champs, fondements: [...FONDEMENTS_REGIME[regime ?? 'a_etablir']], regime, alertes })
+): ObligationFondsTravaux => ({
+  peutEtreDejaObligatoire: false,
+  ...champs,
+  fondements: [...FONDEMENTS_REGIME[regime ?? 'a_etablir']],
+  regime,
+  alertes,
+})
 
 const estDispense = (ctx: ContexteObligation): boolean => ctx.dispense !== null && ctx.dispense !== 'aucune'
 const finDixAns = (ctx: ContexteObligation): string => ajouterMois(ctx.reception, 12 * ANNEES_AVANT_FONDS_TRAVAUX)
@@ -847,13 +858,28 @@ const PLAGE_ENTREES = `entre le ${dateIsoVersFr(PREMIERE_ENTREE)} et le ${dateIs
 
 /**
  * J67, R86 (c) — immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (`quand` : sa date, ou la plage selon
- * le nombre de lots) : le fonds de l'ancien régime reste ; la cotisation n'est obligatoire qu'à dix ans, le `depuis`.
+ * le nombre de lots) : le fonds de l'ancien régime reste ; la cotisation n'est obligatoire qu'à dix ans, le `depuis`
+ * (`peutEtreDeja` : au plus tard à cette date).
  */
-const alerteMoinsDeDixAns = (quand: string, depuis: string): AlerteObligationFondsTravaux => ({
+const alerteMoinsDeDixAns = (quand: string, depuis: string, peutEtreDeja: boolean): AlerteObligationFondsTravaux => ({
   code: 'immeuble_moins_de_dix_ans',
-  message: `Immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (${quand}) : le fonds constitué sous l'ancien art. 14-2, s'il existe, reste au syndicat, tel quel (mêmes parts par lot), et ne sert qu'aux dépenses de l'art. 14-2-1, I ; la cotisation n'est obligatoire qu'à dix ans, le ${dateIsoVersFr(depuis)} (J67, R86).`,
+  message: `Immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (${quand}) : le fonds constitué sous l'ancien art. 14-2, s'il existe, reste au syndicat, tel quel (mêmes parts par lot), et ne sert qu'aux dépenses de l'art. 14-2-1, I ; la cotisation n'est obligatoire qu'à dix ans, ${peutEtreDeja ? 'au plus tard ' : ''}le ${dateIsoVersFr(depuis)} (J67, R86).`,
   fondement: FONDEMENT_I_ET_III,
 })
+
+/**
+ * 🔵 Déduit (relecture du 03/12/2026, #920) : la réception supposée l'est « au plus tard le 31/12 » ; la fin des dix ans
+ * (`fin`) est donc, elle aussi, une date au plus tard. Avant cette fin mais dans la même année, les dix ans sont peut-être
+ * déjà passés. La règle et la date ne changent pas ; seuls les textes cessent d'affirmer « pas encore obligatoire ».
+ */
+const dixAnsPeutEtrePasses = (ctx: ContexteObligation, fin: string): boolean =>
+  ctx.receptionSupposee !== '' && decomposerDateIso(ctx.date).a === decomposerDateIso(fin).a
+
+/** Début du motif d'un fonds dont l'obligation naît le `depuis` (`peutEtreDeja` : au plus tard à cette date). */
+const obligationAVenir = (depuis: string, peutEtreDeja: boolean): string =>
+  peutEtreDeja
+    ? `Fonds de travaux obligatoire au plus tard le ${dateIsoVersFr(depuis)}`
+    : `Fonds de travaux pas encore obligatoire : il le sera le ${dateIsoVersFr(depuis)}`
 
 function verifierSaisieObligation(saisie: SaisieObligationFondsTravaux, date: string): void {
   if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
@@ -948,14 +974,16 @@ function obligationArt14_2_1(ctx: ContexteObligation, entree: string): Obligatio
       aConfirmer: supposee,
       motif: `Fonds de travaux obligatoire depuis le ${dateIsoVersFr(depuis)} (${detail}).${SANS_DISPENSE}${fondsAncien ? CONTINUITE_FONDS_ANCIEN : ''}${ctx.receptionSupposee}`,
     })
-  const alertes = fondsAncien ? [alerteMoinsDeDixAns(`le ${dateIsoVersFr(entree)}`, depuis)] : []
+  const peutEtreDejaObligatoire = dixAnsPeutEtrePasses(ctx, fin)
+  const alertes = fondsAncien ? [alerteMoinsDeDixAns(`le ${dateIsoVersFr(entree)}`, depuis, peutEtreDejaObligatoire)] : []
   return reponse(
     'art_14_2_1',
     {
       obligatoire: false,
       depuis,
       aConfirmer: supposee,
-      motif: `Fonds de travaux pas encore obligatoire : il le sera le ${dateIsoVersFr(depuis)} (${detail}).${ctx.receptionSupposee}`,
+      peutEtreDejaObligatoire,
+      motif: `${obligationAVenir(depuis, peutEtreDejaObligatoire)} (${detail}).${ctx.receptionSupposee}`,
     },
     alertes,
   )
@@ -1010,15 +1038,17 @@ function obligationLotsInconnus(ctx: ContexteObligation): ObligationFondsTravaux
       motif: `Entre le ${dateIsoVersFr(PREMIERE_ENTREE)} et le ${dateIsoVersFr(DERNIERE_ENTREE)}, l'ancien art. 14-2 ou l'art. 14-2-1 s'applique selon le nombre de lots : ${RENSEIGNER_LOTS}.${ctx.receptionSupposee}`,
     })
   // Depuis le 01/01/2025, l'art. 14-2-1 est en vigueur quel que soit le nombre de lots, et les dix ans ne sont pas atteints.
+  const peutEtreDejaObligatoire = dixAnsPeutEtrePasses(ctx, fin)
   return reponse(
     'art_14_2_1',
     {
       obligatoire: false,
       depuis: fin,
       aConfirmer: supposee,
-      motif: `Fonds de travaux pas encore obligatoire : il le sera le ${dateIsoVersFr(fin)}, ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception.${ctx.receptionSupposee}`,
+      peutEtreDejaObligatoire,
+      motif: `${obligationAVenir(fin, peutEtreDejaObligatoire)}, ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception.${ctx.receptionSupposee}`,
     },
-    fondsAncien ? [alerteMoinsDeDixAns(PLAGE_ENTREES, fin)] : [],
+    fondsAncien ? [alerteMoinsDeDixAns(PLAGE_ENTREES, fin, peutEtreDejaObligatoire)] : [],
   )
 }
 
