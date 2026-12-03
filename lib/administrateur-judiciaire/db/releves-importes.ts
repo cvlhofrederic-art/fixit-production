@@ -1,13 +1,15 @@
 import { genererId } from '@/lib/administrateur-judiciaire/db/ids'
-import { creerRepository } from '@/lib/administrateur-judiciaire/db/repository'
+import { creerRepository, type OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
 import { compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { empreinteReleve, reconnaitreReleve, type EmpreinteReleve } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { designationReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
 import {
+  estReleveAnnule,
   origineDuMouvement,
   releveImporte,
+  type AnnulationReleve,
   type OrigineReleve,
   type ReleveRepris,
 } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
@@ -29,11 +31,31 @@ import {
  *   sont un seul compte ») : le même relevé écrit sur les deux serait compté deux fois dans la trésorerie du syndicat.
  *   La comparaison porte sur le compte en banque du relevé (IBAN ou RIB) : un relevé d'un autre compte en banque n'est
  *   jamais confondu. 🔴 Non traité : un même IBAN sous deux copropriétés (compte partagé entre mandats).
- * - Chaque création est tracée au journal d'activité, comme toute écriture de la base. Aucune modification ni
- *   suppression n'est proposée : un relevé gardé ne se corrige pas.
+ * - Chaque création est tracée au journal d'activité, comme toute écriture de la base. Un relevé gardé ne se corrige
+ *   pas et ne se supprime pas ; importé par erreur, il s'annule (décision du 28/11/2026 du référent métier, point
+ *   #858 · 9, choix A ; db/annulation-releve.ts) : il reste dans la table, marqué `annulation`, et n'est plus un relevé
+ *   connu à l'écriture. Le même relevé peut alors être importé de nouveau, sur la même fiche ou sur une autre.
+ * - `importId` : le même identifiant pour tous les relevés gardés d'un même import (champ non indexé).
  */
 
+/**
+ * Repository des relevés gardés, PRIVÉ (retour de la relecture du 01/12/2026) : exporté, il offrait une modification de
+ * tout champ et une suppression, alors qu'un relevé gardé ne se supprime jamais et n'a qu'une modification permise, son
+ * annulation. Ce module n'en sort que la création, à l'import, et marquerReleveAnnule.
+ */
 const repoRelevesImportes = creerRepository(ajDb.relevesImportes, 'relevesImportes')
+
+/**
+ * Marque un relevé gardé « Annulé » : la seule modification permise, et le seul champ posé. À appeler DANS la
+ * transaction des écritures contraires (db/annulation-releve.ts ; tables « relevesImportes » et « activityLog »). Tracée
+ * au journal d'activité avec l'état d'avant et d'après. Refus : relevé inconnu, relevé déjà annulé (une annulation ne
+ * se remplace pas).
+ */
+export async function marquerReleveAnnule(id: string, annulation: AnnulationReleve, options: OptionsEcriture = {}): Promise<ReleveImporteEnregistre> {
+  const garde = await ajDb.relevesImportes.get(id)
+  if (garde && estReleveAnnule(garde)) throw new Error('Relevé déjà annulé : son annulation ne se remplace pas.')
+  return repoRelevesImportes.update(id, { annulation }, options)
+}
 
 /** Relevés d'un import : compte bancaire, jour de l'import, et chaque relevé avec ses mouvements repris. */
 export interface RelevesDeLImport {
@@ -75,8 +97,11 @@ export async function enregistrerRelevesImportes(
     aEcrire = new Set<LigneReleve>(lignes)
   if (repris.length !== lignes.length || new Set(repris).size !== repris.length || repris.some((mouvement) => !aEcrire.has(mouvement)))
     throw new Error('Relevés et lignes de l’import ne correspondent pas : analyser le fichier à nouveau.')
-  const connus: ReleveConnu[] = await ajDb.relevesImportes.where('coproprieteId').equals(coproprieteId).toArray(),
-    origines = new Map<LigneReleve, OrigineReleve>()
+  // Un relevé annulé n'est plus un relevé connu : il peut être importé de nouveau.
+  const gardes = await ajDb.relevesImportes.where('coproprieteId').equals(coproprieteId).toArray(),
+    connus: ReleveConnu[] = gardes.filter((garde) => !estReleveAnnule(garde)),
+    origines = new Map<LigneReleve, OrigineReleve>(),
+    importId = genererId()
   for (const aGarder of releves) {
     const { releve } = aGarder,
       empreinte = empreinteReleve(releve),
@@ -87,7 +112,7 @@ export async function enregistrerRelevesImportes(
         `${designationReleve(releve.rang, releve.compte, releve.dateOuverture, releve.dateCloture)} : déjà importé ${ou}. Analyser le fichier à nouveau.`,
       )
     }
-    const { id, ...champs } = releveImporte(aGarder, { id: genererId(), coproprieteId, banqueId, dateImport })
+    const { id, ...champs } = releveImporte(aGarder, { id: genererId(), coproprieteId, banqueId, dateImport, importId })
     await repoRelevesImportes.create(champs, { id })
     connus.push({ ...empreinte, banqueId })
     for (const mouvement of aGarder.repris) origines.set(mouvement, origineDuMouvement(id, mouvement))
