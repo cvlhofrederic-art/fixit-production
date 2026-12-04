@@ -127,14 +127,14 @@ describe('F115 — plafond par échéance : la résolution d’affectation d’a
     expect(contenu.parCompte.map((c) => c.emploiFondsTravauxCentimes)).toEqual([4_000, 6_000])
   })
 
-  it('part du fonds au-delà du plafond de la résolution : l’avis est bloqué (à confirmer), l’information reste la part réellement financée', () => {
+  it('part du fonds au-delà du plafond de la résolution : l’avis est bloqué, l’information reste la part réellement financée', () => {
     const lu = { ...emploi, plafondResolutionCentimes: 8_000 }
     expect(plafondEmploiFondsRetenu(lu)).toEqual({ plafondCentimes: 8_000, source: 'resolution_affectation', depassementCentimes: 2_000 })
     const contenu = contenuAvisAppel(avis, options({ emploisFonds: [lu] }))
     const depassement = contenu.anomalies.filter((a) => a.code === 'emploi_superieur_au_plafond')
     expect(depassement).toEqual([expect.objectContaining({ gravite: 'bloquant', fondement: null })])
     expect(lisible(depassement[0].message)).toMatch(
-      /^Ravalement — appel n° 1 \(30 %\) : la part du fonds de travaux retenue pour cette échéance \(100,00 €\) dépasse le plafond de la résolution d'affectation \(80,00 €\).*part entière.*à confirmer.*F115/,
+      /^Ravalement — appel n° 1 \(30 %\) : la part du fonds de travaux retenue pour cette échéance \(100,00 €\) dépasse le plafond de la résolution d'affectation \(80,00 €\).*part entière/,
     )
     expect(contenu.parCompte.map((c) => c.emploiFondsTravauxCentimes)).toEqual([4_000, 6_000])
   })
@@ -145,7 +145,7 @@ describe('F115 — plafond par échéance : la résolution d’affectation d’a
     const alertes = contenu.anomalies.filter((a) => a.code === 'plafond_emploi_reglage_cabinet')
     expect(alertes).toEqual([expect.objectContaining({ gravite: 'avertissement', fondement: null })])
     expect(lisible(alertes[0].message)).toMatch(
-      /^Ravalement — appel n° 1 \(30 %\) : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet \(150,00 €\), faute de plafond lu sur la résolution d'affectation.*F115/,
+      /^Ravalement — appel n° 1 \(30 %\) : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet \(150,00 €\), faute de plafond lu sur la résolution d'affectation/,
     )
     expect(codesDe(contenu)).toEqual(['plafond_emploi_reglage_cabinet'])
     expect(contenu.parCompte.map((c) => c.emploiFondsTravauxCentimes)).toEqual([4_000, 6_000])
@@ -210,5 +210,41 @@ describe('F115 — plafond par échéance : la résolution d’affectation d’a
     expect(decision).toMatch(/art\. 14-2-1.*relu sur Légifrance le 02\/12\/2026.*ne fixe aucun plafond par échéance/)
     expect(decision).toMatch(/à confirmer : .*part entière.*jamais réduite au plafond/)
     expect(decision).toMatch(/tranche répartie sur plusieurs clés fait plusieurs échéances.*total n'est pas comparé au plafond de la tranche/)
+  })
+})
+
+describe('Décision du 03/12/2026, point #928 · c4 B — messages du plafond : ce qu’il faut corriger, rien d’autre', () => {
+  const ECHEANCE = 'Ravalement — appel n° 1 (30 %)'
+  const FIN_DEPASSEMENT = "l'avis porte la part entière, avec laquelle le montant appelé a été calculé ; corriger la part du fonds de l'opération ou le plafond."
+  const ACTES: [EmploiFondsEcheance['affectation'], string][] = [
+    [emploi.affectation, "la résolution d'affectation"],
+    [ORDONNANCE, "l'ordonnance du juge"],
+    [DECISION_AP, "la décision de l'administrateur provisoire"],
+  ]
+  /** Aucun reste de la question (« à confirmer »), ni le numéro interne de la décision, ni sa date. */
+  const sansReferenceInterne = (message: string) => {
+    expect(message).not.toMatch(/à confirmer|blocage|F115|questions produit|décision du 30\/11\/2026/)
+    expect(message).not.toMatch(/[;:,\s]\.$|\.\.$|\)\.$/)
+  }
+
+  it('plafond de l’acte d’affectation dépassé (avis bloqué) : le message finit par ce qu’il faut corriger', () => {
+    for (const [affectation, acte] of ACTES) {
+      const contenu = contenuAvisAppel(avis, options({ emploisFonds: [{ ...emploi, affectation, plafondResolutionCentimes: 8_000 }] }))
+      const [message] = contenu.anomalies.filter((a) => a.code === 'emploi_superieur_au_plafond').map((a) => lisible(a.message) ?? '')
+      expect(message).toBe(`${ECHEANCE} : la part du fonds de travaux retenue pour cette échéance (100,00 €) dépasse le plafond de ${acte} (80,00 €) : ${FIN_DEPASSEMENT}`)
+      sansReferenceInterne(message)
+    }
+  })
+
+  it('réglage du cabinet : l’alerte et le dépassement, sans parenthèse de décision', () => {
+    for (const [affectation, acte] of ACTES) {
+      const contenu = contenuAvisAppel(avis, options({ emploisFonds: [{ ...emploi, affectation }], reglagePlafondEmploiFonds: { plafondParEcheanceCentimes: 8_000 } }))
+      const messages = contenu.anomalies.map((a) => lisible(a.message) ?? '')
+      expect(messages).toEqual([
+        `${ECHEANCE} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (80,00 €), faute de plafond lu sur ${acte} : l'y lire et le saisir.`,
+        `${ECHEANCE} : la part du fonds de travaux retenue pour cette échéance (100,00 €) dépasse le plafond du réglage du cabinet (80,00 €) : ${FIN_DEPASSEMENT}`,
+      ])
+      messages.forEach(sansReferenceInterne)
+    }
   })
 })

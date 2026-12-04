@@ -961,8 +961,10 @@ export function plafondEmploiFondsRetenu(emploi: EmploiFondsEcheance, reglage: R
 
 /**
  * Décision du 30/11/2026 (questions produit, F115) : alerte quand le plafond vient du réglage du cabinet ; part du fonds
- * au-delà du plafond : bloquant pour le plafond d'une résolution ou de l'acte qui en tient lieu (🔵 à confirmer),
- * avertissement pour un réglage. L'avis porte dans tous les cas la part entière : c'est elle que le fonds finance.
+ * au-delà du plafond : bloquant pour le plafond d'une résolution ou de l'acte qui en tient lieu (décision du 02/12/2026,
+ * point #928 · 3 A), avertissement pour un réglage. L'avis porte dans tous les cas la part entière : c'est elle que le
+ * fonds finance. Les deux messages disent ce qu'il faut corriger, sans référence à la décision (décision du 03/12/2026,
+ * point #928 · c4 B).
  */
 function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEcheance, retenu: PlafondEmploiFondsRetenu): AnomalieAvis[] {
   const duReglage = retenu.source === 'reglage_cabinet'
@@ -974,7 +976,7 @@ function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEche
       anomalie(
         'plafond_emploi_reglage_cabinet',
         'avertissement',
-        `${echeance.libelle} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (${eur(retenu.plafondCentimes)}), faute de plafond lu sur ${acte} : l'y lire et le saisir (décision du 30/11/2026, questions produit, F115).`,
+        `${echeance.libelle} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (${eur(retenu.plafondCentimes)}), faute de plafond lu sur ${acte} : l'y lire et le saisir.`,
       ),
     )
   if (retenu.depassementCentimes > 0)
@@ -982,7 +984,7 @@ function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEche
       anomalie(
         'emploi_superieur_au_plafond',
         duReglage ? 'avertissement' : 'bloquant',
-        `${echeance.libelle} : la part du fonds de travaux retenue pour cette échéance (${eur(emploi.plafondCentimes)}) dépasse le plafond ${origine} (${eur(retenu.plafondCentimes)}) : l'avis porte la part entière, avec laquelle le montant appelé a été calculé ; corriger la part du fonds de l'opération ou le plafond${duReglage ? '' : ' ; blocage à confirmer'} (décision du 30/11/2026, questions produit, F115).`,
+        `${echeance.libelle} : la part du fonds de travaux retenue pour cette échéance (${eur(emploi.plafondCentimes)}) dépasse le plafond ${origine} (${eur(retenu.plafondCentimes)}) : l'avis porte la part entière, avec laquelle le montant appelé a été calculé ; corriger la part du fonds de l'opération ou le plafond.`,
       ),
     )
   return anomalies
