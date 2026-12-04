@@ -704,6 +704,47 @@ describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé a
     expect(ligneRecree?.textContent).toContain(formatEurosCentimes(1200))
   })
 
+  describe('fenêtre du compte : l’avertissement juste sous le champ « IBAN » (décision du 03/12/2026, point #934 · c1 B)', () => {
+    const champ = (libelle: string) => dialogue().getByLabelText(libelle).closest('.field') as HTMLElement
+    /** Zone annoncée aux lecteurs d'écran, seule de la fenêtre, toujours présente. */
+    const zone = () => {
+      const zones = Array.from(screen.getByRole('dialog').querySelectorAll('[aria-live="polite"]'))
+      expect(zones).toHaveLength(1)
+      return zones[0] as HTMLElement
+    }
+    const suit = (avant: HTMLElement, apres: HTMLElement) => Boolean(avant.compareDocumentPosition(apres) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    it('« Modifier » : sous « IBAN », avant « BIC » et le solde d’ouverture ; même place pour le solde daté trop tôt', async () => {
+      await cloturer()
+      await recreer()
+      await rendre()
+      await ouvrirModifier()
+      const [avertissement] = alertesDialogue()
+      expect(avertissement.closest('[aria-live="polite"]')).toBe(zone())
+      expect(champ('IBAN').nextElementSibling).toBe(zone())
+      expect(suit(zone(), champ('BIC'))).toBe(true)
+      expect(suit(zone(), champ('Solde d’ouverture'))).toBe(true)
+      saisir('Solde d’ouverture', '1000')
+      saisir('au', '2026-05-05')
+      const [tropTot] = alertesDialogue()
+      expect(tropTot.querySelector('b')?.textContent).toMatch(/^Solde d’ouverture daté avant/)
+      expect(tropTot.closest('[aria-live="polite"]')).toBe(zone())
+      expect(champ('IBAN').nextElementSibling).toBe(zone())
+    })
+
+    it('« Nouveau compte » : la zone est sous « IBAN » avant la saisie, vide ; l’avertissement y paraît', async () => {
+      await cloturer()
+      await rendre()
+      fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+      expect(champ('IBAN').nextElementSibling).toBe(zone())
+      expect(zone()).toBeEmptyDOMElement()
+      saisir('IBAN', IBAN_FIXTURE)
+      expect(alertesDialogue()).toHaveLength(1)
+      expect(alertesDialogue()[0].closest('[aria-live="polite"]')).toBe(zone())
+      expect(champ('IBAN').nextElementSibling).toBe(zone())
+    })
+  })
+
   it('l’avertissement ne bloque pas : le compte s’enregistre sans solde d’ouverture', async () => {
     await cloturer()
     await rendre()

@@ -25,14 +25,24 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * dit (point 2, choix B) ; ce champ garde son libellé « au » et porte le nom accessible « Solde d'ouverture au » (point 7,
  * choix A).
  * Décision du 02/12/2026 (q858b-01, #858 · b1, choix A) : IBAN d'un compte clôturé, un avertissement dit de saisir le solde
- * d'ouverture (compte-recree.ts), sous ces deux champs, tant que l'un d'eux est vide ; il ne bloque pas l'enregistrement.
+ * d'ouverture (compte-recree.ts), tant que l'un de ces deux champs est vide ; il ne bloque pas l'enregistrement.
  * Relecture du 02/12/2026 : il n'est dit que si ce solde serait admis ; « Modifier » lit donc les arrêtés du compte à son
  * ouverture.
  * Décision du 03/12/2026, point #934 · c2 A : montant et date saisis, mais datés avant le dernier jour connu du compte
  * clôturé, un second avertissement dit de remplacer ce solde, à la même place ; il ne bloque pas l'enregistrement.
+ * Décision du 03/12/2026, point #934 · c1 B : textes gardés ; l'avertissement est juste sous le champ « IBAN » (il vient
+ * de l'IBAN), visible dès l'ouverture de la fenêtre, et non plus sous « Solde d'ouverture » et « au ».
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
+
+/** Case de la grille des champs (FieldRow) qui porte « IBAN » et l'avertissement du compte recréé : toute la largeur. */
+const STYLE_LIGNE_IBAN = { gridColumn: '1 / -1' } as const
+/**
+ * Avertissement sous « IBAN » : 14 px de plus que la marge du champ, soit l'écart qui sépare deux lignes de champs (marge
+ * du champ et écart de la grille), comme dans la simulation de l'option validée (point #934 · c1 B).
+ */
+const STYLE_AVERTISSEMENT = { paddingTop: 14 } as const
 
 /** Nom affiché d'un compte : son libellé, sinon le libellé de sa nature. */
 export const nomDuCompte = (compte: Pick<CompteAffiche, 'libelle' | 'nature'>): string =>
@@ -153,14 +163,28 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEn
               onChange={(evenement) => changer('intitule', evenement.target.value)}
             />
           </Field>
-          <Field label="IBAN" name="compte-iban" hint="Vide : compte sans IBAN propre." full>
-            <input
-              value={valeurs.iban}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(evenement) => changer('iban', evenement.target.value)}
-            />
-          </Field>
+          {/* Champ « IBAN » et, juste dessous, l'avertissement du compte recréé (point #934 · c1 B) : une seule case de la
+              grille, sur toute sa largeur, pour qu'une zone vide n'y ajoute aucun écart. */}
+          <div style={STYLE_LIGNE_IBAN}>
+            <Field label="IBAN" name="compte-iban" hint="Vide : compte sans IBAN propre." full>
+              <input
+                value={valeurs.iban}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(evenement) => changer('iban', evenement.target.value)}
+              />
+            </Field>
+            {/* Zone toujours présente : l'avertissement, qui paraît pendant la saisie, est annoncé aux lecteurs d'écran. */}
+            <div aria-live="polite">
+              {recree && (
+                <div style={STYLE_AVERTISSEMENT}>
+                  <Alert kind="warn" icon="alert" title={recree.titre}>
+                    {recree.conseil}
+                  </Alert>
+                </div>
+              )}
+            </div>
+          </div>
           <Field label="BIC" name="compte-bic">
             <input value={valeurs.bic} autoComplete="off" onChange={(evenement) => changer('bic', evenement.target.value)} />
           </Field>
@@ -185,16 +209,6 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEn
             />
           </Field>
         </FieldRow>
-        {/* Zone toujours présente : l'avertissement, qui paraît pendant la saisie, est annoncé aux lecteurs d'écran. */}
-        <div aria-live="polite">
-          {recree && (
-            <div style={{ marginTop: 12 }}>
-              <Alert kind="warn" icon="alert" title={recree.titre}>
-                {recree.conseil}
-              </Alert>
-            </div>
-          )}
-        </div>
         {valeurs.nature === 'repris_ancien_gestionnaire' && (
           <CaseModifiable
             libelle="Tenait le fonds de travaux"

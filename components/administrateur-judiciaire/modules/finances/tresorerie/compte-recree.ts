@@ -16,10 +16,10 @@ import { refusChangementSoldeOuverture } from '@/lib/administrateur-judiciaire/d
  * compte pas l'argent resté sur la fiche clôturée, et les lignes déjà enregistrées sur celle-ci n'entrent pas une seconde
  * fois (q858-08 C) : sans solde d'ouverture, le solde de la fiche recréée n'est pas celui de la banque. Fonctions pures :
  * aucun calcul de solde n'est changé, aucun montant n'est proposé (le montant se lit sur le relevé de la banque).
- * 🔵 Places, texte et conditions à valider :
- * - dit dans le formulaire du compte (« Nouveau compte », « Modifier »), tant que le montant ou la date manque, et dans les
- *   avertissements de l'analyse d'un relevé, tant que le compte n'a pas de solde d'ouverture ; que des lignes du relevé
- *   aient été écartées ou non (le solde est faux de même) ;
+ * Places, texte et conditions (validés le 03/12/2026, points #934 · c1 B et c4 A) :
+ * - dit dans le formulaire du compte (« Nouveau compte », « Modifier »), juste sous le champ « IBAN », tant que le montant
+ *   ou la date manque, et dans les avertissements de l'analyse d'un relevé, tant que le compte n'a pas de solde
+ *   d'ouverture ; que des lignes du relevé aient été écartées ou non (le solde est faux de même) ;
  * - seulement si une fiche clôturée du même IBAN a servi : une ligne de banque, ou un solde d'ouverture ;
  * - jour dit : le dernier jour connu de cette fiche (dernière ligne, ou solde d'ouverture s'il est plus tardif). À une date
  *   antérieure, les lignes suivantes de la fiche clôturée manqueraient encore au solde de la fiche recréée.
