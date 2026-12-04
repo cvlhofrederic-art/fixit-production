@@ -10,6 +10,7 @@ import type { ArreteRapprochement, StatutArrete } from '@/lib/administrateur-jud
 import {
   lireSaisieSoldeOuverture,
   verifierChangementSoldeOuverture,
+  type SoldeOuverture,
 } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
 /**
@@ -18,6 +19,8 @@ import {
  * données fictives.
  * Relecture du 02/12/2026 : l'avertissement n'est dit que si son conseil serait accepté tel quel (arrêtés de la fiche
  * recréée, date au plus tard d'aujourd'hui, IBAN d'aucune autre fiche active).
+ * Décision du 03/12/2026, point #934 · c2 A : un solde d'ouverture daté avant le dernier jour connu du compte clôturé est
+ * signalé lui aussi, aux mêmes conditions, avec ce qu'il faut corriger.
  */
 
 const IBAN = 'FR7612345000100001234567849'
@@ -57,7 +60,7 @@ const arrete = (dateArrete: string, statut: StatutArrete): ArreteRapprochement =
   elements: [],
 })
 
-/** Sans autre précision : nouvelle fiche, sans arrêté, au 04/06/2026. */
+/** Sans autre précision : nouvelle fiche, sans arrêté ni solde d'ouverture, au 04/06/2026. */
 const avertir = (
   banques: readonly Banque[],
   ecritures: readonly EcritureSolde[] = LIGNES_CLOTURE,
@@ -71,6 +74,7 @@ const avertir = (
     ecritures,
     arretes: [],
     aujourdhui: AUJOURDHUI,
+    ouvertureAu: null,
     ...suite,
   })
 
@@ -232,6 +236,97 @@ describe('avertissement dit seulement si son conseil peut être suivi tel quel (
   })
 })
 
+/** Textes de la page de validation, exemple de la décision du 03/12/2026 (point #934 · c2 A), guillemets recollés (c4 A). */
+const TITRE_TOT = `Solde d’ouverture daté avant le dernier jour connu du compte clôturé ${g('Compte principal')} (12/05/2026).`
+const CONSEIL_TOT =
+  'Les lignes du compte clôturé datées après le 05/05/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 12/05/2026.'
+
+describe('solde d’ouverture daté avant le dernier jour connu du compte clôturé (décision du 03/12/2026, point #934 · c2 A)', () => {
+  const CLOTURE = banque('B1')
+  const RECREEE = banque('B2', { actif: true, libelle: 'Compte recréé' })
+  /** Fiche recréée (B2) dont le solde d'ouverture, enregistré ou saisi, est daté de `ouvertureAu`. */
+  const tropTot = (
+    ouvertureAu: string | null,
+    arretes: readonly ArreteRapprochement[] | null = [],
+    banques: readonly Banque[] = [CLOTURE, RECREEE],
+    ecritures: readonly EcritureSolde[] = LIGNES_CLOTURE,
+  ) => avertir(banques, ecritures, IBAN, { compteId: 'B2', arretes, ouvertureAu })
+
+  it('exemple de la page : solde d’ouverture au 05/05, dernier jour connu le 12/05 ; le texte dit quoi corriger', () => {
+    expect(tropTot('2026-05-05')).toEqual({ titre: TITRE_TOT, conseil: CONSEIL_TOT })
+  })
+
+  it('la date du solde d’ouverture et le dernier jour connu sont ceux du cas', () => {
+    expect(tropTot('2026-05-11')?.conseil).toBe(
+      'Les lignes du compte clôturé datées après le 11/05/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 12/05/2026.',
+    )
+    expect(tropTot('2026-01-31')?.titre).toBe(TITRE_TOT)
+    const ouvertureCloture = banque('B1', { soldeOuvertureCentimes: 50_000, soldeOuvertureAu: '2026-05-31' })
+    expect(tropTot('2026-05-20', [], [ouvertureCloture, RECREEE])?.titre).toBe(
+      `Solde d’ouverture daté avant le dernier jour connu du compte clôturé ${g('Compte principal')} (31/05/2026).`,
+    )
+  })
+
+  it('daté du dernier jour connu ou d’après : rien à dire', () => {
+    expect(tropTot('2026-05-12')).toBeNull()
+    expect(tropTot('2026-05-20')).toBeNull()
+    expect(tropTot(AUJOURDHUI)).toBeNull()
+  })
+
+  it('sans solde d’ouverture : l’avertissement d’origine, inchangé', () => {
+    expect(tropTot(null)).toEqual({ titre: TITRE, conseil: CONSEIL })
+  })
+
+  it('plusieurs comptes clôturés : nommés, au pluriel ; le dernier jour connu de tous', () => {
+    const ancien = banque('B3', { libelle: 'Ancien compte' })
+    expect(tropTot('2026-03-31', [], [CLOTURE, ancien, RECREEE], [...LIGNES_CLOTURE, ecriture('B3', '2026-03-31', 80)])).toEqual({
+      titre: `Solde d’ouverture daté avant le dernier jour connu des comptes clôturés ${g('Compte principal')}, ${g('Ancien compte')} (12/05/2026).`,
+      conseil:
+        'Les lignes des comptes clôturés datées après le 31/03/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 12/05/2026.',
+    })
+  })
+
+  it('date illisible ou d’une année improbable : rien (l’enregistrement la refuse de lui-même)', () => {
+    expect(tropTot('fin mai')).toBeNull()
+    expect(tropTot('2026-02-30')).toBeNull()
+    expect(tropTot('0026-05-05')).toBeNull()
+  })
+
+  it('mêmes conditions que l’autre avertissement : arrêtés non lus, IBAN refusé, compte clôturé qui n’a pas servi', () => {
+    expect(tropTot('2026-05-05', null)).toBeNull()
+    // Nouvelle fiche avec l'IBAN de la fiche recréée, encore active : refusée pour son IBAN.
+    expect(avertir([CLOTURE, RECREEE], LIGNES_CLOTURE, IBAN, { ouvertureAu: '2026-05-05' })).toBeNull()
+    expect(tropTot('2026-05-05', [], [CLOTURE, RECREEE], [])).toBeNull()
+    // Nouvelle fiche, seul le compte clôturé porte l'IBAN : dit.
+    expect(avertir([CLOTURE], LIGNES_CLOTURE, IBAN, { ouvertureAu: '2026-05-05' })).toEqual({ titre: TITRE_TOT, conseil: CONSEIL_TOT })
+  })
+
+  it('pour chaque suite d’arrêtés, dit si, et seulement si, le solde conseillé remplacerait sans refus celui du 05/05', () => {
+    const jours = ['2026-05-04', '2026-05-05', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-31']
+    const suites: ArreteRapprochement[][] = [[]]
+    for (const jour of jours) {
+      suites.push([arrete(jour, 'En cours')], [arrete(jour, 'Clôturé')])
+      for (const suivant of jours.filter((autre) => autre > jour))
+        suites.push([arrete(jour, 'Clôturé'), arrete(suivant, 'Clôturé')], [arrete(jour, 'Clôturé'), arrete(suivant, 'En cours')])
+    }
+    const admis = (arretes: readonly ArreteRapprochement[]): boolean => {
+      const avant = lireSaisieSoldeOuverture({ montant: '1000', au: '2026-05-05' }, AUJOURDHUI)
+      const apres = lireSaisieSoldeOuverture({ montant: '700', au: '2026-05-12' }, AUJOURDHUI)
+      try {
+        verifierChangementSoldeOuverture({ avant, apres, compteActif: true, arretes })
+        return true
+      } catch (erreur) {
+        expect(String(erreur)).toContain('Solde d’ouverture')
+        return false
+      }
+    }
+    expect(suites).toHaveLength(43)
+    for (const suite of suites) expect([suite, tropTot('2026-05-05', suite) !== null]).toEqual([suite, admis(suite)])
+    // Aucun arrêté, ou un arrêté en cours daté du 12, du 13 ou du 31 mai.
+    expect(suites.filter((suite) => tropTot('2026-05-05', suite) !== null)).toHaveLength(4)
+  })
+})
+
 describe('analyse d’un relevé : avertissements qui suivent le solde d’ouverture du compte, recalculés à l’affichage (avecSoldeOuverture)', () => {
   const CSV = ['Date;Libellé;Montant', '05/05/2026;VIR CHARGES;1000,00', '12/05/2026;PRLV EAU;-300,00', '20/05/2026;VIR MAI;500,00'].join('\n')
   const analyse = analyserReleve({
@@ -261,10 +356,42 @@ describe('analyse d’un relevé : avertissements qui suivent le solde d’ouver
     expect(analyse.avertissements).toEqual([])
   })
 
-  it('solde d’ouverture saisi : l’avertissement du compte recréé disparaît, celui des lignes déjà comprises le remplace s’il y en a', () => {
-    expect(avecSoldeOuverture(analyse, { centimes: 70_000, au: '2026-05-12' }, recree).avertissements).toEqual([])
-    expect(avecSoldeOuverture(analyse, { centimes: 120_000, au: '2026-05-20' }, recree).avertissements).toEqual([
+  /** Avertissements affichés pour ce solde d'ouverture de la fiche recréée (B2), l'avertissement du compte recréé calculé comme à l'écran. */
+  const affiches = (ouverture: SoldeOuverture | null, analyseAffichee = analyse) =>
+    avecSoldeOuverture(
+      analyseAffichee,
+      ouverture,
+      avertir([banque('B1'), banque('B2', { actif: true, libelle: 'Compte recréé' })], LIGNES_CLOTURE, IBAN, {
+        compteId: 'B2',
+        ouvertureAu: ouverture?.au ?? null,
+      }),
+    ).avertissements
+  const FIN = `Le faire avec ${g('Modifier')}, dans ${g('Comptes bancaires du mandat')}.`
+
+  it('solde d’ouverture saisi au dernier jour connu ou après : l’avertissement du compte recréé disparaît, celui des lignes déjà comprises le remplace s’il y en a', () => {
+    expect(affiches(null)).toEqual([RECREE])
+    expect(affiches({ centimes: 70_000, au: '2026-05-12' })).toEqual([])
+    expect(affiches({ centimes: 120_000, au: '2026-05-20' })).toEqual([
       '1 ligne datée au plus tard du 20/05/2026, date du solde d’ouverture du compte : tenue pour déjà comprise dans ce solde, elle n’entrera pas dans le solde du compte.',
+    ])
+  })
+
+  it('solde d’ouverture daté avant le dernier jour connu (décision du 03/12/2026, point #934 · c2 A) : dit, avec la même fin, après les lignes déjà comprises', () => {
+    expect(affiches({ centimes: 100_000, au: '2026-05-05' })).toEqual([`${TITRE_TOT} ${CONSEIL_TOT} ${FIN}`])
+    // Une ligne retenue datée du 03/05 : déjà comprise dans ce solde ; les deux avertissements, dans cet ordre.
+    const avecLigneAvant = analyserReleve({
+      texte: `${CSV}\n03/05/2026;VIR AVANCE;10,00`,
+      compte: { id: 'B2', iban: IBAN },
+      lignesBanque: LIGNES_CLOTURE.map((ligne) => ({ ...ligne, libelle: ligne.sens === 'debit' ? 'VIR CHARGES' : 'PRLV EAU' })),
+      personnes: [],
+      comptes: [
+        { id: 'B1', libelle: 'Compte principal', cloture: true, iban: IBAN },
+        { id: 'B2', libelle: 'Compte recréé', cloture: false, iban: IBAN },
+      ],
+    })
+    expect(affiches({ centimes: 100_000, au: '2026-05-05' }, avecLigneAvant)).toEqual([
+      '1 ligne datée au plus tard du 05/05/2026, date du solde d’ouverture du compte : tenue pour déjà comprise dans ce solde, elle n’entrera pas dans le solde du compte.',
+      `${TITRE_TOT} ${CONSEIL_TOT} ${FIN}`,
     ])
   })
 

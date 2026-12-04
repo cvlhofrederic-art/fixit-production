@@ -856,6 +856,117 @@ describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé a
       })
     })
   })
+
+  describe('solde d’ouverture daté avant le dernier jour connu du compte clôturé (décision du 03/12/2026, point #934 · c2 A)', () => {
+    const TITRE_TOT = `Solde d’ouverture daté avant le dernier jour connu du compte clôturé ${g('Compte principal')} (12/05/2026).`
+    const CONSEIL_TOT =
+      'Les lignes du compte clôturé datées après le 05/05/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 12/05/2026.'
+    const FIN = `Le faire avec ${g('Modifier')}, dans ${g('Comptes bancaires du mandat')}.`
+    const textesDialogue = () => alertesDialogue().map((bloc) => [bloc.querySelector('b')?.textContent, bloc.querySelector('p')?.textContent])
+    const ditTropTot = () => alertes().some((bloc) => bloc.textContent?.includes('Solde d’ouverture daté avant'))
+    /** Fiche recréée avec un solde d'ouverture de 1 000,00 au 05/05/2026 (trop tôt : le compte clôturé a une ligne le 12/05). */
+    const recreerTropTot = () =>
+      enregistrerCompteBancaire('C2', {
+        nature: 'courant',
+        libelle: 'Compte recréé',
+        intitule: null,
+        iban: IBAN_FIXTURE,
+        bic: null,
+        etablissement: null,
+        soldeOuverture: { montant: '1000', au: '2026-05-05' },
+      })
+    async function arreter(id: string, dateArrete: string, soldeBanqueCentimes: number, cloture: boolean) {
+      const arrete = await ouvrirArreteCompte(id, { dateArrete, soldeBanqueCentimes })
+      if (cloture) await cloturerArreteCompte(arrete.id)
+    }
+
+    it('fenêtre « Modifier » : dit dès que le solde est daté avant le 12/05, sans bloquer ; rien au 12/05 ou après', async () => {
+      await cloturer()
+      await recreer()
+      await rendre()
+      await ouvrirModifier()
+      saisir('Solde d’ouverture', '1000')
+      expect(textesDialogue()).toEqual([[TITRE, CONSEIL]])
+      saisir('au', '2026-05-05')
+      expect(textesDialogue()).toEqual([[TITRE_TOT, CONSEIL_TOT]])
+      const [avertissement] = alertesDialogue()
+      expect(avertissement).toHaveClass('warn')
+      expect(avertissement.closest('[aria-live="polite"]')).not.toBeNull()
+      saisir('au', '2026-05-12')
+      expect(alertesDialogue()).toEqual([])
+      saisir('au', '2026-05-20')
+      expect(alertesDialogue()).toEqual([])
+      saisir('au', '2026-05-05')
+      expect(textesDialogue()).toEqual([[TITRE_TOT, CONSEIL_TOT]])
+      await enregistrer()
+      expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    })
+
+    it('« Nouveau compte » avec l’IBAN du compte clôturé et un solde au 05/05 : dit de même', async () => {
+      await cloturer()
+      await rendre()
+      fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+      saisir('IBAN', IBAN_FIXTURE)
+      saisir('Solde d’ouverture', '1000')
+      saisir('au', '2026-05-05')
+      expect(textesDialogue()).toEqual([[TITRE_TOT, CONSEIL_TOT]])
+    })
+
+    it('analyse d’un relevé : dit, avec la même fin que l’autre avertissement, calcul inchangé ; corrigé dans « Modifier », il part', async () => {
+      await cloturer()
+      await recreerTropTot()
+      await rendre()
+      analyser(CSV_MAI)
+      expect(titresAlertes()).toEqual(['1 avertissement', '2 doublons déjà importés, écartés'])
+      expect(alerte('1 avertissement')?.querySelector('p')?.textContent).toBe(`${TITRE_TOT} ${CONSEIL_TOT} ${FIN}`)
+      expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
+      expect(boutonImporter()).toBeEnabled()
+      await ouvrirModifier()
+      expect(textesDialogue()).toEqual([[TITRE_TOT, CONSEIL_TOT]])
+      saisir('Solde d’ouverture', '700,00')
+      saisir('au', '2026-05-12')
+      expect(alertesDialogue()).toEqual([])
+      await enregistrer()
+      expect(pushCourant.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+      expect(titresAlertes()).toEqual(['2 doublons déjà importés, écartés'])
+      // Solde de la banque : 700,00 à la fin du 12/05, puis + 500,00 le 20/05.
+      await importerALEcran()
+      const ligneRecree = within(panneauComptes()).getAllByRole('row').find((ligne) => ligne.textContent?.includes('dont ouverture'))
+      expect(ligneRecree?.textContent).toContain(formatEurosCentimes(1200))
+    })
+
+    it('arrêté en cours daté avant le 12/05 : rien, le conseil serait refusé ; daté d’après : dit', async () => {
+      await cloturer()
+      const { id } = await recreerTropTot()
+      await arreter(id, '2026-05-10', 100_000, false)
+      await rendre()
+      analyser(CSV_MAI)
+      expect(ditTropTot()).toBe(false)
+      expect(titresAlertes()).toEqual(['2 doublons déjà importés, écartés'])
+      await ouvrirModifier()
+      expect(alertesDialogue()).toEqual([])
+      cleanup()
+
+      await ajDb.rapprochements.where('bancaireId').equals(id).modify({ dateArrete: '2026-05-31' })
+      await rendre()
+      analyser(CSV_MAI)
+      expect(titresAlertes()).toEqual(['1 avertissement', '2 doublons déjà importés, écartés'])
+      expect(ditTropTot()).toBe(true)
+      await ouvrirModifier()
+      expect(textesDialogue()).toEqual([[TITRE_TOT, CONSEIL_TOT]])
+    })
+
+    it('arrêté clôturé sur la fiche recréée : rien, ni à l’analyse ni dans « Modifier »', async () => {
+      await cloturer()
+      const { id } = await recreerTropTot()
+      await arreter(id, '2026-05-31', 100_000, true)
+      await rendre()
+      analyser(CSV_MAI)
+      expect(ditTropTot()).toBe(false)
+      await ouvrirModifier()
+      expect(alertesDialogue()).toEqual([])
+    })
+  })
 })
 
 describe('« Nouvel arrêté » : solde banque repris du dernier relevé importé (point 3 C)', () => {

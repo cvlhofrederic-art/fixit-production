@@ -6,7 +6,7 @@ import {
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { autreFicheActiveDuMemeIban } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
-import { dateIsoVersFr, dateVersIso, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
+import { dateIsoVersFr, dateVersIso, estDateIsoValide, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { refusChangementSoldeOuverture } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
@@ -33,6 +33,11 @@ import { refusChangementSoldeOuverture } from '@/lib/administrateur-judiciaire/d
  * - jour (plausibiliteDate) : les jours après aujourd'hui, ou d'une année improbable, ne sont pas lus ; une fiche clôturée
  *   qui n'en a pas d'autre n'est pas nommée ;
  * - IBAN (autreFicheActiveDuMemeIban) : pas dit quand la fiche serait refusée pour son IBAN.
+ * Décision du 03/12/2026, point #934 · c2 A : un solde d'ouverture daté avant ce dernier jour connu laisse le solde de la
+ * fiche recréée faux de même (les lignes de la fiche clôturée datées après lui n'y entrent pas) ; un second avertissement
+ * le dit, aux mêmes places et aux mêmes conditions, et dit de le remplacer par le solde du relevé de la banque à la fin
+ * de ce jour. Il ne bloque rien. La date lue est celle du solde enregistré (analyse d'un relevé) ou saisi en entier
+ * (fenêtre du compte) ; au dernier jour connu ou après : rien à dire.
  */
 
 /**
@@ -62,7 +67,20 @@ export interface EntreeCompteRecree {
   arretes: readonly ArreteDuCompte[] | null
   /** Jour courant (AAAA-MM-JJ). */
   aujourdhui: string
+  /**
+   * Date (AAAA-MM-JJ) du solde d'ouverture de cette fiche : celui enregistré (analyse d'un relevé), ou celui saisi en
+   * entier, montant et date (fenêtre du compte) ; null : aucun, ou saisie incomplète.
+   */
+  ouvertureAu: string | null
 }
+
+/**
+ * Vrai pour un solde d'ouverture daté avant le dernier jour connu des fiches clôturées (décision du 03/12/2026, point
+ * #934 · c2 A). Une date que l'enregistrement refuse de lui-même (invalide, après aujourd'hui, d'une année improbable)
+ * n'est pas lue : son refus la dit.
+ */
+const ouvertureTropTot = (au: string, dernierJour: string, aujourdhui: string): boolean =>
+  estDateIsoValide(au) && plausibiliteDate(au, aujourdhui, { futurAdmis: false }) === null && au < dernierJour
 
 /**
  * Jours connus d'une fiche (AAAA-MM-JJ) auxquels un solde d'ouverture peut être daté : ceux de ses lignes de banque et de
@@ -76,11 +94,20 @@ function joursConnus(compte: CompteAffiche, ecritures: readonly EcritureSolde[],
 }
 
 /**
- * Avertissement d'une fiche active, d'après son IBAN (celui du compte, ou celui en cours de saisie) ; null sans IBAN, si
- * aucune fiche clôturée de ce même IBAN n'a servi, ou si le conseil serait refusé (voir l'en-tête). À ne dire que pour un
- * compte sans solde d'ouverture.
+ * Avertissement d'une fiche active, d'après son IBAN (celui du compte, ou celui en cours de saisie) et la date de son
+ * solde d'ouverture ; null sans IBAN, si aucune fiche clôturée de ce même IBAN n'a servi, si le conseil serait refusé
+ * (voir l'en-tête), ou si le solde d'ouverture est daté du dernier jour connu des fiches clôturées ou d'après. Sans solde
+ * d'ouverture : dit de le saisir ; daté avant ce jour : dit de le remplacer (décision du 03/12/2026, point #934 · c2 A).
  */
-export function avertissementCompteRecree({ compteId, iban, comptes, ecritures, arretes, aujourdhui }: EntreeCompteRecree): AvertissementCompteRecree | null {
+export function avertissementCompteRecree({
+  compteId,
+  iban,
+  comptes,
+  ecritures,
+  arretes,
+  aujourdhui,
+  ouvertureAu,
+}: EntreeCompteRecree): AvertissementCompteRecree | null {
   const cherche = ibanNormalise(iban)
   if (cherche === '' || arretes === null || autreFicheActiveDuMemeIban(iban, comptes, compteId)) return null
   const clotures = comptes
@@ -90,13 +117,27 @@ export function avertissementCompteRecree({ compteId, iban, comptes, ecritures, 
   if (clotures.length === 0) return null
   const plusieurs = clotures.length > 1
   const dernierJour = clotures.flatMap(({ jours }) => jours).reduce((max, jour) => (jour > max ? jour : max), '')
-  // Montant sans effet sur le refus d'un premier solde d'ouverture : seuls sa date et les arrêtés comptent.
+  if (ouvertureAu !== null && !ouvertureTropTot(ouvertureAu, dernierJour, aujourdhui)) return null
+  // Le conseil est-il admis ? Seuls sa date et les arrêtés en décident : le montant est sans effet, et le solde
+  // d'ouverture remplacé aussi (tout arrêté clôturé fait refuser le conseil, qu'il couvre l'ancienne date ou soit daté
+  // avant la nouvelle ; un arrêté en cours, selon la nouvelle date seule).
   if (refusChangementSoldeOuverture({ avant: null, apres: { centimes: 0, au: dernierJour }, compteActif: true, arretes })) return null
   const noms = clotures.map(({ nom }) => entreGuillemets(nom)).join(', ')
+  const jour = dateIsoVersFr(dernierJour)
+  const desClotures = plusieurs ? 'des comptes clôturés' : 'du compte clôturé'
+  // Solde d'ouverture daté trop tôt : textes de l'exemple validé (décision du 03/12/2026, point #934 · c2 A), le nom, les
+  // deux dates et le pluriel suivant le cas.
+  if (ouvertureAu !== null)
+    return {
+      titre: `Solde d’ouverture daté avant le dernier jour connu ${desClotures} ${noms} (${jour}).`,
+      conseil:
+        `Les lignes ${desClotures} datées après le ${dateIsoVersFr(ouvertureAu)} ne comptent pas ici. ` +
+        `Remplacer ce solde par celui du relevé de la banque à la fin du ${jour}.`,
+    }
   return {
     titre: `${plusieurs ? 'Des comptes clôturés ont' : 'Un compte clôturé a'} le même IBAN : ${noms}.`,
     conseil:
       `L’argent resté sur ${plusieurs ? 'eux' : 'lui'} ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque ` +
-      `à la fin du ${dateIsoVersFr(dernierJour)} (dernier jour connu ${plusieurs ? 'des comptes clôturés' : 'du compte clôturé'}).`,
+      `à la fin du ${jour} (dernier jour connu ${desClotures}).`,
   }
 }

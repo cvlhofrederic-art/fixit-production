@@ -28,6 +28,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * d'ouverture (compte-recree.ts), sous ces deux champs, tant que l'un d'eux est vide ; il ne bloque pas l'enregistrement.
  * Relecture du 02/12/2026 : il n'est dit que si ce solde serait admis ; « Modifier » lit donc les arrêtés du compte à son
  * ouverture.
+ * Décision du 03/12/2026, point #934 · c2 A : montant et date saisis, mais datés avant le dernier jour connu du compte
+ * clôturé, un second avertissement dit de remplacer ce solde, à la même place ; il ne bloque pas l'enregistrement.
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
@@ -83,8 +85,8 @@ const saisieDepuis = (valeurs: ValeursCompte): SaisieCompteBancaire => ({
 export interface CompteBancaireModalProps {
   /** Compte à modifier ; null : nouveau compte. */
   compte: CompteAffiche | null
-  /** Avertissement d'un compte clôturé du même IBAN que celui saisi ; null : aucun. */
-  avertirCompteRecree: (saisie: Pick<EntreeCompteRecree, 'compteId' | 'iban' | 'arretes'>) => AvertissementCompteRecree | null
+  /** Avertissement d'un compte clôturé du même IBAN que celui saisi, d'après le solde d'ouverture saisi ; null : aucun. */
+  avertirCompteRecree: (saisie: Pick<EntreeCompteRecree, 'compteId' | 'iban' | 'arretes' | 'ouvertureAu'>) => AvertissementCompteRecree | null
   onClose: () => void
   /** Enregistre ; renvoie vrai si la modale peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onEnregistrer: (saisie: SaisieCompteBancaire) => Promise<boolean>
@@ -101,7 +103,14 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEn
   // Un échec de lecture ne retire que l'avertissement : pas de toast ici, l'enregistrement relit les arrêtés et dit son refus.
   const arretesLus = useArretesRapprochement(compte?.id ?? null, null)
   const arretes = compte ? arretesConnus(arretesLus) : []
-  const recree = ouvertureIncomplete ? avertirCompteRecree({ compteId: compte?.id ?? null, iban: valeurs.iban, arretes }) : null
+  // Montant ou date manquant : dit de saisir le solde d'ouverture ; les deux saisis, mais datés avant le dernier jour connu
+  // du compte clôturé : dit de le remplacer (décision du 03/12/2026, point #934 · c2 A).
+  const recree = avertirCompteRecree({
+    compteId: compte?.id ?? null,
+    iban: valeurs.iban,
+    arretes,
+    ouvertureAu: ouvertureIncomplete ? null : valeurs.soldeOuvertureAu,
+  })
 
   const enregistrer = async () => {
     if (enCours) return

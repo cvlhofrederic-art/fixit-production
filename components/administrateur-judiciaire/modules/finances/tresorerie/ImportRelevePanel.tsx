@@ -73,7 +73,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * chaque affichage (avecSoldeOuverture), sur le compte choisi tel qu'il est maintenant. Décision du même jour (q858b-01,
  * #858 · b1, choix A) : compte sans solde d'ouverture, dont un compte clôturé porte l'IBAN, un avertissement dit de saisir
  * ce solde (compte-recree.ts) ; il part dès qu'il est saisi. Relecture du même jour : il n'est dit que si ce solde serait
- * admis, arrêtés du compte compris.
+ * admis, arrêtés du compte compris. Décision du 03/12/2026, point #934 · c2 A : solde d'ouverture daté avant le dernier
+ * jour connu du compte clôturé, un avertissement dit de le remplacer, aux mêmes conditions.
  * Réponses du référent métier du 28/11/2026 (corrections de la PR 799) : la phrase à côté du bouton dit « encaissements
  * imputés », le mot « rapprochement » étant réservé au rapprochement bancaire (cr-02) ; sans compte actif, le motif
  * « Aucun compte bancaire actif … » est dit près du bouton « Importer N lignes », là où l'on est bloqué, dans le bandeau
@@ -289,6 +290,7 @@ export function ImportRelevePanel({
       ecritures: lignesBanque,
       arretes: arretesConnus(arretesLus),
       aujourdhui: AUJOURDHUI_ISO,
+      ouvertureAu: compteChoisi.soldeOuverture?.au ?? null,
     })
   const analyseAffichee =
     analyse && avecPeriodeArretee(avecSoldeOuverture(analyse, compteChoisi?.soldeOuverture ?? null, recree), arretesLus.arretes)

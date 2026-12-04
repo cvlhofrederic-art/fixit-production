@@ -101,7 +101,8 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  *   pas dite « quand aucune ligne ne sera écrite » (relevé nouveau sans mouvement, ou dont toutes les lignes sont déjà
  *   écartées) ; lu pour le fichier entier (🔵 à valider). q858b-01 (#858 · b1), choix A : sur un compte sans solde
  *   d'ouverture dont une fiche clôturée porte l'IBAN, un avertissement dit de saisir ce solde (compte-recree.ts) ; les
- *   lignes écartées et les soldes ne changent pas.
+ *   lignes écartées et les soldes ne changent pas. Décision du 03/12/2026, point #934 · c2 A : solde d'ouverture daté avant
+ *   le dernier jour connu de cette fiche clôturée, un avertissement dit de le remplacer (même fonction, même fin de texte).
  * - Période arrêtée protégée (décision du 26/11/2026, rb-04 A) : avecPeriodeArretee ajoute le blocage d'un relevé, quel
  *   que soit son format, dont une ligne retenue est datée au plus tard du dernier arrêté clôturé du compte.
  */
@@ -600,13 +601,14 @@ const avertissementRecree = ({ titre, conseil }: AvertissementCompteRecree): str
 
 /**
  * Analyse avec les avertissements qui dépendent du solde d'ouverture du compte choisi, tel qu'il est maintenant : lignes
- * retenues déjà comprises dans ce solde ; sans solde d'ouverture, compte clôturé du même IBAN (`recree`, décision du
- * 02/12/2026, q858b-01 A ; null : aucun). Appliquée à chaque affichage, comme avecPeriodeArretee : elle suit un solde
- * d'ouverture changé après l'analyse. Rend l'analyse reçue, inchangée, quand il n'y a rien à ajouter.
+ * retenues déjà comprises dans ce solde ; puis compte clôturé du même IBAN (`recree`, décision du 02/12/2026, q858b-01 A ;
+ * null : aucun), tel que compte-recree.ts le donne pour ce solde d'ouverture : sans lui, dit de le saisir ; daté avant le
+ * dernier jour connu du compte clôturé, dit de le remplacer (décision du 03/12/2026, point #934 · c2 A). Appliquée à
+ * chaque affichage, comme avecPeriodeArretee : elle suit un solde d'ouverture changé après l'analyse. Rend l'analyse
+ * reçue, inchangée, quand il n'y a rien à ajouter.
  */
 export function avecSoldeOuverture(analyse: AnalyseReleve, ouverture: SoldeOuverture | null, recree: AvertissementCompteRecree | null): AnalyseReleve {
-  const duCompteRecree = recree ? [avertissementRecree(recree)] : []
-  const ajouts = ouverture ? avertissementAvantOuverture(analyse.retenues, ouverture) : duCompteRecree
+  const ajouts = [...(ouverture ? avertissementAvantOuverture(analyse.retenues, ouverture) : []), ...(recree ? [avertissementRecree(recree)] : [])]
   return ajouts.length === 0 ? analyse : { ...analyse, avertissements: [...analyse.avertissements, ...ajouts] }
 }
 
