@@ -173,6 +173,16 @@ describe('saisie des données de l’immeuble', () => {
     const mixte = donnees({ lotsLogements: 30, lotsBureaux: 2, lotsCommerces: 4 })
     expect(creerDonneesFondsTravauxImmeuble(mixte, AUJOURDHUI)).toEqual(mixte)
   })
+
+  // Décision du 03/12/2026, point #920 · c2 A : les refus et leurs textes sont gardés, sans comparer les deux dates.
+  it('réception plus ancienne que l’année de construction : acceptée, seule la réception sert', () => {
+    const croisees = donnees({ dateReception: '1970-06-30', anneeConstruction: 1985 })
+    expect(creerDonneesFondsTravauxImmeuble(croisees, AUJOURDHUI)).toEqual(croisees)
+    const sansAnnee = donnees({ dateReception: '1970-06-30' })
+    expect(obligationFondsTravaux(saisieObligationDepuisImmeuble(croisees), AUJOURDHUI)).toEqual(
+      obligationFondsTravaux(saisieObligationDepuisImmeuble(sansAnnee), AUJOURDHUI),
+    )
+  })
 })
 
 describe('lecture des données enregistrées', () => {

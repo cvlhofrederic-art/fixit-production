@@ -47,7 +47,8 @@ const estEtablie = ({ obligatoire, peutEtreDejaObligatoire }: ObligationFondsTra
 /**
  * Titre du bandeau. « Non obligatoire » est réservé à la sortie de l'obligation sans date (aucune habitation) ; quand le
  * domaine annonce la date à laquelle le fonds deviendra obligatoire (`depuis`), le titre dit « pas encore », sauf si
- * le fonds est peut-être déjà obligatoire.
+ * le fonds est peut-être déjà obligatoire : titre « non établie » et phrases « au plus tard » gardés (décision du
+ * 03/12/2026, point #920 · c3 A).
  */
 function titreObligation(obligation: ObligationFondsTravaux): string {
   const { obligatoire, depuis } = obligation

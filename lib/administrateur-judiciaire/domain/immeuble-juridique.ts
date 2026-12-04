@@ -216,7 +216,8 @@ function verifierAnneeConstruction(annee: number, aujourdhui: string): void {
  * Saisie contrôlée : destination connue, réception valide et jamais postérieure à aujourd'hui, année de construction
  * entière et jamais postérieure à l'année en cours, lots de logements, de bureaux et de commerces entiers positifs ou
  * nuls, et leur total avec eux (entiers sûrs) ; chaque champ peut rester non renseigné (null). Seuls ces six champs sont
- * gardés. Aucun contrôle croisé (réception et année, destination et lots).
+ * gardés. Aucun contrôle croisé (réception et année, destination et lots) : une réception plus ancienne que l'année de
+ * construction est acceptée, et seule la réception sert (décision du 03/12/2026, point #920 · c2 A, refus et textes gardés).
  */
 export function creerDonneesFondsTravauxImmeuble(saisie: DonneesFondsTravauxImmeuble, aujourdhui: string): DonneesFondsTravauxImmeuble {
   verifierAujourdhui(aujourdhui)
