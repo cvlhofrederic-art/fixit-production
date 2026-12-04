@@ -525,9 +525,11 @@ export function TableauDeBordModule() {
           }
           flush
         >
+          {/* Classe vfx-ligne-etat-mandat : sur téléphone, les pastilles passent sous le texte, en entier (aj-correctifs.css ;
+              décision du 03/12/2026, point #927 · c3 A). */}
           {DEMO_COPROPRIETES.map((copro) => (
             <div
-              className="list-row"
+              className="list-row vfx-ligne-etat-mandat"
               onClick={() => {
                 naviguerVers('mandats')
               }}
