@@ -597,7 +597,7 @@ describe('Solde d’ouverture : rapprochement', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
 
-    it('second refus de ce genre : il remplace le premier, resté affiché ; un refus court ou un succès ne le retirent pas', async () => {
+    it('clic suivant sur « Enregistrer » : le refus affiché se ferme, avant un refus court, un nouveau long refus ou un succès (décision du 03/12/2026, point #934 · c3 A)', async () => {
       await deuxArretesClotures({ montant: '1000', au: '2026-05-01' })
       await rendre()
       ouvrirModifier()
@@ -606,21 +606,28 @@ describe('Solde d’ouverture : rapprochement', () => {
       expect(dernierToast()).toMatchObject({ duration: 0 })
       const premier = pushCourant.mock.results.at(-1)?.value
       expect(dismissCourant).not.toHaveBeenCalled()
-      // Refus court entre les deux : durée ordinaire, le refus à relire reste.
+      /** Le dernier refus fermé l'a été au clic, avant le message qui suit. */
+      const fermeAvantLeMessage = () =>
+        expect(dismissCourant.mock.invocationCallOrder.at(-1)).toBeLessThan(pushCourant.mock.invocationCallOrder.at(-1) ?? 0)
+      // Refus court : durée ordinaire, le long refus est fermé au clic.
       saisirOuverture('cent euros', '2026-05-01')
       await enregistrer()
       expect(dernierToast()).toMatchObject({ title: 'Enregistrement impossible' })
       expect(dernierToast()).not.toHaveProperty('duration')
-      expect(dismissCourant).not.toHaveBeenCalled()
+      expect(dismissCourant.mock.calls).toEqual([[premier]])
+      fermeAvantLeMessage()
+      // Nouveau long refus : plus rien à fermer, il s'affiche.
       saisirOuverture('800', '2026-05-01')
       await enregistrer()
       expect(dernierToast()).toMatchObject({ duration: 0 })
+      const second = pushCourant.mock.results.at(-1)?.value
       expect(dismissCourant.mock.calls).toEqual([[premier]])
-      // Saisie d'origine remise : enregistrée, sans retirer le refus affiché.
+      // Saisie d'origine remise : enregistrée ; le refus est fermé au clic, avant « Compte modifié ».
       saisirOuverture('1000', '2026-05-01')
       await enregistrer()
       expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
-      expect(dismissCourant).toHaveBeenCalledTimes(1)
+      expect(dismissCourant.mock.calls).toEqual([[premier], [second]])
+      fermeAvantLeMessage()
     })
 
     it('compte renommé dans le même formulaire : le refus le nomme comme le tableau, où il est inchangé', async () => {
@@ -710,6 +717,48 @@ describe('Solde d’ouverture : rapprochement', () => {
         expect(titres()).toEqual(['Enregistrement impossible : Fonds de travaux · …2606'])
         fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
         expect(refusAffiches()).toEqual([])
+      })
+
+      describe('fermé au clic suivant sur « Enregistrer », dans la fenêtre d’un compte (décision du 03/12/2026, point #934 · c3 A)', () => {
+        /** Titres de tous les messages affichés. */
+        const messages = () => Array.from(document.querySelectorAll('.vfx-toast__title')).map((titre) => titre.textContent)
+
+        it('refusé encore : un seul refus, le nouveau ; réussi : « Compte modifié » seul, sans le vieux refus', async () => {
+          await deuxArretesClotures()
+          await rendreApplication()
+          fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+          saisirOuverture('1329,50', '2026-05-01')
+          await cliquerEnregistrer()
+          await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+          const premier = refusAffiches()[0]
+          await cliquerEnregistrer()
+          await waitFor(() => {
+            expect(refusAffiches()).toHaveLength(1)
+            expect(refusAffiches()[0]).not.toBe(premier)
+          })
+          expect(messages()).toEqual([TITRE_REFUS])
+          saisirOuverture('', '')
+          await cliquerEnregistrer()
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+          expect(refusAffiches()).toEqual([])
+          expect(messages()).toEqual(['Compte modifié'])
+        })
+
+        it('« Enregistrer » de « Nouveau compte » le ferme aussi ; « Annuler » ne le ferme pas', async () => {
+          await deuxArretesClotures()
+          await rendreApplication()
+          await refuser()
+          expect(titres()).toEqual([TITRE_REFUS])
+          fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+          fireEvent.click(dialogue().getByRole('button', { name: 'Annuler' }))
+          await patienter()
+          expect(titres()).toEqual([TITRE_REFUS])
+          fireEvent.click(within(panneauComptes()).getByRole('button', { name: /Nouveau compte/ }))
+          fireEvent.change(dialogue().getByLabelText('Libellé'), { target: { value: 'Compte de passage' } })
+          await cliquerEnregistrer()
+          await waitFor(() => expect(messages()).toContain('Compte enregistré'))
+          expect(refusAffiches()).toEqual([])
+        })
       })
     })
 
