@@ -32,7 +32,8 @@ import type { User } from '@supabase/supabase-js'
 import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
-import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
@@ -103,6 +104,7 @@ const RentabiliteChantierSection = dynamic(() => import('@/components/dashboard/
 const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTPV2').then(mod => mod.ChantiersBTPV2), { loading: SectionLoader })
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
+const EspaceSalarieSection = dynamic(() => import('@/components/dashboard/btp/EspaceSalarieSection'), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
 const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
@@ -166,8 +168,9 @@ const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'd
 const SECTIONS_GARDEES = new Set<string>(ALL_PRO_MODULES)
 
 // … sauf au salarié de terrain, qui n'ouvre que ce que la matrice lui accorde (décision du 25/11/2026 : la météo, son
-// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide.
-const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help'])
+// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide et, depuis le 04/12/2026, « Mon espace
+// salarié » (ses fiches de paie, son contrat, ses heures et ses droits).
+const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help', 'espace_salarie'])
 
 export default function DashboardPageWrapper() {
   return (
@@ -278,6 +281,15 @@ function DashboardPage() {
   const { permissions: proPermissions, isGerant: isProGerant, canAccess: proCanAccess, canWrite: proCanWrite, proTeamRole, loading: droitsEnChargement } = usePermissions(orgRole, artisan)
   // Ouvrier, chef de chantier, conducteur de travaux : menu et écrans réduits à ce que la matrice leur ouvre.
   const salarieDeTerrain = orgRole === 'pro_societe' && !isProGerant && estRoleDeTerrain(proTeamRole)
+  // Employé invité (tout rôle sauf gérant) : « Mon espace salarié », et la pastille de ses documents pas encore ouverts.
+  const espaceSalarie = orgRole === 'pro_societe' && !isProGerant && !!artisan
+  const [nouveauxDocumentsSalarie, setNouveauxDocumentsSalarie] = useState(0)
+  useEffect(() => {
+    if (!espaceSalarie || droitsEnChargement) return
+    let actif = true
+    void compterNouveauxDocuments().then((n) => { if (actif) setNouveauxDocumentsSalarie(n) })
+    return () => { actif = false }
+  }, [espaceSalarie, droitsEnChargement])
 
   // ── Messagerie artisan dashboard ──
   const messaging = useDashboardMessaging({ artisan, isPt, dateFmtLocale })
@@ -605,7 +617,7 @@ function DashboardPage() {
       comptabilite: 'Comptabilité', messages: 'Messagerie', clients: 'Clients',
       portail_client: 'Portail client', wallet: 'Conformité', contrats: 'Contrats',
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
-      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
+      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs', espace_salarie: 'Mon espace salarié',
       bibliotheque: 'Bibliothèque',
       agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
@@ -621,7 +633,7 @@ function DashboardPage() {
       comptabilite: 'Contabilidade', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
       portail_client: 'Portal cliente', wallet: 'Conformidade', contrats: 'Contratos',
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
-      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
+      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores', espace_salarie: 'A minha área',
       bibliotheque: 'Biblioteca',
       agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
@@ -644,7 +656,13 @@ function DashboardPage() {
   useEffect(() => {
     if (orgRole !== 'pro_societe') return
     if (!SECTIONS_SOCIETE_BTP.has(activePage)) { navigateTo('home', { remplacer: true }); return }
-    if (isProGerant) return
+    // Le gérant n'a pas d'espace salarié : il gère les documents de chacun depuis Équipes. Seulement une fois son rôle
+    // lu (« GERANT ») : au premier rendu, usePermissions rend un rôle encore vide, que isGerant compte comme gérant ; un
+    // salarié qui recharge « Mon espace salarié » serait sinon renvoyé à l'accueil (relecture du 04/12/2026).
+    if (isProGerant) {
+      if (proTeamRole === 'GERANT' && SECTIONS_DES_SOUS_COMPTES.has(activePage)) navigateTo('home', { remplacer: true })
+      return
+    }
     // Droits par défaut posés, dérogations du gérant pas encore lues : un module qu'il a rouvert à cet employé serait
     // refusé à tort (rechargement de ?p=dictionnaire_materiaux, par exemple). On attend la réponse, ou son échec.
     if (droitsEnChargement) return
@@ -653,7 +671,7 @@ function DashboardPage() {
     if (horsMatrice ? !salarieDeTerrain || SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN.has(activePage) : proCanAccess(moduleGardien)) return
     const repli = ORDRE_ACCUEIL_SALARIE.find((section) => proCanAccess(section)) ?? 'home'
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
-  }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
+  }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -833,6 +851,7 @@ function DashboardPage() {
           dynamicCategories={moduleCategories}
           definitionsModules={ALL_MODULES}
           salarieDeTerrain={salarieDeTerrain}
+          espaceSalarie={espaceSalarie} nouveauxDocuments={nouveauxDocumentsSalarie}
         />
       )}
       {isV5 && orgRole === 'artisan' && (
@@ -1501,6 +1520,15 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas ferramentas e viaturas' : 'Erreur dans l’outillage'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
               <OutillageSection />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── MON ESPACE SALARIÉ (employé invité d'une société BTP) — fiches de paie, contrat, heures, droits ────── */}
+          {activePage === 'espace_salarie' && orgRole === 'pro_societe' && espaceSalarie && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na sua área' : 'Erreur dans votre espace'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} />
             </div>
             </FiletSocieteBtp>
           )}

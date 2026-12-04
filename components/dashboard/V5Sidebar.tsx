@@ -36,6 +36,10 @@ interface V5SidebarProps {
    * hors matrice (Portail client…), ni « Modules », où il pouvait éteindre son propre pointage.
    */
   salarieDeTerrain?: boolean
+  /** Employé invité de la société (tout rôle sauf gérant) : « Mon espace salarié » en tête du bloc « Compte ». */
+  espaceSalarie?: boolean
+  /** Documents de son espace qu'il n'a pas encore ouverts (pastille). */
+  nouveauxDocuments?: number
 }
 
 /** Entrées du bloc « Compte » fermées au salarié de terrain. */
@@ -43,6 +47,7 @@ const COMPTE_FERME_AU_TERRAIN: ReadonlySet<string> = new Set(['modules'])
 
 // Bloc « Compte » (toujours en bas du menu) : mêmes entrées que le rendu fixe plus bas, pour la recherche.
 const MODULES_COMPTE: ReadonlyArray<{ id: string; icon: string; fr: string; pt: string; descriptionFr: string; descriptionPt: string }> = [
+  { id: 'espace_salarie', icon: '🗂️', fr: 'Mon espace salarié', pt: 'A minha área', descriptionFr: 'Fiches de paie, contrat de travail, heures et droits', descriptionPt: 'Recibos de vencimento, contrato de trabalho, horas e direitos' },
   { id: 'settings', icon: '⚙️', fr: 'Mon profil', pt: 'O meu perfil', descriptionFr: 'Paramètres du compte', descriptionPt: 'Definições da conta' },
   { id: 'modules', icon: '🧩', fr: 'Modules', pt: 'Módulos', descriptionFr: 'Activer, désactiver et réorganiser le menu', descriptionPt: 'Ativar, desativar e reorganizar o menu' },
   { id: 'help', icon: '❓', fr: 'Aide', pt: 'Ajuda', descriptionFr: 'Questions fréquentes (FAQ) et support', descriptionPt: 'Perguntas frequentes (FAQ) e suporte' },
@@ -129,11 +134,13 @@ export default function V5Sidebar({
   isProGerant, proCanAccess, isModuleEnabled,
   isPt, pendingBookings, unreadMsgCount, dynamicCategories, definitionsModules,
   salarieDeTerrain = false,
+  espaceSalarie = false,
+  nouveauxDocuments = 0,
 }: V5SidebarProps) {
   const useDynamic = !!(dynamicCategories && dynamicCategories.length > 0)
   const modulesCompte = useMemo(
-    () => (salarieDeTerrain ? MODULES_COMPTE.filter(mod => !COMPTE_FERME_AU_TERRAIN.has(mod.id)) : MODULES_COMPTE),
-    [salarieDeTerrain],
+    () => MODULES_COMPTE.filter(mod => (mod.id === 'espace_salarie' ? espaceSalarie : !(salarieDeTerrain && COMPTE_FERME_AU_TERRAIN.has(mod.id)))),
+    [salarieDeTerrain, espaceSalarie],
   )
   // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54) : Fixy, Max Expert, Léa, Alfredo, Tempo.
   // Fermée au salarié de terrain, comme la bulle Fixy : ces agents lisent les chantiers, les équipes et les heures.
@@ -613,6 +620,7 @@ export default function V5Sidebar({
                 icon={mod.icon}
                 label={isPt ? mod.pt : mod.fr}
                 active={activePage === mod.id}
+                badge={mod.id === 'espace_salarie' ? nouveauxDocuments : undefined}
                 onClick={() => navigateTo(mod.id)}
                 page={mod.id}
               />
