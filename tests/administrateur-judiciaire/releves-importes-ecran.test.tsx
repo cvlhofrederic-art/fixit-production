@@ -665,7 +665,7 @@ describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé a
     ])
     await cloturerCompteBancaire(banqueId)
   }
-  const recreer = () => enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+  const recreer = () => enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
   /** « Modifier » de la fiche recréée ; ses arrêtés sont lus à l'ouverture du formulaire. */
   const ouvrirModifier = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte recréé' }))
@@ -746,7 +746,7 @@ describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé a
 
   it('compte clôturé qui n’a jamais servi, ou d’un autre IBAN : ni au formulaire ni à l’analyse', async () => {
     await cloturerCompteBancaire(banqueId)
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', intitule: null, iban: IBAN_AUTRE, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-05-05', libelle: 'VIR CHARGES', montant: 1000 }])
     await cloturerCompteBancaire(autre.id)
     await recreer()
