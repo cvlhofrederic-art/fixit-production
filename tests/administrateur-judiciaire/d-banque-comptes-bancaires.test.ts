@@ -309,13 +309,25 @@ describe('D-BANQUE — contrôle des comptes d\'un mandat', () => {
     expect(anomalies[0].fondement).toBeNull()
   })
 
-  it('un compte repris soldé ne déclenche rien', () => {
+  it('un compte repris soldé mais encore ouvert : rappel « clôturer » seul, sans texte cité (décision du 02/12/2026, #912 point 8)', () => {
     const anomalies = controlerComptesMandat({
       mode: 'compte_separe_syndicat',
       fondsTravaux: false,
       comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, soldeCentimes: 0 })],
     })
-    expect(anomalies).toEqual([])
+    expect(anomalies).toHaveLength(1)
+    expect(anomalies[0]).toMatchObject({ code: 'compte_repris_a_cloturer', gravite: 'alerte', fondement: null })
+  })
+
+  it('un compte repris au solde inconnu (null), ou clôturé, ne déclenche rien', () => {
+    for (const surcharge of [{ soldeCentimes: null }, { soldeCentimes: 152_000, actif: false }])
+      expect(
+        controlerComptesMandat({
+          mode: 'compte_separe_syndicat',
+          fondsTravaux: false,
+          comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, ...surcharge })],
+        }),
+      ).toEqual([])
   })
 
   it('le mode centralisateur demande un sous-compte du cabinet, sans IBAN propre', () => {
@@ -386,11 +398,18 @@ describe('J71 — le contrôle « fonds de travaux à ouvrir » reconnaît le co
   })
 
   // Provisoire, à faire trancher par le référent métier : le compte repris tient le fonds tant qu'il est actif (J71).
+  // Solde non connu (null) : le rappel « compte repris à solder » (#912) n'est pas lancé, seul le contrôle du fonds parle.
   it('compte repris qui tenait le fonds, actif : il tient le fonds (J71), aucun compte à ouvrir tant qu’il n’est pas clôturé', () => {
-    const repris = compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, tenaitFondsTravaux: true })
+    const repris = compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, tenaitFondsTravaux: true, soldeCentimes: null })
     expect(codes([courant, repris])).toEqual([])
     expect(codes([courant, { ...repris, actif: false }])).toEqual(['fonds_travaux_manquant'])
     expect(codes([courant, { ...repris, tenaitFondsTravaux: false }])).toEqual(['fonds_travaux_manquant'])
+  })
+
+  it('compte repris qui tenait le fonds, au solde connu : son rappel propre (#912), toujours aucun compte à ouvrir', () => {
+    const repris = compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, tenaitFondsTravaux: true, soldeCentimes: 0 })
+    expect(codes([courant, repris])).toEqual(['compte_repris_a_cloturer'])
+    expect(codes([courant, { ...repris, soldeCentimes: 12_000 }])).toEqual(['compte_repris_a_solder'])
   })
 
   it('une marque portée par un compte d’une autre nature ne compte pas', () => {

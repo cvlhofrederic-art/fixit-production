@@ -207,7 +207,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('habitation et réception de plus de dix ans : enregistré dans « immeubles », fonds obligatoire, compte à ouvrir signalé', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
     await rendre()
     expect(titresAlertes()).not.toContain(COMPTE_A_OUVRIR)
     ouvrirSaisie()
@@ -232,8 +232,8 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('fonds obligatoire et compte du fonds de travaux ouvert : comptes conformes', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', intitule: null, iban: IBAN_B, bic: '', etablissement: '' })
     await enregistrerEnBase({ destination: 'habitation_partielle', dateReception: '1975-06-30', lotsBureaux: 2 })
     await rendre()
     expect(titresAlertes()).toContain(OBLIGATOIRE)
@@ -242,10 +242,11 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('fonds obligatoire et placement réservé au fonds (J71) : il tient le fonds, comptes conformes, aucun compte à ouvrir', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
     await comptesDb.enregistrerCompteBancaire(copro.id, {
       nature: 'placement',
       libelle: '',
+      intitule: null,
       iban: IBAN_B,
       bic: '',
       etablissement: '',
@@ -289,7 +290,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('réception inconnue, année de construction saisie : le bandeau répond, à confirmer, et le compte à ouvrir est signalé', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
     await rendre()
     ouvrirSaisie()
     remplir({ destination: 'habitation_totale', annee: '1930' })
@@ -356,8 +357,8 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('immeuble entièrement renseigné et compte du fonds ouvert : le bandeau reste affiché, avec « Modifier ces données »', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'fonds_travaux', libelle: '', intitule: null, iban: IBAN_B, bic: '', etablissement: '' })
     await enregistrerEnBase({
       destination: 'habitation_totale',
       dateReception: '1975-06-30',
@@ -373,7 +374,7 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   })
 
   it('aucune habitation : fonds non obligatoire, contrôle « fonds à ouvrir » non lancé', async () => {
-    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '' })
+    await comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '' })
     await rendre()
     ouvrirSaisie()
     remplir({ destination: 'sans_habitation', bureaux: '12' })

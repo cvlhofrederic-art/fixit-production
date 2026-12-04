@@ -216,7 +216,7 @@ describe('Rapprochement : clôture et déclôture', () => {
     const premier = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(premier.id)
     await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 32_950 })
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: 'Fonds de travaux', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await ouvrirArreteCompte(autre.id, { dateArrete: '2026-03-31', soldeBanqueCentimes: 0 })
     await rendre()
     const liste = within(dansPanneau().getByRole('table', { name: 'Arrêtés du compte' })).getAllByRole('row').slice(1)
@@ -473,8 +473,8 @@ describe('Rapprochement : corrections de la décision du 26/11/2026 (rb-13, rb-c
   })
 
   it('rb-c05 A : liste des comptes à libellé court, le nom du compte et la fin de l’IBAN', async () => {
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B, bic: null, etablissement: null })
-    await enregistrerCompteBancaire('C2', { nature: 'placement', libelle: 'Placement sans IBAN', iban: null, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: 'Fonds de travaux', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
+    await enregistrerCompteBancaire('C2', { nature: 'placement', libelle: 'Placement sans IBAN', intitule: null, iban: null, bic: null, etablissement: null })
     await rendre()
     const liste = dansPanneau().getByLabelText('Compte rapproché') as HTMLSelectElement
     // Ordre de la liste : celui de la base (création dans la même milliseconde), donc comparé sans l'ordre.
@@ -488,7 +488,7 @@ describe('Rapprochement : comptes clôturés en lecture seule (PR de suite de la
 
   /** Compte clôturé aux deux arrêtés clôturés (le plus récent affiché, les deux listés). */
   async function compteCloture() {
-    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', iban: IBAN_B, bic: null, etablissement: null })
+    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     const un = await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-03-31', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(un.id)
     const deux = await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
@@ -563,7 +563,7 @@ describe('Rapprochement : comptes clôturés en lecture seule (PR de suite de la
   })
 
   it('compte clôturé avant le 28/11/2026 avec un arrêté en cours (relevé par la relecture) : affiché, en lecture seule, ni clôture ni abandon', async () => {
-    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', iban: IBAN_B, bic: null, etablissement: null })
+    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien compte', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await ouvrirArreteCompte(ferme.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 40_000 })
     // Réponse du référent métier du 28/11/2026 (point #857 · 1, choix A) : la clôture d'un tel compte est désormais
     // refusée ; ce cas ne vient plus que d'un compte clôturé avant cette règle, écrit ici directement dans la base.

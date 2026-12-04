@@ -8,7 +8,8 @@
 // gestes lourds de l'espace ; aucune adresse n'est envoyée (le serveur la lit dans le signalement). Écran en BROUILLON.
 
 import { useId, useState } from 'react'
-import { Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { opposerDeclarantDiffusionQr } from '@/lib/vitfixsignal/api'
 import { TEXTES_ECRAN_DIFFUSION_QR as TD, aujourdhuiParisEcranQr, dateNonFutureQr, type ProfilDiffusionQr } from '@/lib/vitfixsignal/affichage-ecran-diffusion'
 import { messageEchecDiffusionQr } from '@/components/vitfixsignal/envoiDiffusionQr'
@@ -45,12 +46,12 @@ export default function OppositionDiffusionQr({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-[#E4DDD0] p-4" aria-busy={occupe}>
+    <div className="space-y-3 rounded-xl border border-[#EFEFEF] p-4" aria-busy={occupe}>
       <Encadre ton="avertissement">{t.aide}</Encadre>
       <div>
-        <Champ id={idDate} etiquette={t.date}>
+        <Champ id={idDate} etiquette={t.date} question>
           <input
-            id={idDate} type="date" value={date} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE}
+            id={idDate} type="date" value={date} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE_QR}
             aria-invalid={erreurDate ? true : undefined} aria-describedby={erreurDate ? `${idDate}-erreur` : undefined}
             onChange={(e) => { setDate(e.target.value); setErreurDate(false) }}
           />
