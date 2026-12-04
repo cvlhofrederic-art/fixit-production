@@ -79,8 +79,9 @@ export function acomptesDeLaFacture<T extends object>(facture: T, factures: read
  *
  * « Méthode pro » (02/12/2026, « fais au mieux ») : une facture sur laquelle des acomptes ont été émis (« → Acompte » de
  * la liste, parentInvoiceNumber = son numéro) est réglée quand ces acomptes couvrent 100 % de son montant ET sont tous
- * payés. Elle est réglée PAR eux : la marquer payée en plus compterait l'encaissé deux fois (les statistiques et la
- * déclaration sociale additionnent toutes les factures payées). La fenêtre « Payée » ne fait donc que le signaler.
+ * payés. La fenêtre « Payée » propose alors de la marquer payée elle aussi, à ce jour. Depuis #933 (03/12/2026), les
+ * chiffres (lib/documents/encaissements.ts) ne comptent plus qu'une fois une facture et ses acomptes : une facture
+ * soldée par eux et marquée payée n'ajoute rien à l'encaissé.
  * Les acomptes émis sur le DEVIS ne comptent pas : ils se déduisent d'une facture de solde, qui se paie à part.
  *
  * `jours` : jours saisis dans la fenêtre, par clePaiement (un acompte coché à l'instant compte comme payé ce jour-là).

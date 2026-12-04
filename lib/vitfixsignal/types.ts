@@ -3,7 +3,7 @@
 // Application publique « Vitfix Signal » : chaque copropriété a un QR code unique qui ouvre
 // /fr/signalement/<jeton>/ ; la personne qui le scanne décrit le problème (même parcours que
 // « Signaler un problème » du portail copropriétaire) et laisse ses coordonnées, toutes
-// obligatoires (bâtiment et qualité compris depuis le 06/11/2026). Le signalement est conservé (tables
+// obligatoires (bâtiment compris depuis le 06/11/2026). Le signalement est conservé (tables
 // signalements_qr_*, migrations 20261104 et 20261106) et envoyé par e-mail aux destinataires de la
 // copropriété. Aucun lien avec le logiciel Syndic : ces types ne connaissent ni cabinet, ni immeuble, ni
 // fiche de copropriétaire.
@@ -15,7 +15,7 @@ import { urlSignalementCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 export type StatutSignalementQr = 'en_attente' | 'acceptee' | 'en_cours' | 'terminee' | 'annulee'
 export type PrioriteSignalementQr = 'urgente' | 'normale' | 'planifiee'
 export type LangueSignalementQr = 'fr' | 'pt'
-/** « Vous êtes : Propriétaire / Locataire » (demande du 06/11/2026). */
+/** « Vous êtes : Propriétaire / Locataire », demandé du 06/11/2026 au 04/12/2026 : lu sur les signalements de cette période. */
 export type QualiteDeclarantQr = 'proprietaire' | 'locataire'
 /** Statuts d'un signalement encore ouvert : seuls ceux-là sont proposés comme « déjà faits au même endroit ». */
 export type StatutOuvertQr = Extract<StatutSignalementQr, 'en_attente' | 'acceptee' | 'en_cours'>
@@ -131,8 +131,8 @@ export interface SaisieSignalementQr {
   batiment: string
   etage: string
   numLot: string
-  /** '' est refusé par le serveur (champ obligatoire) : le formulaire n'envoie qu'une fois complet. */
-  qualiteDeclarant: QualiteDeclarantQr | ''
+  /** Plus envoyée par le formulaire depuis le 04/12/2026 ; acceptée si une page ouverte avant l'envoie encore. */
+  qualiteDeclarant?: QualiteDeclarantQr
   estPartieCommune: boolean
   zoneSignalee: string
   typeIntervention: string

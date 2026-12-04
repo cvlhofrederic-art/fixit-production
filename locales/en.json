@@ -816,6 +816,7 @@
         "payeeLe": "Paid on {date}",
         "datePaiement": "Payment date",
         "aideDate": "Today by default: change it if the payment was received on another day.",
+        "aideDateSolde": "Change it if the invoice was settled on another day.",
         "aideDateInconnue": "This payment has no recorded date: enter the day it was received.",
         "dateInvalide": "Invalid date: choose today or an earlier day.",
         "annuler": "Cancel",
@@ -824,7 +825,8 @@
         "toastPlusieurs": "{nombre} payments saved: {numeros}",
         "echec": "The payment of {numero} was not saved. Try again.",
         "boutonDateTitre": "Record or correct the payment date",
-        "soldeAcomptes": "The deposits cover the whole invoice {numero} and are paid (the last one on {date}): it is settled by them. Do not also mark it paid, the amount received would be counted twice."
+        "soldeAcomptes": "The deposits cover the whole invoice {numero}: also mark it paid, on {date} (day of the last deposit).",
+        "soldeAcomptesFinale": "Its deposits cover the whole invoice and are paid: the day of the last one ({date}) is proposed."
       }
     },
     "settings": {
