@@ -477,3 +477,25 @@ marcher sans elle : chaque viatura s'affiche « sans responsable » et `/api/btp
 ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_responsavel_pour_une_viatura;
 ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS responsavel_id;
 ```
+
+---
+
+## Migration 20261204 — Documents des salariés BTP : fiches de paie, contrat, justificatifs (`20261204_documents_salaries_btp.sql`)
+
+Retire la table `documents_salaries_btp` et le seau privé `documents-salaries`. ATTENTION : cela EFFACE tous les
+documents déposés pour les employés (fiches de paie, contrats, avenants, attestations, justificatifs envoyés par les
+salariés) et leur date d'ouverture. Ce sont des pièces que l'employeur doit pouvoir produire : les télécharger avant
+(Équipes › Documents de chaque employé, ou Storage › `documents-salaries` dans Supabase). Le code continue de marcher
+sans eux : « Mon espace salarié » affiche la fiche, les heures et les droits, et indique que les documents ne sont pas
+encore activés ; `/api/btp/documents-salaries` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-salaries` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_salaries_btp;
+```

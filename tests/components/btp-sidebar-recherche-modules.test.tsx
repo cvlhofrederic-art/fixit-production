@@ -51,6 +51,9 @@ interface OptionsMontage {
   proCanAccess?: (id: string) => boolean
   /** Ouvrier, chef de chantier, conducteur de travaux : menu réduit à la matrice (25/11/2026). */
   salarieDeTerrain?: boolean
+  /** Sous-compte d'une société : « Mon espace salarié » (04/12/2026), avec ses documents pas encore ouverts. */
+  espaceSalarie?: boolean
+  nouveauxDocuments?: number
 }
 
 async function monter(options: OptionsMontage = {}) {
@@ -78,6 +81,8 @@ async function monter(options: OptionsMontage = {}) {
         dynamicCategories={options.rubriques ? options.rubriques(parDefaut) : parDefaut}
         definitionsModules={modules}
         salarieDeTerrain={options.salarieDeTerrain}
+        espaceSalarie={options.espaceSalarie}
+        nouveauxDocuments={options.nouveauxDocuments}
       />,
     )
     demonter = rendu.unmount
@@ -105,6 +110,21 @@ describe('Barre latérale BTP — le menu, hors recherche', () => {
     }
     expect(screen.getByText('Déconnexion')).toBeVisible()
     expect(screen.queryByText('Aucun module trouvé')).toBeNull()
+  })
+
+  it('« Mon espace salarié » : pour un salarié seulement, avec ses documents pas encore ouverts', async () => {
+    const gerant = await monter()
+    expect(screen.queryByRole('button', { name: /Mon espace salarié/ })).toBeNull()
+    gerant.demonter()
+    for (const salarieDeTerrain of [false, true]) {
+      const { navigateTo, demonter } = await monter({ isProGerant: false, espaceSalarie: true, nouveauxDocuments: 2, salarieDeTerrain })
+      const bouton = screen.getByRole('button', { name: /Mon espace salarié/ })
+      expect(bouton).toBeVisible()
+      expect(bouton.textContent).toContain('2')
+      fireEvent.click(bouton)
+      expect(navigateTo).toHaveBeenLastCalledWith('espace_salarie')
+      demonter()
+    }
   })
 
   it('les trois entrées du bloc Compte ouvrent leur page', async () => {
