@@ -170,11 +170,17 @@ const avis = () => within(panneau('Avis d’appel par copropriétaire'))
 const texteDe = (element: Element) => (element.textContent ?? '').replaceAll(/[  ]/g, ' ')
 const blocEcriture = () => avis().getByRole('heading', { level: 4, name: 'Écriture « Appel de fonds »' }).parentElement as HTMLElement
 /** Lignes de l'aperçu : « compte · D ou C montant », « – échéance · D montant » sous son compte, dans l'ordre de l'écran. */
-const lignesEcriture = (): string[] =>
-  Array.from(blocEcriture().querySelectorAll('li > div.mono')).map((ligne) => {
-    const detail = ligne.closest('ul')?.parentElement?.closest('li') ? '– ' : ''
-    return detail + Array.from(ligne.children).map(texteDe).join(' · ')
-  })
+const texteLigne = (ligne: Element): string => {
+  const detail = ligne.closest('ul')?.parentElement?.closest('li') ? '– ' : ''
+  return detail + Array.from(ligne.children).map(texteDe).join(' · ')
+}
+const lignesEcriture = (): string[] => Array.from(blocEcriture().querySelectorAll('li > div.mono')).map(texteLigne)
+/** Lignes de l'aperçu au-dessus et au-dessous d'un élément du bloc (le bouton de la liste), dans l'ordre de l'écran. */
+const lignesAutourDe = (element: Element) => {
+  const lignes = Array.from(blocEcriture().querySelectorAll('li > div.mono'))
+  const apres = (ligne: Element) => (element.compareDocumentPosition(ligne) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  return { dessus: lignes.filter((l) => !apres(l)).map(texteLigne), dessous: lignes.filter(apres).map(texteLigne) }
+}
 const boutonListe = (nom: string) => within(blocEcriture()).queryByRole('button', { name: nom })
 const boutonEcrire = () => within(blocEcriture()).getByRole('button', { name: 'Écrire l’appel' }) as HTMLButtonElement
 /** Confirme l'appel et rend la pièce enregistrée, avec ses lignes : compte, sens, centimes, échéance d'origine. */
@@ -302,6 +308,13 @@ describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes',
     '– Fonds de travaux T1 2027 · D 3,00 €',
     '– Toiture — appel n° 1 · D 20,00 €',
   ]
+  /** Comptes crédités de l'écriture à douze comptes et trois échéances : budget, fonds de travaux, travaux. */
+  const comptesCredites = () => [`${segment}.70100.00000.0 · C 1 000,01 €`, `${segment}.10500.00000.0 · C 30,00 €`, `${segment}.10200.00000.0 · C 200,00 €`]
+  /** Le total (date comptable, débit = crédit) vient après toutes les lignes de l'aperçu. */
+  const totalApresLesLignes = () => {
+    const total = within(blocEcriture()).getByText(/Débit = crédit/)
+    expect(lignesAutourDe(total).dessous).toEqual([])
+  }
   /** Douze comptes et trois échéances, écran rendu ; rend la clé générale. */
   const rendreDouzeComptes = async () => {
     await preparerDossier(DOUZE_LOTS)
@@ -327,22 +340,22 @@ describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes',
     expect(within(blocEcriture()).getAllByRole('button').map(texteDe)).toEqual(['Écrire l’appel'])
   })
 
-  it('quatre comptes : les trois premiers, puis « Afficher les 4 comptes », même avec une seule échéance', async () => {
+  it('quatre comptes, une seule échéance : les trois premiers, « Afficher les 4 comptes », puis le compte crédité', async () => {
     await preparerDossier(QUATRE_LOTS)
     await appelsDb.enregistrerNouvelAppel(copro.id, BUDGET)
     await rendre()
-    expect(lignesEcriture()).toEqual([
-      `${segment}.45000.00001.0 · D 450,01 €`,
-      `${segment}.45000.00002.0 · D 350,00 €`,
-      `${segment}.45000.00003.0 · D 100,00 €`,
-    ])
-    expect(boutonListe('Afficher les 4 comptes')).not.toBeNull()
+    const bouton = boutonListe('Afficher les 4 comptes') as HTMLButtonElement
+    expect(lignesAutourDe(bouton)).toEqual({
+      dessus: [`${segment}.45000.00001.0 · D 450,01 €`, `${segment}.45000.00002.0 · D 350,00 €`, `${segment}.45000.00003.0 · D 100,00 €`],
+      dessous: [`${segment}.70100.00000.0 · C 1 000,01 €`],
+    })
+    totalApresLesLignes()
   })
 
   it('douze comptes : le bouton affiche tout puis replie ; le total et « Écrire l’appel » restent visibles', async () => {
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await rendreDouzeComptes()
-    expect(lignesEcriture()).toEqual(premiersComptes())
+    expect(lignesEcriture()).toEqual([...premiersComptes(), ...comptesCredites()])
     totalEtBoutonVisibles()
 
     deplier()
@@ -350,13 +363,37 @@ describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes',
     expect(lignes).toHaveLength(51)
     expect(lignes.slice(0, 12)).toEqual(premiersComptes())
     expect(lignes[44]).toBe(`${segment}.45000.00012.0 · D 61,50 €`)
-    expect(lignes.slice(48)).toEqual([`${segment}.70100.00000.0 · C 1 000,01 €`, `${segment}.10500.00000.0 · C 30,00 €`, `${segment}.10200.00000.0 · C 200,00 €`])
+    expect(lignes.slice(48)).toEqual(comptesCredites())
     totalEtBoutonVisibles()
 
     fireEvent.click(boutonListe('Replier la liste') as HTMLElement)
-    expect(lignesEcriture()).toEqual(premiersComptes())
+    expect(lignesEcriture()).toEqual([...premiersComptes(), ...comptesCredites()])
     expect(boutonListe('Afficher les 12 comptes')).not.toBeNull()
     expect(erreursDeCle(erreurs)).toEqual([])
+  })
+
+  it('décision du 03/12/2026, point #928 · c2 B : liste repliée, les comptes crédités restent visibles, sous le bouton et avant le total ; liste ouverte, rien ne change', async () => {
+    await rendreDouzeComptes()
+    const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+    const replie = { dessus: premiersComptes(), dessous: comptesCredites() }
+    expect(lignesAutourDe(bouton)).toEqual(replie)
+    totalApresLesLignes()
+    // Le bouton ne commande que la liste des comptes débités : les comptes crédités n'en font pas partie.
+    const liste = document.getElementById(bouton.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(within(liste).queryByText(`${segment}.70100.00000.0`)).toBeNull()
+
+    deplier()
+    // Liste ouverte : les comptes crédités à la fin de la liste, au-dessus de « Replier la liste », chacun une seule fois.
+    const ouvert = lignesAutourDe(bouton)
+    expect(ouvert.dessous).toEqual([])
+    expect(ouvert.dessus).toHaveLength(51)
+    expect(ouvert.dessus.slice(48)).toEqual(comptesCredites())
+    expect(ouvert.dessus.filter((l) => l.includes(' · C '))).toEqual(comptesCredites())
+    totalApresLesLignes()
+
+    fireEvent.click(bouton)
+    expect(texteDe(bouton)).toBe('Afficher les 12 comptes')
+    expect(lignesAutourDe(bouton)).toEqual(replie)
   })
 
   it('au clavier : un vrai bouton, relié à la liste, qui dit s’il est ouvert, garde le focus et précède « Écrire l’appel »', async () => {
@@ -456,14 +493,18 @@ describe('Décision du 02/12/2026 — liste repliée au-delà de trois comptes',
     deplier()
     expect(lignesEcriture()).toHaveLength(51)
     fireEvent.change(avis().getByRole('combobox', { name: 'Appel' }), { target: { value: '2027-04-01' } })
-    // Trois comptes : le total et quatre échéances chacun.
-    expect(lignesEcriture()).toHaveLength(15)
-    expect(boutonListe('Afficher les 12 comptes')?.getAttribute('aria-expanded')).toBe('false')
+    const bouton = boutonListe('Afficher les 12 comptes') as HTMLButtonElement
+    expect(bouton.getAttribute('aria-expanded')).toBe('false')
+    // Trois comptes : le total et quatre échéances chacun ; sous le bouton, les comptes crédités (#928 · c2 B).
+    const { dessus, dessous } = lignesAutourDe(bouton)
+    expect(dessus).toHaveLength(15)
+    expect(dessous).toEqual([`${segment}.70100.00000.0 · C 1 600,01 €`, `${segment}.10500.00000.0 · C 30,00 €`, `${segment}.10200.00000.0 · C 200,00 €`])
   })
 
   it('liste repliée : « Écrire l’appel » enregistre quand même toutes les lignes de tous les comptes', async () => {
     await rendreDouzeComptes()
-    expect(lignesEcriture()).toHaveLength(12)
+    // Douze lignes des trois premiers comptes, puis les trois comptes crédités (#928 · c2 B).
+    expect(lignesEcriture()).toHaveLength(15)
     const { piece, lignes } = await ecrireLAppel()
     expect(piece.nbLignes).toBe(39)
     expect(lignes).toHaveLength(39)

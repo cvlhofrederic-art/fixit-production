@@ -216,6 +216,8 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
 }
 
 const STYLE_LISTE_ECRITURE = { listStyle: 'none', margin: 0, padding: 0 } as const
+/** Comptes crédités sous le bouton d'une liste repliée : même écart au bouton que le bouton à la liste. */
+const STYLE_CREDITS_SOUS_BOUTON = { ...STYLE_LISTE_ECRITURE, marginTop: 6 } as const
 const STYLE_LIGNE_ECRITURE = { display: 'flex', justifyContent: 'space-between', gap: 8 } as const
 const STYLE_TOTAL_COMPTE = { ...STYLE_LIGNE_ECRITURE, fontWeight: 700 } as const
 /** Un long libellé passe à la ligne, jamais le montant : lisible à 375 px. */
@@ -249,7 +251,9 @@ function estVisible(element: HTMLElement): boolean {
 /**
  * Lignes de l'écriture (décision du 02/12/2026, points 1 et 2 de la page de validation de la PR) : le total de chaque
  * compte, puis une ligne par échéance (une seule échéance : la ligne du compte suffit). Au-delà de trois comptes, la liste
- * est repliée et un bouton affiche tout ; l'écriture enregistrée n'en dépend pas.
+ * est repliée et un bouton affiche tout ; l'écriture enregistrée n'en dépend pas. Liste repliée : les comptes crédités
+ * restent visibles, sous le bouton ; liste ouverte, ils finissent la liste, au-dessus du bouton (décision du 03/12/2026,
+ * point #928 · c2 B).
  */
 function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
   const idListe = `ecriture-appel-${useId()}`
@@ -266,6 +270,11 @@ function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
     flushSync(() => setDeplie(!deplie))
     if (deplie && !estVisible(bouton)) bouton.scrollIntoView?.({ block: 'nearest' })
   }
+  const lignesCredit = contreparties.map((c) => (
+    <li key={c.compte}>
+      <LigneEcriture libelle={c.compte} montant={`C ${eur(c.totalCentimes)}`} />
+    </li>
+  ))
   return (
     <>
       <ul id={idListe} style={STYLE_LISTE_ECRITURE}>
@@ -283,18 +292,14 @@ function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
             )}
           </li>
         ))}
-        {toutAfficher &&
-          contreparties.map((c) => (
-            <li key={c.compte}>
-              <LigneEcriture libelle={c.compte} montant={`C ${eur(c.totalCentimes)}`} />
-            </li>
-          ))}
+        {toutAfficher && lignesCredit}
       </ul>
       {repliable && (
         <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} aria-expanded={deplie} aria-controls={idListe} onClick={basculer}>
           {deplie ? 'Replier la liste' : `Afficher les ${comptes.length} comptes`}
         </button>
       )}
+      {!toutAfficher && lignesCredit.length > 0 && <ul style={STYLE_CREDITS_SOUS_BOUTON}>{lignesCredit}</ul>}
     </>
   )
 }
