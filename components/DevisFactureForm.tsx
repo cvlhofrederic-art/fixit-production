@@ -64,6 +64,7 @@ import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { fichePortugaise, prefixeSerie } from '@/lib/numerotation-prefixes'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 
 // ═══════════════════════════════════════════════
 // HELPERS — saisie décimale FR + input buffered (parité BTP)
@@ -1542,6 +1543,9 @@ export default function DevisFactureForm({
       versionRendu,
       acomptesEnabled, acomptes, notes, mediatorName, mediatorUrl,
       isHorsEtablissement,
+      // Langue du PDF (04/12/2026) : celle de la fiche de l'artisan (pays de son activité, donc de ses mentions légales),
+      // à défaut celle de l'écran, comme la numérotation ORC/DEV. Avant : toujours en français, même sur /pt.
+      locale: langueDocumentsBtp(artisan, locale),
     })
   }
 
