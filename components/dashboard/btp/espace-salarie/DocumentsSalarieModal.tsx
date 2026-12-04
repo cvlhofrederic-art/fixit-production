@@ -51,11 +51,16 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
     return () => { actif = false }
   }, [cible, appliquer])
 
+  // Échap ferme d'abord la confirmation de retrait, puis la fenêtre.
   useEffect(() => {
-    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const touche = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (aRetirer) setARetirer(null)
+      else onClose()
+    }
     window.addEventListener('keydown', touche)
     return () => window.removeEventListener('keydown', touche)
-  }, [onClose])
+  }, [onClose, aRetirer])
 
   const retirer = async (document: DocumentSalarieEcran) => {
     setARetirer(null)
@@ -136,10 +141,10 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
         </div>
       </div>
 
+      {/* Confirmation du retrait : « Annuler » ou Échap (pas de clic à côté, comme la fenêtre). */}
       {aRetirer && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 51, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-          onClick={(e) => { e.stopPropagation(); setARetirer(null) }}>
-          <div className="v5-card" role="alertdialog" aria-modal="true" style={{ maxWidth: 420, padding: 0 }} onClick={e => e.stopPropagation()}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 51, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div className="v5-card" role="alertdialog" aria-modal="true" aria-label={isPt ? 'Confirmar a remoção' : 'Confirmer le retrait'} style={{ maxWidth: 420, padding: 0 }}>
             <div style={{ padding: '1rem 1.25rem', fontSize: 13 }}>
               {isPt
                 ? `Remover « ${aRetirer.titre} »? ${membre ? 'O trabalhador deixa de o ver.' : 'Os trabalhadores deixam de o ver.'} Esta ação é definitiva.`
