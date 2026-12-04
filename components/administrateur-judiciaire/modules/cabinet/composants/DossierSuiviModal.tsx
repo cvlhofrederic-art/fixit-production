@@ -11,6 +11,7 @@ import {
 } from '@/components/administrateur-judiciaire/data/suivi-dossiers'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { ProgressBar } from '@/components/administrateur-judiciaire/ui/ProgressBar'
@@ -33,7 +34,8 @@ export type ChampCourrierEtape = 'objet' | 'dest' | 'body'
 
 /** Valeurs transmises à la validation de la modale. */
 export interface ResultatDossierSuivi {
-  statut: string
+  /** État du dossier choisi dans la liste (ETATS_DOSSIER), distinct du statut du mandat. */
+  etat: string
   done: number
   total: number
 }
@@ -52,8 +54,12 @@ const DETAIL_DOSSIER_VIDE: DetailDossierSuivi = {
   echObjet: '—',
 }
 
-/** Options du sélecteur de statut (le statut initial de la copropriété n'en fait pas forcément partie). */
-const STATUTS_DOSSIER = ['En cours', 'En attente de pièces', 'À valider', 'Clôturé']
+/**
+ * Choix de la liste « État du dossier » ; elle s'ouvre sur le premier. Décision du 02/12/2026 (PR 927, point 3) : l'état du
+ * dossier et le statut du mandat sont deux choses ; la liste s'appelait « Statut », et le pied de la fenêtre donnait le
+ * statut du mandat. Le pied donne maintenant l'état choisi dans la liste.
+ */
+const ETATS_DOSSIER = ['En cours', 'En attente de pièces', 'À valider', 'Clôturé']
 
 /** Style commun des intertitres de section de la modale. */
 const styleIntertitre = (margeBasse: number) => ({
@@ -123,7 +129,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
     })),
   )
   const [diligences, setDiligences] = useState<DiligenceDossier[]>(() => detail.diligences.slice())
-  const [statut, setStatut] = useState(copro.statut || 'En cours')
+  const [etat, setEtat] = useState(ETATS_DOSSIER[0])
   const [nouvelleDiligence, setNouvelleDiligence] = useState('')
   const etapesFaites = etapes.filter((etape) => etape.done).length
   const totalEtapes = etapes.length
@@ -269,22 +275,24 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                 marginLeft: 'auto',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'flex-end',
+                flexWrap: 'wrap',
                 gap: 8,
               }}
             >
               <label
-                htmlFor="doss-statut"
+                htmlFor="doss-etat"
                 style={{
                   fontSize: 12,
                   color: 'var(--navy-400)',
                 }}
               >
-                Statut :
+                État du dossier :
               </label>
               <select
-                id="doss-statut"
-                value={statut}
-                onChange={(evenement) => setStatut(evenement.target.value)}
+                id="doss-etat"
+                value={etat}
+                onChange={(evenement) => setEtat(evenement.target.value)}
                 style={{
                   padding: '4px 8px',
                   borderRadius: 8,
@@ -292,10 +300,11 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                   fontSize: 12.5,
                 }}
               >
-                {STATUTS_DOSSIER.map((option) => (
+                {ETATS_DOSSIER.map((option) => (
                   <option key={option}>{option}</option>
                 ))}
               </select>
+              <IndicateursMandat copro={copro} />
             </span>
           </div>
           <div
@@ -720,7 +729,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
             {etapesFaites}/{totalEtapes}
           </b>
           {' étapes · '}
-          {statut}
+          {etat}
         </span>
         <button className="btn ghost" onClick={onClose}>
           Annuler
@@ -729,7 +738,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
           className="btn gold"
           onClick={() =>
             onSave({
-              statut,
+              etat,
               done: etapesFaites,
               total: totalEtapes,
             })

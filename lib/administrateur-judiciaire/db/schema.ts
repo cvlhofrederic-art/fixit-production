@@ -64,9 +64,19 @@ export interface Mandat extends EntiteEnregistree {
   ordonnance: Date
   dureeMois: number
   echeance: Date
+  /**
+   * Statut du mandat : une des cinq valeurs Gestéam (STATUT_MANDAT), « En gestion » à la création (décision du 30/11/2026,
+   * questions produit, F30). Valeur libre en base : toute autre valeur est signalée inconnue (domain/statut-mandat.ts).
+   */
   statut: string
   pill: string
   notifOrdonnance: string
+  /**
+   * Date (locale) de la demande de prorogation de la mission ; null ou absente : aucune demande enregistrée. Fonde
+   * l'indicateur « Prorogation demandée », calculé et jamais écrit dans le statut (décision du 30/11/2026, questions
+   * produit, F30). Champ facultatif, non indexé : aucune version de base.
+   */
+  prorogationDemandeeLe?: Date | null
   /** Mode de tenue des comptes propre au mandat (D-BANQUE) ; null ou absent = mode par défaut du cabinet. */
   modeComptesBancaires?: ModeTenueComptes | null
   /** Volet « Administration judiciaire » de la fiche mandat Gestéam (D1 : côté mandat) ; voir domain/mandat-judiciaire. */

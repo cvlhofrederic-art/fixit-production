@@ -24,6 +24,7 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { useRoleCabinet } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
 import { surActivationClavier } from '@/components/administrateur-judiciaire/ui/clavier'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat, StatutEtIndicateurs } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
@@ -524,9 +525,11 @@ export function TableauDeBordModule() {
           }
           flush
         >
+          {/* Classe vfx-ligne-etat-mandat : sur téléphone, les pastilles passent sous le texte, en entier (aj-correctifs.css ;
+              décision du 03/12/2026, point #927 · c3 A). */}
           {DEMO_COPROPRIETES.map((copro) => (
             <div
-              className="list-row"
+              className="list-row vfx-ligne-etat-mandat"
               onClick={() => {
                 naviguerVers('mandats')
               }}
@@ -558,7 +561,10 @@ export function TableauDeBordModule() {
                 </div>
               </div>
               <div />
-              <Pill kind={copro.pill}>{copro.statut}</Pill>
+              <StatutEtIndicateurs>
+                <Pill kind={copro.pill}>{copro.statut}</Pill>
+                <IndicateursMandat copro={copro} />
+              </StatutEtIndicateurs>
             </div>
           ))}
         </Panel>

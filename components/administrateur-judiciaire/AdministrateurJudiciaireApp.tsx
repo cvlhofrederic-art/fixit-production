@@ -4,7 +4,7 @@ import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from '
 import { Shell } from '@/components/administrateur-judiciaire/shell/Shell'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
-import { ajouterCompteBancaireDemo, initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { ajouterCompteBancaireDemo, initialiserBaseDemo, mettreAJourMandatsDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 
 /**
  * Racine de la succursale Administrateur Judiciaire (chargée côté client uniquement par ChargeurApplication).
@@ -20,6 +20,7 @@ export function demarrerApplication(): Promise<void> {
   if (!demarrage)
     demarrage = initialiserBaseDemo()
       .then(ajouterCompteBancaireDemo)
+      .then(mettreAJourMandatsDemo)
       .catch((erreur: unknown) => {
         console.warn('VitFix · base locale indisponible :', erreur)
       })
