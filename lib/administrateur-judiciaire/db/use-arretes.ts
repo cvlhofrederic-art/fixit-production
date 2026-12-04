@@ -42,6 +42,11 @@ export interface ArretesLusEcran {
   relire: () => void
 }
 
+/** Arrêtés d'un compte lus par l'écran ; null tant qu'ils ne sont pas tous connus (lecture en cours, échec, arrêté illisible). */
+export const arretesConnus = (
+  lus: Pick<ArretesLusEcran, 'chargement' | 'erreur' | 'arretes' | 'illisibles'>,
+): ArretesLusEcran['arretes'] | null => (lus.chargement || lus.erreur !== null || lus.illisibles > 0 ? null : lus.arretes)
+
 interface Lecture {
   banqueId: string | null
   arretes: ArreteRapprochement[]

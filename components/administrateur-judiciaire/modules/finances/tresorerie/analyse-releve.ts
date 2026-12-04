@@ -1,6 +1,7 @@
 import type { Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import { COMPTE_BANQUE_NON_RATTACHE, compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
-import { ibanGroupe } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import type { AvertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
+import { ibanGroupe, ibanNormalise } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { dateIsoVersFr, dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
   dedoublonnerRelevesStructures,
@@ -93,7 +94,15 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  * - Solde d'ouverture du compte choisi (décision du 26/11/2026, PR 799, point 2 ; réponses du référent métier du
  *   28/11/2026, PR 848, points 2 et 3 : solde de fin de journée, lignes déjà comprises gardées) : une ligne retenue datée
  *   de son jour ou d'avant est gardée, avec un avertissement : elle n'entrera pas dans le solde du compte
- *   (db/sous-comptes-banque.ts).
+ *   (db/sous-comptes-banque.ts). Correctif du 02/12/2026 : cet avertissement est ajouté à chaque affichage
+ *   (avecSoldeOuverture), et non figé à l'analyse ; il suit un solde d'ouverture saisi, déplacé ou retiré après elle, sans
+ *   refaire l'analyse ni perdre les imputations choisies.
+ * - Décisions du 02/12/2026 du référent métier. q858b-04 (#858 · b4), choix B : la limite des lignes sans relevé gardé n'est
+ *   pas dite « quand aucune ligne ne sera écrite » (relevé nouveau sans mouvement, ou dont toutes les lignes sont déjà
+ *   écartées) ; lu pour le fichier entier (🔵 à valider). q858b-01 (#858 · b1), choix A : sur un compte sans solde
+ *   d'ouverture dont une fiche clôturée porte l'IBAN, un avertissement dit de saisir ce solde (compte-recree.ts) ; les
+ *   lignes écartées et les soldes ne changent pas. Décision du 03/12/2026, point #934 · c2 A : solde d'ouverture daté avant
+ *   le dernier jour connu de cette fiche clôturée, un avertissement dit de le remplacer (même fonction, même fin de texte).
  * - Période arrêtée protégée (décision du 26/11/2026, rb-04 A) : avecPeriodeArretee ajoute le blocage d'un relevé, quel
  *   que soit son format, dont une ligne retenue est datée au plus tard du dernier arrêté clôturé du compte.
  */
@@ -196,6 +205,7 @@ export interface AnalyseReleve {
   rapprochements: PropositionImputation<LigneReleve, CoproprietaireImputable>[]
   /** CSV : lignes non lues ; relevé structuré : relevés refusés, fichier illisible. Toutes gardées. */
   erreurs: string[]
+  /** Avertissements de la lecture ; ceux du solde d'ouverture s'y ajoutent à l'affichage (avecSoldeOuverture). */
   avertissements: string[]
   /** Relevés structurés lus (vide pour un CSV), dans l'ordre du fichier. */
   releves: ReleveLu[]
@@ -204,7 +214,7 @@ export interface AnalyseReleve {
   /**
    * Relevé structuré : des lignes sans relevé gardé (CSV, import antérieur à la table), datées dans la période d'un relevé
    * nouveau du fichier, existent sur le compte (la fiche choisie ou une autre fiche du même IBAN), ou sans compte ; un
-   * relevé qui les contient n'est pas reconnu (voir l'en-tête). Null : aucune.
+   * relevé qui les contient n'est pas reconnu (voir l'en-tête). Null : aucune, ou aucune ligne à écrire.
    */
   limiteEmpreintes: LimiteEmpreintes | null
   /**
@@ -228,8 +238,8 @@ export interface AnalyseReleve {
 
 export interface EntreeAnalyseReleve {
   texte: string
-  /** Compte bancaire choisi, avec son solde d'ouverture s'il en a un ; null : aucun. */
-  compte: { id: string; iban: string | null; soldeOuverture?: SoldeOuverture | null } | null
+  /** Compte bancaire choisi ; null : aucun. */
+  compte: { id: string; iban: string | null } | null
   /** Écritures de banque (« 512 » et sous-comptes) du journal de la copropriété, avec leur origine (`releve`) si elles en ont une. */
   lignesBanque: readonly Pick<Ecriture, 'compte' | 'date' | 'libelle' | 'montant' | 'sens' | 'releve'>[]
   personnes: readonly CoproprietaireImputable[]
@@ -299,9 +309,6 @@ const ligneDeLEcriture = (ecriture: Pick<Ecriture, 'date' | 'libelle' | 'montant
   montant: ecriture.sens === 'debit' ? ecriture.montant : -ecriture.montant,
 })
 
-/** IBAN comparé sans espace et en majuscules, comme partout dans le module. */
-const ibanNormalise = (iban: string | null | undefined): string => (iban ?? '').replaceAll(/\s+/g, '').toUpperCase()
-
 /**
  * Identifiants des autres fiches de la copropriété qui portent l'IBAN du compte choisi, actives ou clôturées (réponse du
  * référent métier du 01/12/2026, q858-08, #858 · 8 de la page du 01/12, choix C : leurs lignes sont lues « comme celles
@@ -368,8 +375,7 @@ function avertissementRessemblances(lignes: readonly LigneReleve[], existantes: 
 }
 
 /** Avertissement des lignes retenues datées du jour du solde d'ouverture du compte choisi, ou d'avant (gardées : voir l'en-tête). */
-function avertissementAvantOuverture(lignes: readonly LigneReleve[], ouverture: SoldeOuverture | null | undefined): string[] {
-  if (!ouverture) return []
+function avertissementAvantOuverture(lignes: readonly LigneReleve[], ouverture: SoldeOuverture): string[] {
   const nombre = lignes.filter((ligne) => ligne.date <= ouverture.au).length
   if (nombre === 0) return []
   const au = dateIsoVersFr(ouverture.au)
@@ -466,6 +472,7 @@ function dansUnePeriode(date: unknown, releves: readonly ReleveCompte[]): boolea
  * Limite des lignes sans relevé gardé : voir l'en-tête ; null sans compte choisi, ou sans aucune de ces lignes datée dans
  * la période d'un relevé nouveau du fichier (`nouveaux` : les relevés qui seront importés ; réponse du 01/12/2026,
  * q858-07 B). `sousComptes` : ceux du compte choisi et des autres fiches du même IBAN (même réponse, q858-08 C).
+ * À n'appeler que si une ligne au moins sera écrite (décision du 02/12/2026, q858b-04 B).
  */
 function limiteDesEmpreintes(
   entree: EntreeAnalyseReleve,
@@ -533,9 +540,9 @@ function lectureStructuree(
     ],
     releves: lecture.releves.map((releve) => releveLu(releve, etat(releve))),
     // Lignes du compte (fiche choisie ou autre fiche du même IBAN), ou non rattachées (compte inconnu), sans relevé gardé,
-    // datées dans la période d'un relevé nouveau : un relevé qui les contient n'est pas reconnu. Format non reconnu, ou
-    // aucun relevé nouveau : la limite n'a rien à dire.
-    limiteEmpreintes: limiteDesEmpreintes(entree, sousComptes, resultat.nouveaux),
+    // datées dans la période d'un relevé nouveau : un relevé qui les contient n'est pas reconnu. Format non reconnu, aucun
+    // relevé nouveau, ou aucune ligne à écrire (q858b-04 B : rien ne peut alors compter deux fois) : la limite n'a rien à dire.
+    limiteEmpreintes: resultat.lignes.length === 0 ? null : limiteDesEmpreintes(entree, sousComptes, resultat.nouveaux),
     relevesDejaImportes: messages(importesAvant),
     relevesAVerifier: messages(aVerifier),
     motifsAVerifier: MOTIFS_A_VERIFIER.filter((motif) => aVerifier.some(({ reconnu }) => reconnu.comparaison === motif)),
@@ -560,7 +567,6 @@ export function analyserReleve(entree: EntreeAnalyseReleve): AnalyseReleve {
     resultat = lecture.format === 'csv' ? lectureCsv(lecture, existantes) : lectureStructuree(lecture, existantes, entree, sousComptes)
   return {
     ...resultat,
-    avertissements: [...resultat.avertissements, ...avertissementAvantOuverture(resultat.retenues, entree.compte?.soldeOuverture)],
     compteId: entree.compte?.id ?? null,
     compteIban: entree.compte?.iban ?? null,
     autresFiches,
@@ -583,6 +589,27 @@ export function analyseValablePour(analyse: AnalyseReleve, compte: EntreeAnalyse
   if (analyse.compteId !== (compte?.id ?? null) || analyse.compteIban !== (compte?.iban ?? null)) return false
   const autresFiches = autresFichesDuMemeIban(compte, fiches)
   return autresFiches.length === analyse.autresFiches.length && autresFiches.every((id) => analyse.autresFiches.includes(id))
+}
+
+/**
+ * Avertissement du compte recréé, tel que l'analyse le dit : le formulaire où saisir le solde d'ouverture est nommé.
+ * Guillemets recollés aux mots par des espaces insécables : sur téléphone, le guillemet ouvrant de « Modifier » restait
+ * seul en bout de ligne (décision du 03/12/2026, point #934 · c4 A).
+ */
+const avertissementRecree = ({ titre, conseil }: AvertissementCompteRecree): string =>
+  `${titre} ${conseil} Le faire avec «\u00A0Modifier\u00A0», dans «\u00A0Comptes bancaires du mandat\u00A0».`
+
+/**
+ * Analyse avec les avertissements qui dépendent du solde d'ouverture du compte choisi, tel qu'il est maintenant : lignes
+ * retenues déjà comprises dans ce solde ; puis compte clôturé du même IBAN (`recree`, décision du 02/12/2026, q858b-01 A ;
+ * null : aucun), tel que compte-recree.ts le donne pour ce solde d'ouverture : sans lui, dit de le saisir ; daté avant le
+ * dernier jour connu du compte clôturé, dit de le remplacer (décision du 03/12/2026, point #934 · c2 A). Appliquée à
+ * chaque affichage, comme avecPeriodeArretee : elle suit un solde d'ouverture changé après l'analyse. Rend l'analyse
+ * reçue, inchangée, quand il n'y a rien à ajouter.
+ */
+export function avecSoldeOuverture(analyse: AnalyseReleve, ouverture: SoldeOuverture | null, recree: AvertissementCompteRecree | null): AnalyseReleve {
+  const ajouts = [...(ouverture ? avertissementAvantOuverture(analyse.retenues, ouverture) : []), ...(recree ? [avertissementRecree(recree)] : [])]
+  return ajouts.length === 0 ? analyse : { ...analyse, avertissements: [...analyse.avertissements, ...ajouts] }
 }
 
 /**

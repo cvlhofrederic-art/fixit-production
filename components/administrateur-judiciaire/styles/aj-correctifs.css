@@ -256,6 +256,18 @@
 @media (max-width: 768px){#aj-root .vfx-grille-echeances-mandats{grid-template-columns:1fr}}
 
 /*
+ * Tableau de bord, « État des mandats » sur téléphone (décision du 03/12/2026, point #927 · c3 A ; test :
+ * tableau-de-bord-pastilles-telephone.test.tsx) : chaque ligne gardait les quatre colonnes de .list-row (vignette, texte,
+ * case vide, pastilles) ; à 375 px, le bord droit des pastilles était coupé (jusqu'à 23 px au-delà de la ligne, mesuré dans
+ * Chrome) et « Fin de mission proche » prenait trois lignes. Sous 769 px (même seuil que la grille ci-dessus), la ligne passe
+ * à deux colonnes : la case vide disparaît et les pastilles vont sous le texte, alignées sur lui, en entier. Réservé à ce
+ * panneau (classe vfx-ligne-etat-mandat, posée par TableauDeBordModule) : .list-row sert à d'autres écrans, dont
+ * « Échéances prioritaires ». L'alignement à droite des pastilles est écrit en ligne (StatutEtIndicateurs) : seul
+ * !important passe devant. À partir de 769 px, rien ne change.
+ */
+@media (max-width: 768px){#aj-root .list-row.vfx-ligne-etat-mandat{grid-template-columns:auto 1fr}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(3){display:none}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(4){grid-column:2;justify-content:flex-start!important}}
+
+/*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
  * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour

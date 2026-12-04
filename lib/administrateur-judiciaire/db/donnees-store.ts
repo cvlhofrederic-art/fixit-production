@@ -18,6 +18,7 @@ import {
 } from '@/lib/administrateur-judiciaire/db/repositories'
 import { enregistrerRelevesImportes, type RelevesDeLImport } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import type { DonneesCreation, DonneesModification } from '@/lib/administrateur-judiciaire/db/repository'
+import { convertirStatutsMandatsEnregistres } from '@/lib/administrateur-judiciaire/db/conversion-statut-mandat'
 import { refuserImportSurPeriodeArretee } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { banqueDuCompte, COMPTE_BANQUE_NON_RATTACHE, estCompteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import {
@@ -47,8 +48,10 @@ import type { LigneListeCoproprietaires } from '@/lib/administrateur-judiciaire/
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { ecrireStatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import { piecesRepriseRecues } from '@/lib/administrateur-judiciaire/domain/reprise'
+import { STATUT_MANDAT_A_LA_CREATION } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { AUJOURDHUI } from '@/lib/administrateur-judiciaire/mode'
 import { creerStore } from '@/lib/administrateur-judiciaire/store'
+import { logger } from '@/lib/logger'
 
 /**
  * Données de la base locale chargées en mémoire (une seule lecture de toutes les tables utiles), et actions
@@ -159,6 +162,21 @@ function enFileImportCoproprietaires<T>(executer: () => Promise<T>): Promise<T> 
   return execution
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F30) : les « En cours » enregistrés deviennent « En gestion », une seule
+ * fois, avec une trace au journal d'activité (sans version de base). Si la base refuse l'écriture (disque plein, quota du
+ * navigateur), le chargement continue avec les mandats lus : un « En cours » reste suivi, et la conversion est retentée au
+ * chargement suivant.
+ */
+async function convertirStatutsSiPossible(mandats: Mandat[]): Promise<Mandat[]> {
+  try {
+    return await convertirStatutsMandatsEnregistres(mandats)
+  } catch (erreur) {
+    logger.warn('VitFix · conversion des statuts de mandat non enregistrée, retentée au prochain chargement', erreur)
+    return mandats
+  }
+}
+
 export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
   coproprietes: [],
   mandats: [],
@@ -185,7 +203,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       try {
         const [
           coproprietes,
-          mandats,
+          mandatsLus,
           prestataires,
           lots,
           coproprietaires,
@@ -214,6 +232,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
           repoJournaux.list(),
           repoDocuments.list(),
         ])
+        const mandats = await convertirStatutsSiPossible(mandatsLus)
         set({
           coproprietes,
           mandats,
@@ -269,7 +288,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
         ordonnance,
         dureeMois,
         echeance,
-        statut: 'En cours',
+        statut: STATUT_MANDAT_A_LA_CREATION,
         pill: 'sage',
         notifOrdonnance: 'À notifier',
       }),

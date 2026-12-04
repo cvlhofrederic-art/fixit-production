@@ -1,13 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ConfirmerAppelModal, OuvrirExerciceModal } from '@/components/administrateur-judiciaire/modules/finances/appels/AppelsModals'
 import {
+  COMPTES_APERCU_REPLIE,
+  apercuEcriture,
   datePrelevementProposee,
   exigibilitesAAppeler,
   libelleLot,
   vueAvisAppel,
   vueDroitsLots,
+  type ApercuEcriture,
   type DroitsLot,
   type PersonneEnPlace,
   type VueAvisAppel,
@@ -211,6 +215,95 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
   )
 }
 
+const STYLE_LISTE_ECRITURE = { listStyle: 'none', margin: 0, padding: 0 } as const
+/** Comptes crédités sous le bouton d'une liste repliée : même écart au bouton que le bouton à la liste. */
+const STYLE_CREDITS_SOUS_BOUTON = { ...STYLE_LISTE_ECRITURE, marginTop: 6 } as const
+const STYLE_LIGNE_ECRITURE = { display: 'flex', justifyContent: 'space-between', gap: 8 } as const
+const STYLE_TOTAL_COMPTE = { ...STYLE_LIGNE_ECRITURE, fontWeight: 700 } as const
+/** Un long libellé passe à la ligne, jamais le montant : lisible à 375 px. */
+const STYLE_LIBELLE_ECRITURE = { minWidth: 0, overflowWrap: 'anywhere' } as const
+const STYLE_MONTANT_ECRITURE = { flex: 'none', whiteSpace: 'nowrap' } as const
+
+/** Ligne de l'aperçu : compte ou échéance à gauche, sens et montant à droite ; `detail` : échéance, en retrait. */
+function LigneEcriture({
+  libelle,
+  montant,
+  gras = false,
+  detail = false,
+}: Readonly<{ libelle: string; montant: string; gras?: boolean; detail?: boolean }>) {
+  return (
+    <div className="mono" style={gras ? STYLE_TOTAL_COMPTE : STYLE_LIGNE_ECRITURE}>
+      <span style={detail ? { ...STYLE_LIBELLE_ECRITURE, ...STYLE_DETAIL, paddingLeft: 14 } : STYLE_LIBELLE_ECRITURE}>{libelle}</span>
+      <span style={STYLE_MONTANT_ECRITURE}>{montant}</span>
+    </div>
+  )
+}
+
+/**
+ * Vrai si le haut et le bas de l'élément se voient : dans l'écran, et sans rien par-dessus (le bandeau du mode et, sur
+ * grand écran, la barre du haut y restent collés).
+ */
+function estVisible(element: HTMLElement): boolean {
+  const { left, width, top, bottom } = element.getBoundingClientRect()
+  return [top + 1, bottom - 1].every((y) => element.contains(document.elementFromPoint?.(left + width / 2, y)))
+}
+
+/**
+ * Lignes de l'écriture (décision du 02/12/2026, points 1 et 2 de la page de validation de la PR) : le total de chaque
+ * compte, puis une ligne par échéance (une seule échéance : la ligne du compte suffit). Au-delà de trois comptes, la liste
+ * est repliée et un bouton affiche tout ; l'écriture enregistrée n'en dépend pas. Liste repliée : les comptes crédités
+ * restent visibles, sous le bouton ; liste ouverte, ils finissent la liste, au-dessus du bouton (décision du 03/12/2026,
+ * point #928 · c2 B).
+ */
+function LignesEcriture({ apercu }: Readonly<{ apercu: ApercuEcriture }>) {
+  const idListe = `ecriture-appel-${useId()}`
+  const [deplie, setDeplie] = useState(false)
+  const { comptes, contreparties } = apercu
+  const repliable = comptes.length > COMPTES_APERCU_REPLIE
+  const toutAfficher = deplie || !repliable
+  const affiches = toutAfficher ? comptes : comptes.slice(0, COMPTES_APERCU_REPLIE)
+  /**
+   * Replier raccourcit la page : sur téléphone, le bouton sortait de l'écran. Il y est ramené s'il n'est plus visible
+   * (repli affiché d'abord : flushSync), par un défilement immédiat ; sinon la page ne bouge pas. Il garde le focus.
+   */
+  const basculer = ({ currentTarget: bouton }: ReactMouseEvent<HTMLButtonElement>) => {
+    flushSync(() => setDeplie(!deplie))
+    if (deplie && !estVisible(bouton)) bouton.scrollIntoView?.({ block: 'nearest' })
+  }
+  const lignesCredit = contreparties.map((c) => (
+    <li key={c.compte}>
+      <LigneEcriture libelle={c.compte} montant={`C ${eur(c.totalCentimes)}`} />
+    </li>
+  ))
+  return (
+    <>
+      <ul id={idListe} style={STYLE_LISTE_ECRITURE}>
+        {affiches.map((c) => (
+          <li key={c.compte}>
+            <LigneEcriture libelle={c.compte} montant={`D ${eur(c.totalCentimes)}`} gras={c.details.length > 0} />
+            {c.details.length > 0 && (
+              <ul style={STYLE_LISTE_ECRITURE}>
+                {c.details.map((d) => (
+                  <li key={d.cle}>
+                    <LigneEcriture libelle={d.libelle} montant={`D ${eur(d.montantCentimes)}`} detail />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+        {toutAfficher && lignesCredit}
+      </ul>
+      {repliable && (
+        <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} aria-expanded={deplie} aria-controls={idListe} onClick={basculer}>
+          {deplie ? 'Replier la liste' : `Afficher les ${comptes.length} comptes`}
+        </button>
+      )}
+      {!toutAfficher && lignesCredit.length > 0 && <ul style={STYLE_CREDITS_SOUS_BOUTON}>{lignesCredit}</ul>}
+    </>
+  )
+}
+
 function EcritureAppel({
   vue,
   mandatPresent,
@@ -221,12 +314,8 @@ function EcritureAppel({
   return (
     <div>
       <h4 style={STYLE_TITRE}>Écriture « Appel de fonds »</h4>
-      {vue.ecriture?.mouvements.map((m) => (
-        <div key={`${m.sens}-${m.compte}`} className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <span>{m.compte}</span>
-          <span>{`${m.sens === 'debit' ? 'D' : 'C'} ${eur(m.montantCentimes)}`}</span>
-        </div>
-      ))}
+      {/* Clé : un autre appel choisi rend la liste de nouveau repliée. */}
+      {vue.ecriture && <LignesEcriture key={vue.echeances.map((e) => e.id).join(' ')} apercu={apercuEcriture(vue.ecriture, vue.echeances)} />}
       {vue.ecriture && vue.dateComptable && vue.equilibre && (
         <p style={{ ...STYLE_DETAIL, margin: '6px 0 8px' }}>
           {`Date comptable : ${dateIsoVersFr(vue.dateComptable)} (exigibilité) · Débit = crédit : ${eur(vue.equilibre.debitCentimes)}`}
