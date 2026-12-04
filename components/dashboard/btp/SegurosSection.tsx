@@ -79,6 +79,24 @@ function Lignes({ seguros, sousTitre, props }: Readonly<{
   )
 }
 
+/** En-tête d'un onglet : ce qu'il contient, le bouton d'ajout (gestion seulement), puis le formulaire s'il est ouvert. */
+function EnTeteOnglet({ props, categorie, explication, ajout }: Readonly<{ props: PropsListe; categorie: CategorieSeguro; explication: string; ajout: string }>) {
+  const { contexte, edition, setEdition } = props
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13, color: GRIS, flex: '1 1 240px' }}>{explication}</span>
+        {contexte.gestion && (
+          <button type="button" className="v5-btn v5-btn-p" disabled={edition !== null} onClick={() => setEdition({ categorie, seguro: null, viaturaId: null })}>
+            {ajout}
+          </button>
+        )}
+      </div>
+      <Formulaire {...props} />
+    </>
+  )
+}
+
 function OngletViaturas(props: Readonly<PropsListe>) {
   const { contexte, isPt, edition, setEdition } = props
   const actives = useMemo(() => contexte.viaturas.filter(v => !v.retiree).sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.viaturas])
@@ -95,20 +113,14 @@ function OngletViaturas(props: Readonly<PropsListe>) {
 
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, color: GRIS, flex: '1 1 240px' }}>
-          {isPt
-            ? 'As viaturas vêm do inventário de Ferramentas e viaturas. Uma viatura que lá não esteja pode ser registada aqui pelo modelo e matrícula.'
-            : 'Les véhicules viennent du répertoire Outillage et véhicules. Un véhicule qui n’y est pas peut être saisi ici par son modèle et son immatriculation.'}
-        </span>
-        {contexte.gestion && (
-          <button type="button" className="v5-btn v5-btn-p" disabled={edition !== null} onClick={() => setEdition({ categorie: 'vehicule', seguro: null, viaturaId: null })}>
-            {isPt ? '+ Adicionar seguro de viatura' : '+ Ajouter une assurance de véhicule'}
-          </button>
-        )}
-      </div>
-
-      <Formulaire {...props} />
+      <EnTeteOnglet
+        props={props}
+        categorie="vehicule"
+        explication={isPt
+          ? 'As viaturas vêm do inventário de Ferramentas e viaturas. Uma viatura que lá não esteja pode ser registada aqui pelo modelo e matrícula.'
+          : 'Les véhicules viennent du répertoire Outillage et véhicules. Un véhicule qui n’y est pas peut être saisi ici par son modèle et son immatriculation.'}
+        ajout={isPt ? '+ Adicionar seguro de viatura' : '+ Ajouter une assurance de véhicule'}
+      />
 
       {actives.length === 0 && autres.length === 0 && !edition && (
         <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
@@ -148,24 +160,18 @@ function OngletViaturas(props: Readonly<PropsListe>) {
 }
 
 function OngletEmpresa(props: Readonly<PropsListe>) {
-  const { contexte, isPt, edition, setEdition } = props
+  const { contexte, isPt, edition } = props
   const seguros = contexte.seguros.filter(s => s.categorie === 'societe')
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, color: GRIS, flex: '1 1 240px' }}>
-          {isPt
-            ? 'Acidentes de trabalho, responsabilidade civil, seguro de obra, instalações, equipamentos…'
-            : 'Accidents du travail, responsabilité civile, tous risques chantier, locaux, matériel…'}
-        </span>
-        {contexte.gestion && (
-          <button type="button" className="v5-btn v5-btn-p" disabled={edition !== null} onClick={() => setEdition({ categorie: 'societe', seguro: null, viaturaId: null })}>
-            {isPt ? '+ Adicionar seguro da empresa' : '+ Ajouter une assurance de la société'}
-          </button>
-        )}
-      </div>
-
-      <Formulaire {...props} />
+      <EnTeteOnglet
+        props={props}
+        categorie="societe"
+        explication={isPt
+          ? 'Acidentes de trabalho, responsabilidade civil, seguro de obra, instalações, equipamentos…'
+          : 'Accidents du travail, responsabilité civile, tous risques chantier, locaux, matériel…'}
+        ajout={isPt ? '+ Adicionar seguro da empresa' : '+ Ajouter une assurance de la société'}
+      />
 
       {seguros.length === 0 && !edition && (
         <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>

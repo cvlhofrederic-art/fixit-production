@@ -37,18 +37,17 @@ const S_EMPRESA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e02'
 const S_RETIREE = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e03'
 const S_SOC_B = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e04'
 
-const lire = async () => {
-  const res = await GET(new NextRequest('https://vitfix.io/api/btp/seguros?fuseau=Europe%2FLisbon', { headers: { Authorization: 'Bearer tok' } }))
+const ROUTE = 'https://vitfix.io/api/btp/seguros'
+/** Un appel à la route : GET sans corps (fuseau de Lisbonne), POST avec. */
+async function appel(corps?: Record<string, unknown>) {
+  const jeton = { Authorization: 'Bearer tok' }
+  const res = corps === undefined
+    ? await GET(new NextRequest(`${ROUTE}?fuseau=Europe%2FLisbon`, { headers: jeton }))
+    : await POST(new NextRequest(ROUTE, { method: 'POST', headers: { ...jeton, 'Content-Type': 'application/json' }, body: JSON.stringify(corps) }))
   return { status: res.status, json: await res.json() as Record<string, any> } // eslint-disable-line @typescript-eslint/no-explicit-any -- réponse JSON lue par les tests
 }
-const envoyer = async (corps: Record<string, unknown>) => {
-  const res = await POST(new NextRequest('https://vitfix.io/api/btp/seguros', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
-    body: JSON.stringify(corps),
-  }))
-  return { status: res.status, json: await res.json() as Record<string, any> } // eslint-disable-line @typescript-eslint/no-explicit-any -- réponse JSON lue par les tests
-}
+const lire = () => appel()
+const envoyer = (corps: Record<string, unknown>) => appel(corps)
 const seguros = () => (etat.tables.seguros_btp ?? []) as Ligne[]
 const ecritures = () => etat.ecritures.filter(e => e.table === 'seguros_btp')
 

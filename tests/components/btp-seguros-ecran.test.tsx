@@ -36,19 +36,21 @@ const contexte = (autres: Partial<ContexteSeguros> = {}): ContexteSeguros => ({
 let reponses: { get: ContexteSeguros | { status: number; error: string }; post: { status: number; corps: Record<string, unknown> } }
 let envois: Array<Record<string, unknown>>
 
+/** Serveur simulé : garde chaque POST et répond `reponses.post` ; au GET, le contexte ou le refus de `reponses.get`. */
+function repondre(init?: RequestInit): Response {
+  if (init?.method === 'POST') {
+    envois.push(JSON.parse(String(init.body)))
+    return Response.json(reponses.post.corps, { status: reponses.post.status })
+  }
+  const { get } = reponses
+  return 'error' in get ? Response.json({ error: get.error }, { status: get.status }) : Response.json(get)
+}
+
 beforeEach(() => {
   etat.locale = 'pt'
   envois = []
   reponses = { get: contexte(), post: { status: 200, corps: {} } }
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      envois.push(JSON.parse(String(init.body)))
-      return new Response(JSON.stringify(reponses.post.corps), { status: reponses.post.status })
-    }
-    const get = reponses.get
-    if ('status' in get && 'error' in get) return new Response(JSON.stringify({ error: get.error }), { status: get.status })
-    return new Response(JSON.stringify(get), { status: 200 })
-  }))
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => repondre(init)))
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
