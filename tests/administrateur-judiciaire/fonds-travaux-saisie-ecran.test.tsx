@@ -190,20 +190,34 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     expect(screen.getByRole('dialog').textContent).not.toMatch(/constitué/i)
   })
 
-  it('aides des champs : destination du règlement de copropriété ; année à défaut de réception ; lots comptés à trois', async () => {
+  // Décision du 03/12/2026, point #920 · c1 B : une seule aide pour les trois nombres de lots, sous le dernier.
+  it('aides des champs : destination du règlement de copropriété ; année à défaut de réception ; une seule aide pour les trois nombres de lots', async () => {
     await rendre()
     ouvrirSaisie()
-    const aides = Array.from(screen.getByRole('dialog').querySelectorAll('.field-hint')).map((aide) => aide.textContent)
+    const aideDe = (champ: Element) => champ.querySelector('.field-hint')?.textContent ?? null
+    const aides = Array.from(screen.getByRole('dialog').querySelectorAll('.field')).map((champ) => [
+      champ.querySelector('label')?.textContent,
+      aideDe(champ),
+    ])
     expect(aides).toEqual([
-      'Destination de l’immeuble selon le règlement de copropriété, pas l’usage de fait des lots. Le fonds de travaux n’est obligatoire que si elle est d’habitation, en totalité ou en partie.',
-      'Le fonds devient obligatoire dix ans après. Vide : inconnue.',
-      'Prise en compte seulement si la date de réception est inconnue : réception supposée au plus tard le 31/12 de cette année, à confirmer. Vide : inconnue.',
-      'Pris en compte avec les lots de bureaux et de commerces, quand les trois nombres sont saisis. Vide : inconnu.',
-      'Pris en compte avec les lots de logements et de commerces, quand les trois nombres sont saisis. Vide : inconnu.',
-      'Pris en compte avec les lots de logements et de bureaux, quand les trois nombres sont saisis. Vide : inconnu.',
+      [
+        LIBELLES.destination,
+        'Destination de l’immeuble selon le règlement de copropriété, pas l’usage de fait des lots. Le fonds de travaux n’est obligatoire que si elle est d’habitation, en totalité ou en partie.',
+      ],
+      [LIBELLES.reception, 'Le fonds devient obligatoire dix ans après. Vide : inconnue.'],
+      [
+        LIBELLES.annee,
+        'Prise en compte seulement si la date de réception est inconnue : réception supposée au plus tard le 31/12 de cette année, à confirmer. Vide : inconnue.',
+      ],
+      [LIBELLES.logements, null],
+      [LIBELLES.bureaux, null],
+      [
+        LIBELLES.commerces,
+        'Les trois nombres de lots servent ensemble : s’il en manque un, aucun n’est pris en compte. Aucun lot de ce type : saisir 0. Vide : inconnu.',
+      ],
     ])
     // L. 1965 art. 14-2-1, I : « à destination totale ou partielle d'habitation », pas l'usage.
-    expect(screen.getByRole('dialog').textContent).not.toMatch(/à usage d.habitation|pas encore pris en compte/)
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/à usage d.habitation|pas encore pris en compte|Pris en compte avec les lots/)
   })
 
   it('habitation et réception de plus de dix ans : enregistré dans « immeubles », fonds obligatoire, compte à ouvrir signalé', async () => {

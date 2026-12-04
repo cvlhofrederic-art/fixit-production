@@ -21,27 +21,35 @@ import {
  * sur le champ (validity.badInput) et transmise comme telle au domaine, qui la refuse, au lieu d'être enregistrée en
  * silence comme « non renseigné ».
  * Le formulaire s'ouvre depuis le bandeau (décision du 02/12/2026, #920 · 1, choix A) ; textes validés le même jour
- * (#920 · 4, choix A). 🔵 Libellés et aides des trois champs ajoutés, et nouvelle aide des lots de bureaux : proposés, à
- * valider par le référent métier.
+ * (#920 · 4, choix A). Noms, ordre et aides des champs validés le 03/12/2026 (point #920 · c1 B), avec une seule aide
+ * pour les trois nombres de lots.
  */
 
 const DESTINATIONS = Object.entries(DESTINATIONS_IMMEUBLE) as [DestinationImmeuble, { libelle: string }][]
 
 type CleNombre = 'anneeConstruction' | 'lotsLogements' | 'lotsBureaux' | 'lotsCommerces'
 
-const aideLots = (autres: string): string => `Pris en compte avec les lots de ${autres}, quand les trois nombres sont saisis. Vide : inconnu.`
+/**
+ * Aide commune aux trois nombres de lots, écrite une seule fois, sous le dernier (décision du 03/12/2026, point #920 · c1
+ * B) : elle dit que les trois servent ensemble et qu'un 0 se saisit.
+ */
+const AIDE_LOTS =
+  'Les trois nombres de lots servent ensemble : s’il en manque un, aucun n’est pris en compte. Aucun lot de ce type : saisir 0. Vide : inconnu.'
 
-/** Champs en nombre, dans l'ordre du formulaire (les lots dans l'ordre de la loi n° 2021-1104, art. 171, VI). */
-const CHAMPS_NOMBRE: readonly { cle: CleNombre; nom: string; libelle: string; aide: string }[] = [
+/**
+ * Champs en nombre, dans l'ordre du formulaire (les lots dans l'ordre de la loi n° 2021-1104, art. 171, VI) ; sans
+ * `aide`, le champ n'en a pas.
+ */
+const CHAMPS_NOMBRE: readonly { cle: CleNombre; nom: string; libelle: string; aide?: string }[] = [
   {
     cle: 'anneeConstruction',
     nom: 'immeuble-annee-construction',
     libelle: 'Année de construction',
     aide: 'Prise en compte seulement si la date de réception est inconnue : réception supposée au plus tard le 31/12 de cette année, à confirmer. Vide : inconnue.',
   },
-  { cle: 'lotsLogements', nom: 'immeuble-lots-logements', libelle: 'Lots de logements', aide: aideLots('bureaux et de commerces') },
-  { cle: 'lotsBureaux', nom: 'immeuble-lots-bureaux', libelle: 'Lots de bureaux', aide: aideLots('logements et de commerces') },
-  { cle: 'lotsCommerces', nom: 'immeuble-lots-commerces', libelle: 'Lots de commerces', aide: aideLots('logements et de bureaux') },
+  { cle: 'lotsLogements', nom: 'immeuble-lots-logements', libelle: 'Lots de logements' },
+  { cle: 'lotsBureaux', nom: 'immeuble-lots-bureaux', libelle: 'Lots de bureaux' },
+  { cle: 'lotsCommerces', nom: 'immeuble-lots-commerces', libelle: 'Lots de commerces', aide: AIDE_LOTS },
 ]
 
 interface Valeurs extends Record<CleNombre, string> {
