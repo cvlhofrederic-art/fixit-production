@@ -41,6 +41,15 @@ export const SECTIONS_SOCIETE_BTP: ReadonlySet<string> = new Set([
   'wallet', 'seguros', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
   'portfolio', 'parrainage',
   'settings', 'modules', 'help',
+  // « Mon espace salarié » (04/12/2026) : fiches de paie, contrat, heures et droits de l'employé connecté.
+  'espace_salarie',
   // Agents IA (rubrique « Agents IA » du menu, 28/11/2026) : hors matrice des droits, fermés au salarié de terrain.
   ...SECTIONS_AGENTS_BTP,
 ])
+
+/**
+ * Sections réservées aux sous-comptes de la société (employés invités, quel que soit leur rôle) : hors matrice des droits,
+ * ouvertes au salarié de terrain comme aux autres, fermées au gérant (le compte de la société et le co-gérant), qui gère
+ * les documents de chacun depuis Équipes. « Mon espace salarié » : ses documents, son contrat, ses heures, ses droits.
+ */
+export const SECTIONS_DES_SOUS_COMPTES: ReadonlySet<string> = new Set(['espace_salarie'])

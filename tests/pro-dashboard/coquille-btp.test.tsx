@@ -503,6 +503,30 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(proprietesRecues(mocks.etat, 'MeteoChantierSection')).toMatchObject({ importDevis: false, gestionChantiers: false })
   })
 
+  // « Mon espace salarié » (04/12/2026) : ouvert à tout sous-compte, même rechargé par son adresse ; fermé au gérant.
+  it.each(['OUVRIER', 'SECRETAIRE'] as const)('%s, ?p=espace_salarie : son espace affiché, adresse inchangée', async (role) => {
+    const { container } = await ouvrir(droitsDe(role), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('EspaceSalarieSection')])
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar')).toMatchObject({ espaceSalarie: true })
+  })
+
+  it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
+    // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+  })
+
+  it('compte de la société, ?p=espace_salarie : retour à l’accueil, sans entrée de menu', async () => {
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: 'GERANT' })
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=espace_salarie' })
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(expect.anything(), '', '/fr/pro/dashboard'))
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar')).toMatchObject({ espaceSalarie: false })
+  })
+
   it('secrétaire, ?p=modules : ouvert comme avant, menu complet, Fixy présent', async () => {
     const { container } = await ouvrir(droitsDe('SECRETAIRE'), { adresse: 'p=modules' })
     await attendre(30)
