@@ -321,13 +321,25 @@ describe('D-BANQUE — contrôle des comptes d\'un mandat', () => {
     expect(anomalies[0].fondement).toBeNull()
   })
 
-  it('un compte repris soldé ne déclenche rien', () => {
+  it('un compte repris soldé mais encore ouvert : rappel « clôturer » seul, sans texte cité (décision du 02/12/2026, #912 point 8)', () => {
     const anomalies = controlerComptesMandat({
       mode: 'compte_separe_syndicat',
       fondsTravaux: false,
       comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, soldeCentimes: 0 })],
     })
-    expect(anomalies).toEqual([])
+    expect(anomalies).toHaveLength(1)
+    expect(anomalies[0]).toMatchObject({ code: 'compte_repris_a_cloturer', gravite: 'alerte', fondement: null })
+  })
+
+  it('un compte repris au solde inconnu (null), ou clôturé, ne déclenche rien', () => {
+    for (const surcharge of [{ soldeCentimes: null }, { soldeCentimes: 152_000, actif: false }])
+      expect(
+        controlerComptesMandat({
+          mode: 'compte_separe_syndicat',
+          fondsTravaux: false,
+          comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, ...surcharge })],
+        }),
+      ).toEqual([])
   })
 
   it('le mode centralisateur demande un sous-compte du cabinet, sans IBAN propre', () => {

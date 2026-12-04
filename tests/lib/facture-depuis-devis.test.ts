@@ -488,3 +488,59 @@ describe('controlerAcompteSurDevis — garde-fous de l\'acompte émis en un clic
     expect(!r.ok && r.message).toContain('AC-2026-001')
   })
 })
+
+// Méthode pro (03/12/2026) : la fin des travaux saisie dans la fenêtre « Facturer » est la date de prestation de la
+// facture totale, entre le début du chantier du devis et aujourd'hui (AUJOURD_HUI = 2026-10-04).
+describe('buildFactureDepuisDevis — fin des travaux saisie', () => {
+  const avecFin = (dateFinTravaux: string, devis: Doc = { ...DEVIS, prestationDate: '2026-09-01' }) =>
+    buildFactureDepuisDevis(devis, { ...options(), dateFinTravaux })
+
+  it('fin saisie entre le début et aujourd\'hui : date de prestation de la facture, facture datée du jour', () => {
+    const r = avecFin('2026-09-25')
+    expect(r.ok && r.payload.prestationDate).toBe('2026-09-25')
+    expect(r.ok && r.payload.docDate).toBe(AUJOURD_HUI)
+  })
+
+  it('bornes comprises : le jour du début et aujourd\'hui', () => {
+    expect((r => r.ok && r.payload.prestationDate)(avecFin('2026-09-01'))).toBe('2026-09-01')
+    expect((r => r.ok && r.payload.prestationDate)(avecFin(AUJOURD_HUI))).toBe(AUJOURD_HUI)
+  })
+
+  it('vide ou absente : aujourd\'hui, comme avant', () => {
+    expect((r => r.ok && r.payload.prestationDate)(avecFin(''))).toBe(AUJOURD_HUI)
+    const sansOption = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-09-01' }, options())
+    expect(sansOption.ok && sansOption.payload.prestationDate).toBe(AUJOURD_HUI)
+  })
+
+  it('fin dans le futur : refus (FR et PT), renvoi vers l\'acompte', () => {
+    expect(avecFin('2026-10-05')).toMatchObject({ ok: false, erreur: 'fin_travaux_future' })
+    const fr = avecFin('2026-10-05')
+    expect(!fr.ok && fr.message).toBe('La fin des travaux (05/10/2026) ne peut pas être postérieure à aujourd\'hui : avant la fin, émettez une facture d\'acompte.')
+    const pt = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-09-01' }, { ...options(), dateFinTravaux: '2026-10-05', locale: 'pt' })
+    expect(!pt.ok && pt.message).toBe('A conclusão da obra (05/10/2026) não pode ser posterior a hoje: antes da conclusão, emita uma fatura de adiantamento.')
+  })
+
+  it('fin avant le début du chantier : refus (FR et PT)', () => {
+    const fr = avecFin('2026-08-31')
+    expect(fr).toMatchObject({ ok: false, erreur: 'fin_avant_debut' })
+    expect(!fr.ok && fr.message).toBe('La fin des travaux ne peut pas précéder le début du chantier (01/09/2026).')
+    const pt = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '2026-09-01' }, { ...options(), dateFinTravaux: '2026-08-31', locale: 'pt' })
+    expect(!pt.ok && pt.message).toBe('A conclusão da obra não pode ser anterior ao início (01/09/2026).')
+  })
+
+  it('devis sans début du chantier : borne basse = date du devis (12/09/2026), faute de frappe sur l\'année refusée', () => {
+    const r = avecFin('2026-09-20', { ...DEVIS, prestationDate: '' })
+    expect(r.ok && r.payload.prestationDate).toBe('2026-09-20')
+    expect((x => x.ok && x.payload.prestationDate)(avecFin('2026-09-12', { ...DEVIS, prestationDate: '' }))).toBe('2026-09-12')
+    const avant = avecFin('2025-09-20', { ...DEVIS, prestationDate: '' })
+    expect(avant).toMatchObject({ ok: false, erreur: 'fin_avant_devis' })
+    expect(!avant.ok && avant.message).toBe('La fin des travaux ne peut pas précéder la date du devis (12/09/2026).')
+    const pt = buildFactureDepuisDevis({ ...DEVIS, prestationDate: '' }, { ...options(), dateFinTravaux: '2025-09-20', locale: 'pt' })
+    expect(!pt.ok && pt.message).toBe('A conclusão da obra não pode ser anterior à data do orçamento (12/09/2026).')
+  })
+
+  it('devis sans date du tout (ancien) : toute fin passée est acceptée', () => {
+    const r = avecFin('2026-01-15', { ...DEVIS, prestationDate: '', docDate: '' })
+    expect(r.ok && r.payload.prestationDate).toBe('2026-01-15')
+  })
+})

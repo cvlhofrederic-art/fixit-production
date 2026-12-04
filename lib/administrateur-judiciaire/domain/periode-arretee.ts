@@ -84,11 +84,23 @@ export function lignesEnPeriodeArretee(
   }
 }
 
+/** Opération refusée sur une période arrêtée : l'import d'un relevé, ou l'annulation d'un relevé importé par erreur. */
+export type OperationSurPeriodeArretee = 'import' | 'annulation'
+
+/** Ce que le motif dit selon l'opération : ce qui n'est pas fait, et ce qui se fera une fois les arrêtés déclôturés. */
+const TEXTES_OPERATION: Record<OperationSurPeriodeArretee, { rienNEstFait: string; ensuite: string; pour: string }> = {
+  import: { rienNEstFait: 'Aucune ligne du relevé n’est importée', ensuite: 'importer le relevé en entier', pour: 'Pour importer le relevé en entier' },
+  annulation: { rienNEstFait: 'Rien n’est annulé', ensuite: 'annuler le relevé', pour: 'Pour annuler le relevé' },
+}
+
 /**
  * Motif du refus, tel que l'écran et la base le disent : lignes concernées, date de l'arrêté, quoi faire. Plusieurs
  * arrêtés clôturés concernés : leur nombre, le plus ancien, et ce que leur déclôture demande (voir l'en-tête).
+ * `operation` : l'import par défaut (textes inchangés) ; l'annulation d'un relevé importé par erreur (décision du
+ * 28/11/2026, point #858 · 9 A) a la même règle et la même marche à suivre, avec ses propres verbes.
  */
-export function motifPeriodeArretee(constat: LignesEnPeriodeArretee): string {
+export function motifPeriodeArretee(constat: LignesEnPeriodeArretee, operation: OperationSurPeriodeArretee = 'import'): string {
+  const textes = TEXTES_OPERATION[operation]
   const dateArrete = dateIsoVersFr(constat.dateArrete)
   const lignes = constat.lignes > 1 ? `${constat.lignes} lignes sont datées` : `${constat.lignes} ligne est datée`
   if (constat.arretesConcernes > 1) {
@@ -96,7 +108,7 @@ export function motifPeriodeArretee(constat: LignesEnPeriodeArretee): string {
     return (
       `${lignes} au plus tard du ${dateArrete}, date du dernier arrêté clôturé de ce compte, et ${constat.arretesConcernes} arrêtés ` +
       `clôturés sont concernés, jusqu’à celui du ${dateIsoVersFr(constat.plusAncienArrete)}. ` +
-      'Aucune ligne du relevé n’est importée, et déclôturer le dernier arrêté ne suffit pas. Pour importer le relevé en entier : ' +
+      `${textes.rienNEstFait}, et déclôturer le dernier arrêté ne suffit pas. ${textes.pour} : ` +
       `${dAbord}déclôturer ces arrêtés un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de ` +
       'déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
     )
@@ -107,7 +119,7 @@ export function motifPeriodeArretee(constat: LignesEnPeriodeArretee): string {
       : `abandonner d’abord l’arrêté en cours du ${dateIsoVersFr(constat.arreteEnCours)}, déclôturer celui du ${dateArrete}`
   return (
     `${lignes} au plus tard du ${dateArrete}, date du dernier arrêté clôturé de ce compte. ` +
-    `Aucune ligne du relevé n’est importée : ${quoiFaire}, puis importer le relevé en entier.`
+    `${textes.rienNEstFait} : ${quoiFaire}, puis ${textes.ensuite}.`
   )
 }
 

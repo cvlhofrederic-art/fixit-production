@@ -82,7 +82,7 @@ beforeEach(async () => {
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 afterEach(() => cleanup())
@@ -260,7 +260,7 @@ describe('écran : relevé déjà importé et période arrêtée, ensemble', () 
     await cloturerAu('2026-10-02')
     await cloturerCompteBancaire(banqueId)
     const avant = await etatDeLaFiche()
-    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await rendre()
     analyser(CSV)
     // « 1 avertissement » : solde d'ouverture à saisir sur la fiche recréée (q858b-01 A, décision du 02/12/2026).
@@ -277,7 +277,7 @@ describe('écran : relevé déjà importé et période arrêtée, ensemble', () 
     const CSV = 'Date;Libellé;Montant\n02/10/2026;VIR CHARGES;450,00\n05/10/2026;VIR SEPA;350,00'
     await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await cloturerCompteBancaire(banqueId)
-    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     const ouvert = await ouvrirArreteCompte(recree.id, { dateArrete: '2026-10-02', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(ouvert.id)
     await rendre()

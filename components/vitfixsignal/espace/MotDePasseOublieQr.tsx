@@ -14,10 +14,11 @@
 // - Le lien de l'e-mail ouvre la page commune /auth/update-password/ ; depuis la PR 2 (lot 6), un gestionnaire en
 //   revient vers la connexion de SON cabinet (connexionApresMotDePasseQr) ; tout autre compte, vers la connexion
 //   générale, comme avant.
-// Styles de l'espace (Champ, CLASSES_SAISIE, Bouton, Encadre) : aucun nouveau système visuel.
+// Styles de l'espace (Champ, CLASSES_SAISIE_QR, Bouton, Encadre) : aucun nouveau système visuel.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Bouton, CLASSES_SAISIE, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_LIEN_QR, CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import {
   ROUTE_LIEN_MOT_DE_PASSE_QR, TEXTES_CONNEXION_QR, classerReponseLienMotDePasseQr, resumeErreurConnexionQr,
   validerEmailConnexionQr, type ResultatLienMotDePasseQr,
@@ -29,7 +30,7 @@ const ID_EMAIL = 'qr-oubli-email'
 
 /** Classes du lien-bouton de la page de connexion (« Mot de passe oublié ? », retour) : texte souligné, 44 px. */
 export const CLASSES_LIEN_CONNEXION_QR =
-  'inline-flex min-h-[44px] items-center text-sm font-semibold text-[#0D1B2E] underline underline-offset-4 hover:text-[#6F5313] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C] disabled:cursor-not-allowed disabled:opacity-50'
+  CLASSES_LIEN_QR + ' disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Demande du lien ; une exception (réseau coupé) vaut « indisponible ». */
 async function demanderLien(email: string): Promise<ResultatLienMotDePasseQr> {
@@ -97,14 +98,14 @@ export default function MotDePasseOublieQr({ email, onEmail, onRetour }: Readonl
 
   return (
     <section aria-labelledby={ID_TITRE} className="mt-6">
-      <h2 id={ID_TITRE} ref={refTitre} tabIndex={-1} className="font-serif text-xl text-[#0D1B2E] outline-none">{T.titre}</h2>
+      <h2 id={ID_TITRE} ref={refTitre} tabIndex={-1} className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] outline-none">{T.titre}</h2>
       {envoye ? (
         <div ref={refEnvoye} tabIndex={-1} className="mt-4 outline-none">
           <Encadre ton="succes">{T.envoye}</Encadre>
         </div>
       ) : (
         <>
-          <p className="mt-2 text-base text-[#4A5E78]">{T.aide}</p>
+          <p className="mt-2 text-base text-[#555555]">{T.aide}</p>
           {erreurGenerale && <Encadre ton="erreur" className="mt-4">{erreurGenerale}</Encadre>}
           <form noValidate onSubmit={(evenement) => { void soumettre(evenement) }} className="mt-4 space-y-5">
             <Champ id={ID_EMAIL} etiquette={TEXTES_CONNEXION_QR.email} erreur={erreurEmail}>
@@ -121,7 +122,7 @@ export default function MotDePasseOublieQr({ email, onEmail, onRetour }: Readonl
                 value={email}
                 onChange={(e) => onEmail(e.target.value)}
                 {...(erreurEmail ? { 'aria-invalid': true, 'aria-describedby': `${ID_EMAIL}-aide` } : {})}
-                className={CLASSES_SAISIE}
+                className={CLASSES_SAISIE_QR}
               />
             </Champ>
             <Bouton variante="principal" type="submit" icone="envoyer" pleineLargeur disabled={envoi}>

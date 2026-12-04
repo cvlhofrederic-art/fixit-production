@@ -4634,6 +4634,8 @@
     "validityDays": "Validade (dias)",
     "prestationDate": "Data da prestação",
     "prestationDateHint": "Data em que os trabalhos foram realizados (pode ser diferente)",
+    "startDate": "Início dos trabalhos",
+    "startDateHint": "Opcional — aparece no PDF",
     "executionDelay": "Prazo de execução",
     "workingDays": "dias úteis",
     "calendarDays": "dias corridos",

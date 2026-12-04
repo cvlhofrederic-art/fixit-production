@@ -7,7 +7,7 @@
 
 import { useId, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { CLASSES_SAISIE } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { TEXTES_GESTION_QR as G } from '@/lib/vitfixsignal/affichage-gestion'
 import type { CoproprieteQr, GestionnaireResumeQr } from '@/lib/vitfixsignal/types'
 
@@ -38,34 +38,34 @@ function ChoixMultipleQr({ legende, options, selection, onChange, vide }: Readon
 
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1 text-base font-semibold text-[#0D1B2E]">{legende}</legend>
+      <legend className="mb-1 text-base font-semibold text-[#0D0D0D]">{legende}</legend>
       {options.length === 0 ? (
-        <p className="text-sm text-[#4A5E78]">{vide ?? G.choix.aucun}</p>
+        <p className="text-sm text-[#555555]">{vide ?? G.choix.aucun}</p>
       ) : (
         <>
           {options.length > SEUIL_RECHERCHE && (
             <input
               type="search" id={`${idBase}-recherche`} value={recherche} onChange={(e) => setRecherche(e.target.value)}
-              placeholder={G.choix.rechercher} aria-label={`${G.choix.rechercher} : ${legende}`} className={CLASSES_SAISIE}
+              placeholder={G.choix.rechercher} aria-label={`${G.choix.rechercher} : ${legende}`} className={CLASSES_SAISIE_QR}
             />
           )}
-          <ul className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-[#E4DDD0] bg-white p-2">
+          <ul className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-[#EFEFEF] bg-white p-2">
             {visibles.map((o) => (
               <li key={o.id}>
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-base text-[#0D1B2E] hover:bg-[#F7F4EE]">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-base text-[#0D0D0D] hover:bg-[#FAFAFA]">
                   <input
                     type="checkbox" checked={choisis.has(o.id)} onChange={(e) => basculer(o.id, e.target.checked)}
-                    className="h-5 w-5 shrink-0 accent-[#C9A84C]"
+                    className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                   />
                   <span className="min-w-0">
                     <span className="block">{o.libelle}</span>
-                    {o.detail && <span className="block text-sm text-[#4A5E78]">{o.detail}</span>}
+                    {o.detail && <span className="block text-sm text-[#555555]">{o.detail}</span>}
                   </span>
                 </label>
               </li>
             ))}
           </ul>
-          <p className="text-sm text-[#4A5E78]">{remplir(G.choix.selection, { n: selection.length })}</p>
+          <p className="text-sm text-[#555555]">{remplir(G.choix.selection, { n: selection.length })}</p>
         </>
       )}
     </fieldset>

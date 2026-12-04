@@ -129,8 +129,8 @@ function pageGenerique(cas: CasPageGenerique): NextResponse {
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="no-referrer">'
     + `<title>${t.titre}</title></head>`
-    + '<body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1F2D3D;line-height:1.5">'
-    + `<h1 style="font-size:1.5rem;color:#0D1B2E">${t.titre}</h1><p>${t.fr}</p><p lang="pt">${t.pt}</p></body></html>`
+    + '<body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#333333;line-height:1.5">'
+    + `<h1 style="font-size:1.5rem;color:#0D0D0D">${t.titre}</h1><p>${t.fr}</p><p lang="pt">${t.pt}</p></body></html>`
   const reponse = new NextResponse(html, {
     status: t.status,
     headers: {

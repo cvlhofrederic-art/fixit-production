@@ -112,7 +112,7 @@ describe('écriture des arrêtés : les deux règles s’appliquent quel que soi
     await initialiserBaseDemo()
     useDonneesStore.setState({ loaded: false, loading: false })
     await useDonneesStore.getState().loadAll()
-    banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })).id
+    banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
   })
 
   it('ouvrirArreteCompte refuse une date après le jour de l’application (date figée en démonstration) ; rien n’est écrit', async () => {

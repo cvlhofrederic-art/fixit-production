@@ -8,8 +8,9 @@ import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import {
-  documentsPourSynthese, estAnnule, estDevisSigne, estDuType, estFacturePayee, facturesDuChiffreAffaires,
+  documentsPourSynthese, estAnnule, estDevisSigne, estDuType,
 } from '@/lib/documents/liste-effective'
+import { chiffresDesFactures, totalHT } from '@/lib/documents/encaissements'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 
 async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 'Erreur lors de l\'export') {
@@ -440,7 +441,12 @@ function PageHeader({ title, subtitle, actionLabel, onAction }: { title: string;
    Uses Supabase bookings when available, falls back to
    localStorage documents/chantiers for demo accounts.
    ═══════════════════════════════════════════════════════ */
-interface LocalDoc { docType: string; docNumber?: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number; docTitle?: string; clientName?: string }
+interface LocalDoc {
+  docType: string; docNumber?: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number
+  docTitle?: string; clientName?: string
+  /** Acompte émis sur une facture : 'acompte' et le numéro de cette facture (lib/documents/encaissements.ts). */
+  factureSubType?: string; parentInvoiceNumber?: string
+}
 interface LocalExpense { amount?: string | number; date?: string; category?: string }
 
 /**
@@ -492,7 +498,7 @@ function documentsDuPerimetre(
  * de page, et « Factures en attente » retombait à 0 € pendant que le taux de recouvrement, lui, la comptait. Deux
  * chiffres de la même carte se contredisaient selon qu'on venait d'émettre ou qu'on avait rechargé.
  */
-function estFactureEnvoyee(statut: string | undefined): boolean {
+function estFactureEnvoyee(statut: string | null | undefined): boolean {
   return statut === 'envoye' || statut === 'pending'
 }
 
@@ -580,15 +586,16 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   // sans filtre de statut : une facture annulée entrait donc dans le CA du mois et faisait baisser le
   // recouvrement, alors que le tableau des encaissements, juste à côté, l'écartait déjà. Deux chiffres du même
   // écran se contredisaient — invisible tant qu'un artisan lisait une clé vide.
+  // Une facture réglée par des acomptes émis sur elle (« → Acompte ») compte une seule fois : la facture porte le
+  // chiffre d'affaires, ses acomptes payés en sont les encaissements (lib/documents/encaissements.ts).
   const devis = docs.filter(d => estDuType(d, 'devis') && !estAnnule(d))
-  const factures = facturesDuChiffreAffaires(docs)
+  const { factures, facturesPayees, encaissements } = chiffresDesFactures(docs, estFactureEnvoyee)
   const signedDevis = devis.filter(d => estDevisSigne(d.status))
-  const paidFactures = factures.filter(d => estFacturePayee(d.status))
 
   // KPIs — computed from best available source
   const caTotal = hasBookings
     ? totalRevenue
-    : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+    : totalHT(encaissements)
   const activeChantiers = hasBookings
     ? bookings.filter(b => b.status === 'confirmed' || b.status === 'pending').length
     // `chantiersBase.length > 0 ?` et non `chantiersActifs ||` : un décompte de ZÉRO est une réponse, pas une
@@ -667,7 +674,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         <div className="v5-kpi hl">
           <div className="v5-kpi-l">{isPt ? 'Faturação total' : 'CA facturé'}</div>
           <div className="v5-kpi-v">{formatPrice(caTotal, locale)}</div>
-          <div className="v5-kpi-s">{paidFactures.length + factures.filter(f => estFactureEnvoyee(f.status)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
+          <div className="v5-kpi-s">{facturesPayees.length + factures.filter(f => estFactureEnvoyee(f.status)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{isPt ? 'Obras ativas' : 'Chantiers actifs'}</div>
@@ -787,15 +794,14 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
   const hasBookings = completedBookings.length > 0 || pendingBookings.length > 0
 
   // Mêmes règles que dans StatsV5 : une facture annulée n'est pas un chiffre d'affaires, et « pending » est
-  // l'écriture en base de « envoye ».
-  const factures = facturesDuChiffreAffaires(docs)
-  const paidFactures = factures.filter(d => estFacturePayee(d.status))
-  const pendingFactures = factures.filter(d => estFactureEnvoyee(d.status))
+  // l'écriture en base de « envoye ». Et la même règle pour une facture réglée par des acomptes émis sur elle :
+  // facturée une fois, encaissée par ses acomptes payés puis pour son reste, en attente pour son reste seulement.
+  const { factures, encaissements, enAttente } = chiffresDesFactures(docs, estFactureEnvoyee)
 
-  const caYear = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const caYear = hasBookings ? totalRevenue : totalHT(encaissements)
   const pendingAmount = hasBookings
     ? pendingBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
-    : pendingFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+    : totalHT(enAttente)
 
   const now = new Date()
   const currentMonth = now.getMonth()
@@ -812,19 +818,19 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     monthlyEncaissements = monthlyBk.reduce((s, b) => s + (b.price_ttc || 0), 0)
     monthlyCount = monthlyBk.length
   } else {
-    const monthlyFac = paidFactures.filter(f => {
+    const monthlyFac = encaissements.filter(({ document: f }) => {
       if (!f.docDate) return false
       const fd = new Date(f.docDate)
       return fd.getMonth() === currentMonth && fd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyFac.reduce((s, f) => s + docRevenueHT(f), 0)
+    monthlyEncaissements = totalHT(monthlyFac)
     monthlyCount = monthlyFac.length
   }
 
   const totalBilled = hasBookings
     ? bookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
     : factures.reduce((s, f) => s + docRevenueHT(f), 0)
-  const totalPaid = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const totalPaid = hasBookings ? totalRevenue : totalHT(encaissements)
   const recouvrementPct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 100
 
   // Recent encaissements — from bookings or factures
@@ -843,10 +849,13 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     // tableau était VIDE — il lisait une clé que rien n'écrit — et le réveiller tel quel y aurait affiché toutes
     // ses factures, l'annulée et l'émise non payée comprises, en vert et précédées d'un « + », comme de l'argent
     // encaissé. Il n'y avait donc aucun comportement à préserver, seulement un affichage faux à ne pas créer.
-    const encaissees = paidFactures
-    encaissees.sort((a, b) => new Date(b.docDate || '').getTime() - new Date(a.docDate || '').getTime())
+    //
+    // Une facture réglée par des acomptes émis sur elle : chaque acompte payé est une ligne, et la facture n'en est
+    // une que pour son reste (aucune si ses acomptes la couvrent).
+    const encaissees = [...encaissements]
+    encaissees.sort((a, b) => new Date(b.document.docDate || '').getTime() - new Date(a.document.docDate || '').getTime())
       .slice(0, 10)
-      .forEach(f => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: docRevenueHT(f) }))
+      .forEach(({ document: f, montantHT }) => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: montantHT }))
   }
 
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
@@ -871,7 +880,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.facturesEnAttente')}</div>
           <div className="v5-kpi-v">{formatPrice(pendingAmount, locale)}</div>
-          <div className="v5-kpi-s">{hasBookings ? pendingBookings.length : pendingFactures.length} {(hasBookings ? pendingBookings.length : pendingFactures.length) > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
+          <div className="v5-kpi-s">{hasBookings ? pendingBookings.length : enAttente.length} {(hasBookings ? pendingBookings.length : enAttente.length) > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.recouvrement')}</div>
