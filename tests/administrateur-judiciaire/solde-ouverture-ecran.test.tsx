@@ -560,8 +560,12 @@ describe('Solde d’ouverture : rapprochement', () => {
   })
 
   describe('refus qui disent comment déclôturer plusieurs arrêtés (q858b-02 A, décision du 02/12/2026)', () => {
-    /** Le compte est nommé comme dans les listes de comptes de l'écran : son nom et la fin de son IBAN. */
-    const TITRE_REFUS = 'Enregistrement impossible : Compte principal · …0189'
+    /**
+     * Le compte est nommé comme dans les listes de comptes de l'écran : son nom et la fin de son IBAN. « … » et les quatre
+     * chiffres sont joints (U+2060) : ils ne se séparent pas en bout de ligne (décision du 03/12/2026, point #934 · c4 A).
+     */
+    const fin = (chiffres: string) => `…\u2060${chiffres}`
+    const TITRE_REFUS = `Enregistrement impossible : Compte principal · ${fin('0189')}`
 
     /** Compte à deux arrêtés clôturés (15/05 et 31/05/2026), sans ou avec solde d'ouverture. */
     async function deuxArretesClotures(soldeOuverture?: { montant: string; au: string }, saisie: Partial<SaisieCompteBancaire> = {}) {
@@ -673,7 +677,7 @@ describe('Solde d’ouverture : rapprochement', () => {
         fireEvent.click(screen.getByRole('button', { name: `Modifier ${compte}` }))
         saisirOuverture('1329,50', '2026-05-01')
         await cliquerEnregistrer()
-        await waitFor(() => expect(titres()).toContain(`Enregistrement impossible : ${compte} · …${compte === 'Compte principal' ? '0189' : '2606'}`))
+        await waitFor(() => expect(titres()).toContain(`Enregistrement impossible : ${compte} · ${fin(compte === 'Compte principal' ? '0189' : '2606')}`))
         fireEvent.click(dialogue().getByRole('button', { name: 'Annuler' }))
         await patienter()
       }
@@ -714,7 +718,7 @@ describe('Solde d’ouverture : rapprochement', () => {
         await patienter()
         expect(titres()).toEqual([TITRE_REFUS])
         await refuser('Fonds de travaux')
-        expect(titres()).toEqual(['Enregistrement impossible : Fonds de travaux · …2606'])
+        expect(titres()).toEqual([`Enregistrement impossible : Fonds de travaux · ${fin('2606')}`])
         fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
         expect(refusAffiches()).toEqual([])
       })

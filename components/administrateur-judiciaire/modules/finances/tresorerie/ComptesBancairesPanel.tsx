@@ -7,6 +7,7 @@ import {
   nomDuCompte,
   type CompteBancaireModalProps,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
+import { textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { eurosArrete } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
 import { libelleCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
 import { avertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
@@ -368,7 +369,8 @@ function useRefusARelire(coproId: string | undefined) {
 
   return {
     afficher: (compte: CompteAffiche, desc: string) => {
-      const title = `Enregistrement impossible : ${libelleCompte(compte)}`
+      // « … » et les quatre chiffres de l'IBAN restent ensemble en bout de ligne (décision du 03/12/2026, point #934 · c4 A).
+      const title = `Enregistrement impossible : ${textePourEcran(libelleCompte(compte))}`
       if (coproAffichee.current !== coproId) {
         push({ kind: 'warn', title, desc })
         return

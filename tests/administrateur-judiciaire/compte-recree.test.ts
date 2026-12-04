@@ -74,13 +74,24 @@ const avertir = (
     ...suite,
   })
 
-const TITRE = 'Un compte clôturé a le même IBAN : « Compte principal ».'
+/**
+ * Nom entre guillemets, chacun recollé au mot par une espace insécable (U+00A0) : il ne reste pas seul en bout de ligne
+ * (décision du 03/12/2026, point #934 · c4 A).
+ */
+const g = (texte: string) => `«\u00A0${texte}\u00A0»`
+const TITRE = `Un compte clôturé a le même IBAN : ${g('Compte principal')}.`
 const CONSEIL =
   'L’argent resté sur lui ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque à la fin du 12/05/2026 (dernier jour connu du compte clôturé).'
 
 describe('avertissement du compte recréé (avertissementCompteRecree)', () => {
   it('compte clôturé du même IBAN qui porte des lignes : dit de saisir le solde d’ouverture, à la fin du dernier jour connu', () => {
     expect(avertir([banque('B1')])).toEqual({ titre: TITRE, conseil: CONSEIL })
+  })
+
+  it('guillemets du nom recollés par des espaces insécables, texte inchangé à part cela (décision du 03/12/2026, point #934 · c4 A)', () => {
+    const titre = avertir([banque('B1')])?.titre ?? ''
+    expect(titre).toBe('Un compte clôturé a le même IBAN : «\u00A0Compte principal\u00A0».')
+    expect(titre.replaceAll('\u00A0', ' ')).toBe('Un compte clôturé a le même IBAN : « Compte principal ».')
   })
 
   it('même IBAN écrit autrement (espaces, minuscules), d’un côté ou de l’autre : reconnu', () => {
@@ -117,7 +128,7 @@ describe('avertissement du compte recréé (avertissementCompteRecree)', () => {
     const autre = banque('B2', { libelle: '', nature: 'repris_ancien_gestionnaire' })
     const vide = banque('B3', { libelle: 'Jamais servi' })
     expect(avertir([banque('B1'), autre, vide], [...LIGNES_CLOTURE, ecriture('B2', '2026-03-31', 80)])).toEqual({
-      titre: "Des comptes clôturés ont le même IBAN : « Compte principal », « Compte repris de l'ancien syndic ou administrateur ».",
+      titre: `Des comptes clôturés ont le même IBAN : ${g('Compte principal')}, ${g("Compte repris de l'ancien syndic ou administrateur")}.`,
       conseil:
         'L’argent resté sur eux ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque à la fin du 12/05/2026 (dernier jour connu des comptes clôturés).',
     })
@@ -234,7 +245,7 @@ describe('analyse d’un relevé : avertissements qui suivent le solde d’ouver
     ],
   })
   const recree = { titre: TITRE, conseil: CONSEIL }
-  const RECREE = `${TITRE} ${CONSEIL} Le faire avec « Modifier », dans « Comptes bancaires du mandat ».`
+  const RECREE = `${TITRE} ${CONSEIL} Le faire avec ${g('Modifier')}, dans ${g('Comptes bancaires du mandat')}.`
 
   it('calcul inchangé (q858-08 C) : les deux lignes déjà sur la fiche clôturée restent écartées', () => {
     expect(analyse.doublons).toHaveLength(2)

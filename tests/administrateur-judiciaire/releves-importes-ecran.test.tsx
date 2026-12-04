@@ -641,7 +641,9 @@ describe('décision du 02/12/2026, q858b-04 B : bandeau « Lignes enregistrées 
 
 describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé avec le même IBAN, avertissement du solde d’ouverture à saisir', () => {
   const CSV_MAI = 'Date;Libellé;Montant\n05/05/2026;VIR CHARGES;1000,00\n12/05/2026;PRLV EAU;-300,00\n20/05/2026;VIR MAI;500,00'
-  const TITRE = 'Un compte clôturé a le même IBAN : « Compte principal ».'
+  /** Guillemets recollés au nom par des espaces insécables (décision du 03/12/2026, point #934 · c4 A). */
+  const g = (texte: string) => `«\u00A0${texte}\u00A0»`
+  const TITRE = `Un compte clôturé a le même IBAN : ${g('Compte principal')}.`
   const CONSEIL =
     'L’argent resté sur lui ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque à la fin du 12/05/2026 (dernier jour connu du compte clôturé).'
   const panneauComptes = () => screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement
@@ -720,7 +722,7 @@ describe('décision du 02/12/2026, q858b-01 A : compte clôturé puis recréé a
     analyser(CSV_MAI)
     expect(titresAlertes()).toEqual(['1 avertissement', '2 doublons déjà importés, écartés'])
     expect(alerte('1 avertissement')?.querySelector('p')?.textContent).toBe(
-      `${TITRE} ${CONSEIL} Le faire avec « Modifier », dans « Comptes bancaires du mandat ».`,
+      `${TITRE} ${CONSEIL} Le faire avec ${g('Modifier')}, dans ${g('Comptes bancaires du mandat')}.`,
     )
     expect(boutonImporter()).toHaveTextContent('Importer 1 ligne')
     expect(boutonImporter()).toBeEnabled()

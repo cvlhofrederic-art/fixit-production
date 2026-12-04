@@ -35,6 +35,12 @@ import { refusChangementSoldeOuverture } from '@/lib/administrateur-judiciaire/d
  * - IBAN (autreFicheActiveDuMemeIban) : pas dit quand la fiche serait refusée pour son IBAN.
  */
 
+/**
+ * Nom entre guillemets, chacun recollé au nom par une espace insécable : un guillemet ne reste pas seul en bout de ligne
+ * (décision du 03/12/2026, point #934 · c4 A).
+ */
+const entreGuillemets = (nom: string): string => `«\u00A0${nom}\u00A0»`
+
 /** Avertissement affiché : sa première phrase (titre du bandeau) et ce qu'il faut faire. */
 export interface AvertissementCompteRecree {
   titre: string
@@ -86,7 +92,7 @@ export function avertissementCompteRecree({ compteId, iban, comptes, ecritures, 
   const dernierJour = clotures.flatMap(({ jours }) => jours).reduce((max, jour) => (jour > max ? jour : max), '')
   // Montant sans effet sur le refus d'un premier solde d'ouverture : seuls sa date et les arrêtés comptent.
   if (refusChangementSoldeOuverture({ avant: null, apres: { centimes: 0, au: dernierJour }, compteActif: true, arretes })) return null
-  const noms = clotures.map(({ nom }) => `« ${nom} »`).join(', ')
+  const noms = clotures.map(({ nom }) => entreGuillemets(nom)).join(', ')
   return {
     titre: `${plusieurs ? 'Des comptes clôturés ont' : 'Un compte clôturé a'} le même IBAN : ${noms}.`,
     conseil:

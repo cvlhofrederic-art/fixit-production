@@ -590,9 +590,13 @@ export function analyseValablePour(analyse: AnalyseReleve, compte: EntreeAnalyse
   return autresFiches.length === analyse.autresFiches.length && autresFiches.every((id) => analyse.autresFiches.includes(id))
 }
 
-/** Avertissement du compte recréé, tel que l'analyse le dit : le formulaire où saisir le solde d'ouverture est nommé. */
+/**
+ * Avertissement du compte recréé, tel que l'analyse le dit : le formulaire où saisir le solde d'ouverture est nommé.
+ * Guillemets recollés aux mots par des espaces insécables : sur téléphone, le guillemet ouvrant de « Modifier » restait
+ * seul en bout de ligne (décision du 03/12/2026, point #934 · c4 A).
+ */
 const avertissementRecree = ({ titre, conseil }: AvertissementCompteRecree): string =>
-  `${titre} ${conseil} Le faire avec « Modifier », dans « Comptes bancaires du mandat ».`
+  `${titre} ${conseil} Le faire avec «\u00A0Modifier\u00A0», dans «\u00A0Comptes bancaires du mandat\u00A0».`
 
 /**
  * Analyse avec les avertissements qui dépendent du solde d'ouverture du compte choisi, tel qu'il est maintenant : lignes
