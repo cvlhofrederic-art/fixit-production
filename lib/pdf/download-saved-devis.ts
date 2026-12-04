@@ -196,6 +196,12 @@ async function fetchFreshArtisanData(
 // ─── V2 path — design compact Vitfix Pro (identique à l'Aperçu) ────────────
 // `enregistrerBrut` : présent quand l'habillage PDF/A-3 a échoué ; le bouton de la ligne enregistre alors le PDF
 // brut par jsPDF (pdf.save), comme avant le téléchargement groupé.
+/** Titre des propriétés d'un PDF artisan portugais : « Orçamento », « Fatura », « Nota de crédito ». */
+function motTitrePt(doc: SavedDevis): string {
+  if (doc.docType !== 'facture') return 'Orçamento'
+  return doc.factureSubType === 'avoir' ? 'Nota de crédito' : 'Fatura'
+}
+
 async function produireFichierV2(
   doc: SavedDevis,
   ctx: DownloadContext,
@@ -360,6 +366,10 @@ async function produireFichierV2(
 
     // Flags
     isHorsEtablissement: doc.isHorsEtablissement ?? (doc.clientType === 'particulier'),
+
+    // Langue du document (04/12/2026) : celle de la fiche de l'artisan (pays de son activité, donc de ses mentions
+    // légales), à défaut celle de l'écran, comme le PDF BTP et la numérotation. Avant : toujours en français.
+    locale: langueDocumentsBtp(artisan, ctx.locale),
   })
 
   const { generateDevisPdfV2 } = await import('@/lib/pdf/devis-generator-v2')
@@ -375,9 +385,11 @@ async function produireFichierV2(
     ])
     const pdfArrayBuffer = pdf.output('arraybuffer') as ArrayBuffer
     const pdfBytes = new Uint8Array(pdfArrayBuffer)
-    const docTitle = doc.docType === 'facture'
-      ? `Facture ${doc.docNumber || ''}`
-      : `Devis ${doc.docNumber || ''}`
+    // Titre des propriétés du fichier, dans la langue du PDF (04/12/2026).
+    const motTitre = input.locale === 'pt'
+      ? motTitrePt(doc)
+      : (doc.docType === 'facture' ? 'Facture' : 'Devis')
+    const docTitle = `${motTitre} ${doc.docNumber || ''}`
     const wrapped = await wrapAsPdfA3(pdfBytes, {
       title: docTitle.trim(),
       author: input.artisan.nom,

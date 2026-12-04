@@ -14,6 +14,7 @@ import { sumMoney, round2 } from '@/lib/money'
 import { computeEcheanceDate } from '@/lib/pdf/payment-due'
 import { buildSubTypeLabel } from '@/lib/pdf/subtype-label'
 import { VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
+import { delaiArtisanPt, echeanceAcompteArtisanPt, libelleAcompteArtisanPt, modePaiementArtisanPt } from '@/lib/pdf/textes-artisan-pt'
 
 // ─── Interfaces ───────────────────────────────────────────────
 
@@ -212,7 +213,8 @@ function hexToRgb(hex: string): [number, number, number] {
 
 function formatUnitForPdf(unit: string, locale: 'fr' | 'pt' = 'fr'): string {
   const MAP_FR: Record<string, string> = { m2: 'm\u00B2', m3: 'm\u00B3', ml: 'ml', h: 'h', j: 'j', f: 'Forfait', u: 'u', L: 'L', kg: 'kg', t: 't', pce: 'pce', ens: 'ens', pt: 'pt', lot: 'Lot', m: 'm' }
-  const MAP_PT: Record<string, string> = { m2: 'm\u00B2', m3: 'm\u00B3', ml: 'ml', h: 'h', j: 'j', f: 'Servi\u00E7o', u: 'u', L: 'L', kg: 'kg', t: 't', pce: 'pce', ens: 'ens', pt: 'pt', lot: 'Lote', m: 'm' }
+  // Unit\u00E9s portugaises (04/12/2026), comme le PDF BTP (lib/pdf/textes-pdf-v3-pt.ts) : \u00AB dia \u00BB, \u00AB p\u00E7 \u00BB, \u00AB cj \u00BB\u2026
+  const MAP_PT: Record<string, string> = { m2: 'm\u00B2', m3: 'm\u00B3', ml: 'ml', h: 'h', j: 'dia', jour: 'dia', f: 'Servi\u00E7o', u: 'u', L: 'l', kg: 'kg', t: 't', pce: 'p\u00E7', ens: 'cj', pt: 'pt', lot: 'Lote', m: 'm', semaine: 'sem', sac: 'saco', rl: 'rolo', palette: 'pal.', benne: 'cont.', camion: 'cam.' }
   const MAP = locale === 'pt' ? MAP_PT : MAP_FR
   return MAP[unit] || unit
 }
@@ -351,6 +353,11 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   // i18n — FR par défaut, PT activé via input.locale === 'pt'.
   // Aligné sur lib/pdf/devis-pdf-v3.ts (mêmes libellés PT, parité visuelle).
   const isPt = input.locale === 'pt'
+  // Deux-points d'un libellé : « Nom : » en français, « Nome: » en portugais (pas d'espace avant), 04/12/2026.
+  const DP = isPt ? ':' : ' :'
+  // Valeurs écrites en français (délai « 3 jours ouvrés » toujours ; échéance, libellé d'acompte et mode de paiement
+  // d'un document créé sur /fr) : traduites sur un document portugais (lib/pdf/textes-artisan-pt.ts).
+  const delaiExecution = isPt ? delaiArtisanPt(input.devis.delai_execution) : input.devis.delai_execution
   // Document au rendu complet (lib/version-rendu.ts) : en-têtes HT, lignes TVA lisibles, virgules.
   const renduComplet = (input.versionRendu ?? 0) >= VERSION_RENDU_COMPLET
   const T = {
@@ -363,11 +370,11 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     city:           isPt ? 'Cidade'                : 'Ville',
     phone:          isPt ? 'Tel.'                  : 'Tél',
     email:          isPt ? 'Email'                 : 'E-mail',
-    interventionAt: isPt ? 'Local de intervenção :' : "Lieu d'intervention :",
+    interventionAt: isPt ? 'Local de intervenção:' : "Lieu d'intervention :",
     building:       isPt ? 'Edif.'                 : 'Bât.',
     floor:          isPt ? 'Andar'                 : 'Étage',
-    commonAreas:    isPt ? 'Local : Áreas comuns'  : 'Lieu : Espaces communs',
-    exterior:       isPt ? 'Local : Exterior'      : 'Lieu : Extérieur',
+    commonAreas:    isPt ? 'Local: Áreas comuns'   : 'Lieu : Espaces communs',
+    exterior:       isPt ? 'Local: Exterior'       : 'Lieu : Extérieur',
     insurance:      isPt ? 'Seguro'                : 'Assurance',
     rcPro:          isPt ? 'Seguro RC Pro'         : 'RC Pro',
     decennale:      isPt ? 'Garantia Decenal'      : 'Décennale',
@@ -403,8 +410,8 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     settlement:     isPt ? 'PAGAMENTO'             : 'RÈGLEMENT',
     scheduleLabel:  isPt ? 'PLANO DE PAGAMENTO'    : 'ÉCHÉANCIER DE PAIEMENT',
     advanceWord:    isPt ? 'Adiantamento'          : 'Acompte',
-    dateInput:      isPt ? 'Data : ___ / ___ / ______' : 'Date : ___ / ___ / ______',
-    signature:      isPt ? 'Assinatura :'          : 'Signature :',
+    dateInput:      isPt ? 'Data: ___ / ___ / ______' : 'Date : ___ / ___ / ______',
+    signature:      isPt ? 'Assinatura:'           : 'Signature :',
     accepted:       isPt
       ? 'Orçamento recebido antes da execução dos trabalhos, lido e aprovado.'
       : "Devis reçu avant exécution des travaux, lu et approuvé, bon pour accord.",
@@ -428,7 +435,8 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     totalNetRemise: isPt ? 'Total líquido'         : 'Total net',
     quoteFree:      isPt ? 'Orçamento gratuito.'   : 'Devis gratuit.',
     eiMention:      isPt ? 'Trabalhador independente (Recibos Verdes). Atividade declarada nas Finanças.' : 'Entrepreneur individuel (EI). Loi n°2022-172 du 14 février 2022.',
-    tvaExempt:      isPt ? null                    : 'TVA non applicable, article 293 B du CGI.',
+    // PT (04/12/2026) : un artisan isento (regime do artigo 53.º) doit le dire sur le document, comme le PDF BTP.
+    tvaExempt:      isPt ? 'Isento de IVA ao abrigo do artigo 53.º do Código do IVA.' : 'TVA non applicable, article 293 B du CGI.',
     retractionLegal1: isPt ? 'Direito de livre resolução: 14 dias de calendário a contar da assinatura (art. 10.º DL 24/2014).' : 'Droit de rétractation : 14 jours calendaires à compter de la signature (art. L. 221-18 C. conso.).',
     // Portugal : pas de délai de 7 jours sans paiement (règle française) ; l'art. 13.º du DL 24/2014 porte sur
     // les obligations du consommateur après résolution. Le DL prévoit le paiement proportionnel (art. 15.º).
@@ -447,15 +455,15 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       ? 'Se o cliente pedir expressamente que os trabalhos comecem durante este prazo e depois resolver o contrato, paga um montante proporcional ao que tiver sido efetivamente prestado até à comunicação da resolução (art. 15.º do Decreto-Lei n.º 24/2014).'
       : "Aucun paiement ne peut être exigé avant l'expiration d'un délai de 7 jours à compter de la signature (art. L. 221-10 C. conso.), sauf travaux urgents demandés expressément par le client.",
     retractionForm: isPt ? 'FORMULÁRIO DE LIVRE RESOLUÇÃO' : 'FORMULAIRE DE RÉTRACTATION',
-    attentionTo:    isPt ? 'À atenção de : '       : "À l'attention de : ",
+    attentionTo:    isPt ? 'À atenção de: '        : "À l'attention de : ",
     retractionNotify: isPt
       ? 'Pela presente notifico a minha resolução do contrato relativo à prestação de serviços supra.'
       : 'Je notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessus.',
-    formOrdered:    isPt ? 'Encomendado em / recebido em :' : 'Commandé le / reçu le :',
-    formClientName: isPt ? 'Nome do cliente :'     : 'Nom du client :',
-    formAddress:    isPt ? 'Morada :'              : 'Adresse :',
-    formDate:       isPt ? 'Data : ___ / ___ / ______' : 'Date : ___ / ___ / ______',
-    formSignature:  isPt ? 'Assinatura :'          : 'Signature :',
+    formOrdered:    isPt ? 'Encomendado em / recebido em:' : 'Commandé le / reçu le :',
+    formClientName: isPt ? 'Nome do cliente:'      : 'Nom du client :',
+    formAddress:    isPt ? 'Morada:'               : 'Adresse :',
+    formDate:       isPt ? 'Data: ___ / ___ / ______' : 'Date : ___ / ___ / ______',
+    formSignature:  isPt ? 'Assinatura:'           : 'Signature :',
     companyName:    isPt ? 'Empresa'                : 'Enseigne',
     insuranceCoverDefault: isPt ? 'Portugal continental' : 'France métropolitaine',
     contractWord:   isPt ? 'apólice n.º'           : 'contrat n°',
@@ -617,8 +625,8 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     const cParts = splitAddress(input.client.adresse)
     if (cParts && cParts.rue && cParts.rue.trim().length > 1) {
       pdf.setFont(FONT, 'normal'); pdf.setFontSize(10)
-      clientRueLines = pdf.splitTextToSize(`${T.address} : ${cParts.rue}`, destTextMaxW) as string[]
-      if (cParts.ville && cParts.ville.trim().length > 1) clientVilleText = `${T.city} : ${cParts.ville}`
+      clientRueLines = pdf.splitTextToSize(`${T.address}${DP} ${cParts.rue}`, destTextMaxW) as string[]
+      if (cParts.ville && cParts.ville.trim().length > 1) clientVilleText = `${T.city}${DP} ${cParts.ville}`
     }
   }
   // Local de intervenção (si distinct du client) : même traitement multi-ligne
@@ -661,23 +669,21 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
 
   // Nom commercial / marque — affiché au-dessus du nom civil si renseigné.
   if (input.artisan.company_name) {
-    pdf.text(`${T.companyName} : ${input.artisan.company_name}`, TEXT_X_EM, ey)
+    pdf.text(`${T.companyName}${DP} ${input.artisan.company_name}`, TEXT_X_EM, ey)
     ey += ptToMm(14)
   }
 
-  // Suffixe " — EI" accolé au nom : FR L.526-22 C. com. (loi n°2022-172) +
-  // PT lecture officielle "Empresário em Nome Individual". On l'ajoute si le
-  // nom ne contient pas déjà une forme juridique (SAS/SARL/SCI/EI/etc.).
-  const nomAvecEI = /\b(EI|EIRL|SAS|SASU|SARL|EURL|SA|SCI|SNC)\b/i.test(input.artisan.nom)
+  // Suffixe " - EI" accolé au nom : FR L.526-22 C. com. (loi n°2022-172), ajouté si le nom ne contient pas déjà une
+  // forme juridique (SAS/SARL/SCI/EI/etc.). PT (04/12/2026) : pas de suffixe. « EI » est la mention française ; au
+  // Portugal, l'indépendant est « ENI » et le pied légal dit déjà « Trabalhador independente (Recibos Verdes) ».
+  const nomAvecEI = isPt || /\b(EI|EIRL|SAS|SASU|SARL|EURL|SA|SCI|SNC)\b/i.test(input.artisan.nom)
     ? input.artisan.nom
     : `${input.artisan.nom} - EI`
   // PT : label "Nome" (Trabalhador independente / Empresário em Nome Individual).
   // FR : label "Société" (EI ou société commerciale).
-  // Le suffixe "— EI" s'applique aux deux locales : en FR c'est l'obligation
-  // L.526-22 C. com., en PT c'est la lecture officielle du sigle EI.
-  pdf.text(`${isPt ? T.name : T.society} : ${nomAvecEI}`, TEXT_X_EM, ey)
+  pdf.text(`${isPt ? T.name : T.society}${DP} ${nomAvecEI}`, TEXT_X_EM, ey)
   ey += ptToMm(14)
-  if (input.artisan.siret) { pdf.text(`${T.siret} : ${input.artisan.siret}`, TEXT_X_EM, ey); ey += ptToMm(14) }
+  if (input.artisan.siret) { pdf.text(`${T.siret}${DP} ${input.artisan.siret}`, TEXT_X_EM, ey); ey += ptToMm(14) }
 
   // RM (Répertoire des Métiers) — FR uniquement, n'existe pas au PT.
   if (input.artisan.rm && !isPt) {
@@ -693,7 +699,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     if (parts) {
       const emMaxW = EM_W - boxPadX * 2
       // Ligne "Adresse : {rue}" — réduire police si trop long
-      const rueText = `${T.address} : ${parts.rue}`
+      const rueText = `${T.address}${DP} ${parts.rue}`
       let fontSize = 10
       pdf.setFontSize(fontSize)
       if (pdf.getTextWidth(rueText) > emMaxW) { fontSize = 9; pdf.setFontSize(fontSize) }
@@ -703,19 +709,19 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       ey += ptToMm(14)
       // Ligne "Ville : {cp} {ville}" (si le split a trouvé un code postal)
       if (parts.ville) {
-        pdf.text(`${T.city} : ${parts.ville}`, TEXT_X_EM, ey); ey += ptToMm(14)
+        pdf.text(`${T.city}${DP} ${parts.ville}`, TEXT_X_EM, ey); ey += ptToMm(14)
       }
     }
   }
 
-  if (input.artisan.telephone) { pdf.text(`${T.phone} : ${input.artisan.telephone}`, TEXT_X_EM, ey); ey += ptToMm(14) }
-  if (input.artisan.email) { pdf.text(`${T.email} : ${input.artisan.email}`, TEXT_X_EM, ey); ey += ptToMm(14) }
+  if (input.artisan.telephone) { pdf.text(`${T.phone}${DP} ${input.artisan.telephone}`, TEXT_X_EM, ey); ey += ptToMm(14) }
+  if (input.artisan.email) { pdf.text(`${T.email}${DP} ${input.artisan.email}`, TEXT_X_EM, ey); ey += ptToMm(14) }
 
   // PT : CAE (Classificação Portuguesa das Atividades Económicas) — affichée à
   // la place de la ligne Assurance dans la boîte (le seguro reste dans les
   // mentions légales du pied de page).
   if (isPt && input.artisan.cae) {
-    pdf.text(`CAE : ${input.artisan.cae}`, TEXT_X_EM, ey); ey += ptToMm(14)
+    pdf.text(`CAE${DP} ${input.artisan.cae}`, TEXT_X_EM, ey); ey += ptToMm(14)
   }
 
   // Assurance (FR uniquement dans la boîte ; PT garde uniquement le pied légal)
@@ -724,7 +730,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       : input.artisan.insurance_type === 'decennale' ? T.decennale
       : input.artisan.insurance_type === 'both' ? T.rcProAndDec : T.insurance
     const emMaxW = EM_W - boxPadX * 2
-    let insText = `${insLabel} : ${input.artisan.insurance_name}`
+    let insText = `${insLabel}${DP} ${input.artisan.insurance_name}`
     if (input.artisan.insurance_number) insText += isPt ? `, ${T.contractWord} ${input.artisan.insurance_number}` : `, n° ${input.artisan.insurance_number}`
     // Réduire police si trop long
     let insFontSize = 10
@@ -746,7 +752,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   // PT exception : en Portugal, les particuliers ont aussi un NIF — utiliser
   // toujours "Nome" sauf si un flag explicite indique une entreprise.
   const clientLabel = (input.client.siret && !isPt) ? T.society : T.name
-  pdf.text(`${clientLabel} : ${input.client.nom || '---'}`, TEXT_X_DEST, dy)
+  pdf.text(`${clientLabel}${DP} ${input.client.nom || '---'}`, TEXT_X_DEST, dy)
   dy += ptToMm(14)
 
   // FIX #4 + FIX FINAL #5: Adresse destinataire — ne pas afficher si vide.
@@ -757,19 +763,19 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     if (clientVilleText) { pdf.text(clientVilleText, TEXT_X_DEST, dy); dy += ptToMm(14) }
   }
 
-  if (input.client.siret) { pdf.text(`${T.siret} : ${input.client.siret}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
+  if (input.client.siret) { pdf.text(`${T.siret}${DP} ${input.client.siret}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
   if (input.client.intervention_adresse) {
     pdf.setFontSize(8); pdf.setTextColor(COLOR.TEXT_LIGHT)
     pdf.text(T.interventionAt, TEXT_X_DEST, dy); dy += ptToMm(15)
     pdf.setFontSize(10); pdf.setTextColor(COLOR.TEXT)
     for (const il of interventionLines) { pdf.text(il, TEXT_X_DEST, dy); dy += ptToMm(14) }
     if (input.client.intervention_batiment) { pdf.text(`${T.building} ${input.client.intervention_batiment}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
-    if (input.client.intervention_etage) { pdf.text(`${T.floor} : ${input.client.intervention_etage}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
+    if (input.client.intervention_etage) { pdf.text(`${T.floor}${DP} ${input.client.intervention_etage}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
     if (input.client.intervention_espaces_communs) { pdf.text(`${T.commonAreas}, ${input.client.intervention_espaces_communs}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
     if (input.client.intervention_exterieur) { pdf.text(`${T.exterior}, ${input.client.intervention_exterieur}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
   }
-  if (input.client.telephone) { pdf.text(`${T.phone} : ${input.client.telephone}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
-  if (input.client.email) { pdf.text(`${T.email} : ${input.client.email}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
+  if (input.client.telephone) { pdf.text(`${T.phone}${DP} ${input.client.telephone}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
+  if (input.client.email) { pdf.text(`${T.email}${DP} ${input.client.email}`, TEXT_X_DEST, dy); dy += ptToMm(14) }
 
   y = boxStartY + boxH + 4
 
@@ -807,7 +813,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     : [
         { label: T.dateEmission,   value: formatDate(input.devis.date_emission, dateLocale) },
         { label: T.validity,       value: `${input.devis.validite_jours} ${T.days}` },
-        { label: T.execDelay,      value: input.devis.delai_execution || T.toBeAgreed },
+        { label: T.execDelay,      value: delaiExecution || T.toBeAgreed },
         { label: T.startDate,      value: input.devis.date_prestation ? formatDate(input.devis.date_prestation, dateLocale) : '—' },
       ]
 
@@ -996,7 +1002,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       let st = 0
       lines.forEach((l, i) => { drawRow(l, i, getEtapesForLine(l, globalIdx)); st += l.total; globalIdx++ })
       pdf.setFont(FONT, 'bold'); pdf.setFontSize(8); pdf.setTextColor(COLOR.TEXT)
-      pdf.text(`${T.subtotal} : ${formatPrice(st)}`, ML + contentW - 3, y + 4, { align: 'right' })
+      pdf.text(`${T.subtotal}${DP} ${formatPrice(st)}`, ML + contentW - 3, y + 4, { align: 'right' })
       y += 8
     }
   }
@@ -1119,29 +1125,29 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
 
   pdf.setFontSize(9); pdf.setFont(FONT, 'normal'); pdf.setTextColor(COLOR.TEXT)
   const isFacture = input.devis.docType === 'facture'
-  // Mode de paiement : PT garde la valeur saisie (déjà PT type "Transferência
-  // bancária"). FR : retraduit "Transferência bancária" → "Virement bancaire"
+  // Mode de paiement : PT traduit une valeur française du formulaire (« Virement bancaire », défaut du téléchargement)
+  // et garde une valeur déjà portugaise ou libre. FR : retraduit "Transferência bancária" → "Virement bancaire"
   // si l'utilisateur a sélectionné le label PT par erreur.
   const payModeDisplay = isPt
-    ? input.artisan.mode_paiement
+    ? modePaiementArtisanPt(input.artisan.mode_paiement)
     : (input.artisan.mode_paiement === 'Transferência bancária' ? 'Virement bancaire' : input.artisan.mode_paiement)
   // Éclater mode_paiement multi-ligne (ex: "Transferência bancária.\nIBAN: …\nTitular: …")
   // en lignes séparées pour le rendu dans le bloc CONDITIONS.
   const payModeLines = payModeDisplay.includes('\n')
-    ? payModeDisplay.split('\n').map((l, i) => i === 0 ? `${T.payMode} : ${l}` : l)
-    : [`${T.payMode} : ${payModeDisplay}.`]
+    ? payModeDisplay.split('\n').map((l, i) => i === 0 ? `${T.payMode}${DP} ${l}` : l)
+    : [`${T.payMode}${DP} ${payModeDisplay}.`]
   const condLines = isFacture
     ? [
-        `${T.docDate} : ${formatDate(input.devis.date_emission, dateLocale)}.`,
+        `${T.docDate}${DP} ${formatDate(input.devis.date_emission, dateLocale)}.`,
         ...payModeLines,
-        ...(input.artisan.condition_paiement ? [`${T.payTerms} : ${input.artisan.condition_paiement}.`] : []),
+        ...(input.artisan.condition_paiement ? [`${T.payTerms}${DP} ${input.artisan.condition_paiement}.`] : []),
       ]
     : [
-        `${T.quoteValidity} : ${input.devis.validite_jours} ${T.days} ${T.fromEmission}.`,
-        `${T.execDelayCond} : ${input.devis.delai_execution || T.toBeAgreed}.`,
+        `${T.quoteValidity}${DP} ${input.devis.validite_jours} ${T.days} ${T.fromEmission}.`,
+        `${T.execDelayCond}${DP} ${delaiExecution || T.toBeAgreed}.`,
         T.amendmentNote,
         ...payModeLines,
-        ...(input.artisan.condition_paiement ? [`${T.payTerms} : ${input.artisan.condition_paiement}.`] : []),
+        ...(input.artisan.condition_paiement ? [`${T.payTerms}${DP} ${input.artisan.condition_paiement}.`] : []),
         ...(input.dechets_chantier ? [input.dechets_chantier] : []), // FIX FINAL #6
       ]
   condLines.forEach(line => {
@@ -1167,10 +1173,10 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   const isB2B = !!input.client.siret
   // Escompte saisi (documents enregistrés depuis la correction) ; sinon la mention d'origine.
   const ligneEscompte = input.escompte && input.escompte.trim()
-    ? `${T.earlyDiscount} : ${input.escompte.trim().replace(/\.$/, '')}.`
+    ? `${T.earlyDiscount}${DP} ${input.escompte.trim().replace(/\.$/, '')}.`
     : null
   const penaltyLines = [
-    `${T.penaltyLabel} : ${penaltyRate}.`,
+    `${T.penaltyLabel}${DP} ${penaltyRate}.`,
     ...(isB2B && T.b2bIndemnity ? [T.b2bIndemnity] : []),
     ligneEscompte ?? T.noEarlyDiscount,
   ]
@@ -1256,13 +1262,15 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     }
     for (let aci = 0; aci < input.acomptes.length; aci++) {
       const ac = input.acomptes[aci]
-      const label = input.locale === 'pt' ? ac.label : normLabel(ac.label, aci)
-      const trigger = input.locale === 'pt' ? ac.declencheur : normTrigger(ac.declencheur)
+      // PT : libellé et échéance d'un document créé sur /fr, en français, traduits (« Acompte 1 », « À la signature »
+      // → « Adiantamento 1 », « Na assinatura ») ; une valeur déjà portugaise reste telle quelle.
+      const label = isPt ? libelleAcompteArtisanPt(ac.label) : normLabel(ac.label, aci)
+      const trigger = isPt ? echeanceAcompteArtisanPt(ac.declencheur) : normTrigger(ac.declencheur)
       // FIX FINAL #4: afficher pourcentage si disponible — mais pas si le label
       // le contient déjà (ex: "Adiantamento 30%" → ne pas redoubler "30% 30%").
       const labelHasPct = ac.pourcentage && label.includes(`${ac.pourcentage}%`)
       const pctStr = (ac.pourcentage && !labelHasPct) ? `${ac.pourcentage}% ` : ''
-      pdf.text(`${label} : ${pctStr}${trigger}`, DEST_X0 + boxPadX, ay)
+      pdf.text(`${label}${DP} ${pctStr}${trigger}`, DEST_X0 + boxPadX, ay)
       pdf.setFont(FONT, 'bold')
       pdf.text(formatPrice(ac.montant), DEST_X0 + DEST_W - boxPadX, ay, { align: 'right' })
       pdf.setFont(FONT, 'normal')
@@ -1317,7 +1325,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       ? `${T.mediationLabel} (sem adesão voluntária): CNIACC — www.cniacc.pt (Lei 144/2015 art. 18.º).`
       : null,
     input.mediateur
-      ? `${T.mediationLabel} : ${input.mediateur}${input.mediateur_url ? ', ' + input.mediateur_url : ''}.`
+      ? `${T.mediationLabel}${DP} ${input.mediateur}${input.mediateur_url ? ', ' + input.mediateur_url : ''}.`
       : null,
     `${T.generatedBy} ${genDate}.`,
   ].filter(Boolean).join(' ')

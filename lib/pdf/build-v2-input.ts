@@ -116,6 +116,24 @@ export interface BuildV2InputParams {
 
   // Flags
   isHorsEtablissement: boolean
+
+  /**
+   * Langue du PDF (04/12/2026) : celle de la fiche de l'artisan, à défaut celle de l'écran (lib/btp/langue-documents.ts).
+   * Absente : français, comme avant (le PDF V2 ne recevait jamais de langue et sortait en français même sur /pt).
+   */
+  locale?: 'fr' | 'pt'
+}
+
+/** Numéro d'un brouillon sans numéro : séries portugaises ORC/FT (lib/numerotation-prefixes.ts) sur un document portugais. */
+function numeroBrouillon(docType: 'devis' | 'facture', pt: boolean): string {
+  if (docType === 'devis') return pt ? 'ORC-DRAFT' : 'DEVIS-DRAFT'
+  return pt ? 'FT-DRAFT' : 'FACT-DRAFT'
+}
+
+/** Grand titre d'un document sans titre. */
+function titreParDefaut(docType: 'devis' | 'facture', pt: boolean): string {
+  if (docType === 'devis') return pt ? 'ORÇAMENTO' : 'DEVIS'
+  return pt ? 'FATURA' : 'FACTURE'
 }
 
 export function buildV2Input(
@@ -135,8 +153,10 @@ export function buildV2Input(
     lines, materialLines, fraisAnnexes, customTables, tvaBreakdown,
     remiseGlobale, escompte, versionRendu,
     acomptesEnabled, acomptes, notes, mediatorName, mediatorUrl,
-    isHorsEtablissement,
+    isHorsEtablissement, locale,
   } = params
+  // Document portugais (04/12/2026) : replis et libellés calculés ici en portugais ; français inchangé sinon.
+  const pt = locale === 'pt'
   // Document au rendu complet : matériaux et frais annexes imprimés et comptés (sinon PDF d'origine).
   const renduComplet = (versionRendu ?? 0) >= VERSION_RENDU_COMPLET
 
@@ -187,7 +207,7 @@ export function buildV2Input(
     || (renduComplet && (validMaterials.length > 0 || validFrais.length > 0))
   // Ligne de prestation, de matériau ou de table personnalisée telle que le PDF l'imprime. `repli` :
   // libellé d'une ligne chiffrée sans désignation (rendu complet seulement, cf. `imprimee`).
-  const lignePdf = (l: ProductLine, section: string | null, repli = 'Prestation'): LigneDevis => ({
+  const lignePdf = (l: ProductLine, section: string | null, repli = pt ? 'Serviço' : 'Prestation'): LigneDevis => ({
     designation: (l.description || '').trim() ? l.description : repli,
     lineDetail: l.lineDetail || undefined,
     quantite: l.qty,
@@ -205,7 +225,7 @@ export function buildV2Input(
   const lignePdfFrais = (f: FraisAnnexeItem): LigneDevis => ({
     designation: (f.designation || '').trim()
       ? f.designation
-      : (FRAIS_ANNEXES_CATEGORIES.find(c => c.value === f.categorie)?.label || 'Frais annexe'),
+      : pt ? 'Despesa acessória' : (FRAIS_ANNEXES_CATEGORIES.find(c => c.value === f.categorie)?.label || 'Frais annexe'),
     quantite: f.quantite,
     unite: UNITE_FRAIS_PDF[f.unite] || f.unite || 'u',
     prix_unitaire: f.prix_unitaire_ht,
@@ -244,11 +264,11 @@ export function buildV2Input(
       intervention_exterieur: interventionExterieur || null,
     },
     devis: {
-      numero: overrides?.numero || docNumber || (docType === 'devis' ? 'DEVIS-DRAFT' : 'FACT-DRAFT'),
-      titre: docTitle || (docType === 'devis' ? 'DEVIS' : 'FACTURE'),
+      numero: overrides?.numero || docNumber || numeroBrouillon(docType, pt),
+      titre: docTitle || titreParDefaut(docType, pt),
       date_emission: new Date(docDate),
       validite_jours: docValidity || 30,
-      delai_execution: executionDelay || 'À convenir',
+      delai_execution: executionDelay || (pt ? 'A combinar' : 'À convenir'),
       date_prestation: prestationDate ? new Date(prestationDate) : null,
       docType,
       factureSubType,
@@ -275,7 +295,7 @@ export function buildV2Input(
       // Lignes principales (labor) — section null/'labor' selon mode
       ...validLabor.map(l => lignePdf(l, avecSections ? 'labor' : null)),
       // Document au rendu complet : matériaux puis frais annexes, dans l'ordre du formulaire.
-      ...(renduComplet ? validMaterials.map(l => lignePdf(l, 'materiaux', 'Matériau')) : []),
+      ...(renduComplet ? validMaterials.map(l => lignePdf(l, 'materiaux', pt ? 'Material' : 'Matériau')) : []),
       ...(renduComplet ? validFrais.map(lignePdfFrais) : []),
       // Lignes des tables custom — flattenées avec marker section `custom_<id>`.
       // Le generator V2 lit ce marker dans SECTION_LABELS pour afficher le nom
@@ -298,12 +318,14 @@ export function buildV2Input(
     mediateur: mediatorName || undefined,
     mediateur_url: mediatorUrl || undefined,
     isHorsEtablissement,
+    // Absente : PDF français, identique à celui d'avant.
+    ...(locale === 'pt' ? { locale } : {}),
     tvaBreakdown: tvaBreakdown && tvaBreakdown.length > 0 ? tvaBreakdown : undefined,
     // Absents sans remise ni escompte saisi : PDF identique à celui d'avant.
     // HT brut et net du calcul commun (centimes ligne par ligne, toutes les lignes du document) : le
     // PDF les reprend tels quels, comme le formulaire, la liste et la synchro.
     ...(remise.remiseHT !== 0
-      ? { remiseGlobale: { montantHT: remise.remiseHT, libelle: libelleRemiseGlobale(remiseGlobale), totalBrutHT: remise.totalBrutHT, totalHT: remise.totalHT } }
+      ? { remiseGlobale: { montantHT: remise.remiseHT, libelle: libelleRemiseGlobale(remiseGlobale, pt ? 'pt' : 'fr'), totalBrutHT: remise.totalBrutHT, totalHT: remise.totalHT } }
       : {}),
     ...(escompte && escompte.trim() ? { escompte: escompte.trim() } : {}),
     // Absente sur un document d'avant la correction : PDF identique à celui d'avant.
