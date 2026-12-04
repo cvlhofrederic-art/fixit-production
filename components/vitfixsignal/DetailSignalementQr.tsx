@@ -89,7 +89,7 @@ export default function DetailSignalementQr({
 
       <div>
         <Ligne etiquette={d.declarant}><span className="font-semibold">{nomDeclarantQr(s)}</span></Ligne>
-        <Ligne etiquette={d.qualite}>{libelleQualiteQr(s.qualiteDeclarant)}</Ligne>
+        {s.qualiteDeclarant && <Ligne etiquette={d.qualite}>{libelleQualiteQr(s.qualiteDeclarant)}</Ligne>}
         <Ligne etiquette={d.telephone}><a href={lienTelephone(s.telephone)} className="underline underline-offset-4">{s.telephone}</a></Ligne>
         <Ligne etiquette={d.email}><a href={`mailto:${s.email}`} className="break-all underline underline-offset-4">{s.email}</a></Ligne>
         <Ligne etiquette={d.lot}>{situationLotQr(s)}</Ligne>

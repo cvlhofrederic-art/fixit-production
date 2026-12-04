@@ -3,7 +3,8 @@
 // POST — dépôt public d'un signalement après scan du QR code d'une copropriété (Vitfix Signal).
 // Sans session : la copropriété est désignée par son jeton (32 hexadécimaux, tiré par la base) ; le corps
 // est validé par signalementQrSchema (tous les champs obligatoires : prénom, nom, téléphone, e-mail, bâtiment,
-// étage, numéro de lot, qualité propriétaire / locataire). Le signalement est enregistré dans signalements_qr
+// étage, numéro de lot ; la qualité propriétaire / locataire, facultative depuis le 04/12/2026, n'est plus demandée par
+// le formulaire). Le signalement est enregistré dans signalements_qr
 // puis envoyé par e-mail aux destinataires de la copropriété (sans destinataire : D9 ci-dessous), puis un récapitulatif part
 // au déclarant, dans la langue de la page (au plus 3 par heure vers une même boîte). L'échec d'un e-mail
 // n'annule jamais le dépôt : l'état des deux envois est conservé sur la ligne (un seul update final).
@@ -275,7 +276,7 @@ export async function POST(request: NextRequest) {
       priorite: saisie.priorite,
       statut: 'en_attente',
       langue: saisie.langue,
-      qualite_declarant: saisie.qualiteDeclarant,
+      qualite_declarant: saisie.qualiteDeclarant ?? null,
       // Adresse déjà renseignée (même entre-temps) : la proposition est ignorée.
       adresse_proposee: (copropriete.adresse ?? '').trim() ? null : saisie.adresseProposee || null,
       signalement_lie_id: await resoudreSignalementLie(copropriete.id, { ...saisie, batiment }),

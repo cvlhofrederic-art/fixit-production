@@ -407,7 +407,7 @@ describe('qualité du déclarant et signalement lié', () => {
 
     fireEvent.click(within(lignes()[1]).getByRole('button', { name: T.voirDetail }))
     const autre = screen.getByRole('dialog')
-    expect(within(autre).getByText(T.detail.qualite).parentElement).toHaveTextContent('Non indiquée')
+    expect(within(autre).queryByText(T.detail.qualite)).toBeNull()
     expect(within(autre).queryByText(T.detail.signalementLie)).toBeNull()
     expect(within(autre).queryByText(T.detail.adresseProposee)).toBeNull()
   })
