@@ -40,6 +40,8 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
   ['agendas', 'agendas_btp'],
   ['evenements_agenda', 'evenements_agenda_btp'],
+  // Assurances des viaturas et de la société, avec leurs échéances (migration 20261204s).
+  ['seguros', 'seguros_btp'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */

@@ -38,7 +38,7 @@ export const SECTIONS_SOCIETE_BTP: ReadonlySet<string> = new Set([
   'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'materiaux', 'marketplace_btp',
   'compta_btp', 'rentabilite', 'comptabilite',
   'messages', 'comm_pro', 'clients', 'portail_client', 'canal',
-  'wallet', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
+  'wallet', 'seguros', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
   'portfolio', 'parrainage',
   'settings', 'modules', 'help',
   // Agents IA (rubrique « Agents IA » du menu, 28/11/2026) : hors matrice des droits, fermés au salarié de terrain.

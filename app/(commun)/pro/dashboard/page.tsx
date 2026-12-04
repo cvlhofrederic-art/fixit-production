@@ -103,6 +103,7 @@ const RentabiliteChantierSection = dynamic(() => import('@/components/dashboard/
 const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTPV2').then(mod => mod.ChantiersBTPV2), { loading: SectionLoader })
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
+const SegurosSection = dynamic(() => import('@/components/dashboard/btp/SegurosSection').then(mod => mod.SegurosSection), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
 const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
@@ -603,7 +604,7 @@ function DashboardPage() {
       sous_traitance_offres: 'Recruter sous-traitants', rfq_btp: 'Devis fournisseurs',
       marketplace_btp: 'Marketplace', compta_btp: 'Comptabilité IA', rentabilite: 'Rentabilité',
       comptabilite: 'Comptabilité', messages: 'Messagerie', clients: 'Clients',
-      portail_client: 'Portail client', wallet: 'Conformité', contrats: 'Contrats',
+      portail_client: 'Portail client', wallet: 'Conformité', seguros: 'Assurances', contrats: 'Contrats',
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
       settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
       bibliotheque: 'Bibliothèque',
@@ -619,7 +620,7 @@ function DashboardPage() {
       sous_traitance_offres: 'Recrutar subempreiteiros', rfq_btp: 'Orçamentos de fornecedores', materiaux: 'Materiais',
       marketplace_btp: 'Marketplace', compta_btp: 'Contabilidade IA', rentabilite: 'Rentabilidade',
       comptabilite: 'Contabilidade', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
-      portail_client: 'Portal cliente', wallet: 'Conformidade', contrats: 'Contratos',
+      portail_client: 'Portal cliente', wallet: 'Conformidade', seguros: 'Seguros', contrats: 'Contratos',
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
       settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
       bibliotheque: 'Biblioteca',
@@ -1501,6 +1502,15 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas ferramentas e viaturas' : 'Erreur dans l’outillage'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
               <OutillageSection />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── SEGUROS (Société BTP) — assurances des viaturas et de l'entreprise, échéances de renouvellement ────── */}
+          {activePage === 'seguros' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos seguros' : 'Erreur dans les assurances'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <SegurosSection />
             </div>
             </FiletSocieteBtp>
           )}
