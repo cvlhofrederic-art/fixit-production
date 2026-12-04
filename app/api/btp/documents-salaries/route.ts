@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
+import { DUREE_CACHE_DEPOT } from '@/lib/storage/dossiers-depot'
 import { typeDocument } from '@/lib/ai/relais'
 import {
   CATEGORIES_DU_SALARIE,
@@ -166,7 +167,7 @@ export async function POST(request: NextRequest) {
 
     const { error: erreurDepot } = await supabaseAdmin.storage
       .from(SEAU_DOCUMENTS_SALARIES)
-      .upload(chemin, octets, { contentType: type, upsert: false, cacheControl: '60' })
+      .upload(chemin, octets, { contentType: type, upsert: false, cacheControl: DUREE_CACHE_DEPOT })
     if (erreurDepot) {
       // Seau absent : la migration 20261204 n'est pas appliquée.
       if (/bucket not found/i.test(erreurDepot.message)) return refus(503, 'migration_requise')

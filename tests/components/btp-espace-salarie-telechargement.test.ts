@@ -32,6 +32,8 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = STOCKAGE
 
 const { telechargerDocument, ouvrirDocument, telechargerTout, toutTelechargerDisponible } = await import('@/components/dashboard/btp/espace-salarie/api-documents')
 
+/** Adresse du stockage simulé : comparée par son origine exacte, jamais par son début. */
+const duStockage = (url: string): boolean => URL.canParse(url) && new URL(url).origin === STOCKAGE
 const SIGNEE = `${STOCKAGE}/storage/v1/object/sign/documents-salaries/s/m/d.pdf?token=t`
 const PDF = new TextEncoder().encode('%PDF-1.7 contenu')
 
@@ -39,7 +41,7 @@ type Routeur = (url: string) => Response | Promise<Response>
 function brancherFetch(routeur: Routeur) {
   vi.stubGlobal('fetch', vi.fn(async (entree: string | URL) => {
     const url = String(entree)
-    h.ordre.push(`fetch ${url.startsWith(STOCKAGE) ? 'stockage' : url}`)
+    h.ordre.push(`fetch ${duStockage(url) ? 'stockage' : url}`)
     return routeur(url)
   }))
 }
@@ -66,7 +68,7 @@ afterEach(() => {
 
 describe('Télécharger : un clic, le fichier est enregistré', () => {
   it('lit le fichier à son adresse signée et l’enregistre sous son nom, sans ouvrir de fenêtre', async () => {
-    brancherFetch((url) => (url.startsWith(STOCKAGE)
+    brancherFetch((url) => (duStockage(url)
       ? new Response(PDF)
       : Response.json({ url: SIGNEE, nom: 'Recibo novembro.pdf' })))
     expect(await telechargerDocument('doc-1')).toEqual({ ok: true })
@@ -78,7 +80,7 @@ describe('Télécharger : un clic, le fichier est enregistré', () => {
   })
 
   it('fichier illisible par le navigateur : le lien signé lui-même est cliqué', async () => {
-    brancherFetch((url) => (url.startsWith(STOCKAGE)
+    brancherFetch((url) => (duStockage(url)
       ? Promise.reject(new TypeError('Failed to fetch'))
       : Response.json({ url: SIGNEE, nom: 'contrat.pdf' })))
     expect(await telechargerDocument('doc-1')).toEqual({ ok: true })
@@ -114,7 +116,7 @@ describe('Ouvrir', () => {
   })
 
   it('onglet bloqué : le document est téléchargé à la place', async () => {
-    brancherFetch((url) => (url.startsWith(STOCKAGE) ? new Response(PDF) : Response.json({ url: SIGNEE, nom: 'recibo.pdf' })))
+    brancherFetch((url) => (duStockage(url) ? new Response(PDF) : Response.json({ url: SIGNEE, nom: 'recibo.pdf' })))
     expect(await ouvrirDocument('doc-1')).toEqual({ ok: true })
     expect(h.liens.map(l => l.nom)).toEqual(['recibo.pdf'])
   })
