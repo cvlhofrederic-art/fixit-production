@@ -192,7 +192,7 @@ describe('Comptes bancaires en démonstration', () => {
     const texte = Array.from(panneau().querySelectorAll('.alert')).find((alerte) => alerte.querySelector('b')?.textContent === titre)?.textContent ?? ''
     expect(texte.includes('au plus tard le 31/12/2026')).toBe(peutEtreDeja)
     expect(texte.includes('pas encore obligatoire')).toBe(!peutEtreDeja)
-    expect(texte.includes("Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.")).toBe(peutEtreDeja)
+    expect(texte.includes("Le contrôle «\u00a0fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.")).toBe(peutEtreDeja)
     // Une date est annoncée dans les deux cas : le fondement reste affiché.
     expect(texte).toContain('Fondement : L. 1965 art. 14-2-1, I')
   })

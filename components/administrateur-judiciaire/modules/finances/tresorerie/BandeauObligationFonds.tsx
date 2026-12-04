@@ -30,9 +30,11 @@ import {
 
 /**
  * Obligation non établie : le contrôle du compte à ouvrir n'est pas lancé. Guillemet fermant attaché au mot d'avant
- * (espace insécable), pour ne pas passer seul au début d'une ligne sur téléphone (#920 · 4, retouche 2).
+ * (espace insécable), pour ne pas passer seul au début d'une ligne sur téléphone (#920 · 4, retouche 2) ; guillemet
+ * ouvrant attaché au mot d'après, pour ne pas rester seul en bout de ligne (décision du 03/12/2026, point #920 · c4 A,
+ * retouche 3).
  */
-const CONTROLE_NON_LANCE = "Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé."
+const CONTROLE_NON_LANCE = "Le contrôle «\u00a0fonds de travaux à ouvrir\u00a0» n'est donc pas lancé."
 
 const STYLE_LIGNE = { display: 'block', fontSize: 12, marginTop: 4 } as const
 

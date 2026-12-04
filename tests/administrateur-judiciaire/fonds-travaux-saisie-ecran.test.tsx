@@ -163,8 +163,9 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
   it('rien de saisi : le bandeau « non établie » propose la saisie, sans champ dans le panneau', async () => {
     await rendre()
     const texte = bandeau(NON_ETABLIE)?.textContent ?? ''
+    // Décision du 03/12/2026, point #920 · c4 A, retouche 3 : deux-points et guillemet ouvrant attachés à leur mot.
     expect(texte).toContain(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation. Le contrôle « fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.",
+      "Destination de l'immeuble à renseigner\u00a0: le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation. Le contrôle «\u00a0fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.",
     )
     expect(texte).not.toContain("n'existe pas encore")
     expect(within(bandeau(NON_ETABLIE) as HTMLElement).getByRole('button', { name: 'Renseigner l’immeuble' })).toBeInTheDocument()
@@ -279,7 +280,10 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     remplir({ destination: 'habitation_partielle' })
     await enregistrer()
     const texte = bandeau(NON_ETABLIE)?.textContent ?? ''
-    expect(texte).toContain('Date de réception des travaux de construction à renseigner : le fonds est obligatoire 10 ans après.')
+    // Décision du 03/12/2026, point #920 · c4 A, retouches 2 et 3 : l'année de construction est demandée à défaut.
+    expect(texte).toContain(
+      'Date de réception des travaux de construction à renseigner (ou, à défaut, année de construction)\u00a0: le fonds est obligatoire 10 ans après la réception.',
+    )
     expect(texte).toContain('Saisi : Habitation, en partie (immeuble mixte) · réception non renseignée · année de construction non renseignée · lots de logements non renseignés · lots de bureaux non renseignés · lots de commerces non renseignés.')
     expect((await ajDb.immeubles.toArray())[0].donneesFondsTravaux).toEqual(donnees({ destination: 'habitation_partielle' }))
   })
@@ -313,6 +317,20 @@ describe('Fonds de travaux — saisie des données de l’immeuble depuis le pan
     expect(texte).toContain("Réception supposée au plus tard le 31/12 de l'année de construction (1930) : à confirmer.")
     expect(texte).toContain('réception non renseignée · construction en 1930')
     expect(titresAlertes()).toContain(COMPTE_A_OUVRIR)
+  })
+
+  // Décision du 03/12/2026, point #920 · c4 A, retouche 1 : date tirée d'une réception supposée, « au plus tard ».
+  it('réception inconnue, construction récente : la date annoncée est « au plus tard »', async () => {
+    const lots = { lotsLogements: 30, lotsBureaux: 0, lotsCommerces: 0 }
+    await enregistrerEnBase({ destination: 'habitation_totale', anneeConstruction: anneeEnCours - 6, ...lots })
+    await rendre()
+    expect(bandeau(PAS_ENCORE)?.textContent).toContain(
+      `Fonds de travaux pas encore obligatoire : il le sera au plus tard le 31/12/${anneeEnCours + 4} (`,
+    )
+    cleanup()
+    await enregistrerEnBase({ destination: 'habitation_totale', anneeConstruction: anneeEnCours - 11, ...lots })
+    await rendre()
+    expect(bandeau(OBLIGATOIRE)?.textContent).toContain(`Fonds de travaux obligatoire au plus tard depuis le 31/12/${anneeEnCours - 1} (`)
   })
 
   it('année de construction improbable (« 75 ») ou future : toast, formulaire resté ouvert, rien d’écrit', async () => {

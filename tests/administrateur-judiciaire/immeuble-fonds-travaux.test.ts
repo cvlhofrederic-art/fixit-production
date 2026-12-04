@@ -283,15 +283,19 @@ describe('des données de l’immeuble à l’obligation du fonds de travaux', (
     const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(DONNEES_FONDS_TRAVAUX_NON_RENSEIGNEES), AUJOURDHUI)
     expect(obligation.obligatoire).toBeNull()
     // Décision du 02/12/2026 (#920 · 4, choix A, retouche 1) : « destiné à l'habitation », l'usage ne compte pas.
+    // Décision du 03/12/2026, point #920 · c4 A, retouche 3 : deux-points attaché à son mot (espace insécable).
     expect(obligation.motif).toBe(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation.",
+      "Destination de l'immeuble à renseigner\u00a0: le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation.",
     )
   })
 
-  it('destination saisie, réception inconnue : obligation à établir, la réception est demandée', () => {
+  it('destination saisie, réception inconnue : obligation à établir, la réception (ou, à défaut, l’année de construction) est demandée', () => {
     const obligation = obligationFondsTravaux(saisieObligationDepuisImmeuble(donnees({ dateReception: null })), AUJOURDHUI)
     expect(obligation.obligatoire).toBeNull()
-    expect(obligation.motif).toBe('Date de réception des travaux de construction à renseigner : le fonds est obligatoire 10 ans après.')
+    // Décision du 03/12/2026, point #920 · c4 A, retouches 2 et 3.
+    expect(obligation.motif).toBe(
+      'Date de réception des travaux de construction à renseigner (ou, à défaut, année de construction)\u00a0: le fonds est obligatoire 10 ans après la réception.',
+    )
   })
 
   it('réception inconnue, année de construction saisie : obligatoire, réception supposée au 31/12, à confirmer', () => {
