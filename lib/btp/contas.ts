@@ -28,8 +28,28 @@ export const SEAU_CONTAS = 'contas-btp'
 export const TAILLE_MAX_FICHIER_CONTA = 10 * 1024 * 1024
 /** Justificatifs par conta (une fatura de plusieurs pages, le talão et le reçu de la carte…). */
 export const MAX_FICHIERS_PAR_CONTA = 6
-/** Corps d'un envoi refusé avant lecture au-delà de six justificatifs pleins (plus les champs). */
-export const TAILLE_MAX_ENVOI_CONTA = MAX_FICHIERS_PAR_CONTA * TAILLE_MAX_FICHIER_CONTA + 1024 * 1024
+/**
+ * Corps d'une création : un fichier plein au plus, plus les champs. OpenNext (convertisseur edge) lit tout le corps en
+ * mémoire avant la route, puis formData() et chaque fichier le recopient : six fichiers de 10 Mio dépasseraient les
+ * 128 Mo d'un Worker. Le navigateur envoie donc les premiers justificatifs avec la conta (premierEnvoiConta), les
+ * suivants un par un.
+ */
+export const TAILLE_MAX_ENVOI_CONTA = TAILLE_MAX_FICHIER_CONTA + 1024 * 1024
+
+/**
+ * Nombre de justificatifs qui partent avec la création : les premiers, tant que leur total tient dans un fichier plein
+ * (au moins un, chacun étant déjà borné à TAILLE_MAX_FICHIER_CONTA). Les suivants partent par /api/btp/contas/[id]/fichiers.
+ */
+export function premierEnvoiConta(tailles: readonly number[]): number {
+  let total = 0
+  let nombre = 0
+  for (const taille of tailles) {
+    if (nombre > 0 && total + taille > TAILLE_MAX_FICHIER_CONTA) break
+    total += taille
+    nombre += 1
+  }
+  return nombre
+}
 /** Durée des adresses signées d'un justificatif. */
 export const DUREE_URL_FICHIER_CONTA_S = 600
 /** Contas rendues par une lecture (un mois d'une grande équipe tient largement dedans). */

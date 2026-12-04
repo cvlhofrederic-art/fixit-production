@@ -16,6 +16,8 @@ const etat = vi.hoisted(() => ({
   compte: null as null | { id: string; email?: string; app_metadata?: Record<string, unknown> },
   objets: new Map<string, { taille: number; cache?: string }>(),
   sansSeau: false,
+  // Course simulée : appelé à chaque accès à une table, avant la requête.
+  avantFrom: null as null | ((table: string) => void),
 }))
 
 vi.mock('@/lib/auth-helpers', async (io) => (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => etat.compte))
@@ -32,7 +34,7 @@ vi.mock('@/lib/supabase-server', async () => {
     createSignedUrl: async (chemin: string) => ({ data: { signedUrl: signer(nom, chemin) }, error: null }),
     createSignedUrls: async (chemins: string[]) => ({ data: chemins.map(c => ({ path: c, signedUrl: signer(nom, c), error: null })), error: null }),
   })
-  return { supabaseAdmin: { from: (t: string) => fauxSupabase(etat.base).from(t), storage: { from: seau } } }
+  return { supabaseAdmin: { from: (t: string) => { etat.avantFrom?.(t); return fauxSupabase(etat.base).from(t) }, storage: { from: seau } } }
 })
 
 const { GET, POST, PATCH, DELETE } = await import('@/app/api/btp/contas/route')
@@ -83,6 +85,16 @@ const retirer = async (id: string) => lire(await DELETE(appel('DELETE', `/api/bt
 const contexte = (id: string) => ({ params: Promise.resolve({ id }) })
 const alpha = (a: string, b: string) => a.localeCompare(b)
 
+/** Course : au rang-ième accès à contas_btp (l'écriture qui suit la lecture de la route), la conta change sous elle. */
+function changerAvantEcriture(rang: number, changement: () => void) {
+  let acces = 0
+  etat.avantFrom = (table) => {
+    if (table !== 'contas_btp') return
+    acces += 1
+    if (acces === rang) changement()
+  }
+}
+
 /** Conta déjà en base. */
 function contaEnBase(champs: Ligne = {}): Ligne & { id: string } {
   const ligne: Ligne & { id: string } = {
@@ -99,6 +111,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-04T10:00:00Z'))
   etat.objets.clear()
   etat.sansSeau = false
+  etat.avantFrom = null
   etat.base = nouvelleBase({
     membres_btp: [
       { id: FICHE_JOAO, owner_id: SOCIETE, prenom: 'João', nom: 'Silva', email: 'joao@exemple.test', actif: true, salaire_net_mensuel: 1500 },
@@ -143,10 +156,12 @@ describe('accès', () => {
     expect(etat.objets.size).toBe(0)
   })
 
-  it('envoi annoncé trop lourd : 413 avant toute lecture', async () => {
+  // Un fichier plein au plus par requête (OpenNext lit tout le corps en mémoire avant la route ; un Worker a 128 Mo) :
+  // le navigateur envoie les justificatifs suivants un par un.
+  it('envoi annoncé au-delà d’un fichier plein : 413 avant toute lecture', async () => {
     gerant()
     const requete = new NextRequest('https://vitfix.io/api/btp/contas', {
-      method: 'POST', headers: { Authorization: 'Bearer t', 'content-length': String(62 * 1024 * 1024) }, body: envoi({}),
+      method: 'POST', headers: { Authorization: 'Bearer t', 'content-length': String(12 * 1024 * 1024) }, body: envoi({}),
     })
     expect(await lire(await POST(requete))).toMatchObject({ status: 413, corps: { error: 'envoi_trop_lourd' } })
     expect(etat.base.journal).toEqual([])
@@ -231,6 +246,44 @@ describe('l’employé (Lecture) : ses contas', () => {
     expect((await retirer(sienne.id)).status).toBe(200)
     expect(requetes(etat.base, 'contas_btp', 'delete').at(-1)).toMatchObject({ filtres: { auteur_id: id }, estNul: { rembourse_le: null } })
     expect(etat.base.lignes.contas_btp.map(l => l.id)).toEqual([remboursee.id, collegue.id])
+  })
+})
+
+describe('écritures concurrentes : la conta change entre la lecture et l’écriture', () => {
+  const champs = { date: '2026-12-02', categorie: 'carburant', valeur: '99', payePar: 'employe', membreId: FICHE_JOAO }
+
+  it('remboursée juste avant la modification de l’employé : 409, rien d’écrit', async () => {
+    const id = employe('OUVRIER', 'joao@exemple.test')
+    const conta = contaEnBase({ auteur_id: id, membre_id: FICHE_JOAO, paye_par: 'employe' })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    expect(await corriger({ id: conta.id, action: 'modifier', conta: champs })).toMatchObject({ status: 409, corps: { error: 'deja_rembourse' } })
+    expect(conta.valeur).toBe(60)
+  })
+
+  it('retirée par le bureau juste avant : l’employé lit « introuvable », pas « déjà remboursée »', async () => {
+    const id = employe('OUVRIER', 'joao@exemple.test')
+    const conta = contaEnBase({ auteur_id: id, membre_id: FICHE_JOAO })
+    changerAvantEcriture(2, () => { etat.base.lignes.contas_btp = [] })
+    expect(await retirer(conta.id)).toMatchObject({ status: 404, corps: { error: 'introuvable' } })
+  })
+
+  it('photo ajoutée pendant le remboursement : 409, rien de déposé ni d’enregistré', async () => {
+    const id = employe('OUVRIER', 'joao@exemple.test')
+    const conta = contaEnBase({ auteur_id: id, membre_id: FICHE_JOAO, paye_par: 'employe' })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    const f = new FormData()
+    f.set('fichier', new File([PDF as Uint8Array<ArrayBuffer>], 'fatura.pdf', { type: 'application/pdf' }))
+    expect(await lire(await FICHIERS.POST(appel('POST', `/api/btp/contas/${conta.id}/fichiers`, f), contexte(conta.id))))
+      .toMatchObject({ status: 409, corps: { error: 'deja_rembourse' } })
+    expect(etat.objets.size).toBe(0)
+    expect(etat.base.lignes.contas_btp_fichiers).toEqual([])
+  })
+
+  it('remboursement d’une conta retirée entre-temps : 404, pas « rien à rembourser »', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe' })
+    changerAvantEcriture(2, () => { etat.base.lignes.contas_btp = [] })
+    expect(await corriger({ id: conta.id, action: 'rembourser', date: '2026-12-04' })).toMatchObject({ status: 404, corps: { error: 'introuvable' } })
   })
 })
 

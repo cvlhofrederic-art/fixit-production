@@ -18,7 +18,7 @@
 --    - paye_par : « societe » (carte, Via Verde, compte du fournisseur) ou « employe » (avancé de sa poche, à lui
 --      rembourser) ; rembourse_le : date du remboursement, seulement pour une dépense avancée par l'employé.
 -- 2. Seau Storage privé contas-btp (10 Mio, PDF et images) : aucune policy sur storage.objects, seul le serveur y
---    dépose ({société}/{conta}/{fichier}) et signe des adresses de 10 minutes.
+--    dépose ({société}/{conta}_{fichier}, à plat) et signe des adresses de 10 minutes.
 --
 -- Rejouable : create table if not exists, create index if not exists, insert … on conflict do nothing.
 -- Exige chantiers_btp et membres_btp (tables d'origine du BTP). Rien d'autre n'est touché.

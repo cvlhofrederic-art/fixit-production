@@ -8,7 +8,8 @@ import { describe, it, expect } from 'vitest'
 import {
   bornesDuMois, cheminDeLaConta, cheminDuFichier, cleEmploye, contaPourEcran, contaSchema, contasParJour, csvDesContas,
   dateAuPlusTard, dateValide, estChantierOuvert, filtrerContas, FILTRES_VIDES, lireMontant, moisValide, moisVoisin, nomDansArchiveConta,
-  nomDuMois, resumeDesContas, totauxParMois, type ContaEcran, type LigneConta,
+  nomDuMois, premierEnvoiConta, resumeDesContas, TAILLE_MAX_ENVOI_CONTA, TAILLE_MAX_FICHIER_CONTA, totauxParMois,
+  type ContaEcran, type LigneConta,
 } from '@/lib/btp/contas'
 
 const SOCIETE = '0b7e5a10-0000-4000-8000-000000000001'
@@ -113,6 +114,25 @@ describe('stockage', () => {
     })
     expect(ecran).toMatchObject({ categorie: 'autre', valeur: 12.4 })
     expect(JSON.stringify(ecran)).not.toContain(SOCIETE)
+  })
+})
+
+describe('envoi d’une conta en plusieurs requêtes', () => {
+  const Mio = 1024 * 1024
+
+  // OpenNext lit tout le corps en mémoire avant la route, formData() et chaque fichier le recopient : un Worker a 128 Mo.
+  it('une requête porte un fichier plein au plus (plus les champs)', () => {
+    expect(TAILLE_MAX_ENVOI_CONTA).toBe(TAILLE_MAX_FICHIER_CONTA + Mio)
+  })
+
+  it.each([
+    ['aucun justificatif', [], 0],
+    ['un fichier plein', [10 * Mio], 1],
+    ['trois photos réduites', [600_000, 800_000, 700_000], 3],
+    ['deux PDF de 6 Mio : le second part ensuite', [6 * Mio, 6 * Mio], 1],
+    ['le total s’arrête au premier qui déborde, même si un suivant tiendrait', [4 * Mio, 4 * Mio, 3 * Mio, 1000], 2],
+  ])('%s', (_, tailles, attendu) => {
+    expect(premierEnvoiConta(tailles)).toBe(attendu)
   })
 })
 

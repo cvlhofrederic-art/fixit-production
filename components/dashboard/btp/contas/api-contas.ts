@@ -17,6 +17,7 @@ import {
   csvDesContas,
   dateDuJour,
   nomDansArchiveConta,
+  premierEnvoiConta,
   type ContaEcran,
   type FichierContaEcran,
   type PayeurConta,
@@ -73,11 +74,26 @@ export interface SaisieConta {
   membreId: string
 }
 
-export function creerConta(saisie: SaisieConta, fichiers: readonly File[]) {
+/**
+ * Crée la conta avec ses premiers justificatifs (un fichier plein au plus par requête : TAILLE_MAX_ENVOI_CONTA), puis
+ * envoie les suivants un par un. `nonEnvoyes` : justificatifs refusés après la création ; la conta existe, ils se
+ * rajoutent en la modifiant.
+ */
+export async function creerConta(saisie: SaisieConta, fichiers: readonly File[]): Promise<ReponseContas<{ conta: ContaEcran; nonEnvoyes: number }>> {
+  const premiers = premierEnvoiConta(fichiers.map(f => f.size))
   const formulaire = new FormData()
   for (const [cle, valeur] of Object.entries(saisie)) formulaire.set(cle, valeur)
-  for (const fichier of fichiers) formulaire.append('fichier', fichier, fichier.name)
-  return requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire })
+  for (const fichier of fichiers.slice(0, premiers)) formulaire.append('fichier', fichier, fichier.name)
+  const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire })
+  if (!reponse.ok) return reponse
+  let conta = reponse.conta
+  let nonEnvoyes = 0
+  for (const fichier of fichiers.slice(premiers)) {
+    const ajout = await ajouterFichier(conta.id, fichier)
+    if (ajout.ok) conta = { ...conta, fichiers: [...conta.fichiers, ajout.fichier] }
+    else nonEnvoyes += 1
+  }
+  return { ok: true, conta, nonEnvoyes }
 }
 
 export const modifierConta = (id: string, saisie: SaisieConta) =>
@@ -185,6 +201,18 @@ export function telechargerCsv(contas: readonly ContaEcran[], mois: string, isPt
   enregistrer(new Blob([csvDesContas(contas, isPt)], { type: 'text/csv;charset=utf-8' }), `${isPt ? 'contas' : 'notes-de-frais'}-${mois}.csv`)
 }
 
+/** Octets d'un justificatif à son adresse signée ; null s'il n'a pas pu être lu (compté en échec par l'archive). */
+async function lireOctets(adresse: string): Promise<ArrayBuffer | null> {
+  try {
+    const reponse = await fetch(adresse, { cache: 'no-store' })
+    if (reponse.ok) return await reponse.arrayBuffer()
+    console.warn('[btp/contas] justificatif non lu :', reponse.status)
+  } catch (err) {
+    console.warn('[btp/contas] justificatif non lu :', err instanceof Error ? err.message : err)
+  }
+  return null
+}
+
 /**
  * Archive ZIP du mois : le tableau CSV et chaque justificatif, rangé par catégorie et nommé par sa date, sa catégorie et
  * sa valeur. Les fichiers sont lus l'un après l'autre (mémoire et réseau des petits appareils) ; un fichier illisible
@@ -204,7 +232,7 @@ export async function telechargerArchiveMois(
   let echecs = 0
   for (const [i, { conta, fichier, rang }] of aLire.entries()) {
     const url = toSafeUrl(reponse.liens?.[fichier.id], { allowedOrigins: origines })
-    const contenu = url ? await fetch(url.toString(), { cache: 'no-store' }).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null
+    const contenu = url ? await lireOctets(url.toString()) : null
     if (contenu) {
       const dossier = LIBELLES_CATEGORIE_CONTA[conta.categorie][langue]
       const rangee = (entrees[dossier] ?? {}) as Zippable

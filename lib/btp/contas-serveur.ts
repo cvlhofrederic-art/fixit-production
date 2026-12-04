@@ -46,8 +46,9 @@ export function erreurContas(contexte: string, err: unknown): NextResponse {
 }
 
 /**
- * Envoi annoncé plus lourd que la limite : refusé avant que formData() ne le lise en mémoire (un Worker a 128 Mo). Sans
- * en-tête Content-Length (envoi par morceaux), chaque fichier reste contrôlé un par un ensuite.
+ * Envoi annoncé plus lourd que la limite : refusé avant formData() et ses copies. Sur Cloudflare, OpenNext a déjà lu le
+ * corps en mémoire à ce stade : c'est la petitesse de la limite (un fichier plein) qui protège les 128 Mo d'un Worker,
+ * ce refus n'en évite que les copies. Sans en-tête Content-Length (envoi par morceaux), chaque fichier reste contrôlé.
  */
 export function refusTailleEnvoi(request: Request, limite: number): NextResponse | null {
   const annonce = Number(request.headers.get('content-length'))
@@ -126,6 +127,35 @@ export function peutVoir(acces: AccesContas, fiche: MembreEspace | null, ligne: 
 /** La gestion modifie toute conta ; un employé, celles qu'il a enregistrées, tant qu'elles ne sont pas remboursées. */
 export function peutModifier(acces: AccesContas, ligne: Pick<LigneConta, 'auteur_id' | 'rembourse_le'>): boolean {
   return acces.gestion || (ligne.auteur_id === acces.user.id && !ligne.rembourse_le)
+}
+
+/** Refus d'une écriture que ce compte ne peut pas faire sur la conta (remboursée, ou d'un autre auteur) ; sinon null. */
+export function refusSiNonModifiable(acces: AccesContas, ligne: Pick<LigneConta, 'auteur_id' | 'rembourse_le'>, code: string): NextResponse | null {
+  if (peutModifier(acces, ligne)) return null
+  return refusContas(403, ligne.rembourse_le ? 'deja_rembourse' : code)
+}
+
+/**
+ * Aucune ligne écrite : la conta a changé entre la lecture et l'écriture. Relue pour dire pourquoi : retirée entre-temps
+ * (404), remboursée (409 `deja_rembourse`), ou plus une avance de l'employé pour « rembourser » (409 `rien_a_rembourser`).
+ */
+export async function refusConcurrent(acces: AccesContas, contaId: string, action: string): Promise<NextResponse> {
+  if (!(await lireConta(acces.societeId, contaId))) return refusContas(404, 'introuvable')
+  return refusContas(409, action === 'rembourser' ? 'rien_a_rembourser' : 'deja_rembourse')
+}
+
+/**
+ * Marque la conta comme modifiée avant d'écrire un de ses justificatifs. Pour un employé, la condition (sa conta, non
+ * remboursée) porte sur cette écriture même : remboursée entre la lecture et l'ajout ou le retrait d'une photo, la conta
+ * ne bouge plus. Rend null si le justificatif peut suivre, sinon le refus.
+ */
+export async function reserverEcriture(acces: AccesContas, contaId: string): Promise<NextResponse | null> {
+  let requete = supabaseAdmin.from(TABLE_CONTAS).update({ updated_at: new Date().toISOString() })
+    .eq('owner_id', acces.societeId).eq('id', contaId)
+  if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+  const { data, error } = await requete.select('id')
+  if (error) throw new Error(`date de modification de la conta : ${error.message}`)
+  return data?.length ? null : refusConcurrent(acces, contaId, 'modifier')
 }
 
 /** Une conta de la société, ou null ; MigrationRequise si la table n'existe pas. */

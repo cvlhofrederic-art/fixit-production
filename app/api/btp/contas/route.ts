@@ -38,7 +38,8 @@ import {
   lireMembres,
   nomDeLaFiche,
   nomDuCompte,
-  peutModifier,
+  refusConcurrent,
+  refusSiNonModifiable,
   peutVoir,
   refusContas,
   refusTailleEnvoi,
@@ -274,7 +275,8 @@ type DemandePatch = z.infer<typeof patchSchema>
 
 /** Colonnes à écrire pour « modifier » ; ou la réponse de refus. */
 async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, brute: Record<string, unknown>): Promise<Record<string, unknown> | NextResponse> {
-  if (!peutModifier(acces, conta)) return refusContas(403, conta.rembourse_le ? 'deja_rembourse' : 'modification_refusee')
+  const refus = refusSiNonModifiable(acces, conta, 'modification_refusee')
+  if (refus) return refus
   const saisie = contaSchema.safeParse(brute)
   if (!saisie.success) return refusContas(400, 'saisie_invalide')
   const refusSaisie = await refusDeLaSaisie(acces, saisie.data)
@@ -301,12 +303,6 @@ function modificationsDuRemboursement(acces: AccesContas, conta: LigneConta, dem
   const date = demande.date ?? dateDuJour(new Date(), true)
   if (!dateValide(date) || date > dateAuPlusTard()) return refusContas(400, 'date_invalide')
   return { rembourse_le: date }
-}
-
-/** Aucune ligne écrite : la conta a changé entre la lecture et l'écriture. */
-function refusConcurrent(acces: AccesContas, action: string): NextResponse {
-  if (action === 'rembourser') return refusContas(409, 'rien_a_rembourser')
-  return acces.gestion ? refusContas(404, 'introuvable') : refusContas(409, 'deja_rembourse')
 }
 
 export async function PATCH(request: NextRequest) {
@@ -337,7 +333,7 @@ export async function PATCH(request: NextRequest) {
     if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
     const { data, error } = await requete.select('*').maybeSingle()
     if (error) throw new Error(`modification de la conta : ${error.message}`)
-    if (!data) return refusConcurrent(acces, demande.action)
+    if (!data) return await refusConcurrent(acces, conta.id, demande.action)
     const [ecran] = await contasPourEcran(acces, [data as LigneConta])
     return NextResponse.json({ conta: ecran }, { headers: SANS_CACHE })
   } catch (err) {
@@ -359,7 +355,8 @@ export async function DELETE(request: NextRequest) {
     const fiche = ficheDuCompte(acces, await lireMembres(acces.societeId))
     const conta = await lireConta(acces.societeId, id)
     if (!conta || !peutVoir(acces, fiche, conta)) return refusContas(404, 'introuvable')
-    if (!peutModifier(acces, conta)) return refusContas(403, conta.rembourse_le ? 'deja_rembourse' : 'retrait_refuse')
+    const refus = refusSiNonModifiable(acces, conta, 'retrait_refuse')
+    if (refus) return refus
 
     const chemins = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id)?.map(f => f.chemin) ?? []
     // La ligne d'abord (ses justificatifs suivent par cascade) : c'est elle qui ouvre l'accès aux fichiers.
@@ -367,7 +364,7 @@ export async function DELETE(request: NextRequest) {
     if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
     const { data, error } = await requete.select('id')
     if (error) throw new Error(`retrait de la conta : ${error.message}`)
-    if (!data?.length) return refusConcurrent(acces, 'retirer')
+    if (!data?.length) return await refusConcurrent(acces, conta.id, 'retirer')
     await retirerDuSeau(acces.societeId, conta.id, chemins)
     return NextResponse.json({ ok: true }, { headers: SANS_CACHE })
   } catch (err) {

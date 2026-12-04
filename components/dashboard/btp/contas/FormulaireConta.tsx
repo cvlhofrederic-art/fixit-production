@@ -18,7 +18,7 @@ import {
   type FichierContaEcran,
   type PayeurConta,
 } from '@/lib/btp/contas'
-import { ajouterFichier, creerConta, modifierConta, ouvrirFichier, preparerFichier, retirerFichier, type SaisieConta } from './api-contas'
+import { ajouterFichier, creerConta, modifierConta, ouvrirFichier, preparerFichier, retirerFichier, type ReponseContas, type SaisieConta } from './api-contas'
 import { TEXTES_CONTAS, messageContas } from './textes'
 
 // Fenêtre « Nova conta » / « Editar a conta ». Sur le téléphone de l'employé : « Tirar fotografia » ouvre l'appareil
@@ -41,14 +41,14 @@ interface Props {
   onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
 }
 
-interface PhotoChoisie { fichier: File; apercu: string | null }
+interface PhotoChoisie { cle: string; fichier: File; apercu: string | null }
 
 // Sans HEIC : iOS convertit alors la photo choisie en JPEG (le serveur n'accepte que JPEG, PNG, WEBP et PDF).
 const ACCEPTES = 'image/jpeg,image/png,image/webp,application/pdf'
 
 const montantSaisi = (n: number) => n.toFixed(2).replace('.', ',')
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFermer, onEnregistree, onFichiersChanges }: Props) {
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
@@ -65,6 +65,8 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFe
   const [envoi, setEnvoi] = useState(false)
   const champPhoto = useRef<HTMLInputElement>(null)
   const champFichier = useRef<HTMLInputElement>(null)
+  // Clé de chaque photo choisie (liste où l'on retire au milieu).
+  const numeroPhoto = useRef(0)
   const nombreFichiers = conta ? fichiers.length : photos.length
 
   // Aperçus libérés à la fermeture.
@@ -98,7 +100,8 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFe
       setPhotos(avant => [...avant, ...prepares.map(fichier => {
         const apercu = fichier.type.startsWith('image/') ? URL.createObjectURL(fichier) : null
         if (apercu) apercus.current.push(apercu)
-        return { fichier, apercu }
+        numeroPhoto.current += 1
+        return { cle: `photo-${numeroPhoto.current}`, fichier, apercu }
       })])
       return
     }
@@ -146,10 +149,13 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFe
     if (montant === null || montant <= 0) { toast.error(T.valeurInvalide); return }
     const saisie: SaisieConta = { date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar, membreId: gestion ? membreId : (conta?.membreId ?? '') }
     setEnvoi(true)
-    const reponse = conta ? await modifierConta(conta.id, saisie) : await creerConta(saisie, photos.map(p => p.fichier))
+    const reponse: ReponseContas<{ conta: ContaEcran; nonEnvoyes?: number }> = conta
+      ? await modifierConta(conta.id, saisie)
+      : await creerConta(saisie, photos.map(p => p.fichier))
     setEnvoi(false)
     if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
-    toast.success(conta ? T.modifiee : T.enregistree)
+    if (reponse.nonEnvoyes) toast.warning(messageContas('justificatifs_non_envoyes', isPt))
+    else toast.success(conta ? T.modifiee : T.enregistree)
     onEnregistree(reponse.conta)
   }
 
@@ -182,14 +188,14 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFe
             <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.photosAide}</p>
             {(photos.length > 0 || fichiers.length > 0) && (
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {photos.map((p, i) => (
-                  <li key={p.apercu ?? `${p.fichier.name}-${i}`} style={{ position: 'relative', width: 72, height: 72, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', background: '#FAFAFA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                {photos.map(p => (
+                  <li key={p.cle} style={{ position: 'relative', width: 72, height: 72, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', background: '#FAFAFA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
                     {p.apercu
                       // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:), pas d'optimisation possible
                       ? <img src={p.apercu} alt={p.fichier.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       : <span style={{ padding: 4, wordBreak: 'break-all' }}>📄 {p.fichier.name}</span>}
                     <button type="button" aria-label={`${T.retirerPhoto} ${p.fichier.name}`} disabled={envoi}
-                      onClick={() => setPhotos(liste => liste.filter((_, j) => j !== i))}
+                      onClick={() => setPhotos(liste => liste.filter(autre => autre.cle !== p.cle))}
                       style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
                       <X size={12} />
                     </button>

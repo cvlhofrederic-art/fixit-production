@@ -30,7 +30,7 @@ interface Props {
   onRembourser: (conta: ContaEcran, rembourse: boolean) => void
 }
 
-function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourser }: Omit<Props, 'contas'> & { conta: ContaEcran }) {
+function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourser }: Readonly<Omit<Props, 'contas'> & { conta: ContaEcran }>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const libelle = LIBELLES_CATEGORIE_CONTA[conta.categorie]
   const details = [conta.fournisseur, conta.chantierTitre ? `🏗️ ${conta.chantierTitre}` : null].filter(Boolean).join(' · ')
@@ -76,7 +76,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
   )
 }
 
-export function ListeContas({ contas, isPt, ...actions }: Props) {
+export function ListeContas({ contas, isPt, ...actions }: Readonly<Props>) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {contasParJour(contas).map(jour => (

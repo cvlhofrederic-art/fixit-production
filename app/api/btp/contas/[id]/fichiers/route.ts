@@ -7,7 +7,6 @@ import {
   DUREE_URL_FICHIER_CONTA_S,
   MAX_FICHIERS_PAR_CONTA,
   SEAU_CONTAS,
-  TABLE_CONTAS,
   TABLE_FICHIERS_CONTAS,
   TAILLE_MAX_FICHIER_CONTA,
   cheminDeLaConta,
@@ -23,10 +22,11 @@ import {
   lireConta,
   lireFichiers,
   lireMembres,
-  peutModifier,
   peutVoir,
   refusContas,
+  refusSiNonModifiable,
   refusTailleEnvoi,
+  reserverEcriture,
   retirerDuSeau,
   type AccesContas,
 } from '@/lib/btp/contas-serveur'
@@ -49,13 +49,6 @@ async function contaVisible(acces: AccesContas, id: string): Promise<LigneConta 
   const conta = await lireConta(acces.societeId, id)
   if (!conta || !peutVoir(acces, fiche, conta)) return refusContas(404, 'introuvable')
   return conta
-}
-
-/** Marque la conta comme modifiée (ordre de la liste, relecture de l'écran). */
-async function toucher(societeId: string, contaId: string): Promise<void> {
-  const { error } = await supabaseAdmin.from(TABLE_CONTAS).update({ updated_at: new Date().toISOString() })
-    .eq('owner_id', societeId).eq('id', contaId)
-  if (error) logger.warn('[btp/contas] date de modification non posée', { error: error.message })
 }
 
 export async function GET(request: NextRequest, { params }: Contexte) {
@@ -119,12 +112,14 @@ export async function POST(request: NextRequest, { params }: Contexte) {
     if (acces instanceof NextResponse) return acces
     const conta = await contaVisible(acces, id)
     if (conta instanceof NextResponse) return conta
-    if (!peutModifier(acces, conta)) return refusContas(403, conta.rembourse_le ? 'deja_rembourse' : 'modification_refusee')
+    const refus = refusSiNonModifiable(acces, conta, 'modification_refusee')
+    if (refus) return refus
     const existants = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id) ?? []
     if (existants.length >= MAX_FICHIERS_PAR_CONTA) return refusContas(409, 'trop_de_fichiers')
+    const reserve = await reserverEcriture(acces, conta.id)
+    if (reserve) return reserve
 
     const [ligne] = await deposerFichiersConta(acces.societeId, conta.id, [controle])
-    await toucher(acces.societeId, conta.id)
     return NextResponse.json(
       { fichier: { id: ligne.id, nom: ligne.nom_fichier, type: ligne.type_mime, taille: ligne.taille } },
       { status: 201, headers: SANS_CACHE },
@@ -148,16 +143,18 @@ export async function DELETE(request: NextRequest, { params }: Contexte) {
     if (acces instanceof NextResponse) return acces
     const conta = await contaVisible(acces, id)
     if (conta instanceof NextResponse) return conta
-    if (!peutModifier(acces, conta)) return refusContas(403, conta.rembourse_le ? 'deja_rembourse' : 'modification_refusee')
+    const refus = refusSiNonModifiable(acces, conta, 'modification_refusee')
+    if (refus) return refus
     const fichier = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id)?.find(f => f.id === fichierId)
     if (!fichier) return refusContas(404, 'introuvable')
+    const reserve = await reserverEcriture(acces, conta.id)
+    if (reserve) return reserve
 
     // La ligne d'abord : c'est elle qui ouvre l'accès au fichier.
     const { error } = await supabaseAdmin.from(TABLE_FICHIERS_CONTAS).delete()
       .eq('owner_id', acces.societeId).eq('conta_id', conta.id).eq('id', fichier.id)
     if (error) throw new Error(`retrait du justificatif : ${error.message}`)
     await retirerDuSeau(acces.societeId, conta.id, [fichier.chemin])
-    await toucher(acces.societeId, conta.id)
     return NextResponse.json({ ok: true }, { headers: SANS_CACHE })
   } catch (err) {
     if (err instanceof MigrationRequise) return refusContas(503, 'migration_requise')

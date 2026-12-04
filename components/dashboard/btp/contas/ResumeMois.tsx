@@ -20,7 +20,7 @@ interface Props {
   onFiltres: (filtres: FiltresContas) => void
 }
 
-export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Props) {
+export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const basculerCategorie = (c: CategorieConta) => onFiltres({ ...filtres, categorie: filtres.categorie === c ? null : c })
@@ -98,13 +98,13 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Props)
 }
 
 /** Total de chaque mois de l'année ; le mois affiché est marqué, un clic ouvre un autre mois. */
-export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: {
+export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonly<{
   annee: number
   totaux: readonly number[]
   moisActif: string
   isPt: boolean
   onMois: (mois: string) => void
-}) {
+}>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const max = Math.max(...totaux, 0)
   return (

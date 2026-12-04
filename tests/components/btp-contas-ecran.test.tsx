@@ -70,6 +70,10 @@ beforeEach(() => {
     appels.push({ methode, url, corps })
     // CSP de production : connect-src sans data:, fetch(data:…) échoue.
     if (url.startsWith('data:')) throw new TypeError('Failed to fetch')
+    if (methode === 'POST' && url.endsWith('/fichiers')) {
+      const f = (corps as FormData).get('fichier') as File
+      return new Response(JSON.stringify({ fichier: { id: `f-${appels.length}`, nom: f.name, type: f.type, taille: f.size } }), { status: 201 })
+    }
     if (methode !== 'GET') return new Response(JSON.stringify(reponseEcriture.corps), { status: reponseEcriture.status })
     if (url.includes('annee=')) return new Response(JSON.stringify({ disponible: true, totaux: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 120, 67.8] }), { status: 200 })
     if (statutMois !== 200) return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), { status: statutMois })
@@ -154,6 +158,25 @@ describe('Contas — o colaborador', () => {
     etat.redim = () => ({ dataUrl: 'data:image/jpeg;base64,AAAA', redimensionnee: true, blob: new Blob([new Uint8Array(900)], { type: 'image/jpeg' }) })
     const enviados = await enviarFotografia(new File([new Uint8Array(300)], 'IMG_7.heic', { type: 'image/heic' }))
     expect(enviados.map(f => [f.name, f.type, f.size])).toEqual([['IMG_7.jpg', 'image/jpeg', 900]])
+  })
+
+  it('três PDF de 4 MB : a conta parte com os dois primeiros, o terceiro a seguir (um ficheiro cheio por pedido)', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    const pdf = (nome: string) => new File([new Uint8Array(4 * 1024 * 1024)], nome, { type: 'application/pdf' })
+    fireEvent.change(dialogo.querySelector('input[multiple]') as HTMLInputElement, { target: { files: [pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf')] } })
+    expect(await within(dialogo).findByText(/c\.pdf/)).toBeTruthy()
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '10' } })
+    reponseEcriture = { status: 201, corps: { conta: conta({ id: 'c0ffee00-0000-4000-8000-0000000000aa', fichiers: [] }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
+    const envios = appels.filter(a => a.methode === 'POST')
+    expect(envios.map(a => [a.url, ((a.corps as FormData).getAll('fichier') as File[]).map(f => f.name)])).toEqual([
+      ['/api/btp/contas', ['a.pdf', 'b.pdf']],
+      ['/api/btp/contas/c0ffee00-0000-4000-8000-0000000000aa/fichiers', ['c.pdf']],
+    ])
   })
 
   it('demasiados pedidos (429) : mensagem clara e « Tentar novamente »', async () => {

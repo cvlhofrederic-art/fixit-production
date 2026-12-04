@@ -53,7 +53,7 @@ interface Props {
   authUserId?: string
 }
 
-export function ContasSection({ userId, authUserId }: Props) {
+export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   const isPt = useLocale() === 'pt'
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const [mois, setMois] = useState(() => moisDe(dateDuJour()))
@@ -192,7 +192,7 @@ export function ContasSection({ userId, authUserId }: Props) {
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>🧾 {T.titre}</h1>
           <p style={{ fontSize: 12, color: '#777', margin: '4px 0 0' }}>{gestion ? T.sousTitreGestion : T.sousTitreEmploye}</p>
         </div>
-        <button type="button" className="v5-btn v5-btn-p" disabled={erreur === 'migration_requise'} onClick={() => setFormulaire('nouvelle')}>
+        <button type="button" className="v5-btn v5-btn-p" disabled={!donnees || erreur === 'migration_requise'} onClick={() => setFormulaire('nouvelle')}>
           <Plus size={14} /> {T.nouvelle}
         </button>
       </div>
