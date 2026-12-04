@@ -41,7 +41,7 @@ const patienter = () =>
   })
 
 const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
 const ajouterRepris = (montant: string | null, saisie: Partial<SaisieCompteBancaire> = {}) =>
   ajouter({
     nature: 'repris_ancien_gestionnaire',

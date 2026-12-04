@@ -86,7 +86,7 @@ beforeEach(async () => {
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await etat().loadAll()
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 describe('annulation réussie : écritures contraires, rien n’est effacé', () => {
@@ -305,6 +305,7 @@ describe('solde d’ouverture du compte et relevé annulé', () => {
       {
         nature: 'courant',
         libelle: 'Compte principal',
+        intitule: null,
         iban: IBAN_FIXTURE,
         bic: null,
         etablissement: null,
@@ -379,7 +380,7 @@ describe('après l’annulation : le relevé peut être importé de nouveau', ()
     await importer(CAMT_UN_RELEVE)
     const [garde] = await listerRelevesImportes('C2')
     await cloturerCompteBancaire(banqueId)
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await expect(importer(CAMT_UN_RELEVE, autre.id)).rejects.toThrow(/déjà importé sur un autre compte de la copropriété/)
     await annulerReleveImporte('C2', garde.id, MOTIF)
     await expect(importer(CAMT_UN_RELEVE, autre.id)).resolves.toHaveLength(4)
