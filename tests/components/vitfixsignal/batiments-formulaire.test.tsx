@@ -61,7 +61,6 @@ function remplirSaufBatiment(langue: LangueSignalementQr = 'fr') {
   for (const champ of Object.keys(valeurs) as Coordonnees[]) {
     fireEvent.change(screen.getByLabelText(tql[champ]), { target: { value: valeurs[champ] } })
   }
-  fireEvent.click(screen.getByLabelText(tql.qualites.proprietaire))
   // « Dans mon logement (…) » / « Na minha habitação (…) » : le libellé reprend les coordonnées.
   fireEvent.click(screen.getByLabelText(new RegExp(`^${tl.demandes.dansMonLogement.split(' (')[0]}`)))
   fireEvent.change(screen.getByLabelText(tl.demandes.typeProbleme), { target: { value: TYPES_PROBLEME[langue][3] } })
