@@ -267,6 +267,36 @@ describe('solde d’ouverture daté avant le dernier jour connu du compte clôtu
     )
   })
 
+  it('aucune ligne d’un compte clôturé datée après le solde d’ouverture (dernier jour connu venu de son seul solde d’ouverture) : pas de phrase sur des lignes, seulement quoi faire', () => {
+    const ouvertureCloture = banque('B1', { soldeOuvertureCentimes: 50_000, soldeOuvertureAu: '2026-05-31' })
+    const TITRE_31 = `Solde d’ouverture daté avant le dernier jour connu du compte clôturé ${g('Compte principal')} (31/05/2026).`
+    const SEUL_CONSEIL = 'Remplacer ce solde par celui du relevé de la banque à la fin du 31/05/2026.'
+    // Compte clôturé sans aucune ligne : seul son solde d'ouverture, au 31/05, est connu.
+    expect(tropTot('2026-05-20', [], [ouvertureCloture, RECREEE], [])).toEqual({ titre: TITRE_31, conseil: SEUL_CONSEIL })
+    // Lignes du 05/05 et du 12/05, aucune après le 20/05.
+    expect(tropTot('2026-05-20', [], [ouvertureCloture, RECREEE])).toEqual({ titre: TITRE_31, conseil: SEUL_CONSEIL })
+    // Ligne du 12/05 datée après le 05/05 : la phrase reste.
+    expect(tropTot('2026-05-05', [], [ouvertureCloture, RECREEE])?.conseil).toBe(
+      'Les lignes du compte clôturé datées après le 05/05/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 31/05/2026.',
+    )
+    // Ligne datée seulement après aujourd'hui : pas lue, comme pour le dernier jour connu.
+    expect(tropTot('2026-05-20', [], [ouvertureCloture, RECREEE], [ecriture('B1', '2026-10-05', 80)])?.conseil).toBe(SEUL_CONSEIL)
+  })
+
+  it('plusieurs comptes clôturés : la phrase sur les lignes reste si l’un d’eux a une ligne datée après le solde d’ouverture', () => {
+    const ouvertureAncien = banque('B3', { libelle: 'Ancien compte', soldeOuvertureCentimes: 10_000, soldeOuvertureAu: '2026-05-31' })
+    const titre = `Solde d’ouverture daté avant le dernier jour connu des comptes clôturés ${g('Compte principal')}, ${g('Ancien compte')} (31/05/2026).`
+    expect(tropTot('2026-05-11', [], [CLOTURE, ouvertureAncien, RECREEE])).toEqual({
+      titre,
+      conseil:
+        'Les lignes des comptes clôturés datées après le 11/05/2026 ne comptent pas ici. Remplacer ce solde par celui du relevé de la banque à la fin du 31/05/2026.',
+    })
+    expect(tropTot('2026-05-20', [], [CLOTURE, ouvertureAncien, RECREEE])).toEqual({
+      titre,
+      conseil: 'Remplacer ce solde par celui du relevé de la banque à la fin du 31/05/2026.',
+    })
+  })
+
   it('daté du dernier jour connu ou d’après : rien à dire', () => {
     expect(tropTot('2026-05-12')).toBeNull()
     expect(tropTot('2026-05-20')).toBeNull()

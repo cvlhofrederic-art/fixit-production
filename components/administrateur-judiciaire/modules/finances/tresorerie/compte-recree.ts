@@ -37,7 +37,8 @@ import { refusChangementSoldeOuverture } from '@/lib/administrateur-judiciaire/d
  * fiche recréée faux de même (les lignes de la fiche clôturée datées après lui n'y entrent pas) ; un second avertissement
  * le dit, aux mêmes places et aux mêmes conditions, et dit de le remplacer par le solde du relevé de la banque à la fin
  * de ce jour. Il ne bloque rien. La date lue est celle du solde enregistré (analyse d'un relevé) ou saisi en entier
- * (fenêtre du compte) ; au dernier jour connu ou après : rien à dire.
+ * (fenêtre du compte) ; au dernier jour connu ou après : rien à dire. Relecture du 04/12/2026 : sa phrase sur les lignes
+ * de la fiche clôturée n'est dite que s'il y en a une datée après ce solde.
  */
 
 /**
@@ -82,15 +83,24 @@ export interface EntreeCompteRecree {
 const ouvertureTropTot = (au: string, dernierJour: string, aujourdhui: string): boolean =>
   estDateIsoValide(au) && plausibiliteDate(au, aujourdhui, { futurAdmis: false }) === null && au < dernierJour
 
+/** Jours (AAAA-MM-JJ) auxquels un solde d'ouverture peut être daté : ni après `aujourdhui`, ni d'une année improbable. */
+const joursPlausibles = (jours: readonly (string | null)[], aujourdhui: string): string[] =>
+  jours.filter((jour): jour is string => jour !== null && plausibiliteDate(jour, aujourdhui, { futurAdmis: false }) === null)
+
 /**
- * Jours connus d'une fiche (AAAA-MM-JJ) auxquels un solde d'ouverture peut être daté : ceux de ses lignes de banque et de
- * son solde d'ouverture, sans les jours après `aujourdhui` ni d'une année improbable. Vide : rien à reprendre d'elle.
+ * Jours connus d'une fiche : `jours`, ceux de ses lignes de banque et de son solde d'ouverture, vide s'il n'y a rien à
+ * reprendre d'elle ; `lignes`, ceux de ses seules lignes de banque. Les deux, sans les jours que joursPlausibles écarte.
  */
-function joursConnus(compte: CompteAffiche, ecritures: readonly EcritureSolde[], aujourdhui: string): string[] {
-  const lignes = ecritures.filter((ecriture) => ecriture.compte === compteBanque(compte.id)).map((ecriture) => dateVersIso(ecriture.date))
-  return [...lignes, compte.soldeOuverture?.au ?? null].filter(
-    (jour): jour is string => jour !== null && plausibiliteDate(jour, aujourdhui, { futurAdmis: false }) === null,
+function joursConnus(
+  compte: CompteAffiche,
+  ecritures: readonly EcritureSolde[],
+  aujourdhui: string,
+): { jours: string[]; lignes: string[] } {
+  const lignes = joursPlausibles(
+    ecritures.filter((ecriture) => ecriture.compte === compteBanque(compte.id)).map((ecriture) => dateVersIso(ecriture.date)),
+    aujourdhui,
   )
+  return { jours: [...lignes, ...joursPlausibles([compte.soldeOuverture?.au ?? null], aujourdhui)], lignes }
 }
 
 /**
@@ -112,7 +122,7 @@ export function avertissementCompteRecree({
   if (cherche === '' || arretes === null || autreFicheActiveDuMemeIban(iban, comptes, compteId)) return null
   const clotures = comptes
     .filter((compte) => !compte.actif && ibanNormalise(compte.iban) === cherche)
-    .map((compte) => ({ nom: nomDuCompte(compte), jours: joursConnus(compte, ecritures, aujourdhui) }))
+    .map((compte) => ({ nom: nomDuCompte(compte), ...joursConnus(compte, ecritures, aujourdhui) }))
     .filter(({ jours }) => jours.length > 0)
   if (clotures.length === 0) return null
   const plusieurs = clotures.length > 1
@@ -126,14 +136,18 @@ export function avertissementCompteRecree({
   const jour = dateIsoVersFr(dernierJour)
   const desClotures = plusieurs ? 'des comptes clôturés' : 'du compte clôturé'
   // Solde d'ouverture daté trop tôt : textes de l'exemple validé (décision du 03/12/2026, point #934 · c2 A), le nom, les
-  // deux dates et le pluriel suivant le cas.
-  if (ouvertureAu !== null)
+  // deux dates et le pluriel suivant le cas. La phrase sur les lignes n'est dite que si une fiche clôturée en a une datée
+  // après ce solde : sans elle, le dernier jour connu vient du seul solde d'ouverture d'une fiche clôturée, et il ne
+  // reste que la seconde phrase, celle de ce qu'il faut faire (relecture du 04/12/2026).
+  if (ouvertureAu !== null) {
+    const lignesApres = clotures.some(({ lignes }) => lignes.some((ligne) => ligne > ouvertureAu))
     return {
       titre: `Solde d’ouverture daté avant le dernier jour connu ${desClotures} ${noms} (${jour}).`,
       conseil:
-        `Les lignes ${desClotures} datées après le ${dateIsoVersFr(ouvertureAu)} ne comptent pas ici. ` +
+        (lignesApres ? `Les lignes ${desClotures} datées après le ${dateIsoVersFr(ouvertureAu)} ne comptent pas ici. ` : '') +
         `Remplacer ce solde par celui du relevé de la banque à la fin du ${jour}.`,
     }
+  }
   return {
     titre: `${plusieurs ? 'Des comptes clôturés ont' : 'Un compte clôturé a'} le même IBAN : ${noms}.`,
     conseil:
