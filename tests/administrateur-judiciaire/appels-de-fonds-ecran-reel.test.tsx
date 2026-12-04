@@ -304,6 +304,29 @@ describe('Appels de fonds en mode réel — écran', () => {
     expect(texteDe(carte)).toContain('Personne 4 — Copropriétaire 1/1 · compte 00004')
   })
 
+  it('numéros de lot déjà écrits « Lot… » (ct-09) : jamais « Lot Lot » dans les lignes de l’avis ni dans l’anomalie', async () => {
+    await ajDb.lots.update('L1', { numero: 'Lot 1' })
+    await ajDb.lots.update('L2', { numero: 'LOT2' })
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await donneesD2()
+    await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await appelsDb.enregistrerNouvelAppel(copro.id, SAISIE_APPEL)
+    await rendre()
+    const texte = texteDe(panneau('Avis d’appel par copropriétaire'))
+    expect(texte).not.toMatch(/Lot\s+Lot/i)
+    expect(texte).toContain('Provisions T1 2027 · Lot 1 (clé')
+    expect(texte).toContain('Provisions T1 2027 · LOT2 (clé')
+  })
+
+  it('numéro « Lot 3 » sans compte : l’anomalie dit « Lot 3 », pas « Lot Lot 3 »', async () => {
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await donneesD2({ sansLot3: true })
+    await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await appelsDb.enregistrerNouvelAppel(copro.id, SAISIE_APPEL)
+    await rendre()
+    expect(avis().getByText('Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).')).toBeTruthy()
+  })
+
   it('lot sans compte : anomalie affichée, écriture bloquée', async () => {
     await donneesD2({ sansLot3: true })
     await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })

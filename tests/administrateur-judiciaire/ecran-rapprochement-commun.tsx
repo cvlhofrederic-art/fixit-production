@@ -35,7 +35,7 @@ export async function preparerCompteEtReleve(lignes: LigneReleve[]): Promise<str
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  const banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null })).id
+  const banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
   await importerReleveSurCompte('C2', banqueId, lignes)
   return banqueId
 }

@@ -60,7 +60,7 @@ export default function SuiviGestionnaireQr({ gestionnaireId, onInformer }: Read
     return () => { actif = false }
   }, [gestionnaireId, essai])
 
-  if (etat.statut === 'chargement') return <p role="status" className="text-base text-[#4A5E78]">{G.chargement}</p>
+  if (etat.statut === 'chargement') return <p role="status" className="text-base text-[#555555]">{G.chargement}</p>
   if (etat.statut === 'erreur') {
     return (
       <div className="space-y-3">
@@ -122,16 +122,16 @@ function CoproprieteSuivieQr({ copropriete: c, onInformer }: Readonly<{ copropri
   const signalementDetail = liste.statut === 'pret' ? liste.signalements.find((s) => s.id === detail) ?? null : null
 
   return (
-    <li className="rounded-2xl border border-[#E4DDD0] bg-white px-5 py-4 shadow-sm">
+    <li className="rounded-2xl border border-[#EFEFEF] bg-white px-5 py-4 shadow-sm">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-[#0D1B2E]">{c.nom}</h3>
+            <h3 className="text-base font-bold text-[#0D0D0D]">{c.nom}</h3>
             {c.attribueeATous && <Badge ton="or">{G.suivi.aTous}</Badge>}
           </div>
-          {(c.codePostal || c.ville) && <p className="text-sm text-[#4A5E78]">{`${c.codePostal} ${c.ville}`.trim()}</p>}
-          <p className="text-sm text-[#1F2D3D]">{remplir(G.suivi.compteurs, { ouverts: c.ouverts, urgents: c.urgentsOuverts, attente: c.attente48h })}</p>
-          {c.dernier && <p className="text-sm text-[#4A5E78]">{remplir(G.suivi.dernier, { date: dateHeureParis(c.dernier) })}</p>}
+          {(c.codePostal || c.ville) && <p className="text-sm text-[#555555]">{`${c.codePostal} ${c.ville}`.trim()}</p>}
+          <p className="text-sm text-[#333333]">{remplir(G.suivi.compteurs, { ouverts: c.ouverts, urgents: c.urgentsOuverts, attente: c.attente48h })}</p>
+          {c.dernier && <p className="text-sm text-[#555555]">{remplir(G.suivi.dernier, { date: dateHeureParis(c.dernier) })}</p>}
         </div>
         <Bouton
           variante="secondaire" petit icone={ouvert ? 'chevron-bas' : 'chevron-droite'} aria-expanded={ouvert}
@@ -142,27 +142,27 @@ function CoproprieteSuivieQr({ copropriete: c, onInformer }: Readonly<{ copropri
       </div>
 
       {ouvert && (
-        <div className="mt-4 space-y-3 border-t border-[#E4DDD0] pt-4">
+        <div className="mt-4 space-y-3 border-t border-[#EFEFEF] pt-4">
           <div className="flex flex-wrap gap-2" role="group" aria-label={G.suivi.filtre}>
             {(['ouverts', 'tous'] as const).map((s) => (
-              <Bouton key={s} variante={filtre === s ? 'principal' : 'secondaire'} petit aria-pressed={filtre === s} onClick={() => changerFiltre(s)}>
+              <Bouton key={s} variante={filtre === s ? 'fort' : 'secondaire'} petit aria-pressed={filtre === s} onClick={() => changerFiltre(s)}>
                 {s === 'ouverts' ? G.suivi.ouverts : G.suivi.tous}
               </Bouton>
             ))}
           </div>
-          {liste.statut === 'chargement' && <p role="status" className="text-sm text-[#4A5E78]">{G.chargement}</p>}
+          {liste.statut === 'chargement' && <p role="status" className="text-sm text-[#555555]">{G.chargement}</p>}
           {liste.statut === 'erreur' && <Encadre ton="erreur">{liste.message}</Encadre>}
-          {liste.statut === 'pret' && (liste.signalements.length === 0 ? <p className="text-sm text-[#4A5E78]">{G.suivi.aucunSignalement}</p> : (
+          {liste.statut === 'pret' && (liste.signalements.length === 0 ? <p className="text-sm text-[#555555]">{G.suivi.aucunSignalement}</p> : (
             <ul className="space-y-2">
               {liste.signalements.map((s) => (
-                <li key={s.id} className="flex flex-col items-start gap-2 rounded-xl bg-[#F7F4EE] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={s.id} className="flex flex-col items-start gap-2 rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge ton={TON_STATUT_QR[s.statut]}>{LIBELLE_STATUT_QR[s.statut]}</Badge>
                       {s.priorite === 'urgente' && <Badge ton="rouge">{T.urgent}</Badge>}
                     </div>
-                    <p className="mt-1 text-base text-[#0D1B2E]">{s.typeIntervention} — {lieuSignalementQr(s)}</p>
-                    <p className="text-sm text-[#4A5E78]">{dateHeureParis(s.creeLe)}</p>
+                    <p className="mt-1 text-base text-[#0D0D0D]">{s.typeIntervention} — {lieuSignalementQr(s)}</p>
+                    <p className="text-sm text-[#555555]">{dateHeureParis(s.creeLe)}</p>
                   </div>
                   <Bouton variante="discret" petit icone="chevron-droite" onClick={() => setDetail(s.id)}>{G.suivi.voirDetail}</Bouton>
                 </li>

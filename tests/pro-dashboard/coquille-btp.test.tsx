@@ -691,7 +691,8 @@ describe('devis créé depuis un rendez-vous de l\'agenda', () => {
     const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
     expect(versDevis).toBeTypeOf('function')
     act(() => { versDevis(RENDEZ_VOUS) })
-    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false })
+    // Note du rendez-vous dans la langue des documents de la société (03/12/2026) : ici une fiche française.
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'fr' })
   })
 
   it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
@@ -700,5 +701,69 @@ describe('devis créé depuis un rendez-vous de l\'agenda', () => {
     expect(versDevis).toBeTypeOf('function')
     act(() => { versDevis(RENDEZ_VOUS) })
     expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: true })
+  })
+})
+
+// Ordre de mission reçu par la messagerie (03/12/2026, « Fait au mieux méthode pro ») : pour une société BTP, la date
+// souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis ; elle reste dans les notes. Artisan inchangé.
+describe('devis prérempli depuis un ordre de mission', () => {
+  const MISSION = { titre: 'Fuite toiture', description: 'Fuite toiture', adresse: '1 rue Exemple', contactName: 'Syndic Exemple', date_souhaitee: '2026-12-20' }
+  const devisPrerempli = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    const appels = (useBookings as unknown as () => { setConvertingDevis: Mock })().setConvertingDevis.mock.calls
+    return appels[appels.length - 1]?.[0] as Record<string, unknown>
+  }
+
+  it('société BTP : pas de début du chantier, date souhaitée dans les notes', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('')
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : 20/12/2026')
+  })
+
+  it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('2026-12-20')
+    // Notes de l'artisan inchangées (règle n° 1) : date longue dans la langue de l'écran.
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : dimanche 20 décembre 2026')
+  })
+})
+
+// Langue des documents de la société, pas de l'écran (03/12/2026) : une société portugaise ouverte sur /fr reçoit une note
+// de rendez-vous et des notes d'ordre de mission en portugais (visibles par son client sur le PDF).
+describe('notes d\'un devis BTP prérempli : langue des documents de la société', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Cliente Exemplo' }
+  const MISSION = { titre: 'Fuga no telhado', description: 'Fuga no telhado', adresse: 'Rua Exemplo 1, Porto', contactName: 'Administração Exemplo', date_souhaitee: '2026-12-20' }
+  const reservations = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock; setConvertingDevis: Mock })()
+  }
+
+  it('Agenda BTP : langueDocument « pt » pour une fiche portugaise sur un écran français', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect((await reservations()).transformBookingToDevis).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'pt' })
+  })
+
+  it('ordre de mission : notes portugaises, date souhaitée en jj/mm/aaaa, pas de début du chantier', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const appels = (await reservations()).setConvertingDevis.mock.calls
+    const devis = appels[appels.length - 1]?.[0] as Record<string, unknown>
+    expect(devis.notes).toBe('Missão: Fuga no telhado\nLocal de intervenção: Rua Exemplo 1, Porto\nData pretendida: 20/12/2026')
+    expect(devis.prestationDate).toBe('')
   })
 })

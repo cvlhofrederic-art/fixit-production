@@ -17,6 +17,7 @@ import { toCents } from '@/lib/money'
 import { appliquerRemiseGlobale, lireRemise, montantNetLigne, type LigneRemisable } from '@/lib/remise-commerciale'
 import { getMentionLegale, type TvaLocale, type TvaRegime } from '@/lib/tva-calculator'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
+import { formaterDateCourte } from '@/lib/dates/date-courte'
 
 type DocumentLike = Record<string, unknown>
 type LigneLike = Record<string, unknown>
@@ -222,11 +223,8 @@ export function formaterMontantCents(cents: number): string {
   return `${cents < 0 ? '-' : ''}${euros},${String(absolu % 100).padStart(2, '0')}`
 }
 
-/** « 2026-09-12 » (ou date ISO complète) → « 12/09/2026 » ; chaîne vide si la date est absente. */
-export function formaterDateCourte(date: unknown): string {
-  const correspondance = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ''))
-  return correspondance ? `${correspondance[3]}/${correspondance[2]}/${correspondance[1]}` : ''
-}
+/** « 2026-09-12 » (ou date ISO complète) → « 12/09/2026 » : lib/dates/date-courte.ts, réexporté ici pour les appelants. */
+export { formaterDateCourte }
 
 /** Référence du document parent : « Devis n° DEV-2026-009 du 12/09/2026 ». */
 function referenceParent(parent: DocumentLike, locale: TvaLocale): string {

@@ -4,6 +4,7 @@ import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/reposit
 import { ajDb, type Ecriture, type Rapprochement } from '@/lib/administrateur-judiciaire/db/schema'
 import { soldeCompteBancaireCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { lignesVivantes } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { refuserImportEnPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import {
   abandonnerArrete,
@@ -77,6 +78,17 @@ type ArreteLu = ArreteRapprochement | ArreteAbandonne
 const STATUTS: readonly unknown[] = ['En cours', 'Clôturé'] satisfies StatutArrete[]
 
 const estCentimes = (valeur: unknown): valeur is number => typeof valeur === 'number' && Number.isInteger(valeur)
+
+/**
+ * Écritures de la base qui comptent dans un solde daté. Annulation d'un relevé importé par erreur (décision du
+ * 28/11/2026, point #858 · 9 A) : l'écriture contraire est datée du jour de l'annulation, pas du jour de la ligne
+ * annulée (règle validée le 17/11/2026, J67, R121 et R122). À la date d'un arrêté placé entre les deux, la ligne annulée
+ * serait donc comptée seule : ni elle ni son écriture contraire n'entrent dans le solde compta d'un arrêté, à
+ * l'ouverture comme à la clôture, comme à l'écran (lignesVivantes, TresorerieModule.tsx). Avec un solde d'ouverture, la
+ * ligne annulée peut être datée avant lui (tenue pour déjà comprise) et son écriture contraire après lui : sans ce filtre,
+ * l'écriture contraire entrerait seule dans le solde.
+ */
+const ecrituresQuiComptent = async (): Promise<Ecriture[]> => lignesVivantes(await ajDb.ecritures.toArray())
 const estStatut = (valeur: unknown): valeur is StatutArrete => STATUTS.includes(valeur)
 const estAbandonne = (arrete: ArreteLu): arrete is ArreteAbandonne => arrete.statut === STATUT_ARRETE_ABANDONNE
 const parDate = (a: ArreteLu, b: ArreteLu): number => a.dateArrete.localeCompare(b.dateArrete)
@@ -197,13 +209,14 @@ export async function ouvrirArreteCompte(banqueId: string, saisie: SaisieArrete,
     if (compte.actif === false) throw new Error('Compte bancaire clôturé : aucun nouvel arrêté.')
     const existants = await arretesSurs(banqueId)
     // Date invalide : solde provisoire sans objet, ouvrirArrete refuse la saisie.
+    const ouverture = soldeOuvertureEnregistre(compte)
     const soldeComptaCentimes = estDateIsoValide(saisie.dateArrete)
-      ? soldeComptaAu(await ajDb.ecritures.toArray(), banqueId, soldeOuvertureEnregistre(compte), saisie.dateArrete)
+      ? soldeComptaAu(await ecrituresQuiComptent(), banqueId, ouverture, saisie.dateArrete)
       : 0
     const arrete = ouvrirArrete(existants, { id: genererId(), banqueId, ...saisie, soldeComptaCentimes }, AUJOURDHUI_ISO)
     const { id, banqueId: bancaireId, ...champs } = arrete
     // Arrêté daté avant le solde d'ouverture du compte : refusé, la date en dernier (PR 848, point 5 ; voir l'en-tête).
-    const refus = refusArreteAvantOuverture(arrete.dateArrete, soldeOuvertureEnregistre(compte))
+    const refus = refusArreteAvantOuverture(arrete.dateArrete, ouverture)
     if (refus) throw new Error(refus)
     await repoRapprochements.create({ bancaireId, ...champs }, { id, actor: options.actor ?? null })
     return arrete
@@ -238,7 +251,7 @@ export async function cloturerArreteCompte(id: string, options: OptionsEcriture 
     const ouverture = soldeOuvertureEnregistre((await repoBanques.get(arrete.banqueId)) ?? {})
     const refus = arrete.statut === 'En cours' ? refusArreteAvantOuverture(arrete.dateArrete, ouverture) : null
     if (refus) throw new Error(refus)
-    const cloture = cloturerArrete(avecSoldeComptaCourant(arrete, await ajDb.ecritures.toArray(), ouverture))
+    const cloture = cloturerArrete(avecSoldeComptaCourant(arrete, await ecrituresQuiComptent(), ouverture))
     await repoRapprochements.update(
       id,
       { statut: cloture.statut, soldeComptaCentimes: cloture.soldeComptaCentimes },

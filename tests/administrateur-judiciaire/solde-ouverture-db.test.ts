@@ -36,6 +36,7 @@ const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 const saisie = (surcharge: Partial<SaisieCompteBancaire> = {}): SaisieCompteBancaire => ({
   nature: 'courant',
   libelle: 'Compte principal',
+  intitule: null,
   iban: IBAN_A,
   bic: null,
   etablissement: null,

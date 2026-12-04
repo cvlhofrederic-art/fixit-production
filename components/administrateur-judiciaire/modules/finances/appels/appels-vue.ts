@@ -25,7 +25,7 @@ import {
   type BornesExercice,
   type EcheanceAppelSuivie,
 } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
-import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
+import { libelleLot as libelleLotDuDomaine, type Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   controlerDroitsLot,
   positionsEnPlace,
@@ -151,6 +151,12 @@ export interface VueAvisAppel {
 
 const nomLot = (lots: readonly LotAppel[], lotId: string | null): string => lots.find((l) => l.id === lotId)?.numero ?? lotId ?? '—'
 
+/**
+ * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » ou « Lots » (« Lot 4 », « Lot12 », « LOTS 3-4 ») est
+ * écrit tel quel, sans redoubler le mot (« Lot Lot 4 »).
+ */
+export const libelleLot = (numero: string): string => libelleLotDuDomaine(numero.trim())
+
 const nomIdentite = (i: Pick<Identite, 'nom' | 'prenom'> | undefined): string => (i ? [i.nom, i.prenom].filter(Boolean).join(' ') : 'Identité inconnue')
 
 /** Montant saisi en euros (« 1 000,01 », « 12.5 ») → centimes entiers ; null s'il est illisible ou au-delà du centime. */
@@ -177,7 +183,7 @@ function texteAnomalie(a: AnomalieAppel, d: DonneesAppels, echeances: readonly E
   const echeance = echeances.find((e) => e.id === a.echeanceId)
   const libelle = echeance?.libelle ?? a.echeanceId
   const date = echeance ? dateIsoVersFr(echeance.exigibilite) : '—'
-  const lot = `Lot ${nomLot(d.lots, a.lotId)}`
+  const lot = libelleLot(nomLot(d.lots, a.lotId))
   switch (a.code) {
     case 'cle_inconnue':
       return `« ${libelle} » : clé de répartition inconnue (${echeance?.cleId ?? '—'}).`

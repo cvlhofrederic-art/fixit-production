@@ -117,11 +117,13 @@ const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = (push: ReturnType<typeof vi.fn<Push>>) => push.mock.calls.at(-1)?.[0]
 
 /** Ouvre « Nouveau compte », remplit les champs donnés, enregistre. */
-async function saisirCompte(champs: { nature?: string; libelle?: string; iban?: string; bic?: string; etablissement?: string }) {
+async function saisirCompte(champs: { nature?: string; libelle?: string; intitule?: string; iban?: string; bic?: string; etablissement?: string }) {
   fireEvent.click(dansPanneau().getByRole('button', { name: /Nouveau compte/ }))
   const boite = dialogue()
   if (champs.nature) fireEvent.change(boite.getByLabelText('Nature'), { target: { value: champs.nature } })
   if (champs.libelle !== undefined) fireEvent.change(boite.getByLabelText('Libellé'), { target: { value: champs.libelle } })
+  if (champs.intitule !== undefined)
+    fireEvent.change(boite.getByLabelText('Intitulé exact du compte'), { target: { value: champs.intitule } })
   if (champs.iban !== undefined) fireEvent.change(boite.getByLabelText('IBAN'), { target: { value: champs.iban } })
   if (champs.bic !== undefined) fireEvent.change(boite.getByLabelText('BIC'), { target: { value: champs.bic } })
   if (champs.etablissement !== undefined)
@@ -151,7 +153,7 @@ async function demanderCloture(bouton: HTMLElement) {
 
 /** Comptes écrits directement par le module d'écriture (avant le rendu). */
 const ajouter = (saisie: Partial<import('@/lib/administrateur-judiciaire/db/comptes-bancaires').SaisieCompteBancaire>) =>
-  comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_A, bic: '', etablissement: '', ...saisie })
+  comptesDb.enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: '', etablissement: '', ...saisie })
 
 const titresAlertes = () => Array.from(panneau().querySelectorAll('.alert b')).map((b) => b.textContent ?? '')
 
@@ -205,6 +207,20 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     expect(within(ligne).getByRole('button', { name: 'Clôturer Compte principal' })).toBeInTheDocument()
     expect(panneau().textContent).toContain('Solde par compte')
     expect(titresAlertes()).toContain('Comptes conformes au mode appliqué.')
+  })
+
+  it('« Nouveau compte » : l’intitulé exact du compte est écrit en base et affiché dans la ligne', async () => {
+    await rendre()
+    await saisirCompte({ libelle: 'Compte principal', intitule: 'SDC Résidence des Acacias (fictif)', iban: IBAN_A })
+    await enregistrer()
+    expect((await ajDb.banques.toArray())[0]).toMatchObject({ intitule: 'SDC Résidence des Acacias (fictif)' })
+    expect(lignesComptes()[0].textContent).toContain('Intitulé : SDC Résidence des Acacias (fictif)')
+  })
+
+  it('sans intitulé : aucune mention dans la ligne', async () => {
+    await ajouter({ libelle: 'Compte principal', iban: IBAN_A })
+    await rendre()
+    expect(lignesComptes()[0].textContent).not.toContain('Intitulé')
   })
 
   it('IBAN invalide : refus par toast, formulaire ouvert, rien n’est écrit', async () => {
@@ -420,16 +436,18 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
 
 describe('Comptes bancaires en mode réel — modifier et clôturer', () => {
   it('« Modifier » : formulaire prérempli, même ligne en base', async () => {
-    const cree = await ajouter({ libelle: 'Compte principal', iban: IBAN_A })
+    const cree = await ajouter({ libelle: 'Compte principal', iban: IBAN_A, intitule: 'SDC Résidence des Acacias (fictif)' })
     const { push } = await rendre()
     fireEvent.click(within(lignesComptes()[0]).getByRole('button', { name: /^Modifier/ }))
     expect(dialogue().getByLabelText('Libellé')).toHaveValue('Compte principal')
     expect(dialogue().getByLabelText('IBAN')).toHaveValue('FR76 3000 6000 0112 3456 7890 189')
+    expect(dialogue().getByLabelText('Intitulé exact du compte')).toHaveValue('SDC Résidence des Acacias (fictif)')
+    fireEvent.change(dialogue().getByLabelText('Intitulé exact du compte'), { target: { value: 'SDC Les Acacias (fictif)' } })
     fireEvent.change(dialogue().getByLabelText('Libellé'), { target: { value: 'Compte de gestion' } })
     await enregistrer()
     const lignes = await ajDb.banques.toArray()
     expect(lignes).toHaveLength(1)
-    expect(lignes[0]).toMatchObject({ id: cree.id, libelle: 'Compte de gestion' })
+    expect(lignes[0]).toMatchObject({ id: cree.id, libelle: 'Compte de gestion', intitule: 'SDC Les Acacias (fictif)' })
     expect(dernierToast(push)).toMatchObject({ kind: 'success', title: 'Compte modifié' })
     expect(lignesComptes()[0].textContent).toContain('Compte de gestion')
   })

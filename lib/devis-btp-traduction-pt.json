@@ -476,6 +476,8 @@
   "Facture totale": "Fatura total",
   "Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).": "Emite diretamente a fatura com os montantes do orçamento (adiantamentos já faturados deduzidos).",
   "Convertit le devis en facture (montant total).": "Converte o orçamento em fatura (montante total).",
+  "Travaux terminés le": "Obra concluída em",
+  "(date de prestation de la facture totale)": "(data da prestação na fatura total)",
   "Facture d'acompte": "Fatura de adiantamento",
   "Émet un acompte au % choisi (reprend l'échéancier du devis).": "Emite um adiantamento com a percentagem escolhida (segue o plano de pagamentos do orçamento).",
   "Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.": "Duas faturas têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular a fatura errada."

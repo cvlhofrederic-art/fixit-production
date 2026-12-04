@@ -8,7 +8,7 @@
 //   - AUCUN autre ordre : ni CREATE, ni ALTER, ni DROP, ni DELETE, ni INSERT, ni GRANT / REVOKE ; aucune table
 //     signalements_qr_* n'est écrite ;
 //   - chaque commentaire des migrations du dépôt qui nomme le produit y est repris au mot près (aucun oublié) ;
-//   - une seule transaction, rejouable ; elle passe après toutes les migrations du produit (signalements_qr_*). Les
+//   - une seule transaction, rejouable ; elle passe après les migrations listées dans MIGRATIONS_SIGNALEMENTS_QR. Les
 //     migrations d'autres domaines (BTP, judiciaire…) peuvent la suivre : elle ne touche à aucune de leurs tables.
 // Son exécution sur un vrai PostgreSQL : tests/migrations/vitfixsignal_renommage.execution.test.ts.
 
@@ -35,15 +35,21 @@ const commentaires = (texte: string): string[] =>
 const NOM_DU_PRODUIT = /Vitfix Signal|vitfixsignal/
 
 describe('migration 20261126b : place et forme', () => {
-  it('passe après toutes les migrations du produit (ordre des noms de fichier)', () => {
+  it('passe après les migrations de MIGRATIONS_SIGNALEMENTS_QR (ordre des noms de fichier)', () => {
     const fichiers = readdirSync(join(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort()
     expect(fichiers).toContain(FICHIER)
-    // Toutes les migrations du produit présentes dans le dossier sont dans la chaîne du banc PGlite et la précèdent. Une
-    // nouvelle migration du produit doit être relue (commentaires au nouveau nom) avant d'être ajoutée à cette chaîne.
-    const duProduit = fichiers.filter((f) => f !== FICHIER && /signalements_qr|vitfixsignal/.test(f))
-    expect(duProduit).toEqual([...MIGRATIONS_SIGNALEMENTS_QR])
-    for (const precedente of duProduit) expect(precedente < FICHIER, precedente).toBe(true)
-    // Les migrations d'autres domaines peuvent la suivre dans l'ordre des noms : aucune contrainte sur elles.
+    // Décision du 02/12/2026 : la garde ne bloque plus toute nouvelle migration du produit. Elle vérifie seulement que les
+    // migrations listées dans MIGRATIONS_SIGNALEMENTS_QR existent et précèdent ce fichier. Une migration du produit plus
+    // récente (ou d'un autre domaine) peut le suivre : elle n'est pas couverte par cette relecture, et ses commentaires
+    // portent le nouveau nom dès l'écriture.
+    for (const precedente of MIGRATIONS_SIGNALEMENTS_QR) {
+      expect(fichiers, precedente).toContain(precedente)
+      expect(precedente < FICHIER, precedente).toBe(true)
+    }
+    // Toute migration du produit HORS de la liste doit être datée APRÈS ce fichier : une migration plus ancienne oubliée dans la
+    // liste échoue ici, une nouvelle migration (plus récente) passe.
+    const horsListe = fichiers.filter((f) => f !== FICHIER && /signalements_qr|vitfixsignal/.test(f) && !(MIGRATIONS_SIGNALEMENTS_QR as readonly string[]).includes(f))
+    for (const nouvelle of horsListe) expect(nouvelle > FICHIER, `${nouvelle} : migration du produit plus ancienne que ${FICHIER} et absente de MIGRATIONS_SIGNALEMENTS_QR`).toBe(true)
   })
 
   it('une seule transaction, délai de verrou borné', () => {

@@ -38,6 +38,8 @@ import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 
@@ -654,12 +656,17 @@ function DashboardPage() {
   }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
-  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; artisan inchangé.
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
+  // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
+  // (celle de son formulaire), par défaut dans le hook.
+  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
-    transformBookingToDevis(booking, { dateDuRendezVous: orgRole !== 'pro_societe' })
+    transformBookingToDevis(booking, orgRole === 'pro_societe'
+      ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
+      : { dateDuRendezVous: true })
     navigateTo('devis')
     setSidebarOpen(false)
-  }, [transformBookingToDevis, navigateTo, orgRole])
+  }, [transformBookingToDevis, navigateTo, orgRole, langueDocumentsSociete])
 
   // ── Devis → Facture : confirmation modal + deferred navigation ──
   const [showFactureConvModal, setShowFactureConvModal] = useState(false)
@@ -1201,6 +1208,9 @@ function DashboardPage() {
                 const clientEmail = matchedBooking?.client_email || ''
                 const clientPhone = matchedBooking?.client_phone || ''
 
+                // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
+                const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
+
                 // ── Pré-remplir le devis avec TOUTES les données de la mission ──
                 setConvertingDevis({
                   docType: 'devis',
@@ -1210,8 +1220,11 @@ function DashboardPage() {
                   clientPhone,
                   clientAddress: missionData.contactName || '',
                   interventionAddress: missionData.adresse || '',
-                  prestationDate: missionData.date_souhaitee || '',
-                  notes: `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`,
+                  // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
+                  // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
+                  prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
+                  // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
+                  notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
                   lines: [{
                     description: matchedService?.name || missionData.description || missionData.titre || '',
                     quantity: 1,
