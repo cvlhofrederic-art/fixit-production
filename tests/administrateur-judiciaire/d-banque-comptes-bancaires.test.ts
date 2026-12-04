@@ -377,3 +377,51 @@ describe('J71 — comptes qui tiennent le fonds de travaux (virement-interne.ts,
     expect(() => verifierMarquesFondsTravaux({ nature: 'placement', reserveAuFondsTravaux: true }, 'Compte b-1')).not.toThrow()
   })
 })
+
+describe('J71 — le contrôle « fonds de travaux à ouvrir » reconnaît le compte qui tient le fonds', () => {
+  const codes = (comptes: CompteBancaireMandat[]): string[] =>
+    controlerComptesMandat({ mode: 'compte_separe_syndicat', fondsTravaux: true, comptes }).map((a) => a.code)
+  const courant = compte({})
+  const placement = (surcharge: Partial<CompteBancaireMandat> = {}): CompteBancaireMandat => compte({ nature: 'placement', iban: IBAN_B, ...surcharge })
+
+  it('placement réservé au fonds, actif : il tient le fonds, aucun compte à ouvrir', () => {
+    expect(codes([courant, placement({ reserveAuFondsTravaux: true })])).toEqual([])
+  })
+
+  it('placement sans la marque : le compte du fonds reste à ouvrir', () => {
+    expect(codes([courant, placement()])).toEqual(['fonds_travaux_manquant'])
+    expect(codes([courant, placement({ reserveAuFondsTravaux: false })])).toEqual(['fonds_travaux_manquant'])
+  })
+
+  it('placement réservé au fonds mais clôturé : il ne le tient plus, le compte du fonds est à ouvrir', () => {
+    expect(codes([courant, placement({ reserveAuFondsTravaux: true, actif: false })])).toEqual(['fonds_travaux_manquant'])
+  })
+
+  // Provisoire, à faire trancher par le référent métier : le compte repris tient le fonds tant qu'il est actif (J71).
+  // Solde non connu (null) : le rappel « compte repris à solder » (#912) n'est pas lancé, seul le contrôle du fonds parle.
+  it('compte repris qui tenait le fonds, actif : il tient le fonds (J71), aucun compte à ouvrir tant qu’il n’est pas clôturé', () => {
+    const repris = compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, tenaitFondsTravaux: true, soldeCentimes: null })
+    expect(codes([courant, repris])).toEqual([])
+    expect(codes([courant, { ...repris, actif: false }])).toEqual(['fonds_travaux_manquant'])
+    expect(codes([courant, { ...repris, tenaitFondsTravaux: false }])).toEqual(['fonds_travaux_manquant'])
+  })
+
+  it('compte repris qui tenait le fonds, au solde connu : son rappel propre (#912), toujours aucun compte à ouvrir', () => {
+    const repris = compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, tenaitFondsTravaux: true, soldeCentimes: 0 })
+    expect(codes([courant, repris])).toEqual(['compte_repris_a_cloturer'])
+    expect(codes([courant, { ...repris, soldeCentimes: 12_000 }])).toEqual(['compte_repris_a_solder'])
+  })
+
+  it('une marque portée par un compte d’une autre nature ne compte pas', () => {
+    expect(codes([compte({ reserveAuFondsTravaux: true, tenaitFondsTravaux: true })])).toEqual(['fonds_travaux_manquant'])
+  })
+
+  it('contrôle « même IBAN » inchangé : il ne porte que sur le compte séparé du fonds (nature « fonds_travaux »)', () => {
+    expect(codes([courant, placement({ iban: IBAN_A, reserveAuFondsTravaux: true })])).toEqual([])
+    expect(codes([courant, compte({ nature: 'fonds_travaux', iban: IBAN_A })])).toEqual(['fonds_travaux_confondu'])
+  })
+
+  it('copropriété non dotée d’un fonds : rien n’est exigé, marques ou non', () => {
+    expect(controlerComptesMandat({ mode: 'compte_separe_syndicat', fondsTravaux: false, comptes: [courant, placement()] })).toEqual([])
+  })
+})
