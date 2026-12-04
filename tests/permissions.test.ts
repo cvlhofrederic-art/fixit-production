@@ -10,6 +10,7 @@ import {
   getAccessibleModules,
   estRoleDeTerrain,
   ALL_PRO_MODULES,
+  MODULE_LABELS,
   PRO_TEAM_ROLES,
   ROLES_DE_TERRAIN,
 } from '@/lib/permissions'
@@ -260,6 +261,16 @@ describe('lib/permissions', () => {
       // Une dérogation du gérant s'applique (le module est dans la matrice de chaque rôle, comptable compris).
       expect(getEffectivePermissions('COMPTABLE', [{ module_id: 'outillage', access_level: 'READ' }]).outillage).toBe('READ')
       expect(getEffectivePermissions('OUVRIER', [{ module_id: 'outillage', access_level: 'READ' }]).outillage).toBe('READ')
+    })
+
+    it('les seguros (04/12/2026) : le gérant et la secrétaire les tiennent, le comptable les consulte, le terrain ne les voit pas', () => {
+      expect(getDefaultPermission('GERANT', 'seguros')).toBe('FULL')
+      expect(getDefaultPermission('SECRETAIRE', 'seguros')).toBe('FULL')
+      expect(getDefaultPermission('COMPTABLE', 'seguros')).toBe('READ')
+      for (const role of ['OUVRIER', 'CHEF_CHANTIER', 'CONDUCTEUR_TRAVAUX'] as const) expect(getDefaultPermission(role, 'seguros'), role).toBe('NONE')
+      // Le gérant peut l'ouvrir à un employé (le module est dans la matrice de chaque rôle).
+      expect(getEffectivePermissions('CHEF_CHANTIER', [{ module_id: 'seguros', access_level: 'READ' }]).seguros).toBe('READ')
+      expect(MODULE_LABELS.seguros).toEqual({ fr: 'Assurances', pt: 'Seguros' })
     })
 
     it('les rôles de terrain sont exactement ceux que l’appli ouvre sur le pointage', () => {

@@ -52,6 +52,8 @@ export const ALL_PRO_MODULES = [
   'meteo', 'dictionnaire_materiaux', 'estimation_materiaux',
   // Outils et véhicules de la société, vérifiés chaque vendredi par le responsable du chantier (26/11/2026).
   'outillage',
+  // Assurances des véhicules et de la société, avec leur date de renouvellement (04/12/2026).
+  'seguros',
   // Admin
   'gestion_comptes',
 ] as const
@@ -78,6 +80,7 @@ export const MODULE_LABELS: Record<string, { fr: string; pt: string }> = {
   dictionnaire_materiaux:{ fr: 'Dictionnaire matériaux', pt: 'Dicionário de materiais' },
   estimation_materiaux:  { fr: 'Estimation matériaux',  pt: 'Estimativa de materiais' },
   outillage:             { fr: 'Outillage et véhicules', pt: 'Ferramentas e viaturas' },
+  seguros:               { fr: 'Assurances',            pt: 'Seguros' },
   motifs:                { fr: 'Lots / Prestations',    pt: 'Lotes / Serviços' },
   horaires:              { fr: 'Horaires chantier',     pt: 'Horários de obra' },
   messages:              { fr: 'Messagerie',            pt: 'Mensagens' },
@@ -179,6 +182,8 @@ const DEFAULT_PERMISSIONS: PermissionMatrix = {
     photos_chantier: 'NONE', bibliotheque: 'NONE', contrats: 'NONE',
     // Dictionnaire de matériaux pour tous les employés (26/11/2026), comptable compris.
     meteo: 'NONE', dictionnaire_materiaux: 'READ', estimation_materiaux: 'NONE', outillage: 'NONE',
+    // Assurances (04/12/2026) : le comptable voit les primes et les échéances, sans tenir la liste.
+    seguros: 'READ',
     stats: 'FULL', revenus: 'FULL', comptabilite: 'FULL',
     materiaux: 'NONE', marches: 'NONE', marketplace_btp: 'NONE',
     wallet: 'NONE', portfolio: 'NONE', parrainage: 'NONE',

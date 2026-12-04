@@ -499,3 +499,18 @@ touchée.
 -- Rollback
 DROP TABLE IF EXISTS public.documents_salaries_btp;
 ```
+
+---
+
+## Migration 20261204s — Seguros BTP : assurances des viaturas et de la société (`20261204s_btp_seguros.sql`)
+
+Supprime la table `seguros_btp`. ATTENTION : cela EFFACE toutes les assurances saisies dans le module Seguros (viaturas
+et entreprise : assureur, police, échéances, primes). Les viaturas du répertoire Ferramentas e viaturas
+(`outillage_btp`) ne sont pas touchées. Le code continue de marcher sans elle : l'écran Seguros affiche « Disponível após
+a atualização da base de dados » et `/api/btp/seguros` refuse toute écriture (409 `migration_requise`). Exporter d'abord
+les lignes si elles doivent être gardées (`select * from public.seguros_btp`).
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.seguros_btp;
+```

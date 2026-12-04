@@ -38,7 +38,7 @@ export const SECTIONS_SOCIETE_BTP: ReadonlySet<string> = new Set([
   'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'materiaux', 'marketplace_btp',
   'compta_btp', 'rentabilite', 'comptabilite',
   'messages', 'comm_pro', 'clients', 'portail_client', 'canal',
-  'wallet', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
+  'wallet', 'seguros', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
   'portfolio', 'parrainage',
   'settings', 'modules', 'help',
   // « Mon espace salarié » (04/12/2026) : fiches de paie, contrat, heures et droits de l'employé connecté.

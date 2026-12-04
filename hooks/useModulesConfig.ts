@@ -76,6 +76,7 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
     { id: 'portail_client', icon: '🌐', label: isPt ? 'Portal cliente' : 'Portail client', description: isPt ? 'Acesso à obra para os clientes' : 'Accès chantier pour les clients', category: 'communication' },
     // ── Administration ──
     { id: 'wallet', icon: '📁', label: isPt ? 'Conformidade' : 'Conformité', description: isPt ? 'Documentos regulamentares' : 'Documents réglementaires', category: 'administration' },
+    { id: 'seguros', icon: '🛡️', label: isPt ? 'Seguros' : 'Assurances', description: isPt ? 'Seguros das viaturas e da empresa, com as datas de renovação' : 'Assurances des véhicules et de la société, avec leurs échéances', category: 'administration' },
     { id: 'contrats', icon: '📑', label: isPt ? 'Contratos' : 'Contrats', description: isPt ? 'Gestão de contratos' : 'Gestion des contrats', category: 'administration' },
     { id: 'bibliotheque', icon: '📚', label: isPt ? 'Biblioteca' : 'Bibliothèque', description: isPt ? 'Trabalhos, materiais e mão de obra' : 'Ouvrages, matériaux et main-d\'œuvre', category: 'administration' },
     { id: 'motifs', icon: '🗂️', label: isPt ? 'Serviços' : 'Prestations', description: isPt ? 'Catálogo dos seus serviços' : 'Types de prestations', category: 'administration' },
