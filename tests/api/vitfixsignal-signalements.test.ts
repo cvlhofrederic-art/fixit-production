@@ -443,6 +443,8 @@ describe('qualité du déclarant', () => {
     expect((await poster(sansQualite)).status).toBe(200)
     expect(h.etat.insertions[0]).toMatchObject({ qualite_declarant: null })
     expect(emailConfirmation()?.html).not.toContain('Vous êtes')
+    expect(emailAdmin()?.html).not.toContain('Locataire')
+    expect(emailAdmin()?.html).not.toContain('Propriétaire')
   })
 
   it('page en portugais : « Proprietário » dans la confirmation', async () => {

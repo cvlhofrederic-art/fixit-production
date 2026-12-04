@@ -394,7 +394,7 @@ describe('copropriétés', () => {
 })
 
 describe('qualité du déclarant et signalement lié', () => {
-  it('détail : qualité, « même problème que le signalement n° X », adresse proposée ; « Non indiquée » pour un signalement antérieur', async () => {
+  it('détail : qualité, « même problème que le signalement n° X », adresse proposée ; pas de ligne « Qualité » sans qualité renseignée', async () => {
     await rendrePret('signalements')
     expect(lignes()[0]).toHaveTextContent('Même problème que le signalement n° 1A2B3C4D')
     expect(lignes()[1]).not.toHaveTextContent('Même problème')

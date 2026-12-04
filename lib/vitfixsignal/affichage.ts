@@ -77,7 +77,8 @@ export const LIBELLE_QUALITE_QR: Record<QualiteDeclarantQr, string> = {
   locataire: 'Locataire',
 }
 
-/** Qualité du déclarant ; « Non indiquée » quand elle n'a pas été demandée (avant le 06/11/2026, et depuis le 04/12/2026). */
+/** Qualité du déclarant ; « Non indiquée » sans valeur. Écrans et e-mails n'affichent la ligne que si elle est renseignée
+ * (question posée par le formulaire du 06/11/2026 au 04/12/2026). */
 export const libelleQualiteQr = (qualite: QualiteDeclarantQr | null): string => (qualite ? LIBELLE_QUALITE_QR[qualite] : 'Non indiquée')
 
 /** « Même problème que le signalement n° 1A2B3C4D » ; '' sans signalement lié. */
