@@ -76,7 +76,7 @@ describe('PDF V2 d\'un artisan portugais', () => {
     for (const attendu of [
       'EMITENTE', 'DESTINATÁRIO', 'Nome: Canalizações Exemplo', 'NIF: 123456789', 'PRAZO DE EXECUÇÃO', '3 dias úteis',
       'INÍCIO DOS TRABALHOS', 'Prazo de execução: 3 dias úteis.', 'Modo de pagamento: Transferência bancária.',
-      'ACEITAÇÃO', 'PLANO DE PAGAMENTO', 'Adiantamento 1: Na assinatura', 'Data: ___ / ___ / ______', 'Assinatura:',
+      'ACEITAÇÃO', 'PLANO DE PAGAMENTO', 'Adiantamento 1: 30% Na assinatura', 'Data: ___ / ___ / ______', 'Assinatura:',
       'DIREITO DE LIVRE RESOLUÇÃO',
     ]) expect(t).toContain(attendu)
     expect(restesFrancais(t)).toEqual([])
@@ -108,7 +108,7 @@ describe('PDF V2 d\'un artisan portugais', () => {
     expect(fatura).toContain('FT-DRAFT')
   })
 
-  it('rendu d\'origine (nouveau document sur /pt) ; remise, unités et « Virement + Chèque » d\'un document créé sur /fr', async () => {
+  it('rendu d\'origine (document créé sur /pt avant le 04/12/2026) ; remise, unités et « Virement + Chèque » d\'un document créé sur /fr', async () => {
     const t = await textes(parametres({
       versionRendu: undefined, tvaBreakdown: undefined, paymentMode: 'Virement bancaire + Chèque',
       remiseGlobale: { type: 'pourcentage', valeur: 5 },
