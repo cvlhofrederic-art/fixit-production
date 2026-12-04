@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { AvertissementCompteRecree, EntreeCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import { ibanGroupe, type CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -8,6 +9,7 @@ import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import type { SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import { arretesConnus, useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import { NATURES_COMPTE_BANCAIRE, type NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -22,9 +24,25 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Réponses du référent métier du 28/11/2026 (PR 848) : le solde vaut à la fin du jour saisi, l'aide du champ « au » le
  * dit (point 2, choix B) ; ce champ garde son libellé « au » et porte le nom accessible « Solde d'ouverture au » (point 7,
  * choix A).
+ * Décision du 02/12/2026 (q858b-01, #858 · b1, choix A) : IBAN d'un compte clôturé, un avertissement dit de saisir le solde
+ * d'ouverture (compte-recree.ts), tant que l'un de ces deux champs est vide ; il ne bloque pas l'enregistrement.
+ * Relecture du 02/12/2026 : il n'est dit que si ce solde serait admis ; « Modifier » lit donc les arrêtés du compte à son
+ * ouverture.
+ * Décision du 03/12/2026, point #934 · c2 A : montant et date saisis, mais datés avant le dernier jour connu du compte
+ * clôturé, un second avertissement dit de remplacer ce solde, à la même place ; il ne bloque pas l'enregistrement.
+ * Décision du 03/12/2026, point #934 · c1 B : textes gardés ; l'avertissement est juste sous le champ « IBAN » (il vient
+ * de l'IBAN), visible dès l'ouverture de la fenêtre, et non plus sous « Solde d'ouverture » et « au ».
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
+
+/** Case de la grille des champs (FieldRow) qui porte « IBAN » et l'avertissement du compte recréé : toute la largeur. */
+const STYLE_LIGNE_IBAN = { gridColumn: '1 / -1' } as const
+/**
+ * Avertissement sous « IBAN » : 14 px de plus que la marge du champ, soit l'écart qui sépare deux lignes de champs (marge
+ * du champ et écart de la grille), comme dans la simulation de l'option validée (point #934 · c1 B).
+ */
+const STYLE_AVERTISSEMENT = { paddingTop: 14 } as const
 
 /** Nom affiché d'un compte : son libellé, sinon le libellé de sa nature. */
 export const nomDuCompte = (compte: Pick<CompteAffiche, 'libelle' | 'nature'>): string =>
@@ -77,17 +95,32 @@ const saisieDepuis = (valeurs: ValeursCompte): SaisieCompteBancaire => ({
 export interface CompteBancaireModalProps {
   /** Compte à modifier ; null : nouveau compte. */
   compte: CompteAffiche | null
+  /** Avertissement d'un compte clôturé du même IBAN que celui saisi, d'après le solde d'ouverture saisi ; null : aucun. */
+  avertirCompteRecree: (saisie: Pick<EntreeCompteRecree, 'compteId' | 'iban' | 'arretes' | 'ouvertureAu'>) => AvertissementCompteRecree | null
   onClose: () => void
   /** Enregistre ; renvoie vrai si la modale peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onEnregistrer: (saisie: SaisieCompteBancaire) => Promise<boolean>
 }
 
 /** « Nouveau compte » et « Modifier ». La modale est remontée pour chaque compte (clé = id) : son état repart du compte. */
-export function CompteBancaireModal({ compte, onClose, onEnregistrer }: Readonly<CompteBancaireModalProps>) {
+export function CompteBancaireModal({ compte, avertirCompteRecree, onClose, onEnregistrer }: Readonly<CompteBancaireModalProps>) {
   const [valeurs, setValeurs] = useState<ValeursCompte>(() => valeursInitiales(compte))
   const [enCours, setEnCours] = useState(false)
   const changer = <K extends keyof ValeursCompte>(cle: K, valeur: ValeursCompte[K]) =>
     setValeurs((precedentes) => ({ ...precedentes, [cle]: valeur }))
+
+  const ouvertureIncomplete = valeurs.soldeOuverture.trim() === '' || valeurs.soldeOuvertureAu === ''
+  // Un échec de lecture ne retire que l'avertissement : pas de toast ici, l'enregistrement relit les arrêtés et dit son refus.
+  const arretesLus = useArretesRapprochement(compte?.id ?? null, null)
+  const arretes = compte ? arretesConnus(arretesLus) : []
+  // Montant ou date manquant : dit de saisir le solde d'ouverture ; les deux saisis, mais datés avant le dernier jour connu
+  // du compte clôturé : dit de le remplacer (décision du 03/12/2026, point #934 · c2 A).
+  const recree = avertirCompteRecree({
+    compteId: compte?.id ?? null,
+    iban: valeurs.iban,
+    arretes,
+    ouvertureAu: ouvertureIncomplete ? null : valeurs.soldeOuvertureAu,
+  })
 
   const enregistrer = async () => {
     if (enCours) return
@@ -130,14 +163,28 @@ export function CompteBancaireModal({ compte, onClose, onEnregistrer }: Readonly
               onChange={(evenement) => changer('intitule', evenement.target.value)}
             />
           </Field>
-          <Field label="IBAN" name="compte-iban" hint="Vide : compte sans IBAN propre." full>
-            <input
-              value={valeurs.iban}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(evenement) => changer('iban', evenement.target.value)}
-            />
-          </Field>
+          {/* Champ « IBAN » et, juste dessous, l'avertissement du compte recréé (point #934 · c1 B) : une seule case de la
+              grille, sur toute sa largeur, pour qu'une zone vide n'y ajoute aucun écart. */}
+          <div style={STYLE_LIGNE_IBAN}>
+            <Field label="IBAN" name="compte-iban" hint="Vide : compte sans IBAN propre." full>
+              <input
+                value={valeurs.iban}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(evenement) => changer('iban', evenement.target.value)}
+              />
+            </Field>
+            {/* Zone toujours présente : l'avertissement, qui paraît pendant la saisie, est annoncé aux lecteurs d'écran. */}
+            <div aria-live="polite">
+              {recree && (
+                <div style={STYLE_AVERTISSEMENT}>
+                  <Alert kind="warn" icon="alert" title={recree.titre}>
+                    {recree.conseil}
+                  </Alert>
+                </div>
+              )}
+            </div>
+          </div>
           <Field label="BIC" name="compte-bic">
             <input value={valeurs.bic} autoComplete="off" onChange={(evenement) => changer('bic', evenement.target.value)} />
           </Field>

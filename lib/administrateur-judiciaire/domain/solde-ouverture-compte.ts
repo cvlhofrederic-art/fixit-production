@@ -176,6 +176,13 @@ const UN_PAR_UN =
   'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
 
 /**
+ * Vrai pour le message d'un des deux refus du solde d'ouverture qui disent comment déclôturer plusieurs arrêtés (décision
+ * du 02/12/2026, q858b-02, #848 · b2, choix A : l'écran les laisse affichés jusqu'au clic sur « × »). Ils finissent tous
+ * deux par UN_PAR_UN, et eux seuls parmi les refus d'enregistrement d'un compte.
+ */
+export const refusDeclotureUnParUn = (message: string): boolean => message.endsWith(UN_PAR_UN)
+
+/**
  * Marche à suivre dite à la fin du même refus, comme le fait le refus voisin (« Déclôturer d'abord… ») : dater le solde
  * d'ouverture au plus tard du jour du premier arrêté du compte.
  * - Premier arrêté en cours : c'est le seul arrêté du compte (un arrêté s'ouvre après le dernier). La date conseillée
@@ -230,12 +237,13 @@ export function refusArreteAvantOuverture(dateArrete: string, ouverture: SoldeOu
 }
 
 /**
- * Refuse, avec le message affiché, de saisir, modifier ou retirer le solde d'ouverture d'un compte clôturé, ou d'un compte
+ * Refus, dit comme il est affiché, de saisir, modifier ou retirer le solde d'ouverture d'un compte clôturé, ou d'un compte
  * dont un arrêté clôturé couvre la date du solde d'ouverture, l'ancienne ou la nouvelle (arrêté daté de ce jour ou
- * d'après) : le solde compta figé de cet arrêté a été calculé avec l'ancien solde d'ouverture, ou sans le nouveau. Sans
- * changement, rien n'est refusé. Le refus dit la marche à suivre en entier : déclôturer, après avoir abandonné l'arrêté
- * en cours du compte s'il y en a un (tant qu'il existe, la déclôture est refusée elle aussi) ; plusieurs arrêtés
- * clôturés couvrent la date : les déclôturer un par un, chaque arrêté déclôturé abandonné avant le précédent (UN_PAR_UN).
+ * d'après) : le solde compta figé de cet arrêté a été calculé avec l'ancien solde d'ouverture, ou sans le nouveau. Null :
+ * changement admis ; sans changement, rien n'est refusé. Le refus dit la marche à suivre en entier : déclôturer, après
+ * avoir abandonné l'arrêté en cours du compte s'il y en a un (tant qu'il existe, la déclôture est refusée elle aussi) ;
+ * plusieurs arrêtés clôturés couvrent la date : les déclôturer un par un, chaque arrêté déclôturé abandonné avant le
+ * précédent (UN_PAR_UN).
  * Refuse aussi, et d'abord, un solde d'ouverture daté APRÈS un arrêté du compte, clôturé ou en cours (réponse du
  * référent métier du 28/11/2026, PR 848, point 4, choix A ; voir l'en-tête) : la date elle-même est refusée, déclôturer
  * n'y changerait rien. Le refus nomme le premier arrêté du compte et dit lui aussi la marche à suivre : dater le solde
@@ -244,24 +252,28 @@ export function refusArreteAvantOuverture(dateArrete: string, ouverture: SoldeOu
  * l'arrêté en cours abandonné d'abord s'il y en a un. Le même jour n'est pas « après ». Retirer le solde d'ouverture,
  * ou le laisser tel quel, n'est jamais refusé par cette règle.
  */
-export function verifierChangementSoldeOuverture({ avant, apres, compteActif, arretes }: ChangementSoldeOuverture): void {
-  if (memeSoldeOuverture(avant, apres)) return
-  if (!compteActif) throw new Error('Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.')
+export function refusChangementSoldeOuverture({ avant, apres, compteActif, arretes }: ChangementSoldeOuverture): string | null {
+  if (memeSoldeOuverture(avant, apres)) return null
+  if (!compteActif) return 'Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.'
   const refusDate = refusOuvertureApresArrete(apres, arretes)
-  if (refusDate) throw new Error(refusDate)
+  if (refusDate) return refusDate
   const dates = [avant?.au, apres?.au].filter((date): date is string => date !== undefined)
   const premiere = dates.reduce((min, date) => (date < min ? date : min), dates[0])
   const couvrants = arretes
     .filter((arrete) => arrete.statut === 'Clôturé' && arrete.dateArrete >= premiere)
     .map((arrete) => arrete.dateArrete)
     .sort((a, b) => b.localeCompare(a))
-  if (couvrants.length === 0) return
+  if (couvrants.length === 0) return null
   const dernier = dateIsoVersFr(couvrants[0])
   const enCours = arretes.find((arrete) => arrete.statut === 'En cours')
   const apresAbandon = enCours ? ` (après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours.dateArrete)})` : ''
-  throw new Error(
-    couvrants.length === 1
-      ? `Solde d’ouverture non modifié : l’arrêté clôturé du ${dernier} couvre sa date. Déclôturer d’abord cet arrêté${apresAbandon}.`
-      : `Solde d’ouverture non modifié : ${couvrants.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`,
-  )
+  return couvrants.length === 1
+    ? `Solde d’ouverture non modifié : l’arrêté clôturé du ${dernier} couvre sa date. Déclôturer d’abord cet arrêté${apresAbandon}.`
+    : `Solde d’ouverture non modifié : ${couvrants.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`
+}
+
+/** Lève le refus du changement (refusChangementSoldeOuverture), s'il y en a un. */
+export function verifierChangementSoldeOuverture(changement: ChangementSoldeOuverture): void {
+  const refus = refusChangementSoldeOuverture(changement)
+  if (refus) throw new Error(refus)
 }

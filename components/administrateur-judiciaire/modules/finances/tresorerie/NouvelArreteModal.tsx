@@ -41,7 +41,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * solde d'ouverture, le formulaire ne montre plus un montant que l'écriture refuserait. Il affiche « Solde compta :
  * solde inconnu avant le JJ/MM/AAAA » à la place du montant, et le calendrier du champ ne propose plus de date antérieure
  * (attribut min, le jour du solde d'ouverture restant proposé). Une date antérieure saisie au clavier reçoit ce texte,
- * puis le refus de l'écriture. La phrase d'explication, sous cette ligne, n'est pas changée par cette réponse.
+ * puis le refus de l'écriture. Décision du 02/12/2026 (q858b-03, #848 · b3, choix A) : la phrase d'explication, sous
+ * cette ligne, est masquée quand le solde est inconnu (elle parlait d'un montant qui n'est plus affiché).
  * Aucune règle ici : l'écran contrôle la saisie et l'écriture applique le domaine ; un refus est signalé par un toast,
  * la modale restant ouverte.
  */
@@ -103,12 +104,14 @@ export function NouvelArreteModal({ compte, ecrituresBanque, relevesImportes, on
         <p className="muted" style={{ margin: '14px 0 0', fontSize: 12.5 }}>
           {ligneSoldeCompta}
         </p>
-        <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
-          {ouvertureComptee
-            ? `Solde d’ouverture du ${dateIsoVersFr(ouvertureComptee.au)} et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté`
-            : 'Lignes de relevé importées sur ce compte jusqu’à cette date'}
-          {' ; montant recalculé jusqu’à la clôture de l’arrêté, puis figé.'}
-        </p>
+        {!inconnuAvant && (
+          <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+            {ouvertureComptee
+              ? `Solde d’ouverture du ${dateIsoVersFr(ouvertureComptee.au)} et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté`
+              : 'Lignes de relevé importées sur ce compte jusqu’à cette date'}
+            {' ; montant recalculé jusqu’à la clôture de l’arrêté, puis figé.'}
+          </p>
+        )}
       </ModalBody>
       <ModalFooter>
         <button type="button" className="btn ghost" onClick={onClose}>
