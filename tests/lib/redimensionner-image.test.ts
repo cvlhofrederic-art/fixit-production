@@ -67,6 +67,8 @@ describe('redimensionnerImage (canvas simulé : format demandé)', () => {
     const resultat = await redimensionnerImage(new Blob([new Uint8Array([9])], { type: 'image/heic' }), 1568, 1000, { type: 'image/jpeg', qualite: 0.82 })
     expect(resultat.redimensionnee).toBe(true)
     expect(resultat.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true)
+    // L'image écrite elle-même, à envoyer sans relire la data: URL (interdite par la CSP en connect-src).
+    expect(resultat.blob?.type).toBe('image/jpeg')
     expect(encoder).toHaveBeenCalledTimes(1)
     expect(encoder.mock.calls[0].slice(1)).toEqual(['image/jpeg', 0.82])
     expect(traces).toEqual(['fond #ffffff', 'image'])

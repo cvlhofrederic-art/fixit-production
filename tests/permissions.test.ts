@@ -221,9 +221,18 @@ describe('lib/permissions', () => {
     // Le 26/11/2026, Frédéric ajoute la vérification de l'outillage chaque vendredi « par les encarregados », « le
     // responsable de son chantier » : chef de chantier et conducteur de travaux, en lecture (ses chantiers, et valider
     // leur vérification) ; pas l'ouvrier.
-    it('OUVRIER n’ouvre que le pointage, ses chantiers, la météo, le dictionnaire et son profil', () => {
+    // Le 04/12/2026, Frédéric ouvre les contas aux employés : « quand mes employés vont acheter il faut qu'ils puissent
+    // mettre les photos facture reçu péage ». En lecture : ils enregistrent les leurs, sans voir celles des collègues.
+    it('OUVRIER n’ouvre que le pointage, ses chantiers, la météo, le dictionnaire, ses contas et son profil', () => {
       const accessible = getAccessibleModules(getDefaultPermissionsForRole('OUVRIER'))
-      expect(accessible.sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'dictionnaire_materiaux', 'meteo', 'pointage', 'settings'])
+      expect(accessible.sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'contas', 'dictionnaire_materiaux', 'meteo', 'pointage', 'settings'])
+    })
+
+    it('contas : la gestion (titulaire, secrétaire, comptable) en Complet, les employés de terrain en Lecture', () => {
+      for (const role of ['GERANT', 'SECRETAIRE', 'COMPTABLE'] as const) expect(getDefaultPermission(role, 'contas'), role).toBe('FULL')
+      for (const role of TERRAIN) expect(getDefaultPermission(role, 'contas'), role).toBe('READ')
+      // Le gérant peut la fermer à un employé.
+      expect(getEffectivePermissions('OUVRIER', [{ module_id: 'contas', access_level: 'NONE' }]).contas).toBe('NONE')
     })
 
     // « Dictionnaire pour tous les employés » (26/11/2026) : chaque rôle d'équipe le lit ; seul le titulaire et la
@@ -249,7 +258,7 @@ describe('lib/permissions', () => {
 
     it.each(['CHEF_CHANTIER', 'CONDUCTEUR_TRAVAUX'] as const)('%s ouvre en plus l’outillage de ses chantiers, en lecture', (role) => {
       const droits = getDefaultPermissionsForRole(role)
-      expect(getAccessibleModules(droits).sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'dictionnaire_materiaux', 'meteo', 'outillage', 'pointage', 'settings'])
+      expect(getAccessibleModules(droits).sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'contas', 'dictionnaire_materiaux', 'meteo', 'outillage', 'pointage', 'settings'])
       expect(droits.outillage).toBe('READ')
     })
 

@@ -1,0 +1,134 @@
+// Textes de l'écran Contas (société BTP), en portugais (Portugal) et en français.
+
+// Chaque texte avec ses deux langues, côte à côte : une traduction oubliée se voit, et deux blocs pt / fr aux mêmes
+// clés ne forment pas une longue duplication (Sonar compare les jetons, chaînes comprises).
+const DEFINITIONS = {
+  titre: { pt: 'Contas', fr: 'Notes de frais' },
+  sousTitreGestion: {
+    pt: 'Talões, faturas e recibos das compras da equipa, por categoria e por mês',
+    fr: 'Tickets, factures et reçus des achats de l’équipe, par catégorie et par mois',
+  },
+  sousTitreEmploye: {
+    pt: 'As suas despesas: fotografe o talão, a fatura ou o recibo e escolha a categoria',
+    fr: 'Vos dépenses : photographiez le ticket, la facture ou le reçu et choisissez la catégorie',
+  },
+  nouvelle: { pt: 'Nova conta', fr: 'Nouvelle dépense' },
+  moisPrecedent: { pt: 'Mês anterior', fr: 'Mois précédent' },
+  moisSuivant: { pt: 'Mês seguinte', fr: 'Mois suivant' },
+  total: { pt: 'Total do mês', fr: 'Total du mois' },
+  aRembourser: { pt: 'A reembolsar', fr: 'À rembourser' },
+  sansJustificatif: { pt: 'Sem comprovativo', fr: 'Sans justificatif' },
+  contas: { pt: (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`, fr: (n: number) => `${n} ${n === 1 ? 'dépense' : 'dépenses'}` },
+  parCategorie: { pt: 'Por categoria', fr: 'Par catégorie' },
+  parEmploye: { pt: 'Por colaborador', fr: 'Par employé' },
+  annee: { pt: (a: number) => `Ano ${a}`, fr: (a: number) => `Année ${a}` },
+  toutes: { pt: 'Todas', fr: 'Toutes' },
+  tousEmployes: { pt: 'Todos os colaboradores', fr: 'Tous les employés' },
+  filtreARembourser: { pt: 'Só a reembolsar', fr: 'À rembourser seulement' },
+  filtreSansJustificatif: { pt: 'Só sem comprovativo', fr: 'Sans justificatif seulement' },
+  vide: { pt: 'Nenhuma conta neste mês.', fr: 'Aucune dépense ce mois-ci.' },
+  videFiltre: { pt: 'Nenhuma conta corresponde aos filtros.', fr: 'Aucune dépense ne correspond aux filtres.' },
+  videEmploye: {
+    pt: 'Ainda não registou nenhuma conta este mês. Toque em « Nova conta » e fotografe o talão.',
+    fr: 'Vous n’avez encore enregistré aucune dépense ce mois-ci. Touchez « Nouvelle dépense » et photographiez le ticket.',
+  },
+  chargement: { pt: 'A carregar as contas…', fr: 'Chargement des dépenses…' },
+  indisponible: {
+    pt: 'O módulo Contas ainda não está ativado nesta conta (atualização da base de dados pendente).',
+    fr: 'Le module Notes de frais n’est pas encore activé sur ce compte (mise à jour de la base de données en attente).',
+  },
+  reessayer: { pt: 'Tentar novamente', fr: 'Réessayer' },
+  plafond: { pt: 'Só são mostradas as primeiras 1000 contas do mês.', fr: 'Seules les 1000 premières dépenses du mois sont affichées.' },
+  telechargerMois: { pt: 'Descarregar o mês (ZIP)', fr: 'Télécharger le mois (ZIP)' },
+  telechargementEnCours: {
+    pt: (f: number, t: number) => `A descarregar… ${f}/${t}`,
+    fr: (f: number, t: number) => `Téléchargement… ${f}/${t}`,
+  },
+  exportCsv: { pt: 'Exportar (CSV)', fr: 'Exporter (CSV)' },
+  // Formulaire
+  titreNouvelle: { pt: 'Nova conta', fr: 'Nouvelle dépense' },
+  titreModifier: { pt: 'Editar a conta', fr: 'Modifier la dépense' },
+  photos: { pt: 'Comprovativos (fotografia ou PDF)', fr: 'Justificatifs (photo ou PDF)' },
+  prendrePhoto: { pt: 'Tirar fotografia', fr: 'Prendre une photo' },
+  choisirFichier: { pt: 'Escolher ficheiro', fr: 'Choisir un fichier' },
+  photosAide: { pt: 'Até 6 ficheiros: talão, fatura, recibo do cartão…', fr: 'Jusqu’à 6 fichiers : ticket, facture, reçu de carte…' },
+  retirerPhoto: { pt: 'Retirar', fr: 'Retirer' },
+  date: { pt: 'Data da despesa', fr: 'Date de la dépense' },
+  categorie: { pt: 'Categoria', fr: 'Catégorie' },
+  valeur: { pt: 'Valor pago (€, IVA incluído)', fr: 'Montant payé (€ TTC)' },
+  fournisseur: { pt: 'Fornecedor / local (opcional)', fr: 'Fournisseur / lieu (facultatif)' },
+  fournisseurExemple: { pt: 'ex.: Brisa A1, Leroy Merlin, Galp…', fr: 'ex. : autoroute A7, Point P, Total…' },
+  chantier: { pt: 'Obra (opcional)', fr: 'Chantier (facultatif)' },
+  sansChantier: { pt: 'Sem obra', fr: 'Aucun chantier' },
+  employe: { pt: 'Colaborador', fr: 'Employé' },
+  moiMeme: { pt: 'Eu próprio(a)', fr: 'Moi-même' },
+  payePar: { pt: 'Quem pagou?', fr: 'Qui a payé ?' },
+  description: { pt: 'Nota (opcional)', fr: 'Note (facultatif)' },
+  enregistrer: { pt: 'Guardar', fr: 'Enregistrer' },
+  enregistrement: { pt: 'A guardar…', fr: 'Enregistrement…' },
+  annuler: { pt: 'Cancelar', fr: 'Annuler' },
+  // Carte
+  rembourseLe: { pt: (d: string) => `Reembolsado a ${d}`, fr: (d: string) => `Remboursé le ${d}` },
+  marquerRembourse: { pt: 'Marcar como reembolsado', fr: 'Marquer comme remboursé' },
+  annulerRemboursement: { pt: 'Anular reembolso', fr: 'Annuler le remboursement' },
+  modifier: { pt: 'Editar', fr: 'Modifier' },
+  supprimer: { pt: 'Apagar', fr: 'Supprimer' },
+  confirmerSuppression: { pt: 'Apagar esta conta e os seus comprovativos?', fr: 'Supprimer cette dépense et ses justificatifs ?' },
+  voir: { pt: 'Ver', fr: 'Voir' },
+  ajouterPhoto: { pt: 'Adicionar comprovativo', fr: 'Ajouter un justificatif' },
+  parAutre: { pt: (nom: string) => `Registada por si para ${nom}`, fr: (nom: string) => `Enregistrée par vous pour ${nom}` },
+  // Messages
+  enregistree: { pt: 'Conta guardada.', fr: 'Dépense enregistrée.' },
+  modifiee: { pt: 'Conta atualizada.', fr: 'Dépense mise à jour.' },
+  supprimee: { pt: 'Conta apagada.', fr: 'Dépense supprimée.' },
+  remboursee: { pt: 'Marcada como reembolsada.', fr: 'Marquée comme remboursée.' },
+  photoAjoutee: { pt: 'Comprovativo adicionado.', fr: 'Justificatif ajouté.' },
+  photoRetiree: { pt: 'Comprovativo retirado.', fr: 'Justificatif retiré.' },
+  valeurInvalide: { pt: 'Indique o valor pago (por exemplo 12,50).', fr: 'Indiquez le montant payé (par exemple 12,50).' },
+  dateInvalide: { pt: 'Indique a data da despesa.', fr: 'Indiquez la date de la dépense.' },
+}
+
+type Definitions = typeof DEFINITIONS
+export type TextesContas = { readonly [K in keyof Definitions]: Definitions[K]['pt'] }
+
+function textesEn(langue: 'pt' | 'fr'): TextesContas {
+  return Object.fromEntries(Object.entries(DEFINITIONS).map(([cle, texte]) => [cle, texte[langue]])) as unknown as TextesContas
+}
+
+export const TEXTES_CONTAS: Readonly<Record<'pt' | 'fr', TextesContas>> = { pt: textesEn('pt'), fr: textesEn('fr') }
+
+const MESSAGES: Record<string, { pt: string; fr: string }> = {
+  reseau: { pt: 'Sem ligação. Verifique a rede e tente novamente.', fr: 'Pas de connexion. Vérifiez le réseau et réessayez.' },
+  non_authentifie: { pt: 'Sessão expirada: volte a entrar.', fr: 'Session expirée : reconnectez-vous.' },
+  acces_refuse: { pt: 'Não tem acesso às contas.', fr: 'Vous n’avez pas accès aux notes de frais.' },
+  reserve_btp: { pt: 'Reservado às empresas de construção.', fr: 'Réservé aux sociétés du BTP.' },
+  migration_requise: { pt: 'O módulo Contas ainda não está ativado (atualização da base de dados pendente).', fr: 'Le module n’est pas encore activé (mise à jour de la base de données en attente).' },
+  perimetre_illisible: { pt: 'Não foi possível ler os seus acessos. Tente novamente dentro de instantes.', fr: 'Vos droits n’ont pas pu être lus. Réessayez dans un instant.' },
+  societe_non_resolue: { pt: 'A sua conta já não está ligada a uma empresa ativa.', fr: 'Votre compte n’est plus rattaché à une société active.' },
+  saisie_invalide: { pt: 'Verifique a data, a categoria e o valor.', fr: 'Vérifiez la date, la catégorie et le montant.' },
+  date_future: { pt: 'A data da despesa não pode ser no futuro.', fr: 'La date de la dépense ne peut pas être dans le futur.' },
+  date_invalide: { pt: 'Data inválida.', fr: 'Date invalide.' },
+  chantier_inconnu: { pt: 'Esta obra já não existe.', fr: 'Ce chantier n’existe plus.' },
+  employe_inconnu: { pt: 'Este colaborador já não existe.', fr: 'Cet employé n’existe plus.' },
+  employe_reserve: { pt: 'Só pode registar as suas próprias contas.', fr: 'Vous ne pouvez enregistrer que vos propres dépenses.' },
+  fichier_vide: { pt: 'Ficheiro vazio.', fr: 'Fichier vide.' },
+  fichier_trop_lourd: { pt: 'Ficheiro demasiado pesado (10 MB no máximo).', fr: 'Fichier trop lourd (10 Mo au maximum).' },
+  type_refuse: { pt: 'Formato não aceite: fotografia (JPEG, PNG, WEBP) ou PDF.', fr: 'Format refusé : photo (JPEG, PNG, WEBP) ou PDF.' },
+  trop_de_fichiers: { pt: 'No máximo 6 comprovativos por conta.', fr: '6 justificatifs au maximum par dépense.' },
+  envoi_trop_lourd: { pt: 'Envio demasiado pesado: no máximo 6 ficheiros de 10 MB.', fr: 'Envoi trop lourd : 6 fichiers de 10 Mo au maximum.' },
+  photo_illisible: { pt: 'Não foi possível ler este ficheiro. Tente novamente.', fr: 'Ce fichier n’a pas pu être lu. Réessayez.' },
+  introuvable: { pt: 'Esta conta já não existe.', fr: 'Cette dépense n’existe plus.' },
+  deja_rembourse: { pt: 'Conta já reembolsada: só o escritório a pode alterar.', fr: 'Dépense déjà remboursée : seul le bureau peut la modifier.' },
+  modification_refusee: { pt: 'Só pode alterar as contas que registou.', fr: 'Vous ne pouvez modifier que les dépenses que vous avez enregistrées.' },
+  retrait_refuse: { pt: 'Só pode apagar as contas que registou.', fr: 'Vous ne pouvez supprimer que les dépenses que vous avez enregistrées.' },
+  remboursement_reserve: { pt: 'Só o escritório marca os reembolsos.', fr: 'Seul le bureau marque les remboursements.' },
+  rien_a_rembourser: { pt: 'Esta conta foi paga pela empresa: nada a reembolsar.', fr: 'Dépense payée par la société : rien à rembourser.' },
+  telechargement_impossible: { pt: 'Não foi possível descarregar os comprovativos.', fr: 'Les justificatifs n’ont pas pu être téléchargés.' },
+  rate_limit: { pt: 'Demasiados pedidos: aguarde um minuto.', fr: 'Trop de demandes : patientez une minute.' },
+}
+
+export function messageContas(code: string, isPt: boolean): string {
+  const message = MESSAGES[code] ?? (code === 'http_429' ? MESSAGES.rate_limit : undefined)
+  if (message) return message[isPt ? 'pt' : 'fr']
+  return isPt ? 'Ocorreu um erro. Tente novamente.' : 'Une erreur est survenue. Réessayez.'
+}

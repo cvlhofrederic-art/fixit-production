@@ -1,0 +1,288 @@
+'use client'
+
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
+import { Camera, Paperclip, X } from 'lucide-react'
+import {
+  CATEGORIES_CONTA,
+  LIBELLES_CATEGORIE_CONTA,
+  LIBELLES_PAYEUR_CONTA,
+  MAX_FICHIERS_PAR_CONTA,
+  PAYEURS_CONTA,
+  TAILLE_MAX_FICHIER_CONTA,
+  dateDuJour,
+  dateValide,
+  lireMontant,
+  type CategorieConta,
+  type ContaEcran,
+  type FichierContaEcran,
+  type PayeurConta,
+} from '@/lib/btp/contas'
+import { ajouterFichier, creerConta, modifierConta, ouvrirFichier, preparerFichier, retirerFichier, type SaisieConta } from './api-contas'
+import { TEXTES_CONTAS, messageContas } from './textes'
+
+// Fenêtre « Nova conta » / « Editar a conta ». Sur le téléphone de l'employé : « Tirar fotografia » ouvre l'appareil
+// photo (capture), « Escolher ficheiro » la galerie ou un PDF ; la photo est réduite avant l'envoi. En modification, les
+// justificatifs s'ajoutent et se retirent tout de suite (le reste de la fiche attend « Guardar »).
+
+export interface OptionNommee { id: string; nom: string }
+
+interface Props {
+  isPt: boolean
+  /** null : nouvelle conta. */
+  conta: ContaEcran | null
+  /** Gestion (Complet) : choisit l'employé qui a fait la dépense. */
+  gestion: boolean
+  membres: readonly OptionNommee[]
+  chantiers: readonly OptionNommee[]
+  onFermer: () => void
+  onEnregistree: (conta: ContaEcran) => void
+  /** Justificatifs d'une conta existante changés (ajout, retrait). */
+  onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
+}
+
+interface PhotoChoisie { fichier: File; apercu: string | null }
+
+// Sans HEIC : iOS convertit alors la photo choisie en JPEG (le serveur n'accepte que JPEG, PNG, WEBP et PDF).
+const ACCEPTES = 'image/jpeg,image/png,image/webp,application/pdf'
+
+const montantSaisi = (n: number) => n.toFixed(2).replace('.', ',')
+
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFermer, onEnregistree, onFichiersChanges }: Props) {
+  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+  const langue = isPt ? 'pt' : 'fr'
+  const id = useId()
+  const [date, setDate] = useState(conta?.date ?? dateDuJour())
+  const [categorie, setCategorie] = useState<CategorieConta>(conta?.categorie ?? 'peage')
+  const [valeur, setValeur] = useState(conta ? montantSaisi(conta.valeur) : '')
+  const [payePar, setPayePar] = useState<PayeurConta>(conta?.payePar ?? 'societe')
+  const [chantierId, setChantierId] = useState(conta?.chantierId ?? '')
+  const [membreId, setMembreId] = useState(conta?.membreId ?? '')
+  const [fournisseur, setFournisseur] = useState(conta?.fournisseur ?? '')
+  const [description, setDescription] = useState(conta?.description ?? '')
+  const [photos, setPhotos] = useState<PhotoChoisie[]>([])
+  const [fichiers, setFichiers] = useState<FichierContaEcran[]>(conta?.fichiers ?? [])
+  const [envoi, setEnvoi] = useState(false)
+  const champPhoto = useRef<HTMLInputElement>(null)
+  const champFichier = useRef<HTMLInputElement>(null)
+  const nombreFichiers = conta ? fichiers.length : photos.length
+
+  // Aperçus libérés à la fermeture.
+  const apercus = useRef<string[]>([])
+  useEffect(() => () => { for (const url of apercus.current) URL.revokeObjectURL(url) }, [])
+
+  // Échap ferme (sauf pendant un envoi).
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape' && !envoi) onFermer() }
+    window.addEventListener('keydown', touche)
+    return () => window.removeEventListener('keydown', touche)
+  }, [onFermer, envoi])
+
+  // Employé ou obra d'une conta existante absents des listes (fiche désactivée, obra terminée) : gardés en option.
+  const optionsMembres = useMemo(() => (conta?.membreId && !membres.some(m => m.id === conta.membreId)
+    ? [...membres, { id: conta.membreId, nom: conta.nomEmploye }] : membres), [conta, membres])
+  const optionsChantiers = useMemo(() => (conta?.chantierId && !chantiers.some(c => c.id === conta.chantierId)
+    ? [...chantiers, { id: conta.chantierId, nom: conta.chantierTitre ?? '—' }] : chantiers), [conta, chantiers])
+
+  const choisir = async (entree: FileList | null) => {
+    const choisis = entree ? Array.from(entree) : []
+    if (champPhoto.current) champPhoto.current.value = ''
+    if (champFichier.current) champFichier.current.value = ''
+    if (choisis.length === 0) return
+    if (nombreFichiers + choisis.length > MAX_FICHIERS_PAR_CONTA) { toast.error(messageContas('trop_de_fichiers', isPt)); return }
+    // Une à une : six photos de 12 Mpx décodées ensemble saturent la mémoire d'un téléphone.
+    const prepares: File[] = []
+    for (const f of choisis) prepares.push(await preparerFichier(f))
+    if (prepares.some(f => f.size > TAILLE_MAX_FICHIER_CONTA)) { toast.error(messageContas('fichier_trop_lourd', isPt)); return }
+    if (!conta) {
+      setPhotos(avant => [...avant, ...prepares.map(fichier => {
+        const apercu = fichier.type.startsWith('image/') ? URL.createObjectURL(fichier) : null
+        if (apercu) apercus.current.push(apercu)
+        return { fichier, apercu }
+      })])
+      return
+    }
+    // Conta existante : chaque justificatif part tout de suite.
+    setEnvoi(true)
+    let liste = fichiers
+    for (const fichier of prepares) {
+      const reponse = await ajouterFichier(conta.id, fichier)
+      if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); break }
+      liste = [...liste, reponse.fichier]
+    }
+    setEnvoi(false)
+    if (liste !== fichiers) {
+      setFichiers(liste)
+      onFichiersChanges?.(conta.id, liste)
+      toast.success(T.photoAjoutee)
+    }
+  }
+
+  /** Un échec imprévu (lecture du fichier, envoi) se dit à l'écran au lieu de laisser le choix sans effet. */
+  const choisirSansEchec = (entree: FileList | null) => {
+    choisir(entree).catch((err: unknown) => {
+      console.warn('[btp/contas] justificatif non ajouté :', err instanceof Error ? err.message : err)
+      setEnvoi(false)
+      toast.error(messageContas('photo_illisible', isPt))
+    })
+  }
+
+  const retirerExistant = async (fichier: FichierContaEcran) => {
+    if (!conta) return
+    setEnvoi(true)
+    const reponse = await retirerFichier(conta.id, fichier.id)
+    setEnvoi(false)
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    const liste = fichiers.filter(f => f.id !== fichier.id)
+    setFichiers(liste)
+    onFichiersChanges?.(conta.id, liste)
+    toast.success(T.photoRetiree)
+  }
+
+  const envoyer = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!dateValide(date)) { toast.error(T.dateInvalide); return }
+    const montant = lireMontant(valeur)
+    if (montant === null || montant <= 0) { toast.error(T.valeurInvalide); return }
+    const saisie: SaisieConta = { date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar, membreId: gestion ? membreId : (conta?.membreId ?? '') }
+    setEnvoi(true)
+    const reponse = conta ? await modifierConta(conta.id, saisie) : await creerConta(saisie, photos.map(p => p.fichier))
+    setEnvoi(false)
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    toast.success(conta ? T.modifiee : T.enregistree)
+    onEnregistree(reponse.conta)
+  }
+
+  const titreId = `${id}-titre`
+  return (
+    // Pas de fermeture au clic à côté : des photos choisies seraient perdues. ✕, « Cancelar » ou Échap.
+    <div className="v5-modal-ov show">
+      <form className="v5-modal" role="dialog" aria-modal="true" aria-labelledby={titreId} onSubmit={(e) => { void envoyer(e) }}
+        style={{ width: 560, maxWidth: '100%', maxHeight: '92vh', overflowY: 'auto' }}>
+        <div className="v5-modal-h">
+          <span className="v5-modal-t" id={titreId}>{conta ? T.titreModifier : T.titreNouvelle}</span>
+          <button type="button" onClick={onFermer} className="v5-modal-x" aria-label={isPt ? 'Fechar' : 'Fermer'} disabled={envoi}>&times;</button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
+          {/* Justificatifs */}
+          <div>
+            <span className="v5-fl">{T.photos}</span>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="v5-btn v5-btn-p" disabled={envoi || nombreFichiers >= MAX_FICHIERS_PAR_CONTA} onClick={() => champPhoto.current?.click()}>
+                <Camera size={14} /> {T.prendrePhoto}
+              </button>
+              <button type="button" className="v5-btn" disabled={envoi || nombreFichiers >= MAX_FICHIERS_PAR_CONTA} onClick={() => champFichier.current?.click()}>
+                <Paperclip size={14} /> {T.choisirFichier}
+              </button>
+              <input ref={champPhoto} type="file" accept="image/*" capture="environment" hidden aria-hidden="true" tabIndex={-1}
+                onChange={e => { choisirSansEchec(e.target.files) }} />
+              <input ref={champFichier} type="file" accept={ACCEPTES} multiple hidden aria-hidden="true" tabIndex={-1}
+                onChange={e => { choisirSansEchec(e.target.files) }} />
+            </div>
+            <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.photosAide}</p>
+            {(photos.length > 0 || fichiers.length > 0) && (
+              <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {photos.map((p, i) => (
+                  <li key={p.apercu ?? `${p.fichier.name}-${i}`} style={{ position: 'relative', width: 72, height: 72, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', background: '#FAFAFA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                    {p.apercu
+                      // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:), pas d'optimisation possible
+                      ? <img src={p.apercu} alt={p.fichier.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      : <span style={{ padding: 4, wordBreak: 'break-all' }}>📄 {p.fichier.name}</span>}
+                    <button type="button" aria-label={`${T.retirerPhoto} ${p.fichier.name}`} disabled={envoi}
+                      onClick={() => setPhotos(liste => liste.filter((_, j) => j !== i))}
+                      style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                      <X size={12} />
+                    </button>
+                  </li>
+                ))}
+                {conta && fichiers.map(f => (
+                  <li key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #E0E0E0', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}>
+                    <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void ouvrirFichier(conta.id, f.id).then(r => { if (!r.ok) toast.error(messageContas(r.code, isPt)) }) }}>
+                      {f.type === 'application/pdf' ? '📄' : '📷'} {f.nom.length > 24 ? `${f.nom.slice(0, 22)}…` : f.nom}
+                    </button>
+                    <button type="button" className="v5-btn v5-btn-sm" aria-label={`${T.retirerPhoto} ${f.nom}`} disabled={envoi} onClick={() => { void retirerExistant(f) }}>
+                      <X size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Catégorie : gros boutons, faciles à toucher sur le chantier */}
+          <div>
+            <span className="v5-fl" id={`${id}-categorie`}>{T.categorie}</span>
+            <div role="radiogroup" aria-labelledby={`${id}-categorie`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 6 }}>
+              {CATEGORIES_CONTA.map(c => (
+                <button key={c} type="button" role="radio" aria-checked={categorie === c} onClick={() => setCategorie(c)}
+                  className="v5-btn" style={{ justifyContent: 'flex-start', fontSize: 12, padding: '8px 10px',
+                    ...(categorie === c ? { background: '#FFF8E1', borderColor: '#FFC107', fontWeight: 600 } : {}) }}>
+                  <span aria-hidden="true">{LIBELLES_CATEGORIE_CONTA[c].icone}</span> {LIBELLES_CATEGORIE_CONTA[c][langue]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <div className="v5-fg">
+              <label className="v5-fl" htmlFor={`${id}-valeur`}>{T.valeur} *</label>
+              <input id={`${id}-valeur`} className="v5-fi" inputMode="decimal" autoComplete="off" value={valeur} required
+                placeholder="0,00" onChange={e => setValeur(e.target.value)} style={{ fontSize: 16, fontWeight: 600 }} />
+            </div>
+            <div className="v5-fg">
+              <label className="v5-fl" htmlFor={`${id}-date`}>{T.date} *</label>
+              <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required onChange={e => setDate(e.target.value)} />
+            </div>
+          </div>
+
+          <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
+            <legend className="v5-fl">{T.payePar}</legend>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {PAYEURS_CONTA.map(p => (
+                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: '#FFC107', background: '#FFF8E1' } : {}) }}>
+                  <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} onChange={() => setPayePar(p)} />
+                  {LIBELLES_PAYEUR_CONTA[p][langue]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+            {gestion && (
+              <div className="v5-fg">
+                <label className="v5-fl" htmlFor={`${id}-membre`}>{T.employe}</label>
+                <select id={`${id}-membre`} className="v5-fi" value={membreId} onChange={e => setMembreId(e.target.value)}>
+                  <option value="">{T.moiMeme}</option>
+                  {optionsMembres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
+                </select>
+              </div>
+            )}
+            <div className="v5-fg">
+              <label className="v5-fl" htmlFor={`${id}-chantier`}>{T.chantier}</label>
+              <select id={`${id}-chantier`} className="v5-fi" value={chantierId} onChange={e => setChantierId(e.target.value)}>
+                <option value="">{T.sansChantier}</option>
+                {optionsChantiers.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </div>
+            <div className="v5-fg">
+              <label className="v5-fl" htmlFor={`${id}-fournisseur`}>{T.fournisseur}</label>
+              <input id={`${id}-fournisseur`} className="v5-fi" value={fournisseur} maxLength={120} placeholder={T.fournisseurExemple}
+                onChange={e => setFournisseur(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="v5-fg">
+            <label className="v5-fl" htmlFor={`${id}-description`}>{T.description}</label>
+            <textarea id={`${id}-description`} className="v5-fi" rows={2} value={description} maxLength={500} onChange={e => setDescription(e.target.value)} />
+          </div>
+        </div>
+        <div className="v5-btn-g" style={{ padding: '14px 20px', borderTop: '1px solid #E5E7EB', display: 'flex', gap: 8 }}>
+          <button type="submit" className="v5-btn v5-btn-p" style={{ flex: 1 }} disabled={envoi} aria-busy={envoi}>
+            {envoi ? T.enregistrement : T.enregistrer}
+          </button>
+          <button type="button" className="v5-btn" onClick={onFermer} disabled={envoi}>{T.annuler}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
