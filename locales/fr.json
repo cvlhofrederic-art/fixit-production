@@ -2659,6 +2659,7 @@
         "payeeLe": "Payée le {date}",
         "datePaiement": "Date du paiement",
         "aideDate": "Date du jour par défaut : modifiable si le paiement a été reçu un autre jour.",
+        "aideDateSolde": "Modifiable si la facture a été réglée un autre jour.",
         "aideDateInconnue": "Ce paiement n'a pas de date enregistrée : indiquez le jour où il a été reçu.",
         "dateInvalide": "Date invalide : choisissez aujourd'hui ou un jour passé.",
         "annuler": "Annuler",
@@ -2667,7 +2668,8 @@
         "toastPlusieurs": "{nombre} paiements enregistrés : {numeros}",
         "echec": "Le paiement de {numero} n'a pas été enregistré. Réessayez.",
         "boutonDateTitre": "Noter ou corriger la date du paiement",
-        "soldeAcomptes": "Les acomptes couvrent toute la facture {numero} et sont payés (le dernier le {date}) : elle est réglée par eux. Ne la marquez pas payée en plus, l'encaissé serait compté deux fois."
+        "soldeAcomptes": "Les acomptes couvrent toute la facture {numero} : la marquer payée elle aussi, le {date} (jour du dernier acompte).",
+        "soldeAcomptesFinale": "Ses acomptes couvrent toute la facture et sont payés : le jour du dernier ({date}) est proposé."
       }
     },
     "documentsListe": {
