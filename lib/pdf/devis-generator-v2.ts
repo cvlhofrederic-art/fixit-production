@@ -39,6 +39,9 @@ export interface DevisGeneratorInput {
      *  PT : "Empresa : Vitfix" — FR : "Enseigne : MonEntreprise".
      *  Si null/vide, la ligne n'est pas affichée. */
     company_name?: string | null
+    /** Mention d'identification d'une société (« Plomberie Exemple, SARL au capital de … », lib/pdf/build-v2-input.ts) :
+     *  remplace la mention « Entrepreneur individuel (EI) » et le suffixe « - EI ». Absente : entreprise individuelle. */
+    mention_societe?: string
     /** Codes d'activité affichés dans la boîte EMETTEUR.
      *  PT : CAE (Classificação Portuguesa das Atividades Económicas), ex: "81210, 38112".
      *  FR : APE/NAF (legacy non rendu pour l'instant côté V2, peut être ajouté).
@@ -676,7 +679,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   // Suffixe " - EI" accolé au nom : FR L.526-22 C. com. (loi n°2022-172), ajouté si le nom ne contient pas déjà une
   // forme juridique (SAS/SARL/SCI/EI/etc.). PT (04/12/2026) : pas de suffixe. « EI » est la mention française ; au
   // Portugal, l'indépendant est « ENI » et le pied légal dit déjà « Trabalhador independente (Recibos Verdes) ».
-  const nomAvecEI = isPt || /\b(EI|EIRL|SAS|SASU|SARL|EURL|SA|SCI|SNC)\b/i.test(input.artisan.nom)
+  const nomAvecEI = isPt || !!input.artisan.mention_societe || /\b(EI|EIRL|SAS|SASU|SARL|EURL|SA|SCI|SNC)\b/i.test(input.artisan.nom)
     ? input.artisan.nom
     : `${input.artisan.nom} - EI`
   // PT : label "Nome" (Trabalhador independente / Empresário em Nome Individual).
@@ -1268,8 +1271,10 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
       const trigger = isPt ? echeanceAcompteArtisanPt(ac.declencheur) : normTrigger(ac.declencheur)
       // FIX FINAL #4: afficher pourcentage si disponible — mais pas si le label
       // le contient déjà (ex: "Adiantamento 30%" → ne pas redoubler "30% 30%").
-      const labelHasPct = ac.pourcentage && label.includes(`${ac.pourcentage}%`)
-      const pctStr = (ac.pourcentage && !labelHasPct) ? `${ac.pourcentage}% ` : ''
+      // Pourcentage (transmis pour un document au rendu complet) : virgule décimale, deux décimales au plus (« 33,33% »).
+      const pct = ac.pourcentage ? formatNombre(Math.round(ac.pourcentage * 100) / 100) : ''
+      const labelHasPct = pct !== '' && (label.includes(`${pct}%`) || label.includes(`${ac.pourcentage}%`))
+      const pctStr = (pct && !labelHasPct) ? `${pct}% ` : ''
       pdf.text(`${label}${DP} ${pctStr}${trigger}`, DEST_X0 + boxPadX, ay)
       pdf.setFont(FONT, 'bold')
       pdf.text(formatPrice(ac.montant), DEST_X0 + DEST_W - boxPadX, ay, { align: 'right' })
@@ -1313,7 +1318,8 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   const showRetractation = !isFacture && input.isHorsEtablissement !== false && !clientIsB2B
   // isFranchise293B d\u00E9j\u00E0 d\u00E9clar\u00E9 ligne 501 (coh\u00E9rence avec en-t\u00EAte tableau).
   const legalParagraph = [
-    T.eiMention,
+    // Société (04/12/2026) : sa mention d'identification au lieu de « Entrepreneur individuel (EI) ».
+    input.artisan.mention_societe || T.eiMention,
     isFranchise293B && T.tvaExempt ? T.tvaExempt : null,
     insuranceLine,
     isFacture ? null : T.quoteFree,

@@ -2,15 +2,16 @@
  * Shared input builder for V2 PDF generator.
  * Eliminates duplication between handleTestPdfV2 and handlePreviewPdf in DevisFactureForm.
  *
- * V2 = artisan / auto-entrepreneur / micro-entrepreneur / EI uniquement
- *      (par design — les SAS/SARL/SCI passent par BTP V3).
+ * V2 = PDF du formulaire artisan (DevisFactureForm), en français ou en portugais : entreprise individuelle (EI,
+ *      auto-entrepreneur, ENI) ou société choisie dans ce formulaire (EURL, SARL, SAS, SA / Unipessoal, Lda, SA),
+ *      qui imprime alors sa mention d'identification (`companyStatus`). Les sociétés BTP passent par le PDF V3.
  *
  * Calculs : centralisés via lib/money.ts (BOFiP §50, ROUND_HALF_UP).
  */
 
 import type { DevisGeneratorInput, LigneDevis } from './devis-generator-v2'
 import { FRAIS_ANNEXES_CATEGORIES, type ProductLine, type DevisAcompte, type FraisAnnexeItem, type CustomTable } from '@/lib/devis-types'
-import { sumMoney, computeAcomptesAmounts, mulMoney } from '@/lib/money'
+import { sumMoney, computeAcomptesAmounts, mulMoney, round2 } from '@/lib/money'
 import { appliquerRemiseGlobale, libelleRemiseGlobale, texteRemiseLigne } from '@/lib/remise-commerciale'
 import { VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 
@@ -122,6 +123,71 @@ export interface BuildV2InputParams {
    * Absente : français, comme avant (le PDF V2 ne recevait jamais de langue et sortait en français même sur /pt).
    */
   locale?: 'fr' | 'pt'
+
+  /**
+   * Statut juridique du document (codes du formulaire artisan : ei, ae, eurl, sarl, sas, sa / eni, unipessoal, lda, sa),
+   * avec capital et immatriculation (04/12/2026). Société : le PDF imprime sa mention (« Plomberie Exemple, SARL au
+   * capital de 5 000 €, RCS … »), comme le formulaire, au lieu de « Entrepreneur individuel (EI) » et du suffixe
+   * « - EI ». Absent, entreprise individuelle ou document français d'avant le rendu complet : PDF inchangé.
+   */
+  companyStatus?: string
+  companyCapital?: string
+  companyRCS?: string
+}
+
+/**
+ * Formes de société du formulaire artisan (lib/devis-utils.ts, getCompanyStatuses), sous leur nom sur le PDF : celui
+ * de la mention du formulaire (locales, devis.legal.*Capital). Une forme garde son nom dans l'autre langue (une SARL
+ * reste une SARL sur un orçamento) ; seule la SA a un nom par langue.
+ */
+const FORMES_SOCIETE: Readonly<Record<string, { fr: string; pt: string }>> = {
+  eurl: { fr: 'EURL', pt: 'EURL' },
+  sarl: { fr: 'SARL', pt: 'SARL' },
+  sas: { fr: 'SAS', pt: 'SAS' },
+  sa: { fr: 'SA', pt: 'Sociedade Anónima (SA)' },
+  unipessoal: { fr: 'Unipessoal Lda.', pt: 'Unipessoal Lda.' },
+  lda: { fr: 'Sociedade por Quotas (Lda.)', pt: 'Sociedade por Quotas (Lda.)' },
+}
+
+/**
+ * Sigle de chaque forme tel que la dénomination peut déjà le porter (points retirés) : au Portugal la firma porte le
+ * tipo (« Lda », « Unipessoal », « SA » : art. 200.º, 270.º-B et 275.º CSC). Même détection que le PDF BTP
+ * (lib/pdf/devis-pdf-v3.ts, SIGLES_FORME), recopiée ici : le PDF artisan n'importe pas le PDF BTP.
+ */
+const SIGLES_FORME: Readonly<Record<string, RegExp>> = {
+  lda: /\blda\b/i, unipessoal: /\bunipessoal\b/i, sa: /\bsa\b/i, sas: /\bsasu?\b/i, sarl: /\bsarl\b/i, eurl: /\beurl\b/i,
+}
+
+/**
+ * Mention d'identification d'un artisan en société (art. R. 123-238 C. com. ; art. 171.º du Código das Sociedades
+ * Comerciais) : dénomination suivie de la forme, du capital et de l'immatriculation, avec les mots du formulaire —
+ * « Plomberie Exemple, SARL au capital de 5 000 €, RCS Marseille 123 456 789. », « Canalizações Exemplo, Sociedade
+ * por Quotas (Lda.) com capital social de 5.000 € — CRC Porto 500000000. ».
+ * - Dénomination qui porte déjà sa forme (« DUPONT SARL », « Canalizações Silva, Lda. ») : forme non répétée.
+ * - Capital saisi avec sa devise (« 5 000 € ») : devise retirée, jamais « € € ».
+ * - Immatriculation française sans type : « RCS » devant (une société est au RCS), comme le PDF BTP.
+ * - Donnée absente : rien d'imprimé à sa place (le contrôle de conformité du formulaire la réclame à l'artisan),
+ *   jamais « non renseigné » sous les yeux du client.
+ * '' pour une entreprise individuelle (EI, auto-entrepreneur, ENI) ou un statut inconnu.
+ */
+function mentionSociete(nom: string, statut: string | undefined, capital: string | undefined, rcs: string | undefined, pt: boolean): string {
+  const code = String(statut || '').trim().toLowerCase()
+  if (!Object.hasOwn(FORMES_SOCIETE, code)) return ''
+  const forme = FORMES_SOCIETE[code][pt ? 'pt' : 'fr']
+  const denomination = nom.trim()
+  let identite = forme
+  if (denomination) {
+    identite = SIGLES_FORME[code].test(denomination.replace(/\./g, '')) ? denomination : denomination + ', ' + forme
+  }
+  // Chaîne déjà rognée : la devise est cherchée en fin de chaîne seulement, puis l'espace qui la précédait est retiré.
+  const montant = String(capital || '').trim().replace(/(?:€|eur|euros?)\.?$/i, '').trim()
+  let immatriculation = String(rcs || '').trim().replace(/\.$/, '')
+  if (immatriculation && !pt && !/\b(R\.?C\.?S\.?|RM)\b/i.test(immatriculation)) immatriculation = 'RCS ' + immatriculation
+  const texte = pt
+    ? identite + (montant ? ' com capital social de ' + montant + ' €' : '') + (immatriculation ? ' — ' + immatriculation : '')
+    : identite + (montant ? ' au capital de ' + montant + ' €' : '') + (immatriculation ? ', ' + immatriculation : '')
+  // Un seul point final, même après « Lda. ».
+  return texte.replace(/\.$/, '') + '.'
 }
 
 /** Numéro d'un brouillon sans numéro : séries portugaises ORC/FT (lib/numerotation-prefixes.ts) sur un document portugais. */
@@ -153,12 +219,18 @@ export function buildV2Input(
     lines, materialLines, fraisAnnexes, customTables, tvaBreakdown,
     remiseGlobale, escompte, versionRendu,
     acomptesEnabled, acomptes, notes, mediatorName, mediatorUrl,
-    isHorsEtablissement, locale,
+    isHorsEtablissement, locale, companyStatus, companyCapital, companyRCS,
   } = params
   // Document portugais (04/12/2026) : replis et libellés calculés ici en portugais ; français inchangé sinon.
   const pt = locale === 'pt'
   // Document au rendu complet : matériaux et frais annexes imprimés et comptés (sinon PDF d'origine).
   const renduComplet = (versionRendu ?? 0) >= VERSION_RENDU_COMPLET
+  // Mention d'un artisan en société : document au rendu complet, ou document portugais même sans la marque (le
+  // formulaire portugais ne la posait pas avant le 04/12/2026, jour où son PDF est passé du français au portugais).
+  // Un document français d'avant garde son PDF à l'identique (lib/version-rendu.ts).
+  const mentionStatut = renduComplet || pt
+    ? mentionSociete(companyName || artisanCompanyName || '', companyStatus, companyCapital, companyRCS, pt)
+    : ''
 
   // Total HT global incluant labor + materials + frais annexes — utilisé
   // pour calculer les acomptes correctement. La V2 d'origine excluait
@@ -197,7 +269,12 @@ export function buildV2Input(
   // (convention comptable Henrri/EBP/Sage). Évite que la somme des acomptes
   // diffère du TOTAL TTC à 1-2 cents près. Document remisé : sur le net remisé.
   // Document remisé : HT net du calcul commun (centimes ligne par ligne), comme le formulaire et la base.
-  const totalAcomptes = remise.remiseHT ? remise.totalHT : totalNet
+  const totalHTAcomptes = remise.remiseHT ? remise.totalHT : totalNet
+  // Base des acomptes. Document au rendu complet : le total que le PDF imprime (TTC quand la TVA s'applique, même
+  // calcul que son bloc des totaux), comme le formulaire et le PDF BTP ; l'échéancier imprime alors le pourcentage à
+  // côté du montant (04/12/2026). Document d'avant : HT, PDF identique à celui d'avant (lib/version-rendu.ts).
+  const tvaDuDocument = sumMoney((tvaBreakdown ?? []).map(t => t.amount))
+  const totalAcomptes = renduComplet ? round2(totalHTAcomptes + tvaDuDocument) : totalHTAcomptes
   const acomptesAmounts = acomptesEnabled
     ? computeAcomptesAmounts(totalAcomptes, acomptes)
     : []
@@ -248,6 +325,8 @@ export function buildV2Input(
       insurance_coverage: insuranceCoverage || null,
       insurance_type: (insuranceType as 'rc_pro' | 'decennale' | 'both' | null) || null,
       tva_mention: tvaEnabled ? 'TVA applicable' : 'TVA non applicable, article 293 B du CGI.',
+      // Société : mention d'identification du formulaire ; entreprise individuelle : absente (mention EI du PDF).
+      ...(mentionStatut ? { mention_societe: mentionStatut } : {}),
       mode_paiement: paymentMode || 'Virement bancaire',
       condition_paiement: paymentCondition || null,
     },
@@ -311,6 +390,9 @@ export function buildV2Input(
       label: ac.label,
       // Le dernier acompte absorbe le résidu d'arrondi (cf. acomptesAmounts).
       montant: acomptesAmounts[i] ?? 0,
+      // Document au rendu complet : pourcentage imprimé dans l'échéancier (« Acompte 1 : 30% À la signature »), comme
+      // le PDF BTP (04/12/2026) ; document d'avant : absent, PDF identique (ses montants sont sur le HT).
+      ...(renduComplet && ac.pourcentage ? { pourcentage: ac.pourcentage } : {}),
       declencheur: ac.declencheur,
       statut: 'en attente' as const,
     })) : undefined,

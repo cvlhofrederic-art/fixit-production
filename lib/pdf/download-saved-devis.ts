@@ -370,6 +370,11 @@ async function produireFichierV2(
     // Langue du document (04/12/2026) : celle de la fiche de l'artisan (pays de son activité, donc de ses mentions
     // légales), à défaut celle de l'écran, comme le PDF BTP et la numérotation. Avant : toujours en français.
     locale: langueDocumentsBtp(artisan, ctx.locale),
+    // Statut juridique, capital et immatriculation enregistrés avec le document (04/12/2026) : une société imprime sa
+    // mention, comme le formulaire et son Aperçu.
+    companyStatus: doc.companyStatus,
+    companyCapital: doc.companyCapital,
+    companyRCS: doc.companyRCS,
   })
 
   const { generateDevisPdfV2 } = await import('@/lib/pdf/devis-generator-v2')

@@ -2238,6 +2238,8 @@ export const devisEnvoiEmailSchema = z.object({
   companyName: texteFacultatifEmail(300),
   companyPhone: texteFacultatifEmail(60),
   pdfBase64: z.string().min(1),
+  /** Langue du document joint (04/12/2026) : objet et message en portugais pour un PDF portugais. Absente : français. */
+  langue: z.enum(['fr', 'pt']).optional(),
 })
 
 // ── Syndic v54 — lot features net-new (Reservas, Infrações, Enquetes, Checklists) ──
