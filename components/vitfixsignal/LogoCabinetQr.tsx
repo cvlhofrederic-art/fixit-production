@@ -16,7 +16,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
 import { TEXTES_GESTION_QR as G } from '@/lib/vitfixsignal/affichage-gestion'
 import { envoyerLogoCabinetQr, retirerLogoCabinetQr } from '@/lib/vitfixsignal/api'
@@ -125,22 +126,22 @@ export default function LogoCabinetQr({ cabinet, onFermer, onEnregistre }: Reado
 
   return (
     <div className="space-y-4" aria-busy={!libre}>
-      <p className="text-base text-[#1F2D3D]">{L.intro}</p>
+      <p className="text-base text-[#333333]">{L.intro}</p>
 
       <div>
-        <p className="text-sm font-semibold text-[#4A5E78]">{L.actuel}</p>
+        <p className="text-sm font-semibold text-[#555555]">{L.actuel}</p>
         {cabinet.logo ? (
           <div className="mt-2 flex flex-col items-start gap-2">
-            <div className="rounded-xl border border-[#E4DDD0] bg-white p-3">
+            <div className="rounded-xl border border-[#EFEFEF] bg-white p-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- image de la route publique du logo, versionnée : aucune optimisation à faire */}
               <img
                 src={cheminLogoCabinetQr(cabinet.identifiant, cabinet.logo.version)} alt={remplir(L.altActuel, { cabinet: cabinet.nom })}
                 className="block h-auto max-h-24 w-auto max-w-full object-contain"
               />
             </div>
-            <p className="text-sm text-[#4A5E78]">{remplir(L.dimensions, { largeur: cabinet.logo.largeur, hauteur: cabinet.logo.hauteur })}</p>
+            <p className="text-sm text-[#555555]">{remplir(L.dimensions, { largeur: cabinet.logo.largeur, hauteur: cabinet.logo.hauteur })}</p>
           </div>
-        ) : <p className="mt-1 text-base text-[#4A5E78]">{L.aucun}</p>}
+        ) : <p className="mt-1 text-base text-[#555555]">{L.aucun}</p>}
       </div>
 
       <Champ id={`${idBase}-fichier`} etiquette={L.fichier} aide={L.fichierAide}>
@@ -151,20 +152,20 @@ export default function LogoCabinetQr({ cabinet, onFermer, onEnregistre }: Reado
             e.target.value = ''
             void choisir(fichier)
           }}
-          className={CLASSES_SAISIE}
+          className={CLASSES_SAISIE_QR}
         />
       </Champ>
 
-      {occupe === 'conversion' && <p role="status" className="text-base text-[#4A5E78]">{L.conversion}</p>}
+      {occupe === 'conversion' && <p role="status" className="text-base text-[#555555]">{L.conversion}</p>}
       {converti && (
         <div>
-          <p className="text-sm font-semibold text-[#4A5E78]">{L.apercu}</p>
+          <p className="text-sm font-semibold text-[#555555]">{L.apercu}</p>
           <div className="mt-2 flex flex-col items-start gap-2">
-            <div className="rounded-xl border border-[#E4DDD0] bg-white p-3">
+            <div className="rounded-xl border border-[#EFEFEF] bg-white p-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (adresse blob) du PNG préparé sur l'appareil */}
               <img src={converti.url} alt={remplir(L.altApercu, { cabinet: cabinet.nom })} className="block h-auto max-h-24 w-auto max-w-full object-contain" />
             </div>
-            <p className="text-sm text-[#4A5E78]">
+            <p className="text-sm text-[#555555]">
               {remplir(L.apercuDetail, { largeur: converti.largeur, hauteur: converti.hauteur, poids: Math.max(1, Math.round(converti.png.length / 1024)) })}
             </p>
           </div>

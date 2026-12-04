@@ -81,7 +81,7 @@ describe('import d’un relevé sur le compte bancaire choisi', () => {
   ]
 
   it('lignes au sous-compte « 512-<id> » (sorties : 471 à ventiler), dans le journal de la copropriété, base et état à jour', async () => {
-    const compte = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })
+    const compte = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })
     const creees = await importerReleveSurCompte('C2', compte.id, lignes)
     expect(creees.map((e) => [e.compte, e.sens, e.montant])).toEqual([
       [`512-${compte.id}`, 'debit', 100],
@@ -97,10 +97,10 @@ describe('import d’un relevé sur le compte bancaire choisi', () => {
   })
 
   it('compte d’une autre copropriété, clôturé ou introuvable : refusé, rien n’est écrit', async () => {
-    const autre = await enregistrerCompteBancaire('C1', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C1', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })
     await expect(importerReleveSurCompte('C2', autre.id, lignes)).rejects.toThrow(/Compte bancaire introuvable pour cette copropriété/)
     await expect(importerReleveSurCompte('C2', 'inconnu', lignes)).rejects.toThrow(/Compte bancaire introuvable pour cette copropriété/)
-    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien', iban: IBAN_B, bic: null, etablissement: null })
+    const ferme = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Ancien', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await cloturerCompteBancaire(ferme.id)
     await expect(importerReleveSurCompte('C2', ferme.id, lignes)).rejects.toThrow(/Compte bancaire clôturé/)
     expect(await ajDb.ecritures.count()).toBe(0)
@@ -108,7 +108,7 @@ describe('import d’un relevé sur le compte bancaire choisi', () => {
   })
 
   it('un encaissement du sous-compte s’impute au copropriétaire : contrepartie 450, solde mis à jour', async () => {
-    const compte = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })
+    const compte = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })
     const [encaissement] = await importerReleveSurCompte('C2', compte.id, lignes)
     const soldeAvant = etat().coproprietaires.find((personne) => personne.id === 'P2')?.solde as number
     await etat().imputerEncaissement(encaissement.id, 'P2', '2026-06-04')

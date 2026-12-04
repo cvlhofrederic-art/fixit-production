@@ -114,6 +114,7 @@ async function monterLignes() {
   await enregistrerCompteBancaire('C2', {
     nature: 'courant',
     libelle: 'Compte principal',
+    intitule: null,
     iban: 'FR76 3000 6000 0112 3456 7890 189',
     bic: null,
     etablissement: null,

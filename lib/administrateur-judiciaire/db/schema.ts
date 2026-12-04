@@ -188,6 +188,13 @@ export interface Ecriture extends EntiteEnregistree {
    * ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
    */
   releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineReleve
+  /**
+   * Écriture contraire passée par l'annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) :
+   * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation, qui est aussi la date de l'écriture
+   * contraire (domain/import/annulation-releve.ts). Non indexé. Elle ne porte jamais `releve` : elle n'est pas un
+   * mouvement importé. L'écriture annulée n'est pas modifiée.
+   */
+  annulation?: import('@/lib/administrateur-judiciaire/domain/import/annulation-releve').AnnulationEcriture
 }
 
 /** Dossier d'impayé ; statut « étape:AAAA-MM-JJ » (voir domain/recouvrement). */
@@ -249,6 +256,11 @@ export interface Banque extends EntiteEnregistree {
   coproprieteId: string
   nature?: NatureCompteBancaire
   libelle?: string
+  /**
+   * Intitulé exact du compte, tel que la banque le porte (nom du bénéficiaire d'un virement ; décision du 26/11/2026,
+   * #828 q3). Champ non indexé, optionnel : aucun changement de version de la base ; absent des comptes écrits avant lui.
+   */
+  intitule?: string | null
   iban?: string | null
   bic?: string | null
   etablissement?: string | null
@@ -548,7 +560,10 @@ export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/a
  * Relevé CFONB 120 ou camt.053 importé sur un compte bancaire (domain/import/releves-importes.ts : empreinte, solde de
  * clôture, compte bancaire, syndicat, date d'import), gardé pour être reconnu à l'import suivant et pour proposer le
  * solde banque d'un arrêté. Écrit par db/releves-importes.ts seulement, dans la transaction des lignes du relevé ; jamais
- * modifié ni supprimé par l'écran. Sans repository générique.
+ * supprimé. Seule modification : son annulation (décision du 28/11/2026, point #858 · 9 A, db/annulation-releve.ts), qui
+ * pose `annulation` sur le relevé dans la transaction des écritures contraires. Son repository générique reste privé
+ * à db/releves-importes.ts, qui n'en sort que la création à l'import et marquerReleveAnnule : aucune autre modification,
+ * aucune suppression.
  */
 export type ReleveImporteEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ReleveImporte
 

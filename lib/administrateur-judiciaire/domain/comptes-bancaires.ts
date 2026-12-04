@@ -1,5 +1,6 @@
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
+import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 
 /**
  * Comptes bancaires d'un mandat (décision D-BANQUE du 27/10/2026). Fonctions pures, montants en CENTIMES ENTIERS,
@@ -247,14 +248,25 @@ export interface CompteCandidatEncaissement {
   actif?: boolean
   tenaitFondsTravaux?: boolean
   reserveAuFondsTravaux?: boolean
+  /** Intitulé exact du compte, tel que la banque le porte (décision du 26/11/2026, #828 q3). */
+  intitule?: string | null
 }
 
 /**
- * Compte qui reçoit les règlements des copropriétaires (ap-03) : désigné, avec son IBAN compact et son titulaire établi
- * ou non comme le syndicat, ou non désigné, avec le motif.
+ * Compte qui reçoit les règlements des copropriétaires (ap-03) : désigné, avec son IBAN compact, son titulaire établi
+ * ou non comme le syndicat et, s'il est enregistré, son intitulé exact, ou non désigné, avec le motif.
  */
 export type CompteEncaissement =
-  | { designe: true; banqueId: string; nature: NatureCompteBancaire; libelle: string; iban: string; auNomDuSyndicat: boolean }
+  | {
+      designe: true
+      banqueId: string
+      nature: NatureCompteBancaire
+      libelle: string
+      iban: string
+      auNomDuSyndicat: boolean
+      /** Intitulé exact enregistré du compte ; absent quand il n'est pas renseigné. */
+      intitule?: string
+    }
   | { designe: false; motif: string }
 
 const nonDesigne = (motif: string): CompteEncaissement => ({ designe: false, motif })
@@ -291,7 +303,16 @@ export function compteEncaissement(mode: ModeComptesLu, comptes: readonly Compte
   const iban = normaliserIban(compte.iban)
   if (comptes.some((c) => tientLeFonds(c) && normaliserIban(c.iban ?? '') === iban))
     return nonDesigne(`l'IBAN du compte « ${libelle} » est celui d'un compte qui tient le fonds de travaux`)
-  return { designe: true, banqueId: compte.id, nature: natureEncaissement, libelle, iban, auNomDuSyndicat: natureEncaissement === 'courant' }
+  const intitule = compte.intitule?.trim()
+  return {
+    designe: true,
+    banqueId: compte.id,
+    nature: natureEncaissement,
+    libelle,
+    iban,
+    auNomDuSyndicat: natureEncaissement === 'courant',
+    ...(intitule ? { intitule } : {}),
+  }
 }
 
 /** Compte bancaire d'un mandat, tel que le contrôle le lit. */
@@ -300,7 +321,12 @@ export interface CompteBancaireMandat {
   /** Null pour un compte sans IBAN propre (Caisse des dépôts non renseignée, sous-compte centralisateur). */
   iban: string | null
   actif: boolean
-  soldeCentimes: number
+  /** Solde connu du compte ; null : non connu ici, le rappel d'un compte repris n'est pas lancé pour lui. */
+  soldeCentimes: number | null
+  /** Nom saisi du compte, en tête du rappel ; absent ou vide : le rappel commence par la nature. */
+  nom?: string
+  /** Compte repris qui tenait le fonds de travaux (MarquesFondsTravaux) : rappel propre. */
+  tenaitFondsTravaux?: boolean
 }
 
 export interface ContexteComptesMandat {
@@ -316,6 +342,7 @@ export type CodeAnomalieComptes =
   | 'fonds_travaux_confondu'
   | 'iban_invalide'
   | 'compte_repris_a_solder'
+  | 'compte_repris_a_cloturer'
 
 export interface AnomalieComptes {
   code: CodeAnomalieComptes
@@ -324,6 +351,80 @@ export interface AnomalieComptes {
   message: string
   /** Texte cité, null pour une règle de gestion ou un choix du cabinet. */
   fondement: string | null
+}
+
+/**
+ * Rappel d'un compte repris encore ouvert : alerte de gestion, sans texte cité ni délai, une par compte repris actif au
+ * solde connu. Décision du référent métier du 28/11/2026 (PR 848, point 6, choix A) : l'écran le lance de nouveau pour un
+ * compte repris actif dont le solde d'ouverture est saisi (comptes-bancaires-vue.ts passe au contrôle le solde connu du
+ * compte). Textes affichés, décisions du 02/12/2026 (page « Suites du 01/12 », #912, choix A) : nom du compte en tête et
+ * solde (1), « ancien syndic ou administrateur » (2), compte qui tenait le fonds de travaux (3), soldé mais ouvert (8), à
+ * découvert (9). Pour un compte qui tenait le fonds, la vérification du point 3 précède aussi la clôture des points 8 et
+ * 9 ; le découvert, lui, est à régulariser dans tous les cas (deux textes acceptés, décision du 03/12/2026, #912 point
+ * b1, choix A). Savoir s'il peut rester le compte séparé du fonds est une question de droit, à confirmer par un juriste.
+ * Textes lus sur Légifrance le 28/11/2026 et relus le 01/12/2026 (versions en vigueur à cette date) ; ce n'est pas un
+ * avis juridique :
+ * - 🟢 L. 1965 art. 18-2 (en vigueur depuis le 11/04/2024, modifié par la loi n° 2024-322 du 9 avril 2024, art. 55) :
+ *   l'ancien syndic remet au nouveau, dans les quinze jours de la cessation de ses fonctions, la situation de trésorerie,
+ *   les références des comptes bancaires du syndicat et les coordonnées de la banque ; dans le mois, les documents et
+ *   archives ; dans les deux mois suivant l'expiration de ce délai, l'état des comptes des copropriétaires et celui des
+ *   comptes du syndicat, après apurement et clôture (des comptes tenus, pas d'un compte en banque). Dernier alinéa (le
+ *   troisième), mots du texte relus le 01/12/2026 : après « mise en demeure restée infructueuse », le syndic
+ *   nouvellement désigné ou le président du conseil syndical peut demander au président du tribunal judiciaire
+ *   « statuant en référé » (et non selon la procédure accélérée au fond) d'ordonner sous astreinte la remise des pièces
+ *   « mentionnés aux deux premiers alinéas », ainsi que « le versement des intérêts provisionnels dus à compter de la
+ *   mise en demeure », sans préjudice d'une provision sur dommages et intérêts. Le mot « fonds » n'y figure pas : rien
+ *   sur le virement d'un solde, ni sur la clôture d'un compte bancaire ;
+ * - 🟢 D. 1967 art. 62-6 (en vigueur depuis le 01/09/2004, décret n° 2004-479 du 27 mai 2004, art. 36) : l'ancien syndic
+ *   est tenu, à l'égard de l'administrateur provisoire, des obligations de l'art. 18-2 ;
+ * - 🟢 D. 1967 art. 47 (en vigueur depuis le 04/07/2020, décret n° 2020-834 du 2 juillet 2020, art. 39) :
+ *   l'administrateur provisoire désigné faute de syndic est chargé, dans les délais fixés par l'ordonnance, de se faire
+ *   remettre les références des comptes bancaires du syndicat, les coordonnées de la banque et l'ensemble des documents
+ *   et archives ; le texte ne fixe lui-même aucun délai, et ne parle ni de fonds ni de solde ;
+ * - 🟢 L. 1965 art. 29-1, I (en vigueur depuis le 11/04/2024, loi n° 2024-322, art. 18) : le mandat du syndic cesse de
+ *   plein droit à la désignation de l'administrateur provisoire ; aucun des art. 29-1 à 29-15 ne traite du solde ni de
+ *   la clôture d'un compte bancaire (l'art. 29-3, V ne vise que les sommes versées à la Caisse des dépôts, voir J67 en
+ *   tête de fichier) ;
+ * - 🟢 L. 1965 art. 18, II (en vigueur depuis le 11/04/2024, loi n° 2024-322, art. 34 et 38) : le compte séparé est
+ *   ouvert au nom du syndicat, dans l'établissement choisi par le syndic, l'assemblée pouvant en choisir un autre à la
+ *   majorité de l'art. 25 ; rien sur son sort au changement de syndic ;
+ * - 🔵 déduit : aucun texte lu n'impose de virer le solde du compte tenu par l'ancien gestionnaire ni de le clôturer, et
+ *   aucun ne fixe de délai pour le faire ; un compte séparé ouvert au nom du syndicat peut être conservé. Solder puis
+ *   clôturer est donc une pratique de gestion : le rappel ne cite aucun texte (fondement null) et n'annonce aucun délai ;
+ * - 🔴 non établi : pour un administrateur judiciaire, le dépôt à la Caisse des dépôts des fonds reçus (C. com.
+ *   R. 814-41, lu le 17/11/2026, J67 en tête de fichier ; non relu ici) pourrait fonder le virement du solde ; son
+ *   application à l'administration provisoire d'une copropriété reste à confirmer : le rappel ne le cite pas.
+ */
+function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
+  if (c.nature !== 'repris_ancien_gestionnaire' || c.soldeCentimes === null) return null
+  const nature = NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle
+  const nom = c.nom?.trim()
+  const compte = nom ? `${nom} : ${nature.charAt(0).toLowerCase()}${nature.slice(1)}` : nature
+  // Séparateur des milliers visible dans la police du texte, comme les montants des arrêtés (rb-c02 A).
+  const montant = formatEurosCentimes(c.soldeCentimes / 100).replaceAll('\u202f', '\u00a0')
+  return {
+    code: c.soldeCentimes === 0 ? 'compte_repris_a_cloturer' : 'compte_repris_a_solder',
+    gravite: 'alerte',
+    message: `${compte} ${etatEtConsigne(c.soldeCentimes, montant, c.tenaitFondsTravaux === true)}`,
+    fondement: null,
+  }
+}
+
+/** État du compte repris et ce qui reste à faire, selon son solde et selon qu'il tenait le fonds de travaux. */
+function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boolean): string {
+  const avecFonds = (etat: string, sinon: string): string =>
+    `${etat}, qui tenait le fonds de travaux. Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, ${sinon}`
+  if (soldeCentimes === 0) return tenaitFonds ? avecFonds('soldé', 'le clôturer.') : 'soldé. Le clôturer.'
+  if (soldeCentimes < 0) {
+    const etat = `à découvert (${montant})`
+    return tenaitFonds
+      ? `${etat}, qui tenait le fonds de travaux. Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.`
+      : `${etat}. Régulariser le découvert puis le clôturer.`
+  }
+  const etat = `non soldé (${montant})`
+  return tenaitFonds
+    ? avecFonds(etat, 'virer son solde sur le nouveau compte séparé du fonds puis le clôturer.')
+    : `${etat}. Virer le solde sur le compte du mandat puis le clôturer.`
 }
 
 /**
@@ -372,14 +473,10 @@ export function controlerComptesMandat(contexte: ContexteComptesMandat): Anomali
         fondement: null,
       })
 
-  for (const c of actifs)
-    if (c.nature === 'repris_ancien_gestionnaire' && c.soldeCentimes !== 0)
-      anomalies.push({
-        code: 'compte_repris_a_solder',
-        gravite: 'alerte',
-        message: "Compte repris de l'ancien gestionnaire non soldé : virer le solde sur le compte du mandat puis le clôturer.",
-        fondement: null,
-      })
+  for (const c of actifs) {
+    const rappel = rappelCompteRepris(c)
+    if (rappel) anomalies.push(rappel)
+  }
 
   return anomalies
 }

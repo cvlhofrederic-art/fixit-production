@@ -2837,10 +2837,11 @@ export default function DevisFactureForm({
                 </div>
                 {docType === 'devis' && (
                   <div className="v22-form-group">
-                    <label className="v22-form-label">Date début prestation</label>
-                    <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
+                    {/* Début des travaux sur un devis (03/12/2026) : libellé et aide traduits, ils restaient en français sur /pt. */}
+                    <label className="v22-form-label" htmlFor="devis-date-debut">{t('devis.startDate')}</label>
+                    <input id="devis-date-debut" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
                       className={normalFieldClass} />
-                    <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>Optionnelle — apparaîtra sur le PDF</div>
+                    <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>{t('devis.startDateHint')}</div>
                   </div>
                 )}
                 {docType === 'devis' && (

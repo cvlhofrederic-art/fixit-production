@@ -52,7 +52,7 @@ beforeEach(async () => {
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await etat().loadAll()
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 describe('base locale en version 5 : table des relevés importés', () => {
@@ -170,7 +170,7 @@ describe('relevé déjà importé sur le compte : refusé à l’écriture, rien
     const releves = lireReleve(CAMT_UN_RELEVE).releves
     await importerReleveSurCompte('C2', banqueId, lignesDe(entiers(releves)), entiers(releves))
     await cloturerCompteBancaire(banqueId)
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     const lignesAvant = await ajDb.ecritures.count()
     const copie = lireReleve(CAMT_UN_RELEVE).releves
     await expect(importerReleveSurCompte('C2', autre.id, lignesDe(entiers(copie)), entiers(copie))).rejects.toThrow(
@@ -187,7 +187,7 @@ describe('relevé déjà importé sur le compte : refusé à l’écriture, rien
   })
 
   it('relevé d’un autre compte en banque (autre RIB) sur une autre fiche de la copropriété : importé, il n’est pas un relevé déjà gardé', async () => {
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', iban: null, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', intitule: null, iban: null, bic: null, etablissement: null })
     // Fichier entier : relevés 1 et 3 du compte 00012345678, relevé 2 du compte 00087654321.
     const [premier, autreCompte] = lireReleve(CFONB).releves
     expect(autreCompte.compte.rib?.numero).toBe('00087654321')
@@ -202,7 +202,7 @@ describe('relevé déjà importé sur le compte : refusé à l’écriture, rien
   it('le même relevé gardé pour une autre copropriété : sans effet (la comparaison reste dans la copropriété)', async () => {
     const releves = lireReleve(CAMT_UN_RELEVE).releves
     await importerReleveSurCompte('C2', banqueId, lignesDe(entiers(releves)), entiers(releves))
-    const ailleurs = await enregistrerCompteBancaire('C1', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const ailleurs = await enregistrerCompteBancaire('C1', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     const copie = lireReleve(CAMT_UN_RELEVE).releves
     await expect(importerReleveSurCompte('C1', ailleurs.id, lignesDe(entiers(copie)), entiers(copie))).resolves.toHaveLength(4)
   })

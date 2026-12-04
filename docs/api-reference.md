@@ -253,7 +253,7 @@
 | `GET` | `/api/syndic/canal-interne` | GET /api/syndic/canal-interne — récupérer les messages internes du cabinet | `AUTH` `RL` `ZOD` |
 | `POST` | `/api/syndic/canal-interne` | POST /api/syndic/canal-interne — envoyer un message interne | `AUTH` `RL` `ZOD` |
 | `PATCH` | `/api/syndic/canal-interne` | PATCH /api/syndic/canal-interne — marquer tout comme lu | `AUTH` `RL` `ZOD` |
-| `POST` | `/api/syndic/chatbot-whatsapp` | api.groq.com/openai/v1/chat/completions' |  |
+| `POST` | `/api/syndic/chatbot-whatsapp` | Désactivée : réponse 410 fixe (constat du 01/12/2026) |  |
 | `GET` | `/api/syndic/coproprios` | Retourne tous les copropriétaires du cabinet | `AUTH` `RL` `ZOD` |
 | `POST` | `/api/syndic/coproprios` | Créer un ou plusieurs copropriétaires (supporte batch pour migration) | `AUTH` `RL` `ZOD` |
 | `PATCH` | `/api/syndic/coproprios` | Modifier un copropriétaire | `AUTH` `RL` `ZOD` |

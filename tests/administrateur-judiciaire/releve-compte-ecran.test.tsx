@@ -43,7 +43,7 @@ beforeEach(async () => {
 afterEach(() => cleanup())
 
 const ajouterCompte = (libelle: string, iban: string) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle, iban, bic: null, etablissement: null })
+  enregistrerCompteBancaire('C2', { nature: 'courant', libelle, intitule: null, iban, bic: null, etablissement: null })
 
 async function rendre() {
   const push = vi.fn<ToastApi['push']>(() => undefined)
