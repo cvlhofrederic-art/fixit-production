@@ -47,7 +47,7 @@ const patienter = () =>
   })
 
 const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
 
 beforeEach(async () => {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
@@ -357,7 +357,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     cleanup()
     await enregistrerCompteBancaire(
       'C2',
-      { nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', iban: IBAN_B, bic: null, etablissement: null, soldeOuverture: { montant: '500', au: '2026-05-01' } },
+      { nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', intitule: null, iban: IBAN_B, bic: null, etablissement: null, soldeOuverture: { montant: '500', au: '2026-05-01' } },
       { id: repris.id },
     )
     await rendre()

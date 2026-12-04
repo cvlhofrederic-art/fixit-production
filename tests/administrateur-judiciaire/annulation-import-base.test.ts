@@ -85,7 +85,7 @@ beforeEach(async () => {
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await etat().loadAll()
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 afterEach(() => vi.restoreAllMocks())

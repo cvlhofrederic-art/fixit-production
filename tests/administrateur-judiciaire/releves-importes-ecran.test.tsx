@@ -72,7 +72,7 @@ beforeEach(async () => {
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 afterEach(() => cleanup())
@@ -293,7 +293,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   it('relevé gardé sur une autre fiche du même IBAN (fiche clôturée, puis recréée) : reconnu, la fiche est dite, rien à importer', async () => {
     await importerHorsEcran(CAMT_UN_RELEVE)
     await cloturerCompteBancaire(banqueId)
-    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await rendre()
     // Seul compte actif : choisi d'office.
     analyser(CAMT_UN_RELEVE)
@@ -536,7 +536,7 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
   it('q858-08 C, ligne sans relevé gardé sur la fiche clôturée du même IBAN, compte recréé : le bandeau s’affiche, texte inchangé ; un CSV ne reprend pas cette ligne', async () => {
     await importerReleveSurCompte('C2', banqueId, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await cloturerCompteBancaire(banqueId)
-    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', iban: IBAN_FIXTURE, bic: null, etablissement: null })
+    const recree = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte recréé', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })
     await rendre()
     // Seul compte actif : choisi d'office.
     analyser(CAMT_UN_RELEVE)
@@ -600,7 +600,7 @@ describe('réponses du référent métier du 01/12/2026 : période des relevés 
   })
 
   it('q858-08 C, fiche d’un autre IBAN : ses lignes ne comptent pas, ni bandeau ni doublon', async () => {
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Autre compte', intitule: null, iban: IBAN_AUTRE, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-10-02', libelle: 'VIR CHARGES', montant: 450 }])
     await rendre()
     fireEvent.change(dansImport().getByLabelText('Compte bancaire du relevé'), { target: { value: banqueId } })
@@ -697,7 +697,7 @@ describe('« Nouvel arrêté » : solde banque repris du dernier relevé import�
   })
 
   it('autre compte de la copropriété, sans relevé : rien n’est proposé pour lui', async () => {
-    await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', iban: IBAN_AUTRE, bic: null, etablissement: null })
+    await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Second compte', intitule: null, iban: IBAN_AUTRE, bic: null, etablissement: null })
     await importerHorsEcran(CAMT_MAI)
     await rendre()
     fireEvent.change(within(panneau()).getByLabelText('Compte rapproché'), { target: { value: (await ajDb.banques.toArray()).find((banque) => banque.id !== banqueId)?.id } })

@@ -248,14 +248,25 @@ export interface CompteCandidatEncaissement {
   actif?: boolean
   tenaitFondsTravaux?: boolean
   reserveAuFondsTravaux?: boolean
+  /** Intitulé exact du compte, tel que la banque le porte (décision du 26/11/2026, #828 q3). */
+  intitule?: string | null
 }
 
 /**
- * Compte qui reçoit les règlements des copropriétaires (ap-03) : désigné, avec son IBAN compact et son titulaire établi
- * ou non comme le syndicat, ou non désigné, avec le motif.
+ * Compte qui reçoit les règlements des copropriétaires (ap-03) : désigné, avec son IBAN compact, son titulaire établi
+ * ou non comme le syndicat et, s'il est enregistré, son intitulé exact, ou non désigné, avec le motif.
  */
 export type CompteEncaissement =
-  | { designe: true; banqueId: string; nature: NatureCompteBancaire; libelle: string; iban: string; auNomDuSyndicat: boolean }
+  | {
+      designe: true
+      banqueId: string
+      nature: NatureCompteBancaire
+      libelle: string
+      iban: string
+      auNomDuSyndicat: boolean
+      /** Intitulé exact enregistré du compte ; absent quand il n'est pas renseigné. */
+      intitule?: string
+    }
   | { designe: false; motif: string }
 
 const nonDesigne = (motif: string): CompteEncaissement => ({ designe: false, motif })
@@ -292,7 +303,16 @@ export function compteEncaissement(mode: ModeComptesLu, comptes: readonly Compte
   const iban = normaliserIban(compte.iban)
   if (comptes.some((c) => tientLeFonds(c) && normaliserIban(c.iban ?? '') === iban))
     return nonDesigne(`l'IBAN du compte « ${libelle} » est celui d'un compte qui tient le fonds de travaux`)
-  return { designe: true, banqueId: compte.id, nature: natureEncaissement, libelle, iban, auNomDuSyndicat: natureEncaissement === 'courant' }
+  const intitule = compte.intitule?.trim()
+  return {
+    designe: true,
+    banqueId: compte.id,
+    nature: natureEncaissement,
+    libelle,
+    iban,
+    auNomDuSyndicat: natureEncaissement === 'courant',
+    ...(intitule ? { intitule } : {}),
+  }
 }
 
 /** Compte bancaire d'un mandat, tel que le contrôle le lit. */

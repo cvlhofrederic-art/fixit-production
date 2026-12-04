@@ -51,7 +51,7 @@ beforeEach(async () => {
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
 })
 
 describe('ouverture d’un arrêté', () => {
@@ -63,7 +63,7 @@ describe('ouverture d’un arrêté', () => {
     ])
     // Ni une ligne non rattachée, ni une ligne d'un autre compte n'entrent dans le solde.
     await useDonneesStore.getState().importerReleve('C2', [{ date: '2026-05-11', libelle: 'VIR ANCIEN', montant: 1000 }])
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-05-12', libelle: 'COTISATION FONDS', montant: 300 }])
 
     const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 32_950 })

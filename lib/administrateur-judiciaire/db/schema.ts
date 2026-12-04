@@ -246,6 +246,11 @@ export interface Banque extends EntiteEnregistree {
   coproprieteId: string
   nature?: NatureCompteBancaire
   libelle?: string
+  /**
+   * Intitulé exact du compte, tel que la banque le porte (nom du bénéficiaire d'un virement ; décision du 26/11/2026,
+   * #828 q3). Champ non indexé, optionnel : aucun changement de version de la base ; absent des comptes écrits avant lui.
+   */
+  intitule?: string | null
   iban?: string | null
   bic?: string | null
   etablissement?: string | null

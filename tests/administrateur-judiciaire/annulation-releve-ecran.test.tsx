@@ -70,7 +70,7 @@ beforeEach(async () => {
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
 afterEach(() => {
@@ -611,6 +611,7 @@ describe('« Annuler ce relevé » : confirmation, motif, résultat', () => {
       {
         nature: 'courant',
         libelle: 'Compte principal',
+        intitule: null,
         iban: IBAN_FIXTURE,
         bic: null,
         etablissement: null,

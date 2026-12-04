@@ -65,6 +65,8 @@ export interface CompteAffiche {
   id: string
   nature: NatureCompteBancaire
   libelle: string
+  /** Intitulé exact du compte (décision du 26/11/2026, #828 q3) ; null : non renseigné. */
+  intitule: string | null
   iban: string | null
   bic: string | null
   etablissement: string | null
@@ -159,6 +161,7 @@ function compteAffiche(ligne: Banque & { nature: NatureCompteBancaire }, ecritur
     id: ligne.id,
     nature: ligne.nature,
     libelle: ligne.libelle ?? '',
+    intitule: ligne.intitule ?? null,
     iban: ligne.iban ?? null,
     bic: ligne.bic ?? null,
     etablissement: ligne.etablissement ?? null,
