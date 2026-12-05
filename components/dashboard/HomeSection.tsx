@@ -287,9 +287,14 @@ export default function HomeSection({
     // 1b. Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus,
     // placées avant les alertes de chantier pour ne pas tomber au-delà des six lignes affichées.
     if (contexteSeguros) {
-      alertesAccueilSeguros(contexteSeguros, isPt).forEach(a => {
-        collected.push({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' })
-      })
+      try {
+        alertesAccueilSeguros(contexteSeguros, isPt).forEach(a => {
+          collected.push({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' })
+        })
+      } catch (erreur) {
+        // Réponse du serveur inattendue : journalisée, et les autres alertes du Painel restent affichées.
+        console.error('[accueil BTP] alertes des assurances non calculées', erreur)
+      }
     }
 
     // 2. Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.

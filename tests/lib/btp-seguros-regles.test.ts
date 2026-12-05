@@ -115,6 +115,13 @@ describe('état d’une assurance', () => {
     expect(r).toEqual({ total: 3, expires: 1, aRenouveler: 1, coutAnnuel: 600 })
   })
 
+  it('parEcheance : à échéance et assureur égaux, par identifiant (même ordre à chaque lecture)', () => {
+    const tries = parEcheance([
+      seguro({ id: 'c', echeance: '2027-06-01' }), seguro({ id: 'a', echeance: '2027-06-01' }), seguro({ id: 'b', echeance: '2027-06-01' }),
+    ])
+    expect(tries.map(s => s.id)).toEqual(['a', 'b', 'c'])
+  })
+
   it('parEcheance : la plus proche d’abord, puis par assureur', () => {
     const tries = parEcheance([
       seguro({ id: 'c', echeance: '2027-06-01', assureur: 'Zurich' }),

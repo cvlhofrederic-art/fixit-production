@@ -294,8 +294,8 @@ describe('accueil BTP (pro_societe) — assurances (module Seguros, 05/12/2026)'
     const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
     const lignes = [...container.querySelectorAll<HTMLElement>('.v5-al')]
     expect(alertesAffichees(container).slice(0, 2)).toEqual([
-      'Assurance expirée : Carrinha (AA-00-BB), Fidelidade (expirée depuis 4 jours)',
-      'Assurance à renouveler : Carrinha (AA-00-BB), Allianz (dans 6 jours)',
+      'Assurance expirée : Carrinha (AA-00-BB), Fidelidade — expirée depuis 4 jours',
+      'Assurance à renouveler : Carrinha (AA-00-BB), Allianz — dans 6 jours',
     ])
     expect(lignes[0].className).toContain('err')
     expect(lignes[1].className).toContain('warn')
@@ -307,7 +307,17 @@ describe('accueil BTP (pro_societe) — assurances (module Seguros, 05/12/2026)'
     etat.locale = 'pt'
     etat.seguros = contexte([seguro('a', '2026-11-14', 'Allianz')])
     const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
-    expect(alertesAffichees(container)[0]).toBe('Seguro a renovar: Carrinha (AA-00-BB), Allianz (vence hoje)')
+    expect(alertesAffichees(container)[0]).toBe('Seguro a renovar: Carrinha (AA-00-BB), Allianz — vence hoje')
+  })
+
+  it('les assurances lues après l’ouverture du Painel s’y ajoutent (comme la vraie lecture, qui rend d’abord null)', async () => {
+    const props = proprietes('pro_societe', [documents[0]])
+    const vue = await afficher(props)
+    expect(texte(vue.container)).not.toContain('Assurance')
+    etat.seguros = contexte([seguro('v', '2026-11-10', 'Fidelidade')])
+    vue.rerender(<HomeSection {...props} />)
+    await attendre(20)
+    expect(alertesAffichees(vue.container)[0]).toBe('Assurance expirée : Carrinha (AA-00-BB), Fidelidade — expirée depuis 4 jours')
   })
 
   it('tout est à jour, ou rien n’a été lu : aucune ligne d’assurance', async () => {

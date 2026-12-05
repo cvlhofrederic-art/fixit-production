@@ -32,7 +32,7 @@ describe('nomDuSeguro', () => {
     expect(nomDuSeguro(empresa, VIATURAS, true)).toBe('Acidentes de trabalho')
     expect(nomDuSeguro(empresa, VIATURAS, false)).toBe('Accidents du travail')
     expect(nomDuSeguro({ ...empresa, typeAssurance: 'multirisque', objet: 'Armazém de Gaia' }, VIATURAS, true))
-      .toBe('Multirriscos (instalações) (Armazém de Gaia)')
+      .toBe('Multirriscos (instalações) — Armazém de Gaia')
   })
 })
 
@@ -50,8 +50,8 @@ describe('alertesAccueilSeguros (Painel)', () => {
       seguro({ id: 'v', echeance: '2026-12-02' }), // há 3 dias : vencido
     ]), true)
     expect(alertas).toEqual([
-      { niveau: 'err', texte: 'Seguro vencido: Carrinha Renault (AA-00-BB), Fidelidade (venceu há 3 dias)' },
-      { niveau: 'warn', texte: 'Seguro a renovar: Carrinha Renault (AA-00-BB), Allianz (daqui a 30 dias)' },
+      { niveau: 'err', texte: 'Seguro vencido: Carrinha Renault (AA-00-BB), Fidelidade — venceu há 3 dias' },
+      { niveau: 'warn', texte: 'Seguro a renovar: Carrinha Renault (AA-00-BB), Allianz — daqui a 30 dias' },
     ])
   })
 
@@ -64,8 +64,8 @@ describe('alertesAccueilSeguros (Painel)', () => {
       seguro({ id: 'r3', echeance: '2026-12-31' }),
     ]), true)
     expect(alertas).toEqual([
-      { niveau: 'err', texte: '2 seguros vencidos, entre eles Kangoo EE-22-FF (venceu há 34 dias)' },
-      { niveau: 'warn', texte: '3 seguros a renovar nos próximos 30 dias; o próximo: Acidentes de trabalho (vence hoje)' },
+      { niveau: 'err', texte: '2 seguros vencidos, entre eles Kangoo EE-22-FF — venceu há 34 dias' },
+      { niveau: 'warn', texte: '3 seguros a renovar nos próximos 30 dias; o próximo: Acidentes de trabalho — vence hoje' },
     ])
   })
 
@@ -76,8 +76,8 @@ describe('alertesAccueilSeguros (Painel)', () => {
       seguro({ id: 'r2', echeance: '2026-12-12' }),
     ]), false)
     expect(alertas).toEqual([
-      { niveau: 'err', texte: 'Assurance expirée : Carrinha Renault (AA-00-BB), Fidelidade (expirée hier)' },
-      { niveau: 'warn', texte: '2 assurances à renouveler dans les 30 jours ; la prochaine : Carrinha Renault (AA-00-BB) (expire demain)' },
+      { niveau: 'err', texte: 'Assurance expirée : Carrinha Renault (AA-00-BB), Fidelidade — expirée hier' },
+      { niveau: 'warn', texte: '2 assurances à renouveler dans les 30 jours ; la prochaine : Carrinha Renault (AA-00-BB) — expire demain' },
     ])
   })
 })
@@ -85,12 +85,12 @@ describe('alertesAccueilSeguros (Painel)', () => {
 describe('ligneRappelSeguro (e-mail)', () => {
   it('viatura: nome, tipo, seguradora e apólice, data e prazo', () => {
     expect(ligneRappelSeguro(seguro({ echeance: '2027-01-04', numeroPolice: 'AU-123', typeAssurance: 'tous_risques' }), VIATURAS, HOJE, true))
-      .toBe('Carrinha Renault (AA-00-BB) — Danos próprios (todos os riscos) — Fidelidade, apólice AU-123: vence a 04/01/2027 (daqui a 30 dias)')
+      .toBe('Carrinha Renault (AA-00-BB) — Danos próprios (todos os riscos) — Fidelidade, apólice AU-123: renovação a 04/01/2027 (daqui a 30 dias)')
   })
 
   it('empresa, sem apólice, no dia', () => {
     const empresa = seguro({ categorie: 'societe', viaturaId: null, typeAssurance: 'accidents_travail', assureur: 'Allianz', echeance: HOJE })
-    expect(ligneRappelSeguro(empresa, VIATURAS, HOJE, true)).toBe('Acidentes de trabalho — Allianz: vence a 05/12/2026 (vence hoje)')
+    expect(ligneRappelSeguro(empresa, VIATURAS, HOJE, true)).toBe('Acidentes de trabalho — Allianz: renovação a 05/12/2026 (vence hoje)')
     expect(ligneRappelSeguro(empresa, VIATURAS, HOJE, false))
       .toBe('Accidents du travail — Allianz : échéance le 05/12/2026 (expire aujourd’hui)')
   })

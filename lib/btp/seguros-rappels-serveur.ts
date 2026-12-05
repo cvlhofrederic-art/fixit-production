@@ -5,14 +5,15 @@
 // un e-mail pour les assurances dont la date de renouvellement tombe dans 30 jours (l'avis de l'assureur), dans 7 jours
 // ou le jour même. Une société, un e-mail au plus par jour, qui liste toutes ses assurances concernées ce jour-là.
 //
-// Appelé par la route /api/cron/rappels-seguros (Cron Trigger du Worker, 08:00 UTC : 08:00 à Lisbonne l'hiver, 09:00 à
-// Paris ; la date du jour UTC est alors celle des deux pays). Un jour manqué (Worker en panne deux fois de suite) n'est
+// Appelé par la route /api/cron/rappels-seguros (Cron Trigger du Worker, 08:00 UTC : à Lisbonne 08:00 l'hiver et 09:00
+// l'été, à Paris 09:00 et 10:00 ; la date du jour UTC est alors celle des deux pays). Un jour manqué (Worker en panne deux fois de suite) n'est
 // pas rattrapé le lendemain : l'alerte du Painel et l'écran Seguros restent là pour la suite.
 //   - lecture des assurances par date de renouvellement (service role : la table n'a aucune policy) ;
 //   - destinataire : l'adresse de connexion du compte de la société (auth.users), celui qui tient le module ;
 //   - un lot Resend d'un message par société, clé d'idempotence (jour + société) : le rejeu du Worker n'envoie rien en
 //     double ;
-//   - une seconde entre deux envois (débit commun du compte Resend).
+//   - une seconde entre deux envois (débit commun du compte Resend) ; au-delà de DUREE_PASSAGE_MAX_MS, les sociétés
+//     restantes attendent le rejeu (celles déjà servies ne reçoivent rien de plus : même clé d'idempotence).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -30,6 +31,9 @@ export const LIGNES_RAPPEL_MAX = 1000
 
 export const PAUSE_ENTRE_ENVOIS_MS = 1000
 
+/** Durée d'un passage au-delà de laquelle plus aucune société n'est commencée (comme l'alerte météo). */
+export const DUREE_PASSAGE_MAX_MS = 6 * 60_000
+
 const FORME_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export interface BilanRappelsSeguros {
@@ -46,6 +50,8 @@ export interface BilanRappelsSeguros {
   lotsEnEchec: number
   /** Lot déjà envoyé aujourd'hui avec un autre texte (clé réutilisée) : rien n'est renvoyé. */
   dejaTraites: number
+  /** Sociétés laissées au rejeu, la durée du passage étant atteinte. */
+  nonTraites: number
   /** Liste coupée à LIGNES_RAPPEL_MAX. */
   coupee: boolean
   /** Raison d'un passage sans travail (table absente). */
@@ -60,13 +66,15 @@ export interface ResultatRappelsSeguros {
 
 export interface DependancesRappelsSeguros {
   maintenantMs: number
+  /** Heure courante, lue avant chaque société (remplacée dans les tests). */
+  horloge: () => number
   attendre: (ms: number) => Promise<void>
 }
 
 interface Fiche { nom: string; isPt: boolean }
 
 const bilanVide = (): BilanRappelsSeguros => ({
-  societes: 0, seguros: 0, emails: 0, refuses: 0, sansAdresse: 0, lotsEnEchec: 0, dejaTraites: 0, coupee: false,
+  societes: 0, seguros: 0, emails: 0, refuses: 0, sansAdresse: 0, lotsEnEchec: 0, dejaTraites: 0, nonTraites: 0, coupee: false,
 })
 
 /** Assurances dont la date de renouvellement est l'une des dates données, rangées par société. */
@@ -76,6 +84,7 @@ async function segurosParSociete(dates: readonly string[]): Promise<{ parSociete
     .select('*')
     .in('echeance', [...dates])
     .order('owner_id')
+    .order('id')
     .limit(LIGNES_RAPPEL_MAX)
   if (error) {
     if (TABLE_ABSENTE.has(String(error.code))) return 'table_absente'
@@ -105,11 +114,11 @@ async function fichesDesSocietes(ids: readonly string[]): Promise<Map<string, Fi
   return fiches
 }
 
-/** Nom et matrícula des viaturas citées (retirées comprises : l'assurance les cite encore). */
-async function viaturasCitees(seguros: readonly SeguroEcran[]): Promise<ViaturaSeguro[]> {
+/** Nom et matrícula des viaturas citées, de la société seulement (retirées comprises : l'assurance les cite encore). */
+async function viaturasCitees(societeId: string, seguros: readonly SeguroEcran[]): Promise<ViaturaSeguro[]> {
   const ids = [...new Set(seguros.flatMap(s => (s.viaturaId ? [s.viaturaId] : [])))]
   if (ids.length === 0) return []
-  const { data, error } = await supabaseAdmin.from('outillage_btp').select('id, nom, reference').in('id', ids)
+  const { data, error } = await supabaseAdmin.from('outillage_btp').select('id, nom, reference').eq('owner_id', societeId).in('id', ids)
   if (error) throw new Error(`lecture des viaturas : ${error.code}`)
   return ((data ?? []) as Array<{ id: string; nom?: string | null; reference?: string | null }>).map(v => ({
     id: v.id, nom: v.nom?.trim() || 'Viatura', reference: v.reference?.trim() || null, retiree: false,
@@ -128,7 +137,14 @@ async function adresseDuCompte(societeId: string): Promise<string | null> {
   return FORME_EMAIL.test(adresse) ? adresse : null
 }
 
-interface Passage { bilan: BilanRappelsSeguros; dep: DependancesRappelsSeguros; envois: number; rejouer: boolean }
+interface Passage {
+  bilan: BilanRappelsSeguros
+  dep: DependancesRappelsSeguros
+  envois: number
+  /** Heure (horloge) au-delà de laquelle plus aucune société n'est commencée. */
+  finMs: number
+  rejouer: boolean
+}
 
 function compterLot(lot: ResultatLotEmailDetaille, societeId: string, p: Passage): void {
   if (lot.ok) {
@@ -154,7 +170,7 @@ async function traiterSociete(societeId: string, seguros: readonly SeguroEcran[]
     p.bilan.sansAdresse++
     return
   }
-  const viaturas = await viaturasCitees(seguros)
+  const viaturas = await viaturasCitees(societeId, seguros)
   const lignes = parEcheance(seguros).map(s => ligneRappelSeguro(s, viaturas, aujourdhui, fiche.isPt))
   const { subject, html } = templateRappelSeguros({ societe: fiche.nom, lignes, locale: fiche.isPt ? 'pt' : 'fr' })
   if (p.envois > 0) await p.dep.attendre(PAUSE_ENTRE_ENVOIS_MS)
@@ -178,9 +194,14 @@ export async function envoyerRappelsSeguros(dep: DependancesRappelsSeguros): Pro
   const ids = [...lecture.parSociete.keys()]
   if (ids.length === 0) return { bilan, rejouer: false }
   const fiches = await fichesDesSocietes(ids)
-  const p: Passage = { bilan, dep, envois: 0, rejouer: false }
+  const p: Passage = { bilan, dep, envois: 0, finMs: dep.horloge() + DUREE_PASSAGE_MAX_MS, rejouer: false }
   for (const societeId of ids) {
     bilan.societes++
+    if (dep.horloge() >= p.finMs) {
+      bilan.nonTraites++
+      p.rejouer = true
+      continue
+    }
     try {
       await traiterSociete(societeId, lecture.parSociete.get(societeId) ?? [], fiches.get(societeId) ?? { nom: 'Vitfix', isPt: false }, aujourdhui, p)
     } catch (err) {

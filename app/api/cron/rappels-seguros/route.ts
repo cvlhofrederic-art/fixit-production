@@ -6,7 +6,7 @@
 //   - en-tête « Authorization: Bearer CRON_SECRET » (lib/cron/autorisation.ts) ; sinon 401 ;
 //   - 200 avec le bilan (des nombres) ; 503 s'il faut rejouer l'appel, ce que fait le Worker une fois, sans doublon
 //     (clé d'idempotence par jour et par société) ; 500 sans détail si la lecture de départ échoue ;
-//   - passage incomplet (envoi refusé, société non traitée, liste coupée) : signalé à Sentry.
+//   - passage incomplet (envoi refusé, société non traitée ou laissée au rejeu, liste coupée) : signalé à Sentry.
 
 import { NextResponse, type NextRequest } from 'next/server'
 import { logger } from '@/lib/logger'
@@ -23,9 +23,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   try {
-    const { bilan, rejouer } = await envoyerRappelsSeguros({ maintenantMs: Date.now(), attendre })
+    const { bilan, rejouer } = await envoyerRappelsSeguros({ maintenantMs: Date.now(), horloge: Date.now, attendre })
     logger.info('[cron/rappels-seguros] terminé', { ...bilan, rejouer })
-    if (rejouer || bilan.lotsEnEchec > 0 || bilan.coupee) {
+    if (rejouer || bilan.lotsEnEchec > 0 || bilan.nonTraites > 0 || bilan.coupee) {
       logger.error('[cron/rappels-seguros] passage incomplet', { ...bilan, rejouer }, new Error('rappels des assurances : passage incomplet'))
     }
     return NextResponse.json(bilan, { status: rejouer ? 503 : 200 })

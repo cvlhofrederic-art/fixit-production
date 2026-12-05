@@ -11,7 +11,7 @@ import { z } from 'zod'
 export const CATEGORIES_SEGURO = ['vehicule', 'societe'] as const
 export type CategorieSeguro = typeof CATEGORIES_SEGURO[number]
 
-/** Types d'assurance proposés pour chaque catégorie (libellés dans components/dashboard/btp/seguros/textes.ts). */
+/** Types d'assurance proposés pour chaque catégorie (libellés dans lib/btp/seguros-textes.ts). */
 export const TYPES_SEGURO = {
   vehicule: ['tiers', 'tous_risques', 'flotte', 'autre'],
   societe: [
@@ -252,9 +252,13 @@ export function colonnesDuSeguro(s: SeguroSaisi): Record<string, unknown> {
 
 // ── Écran ────────────────────────────────────────────────────────────────────
 
-/** Par échéance, la plus proche d'abord ; à échéance égale, par assureur. */
-export function parEcheance<T extends Pick<SeguroEcran, 'echeance' | 'assureur'>>(seguros: readonly T[]): T[] {
-  return [...seguros].sort((a, b) => a.echeance.localeCompare(b.echeance) || a.assureur.localeCompare(b.assureur, 'pt'))
+/**
+ * Par échéance, la plus proche d'abord ; à échéance égale, par assureur, puis par identifiant : le même ordre à chaque
+ * lecture (le texte de l'e-mail de rappel ne change pas d'un appel à l'autre).
+ */
+export function parEcheance<T extends Pick<SeguroEcran, 'id' | 'echeance' | 'assureur'>>(seguros: readonly T[]): T[] {
+  return [...seguros].sort((a, b) =>
+    a.echeance.localeCompare(b.echeance) || a.assureur.localeCompare(b.assureur, 'pt') || a.id.localeCompare(b.id))
 }
 
 export interface ResumeSeguros {

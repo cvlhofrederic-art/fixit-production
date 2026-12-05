@@ -4,12 +4,12 @@
 // (assurances à 30 jours, 7 jours et le jour même, un e-mail par société à l'adresse du compte, langue de la société,
 // clé d'idempotence, rejeu, pannes). La base est simulée par un faux client qui applique vraiment les filtres `in` reçus.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 type Ligne = Record<string, unknown>
 type Lot = { messages: Array<{ to: string; subject: string; html: string }>; cle: string }
-interface Requete { table: string; select: string; filtres: Array<[string, unknown[]]>; limite: number | null }
+interface Requete { table: string; select: string; filtres: Array<['eq' | 'in', string, unknown]>; ordres: string[]; limite: number | null }
 
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Ligne[]>,
@@ -24,7 +24,9 @@ function repondre(r: Requete): { data: unknown; error: unknown } {
   const panne = h.pannes[r.table]
   if (panne) return { data: null, error: panne }
   let lignes = [...(h.tables[r.table] ?? [])]
-  for (const [colonne, valeurs] of r.filtres) lignes = lignes.filter(l => valeurs.includes(l[colonne]))
+  for (const [op, colonne, valeur] of r.filtres) {
+    lignes = lignes.filter(l => (op === 'eq' ? l[colonne] === valeur : (valeur as unknown[]).includes(l[colonne])))
+  }
   if (r.limite !== null) lignes = lignes.slice(0, r.limite)
   return { data: lignes, error: null }
 }
@@ -32,12 +34,13 @@ function repondre(r: Requete): { data: unknown; error: unknown } {
 vi.mock('@/lib/supabase-server', () => ({
   supabaseAdmin: {
     from: (table: string) => {
-      const r: Requete = { table, select: '', filtres: [], limite: null }
+      const r: Requete = { table, select: '', filtres: [], ordres: [], limite: null }
       h.requetes.push(r)
       const b: Record<string, unknown> = {
         select: (s: string) => { r.select = s; return b },
-        in: (c: string, v: unknown[]) => { r.filtres.push([c, v]); return b },
-        order: () => b,
+        eq: (c: string, v: unknown) => { r.filtres.push(['eq', c, v]); return b },
+        in: (c: string, v: unknown[]) => { r.filtres.push(['in', c, v]); return b },
+        order: (c: string) => { r.ordres.push(c); return b },
         limit: (n: number) => { r.limite = n; return b },
         then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(repondre(r)).then(ok, ko),
       }
@@ -66,20 +69,21 @@ const journal = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn()
 vi.mock('@/lib/logger', () => ({ logger: journal }))
 
 const { GET } = await import('@/app/api/cron/rappels-seguros/route')
-const { LIGNES_RAPPEL_MAX, PAUSE_ENTRE_ENVOIS_MS, envoyerRappelsSeguros } = await import('@/lib/btp/seguros-rappels-serveur')
+const { DUREE_PASSAGE_MAX_MS, LIGNES_RAPPEL_MAX, PAUSE_ENTRE_ENVOIS_MS, envoyerRappelsSeguros } = await import('@/lib/btp/seguros-rappels-serveur')
 
 /** Samedi 05/12/2026, 08:00 UTC. */
 const MATIN = Date.UTC(2026, 11, 5, 8, 0)
 const PT = 'societe-pt'
 const FR = 'societe-fr'
 const CARRINHA = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d03'
+const AUTRE_VIATURA = '6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d99'
 const seguro = (id: string, owner: string, echeance: string, p: Ligne = {}): Ligne => ({
   id, owner_id: owner, categorie: 'vehicule', viatura_id: null, objet: `Objet ${id}`, type_assurance: 'tiers',
   assureur: 'Fidelidade', numero_police: null, date_debut: null, echeance, prime: null, periodicite: 'annuelle', ...p,
 })
 
 const attendre = vi.fn(async (_ms: number) => {})
-const envoyer = (maintenantMs = MATIN) => envoyerRappelsSeguros({ maintenantMs, attendre })
+const envoyer = (maintenantMs = MATIN, horloge: () => number = () => maintenantMs) => envoyerRappelsSeguros({ maintenantMs, horloge, attendre })
 
 beforeEach(() => {
   h.tables = {
@@ -94,7 +98,10 @@ beforeEach(() => {
       { user_id: PT, company_name: 'VITFIX CONSTRUÇÕES', language: 'pt' },
       { user_id: FR, company_name: 'PROVENCE PRO', language: 'fr' },
     ],
-    outillage_btp: [{ id: CARRINHA, owner_id: PT, nom: 'Carrinha Renault', reference: 'AA-00-BB' }],
+    outillage_btp: [
+      { id: CARRINHA, owner_id: PT, nom: 'Carrinha Renault', reference: 'AA-00-BB' },
+      { id: AUTRE_VIATURA, owner_id: 'autre-societe', nom: 'Viatura de outra empresa', reference: 'ZZ-99-ZZ' },
+    ],
   }
   h.pannes = {}
   h.comptes = { [PT]: { email: 'gerencia@exemplo.test' }, [FR]: { email: ' contact@exemple.test ' } }
@@ -110,9 +117,11 @@ describe('envoyerRappelsSeguros', () => {
   it('lit les assurances renouvelées dans 30 jours, 7 jours et aujourd’hui, et seulement elles', async () => {
     const { bilan, rejouer } = await envoyer()
     const lecture = h.requetes.find(r => r.table === 'seguros_btp')
-    expect(lecture?.filtres).toEqual([['echeance', ['2027-01-04', '2026-12-12', '2026-12-05']]])
+    expect(lecture?.filtres).toEqual([['in', 'echeance', ['2027-01-04', '2026-12-12', '2026-12-05']]])
+    // Même ordre à chaque lecture : le texte de l'e-mail ne change pas d'un appel au rejeu.
+    expect(lecture?.ordres).toEqual(['owner_id', 'id'])
     expect(lecture?.limite).toBe(LIGNES_RAPPEL_MAX)
-    expect(bilan).toEqual({ societes: 2, seguros: 3, emails: 2, refuses: 0, sansAdresse: 0, lotsEnEchec: 0, dejaTraites: 0, coupee: false })
+    expect(bilan).toEqual({ societes: 2, seguros: 3, emails: 2, refuses: 0, sansAdresse: 0, lotsEnEchec: 0, dejaTraites: 0, nonTraites: 0, coupee: false })
     expect(rejouer).toBe(false)
   })
 
@@ -126,8 +135,9 @@ describe('envoyerRappelsSeguros', () => {
     expect(pt.messages[0].subject).toBe('[VITFIX CONSTRUÇÕES] 2 seguros a renovar')
     // La plus proche d'abord ; la viatura nommée par le répertoire, avec sa matrícula.
     const html = pt.messages[0].html
-    expect(html.indexOf('Acidentes de trabalho — Allianz: vence a 12/12/2026 (daqui a 7 dias)')).toBeGreaterThan(-1)
-    expect(html.indexOf('Carrinha Renault (AA-00-BB) — Responsabilidade civil (terceiros) — Fidelidade, apólice AU-1: vence a 04/01/2027 (daqui a 30 dias)'))
+    expect(html).toContain('Os seguintes seguros têm a renovação próxima:')
+    expect(html.indexOf('Acidentes de trabalho — Allianz: renovação a 12/12/2026 (daqui a 7 dias)')).toBeGreaterThan(-1)
+    expect(html.indexOf('Carrinha Renault (AA-00-BB) — Responsabilidade civil (terceiros) — Fidelidade, apólice AU-1: renovação a 04/01/2027 (daqui a 30 dias)'))
       .toBeGreaterThan(html.indexOf('Acidentes de trabalho'))
     expect(html).toContain('https://vitfix.io/pt/pro/dashboard/?p=seguros')
     expect(html).toContain('Ver os seguros')
@@ -135,8 +145,42 @@ describe('envoyerRappelsSeguros', () => {
     expect(fr.cle).toBe(`rappel-seguros-2026-12-05-${FR}`)
     expect(fr.messages[0].to).toBe('contact@exemple.test')
     expect(fr.messages[0].subject).toBe('[PROVENCE PRO] Une assurance à renouveler')
+    expect(fr.messages[0].html).toContain('L’assurance suivante arrive à sa date de renouvellement :')
+    expect(fr.messages[0].html).not.toContain('Les assurances suivantes')
     expect(fr.messages[0].html).toContain('Objet j0 — Responsabilité civile (au tiers) — AXA : échéance le 05/12/2026 (expire aujourd’hui)')
     expect(fr.messages[0].html).toContain('https://vitfix.io/fr/pro/dashboard/?p=seguros')
+  })
+
+  it('objet au singulier en portugais, au pluriel en français', async () => {
+    h.tables.seguros_btp = [
+      seguro('pt1', PT, '2026-12-12'),
+      seguro('fr1', FR, '2026-12-12'), seguro('fr2', FR, '2027-01-04'),
+    ]
+    await envoyer()
+    expect(h.lots[0].messages[0].subject).toBe('[VITFIX CONSTRUÇÕES] Um seguro a renovar')
+    expect(h.lots[0].messages[0].html).toContain('O seguinte seguro tem a renovação próxima:')
+    expect(h.lots[1].messages[0].subject).toBe('[PROVENCE PRO] 2 assurances à renouveler')
+    expect(h.lots[1].messages[0].html).toContain('Les assurances suivantes arrivent à leur date de renouvellement :')
+  })
+
+  it('viatura d’une autre société : jamais nommée, lue dans la seule société de l’assurance', async () => {
+    h.tables.seguros_btp = [seguro('x', PT, '2026-12-12', { viatura_id: AUTRE_VIATURA, objet: null })]
+    await envoyer()
+    const lecture = h.requetes.find(r => r.table === 'outillage_btp')
+    expect(lecture?.filtres).toContainEqual(['eq', 'owner_id', PT])
+    const { html } = h.lots[0].messages[0]
+    expect(html).not.toContain('outra empresa')
+    expect(html).toContain('Viatura — Responsabilidade civil (terceiros)')
+  })
+
+  it('durée du passage atteinte : les sociétés restantes attendent le rejeu, sans envoi', async () => {
+    let maintenant = MATIN
+    // Chaque lecture de l'horloge avance d'une demi-durée : la seconde société est commencée au-delà de la limite.
+    const horloge = () => { const t = maintenant; maintenant += DUREE_PASSAGE_MAX_MS / 2 + 1; return t }
+    const { bilan, rejouer } = await envoyer(MATIN, horloge)
+    expect(bilan.emails).toBe(1)
+    expect(bilan.nonTraites).toBe(1)
+    expect(rejouer).toBe(true)
   })
 
   it('une seconde entre deux envois, pas avant le premier', async () => {
@@ -231,6 +275,14 @@ describe('envoyerRappelsSeguros', () => {
 })
 
 describe('GET /api/cron/rappels-seguros', () => {
+  // La route lit l'heure réelle : elle est figée au matin des données (sans quoi le test changerait de résultat le
+  // 07/12/2026).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(MATIN)
+  })
+  afterEach(() => { vi.useRealTimers() })
+
   const appel = (autorisation?: string) => GET(new NextRequest('https://vitfix.io/api/cron/rappels-seguros', {
     headers: autorisation ? { authorization: autorisation } : {},
   }))

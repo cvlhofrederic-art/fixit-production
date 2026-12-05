@@ -56,7 +56,7 @@ export function nomDuSeguro(s: SeguroNomme, viaturas: readonly ViaturaNommee[], 
     return s.objet ?? (isPt ? 'Viatura' : 'Véhicule')
   }
   const type = libelleType(s.typeAssurance, isPt)
-  return s.objet ? `${type} (${s.objet})` : type
+  return s.objet ? `${type} — ${s.objet}` : type
 }
 
 // ── Alerte du Painel ─────────────────────────────────────────────────────────
@@ -64,6 +64,35 @@ export function nomDuSeguro(s: SeguroNomme, viaturas: readonly ViaturaNommee[], 
 export interface AlerteAccueilSeguros {
   niveau: 'err' | 'warn'
   texte: string
+}
+
+/** Textes d'une ligne de l'alerte : une seule assurance (nommée avec son assureur), ou plusieurs (la première nommée). */
+interface TextesAlerte {
+  une: (nom: string, assureur: string, quand: string) => string
+  plusieurs: (n: number, nom: string, quand: string) => string
+}
+
+const TEXTES_ALERTE: Readonly<Record<'expirees' | 'aRenouveler', { pt: TextesAlerte; fr: TextesAlerte }>> = {
+  expirees: {
+    pt: {
+      une: (nom, assureur, quand) => `Seguro vencido: ${nom}, ${assureur} — ${quand}`,
+      plusieurs: (n, nom, quand) => `${n} seguros vencidos, entre eles ${nom} — ${quand}`,
+    },
+    fr: {
+      une: (nom, assureur, quand) => `Assurance expirée : ${nom}, ${assureur} — ${quand}`,
+      plusieurs: (n, nom, quand) => `${n} assurances expirées, dont ${nom} — ${quand}`,
+    },
+  },
+  aRenouveler: {
+    pt: {
+      une: (nom, assureur, quand) => `Seguro a renovar: ${nom}, ${assureur} — ${quand}`,
+      plusieurs: (n, nom, quand) => `${n} seguros a renovar nos próximos 30 dias; o próximo: ${nom} — ${quand}`,
+    },
+    fr: {
+      une: (nom, assureur, quand) => `Assurance à renouveler : ${nom}, ${assureur} — ${quand}`,
+      plusieurs: (n, nom, quand) => `${n} assurances à renouveler dans les 30 jours ; la prochaine : ${nom} — ${quand}`,
+    },
+  },
 }
 
 /**
@@ -76,45 +105,17 @@ export function alertesAccueilSeguros(
 ): AlerteAccueilSeguros[] {
   const { aujourdhui } = contexte
   const tries = parEcheance(contexte.seguros)
-  const expires = tries.filter(s => etatSeguro(aujourdhui, s.echeance) === 'expire')
-  const aRenouveler = tries.filter(s => etatSeguro(aujourdhui, s.echeance) === 'a_renouveler')
-  const nom = (s: SeguroEcran) => nomDuSeguro(s, contexte.viaturas, isPt)
-  const alertes: AlerteAccueilSeguros[] = []
-
-  const [plusAncien] = expires
-  if (plusAncien) {
-    const n = expires.length
-    const quand = delai(aujourdhui, plusAncien.echeance, isPt)
-    let texte: string
-    if (n === 1) {
-      texte = isPt
-        ? `Seguro vencido: ${nom(plusAncien)}, ${plusAncien.assureur} (${quand})`
-        : `Assurance expirée : ${nom(plusAncien)}, ${plusAncien.assureur} (${quand})`
-    } else {
-      texte = isPt
-        ? `${n} seguros vencidos, entre eles ${nom(plusAncien)} (${quand})`
-        : `${n} assurances expirées, dont ${nom(plusAncien)} (${quand})`
-    }
-    alertes.push({ niveau: 'err', texte })
+  const ligne = (etat: 'expire' | 'a_renouveler', cle: keyof typeof TEXTES_ALERTE, niveau: AlerteAccueilSeguros['niveau']) => {
+    const liste = tries.filter(s => etatSeguro(aujourdhui, s.echeance) === etat)
+    const [premiere] = liste
+    if (!premiere) return []
+    const textes = isPt ? TEXTES_ALERTE[cle].pt : TEXTES_ALERTE[cle].fr
+    const nom = nomDuSeguro(premiere, contexte.viaturas, isPt)
+    const quand = delai(aujourdhui, premiere.echeance, isPt)
+    const texte = liste.length === 1 ? textes.une(nom, premiere.assureur, quand) : textes.plusieurs(liste.length, nom, quand)
+    return [{ niveau, texte }]
   }
-
-  const [prochain] = aRenouveler
-  if (prochain) {
-    const n = aRenouveler.length
-    const quand = delai(aujourdhui, prochain.echeance, isPt)
-    let texte: string
-    if (n === 1) {
-      texte = isPt
-        ? `Seguro a renovar: ${nom(prochain)}, ${prochain.assureur} (${quand})`
-        : `Assurance à renouveler : ${nom(prochain)}, ${prochain.assureur} (${quand})`
-    } else {
-      texte = isPt
-        ? `${n} seguros a renovar nos próximos 30 dias; o próximo: ${nom(prochain)} (${quand})`
-        : `${n} assurances à renouveler dans les 30 jours ; la prochaine : ${nom(prochain)} (${quand})`
-    }
-    alertes.push({ niveau: 'warn', texte })
-  }
-  return alertes
+  return [...ligne('expire', 'expirees', 'err'), ...ligne('a_renouveler', 'aRenouveler', 'warn')]
 }
 
 // ── E-mail de rappel ─────────────────────────────────────────────────────────
@@ -122,15 +123,15 @@ export function alertesAccueilSeguros(
 /**
  * Une assurance dans l'e-mail de rappel : ce qui est assuré, le type (pour une viatura), l'assureur et la police, puis
  * la date de renouvellement et le délai. Ex. : « Carrinha Renault (AA-00-BB) — Danos próprios (todos os riscos) —
- * Fidelidade, apólice 123: vence a 04/01/2027 (daqui a 30 dias) ».
+ * Fidelidade, apólice 123: renovação a 04/01/2027 (daqui a 30 dias) ».
  */
 export function ligneRappelSeguro(s: SeguroEcran, viaturas: readonly ViaturaNommee[], aujourdhui: string, isPt: boolean): string {
   const parties = [nomDuSeguro(s, viaturas, isPt)]
   if (s.categorie === 'vehicule') parties.push(libelleType(s.typeAssurance, isPt))
-  const police = s.numeroPolice ? (isPt ? `, apólice ${s.numeroPolice}` : `, police ${s.numeroPolice}`) : ''
-  parties.push(`${s.assureur}${police}`)
-  const quand = isPt
-    ? `: vence a ${dateCourte(s.echeance)} (${delai(aujourdhui, s.echeance, true)})`
-    : ` : échéance le ${dateCourte(s.echeance)} (${delai(aujourdhui, s.echeance, false)})`
-  return parties.join(' — ') + quand
+  const motPolice = isPt ? 'apólice' : 'police'
+  parties.push(s.numeroPolice ? `${s.assureur}, ${motPolice} ${s.numeroPolice}` : s.assureur)
+  const date = dateCourte(s.echeance)
+  const quand = delai(aujourdhui, s.echeance, isPt)
+  const fin = isPt ? `: renovação a ${date} (${quand})` : ` : échéance le ${date} (${quand})`
+  return parties.join(' — ') + fin
 }

@@ -634,12 +634,12 @@ export function templateRappelSeguros(p: { societe: string; lignes: readonly str
   else titre = n > 1 ? `${n} assurances à renouveler` : 'Une assurance à renouveler'
   const textes = isPt
     ? {
-        intro: 'Os seguros seguintes chegam à data de renovação:',
+        intro: n > 1 ? 'Os seguintes seguros têm a renovação próxima:' : 'O seguinte seguro tem a renovação próxima:',
         rappel: 'Se já renovou junto da seguradora, carregue em «Renovar» no módulo Seguros para atualizar a data.',
         bouton: 'Ver os seguros',
       }
     : {
-        intro: 'Les assurances suivantes arrivent à leur date de renouvellement :',
+        intro: n > 1 ? 'Les assurances suivantes arrivent à leur date de renouvellement :' : 'L’assurance suivante arrive à sa date de renouvellement :',
         rappel: 'Si vous avez déjà renouvelé auprès de l’assureur, cliquez sur « Renouveler » dans le module Assurances pour mettre la date à jour.',
         bouton: 'Voir les assurances',
       }

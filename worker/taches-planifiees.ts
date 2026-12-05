@@ -22,8 +22,9 @@ import type { ContexteExecution, Gestionnaire } from './cache-pages-publiques'
 export const CRON_ALERTE_METEO = '15 18 * * *'
 
 /**
- * Rappel des assurances BTP (module Seguros, 05/12/2026) : e-mail du matin, à 08:00 UTC (08:00 à Lisbonne l'hiver,
- * 09:00 l'été et à Paris), pour les assurances renouvelées dans 30 jours, dans 7 jours ou le jour même.
+ * Rappel des assurances BTP (module Seguros, 05/12/2026) : e-mail du matin, à 08:00 UTC (à Lisbonne 08:00 l'hiver,
+ * 09:00 l'été ; à Paris 09:00 l'hiver, 10:00 l'été), pour les assurances renouvelées dans 30 jours, dans 7 jours ou le
+ * jour même.
  */
 export const CRON_RAPPELS_SEGUROS = '0 8 * * *'
 
