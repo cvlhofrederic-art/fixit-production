@@ -211,7 +211,7 @@ function Resume({ contexte, isPt }: Readonly<{ contexte: ContexteSeguros; isPt: 
       : `${sansSeguro} ${sansSeguro > 1 ? 'véhicules sans assurance enregistrée' : 'véhicule sans assurance enregistrée'}`)
   }
   const cout = resume.coutAnnuel > 0
-    ? (isPt ? ` Custo anual dos seguros: ${euros(resume.coutAnnuel, true)}.` : ` Coût annuel des assurances : ${euros(resume.coutAnnuel, false)}.`)
+    ? (isPt ? ` Custo anual dos seguros em vigor: ${euros(resume.coutAnnuel, true)}.` : ` Coût annuel des assurances en cours : ${euros(resume.coutAnnuel, false)}.`)
     : ''
 
   if (alertes.length === 0) {

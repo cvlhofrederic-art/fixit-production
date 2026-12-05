@@ -12,6 +12,8 @@ import {
   alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, jourLocal, libelleDevisBrouillon, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
+import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
+import { useSegurosAccueil } from './btp/seguros/useSegurosAccueil'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import {
   documentsPourSynthese, estAnnule, estDevisRefuse, estDevisSigne, estDocumentEmis, estDuType, estFacturePayee,
@@ -128,6 +130,8 @@ export default function HomeSection({
   const { items: btpMembres } = useBTPData<{ id: string; prenom: string; nom: string; type_compte: string; actif: boolean }>({ table: 'membres', artisanId: userId, userId, orgRole })
   const { items: btpDepenses } = useBTPData<{ id: string; amount: number; date: string; label: string; category: string }>({ table: 'depenses', artisanId: userId, userId, orgRole })
   const { items: btpSituations } = useBTPData<{ id: string; statut: string; montant_marche: number; chantier: string; travaux: any[] }>({ table: 'situations', artisanId: userId, userId, orgRole })
+  // Assurances (module Seguros) : BTP pro seulement, l'accueil de l'artisan ne lit rien de plus.
+  const contexteSeguros = useSegurosAccueil(orgRole === 'pro_societe')
 
   // One-shot cleanup: purge fake data injected by the now-removed Démo button.
   // Demo entries have stable signatures (id prefix `demo-conv-`/`demo-devis-` for
@@ -280,6 +284,14 @@ export default function HomeSection({
       }
     } catch { /* ignore */ }
 
+    // 1b. Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus,
+    // placées avant les alertes de chantier pour ne pas tomber au-delà des six lignes affichées.
+    if (contexteSeguros) {
+      alertesAccueilSeguros(contexteSeguros, isPt).forEach(a => {
+        collected.push({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' })
+      })
+    }
+
     // 2. Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
     // Les alertes 2, 2b, 2c et 2d se calculent sur les documents chargés par la page (lib/btp/accueil.ts) :
     // l'ancienne clé `fixit_docs_<id>` du navigateur n'est plus écrite par aucun écran.
@@ -372,7 +384,7 @@ export default function HomeSection({
     } catch { /* ignore */ }
 
     setBtpAlerts(collected)
-  }, [artisan?.id, orgRole, btpChantiers, pendingBookings, locale, documentsEnregistres])
+  }, [artisan?.id, orgRole, btpChantiers, pendingBookings, locale, documentsEnregistres, contexteSeguros])
 
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — pro_societe + artisan use the v5 design system

@@ -621,6 +621,45 @@ export function templateGenericNotif(params: {
   return { subject, html: baseLayout(content, locale) }
 }
 
+/**
+ * Rappel des assurances d'une société BTP qui arrivent à leur date de renouvellement (module Seguros, 05/12/2026),
+ * envoyé au compte de la société par la tâche planifiée /api/cron/rappels-seguros. `lignes` : une assurance par ligne,
+ * déjà rédigée (lib/btp/seguros-textes.ts, ligneRappelSeguro) ; chaque ligne est échappée ici.
+ */
+export function templateRappelSeguros(p: { societe: string; lignes: readonly string[]; locale: 'pt' | 'fr' }): { subject: string; html: string } {
+  const isPt = p.locale === 'pt'
+  const n = p.lignes.length
+  let titre: string
+  if (isPt) titre = n > 1 ? `${n} seguros a renovar` : 'Um seguro a renovar'
+  else titre = n > 1 ? `${n} assurances à renouveler` : 'Une assurance à renouveler'
+  const textes = isPt
+    ? {
+        intro: 'Os seguros seguintes chegam à data de renovação:',
+        rappel: 'Se já renovou junto da seguradora, carregue em «Renovar» no módulo Seguros para atualizar a data.',
+        bouton: 'Ver os seguros',
+      }
+    : {
+        intro: 'Les assurances suivantes arrivent à leur date de renouvellement :',
+        rappel: 'Si vous avez déjà renouvelé auprès de l’assureur, cliquez sur « Renouveler » dans le module Assurances pour mettre la date à jour.',
+        bouton: 'Voir les assurances',
+      }
+  const subject = `[${o(p.societe)}] ${titre}`
+  const content = `
+    <h2 style="color:#0D1B2E;margin:0 0 16px;font-size:20px;">${e(titre)}</h2>
+    <p style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 12px;">${e(textes.intro)}</p>
+    <ul style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 16px;padding-left:20px;">
+      ${p.lignes.map(ligne => `<li style="margin:0 0 8px;">${e(ligne)}</li>`).join('')}
+    </ul>
+    <p style="color:#4A5E78;font-size:14px;line-height:1.6;margin:0 0 16px;">${e(textes.rappel)}</p>
+    <div style="text-align:center;margin:24px 0;">
+      <a href="https://vitfix.io/${p.locale}/pro/dashboard/?p=seguros" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px;">
+        ${e(textes.bouton)}
+      </a>
+    </div>`
+
+  return { subject, html: baseLayout(content, p.locale) }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // BOOKING TRANSACTIONAL TEMPLATES
 // ═══════════════════════════════════════════════════════════════════════════════

@@ -17,6 +17,9 @@ const etat = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[]>,
   vide: [] as unknown[],
   locale: 'fr',
+  /** Ce que rend la lecture des assurances du Painel (même objet d'un rendu à l'autre), et l'argument de chaque appel. */
+  seguros: null as unknown,
+  appelsSeguros: [] as boolean[],
 }))
 
 // Comme le vrai hook (état React), la simulation rend le même tableau d'un rendu à l'autre : un tableau neuf à chaque
@@ -28,6 +31,12 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
       if (etat.rendus > 100) throw new Error('boucle de rendu de l’accueil')
     }
     return { items: etat.tables[table] ?? etat.vide }
+  },
+}))
+vi.mock('@/components/dashboard/btp/seguros/useSegurosAccueil', () => ({
+  useSegurosAccueil: (actif: boolean) => {
+    etat.appelsSeguros.push(actif)
+    return actif ? etat.seguros : null
   },
 }))
 vi.mock('@/lib/i18n/context', () => ({
@@ -114,6 +123,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: MAINTENANT })
   etat.rendus = 0
   etat.locale = 'fr'
+  etat.seguros = null
+  etat.appelsSeguros = []
   etat.tables = {
     chantiers,
     membres: [{ id: 'm1', prenom: 'Ana', nom: 'Silva', type_compte: 'ouvrier', actif: true }],
@@ -265,6 +276,61 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(alertes.some(a => a.startsWith('attestation urssaf — expire dans'))).toBe(true)
     expect(erreurs).toHaveBeenCalledWith(expect.stringContaining('[accueil BTP]'), expect.any(Error))
     erreurs.mockRestore()
+  })
+})
+
+describe('accueil BTP (pro_societe) — assurances (module Seguros, 05/12/2026)', () => {
+  const seguro = (id: string, echeance: string, assureur: string) => ({
+    id, categorie: 'vehicule', viaturaId: 'v1', objet: null, typeAssurance: 'tiers', assureur, numeroPolice: null,
+    dateDebut: null, echeance, prime: null, periodicite: 'annuelle', intermediaire: null, notes: null, renouveleLe: null,
+  })
+  const contexte = (seguros: unknown[]) => ({
+    disponible: true, gestion: true, aujourdhui: '2026-11-14',
+    viaturas: [{ id: 'v1', nom: 'Carrinha', reference: 'AA-00-BB', retiree: false }], seguros,
+  })
+
+  it('assurance expirée et assurance à renouveler : deux lignes en tête, rouge puis orange, qui mènent à Seguros', async () => {
+    etat.seguros = contexte([seguro('a', '2026-11-20', 'Allianz'), seguro('v', '2026-11-10', 'Fidelidade'), seguro('ok', '2027-03-01', 'AXA')])
+    const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
+    const lignes = [...container.querySelectorAll<HTMLElement>('.v5-al')]
+    expect(alertesAffichees(container).slice(0, 2)).toEqual([
+      'Assurance expirée : Carrinha (AA-00-BB), Fidelidade (expirée depuis 4 jours)',
+      'Assurance à renouveler : Carrinha (AA-00-BB), Allianz (dans 6 jours)',
+    ])
+    expect(lignes[0].className).toContain('err')
+    expect(lignes[1].className).toContain('warn')
+    fireEvent.click(lignes[0])
+    expect(navigateTo).toHaveBeenLastCalledWith('seguros')
+  })
+
+  it('en portugais', async () => {
+    etat.locale = 'pt'
+    etat.seguros = contexte([seguro('a', '2026-11-14', 'Allianz')])
+    const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(alertesAffichees(container)[0]).toBe('Seguro a renovar: Carrinha (AA-00-BB), Allianz (vence hoje)')
+  })
+
+  it('tout est à jour, ou rien n’a été lu : aucune ligne d’assurance', async () => {
+    etat.seguros = contexte([seguro('ok', '2027-03-01', 'AXA')])
+    const { container, unmount } = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(texte(container)).not.toMatch(/Assurance|Seguro/)
+    unmount()
+    etat.seguros = null
+    const vue = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(texte(vue.container)).not.toMatch(/Assurance|Seguro/)
+  })
+
+  it('la lecture des assurances n’est lancée que pour le BTP pro (règle n° 1)', async () => {
+    etat.seguros = contexte([seguro('v', '2026-11-10', 'Fidelidade')])
+    const { container } = await afficher(proprietes('artisan', documents))
+    expect(etat.appelsSeguros.length).toBeGreaterThan(0)
+    expect(etat.appelsSeguros.every(actif => actif === false)).toBe(true)
+    expect(texte(container)).not.toContain('Assurance')
+  })
+
+  it('la page affiche bien la section seguros pour le BTP pro', () => {
+    const sourcePage = readFileSync(resolve(process.cwd(), 'app/(commun)/pro/dashboard/page.tsx'), 'utf8')
+    expect(sourcePage).toMatch(/activePage === 'seguros' && orgRole === 'pro_societe'/)
   })
 })
 

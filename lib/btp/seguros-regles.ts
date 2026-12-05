@@ -61,6 +61,11 @@ export function joursEntre(de: string, a: string): number {
   return Math.round((versUtc(a) - versUtc(de)) / JOUR_MS)
 }
 
+/** Date décalée de `jours` jours (négatif : avant). */
+export function ajouterJours(date: string, jours: number): string {
+  return versTexte(versUtc(date) + jours * JOUR_MS)
+}
+
 /**
  * Date décalée de `mois` mois, ramenée au dernier jour du mois quand il est plus court : 31/01 + 1 mois = 28/02 (29 les
  * années bissextiles), 29/02/2028 + 12 mois = 28/02/2029.
@@ -256,7 +261,10 @@ export interface ResumeSeguros {
   total: number
   expires: number
   aRenouveler: number
-  /** Somme des primes ramenées à un an (assurances sans prime comptées pour zéro). */
+  /**
+   * Somme des primes ramenées à un an, des seules assurances en vigueur (assurances sans prime comptées pour zéro). Une
+   * assurance expirée n'y entre plus (décision du 05/12/2026) : renouvelée, elle y revient.
+   */
   coutAnnuel: number
 }
 
@@ -267,8 +275,11 @@ export function resumeSeguros(seguros: readonly SeguroEcran[], aujourdhui: strin
   let cout = 0
   for (const s of seguros) {
     const etat = etatSeguro(aujourdhui, s.echeance)
-    if (etat === 'expire') expires++
-    else if (etat === 'a_renouveler') aRenouveler++
+    if (etat === 'expire') {
+      expires++
+      continue
+    }
+    if (etat === 'a_renouveler') aRenouveler++
     cout += coutAnnuel(s.prime, s.periodicite)
   }
   return { total: seguros.length, expires, aRenouveler, coutAnnuel: Math.round(cout * 100) / 100 }
