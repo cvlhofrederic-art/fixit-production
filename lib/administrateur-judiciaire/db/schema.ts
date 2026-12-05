@@ -418,8 +418,9 @@ export interface Courrier extends EntiteEnregistree {
   dateDepot: string | null
   /**
    * Mode de notification (décision J50 du 11/11/2026) : lrar, lre, prestataire_qualifie ; liste propre à VitFix
-   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création. Non indexé, absent sur les courriers écrits
-   * avant J50 : lu comme null (la forme « AR » vaut alors LRAR).
+   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création, puis figé : le dépôt refuse de le changer
+   * (décision du 30/11/2026, questions produit, F12). Non indexé, absent sur les courriers écrits avant J50 : lu comme
+   * null (la forme « AR » vaut alors LRAR).
    */
   modeNotification?: ModeNotification | null
   /**
@@ -433,6 +434,19 @@ export interface Courrier extends EntiteEnregistree {
    * avant J50 : lue comme null.
    */
   dateAvisElectronique?: string | null
+  /**
+   * Pièce justificative de la date de l'avis électronique (décision du 30/11/2026, questions produit, F12) : justificatif
+   * de transmission du prestataire qualifié (D. 1967 art. 64-5) ou, pour une LRE, preuve de l'information du destinataire
+   * (CPCE art. R. 53-3, I). Identifiant du document, obligatoire avec la date, écrit par enregistrerAvisElectronique
+   * (db/courriers.ts). Non indexé, absent avant F12 : lu comme null.
+   */
+  pieceAvisElectroniqueId?: string | null
+  /**
+   * Motif de la dernière correction de la date de l'avis vers une date plus tardive (controlerAvisElectronique), gardé
+   * avec la date qu'il justifie : remis à null quand la date change ensuite sans correction avertie (les valeurs
+   * remplacées restent dans le journal d'activité). Non indexé, absent sans correction : lu comme null.
+   */
+  motifCorrectionAvisElectronique?: string | null
   /** Date de signature de l'avis de réception (retrait du pli) : information de suivi, sans effet sur les délais. */
   dateAccuseReception: string | null
   referenceDiffusion: string | null
@@ -460,6 +474,15 @@ export interface ChangementStatut extends EntiteEnregistree {
    */
   horsSequence?: boolean
   motif?: string | null
+  /**
+   * Ligne de correction (décision du 30/11/2026, questions produit, F18) : identifiant de la ligne dont elle corrige la
+   * date d'effet (la ligne « PV signé », ou sa dernière correction). La ligne d'origine n'est jamais modifiée ni effacée ;
+   * `dateEffet` porte la date corrigée, `motif` le motif obligatoire, `createdBy` et `createdAt` l'auteur et la date.
+   * Écrite par corrigerDateEffetStatutAg (db/statut-assemblee.ts). Non indexé, absent sur les lignes de statut.
+   */
+  corrigeLigneId?: string | null
+  /** Ligne de correction (F18) : date d'effet que la correction remplace, gardée pour la trace. Non indexé. */
+  dateEffetRemplacee?: string | null
 }
 
 export interface Resolution extends EntiteEnregistree {

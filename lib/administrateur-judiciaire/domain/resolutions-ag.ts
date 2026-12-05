@@ -30,11 +30,23 @@ import type { Bulletin, LignePresence } from '@/lib/administrateur-judiciaire/do
  * correspondance » de l'art. 26-1 pour cette résolution.
  * ⚪ Report d'une question : aucun texte ; seul le bouton « Reportée » a été vu dans Gestéam (tranche 31), son effet ne
  * l'a pas été ; le motif du report est un choix de VitFix.
- * 🔴 Non modélisés : la mise en concurrence (D. 1967 art. 19 : second vote après un vote sur chaque candidature) ; le
- * contenu d'un amendement. 🔴 À corriger dans majorites-ag.ts (calculateur affiché à l'écran, textes de la maquette et
- * oracle figés) : sa passerelle de l'art. 25-1 annonce une nouvelle assemblée sous le tiers pour toute décision, et celle
- * de l'art. 26-1 compte la moitié sur tous les membres. Ce module applique le texte en vigueur ; la correction de l'écran
- * attend l'accord de Frédéric.
+ * Décision du 30/11/2026 (questions produit, F19) : la mise en concurrence est gérée : une résolution peut porter une
+ * liste de candidatures (candidatures, facultatif), chacune avec son premier vote (voterCandidature, à la majorité de la
+ * résolution), et le second vote de l'art. 25-1 ou de l'art. 26-1 est refusé tant que chaque candidature n'a pas eu son
+ * premier vote (voterSecondVote ; D. 1967 art. 19, relu sur Légifrance le 02/12/2026 : quand l'assemblée est appelée à
+ * approuver un contrat, un devis ou un marché mettant en concurrence plusieurs candidats, elle « ne peut procéder au
+ * second vote prévu à ces articles qu'après avoir voté sur chacune des candidatures à la majorité applicable au premier
+ * vote »). Le contenu d'un amendement n'est pas géré : texte libre, déjà porté par le procès-verbal. 🔵 Choix de
+ * rédaction : la résolution garde un seul premier vote et un seul second vote ; la liste dit, candidature par
+ * candidature, que le premier vote a eu lieu, avec son résultat ; le second vote propre à chaque candidature et le choix
+ * entre plusieurs candidatures ne sont pas modélisés. La passerelle (art. 25-1 ou 26-1) reste celle de la résolution : le
+ * second vote ne s'ouvre que par le premier vote de la résolution (voterResolution) ; le vote d'une candidature
+ * (voterCandidature) ne l'ouvre pas, même si elle recueille seule le tiers des voix, et une résolution rejetée au premier
+ * vote n'a pas de second vote. Passerelle appréciée candidature par candidature : question soumise au référent métier, à
+ * traiter avec l'écran des votes.
+ * majorites-ag.ts (calculateur affiché) : correction décidée le 30/11/2026 (questions produit, F20), faite avec l'écran ;
+ * en attendant, sa passerelle de l'art. 25-1 annonce une nouvelle assemblée sous le tiers pour toute décision, et celle
+ * de l'art. 26-1 compte la moitié sur tous les membres. Ce module applique le texte en vigueur.
  */
 
 export const ETATS_RESOLUTION = ['a_voter', 'second_vote', 'adoptee', 'rejetee', 'reportee'] as const
@@ -57,6 +69,22 @@ export interface SaisieResolution {
   majorite: TypeMajorite
   /** Travaux du f de l'art. 25 (économies d'énergie, gaz à effet de serre) : ouvre l'al. 2 de l'art. 25-1. */
   travauxArt25f?: boolean
+  /**
+   * Mise en concurrence (décision du 30/11/2026, questions produit, F19 ; D. 1967 art. 19) : candidatures entre
+   * lesquelles l'assemblée choisit (contrat, devis, marché) ; au moins deux. Absent : résolution sans mise en concurrence.
+   */
+  candidatures?: readonly SaisieCandidature[]
+}
+
+/** Candidature d'une mise en concurrence : un identifiant et un libellé (nom de l'entreprise, référence du devis). */
+export interface SaisieCandidature {
+  id: string
+  libelle: string
+}
+
+export interface CandidatureResolution extends SaisieCandidature {
+  /** Premier vote sur cette candidature, à la majorité requise de la résolution (D. 1967 art. 19) ; null : pas encore tenu. */
+  premierVote: VoteResolution | null
 }
 
 export interface VoteResolution {
@@ -70,7 +98,9 @@ export type SuiteResolution =
   | { code: 'second_vote_immediat'; majorite: 'art24' | 'art25'; fondement: string }
   | { code: 'nouvelle_ag_trois_mois'; majorite: 'art24'; fondement: string }
 
-export interface Resolution extends SaisieResolution {
+export interface Resolution extends Omit<SaisieResolution, 'candidatures'> {
+  /** F19 — candidatures de la mise en concurrence, chacune avec son premier vote ; absent : pas de mise en concurrence. */
+  candidatures?: CandidatureResolution[]
   etat: EtatResolution
   amendee: boolean
   texteAmende: string | null
@@ -81,13 +111,32 @@ export interface Resolution extends SaisieResolution {
   motifReport: string | null
 }
 
+/** F19 — candidatures d'une mise en concurrence : au moins deux, identifiants uniques, libellés non vides. */
+function creerCandidatures(numero: number, candidatures: readonly SaisieCandidature[]): CandidatureResolution[] {
+  const prefixe = `Résolution ${numero} : mise en concurrence`
+  if (!Array.isArray(candidatures) || candidatures.length < 2)
+    throw new Error(`${prefixe} : au moins deux candidatures attendues, ou aucune liste (D. 1967 art. 19 : plusieurs candidats).`)
+  const vues = new Set<string>()
+  return candidatures.map((candidature) => {
+    const id = typeof candidature.id === 'string' ? candidature.id.trim() : ''
+    if (!id) throw new Error(`${prefixe} : identifiant de candidature attendu.`)
+    if (vues.has(id)) throw new Error(`${prefixe} : candidature « ${id} » en double.`)
+    vues.add(id)
+    const libelle = typeof candidature.libelle === 'string' ? candidature.libelle.replace(/\s+/g, ' ').trim() : ''
+    if (!libelle) throw new Error(`${prefixe} : libellé de la candidature « ${id} » attendu.`)
+    return { id, libelle, premierVote: null }
+  })
+}
+
 export function creerResolution(saisie: SaisieResolution): Resolution {
   if (!Number.isInteger(saisie.numero) || saisie.numero < 1)
     throw new Error(`Numéro de résolution invalide (${saisie.numero}) : entier ≥ 1 attendu.`)
   if (!saisie.intitule.trim()) throw new Error('Intitulé de résolution attendu.')
   if (!Object.hasOwn(MAJORITES_AG, saisie.majorite)) throw new Error(`Majorité inconnue : « ${saisie.majorite} ».`)
+  const { candidatures, ...reste } = saisie
   return {
-    ...saisie,
+    ...reste,
+    ...(candidatures === undefined ? {} : { candidatures: creerCandidatures(saisie.numero, candidatures) }),
     intitule: saisie.intitule.replace(/\s+/g, ' ').trim(),
     etat: 'a_voter',
     amendee: false,
@@ -155,12 +204,46 @@ export function voterResolution(resolution: Resolution, vote: VoteAssemblee, opt
   return { ...resolution, etat: suite?.code === 'second_vote_immediat' ? 'second_vote' : 'rejetee', premierVote, suite }
 }
 
-/** Second vote immédiat, à la majorité qu'ouvre le premier vote ; adoptée ou rejetée, sans autre passerelle. */
+/**
+ * Décision du 30/11/2026 (questions produit, F19) — premier vote sur une candidature d'une résolution mise en
+ * concurrence, à la majorité requise de la résolution (D. 1967 art. 19 : « à la majorité applicable au premier vote »).
+ * Possible tant que la résolution est à voter ou attend son second vote ; une seule fois par candidature. Il ne change
+ * pas l'état de la résolution : il lève, candidature par candidature, le refus du second vote. Renvoie une copie.
+ */
+export function voterCandidature(resolution: Resolution, candidatureId: string, vote: VoteAssemblee): Resolution {
+  const prefixe = `Résolution ${resolution.numero}`
+  const candidatures = resolution.candidatures ?? []
+  if (candidatures.length === 0) throw new Error(`${prefixe} : elle ne porte aucune candidature (pas de mise en concurrence).`)
+  if (resolution.etat !== 'a_voter' && resolution.etat !== 'second_vote')
+    throw new Error(`${prefixe} : vote sur une candidature impossible, elle est ${LIBELLES_ETATS_RESOLUTION[resolution.etat]}.`)
+  const candidature = candidatures.find((c) => c.id === candidatureId)
+  if (candidature === undefined) throw new Error(`${prefixe} : candidature « ${candidatureId} » inconnue.`)
+  if (candidature.premierVote !== null) throw new Error(`${prefixe} : la candidature « ${candidature.libelle} » a déjà eu son premier vote.`)
+  const premierVote = voterA(vote, resolution.majorite)
+  return { ...resolution, candidatures: candidatures.map((c) => (c === candidature ? { ...c, premierVote } : c)) }
+}
+
+/** F19 — refus du second vote tant qu'une candidature n'a pas eu son premier vote (D. 1967 art. 19). */
+function exigerPremierVoteDeChaqueCandidature(resolution: Resolution): void {
+  const sansVote = (resolution.candidatures ?? []).filter((c) => c.premierVote === null).map((c) => `« ${c.libelle} »`)
+  if (sansVote.length === 0) return
+  const lesquelles =
+    sansVote.length > 1 ? `les candidatures ${sansVote.join(', ')} n'ont pas eu leur premier vote` : `la candidature ${sansVote[0]} n'a pas eu son premier vote`
+  throw new Error(
+    `Résolution ${resolution.numero} : second vote refusé, mise en concurrence : ${lesquelles} ; l'assemblée ne procède au second vote qu'après avoir voté sur chacune des candidatures, à la majorité applicable au premier vote (D. 1967 art. 19).`,
+  )
+}
+
+/**
+ * Second vote immédiat, à la majorité qu'ouvre le premier vote ; adoptée ou rejetée, sans autre passerelle. Résolution
+ * mise en concurrence (F19) : refusé tant que chaque candidature n'a pas eu son premier vote (D. 1967 art. 19).
+ */
 export function voterSecondVote(resolution: Resolution, vote: VoteAssemblee): Resolution {
   if (resolution.etat !== 'second_vote' || resolution.suite?.code !== 'second_vote_immediat')
     throw new Error(
       `Résolution ${resolution.numero} : aucun second vote à tenir (elle est ${LIBELLES_ETATS_RESOLUTION[resolution.etat]}).`,
     )
+  exigerPremierVoteDeChaqueCandidature(resolution)
   const secondVote = voterA(vote, resolution.suite.majorite)
   return { ...resolution, etat: secondVote.adopte ? 'adoptee' : 'rejetee', secondVote, suite: null }
 }

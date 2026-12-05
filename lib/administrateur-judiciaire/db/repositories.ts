@@ -119,14 +119,35 @@ export const repoModelesCourrier = creerRepository(ajDb.modelesCourrier, 'modele
 
 const repoCourriersSansGarde = creerRepository(ajDb.courriers, 'courriers')
 
+/** Champs de l'avis électronique (F12), écrits par enregistrerAvisElectronique seulement. */
+const CHAMPS_AVIS_ELECTRONIQUE = ['dateAvisElectronique', 'pieceAvisElectroniqueId', 'motifCorrectionAvisElectronique'] as const
+
+function refuserAvisElectronique(donnees: Partial<Courrier>, ecriture: 'creation' | 'modification'): void {
+  const champs = CHAMPS_AVIS_ELECTRONIQUE.filter((champ) => (ecriture === 'creation' ? (donnees[champ] ?? null) !== null : champ in donnees))
+  if (champs.length > 0)
+    throw new Error(
+      `Courrier : ${champs.join(', ')} ne s'écrit que par enregistrerAvisElectronique (db/courriers.ts) : date contrôlée, pièce justificative obligatoire (décision du 30/11/2026, F12).`,
+    )
+}
+
 /**
  * Courriers (T30). La forme d'envoi est figée à la création (copie de celle du modèle, voir db/courriers.ts) : toute
  * modification ultérieure de `formeEnvoi` est refusée, sinon un envoi pourrait cesser — ou devenir — un AR après coup.
+ * Décision du 30/11/2026 (questions produit, F12) : le mode de notification, choisi à la création, est figé lui aussi ;
+ * la date de transmission de l'avis électronique et sa pièce justificative ne s'écrivent que par
+ * enregistrerAvisElectronique (db/courriers.ts), après le contrôle de la date.
  */
 export const repoCourriers: Repository<Courrier> = {
   ...repoCourriersSansGarde,
+  async create(donnees, options) {
+    refuserAvisElectronique(donnees, 'creation')
+    return repoCourriersSansGarde.create(donnees, options)
+  },
   async update(id, patch, options) {
     if ('formeEnvoi' in patch) throw new Error("La forme d'envoi d'un courrier est figée à sa création.")
+    if ('modeNotification' in patch)
+      throw new Error("Le mode de notification d'un courrier est figé à sa création (décision du 30/11/2026, F12).")
+    refuserAvisElectronique(patch, 'modification')
     return repoCourriersSansGarde.update(id, patch, options)
   },
 }
