@@ -36,7 +36,7 @@ export const SECTIONS_SOCIETE_BTP: ReadonlySet<string> = new Set([
   'pipeline', 'devis', 'dpgf', 'marches',
   'factures', 'situations', 'garanties',
   'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'materiaux', 'marketplace_btp',
-  'compta_btp', 'rentabilite', 'comptabilite',
+  'compta_btp', 'rentabilite', 'comptabilite', 'contas',
   'messages', 'comm_pro', 'clients', 'portail_client', 'canal',
   'wallet', 'seguros', 'contrats', 'bibliotheque', 'motifs', 'prestations', 'horaires',
   'portfolio', 'parrainage',

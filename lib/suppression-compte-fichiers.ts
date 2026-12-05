@@ -31,6 +31,8 @@
 //   reste avec elle : c'est par elle que le support la retrouve (docs/conformite/sentry-alerts.md, alerte 8).
 // - documents des salariés d'une société BTP (seau documents-salaries, {société}/…, 04/12/2026) : avec le compte de la
 //   société seulement, jamais avec celui d'un salarié.
+// - justificatifs des contas d'une société BTP (seau contas-btp, {société}/{conta}_…, 04/12/2026) : de même, avec le
+//   compte de la société seulement.
 // Jamais les racines syndic-* (données des cabinets), ni un autre seau (seaux des syndics, mission-reports).
 //
 // Ce que la route n'efface jamais, mais SIGNALE au support (aVerifier : réponse 207, e-mail au support) : un
@@ -64,6 +66,7 @@ import { StoragePathError, assertStoragePath, safeSegment } from '@/lib/security
 import { TRACKING_TOKEN_PATTERN } from '@/lib/security/tracking-token'
 import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, DOSSIER_INDEX_SUIVI, cheminSessionSuivi } from '@/lib/tracking/session-suivi'
 import { SEAU_DOCUMENTS_SALARIES } from '@/lib/btp/documents-salaries'
+import { SEAU_CONTAS } from '@/lib/btp/contas'
 
 /** Appels au stockage d'une suppression, relevé et effacement réunis. */
 export const PLAFOND_APPELS_STOCKAGE = 300
@@ -335,6 +338,10 @@ export function dossiersDuCompte(compte: CompteFichiers): DossierDuCompte[] {
   // Jamais avec un sous-compte : les documents d'un salarié sont ceux de son employeur. Seau absent (migration
   // 20261204 non appliquée) : rien à relever, sans échec (seauAbsent).
   if (!compte.sousCompteSociete) dossiers.push({ seau: SEAU_DOCUMENTS_SALARIES, dossier: userId })
+  // Justificatifs des contas (talões, faturas, recibos de l'équipe, 04/12/2026), {société}/{conta}_… : même règle. Un
+  // employé qui supprime son compte n'efface pas les pièces comptables de son employeur. Seau absent (migration
+  // 20261204c non appliquée) : rien à relever.
+  if (!compte.sousCompteSociete) dossiers.push({ seau: SEAU_CONTAS, dossier: userId })
   const vus = new Set<string>()
   return dossiers.filter(({ seau, dossier }) => {
     const cle = `${seau}/${dossier}`

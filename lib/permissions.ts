@@ -46,6 +46,9 @@ export const ALL_PRO_MODULES = [
   'compta_btp', 'rentabilite', 'rfq_btp',
   'situations', 'garanties', 'sous_traitance',
   'sous_traitance_offres', 'dpgf',
+  // Contas (04/12/2026) : talões, faturas et recibos des dépenses de l'équipe, en photo, par catégorie et par mois.
+  // Complet : toutes les contas de la société ; Lecture : les siennes seulement (app/api/btp/contas).
+  'contas',
   // Écrans ouverts aux salariés dans l'appli (24/11/2026). Absents du catalogue jusque-là : getDefaultPermission
   // rendait NONE pour tout le monde et getEffectivePermissions jetait silencieusement toute dérogation posée sur eux
   // (`if (ov.module_id in base)`), donc le gérant ne pouvait ni les accorder ni les refuser.
@@ -70,6 +73,7 @@ export const MODULE_LABELS: Record<string, { fr: string; pt: string }> = {
   pointage:              { fr: 'Pointage équipes',      pt: 'Registo de horas' },
   compta_btp:            { fr: 'Compta Intelligente',   pt: 'Contabilidade IA' },
   rentabilite:           { fr: 'Rentabilité Chantier',  pt: 'Rentabilidade' },
+  contas:                { fr: 'Notes de frais',        pt: 'Contas' },
   rfq_btp:               { fr: 'Devis Fournisseurs',   pt: 'Orçamentos de fornecedores' },
   situations:            { fr: 'Situations de travaux', pt: 'Autos de medição' },
   garanties:             { fr: 'Retenues de garantie',  pt: 'Retenções para garantia' },
@@ -141,6 +145,10 @@ export function estRoleDeTerrain(role: string | null | undefined): boolean {
  *   et conducteur de travaux, pas l'ouvrier) : les outils et véhicules de SES chantiers, et la vérification de chaque
  *   vendredi qu'il valide (demande de Frédéric du 26/11/2026). Comme le pointage, /api/btp/outillage laisse ce niveau
  *   valider la vérification de ses chantiers ; tenir le répertoire demande FULL.
+ * - `contas` en lecture (04/12/2026, demande de Frédéric : « quand mes employés vont acheter, il faut qu'ils puissent
+ *   mettre les photos facture, reçu, péage ») : ses propres contas — il en ajoute, avec leurs photos, et corrige les
+ *   siennes tant qu'elles ne sont pas remboursées ; /api/btp/contas ne lui montre jamais celles de ses collègues.
+ *   Comme le pointage, ce niveau ouvre un espace personnel ; voir toutes les contas de la société demande FULL.
  * Tout le reste est fermé ; le gérant rouvre ce qu'il veut, employé par employé (Gestion des comptes → Modifier).
  * Jusqu'au 25/11 le conducteur de travaux et le chef de chantier avaient en plus l'agenda, le Gantt, les devis, les
  * clients, la messagerie, les rapports, etc., et l'ouvrier l'agenda, les photos et le dictionnaire de matériaux.
@@ -151,6 +159,7 @@ function ecransDuSalarieDeTerrain(responsableDeChantier: boolean): Record<string
     pointage: 'READ', chantiers: 'READ', meteo: 'READ', dictionnaire_materiaux: 'READ',
     settings: 'READ',
     outillage: responsableDeChantier ? 'READ' : 'NONE',
+    contas: 'READ',
   }
 }
 
@@ -174,6 +183,8 @@ const DEFAULT_PERMISSIONS: PermissionMatrix = {
     home: 'READ', calendar: 'NONE', chantiers: 'NONE', equipes: 'NONE',
     gantt: 'NONE', pointage: 'NONE',
     compta_btp: 'FULL', rentabilite: 'FULL', rfq_btp: 'NONE',
+    // Contas (04/12/2026) : le comptable reçoit les justificatifs de toute l'équipe et note les remboursements.
+    contas: 'FULL',
     situations: 'FULL', garanties: 'FULL', sous_traitance: 'NONE',
     sous_traitance_offres: 'NONE', dpgf: 'NONE',
     motifs: 'NONE', horaires: 'NONE',
