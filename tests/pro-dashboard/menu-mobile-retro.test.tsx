@@ -1,12 +1,15 @@
 /**
- * Design « Rétro » (V5) du tableau de bord pro sur téléphone (≤ 768 px), société BTP et artisan : le bouton ☰ de l'en-tête
- * (components/dashboard/V5Header.tsx) n'affichait que le voile noir, sans ouvrir le menu (défaut constaté au banc le
- * 06/12/2026 sur origin/main, à 375 px, pour les deux comptes) :
+ * Design « Rétro » (V5) du tableau de bord pro sur téléphone (sous 768 px), société BTP et artisan : le bouton ☰ de
+ * l'en-tête (components/dashboard/V5Header.tsx) n'affichait que le voile noir, sans ouvrir le menu (défaut constaté au
+ * banc le 06/12/2026 sur origin/main, à 375 px, pour les deux comptes) :
  * - la page ne transmettait pas l'état « menu ouvert » aux menus V5Sidebar et V5SidebarArtisan ;
  * - le menu restait la barre d'icônes de 60 px, sous le voile (z-30) ;
  * - le ☰, placé par rapport à la page et non à l'en-tête, tombait sous le logo du menu : un doigt ne l'atteignait pas.
- * Correction : la page transmet `ouvertSurMobile` ; ouvert, le menu complet passe au-dessus du voile ; le ☰ est placé
- * dans l'en-tête. Choisir une entrée ou toucher le voile referme le menu.
+ * Correction : la page transmet `ouvertSurMobile` ; ouvert, le menu complet passe au-dessus du voile, et la page garde
+ * la place de la barre d'icônes au lieu de glisser dessous ; le ☰ est placé dans l'en-tête. Choisir une entrée ou
+ * toucher le voile referme le menu. Le menu réduit et le voile suivent le seuil du ☰ (« md:hidden », masqué dès
+ * 48rem = 768 px) : à 768 px exactement (tablette en portrait), sans ☰ pour l'ouvrir, le menu reste complet ; au-delà,
+ * menu ouvert puis écran pivoté, la page ne reste pas sous le voile.
  * Page montée sous jsdom (banc tests/helpers/tableau-de-bord-pro-simule.ts) ; jsdom n'applique pas les media queries :
  * les règles CSS sont lues dans la feuille, et l'affichage a été vérifié au banc navigateur à 375 px.
  */
@@ -133,9 +136,11 @@ for (const [role, menu] of [['pro_societe', 'V5Sidebar'], ['artisan', 'V5Sidebar
       expect(voile(container)).toBeNull()
     })
 
-    it('toucher le voile referme le menu', async () => {
+    it('toucher le voile referme le menu ; le voile n’existe que là où le ☰ existe (« md:hidden »)', async () => {
       const container = await ouvrir(role)
       act(() => { (proprietesRecues(mocks.etat, 'V5Header')?.setSidebarOpen as (ouvert: boolean) => void)(true) })
+      // Un téléphone que l'on fait pivoter au-delà de 768 px, menu ouvert, ne garde pas la page sous le voile.
+      expect(voile(container)?.classList.contains('md:hidden')).toBe(true)
       fireEvent.click(voile(container) as Element)
       expect(proprietesRecues(mocks.etat, menu)).toMatchObject({ ouvertSurMobile: false })
       expect(voile(container)).toBeNull()
@@ -164,32 +169,45 @@ describe('menus V5 — classe du menu ouvert', () => {
   })
 })
 
-describe('feuille du design V5 — téléphone (≤ 768 px)', () => {
+describe('feuille du design V5 — téléphone (sous 48rem, seuil du ☰)', () => {
   const css = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/dashboard-v5.css'), 'utf8').replaceAll('\r\n', '\n')
-  const debut = css.indexOf('@media (max-width: 768px) {')
-  const mobile = css.slice(debut, css.indexOf('\n}\n', debut))
-  /** Déclarations de la règle `selecteur` dans le bloc téléphone. */
-  const regle = (selecteur: string) => {
-    const i = mobile.indexOf(`${selecteur} {`)
-    return i < 0 ? '' : mobile.slice(i, mobile.indexOf('}', i))
+  /** Contenu du bloc `@media <condition> {`, jusqu'à son accolade fermante en début de ligne. */
+  const bloc = (condition: string) => {
+    const debut = css.indexOf(`@media ${condition} {`)
+    return debut < 0 ? '' : css.slice(debut, css.indexOf('\n}\n', debut))
+  }
+  // Exact inverse du « md:hidden » du ☰ (Tailwind 4 : `@media (width >= 48rem)`).
+  const telephone = bloc('(width < 48rem)')
+  const jusqua768 = bloc('(max-width: 768px)')
+  /** Déclarations de la règle `selecteur` dans un bloc. */
+  const regle = (texte: string, selecteur: string) => {
+    const i = texte.indexOf(`${selecteur} {`)
+    return i < 0 ? '' : texte.slice(i, texte.indexOf('}', i))
   }
 
   it('fermé : barre d’icônes de 60 px, libellés masqués (comme avant)', () => {
-    expect(debut).toBeGreaterThan(0)
-    expect(regle('.v5-sb:not(.v5-sb-ouvert)')).toContain('width: 60px')
-    expect(mobile).toMatch(/\.v5-sb:not\(\.v5-sb-ouvert\) \.v5-sb-label[^{]*\{ display: none; \}/)
+    expect(telephone).not.toBe('')
+    expect(regle(telephone, '.v5-sb:not(.v5-sb-ouvert)')).toContain('width: 60px')
+    expect(telephone).toMatch(/\.v5-sb:not\(\.v5-sb-ouvert\) \.v5-sb-label[^{]*\{ display: none; \}/)
   })
 
-  it('ouvert : menu complet, fixé à gauche, au-dessus du voile (z-index 30)', () => {
-    const ouvert = regle('.v5-sb.v5-sb-ouvert')
+  it('ouvert : menu complet, fixé à gauche, au-dessus du voile (z-index 30) ; la page garde sa place', () => {
+    const ouvert = regle(telephone, '.v5-sb.v5-sb-ouvert')
     expect(ouvert).toContain('position: fixed')
     const plan = Number(ouvert.match(/z-index: (\d+)/)?.[1])
     expect(plan).toBeGreaterThan(30)
+    // Sorti du flux, le menu ouvert libère ses 60 px : la page les garde au lieu de glisser sous le menu.
+    expect(regle(telephone, '.v5-sb.v5-sb-ouvert ~ .v5-main')).toContain('margin-left: 60px')
     // Aucune règle du bloc téléphone ne masque les libellés du menu ouvert (plus de sélecteur « .v5-sb-label » nu).
-    expect(mobile).not.toMatch(/(^\s*|,\s*)\.v5-sb-label\s*[,{]/m)
+    expect(telephone).not.toMatch(/(^\s*|,\s*)\.v5-sb-label\s*[,{]/m)
+  })
+
+  it('à 768 px, où le ☰ est masqué (« md:hidden »), le menu reste complet : aucune règle du menu dans le bloc ≤ 768 px', () => {
+    expect(jusqua768).not.toBe('')
+    expect(jusqua768).not.toContain('.v5-sb')
   })
 
   it('le ☰ est placé dans l’en-tête (en-tête positionné), pas sous le logo du menu', () => {
-    expect(regle('.v5-hdr')).toContain('position: relative')
+    expect(regle(jusqua768, '.v5-hdr')).toContain('position: relative')
   })
 })

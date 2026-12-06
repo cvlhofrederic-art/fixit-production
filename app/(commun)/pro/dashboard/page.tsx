@@ -1086,8 +1086,10 @@ function DashboardPage() {
       </aside>
       )}
 
+      {/* Voile du menu ouvert. Design V5 : seulement là où le ☰ existe (« md:hidden », comme lui), sans quoi un téléphone
+          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. */}
       {sidebarOpen && (
-        <div className={`fixed inset-0 z-30 ${isV5 ? '' : 'lg:hidden'} bg-black/50`} onClick={() => setSidebarOpen(false)} />
+        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ══════════ CONTENT ══════════ */}

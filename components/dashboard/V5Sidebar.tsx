@@ -293,11 +293,12 @@ export default function V5Sidebar({
     }
   })
 
-  // Menu réduit aux icônes (≤ 768 px, voir dashboard-v5.css) : le champ est masqué. Une recherche en cours est
-  // refermée, sinon le menu resterait filtré sans moyen de l'effacer (tablette que l'on fait pivoter).
+  // Menu réduit aux icônes (sous 48rem, même requête que dashboard-v5.css, à l'inverse du « md:hidden » du ☰) : le
+  // champ est masqué. Une recherche en cours est refermée, sinon le menu resterait filtré sans moyen de l'effacer
+  // (tablette que l'on fait pivoter).
   useEffect(() => {
     if (typeof globalThis.matchMedia !== 'function') return
-    const petitEcran = globalThis.matchMedia('(max-width: 768px)')
+    const petitEcran = globalThis.matchMedia('(width < 48rem)')
     const surChangement = (e: MediaQueryListEvent) => {
       if (!e.matches) return
       setRequete('')
