@@ -25,60 +25,47 @@ export interface RubriqueMenuArtisan {
   entrees: ReadonlyArray<EntreeMenuArtisan>
 }
 
+/** Libellés et module de chaque entrée, par section ouverte, dans l'ordre du menu Rétro (V5SidebarArtisan). */
+const ENTREES = {
+  home: { fr: 'Tableau de bord', pt: 'Painel' },
+  calendar: { fr: 'Agenda', pt: 'Agenda', module: 'calendar' },
+  chantiers_v22: { fr: 'Chantiers', pt: 'Obras', module: 'chantiers' },
+  motifs: { fr: 'Prestations', pt: 'Serviços', module: 'motifs' },
+  horaires: { fr: 'Horaires', pt: 'Horários', module: 'horaires' },
+  pipeline: { fr: 'Pipeline', pt: 'Pipeline', module: 'pipeline' },
+  devis: { fr: 'Devis', pt: 'Orçamentos', module: 'devis' },
+  marches: { fr: 'Bourse aux Marchés', pt: 'Bolsa de oportunidades', module: 'marches' },
+  factures: { fr: 'Factures', pt: 'Faturas', module: 'factures' },
+  rapports: { fr: 'Rapports', pt: 'Relatórios', module: 'rapports' },
+  photos_chantier: { fr: 'Photos Chantier', pt: 'Fotos de obra', module: 'photos_chantier' },
+  bibliotheque: { fr: 'Bibliothèque', pt: 'Biblioteca', module: 'bibliotheque' },
+  messages: { fr: 'Messagerie', pt: 'Mensagens', module: 'messages' },
+  clients: { fr: 'Base clients', pt: 'Clientes', module: 'clients' },
+  stats: { fr: 'Statistiques', pt: 'Estatísticas', module: 'stats' },
+  revenus: { fr: 'Revenus', pt: 'Receitas', module: 'revenus' },
+  comptabilite: { fr: 'Comptabilité', pt: 'Contabilidade', module: 'comptabilite' },
+  materiaux: { fr: 'Matériaux', pt: 'Materiais', module: 'materiaux' },
+  [ID_MODULE_DICTIONNAIRE]: { fr: 'Dictionnaire matériaux', pt: 'Dicionário de materiais', module: ID_MODULE_DICTIONNAIRE },
+  marketplace_btp: { fr: 'Marketplace BTP', pt: 'Marketplace da construção', module: 'marketplace_btp' },
+  wallet: { fr: 'Conformité', pt: 'Conformidade', module: 'wallet' },
+  portfolio: { fr: 'Portfolio', pt: 'Referências', module: 'portfolio' },
+  parrainage: { fr: 'Parrainage', pt: 'Programa de recomendação', module: 'parrainage' },
+  settings: { fr: 'Mon profil', pt: 'O meu perfil' },
+  modules: { fr: 'Modules', pt: 'Módulos' },
+  help: { fr: 'Aide', pt: 'Ajuda' },
+} satisfies Record<string, Omit<EntreeMenuArtisan, 'id'>>
+
+function rubriqueDuMenu(id: string, fr: string, pt: string, entrees: ReadonlyArray<keyof typeof ENTREES>): RubriqueMenuArtisan {
+  return { id, fr, pt, entrees: entrees.map((entree): EntreeMenuArtisan => ({ id: entree, ...ENTREES[entree] })) }
+}
+
 /** Rubriques du menu artisan, dans l'ordre du menu Rétro (V5SidebarArtisan). */
 export const RUBRIQUES_ARTISAN: ReadonlyArray<RubriqueMenuArtisan> = [
-  {
-    id: 'principal', fr: 'Principal', pt: 'Principal', entrees: [
-      { id: 'home', fr: 'Tableau de bord', pt: 'Painel' },
-      { id: 'calendar', fr: 'Agenda', pt: 'Agenda', module: 'calendar' },
-      { id: 'chantiers_v22', fr: 'Chantiers', pt: 'Obras', module: 'chantiers' },
-      { id: 'motifs', fr: 'Prestations', pt: 'Serviços', module: 'motifs' },
-      { id: 'horaires', fr: 'Horaires', pt: 'Horários', module: 'horaires' },
-    ],
-  },
-  {
-    id: 'commercial', fr: 'Commercial', pt: 'Comercial', entrees: [
-      { id: 'pipeline', fr: 'Pipeline', pt: 'Pipeline', module: 'pipeline' },
-      { id: 'devis', fr: 'Devis', pt: 'Orçamentos', module: 'devis' },
-      { id: 'marches', fr: 'Bourse aux Marchés', pt: 'Bolsa de oportunidades', module: 'marches' },
-    ],
-  },
-  {
-    id: 'facturation', fr: 'Facturation', pt: 'Faturação', entrees: [
-      { id: 'factures', fr: 'Factures', pt: 'Faturas', module: 'factures' },
-      { id: 'rapports', fr: 'Rapports', pt: 'Relatórios', module: 'rapports' },
-      { id: 'photos_chantier', fr: 'Photos Chantier', pt: 'Fotos de obra', module: 'photos_chantier' },
-      { id: 'bibliotheque', fr: 'Bibliothèque', pt: 'Biblioteca', module: 'bibliotheque' },
-    ],
-  },
-  {
-    id: 'communication', fr: 'Communication', pt: 'Comunicação', entrees: [
-      { id: 'messages', fr: 'Messagerie', pt: 'Mensagens', module: 'messages' },
-      { id: 'clients', fr: 'Base clients', pt: 'Clientes', module: 'clients' },
-    ],
-  },
-  {
-    id: 'analyse', fr: 'Analyse', pt: 'Análise', entrees: [
-      { id: 'stats', fr: 'Statistiques', pt: 'Estatísticas', module: 'stats' },
-      { id: 'revenus', fr: 'Revenus', pt: 'Receitas', module: 'revenus' },
-      { id: 'comptabilite', fr: 'Comptabilité', pt: 'Contabilidade', module: 'comptabilite' },
-      { id: 'materiaux', fr: 'Matériaux', pt: 'Materiais', module: 'materiaux' },
-      { id: ID_MODULE_DICTIONNAIRE, fr: 'Dictionnaire matériaux', pt: 'Dicionário de materiais', module: ID_MODULE_DICTIONNAIRE },
-      { id: 'marketplace_btp', fr: 'Marketplace BTP', pt: 'Marketplace da construção', module: 'marketplace_btp' },
-    ],
-  },
-  {
-    id: 'profil_pro', fr: 'Profil Pro', pt: 'Perfil Pro', entrees: [
-      { id: 'wallet', fr: 'Conformité', pt: 'Conformidade', module: 'wallet' },
-      { id: 'portfolio', fr: 'Portfolio', pt: 'Referências', module: 'portfolio' },
-      { id: 'parrainage', fr: 'Parrainage', pt: 'Programa de recomendação', module: 'parrainage' },
-    ],
-  },
-  {
-    id: 'compte', fr: 'Compte', pt: 'Conta', entrees: [
-      { id: 'settings', fr: 'Mon profil', pt: 'O meu perfil' },
-      { id: 'modules', fr: 'Modules', pt: 'Módulos' },
-      { id: 'help', fr: 'Aide', pt: 'Ajuda' },
-    ],
-  },
+  rubriqueDuMenu('principal', 'Principal', 'Principal', ['home', 'calendar', 'chantiers_v22', 'motifs', 'horaires']),
+  rubriqueDuMenu('commercial', 'Commercial', 'Comercial', ['pipeline', 'devis', 'marches']),
+  rubriqueDuMenu('facturation', 'Facturation', 'Faturação', ['factures', 'rapports', 'photos_chantier', 'bibliotheque']),
+  rubriqueDuMenu('communication', 'Communication', 'Comunicação', ['messages', 'clients']),
+  rubriqueDuMenu('analyse', 'Analyse', 'Análise', ['stats', 'revenus', 'comptabilite', 'materiaux', ID_MODULE_DICTIONNAIRE, 'marketplace_btp']),
+  rubriqueDuMenu('profil_pro', 'Profil Pro', 'Perfil Pro', ['wallet', 'portfolio', 'parrainage']),
+  rubriqueDuMenu('compte', 'Compte', 'Conta', ['settings', 'modules', 'help']),
 ]

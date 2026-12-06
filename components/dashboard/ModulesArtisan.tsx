@@ -23,7 +23,8 @@ const JAUNE = '#FFC107'
 
 /** Module allumé : même règle que isModuleEnabled (hooks/useModulesConfig.ts), que lit le menu. */
 function estAllume(config: ReadonlyArray<ModuleConfig>, module: string): boolean {
-  return config.find(c => c.id === module)?.enabled ?? true
+  const reglage = config.find(c => c.id === module)
+  return reglage ? Boolean(reglage.enabled) : true
 }
 
 /**
@@ -57,7 +58,8 @@ export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModules
       nom: isPt ? rubrique.pt : rubrique.fr,
       lignes: rubrique.entrees.flatMap(entree => {
         const definition = entree.module ? definitions.get(entree.module) : undefined
-        return definition ? [{ module: definition.id, icone: definition.icon, libelle: isPt ? entree.pt : entree.fr }] : []
+        const libelle = isPt ? entree.pt : entree.fr
+        return definition ? [{ module: definition.id, icone: definition.icon, libelle }] : []
       }),
     }))
     .filter(rubrique => rubrique.lignes.length > 0)

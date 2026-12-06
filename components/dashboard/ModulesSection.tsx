@@ -49,7 +49,7 @@ function OrganisationDuMenu({
   saveModulesConfig,
   categories: extCategories,
   setCategories: extSetCategories,
-}: ModulesSectionProps) {
+}: Readonly<ModulesSectionProps>) {
   const { t: _t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'

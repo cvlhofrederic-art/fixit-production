@@ -14,7 +14,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 
 const etat = vi.hoisted(() => ({ langue: 'fr' as 'fr' | 'pt' }))
 
@@ -32,6 +32,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 
+import ModulesArtisan from '@/components/dashboard/ModulesArtisan'
 import ModulesSection from '@/components/dashboard/ModulesSection'
 import V5SidebarArtisan from '@/components/dashboard/V5SidebarArtisan'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
@@ -223,6 +224,8 @@ function TableauArtisan({ isPt }: Readonly<{ isPt: boolean }>) {
 }
 
 const CLE_REGLAGE = 'fixit_modules_config_artisan-1'
+/** Organisation du menu en rubriques, clé commune du navigateur (hooks/useModuleCategories.ts). */
+const CLE_ORGANISATION_COMMUNE = 'fixit_modules_categories_v3'
 
 async function monterTableau(isPt: boolean) {
   etat.langue = isPt ? 'pt' : 'fr'
@@ -241,6 +244,14 @@ async function basculer(interrupteur: HTMLInputElement | null) {
   expect(interrupteur).not.toBeNull()
   await act(async () => {
     fireEvent.click(interrupteur as HTMLInputElement)
+  })
+}
+
+async function toutReactiver(page: ParentNode) {
+  const bouton = [...page.querySelectorAll('button')].find((b) => b.textContent === '↻ Tout réactiver')
+  expect(bouton).toBeDefined()
+  await act(async () => {
+    fireEvent.click(bouton as HTMLButtonElement)
   })
 }
 
@@ -327,16 +338,53 @@ describe('page Modules de l’artisan : seulement ce qui lui est destiné', () =
     const { menu, page } = await monterTableau(false)
     expect(libelles(menu)).not.toContain('Agenda')
     expect(libelles(menu)).not.toContain('Devis')
-    const bouton = [...page.querySelectorAll('button')].find((b) => b.textContent === '↻ Tout réactiver')
-    expect(bouton).toBeDefined()
-    await act(async () => {
-      fireEvent.click(bouton as HTMLButtonElement)
-    })
+    await toutReactiver(page)
     expect(libelles(menu)).toEqual(MENU_FR)
     expect(cases(page).every((c) => c.checked)).toBe(true)
     const enregistre = JSON.parse(localStorage.getItem(CLE_REGLAGE) ?? '[]') as Array<{ id: string; enabled: boolean }>
     expect(enregistre.find((m) => m.id === 'calendar')?.enabled).toBe(true)
     // Module de la société BTP, sans entrée dans le menu de l'artisan : laissé tel qu'il était enregistré.
     expect(enregistre.find((m) => m.id === 'gantt')?.enabled).toBe(false)
+  })
+
+  it('la page n’écrit plus l’organisation en rubriques, commune au navigateur', async () => {
+    // Organisation enregistrée sous la clé commune, que suit aussi une société BTP sans organisation à elle ouverte dans
+    // le même navigateur. L'ancienne page de l'artisan la réécrivait à chaque interrupteur.
+    const organisation = JSON.stringify([
+      { id: 'cat-chantiers', name: 'Chantiers', open: true, modules: [{ id: 'calendar', icon: '📅', name: 'Agenda', on: true }] },
+    ])
+    localStorage.setItem(CLE_ORGANISATION_COMMUNE, organisation)
+    const { page, interrupteur } = await monterTableau(false)
+    await basculer(interrupteur('Agenda'))
+    await basculer(interrupteur('Devis'))
+    await toutReactiver(page)
+    expect(localStorage.getItem(CLE_ORGANISATION_COMMUNE)).toBe(organisation)
+  })
+
+  it('portugais, réglage vide puis incomplet : la page part de tous les modules allumés et ajoute le module manquant', async () => {
+    etat.langue = 'pt'
+    const ALL_MODULES = renderHook(() => useModulesConfig('artisan-2', t, true)).result.current.ALL_MODULES
+    const enregistrer = vi.fn()
+    let vue!: ReturnType<typeof render>
+    await act(async () => {
+      vue = render(<ModulesArtisan ALL_MODULES={ALL_MODULES} modulesConfig={[]} saveModulesConfig={enregistrer} />)
+    })
+    const interrupteur = (libelle: string) => cases(vue.container).find((c) => c.getAttribute('aria-label') === libelle) ?? null
+
+    // Aucun réglage chargé : tout est allumé, comme dans le menu ; éteindre Agenda enregistre un réglage complet.
+    expect(interrupteur('Agenda')?.checked).toBe(true)
+    await basculer(interrupteur('Agenda'))
+    expect(enregistrer).toHaveBeenLastCalledWith(ALL_MODULES.map((m, i) => ({ id: m.id, enabled: m.id !== 'calendar', order: i })))
+
+    // Réglage enregistré sans le dictionnaire des matériaux (avant un passage au portugais) : il paraît allumé, comme dans
+    // le menu, et l'éteindre l'ajoute au réglage sans toucher aux autres modules.
+    const sansDictionnaire = ALL_MODULES.filter((m) => m.id !== ID_MODULE_DICTIONNAIRE).map((m, i) => ({ id: m.id, enabled: true, order: i }))
+    expect(sansDictionnaire).toHaveLength(ALL_MODULES.length - 1)
+    await act(async () => {
+      vue.rerender(<ModulesArtisan ALL_MODULES={ALL_MODULES} modulesConfig={sansDictionnaire} saveModulesConfig={enregistrer} />)
+    })
+    expect(interrupteur('Dicionário de materiais')?.checked).toBe(true)
+    await basculer(interrupteur('Dicionário de materiais'))
+    expect(enregistrer).toHaveBeenLastCalledWith([...sansDictionnaire, { id: ID_MODULE_DICTIONNAIRE, enabled: false, order: sansDictionnaire.length }])
   })
 })
