@@ -158,8 +158,9 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* `flex: none` : les trois écrans la posent dans une colonne flex, où elle serait sinon comprimée dès que le
-     contenu dépasse la hauteur de l'écran (liste de chantiers, clavier ouvert). */
+  /* `flex: none` : la barre garde ses 76 px quoi qu'il arrive. Mesuré le 06/12/2026 : rien ne la comprimerait
+     aujourd'hui, car `.ecran` porte `min-height: 100vh` et jamais `height`, donc le conteneur grandit avec son
+     contenu et aucun enfant n'est rogné. C'est une garde pour le jour où un écran contraindrait sa hauteur. */
   flex: none;
   height: 76px;
   border-radius: var(--rayon);
