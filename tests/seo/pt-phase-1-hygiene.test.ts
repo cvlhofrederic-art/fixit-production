@@ -99,8 +99,11 @@ function fichiersSous(dossier: string): string[] {
 describe('1.3 entité unique : adresse réelle, NIF et téléphone PT', () => {
   it('ENTITE_PT porte le NIF, le téléphone PT et l’adresse postale fournie par le propriétaire', () => {
     expect(ENTITE_PT.id).toBe('https://vitfix.io/#business')
-    expect(ENTITE_PT.nif).toBe('276873297')
-    expect(ENTITE_PT.taxID).toBe('PT276873297')
+    // Entité légale : VITFIX CONSTRUÇÕES, LDA (décision du propriétaire, 06/12/2026), plus l'entrepreneur individuel.
+    expect(ENTITE_PT.legalName).toBe('VITFIX CONSTRUÇÕES, LDA')
+    expect(ENTITE_PT.nome).toBe('VITFIX')
+    expect(ENTITE_PT.nif).toBe('519618300')
+    expect(ENTITE_PT.taxID).toBe('PT519618300')
     expect(ENTITE_PT.telephone).toBe('+351912014971')
     expect(TELEFONE_PT_TEXTE).toBe('+351 912 014 971')
     expect(ENTITE_PT.adresse).toEqual({
@@ -132,7 +135,8 @@ describe('1.3 entité unique : adresse réelle, NIF et téléphone PT', () => {
 
   it('les avisos legais affichent le siège', () => {
     const page = readFileSync(join(process.cwd(), 'app', 'pt', 'avisos-legais', 'page.tsx'), 'utf8')
-    expect(page).toContain('ADRESSE_PT_TEXTE')
+    // Siège inscrit au registre commercial (la forme courte `ADRESSE_PT_TEXTE` reste celle du JSON-LD et des annuaires).
+    expect(page).toContain('SEDE_REGISTADA_PT_TEXTE')
   })
 })
 

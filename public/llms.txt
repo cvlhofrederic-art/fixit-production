@@ -133,7 +133,7 @@
 
 - Hébergeur : Cloudflare, Inc. (101 Townsend St, San Francisco, CA 94107, USA)
   Représentant UE : Cloudflare Ireland Ltd, Dublin, IRL
-- Éditeur : Vitfix SAS (France)
+- Éditeur : VITFIX CONSTRUÇÕES, LDA (Portugal)
 - DPO contact : dpo@vitfix.io
 - Compliance : RGPD, LCEN art. 6 (FR), Lei 7/2004 art. 5 (PT), eIDAS
 - Workflow signature électronique : DocuSeal (PDF/A-3 archivage probant)
