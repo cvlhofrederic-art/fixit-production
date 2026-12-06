@@ -2,9 +2,10 @@
 //
 // Marketplace (components/dashboard/MarketplaceProBTPSection.tsx, écran partagé artisan / société BTP en design V5) :
 // le champ « Pesquisar... » / « Rechercher... » de l'en-tête ne filtrait rien (défaut constaté le 06/12/2026 sur
-// origin/main). Société BTP : il filtre « Explorar » et « Os meus anúncios » (titre, description, marque, modèle,
-// lieu, vendeur, catégorie, vente ou location), sans tenir compte des accents ni de la casse.
-// Artisan : inchangé (règle n° 1), défaut signalé à Frédéric.
+// origin/main). Société BTP et artisan (étendu à l'artisan le 06/12/2026, décision de Frédéric) : il filtre
+// « Explorar » et « Os meus anúncios » (titre, description, marque, modèle, lieu, vendeur, catégorie, vente ou
+// location) et « Pedidos » (annonce, message, type et statut de la demande), sans tenir compte des accents ni de la
+// casse. Sur « Novo anúncio » et « Estatísticas », où il n'a rien à filtrer, il est caché.
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -35,6 +36,14 @@ const MINHAS = [
   annonce('m1', 'Gerador 6 kVA', { user_id: COMPTE, localisation: 'Gaia' }),
   annonce('m2', 'Placa vibratória', { user_id: COMPTE, localisation: 'Maia' }),
 ]
+const demande = (id: string, extra: Record<string, unknown>) => ({
+  id, buyer_user_id: AUTRE, created_at: '2026-12-02T10:00:00Z', updated_at: '2026-12-02T10:00:00Z', ...extra,
+})
+/** Demandes reçues, par adresse de chargement (une par annonce de la société). */
+const DEMANDES: Record<string, unknown[]> = {
+  '/api/marketplace-btp/m1/demande': [demande('d1', { listing_id: 'm1', type_demande: 'location', message: 'Preciso para uma obra em Gaia', status: 'pending' })],
+  '/api/marketplace-btp/m2/demande': [demande('d2', { listing_id: 'm2', type_demande: 'achat', message: 'Aceita 900 euros?', status: 'accepted' })],
+}
 
 beforeEach(() => {
   etat.locale = 'pt'
@@ -42,7 +51,7 @@ beforeEach(() => {
     const adresse = String(url)
     const corps = adresse.includes('user_id=') ? { listings: MINHAS }
       : adresse.startsWith('/api/marketplace-btp?') ? { listings: PUBLIQUES }
-      : { demandes: [] }
+      : { demandes: DEMANDES[adresse] ?? [] }
     return new Response(JSON.stringify(corps), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
 })
@@ -58,7 +67,7 @@ async function monter(orgRole: 'pro_societe' | 'artisan') {
 }
 /** Le champ se trouve par son nom accessible (aria-label), en portugais ou en français. */
 const chercher = (c: HTMLElement, saisie: string) => {
-  const champ = within(c).getByRole('textbox', { name: /^(Pesquisar anúncios|Rechercher des annonces)$/ })
+  const champ = within(c).getByRole('textbox', { name: /^(Pesquisar no Marketplace|Rechercher dans le Marketplace)$/ })
   fireEvent.change(champ, { target: { value: saisie } })
 }
 const affichees = (titres: string[]) => titres.filter(titre => screen.queryByText(titre) !== null)
@@ -110,9 +119,41 @@ describe('Marketplace — recherche de l’en-tête', () => {
     expect(screen.getByText('Aucune annonce ne correspond à la recherche')).toBeInTheDocument()
   })
 
-  it('artisan : inchangé (règle n° 1), la saisie ne filtre rien', async () => {
+  it('société BTP : « Pedidos » filtré par annonce, message, type et statut de la demande', async () => {
+    const c = await monter('pro_societe')
+    fireEvent.click(screen.getByRole('button', { name: /Pedidos/ }))
+    await screen.findByText('Gerador 6 kVA')
+    expect(affichees(MES_TITRES)).toEqual(MES_TITRES)
+    chercher(c, 'gerador')
+    expect(affichees(MES_TITRES)).toEqual(['Gerador 6 kVA'])
+    chercher(c, 'obra gaia')
+    expect(affichees(MES_TITRES)).toEqual(['Gerador 6 kVA'])
+    chercher(c, 'compra')
+    expect(affichees(MES_TITRES)).toEqual(['Placa vibratória'])
+    chercher(c, 'aceite')
+    expect(affichees(MES_TITRES)).toEqual(['Placa vibratória'])
+    chercher(c, 'zzz')
+    expect(affichees(MES_TITRES)).toEqual([])
+    expect(screen.getByText('Nenhum pedido corresponde à pesquisa')).toBeInTheDocument()
+  })
+
+  it('le champ est caché sur « Novo anúncio » et « Estatísticas », où il n’a rien à filtrer', async () => {
+    const c = await monter('pro_societe')
+    const champ = () => within(c).queryByRole('textbox', { name: 'Pesquisar no Marketplace' })
+    expect(champ()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Novo anúncio/ }))
+    expect(champ()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Estatísticas/ }))
+    expect(champ()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Explorar/ }))
+    expect(champ()).not.toBeNull()
+  })
+
+  it('artisan : la saisie filtre de même (étendu le 06/12/2026)', async () => {
     const c = await monter('artisan')
     chercher(c, 'andaime')
-    expect(affichees(TITRES_PUBLICS)).toEqual(TITRES_PUBLICS)
+    expect(affichees(TITRES_PUBLICS)).toEqual(['Andaime multidirecional'])
+    chercher(c, 'grua')
+    expect(screen.getByText('Nenhum anúncio corresponde à pesquisa')).toBeInTheDocument()
   })
 })

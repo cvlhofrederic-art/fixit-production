@@ -48,6 +48,17 @@ function typeLabel(t: string, isPt: boolean) {
   if (t === 'location') return isPt ? 'Aluguer' : 'Location'
   return isPt ? 'Venda/Aluguer' : 'Vente/Location'
 }
+/** Type d'une demande reçue, tel que l'affiche sa carte dans « Pedidos » (et tel que la recherche le lit). */
+function libelleTypeDemande(t: MarketplaceDemande['type_demande'], isPt: boolean) {
+  if (t === 'achat') return isPt ? 'Pedido de compra' : 'Demande d\'achat'
+  return isPt ? 'Pedido de aluguer' : 'Demande de location'
+}
+/** Statut d'une demande reçue, tel que l'affiche sa pastille dans « Pedidos » (et tel que la recherche le lit). */
+function libelleStatutDemande(s: MarketplaceDemande['status'], isPt: boolean) {
+  if (s === 'pending') return isPt ? 'PENDENTE' : 'EN ATTENTE'
+  if (s === 'accepted') return isPt ? 'ACEITE' : 'ACCEPTÉ'
+  return isPt ? 'RECUSADO' : 'REFUSÉ'
+}
 
 const ETAT_OPTIONS: EtatMateriel[] = ['neuf', 'bon', 'correct', 'use']
 
@@ -398,12 +409,14 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   // Filtres parcourir
-  // Recherche de l'en-tête (« Pesquisar... ») : elle ne filtrait rien (défaut du 06/12/2026). Société BTP : elle filtre
-  // « Explorar » et « Os meus anúncios ». Artisan : inchangé (règle n° 1), défaut signalé.
+  // Recherche de l'en-tête (« Pesquisar... ») : elle ne filtrait rien (défaut du 06/12/2026). Société BTP et artisan :
+  // elle filtre les listes « Explorar », « Os meus anúncios » et « Pedidos » ; elle est masquée sur les autres onglets.
   const [recherche, setRecherche] = useState('')
-  const rechercheActive = orgRole === 'pro_societe'
-  const correspondALaRecherche = (l: MarketplaceListing) => !rechercheActive || texteCorrespond(recherche, [
+  const correspondALaRecherche = (l: MarketplaceListing) => texteCorrespond(recherche, [
     l.title, l.description, l.marque, l.modele, l.localisation, l.vendeur_nom, getCat(l.categorie, isPt), typeLabel(l.type_annonce, isPt),
+  ])
+  const demandeCorrespondALaRecherche = (d: MarketplaceDemande) => texteCorrespond(recherche, [
+    d.listing?.title, d.message, libelleTypeDemande(d.type_demande, isPt), libelleStatutDemande(d.status, isPt),
   ])
   const [filterCat, setFilterCat] = useState<string>('')
   const [filterType, setFilterType] = useState<string>('')
@@ -556,7 +569,11 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
 
   const annoncesAffichees = listings.filter(correspondALaRecherche)
   const mesAnnoncesAffichees = myListings.filter(correspondALaRecherche)
+  const demandesAffichees = demandes.filter(demandeCorrespondALaRecherche)
   const aucuneAnnonceTrouvee = isPt ? 'Nenhum anúncio corresponde à pesquisa' : 'Aucune annonce ne correspond à la recherche'
+  const aucuneDemandeTrouvee = isPt ? 'Nenhum pedido corresponde à pesquisa' : 'Aucune demande ne correspond à la recherche'
+  // Hors des trois listes (« Novo anúncio », « Estatísticas »), le champ est caché sans déplacer le bouton voisin.
+  const rechercheUtile = tab === 'parcourir' || tab === 'mes_annonces' || tab === 'demandes'
 
   // ── Tabs ───────────────────────────────────────────────────────────────────
   const tabs = [
@@ -575,6 +592,15 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   const btnCls = isV5 ? 'v5-btn' : 'v22-btn'
   const btnPrimaryCls = isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'
   const btnSmCls = isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'
+  /**
+   * État vide d'une des trois listes : aucun élément (`vide`, message d'origine de l'onglet) ou aucun qui corresponde
+   * à la recherche (`introuvable`). `null` quand la liste a quelque chose à montrer.
+   */
+  const etatVide = (total: number, affiches: number, introuvable: string, vide: { text: string; sub: string }) => {
+    if (total === 0) return <EmptyState isV5={isV5} text={vide.text} sub={vide.sub} />
+    if (affiches === 0) return <EmptyState isV5={isV5} text={introuvable} />
+    return null
+  }
 
   return (
     <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
@@ -593,7 +619,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
             <p>{isPt ? 'Compra e venda de materiais e equipamentos entre profissionais' : <>Achat/vente de mat&eacute;riaux et &eacute;quipements entre pros</>}</p>
           </div>
           <div className="v5-search">
-            <input className="v5-search-in" placeholder={isPt ? 'Pesquisar...' : 'Rechercher...'} aria-label={isPt ? 'Pesquisar anúncios' : 'Rechercher des annonces'} autoComplete="off" style={{ maxWidth: 300 }} value={recherche} onChange={e => setRecherche(e.target.value)} />
+            <input className="v5-search-in" placeholder={isPt ? 'Pesquisar...' : 'Rechercher...'} aria-label={isPt ? 'Pesquisar no Marketplace' : 'Rechercher dans le Marketplace'} autoComplete="off" style={{ maxWidth: 300, visibility: rechercheUtile ? undefined : 'hidden' }} value={recherche} onChange={e => setRecherche(e.target.value)} />
             <button className="v5-btn v5-btn-p" onClick={() => { setEditListing(null); setTab('nouvelle_annonce') }}>
               + {isPt ? 'Publicar anúncio' : 'Déposer annonce'}
             </button>
@@ -666,14 +692,10 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
           {/* Grille */}
           {loading ? (
             <div style={{ textAlign: 'center', padding: 40, color: tv.textMuted, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Clock size={16} className="animate-spin" /> {isPt ? 'A carregar...' : 'Chargement...'}</div>
-          ) : listings.length === 0 ? (
-            <EmptyState isV5={isV5}
-              text={isPt ? 'Nenhum anúncio disponível' : 'Aucune annonce disponible'}
-              sub={isPt ? 'Seja o primeiro a publicar!' : 'Soyez le premier à publier !'}
-            />
-          ) : annoncesAffichees.length === 0 ? (
-            <EmptyState isV5={isV5} text={aucuneAnnonceTrouvee} />
-          ) : (
+          ) : etatVide(listings.length, annoncesAffichees.length, aucuneAnnonceTrouvee, {
+            text: isPt ? 'Nenhum anúncio disponível' : 'Aucune annonce disponible',
+            sub: isPt ? 'Seja o primeiro a publicar!' : 'Soyez le premier à publier !',
+          }) ?? (
             <div className={isV5 ? 'v5-sc3' : ''} style={isV5 ? undefined : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
               {annoncesAffichees.map(l => (
                 <ListingCard key={l.id} listing={l} isPt={isPt} isV5={isV5}
@@ -688,14 +710,10 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
       {/* ── MES ANNONCES ──────────────────────────────────────────────── */}
       {tab === 'mes_annonces' && (
         <div>
-          {myListings.length === 0 ? (
-            <EmptyState isV5={isV5}
-              text={isPt ? 'Nenhum anúncio publicado' : 'Aucune annonce publiée'}
-              sub={isPt ? 'Clique em "+ Novo anúncio" para começar' : 'Cliquez "+ Nouvelle annonce" pour commencer'}
-            />
-          ) : mesAnnoncesAffichees.length === 0 ? (
-            <EmptyState isV5={isV5} text={aucuneAnnonceTrouvee} />
-          ) : (
+          {etatVide(myListings.length, mesAnnoncesAffichees.length, aucuneAnnonceTrouvee, {
+            text: isPt ? 'Nenhum anúncio publicado' : 'Aucune annonce publiée',
+            sub: isPt ? 'Clique em "+ Novo anúncio" para começar' : 'Cliquez "+ Nouvelle annonce" pour commencer',
+          }) ?? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {mesAnnoncesAffichees.map(l => (
                 <div key={l.id} className={cardCls}>
@@ -750,20 +768,18 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
       {/* ── DEMANDES ──────────────────────────────────────────────────── */}
       {tab === 'demandes' && (
         <div>
-          {demandes.length === 0 ? (
-            <EmptyState isV5={isV5}
-              text={isPt ? 'Nenhum pedido recebido' : 'Aucune demande reçue'}
-              sub={isPt ? 'Os pedidos dos compradores aparecerão aqui' : 'Les demandes des acheteurs apparaîtront ici'}
-            />
-          ) : (
+          {etatVide(demandes.length, demandesAffichees.length, aucuneDemandeTrouvee, {
+            text: isPt ? 'Nenhum pedido recebido' : 'Aucune demande reçue',
+            sub: isPt ? 'Os pedidos dos compradores aparecerão aqui' : 'Les demandes des acheteurs apparaîtront ici',
+          }) ?? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {demandes.map(d => (
+              {demandesAffichees.map(d => (
                 <div key={d.id} className={cardCls}>
                   <div style={{ padding: '12px 16px' }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 2 }}>
-                          {d.type_demande === 'achat' ? (isPt ? 'Pedido de compra' : 'Demande d\'achat') : (isPt ? 'Pedido de aluguer' : 'Demande de location')}
+                          {libelleTypeDemande(d.type_demande, isPt)}
                           {isPt ? ' · ' : ' — '}
                           <span style={{ color: tv.textMuted, fontWeight: 400 }}>{(d.listing as any)?.title || (isPt ? 'Anúncio' : 'Annonce')}</span>
                         </div>
@@ -776,7 +792,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                         background: d.status === 'pending' ? 'rgba(234,179,8,0.12)' : d.status === 'accepted' ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
                         color: d.status === 'pending' ? '#eab308' : d.status === 'accepted' ? '#22c55e' : '#ef4444',
                       }}>
-                        {d.status === 'pending' ? (isPt ? 'PENDENTE' : 'EN ATTENTE') : d.status === 'accepted' ? (isPt ? 'ACEITE' : 'ACCEPTÉ') : (isPt ? 'RECUSADO' : 'REFUSÉ')}
+                        {libelleStatutDemande(d.status, isPt)}
                       </span>
                     </div>
                     <div style={{ fontSize: 10, color: tv.textMuted, marginBottom: d.status === 'pending' ? 10 : 0 }}>
