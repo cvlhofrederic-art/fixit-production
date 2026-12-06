@@ -12,7 +12,7 @@ import {
   agentsDuMenu, badgeDuModule, libelleModuleCompte, moduleActif, modulesCherchables, modulesCompteVisibles, MODULES_COMPTE,
   MOTS_CLES, nomRubriqueAgents, nomRubriqueCompte, rubriquesVisibles, sectionDuModule,
 } from '@/components/dashboard/menu-pro/menu-btp'
-import { entreeArtisanActive, rubriquesArtisanVisibles } from '@/components/dashboard/menu-pro/menu-artisan'
+import { DESCRIPTION_MODULES_ARTISAN, entreeArtisanActive, rubriquesArtisanVisibles } from '@/components/dashboard/menu-pro/menu-artisan'
 
 export type RoleMenu = 'pro_societe' | 'artisan'
 
@@ -124,9 +124,11 @@ function menuArtisan(ctx: ContexteMenuNouveau): MenuNouveau {
     })),
   }))
   // Descriptions et mots-clés sont rangés par module : « Chantiers » (écran chantiers_v22) prend ceux du module chantiers.
-  // Modules et Aide, absents de la liste des modules, prennent la description du bloc Compte de la société BTP.
+  // Mon profil et Aide, absents de la liste des modules, prennent la description du bloc Compte de la société BTP ;
+  // Modules, celle de la page de l'artisan, qui ne réorganise pas son menu.
   const descriptions = new Map((ctx.definitionsModules ?? []).map(def => [def.id, def.description]))
   const descriptionsCompte = new Map(MODULES_COMPTE.map(mod => [mod.id, isPt ? mod.descriptionPt : mod.descriptionFr]))
+  descriptionsCompte.set('modules', isPt ? DESCRIPTION_MODULES_ARTISAN.pt : DESCRIPTION_MODULES_ARTISAN.fr)
   const cherchables = rubriques.flatMap(rubrique => rubrique.entrees.map(entree => {
     const cle = entree.module ?? entree.id
     const motsCles = isPt ? MOTS_CLES[cle]?.pt : MOTS_CLES[cle]?.fr

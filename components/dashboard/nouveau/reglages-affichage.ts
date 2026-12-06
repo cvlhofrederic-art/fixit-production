@@ -62,25 +62,41 @@ export function oublierReglagesDeLaPage(): void {
 }
 
 /**
- * Largeur où le menu est une colonne (au-dessous, c'est un tiroir) : même seuil que design-nouveau.css, en syntaxe
- * d'intervalle. « (width > 900px) » est l'exact contraire de « (width <= 900px) » ; avec min-width: 901px, une largeur
- * fractionnaire (zoom à 110 %, Windows à 125 %) entre 900 et 901 px n'était ni l'un ni l'autre : menu en colonne mais
- * inerte, sans ☰.
+ * Seuils du menu, les mêmes que design-nouveau.css : colonne au-dessus de 900 px, tiroir jusqu'à 900 px. Chaque requête
+ * est une liste. Sa syntaxe d'intervalle couvre une largeur fractionnaire entre 900 et 901 px (zoom à 110 %, Windows à
+ * 125 %), que « min-width: 901px » laissait sans tiroir ni grand écran. Sa forme classique sert aux navigateurs qui ne
+ * lisent pas la première (Safari avant 16.4, iOS compris) : la syntaxe d'intervalle n'y correspond jamais, et le menu
+ * en colonne d'un grand écran y était inerte.
  */
-const REQUETE_GRAND_ECRAN = '(width > 900px)'
+export const REQUETE_GRAND_ECRAN = '(width > 900px), (min-width: 901px)'
+export const REQUETE_TIROIR = '(width <= 900px), (max-width: 900px)'
 
-function abonnerLargeur(rappel: () => void): () => void {
-  const requete = globalThis.matchMedia?.(REQUETE_GRAND_ECRAN)
-  requete?.addEventListener?.('change', rappel)
-  return () => requete?.removeEventListener?.('change', rappel)
+/** Abonnement aux changements d'une requête ; fonction créée une fois, pour que useSyncExternalStore ne se réabonne pas. */
+function abonnerA(requete: string): (rappel: () => void) => () => void {
+  return rappel => {
+    const liste = globalThis.matchMedia?.(requete)
+    liste?.addEventListener?.('change', rappel)
+    return () => liste?.removeEventListener?.('change', rappel)
+  }
 }
+const abonnerGrandEcran = abonnerA(REQUETE_GRAND_ECRAN)
+const abonnerTiroir = abonnerA(REQUETE_TIROIR)
 
 /**
  * Grand écran : le menu réduit aux icônes n'existe qu'à partir de là. Dans le tiroir d'un petit écran, le réglage
  * enregistré sur un ordinateur ne change rien (en-têtes de rubrique au clavier, pas de bulles).
  */
 export function useGrandEcran(): boolean {
-  return useSyncExternalStore(abonnerLargeur, () => globalThis.matchMedia?.(REQUETE_GRAND_ECRAN).matches ?? true, () => true)
+  return useSyncExternalStore(abonnerGrandEcran, () => globalThis.matchMedia?.(REQUETE_GRAND_ECRAN).matches ?? true, () => true)
+}
+
+/**
+ * Petit écran : le menu y est un tiroir, inerte une fois fermé. Pas toujours le contraire de useGrandEcran : sur un
+ * navigateur qui ne lit que la forme classique, une largeur entre 900 et 901 px n'est ni l'un ni l'autre, et le menu y
+ * reste une colonne utilisable (ni réduit, ni inerte).
+ */
+export function usePetitEcran(): boolean {
+  return useSyncExternalStore(abonnerTiroir, () => globalThis.matchMedia?.(REQUETE_TIROIR).matches ?? false, () => false)
 }
 
 /** Rubriques repliées (identifiants) et la fonction qui replie ou déplie une rubrique. */

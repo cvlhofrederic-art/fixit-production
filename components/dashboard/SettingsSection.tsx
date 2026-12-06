@@ -1307,7 +1307,7 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, pour cet appareil (06/12/2026). */}
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). */}
             {isV5 && <CarteDesign isPt={isPt} />}
 
             {/* Auto-accept card */}

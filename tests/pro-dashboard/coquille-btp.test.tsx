@@ -803,10 +803,17 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
     // jsdom n'applique pas les media queries : la règle est lue dans la feuille, au seuil du tiroir.
     const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/design-nouveau.css'), 'utf8').replaceAll('\r\n', '\n')
-    expect(feuille).toContain('@media (width <= 900px) {\n  /* Fermé, le tiroir')
-    expect(feuille).toContain('@media (width > 900px) { .dn-app .dn-voile-menu { display: none; } }')
-    // Plus aucun seuil en min-width: 901px ni max-width: 900px : une largeur entre les deux ne serait ni l'un ni l'autre.
-    expect(feuille).not.toMatch(/min-width: 901px|max-width: 900px/)
+    expect(feuille).toContain('@media (width <= 900px), (max-width: 900px) {\n  /* Fermé, le tiroir')
+    expect(feuille).toContain('@media (width > 900px), (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }')
+    // Chaque seuil du menu est une liste : la syntaxe d'intervalle (une largeur entre 900 et 901 px est l'un ou l'autre),
+    // puis sa forme classique, pour Safari avant 16.4. Jamais l'une sans l'autre.
+    const sansCommentaires = feuille.replaceAll(/\/\*[\s\S]*?\*\//g, '')
+    const seuils = [...sansCommentaires.matchAll(/@media ([^{]*)\{/g)].map(m => m[1].trim()).filter(q => /\b90[01]px/.test(q))
+    expect(seuils.length).toBeGreaterThanOrEqual(4)
+    for (const requete of seuils) {
+      const parties = requete.split(', ').map(partie => partie.replace('(pointer: coarse) and ', ''))
+      expect([['(width > 900px)', '(min-width: 901px)'], ['(width <= 900px)', '(max-width: 900px)']]).toContainEqual(parties)
+    }
   })
 
   it('société BTP, gérant : agents IA en tête du menu, puis Mon profil, Modules et Aide ; pas d’espace salarié', async () => {
@@ -850,6 +857,64 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     act(() => { lancer('nouveau_rdv') })
     expect(reservations.setShowNewRdv).toHaveBeenCalledWith(true)
     expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+  })
+
+  it('« Nouveau devis » sur un devis déjà ouvert : rien n’est refermé ni remplacé ; « Nouvelle facture » ouvre les factures', async () => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    reservations.showDevisForm = true
+    try {
+      const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=devis' })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+      const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+      const setShowDevisForm = reservations.setShowDevisForm as Mock
+      const setConvertingDevis = reservations.setConvertingDevis as Mock
+      setShowDevisForm.mockClear()
+      setConvertingDevis.mockClear()
+
+      act(() => { lancer('nouveau_devis') })
+      await act(async () => { await attendre(80) })
+      expect(setShowDevisForm).not.toHaveBeenCalled()
+      expect(setConvertingDevis).not.toHaveBeenCalled()
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+
+      // Une autre action quitte l'écran, comme le menu : la facture s'ouvre, vierge.
+      act(() => { lancer('nouvelle_facture') })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+      await waitFor(() => expect(reservations.setShowFactureForm).toHaveBeenLastCalledWith(true))
+      expect(setConvertingDevis).toHaveBeenLastCalledWith(null)
+    } finally {
+      delete reservations.showDevisForm
+    }
+  })
+
+  it('« Nouvelle facture » sur une facture déjà ouverte : rien n’est refermé ni remplacé ; « Nouveau devis » ouvre les devis', async () => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    reservations.showFactureForm = true
+    try {
+      const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=factures' })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+      const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+      const setShowFactureForm = reservations.setShowFactureForm as Mock
+      const setConvertingDevis = reservations.setConvertingDevis as Mock
+      setShowFactureForm.mockClear()
+      setConvertingDevis.mockClear()
+
+      act(() => { lancer('nouvelle_facture') })
+      await act(async () => { await attendre(80) })
+      expect(setShowFactureForm).not.toHaveBeenCalled()
+      expect(setConvertingDevis).not.toHaveBeenCalled()
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+
+      // Une autre action quitte l'écran, comme le menu : le devis s'ouvre, vierge.
+      act(() => { lancer('nouveau_devis') })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+      await waitFor(() => expect(reservations.setShowDevisForm).toHaveBeenLastCalledWith(true))
+      expect(setConvertingDevis).toHaveBeenLastCalledWith(null)
+    } finally {
+      delete reservations.showFactureForm
+    }
   })
 
   it('« Saisir des heures » pas encore servie, puis Précédent et Suivant : la saisie ne se rouvre pas', async () => {

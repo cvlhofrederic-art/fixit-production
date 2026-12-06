@@ -7,7 +7,7 @@ import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from 
 import { garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
-import { useGrandEcran, useMenuReduit, useRubriquesRepliees } from './reglages-affichage'
+import { useGrandEcran, useMenuReduit, usePetitEcran, useRubriquesRepliees } from './reglages-affichage'
 
 interface MenuNouveauProps {
   orgRole: RoleMenu
@@ -48,10 +48,11 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   const [reduit, basculerReduit] = useMenuReduit()
   const [repliees, basculerRubrique] = useRubriquesRepliees()
   const grandEcran = useGrandEcran()
+  const petitEcran = usePetitEcran()
   // Le menu réduit n'existe que sur grand écran : dans le tiroir, le réglage de l'ordinateur ne change rien.
   const mini = reduit && grandEcran
   // Tiroir ouvert (petit écran) : la page est sous le voile, Tab reste dans le menu.
-  const tiroir = ouvert && !grandEcran
+  const tiroir = ouvert && petitEcran
   const [bulle, setBulle] = useState<Bulle | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
@@ -119,7 +120,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
       onKeyDown={tiroir ? garderLeFocusDans : undefined}
       // Tiroir fermé (petit écran) : hors d'atteinte dès la fermeture, pendant qu'il glisse hors de l'écran ; le focus
       // ne peut pas y revenir (la recherche rapide ouverte depuis le tiroir le rend alors au bouton du menu).
-      inert={!grandEcran && !ouvert}
+      inert={petitEcran && !ouvert}
     >
       <button type="button" className="dn-brand" onClick={() => ouvrir('home')} aria-label={isPt ? 'Vitfix, ir para o Painel' : 'Vitfix, aller au tableau de bord'}>
         <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>

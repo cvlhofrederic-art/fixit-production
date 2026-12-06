@@ -100,14 +100,16 @@ describe('focus des champs restés sans repère, nouveau design seulement', () =
   })
 
   it("formulaire BTP : anneau transparent sur ses champs (couleurs forcées), le sélecteur « Chantier » reprend l'encre", () => {
-    // ChantierSelect est un composant importé : seul select du formulaire sans la classe jsx- de styled-jsx, il n'a ni
+    // ChantierSelect est un composant importé : seul select d'un .dv-fg sans la classe jsx- de styled-jsx, il n'a ni
     // bordure ni halo, et l'anneau transparent de la règle commune lui retirerait son seul repère au clavier. Une règle
-    // plus précise (0,6,1 contre 0,5,1) lui rend l'anneau à l'encre.
+    // plus précise (0,6,1 contre 0,5,1) lui rend l'anneau à l'encre : la règle commune ne doit donc pas passer en
+    // !important, qui l'emporterait quelle que soit la précision.
     expect(lire('components/DevisFactureFormBTP.tsx')).toContain('<ChantierSelect')
     const toutes = regles(feuille)
     const commune = corpsDe(s => s === '.v5-app.dn-app .dvbtp-root .dv-fg select:focus', toutes)
     expect(commune).toContain('border-color: var(--dn-ink)')
     expect(commune).toContain('outline: 2px solid transparent')
+    expect(commune).not.toContain('!important')
     const chantier = corpsDe(s => s === '.v5-app.dn-app .dvbtp-root .dv-fg select:not([class*="jsx-"]):focus-visible', toutes)
     expect(chantier).toContain('outline: 2px solid var(--dn-ink)')
     expect(chantier).toContain('outline-offset: 2px')

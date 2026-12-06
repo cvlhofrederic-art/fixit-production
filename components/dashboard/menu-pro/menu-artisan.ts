@@ -60,6 +60,12 @@ function rubriqueDuMenu(id: string, fr: string, pt: string, entrees: ReadonlyArr
   return { id, fr, pt, entrees: entrees.map((entree): EntreeMenuArtisan => ({ id: entree, ...ENTREES[entree] })) }
 }
 
+/**
+ * « Modules » dans la recherche rapide de l'artisan : sa page allume et éteint les modules de son menu, figé
+ * (ModulesArtisan.tsx). Le bloc Compte de la société BTP, lui, réorganise aussi le menu.
+ */
+export const DESCRIPTION_MODULES_ARTISAN = { fr: 'Activer ou désactiver les modules du menu', pt: 'Ativar ou desativar os módulos do menu' } as const
+
 /** Rubriques du menu artisan, dans l'ordre du menu Rétro (V5SidebarArtisan). */
 export const RUBRIQUES_ARTISAN: ReadonlyArray<RubriqueMenuArtisan> = [
   rubriqueDuMenu('principal', 'Principal', 'Principal', ['home', 'calendar', 'chantiers_v22', 'motifs', 'horaires']),

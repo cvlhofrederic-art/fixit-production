@@ -66,6 +66,10 @@ interface OutilsActionRapide {
   setShowNewRdv: (v: boolean) => void
   /** Demande à l'écran de la société BTP (Obras, Equipas, Registo de horas) d'ouvrir son formulaire, une fois affiché. */
   demanderCreation: (creation: CreationDemandee) => void
+  /** Écran affiché. */
+  ecranAffiche: string
+  /** Formulaire de devis ou de facture ouvert sur l'écran affiché. */
+  formulaireOuvert: boolean
 }
 
 /** Écran de la société BTP qui ouvre chaque formulaire demandé par une action rapide. */
@@ -82,8 +86,9 @@ const CREATION_DE_L_ACTION: Partial<Record<IdActionRapide, CreationDemandee>> = 
 }
 
 /**
- * Lance une action rapide comme les boutons de l'accueil : l'écran s'ouvre d'abord (ce qui referme un formulaire
- * resté ouvert), puis le formulaire vierge. Pour Obras, Equipas et Registo de horas, l'écran ouvre lui-même son
+ * Lance une action rapide comme les boutons de l'accueil : l'écran s'ouvre d'abord, puis le formulaire vierge. Un devis
+ * ou une facture déjà ouvert sur l'écran de l'action reste tel quel, comme une fiche de la société BTP : le formulaire
+ * vierge le remplacerait, saisie en cours comprise. Pour Obras, Equipas et Registo de horas, l'écran ouvre lui-même son
  * formulaire quand il est prêt (navigateTo efface toute demande précédente, la nouvelle est posée après).
  */
 export function executerActionRapide(id: IdActionRapide, outils: OutilsActionRapide): void {
@@ -99,6 +104,8 @@ export function executerActionRapide(id: IdActionRapide, outils: OutilsActionRap
     return
   }
   const devis = id === 'nouveau_devis'
-  outils.navigateTo(devis ? 'devis' : 'factures')
+  const ecran = devis ? 'devis' : 'factures'
+  if (outils.formulaireOuvert && outils.ecranAffiche === ecran) return
+  outils.navigateTo(ecran)
   setTimeout(() => (devis ? outils.openDevisForm() : outils.openFactureForm()), 50)
 }

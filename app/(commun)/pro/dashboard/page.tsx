@@ -839,8 +839,11 @@ function DashboardPage() {
   })
   const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
-    executerActionRapide(id, { navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee })
-  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv])
+    executerActionRapide(id, {
+      navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
+      formulaireOuvert: activePage === 'devis' ? showDevisForm : activePage === 'factures' && showFactureForm,
+    })
+  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
   const [confirmerSortie, setConfirmerSortie] = useState(false)
   const demanderDeconnexion = useCallback(() => setConfirmerSortie(true), [])
   const annulerDeconnexion = useCallback(() => setConfirmerSortie(false), [])

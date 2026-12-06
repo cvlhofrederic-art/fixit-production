@@ -2,6 +2,8 @@
  * Composants du nouveau design du tableau de bord pro (06/12/2026) : la préférence de design, la carte « Design » de
  * Mon profil, le menu latéral, la recherche rapide (Ctrl K), la barre du haut et la fenêtre de déconnexion.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
@@ -27,7 +29,7 @@ import MenuNouveau from '@/components/dashboard/nouveau/MenuNouveau'
 import PaletteNouveau from '@/components/dashboard/nouveau/PaletteNouveau'
 import { estRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
 import {
-  CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES, oublierReglagesDeLaPage,
+  CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES, oublierReglagesDeLaPage, REQUETE_GRAND_ECRAN, REQUETE_TIROIR,
 } from '@/components/dashboard/nouveau/reglages-affichage'
 import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
@@ -45,10 +47,28 @@ const COMPTE_B = '22222222-2222-4222-8222-222222222222'
 const refuserLeStockage = () =>
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
 
-/** Écran étroit (tiroir) : matchMedia('(width > 900px)') ne correspond pas. */
-const simulerPetitEcran = () => vi.stubGlobal('matchMedia', (requete: string) => ({
-  matches: false, media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn(),
-}))
+/**
+ * Navigateur d'une largeur donnée (jsdom n'a pas de matchMedia : sans simulation, le menu se croit sur grand écran).
+ * Une requête est une liste : elle correspond si l'une de ses parties correspond. Une partie en syntaxe d'intervalle vaut
+ * « not all » pour un navigateur qui ne la lit pas (Safari avant 16.4) ; min-width et max-width sont lus partout ; toute
+ * autre requête (mouvements réduits, écran tactile…) ne correspond pas.
+ */
+const simulerLargeur = (largeur: number, { intervalle = true } = {}) => vi.stubGlobal('matchMedia', (requete: string) => {
+  const partieVraie = (partie: string): boolean => {
+    const plus = /\(width > (\d+)px\)/.exec(partie)
+    const auPlus = /\(width <= (\d+)px\)/.exec(partie)
+    const min = /\(min-width: (\d+)px\)/.exec(partie)
+    const max = /\(max-width: (\d+)px\)/.exec(partie)
+    if (plus || auPlus) return intervalle && (plus ? largeur > Number(plus[1]) : largeur <= Number(auPlus?.[1]))
+    if (min) return largeur >= Number(min[1])
+    if (max) return largeur <= Number(max[1])
+    return false
+  }
+  return { matches: requete.split(',').some(partieVraie), media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+})
+
+/** Écran étroit (tiroir). */
+const simulerPetitEcran = () => simulerLargeur(600)
 
 beforeEach(() => {
   localStorage.clear()
@@ -309,17 +329,54 @@ describe('menu latéral du nouveau design', () => {
     expect(localStorage.getItem(CLE_MENU_REDUIT)).toBe('0')
   })
 
-  it('seuil grand écran lu en syntaxe d’intervalle, exact contraire du tiroir « (width <= 900px) » de la feuille', () => {
-    const requetes: string[] = []
-    vi.stubGlobal('matchMedia', (requete: string) => {
-      requetes.push(requete)
-      return { matches: true, media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn() }
-    })
+  it('seuils du menu : les mêmes listes de requêtes que la feuille (intervalle, puis forme classique)', () => {
+    expect(REQUETE_GRAND_ECRAN).toBe('(width > 900px), (min-width: 901px)')
+    expect(REQUETE_TIROIR).toBe('(width <= 900px), (max-width: 900px)')
+    const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/design-nouveau.css'), 'utf8')
+      .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+    const seuils = [...feuille.matchAll(/@media ([^{]*)\{/g)].map(m => m[1].trim()).filter(q => /\b90[01]px/.test(q))
+    expect(seuils.length).toBeGreaterThanOrEqual(4)
+    for (const seuil of seuils) {
+      expect([REQUETE_GRAND_ECRAN, REQUETE_TIROIR, '(pointer: coarse) and (width > 900px), (pointer: coarse) and (min-width: 901px)'])
+        .toContain(seuil)
+    }
+    expect(seuils).toContain(REQUETE_GRAND_ECRAN)
+    expect(seuils).toContain(REQUETE_TIROIR)
+  })
+
+  it('largeur fractionnaire entre 900 et 901 px (zoom à 110 %, Windows à 125 %) : grand écran, menu utilisable', () => {
+    simulerLargeur(900.5)
     monter()
-    // Avec « (min-width: 901px) », une largeur fractionnaire entre 900 et 901 px (zoom) laissait le menu en colonne mais
-    // inerte, sans ☰ (la feuille, elle, ne le passait pas en tiroir).
-    expect(requetes).toContain('(width > 900px)')
-    expect(requetes).not.toContain('(min-width: 901px)')
+    expect(menu()).not.toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Réduire le menu' })).toBeInTheDocument()
+  })
+
+  describe('navigateur sans syntaxe d’intervalle (Safari avant 16.4, iOS compris)', () => {
+    it('grand écran : menu utilisable, réduit aux icônes si l’appareil l’a retenu', () => {
+      simulerLargeur(1280, { intervalle: false })
+      localStorage.setItem(CLE_MENU_REDUIT, '1')
+      monter()
+      expect(menu()).not.toHaveAttribute('inert')
+      expect(menu()).toHaveClass('mini')
+      expect(screen.getByRole('button', { name: 'Agrandir le menu' })).toBeInTheDocument()
+    })
+
+    it('petit écran : tiroir fermé inerte, ouvert utilisable', () => {
+      simulerLargeur(600, { intervalle: false })
+      const { rendu, ...props } = monter()
+      expect(menu()).toHaveAttribute('inert')
+      rendu.rerender(<MenuNouveau {...props} ouvert />)
+      expect(menu()).not.toHaveAttribute('inert')
+      expect(screen.queryByRole('button', { name: 'Réduire le menu' })).toBeNull()
+    })
+
+    it('entre 900 et 901 px, ni tiroir ni grand écran : une colonne utilisable, pas réduite', () => {
+      simulerLargeur(900.5, { intervalle: false })
+      localStorage.setItem(CLE_MENU_REDUIT, '1')
+      monter()
+      expect(menu()).not.toHaveAttribute('inert')
+      expect(menu()).not.toHaveClass('mini')
+    })
   })
 
   it('petit écran : le menu réduit enregistré sur l’ordinateur ne change rien dans le tiroir', () => {

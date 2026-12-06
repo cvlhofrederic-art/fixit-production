@@ -28,6 +28,7 @@ import {
   actionsRapides, entreeActive, groupeDeLaSection, menuDuNouveauDesign, type GroupeMenuNouveau, type MenuNouveau,
 } from '@/components/dashboard/nouveau/menu-nouveau'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole } from '@/components/dashboard/nouveau/useMenuNouveau'
+import { rechercherModules } from '@/lib/btp/recherche-modules'
 
 const t = (cle: string, repli?: string) => repli ?? cle
 const modules = (isPt: boolean): ModuleDef[] => renderHook(() => useModulesConfig('compte-1', t, isPt)).result.current.ALL_MODULES
@@ -222,7 +223,7 @@ describe('menu du nouveau design — recherche rapide', () => {
     expect(cherchables.find((c) => c.id === 'chantiers_v22')?.description).toContain(description)
   })
 
-  it.each(LANGUES)('artisan, %s : Mon profil, Modules et Aide se cherchent comme côté société BTP (« FAQ » trouve l’Aide)', (_langue, isPt) => {
+  it.each(LANGUES)('artisan, %s : Mon profil et Aide se cherchent comme côté société BTP, Modules par ce que fait sa page', (_langue, isPt) => {
     const definitions = modules(isPt)
     const artisan = menuDuNouveauDesign({
       orgRole: 'artisan', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, definitionsModules: definitions,
@@ -232,12 +233,25 @@ describe('menu du nouveau design — recherche rapide', () => {
       proCanAccess: () => true, categories: buildDefaultCategories(definitions), salarieDeTerrain: false,
       espaceSalarie: false, definitionsModules: definitions,
     }).cherchables
-    for (const id of ['settings', 'modules', 'help']) {
+    for (const id of ['settings', 'help']) {
       const attendue = (societe.find((c) => c.id === id)?.description ?? '').trim()
       expect(attendue, id).toMatch(/\S/)
       expect(artisan.find((c) => c.id === id)?.description, id).toContain(attendue)
     }
     expect(artisan.find((c) => c.id === 'help')?.description).toContain('FAQ')
+    // La page Modules de l'artisan allume et éteint ses modules ; celle de la société réorganise aussi le menu.
+    expect(artisan.find((c) => c.id === 'modules')?.description).toContain(isPt ? 'Ativar ou desativar os módulos do menu' : 'Activer ou désactiver les modules du menu')
+    expect(societe.find((c) => c.id === 'modules')?.description).toMatch(isPt ? /reorganizar/ : /réorganiser/)
+  })
+
+  it.each(LANGUES)('artisan, %s : ce que trouve la recherche (« FAQ », la description des chantiers, Modules)', (_langue, isPt) => {
+    const { cherchables } = menuDuNouveauDesign({
+      orgRole: 'artisan', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, definitionsModules: modules(isPt),
+    })
+    expect(rechercherModules('faq', cherchables).ids).toEqual(['help'])
+    expect(rechercherModules(isPt ? 'obras em curso' : 'chantiers en cours', cherchables).meilleur).toBe('chantiers_v22')
+    expect(rechercherModules(isPt ? 'desativar' : 'désactiver', cherchables).ids).toEqual(['modules'])
+    expect(rechercherModules(isPt ? 'reorganizar' : 'réorganiser', cherchables).ids).toEqual([])
   })
 
   it('société BTP : agents IA, rubriques puis bloc Compte, chaque module une fois', () => {
@@ -280,6 +294,7 @@ describe('actions rapides', () => {
   const ids = (liste: ReturnType<typeof actionsRapides>) => liste.map((action) => action.id)
   const outilsVides = () => ({
     navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn(), demanderCreation: vi.fn(),
+    ecranAffiche: 'home', formulaireOuvert: false,
   })
 
   it('seulement pour un module au menu que le compte peut modifier, dans l’ordre devis, facture, rendez-vous', () => {
@@ -351,6 +366,37 @@ describe('actions rapides', () => {
       expect(outils[autre]).not.toHaveBeenCalled()
       expect(outils.setShowNewRdv).not.toHaveBeenCalled()
       expect(outils.demanderCreation).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['nouveau_devis', 'devis'],
+    ['nouvelle_facture', 'factures'],
+  ] as const)('%s : un formulaire déjà ouvert sur l’écran %s reste tel quel, ni refermé ni remplacé', (action, ecran) => {
+    vi.useFakeTimers()
+    try {
+      const outils = { ...outilsVides(), ecranAffiche: ecran, formulaireOuvert: true }
+      executerActionRapide(action, outils)
+      vi.advanceTimersByTime(50)
+      expect(outils.navigateTo).not.toHaveBeenCalled()
+      expect(outils.openDevisForm).not.toHaveBeenCalled()
+      expect(outils.openFactureForm).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('« Nouveau devis », une facture ouverte sur son écran : les devis, puis le formulaire vierge (comme le menu)', () => {
+    vi.useFakeTimers()
+    try {
+      const outils = { ...outilsVides(), ecranAffiche: 'factures', formulaireOuvert: true }
+      executerActionRapide('nouveau_devis', outils)
+      expect(outils.navigateTo).toHaveBeenCalledWith('devis')
+      vi.advanceTimersByTime(50)
+      expect(outils.openDevisForm).toHaveBeenCalledTimes(1)
+      expect(outils.openFactureForm).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
