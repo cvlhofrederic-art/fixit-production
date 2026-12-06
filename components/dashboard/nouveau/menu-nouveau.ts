@@ -9,8 +9,8 @@
 import type { ModCategory } from '@/hooks/useModuleCategories'
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import {
-  agentsDuMenu, badgeDuModule, libelleModuleCompte, moduleActif, modulesCherchables, modulesCompteVisibles, MOTS_CLES,
-  nomRubriqueAgents, nomRubriqueCompte, rubriquesVisibles, sectionDuModule,
+  agentsDuMenu, badgeDuModule, libelleModuleCompte, moduleActif, modulesCherchables, modulesCompteVisibles, MODULES_COMPTE,
+  MOTS_CLES, nomRubriqueAgents, nomRubriqueCompte, rubriquesVisibles, sectionDuModule,
 } from '@/components/dashboard/menu-pro/menu-btp'
 import { entreeArtisanActive, rubriquesArtisanVisibles } from '@/components/dashboard/menu-pro/menu-artisan'
 
@@ -124,11 +124,14 @@ function menuArtisan(ctx: ContexteMenuNouveau): MenuNouveau {
     })),
   }))
   // Descriptions et mots-clés sont rangés par module : « Chantiers » (écran chantiers_v22) prend ceux du module chantiers.
+  // Modules et Aide, absents de la liste des modules, prennent la description du bloc Compte de la société BTP.
   const descriptions = new Map((ctx.definitionsModules ?? []).map(def => [def.id, def.description]))
+  const descriptionsCompte = new Map(MODULES_COMPTE.map(mod => [mod.id, isPt ? mod.descriptionPt : mod.descriptionFr]))
   const cherchables = rubriques.flatMap(rubrique => rubrique.entrees.map(entree => {
     const cle = entree.module ?? entree.id
     const motsCles = isPt ? MOTS_CLES[cle]?.pt : MOTS_CLES[cle]?.fr
-    return { id: entree.id, libelle: entree.libelle, rubrique: rubrique.nom, description: `${descriptions.get(cle) ?? ''} ${motsCles ?? ''}` }
+    const description = descriptions.get(cle) ?? descriptionsCompte.get(cle) ?? ''
+    return { id: entree.id, libelle: entree.libelle, rubrique: rubrique.nom, description: `${description} ${motsCles ?? ''}` }
   }))
   return { groupes, cherchables }
 }

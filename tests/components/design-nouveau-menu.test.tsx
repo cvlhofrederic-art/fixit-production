@@ -113,6 +113,12 @@ describe('menu du nouveau design — artisan, comme le menu Rétro (V5SidebarArt
     expect(entreesDuMenu(menu)).toEqual(retro)
     expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
   })
+
+  // La liste est complète : éteinte en entier, il ne reste au Rétro que ses quatre entrées sans module.
+  it.each(LANGUES)('%s : la liste éteint toutes les entrées liées à un module', async (_langue, isPt) => {
+    const { retro } = await lesDeuxMenus(isPt, (id) => !MODULES_DU_MENU.includes(id))
+    expect(retro.map((e) => e.section)).toEqual(['home', 'settings', 'modules', 'help'])
+  })
 })
 
 describe('menu du nouveau design — société BTP, comme le menu Rétro (V5Sidebar)', () => {
@@ -214,6 +220,24 @@ describe('menu du nouveau design — recherche rapide', () => {
     const description = definitions.find((def) => def.id === 'chantiers')?.description
     expect(description).toMatch(/\S/)
     expect(cherchables.find((c) => c.id === 'chantiers_v22')?.description).toContain(description)
+  })
+
+  it.each(LANGUES)('artisan, %s : Mon profil, Modules et Aide se cherchent comme côté société BTP (« FAQ » trouve l’Aide)', (_langue, isPt) => {
+    const definitions = modules(isPt)
+    const artisan = menuDuNouveauDesign({
+      orgRole: 'artisan', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, definitionsModules: definitions,
+    }).cherchables
+    const societe = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, isProGerant: true,
+      proCanAccess: () => true, categories: buildDefaultCategories(definitions), salarieDeTerrain: false,
+      espaceSalarie: false, definitionsModules: definitions,
+    }).cherchables
+    for (const id of ['settings', 'modules', 'help']) {
+      const attendue = (societe.find((c) => c.id === id)?.description ?? '').trim()
+      expect(attendue, id).toMatch(/\S/)
+      expect(artisan.find((c) => c.id === id)?.description, id).toContain(attendue)
+    }
+    expect(artisan.find((c) => c.id === 'help')?.description).toContain('FAQ')
   })
 
   it('société BTP : agents IA, rubriques puis bloc Compte, chaque module une fois', () => {
