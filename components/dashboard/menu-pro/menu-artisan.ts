@@ -74,7 +74,8 @@ export const RUBRIQUES_ARTISAN: ReadonlyArray<RubriqueMenuArtisan> = [
 export interface RubriqueArtisanVisible {
   id: string
   nom: string
-  entrees: Array<{ id: string; libelle: string }>
+  /** module : celui de « Modules » qui commande l'entrée ; son identifiant peut différer de l'écran (chantiers_v22). */
+  entrees: Array<{ id: string; libelle: string; module?: string }>
 }
 
 /**
@@ -90,7 +91,7 @@ export function rubriquesArtisanVisibles(isPt: boolean, isModuleEnabled: (module
       nom: isPt ? rubrique.pt : rubrique.fr,
       entrees: rubrique.entrees
         .filter(entree => (entree.id !== ID_MODULE_DICTIONNAIRE || dictionnaire) && (!entree.module || isModuleEnabled(entree.module)))
-        .map(entree => ({ id: entree.id, libelle: isPt ? entree.pt : entree.fr })),
+        .map(entree => ({ id: entree.id, libelle: isPt ? entree.pt : entree.fr, module: entree.module })),
     }))
     .filter(rubrique => rubrique.entrees.length > 0)
 }

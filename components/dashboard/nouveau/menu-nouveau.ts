@@ -114,7 +114,8 @@ function menuSociete(ctx: ContexteMenuNouveau): MenuNouveau {
 
 function menuArtisan(ctx: ContexteMenuNouveau): MenuNouveau {
   const { isPt, enAttente, nonLus } = ctx
-  const groupes: GroupeMenuNouveau[] = rubriquesArtisanVisibles(isPt, ctx.isModuleEnabled).map(rubrique => ({
+  const rubriques = rubriquesArtisanVisibles(isPt, ctx.isModuleEnabled)
+  const groupes: GroupeMenuNouveau[] = rubriques.map(rubrique => ({
     id: rubrique.id,
     nom: rubrique.nom,
     compte: rubrique.id === ID_GROUPE_COMPTE,
@@ -122,10 +123,12 @@ function menuArtisan(ctx: ContexteMenuNouveau): MenuNouveau {
       id: entree.id, section: entree.id, libelle: entree.libelle, badge: badgeDuModule(entree.id, enAttente, nonLus),
     })),
   }))
+  // Descriptions et mots-clés sont rangés par module : « Chantiers » (écran chantiers_v22) prend ceux du module chantiers.
   const descriptions = new Map((ctx.definitionsModules ?? []).map(def => [def.id, def.description]))
-  const cherchables = groupes.flatMap(groupe => groupe.entrees.map(entree => {
-    const motsCles = isPt ? MOTS_CLES[entree.id]?.pt : MOTS_CLES[entree.id]?.fr
-    return { id: entree.id, libelle: entree.libelle, rubrique: groupe.nom, description: `${descriptions.get(entree.id) ?? ''} ${motsCles ?? ''}` }
+  const cherchables = rubriques.flatMap(rubrique => rubrique.entrees.map(entree => {
+    const cle = entree.module ?? entree.id
+    const motsCles = isPt ? MOTS_CLES[cle]?.pt : MOTS_CLES[cle]?.fr
+    return { id: entree.id, libelle: entree.libelle, rubrique: rubrique.nom, description: `${descriptions.get(cle) ?? ''} ${motsCles ?? ''}` }
   }))
   return { groupes, cherchables }
 }

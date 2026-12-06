@@ -69,14 +69,8 @@ afterEach(() => {
 const LANGUES = [['français', false], ['portugais', true]] as const
 
 describe('menu du nouveau design — artisan, comme le menu Rétro (V5SidebarArtisan)', () => {
-  const ETATS_DES_MODULES: ReadonlyArray<readonly [string, (id: string) => boolean]> = [
-    ['tous les modules allumés', () => true],
-    ['devis, factures, conformité et dictionnaire éteints', (id) => !['devis', 'factures', 'wallet', ID_MODULE_DICTIONNAIRE].includes(id)],
-    ['tous les modules éteints', () => false],
-  ]
-  const cas = LANGUES.flatMap(([langue, isPt]) => ETATS_DES_MODULES.map(([etat, actif]) => [langue, etat, isPt, actif] as const))
-
-  it.each(cas)('%s, %s : mêmes rubriques, mêmes entrées, même ordre, mêmes écrans', async (_langue, _etat, isPt, isModuleEnabled) => {
+  /** Menu Rétro monté et menu du nouveau design, pour la même langue et les mêmes modules allumés. */
+  async function lesDeuxMenus(isPt: boolean, isModuleEnabled: (id: string) => boolean) {
     const navigateTo = vi.fn()
     await act(async () => {
       render(
@@ -86,10 +80,36 @@ describe('menu du nouveau design — artisan, comme le menu Rétro (V5SidebarArt
         />,
       )
     })
-    const retro = entreesDuMenuRetro(navigateTo)
-    const menu = menuDuNouveauDesign({ orgRole: 'artisan', isPt, isModuleEnabled, enAttente: 0, nonLus: 0 })
+    return { retro: entreesDuMenuRetro(navigateTo), menu: menuDuNouveauDesign({ orgRole: 'artisan', isPt, isModuleEnabled, enAttente: 0, nonLus: 0 }) }
+  }
+
+  const ETATS_DES_MODULES: ReadonlyArray<readonly [string, (id: string) => boolean]> = [
+    ['tous les modules allumés', () => true],
+    ['devis, factures, conformité et dictionnaire éteints', (id) => !['devis', 'factures', 'wallet', ID_MODULE_DICTIONNAIRE].includes(id)],
+    ['tous les modules éteints', () => false],
+  ]
+  const cas = LANGUES.flatMap(([langue, isPt]) => ETATS_DES_MODULES.map(([etat, actif]) => [langue, etat, isPt, actif] as const))
+
+  it.each(cas)('%s, %s : mêmes rubriques, mêmes entrées, même ordre, mêmes écrans', async (_langue, _etat, isPt, isModuleEnabled) => {
+    const { retro, menu } = await lesDeuxMenus(isPt, isModuleEnabled)
 
     expect(retro.length).toBeGreaterThan(3)
+    expect(entreesDuMenu(menu)).toEqual(retro)
+    expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
+  })
+
+  // Un module éteint à la fois : chaque entrée suit bien son propre module (Chantiers, écran chantiers_v22, suit le
+  // module chantiers). Liste écrite ici, indépendante du modèle du menu.
+  const MODULES_DU_MENU = [
+    'calendar', 'chantiers', 'motifs', 'horaires', 'pipeline', 'devis', 'marches', 'factures', 'rapports', 'photos_chantier',
+    'bibliotheque', 'messages', 'clients', 'stats', 'revenus', 'comptabilite', 'materiaux', ID_MODULE_DICTIONNAIRE,
+    'marketplace_btp', 'wallet', 'portfolio', 'parrainage',
+  ]
+  const casUnModule = LANGUES.flatMap(([langue, isPt]) => MODULES_DU_MENU.map((module) => [langue, module, isPt] as const))
+
+  it.each(casUnModule)('%s, « %s » seul éteint : la même entrée quitte les deux menus', async (_langue, module, isPt) => {
+    const { retro, menu } = await lesDeuxMenus(isPt, (id) => id !== module)
+
     expect(entreesDuMenu(menu)).toEqual(retro)
     expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
   })
@@ -184,6 +204,16 @@ describe('menu du nouveau design — recherche rapide', () => {
     })
     // Ancien nom portugais des Serviços (renommés le 17/11/2026) : ceux qui l'ont appris le retrouvent encore.
     expect(cherchables.find((c) => c.id === 'motifs')?.description).toContain('prestações')
+  })
+
+  it.each(LANGUES)('artisan, %s : « Chantiers » (écran chantiers_v22) se cherche par la description du module chantiers', (_langue, isPt) => {
+    const definitions = modules(isPt)
+    const { cherchables } = menuDuNouveauDesign({
+      orgRole: 'artisan', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, definitionsModules: definitions,
+    })
+    const description = definitions.find((def) => def.id === 'chantiers')?.description
+    expect(description).toMatch(/\S/)
+    expect(cherchables.find((c) => c.id === 'chantiers_v22')?.description).toContain(description)
   })
 
   it('société BTP : agents IA, rubriques puis bloc Compte, chaque module une fois', () => {
