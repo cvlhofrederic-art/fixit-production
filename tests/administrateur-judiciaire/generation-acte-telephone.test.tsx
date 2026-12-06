@@ -16,10 +16,12 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * « Générer & envoyer » coupés. Cause : le filet de 58 « ─ » de l'en-tête et les lignes de pointillés de l'acte ne se
  * coupent pas (texte en pre-wrap) ; la fenêtre s'élargissait à leur mesure (455 px). Sous 769 px, le texte de l'acte
  * passe à la ligne n'importe où quand une ligne ne tient pas : la fenêtre garde la largeur de l'écran, son corps défile
- * comme celui des autres fenêtres du module. Les six actes express s'ouvrent dans cette même fenêtre (même défaut,
- * même correction). Rien ne change à partir de 769 px, ni dans les autres fenêtres du module (la règle ne vise que le
- * texte de l'acte). jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à
- * chaque largeur ; la mise en page a été mesurée dans Chrome (320, 375, 414, 540, 768, 769, 1024 et 1440 px).
+ * comme celui des autres fenêtres du module. Les cinq autres actes express s'ouvrent dans cette même fenêtre et
+ * débordent de la même façon, mais la décision ne vise que l'état de frais : ils ne changent pas tant que le référent
+ * métier n'a pas accepté de leur étendre la correction. Rien ne change à partir de 769 px, ni dans les autres fenêtres
+ * du module (la règle ne vise que le texte de l'acte). jsdom ne calcule pas la mise en page : ces tests vérifient les
+ * déclarations qui s'appliquent à chaque largeur ; la mise en page a été mesurée dans Chrome (320, 375, 414, 540, 768,
+ * 769, 1024 et 1440 px).
  */
 
 let racine: HTMLElement | null = null
@@ -76,16 +78,20 @@ describe('fenêtre « État de frais & honoraires » sur téléphone : l’acte 
       expect(getComputedStyle(zone).overflowWrap).not.toBe('anywhere')
     })
 
-  it('à 375 px : même correction pour les autres actes express, ouverts dans la même fenêtre', async () => {
-    feuillesALargeur(375)
-    for (const cle of Object.keys(MODELES_ACTES_EXPRESS) as CleActeExpress[]) {
-      const zone = await zoneDuTexte(cle, MODELES_ACTES_EXPRESS[cle].code)
-      expect(getComputedStyle(zone).overflowWrap, cle).toBe('anywhere')
-      cleanup()
-      racine?.remove()
-      racine = null
-    }
-  })
+  // Les cinq autres actes express débordent aussi ; leur étendre la correction attend l'accord du référent métier.
+  for (const largeur of [320, 375])
+    it(`à ${largeur} px : les cinq autres actes express, ouverts dans la même fenêtre, ne changent pas`, async () => {
+      feuillesALargeur(largeur)
+      const autres = (Object.keys(MODELES_ACTES_EXPRESS) as CleActeExpress[]).filter((cle) => cle !== 'etatfrais')
+      expect(autres).toHaveLength(5)
+      for (const cle of autres) {
+        const zone = await zoneDuTexte(cle, MODELES_ACTES_EXPRESS[cle].code)
+        expect(getComputedStyle(zone).overflowWrap, cle).not.toBe('anywhere')
+        cleanup()
+        racine?.remove()
+        racine = null
+      }
+    })
 
   it('à 375 px : les autres fenêtres du module ne changent pas', async () => {
     feuillesALargeur(375)

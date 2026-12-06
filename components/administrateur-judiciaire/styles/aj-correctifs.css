@@ -387,9 +387,11 @@
  * pas se coupe n'importe où (filet sur deux lignes, pointillés à la ligne) : la fenêtre garde la largeur de l'écran
  * (327 px à 375 px, 272 px à 320 px), la croix se voit, « Fermer » et « Copier » partagent une ligne et « Générer &
  * envoyer » prend la suivante (règle des pieds de fenêtre de aj.css). Le texte défile dans sa zone, comme avant
- * (état de frais : 64 lignes à 375 px au lieu de 44). Les six actes express s'ouvrent dans cette fenêtre : même défaut,
- * même correction. Réservé au texte de l'acte (classe vfx-acte-express-texte) : une règle commune à toutes les fenêtres
- * (.modal) toucherait d'autres écrans. Au-dessus d'environ 500 px, la fenêtre tenait déjà dans l'écran : jusqu'à
- * 768 px, la règle ne change rien à l'œil (mesuré à 540 et 768 px) ; à partir de 769 px, elle ne s'applique pas.
+ * (état de frais : 64 lignes à 375 px au lieu de 44). Les cinq autres actes express s'ouvrent dans cette fenêtre et
+ * débordent de la même façon, mais la décision ne vise que l'état de frais : la classe vfx-acte-express-texte n'est
+ * posée que sur son texte (GenerationActeModal), et l'étendre aux autres actes attend l'accord du référent métier.
+ * Réservé au texte de l'acte : une règle commune à toutes les fenêtres (.modal) toucherait d'autres écrans. Au-dessus
+ * d'environ 500 px, la fenêtre tenait déjà dans l'écran : jusqu'à 768 px, la règle ne change rien à l'œil (mesuré à 540
+ * et 768 px) ; à partir de 769 px, elle ne s'applique pas.
  */
 @media (max-width: 768px){#aj-root .vfx-acte-express-texte{overflow-wrap:anywhere}}
