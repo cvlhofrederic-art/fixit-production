@@ -135,7 +135,8 @@ describe('1.3 entité unique : adresse réelle, NIF et téléphone PT', () => {
 
   it('les avisos legais affichent le siège', () => {
     const page = readFileSync(join(process.cwd(), 'app', 'pt', 'avisos-legais', 'page.tsx'), 'utf8')
-    expect(page).toContain('ADRESSE_PT_TEXTE')
+    // Siège inscrit au registre commercial (la forme courte `ADRESSE_PT_TEXTE` reste celle du JSON-LD et des annuaires).
+    expect(page).toContain('SEDE_REGISTADA_PT_TEXTE')
   })
 })
 

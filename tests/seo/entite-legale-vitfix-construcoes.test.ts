@@ -9,7 +9,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PT_NIF_EMPRESA } from '@/lib/constants'
 import { validateNif } from '@/lib/nif-pt'
-import { ENTITE_PT, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
+import {
+  ADRESSE_PT_TEXTE, CAPITAL_SOCIAL_PT_TEXTE, CONSERVATORIA_PT_TEXTE, DATA_CONSTITUICAO_PT, ENTITE_PT, FORME_JURIDIQUE_PT,
+  NIPC_PT_TEXTE, RAISON_SOCIALE_PT, SEDE_REGISTADA_PT_TEXTE,
+} from '@/lib/seo/entite-pt'
 
 const RACINE = process.cwd()
 const lire = (...segments: string[]) => readFileSync(join(RACINE, ...segments), 'utf8')
@@ -23,6 +26,8 @@ const ANCIEN_EDITEUR = /Vitfix SAS/i
  * Pages dont l'identité reste volontairement à l'ancienne valeur, en attendant la décision du propriétaire :
  * l'attestation d'éditeur FR est un document daté du 05/05/2026, signé à Aix-en-Provence, version 1.0 ;
  * changer l'éditeur sans changer la date, le signataire et la version reviendrait à antidater un document.
+ * La société ne s'oblige que « com a intervenção de 2 gerentes » (certidão permanente) : la version 1.1 est une
+ * déclaration que les deux gérants doivent faire eux-mêmes, pas un texte à rédiger à leur place.
  */
 const A_TRANCHER_PAR_LE_PROPRIETAIRE = ['app/fr/attestation-editeur/page.tsx']
 
@@ -45,10 +50,34 @@ describe('entité légale : VITFIX CONSTRUÇÕES, LDA', () => {
     expect(ENTITE_PT.taxID).toBe('PT519618300')
   })
 
+  // Données de la certidão permanente (registo comercial, constituição du 08/09/2026).
+  it('les mentions du registre commercial reprennent la certidão permanente', () => {
+    expect(SEDE_REGISTADA_PT_TEXTE).toBe('Avenida Doutor Artur de Melo e Castro, 109, Bloco B, 6.º Dto. Frente, 4630-204 Marco de Canaveses')
+    expect(CAPITAL_SOCIAL_PT_TEXTE).toBe('5.000,00 €')
+    expect(CONSERVATORIA_PT_TEXTE).toBe('Conservatória do Registo Predial/Comercial de Odivelas')
+    expect(DATA_CONSTITUICAO_PT).toBe('2026-09-08')
+    expect(ENTITE_PT.foundingDate).toBe('2026-09-08')
+    // L'adresse postale courte (JSON-LD, annuaires) n'est pas le siège inscrit : elle en est le préfixe de rue.
+    expect(ADRESSE_PT_TEXTE).toBe('Av. Dr. Artur Melo e Castro 109, 4630-204 Marco de Canaveses')
+    expect(SEDE_REGISTADA_PT_TEXTE).toContain('4630-204 Marco de Canaveses')
+  })
+
+  it('les CGU et termos nomment la société éditrice et portent la date de la mise à jour (plus le 1er janvier 2026)', () => {
+    for (const [locale, ancienne] of [['fr', '1er janvier 2026'], ['pt', '1 de janeiro de 2026']] as const) {
+      const cgu = (JSON.parse(lire('locales', `${locale}.json`)) as { cgu: { lastUpdate: string; preamble: { p1: string } } }).cgu
+      expect(cgu.preamble.p1).toContain(RAISON_SOCIALE_PT)
+      expect(cgu.lastUpdate).toContain('2026')
+      expect(cgu.lastUpdate).not.toContain(ancienne)
+    }
+  })
+
   it('le nœud #business de la coquille racine lit la source unique (plus de valeur en dur)', () => {
     const coquille = lire('components', 'common', 'CoquilleRacine.tsx')
     expect(coquille).toContain('legalName: ENTITE_PT.legalName')
     expect(coquille).toContain('taxID: ENTITE_PT.taxID')
+    // Le JSON-LD disait « 2024 » (création de l'entrepreneur individuel) ; la société date du 08/09/2026.
+    expect(coquille).toContain('foundingDate: ENTITE_PT.foundingDate')
+    expect(coquille).not.toContain("foundingDate: '2024'")
     expect(coquille).not.toMatch(ANCIEN_NIF)
     expect(coquille).not.toContain('Nome Individual')
   })
@@ -72,13 +101,15 @@ describe('entité légale : VITFIX CONSTRUÇÕES, LDA', () => {
   })
 
   it.each([
-    ['PT', 'app/pt/avisos-legais/page.tsx', '<strong>Sede :</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Lda.)'],
-    ['FR', 'app/fr/mentions-legales/page.tsx', '<strong>Siège social :</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (société à responsabilité limitée de droit portugais)'],
-    ['EN', 'app/en/legal-notices/page.tsx', '<strong>Headquarters:</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Portuguese private limited company)'],
-  ])('%s : les avis légaux donnent l\'adresse du siège (plus « Portugal » seul), la forme et le nom commercial', (_langue, fichier, siege, forme) => {
+    ['PT', 'app/pt/avisos-legais/page.tsx', '<strong>Sede :</strong> {SEDE_REGISTADA_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Lda.)'],
+    ['FR', 'app/fr/mentions-legales/page.tsx', '<strong>Siège social :</strong> {SEDE_REGISTADA_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (société à responsabilité limitée de droit portugais)'],
+    ['EN', 'app/en/legal-notices/page.tsx', '<strong>Headquarters:</strong> {SEDE_REGISTADA_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Portuguese private limited company)'],
+  ])('%s : les avis légaux donnent le siège inscrit (plus « Portugal » seul), le registre, le capital, la forme et le nom commercial', (_langue, fichier, siege, forme) => {
     const page = readFileSync(join(RACINE, fichier), 'utf8')
     expect(page).toContain(siege)
     expect(page).toContain(forme)
+    expect(page).toContain('{CONSERVATORIA_PT_TEXTE}')
+    expect(page).toContain('{CAPITAL_SOCIAL_PT_TEXTE}')
     expect(page).toMatch(/nome comercial : VITFIX|nom commercial : VITFIX|trade name: VITFIX/)
   })
 

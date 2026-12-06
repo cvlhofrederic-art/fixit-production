@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { getServerTranslation } from '@/lib/i18n/server'
-import { ADRESSE_PT_TEXTE, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
+import {
+  CAPITAL_SOCIAL_PT_TEXTE, CONSERVATORIA_PT_TEXTE, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT, SEDE_REGISTADA_PT_TEXTE,
+} from '@/lib/seo/entite-pt'
 
 export const metadata: Metadata = {
   title: 'Avisos legais',
@@ -24,10 +26,12 @@ export default async function AvisosLegaisPage() {
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Entidade responsável em Portugal</h2>
             <ul className="space-y-2 text-sm">
-              <li><strong>Denominação :</strong> {RAISON_SOCIALE_PT} (nome comercial : VITFIX)</li>
+              <li><strong>Firma :</strong> {RAISON_SOCIALE_PT} (nome comercial : VITFIX)</li>
               <li><strong>Forma jurídica :</strong> {FORME_JURIDIQUE_PT} (Lda.)</li>
-              <li><strong>NIPC :</strong> {NIPC_PT_TEXTE}</li>
-              <li><strong>Sede :</strong> {ADRESSE_PT_TEXTE}</li>
+              <li><strong>NIPC :</strong> {NIPC_PT_TEXTE} (número único de matrícula e de pessoa coletiva)</li>
+              <li><strong>Registo comercial :</strong> {CONSERVATORIA_PT_TEXTE}</li>
+              <li><strong>Capital social :</strong> {CAPITAL_SOCIAL_PT_TEXTE}</li>
+              <li><strong>Sede :</strong> {SEDE_REGISTADA_PT_TEXTE}</li>
               <li><strong>Email :</strong> <a href="mailto:contact@vitfix.io" className="text-yellow hover:underline">contact@vitfix.io</a></li>
               <li><strong>Telefone :</strong> <a href="tel:+351912014971" className="text-yellow hover:underline">+351 912 014 971</a></li>
             </ul>

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { getServerTranslation } from '@/lib/i18n/server'
-import { ADRESSE_PT_TEXTE, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
+import {
+  CAPITAL_SOCIAL_PT_TEXTE, CONSERVATORIA_PT_TEXTE, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT, SEDE_REGISTADA_PT_TEXTE,
+} from '@/lib/seo/entite-pt'
 
 export const metadata: Metadata = {
   title: 'Legal Notices',
@@ -24,8 +26,10 @@ export default async function LegalNoticesPage() {
             <ul className="space-y-2 text-sm">
               <li><strong>Name:</strong> {RAISON_SOCIALE_PT} (trade name: VITFIX)</li>
               <li><strong>Legal form:</strong> {FORME_JURIDIQUE_PT} (Portuguese private limited company)</li>
-              <li><strong>Tax ID (NIPC):</strong> {NIPC_PT_TEXTE}</li>
-              <li><strong>Headquarters:</strong> {ADRESSE_PT_TEXTE}</li>
+              <li><strong>Tax ID (NIPC):</strong> {NIPC_PT_TEXTE} (single company registration and tax number)</li>
+              <li><strong>Commercial registry:</strong> {CONSERVATORIA_PT_TEXTE}</li>
+              <li><strong>Share capital:</strong> {CAPITAL_SOCIAL_PT_TEXTE}</li>
+              <li><strong>Headquarters:</strong> {SEDE_REGISTADA_PT_TEXTE}</li>
               <li><strong>Email:</strong> <a href="mailto:contact@vitfix.io" className="text-yellow hover:underline">contact@vitfix.io</a></li>
               <li><strong>Phone:</strong> <a href="tel:+351912014971" className="text-yellow hover:underline">+351 912 014 971</a></li>
             </ul>

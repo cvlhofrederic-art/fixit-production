@@ -198,7 +198,7 @@ export default function CoquilleRacine({
                     'Climatisation et chauffe-eau',
                   ],
                   taxID: ENTITE_PT.taxID,
-                  foundingDate: '2024',
+                  foundingDate: ENTITE_PT.foundingDate,
                   // aggregateRating intentionnellement OMIS de l'Organization
                   // globale (review #140) :
                   // - Évite incohérence avec ratings per-locale dans
