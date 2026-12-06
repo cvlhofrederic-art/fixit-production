@@ -35,13 +35,16 @@ export default function ModulesSection({
   const locale = useLocale()
   const isPt = locale === 'pt'
   void _t
-  void orgRole
   const primary = '#FFC107'
 
   // Local fallback state when the parent didn't wire up the hook
   const [localCats, setLocalCats] = useState<ModCategory[]>(() => buildDefaultCategories(ALL_MODULES))
   const categories = extCategories ?? localCats
   const applyCats = extSetCategories ?? setLocalCats
+  // Société BTP : la dernière rubrique ne se supprime pas. Sans aucune rubrique, le menu latéral retombait sur
+  // l'ancien menu figé, les modules de la rubrique supprimée disparaissaient de cette page et commit([]) rallumait
+  // tous les modules éteints (défaut du 06/12/2026). Artisan : même défaut, laissé tel quel (règle n° 1) et signalé.
+  const derniereRubriqueGardee = orgRole === 'pro_societe' && categories.length <= 1
 
   // Drag state
   const dragType = useRef<'cat' | 'mod' | null>(null)
@@ -80,7 +83,7 @@ export default function ModulesSection({
 
   const deleteCategory = (catId: string) => {
     const cat = categories.find(c => c.id === catId)
-    if (!cat) return
+    if (!cat || derniereRubriqueGardee) return
     const remaining = categories.filter(c => c.id !== catId)
     if (cat.modules.length > 0 && remaining.length > 0) {
       remaining[0] = { ...remaining[0], modules: [...remaining[0].modules, ...cat.modules] }
@@ -237,6 +240,7 @@ export default function ModulesSection({
         .mc-cat-toggle:hover { background: #F0F0F0; color: #555; }
         .mc-cat-del { color: #DDD; }
         .mc-cat-del:hover { color: #E53935; background: #FFEBEE; }
+        .mc-cat-del:disabled, .mc-cat-del:disabled:hover { color: #DDD; background: none; cursor: not-allowed; }
         .mc-mod-list { padding: .4rem .5rem; min-height: 44px; transition: background .15s; }
         .mc-mod-list.drop-target { background: #FFF8E1; }
         .mc-mod-empty { text-align: center; color: #BBB; font-size: 11px; padding: 10px; font-style: italic; }
@@ -322,7 +326,14 @@ export default function ModulesSection({
                       <button className="mc-cat-toggle" onClick={() => toggleCatOpen(cat.id)} title={isPt ? (cat.open ? 'Recolher' : 'Expandir') : (cat.open ? 'Réduire' : 'Développer')}>
                         {cat.open ? '▲' : '▼'}
                       </button>
-                      <button className="mc-cat-del" onClick={() => deleteCategory(cat.id)} title={isPt ? 'Eliminar a categoria' : 'Supprimer la catégorie'}>✕</button>
+                      <button
+                        className="mc-cat-del"
+                        onClick={() => deleteCategory(cat.id)}
+                        disabled={derniereRubriqueGardee}
+                        title={derniereRubriqueGardee
+                          ? (isPt ? 'Mantenha pelo menos uma categoria' : 'Gardez au moins une catégorie')
+                          : (isPt ? 'Eliminar a categoria' : 'Supprimer la catégorie')}
+                      >✕</button>
                     </div>
                   </div>
                   {cat.open && (
