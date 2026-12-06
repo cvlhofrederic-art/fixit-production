@@ -35,16 +35,17 @@ export default function ModulesSection({
   const locale = useLocale()
   const isPt = locale === 'pt'
   void _t
+  void orgRole
   const primary = '#FFC107'
 
   // Local fallback state when the parent didn't wire up the hook
   const [localCats, setLocalCats] = useState<ModCategory[]>(() => buildDefaultCategories(ALL_MODULES))
   const categories = extCategories ?? localCats
   const applyCats = extSetCategories ?? setLocalCats
-  // Société BTP : la dernière rubrique ne se supprime pas. Sans aucune rubrique, le menu latéral retombait sur
-  // l'ancien menu figé, les modules de la rubrique supprimée disparaissaient de cette page et commit([]) rallumait
-  // tous les modules éteints (défaut du 06/12/2026). Artisan : même défaut, laissé tel quel (règle n° 1) et signalé.
-  const derniereRubriqueGardee = orgRole === 'pro_societe' && categories.length <= 1
+  // La dernière rubrique ne se supprime pas (défaut du 06/12/2026, société BTP puis tous les rôles). Sans aucune
+  // rubrique, les modules de la rubrique supprimée disparaissaient de cette page, commit([]) rallumait tous les modules
+  // éteints et le menu latéral de la société BTP retombait sur l'ancien menu figé.
+  const derniereRubriqueGardee = categories.length <= 1
 
   // Drag state
   const dragType = useRef<'cat' | 'mod' | null>(null)
