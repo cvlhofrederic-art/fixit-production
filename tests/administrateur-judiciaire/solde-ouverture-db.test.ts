@@ -380,3 +380,89 @@ describe('modification du solde d’ouverture et arrêtés clôturés', () => {
     expect(await ajDb.banques.get(id)).toMatchObject({ actif: false, soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '2026-05-01' })
   })
 })
+
+/**
+ * Décision du 28/11/2026, #848 · 9, choix B du référent métier : enregistrer « Modifier » avec les deux champs vides retire
+ * aussi un solde d'ouverture illisible (écrit hors de l'écran, sans date ou mal formé). Il n'entrait dans aucun solde : son
+ * retrait ne change aucun calcul, et aucun arrêté clôturé n'a pu être calculé avec lui.
+ */
+describe('retrait d’un solde d’ouverture illisible (décision du 28/11/2026, #848 · 9, choix B)', () => {
+  const vide = { soldeOuverture: { montant: '', au: '' } }
+  const ILLISIBLES = [
+    { soldeOuvertureCentimes: 100_000 },
+    { soldeOuvertureAu: '2026-05-01' },
+    { soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '01/05/2026' },
+    { soldeOuvertureCentimes: 12.5, soldeOuvertureAu: '2026-05-01' },
+  ]
+
+  it('« Modifier » enregistré avec les deux champs vides : les champs illisibles passent à null, et l’écriture est tracée', async () => {
+    for (const illisible of ILLISIBLES) {
+      const { id } = await enregistrerCompteBancaire('C2', saisie({ iban: null }))
+      await ajDb.banques.update(id, illisible)
+      await enregistrerCompteBancaire('C2', saisie({ iban: null, ...vide }), { id })
+      expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+      const journal = await ajDb.activityLog.where('entiteId').equals(id).toArray()
+      expect(journal.map((entree) => entree.action).sort((a, b) => a.localeCompare(b))).toEqual(['create', 'update'])
+    }
+  })
+
+  it('saisie qui ne parle pas du solde d’ouverture (champ absent) : le solde d’ouverture illisible reste en place', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await enregistrerCompteBancaire('C2', saisie({ libelle: 'Compte de gestion' }), { id })
+    expect(await ajDb.banques.get(id)).toMatchObject({ libelle: 'Compte de gestion', soldeOuvertureCentimes: 100_000 })
+  })
+
+  it('remplacé par un solde d’ouverture saisi : les deux champs sont réécrits', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 12.5, soldeOuvertureAu: '01/05/2026' })
+    await enregistrerCompteBancaire('C2', saisie(ouverture('300', '2026-05-01')), { id })
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 30_000, soldeOuvertureAu: '2026-05-01' })
+  })
+
+  it('arrêté clôturé daté après la date d’un solde d’ouverture illisible : retrait admis, l’arrêté reste clôturé, son solde compta figé inchangé', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await importerReleveSurCompte('C2', id, RELEVE)
+    const arrete = await ouvrirArreteCompte(id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 52_950 })
+    await cloturerArreteCompte(arrete.id)
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 12.5, soldeOuvertureAu: '2026-05-01' })
+    await enregistrerCompteBancaire('C2', saisie(vide), { id })
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    expect(await ajDb.rapprochements.get(arrete.id)).toMatchObject({ statut: 'Clôturé', soldeComptaCentimes: 52_950 })
+  })
+
+  it('solde d’ouverture lisible sous le même arrêté clôturé : le retrait reste refusé (protection gardée)', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie(ouverture('0', '2026-04-01')))
+    await importerReleveSurCompte('C2', id, RELEVE)
+    const arrete = await ouvrirArreteCompte(id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 52_950 })
+    await cloturerArreteCompte(arrete.id)
+    await expect(enregistrerCompteBancaire('C2', saisie(vide), { id })).rejects.toThrow(
+      'Solde d’ouverture non modifié : l’arrêté clôturé du 31/05/2026 couvre sa date. Déclôturer d’abord cet arrêté.',
+    )
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 0, soldeOuvertureAu: '2026-04-01' })
+  })
+
+  it('compte clôturé : retrait refusé, rien n’est écrit', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await cloturerCompteBancaire(id)
+    await expect(enregistrerCompteBancaire('C2', saisie(vide), { id })).rejects.toThrow('Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.')
+    expect(await ajDb.banques.get(id)).toMatchObject({ actif: false, soldeOuvertureCentimes: 100_000 })
+  })
+
+  it('arrêté illisible sur le compte : retrait refusé, comme tout changement du solde d’ouverture', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await ajDb.rapprochements.add({
+      id: 'arrete-externe',
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      bancaireId: id,
+      statut: 'Clôturé',
+    })
+    await expect(enregistrerCompteBancaire('C2', saisie(vide), { id })).rejects.toThrow(/1 arrêté illisible sur ce compte/)
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 100_000 })
+  })
+})

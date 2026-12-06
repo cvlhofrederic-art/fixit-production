@@ -13,6 +13,7 @@ import {
   refusArreteAvantOuverture,
   refusChangementSoldeOuverture,
   refusDeclotureUnParUn,
+  soldeOuvertureChange,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
   verifierChangementSoldeOuverture,
@@ -28,7 +29,8 @@ import {
  * - point 3, choix A : les lignes datées de ce jour ou d'avant restent importées, hors du solde, et sont signalées ;
  * - point 4, choix A : un solde d'ouverture daté après un arrêté du compte est refusé ;
  * - point 5, choix A : un arrêté daté avant le solde d'ouverture est refusé (« solde inconnu avant le JJ/MM/AAAA ») ;
- * - point 8, choix A : un solde d'ouverture enregistré sans date ou mal formé est reconnu, pour être signalé.
+ * - point 8, choix A : un solde d'ouverture enregistré sans date ou mal formé est reconnu, pour être signalé ;
+ * - point 9, choix B : enregistrer « Modifier » avec les deux champs vides retire aussi un solde d'ouverture illisible.
  * Réponse du référent métier du 01/12/2026 (PR 848, point 5 de la page de validation, choix B) : avec plusieurs arrêtés
  * clôturés, les deux refus du solde d'ouverture reprennent la phrase du refus d'import de la PR 847 (« un par un, du
  * plus récent au plus ancien… Un abandon est définitif : l'arrêté abandonné est à refaire. »).
@@ -407,6 +409,45 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     expect(() => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant: null, apres: avant, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant, apres: { centimes: 1, au: '2026-05-01' }, compteActif: true, arretes })).not.toThrow()
+  })
+})
+
+describe('retrait d’un solde d’ouverture illisible (décision du 28/11/2026, #848 · 9, choix B)', () => {
+  const lisible = { centimes: 100_000, au: '2026-05-01' }
+  const arrete = (dateArrete: string, statut: 'En cours' | 'Clôturé') => ({ dateArrete, statut })
+  const REFUS = 'Solde d’ouverture non modifié : l’arrêté clôturé du 31/05/2026 couvre sa date. Déclôturer d’abord cet arrêté.'
+
+  it('soldeOuvertureChange : vider les deux champs d’un solde d’ouverture illisible le change (retrait) ; sans illisible, rien ne change', () => {
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: true, apres: null })).toBe(true)
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: false, apres: null })).toBe(false)
+    expect(soldeOuvertureChange({ avant: null, apres: null })).toBe(false)
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: true, apres: lisible })).toBe(true)
+    expect(soldeOuvertureChange({ avant: lisible, apres: { ...lisible } })).toBe(false)
+    expect(soldeOuvertureChange({ avant: lisible, apres: null })).toBe(true)
+  })
+
+  it('compte actif : retrait admis, même sous un arrêté clôturé ou en cours (il n’entrait dans aucun solde, ni dans un solde compta figé)', () => {
+    for (const arretes of [[], [arrete('2026-05-31', 'Clôturé')], [arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'En cours')]])
+      expect(refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: null, compteActif: true, arretes })).toBeNull()
+  })
+
+  it('compte clôturé : retrait refusé, comme tout changement de son solde d’ouverture', () => {
+    expect(() => verifierChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: null, compteActif: false, arretes: [] })).toThrow(
+      'Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.',
+    )
+  })
+
+  it('remplacé par un solde d’ouverture lisible : les règles d’une première saisie, inchangées', () => {
+    expect(refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: lisible, compteActif: true, arretes: [] })).toBeNull()
+    expect(
+      refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: lisible, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé')] }),
+    ).toBe(REFUS)
+  })
+
+  it('solde d’ouverture lisible : le retirer reste refusé sous un arrêté clôturé qui couvre sa date (protection gardée)', () => {
+    expect(refusChangementSoldeOuverture({ avant: lisible, avantIllisible: false, apres: null, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé')] })).toBe(
+      REFUS,
+    )
   })
 })
 

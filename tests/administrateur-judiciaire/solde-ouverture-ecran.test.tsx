@@ -349,6 +349,24 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(panneauComptes().textContent).not.toContain(CONSEIL_ACTIF)
   })
 
+  it('solde d’ouverture illisible : « Modifier » enregistré avec les deux champs vides le retire, et le bandeau disparaît (décision du 28/11/2026, #848 · 9, choix B)', async () => {
+    const { id } = await ajouter()
+    await importerReleveSurCompte('C2', id, RELEVE)
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await rendre()
+    expect(titresAlertes()).toContain('1 solde d’ouverture de la base non pris en compte')
+    ouvrirModifier()
+    expect(dialogue().getByLabelText('Solde d’ouverture')).toHaveValue('')
+    expect(dialogue().getByLabelText('au')).toHaveValue('')
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    expect(titresAlertes().filter((titre) => titre.includes('non pris en compte'))).toEqual([])
+    // Solde du compte inchangé : le solde d'ouverture illisible n'y entrait pas.
+    expect(lignesComptes()[0].textContent).toContain(euros(428.5))
+  })
+
   it('aucun solde d’ouverture illisible : aucun bandeau', async () => {
     await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
     await ajouter({ nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B })
