@@ -150,6 +150,23 @@ export const DATA_ZONA_DISTRITOS = '2026-10-28'
  */
 export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
 
+/**
+ * Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté à la grille le 06/12/2026, à la demande du propriétaire
+ * (« tout ce qu'on fait sur Porto ») : 23e ville de CITIES. Pages datées de ce jour, et seulement elles :
+ * - les 21 pages métier x ville de Ponte de Lima et sa page ville (nouvelles) ;
+ * - les pages qui listent toutes les villes de la grille, et gagnent donc un lien : les 21 hubs métier et /pt/cidade/ ;
+ * - les pages statiques qui lient les villes ou disent la zone de la grille (lib/sitemap-pt-pages.ts, PAGINAS_ZONA_GRELHA) :
+ *   /pt/, /pt/servicos/, /pt/perto-de-mim/, /pt/urgencia/, /pt/mapa-do-site/, /pt/sobre/, /pt/torne-se-parceiro/,
+ *   /pt/como-funciona/, /pt/condominio/, /pt/contacto/ ;
+ * - les trois pages de district, dont la zone s'étend au concelho (pastille, introduction, « Onde trabalhamos »,
+ *   areaServed) : champ `dataModificacaoZona` de lib/data/pt-servicos-distrito.ts. Leur champ `dataModificacao` (textes
+ *   repris par les pages concelho, qui n'affichent pas la zone) ne change pas.
+ * Les pages de la grille des autres villes et les pages concelho ne changent pas (leurs liens et leurs ancres restent les
+ * mêmes) ; les articles de blog non plus (seul le texte d'appel commun du gabarit dit la zone, leur contenu ne change pas).
+ * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967 et #969) ; ne plus l'avancer.
+ */
+export const DATA_PONTE_DE_LIMA = '2026-12-07'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

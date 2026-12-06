@@ -25,7 +25,7 @@ import {
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { FICHIERS_SITEMAP_PT, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -114,11 +114,13 @@ describe('1.3 entité unique : adresse réelle, NIF et téléphone PT', () => {
     expect(ADRESSE_PT_TEXTE).toBe('Av. Dr. Artur Melo e Castro 109, 4630-204 Marco de Canaveses')
   })
 
-  it('le nœud #business de la coquille racine (components/common/CoquilleRacine.tsx) utilise cette adresse et les 22 concelhos en areaServed', () => {
+  it('le nœud #business de la coquille racine (components/common/CoquilleRacine.tsx) utilise cette adresse et les concelhos de la grille en areaServed', () => {
     const layout = readFileSync(join(process.cwd(), 'components', 'common', 'CoquilleRacine.tsx'), 'utf8')
     expect(layout).toContain('ENTITE_PT.adresse')
     expect(layout).toContain('areaServidaPt()')
-    expect(areaServidaPt()).toHaveLength(22)
+    // 22 concelhos, plus Ponte de Lima depuis le 06/12/2026.
+    expect(areaServidaPt()).toHaveLength(23)
+    expect(areaServidaPt()).toHaveLength(CITIES.length)
     expect(areaServidaPt()[0]).toEqual({
       '@type': 'City',
       name: CITIES[0].name,
@@ -138,7 +140,7 @@ describe('1.3 entité unique : adresse réelle, NIF et téléphone PT', () => {
 
 // Phase 2 SEO PT : la grille indexable est 462 servicos + 21 hubs métier + 22 pages ville (505 pages) ;
 // urgencia et perto-de-mim métier x ville répondent 301 vers servicos (data/seo/pt-redirects.csv).
-describe('1.4 titres et descriptions de la grille (505 pages)', () => {
+describe('1.4 titres et descriptions de la grille (527 pages depuis Ponte de Lima, 06/12/2026)', () => {
   const titres: Array<[string, string]> = [
     ...getAllPageCombos().map((c): [string, string] => [`servicos/${c.slug}`, tituloServico(c.service, c.city)]),
     ...SERVICES.map((s): [string, string] => [`perto-de-mim/${s.slug}`, tituloPertoDeMim(s.name, s.slug)]),
@@ -150,8 +152,9 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
     ...CITIES.map((c): [string, string] => [`cidade/${c.slug}`, descricaoCidade(c, SERVICES.length)]),
   ]
 
-  it('couvre les 462 + 21 + 22 pages', () => {
-    expect(titres).toHaveLength(462 + 21 + 22)
+  it('couvre les 483 + 21 + 23 pages (21 métiers x 23 villes, hubs, pages ville)', () => {
+    expect(CITIES).toHaveLength(23)
+    expect(titres).toHaveLength(21 * 23 + 21 + 23)
     expect(new Set(titres.map(([chemin]) => chemin)).size).toBe(titres.length)
   })
 
@@ -167,7 +170,7 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
       ...getAllPageCombos().map((c): [string, string, string] => [`servicos/${c.slug}`, tituloServico(c.service, c.city), c.city.name]),
       ...CITIES.map((c): [string, string, string] => [`cidade/${c.slug}`, tituloCidade(c), c.name]),
     ]
-    expect(avecCidade).toHaveLength(462 + 22)
+    expect(avecCidade).toHaveLength(21 * 23 + 23)
     const fautifs = avecCidade.filter(([, t, cidade]) => !t.includes(` ${cidade}`) || /\b(e|de|do|da)\s+(em|urgente|perto)\b/.test(t)).map(([chemin, t]) => `${chemin} : « ${t} »`)
     expect(fautifs).toEqual([])
     // Cas limites : métier long x ville composée, le métier est raccourci, jamais la ville.
@@ -205,11 +208,15 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
   // Lot 1 SEO PT : un chemin de la grille ou de hub relève-t-il d'un métier d'urgence ?
   const metierUrgencia = (chemin: string) => [...METIERS_URGENCIA].some((m) => chemin === `perto-de-mim/${m}` || chemin.startsWith(`servicos/${m}-`))
 
-  it('lot 1 : « Urgências 24/7. » dans la description des métiers d’urgence seulement (pages métier x ville et hubs), jamais sur les pages ville ; le numéro reste dans 479 descriptions sur 505', () => {
+  it('lot 1 : « Urgências 24/7. » dans la description des métiers d’urgence seulement (pages métier x ville et hubs), jamais sur les pages ville ; le numéro reste dans 500 descriptions sur 527, dont les 21 hubs', () => {
     expect(descriptions.filter(([chemin, d]) => metierUrgencia(chemin) !== d.includes(URGENCIAS_TEXTO))).toEqual([])
     expect(descriptions.filter(([chemin, d]) => chemin.startsWith('cidade/') && /urg/i.test(d))).toEqual([])
-    // Compte exact (467 avant le lot 1) : à mettre à jour si la grille ou une phrase de contact change.
-    expect(descriptions.filter(([, d]) => d.includes('+351 912 014 971')).length).toBe(479)
+    // Les 21 hubs portent le numéro depuis l'ajout de Ponte de Lima (06/12/2026) : zone de la grille plus courte si la
+    // place manque (descricaoPertoDeMim).
+    expect(descriptions.filter(([chemin, d]) => chemin.startsWith('perto-de-mim/') && !d.includes('+351 912 014 971')).map(([chemin]) => chemin)).toEqual([])
+    // Compte exact (467 avant le lot 1, 479 sur 505 avant Ponte de Lima) : à mettre à jour si la grille ou une phrase de
+    // contact change.
+    expect(descriptions.filter(([, d]) => d.includes('+351 912 014 971')).length).toBe(500)
   })
 
   it('lot 1 : « 24h » en qualificatif de titre des métiers d’urgence (« Canalizador em Penafiel: fugas e entupimentos, 24h »), jamais dans les autres', () => {
@@ -219,10 +226,10 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
     ]
     expect(titulosGrelha.filter(([chemin, t]) => !metierUrgencia(chemin) && /24h|urgência/i.test(t))).toEqual([])
     const urgencia = titulosGrelha.filter(([chemin]) => metierUrgencia(chemin))
-    expect(urgencia.length).toBe(21 * 22 + 21)
-    // 441 des 483 titres portent « 24h » ; les 42 autres sont des noms de métier et de ville trop longs pour
+    expect(urgencia.length).toBe(21 * 23 + 21)
+    // 459 des 504 titres portent « 24h » (441 sur 483 avant Ponte de Lima, 06/12/2026) ; les 45 autres sont des noms de métier et de ville trop longs pour
     // « , 24h » comme pour « urgências 24h » (compte exact, à mettre à jour si la grille ou un qualificatif change).
-    expect(urgencia.filter(([, t]) => t.includes('24h')).length).toBe(441)
+    expect(urgencia.filter(([, t]) => t.includes('24h')).length).toBe(459)
     expect(tituloServico(SERVICES.find((s) => s.slug === 'canalizador')!, CITIES.find((c) => c.slug === 'penafiel')!)).toBe('Canalizador em Penafiel: fugas e entupimentos, 24h')
     expect(tituloPertoDeMim('Canalizador', 'canalizador')).toBe('Canalizador perto de mim: Porto, Braga e Aveiro, 24h')
     expect(tituloPertoDeMim('Pintor', 'pintor')).toBe('Pintor perto de mim: Porto, Braga e Aveiro, 24h')
@@ -275,16 +282,20 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
       // Braga et Aveiro : DATA_ZONA_DISTRITOS) ; pages métier x ville d’un concelho qui a des pages de service propres
       // (Águeda, 21/10/2026) : leur date, ou celle des liens de district si elle est plus récente ; poda-arvores : FAQ corrigée.
       // Métier isolamento-termico : prix réel et zone du capoto dans sa FAQ (27 et 28/10/2026), sur ses 22 pages.
-      const ligados = servicosDistritoLigados(c.service.slug, c.city.distrito).map((s) => s.slug)
+      // Ponte de Lima (06/12/2026) : couverte par les pages de district en tant que ville (pas par son distrito) ; ses pages
+      // naissent le jour de son ajout (DATA_PONTE_DE_LIMA).
+      const ligados = servicosDistritoLigados(c.service.slug, c.city).map((s) => s.slug)
       const ligacoes = ligados.length ? dataLigacoesGrelhaConcelho(c.city.slug, ligados) : ''
       // Liens de district propres à la page (poda-arvores-agueda → limpeza de telhados, 28/10/2026) : jour de leur ajout.
       const override = c.city.serviceCityOverrides?.[c.service.slug]
-      const proprias = servicosDistritoRelacionados(override?.servicosDistrito, c.city.distrito).length ? (override?.dataServicosDistrito ?? '') : ''
+      const proprias = servicosDistritoRelacionados(override?.servicosDistrito, c.city).length ? (override?.dataServicosDistrito ?? '') : ''
       const maxi = (...d: string[]) => d.filter(Boolean).sort((a, b) => a.localeCompare(b)).at(-1)
-      const attendue = c.service.slug === 'isolamento-termico' ? maxi(DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS)
+      const abertura = c.city.slug === 'ponte-de-lima' ? DATA_PONTE_DE_LIMA : ''
+      const antes = c.service.slug === 'isolamento-termico' ? maxi(DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS)
         : SERVICOS_CONCELHO.some((s) => s.cidade === c.city.slug) ? maxi(DATA_PAGINAS_AGUEDA, ligacoes, proprias)
           : maxi(ligacoes || (c.service.slug === 'poda-arvores' ? DATA_CORRECOES_FAQ
             : METIERS_URGENCIA.has(c.service.slug) ? DATA_FASE_3_LOT_1 : DATA_FASE_3), proprias)
+      const attendue = maxi(antes ?? '', abertura)
       // Chantiers réels publiés sur la page (data/seo/local-proof.json) : la date du plus récent l'emporte.
       expect(entree?.lastModified, c.slug).toBe(comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? ''))
       // Grille du distrito do Porto : lien et ancre inchangés par l’extension de la zone, date gardée.
@@ -300,19 +311,23 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
           : ['poda-arvores', 'faz-tudo'].includes(s.slug) ? DATA_CORRECOES_FAQ
             : METIERS_URGENCIA.has(s.slug) ? DATA_FASE_3_LOT_1 : DATA_FASE_3
       // Photos des travaux de l'équipe affichées sur le hub (fotos_equipa) : date de mise en production de la plus récente.
-      expect(entree?.lastModified, s.slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, attendue ?? ''))
+      // Lien vers Ponte de Lima ajouté à tous les hubs (DATA_PONTE_DE_LIMA) : la plus récente l'emporte.
+      const avecPonteDeLima = [attendue ?? '', DATA_PONTE_DE_LIMA].sort((a, b) => a.localeCompare(b)).at(-1) ?? ''
+      expect(entree?.lastModified, s.slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, avecPonteDeLima))
     }
     // Pages ville des distritos couverts par les pages de district (les 22 depuis le 28/10/2026) : elles les lient (carte
     // « Serviços disponíveis ») ; Águeda : la plus récente de cette date et de celle de ses pages de concelho.
     const villesConcelho = new Set(SERVICOS_CONCELHO.map((s) => s.cidade))
     for (const city of CITIES) {
       const entree = cidades.find((u) => u.url === `${BASE}/pt/cidade/${city.slug}/`)
-      const doDistrito = SERVICOS_DISTRITO.filter((s) => cobreDistrito(s, city.distrito)).map((s) => s.slug)
+      const doDistrito = SERVICOS_DISTRITO.filter((s) => cobreDistrito(s, city.distrito) || s.concelhos.includes(city.slug)).map((s) => s.slug)
       const ligacoes = doDistrito.length ? dataLigacoesConcelho(city.slug, doDistrito) : ''
       const attendue = villesConcelho.has(city.slug) ? [DATA_PAGINAS_AGUEDA, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
-      expect(entree?.lastModified, city.slug).toBe(attendue)
+      // Ponte de Lima : page ville créée le jour de son ajout.
+      expect(entree?.lastModified, city.slug).toBe(city.slug === 'ponte-de-lima' ? DATA_PONTE_DE_LIMA : attendue)
     }
-    expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/`)?.lastModified).toBe(DATA_FASE_3)
+    // /pt/cidade/ liste toutes les villes : un lien de plus le jour de l'ajout de Ponte de Lima.
+    expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/`)?.lastModified).toBe([DATA_FASE_3, DATA_PONTE_DE_LIMA].sort((a, b) => a.localeCompare(b)).at(-1))
     expect(DATAS_PT.servicos).toBe(DATA_FASE_3)
     expect(DATA_FASE_3_LOT_1 >= DATA_FASE_3).toBe(true)
     // Les deux constantes peuvent être égales (fusion le même jour) : la règle se vérifie à part.
@@ -451,9 +466,9 @@ describe('1.6 JSON-LD', () => {
     expect(JSON.stringify(graphe)).not.toMatch(/offers|openingHours|aggregateRating|FAQPage|HowTo|LocalBusiness|priceRange/)
   })
 
-  it('Service régional (hub métier) : areaServed = 22 concelhos ; WebPage rattachée au site et à #business', () => {
+  it('Service régional (hub métier) : areaServed = les 23 concelhos de la grille ; WebPage rattachée au site et à #business', () => {
     const regional = noServicoRegional({ url: 'https://vitfix.io/pt/perto-de-mim/eletricista/', nome: 'Eletricista perto de mim', serviceType: 'Eletricista', descricao: 'x' })
-    expect(regional.areaServed).toHaveLength(22)
+    expect(regional.areaServed).toHaveLength(CITIES.length)
     expect(regional.provider).toEqual({ '@id': ENTITE_PT.id })
     // Photo des travaux de l'équipe : `image` seulement si une photo est donnée.
     expect(regional).not.toHaveProperty('image')
@@ -529,10 +544,15 @@ describe('1.1 sitemaps PT', () => {
     // /pt/servicos/ et /pt/mapa-do-site/ lient les pages de district (20 et 23/10/2026) : date des liens de la plus récente.
     const ligacoes = dataLigacoesServicos(SERVICOS_DISTRITO)
     expect(ligacoes >= DATA_LIGACOES_DISTRITO).toBe(true)
-    expect(dateDe('/pt/servicos/')).toBe(ligacoes)
+    // Ajout de Ponte de Lima (DATA_PONTE_DE_LIMA) : pages qui listent toutes les villes ou disent la zone de la grille.
+    const comPonteDeLima = (...d: string[]) => [...d, DATA_PONTE_DE_LIMA].sort((a, b) => a.localeCompare(b)).at(-1)
+    expect(dateDe('/pt/servicos/')).toBe(comPonteDeLima(ligacoes))
     // /pt/mapa-do-site/ lie aussi les pages d'Águeda (21/10/2026) : la plus récente des dates.
-    expect(dateDe('/pt/mapa-do-site/')).toBe([ligacoes, DATA_PAGINAS_AGUEDA].sort((a, b) => a.localeCompare(b)).at(-1))
-    for (const path of ['/pt/', '/pt/urgencia/', '/pt/profissionais-verificados/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/', '/pt/condominio/', '/pt/especialidades/', '/pt/precos/canalizador/', '/pt/precos/eletricista/']) {
+    expect(dateDe('/pt/mapa-do-site/')).toBe(comPonteDeLima(ligacoes, DATA_PAGINAS_AGUEDA))
+    for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/', '/pt/condominio/']) {
+      expect(dateDe(path), path).toBe(comPonteDeLima(DATA_FASE_3))
+    }
+    for (const path of ['/pt/profissionais-verificados/', '/pt/especialidades/', '/pt/precos/canalizador/', '/pt/precos/eletricista/']) {
       expect(dateDe(path), path).toBe(DATA_FASE_3)
     }
     // /pt/precos/pintor/ : prix de façade retirés (décision du propriétaire du 23/10/2026), puis phrase qui situe la page
@@ -541,8 +561,9 @@ describe('1.1 sitemaps PT', () => {
     expect(dateDe('/pt/precos/pintor/')).toBe(DATA_ZONA_DISTRITOS)
     expect(dateDe('/pt/precos/')).toBe(DATA_PRECOS_PINTOR)
     expect(DATA_PRECOS_PINTOR > DATA_FASE_3).toBe(true)
-    expect(dateDe('/pt/perto-de-mim/')).toBe(DATA_FASE_2)
-    for (const path of ['/pt/pesquisar/', '/pt/avaliacoes/', '/pt/contacto/']) expect(dateDe(path), path).toBe(DATA_FASE_1)
+    expect(dateDe('/pt/perto-de-mim/')).toBe(comPonteDeLima(DATA_FASE_2))
+    expect(dateDe('/pt/contacto/')).toBe(comPonteDeLima(DATA_FASE_1))
+    for (const path of ['/pt/pesquisar/', '/pt/avaliacoes/']) expect(dateDe(path), path).toBe(DATA_FASE_1)
     expect(DATA_FASE_3 > DATA_FASE_2).toBe(true)
   })
 

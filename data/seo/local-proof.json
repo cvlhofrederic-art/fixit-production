@@ -1,5 +1,5 @@
 {
-  "_": "Données réelles de la phase 3 du plan SEO PT (format : docs/seo/phase-3-donnees-reelles.md). Vide tant que le propriétaire n'a rien fourni : les blocs correspondants ne s'affichent pas. Jamais de donnée inventée (règle 0.2). Limpeza de telhados : prix et délai de visite donnés par le propriétaire le 21/10/2026. Délai de visite (48 heures au plus) confirmé le 28/10/2026 dans tous les concelhos des distritos do Porto, de Braga et de Aveiro, pour les trois pages de district et pour le capoto neuf (clé capoto, lue par aucune page : les pages isolamento-termico couvrent aussi d'autres travaux) : une seule entrée de zone (distritos), jamais une copie par distrito. fotos_equipa : photos des travaux de l'équipe dont le lieu n'est pas confirmé, sur les hubs métier seulement, jamais de lieu dans le texte alternatif ni la légende (docs/seo/porto-palavras-chave/saisie-chantiers.md, section « Photos »).",
+  "_": "Données réelles de la phase 3 du plan SEO PT (format : docs/seo/phase-3-donnees-reelles.md). Vide tant que le propriétaire n'a rien fourni : les blocs correspondants ne s'affichent pas. Jamais de donnée inventée (règle 0.2). Limpeza de telhados : prix et délai de visite donnés par le propriétaire le 21/10/2026. Délai de visite (48 heures au plus) confirmé le 28/10/2026 dans tous les concelhos des distritos do Porto, de Braga et de Aveiro, pour les trois pages de district et pour le capoto neuf (clé capoto, lue par aucune page : les pages isolamento-termico couvrent aussi d'autres travaux) : une seule entrée de zone (distritos), jamais une copie par distrito. Concelho de Ponte de Lima ajouté à cette zone le 06/12/2026 (concelhos, slug de la ville), à la demande du propriétaire de tout y faire comme à Porto : délai de 48 heures confirmé par lui le 06/12/2026. fotos_equipa : photos des travaux de l'équipe dont le lieu n'est pas confirmé, sur les hubs métier seulement, jamais de lieu dans le texte alternatif ni la légende (docs/seo/porto-palavras-chave/saisie-chantiers.md, section « Photos »).",
   "chantiers": [],
   "fotos_equipa": [
     { "foto": "/images/obras/placas-isolamento-cortadas-andaime-900.webp", "foto_alt": "Placa de isolamento térmico cortada à medida com um serrote, no andaime de uma fachada", "legenda": "Placas de isolamento cortadas à medida no andaime", "mes": "2026-12", "paginas": ["/pt/perto-de-mim/isolamento-termico/"], "publicado": "2026-12-06" },
@@ -20,7 +20,7 @@
     { "metier": "limpeza-de-telhados", "servico": "Limpeza e impermeabilização do telhado", "min": 20, "max": 30, "unite": "m²", "fonte": "equipa VITFIX, outubro de 2026" }
   ],
   "prazos": [
-    { "distritos": ["Porto", "Braga", "Aveiro"], "metiers": ["limpeza-de-telhados", "renovacao-de-fachadas", "trabalhos-verticais", "capoto"], "visita_dias": 2, "visita_horas_max": 48, "fonte": "compromisso da equipa VITFIX" }
+    { "distritos": ["Porto", "Braga", "Aveiro"], "concelhos": ["ponte-de-lima"], "metiers": ["limpeza-de-telhados", "renovacao-de-fachadas", "trabalhos-verticais", "capoto"], "visita_dias": 2, "visita_horas_max": 48, "fonte": "compromisso da equipa VITFIX" }
   ],
   "avis": [],
   "metodos": {}

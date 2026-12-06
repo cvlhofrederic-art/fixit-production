@@ -31,11 +31,14 @@ import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, dosDistritos, enumerar, nosDis
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { prazoDistritoPara, prazoPara } from '@/lib/seo/pt-provas-locais'
 import { comChantiersGrelha, comFotosEquipa, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import provas from '@/data/seo/local-proof.json'
 
 const BASE = 'https://vitfix.io'
 const ZONA = 'nos distritos do Porto, Braga e Aveiro'
+// Zone complète depuis le 06/12/2026 : les trois distritos et le concelho de Ponte de Lima (titre, H1 et résumé inchangés).
+const ZONA_COMPLETA = `${ZONA} e no concelho de Ponte de Lima`
+const ROTULO_ZONA = 'Porto, Braga, Aveiro e Ponte de Lima'
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
 const caminho = (s: { slug: string }) => `/pt/servicos/${s.slug}/`
 const liens = (c: HTMLElement) => Array.from(c.querySelectorAll('a')).map((a) => a.getAttribute('href') ?? '')
@@ -67,7 +70,8 @@ describe('modèle : trois distritos, une seule zone', () => {
     expect(SERVICOS_DISTRITO.map(caminho)).toEqual(['/pt/servicos/limpeza-de-telhados/', '/pt/servicos/renovacao-de-fachadas/', '/pt/servicos/trabalhos-verticais/'])
     for (const s of SERVICOS_DISTRITO) {
       expect(s.distritos, s.slug).toEqual(DISTRITOS_EQUIPA)
-      expect(Object.keys(s.dataLigacoesGrelha).sort(), s.slug).toEqual([...s.distritos].sort())
+      // Une date de liens de la grille par distrito, et par concelho hors distritos (Ponte de Lima, 06/12/2026).
+      expect(Object.keys(s.dataLigacoesGrelha).sort(), s.slug).toEqual([...s.distritos, ...s.concelhos].sort())
       for (const d of ['Porto', 'Braga', 'Aveiro']) expect(cobreDistrito(s, d), `${s.slug} ${d}`).toBe(true)
       expect(cobreDistrito(s, 'Lisboa'), s.slug).toBe(false)
     }
@@ -125,23 +129,24 @@ describe.each(PAGINAS)('$servico.slug : titre, description, HTML rendu', ({ serv
     expect(h1[0].textContent).toContain(ZONA)
     const zona = (c.querySelector('#zona')?.textContent ?? '').replace(/\s+/g, ' ')
     expect(zona).toContain('Onde trabalhamos')
-    expect(zona).toContain('A equipa parte de Marco de Canaveses e trabalha em todos os concelhos dos distritos do Porto, Braga e Aveiro, com visita em 48 horas, no máximo, em qualquer um deles.')
+    expect(zona).toContain('A equipa parte de Marco de Canaveses e trabalha em todos os concelhos dos distritos do Porto, Braga e Aveiro e no concelho de Ponte de Lima, com visita em 48 horas, no máximo, em qualquer um deles.')
     expect(zona).toContain('O preço não depende do concelho.')
     const texte = texteVisible(c)
     expect(texte).toContain('Grátis e sem compromisso, em qualquer concelho onde trabalhamos.')
-    expect(texte).toContain(`${servico.nome} · Porto, Braga e Aveiro`)
-    expect(texte).not.toMatch(/distrito do Porto|todo o distrito/)
-    expect(listasDeConcelhos(texte.replaceAll('Porto, Braga e Aveiro', ''))).toEqual([])
+    expect(texte).toContain(`${servico.nome} · ${ROTULO_ZONA}`)
+    expect(texte).not.toMatch(/distrito do Porto|todo o distrito|distrito de Viana/)
+    expect(listasDeConcelhos(texte.replaceAll(ROTULO_ZONA, '').replaceAll('Porto, Braga e Aveiro', ''))).toEqual([])
     expect(c.querySelector('#prazos')?.textContent).toContain('Visita em 48 horas, no máximo.')
   })
 
-  it('JSON-LD : areaServed = les trois distritos (AdministrativeArea), description = celle de la page', () => {
+  it('JSON-LD : areaServed = les trois distritos (AdministrativeArea) et Ponte de Lima (City), description = celle de la page', () => {
     const c = render(Pagina()).container
     const graphe = JSON.parse(c.querySelector('script[type="application/ld+json"]')?.textContent ?? '{}')['@graph'] as Array<Record<string, unknown>>
     expect(graphe[0].areaServed).toEqual([
       { '@type': 'AdministrativeArea', name: 'Distrito do Porto' },
       { '@type': 'AdministrativeArea', name: 'Distrito de Braga' },
       { '@type': 'AdministrativeArea', name: 'Distrito de Aveiro' },
+      { '@type': 'City', name: 'Ponte de Lima', containedInPlace: { '@type': 'AdministrativeArea', name: 'Distrito de Viana do Castelo' } },
     ])
     expect(graphe[0].description).toBe(metadata.description)
   })
@@ -233,7 +238,7 @@ describe('liens depuis les villes des distritos de Braga et de Aveiro', () => {
         expect(bloco(hub), metier).toContain(ligadas[0].chamadaHub)
         expect(ancres(hub), metier).toEqual([`${ligadas[0].icon}${ligadas[0].titulo}`])
       } else {
-        expect(bloco(hub), metier).toContain('Serviços da própria equipa VITFIX nos distritos do Porto, Braga e Aveiro:')
+        expect(bloco(hub), metier).toContain(`Serviços da própria equipa VITFIX ${ZONA_COMPLETA}:`)
         expect(ancres(hub), metier).toEqual(ligadas.map((s) => `${s.icon}${s.tituloSemZona}`))
       }
       // « Trabalhos feitos » pouvait se lire comme des chantiers déjà faits à Braga et à Aveiro (aucun n'est documenté).
@@ -252,7 +257,7 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
     const metiers = ['telhador', 'impermeabilizacao', 'pintor', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']
     const attendues = [
       ...SERVICOS_DISTRITO.map(caminho),
-      ...CITIES.map((c) => `/pt/cidade/${c.slug}/`),
+      ...CITIES.filter((c) => DISTRITOS_EQUIPA.includes(c.distrito)).map((c) => `/pt/cidade/${c.slug}/`),
       ...metiers.map((m) => `/pt/perto-de-mim/${m}/`),
       '/pt/servicos/', '/pt/mapa-do-site/', '/pt/precos/pintor/',
       // Grille des distritos de Braga et de Aveiro : liens ajoutés vers les pages de district.
@@ -263,12 +268,15 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
     ].sort((a, b) => a.localeCompare(b))
     expect(attendues).toHaveLength(78)
     // Pages passées depuis à une date plus récente : photos des travaux de l'équipe (hubs, fotos_equipa) ou chantiers réels
-    // publiés (grille) ; elles portent la date de leur mise en production.
+    // publiés (grille) ; elles portent la date de leur mise en production. Ajout de Ponte de Lima (DATA_PONTE_DE_LIMA) : zone
+    // des pages de district, lien de plus sur les hubs, /pt/servicos/ et le plan du site.
+    const pontesDeLima = new Set([...SERVICOS_DISTRITO.map(caminho), ...metiers.map((m) => `/pt/perto-de-mim/${m}/`), '/pt/servicos/', '/pt/mapa-do-site/'])
     const depois = (chemin: string) => {
       const grelha = /^\/pt\/servicos\/(.+)\/$/.exec(chemin)
       const combo = grelha ? getAllPageCombos().find((c) => c.slug === grelha[1]) : undefined
       const data = comFotosEquipa(chemin, DATA_ZONA_DISTRITOS)
-      return combo ? comChantiersGrelha(combo.service.slug, combo.city.slug, data) : data
+      const antes = combo ? comChantiersGrelha(combo.service.slug, combo.city.slug, data) : data
+      return [antes, pontesDeLima.has(chemin) ? DATA_PONTE_DE_LIMA : ''].sort((a, b) => a.localeCompare(b)).at(-1)!
     }
     const aindaNoDia = attendues.filter((c) => depois(c) === DATA_ZONA_DISTRITOS)
     for (const c of attendues.filter((a) => !aindaNoDia.includes(a))) expect(date(c), c).toBe(depois(c))
