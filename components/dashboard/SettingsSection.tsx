@@ -1325,7 +1325,17 @@ export default function SettingsSection({
                     </div>
                   </div>
                   {isV5 ? (
-                    <button onClick={toggleAutoAccept} className={`v5-tgl${autoAccept ? ' active' : ''}`} />
+                    // Interrupteur V5 comme les autres (case masquée + curseur .sl de dashboard-v5.css) : un bouton vide
+                    // sous .v5-tgl restait transparent (preflight Tailwind) et sans nom accessible.
+                    <label className="v5-tgl">
+                      <input
+                        type="checkbox"
+                        checked={autoAccept}
+                        onChange={toggleAutoAccept}
+                        aria-label={t('proDash.settings.validationAutoRdv')}
+                      />
+                      <span className="sl" />
+                    </label>
                   ) : (
                     <button onClick={toggleAutoAccept} style={{ width: 44, height: 24, borderRadius: 12, position: 'relative', transition: 'background .2s', background: autoAccept ? tv.green : tv.borderDark, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
                       <div style={{ position: 'absolute', top: 2, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 1px 2px rgba(0,0,0,.15)', transition: 'left .2s', left: autoAccept ? 22 : 2 }} />
