@@ -376,3 +376,20 @@
  */
 @media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
 @media (max-width: 640px){#aj-root .page-head.page-head-actions-a-la-ligne .actions{flex-wrap:wrap}}
+
+/*
+ * Fenêtre « État de frais & honoraires » sur téléphone (décision du 02/12/2026, point #918 · 3, réponse A du référent
+ * métier ; test : generation-acte-telephone.test.tsx). La fenêtre de génération express d'actes (GenerationActeModal,
+ * tableau de bord et cockpit) sortait de l'écran à droite : de 104 px à 375 px, 159 px à 320 px, 65 px à 414 px (mesuré
+ * dans Chrome). La croix de fermeture ne se voyait pas, la fin des lignes de l'acte et « Générer & envoyer » étaient
+ * coupés. Cause : le texte de l'acte (pre-wrap) ne se coupe qu'aux espaces ; le filet de 58 « ─ » de l'en-tête et les
+ * pointillés ne se coupent pas, et la fenêtre s'élargissait à leur mesure (455 px). Sous 769 px, une ligne qui ne tient
+ * pas se coupe n'importe où (filet sur deux lignes, pointillés à la ligne) : la fenêtre garde la largeur de l'écran
+ * (327 px à 375 px, 272 px à 320 px), la croix se voit, « Fermer » et « Copier » partagent une ligne et « Générer &
+ * envoyer » prend la suivante (règle des pieds de fenêtre de aj.css). Le texte défile dans sa zone, comme avant
+ * (état de frais : 64 lignes à 375 px au lieu de 44). Les six actes express s'ouvrent dans cette fenêtre : même défaut,
+ * même correction. Réservé au texte de l'acte (classe vfx-acte-express-texte) : une règle commune à toutes les fenêtres
+ * (.modal) toucherait d'autres écrans. Au-dessus d'environ 500 px, la fenêtre tenait déjà dans l'écran : jusqu'à
+ * 768 px, la règle ne change rien à l'œil (mesuré à 540 et 768 px) ; à partir de 769 px, elle ne s'applique pas.
+ */
+@media (max-width: 768px){#aj-root .vfx-acte-express-texte{overflow-wrap:anywhere}}

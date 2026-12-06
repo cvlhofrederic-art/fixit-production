@@ -83,7 +83,9 @@ export function GenerationActeModal({ open, tplKey, initialCode, onClose }: Gene
             Données fusionnées automatiquement
           </Pill>
         </div>
+        {/* Sur téléphone, le texte se coupe dans un filet ou des pointillés trop longs (aj-correctifs.css). */}
         <div
+          className="vfx-acte-express-texte"
           style={{
             background: 'var(--paper)',
             border: '1px solid var(--line)',
