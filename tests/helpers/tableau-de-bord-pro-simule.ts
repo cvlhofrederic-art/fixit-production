@@ -5,9 +5,11 @@
  * - sections, barres et assistant chargés par next/dynamic remplacés par des composants vides — ou par un composant
  *   qui plante au rendu, pour éprouver les filets d'erreur (`sectionQuiPlante` : fragment de son chemin d'import).
  * À appeler depuis une fabrique de vi.mock, par import dynamique (comme tests/helpers/simulations-dashboard.ts).
+ * Ou, d'un seul tenant : creerBancPage et simulationsDeLaPage, posées par vi.doMock avant d'importer la page.
  */
 import { createElement } from 'react'
-import { vi } from 'vitest'
+import { vi, type Mock } from 'vitest'
+import { moduleI18nSimule, moduleSupabaseSimule, type RappelAuth } from './simulations-dashboard'
 
 export interface EtatTableauDeBordSimule {
   /** Réponse de la lecture de la fiche société. */
@@ -134,4 +136,98 @@ export function hooksConfigurationSimules() {
     },
     useDashboardMessaging: () => messagerie,
   }
+}
+
+/**
+ * Banc de la page entière : ce que le test pilote (fiche lue, adresse, session du compte) et ce qu'il lit (propriétés
+ * des composants dynamiques, rappels d'auth, navigations du routeur). Ses simulations : simulationsDeLaPage.
+ */
+export interface BancPage {
+  etat: EtatTableauDeBordSimule & { proprietes: Map<string, Record<string, unknown>> }
+  /** supabase.auth.getSession : session du compte connecté. */
+  getSession: Mock
+  /** Rappels inscrits par supabase.auth.onAuthStateChange. */
+  rappels: RappelAuth[]
+  /** router.push de next/navigation. */
+  push: Mock
+  useModuleCategories: Mock
+}
+
+export function creerBancPage(): BancPage {
+  return {
+    etat: { fiche: { data: null, error: null }, sectionQuiPlante: null, recherche: '', proprietes: new Map() },
+    getSession: vi.fn(),
+    rappels: [],
+    push: vi.fn(),
+    useModuleCategories: vi.fn(),
+  }
+}
+
+/** Fabrique de module pour vi.doMock (importOriginal : le vrai module). */
+export type FabriqueDeModule = (importOriginal: <T = unknown>() => Promise<T>) => object | Promise<object>
+
+/**
+ * Modules que la page importe, simulés comme dans les bancs qui les écrivent un à un par vi.mock (coquille-btp,
+ * menu-mobile-retro), rangés par chemin d'import : le test les pose par vi.doMock, puis importe la page dynamiquement.
+ * lib/devis-utils et lib/service-utils restent les vrais (fonctions pures, que useBookings lit aussi).
+ * `reservationsReelles` : le vrai useBookings, dont les états (formulaires de devis et de facture, document prérempli,
+ * réservations) changent comme dans l'application ; sans elle, les espions de moduleHooksDashboardSimule.
+ */
+export function simulationsDeLaPage(
+  banc: BancPage,
+  options: { reservationsReelles?: boolean } = {},
+): Record<string, FabriqueDeModule> {
+  const configuration = hooksConfigurationSimules()
+  const crochetsDuTableauDeBord = moduleHooksDashboardSimule()
+  return {
+    '@/lib/supabase': () => moduleSupabaseSimule({
+      auth: { getSession: banc.getSession, signOut: vi.fn() }, rappels: banc.rappels, from: fromSimule(banc.etat),
+    }),
+    '@/lib/btp/alerte-meteo-telephone': () => ({ annulerAlertesProgrammees: vi.fn(async () => {}) }),
+    'next/navigation': () => moduleNavigationSimule(banc.etat, banc.push),
+    'next/dynamic': () => moduleDynamicSimule(banc.etat),
+    '@/lib/i18n/context': () => moduleI18nSimule(),
+    sonner: () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }),
+    '@/hooks/dashboard': async () => {
+      if (!options.reservationsReelles) return crochetsDuTableauDeBord
+      const reel = await vi.importActual<typeof import('@/hooks/dashboard/useBookings')>('@/hooks/dashboard/useBookings')
+      return { ...crochetsDuTableauDeBord, useBookings: reel.useBookings }
+    },
+    '@/hooks/useDashboardMessaging': () => ({ useDashboardMessaging: configuration.useDashboardMessaging }),
+    '@/hooks/useModulesConfig': () => ({ useModulesConfig: configuration.useModulesConfig }),
+    // Le reste du module (nomDeRubrique…) reste le vrai.
+    '@/hooks/useModuleCategories': async (importOriginal) => ({ ...(await importOriginal<object>()), useModuleCategories: banc.useModuleCategories }),
+    '@/hooks/usePermissions': () => ({ usePermissions: configuration.usePermissions }),
+    '@/hooks/useNotifications': () => ({ useNotifications: configuration.useNotifications }),
+    '@/lib/hooks/use-btp-data': () => ({ prefetchBTPTables: vi.fn() }),
+    '@/lib/bookings-fetch': () => ({ fetchAllBookings: vi.fn(async () => ({ data: [] })) }),
+    // Aucun document dans la base ; la fusion rend la liste reçue.
+    '@/lib/document-sync': () => ({
+      fetchDocumentsFromSupabase: vi.fn(async () => []),
+      persistEmittedDocsToCache: vi.fn(),
+      fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
+    }),
+    // Compte invité : le serveur ne rend aucune société.
+    '@/lib/documents/societe-client': () => ({
+      lireTitulaireSociete: vi.fn(async () => ({ ok: false })),
+      lireDocumentsSociete: vi.fn(async () => ({ ok: true, valeur: [] })),
+      changerEtatDocumentSociete: vi.fn(),
+    }),
+    '@/lib/seed-demo-localStorage': () => ({ seedDemoLocalStorage: vi.fn() }),
+    '@/lib/messagerie-pro': () => ({ notificationOuvreMessagerie: vi.fn() }),
+  }
+}
+
+/** Départ d'un cas (beforeEach) : appels effacés, droits du compte de la société, stockage vide, `fiche` lue au chargement. */
+export function reinitialiserBancPage(banc: BancPage, fiche: unknown): void {
+  vi.clearAllMocks()
+  remettreDroitsSimules()
+  localStorage.clear()
+  banc.rappels.length = 0
+  Object.assign(banc.etat, { fiche: { data: fiche, error: null }, sectionQuiPlante: null, recherche: '' })
+  banc.etat.proprietes.clear()
+  banc.useModuleCategories.mockReturnValue({ categories: [], setCategories: () => {} })
+  // Journaux et défilement de la page sous jsdom : coupés.
+  for (const methode of ['warn', 'error'] as const) vi.spyOn(console, methode).mockImplementation(() => {})
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 }
