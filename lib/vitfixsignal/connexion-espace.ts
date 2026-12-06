@@ -29,7 +29,7 @@ export interface ContexteConnexionQr {
   /** Cabinet de la page (PR 2, lot 4) : sa présence change la décision d'accès (gestionnaire de CE cabinet seul). */
   cabinet?: Readonly<{ identifiant: string }>
   /**
-   * Logo du cabinet (demande du 13/11/2026), affiché à la place de l'icône ; ABSENT : cabinet sans logo,
+   * Logo du cabinet (demande du 13/11/2026), affiché en tête de la carte, sans bande (02/12/2026) ; ABSENT : cabinet sans logo,
    * migration 20261114 non appliquée, erreur de lecture (page identique à avant).
    */
   logo?: LogoPageQr

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function LayoutSansCoquille({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr">
-      <body className={`police-dm-sans font-sans antialiased bg-[#F7F4EE] ${dashboardFontsClassName}`}>{children}</body>
+      <body className={`police-dm-sans font-sans antialiased bg-white ${dashboardFontsClassName}`}>{children}</body>
     </html>
   )
 }

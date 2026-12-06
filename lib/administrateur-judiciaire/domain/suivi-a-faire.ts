@@ -101,11 +101,16 @@ import type { StatutAssemblee, StatutContrat, TypeContrat } from '@/lib/data/ref
  * 🔴 Signalés `aConfirmer` : échéances légales dont la certitude n'est pas TEXTE ; déclaration d'un sinistre de type
  * « Vandalisme » ou « Bris de glace » (un vol a pu y être rangé) ; déclaration d'un sinistre « Charges Impayées »,
  * « Loyers Impayés » (assurance crédit possible, L. 111-1 : prescription aussi) ou « Catastrophes naturelles » (délai
- * propre), avec sa raison (sinistres.REGIMES_A_CONFIRMER) ; les dommages-ouvrage n'y sont plus : règle propre, sans
- * marque (J67, R52). Les 21 jours francs de convocation (décompte de votes-ag.ts) sont confirmés (J5).
+ * propre) tant que la date de publication de l'arrêté n'est pas saisie, avec sa raison (sinistres.REGIMES_A_CONFIRMER) ;
+ * les dommages-ouvrage n'y sont plus : règle propre, sans marque (J67, R52). Les 21 jours francs de convocation
+ * (décompte de votes-ag.ts) sont confirmés (J5).
  * Sinistres (J67, R49) : déclaration « au plus tard », prescription « au plus tôt », échéances du suivi sans marque
- * (sinistres.reperesDelaisSinistre, C. assur. L. 113-2, 4°, L. 114-1 et L. 114-2) ; le contrat peut allonger le délai de
- * déclaration, jamais modifier la durée de la prescription (L. 114-3).
+ * (sinistres.reperesDelaisSinistre, C. assur. art. L. 113-2, 4°, L. 114-1 et L. 114-2) ; le contrat peut allonger le
+ * délai de déclaration, jamais modifier la durée de la prescription (L. 114-3). Catastrophe naturelle (décision du
+ * 30/11/2026, partie C, F54) : la date de publication de l'arrêté, champ facultatif de la fiche, donne l'échéance
+ * « publication + 30 jours » (C. assur. art. L. 125-2 et D. 125-6), sans marque ; vide, l'élément « à déclarer » reste
+ * daté de la connaissance + cinq jours ouvrés, « à confirmer », libellé « catastrophe naturelle : déclarer dès la
+ * connaissance (D. 125-6) ; date de l'arrêté à saisir ».
  * 🔵 Contentieux (réglage Gestéam : « Commandement depuis n », « Non réglés depuis n », « Soldés ») : les n jours sont des
  * réglages de GESTION du cabinet (DELAIS_SUIVI_CONTENTIEUX, modifiables), jamais des délais légaux ; les délais des voies
  * d'exécution relèvent du moteur de délais. Relances « non réglé » et « soldé, à clore » et échéancier impayé : dossiers
@@ -916,13 +921,21 @@ const A_DECLARER_DES_LA_CONNAISSANCE = 'à déclarer dès la connaissance (L. 11
 
 /**
  * Sans délai (dommages-ouvrage sans délai de la police, J67, R52) : à déclarer dès la connaissance ; sinon date « au plus
- * tard » (J67, R49), ou repère à confirmer avec sa raison quand le minimum légal n'est pas sûr (relecture).
+ * tard » (J67, R49), ou repère à confirmer avec sa raison quand le minimum légal n'est pas sûr (relecture). Catastrophe
+ * naturelle dont la fiche porte la date de publication de l'arrêté (décision du 30/11/2026, partie C, F54) : date « au
+ * plus tard » trente jours après cette publication ; sans cette date, repère à confirmer, « date de l'arrêté à saisir ».
+ * Un délai du contrat qui mène plus loin que ces trente jours n'est pas tu : même date, suivie de « à confirmer » et de
+ * « le contrat peut accorder plus », mention que garde le droit commun (relecture du 01/12/2026).
  */
 const delaiADeclarer = (reperes: ReperesDelaisSinistre): string => {
   if (reperes.desLaConnaissance) return A_DECLARER_DES_LA_CONNAISSANCE
   const date = dateIsoVersFr(reperes.declarationAuPlusTard)
+  if (reperes.publicationArrete !== null) {
+    const auPlusTard = `à déclarer au plus tard le ${date} (${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours après la publication de l'arrêté du ${dateIsoVersFr(reperes.publicationArrete)} ; C. assur. art. L. 125-2 et D. 125-6)`
+    return reperes.declarationAConfirmer === null ? auPlusTard : `${auPlusTard} — à confirmer, ${reperes.declarationAConfirmer}`
+  }
   if (reperes.declarationAConfirmer !== null) return `repère de déclaration du ${date} à confirmer, ${reperes.declarationAConfirmer}`
-  const delai = reperes.delaiDuContrat ? 'délai du contrat ; C. assur. L. 113-2, 4°' : 'minimum légal, C. assur. L. 113-2, 4° ; le contrat peut accorder plus'
+  const delai = reperes.delaiDuContrat ? 'délai du contrat ; C. assur. art. L. 113-2, 4°' : 'minimum légal, C. assur. art. L. 113-2, 4° ; le contrat peut accorder plus'
   return `à déclarer au plus tard le ${date} (${delai})`
 }
 
@@ -946,17 +959,19 @@ const libelleADeclarer = (libelle: string, fiche: FicheSinistre, reperes: Repere
 
 /** Libellé « prescription au plus tôt » (J67, R49), suivi de la raison s'il reste à confirmer (garantie impayés). */
 const libellePrescription = (libelle: string, reperes: ReperesDelaisSinistre): string =>
-  `${libelle} — prescription au plus tôt le ${dateIsoVersFr(reperes.prescription)} (C. assur. L. 114-1 ; peut être repoussée par une interruption, L. 114-2)` +
+  `${libelle} — prescription au plus tôt le ${dateIsoVersFr(reperes.prescription)} (C. assur. art. L. 114-1 ; peut être repoussée par une interruption, L. 114-2)` +
   (reperes.prescriptionAConfirmer === null ? '' : ` — à confirmer, ${reperes.prescriptionAConfirmer}`)
 
 /**
  * Sinistre en cours : déclaration au plus tard tant qu'il n'est pas déclaré, et prescription au plus tôt (sinistres.ts) —
  * deux échéances (J67, R49) : le contrat peut allonger le délai de déclaration, jamais la durée de la prescription
- * (C. assur. L. 114-3). Restent `aConfirmer` : la déclaration d'un type sous lequel un vol a pu être rangé (J67, R49) ;
- * relecture de R49, celle d'un type au délai propre ou non établi (garantie impayés, catastrophe naturelle) et la
- * prescription de la garantie impayés (sinistres.REGIMES_A_CONFIRMER). Dommages-ouvrage, règle propre (J67, R52), sans
- * marque : sans délai de la police, élément « à déclarer » daté du jour de la connaissance, sans repère de cinq jours
- * ouvrés ; avec un délai de la police, ce délai.
+ * (C. assur. art. L. 114-3). Restent `aConfirmer` : la déclaration d'un type sous lequel un vol a pu être rangé (J67, R49) ;
+ * relecture de R49, celle d'un type au délai propre ou non établi (garantie impayés, catastrophe naturelle sans date de
+ * publication de l'arrêté) et la prescription de la garantie impayés (sinistres.REGIMES_A_CONFIRMER). Catastrophe
+ * naturelle dont la fiche porte cette date (F54) : échéance « publication + 30 jours », sans marque, sauf un délai du
+ * contrat qui mène plus loin (même échéance, « à confirmer » : le contrat peut accorder plus). Dommages-ouvrage,
+ * règle propre (J67, R52), sans marque : sans délai de la police, élément « à déclarer » daté du jour de la
+ * connaissance, sans repère de cinq jours ouvrés ; avec un délai de la police, ce délai.
  * Indemnité différée non réglée : à réclamer depuis le règlement de l'indemnité immédiate (à défaut le rapport, la
  * déclaration, la survenance) ; c'est un suivi de gestion, pas un repère légal. Sans date de suivi, une phase saisie qui
  * suit la déclaration garde l'élément « à déclarer » (même critère du réglage), libellé « déclaration non datée … : à

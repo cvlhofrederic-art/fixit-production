@@ -1,12 +1,12 @@
 // tests/components/vitfixsignal/logo-espace-cabinet.test.tsx
 //
 // Logo d'un cabinet client dans l'espace du cabinet (demande du 13/11/2026 ; brouillon soumis à Frédéric) :
-//   - connexion professionnelle (vitfix.io/<identifiant>/connexion/) : le logo À LA PLACE de l'icône dorée, en haut de
+//   - connexion professionnelle (vitfix.io/<identifiant>/connexion/) : le logo en PREMIER élément de la carte (sans bande, sans logo Vitfix) :
 //     la carte blanche ; nom du cabinet et titre inchangés ;
 //   - ouverture de l'accès (/invitation/) et confirmation d'adresse (/confirmation-adresse/) : le logo en haut de la
 //     carte, au-dessus du titre, dès l'ouverture (avant la lecture du lien) ;
 //   - suivi du gestionnaire (/suivi/) : le logo dans l'en-tête blanc de la page, à partir de 640 px (jamais sur la barre
-//     latérale bleu nuit, où un logo sombre serait illisible), d'après GET /moi ; espace global du super admin : aucun ;
+//     latérale noire, où un logo sombre serait illisible), d'après GET /moi ; espace global du super admin : aucun ;
 //   - texte alternatif = nom du cabinet ; image de la route publique versionnée, dimensions réservées (aucun décalage
 //     au chargement), aucune adresse d'origine transmise (referrerpolicy no-referrer) ;
 // Pages serveur : tests/components/vitfixsignal/logo-pages-espace-cabinet.test.tsx.
@@ -16,7 +16,7 @@
 import React from 'react'
 import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { contexteConnexionCabinetQr } from '@/lib/vitfixsignal/connexion-espace'
+import { CONTEXTE_CONNEXION_GLOBAL_QR, contexteConnexionCabinetQr } from '@/lib/vitfixsignal/connexion-espace'
 
 const simul = vi.hoisted(() => ({
   getUser: vi.fn(),
@@ -80,7 +80,7 @@ function expectLogo(image: HTMLElement, largeur: number, hauteur: number) {
 }
 
 describe('connexion professionnelle du cabinet', () => {
-  it('le logo À LA PLACE de l’icône dorée, en haut de la carte ; nom du cabinet et titre inchangés', async () => {
+  it('le logo est le PREMIER élément de la carte (sans bande, sans logo Vitfix) ; nom du cabinet et titre inchangés', async () => {
     window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
     const { container } = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET, LOGO)} />)
     await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
@@ -91,6 +91,22 @@ describe('connexion professionnelle du cabinet', () => {
     expect(nom).toHaveTextContent('Cabinet Exemple')
     expect(titre.tagName).toBe('H1')
     expect(screen.getAllByRole('img', { name: 'Cabinet Exemple' })).toHaveLength(1)
+  })
+
+  it('cabinet sans logo : son nom en tête de carte, aucune marque Vitfix ; connexion générale : logo « Vitfix Signal »', async () => {
+    window.history.replaceState(null, '', '/cabinet-exemple/connexion/')
+    const cabinet = render(<ConnexionEspaceQr contexte={contexteConnexionCabinetQr(CABINET, null)} />)
+    await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
+    const carte = cabinet.container.querySelector('.rounded-2xl') as HTMLElement
+    expect(carte.firstElementChild).toHaveTextContent('Cabinet Exemple')
+    expect(carte.textContent).not.toMatch(/vitfix/i)
+    expect(screen.queryByRole('img', { name: /vitfix/i })).toBeNull()
+    cabinet.unmount()
+
+    window.history.replaceState(null, '', '/fr/vitfixsignal/connexion/')
+    render(<ConnexionEspaceQr contexte={CONTEXTE_CONNEXION_GLOBAL_QR} />)
+    await screen.findByRole('heading', { level: 1, name: 'Connexion professionnelle' })
+    expect(screen.getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
   })
 
   it('contexte : clé « logo » seulement quand il y en a un (contexte d’avant sinon)', () => {
@@ -133,7 +149,7 @@ describe('suivi du gestionnaire', () => {
     error: null,
   })
 
-  it('logo de son cabinet (GET /moi) dans l’en-tête blanc de la page ; barre latérale bleu nuit inchangée', async () => {
+  it('logo de son cabinet (GET /moi) dans l’en-tête blanc de la page ; aucun logo de cabinet dans la barre latérale noire', async () => {
     gestionnaire()
     window.history.replaceState(null, '', '/cabinet-exemple/suivi/')
     const { container } = render(<EspaceVitfixSignal cabinet={CABINET} />)

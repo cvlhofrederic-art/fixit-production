@@ -19,7 +19,8 @@ import { type SitemapUrl } from './sitemap-helpers'
 import { DATAS_PT, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES } from './data/seo-pages-data'
-import { SERVICOS_DISTRITO, cobreDistrito, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos } from './data/pt-servicos-distrito'
+import { SERVICOS_DISTRITO, cobreDistrito, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
+import { chantiersPara, dataIsoValida, fotosEquipaPara } from './seo/pt-provas-locais'
 import { SERVICOS_CONCELHO, dataModificacaoConcelho } from './data/pt-servicos-concelho'
 
 export type GroupeSitemapPt = 'servicos' | 'hubs' | 'cidades' | 'blog' | 'paginas'
@@ -118,6 +119,23 @@ export function comPrecoCapoto(metier: string, data: string): string {
   return metier === 'isolamento-termico' ? maisRecente([data, DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS]) : data
 }
 
+/**
+ * Page métier x ville qui affiche des chantiers réels (data/seo/local-proof.json, 5 au plus, avec leur photo) : la date de
+ * mise en production du plus récent affiché (`publicado`, ou `atualizado` pour une photo ou un texte changés) l'emporte. Un
+ * chantier sans date de mise en production ne change pas la date de la page.
+ */
+export function comChantiersGrelha(metier: string, cidade: string, data: string): string {
+  return maisRecente([data, ...chantiersPara(metier, cidade).map(dataChantier)])
+}
+
+/**
+ * Hub métier qui affiche des photos des travaux de l'équipe (data/seo/local-proof.json, clé `fotos_equipa`) : la date de
+ * mise en production la plus récente (`publicado`, ou `atualizado` pour une photo ou un texte changés) l'emporte.
+ */
+export function comFotosEquipa(caminho: string, data: string): string {
+  return maisRecente([data, ...fotosEquipaPara(caminho).flatMap((f) => [f.publicado, f.atualizado]).filter((d) => dataIsoValida(d))])
+}
+
 /** Lot 1 (phase 3) : date du lot 1 pour une page d'un métier d'urgence, sinon la date du groupe. */
 export function dataLote1(metier: string, dataGrupo: string): string {
   return METIERS_URGENCIA.has(metier) ? DATA_FASE_3_LOT_1 : dataGrupo
@@ -203,7 +221,7 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   // Pages de district (lib/data/pt-servicos-distrito.ts) et pages de service d'un concelho (lib/data/pt-servicos-concelho.ts,
   // Águeda) : même fichier que la grille, date propre à chaque page.
   const servicos = [
-    ...getAllPageCombos().map(combo => url(`/pt/servicos/${combo.slug}/`, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city.slug, combo.city.distrito)))),
+    ...getAllPageCombos().map(combo => url(`/pt/servicos/${combo.slug}/`, comChantiersGrelha(combo.service.slug, combo.city.slug, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city.slug, combo.city.distrito))))),
     // Page de district : sa date, ou celle du dernier chantier ajouté ; pages concelho ouvertes par des chantiers réels.
     ...SERVICOS_DISTRITO.map(servico => url(`/pt/servicos/${servico.slug}/`, dataModificacaoDistrito(servico))),
     ...paginasConcelhoDistrito().map(pagina => url(`/pt/servicos/${pagina.slug}/`, pagina.dataModificacao)),
@@ -212,8 +230,12 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   ]
 
   // Hubs des metiersLigados : liens vers les pages de district ; hubs poda-arvores et faz-tudo : FAQ corrigée ; hub
-  // isolamento-termico : prix réel du capoto dans sa réponse « Quanto custa… ».
-  const hubs = SERVICES.map(service => url(`/pt/perto-de-mim/${service.slug}/`, comPrecoCapoto(service.slug, dataHub(service.slug))))
+  // isolamento-termico : prix réel du capoto dans sa réponse « Quanto custa… » ; hub qui affiche des photos des travaux de
+  // l'équipe : date de mise en production de la plus récente.
+  const hubs = SERVICES.map((service) => {
+    const caminho = `/pt/perto-de-mim/${service.slug}/`
+    return url(caminho, comFotosEquipa(caminho, comPrecoCapoto(service.slug, dataHub(service.slug))))
+  })
 
   // Les pages ville d'un distrito couvert par des services de district les lient (carte « Serviços disponíveis ») : date des
   // liens ; la page ville d'un concelho qui a des pages de service propres (Águeda : freguesias corrigées, section qui les

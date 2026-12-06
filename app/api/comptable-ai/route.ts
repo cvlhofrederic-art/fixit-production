@@ -6,6 +6,8 @@ import { logger } from '@/lib/logger'
 import { validateBody, comptableAiRequestSchema } from '@/lib/validation'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
+import { avecLesContasDeLObra, type CoutsVueRentabilite } from '@/lib/btp/contas-obra'
+import { depensesDesContas, lectureDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
 import {
@@ -61,12 +63,31 @@ function segSocialPt(legalForm: unknown): { taxa: number; estatuto: string; rotu
 const REGRA_SS_PT = `${percentPt(TAXA_SS_INDEPENDENTE_PT)} para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); ${percentPt(TAXA_SS_ENI_EIRL_PT)} para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4)`
 
 
+/**
+ * Rentabilité par obra avec les contas d'obra d'une société BTP : la vue v_rentabilite_chantier ne lit que depenses_btp,
+ * la Contabilidade IA y ajoute les contas (lib/btp/contas-obra.ts, 06/12/2026) et Léa doit dire les mêmes chiffres.
+ * Contas illisibles : aucune rentabilité dans le contexte plutôt que des bénéfices surestimés donnés pour justes.
+ */
+async function rentabiliteAvecLesContas(
+  societeId: string, lignes: CoutsVueRentabilite[], contas: LectureDesContas,
+): Promise<CoutsVueRentabilite[]> {
+  try {
+    const lues = await depensesDesContas(supabaseAdmin, societeId, null, contas)
+    return lignes.map(l => avecLesContasDeLObra(l, lues.lignes))
+  } catch (err) {
+    logger.warn('[comptable-ai] contas des obras illisibles, rentabilité retirée du contexte', { error: err instanceof Error ? err.message : String(err) })
+    return []
+  }
+}
+
 // ── Server-side enrichment: fetch BTP data directly from Supabase ──────────
 // Each fetch is wrapped in try/catch so a single failure doesn't break the agent.
 async function enrichCtxFromSupabase(
   userId: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Financial context from frontend with dynamic shape
   ctx: Record<string, any>,
+  /** Société BTP (lectureDesContas) : contas d'obra comptées dans la rentabilité ; null pour l'artisan. */
+  contas: LectureDesContas | null = null,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<Record<string, any>> {
   const enriched = { ...ctx }
@@ -102,6 +123,9 @@ async function enrichCtxFromSupabase(
     enriched._pointages = pointagesRes.data || []
     enriched._chantiers = chantiersRes.data || []
     enriched._rentabilite = rentabiliteRes.data || []
+    if (contas && enriched._rentabilite.length > 0) {
+      enriched._rentabilite = await rentabiliteAvecLesContas(userId, enriched._rentabilite, contas)
+    }
     enriched._devis = devisRes.data || []
     enriched._factures = facturesRes.data || []
     enriched._currentMonthStart = currentMonthStart
@@ -959,7 +983,7 @@ export async function POST(request: NextRequest) {
     }
 
     const rawCtx = financialContext || {}
-    const ctx = await enrichCtxFromSupabase(perimetre.societeId, rawCtx)
+    const ctx = await enrichCtxFromSupabase(perimetre.societeId, rawCtx, lectureDesContas(user, perimetre))
     let systemPrompt = buildSystemPrompt(ctx)
 
     if (locale === 'pt') {

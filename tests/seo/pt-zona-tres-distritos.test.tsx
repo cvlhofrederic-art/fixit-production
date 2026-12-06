@@ -30,7 +30,7 @@ import { BLOG_ARTICLES, CITIES, getAllPageCombos } from '@/lib/data/seo-pages-da
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, dosDistritos, enumerar, nosDistritos, zonaDistritos } from '@/lib/seo/pt-meta'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { prazoDistritoPara, prazoPara } from '@/lib/seo/pt-provas-locais'
-import { getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, comFotosEquipa, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
 import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import provas from '@/data/seo/local-proof.json'
 
@@ -262,11 +262,21 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
       '/pt/blog/capoto-isolamento-termico-quanto-custa/', '/pt/blog/humidade-parede-causas-reparacao/',
     ].sort((a, b) => a.localeCompare(b))
     expect(attendues).toHaveLength(78)
+    // Pages passées depuis à une date plus récente : photos des travaux de l'équipe (hubs, fotos_equipa) ou chantiers réels
+    // publiés (grille) ; elles portent la date de leur mise en production.
+    const depois = (chemin: string) => {
+      const grelha = /^\/pt\/servicos\/(.+)\/$/.exec(chemin)
+      const combo = grelha ? getAllPageCombos().find((c) => c.slug === grelha[1]) : undefined
+      const data = comFotosEquipa(chemin, DATA_ZONA_DISTRITOS)
+      return combo ? comChantiersGrelha(combo.service.slug, combo.city.slug, data) : data
+    }
+    const aindaNoDia = attendues.filter((c) => depois(c) === DATA_ZONA_DISTRITOS)
+    for (const c of attendues.filter((a) => !aindaNoDia.includes(a))) expect(date(c), c).toBe(depois(c))
     // Même jour, même lot : les trois pages d'Águeda qui lient limpeza de telhados (DATA_LIGACOES_AGUEDA_TELHADOS).
     const agueda = ['/pt/servicos/limpeza-de-terrenos-agueda/', '/pt/servicos/terraplanagem-agueda/', '/pt/servicos/poda-arvores-agueda/']
     const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda : []
     const datadas = urls.filter((u) => u.lastModified === DATA_ZONA_DISTRITOS).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
-    expect(datadas).toEqual([...attendues, ...memeJour].sort((a, b) => a.localeCompare(b)))
+    expect(datadas).toEqual([...aindaNoDia, ...memeJour].sort((a, b) => a.localeCompare(b)))
     for (const slug of ['capoto-isolamento-termico-quanto-custa', 'humidade-parede-causas-reparacao']) {
       expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_ZONA_DISTRITOS)
     }

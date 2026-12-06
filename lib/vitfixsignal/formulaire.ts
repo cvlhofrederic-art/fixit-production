@@ -1,13 +1,14 @@
 // ── Formulaire public « Vitfix Signal » : règles du parcours, sans React ─────
 //
 // Tous les champs sont obligatoires (demande du 06/11/2026) : coordonnées (prénom, nom, téléphone,
-// e-mail, bâtiment, étage, numéro de lot) et qualité (propriétaire / locataire). Le reste du parcours est celui
+// e-mail, bâtiment, étage, numéro de lot) ; la qualité (propriétaire / locataire) n'est plus demandée depuis le
+// 04/12/2026. Le reste du parcours est celui
 // du portail copropriétaire : où (logement / parties communes + zone), quel type, description de 10 caractères
 // au moins, urgence. Le bouton d'envoi reste désactivé tant que tout n'est pas rempli ; les erreurs de saisie
 // s'affichent sous le champ quitté. Le choix « même problème / autre problème » face aux signalements déjà faits
 // au même endroit n'entre pas dans ces règles : il n'empêche jamais l'envoi.
 
-import { NUMERO_QR, type LangueSignalementQr, type PrioriteSignalementQr, type QualiteDeclarantQr, type SaisieSignalementQr } from '@/lib/vitfixsignal/types'
+import { NUMERO_QR, type LangueSignalementQr, type PrioriteSignalementQr, type SaisieSignalementQr } from '@/lib/vitfixsignal/types'
 import type { TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import type { TextesCopro } from '@/lib/coproprietaire/textes'
 
@@ -22,7 +23,6 @@ export interface ValeursFormulaireQr {
   batiment: string
   etage: string
   numLot: string
-  qualite: '' | QualiteDeclarantQr
   lieu: LieuQr
   zone: string
   type: string
@@ -31,7 +31,7 @@ export interface ValeursFormulaireQr {
 }
 
 export const VALEURS_INITIALES_QR: ValeursFormulaireQr = {
-  prenom: '', nom: '', telephone: '', email: '', batiment: '', etage: '', numLot: '', qualite: '',
+  prenom: '', nom: '', telephone: '', email: '', batiment: '', etage: '', numLot: '',
   lieu: '', zone: '', type: '', description: '', urgence: '',
 }
 
@@ -72,11 +72,11 @@ export function messageErreurChamp(champ: ChampCoordonnees, erreur: ErreurChamp,
 }
 
 /**
- * Le formulaire peut partir : coordonnées correctes, qualité choisie et parcours complet (lieu, zone, type, description,
+ * Le formulaire peut partir : coordonnées correctes et parcours complet (lieu, zone, type, description,
  * urgence). Zone des parties communes : même règle que signalementQrSchema (vide après nettoyage = manquante).
  */
 export function formulaireComplet(valeurs: ValeursFormulaireQr): boolean {
-  if (Object.keys(erreursCoordonnees(valeurs)).length > 0 || valeurs.qualite === '') return false
+  if (Object.keys(erreursCoordonnees(valeurs)).length > 0) return false
   if (valeurs.lieu === '' || (valeurs.lieu === 'communes' && valeurs.zone.trim() === '')) return false
   return valeurs.type !== '' && valeurs.description.trim().length >= DESCRIPTION_MIN_QR && valeurs.urgence !== ''
 }
@@ -107,7 +107,6 @@ export function construireSaisieQr(
     batiment: texte(valeurs.batiment, 50),
     etage: texte(valeurs.etage, 20),
     numLot: texte(valeurs.numLot, 20),
-    qualiteDeclarant: valeurs.qualite,
     estPartieCommune: communes,
     zoneSignalee: communes ? texte(valeurs.zone, 200) : '',
     typeIntervention: texte(valeurs.type, 100),

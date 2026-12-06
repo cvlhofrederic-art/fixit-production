@@ -165,3 +165,22 @@ describe('ap-03 — aucun compte désigné : le motif, sans repli', () => {
     expect(enMilieuDePhrase(' Réglage illisible. ')).toBe('réglage illisible')
   })
 })
+
+describe('ap-03 — intitulé exact du compte (décision du 26/11/2026, #828 q3)', () => {
+  it('le compte désigné porte l’intitulé enregistré, sans espaces de bord', () => {
+    const avecIntitule = { ...cdc, intitule: '  Administrateur ès qualités, mandat fictif  ' }
+    expect(compteEncaissement(mode('caisse_depots'), [avecIntitule])).toMatchObject({
+      designe: true,
+      banqueId: 'b-cdc',
+      intitule: 'Administrateur ès qualités, mandat fictif',
+    })
+  })
+
+  it('intitulé absent, null ou fait d’espaces : aucun intitulé porté', () => {
+    for (const intitule of [undefined, null, '   ']) {
+      const resultat = compteEncaissement(mode('caisse_depots'), [{ ...cdc, intitule }])
+      expect(resultat).toMatchObject({ designe: true })
+      expect(resultat).not.toHaveProperty('intitule')
+    }
+  })
+})

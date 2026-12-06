@@ -7,8 +7,14 @@ import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
 import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, nosDistritos, METIERS_URGENCIA, URGENCIAS_FRASE } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
-import { metodoPara } from '@/lib/seo/pt-provas-locais'
+import { fotosEquipaPara, metodoPara } from '@/lib/seo/pt-provas-locais'
+import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
+import GaleriaTrabalhosEquipa from '@/components/seo/GaleriaTrabalhosEquipa'
+
+/** Chemin d'un hub, clé des photos des travaux de l'équipe qu'il affiche (data/seo/local-proof.json, `fotos_equipa`). */
+const caminhoHub = (slug: string) => `/pt/perto-de-mim/${slug}/`
 
 // ─────────────────────────────────────────────────────────────
 // HUB MÉTIER : /pt/perto-de-mim/{metier}/ (21 pages)
@@ -43,7 +49,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       siteName: 'VITFIX',
       locale: 'pt_PT',
       type: 'website',
-      images: ogImageMeta({ title, locale: 'pt' }),
+      // Photo réelle des travaux de l'équipe quand le hub en affiche (JPEG de partage), sinon la bannière générique.
+      images: imagemPartilhaChantiers(fotosEquipaPara(caminhoHub(slug))) ?? ogImageMeta({ title, locale: 'pt' }),
     },
     twitter: { card: 'summary_large_image', title, description },
     alternates: { canonical: `https://vitfix.io/pt/perto-de-mim/${slug}/` },
@@ -76,6 +83,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
   const displayName = service.name
   const otherServices = SERVICES.filter(s => s.slug !== service.slug)
   const metodo = metodoPara(service.slug)
+  const fotosEquipa = fotosEquipaPara(caminhoHub(service.slug))
   const paginasDistrito = servicosDistritoLigados(service.slug)
   // Une seule page de district : phrase propre au service, lien au titre de la page (la zone y est dite une fois).
   // Plusieurs : la phrase commune dit la zone, chaque lien ne donne que le service (pas de distritos répétés dans les ancres).
@@ -96,6 +104,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       nome: `${displayName} perto de mim`,
       serviceType: displayName,
       descricao: descricaoPertoDeMim(displayName, service.slug),
+      imagem: imagemPrincipalChantiers(fotosEquipa),
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -106,7 +115,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section
@@ -247,6 +256,10 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           </div>
         </div>
       </section>
+
+      {/* ── TRAVAUX DE L'ÉQUIPE : photos réelles sans lieu, juste sous les travaux du métier, loin de la grille des villes
+          (une photo ne doit pas se lire comme prise dans l'une d'elles). Section blanche entre deux grises ; rien sans photo. ── */}
+      <GaleriaTrabalhosEquipa fotos={fotosEquipa} />
 
       {/* ── URGENCY BLOCK ── */}
       <section id="urgencia" className="py-12 md:py-16">

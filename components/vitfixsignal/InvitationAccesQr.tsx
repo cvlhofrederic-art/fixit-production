@@ -18,7 +18,8 @@ import { Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { motDePasseConforme } from '@/lib/auth/lien-email'
-import { Bouton, CLASSES_SAISIE, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { BandeLogoQr, CLASSES_CARTE_PAGE_QR, CLASSES_SAISIE_QR, CLASSES_TITRE_PAGE_QR, EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import { accepterAccesQr, contesterAccesQr, lireLienAccesQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
 import { TEXTES_INVITATION_ACCES_QR as T } from '@/lib/vitfixsignal/affichage-gestion'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
@@ -190,19 +191,19 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
   }
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center bg-[#F7F4EE] px-4 py-10" lang="fr">
-      <div className="w-full max-w-lg rounded-2xl border border-[#E4DDD0] bg-white p-6 shadow-sm md:p-8">
-        {logo && <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" />}
-        <h1 className="font-serif text-2xl text-[#0D1B2E]">{T.titre}</h1>
+    <EnveloppeApparenceQr variante="public" lang="fr" className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-10">
+      <div className={CLASSES_CARTE_PAGE_QR}>
+        {logo ? <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="mb-5 block max-w-full" /> : <BandeLogoQr />}
+        <h1 className={CLASSES_TITRE_PAGE_QR}>{T.titre}</h1>
         <div className="mt-5 space-y-4">
-          {etat.statut === 'lecture' && <p role="status" className="text-base text-[#4A5E78]">{T.verification}</p>}
+          {etat.statut === 'lecture' && <p role="status" className="text-base text-[#555555]">{T.verification}</p>}
 
           {etat.statut === 'pret' && (
             <>
-              <p className="text-base font-semibold text-[#0D1B2E]">
+              <p className="text-base font-semibold text-[#0D0D0D]">
                 {remplir(T.presentation, { nomCourt: etat.nomCourt, cabinet: etat.cabinet, email: etat.email })}
               </p>
-              <p className="text-base text-[#1F2D3D]">{T.explication}</p>
+              <p className="text-base text-[#333333]">{T.explication}</p>
               {erreurGenerale && <Encadre ton="erreur" role="alert">{erreurGenerale}</Encadre>}
               {demandeRefus ? (
                 <div className="space-y-3">
@@ -228,13 +229,13 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
                         // La règle (aide, puis l'erreur à sa place) est toujours annoncée avec le champ.
                         aria-describedby={`${ID_MOT_DE_PASSE}-aide`}
                         {...(erreurs.motDePasse ? { 'aria-invalid': true } : {})}
-                        className={`${CLASSES_SAISIE} pr-14`}
+                        className={`${CLASSES_SAISIE_QR} pr-14`}
                       />
                       <button
                         type="button"
                         onClick={() => setVoir((v) => !v)}
                         aria-label={voir ? T.masquer : T.afficher}
-                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#4A5E78] hover:text-[#0D1B2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C]"
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#555555] hover:text-[#0D0D0D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0D0D0D]!"
                       >
                         {voir ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                       </button>
@@ -251,11 +252,11 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
                       value={confirmation}
                       onChange={(e) => setConfirmation(e.target.value)}
                       {...attributsErreur(ID_CONFIRMATION, erreurs.confirmation)}
-                      className={CLASSES_SAISIE}
+                      className={CLASSES_SAISIE_QR}
                     />
                   </Champ>
                   <div>
-                    <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D1B2E]">
+                    <label className="flex min-h-[44px] items-center gap-3 text-base text-[#0D0D0D]">
                       <input
                         id={ID_POLITIQUE}
                         ref={refPolitique}
@@ -263,11 +264,11 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
                         checked={politique}
                         onChange={(e) => setPolitique(e.target.checked)}
                         {...attributsErreur(ID_POLITIQUE, erreurs.politique)}
-                        className="h-5 w-5 accent-[#C9A84C]"
+                        className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                       />
                       <span>
                         {T.politique}{' '}
-                        <a href="/fr/confidentialite/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-[#6F5313]">
+                        <a href="/fr/confidentialite/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-[#0D0D0D]">
                           {T.politiqueLien}
                         </a>
                       </span>
@@ -300,6 +301,6 @@ export default function InvitationAccesQr({ identifiant, logo = null }: Readonly
           )}
         </div>
       </div>
-    </div>
+    </EnveloppeApparenceQr>
   )
 }
