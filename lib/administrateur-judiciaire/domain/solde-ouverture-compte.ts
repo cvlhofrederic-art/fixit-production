@@ -81,7 +81,9 @@ import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain
  *   changer ». Seul le refus du compte clôturé s'y applique : n'étant entré dans aucun solde, ce solde d'ouverture n'a
  *   servi au solde compta figé d'aucun arrêté clôturé, et sa date, même lisible, n'est pas lue. La protection des arrêtés
  *   clôturés reste celle d'un solde d'ouverture lisible, retiré ou remplacé, et celle de la date d'un solde saisi à la
- *   place d'un solde illisible.
+ *   place d'un solde illisible. Aucun arrêté n'entrant dans ce contrôle, ce retrait ne les fait pas lire
+ *   (retraitSoldeOuvertureIllisible) : un arrêté illisible sur le compte ne le bloque pas, ni les autres champs du même
+ *   enregistrement, qui se modifiaient avant ce choix (retour de relecture).
  */
 
 /** Solde d'ouverture d'un compte : son solde à la fin du jour `au`, les mouvements de ce jour compris. */
@@ -169,11 +171,19 @@ export interface AvantApresSoldeOuverture {
 }
 
 /**
- * Vrai quand l'enregistrement change le solde d'ouverture du compte : autre montant ou autre date, saisi ou retiré ; ou
- * retrait d'un solde d'ouverture illisible, les deux champs vidés (décision du 28/11/2026, #848 · 9, choix B).
+ * Vrai pour le retrait d'un solde d'ouverture illisible : les deux champs vidés sur un compte qui en porte un (décision du
+ * 28/11/2026, #848 · 9, choix B). Seul le refus du compte clôturé s'y applique ; aucun arrêté n'est à lire pour le
+ * contrôler (voir l'en-tête).
  */
-export const soldeOuvertureChange = ({ avant, avantIllisible, apres }: AvantApresSoldeOuverture): boolean =>
-  !memeSoldeOuverture(avant, apres) || (avantIllisible === true && apres === null)
+export const retraitSoldeOuvertureIllisible = ({ avantIllisible, apres }: AvantApresSoldeOuverture): boolean =>
+  avantIllisible === true && apres === null
+
+/**
+ * Vrai quand l'enregistrement change le solde d'ouverture du compte : autre montant ou autre date, saisi ou retiré ; ou
+ * retrait d'un solde d'ouverture illisible (retraitSoldeOuvertureIllisible).
+ */
+export const soldeOuvertureChange = (avantApres: AvantApresSoldeOuverture): boolean =>
+  !memeSoldeOuverture(avantApres.avant, avantApres.apres) || retraitSoldeOuvertureIllisible(avantApres)
 
 export interface ChangementSoldeOuverture extends AvantApresSoldeOuverture {
   /** Compte clôturé : false. */

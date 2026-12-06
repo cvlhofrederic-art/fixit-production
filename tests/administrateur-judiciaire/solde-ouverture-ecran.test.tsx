@@ -367,6 +367,27 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(lignesComptes()[0].textContent).toContain(euros(428.5))
   })
 
+  it('solde d’ouverture illisible et arrêté illisible sur le compte : « Modifier » change le libellé et retire le solde illisible, sans refus (retour de relecture)', async () => {
+    const { id } = await ajouter()
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await ajDb.rapprochements.add({
+      id: 'arrete-externe',
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      bancaireId: id,
+      statut: 'Clôturé',
+    })
+    await rendre()
+    ouvrirModifier()
+    fireEvent.change(dialogue().getByLabelText('Libellé'), { target: { value: 'Compte de gestion' } })
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    expect(await ajDb.banques.get(id)).toMatchObject({ libelle: 'Compte de gestion', soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    expect(titresAlertes().filter((titre) => titre.includes('non pris en compte'))).toEqual([])
+  })
+
   it('aucun solde d’ouverture illisible : aucun bandeau', async () => {
     await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
     await ajouter({ nature: 'fonds_travaux', libelle: 'Fonds de travaux', iban: IBAN_B })

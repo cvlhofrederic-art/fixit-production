@@ -13,6 +13,7 @@ import {
   refusArreteAvantOuverture,
   refusChangementSoldeOuverture,
   refusDeclotureUnParUn,
+  retraitSoldeOuvertureIllisible,
   soldeOuvertureChange,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
@@ -424,6 +425,14 @@ describe('retrait d’un solde d’ouverture illisible (décision du 28/11/2026,
     expect(soldeOuvertureChange({ avant: null, avantIllisible: true, apres: lisible })).toBe(true)
     expect(soldeOuvertureChange({ avant: lisible, apres: { ...lisible } })).toBe(false)
     expect(soldeOuvertureChange({ avant: lisible, apres: null })).toBe(true)
+  })
+
+  it('retraitSoldeOuvertureIllisible : vrai pour les deux champs vidés sur un solde d’ouverture illisible seulement (aucun arrêté à lire)', () => {
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: true, apres: null })).toBe(true)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: true, apres: lisible })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: false, apres: null })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, apres: null })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: lisible, avantIllisible: false, apres: null })).toBe(false)
   })
 
   it('compte actif : retrait admis, même sous un arrêté clôturé ou en cours (il n’entrait dans aucun solde, ni dans un solde compta figé)', () => {

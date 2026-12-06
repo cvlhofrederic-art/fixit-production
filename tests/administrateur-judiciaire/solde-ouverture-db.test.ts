@@ -450,19 +450,40 @@ describe('retrait d’un solde d’ouverture illisible (décision du 28/11/2026,
     expect(await ajDb.banques.get(id)).toMatchObject({ actif: false, soldeOuvertureCentimes: 100_000 })
   })
 
-  it('arrêté illisible sur le compte : retrait refusé, comme tout changement du solde d’ouverture', async () => {
-    const { id } = await enregistrerCompteBancaire('C2', saisie())
-    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
-    await ajDb.rapprochements.add({
+  /**
+   * Retour de relecture : avant le choix B, « Modifier » enregistré avec les champs vides (ceux qu'affiche la fenêtre pour un
+   * solde illisible) ne touchait pas ce solde, et les autres champs se modifiaient malgré un arrêté illisible. Aucun arrêté
+   * ne dépend d'un solde d'ouverture illisible (il n'entrait dans aucun solde) : les arrêtés ne sont pas lus pour le
+   * retirer, et un arrêté illisible ne bloque ni ce retrait ni les autres champs.
+   */
+  const ajouterArreteIllisible = (banqueId: string) =>
+    ajDb.rapprochements.add({
       id: 'arrete-externe',
       createdAt: '2026-11-01T08:00:00.000Z',
       updatedAt: '2026-11-01T08:00:00.000Z',
       createdBy: null,
       updatedBy: null,
-      bancaireId: id,
+      bancaireId: banqueId,
       statut: 'Clôturé',
     })
-    await expect(enregistrerCompteBancaire('C2', saisie(vide), { id })).rejects.toThrow(/1 arrêté illisible sur ce compte/)
-    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: 100_000 })
+
+  it('arrêté illisible sur le compte : retrait admis, et le libellé changé dans le même enregistrement est gardé', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await ajouterArreteIllisible(id)
+    await enregistrerCompteBancaire('C2', saisie({ libelle: 'Compte de gestion', ...vide }), { id })
+    expect(await ajDb.banques.get(id)).toMatchObject({ libelle: 'Compte de gestion', soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    // L'arrêté illisible reste tel quel : le retrait ne le lit ni ne l'écrit.
+    expect(await ajDb.rapprochements.get('arrete-externe')).toMatchObject({ statut: 'Clôturé' })
+  })
+
+  it('arrêté illisible sur le compte : un solde d’ouverture saisi à la place du solde illisible reste refusé (sa date se contrôle contre les arrêtés)', async () => {
+    const { id } = await enregistrerCompteBancaire('C2', saisie())
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await ajouterArreteIllisible(id)
+    await expect(enregistrerCompteBancaire('C2', saisie({ libelle: 'Autre', ...ouverture('300', '2026-05-01') }), { id })).rejects.toThrow(
+      /1 arrêté illisible sur ce compte/,
+    )
+    expect(await ajDb.banques.get(id)).toMatchObject({ libelle: 'Compte principal', soldeOuvertureCentimes: 100_000 })
   })
 })
