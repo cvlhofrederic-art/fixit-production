@@ -137,7 +137,7 @@ describe('écran : connexion professionnelle, e-mail et mot de passe seulement',
     await rendre()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Connexion professionnelle')
-    expect(screen.getByText('Vitfix Signal')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Vitfix Signal' })).toBeInTheDocument()
     for (const [champ, attendus] of [
       [champEmail(), { type: 'email', name: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'none' }],
       [champMotDePasse(), { type: 'password', name: 'password', autocomplete: 'current-password' }],
@@ -561,6 +561,7 @@ describe('connexion d’un cabinet (PR 2) : contexte avec le cabinet', () => {
     await rendre(cabinet)
     expect(screen.getByText('Cabinet Exemple')).toBeInTheDocument()
     expect(screen.queryByText('Vitfix Signal')).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Vitfix Signal' })).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Connexion professionnelle')
     expect(screen.queryByText(/Google/)).toBeNull()
     expect(screen.queryByText(/Particulier/)).toBeNull()

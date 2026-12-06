@@ -1,5 +1,7 @@
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 
 export type StatutAutomatisation = 'Succès' | 'Partiel' | 'En pause'
@@ -136,7 +138,8 @@ export const AUTOMATISATIONS_PAR_ROLE: AutomatisationRole[] = [
     run: () =>
       `${Math.max(
         1,
-        DEMO_COPROPRIETES.filter((copro) => (copro.statut || '').toLowerCase().includes('notification')).length,
+        // Notification en cours : indicateur calculé, et non plus lu dans le statut (décision du 30/11/2026, F30).
+        DEMO_COPROPRIETES.filter((copro) => indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('notification_en_cours')).length,
       )} notification(s) envoyée(s)`,
   },
 ]

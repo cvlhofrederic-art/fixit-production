@@ -174,6 +174,8 @@ describe('Artisan — Devis « Facturer » propose Totale ou Acompte', () => {
     )
     await waitFor(() => expect(screen.getByText('DEV-2026-100')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    // Règle n° 1 : le champ « Travaux terminés le » (03/12/2026) est réservé à la société BTP.
+    expect(screen.queryByLabelText(/Travaux terminés le/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
     expect(convert).toHaveBeenCalledTimes(1)
     expect((convert.mock.calls[0][0] as { docNumber: string }).docNumber).toBe('DEV-2026-100')

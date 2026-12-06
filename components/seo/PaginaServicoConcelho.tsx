@@ -1,5 +1,6 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import FotoObra from '@/components/seo/FotoObra'
+import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { CITIES } from '@/lib/data/seo-pages-data'
 import type { Fonte, ServicoConcelho } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
@@ -76,6 +77,7 @@ export default function PaginaServicoConcelho({ servico }: Readonly<{ servico: S
           serviceType: servico.tipoServico,
           descricao: descricaoServicoConcelho(servico),
           city,
+          imagem: imagemPrincipalChantiers(chantiers),
         })}
         migalhas={migalhasServicos({ name: servico.h1, url: urlPagina })}
         icon={servico.icon}
@@ -133,11 +135,7 @@ export default function PaginaServicoConcelho({ servico }: Readonly<{ servico: S
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
                 <article key={`${c.mes}-${i}`} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
-                  {c.foto && c.foto_alt && (
-                    <div className="relative w-full aspect-[4/3] bg-warm-gray">
-                      <Image src={c.foto} alt={c.foto_alt} fill sizes="(min-width: 1024px) 472px, (min-width: 768px) 50vw, 100vw" className="object-cover" />
-                    </div>
-                  )}
+                  {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                   <div className="p-5 text-sm text-dark/85 leading-relaxed space-y-1">
                     <p className="font-semibold text-dark">{fraseChantier(c)}</p>
                     {detalhesChantier(c).map((d) => (

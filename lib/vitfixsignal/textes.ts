@@ -2,7 +2,7 @@
 //
 // Le parcours reprend celui de « Signaler un problème » du portail copropriétaire (bloc `demandes` de
 // lib/coproprietaire/textes.ts : où, quel type, description, urgence). Ne figurent ici que les libellés
-// propres au dépôt par QR code : coordonnées obligatoires (bâtiment et qualité compris), adresse proposée d'après
+// propres au dépôt par QR code : coordonnées obligatoires (bâtiment compris), adresse proposée d'après
 // la position, signalements déjà faits au même endroit, confirmation, erreurs. Les textes du tableau de bord (vue
 // super admin) sont en français seulement (lib/vitfixsignal/affichage.ts).
 // PR 3, lot 7 (cahier § 6, droit § 4.5 et art. 13 du RGPD ; décision HF3) : information à la collecte sous le bouton
@@ -21,7 +21,7 @@
 // rendu aussi par la route du dépôt, dans la langue de la page). TEXTES PROPOSÉS, brouillon (portugais à relire, H4).
 
 import { parLangue } from '@/lib/vitfixsignal/bilingue'
-import type { LangueSignalementQr, QualiteDeclarantQr, StatutOuvertQr } from '@/lib/vitfixsignal/types'
+import type { LangueSignalementQr, StatutOuvertQr } from '@/lib/vitfixsignal/types'
 
 /**
  * Information à la collecte lue par le serveur (lib/vitfixsignal/serveur-information.ts) pour la page publique :
@@ -51,8 +51,6 @@ export interface TextesSignalementQr {
   batimentListeAide: string
   etage: string
   numLot: string
-  qualite: string
-  qualites: Record<QualiteDeclarantQr, string>
   votreLogement: string
   copropriete: string
   geolocalisationExplication: string
@@ -131,11 +129,6 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
   },
   etage: { fr: 'Étage', pt: 'Piso' },
   numLot: { fr: 'Numéro de lot', pt: 'Número da fração' },
-  qualite: { fr: 'Vous êtes :', pt: 'Na qualidade de:' },
-  qualites: parLangue({
-    proprietaire: { fr: 'Propriétaire', pt: 'Proprietário' },
-    locataire: { fr: 'Locataire', pt: 'Inquilino' },
-  }),
   votreLogement: { fr: 'votre logement', pt: 'a sua habitação' },
   copropriete: { fr: 'Copropriété', pt: 'Condomínio' },
   geolocalisationExplication: {

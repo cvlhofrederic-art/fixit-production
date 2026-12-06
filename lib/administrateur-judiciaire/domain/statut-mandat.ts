@@ -1,7 +1,9 @@
 import {
   ajouterJours,
   ajouterMois,
+  dateFrVersIso,
   dateIsoVersFr,
+  dateVersIso,
   estAnneeImprobable,
   estDateIsoValide,
   messagePlausibilite,
@@ -66,6 +68,36 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   (mentionArchivesExclus, quand un dossier ouvert à la date est écarté ainsi). Le suivi du jour (portefeuille,
  *   « à faire », demandes, échéances, Fixy) lit le statut courant, sans date de référence. La date de fin de mission sert
  *   aussi à la règle des cinq ans (L. 1965 art. 29-1, IV).
+ * - Décision du 30/11/2026 (questions produit, F30) : un seul champ « statut », limité aux cinq valeurs Gestéam. Un
+ *   mandat est créé « En gestion » (STATUT_MANDAT_A_LA_CREATION ; db/donnees-store.ts et données de démonstration), et
+ *   non plus « En cours » ; les « En cours » déjà enregistrés sont convertis une seule fois en « En gestion »
+ *   (convertirStatutMaquette, conversionsStatutsMandats ; appliqué au chargement des mandats et tracé au journal
+ *   d'activité, db/donnees-store.ts). « Échéance proche » (« Fin de mission proche » depuis le 02/12/2026, ci-dessous),
+ *   « Prorogation demandée » et « Notification en cours » ne sont plus des statuts : ce sont des indicateurs calculés
+ *   (indicateursMandat) depuis l'échéance de la mission, la demande de prorogation datée (Mandat.prorogationDemandeeLe)
+ *   et l'état de la notification de l'ordonnance (Mandat.notifOrdonnance), affichés à côté du statut sans y
+ *   être écrits. Toute autre valeur reste signalée inconnue, et le mandat reste suivi : la lecture du statut
+ *   (lireStatutMandat) ne change pas. 🔵 Choix de VitFix, à confirmer par le référent métier : aucun indicateur n'est
+ *   borné par le statut, ils disent des faits du mandat. Les règles d'affichage sont validées (ci-dessous, 02/12/2026).
+ * - Décision du 02/12/2026 (PR 927, points 3 et 4) : l'indicateur « Échéance proche » s'affiche « Fin de mission proche » sur
+ *   tous les écrans ; « Échéance proche » reste le nom du suivi de la prochaine tâche (domain/suivi-dossiers.ts, 5 jours),
+ *   et celui des statuts de la maquette déjà enregistrés. Règles d'affichage validées par le référent métier : la fin de
+ *   mission est « proche » à 90 jours au plus, jour même compris (seuil de l'écran Ordonnances & missions), et une échéance
+ *   dépassée n'est plus « proche » ; la prorogation est « demandée » à partir de la date de la demande, tant que cette date
+ *   reste enregistrée ; la notification est « en cours » tant que l'état de la notification de l'ordonnance est
+ *   « En cours » (« À notifier » ne l'est pas). Reste à faire, la couleur de l'échéance d'après la seule date : autre PR.
+ * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
+ *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
+ *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
+ *   l'archivage est refusé, sauf si le responsable saisit un motif (par exemple « dossier repris par le syndic élu ») :
+ *   le motif, la date et l'auteur sont conservés, avec la liste de ce qui restait ouvert. Pourquoi : un mandat archivé
+ *   sort du suivi, un contentieux oublié peut faire perdre un délai. Ce contrôle s'ajoute à la liste de contrôle du
+ *   régime (F31, controlerPassageArchive), sans la remplacer : controlerArchivage enchaîne les deux, pour qu'aucun ne
+ *   soit oublié. 🔵 Choix de VitFix : quand le responsable du mandat est connu (responsableId), le motif d'un autre auteur
+ *   est refusé ; quand il n'est pas désigné, le motif est admis et son auteur tracé. L'auteur se compare par son
+ *   identifiant (auteurId), les messages citent son nom (auteurNom). Domaine seulement, appelé par aucun écran :
+ *   l'archivage n'est pas encore refusé dans l'application ; l'écran du contrôle (liste et saisie du motif) et
+ *   l'enregistrement de la dérogation restent à faire.
  *
  * Droit (relevé Légifrance du 03/11/2026, loi n° 65-557 et décret n° 67-223 en vigueur à cette date) :
  * - AUCUN TEXTE ne définit un statut du mandat ni ne règle sa borne du suivi : recherches « statut du mandat »,
@@ -141,12 +173,6 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  * 🔴 Non établi (questions) :
  * - Référent métier : « En gestion, en clôture » est-elle encore employée au cabinet (non vue en tranche 41) ? VitFix la garde telle
  *   quelle, suivie et lue comme une clôture en cours ; faut-il plutôt la convertir en « En clôture » à l'import ?
- * - Frédéric et le référent métier : `Mandat.statut` porte aujourd'hui des états d'affichage de la maquette (« En cours » à la création,
- *   db/donnees-store.ts ; démonstration, components/administrateur-judiciaire/data/coproprietes.ts), tous signalés
- *   inconnus ici. Faut-il un champ distinct pour le statut Gestéam, ou convertir ces états en « En gestion » ? (schéma et
- *   écrans : hors de ce module.)
- * - Référent métier : faut-il refuser d'archiver un mandat qui a encore des dossiers ouverts (contentieux, sinistre) ou des demandes
- *   en cours, puisqu'ils sortent du suivi ? Aucun contrôle n'est codé.
  */
 
 /** Statuts qui sortent le mandat du portefeuille, du suivi « à faire » et de la balance âgée. */
@@ -373,6 +399,106 @@ export function filtrerMandatsSuivis<T extends { id: string; statut?: string | n
     horsSuivi: mandats.filter((m) => horsSuivi.has(m.id)),
     anomalies,
   }
+}
+
+// ─── Création, conversion des « En cours » et indicateurs calculés (décision du 30/11/2026, questions produit, F30) ───
+
+/** Statut écrit à la création d'un mandat : « En gestion », et non plus l'état « En cours » de la maquette. */
+export const STATUT_MANDAT_A_LA_CREATION: StatutMandat = 'En gestion'
+
+/** État d'affichage que la maquette écrivait à la création : le seul que la décision convertit. */
+const STATUT_MAQUETTE_A_CONVERTIR = 'En cours'
+
+const estStatutAConvertir = (statut: string | null | undefined): statut is string =>
+  typeof statut === 'string' && normaliserEspaces(statut) === STATUT_MAQUETTE_A_CONVERTIR
+
+/**
+ * « En cours » (aux espaces superflus près) devient « En gestion » ; toute autre valeur est rendue telle quelle, sans
+ * correspondance devinée (elle reste signalée inconnue par lireStatutMandat). Idempotent.
+ */
+export function convertirStatutMaquette<T extends string | null | undefined>(statut: T): T | StatutMandat {
+  return estStatutAConvertir(statut) ? STATUT_MANDAT_A_LA_CREATION : statut
+}
+
+export interface ConversionStatutMandat {
+  mandatId: string
+  /** Valeur enregistrée avant la conversion, telle quelle. */
+  avant: string
+  apres: StatutMandat
+}
+
+/** Mandats dont le statut enregistré est à convertir (« En cours ») ; vide une fois la conversion appliquée. */
+export function conversionsStatutsMandats(mandats: readonly { id: string; statut?: string | null }[]): ConversionStatutMandat[] {
+  return mandats.flatMap(({ id, statut }) =>
+    estStatutAConvertir(statut) ? [{ mandatId: id, avant: statut, apres: STATUT_MANDAT_A_LA_CREATION }] : [],
+  )
+}
+
+/** Indicateurs calculés, affichés à côté du statut sans y être écrits ; l'ordre est celui de l'affichage. */
+export const INDICATEURS_MANDAT = ['echeance_proche', 'prorogation_demandee', 'notification_en_cours'] as const
+export type IndicateurMandat = (typeof INDICATEURS_MANDAT)[number]
+
+export const LIBELLES_INDICATEURS_MANDAT: Readonly<Record<IndicateurMandat, string>> = {
+  echeance_proche: 'Fin de mission proche',
+  prorogation_demandee: 'Prorogation demandée',
+  notification_en_cours: 'Notification en cours',
+}
+
+/** Fin de mission « proche » : dans ce nombre de jours au plus, jour même compris (validé, décision du 02/12/2026). */
+export const JOURS_ECHEANCE_PROCHE = 90
+
+/** État de `Mandat.notifOrdonnance` qui fonde l'indicateur « Notification en cours ». */
+const NOTIFICATION_ORDONNANCE_EN_COURS = 'En cours'
+
+/** Faits du mandat qui fondent les indicateurs ; dates ISO. */
+export interface FaitsIndicateursMandat {
+  /** Échéance de la mission (terme fixé par l'ordonnance, prorogations comprises) ; null : non saisie. */
+  echeanceLe: string | null
+  /** Date de la demande de prorogation ; absente ou null : aucune demande enregistrée. */
+  prorogationDemandeeLe?: string | null
+  /** État enregistré de la notification de l'ordonnance (valeur libre de `Mandat.notifOrdonnance`). */
+  notificationOrdonnance?: string | null
+}
+
+/**
+ * Indicateurs du mandat au jour donné : « Fin de mission proche » (échéance du jour à JOURS_ECHEANCE_PROCHE jours ; une
+ * échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus tard du jour), « Notification en
+ * cours » (état enregistré « En cours », aux espaces près). Aucun n'est écrit dans le statut.
+ */
+export function indicateursMandat(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  verifierDateIso(aujourdhui, 'Date du jour')
+  verifierDateFacultative(faits.echeanceLe, 'Échéance de la mission')
+  verifierDateFacultative(faits.prorogationDemandeeLe, 'Date de la demande de prorogation')
+  const { echeanceLe, prorogationDemandeeLe = null, notificationOrdonnance = null } = faits
+  const actifs: Readonly<Record<IndicateurMandat, boolean>> = {
+    echeance_proche: echeanceLe !== null && echeanceLe >= aujourdhui && echeanceLe <= ajouterJours(aujourdhui, JOURS_ECHEANCE_PROCHE),
+    prorogation_demandee: prorogationDemandeeLe !== null && prorogationDemandeeLe <= aujourdhui,
+    notification_en_cours: notificationOrdonnance !== null && normaliserEspaces(notificationOrdonnance) === NOTIFICATION_ORDONNANCE_EN_COURS,
+  }
+  return INDICATEURS_MANDAT.filter((indicateur) => actifs[indicateur])
+}
+
+/** Champs d'une vue copropriété (base ou démonstration) lus pour les indicateurs : Date locale ou « JJ/MM/AAAA ». */
+export interface VueIndicateursMandat {
+  echeance?: Date | string | null
+  prorogationDemandeeLe?: Date | string | null
+  notifOrdonnance?: string | null
+}
+
+/** Date d'une vue → ISO ; null pour une valeur absente ou illisible (copropriété sans mandat : horodatage de création). */
+const dateDeVueVersIso = (valeur: Date | string | null | undefined): string | null =>
+  typeof valeur === 'string' ? dateFrVersIso(valeur) : dateVersIso(valeur ?? null)
+
+/** Indicateurs d'une copropriété affichée (indicateursMandat) ; une date illisible ne fonde aucun indicateur. */
+export function indicateursDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  return indicateursMandat(
+    {
+      echeanceLe: dateDeVueVersIso(vue.echeance),
+      prorogationDemandeeLe: dateDeVueVersIso(vue.prorogationDemandeeLe),
+      notificationOrdonnance: vue.notifOrdonnance,
+    },
+    aujourdhui,
+  )
 }
 
 // ─── Passages « En clôture » et « Archivé » (décision du 20/11/2026, partie C, F31) ─────────────
@@ -703,4 +829,152 @@ export function controlerPassageArchive(entree: EntreeArchivage, aujourdhui: str
   })
   const motifs = motifsRefusArchivage(entree, points)
   return { archivable: motifs.length === 0, regime: entree.regime, finMissionLe: entree.finMissionLe, points, motifs }
+}
+
+// ─── Dossiers ouverts avant « Archivé » (décision du 30/11/2026, questions produit, F34) ─────────────
+
+/** Ce qui peut rester ouvert sur un mandat ; l'ordre est celui de la décision et du message. */
+export const NATURES_ELEMENT_OUVERT = [
+  'contentieux',
+  'sinistre',
+  'demande_en_cours',
+  'echeance_legale_non_soldee',
+  'fonds_ou_archives_non_remis',
+] as const
+export type NatureElementOuvert = (typeof NATURES_ELEMENT_OUVERT)[number]
+
+const LIBELLES_ELEMENT_OUVERT: Readonly<Record<NatureElementOuvert, string>> = {
+  contentieux: 'contentieux',
+  sinistre: 'sinistre',
+  demande_en_cours: 'demande en cours',
+  echeance_legale_non_soldee: 'échéance légale non soldée',
+  fonds_ou_archives_non_remis: 'fonds ou archives non remis',
+}
+
+/** Élément resté ouvert sur le mandat, donné par l'appelant. */
+export interface ElementOuvertMandat {
+  nature: NatureElementOuvert
+  /** Ce que l'utilisateur lira dans la liste (« Dégât des eaux, cage B »). */
+  libelle: string
+  /** Identifiant de la fiche d'origine, s'il y en a une. */
+  id?: string
+}
+
+/** Auteur du motif : identifiant comparé au responsable du mandat, nom affiché dans les messages. */
+export interface AuteurDerogation {
+  /** Identifiant de l'utilisateur, jamais un nom affiché (celui de RolesMandat.responsableId). */
+  auteurId: string
+  auteurNom: string
+}
+
+/** Motif saisi pour archiver malgré des éléments ouverts, avec sa date et son auteur. */
+export interface DerogationArchivage extends AuteurDerogation {
+  motif: string
+  /** Date ISO de la saisie du motif. */
+  date: string
+}
+
+export interface EntreeDossiersOuverts {
+  elementsOuverts: readonly ElementOuvertMandat[]
+  /** Motif saisi pour passer outre et son auteur ; absent, null ou motif vide : aucun. */
+  derogation?: ({ motif: string } & AuteurDerogation) | null
+  /** Identifiant du responsable du mandat (RolesMandat.responsableId) ; absent ou null : non désigné. */
+  responsableId?: string | null
+}
+
+export interface ControleDossiersOuverts {
+  /** Rien ne reste ouvert, ou un motif a été saisi pour passer outre. */
+  admis: boolean
+  /** Ce qui reste ouvert, regroupé dans l'ordre des natures. */
+  elementsOuverts: ElementOuvertMandat[]
+  /** Motif, date et auteur à conserver ; null : aucun motif n'a été nécessaire, ou l'archivage est refusé. */
+  derogation: DerogationArchivage | null
+  /** Refus qui cite ce qui reste ouvert, ou trace de la dérogation ; null : rien d'ouvert. */
+  message: string | null
+}
+
+function verifierElementsOuverts(elements: readonly ElementOuvertMandat[]): void {
+  for (const element of elements) {
+    if (!NATURES_ELEMENT_OUVERT.includes(element.nature)) throw new Error(`Nature d'élément ouvert inconnue : « ${element.nature} ».`)
+    if (!element.libelle.trim()) throw new Error(`Élément ouvert sans libellé (${LIBELLES_ELEMENT_OUVERT[element.nature]}).`)
+  }
+}
+
+/** Identifiant et nom de l'auteur du motif, tous deux obligatoires. */
+function lireAuteurDerogation(derogation: EntreeDossiersOuverts['derogation']): AuteurDerogation {
+  const auteurId = derogation?.auteurId.trim() ?? ''
+  const auteurNom = normaliserEspaces(derogation?.auteurNom ?? '')
+  const rappel = "le motif, la date et l'auteur sont conservés."
+  if (auteurId === '') throw new Error(`Identifiant de l'auteur du motif attendu : ${rappel}`)
+  if (auteurNom === '') throw new Error(`Nom de l'auteur du motif attendu : ${rappel}`)
+  return { auteurId, auteurNom }
+}
+
+const citerElementsOuverts = (elements: readonly ElementOuvertMandat[]): string =>
+  elements.map((element) => `${LIBELLES_ELEMENT_OUVERT[element.nature]} : ${normaliserEspaces(element.libelle)}`).join(' ; ')
+
+/**
+ * Décision du 30/11/2026 (questions produit, F34) : contrôle des dossiers ouverts avant « Archivé ». Rien d'ouvert :
+ * admis. Sinon refusé, avec la liste de ce qui reste ouvert, sauf motif saisi par le responsable : admis, et le motif,
+ * la date (jour du contrôle) et l'auteur sont rendus pour être conservés. Rien n'est appliqué ni enregistré ici.
+ */
+export function controlerDossiersOuvertsAvantArchivage(entree: EntreeDossiersOuverts, aujourdhui: string): ControleDossiersOuverts {
+  verifierDateIso(aujourdhui, 'Date du jour')
+  verifierElementsOuverts(entree.elementsOuverts)
+  const elementsOuverts = NATURES_ELEMENT_OUVERT.flatMap((nature) => entree.elementsOuverts.filter((element) => element.nature === nature))
+  if (elementsOuverts.length === 0) return { admis: true, elementsOuverts, derogation: null, message: null }
+  const nombre = elementsOuverts.length
+  const liste = citerElementsOuverts(elementsOuverts)
+  const motif = normaliserEspaces(entree.derogation?.motif ?? '')
+  if (motif === '')
+    return {
+      admis: false,
+      elementsOuverts,
+      derogation: null,
+      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Pour archiver quand même, le responsable du mandat saisit un motif (par exemple « dossier repris par le syndic élu ») ; le motif, la date et l'auteur sont conservés.`,
+    }
+  const auteur = lireAuteurDerogation(entree.derogation)
+  const responsableId = entree.responsableId ?? null
+  if (responsableId !== null && auteur.auteurId !== responsableId)
+    return {
+      admis: false,
+      elementsOuverts,
+      derogation: null,
+      message: `Archivage refusé : ${nombre} élément${nombre > 1 ? 's restent ouverts' : ' reste ouvert'} sur le mandat — ${liste}. Motif saisi par ${auteur.auteurNom} : seul le responsable du mandat peut passer outre.`,
+    }
+  return {
+    admis: true,
+    elementsOuverts,
+    derogation: { motif, date: aujourdhui, ...auteur },
+    message: `Archivage admis sur motif du ${dateIsoVersFr(aujourdhui)} (${auteur.auteurNom}) : « ${motif} ». ${nombre} élément${nombre > 1 ? 's restaient ouverts' : ' restait ouvert'} — ${liste}.`,
+  }
+}
+
+export interface EntreeControleArchivage {
+  /** Liste de contrôle du régime (F31). */
+  passage: EntreeArchivage
+  /** Dossiers restés ouverts et motif éventuel (F34). */
+  dossiersOuverts: EntreeDossiersOuverts
+}
+
+export interface ResultatControleArchivage {
+  /** Les deux contrôles sont passés ; l'archivage reste une décision prise à la main par le responsable du mandat. */
+  admis: boolean
+  passage: ControleAvantArchivage
+  dossiersOuverts: ControleDossiersOuverts
+  /** Messages de ce qui empêche d'archiver, la liste de contrôle d'abord ; vide : admis. */
+  refus: string[]
+}
+
+/**
+ * Contrôle unique avant « Archivé » : liste de contrôle du régime (F31, controlerPassageArchive) et dossiers ouverts (F34,
+ * controlerDossiersOuvertsAvantArchivage). Les deux doivent passer ; le motif du responsable ne vaut que pour les dossiers
+ * ouverts, jamais pour la liste de contrôle. Rien n'est appliqué ni enregistré ici.
+ */
+export function controlerArchivage(entree: EntreeControleArchivage, aujourdhui: string): ResultatControleArchivage {
+  const passage = controlerPassageArchive(entree.passage, aujourdhui)
+  const dossiersOuverts = controlerDossiersOuvertsAvantArchivage(entree.dossiersOuverts, aujourdhui)
+  const refus = passage.motifs.map(({ message }) => message)
+  if (!dossiersOuverts.admis && dossiersOuverts.message !== null) refus.push(dossiersOuverts.message)
+  return { admis: passage.archivable && dossiersOuverts.admis, passage, dossiersOuverts, refus }
 }
