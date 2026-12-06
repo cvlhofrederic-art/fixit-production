@@ -40,6 +40,7 @@ import {
   nomDuCompte,
   refusConcurrent,
   refusSiNonModifiable,
+  refusSiNonRetirable,
   peutVoir,
   refusContas,
   refusTailleEnvoi,
@@ -355,13 +356,16 @@ export async function DELETE(request: NextRequest) {
     const fiche = ficheDuCompte(acces, await lireMembres(acces.societeId))
     const conta = await lireConta(acces.societeId, id)
     if (!conta || !peutVoir(acces, fiche, conta)) return refusContas(404, 'introuvable')
-    const refus = refusSiNonModifiable(acces, conta, 'retrait_refuse')
+    // Jamais une conta remboursée, pas même par la gestion : elle annule d'abord le remboursement (peutRetirer).
+    const refus = refusSiNonRetirable(acces, conta, 'retrait_refuse')
     if (refus) return refus
 
     const chemins = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id)?.map(f => f.chemin) ?? []
     // La ligne d'abord (ses justificatifs suivent par cascade) : c'est elle qui ouvre l'accès aux fichiers.
     let requete = supabaseAdmin.from(TABLE_CONTAS).delete().eq('owner_id', acces.societeId).eq('id', conta.id)
-    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id)
+    // Remboursée entre la lecture et le retrait : la conta reste, pour tous.
+    requete = requete.is('rembourse_le', null)
     const { data, error } = await requete.select('id')
     if (error) throw new Error(`retrait de la conta : ${error.message}`)
     if (!data?.length) return await refusConcurrent(acces, conta.id, 'retirer')

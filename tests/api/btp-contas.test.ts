@@ -249,6 +249,66 @@ describe('l’employé (Lecture) : ses contas', () => {
   })
 })
 
+describe('conta remboursée : jamais retirée, ni ses justificatifs, pas même par la gestion (décision du 06/12/2026)', () => {
+  const retirerFichier = async (contaId: string, fichierId: string) =>
+    lire(await FICHIERS.DELETE(appel('DELETE', `/api/btp/contas/${contaId}/fichiers?f=${fichierId}`), contexte(contaId)))
+
+  it('la gestion lit « annulez d’abord le remboursement » (409), la conta reste ; après annulation, elle se retire', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, rembourse_le: '2026-12-03' })
+    expect(await retirer(conta.id)).toMatchObject({ status: 409, corps: { error: 'rembourse_annuler_avant' } })
+    expect(requetes(etat.base, 'contas_btp', 'delete')).toHaveLength(0)
+    expect(etat.base.lignes.contas_btp.map(l => l.id)).toEqual([conta.id])
+    expect((await corriger({ id: conta.id, action: 'annuler_remboursement' })).corps.conta.rembourseLe).toBeNull()
+    expect((await retirer(conta.id)).status).toBe(200)
+    expect(etat.base.lignes.contas_btp).toEqual([])
+  })
+
+  it('remboursée entre la lecture et le retrait par la gestion : 409, la conta reste (condition posée sur le retrait)', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    expect(await retirer(conta.id)).toMatchObject({ status: 409, corps: { error: 'rembourse_annuler_avant' } })
+    expect(requetes(etat.base, 'contas_btp', 'delete')[0]).toMatchObject({ estNul: { rembourse_le: null } })
+    expect(etat.base.lignes.contas_btp.map(l => l.id)).toEqual([conta.id])
+  })
+
+  it('justificatif d’une conta remboursée : la gestion ne le retire pas (409) mais peut en ajouter un', async () => {
+    gerant()
+    const { corps } = await creer({ payePar: 'employe', membreId: FICHE_JOAO })
+    const contaId = corps.conta.id as string
+    await corriger({ id: contaId, action: 'rembourser', date: '2026-12-04' })
+    const [fichier] = etat.base.lignes.contas_btp_fichiers
+    expect(await retirerFichier(contaId, fichier.id as string)).toMatchObject({ status: 409, corps: { error: 'rembourse_annuler_avant' } })
+    expect(etat.base.lignes.contas_btp_fichiers).toHaveLength(1)
+    expect(etat.objets.has(`${SEAU}/${fichier.chemin}`)).toBe(true)
+    const f = new FormData()
+    f.set('fichier', new File([PDF as Uint8Array<ArrayBuffer>], 'fatura.pdf', { type: 'application/pdf' }))
+    expect((await lire(await FICHIERS.POST(appel('POST', `/api/btp/contas/${contaId}/fichiers`, f), contexte(contaId)))).status).toBe(201)
+    expect(etat.base.lignes.contas_btp_fichiers).toHaveLength(2)
+  })
+
+  it('remboursée entre la lecture et le retrait d’un justificatif par la gestion : 409, le justificatif reste', async () => {
+    gerant()
+    const { corps } = await creer({ payePar: 'employe', membreId: FICHE_JOAO })
+    const contaId = corps.conta.id as string
+    const [fichier] = etat.base.lignes.contas_btp_fichiers
+    changerAvantEcriture(2, () => { etat.base.lignes.contas_btp[0].rembourse_le = '2026-12-04' })
+    expect(await retirerFichier(contaId, fichier.id as string)).toMatchObject({ status: 409, corps: { error: 'rembourse_annuler_avant' } })
+    expect(etat.base.lignes.contas_btp_fichiers).toHaveLength(1)
+  })
+
+  it('l’écran le sait : remboursée = modifiable par la gestion, jamais retirable', async () => {
+    gerant()
+    contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, rembourse_le: '2026-12-03', fournisseur: 'Reembolsada' })
+    contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, fournisseur: 'Por reembolsar' })
+    const { corps } = await mois()
+    const par = (nom: string) => corps.contas.find((c: { fournisseur: string }) => c.fournisseur === nom)
+    expect(par('Reembolsada')).toMatchObject({ modifiable: true, retirable: false })
+    expect(par('Por reembolsar')).toMatchObject({ modifiable: true, retirable: true })
+  })
+})
+
 describe('écritures concurrentes : la conta change entre la lecture et l’écriture', () => {
   const champs = { date: '2026-12-02', categorie: 'carburant', valeur: '99', payePar: 'employe', membreId: FICHE_JOAO }
 

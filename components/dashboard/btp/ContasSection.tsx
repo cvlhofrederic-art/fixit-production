@@ -8,6 +8,7 @@ import { useBTPData } from '@/lib/hooks/use-btp-data'
 import {
   FILTRES_VIDES,
   dateDuJour,
+  dateParDefautConta,
   estChantierOuvert,
   filtrerContas,
   moisDe,
@@ -117,6 +118,17 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
     rechargerAnnee()
   }, [mois, rechargerAnnee])
 
+  /**
+   * Conta enregistrée (nouvelle ou modifiée). Datée d'un autre mois que celui affiché : l'écran passe à son mois, pour
+   * qu'elle ne disparaisse pas de la vue sans explication (décision du 06/12/2026).
+   */
+  const enregistree = (conta: ContaEcran) => {
+    setFormulaire(null)
+    remplacer(conta)
+    const moisConta = moisDe(conta.date)
+    if (moisConta !== mois && moisConta <= moisDe(dateDuJour())) changerMois(moisConta)
+  }
+
   const fichiersChanges = useCallback((contaId: string, fichiers: FichierContaEcran[]) => {
     setDonnees(d => (d ? { ...d, contas: d.contas.map(c => (c.id === contaId ? { ...c, fichiers } : c)) } : d))
   }, [])
@@ -223,7 +235,8 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         <FormulaireConta isPt={isPt} conta={formulaire === 'nouvelle' ? null : formulaire} gestion={gestion}
           membres={donnees?.membres ?? []} chantiers={donnees?.chantiers ?? chantiersDuCompte}
           onFermer={() => setFormulaire(null)}
-          onEnregistree={(conta) => { setFormulaire(null); remplacer(conta) }}
+          dateParDefaut={dateParDefautConta(mois, dateDuJour())}
+          onEnregistree={enregistree}
           onFichiersChanges={fichiersChanges} />
       )}
 

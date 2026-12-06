@@ -37,7 +37,7 @@ const conta = (champs: Partial<ContaEcran> = {}): ContaEcran => {
   return {
     id: `c0ffee00-0000-4000-8000-${String(rang).padStart(12, '0')}`, date: '2026-12-03', categorie: 'peage', valeur: 12.4,
     fournisseur: 'Brisa A1', description: null, chantierId: null, chantierTitre: null, payePar: 'societe', rembourseLe: null,
-    nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true,
+    nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true, retirable: true,
     fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 2000 }], creeLe: `2026-12-03T10:00:0${rang % 10}Z`, ...champs,
   }
 }
@@ -241,6 +241,52 @@ describe('Contas — o escritório', () => {
     await screen.findByText('Galp')
     expect(screen.queryByRole('button', { name: 'Exportar (CSV)' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Descarregar o mês/ })).toBeNull()
+  })
+
+  it('conta reembolsada : nem « Apagar » nem retirar um comprovativo, mesmo para o escritório (anular primeiro o reembolso)', async () => {
+    const reembolsada = conta({
+      fournisseur: 'Hotel Aveiro', categorie: 'hebergement', valeur: 60, payePar: 'employe', rembourseLe: '2026-12-02',
+      propre: false, retirable: false,
+    })
+    mois = { ...mois, gestion: true, membres: [], contas: [reembolsada] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Hotel Aveiro')
+    expect(screen.getByRole('button', { name: 'Anular reembolso' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Editar/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Apagar' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const dialogo = screen.getByRole('dialog')
+    expect(within(dialogo).getByRole('button', { name: /talao\.jpg/ })).toBeTruthy()
+    expect(within(dialogo).queryByRole('button', { name: /^Retirar/ })).toBeNull()
+    expect(within(dialogo).getByText(/os comprovativos ficam guardados/)).toBeTruthy()
+  })
+
+  it('mês passado : a nova conta propõe o último dia desse mês', async () => {
+    mois = { ...mois, gestion: true, membres: [] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }))
+    expect(await screen.findByText(/novembro de 2026/i)).toBeTruthy()
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog')
+    expect((within(dialogo).getByLabelText(/Data da despesa/) as HTMLInputElement).value).toBe('2026-11-30')
+  })
+
+  it('conta guardada com a data de outro mês : o ecrã passa para esse mês (a conta não desaparece)', async () => {
+    mois = { ...mois, gestion: true, membres: [] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog')
+    expect((within(dialogo).getByLabelText(/Data da despesa/) as HTMLInputElement).value).toBe('2026-12-04')
+    fireEvent.change(within(dialogo).getByLabelText(/Data da despesa/), { target: { value: '2026-11-15' } })
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '7,50' } })
+    reponseEcriture = { status: 201, corps: { conta: conta({ date: '2026-11-15', valeur: 7.5, fournisseur: 'Parque Trindade' }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/novembro de 2026/i)).toBeTruthy()
+    await waitFor(() => expect(appels.some(a => a.methode === 'GET' && a.url.includes('mois=2026-11'))).toBe(true))
   })
 
   it('base de dados por atualizar : aviso, e nenhuma conta nova possível', async () => {

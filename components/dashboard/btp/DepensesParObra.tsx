@@ -13,7 +13,8 @@ import {
 // pro_societe seulement), demande de Frédéric du 29/11/2026 : « despesas Gasolina, despesas materiais et portagens…
 // comme ça on peut voir exactement où on a dépensé quoi par chantier ».
 // Lecture seule : les dépenses se saisissent dans la fiche de chaque obra (Obras, components/dashboard/btp/
-// DepensesObraEditeur.tsx) et sont enregistrées hors IVA récupérable (depenses_btp). Elles ne sont PAS ajoutées aux
+// DepensesObraEditeur.tsx) et sont enregistrées hors IVA récupérable (depenses_btp) ; les contas rattachées à une obra
+// s'y ajoutent à la lecture, hors IVA récupérable elles aussi (lib/btp/contas-obra.ts, 06/12/2026). Elles ne sont PAS ajoutées aux
 // charges de cet écran, qui a sa propre liste (stockage du navigateur) : les compter deux fois fausserait le résultat.
 // Seules les dépenses rattachées à une obra figurent ici : les autres (frais généraux repris de cette même liste du
 // navigateur, dépenses d'une obra supprimée) apparaîtraient deux fois sur l'onglet, sous un « s/ IVA » qu'elles n'ont

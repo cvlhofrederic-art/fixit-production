@@ -220,6 +220,24 @@ describe('Obras — achats de matériaux et rentabilité hors TVA', () => {
     expect(etat.retraits).toEqual([{ table: 'depenses', id: 'd1' }])
   })
 
+  it('note de frais rattachée à l’obra (06/12/2026) : comptée, marquée, sans bouton de suppression', async () => {
+    etat.tables.depenses = [
+      { id: 'd1', chantier_id: 'c-villa', category: 'materiaux', amount: 1000, date: '2026-11-30', label: 'Ciment' },
+      {
+        id: 'conta:c1', chantier_id: 'c-villa', category: 'materiaux', amount: 100, date: '2026-12-01', label: 'Brico Dépôt',
+        notes: null, origine: 'conta', conta_id: 'c1', conta_categorie: 'materiaux', employe: 'Paul Durand', valeur_paga: 120,
+      },
+    ]
+    await monter()
+    // Achats de l'obra : la dépense saisie et la note de frais (hors TVA), plus d'estimation.
+    expect(screen.getByText(/Matériaux 1\s100 €/)).toBeTruthy()
+    await ouvrirFiche()
+    expect(screen.getByText('Note de frais · Paul Durand').getAttribute('title')).toContain('payé 120,00 € TTC')
+    expect(screen.getByRole('button', { name: 'Supprimer la dépense Ciment' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Supprimer la dépense Brico Dépôt' })).toBeNull()
+    expect(screen.getByText(/ne les saisissez pas une seconde fois/)).toBeTruthy()
+  })
+
   it('autre dépense (location de matériel) : enregistrée dans sa catégorie, déduite du résultat sans toucher aux matériaux', async () => {
     await monter()
     await ouvrirFiche()

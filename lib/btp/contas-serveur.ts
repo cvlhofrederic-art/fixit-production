@@ -129,6 +129,22 @@ export function peutModifier(acces: AccesContas, ligne: Pick<LigneConta, 'auteur
   return acces.gestion || (ligne.auteur_id === acces.user.id && !ligne.rembourse_le)
 }
 
+/**
+ * Retirer la conta ou l'un de ses justificatifs (décision du 06/12/2026, « méthode pro ») : jamais une conta remboursée,
+ * pas même par la gestion — le remboursement payé garde sa trace et sa pièce. La gestion annule d'abord le remboursement,
+ * puis retire. Hors remboursement, la règle de la modification.
+ */
+export function peutRetirer(acces: AccesContas, ligne: Pick<LigneConta, 'auteur_id' | 'rembourse_le'>): boolean {
+  return !ligne.rembourse_le && peutModifier(acces, ligne)
+}
+
+/** Refus d'un retrait (conta ou justificatif) : remboursée (la gestion doit annuler le remboursement), ou d'un autre auteur. */
+export function refusSiNonRetirable(acces: AccesContas, ligne: Pick<LigneConta, 'auteur_id' | 'rembourse_le'>, code: string): NextResponse | null {
+  if (peutRetirer(acces, ligne)) return null
+  if (ligne.rembourse_le && acces.gestion) return refusContas(409, 'rembourse_annuler_avant')
+  return refusContas(403, ligne.rembourse_le ? 'deja_rembourse' : code)
+}
+
 /** Refus d'une écriture que ce compte ne peut pas faire sur la conta (remboursée, ou d'un autre auteur) ; sinon null. */
 export function refusSiNonModifiable(acces: AccesContas, ligne: Pick<LigneConta, 'auteur_id' | 'rembourse_le'>, code: string): NextResponse | null {
   if (peutModifier(acces, ligne)) return null
@@ -141,7 +157,8 @@ export function refusSiNonModifiable(acces: AccesContas, ligne: Pick<LigneConta,
  */
 export async function refusConcurrent(acces: AccesContas, contaId: string, action: string): Promise<NextResponse> {
   if (!(await lireConta(acces.societeId, contaId))) return refusContas(404, 'introuvable')
-  return refusContas(409, action === 'rembourser' ? 'rien_a_rembourser' : 'deja_rembourse')
+  if (action === 'rembourser') return refusContas(409, 'rien_a_rembourser')
+  return refusContas(409, acces.gestion && action === 'retirer' ? 'rembourse_annuler_avant' : 'deja_rembourse')
 }
 
 /**
@@ -149,13 +166,15 @@ export async function refusConcurrent(acces: AccesContas, contaId: string, actio
  * remboursée) porte sur cette écriture même : remboursée entre la lecture et l'ajout ou le retrait d'une photo, la conta
  * ne bouge plus. Rend null si le justificatif peut suivre, sinon le refus.
  */
-export async function reserverEcriture(acces: AccesContas, contaId: string): Promise<NextResponse | null> {
+export async function reserverEcriture(acces: AccesContas, contaId: string, retrait = false): Promise<NextResponse | null> {
   let requete = supabaseAdmin.from(TABLE_CONTAS).update({ updated_at: new Date().toISOString() })
     .eq('owner_id', acces.societeId).eq('id', contaId)
-  if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+  if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id)
+  // Retrait d'un justificatif : pour tous, la conta ne doit pas avoir été remboursée entre-temps (peutRetirer).
+  if (!acces.gestion || retrait) requete = requete.is('rembourse_le', null)
   const { data, error } = await requete.select('id')
   if (error) throw new Error(`date de modification de la conta : ${error.message}`)
-  return data?.length ? null : refusConcurrent(acces, contaId, 'modifier')
+  return data?.length ? null : refusConcurrent(acces, contaId, retrait ? 'retirer' : 'modifier')
 }
 
 /** Une conta de la société, ou null ; MigrationRequise si la table n'existe pas. */
@@ -229,6 +248,7 @@ export async function contasPourEcran(acces: AccesContas, lignes: readonly Ligne
     chantierTitre: l.chantier_id ? titres.get(l.chantier_id) ?? null : null,
     propre: l.auteur_id === acces.user.id,
     modifiable: peutModifier(acces, l),
+    retirable: peutRetirer(acces, l),
   }))
 }
 

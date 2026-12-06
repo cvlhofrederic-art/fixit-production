@@ -66,6 +66,19 @@ export function montantHorsIva(montant: number, tauxIvaPct: number): number {
   return arrondi2(montant / (1 + taux / 100))
 }
 
+/** Taux d'IVA d'un montant payé, et part de cette IVA qui se récupère (1 = toute, 0 = rien). */
+export interface RegleIva { taux: number; deductible: number }
+
+/**
+ * Coût réel hors IVA récupérable d'un montant payé : 123 € à 23 % → 100 € ; à 23 % déductible à 50 % → 111,50 € ;
+ * IVA non déductible (taux 0 ou part 0) → 123 €. Arrondi au centime. Sert à la fiche de l'obra
+ * (components/dashboard/btp/DepensesObraEditeur.tsx) et aux contas rattachées à une obra (lib/btp/contas-obra.ts).
+ */
+export function coutHorsIvaRecuperable(paye: number, regle: RegleIva): number {
+  const horsIva = montantHorsIva(paye, regle.taux)
+  return Math.round((paye - (paye - horsIva) * regle.deductible) * 100) / 100
+}
+
 /** Une dépense telle que la route la renvoie (colonnes de depenses_btp), ou telle que le hook la met en forme. */
 export interface DepenseObra {
   id?: string
