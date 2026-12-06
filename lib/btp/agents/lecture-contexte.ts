@@ -101,7 +101,7 @@ async function avecLesContas(
   try {
     const lues = await depensesDesContas(admin, societeId, null, contas)
     return {
-      lignes: fusionnerDepenses<Ligne>(depenses.lignes, lues.lignes as unknown as Ligne[]),
+      lignes: fusionnerDepenses<Ligne>(depenses.lignes, lues.lignes as unknown as Ligne[], { depenses: depenses.coupee, contas: lues.coupee }),
       coupee: depenses.coupee || lues.coupee,
     }
   } catch (err) {

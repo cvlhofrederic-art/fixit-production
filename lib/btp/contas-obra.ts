@@ -149,10 +149,20 @@ export function depenseDeLaConta(ligne: LigneContaObra, lecture: LectureContasOb
 
 /**
  * Dépenses de depenses_btp et dépenses venues des contas, en une liste triée comme la route la rend (date la plus
- * récente d'abord). Fusion stable : l'ordre de chacune des deux listes, déjà triées par date, est gardé.
+ * récente d'abord). Fusion stable : l'ordre de chacune des deux listes, déjà triées par date, est gardé. Une liste
+ * coupée à son plafond n'a que ses lignes les plus récentes : rien de plus ancien que sa dernière ligne n'entre dans la
+ * fusion, qui reste « les plus récentes » comme le dit l'avertissement de liste coupée.
  */
-export function fusionnerDepenses<T extends { date?: unknown }>(depenses: readonly T[], contas: readonly T[]): T[] {
+export function fusionnerDepenses<T extends { date?: unknown }>(
+  depensesLues: readonly T[],
+  contasLues: readonly T[],
+  coupees: { depenses?: boolean; contas?: boolean } = {},
+): T[] {
   const date = (l: T) => (typeof l.date === 'string' ? l.date : '')
+  const derniere = (liste: readonly T[], coupee?: boolean) => (coupee && liste.length > 0 ? date(liste[liste.length - 1]) : '')
+  const limite = [derniere(depensesLues, coupees.depenses), derniere(contasLues, coupees.contas)].reduce((a, b) => (a > b ? a : b))
+  const depenses = limite ? depensesLues.filter(l => date(l) >= limite) : depensesLues
+  const contas = limite ? contasLues.filter(l => date(l) >= limite) : contasLues
   const resultat: T[] = []
   let i = 0
   let j = 0

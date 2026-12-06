@@ -141,6 +141,32 @@ describe('GET /api/btp?table=depenses — les contas d’obra s’ajoutent, hors
     expect(requetes(h.base, 'contas_btp', 'select').map(r => r.plage)).toEqual([[0, 999], [1000, 1999]])
   })
 
+  it('conta reprise par la page suivante (une écriture a décalé la liste) : comptée une seule fois', async () => {
+    h.base.maxLignes = 1000
+    const lignes = Array.from({ length: 1200 }, () => conta({ valeur: 1, categorie: 'peage' }))
+    lignes[1000] = { ...lignes[999] }
+    h.base.lignes.contas_btp = lignes
+    const { json } = await lire('?table=depenses')
+    expect((json.depenses as Json[]).filter(d => d.origine === 'conta')).toHaveLength(1199)
+  })
+
+  it('dépenses coupées à 500 : aucune conta plus ancienne que la 500e dépense (la liste reste « les plus récentes »)', async () => {
+    h.base.lignes.depenses_btp = Array.from({ length: 501 }, (_, i) => ({
+      id: `d${i}`, owner_id: SOCIETE, chantier_id: OBRA, category: 'materiaux', amount: 1, date: i < 500 ? '2026-12-01' : '2026-01-01',
+    }))
+    h.base.lignes.contas_btp = [conta({ date_depense: '2026-12-02' }), conta({ date_depense: '2026-06-01' })]
+    const { json } = await lire('?table=depenses')
+    expect((json.depenses as Json[]).filter(d => d.origine === 'conta').map(d => d.date)).toEqual(['2026-12-02'])
+    expect(json.plafondsAtteints).toEqual({ depenses: 500 })
+  })
+
+  it('aucune conta d’obra : ni la fiche ni les réglages de la société ne sont lus', async () => {
+    await lire('?table=depenses')
+    expect(requetes(h.base, 'contas_btp')).toHaveLength(1)
+    expect(requetes(h.base, 'profiles_artisan')).toEqual([])
+    expect(requetes(h.base, 'settings_btp')).toEqual([])
+  })
+
   it('au-delà de 5000 contas d’obra : la liste des dépenses est dite incomplète', async () => {
     h.base.maxLignes = 1000
     h.base.lignes.contas_btp = Array.from({ length: 5001 }, () => conta({ valeur: 1, categorie: 'peage' }))

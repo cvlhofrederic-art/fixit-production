@@ -171,7 +171,10 @@ async function avecLesContas(
 ): Promise<ListeLue> {
   const contas = await depensesDesContas(supabaseAdmin, societeId, chantierId, lecture)
   return {
-    lignes: fusionnerDepenses<Record<string, unknown>>(depenses.lignes, contas.lignes as unknown as Record<string, unknown>[]),
+    lignes: fusionnerDepenses<Record<string, unknown>>(
+      depenses.lignes, contas.lignes as unknown as Record<string, unknown>[],
+      { depenses: depenses.plafondAtteint !== null, contas: contas.coupee },
+    ),
     plafondAtteint: depenses.plafondAtteint ?? (contas.coupee ? PLAFOND_CONTAS_OBRAS : null),
   }
 }

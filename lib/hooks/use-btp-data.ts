@@ -11,6 +11,7 @@ import { messagePlafondAtteint } from '@/lib/btp/plafonds-lecture'
 import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
 import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
 import { formeEnregistree } from '@/lib/btp/calendrier-obra'
+import { estDepenseDeConta, type DepenseObra } from '@/lib/btp/rentabilite-obra'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -837,8 +838,11 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         data = await refresh()
       }
 
-      // If Supabase is empty and localStorage has data → import (skip if refresh failed)
-      if (autoImport && !imported.current && data !== null && data.length === 0 && artisanId) {
+      // If Supabase is empty and localStorage has data → import (skip if refresh failed). Les contas d'obra ajoutées à la
+      // lecture des dépenses (lib/btp/contas-obra.ts) ne sont pas des lignes de depenses_btp : elles n'empêchent pas la
+      // reprise des anciennes dépenses du navigateur.
+      const lignesEnBase = data === null || table !== 'depenses' ? data : data.filter(l => !estDepenseDeConta(l as DepenseObra))
+      if (autoImport && !imported.current && lignesEnBase !== null && lignesEnBase.length === 0 && artisanId) {
         const lsKey = LS_KEYS[table](artisanId)
         // BTP pro : une reprise déjà faite dans ce navigateur, ou déjà tentée pendant cette session, ne repart pas.
         if (ecranBTP && (_reprisesTentees.has(lsKey) || repriseDejaFaite(lsKey))) return

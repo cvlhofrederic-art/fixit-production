@@ -58,7 +58,8 @@ async function recupereIva(admin: SupabaseClient, societeId: string): Promise<bo
 
 /**
  * Contas de la société rattachées à une obra (ou à l'obra demandée), par pages, la plus récente d'abord ; une ligne de
- * plus que le plafond au plus, pour dire la liste coupée.
+ * plus que le plafond au plus, pour dire la liste coupée. Une conta enregistrée ou retirée entre deux pages décale la
+ * suivante : une ligne reprise deux fois n'est gardée qu'une fois (identifiant).
  */
 async function lireContasObras(
   admin: SupabaseClient, societeId: string, chantierId: string | null,
@@ -79,7 +80,8 @@ async function lireContasObras(
     lignes.push(...page)
     if (page.length < PAGE) break
   }
-  return lignes
+  const vues = new Set<string>()
+  return lignes.filter(l => !vues.has(l.id) && vues.add(l.id))
 }
 
 /**
@@ -93,10 +95,10 @@ export async function depensesDesContas(
   chantierId: string | null,
   lecture: LectureDesContas,
 ): Promise<{ lignes: DepenseDeConta[]; coupee: boolean }> {
-  const [brutes, pays, recupere] = await Promise.all([
-    lireContasObras(admin, societeId, chantierId), paysDeLaSociete(admin, societeId), recupereIva(admin, societeId),
-  ])
-  if (brutes === 'absente') return { lignes: [], coupee: false }
+  const brutes = await lireContasObras(admin, societeId, chantierId)
+  // Aucune conta d'obra (le cas de la plupart des lectures) : ni la fiche ni les réglages de la société ne sont lus.
+  if (brutes === 'absente' || brutes.length === 0) return { lignes: [], coupee: false }
+  const [pays, recupere] = await Promise.all([paysDeLaSociete(admin, societeId), recupereIva(admin, societeId)])
   const options = { pays, recupereIva: recupere, detail: lecture.detail }
   const lignes = brutes.slice(0, PLAFOND_CONTAS_OBRAS).flatMap(l => {
     const depense = depenseDeLaConta(l, options)

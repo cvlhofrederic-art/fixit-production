@@ -115,6 +115,14 @@ describe('fusion des dépenses saisies et des contas (liste de la route)', () =>
     expect(fusionnerDepenses(saisies, []).map(l => l.id)).toEqual(['d1', 'd2', 'd3'])
     expect(fusionnerDepenses([], contas).map(l => l.id)).toEqual(['c1', 'c2', 'c3'])
   })
+
+  it('une liste coupée à son plafond : rien de plus ancien que sa dernière ligne (la liste reste « les plus récentes »)', () => {
+    const saisies = [{ id: 'd1', date: '2026-12-05' }, { id: 'd2', date: '2026-12-03' }]
+    const contas = [{ id: 'c1', date: '2026-12-04' }, { id: 'c2', date: '2026-12-03' }, { id: 'c3', date: '2026-10-01' }]
+    expect(fusionnerDepenses(saisies, contas, { depenses: true }).map(l => l.id)).toEqual(['d1', 'c1', 'd2', 'c2'])
+    expect(fusionnerDepenses(contas, saisies, { contas: true }).map(l => l.id)).toEqual(['d1', 'c1', 'c2', 'd2'])
+    expect(fusionnerDepenses(saisies, contas, { depenses: false, contas: false })).toHaveLength(5)
+  })
 })
 
 describe('Contabilidade IA : la vue de rentabilité avec les contas de l’obra', () => {
