@@ -122,6 +122,7 @@ export function Pointage({ langue }: Props) {
   if (chargement) {
     return (
       <main className="ecran ecran-attente">
+        <Marque />
         <p>{texte('chargement', langue)}</p>
       </main>
     )

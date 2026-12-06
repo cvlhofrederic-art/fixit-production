@@ -16,9 +16,13 @@
 
 /* ── Polices ──────────────────────────────────────────────────────────────
    Les mêmes fichiers que le site (public/fonts/design-nouveau), recopiés ici parce que ce sous-projet est bâti par
-   Vite, qui ne sert pas le public/ du site. Licence SIL Open Font License 1.1 : voir polices/LICENCES/.
+   Vite, qui ne sert pas le public/ du site. Licence SIL Open Font License 1.1 : les textes vivent dans
+   apps/equipe/public/LICENCES/, que Vite recopie dans dist/ — l'OFL demande que la licence accompagne la police
+   partout où elle est redistribuée, donc aussi dans le binaire envoyé à l'App Store.
    Elles sont DANS le binaire : aucun appel réseau au lancement, donc rien à attendre sur un chantier sans réseau.
-   Police de secours ajustée sur Arial (mêmes valeurs que next/font) : le texte ne bouge pas à l'arrivée de la vraie. */
+   Police de secours ajustée sur Arial (mêmes valeurs que next/font) : le texte ne saute pas à l'arrivée de la
+   vraie — sur iOS 16.4 et au-delà, qui gère ces descripteurs. En dessous Safari les ignore ; le saut reste de
+   toute façon imperceptible, les polices étant dans le binaire, sans attente de réseau. */
 @font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;
@@ -69,6 +73,10 @@
   --fond: #f7f7f5;
   --carte: #ffffff;
   --bord: #e4e4df;
+  /* Limite des cartes : rien en mode clair (l'ombre suffit sur le fond gris), un filet en mode sombre, où
+     l'ombre ne se voit pas. Un jeton plutôt qu'une règle, pour que le vert « sur place » et le jaune
+     « en cours » continuent de l'emporter (.carte-sur-place / .carte-en-cours, même spécificité, plus bas). */
+  --carte-bord: transparent;
   --noir: #0d0d0d;
   --noir-encre: #ffffff;
   --vert: #19793c;
@@ -107,8 +115,16 @@ body {
   -webkit-touch-callout: none;
 }
 
-input {
+/* Les feuilles de style des navigateurs posent `font` — donc `font-family` — sur les contrôles de formulaire :
+   sans `inherit` ici, boutons, onglets et liens-boutons retombent sur la police du système. Mesuré le 06/12/2026
+   dans un navigateur WebKit : « Arial » sur .bouton et .lien, Plus Jakarta Sans partout ailleurs. Le site échappe
+   au défaut par le preflight de Tailwind (`font: inherit`), que ce sous-projet bâti par Vite n'a pas. */
+input,
+button {
   font-family: inherit;
+}
+
+input {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -132,6 +148,15 @@ input {
   align-items: center;
   justify-content: center;
   color: var(--encre-douce);
+}
+
+/* Les deux écrans centrés verticalement. Sans ceci, un enfant qui rétrécit fait tenir le contenu dans les 100vh
+   de `.ecran` en le rognant, et la page NE DÉFILE PAS : sur un écran court (petit iPhone, mode paysage), le
+   bouton « Entrar » et les liens du bas devenaient inatteignables. Avec `flex: none`, le conteneur grandit avec
+   son contenu, donc le centrage n'a plus rien à rogner et le document défile. */
+.ecran-attente > *,
+.ecran-connexion > * {
+  flex: none;
 }
 
 /* ── Marque ──────────────────────────────────────────────────────────────
@@ -208,7 +233,8 @@ input {
 
 /* Le petit libellé en capitales de la maquette (titres de groupe du menu, en-têtes de la recherche rapide). */
 .champ-libelle {
-  font-size: 12.5px;
+  /* 13,5 px et non les 12,5 de la maquette : en capitales très espacées, sur un écran tenu à bout de bras. */
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -229,7 +255,8 @@ input {
 .champ input:focus {
   outline: none;
   border-color: var(--encre);
-  box-shadow: 0 0 0 3px var(--jaune-doux);
+  /* Le jaune franc, pas le jaune pâle : #fff5c4 sur le fond gris ne fait que 1,03:1, on ne le voit pas. */
+  box-shadow: 0 0 0 3px var(--jaune);
 }
 
 .champ input:focus-visible {
@@ -288,9 +315,12 @@ input {
 .lien {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   background: none;
   border: none;
   padding: 0;
+  /* Cible d'au moins 44 x 44 points (recommandation d'Apple) : la hauteur seule laissait « Sair » trop étroit. */
+  min-width: 44px;
   min-height: 44px;
   font-size: 15px;
   font-weight: 700;
@@ -361,8 +391,8 @@ input {
 
 .carte {
   background: var(--carte);
-  /* Bordure transparente plutôt qu'absente : une carte qui change d'état garde exactement la même taille. */
-  border: 2px solid transparent;
+  /* Bordure toujours là plutôt qu'absente : une carte qui change d'état garde exactement la même taille. */
+  border: 2px solid var(--carte-bord);
   border-radius: var(--rayon);
   box-shadow: var(--ombre-carte);
   padding: 20px;
@@ -413,7 +443,7 @@ input {
 
 .bloc-titre {
   margin: 0 0 12px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -518,12 +548,15 @@ input {
     --fond: #141413;
     --carte: #1f1f1e;
     --bord: #34342f;
-    /* Le noir de la marque reste celui de la maquette : il se détache encore du fond, plus clair. */
+    /* Le noir de la marque reste celui de la maquette. Sur le fond sombre il ne s'en détache plus (1,06:1) :
+       c'est le filet ci-dessous qui en marque la limite, et le logo blanc et jaune y reste parfaitement lisible. */
     --noir: #0d0d0d;
     /* Vert lisible sur fond sombre (contraste ≥ 4,5:1 sur --carte ; #19793c n'atteint que 2,0:1). */
     --vert: #6fdc8c;
     --ombre-carte: none;
     --focus: #ffd200;
+    /* Sans ombre, une carte #1f1f1e sur un fond #141413 ne se distingue plus (1,14:1) : elle prend le filet. */
+    --carte-bord: var(--bord);
   }
 
   .champ input:focus {
@@ -539,12 +572,12 @@ input {
     background: #4a4a46;
   }
 
-  /* L'ombre ne se voit pas sur fond sombre : ce qui n'a que l'ombre pour se détacher reçoit un filet.
-     `.carte` en est exclue à dessein — sa bordure transparente porte le vert « sur place » et le jaune
-     « en cours », qu'un filet gris écraserait (même spécificité, et ce bloc vient après). */
+  /* Ce qui n'a que l'ombre pour se détacher reçoit un filet. Les cartes passent par --carte-bord, pour que le
+     vert « sur place » et le jaune « en cours » l'emportent encore (même spécificité, bloc plus bas). */
   .pointage,
   .message-info,
-  .onglets {
+  .onglets,
+  .marque {
     border: 1px solid var(--bord);
   }
 
@@ -565,6 +598,8 @@ input {
 
 /* ── Mouvements réduits ──────────────────────────────────────────────────── */
 
+/* Aucune règle de cette feuille n'anime ni ne fait transiter quoi que ce soit : ce bloc ne change donc rien à
+   l'écran aujourd'hui. Il est gardé comme garde-fou pour le jour où une transition sera ajoutée. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

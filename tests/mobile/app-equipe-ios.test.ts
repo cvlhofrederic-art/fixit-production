@@ -4,7 +4,7 @@
 // qu'après la fusion : une dérive ne se verrait qu'au moment d'envoyer, ou à la revue d'Apple. Chaque garde
 // ci-dessous reprend un piège réel — les deux envois ratés de Vitfix Pro (22-23/11/2026), un chemin de poste
 // écrit dans Package.swift, une icône avec transparence refusée après dépôt, une autorisation demandée sans texte.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import configEquipe from '@/apps/equipe/capacitor.config'
@@ -215,13 +215,19 @@ describe('mobile-ios-equipa-verif.yml — vérification de PR sans aucun secret'
   it('se déclenche aussi quand change un module du site que l’appli importe, ou le serveur du pointage', () => {
     // Chaque iPhone garde ses écrans : une rupture de /api/btp/pointage casserait les versions installées.
     // On relève les imports « @/… » réels de l'appli : chacun doit être couvert par un chemin du filtre.
+    // Toutes ses sources, et non une liste écrite à la main : un écran ajouté demain, qui importerait un module
+    // du site absent du filtre, ne passerait plus inaperçu.
+    const sources = readdirSync(join(racine, 'apps/equipe/src'), { recursive: true, encoding: 'utf8' })
+      .filter(nom => nom.endsWith('.ts') || nom.endsWith('.tsx'))
+      .map(nom => `apps/equipe/src/${nom.replace(/\\/g, '/')}`)
+    expect(sources.length).toBeGreaterThan(5)
     const imports = new Set<string>()
-    for (const fichier of ['erreurs.ts', 'format.ts', 'position.ts', 'ecrans/Pointage.tsx']) {
-      for (const m of lire(`apps/equipe/src/${fichier}`).matchAll(/from '@\/([^']+)'/g)) imports.add(m[1])
+    for (const fichier of sources) {
+      for (const m of lire(fichier).matchAll(/from '@\/([^']+)'/g)) imports.add(m[1])
     }
     expect(imports.size).toBeGreaterThan(0)
-    for (const module of imports) {
-      const chemin = module.endsWith('.ts') ? module : `${module}.ts`
+    for (const vise of imports) {
+      const chemin = vise.endsWith('.ts') ? vise : `${vise}.ts`
       expect(workflow, `${chemin} n'est pas dans le filtre paths`).toContain(`"${chemin}"`)
     }
     expect(workflow).toContain('"app/api/btp/pointage/**"')

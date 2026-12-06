@@ -28,7 +28,9 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchShowDuration: 1200,
-      backgroundColor: '#FFC107',
+      // Le fond de l'appli depuis le 06/12/2026. L'ambre d'avant ne correspondait ni au fond des écrans ni à
+      // l'image de lancement, qui est claire (logo « VF » sombre et jaune sur fond blanc).
+      backgroundColor: '#F7F7F5',
       showSpinner: false,
       splashFullScreen: true,
       splashImmersive: true,
@@ -38,7 +40,9 @@ const config: CapacitorConfig = {
       // sombre sur le fond clair, texte clair en mode sombre. « DARK » (texte clair) rendait l'heure et la batterie
       // illisibles sur le fond clair de l'appli.
       style: 'DEFAULT',
-      backgroundColor: '#FFC107',
+      // Sans effet sur iOS (la barre d'état y est transparente) ; valeur juste pour le jour où le projet Android
+      // sera échafaudé, où elle sert de fond derrière l'heure et la batterie.
+      backgroundColor: '#F7F7F5',
     },
   },
   ios: {

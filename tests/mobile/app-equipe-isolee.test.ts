@@ -15,8 +15,8 @@
 //
 // Et l'écran de connexion ne doit offrir ni fournisseur tiers (règle 4.8), ni inscription (règle 5.1.1(v)).
 
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import configEquipe from '@/apps/equipe/capacitor.config'
 import configPro from '@/capacitor.config'
@@ -37,6 +37,33 @@ const lireCode = (chemin: string): string =>
       return !nue.startsWith('//') && !nue.startsWith('*') && !nue.startsWith('/*')
     })
     .join('\n')
+
+/** Feuille de style privée de ses commentaires : ceux de styles.css citent des propriétés qu'ils expliquent. */
+const cssSansCommentaires = (chemin: string): string => lire(chemin).replace(/\/\*[\s\S]*?\*\//g, '')
+
+/** Blocs d'une feuille, en [sélecteur, corps]. Suffisant ici : les règles visées sont au premier niveau. */
+const blocsCss = (css: string): [string, string][] =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m): [string, string] => [m[1].trim(), m[2]])
+
+/**
+ * Module désigné par un import, en chemin relatif à la racine, ou null s'il sort du dépôt (paquet npm).
+ * « @/x » part de la racine ; « ./x » et « ../x » du dossier du fichier qui importe.
+ */
+const moduleVise = (depuis: string, cible: string): string | null => {
+  if (!cible.startsWith('@/') && !cible.startsWith('.')) return null
+  const brut = cible.startsWith('@/') ? cible.slice(2) : `${dirname(depuis).replace(/\\/g, '/')}/${cible}`
+  const morceaux: string[] = []
+  for (const morceau of brut.split('/')) {
+    if (morceau === '.' || morceau === '') continue
+    if (morceau === '..') morceaux.pop()
+    else morceaux.push(morceau)
+  }
+  const chemin = morceaux.join('/')
+  for (const suffixe of ['.ts', '.tsx', '/index.ts', '/index.tsx']) {
+    if (existsSync(join(racine, chemin + suffixe))) return chemin + suffixe
+  }
+  return /\.(ts|tsx)$/.test(chemin) && existsSync(join(racine, chemin)) ? chemin : null
+}
 
 /** Fichiers TypeScript d'un dossier, en chemins relatifs à la racine. */
 function fichiersDuSite(dossier: string): string[] {
@@ -227,14 +254,56 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     }
   })
 
-  it('le code de l’appli n’emploie aucune API absente d’iOS 15.0', () => {
-    // « lib » du tsconfig admet ES2022.Array depuis le 06/12/2026 : un import de TYPE met
-    // lib/btp/equipe-par-jour.ts dans le programme vérifié par tsc, sans jamais le mettre dans le binaire.
-    // Ce cas remet la garde que « lib » portait pour les sources PROPRES à l'appli — l'API en question
-    // n'arrive qu'avec iOS 15.4, et IPHONEOS_DEPLOYMENT_TARGET vaut 15.0.
-    const sources = fichiersDuSite('apps/equipe/src')
-    expect(sources.length).toBeGreaterThan(5)
-    expect(sources.filter(f => /\.at\(/.test(lireCode(f)))).toEqual([])
+  it('rien de ce qui entre dans le binaire n’emploie une API absente d’iOS 15.0', () => {
+    // IPHONEOS_DEPLOYMENT_TARGET vaut 15.0 et Array.prototype.at n'arrive qu'avec Safari 15.4. Le périmètre est
+    // le GRAPHE : les écrans de l'appli ET les modules du site qu'ils importent par VALEUR (un `import type`
+    // disparaît au build, lui). Le 06/12/2026, s'en tenir à apps/equipe/src laissait passer un `.at(` dans
+    // components/dashboard/btp/pointage/textes.ts, qui est bel et bien dans le binaire.
+    const vus = new Set<string>()
+    const aVoir = fichiersDuSite('apps/equipe/src')
+    expect(aVoir.length).toBeGreaterThan(5)
+    const fautifs: string[] = []
+    while (aVoir.length > 0) {
+      const fichier = aVoir.pop() as string
+      if (vus.has(fichier)) continue
+      vus.add(fichier)
+      const code = lireCode(fichier)
+      if (/\.at\(/.test(code)) fautifs.push(fichier)
+      // Découpé sur le mot-clé : chaque morceau s'arrête à l'import suivant, donc un import écrit sur
+      // plusieurs lignes (textes.ts le fait) est lu comme les autres. « import type » est sauté : il ne
+      // laisse rien dans le binaire. « import('x') » est pris, lui : un module chargé à la demande y entre.
+      for (const morceau of code.split(/\bimport\b/).slice(1)) {
+        if (/^\s+type\b/.test(morceau)) continue
+        const trouve = /^\s*\(\s*'([^']+)'/.exec(morceau) ?? /^[\s\S]*?from\s*'([^']+)'/.exec(morceau)
+        const vise = trouve ? moduleVise(fichier, trouve[1]) : null
+        if (vise !== null) aVoir.push(vise)
+      }
+    }
+    expect(fautifs).toEqual([])
+    // Le graphe sort bien du sous-projet, sinon ce cas ne prouverait rien de plus que le précédent.
+    expect([...vus]).toContain('components/dashboard/btp/pointage/textes.ts')
+    expect([...vus]).toContain('components/dashboard/btp/pointage/positionSurPlace.ts')
+    expect([...vus]).toContain('lib/geo.ts')
+  })
+
+  it('les boutons et les liens héritent de la police du design', () => {
+    // La police EST le sujet de ce design, et les feuilles des navigateurs posent `font` sur les contrôles de
+    // formulaire : sans `font-family: inherit` visant `button`, tout ce qui est bouton retombe sur la police du
+    // système (mesuré le 06/12/2026 : Arial). Le site y échappe par le preflight de Tailwind, pas ce sous-projet.
+    const blocs = blocsCss(cssSansCommentaires('apps/equipe/src/styles.css'))
+    const herite = blocs.filter(
+      ([selecteur, corps]) =>
+        /(^|,)\s*button\s*(,|$)/.test(selecteur) && /font-family:\s*inherit/.test(corps),
+    )
+    expect(herite.length).toBeGreaterThan(0)
+  })
+
+  it('les licences des polices partent dans le binaire', () => {
+    // L'OFL 1.1 veut que la licence accompagne la police partout où elle est redistribuée. Vite ne recopie que
+    // public/ dans dist/ : laissées à côté des .woff2 dans src/, elles resteraient sur GitHub seulement.
+    for (const nom of ['archivo-OFL.txt', 'plus-jakarta-sans-OFL.txt']) {
+      expect(existsSync(join(racine, `apps/equipe/public/LICENCES/${nom}`)), nom).toBe(true)
+    }
   })
 
   it('texte sombre sur le jaune, même en mode sombre', () => {
