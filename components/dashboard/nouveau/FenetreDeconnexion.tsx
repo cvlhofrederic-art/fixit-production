@@ -1,0 +1,63 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { LogOut } from 'lucide-react'
+import { toast } from 'sonner'
+
+interface FenetreDeconnexionProps {
+  isPt: boolean
+  /** Nom du compte quitté (société ou artisan). */
+  nomCompte: string
+  annuler: () => void
+  /** Déconnexion réelle (handleLogout du tableau de bord : alertes du téléphone annulées, session fermée). */
+  confirmer: () => Promise<void> | void
+}
+
+/** Confirmation de la déconnexion (nouveau design, comme la maquette) : rien ne se ferme sans ce second clic. */
+export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer }: Readonly<FenetreDeconnexionProps>) {
+  const [enCours, setEnCours] = useState(false)
+  const boutonAnnulerRef = useRef<HTMLButtonElement>(null)
+
+  // Le focus va sur « Annuler » (la sortie sans risque) et revient où il était à la fermeture.
+  useEffect(() => {
+    const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    boutonAnnulerRef.current?.focus()
+    return () => { if (precedent && document.contains(precedent)) precedent.focus() }
+  }, [])
+
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape' && !enCours) annuler() }
+    globalThis.addEventListener('keydown', surTouche)
+    return () => globalThis.removeEventListener('keydown', surTouche)
+  }, [annuler, enCours])
+
+  const sortir = async () => {
+    setEnCours(true)
+    try {
+      await confirmer()
+    } catch {
+      setEnCours(false)
+      toast.error(isPt ? 'Não foi possível terminar a sessão. Tente novamente.' : 'La déconnexion a échoué. Réessayez.')
+    }
+  }
+
+  return (
+    <div className="dn-modal" onMouseDown={e => { if (e.target === e.currentTarget && !enCours) annuler() }}>
+      <div className="dn-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dn-modal-t" aria-describedby="dn-modal-d">
+        <span className="dn-modal-ic"><LogOut className="dn-i" aria-hidden="true" /></span>
+        <h2 id="dn-modal-t">{isPt ? 'Terminar sessão?' : 'Se déconnecter ?'}</h2>
+        <p id="dn-modal-d">
+          {isPt ? `Vai sair da conta ${nomCompte} neste dispositivo.` : `Vous allez quitter le compte ${nomCompte} sur cet appareil.`}
+        </p>
+        <div className="dn-modal-a">
+          <button type="button" className="dn-btn" ref={boutonAnnulerRef} onClick={annuler} disabled={enCours}>
+            {isPt ? 'Cancelar' : 'Annuler'}
+          </button>
+          <button type="button" className="dn-btn dn-btn-red" onClick={sortir} disabled={enCours}>
+            {isPt ? 'Sair' : 'Se déconnecter'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

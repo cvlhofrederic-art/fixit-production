@@ -1,0 +1,283 @@
+/**
+ * Menu du nouveau design du tableau de bord pro (06/12/2026). Il doit ouvrir exactement ce qu'ouvre le menu Rétro :
+ * mêmes entrées, dans le même ordre, mêmes libellés, mêmes écrans et mêmes conditions (modules éteints dans
+ * « Modules », droits d'un salarié, dictionnaire selon la langue), pour un artisan (V5SidebarArtisan) comme pour une
+ * société BTP (V5Sidebar), en français et en portugais. Puis ce que la page en tire : pastilles, recherche rapide,
+ * actions rapides selon le menu et les droits, rôle affiché, écran d'un module.
+ */
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: vi.fn(async () => ({ data: { session: null } })),
+      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+    },
+  },
+}))
+
+import V5Sidebar from '@/components/dashboard/V5Sidebar'
+import V5SidebarArtisan from '@/components/dashboard/V5SidebarArtisan'
+import { useModulesConfig, type ModuleDef } from '@/hooks/useModulesConfig'
+import { buildDefaultCategories } from '@/hooks/useModuleCategories'
+import { canAccess, getDefaultPermissionsForRole, ROLE_LABELS, type ProTeamRole } from '@/lib/permissions'
+import { ID_MODULE_DICTIONNAIRE } from '@/lib/dictionnaire-materiaux/disponibilite'
+import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import {
+  actionsRapides, entreeActive, groupeDeLaSection, menuDuNouveauDesign, type GroupeMenuNouveau, type MenuNouveau,
+} from '@/components/dashboard/nouveau/menu-nouveau'
+import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole } from '@/components/dashboard/nouveau/useMenuNouveau'
+
+const t = (cle: string, repli?: string) => repli ?? cle
+const modules = (isPt: boolean): ModuleDef[] => renderHook(() => useModulesConfig('compte-1', t, isPt)).result.current.ALL_MODULES
+
+interface Entree { libelle: string; section: string }
+
+/** Entrées du menu Rétro monté : libellé et écran ouvert au clic, dans l'ordre (la déconnexion n'ouvre aucun écran). */
+function entreesDuMenuRetro(navigateTo: Mock): Entree[] {
+  const entrees: Entree[] = []
+  for (const bouton of screen.getAllByRole('button')) {
+    const libelle = bouton.querySelector('.v5-sb-label')?.textContent
+    if (!libelle) continue
+    navigateTo.mockClear()
+    fireEvent.click(bouton)
+    const section: unknown = navigateTo.mock.calls[0]?.[0]
+    if (typeof section === 'string') entrees.push({ libelle, section })
+  }
+  return entrees
+}
+
+/**
+ * Titres des rubriques du menu Rétro monté qui montrent au moins une entrée : le Rétro garde le titre d'une rubrique
+ * dont tous les modules sont éteints, le nouveau design ne montre pas une rubrique vide.
+ */
+const rubriquesDuMenuRetro = () => [...document.querySelectorAll('.v5-sb-sec')]
+  .filter((rubrique) => rubrique.querySelector('.v5-sb-label'))
+  .map((rubrique) => rubrique.querySelector('.v5-sb-sec-t')?.textContent ?? '')
+
+const entreesDuMenu = (menu: MenuNouveau): Entree[] =>
+  menu.groupes.flatMap((groupe) => groupe.entrees.map((entree) => ({ libelle: entree.libelle, section: entree.section })))
+
+const entree = (menu: MenuNouveau, id: string) => menu.groupes.flatMap((groupe) => groupe.entrees).find((e) => e.id === id)
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+const LANGUES = [['français', false], ['portugais', true]] as const
+
+describe('menu du nouveau design — artisan, comme le menu Rétro (V5SidebarArtisan)', () => {
+  const ETATS_DES_MODULES: ReadonlyArray<readonly [string, (id: string) => boolean]> = [
+    ['tous les modules allumés', () => true],
+    ['devis, factures, conformité et dictionnaire éteints', (id) => !['devis', 'factures', 'wallet', ID_MODULE_DICTIONNAIRE].includes(id)],
+    ['tous les modules éteints', () => false],
+  ]
+  const cas = LANGUES.flatMap(([langue, isPt]) => ETATS_DES_MODULES.map(([etat, actif]) => [langue, etat, isPt, actif] as const))
+
+  it.each(cas)('%s, %s : mêmes rubriques, mêmes entrées, même ordre, mêmes écrans', async (_langue, _etat, isPt, isModuleEnabled) => {
+    const navigateTo = vi.fn()
+    await act(async () => {
+      render(
+        <V5SidebarArtisan
+          activePage="home" navigateTo={navigateTo} handleLogout={vi.fn()} isModuleEnabled={isModuleEnabled}
+          isPt={isPt} pendingBookings={{ length: 0 }} unreadMsgCount={0}
+        />,
+      )
+    })
+    const retro = entreesDuMenuRetro(navigateTo)
+    const menu = menuDuNouveauDesign({ orgRole: 'artisan', isPt, isModuleEnabled, enAttente: 0, nonLus: 0 })
+
+    expect(retro.length).toBeGreaterThan(5)
+    expect(entreesDuMenu(menu)).toEqual(retro)
+    expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
+  })
+})
+
+describe('menu du nouveau design — société BTP, comme le menu Rétro (V5Sidebar)', () => {
+  const COMPTES: ReadonlyArray<readonly [string, { isProGerant: boolean; role?: ProTeamRole; salarieDeTerrain: boolean; espaceSalarie: boolean }]> = [
+    ['gérant', { isProGerant: true, salarieDeTerrain: false, espaceSalarie: false }],
+    ['secrétaire', { isProGerant: false, role: 'SECRETAIRE', salarieDeTerrain: false, espaceSalarie: true }],
+    ['chef de chantier (terrain)', { isProGerant: false, role: 'CHEF_CHANTIER', salarieDeTerrain: true, espaceSalarie: true }],
+  ]
+  const cas = LANGUES.flatMap(([langue, isPt]) => COMPTES.map(([nom, compte]) => [langue, nom, isPt, compte] as const))
+
+  it.each(cas)('%s, %s : mêmes entrées, même ordre, mêmes écrans', async (_langue, _compte, isPt, compte) => {
+    const definitions = modules(isPt)
+    const categories = buildDefaultCategories(definitions)
+    const droits = compte.role ? getDefaultPermissionsForRole(compte.role) : null
+    const proCanAccess = (id: string) => (droits ? canAccess(droits, id) : true)
+    const navigateTo = vi.fn()
+    await act(async () => {
+      render(
+        <V5Sidebar
+          activePage="home" navigateTo={navigateTo} handleLogout={vi.fn()} isProGerant={compte.isProGerant}
+          proCanAccess={proCanAccess} isModuleEnabled={() => true} isPt={isPt} pendingBookings={{ length: 0 }}
+          unreadMsgCount={0} dynamicCategories={categories} definitionsModules={definitions}
+          salarieDeTerrain={compte.salarieDeTerrain} espaceSalarie={compte.espaceSalarie}
+        />,
+      )
+    })
+    const retro = entreesDuMenuRetro(navigateTo)
+    const menu = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, isProGerant: compte.isProGerant,
+      proCanAccess, categories, salarieDeTerrain: compte.salarieDeTerrain, espaceSalarie: compte.espaceSalarie,
+      nouveauxDocuments: 0, definitionsModules: definitions,
+    })
+
+    expect(retro.length).toBeGreaterThan(3)
+    expect(entreesDuMenu(menu)).toEqual(retro)
+    expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
+  })
+
+  it('sans matrice des droits chargée, rien de ce qu’elle garde n’est ouvert à un salarié (comme le menu Rétro)', () => {
+    const definitions = modules(false)
+    const menu = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, isProGerant: false,
+      categories: buildDefaultCategories(definitions), salarieDeTerrain: false, espaceSalarie: true,
+    })
+    expect(entree(menu, 'devis')).toBeUndefined()
+    expect(entree(menu, 'factures')).toBeUndefined()
+    expect(entree(menu, 'settings')).toBeDefined()
+  })
+})
+
+describe('menu du nouveau design — pastilles', () => {
+  it('agenda : réservations en attente ; messagerie : messages non lus et réservations ; rien ailleurs', () => {
+    const menu = menuDuNouveauDesign({ orgRole: 'artisan', isPt: false, isModuleEnabled: () => true, enAttente: 2, nonLus: 3 })
+    expect(entree(menu, 'calendar')?.badge).toBe(2)
+    expect(entree(menu, 'messages')?.badge).toBe(5)
+    expect(entree(menu, 'devis')?.badge).toBeUndefined()
+    const calme = menuDuNouveauDesign({ orgRole: 'artisan', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0 })
+    expect(entree(calme, 'calendar')?.badge).toBeUndefined()
+  })
+
+  it('société BTP : nouveaux documents sur « Mon espace salarié », point « en service » sur Fixy', () => {
+    const salarie = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, isProGerant: false,
+      proCanAccess: () => true, categories: [], salarieDeTerrain: false, espaceSalarie: true, nouveauxDocuments: 4,
+    })
+    expect(entree(salarie, 'espace_salarie')?.badge).toBe(4)
+    expect(entree(salarie, SECTIONS_AGENTS_BTP[0])?.pastille).toBe(true)
+    expect(salarie.groupes.at(-1)).toMatchObject({ id: 'compte', compte: true })
+    const sansDocument = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, categories: [],
+      espaceSalarie: true, nouveauxDocuments: 0,
+    })
+    expect(entree(sansDocument, 'espace_salarie')?.badge).toBeUndefined()
+  })
+})
+
+describe('menu du nouveau design — recherche rapide', () => {
+  it('artisan : chaque entrée du menu une fois, avec sa rubrique, sa description et ses mots-clés', () => {
+    const { groupes, cherchables } = menuDuNouveauDesign({
+      orgRole: 'artisan', isPt: true, isModuleEnabled: () => true, enAttente: 0, nonLus: 0,
+      definitionsModules: [{ id: 'devis', description: 'Criar e enviar orçamentos' }],
+    })
+    expect(cherchables.map((c) => c.id)).toEqual(groupes.flatMap((g) => g.entrees.map((e) => e.id)))
+    expect(cherchables.find((c) => c.id === 'devis')).toMatchObject({
+      libelle: 'Orçamentos', rubrique: 'Comercial', description: expect.stringContaining('Criar e enviar orçamentos'),
+    })
+    // Ancien nom portugais des Serviços (renommés le 17/11/2026) : ceux qui l'ont appris le retrouvent encore.
+    expect(cherchables.find((c) => c.id === 'motifs')?.description).toContain('prestações')
+  })
+
+  it('société BTP : agents IA, rubriques puis bloc Compte, chaque module une fois', () => {
+    const definitions = modules(false)
+    const { cherchables } = menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0, isProGerant: true,
+      proCanAccess: () => true, categories: buildDefaultCategories(definitions), salarieDeTerrain: false,
+      espaceSalarie: false, definitionsModules: definitions,
+    })
+    const ids = cherchables.map((c) => c.id)
+    expect(ids.slice(0, SECTIONS_AGENTS_BTP.length)).toEqual([...SECTIONS_AGENTS_BTP])
+    expect(ids.slice(-3)).toEqual(['settings', 'modules', 'help'])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('menu du nouveau design — entrée active et rubrique ouverte', () => {
+  it('la messagerie couvre « comm_pro » ; côté BTP, Prestations couvre « prestations » et la bibliothèque', () => {
+    expect(entreeActive('artisan', 'messages', 'comm_pro')).toBe(true)
+    expect(entreeActive('artisan', 'motifs', 'motifs')).toBe(true)
+    expect(entreeActive('artisan', 'motifs', 'prestations')).toBe(false)
+    expect(entreeActive('pro_societe', 'motifs', 'prestations')).toBe(true)
+    expect(entreeActive('pro_societe', 'motifs', 'bibliotheque')).toBe(true)
+    expect(entreeActive('pro_societe', 'devis', 'factures')).toBe(false)
+  })
+
+  it('rubrique de l’écran ouvert (rouverte si elle était repliée), aucune pour un écran hors menu', () => {
+    const { groupes } = menuDuNouveauDesign({ orgRole: 'artisan', isPt: false, isModuleEnabled: () => true, enAttente: 0, nonLus: 0 })
+    expect(groupeDeLaSection(groupes, 'artisan', 'comm_pro')).toBe('communication')
+    expect(groupeDeLaSection(groupes, 'artisan', 'settings')).toBe('compte')
+    expect(groupeDeLaSection(groupes, 'artisan', 'inexistante')).toBeNull()
+  })
+})
+
+describe('actions rapides', () => {
+  const groupes = (ids: string[]): GroupeMenuNouveau[] => [
+    { id: 'g', nom: 'G', entrees: ids.map((id) => ({ id, section: id, libelle: id })) },
+  ]
+
+  it('seulement pour un module au menu que le compte peut modifier, dans l’ordre devis, facture, rendez-vous', () => {
+    const ids = (liste: ReturnType<typeof actionsRapides>) => liste.map((action) => action.id)
+    expect(ids(actionsRapides(false, groupes(['calendar', 'factures', 'devis']), () => true))).toEqual(['nouveau_devis', 'nouvelle_facture', 'nouveau_rdv'])
+    expect(ids(actionsRapides(false, groupes(['devis', 'clients']), () => true))).toEqual(['nouveau_devis'])
+    expect(ids(actionsRapides(false, groupes(['devis', 'factures']), (module) => module !== 'devis'))).toEqual(['nouvelle_facture'])
+    expect(ids(actionsRapides(false, groupes([]), () => true))).toEqual([])
+  })
+
+  it('libellés en français et en portugais', () => {
+    const libelles = (isPt: boolean) => actionsRapides(isPt, groupes(['devis', 'factures', 'calendar']), () => true).map((a) => a.libelle)
+    expect(libelles(false)).toEqual(['Nouveau devis', 'Nouvelle facture', 'Nouveau rendez-vous'])
+    expect(libelles(true)).toEqual(['Novo orçamento', 'Nova fatura', 'Nova marcação'])
+  })
+
+  it('« Nouveau rendez-vous » : fenêtre de création ouverte, puis l’agenda', () => {
+    const outils = { navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn() }
+    executerActionRapide('nouveau_rdv', outils)
+    expect(outils.setShowNewRdv).toHaveBeenCalledWith(true)
+    expect(outils.navigateTo).toHaveBeenCalledWith('calendar')
+    expect(outils.setShowNewRdv.mock.invocationCallOrder[0]).toBeLessThan(outils.navigateTo.mock.invocationCallOrder[0])
+  })
+
+  it.each([
+    ['nouveau_devis', 'devis', 'openDevisForm', 'openFactureForm'],
+    ['nouvelle_facture', 'factures', 'openFactureForm', 'openDevisForm'],
+  ] as const)('%s : l’écran %s d’abord, puis le formulaire vierge (comme l’accueil)', (action, ecran, formulaire, autre) => {
+    vi.useFakeTimers()
+    try {
+      const outils = { navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn() }
+      executerActionRapide(action, outils)
+      expect(outils.navigateTo).toHaveBeenCalledWith(ecran)
+      expect(outils[formulaire]).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(50)
+      expect(outils[formulaire]).toHaveBeenCalledTimes(1)
+      expect(outils[formulaire]).toHaveBeenCalledWith()
+      expect(outils[autre]).not.toHaveBeenCalled()
+      expect(outils.setShowNewRdv).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('rôle affiché et écran d’un module', () => {
+  it('rôle du compte dans le menu du compte', () => {
+    expect(libelleDuRole('artisan', false, false, null)).toBe('Artisan')
+    expect(libelleDuRole('artisan', true, false, null)).toBe('Profissional')
+    expect(libelleDuRole('pro_societe', false, true, null)).toBe('Gérant')
+    expect(libelleDuRole('pro_societe', true, true, null)).toBe('Gerente')
+    expect(libelleDuRole('pro_societe', false, false, 'CHEF_CHANTIER')).toBe(ROLE_LABELS.CHEF_CHANTIER.fr)
+    expect(libelleDuRole('pro_societe', true, false, 'CHEF_CHANTIER')).toBe(ROLE_LABELS.CHEF_CHANTIER.pt)
+    expect(libelleDuRole('pro_societe', false, false, null)).toBe('Collaborateur')
+    expect(libelleDuRole('pro_societe', true, false, null)).toBe('Colaborador')
+  })
+
+  it('motifs ouvre « prestations » pour une société BTP seulement (règle n° 1)', () => {
+    expect(sectionDuModuleSelonLeRole('pro_societe', 'motifs')).toBe('prestations')
+    expect(sectionDuModuleSelonLeRole('artisan', 'motifs')).toBe('motifs')
+    expect(sectionDuModuleSelonLeRole('pro_societe', 'devis')).toBe('devis')
+  })
+})

@@ -80,6 +80,8 @@ export function moduleHooksDashboardSimule() {
     bookings: [], setBookings: vi.fn(), savedDocuments: [], setSavedDocuments: vi.fn(),
     pendingBookings: [], completedBookings: [], totalRevenue: 0,
     setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(), setConvertingDevis: vi.fn(),
+    // Fenêtre « nouveau rendez-vous » de l'agenda (ouverte par l'accueil et par la recherche rapide du nouveau design).
+    showNewRdv: false, setShowNewRdv: vi.fn(),
     autoAddClientFromBooking: vi.fn(), transformBookingToDevis: vi.fn(), convertDevisToFacture: vi.fn(),
   }
   return {

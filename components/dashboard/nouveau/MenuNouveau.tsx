@@ -1,0 +1,176 @@
+'use client'
+
+import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
+import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
+import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
+import { IconeModule } from './IconeModule'
+import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
+import { useMenuReduit, useRubriquesRepliees } from './reglages-affichage'
+
+interface MenuNouveauProps {
+  orgRole: RoleMenu
+  groupes: ReadonlyArray<GroupeMenuNouveau>
+  activePage: string
+  navigateTo: (page: string) => void
+  /** Ouvre la fenêtre de confirmation de la déconnexion. */
+  demanderDeconnexion: () => void
+  isPt: boolean
+  /** Menu ouvert sur un petit écran (tiroir). */
+  ouvert: boolean
+  fermer: () => void
+}
+
+interface Bulle {
+  texte: string
+  gauche: number
+  haut: number
+}
+
+/**
+ * Menu latéral du nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : noir, logo VIT FIX, rubriques
+ * repliables, menu réduit aux icônes avec bulles, tiroir sur petit écran. Les entrées viennent de menu-nouveau.ts,
+ * mêmes droits et mêmes écrans que le menu Rétro.
+ */
+export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, demanderDeconnexion, isPt, ouvert, fermer }: Readonly<MenuNouveauProps>) {
+  const [reduit, basculerReduit] = useMenuReduit()
+  const [repliees, basculerRubrique] = useRubriquesRepliees()
+  const [bulle, setBulle] = useState<Bulle | null>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const carte = orgRole === 'pro_societe' ? PRECHARGEMENT_SOCIETE : PRECHARGEMENT_ARTISAN
+  // La rubrique de l'écran ouvert reste dépliée, même repliée auparavant.
+  const rubriqueOuverte = groupeDeLaSection(groupes, orgRole, activePage)
+
+  // Entrée de l'écran ouvert toujours visible dans le menu.
+  useEffect(() => {
+    const actif = navRef.current?.querySelector<HTMLElement>('.dn-item.on')
+    actif?.scrollIntoView?.({ block: 'nearest' })
+  }, [activePage])
+
+  // Échap referme le tiroir (petit écran).
+  useEffect(() => {
+    if (!ouvert) return
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') fermer() }
+    globalThis.addEventListener('keydown', surTouche)
+    return () => globalThis.removeEventListener('keydown', surTouche)
+  }, [ouvert, fermer])
+
+  const tr = (pt: string, fr: string) => (isPt ? pt : fr)
+  const libelleReduire = reduit ? tr('Expandir menu', 'Agrandir le menu') : tr('Recolher menu', 'Réduire le menu')
+
+  /** Bulle du libellé : menu réduit, ou libellé coupé faute de place. */
+  const montrerBulle = (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    const element = e.currentTarget
+    const libelle = element.querySelector<HTMLElement>('.dn-l')
+    const coupe = !!libelle && libelle.scrollWidth > libelle.clientWidth + 1
+    if (!reduit && !coupe) { setBulle(null); return }
+    const r = element.getBoundingClientRect()
+    setBulle({ texte: element.dataset.libelle ?? '', gauche: Math.round(r.right + 12), haut: Math.round(r.top + r.height / 2) })
+  }
+  const cacherBulle = () => setBulle(null)
+
+  const ouvrir = (section: string) => {
+    cacherBulle()
+    navigateTo(section)
+  }
+
+  return (
+    <aside className={`dn-side${reduit ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`} aria-label="Menu principal">
+      <button type="button" className="dn-brand" onClick={() => ouvrir('home')} aria-label={isPt ? 'Vitfix, ir para o Painel' : 'Vitfix, aller au tableau de bord'}>
+        <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>
+        <span className="dn-logo-mini" aria-hidden="true">V<b>F</b></span>
+      </button>
+
+      <nav className="dn-nav" ref={navRef} aria-label={isPt ? 'Módulos' : 'Modules'} onScroll={cacherBulle}>
+        {groupes.map(groupe => {
+          const replie = repliees.has(groupe.id) && groupe.id !== rubriqueOuverte
+          return (
+            <div key={groupe.id} className={`dn-grp${replie ? ' closed' : ''}${groupe.compte ? ' dn-grp-compte' : ''}`}>
+              <button
+                type="button"
+                className="dn-grp-h"
+                aria-expanded={!replie}
+                tabIndex={reduit ? -1 : undefined}
+                onClick={() => basculerRubrique(groupe.id)}
+              >
+                {groupe.nom}
+                <ChevronDown className="dn-i" aria-hidden="true" />
+              </button>
+              <div className="dn-grp-items">
+                {groupe.entrees.map(entree => {
+                  const actif = entreeActive(orgRole, entree.id, activePage)
+                  return (
+                    <button
+                      key={entree.id}
+                      type="button"
+                      className={`dn-item${actif ? ' on' : ''}`}
+                      aria-current={actif ? 'page' : undefined}
+                      data-libelle={entree.libelle}
+                      onClick={() => ouvrir(entree.section)}
+                      onMouseEnter={e => { prechargerSection(carte, entree.id); montrerBulle(e) }}
+                      onMouseLeave={cacherBulle}
+                      onFocus={e => { prechargerSection(carte, entree.id); montrerBulle(e) }}
+                      onBlur={cacherBulle}
+                    >
+                      <IconeModule id={entree.id} />
+                      <span className="dn-l">{entree.libelle}</span>
+                      {entree.badge != null && entree.badge > 0 && (
+                        <>
+                          <em className="dn-nl" aria-hidden="true">{entree.badge > 99 ? '99+' : entree.badge}</em>
+                          {/* Nombre exact lu avec le libellé de l'entrée (la pastille s'arrête à 99+). */}
+                          <span className="dn-sr">{isPt ? `, ${entree.badge} pendentes` : `, ${entree.badge} en attente`}</span>
+                        </>
+                      )}
+                      {entree.pastille && <em className="dn-dot" aria-hidden="true" />}
+                    </button>
+                  )
+                })}
+                {groupe.compte && (
+                  <>
+                    {/* Super_admin (ou « vue en tant que ») seulement, comme dans le menu Rétro. */}
+                    <LienPanneauAdmin className="dn-item">
+                      <ShieldHalf className="dn-i" aria-hidden="true" />
+                      <span className="dn-l">{isPt ? 'Painel de administração' : 'Panneau admin'}</span>
+                    </LienPanneauAdmin>
+                    <button
+                      type="button"
+                      className="dn-item danger"
+                      data-libelle={isPt ? 'Sair' : 'Déconnexion'}
+                      onClick={() => { cacherBulle(); demanderDeconnexion() }}
+                      onMouseEnter={montrerBulle}
+                      onMouseLeave={cacherBulle}
+                      onFocus={montrerBulle}
+                      onBlur={cacherBulle}
+                    >
+                      <LogOut className="dn-i" aria-hidden="true" />
+                      <span className="dn-l">{isPt ? 'Sair' : 'Déconnexion'}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </nav>
+
+      <div className="dn-side-foot">
+        <button
+          type="button"
+          className="dn-item"
+          data-libelle={libelleReduire}
+          aria-label={libelleReduire}
+          onClick={() => { cacherBulle(); basculerReduit() }}
+          onMouseEnter={montrerBulle}
+          onMouseLeave={cacherBulle}
+        >
+          {reduit ? <PanelLeftOpen className="dn-i" aria-hidden="true" /> : <PanelLeftClose className="dn-i" aria-hidden="true" />}
+          <span className="dn-l">{libelleReduire}</span>
+        </button>
+      </div>
+
+      {bulle && (
+        <div className="dn-tip" role="tooltip" style={{ left: bulle.gauche, top: bulle.haut }}>{bulle.texte}</div>
+      )}
+    </aside>
+  )
+}

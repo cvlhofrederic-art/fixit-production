@@ -12,6 +12,7 @@ import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
+import CarteDesign from './CarteDesign'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
 import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
@@ -1306,6 +1307,9 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, pour cet appareil (06/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} />}
+
             {/* Auto-accept card */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>

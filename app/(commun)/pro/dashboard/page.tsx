@@ -2,6 +2,8 @@
 
 import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
+// Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
+import './design-nouveau.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
@@ -15,6 +17,9 @@ import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
 import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
+import { useDesignPro } from '@/hooks/useDesignPro'
+import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
+import type { IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
@@ -122,6 +127,10 @@ const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda
 const V5Sidebar = dynamic(() => import('@/components/dashboard/V5Sidebar'), { loading: SectionLoader })
 const V5SidebarArtisan = dynamic(() => import('@/components/dashboard/V5SidebarArtisan'), { loading: SectionLoader })
 const V5Header = dynamic(() => import('@/components/dashboard/V5Header'), { loading: SectionLoader })
+// Nouveau design (06/12/2026), choisi dans Mon profil ; le design « Rétro » est la coquille V5 ci-dessus.
+const MenuNouveau = dynamic(() => import('@/components/dashboard/nouveau/MenuNouveau'), { loading: SectionLoader })
+const EnTeteNouveau = dynamic(() => import('@/components/dashboard/nouveau/EnTeteNouveau'), { loading: SectionLoader })
+const FenetreDeconnexion = dynamic(() => import('@/components/dashboard/nouveau/FenetreDeconnexion'))
 
 // Conciergerie sections — NO ssr:false (causes React #419 hydration error)
 const ProprietesConciergerieSection = dynamic(() => import('@/components/dashboard/ConciergerieSections').then(mod => mod.ProprietesConciergerieSection), { loading: SectionLoader })
@@ -806,6 +815,25 @@ function DashboardPage() {
     }, 60)
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
+  // ── Design du tableau de bord : « nouveau » par défaut, « retro » = coquille V5 (choix dans Mon profil, 06/12/2026) ──
+  const [designPro] = useDesignPro()
+  const roleMenu = orgRole === 'pro_societe' ? 'pro_societe' : 'artisan'
+  // Mêmes entrées, mêmes droits que le menu Rétro (menu-pro/menu-btp et menu-pro/menu-artisan).
+  const menuNouveau = useMenuNouveau({
+    orgRole: roleMenu, isPt, isModuleEnabled, enAttente: pendingBookings.length, nonLus: unreadMsgCount,
+    isProGerant, proCanAccess, proCanWrite, categories: moduleCategories, salarieDeTerrain, espaceSalarie,
+    nouveauxDocuments: nouveauxDocumentsSalarie, definitionsModules: ALL_MODULES,
+  })
+  const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
+  const lancerActionRapide = useCallback((id: IdActionRapide) => {
+    executerActionRapide(id, { navigateTo, openDevisForm, openFactureForm, setShowNewRdv })
+  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv])
+  const [confirmerSortie, setConfirmerSortie] = useState(false)
+  const demanderDeconnexion = useCallback(() => setConfirmerSortie(true), [])
+  const annulerDeconnexion = useCallback(() => setConfirmerSortie(false), [])
+  const ouvrirMenuMobile = useCallback(() => setSidebarOpen(true), [])
+  const fermerMenuMobile = useCallback(() => setSidebarOpen(false), [])
+
   const handleLogout = async () => {
     // Société BTP : les alertes météo programmées sur ce téléphone ne sonnent plus après la déconnexion (26/11/2026).
     if (orgRole === 'pro_societe') await annulerAlertesProgrammees(annulerNotification)
@@ -822,6 +850,10 @@ function DashboardPage() {
 
   // V5 layout applies to pro_societe AND artisan
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
+  // Nouveau design : menu noir, barre du haut et écrans repeints (design-nouveau.css). Rétro : la coquille V5 inchangée.
+  const nouveauDesign = isV5 && designPro === 'nouveau'
+  let classeRacine = 'h-screen flex flex-col overflow-hidden'
+  if (isV5) classeRacine = nouveauDesign ? 'v5-app dn-app' : 'v5-app'
 
   if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} onReessayer={() => window.location.reload()} />
   if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} message={societeIndisponible} onReessayer={() => window.location.reload()} />
@@ -838,14 +870,20 @@ function DashboardPage() {
 
   return (
     <OrgRoleProvider orgRole={orgRole}>
-    <div id={isV5 ? 'artisan-dashboard-v5' : 'artisan-dashboard-v22'} className={isV5 ? 'v5-app' : 'h-screen flex flex-col overflow-hidden'}>
+    <div id={isV5 ? 'artisan-dashboard-v5' : 'artisan-dashboard-v22'} className={classeRacine}>
 
       {/* ── BOUTON RETOUR ADMIN : retiré (vuln privilege escalation via user_metadata) ──
           Le super_admin navigue directement sur /admin/dashboard. L'impersonation
           doit passer par un endpoint server-side gated sur app_metadata. */}
 
       {/* ══════════ V5 SIDEBAR ═══════��══ */}
-      {isV5 && orgRole === 'pro_societe' && (
+      {nouveauDesign && (
+        <MenuNouveau
+          orgRole={roleMenu} groupes={menuNouveau.groupes} activePage={activePage} navigateTo={navigateTo}
+          demanderDeconnexion={demanderDeconnexion} isPt={isPt} ouvert={sidebarOpen} fermer={fermerMenuMobile}
+        />
+      )}
+      {isV5 && !nouveauDesign && orgRole === 'pro_societe' && (
         <V5Sidebar
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isProGerant={isProGerant} proCanAccess={proCanAccess} isModuleEnabled={isModuleEnabled}
@@ -856,7 +894,7 @@ function DashboardPage() {
           espaceSalarie={espaceSalarie} nouveauxDocuments={nouveauxDocumentsSalarie}
         />
       )}
-      {isV5 && orgRole === 'artisan' && (
+      {isV5 && !nouveauDesign && orgRole === 'artisan' && (
         <V5SidebarArtisan
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isModuleEnabled={isModuleEnabled} isPt={isPt} pendingBookings={pendingBookings}
@@ -1006,7 +1044,22 @@ function DashboardPage() {
       <div className={isV5 ? 'v5-main' : 'flex flex-1 overflow-hidden'}>
 
       {/* ── V5 header (inside v5-main column) ── */}
-      {isV5 && (
+      {nouveauDesign && (
+        <EnTeteNouveau
+          isPt={isPt} artisan={artisan} libelleRole={libelleDuRole(roleMenu, isPt, isProGerant, proTeamRole)}
+          salarieDeTerrain={salarieDeTerrain}
+          notifications={notifications} showNotifDropdown={showNotifDropdown} setShowNotifDropdown={setShowNotifDropdown}
+          unreadNotifCount={unreadNotifCount} setUnreadNotifCount={setUnreadNotifCount}
+          setNotifications={setNotifications} notifLoading={notifLoading} setNotifLoading={setNotifLoading}
+          getDashAuthToken={getDashAuthToken} bookings={bookings}
+          setSelectedBooking={setSelectedBooking} setShowBookingDetail={setShowBookingDetail}
+          navigateTo={navigateTo} ouvrirMenu={ouvrirMenuMobile}
+          cherchables={menuNouveau.cherchables} actions={menuNouveau.actions}
+          sectionDuModule={sectionDuModuleNouveau} lancerAction={lancerActionRapide}
+          demanderDeconnexion={demanderDeconnexion}
+        />
+      )}
+      {isV5 && !nouveauDesign && (
         <V5Header
           artisan={artisan} initials={initials} notifications={notifications}
           showNotifDropdown={showNotifDropdown} setShowNotifDropdown={setShowNotifDropdown}
@@ -1802,6 +1855,11 @@ function DashboardPage() {
       {/* Rappels de l'agenda de la société (réunions, rendez-vous, fins de chantier) : pour les comptes qui voient l'agenda. */}
       {orgRole === 'pro_societe' && artisan && !droitsEnChargement && (isProGerant || proCanAccess('calendar')) && (
         <RappelsAgendaBtp ficheId={artisan.id} isPt={isPt} onOuvrirAgenda={() => navigateTo('calendar')} />
+      )}
+
+      {/* Nouveau design : la déconnexion demande confirmation (menu latéral et menu du compte). */}
+      {nouveauDesign && confirmerSortie && (
+        <FenetreDeconnexion isPt={isPt} nomCompte={artisan?.company_name || 'Pro'} annuler={annulerDeconnexion} confirmer={handleLogout} />
       )}
 
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de
