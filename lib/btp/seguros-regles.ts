@@ -11,7 +11,7 @@ import { z } from 'zod'
 export const CATEGORIES_SEGURO = ['vehicule', 'societe'] as const
 export type CategorieSeguro = typeof CATEGORIES_SEGURO[number]
 
-/** Types d'assurance proposés pour chaque catégorie (libellés dans components/dashboard/btp/seguros/textes.ts). */
+/** Types d'assurance proposés pour chaque catégorie (libellés dans lib/btp/seguros-textes.ts). */
 export const TYPES_SEGURO = {
   vehicule: ['tiers', 'tous_risques', 'flotte', 'autre'],
   societe: [
@@ -59,6 +59,11 @@ const versTexte = (instant: number) => new Date(instant).toISOString().slice(0, 
 /** Nombre de jours de `de` à `a` (négatif si `a` est passé). */
 export function joursEntre(de: string, a: string): number {
   return Math.round((versUtc(a) - versUtc(de)) / JOUR_MS)
+}
+
+/** Date décalée de `jours` jours (négatif : avant). */
+export function ajouterJours(date: string, jours: number): string {
+  return versTexte(versUtc(date) + jours * JOUR_MS)
 }
 
 /**
@@ -247,16 +252,23 @@ export function colonnesDuSeguro(s: SeguroSaisi): Record<string, unknown> {
 
 // ── Écran ────────────────────────────────────────────────────────────────────
 
-/** Par échéance, la plus proche d'abord ; à échéance égale, par assureur. */
-export function parEcheance<T extends Pick<SeguroEcran, 'echeance' | 'assureur'>>(seguros: readonly T[]): T[] {
-  return [...seguros].sort((a, b) => a.echeance.localeCompare(b.echeance) || a.assureur.localeCompare(b.assureur, 'pt'))
+/**
+ * Par échéance, la plus proche d'abord ; à échéance égale, par assureur, puis par identifiant : le même ordre à chaque
+ * lecture (le texte de l'e-mail de rappel ne change pas d'un appel à l'autre).
+ */
+export function parEcheance<T extends Pick<SeguroEcran, 'id' | 'echeance' | 'assureur'>>(seguros: readonly T[]): T[] {
+  return [...seguros].sort((a, b) =>
+    a.echeance.localeCompare(b.echeance) || a.assureur.localeCompare(b.assureur, 'pt') || a.id.localeCompare(b.id))
 }
 
 export interface ResumeSeguros {
   total: number
   expires: number
   aRenouveler: number
-  /** Somme des primes ramenées à un an (assurances sans prime comptées pour zéro). */
+  /**
+   * Somme des primes ramenées à un an, des seules assurances en vigueur (assurances sans prime comptées pour zéro). Une
+   * assurance expirée n'y entre plus (décision du 05/12/2026) : renouvelée, elle y revient.
+   */
   coutAnnuel: number
 }
 
@@ -267,8 +279,11 @@ export function resumeSeguros(seguros: readonly SeguroEcran[], aujourdhui: strin
   let cout = 0
   for (const s of seguros) {
     const etat = etatSeguro(aujourdhui, s.echeance)
-    if (etat === 'expire') expires++
-    else if (etat === 'a_renouveler') aRenouveler++
+    if (etat === 'expire') {
+      expires++
+      continue
+    }
+    if (etat === 'a_renouveler') aRenouveler++
     cout += coutAnnuel(s.prime, s.periodicite)
   }
   return { total: seguros.length, expires, aRenouveler, coutAnnuel: Math.round(cout * 100) / 100 }
