@@ -44,6 +44,15 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
           <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansJustificatif > 0 ? '#DC2626' : undefined }}>{resume.sansJustificatif}</div>
           <div className="v5-kpi-s">{filtres.sansJustificatifSeulement ? '✓ ' : ''}{T.filtreSansJustificatif}</div>
         </button>
+        {/* Talões sans le NIF de la société : seulement s'il y en a (ou si le filtre est posé). */}
+        {(resume.sansNif > 0 || filtres.sansNifSeulement) && (
+          <button type="button" className="v5-kpi" aria-pressed={filtres.sansNifSeulement} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+            onClick={() => onFiltres({ ...filtres, sansNifSeulement: !filtres.sansNifSeulement })}>
+            <div className="v5-kpi-l">{T.sansNif}</div>
+            <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansNif > 0 ? '#C2410C' : undefined }}>{resume.sansNif}</div>
+            <div className="v5-kpi-s">{filtres.sansNifSeulement ? '✓ ' : ''}{T.filtreSansNif}</div>
+          </button>
+        )}
       </div>
 
       {resume.parCategorie.length > 0 && (

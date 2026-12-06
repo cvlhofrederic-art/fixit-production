@@ -56,6 +56,8 @@ export interface MoisContas {
   /** Obras ouvertes de la société (gestion seulement : le comptable n'a pas le module Obras). */
   chantiers?: Array<{ id: string; nom: string }>
   plafondAtteint?: boolean
+  /** NIF (NIPC) de la société à donner en caisse ; null s'il n'est pas connu. */
+  nifSociete?: string | null
 }
 
 export const chargerMois = (mois: string) => requete<MoisContas>(`${BASE}?mois=${encodeURIComponent(mois)}`)
@@ -72,6 +74,8 @@ export interface SaisieConta {
   chantierId: string
   payePar: PayeurConta
   membreId: string
+  /** Case « Fatura com o NIF da empresa ». */
+  nifEmpresa: 'true' | 'false'
 }
 
 /**

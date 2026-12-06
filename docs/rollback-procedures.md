@@ -535,3 +535,15 @@ Aucune autre table n'est touchée.
 DROP TABLE IF EXISTS public.contas_btp_fichiers;
 DROP TABLE IF EXISTS public.contas_btp;
 ```
+
+## Migration 20261206c — Contas BTP : fatura au NIF de la société (`20261206c_btp_contas_nif_empresa.sql`)
+
+Retire la colonne `contas_btp.nif_empresa`. ATTENTION : les marques « Sem NIF da empresa » sont perdues, et ces contas
+recomptent leur IVA comme récupérable dans la rentabilité des obras (noter d'abord les contas concernées : le CSV du mois
+en a la colonne). Le code continue de marcher sans elle : toutes les contas sont lues « avec NIF », et décocher la case
+répond 503 `nif_indisponible`. Aucune autre colonne ni table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.contas_btp DROP COLUMN IF EXISTS nif_empresa;
+```

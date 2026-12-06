@@ -240,6 +240,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
           membres={donnees?.membres ?? []} chantiers={donnees?.chantiers ?? chantiersDuCompte}
           onFermer={() => setFormulaire(null)}
           dateParDefaut={dateParDefautConta(mois, dateDuJour())}
+          nifSociete={donnees?.nifSociete ?? null}
           onEnregistree={enregistree}
           onFichiersChanges={fichiersChanges} />
       )}
