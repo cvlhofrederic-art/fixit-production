@@ -40,7 +40,7 @@ function chainesAIntervalle(chemin: string, texte: string): string[] {
 /** Listes de requêtes d'un fichier : `@media` d'une feuille, ou chaînes à intervalle d'un fichier de code. */
 function requetesDuFichier(chemin: string, texte: string): string[] {
   if (!chemin.endsWith('.css')) return chainesAIntervalle(chemin, texte)
-  return [...texte.matchAll(/@media\s+([^{;]+?)\s*\{/g)].map((m) => m[1].trim())
+  return [...texte.matchAll(/@media\s([^{;]*)\{/g)].map((m) => m[1].trim())
 }
 
 /** Requêtes des feuilles et du code des dossiers servis au navigateur (les .d.ts n'existent pas à l'exécution). */
