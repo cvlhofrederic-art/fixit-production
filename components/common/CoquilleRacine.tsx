@@ -125,7 +125,7 @@ export default function CoquilleRacine({
                   '@id': 'https://vitfix.io/#business',
                   name: 'VITFIX',
                   alternateName: 'Vitfix',
-                  legalName: 'VITFIX — Empresário em Nome Individual',
+                  legalName: ENTITE_PT.legalName,
                   url: 'https://vitfix.io',
                   logo: { '@type': 'ImageObject', url: 'https://vitfix.io/logo.png' },
                   image: locale === 'pt' ? 'https://vitfix.io/api/og/?locale=pt' : locale === 'fr' ? 'https://vitfix.io/api/og/?locale=fr' : 'https://vitfix.io/api/og/?locale=en',
@@ -197,7 +197,7 @@ export default function CoquilleRacine({
                     'Débarras et nettoyage',
                     'Climatisation et chauffe-eau',
                   ],
-                  taxID: 'PT276873297',
+                  taxID: ENTITE_PT.taxID,
                   foundingDate: '2024',
                   // aggregateRating intentionnellement OMIS de l'Organization
                   // globale (review #140) :

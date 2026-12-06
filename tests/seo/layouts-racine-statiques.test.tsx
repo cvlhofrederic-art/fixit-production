@@ -271,7 +271,7 @@ describe('coquille commune (components/common/CoquilleRacine.tsx)', () => {
     expect(noeuds).toHaveLength(2)
     const entreprises = noeuds.filter((n) => n['@id'] === 'https://vitfix.io/#business')
     expect(entreprises).toHaveLength(1)
-    expect(entreprises[0]).toMatchObject({ address: ENTITE_PT.adresse, telephone: PHONE_PT, email: CONTACT_EMAIL, taxID: 'PT276873297' })
+    expect(entreprises[0]).toMatchObject({ address: ENTITE_PT.adresse, telephone: PHONE_PT, email: CONTACT_EMAIL, taxID: 'PT519618300', legalName: 'VITFIX CONSTRUÇÕES, LDA' })
     expect(entreprises[0].areaServed).toHaveLength(22)
     expect(entreprises[0]).not.toHaveProperty('priceRange')
     const site = noeuds.find((n) => n['@type'] === 'WebSite')!

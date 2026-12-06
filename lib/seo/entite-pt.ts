@@ -1,17 +1,25 @@
 // Entité légale VITFIX au Portugal : source unique pour le JSON-LD (nœud `#business`),
 // les pages légales et les pages de contact. Phase 1 du plan SEO PT (13/10/2026).
 //
-// Adresse postale fournie par le propriétaire le 13/10/2026. NIF : lib/constants.ts.
+// Adresse postale fournie par le propriétaire le 13/10/2026. NIPC : lib/constants.ts.
+// Entité légale (06/12/2026, décision du propriétaire) : VITFIX CONSTRUÇÕES, LDA, société par quotas,
+// et non plus l'entrepreneur individuel. « VITFIX » reste le nom commercial.
 // Aucun établissement dans les 22 concelhos couverts : les pages métier x ville décrivent
 // un `Service` avec `areaServed`, jamais un `LocalBusiness` par ville.
 
 import { CONTACT_EMAIL, PHONE_PT, PT_NIF_EMPRESA } from '@/lib/constants'
 
+/** Raison sociale (firma) de l'entité légale, telle qu'elle figure sur la certidão permanente. */
+export const RAISON_SOCIALE_PT = 'VITFIX CONSTRUÇÕES, LDA'
+
+/** NIPC affiché (519 618 300). */
+export const NIPC_PT_TEXTE = PT_NIF_EMPRESA.replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3')
+
 export const ENTITE_PT = {
   /** Identifiant du nœud entreprise commun à tout le site (components/common/CoquilleRacine.tsx, rendu par chaque layout racine). */
   id: 'https://vitfix.io/#business',
   nome: 'VITFIX',
-  legalName: 'VITFIX — Empresário em Nome Individual',
+  legalName: RAISON_SOCIALE_PT,
   nif: PT_NIF_EMPRESA,
   taxID: `PT${PT_NIF_EMPRESA}`,
   telephone: PHONE_PT,
