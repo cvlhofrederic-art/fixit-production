@@ -23,7 +23,8 @@ est injecté dans les pages de vitfix.io ; `estAppMobile()` (`lib/app-mobile.ts`
   démarrage, la table des destinations pour une connexion au formulaire ou par Google. Aucun autre rôle de compte
   n'est touché. Le module du pointage sait déjà qu'il tourne dans l'appli (`appliNative()`,
   `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `OngletPointer`) : c'est là
-  que s'affiche le pointage « téléphone en poche » (géorepérage du système, `@capgo/background-geolocation`).
+  que s'affiche le pointage « téléphone en poche » (géorepérage du système, `@capgo/background-geolocation`), sur
+  iPhone seulement depuis le 26/11/2026 (voir « Téléphone en poche retiré de l'appli Android » plus bas).
 - **Portée exacte de cette règle** : le middleware ne peut pas distinguer l'appli d'un navigateur (`estAppMobile()`
   ne vit que côté navigateur), elle s'applique donc à toute visite de `/{langue}/pro/mobile`, d'où qu'elle vienne.
   En pratique seule l'appli y va : aucun écran du site ne porte de lien vers `/pro/mobile`. Le même salarié qui
@@ -45,6 +46,22 @@ est injecté dans les pages de vitfix.io ; `estAppMobile()` (`lib/app-mobile.ts`
   actif). Seul l'entretien de ses zones avance : relecture de l'autorisation, `synchroniserZones`, repose Android
   (au plus toutes les 12 h) et retrait des zones orphelines ont désormais lieu à chaque démarrage au lieu de
   l'ouverture du module — gain de fiabilité, pas de suivi nouveau.
+- **Téléphone en poche retiré de l'appli Android** (26/11/2026, décision de Frédéric pour la première version publiée
+  sur Google Play, « sans pour la v1 ») : `ACCESS_BACKGROUND_LOCATION` est retirée du manifeste fusionné
+  (`tools:node="remove"` dans `AndroidManifest.xml`) ; sous Android, ni carte, ni demande ou lecture de l'autorisation
+  « Toujours », ni texte qui annonce ce mode (`arrierePlanRetireIci()`). Le module n'est plus compilé dans l'appli
+  Android : `capacitor.config.ts` donne la liste fermée des plugins Android (`android.includePlugins`, tous ceux du
+  `package.json` sauf `@capgo/background-geolocation`), que `cap sync android` applique dans les deux workflows
+  Android avant Gradle ; ni récepteurs de zones, ni service, ni canal de notification « Pointage téléphone en poche »,
+  ni permission `FOREGROUND_SERVICE`. **Un plugin ajouté au `package.json` doit aussi entrer dans cette liste**, sinon
+  il manque à l'appli Android (le test d'invariants le refuse). L'iPhone garde le module (pas de liste iOS). Ce qu'un
+  APK de test plus ancien, qui contient encore le module, y avait activé est coupé à l'ouverture de l'écran : zones
+  et envois en attente retirés, téléphone retiré du serveur, employé averti. Le pointage appli ouverte et le pointage
+  à la main restent ; le site et l'iPhone ne changent pas. Retour par une mise à jour : module remis dans
+  `android.includePlugins` (puis `cap sync android`), permission rendue au manifeste, déclaration de la localisation
+  en arrière-plan dans la Play Console (https://support.google.com/googleplay/android-developer/answer/9799150), et
+  `arrierePlanRetireIci()` à revoir (une version installée sans le module ni la permission ne peut pas accorder
+  « Toujours »). Gardes : `tests/mobile/capacitor-config.test.ts`, `tests/components/btp-pointage-arriere-plan.test.tsx`.
 - **Cadre légal** : le pointage géolocalisé des salariés reste à cadrer avec Frédéric, en France comme au Portugal
   (point ouvert depuis le 16/11/2026, note hors dépôt).
 - **Hors connexion** : page locale `mobile/www/index.html` (`server.errorPath`), en français ou en portugais selon le
@@ -163,7 +180,7 @@ que le store refusera ensuite de réutiliser.
 | | Workflow | Ce qu'il produit |
 |---|---|---|
 | iPhone | **App iPhone — envoi TestFlight** (`mobile-ios.yml`) | archive signée déposée sur App Store Connect, puis TestFlight |
-| Android | **App Android — envoi Play** (`mobile-android-release.yml`) | bundle AAB signé déposé sur le canal Play choisi (test interne par défaut) |
+| Android | **App Android — envoi Play** (`mobile-android-release.yml`) | bundle AAB signé déposé sur le canal Play choisi (test interne par défaut) ; au tout premier envoi, laissé un jour en artefact pour un dépôt à la main |
 
 Les runners macOS standards sont **gratuits et sans limite sur un dépôt public** : aucun Mac n'est nécessaire.
 
@@ -208,53 +225,201 @@ distribution et le profil sur le runner, donc rien à fabriquer dans un troussea
 | `APPSTORE_PRIVATE_KEY` | contenu entier du `.p8`, lignes `-----BEGIN PRIVATE KEY-----` comprises |
 | `APPLE_TEAM_ID` | Apple Developer → Membership (identifiant d'équipe) |
 
-**Android** — il faut une clé d'envoi (*upload key*) et un compte de service Google.
+**Android** — il faut une clé d'envoi (*upload key*, « clé d'importation » dans la Play Console) et un compte
+de service Google.
 
-1. Créer la clé, sans JDK, avec OpenSSL (livré avec Git pour Windows). **À coller dans Git Bash**, hors du
-   dépôt, par exemple après `mkdir -p ~/cles-stores && cd ~/cles-stores` :
-   ```bash
-   MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -nodes \
-     -keyout upload.key -out upload.crt -subj "/CN=Vitfix Pro/O=Vitfix/C=PT"
-   openssl pkcs12 -export -inkey upload.key -in upload.crt -name upload -out upload.p12
-   base64 -w0 upload.p12 > upload.p12.base64
-   ```
+1. Créer la clé, sans JDK, avec OpenSSL (livré avec Git pour Windows), **dans Git Bash** et hors du dépôt :
+   `mkdir -p ~/cles-stores && cd ~/cles-stores`, puis trois collages, dans cet ordre.
+   - Le certificat :
+     ```bash
+     MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -nodes \
+       -keyout upload.key -out upload.crt -subj "/CN=Vitfix Pro/O=Vitfix/C=PT"
+     ```
+   - Le magasin `upload.p12` : coller **cette ligne seule**, taper le mot de passe choisi (rien ne s'affiche,
+     c'est voulu), puis **Entrée** :
+     ```bash
+     read -rs -p 'Mot de passe : ' MDP; echo; printf '%s' "$MDP" | openssl pkcs12 -export -inkey upload.key -in upload.crt -name upload -out upload.p12 -passout stdin; unset MDP
+     ```
+   - Le fichier à coller dans GitHub, puis l'empreinte du certificat :
+     ```bash
+     base64 -w0 upload.p12 > upload.p12.base64
+     openssl x509 -in upload.crt -noout -fingerprint -sha256
+     ```
+
    `MSYS_NO_PATHCONV=1` est indispensable sous Windows : sans lui, Git Bash prend le `/CN=…` pour un chemin et
    le réécrit, et le certificat sort avec un sujet absurde. PowerShell ne convient pas (la continuation `\`
-   n'y existe pas).
-   **Perdre cette clé interdit toute mise à jour de l'appli** : en garder une copie hors du poste et hors du
-   dépôt. Une fois les secrets collés dans GitHub, effacer les fichiers intermédiaires du poste.
-2. **Play Console** → **Paramètres** → **Accès à l'API** : lier un projet Google Cloud. Ce passage active
-   l'API *Google Play Android Developer* dans le projet — sans elle, le premier envoi échoue en 403.
-3. Dans ce projet, **Google Cloud** → **IAM et administration** → **Comptes de service** → créer un compte,
-   puis lui ajouter une clé **JSON**. Revenir dans Play Console → **Utilisateurs et autorisations**, inviter
-   ce compte et lui donner le rôle **Release manager** sur l'application. Les droits mettent parfois quelques
-   minutes à se propager : un premier essai en 403 juste après l'invitation n'est pas une erreur de
-   configuration.
+   n'y existe pas). Le mot de passe passe par `read -s` parce que la question d'openssl peut rester bloquée
+   dans Git Bash. Cette ligne se colle seule : collée avec la suivante, `read` prendrait la suivante pour le
+   mot de passe.
+   **Noter l'empreinte SHA-256** affichée par la dernière commande (`sha256 Fingerprint=…`) : la Play Console
+   montrera la même pour le certificat de clé d'importation, et le workflow l'affiche à chaque run.
+   Garder `upload.p12` et son mot de passe hors du poste et hors du dépôt. Perdue ou compromise, la clé ne
+   condamne pas l'appli : avec la signature d'application Play (choix par défaut au premier envoi), Google
+   garde la clé qui signe l'appli installée, et la clé d'importation se réinitialise — **Protégé avec Play** →
+   **Protection Play Store** → **Gérer la signature d'application Play**, section « Certificat de clé
+   d'importation » → **Demander la réinitialisation de la clé d'importation**, avec le certificat PEM d'une
+   nouvelle clé (le `upload.crt` que produisent les mêmes commandes). Aucune mise à jour ne part tant que ce
+   n'est pas fait. Une fois les secrets collés dans GitHub, effacer les fichiers intermédiaires du poste.
+2. **Google Cloud Console** (https://console.cloud.google.com), dans un projet existant ou nouveau :
+   **API et services** → **Bibliothèque** → *Google Play Android Developer API* → **Activer**. Il n'y a plus de
+   projet à lier depuis la Play Console (l'ancienne page « Accès à l'API ») : l'API s'active dans le projet
+   lui-même, et sans elle le premier appel échoue en 403.
+3. Dans ce projet : **IAM et administration** → **Comptes de service** → **Créer un compte de service**, puis,
+   sur ce compte, onglet **Clés** → **Ajouter une clé** → **Créer une clé** → **JSON** → **Créer** : le fichier
+   téléchargé est le secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`. Piège : si Google refuse de créer la clé,
+   l'organisation Google Cloud du compte applique la contrainte `iam.managed.disableServiceAccountKeyCreation`,
+   active d'office pour les organisations créées à partir du 03/05/2024 ; la lever demande le rôle
+   *Organization Policy Administrator* (`roles/orgpolicy.policyAdmin`) sur l'organisation.
+4. **Play Console** → **Utilisateurs et autorisations** → **Inviter de nouveaux utilisateurs** : l'adresse du
+   compte de service (`…@….iam.gserviceaccount.com`), puis, sous **Autorisations de l'application**, l'appli
+   Vitfix Pro avec ces trois autorisations (il n'existe pas de rôle « Release manager ») :
+   - « Afficher les informations sur l'application (lecture seule) » (*View app information (read-only)*) ;
+   - « Déployer les applications sur des canaux de test » (*Release apps to testing tracks*) ;
+   - « Mettre les applications à disposition de tous les utilisateurs, exclure des appareils et utiliser la
+     signature d'application Play » (*Release to production, exclude devices, and use Play App Signing*).
+
+   Puis **Inviter un utilisateur**. L'appli doit déjà exister dans la Play Console (voir le premier envoi
+   ci-dessous). Les droits mettent parfois quelques minutes à se propager : un premier essai en 403 juste
+   après l'invitation n'est pas une erreur de configuration.
 
 | Secret | Contenu |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | contenu de `upload.p12.base64` |
-| `ANDROID_KEYSTORE_PASSWORD` | mot de passe donné à `openssl pkcs12 -export` |
+| `ANDROID_KEYSTORE_PASSWORD` | mot de passe tapé à la création de `upload.p12` |
 | `ANDROID_KEY_ALIAS` | `upload` (le `-name` ci-dessus) |
-| `ANDROID_KEY_PASSWORD` | le même mot de passe |
-| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | le fichier JSON du compte de service, en entier |
+| `ANDROID_KEY_PASSWORD` | **le même** mot de passe : un `.p12` protège la clé par le mot de passe du magasin, et le workflow refuse deux valeurs différentes |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | le fichier JSON du compte de service, en entier (inutile au premier envoi) |
 
 L'envoi lui-même passe par `scripts/mobile/publier-play.mjs` (API Google Play en fetch direct, aucune action
-tierce ni dépendance ajoutée). L'AAB signé n'est jamais publié en artefact : sur un dépôt public, il serait
+tierce ni dépendance ajoutée). Avant la construction, l'étape « Contrôler la clé d'envoi » ouvre le magasin
+avec `keytool` : un fichier qui n'est pas un `.p12` lisible, un mot de passe faux ou un alias absent arrêtent
+le run sur un message clair, sans afficher aucun secret, et l'empreinte SHA-256 du certificat s'affiche dans le
+résumé du run. Hors premier envoi, l'AAB signé n'est jamais publié en artefact : sur un dépôt public, il serait
 téléchargeable par n'importe qui.
 
-### Le premier envoi Android part en brouillon
+### Le premier envoi Android se dépose à la main
 
-Tant que l'appli n'a jamais été publiée, Google la tient pour un brouillon et **refuse** une version déposée
-en `completed`. L'entrée **statut** du workflow vaut donc `draft` par défaut : la version apparaît dans le
-canal choisi et se publie d'un clic dans la Play Console. Une fois l'appli publiée une première fois, basculer
-l'entrée sur `completed` pour que les envois suivants partent directement aux testeurs.
+L'API Google Play ne modifie qu'une appli dont un premier bundle a été déposé à la main dans la Play Console
+(« you will have to upload at least one APK through the Play Console before you can use this API »,
+https://developers.google.com/android-publisher/edits). Le workflow fabrique quand même ce bundle, signé par
+la clé d'envoi des secrets : aucun JDK n'est nécessaire sur le poste.
+
+1. **Play Console** → **Créer une application** (une seule fois), si l'appli Vitfix Pro n'existe pas encore.
+2. GitHub → **Actions** → **App Android — envoi Play** → **Run workflow**, cocher **premier_envoi**, puis
+   **Run workflow**. Le canal, le statut et les notes sont ignorés ; le secret du compte de service n'est pas
+   encore nécessaire.
+3. Run terminé (coche verte) : rubrique **Artifacts** → **vitfix-pro-aab-premier-envoi**, un zip qui contient
+   `app-release.aab`, gardé **un jour** (passé ce délai, relancer le workflow). Le zip téléchargé, supprimer
+   l'artefact (icône de corbeille à droite de son nom) : il ne contient que le code public du dépôt et ne
+   permet pas de signer à la place de Vitfix, mais sur un dépôt public il resterait téléchargeable par
+   n'importe qui jusqu'au lendemain.
+4. **Play Console** → Vitfix Pro → **Tester et publier** → **Tests** → **Tests internes** → **Créer une
+   version** (en haut à droite ; grisé tant que des tâches de configuration attendent sur le **Tableau de
+   bord**). Garder la **signature d'application Play** proposée par défaut : Google génère et garde la clé qui
+   signe l'appli installée, la clé d'envoi ne sert qu'à prouver que le bundle vient de Vitfix. Dans **App
+   bundles** → **Importer**, choisir `app-release.aab` (sorti du zip), puis **Enregistrer comme brouillon** →
+   **Suivant**, vérifier l'écran « Prévisualiser et confirmer » et **Démarrer le déploiement**. Les testeurs
+   s'ajoutent dans l'onglet **Testeurs** du même canal.
+5. Contrôle : **Protégé avec Play** → **Protection Play Store** → **Gérer la signature d'application Play** :
+   l'empreinte SHA-256 du certificat de clé d'importation doit être celle notée à la création de la clé.
+
+Ensuite, chaque envoi passe par le workflow, **premier_envoi décoché** et le secret du compte de service en
+place. Tant que l'appli n'a jamais été publiée, Google la tient pour un brouillon et **refuse** une version
+déposée en `completed` : garder l'entrée **statut** à `draft`, sa valeur par défaut ; la version apparaît dans
+le canal choisi et se publie d'un clic dans la Play Console. Une fois l'appli publiée une première fois,
+basculer **statut** sur `completed` pour que les envois suivants partent directement aux testeurs. Un refus
+« Only releases with status draft may be created on draft app » signifie que l'appli est encore un brouillon :
+relancer en `draft`.
 
 ### Ce qui reste manuel dans les consoles
 
 - Fiche du store : description, captures d'écran, catégorie, adresse de la politique de confidentialité
   (`https://vitfix.io/fr/confidentialite/`).
 - Google Play : formulaire **Sécurité des données**, classification du contenu, statut de professionnel par appli.
+  Adresse de suppression du compte : la page publique `https://vitfix.io/pt/privacidade/eliminar-conta/` (jumelle
+  française `https://vitfix.io/fr/confidentialite/suppression-compte/`, chacune reliée à l'autre). Les réponses du
+  formulaire disent la même chose que cette page : les fichiers du compte (photo de profil, logo, photos de chantier,
+  documents de Conformité, photos des Références chantiers, justificatifs d'inscription) et ses sessions de suivi GPS
+  (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
+  départ), quel que soit leur âge, sont effacés avec lui ; les fichiers les plus anciens, rangés hors du dossier du
+  compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
+  prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
+  Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
+  la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
+  factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
+  l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
+  médiateur), et les autres pièces comptables d'une société (10 ans, la loi), les chantiers auxquels ces documents se
+  rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
+  position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
+  elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
+  demande de suppression). Une copie d'un fichier effacé peut rester dans un
+  cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
+  FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
+  suivi, aucune pièce jointe ; les 9 fichiers que plus rien ne désigne relèvent d'un effacement à la main, dont la page
+  ne dépend pas ; après la mise en production, relancer le relevé unique (images remplacées restées à la racine de
+  `profile-photos`, fichiers des comptes supprimés avant, fichiers posés à la racine des seaux de dépôt que plus rien
+  ne désigne : docs/conformite/sentry-alerts.md, « Relevé unique… », ses trois requêtes) avant de donner l'adresse.
+- **Avant de donner l'adresse de la page à Google Play, et au plus tard avant le 19/03/2027** : appliquer en production
+  `supabase/migrations/20261128_audit_logs_cleanup.sql` (Frédéric clique Run dans l'éditeur SQL de Supabase). La page
+  promet un journal de sécurité gardé 1 an ; le 28/11/2026, aucune tâche ne purge `audit_logs` en production (la tâche
+  de la migration 042 n'y existe pas ; plus ancienne ligne du 19/03/2026). Contrôle :
+  `select jobname, schedule, active from cron.job where jobname = 'audit_logs_cleanup';`.
+- **Une fois le déploiement de la branche feat/stores-android-v1 terminé et vérifié, jamais avant, et avant de donner
+  l'adresse de la page à Google Play** : appliquer en production
+  `supabase/migrations/20261128b_profiles_artisan_user_id_set_null.sql` (Frédéric clique Run dans l'éditeur SQL de
+  Supabase). Déploiement terminé : GitHub → **Actions** → **Deploy to Cloudflare Workers**, le run du commit de fusion
+  est vert (environ 7 minutes après la fusion ; tant qu'il tourne ou s'il échoue, c'est la route de main qui répond).
+  Relevé du 28/11/2026 : `profiles_artisan.user_id` est en cascade, si bien que la suppression du compte emporte la
+  fiche, et la base la refuse (500, rien n'est effacé) pour tout professionnel qui a reçu une réservation (28 en
+  production), un avis, une déclaration sociale ou un filleul, un refus que la page ne nomme pas ; la migration passe la
+  clé en `set null` et pose un déclencheur qui dépublie la fiche dont le compte disparaît. Jamais avant la fin du
+  déploiement : la route de main supprimerait le compte et laisserait la fiche, avec ses données et ce qui la désigne,
+  sans prévenir le support ; celle de la branche l'efface avec ce qui la désigne. Entre la fin du déploiement et la
+  migration, une demande refusée ainsi (500) se traite à la main (cas A de docs/conformite/sentry-alerts.md). Contrôle :
+  `select conname, confdeltype, convalidated from pg_constraint where conrelid = 'public.profiles_artisan'::regclass and
+  contype = 'f' and confrelid = 'auth.users'::regclass;` rend une ligne, `n`, `true` ; `select tgname from pg_trigger
+  where tgrelid = 'public.profiles_artisan'::regclass and tgname = 'ab_depublier_fiche_sans_compte';` rend une ligne.
+  Ensuite, pour une suppression faite à la main : jamais « Delete user » avant la requête 3 de
+  docs/conformite/sentry-alerts.md, sans quoi la fiche resterait, `user_id` vide, dépubliée mais avec ses données. Et
+  tant que la clé est en `set null`, jamais de retour du site à une version antérieure à cette branche (retour arrière
+  du Worker dans Cloudflare, annulation de la fusion) sans remettre d'abord la clé en cascade (Frédéric clique Run ;
+  `<nom>` : le `conname` du contrôle) : `alter table public.profiles_artisan drop constraint <nom>, add constraint <nom>
+  foreign key (user_id) references auth.users (id) on delete cascade;`.
+- **Avant de donner l'adresse de la page à Google Play** : décider, avec le comptable, de la durée réelle de
+  conservation des devis et des factures : la page dit 10 ans, aucune tâche ne les supprime (la migration 083
+  anonymise le client à 11 ans).
+- **Avant de donner l'adresse de la page à Google Play** : valider le cas B de la procédure du support avec le
+  comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
+  forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
+  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte. La page
+  annonce l'état d'aujourd'hui ; la réaligner sur la décision.
+- **Avant de donner l'adresse de la page à Google Play** : appliquer en production
+  `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
+  juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
+  28/11/2026 : un avis laissé (`booking_reviews.client_id`), un rapport (`rapports_btp.owner_id`) ou un message envoyé
+  (`conversation_messages.sender_id`) font refuser la suppression en ligne (500, rien n'est effacé), un refus que la
+  page ne nomme plus ; la migration passe les deux premières clés en cascade et la troisième en `set null`. Contrôle :
+  la requête de l'en-tête de la migration rend trois lignes (`booking_reviews client_id c true true`,
+  `conversation_messages sender_id n true false`, `rapports_btp owner_id c true true`). La note des fiches n'est pas
+  corrigée quand un avis part avec le compte : à décider avec la fermeture des écritures directes de `booking_reviews`,
+  ouvertes à tout compte connecté (docs/conformite/sentry-alerts.md, liste d'actions).
+- Journal anti-fraude du parrainage, décidé le 28/11/2026 (effacer) : quand un filleul supprime son compte, la route et
+  la requête 3 effacent le journal anti-fraude de son parrainage, vident ce que celui-ci a noté de son inscription
+  (adresses IP, dates du clic et de l'inscription, identifiants de paiement) et retirent sa fiche de la description du
+  crédit du parrain ; le parrainage reste au parrain, sans rien qui le désigne. La page dit effacés « vos parrainages ».
+- Fin de la suppression du compte : les phases 3 (tables sans cascade) et 4 (fichiers) de
+  `DELETE /api/user/delete-account`, et l'e-mail au support, tournent dans une promesse confiée à `after()` (OpenNext la
+  passe à `ctx.waitUntil` du Worker) et attendue par la réponse : si l'appli est fermée pendant la suppression, le
+  Worker la mène à son terme. Son début est journalisé avec le compte : une suppression arrêtée en cours de route se
+  voit au journal du Worker (docs/conformite/sentry-alerts.md, alerte 8).
+- Limites connues de la suppression du compte (à reprendre avant ou après la publication, sans changer la page) :
+  - Sentry serveur muet depuis le Worker : son SDK envoie par `node:https`, que le Worker (`compatibility_date`
+    2024-09-23, sans `enable_nodejs_http_modules`) remplace par le module d'unenv, dont `request` lève ; les alertes des
+    routes serveur n'arrivent pas (à confirmer en lecture dans Sentry ; correctif global à décider à part) ;
+  - ordre de mise en production : la correction future de l'espace mobile qui ajoutera l'en-tête
+    `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
+    ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
+    chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.

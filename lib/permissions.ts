@@ -46,12 +46,17 @@ export const ALL_PRO_MODULES = [
   'compta_btp', 'rentabilite', 'rfq_btp',
   'situations', 'garanties', 'sous_traitance',
   'sous_traitance_offres', 'dpgf',
+  // Contas (04/12/2026) : talões, faturas et recibos des dépenses de l'équipe, en photo, par catégorie et par mois.
+  // Complet : toutes les contas de la société ; Lecture : les siennes seulement (app/api/btp/contas).
+  'contas',
   // Écrans ouverts aux salariés dans l'appli (24/11/2026). Absents du catalogue jusque-là : getDefaultPermission
   // rendait NONE pour tout le monde et getEffectivePermissions jetait silencieusement toute dérogation posée sur eux
   // (`if (ov.module_id in base)`), donc le gérant ne pouvait ni les accorder ni les refuser.
   'meteo', 'dictionnaire_materiaux', 'estimation_materiaux',
   // Outils et véhicules de la société, vérifiés chaque vendredi par le responsable du chantier (26/11/2026).
   'outillage',
+  // Assurances des véhicules et de la société, avec leur date de renouvellement (04/12/2026).
+  'seguros',
   // Admin
   'gestion_comptes',
 ] as const
@@ -68,6 +73,7 @@ export const MODULE_LABELS: Record<string, { fr: string; pt: string }> = {
   pointage:              { fr: 'Pointage équipes',      pt: 'Registo de horas' },
   compta_btp:            { fr: 'Compta Intelligente',   pt: 'Contabilidade IA' },
   rentabilite:           { fr: 'Rentabilité Chantier',  pt: 'Rentabilidade' },
+  contas:                { fr: 'Notes de frais',        pt: 'Contas' },
   rfq_btp:               { fr: 'Devis Fournisseurs',   pt: 'Orçamentos de fornecedores' },
   situations:            { fr: 'Situations de travaux', pt: 'Autos de medição' },
   garanties:             { fr: 'Retenues de garantie',  pt: 'Retenções para garantia' },
@@ -78,6 +84,7 @@ export const MODULE_LABELS: Record<string, { fr: string; pt: string }> = {
   dictionnaire_materiaux:{ fr: 'Dictionnaire matériaux', pt: 'Dicionário de materiais' },
   estimation_materiaux:  { fr: 'Estimation matériaux',  pt: 'Estimativa de materiais' },
   outillage:             { fr: 'Outillage et véhicules', pt: 'Ferramentas e viaturas' },
+  seguros:               { fr: 'Assurances',            pt: 'Seguros' },
   motifs:                { fr: 'Lots / Prestations',    pt: 'Lotes / Serviços' },
   horaires:              { fr: 'Horaires chantier',     pt: 'Horários de obra' },
   messages:              { fr: 'Messagerie',            pt: 'Mensagens' },
@@ -126,12 +133,22 @@ export function estRoleDeTerrain(role: string | null | undefined): boolean {
  * - `chantiers` en lecture : /api/btp ne lui rend que les chantiers qui lui sont affectés, sans client ni montant
  *   (vue restreinte de lib/btp/perimetre-compte.ts) ;
  * - `meteo` en lecture : les prévisions et alertes de ces mêmes chantiers ;
+ * - `dictionnaire_materiaux` en lecture (décision de Frédéric du 26/11/2026 : « Dictionnaire pour tous les employés ») ;
+ *   il n'a pas de table : c'est un catalogue, sans donnée de la société (absent du menu en français, voir
+ *   lib/dictionnaire-materiaux/disponibilite.ts) ;
  * - `settings` en lecture : « Mon profil » s'ouvre, pour changer son mot de passe ; /api/btp ne lui rend pas les
  *   réglages de la société et n'en accepte l'écriture qu'en FULL.
+ * - `rapports` : fermé par défaut. Décision de Frédéric du 26/11/2026 : « C'est moi qui donnerait les accès ou pas aux
+ *   rapports uniquement aux employés qui le font » — il l'accorde employé par employé, en lecture (voir les rapports de la
+ *   société) ou en écriture (les rédiger et les modifier), depuis Gestion des comptes → Modifier.
  * - `outillage` en lecture, pour le responsable de chantier seulement (`responsableDeChantier` : chef de chantier
  *   et conducteur de travaux, pas l'ouvrier) : les outils et véhicules de SES chantiers, et la vérification de chaque
  *   vendredi qu'il valide (demande de Frédéric du 26/11/2026). Comme le pointage, /api/btp/outillage laisse ce niveau
  *   valider la vérification de ses chantiers ; tenir le répertoire demande FULL.
+ * - `contas` en lecture (04/12/2026, demande de Frédéric : « quand mes employés vont acheter, il faut qu'ils puissent
+ *   mettre les photos facture, reçu, péage ») : ses propres contas — il en ajoute, avec leurs photos, et corrige les
+ *   siennes tant qu'elles ne sont pas remboursées ; /api/btp/contas ne lui montre jamais celles de ses collègues.
+ *   Comme le pointage, ce niveau ouvre un espace personnel ; voir toutes les contas de la société demande FULL.
  * Tout le reste est fermé ; le gérant rouvre ce qu'il veut, employé par employé (Gestion des comptes → Modifier).
  * Jusqu'au 25/11 le conducteur de travaux et le chef de chantier avaient en plus l'agenda, le Gantt, les devis, les
  * clients, la messagerie, les rapports, etc., et l'ouvrier l'agenda, les photos et le dictionnaire de matériaux.
@@ -139,9 +156,10 @@ export function estRoleDeTerrain(role: string | null | undefined): boolean {
 function ecransDuSalarieDeTerrain(responsableDeChantier: boolean): Record<string, AccessLevel> {
   return {
     ...Object.fromEntries(ALL_PRO_MODULES.map(m => [m, 'NONE' as AccessLevel])),
-    pointage: 'READ', chantiers: 'READ', meteo: 'READ',
+    pointage: 'READ', chantiers: 'READ', meteo: 'READ', dictionnaire_materiaux: 'READ',
     settings: 'READ',
     outillage: responsableDeChantier ? 'READ' : 'NONE',
+    contas: 'READ',
   }
 }
 
@@ -165,13 +183,18 @@ const DEFAULT_PERMISSIONS: PermissionMatrix = {
     home: 'READ', calendar: 'NONE', chantiers: 'NONE', equipes: 'NONE',
     gantt: 'NONE', pointage: 'NONE',
     compta_btp: 'FULL', rentabilite: 'FULL', rfq_btp: 'NONE',
+    // Contas (04/12/2026) : le comptable reçoit les justificatifs de toute l'équipe et note les remboursements.
+    contas: 'FULL',
     situations: 'FULL', garanties: 'FULL', sous_traitance: 'NONE',
     sous_traitance_offres: 'NONE', dpgf: 'NONE',
     motifs: 'NONE', horaires: 'NONE',
     messages: 'NONE', clients: 'NONE',
     devis: 'READ', pipeline: 'NONE', factures: 'FULL', rapports: 'READ',
     photos_chantier: 'NONE', bibliotheque: 'NONE', contrats: 'NONE',
-    meteo: 'NONE', dictionnaire_materiaux: 'NONE', estimation_materiaux: 'NONE', outillage: 'NONE',
+    // Dictionnaire de matériaux pour tous les employés (26/11/2026), comptable compris.
+    meteo: 'NONE', dictionnaire_materiaux: 'READ', estimation_materiaux: 'NONE', outillage: 'NONE',
+    // Assurances (04/12/2026) : le comptable voit les primes et les échéances, sans tenir la liste.
+    seguros: 'READ',
     stats: 'FULL', revenus: 'FULL', comptabilite: 'FULL',
     materiaux: 'NONE', marches: 'NONE', marketplace_btp: 'NONE',
     wallet: 'NONE', portfolio: 'NONE', parrainage: 'NONE',

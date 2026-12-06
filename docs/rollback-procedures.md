@@ -220,7 +220,7 @@ DROP TABLE IF EXISTS public.pointage_appareils_btp;
 
 ---
 
-## Migration 20261119 — AJ Signalement : bureaux des cabinets
+## Migration 20261119 — Vitfix Signal : bureaux des cabinets
 
 Script complet, relu et exécuté dans les tests (PGlite) : `supabase/retours-arriere/20261119_signalements_qr_bureaux.retour.sql`
 (hors de `supabase/migrations` : jamais appliqué par la chaîne). Il retire les triggers et les deux fonctions des bureaux,
@@ -332,4 +332,206 @@ Aucune autre table n'est touchée.
 -- Rollback
 DROP TABLE IF EXISTS public.verifications_outillage_btp;
 DROP TABLE IF EXISTS public.outillage_btp;
+```
+
+## Migration 20261126b — Vitfix Signal : renommage (`20261126b_vitfixsignal_renommage.sql`)
+
+La migration ne fait que deux choses : elle repose les commentaires (COMMENT ON) de 13 tables et d'une colonne
+`signalements_qr_*` avec le nouveau nom du produit, et elle renomme la clé du repère de routage des comptes des
+gestionnaires dans `auth.users.raw_app_meta_data` (ancienne clé → `vitfixsignal_cabinet`, même valeur). Aucune table,
+aucune ligne des tables `signalements_qr_*`, aucune fonction, aucune policy ni aucun droit n'est touché.
+
+Aucun retour arrière n'est nécessaire tant que le code du renommage est en production : il lit la nouvelle clé et, à
+défaut, l'ancienne (`lib/vitfixsignal/ancien-nom.ts`, bloc E), et les commentaires n'ont aucun effet. Un retour n'a de
+sens que si l'on redéploie le code d'AVANT le renommage, qui ne lit que l'ancienne clé : sans lui, les gestionnaires ne
+seraient plus aiguillés vers l'espace de leur cabinet (ils ne perdent aucun droit : chaque route relit leur fiche).
+Dans ce cas seulement, rejouer l'`UPDATE` de la migration en ÉCHANGEANT les deux noms de clé (l'ancien nom est écrit
+dans le fichier de la migration), sur le modèle ci-dessous où `<ancienne_cle>` est à remplacer. Les commentaires
+peuvent rester tels quels.
+
+```sql
+-- Rollback (seulement avec le code d'avant le renommage) : nouvelle clé → ancienne clé, même valeur.
+UPDATE auth.users
+   SET raw_app_meta_data = (raw_app_meta_data - 'vitfixsignal_cabinet')
+       || jsonb_build_object('<ancienne_cle>', raw_app_meta_data -> 'vitfixsignal_cabinet')
+ WHERE raw_app_meta_data -> 'vitfixsignal_cabinet' IS NOT NULL;
+```
+
+### Retour du Worker à une version d'avant le renommage : à éviter
+
+**Corriger en avant plutôt que revenir en arrière.** La compatibilité ne joue que dans un sens : le code du renommage
+accepte tout ce qui existait sous l'ancien nom, mais le code d'AVANT ne connaît rien de ce qui porte le nouveau. Après
+un retour du Worker (rollback Cloudflare) à une version d'avant le renommage, même pour un incident sans rapport, ce
+qui a été émis ou enregistré DEPUIS le déploiement du renommage cesse de marcher jusqu'au redéploiement du code du
+renommage. Rien n'est détruit en base : tout remarche dès ce redéploiement, sauf les oppositions reçues entre-temps.
+
+| Émis ou fait depuis le déploiement du renommage | Sous le code d'avant | À faire |
+|---|---|---|
+| Invitation d'un gestionnaire (signée sous le nouveau nom d'espace) | Lien refusé | Renvoyer chaque invitation en attente depuis l'écran des gestionnaires : elle est signée par le code en ligne |
+| Accès accepté par un gestionnaire (seule la clé `vitfixsignal_cabinet` est posée) ; tous les comptes si la migration 20261126b est appliquée | Le gestionnaire n'est plus aiguillé vers l'espace de son cabinet (aucun droit perdu) | Rejouer l'`UPDATE` ci-dessus (nouvelle clé → ancienne clé) |
+| Message de diffusion : lien de la page (signé sous le nouveau contexte) | « Lien inconnu » | Rien : le lien revaut au redéploiement |
+| Message de diffusion : en-tête « un clic » (nouvelle route d'API) | 404 : **l'opposition est perdue, sans aucun signal** | Relever dans le journal des requêtes du Worker les `POST` reçus en 404 sur `/api/vitfixsignal/desinscription/un-clic/…` pendant le retour ; après le redéploiement, rejouer chacun à l'identique (même adresse, corps `List-Unsubscribe=One-Click`) : la route vérifie la signature et enregistre l'opposition. Si le journal ne les a pas gardés, le signaler au référent métier : des oppositions ont pu ne pas être enregistrées |
+| Plainte reçue par Resend sur un message envoyé depuis le déploiement (nouvelle étiquette) | Non convertie en opposition | Relever dans Resend les plaintes de la période et enregistrer chaque opposition |
+| Pages de l'espace sous `/vitfixsignal/` (favoris, liens reçus) | 404 | Rien : elles reviennent au redéploiement |
+| Filet de reprise (`vitfixsignal-diffusion-reprise.yml`) | Continue de marcher tant que le workflow appelle l'ancienne adresse | Rien |
+
+Trois précautions rendent ce retour moins coûteux :
+
+- ne supprimer les anciens secrets du Worker (`wrangler secret delete`) et l'ancienne variable de dépôt GitHub qu'une
+  fois le retour arrière exclu : le code d'avant ne lit que les anciens noms, et sans eux aucune diffusion ne part
+  (les liens de désinscription répondent 503) ;
+- ne pas faire appeler la nouvelle route par le workflow du filet de reprise avant cette même échéance ;
+- jamais de retour (ni de déploiement) pendant qu'une diffusion est en cours d'envoi : un lot à l'issue incertaine
+  serait rejoué sous une autre clé d'idempotence, donc envoyé deux fois.
+
+---
+
+## Migration 20261128d — Catégorie des outils BTP (`20261128d_btp_outillage_categorie.sql`)
+
+Retire la colonne `categorie` d'`outillage_btp`. ATTENTION : cela EFFACE la catégorie choisie pour chaque outil (les
+outils eux-mêmes, leur emplacement et les vérifications du vendredi restent). Le code continue de marcher sans elle :
+l'écran range toutes les ferramentas sous « Sem categoria » (les viaturas restent sous « Viaturas »), et
+`/api/btp/outillage` refuse alors toute création ou
+modification (409 `migration_categorie`, l'écran le dit) ; la vérification du vendredi et le retrait d'un outil
+marchent toujours. Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_categorie_valide;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS categorie;
+```
+
+---
+
+## Migration 20261128e — Outillage BTP : pontos de obra et ferramentas dans les viaturas (`20261128e_btp_outillage_points_viaturas.sql`)
+
+Retire la table `outillage_points_btp` et les colonnes `point_id` et `viatura_id` d'`outillage_btp`. ATTENTION : cela
+EFFACE les pontos de obra créés (nom, morada) et l'emplacement de tout ce qui y était rangé ou était rangé dans une
+viatura : ces éléments reviennent alors au dépôt (armazém), sans perte des éléments eux-mêmes, de leurs catégories ni
+des vérifications du vendredi. Noter d'abord où ils étaient si cela compte (`select id, nom, point_id, viatura_id from
+public.outillage_btp where point_id is not null or viatura_id is not null`, et `select * from
+public.outillage_points_btp`, ou l'export RGPD de la société). Le code continue de marcher sans elle : l'écran dit que
+les pontos de obra et les ferramentas dans les viaturas attendent la mise à jour de la base, `/api/btp/outillage` rend
+`pointsDisponibles: false` et refuse ce qui en a besoin (409 `migration_points`) ; le dépôt, les obras et la
+vérification du vendredi marchent comme avant. Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_un_seul_emplacement;
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_viatura_pour_un_outil;
+DROP INDEX IF EXISTS public.outillage_btp_societe_viatura;
+DROP INDEX IF EXISTS public.outillage_btp_point;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS viatura_id;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS point_id;
+DROP TABLE IF EXISTS public.outillage_points_btp;
+```
+
+---
+
+## Migration 20261128m — Messagerie pro : écritures réservées au serveur (`20261128m_messagerie_ecritures_serveur.sql`)
+
+Rend aux rôles `anon` et `authenticated` les droits d'écriture retirés sur `conversations` et `conversation_messages`.
+ATTENTION : ceci ROUVRE la faille (un compte connecté écrit lui-même un message marqué côté prestataire, réécrit le côté
+ou le contenu d'un message de ses conversations, change l'`artisan_id` d'une conversation). À n'employer que si une
+écriture légitime depuis le navigateur était découverte (aucune au 28/11/2026 : le code passe par les routes serveur en
+service role). Aucune policy n'a été touchée par la migration : rien à recréer. Rendre exactement les droits relevés
+par la lecture faite AVANT la migration (`supabase/tests/messagerie_ecritures_serveur.sql`, champ `droits`) : le GRANT
+ci-dessous correspond aux droits par défaut de Supabase (tout accordé à `anon` et `authenticated`) ; retirer de la liste
+tout droit qui était déjà à `false` avant. Après le retour arrière, relancer la même lecture.
+
+```sql
+-- Rollback (droits par défaut de Supabase ; à ajuster sur la lecture d'avant)
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversations TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE, TRUNCATE ON public.conversation_messages TO anon, authenticated;
+```
+
+---
+
+## Migration 20261129 — Agendas BTP : plusieurs agendas, réunions et rendez-vous (`20261129_btp_agendas.sql`)
+
+Retire les deux tables créées par la migration. ATTENTION : cela EFFACE les agendas de chaque société et toutes leurs
+réunions et rendez-vous (sur place, téléphoniques), avec leurs rappels. Faire d'abord un export si ces données comptent
+(`select * from public.agendas_btp` et `public.evenements_agenda_btp`, ou l'export RGPD de la société, qui les
+contient). Le code continue de marcher sans elles : l'agenda de la société indique que la base doit être mise à jour,
+`/api/btp/agenda` répond `disponible: false` (les réservations clients et les débuts et fins de chantier restent
+affichés) et refuse toute écriture (409 `migration_requise`). Les notifications déjà programmées sur un téléphone sont
+annulées au passage suivant de l'appli. Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.evenements_agenda_btp;
+DROP TABLE IF EXISTS public.agendas_btp;
+```
+
+---
+
+## Migration 20261129v — Outillage BTP : responsable d'une viatura (`20261129v_btp_outillage_viatura_responsavel.sql`)
+
+Retire la colonne `responsavel_id` d'`outillage_btp`. ATTENTION : cela EFFACE le responsable choisi pour chaque viatura
+(les viaturas, leurs ferramentas, leurs emplacements et les vérifications du vendredi restent). Le code continue de
+marcher sans elle : chaque viatura s'affiche « sans responsable » et `/api/btp/outillage` refuse d'en enregistrer un
+(409 `migration_responsavel`, l'écran le dit). Aucune autre table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_responsavel_pour_une_viatura;
+ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS responsavel_id;
+```
+
+---
+
+## Migration 20261204 — Documents des salariés BTP : fiches de paie, contrat, justificatifs (`20261204_documents_salaries_btp.sql`)
+
+Retire la table `documents_salaries_btp` et le seau privé `documents-salaries`. ATTENTION : cela EFFACE tous les
+documents déposés pour les employés (fiches de paie, contrats, avenants, attestations, justificatifs envoyés par les
+salariés) et leur date d'ouverture. Ce sont des pièces que l'employeur doit pouvoir produire : les télécharger avant
+(Équipes › Documents de chaque employé, ou Storage › `documents-salaries` dans Supabase). Le code continue de marcher
+sans eux : « Mon espace salarié » affiche la fiche, les heures et les droits, et indique que les documents ne sont pas
+encore activés ; `/api/btp/documents-salaries` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-salaries` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_salaries_btp;
+```
+
+---
+
+## Migration 20261204s — Seguros BTP : assurances des viaturas et de la société (`20261204s_btp_seguros.sql`)
+
+Supprime la table `seguros_btp`. ATTENTION : cela EFFACE toutes les assurances saisies dans le module Seguros (viaturas
+et entreprise : assureur, police, échéances, primes). Les viaturas du répertoire Ferramentas e viaturas
+(`outillage_btp`) ne sont pas touchées. Le code continue de marcher sans elle : l'écran Seguros affiche « Disponível após
+a atualização da base de dados » et `/api/btp/seguros` refuse toute écriture (409 `migration_requise`). Exporter d'abord
+les lignes si elles doivent être gardées (`select * from public.seguros_btp`).
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.seguros_btp;
+```
+
+---
+
+## Migration 20261204c — Contas BTP : talões, faturas et recibos de l'équipe (`20261204c_btp_contas.sql`)
+
+Retire les tables `contas_btp` et `contas_btp_fichiers` et le seau privé `contas-btp`. ATTENTION : cela EFFACE toutes les
+contas enregistrées (dates, catégories, valeurs, remboursements) et leurs justificatifs (photos des talões, faturas,
+recibos). Ce sont des pièces comptables : télécharger d'abord chaque mois (Contas › « Descarregar o mês », archive ZIP
+avec le tableau CSV), ou Storage › `contas-btp` dans Supabase. Le code continue de marcher sans elles : l'écran Contas
+indique que le module n'est pas encore activé et `/api/btp/contas` refuse toute écriture (503 `migration_requise`).
+Aucune autre table n'est touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `contas-btp` › tout sélectionner › Delete, puis
+   « Delete bucket » (Supabase refuse la suppression directe des fichiers par SQL).
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.contas_btp_fichiers;
+DROP TABLE IF EXISTS public.contas_btp;
 ```

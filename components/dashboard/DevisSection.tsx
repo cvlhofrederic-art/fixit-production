@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
 import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
@@ -17,17 +17,20 @@ import { getDocSeq, dedupeDocsByIdentity, stableDocId, optionsFusionPourRole, nu
 import { useOrgRoleContext, type OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import { AcompteQuickModal } from '@/components/dashboard/FacturesSection'
 import { buildAcomptePrefill } from '@/lib/acompte-prefill'
-import { buildAcompteParTauxPrefill, formaterMontantCents } from '@/lib/acompte-par-taux'
-import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
+import { buildAcompteParTauxPrefill, dateDuJourLocale, formaterMontantCents } from '@/lib/acompte-par-taux'
+import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, borneBasseFinTravaux, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import {
   BoutonsTelechargementGroupe, CelluleSelection, EnteteSelection, FiltreStatut, IndiceResultat,
   cleDocumentBtp, useRechercheDocuments, useSelectionDocuments, useTelechargementGroupe,
@@ -507,12 +510,25 @@ function DevisSectionV5({
 }) {
   const { useBtpDesign } = useOrgRoleContext()
   const isPt = locale === 'pt'
+  // Fenêtre « Facturer » et libellé « Brouillon », écrits en français : portugais pour une société BTP sur /pt
+  // (lib/devis-btp-traduction-pt.json), français tel quel sinon ; l'artisan garde son écran (règle n° 1).
+  const tx = traducteurDevisBtp(orgRole === 'pro_societe' ? locale : 'fr')
+  // Documents BTP émis en un clic (facture totale, acompte) : dans la langue de la société, pas dans celle de l'écran
+  // (lib/btp/langue-documents.ts). Les messages affichés restent dans celle de l'écran (isPt).
+  const langueDocuments = langueDocumentsBtp(artisan, locale)
+  // E-mail au client d'une société BTP : dans la langue de ses documents, comme le devis joint. Artisan : inchangé.
+  const traducteurEmail = (): ((cle: string) => string) =>
+    orgRole === 'pro_societe' && langueDocuments !== locale ? traducteurPour(langueDocuments) : t
   const [search, setSearch] = useState('')
   const [filtreStatut, setFiltreStatut] = useState<FiltreStatutDevis>('tous')
   // « Facturer » (méthode pro 2026, BTP) : choix Facture totale (conversion
   // directe existante) ou Facture d'acompte (échéancier du devis / % choisi →
   // émission directe d'une facture d'acompte reliée au devis).
   const [factureChoiceDevis, setFactureChoiceDevis] = useState<DevisDocument | null>(null)
+  // Fin des travaux saisie dans la fenêtre « Facturer » (BTP, 03/12/2026) : date de prestation de la facture totale.
+  // Rattachée au devis ouvert : un autre devis repart d'aujourd'hui (null). Champ vidé : '' (aujourd'hui à l'émission).
+  const [finTravauxSaisie, setFinTravauxSaisie] = useState<{ devis: DevisDocument; date: string } | null>(null)
+  const finTravaux = finTravauxSaisie?.devis === factureChoiceDevis ? finTravauxSaisie.date : null
   const [acompteParentDevis, setAcompteParentDevis] = useState<DevisDocument | null>(null)
   // Verrou des émissions BTP en un clic (facture totale et acompte) : une seule à la fois. Une
   // référence et non un état : elle est lue avant le rendu suivant, et chaque émission voit
@@ -525,17 +541,19 @@ function DevisSectionV5({
   }
   // « Facture totale » côté BTP : le devis devient une facture émise, sans repasser par le
   // formulaire (montants du devis repris, acomptes déjà facturés déduits).
-  const emettreFactureTotale = async (devis: DevisDocument) => {
+  const emettreFactureTotale = async (devis: DevisDocument, dateFinTravaux = '') => {
     if (!artisan?.id) return
     if (refuserSiEmissionEnCours()) return
     const resultat = buildFactureDepuisDevis(devis as unknown as Record<string, unknown>, {
       factures: factures as unknown as Record<string, unknown>[],
-      locale: isPt ? 'pt' : 'fr',
+      locale: langueDocuments,
+      langueMessages: isPt ? 'pt' : 'fr',
+      dateFinTravaux,
     })
     if (!resultat.ok) {
       toast.error(resultat.message)
-      // Avant la prestation, le bon document est la facture d'acompte : on ouvre son sélecteur.
-      if (resultat.erreur === 'prestation_future') setAcompteParentDevis(devis)
+      // Avant la prestation ou avant la fin des travaux, le bon document est la facture d'acompte : on ouvre son sélecteur.
+      if (resultat.erreur === 'prestation_future' || resultat.erreur === 'fin_travaux_future') setAcompteParentDevis(devis)
       return
     }
     emissionEnCours.current = true
@@ -648,7 +666,8 @@ function DevisSectionV5({
       })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data?.error || (isPt ? 'Erro' : 'Erreur'))
+        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro' : 'Erreur'), code: data?.code }, isPt))
         return
       }
       // Sync localStorage
@@ -734,7 +753,7 @@ function DevisSectionV5({
                     onBasculer={plage => selection.basculer(doc, plage)}
                     libelle={`${t('proDash.documentsListe.selectionner')} ${doc.docNumber || doc.clientName || ''}`.trim()}
                   />
-                  <td style={{ fontWeight: 600 }}>{doc.docNumber || 'Brouillon'}</td>
+                  <td style={{ fontWeight: 600 }}>{doc.docNumber || tx('Brouillon')}</td>
                   <td>{dateStr}</td>
                   <td>
                     {doc.clientName || t('proDash.devis.nonRenseigne')}
@@ -756,9 +775,10 @@ function DevisSectionV5({
                           className="v5-btn v5-btn-sm"
                           title={doc.clientEmail}
                           onClick={() => {
-                            const subject = encodeURIComponent(`${t('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
+                            const tm = traducteurEmail()
+                            const subject = encodeURIComponent(`${tm('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                             const totalHTMail = computeDevisTotalHT(doc)
-                            const body = encodeURIComponent(`${t('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.devis.emailCorps')} ${doc.docNumber} ${t('proDash.devis.emailMontant')} ${totalHTMail.toFixed(2)} € ${t('proDash.devis.montantHT')}.\n\n${t('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
+                            const body = encodeURIComponent(`${tm('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.devis.emailCorps')} ${doc.docNumber} ${tm('proDash.devis.emailMontant')} ${totalHTMail.toFixed(2)} € ${tm('proDash.devis.montantHT')}.\n\n${tm('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                             window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
                             const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                             const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
@@ -882,30 +902,47 @@ function DevisSectionV5({
       {/* « Facturer » — choix Facture totale / Facture d'acompte (méthode pro 2026, BTP). */}
       {factureChoiceDevis && (
         <div
-          role="dialog" aria-modal="true" aria-label="Type de facture"
+          role="dialog" aria-modal="true" aria-label={tx('Type de facture')}
           onClick={() => setFactureChoiceDevis(null)}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 8, padding: 24, maxWidth: 460, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.25)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>Facturer le devis {factureChoiceDevis.docNumber}</h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>Choisissez le type de facture à émettre.</p>
+            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {/* BTP (03/12/2026) : la facture totale dit quand les travaux sont finis (date de prestation), entre le début du
+                  chantier (à défaut la date du devis) et aujourd'hui ; aujourd'hui par défaut. Placé AVANT le bouton « Facture
+                  totale », qui émet tout de suite un numéro définitif. */}
+              {orgRole === 'pro_societe' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#444' }}>
+                  {tx('Travaux terminés le')}
+                  <input
+                    type="date"
+                    value={finTravaux ?? dateDuJourLocale()}
+                    max={dateDuJourLocale()}
+                    min={borneBasseFinTravaux(factureChoiceDevis)?.date}
+                    onChange={(e) => setFinTravauxSaisie({ devis: factureChoiceDevis, date: e.target.value })}
+                    style={{ padding: '4px 6px', border: '1px solid #ddd', borderRadius: 4, fontSize: 13 }}
+                  />
+                  <span style={{ fontSize: 11, color: '#888' }}>{tx('(date de prestation de la facture totale)')}</span>
+                </label>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   const d = factureChoiceDevis
                   setFactureChoiceDevis(null)
                   // BTP : émission directe. Artisan : conversion historique (formulaire), inchangée.
-                  if (orgRole === 'pro_societe') void emettreFactureTotale(d)
+                  if (orgRole === 'pro_societe') void emettreFactureTotale(d, finTravaux ?? '')
                   else convertDevisToFacture(d)
                 }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
               >
-                Facture totale
+                {tx('Facture totale')}
                 <div style={{ fontSize: 12, color: '#666', fontWeight: 400, marginTop: 2 }}>
                   {orgRole === 'pro_societe'
-                    ? 'Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).'
-                    : 'Convertit le devis en facture (montant total).'}
+                    ? tx('Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).')
+                    : tx('Convertit le devis en facture (montant total).')}
                 </div>
               </button>
               <button
@@ -913,12 +950,12 @@ function DevisSectionV5({
                 onClick={() => { setAcompteParentDevis(factureChoiceDevis); setFactureChoiceDevis(null) }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--primary-yellow, #FFC107)', background: 'rgba(255,193,7,0.08)', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
               >
-                Facture d&apos;acompte
-                <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>Émet un acompte au % choisi (reprend l&apos;échéancier du devis).</div>
+                {tx("Facture d'acompte")}
+                <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>{tx("Émet un acompte au % choisi (reprend l'échéancier du devis).")}</div>
               </button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>Annuler</button>
+              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
             </div>
           </div>
         </div>
@@ -928,6 +965,7 @@ function DevisSectionV5({
           parent={acompteParentDevis as unknown as Parameters<typeof AcompteQuickModal>[0]['parent']}
           existingCount={0}
           emittedOrdres={emittedOrdresForDevis(acompteParentDevis.docNumber || '')}
+          langueDocument={orgRole === 'pro_societe' ? langueDocuments : undefined}
           onClose={() => setAcompteParentDevis(null)}
           onConfirm={async (params) => {
             // Émission directe d'une facture d'acompte depuis le devis (méthode
@@ -960,7 +998,7 @@ function DevisSectionV5({
                 ? appliquerFormeProfil(
                     appliquerRibCourant(
                       buildAcompteParTauxPrefill(parentDoc, params, {
-                        locale: isPt ? 'pt' : 'fr',
+                        locale: langueDocuments,
                         dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
                       }),
                       // RIB du profil au jour de l'émission, pas celui figé dans le devis.

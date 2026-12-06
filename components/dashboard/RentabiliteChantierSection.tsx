@@ -2,14 +2,22 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useLocale } from '@/lib/i18n/context'
-import { DollarSign, Settings, HardHat, MapPin, CheckCircle, AlertTriangle, AlertCircle, Boxes, Truck, Hourglass, SlidersHorizontal } from 'lucide-react'
+import { DollarSign, Settings, HardHat, MapPin, CheckCircle, AlertTriangle, AlertCircle, Boxes, Truck, Hourglass, SlidersHorizontal, Fuel, Milestone } from 'lucide-react'
 import { calculeRentabilite } from '@/lib/rentabilite/engine'
 import { loadRefTaux } from '@/lib/rentabilite/ref-taux'
 import { calculeQuotePartFixes } from '@/lib/rentabilite/repartition'
+import { periodesFraisStructure, tauxFraisStructure } from '@/lib/rentabilite/periode-frais-structure'
 import { signalerPlafondsAtteints, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { formatPrice } from '@/lib/utils'
 import type { RefTaux, ResultatRentabilite, FormeJuridique, Juridiction } from '@/lib/rentabilite/types'
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
+import { caParChantier } from '@/lib/rentabilite/ca-chantier'
+import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
+import { CATEGORIE_CARBURANT, CATEGORIE_PEAGE } from '@/lib/btp/rentabilite-obra'
+import {
+  calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, lireJoursTravail, obraEnRetard, semaineParDefaut, uniteJoursTravail,
+} from '@/lib/btp/calendrier-obra'
+import { jourSuivant, type JourOuvre } from '@/lib/btp/equipe-par-jour'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENTABILITÉ CHANTIER — Module PRO BTP
@@ -27,6 +35,8 @@ interface Chantier {
   dateDebut: string; dateFin: string; budget: string
   statut: 'En attente' | 'En cours' | 'Terminé' | 'Annulé'
   description: string; equipe: string; createdAt: string
+  /** Pays (fériés) et semaine de travail de l'obra (chantiers_btp.jours_travail) : durées en jours de travail. */
+  codePostal?: string; joursTravail?: unknown
 }
 
 interface Pointage {
@@ -65,15 +75,22 @@ interface SavedDoc {
 interface ChantierFinancials {
   chantier: Chantier
   caFacture: number
-  caDevis: number
+  caDocuments: number
   caTotal: number
   coutMainOeuvre: number
   coutMateriaux: number
+  /** Gasolina / gasóleo (dépenses « carburant »), montrée à part depuis le 29/11/2026. */
+  coutCarburant: number
+  /** Portagens (dépenses « peage »), montrées à part depuis le 29/11/2026. */
+  coutPeages: number
+  /** Les autres frais : location, transport, autres… (ni matériaux, ni carburant, ni péages). */
   coutAutres: number
   coutTotal: number
   beneficeNet: number
   margePercent: number
   joursPrevu: number
+  /** Jours de travail perdus depuis la fin prévue (règle d'Obras : week-end chômé et fériés exclus) ; 0 sinon. */
+  joursRetard: number
   joursReel: number
   beneficeParJour: number
   projectionMensuelle: number
@@ -91,18 +108,30 @@ const DEFAULT_COUT_HORAIRE = 25
 const MOIS_JOURS_OUVRES = 22
 
 const EXPENSE_CATEGORIES_MATERIAUX = ['materiel', 'materiaux']
-const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'carburant', 'location']
+// Carburant et péages ont leurs propres lignes (CATEGORIE_CARBURANT, CATEGORIE_PEAGE) : ils ne sont plus dans « autres ».
+const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'location']
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function daysBetween(a: string, b: string): number {
-  if (!a || !b) return 0
-  const d1 = new Date(a), d2 = new Date(b)
-  return Math.max(1, Math.ceil((d2.getTime() - d1.getTime()) / 86_400_000))
+/** Jours de travail d'un mois de l'obra : 22 du lundi au vendredi, à proportion de sa semaine (26 avec le samedi). */
+function joursParMois(ch: Chantier): number {
+  return Math.round(MOIS_JOURS_OUVRES * lireJoursTravail(ch.joursTravail).semaine.length / 5)
 }
 
+/**
+ * Jours de travail de l'obra de `a` à `b`, les deux inclus (calendrier de l'obra, comme Obras : 30/11/2026). Au moins 1
+ * dès que les deux dates sont là (les divisions par jour restent définies) ; 0 sans date. Avant : jours de calendrier,
+ * le dernier jour oublié, alors que l'écran parlait déjà de « dia útil » et de « 22 dias úteis/mês ».
+ */
+function joursDeTravail(a: string, b: string, ouvre: JourOuvre): number {
+  if (!a || !b) return 0
+  return Math.max(1, joursOuvresEntre(a, b, ouvre))
+}
+
+/** Date du jour (AAAA-MM-JJ) à l'heure du navigateur : l'UTC donnait encore la veille entre minuit et 1 h ou 2 h. */
 function today(): string {
-  return new Date().toISOString().split('T')[0]
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function fmt(n: number): string {
@@ -112,6 +141,21 @@ function fmt(n: number): string {
 /** Pourcentage : espace avant « % » en français, collé en portugais (« 12,5% »). */
 function formatPct(n: number, isPt: boolean): string {
   return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + (isPt ? '%' : ' %')
+}
+
+/**
+ * Total mensuel des charges fixes lues par `GET /api/btp?table=charges_fixes` : une charge mensuelle compte pour son
+ * montant, trimestrielle pour le tiers, annuelle pour le douzième ; une autre fréquence est ignorée.
+ */
+function chargesFixesDuMois(lignes: readonly unknown[]): number {
+  return lignes.reduce<number>((somme, ligne) => {
+    const { montant, frequence } = (ligne ?? {}) as { montant?: unknown; frequence?: unknown }
+    const valeur = Number(montant) || 0
+    if (frequence === 'mensuel') return somme + valeur
+    if (frequence === 'trimestriel') return somme + valeur / 3
+    if (frequence === 'annuel') return somme + valeur / 12
+    return somme
+  }, 0)
 }
 
 /** Poste de coût de l'écart devis / réalisé (clé du moteur), affiché en portugais. */
@@ -164,17 +208,11 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
    * Devis et factures du tableau de bord. Pour un salarié invité d'une société, ce sont ceux de la SOCIÉTÉ, lus par
    * le serveur ; son propre stockage ne contient que ses brouillons.
    *
-   * ATTENTION — cette prop ne change aujourd'hui AUCUN chiffre de cet écran, contrairement à ce que ce lot a
-   * d'abord annoncé. Son unique consommateur (le calcul de `caDevis` plus bas) retient un document sur
-   * `d.type === 'facture'` alors que la mise en forme ne pose que `docType`, et sur `d.status === 'signé'`
-   * accentué, qui n'est aucun des statuts écrits ('signed', 'signe', 'accepte', 'accepted', 'cancelled'...).
-   * `docsClient` est donc toujours vide — pour un salarié comme pour un gérant, avant comme après ce lot — et
-   * `caTotal` ne vient que des situations de travaux et du budget. Défaut ANTÉRIEUR, signalé : le réparer
-   * ferait apparaître un CA devisé sur les écrans de sociétés déjà inscrites, donc c'est une décision de Frédéric
-   * (`estDuType` de lib/btp/accueil.ts et `estDevisSigne` de StatsRevenusSection font déjà le bon test).
-   *
-   * Ce que ce lot change ici, en revanche, et qui tient : les documents sortent de l'effet réseau, donc plus de
-   * course entre deux exécutions et cinq requêtes de moins au montage.
+   * Jusqu'au 26/11/2026 cette prop ne changeait AUCUN chiffre : son consommateur retenait un document sur
+   * `d.type === 'facture'` quand la mise en forme ne pose que `docType`, et sur `d.status === 'signé'` accentué,
+   * qui n'est aucun statut réel. Le CA d'un chantier ne venait donc que des situations de travaux et du budget.
+   * Le calcul vit maintenant dans `lib/rentabilite/ca-chantier.ts`, avec son banc et ses deux choix de fond
+   * (factures seules, et un document imputé à un seul chantier ou à aucun).
    */
   savedDocuments?: readonly SavedDoc[]
 }) {
@@ -183,34 +221,63 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
   const isPt = locale === 'pt'
   const t = (fr: string, pt: string) => isPt ? pt : fr
   const fmtPct = (n: number) => formatPct(n, isPt)
-  /** Nombre de jours : « 12j » en français, « 12 dias » en portugais. */
-  const jours = (n: number) => (isPt ? `${n} dias` : `${n}j`)
+  /**
+   * Jours de travail d'une obra : « 12 dias úteis » / « 12 jours ouvrés », ou « dias de trabalho » / « jours de travail »
+   * si elle travaille aussi le week-end (libellés d'Obras, lib/btp/calendrier-obra.ts).
+   */
+  const jours = (n: number, ch: Chantier) => libelleJoursTravail(n, semaineParDefaut(ch.joursTravail), isPt)
+  const unite = (ch: Chantier) => uniteJoursTravail(semaineParDefaut(ch.joursTravail), isPt)
+  /** Libellé du simulateur : « Dias úteis adicionais », ou « Dias de trabalho adicionais » si l'obra travaille le week-end. */
+  const joursSupplementaires = (ch: Chantier): string => {
+    const parDefaut = semaineParDefaut(ch.joursTravail)
+    if (isPt) return parDefaut ? 'Dias úteis adicionais' : 'Dias de trabalho adicionais'
+    return parDefaut ? 'Jours ouvrés supplémentaires' : 'Jours de travail supplémentaires'
+  }
 
   // ── Engine integration ─────────────────────────────────────────────────────
-  const { settings } = useBTPSettings()
+  const { settings } = useBTPSettings(orgRole === 'pro_societe' ? artisan : undefined) // société BTP : pays et forme de sa fiche
   const [refTaux, setRefTaux] = useState<RefTaux[]>([])
   const [resultats, setResultats] = useState<Record<string, ResultatRentabilite>>({})
-  const [chargesFixesMensuel, setChargesFixesMensuel] = useState(0)
+  /**
+   * Charges fixes du mois ; null tant que leur lecture n'a pas répondu : le moteur attend, pour ne pas montrer un instant
+   * un bénéfice calculé sans elles. Une lecture ratée compte 0 (avertissement en console).
+   */
+  const [chargesFixesMensuel, setChargesFixesMensuel] = useState<number | null>(null)
 
   useEffect(() => {
     loadRefTaux().then(setRefTaux).catch(console.error)
   }, [])
 
+  // Charges fixes de la société (onglet « Frais fixes » de la Comptabilité IA), ramenées au mois. Jusqu'au 29/11/2026
+  // cette lecture partait sans jeton (la route répondait 401) et prenait la réponse pour un tableau alors que la route
+  // renvoie { charges_fixes: [...] } : la quote-part n'entrait jamais dans le moteur. La ligne « Charges fixes »
+  // (« Encargos fixos ») restait à 0 et le bénéfice du moteur (« Ce chantier t'a rapporté », « Esta obra rendeu-lhe ») était
+  // surévalué de la quote-part, moins l'impôt qu'elle fait économiser.
   useEffect(() => {
-    const fetchFixes = async () => {
-      const res = await fetch('/api/btp?table=charges_fixes')
-      if (res.ok) {
-        const data = await res.json()
-        const mensuel = data.reduce((sum: number, c: any) => {
-          if (c.frequence === 'mensuel') return sum + Number(c.montant)
-          if (c.frequence === 'trimestriel') return sum + Number(c.montant) / 3
-          if (c.frequence === 'annuel') return sum + Number(c.montant) / 12
-          return sum
-        }, 0)
-        setChargesFixesMensuel(mensuel)
+    let demonte = false
+    async function lireChargesFixes(): Promise<number> {
+      try {
+        const { supabase } = await import('@/lib/supabase')
+        const { data: sess } = await supabase.auth.getSession()
+        const authH: Record<string, string> = sess?.session?.access_token ? { Authorization: `Bearer ${sess.session.access_token}` } : {}
+        const res = await fetch('/api/btp?table=charges_fixes', { headers: authH })
+        if (!res.ok) {
+          console.warn(`[rentabilite] charges fixes non lues (HTTP ${res.status}) : quote-part comptée à 0`)
+          return 0
+        }
+        const corps = (await res.json()) as { charges_fixes?: unknown } | null
+        if (!Array.isArray(corps?.charges_fixes)) {
+          console.warn('[rentabilite] réponse des charges fixes sans liste charges_fixes : quote-part comptée à 0')
+          return 0
+        }
+        return chargesFixesDuMois(corps.charges_fixes)
+      } catch (erreur) {
+        console.warn('[rentabilite] lecture des charges fixes impossible : quote-part comptée à 0', erreur)
+        return 0
       }
     }
-    fetchFixes()
+    void lireChargesFixes().then((mensuel) => { if (!demonte) setChargesFixesMensuel(mensuel) })
+    return () => { demonte = true }
   }, [])
 
   // ── Config coût horaire par type de poste ──────────────────────────────────
@@ -279,6 +346,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           dateFin: c.date_fin || c.dateFin || '', budget: String(c.budget || '0'),
           statut: c.statut || c.status || 'En cours', description: c.description || '',
           equipe: c.equipe || '', createdAt: c.created_at || '',
+          codePostal: c.code_postal || c.codePostal || '', joursTravail: c.jours_travail ?? c.joursTravail,
         })))
         else setChantiers(load(`fixit_chantiers_${artisan.id}`))
         if (mb?.membres?.length) setMembres(mb.membres.map((m: Record<string, unknown>) => ({
@@ -331,10 +399,20 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
   const resetSim = () => { setSimJoursExtra(0); setSimOuvriersExtra(0); setSimCoutExtra(0) }
 
+  // ── CA facturé par chantier, en une seule passe ────────────────────────────
+  // C'est ce qui permet de n'imputer un document qu'à UN seul chantier, ou à aucun : un client qui a deux
+  // chantiers et une facture non rattachée verrait sinon cette facture comptée en entier sur chacun des deux, et
+  // le CA de la période des charges fixes (`periodesFixes` plus bas) doublerait d'autant. Détail dans
+  // lib/rentabilite/ca-chantier.ts.
+  //
+  // Les chantiers annulés sont écartés AVANT le décompte par client, comme ils le sont de `financials` : sinon un
+  // chantier annulé rendrait « ambigu » un client qui n'en a plus qu'un seul.
+  const chantiersRetenus = useMemo(() => chantiers.filter(ch => ch.statut !== 'Annulé'), [chantiers])
+  const caDesDocuments = useMemo(() => caParChantier(documents, chantiersRetenus), [documents, chantiersRetenus])
+
   // ── Calcul financier par chantier ──────────────────────────────────────────
   const financials: ChantierFinancials[] = useMemo(() => {
-    return chantiers
-      .filter(ch => ch.statut !== 'Annulé')
+    return chantiersRetenus
       .map(ch => {
         const titre = ch.titre.toLowerCase().trim()
         const sitsCh = situations.filter(s =>
@@ -345,12 +423,11 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           .filter(s => s.statut === 'validée' || s.statut === 'payée')
           .reduce((sum, s) => sum + s.travaux.reduce((t, p) => t + (p.quantite * p.prixUnit * p.avancement / 100), 0), 0)
 
-        const clientLower = ch.client.toLowerCase().trim()
-        const docsClient = documents.filter(d =>
-          d.clientName?.toLowerCase().trim() === clientLower && (d.type === 'facture' || d.status === 'signé')
-        )
-        const caDevis = docsClient.reduce((sum, d) => sum + (d.totalHT || d.totalTTC || 0), 0)
-        const caTotal = Math.max(caFacture, caDevis, parseFloat(ch.budget) || 0)
+        // CA facturé porté par les documents de ce chantier. Calculé une fois pour tous les chantiers (plus
+        // haut) : c'est ce qui permet de n'imputer un document qu'à un seul d'entre eux. Voir le module pour les
+        // deux choix de fond — factures seules, et jamais la même facture sur deux chantiers d'un même client.
+        const caDocuments = caDesDocuments.parChantier.get(ch.id) || 0
+        const caTotal = Math.max(caFacture, caDocuments, parseFloat(ch.budget) || 0)
 
         const pointCh = pointages.filter(p =>
           p.chantier_id === ch.id ||
@@ -365,28 +442,38 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         }, 0)
         const ouvriersUniques = new Set(pointCh.map(p => p.employe)).size
 
-        const expCh = expenses.filter(e =>
-          e.chantier_id === ch.id ||
-          e.chantierId === ch.id ||
-          e.chantier?.toLowerCase().trim() === titre ||
-          (e.notes && e.notes.toLowerCase().includes(titre))
-        )
-        const coutMateriaux = expCh
-          .filter(e => EXPENSE_CATEGORIES_MATERIAUX.includes(e.category))
+        // Une dépense rattachée à une obra (chantier_id) ne compte que pour elle. Les rapprochements par le nom ou par la
+        // note ne servent qu'aux anciennes dépenses sans rattachement : chaque achat de matériaux saisi dans une obra porte
+        // une note (« Valor pago com IVA 23%: … »), qu'une obra au titre court (« IVA ») aurait comptée une seconde fois.
+        const expCh = expenses.filter(e => {
+          const rattachement = e.chantier_id || e.chantierId
+          if (rattachement) return rattachement === ch.id
+          return e.chantier?.toLowerCase().trim() === titre || !!(e.notes && e.notes.toLowerCase().includes(titre))
+        })
+        const montantDes = (garder: (categorie: string) => boolean) => expCh
+          .filter(e => garder(e.category))
           .reduce((sum, e) => sum + (typeof e.amount === 'string' ? parseFloat(e.amount) || 0 : e.amount), 0)
-        const coutAutres = expCh
-          .filter(e => EXPENSE_CATEGORIES_AUTRES.includes(e.category) || e.category === 'mainoeuvre')
-          .reduce((sum, e) => sum + (typeof e.amount === 'string' ? parseFloat(e.amount) || 0 : e.amount), 0)
-        const coutTotal = coutMainOeuvre + coutMateriaux + coutAutres
+        const coutMateriaux = montantDes(c => EXPENSE_CATEGORIES_MATERIAUX.includes(c))
+        const coutCarburant = montantDes(c => c === CATEGORIE_CARBURANT)
+        const coutPeages = montantDes(c => c === CATEGORIE_PEAGE)
+        const coutAutres = montantDes(c => EXPENSE_CATEGORIES_AUTRES.includes(c) || c === 'mainoeuvre')
+        const coutTotal = coutMainOeuvre + coutMateriaux + coutCarburant + coutPeages + coutAutres
 
-        const joursPrevu = daysBetween(ch.dateDebut, ch.dateFin)
+        // Jours de travail de l'obra (semaine de travail, fériés de son pays, sinon de la langue de l'écran), comme Obras.
+        const ouvre = calendrierDeLaFiche(ch, isPt ? 'PT' : 'FR')
+        const joursPrevu = joursDeTravail(ch.dateDebut, ch.dateFin, ouvre)
         const endDate = ch.statut === 'Terminé' ? ch.dateFin : today()
-        const joursReel = daysBetween(ch.dateDebut, endDate)
+        const joursReel = joursDeTravail(ch.dateDebut, endDate, ouvre)
 
         const beneficeNet = caTotal - coutTotal
         const margePercent = caTotal > 0 ? (beneficeNet / caTotal) * 100 : 0
         const beneficeParJour = joursReel > 0 ? beneficeNet / joursReel : 0
-        const projectionMensuelle = beneficeParJour * MOIS_JOURS_OUVRES
+        const projectionMensuelle = beneficeParJour * joursParMois(ch)
+        // Retard : jours de travail perdus depuis la fin prévue, comptés comme Obras (et non joursReel − joursPrevu, faux
+        // d'un jour quand la période prévue ne tombe que sur des jours chômés). Une obra terminée n'est plus en retard.
+        const joursRetard = ch.statut !== 'Terminé' && obraEnRetard(ch.dateFin, today(), ouvre)
+          ? joursOuvresEntre(jourSuivant(ch.dateFin), today(), ouvre)
+          : 0
 
         const coutParJour = joursReel > 0 ? coutTotal / joursReel : 0
         const revenuParJour = joursReel > 0 ? caTotal / joursReel : 0
@@ -398,34 +485,54 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         const { badge, color: badgeColor } = scoreBadge(score)
 
         return {
-          chantier: ch, caFacture, caDevis, caTotal,
-          coutMainOeuvre, coutMateriaux, coutAutres, coutTotal,
-          beneficeNet, margePercent, joursPrevu, joursReel,
+          chantier: ch, caFacture, caDocuments, caTotal,
+          coutMainOeuvre, coutMateriaux, coutCarburant, coutPeages, coutAutres, coutTotal,
+          beneficeNet, margePercent, joursPrevu, joursReel, joursRetard,
           beneficeParJour, projectionMensuelle, seuilRentabiliteJours,
           score, badge, badgeColor, heuresTotal, nbOuvriers: ouvriersUniques,
         }
       })
       .sort((a, b) => b.beneficeNet - a.beneficeNet)
-  }, [chantiers, pointages, membres, expenses, situations, documents, coutsHoraires])
+  }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires, isPt])
+
+  // ── Charges fixes : période de chaque obra et taux de frais de structure ────
+  // Décision de Frédéric du 29/11/2026 (« méthode pro ») : chaque obra porte sur son CA le taux de frais de structure
+  // de SA période. Cette période couvre les 12 mois qui se terminent à sa fin, ou part de la première obra si
+  // l'historique est plus jeune. Le taux vaut les charges fixes de ces mois ÷ le CA produit pendant ces mois. Avant :
+  // un seul mois de charges, réparti sur le CA de tout l'historique. Détail : lib/rentabilite/periode-frais-structure.ts.
+  const periodesFixes = useMemo(() => periodesFraisStructure(financials.map(f => ({
+    id: f.chantier.id, statut: f.chantier.statut, dateDebut: f.chantier.dateDebut, dateFin: f.chantier.dateFin,
+    createdAt: f.chantier.createdAt, ca: f.caTotal,
+  })), today()), [financials])
+  /** Rappel du taux de l'obra sur la ligne « Charges fixes » du détail : « (9 % du CA) » ; rien sans charges. */
+  const libelleTauxFixes = (chantierId: string): string => {
+    const periode = periodesFixes.get(chantierId)
+    const pct = periode ? tauxFraisStructure(chargesFixesMensuel ?? 0, periode) * 100 : 0
+    if (pct <= 0) return ''
+    const texte = pct.toLocaleString('fr-FR', { maximumFractionDigits: pct < 1 ? 2 : 1 }) + (isPt ? '%' : ' %')
+    return isPt ? ` (${texte} da faturação)` : ` (${texte} du CA)`
+  }
 
   // ── Compute engine results for each chantier ───────────────────────────────
   useEffect(() => {
-    if (refTaux.length === 0 || !financials.length) return
+    if (refTaux.length === 0 || !financials.length || chargesFixesMensuel === null) return
 
-    const formeJuridique = (settings?.statut_juridique || 'auto_entrepreneur') as FormeJuridique
+    const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur', settings?.taux_is) as FormeJuridique
     const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
-    const caTotalPeriode = financials.reduce((sum, f) => sum + f.caTotal, 0)
 
     const computed: Record<string, ResultatRentabilite> = {}
     for (const f of financials) {
+      // Charges fixes de la période de l'obra (mois × charges du mois) × CA de l'obra ÷ CA de cette période : le taux
+      // de frais de structure de sa période appliqué à son CA (voir `periodesFixes`).
+      const periode = periodesFixes.get(f.chantier.id) ?? { mois: 0, caPeriode: 0 }
       const quotePartFixes = calculeQuotePartFixes({
         mode: 'prorata_ca',
         ca_chantier: f.caTotal,
-        ca_total_periode: caTotalPeriode,
+        ca_total_periode: periode.caPeriode,
         jours_chantier: f.joursReel,
         jours_total_periode: 22,
         charges_fixes_mensuelles: chargesFixesMensuel,
-        duree_mois: 1,
+        duree_mois: periode.mois,
       })
       computed[f.chantier.id] = calculeRentabilite({
         chantier_id: f.chantier.id,
@@ -435,7 +542,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           materiaux: f.coutMateriaux,
           main_oeuvre: f.coutMainOeuvre,
           sous_traitance: 0,
-          frais_annexes: f.coutAutres,
+          frais_annexes: f.coutCarburant + f.coutPeages + f.coutAutres,
         },
         masse_salariale_brute: f.coutMainOeuvre,
         juridiction,
@@ -445,7 +552,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
       }, refTaux, quotePartFixes)
     }
     setResultats(computed)
-  }, [refTaux, financials, chargesFixesMensuel, settings, isPt])
+  }, [refTaux, financials, chargesFixesMensuel, periodesFixes, settings, isPt])
 
   const selected = financials.find(f => f.chantier.id === selectedId) || null
 
@@ -560,6 +667,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <th>{t('Chantier', 'Obra')}</th>
                   <th>{t('Budget prévu', 'Orçamento previsto')}</th>
                   <th>{t('Réalisé', 'Realizado')}</th>
+                  <th>{t('Matériaux', 'Materiais')}</th>
+                  <th>{t('Carburant', 'Gasolina')}</th>
+                  <th>{t('Péages', 'Portagens')}</th>
                   <th>{t('Écart', 'Desvio')}</th>
                   <th>{t('Marge prév.', 'Margem prev.')}</th>
                   <th>{t('Marge réelle', 'Margem real')}</th>
@@ -576,6 +686,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                       </td>
                       <td>{fmt(parseFloat(f.chantier.budget) || 0)} &euro;</td>
                       <td>{fmt(f.coutTotal)} &euro;</td>
+                      <td>{fmt(f.coutMateriaux)} &euro;</td>
+                      <td>{fmt(f.coutCarburant)} &euro;</td>
+                      <td>{fmt(f.coutPeages)} &euro;</td>
                       <td style={{ color: isOverBudget ? '#C62828' : '#2E7D32', fontWeight: isOverBudget ? 600 : 400 }}>
                         {isOverBudget ? '+' : ''}{fmt(ecart)} &euro;{isOverBudget ? ` ${isPt ? 'excedido' : 'dépassé'}` : ''}
                       </td>
@@ -644,7 +757,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{f.chantier.titre}</div>
                     <div style={{ color: '#999', fontSize: 11, marginTop: 2 }}>
                       {f.chantier.adresse || f.chantier.client} · {isPt ? STATUT_CHANTIER_PT[f.chantier.statut] ?? f.chantier.statut : f.chantier.statut}
-                      {f.joursReel > 0 && ` · ${jours(f.joursReel)}`}
+                      {f.joursReel > 0 && ` · ${jours(f.joursReel, f.chantier)}`}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -678,7 +791,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                         <div className="mt-2 space-y-1 text-sm bg-gray-50 rounded-lg p-3">
                           <div className="flex justify-between"><span>{t('Marge brute', 'Margem bruta')}</span><span className="font-medium">{formatPrice(res.marge_brute, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t('Charges sociales', 'Encargos sociais')}</span><span className="text-red-600">-{formatPrice(res.charges_sociales, isPt ? 'pt' : 'fr')}</span></div>
-                          <div className="flex justify-between"><span>{t('Charges fixes', 'Encargos fixos')}</span><span className="text-red-600">-{formatPrice(res.quote_part_fixes, isPt ? 'pt' : 'fr')}</span></div>
+                          <div className="flex justify-between"><span>{t('Charges fixes', 'Encargos fixos')}{libelleTauxFixes(f.chantier.id)}</span><span className="text-red-600">-{formatPrice(res.quote_part_fixes, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t(`Impôt (${isPt ? 'IRC' : 'IS'})`, `Imposto (${isPt ? 'IRC' : 'IS'})`)}</span><span className="text-red-600">-{formatPrice(res.charges_fiscales, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between border-t pt-1 font-semibold"><span>{t('Net dans ta poche', 'Líquido no seu bolso')}</span><span>{formatPrice(res.benefice_net, isPt ? 'pt' : 'fr')}</span></div>
                         </div>
@@ -759,9 +872,9 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             </div>
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Durée chantier', 'Duração da obra')}</div>
-              <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{jours(selected.joursReel)} / {jours(selected.joursPrevu)}</div>
-              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{selected.joursReel > selected.joursPrevu
-                ? `+${jours(selected.joursReel - selected.joursPrevu)} ${t('de retard', 'de atraso')}`
+              <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{selected.joursReel} / {jours(selected.joursPrevu, selected.chantier)}</div>
+              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{selected.joursRetard > 0
+                ? `+${jours(selected.joursRetard, selected.chantier)} ${t('de retard', 'de atraso')}`
                 : t('Dans les temps', 'Dentro do prazo')}</div>
             </div>
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
@@ -772,7 +885,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? 'v5-kpi' : 'v22-kpi'}>
               <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{t('Projection mensuelle', 'Projeção mensal')}</div>
               <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'}>{fmt(selected.projectionMensuelle)} &euro;</div>
-              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{jours(MOIS_JOURS_OUVRES)} {t('ouvrés/mois', 'úteis/mês')}</div>
+              <div className={isV5 ? 'v5-kpi-s' : 'v22-kpi-sub'}>{joursParMois(selected.chantier)} {unite(selected.chantier)}/{t('mois', 'mês')}</div>
             </div>
           </div>
 
@@ -803,6 +916,16 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMateriaux / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
+                  <td><Fuel size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Carburant', 'Gasolina')}</td>
+                  <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutCarburant)} &euro;</td>
+                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutCarburant / selected.caTotal * 100) : '—'}</td>
+                </tr>
+                <tr>
+                  <td><Milestone size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Péages', 'Portagens')}</td>
+                  <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutPeages)} &euro;</td>
+                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutPeages / selected.caTotal * 100) : '—'}</td>
+                </tr>
+                <tr>
                   <td><Truck size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Autres frais', 'Outros custos')}</td>
                   <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutAutres)} &euro;</td>
                   <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutAutres / selected.caTotal * 100) : '—'}</td>
@@ -825,11 +948,11 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? `v5-al ${selected.joursReel >= selected.seuilRentabiliteJours ? 'info' : 'warn'}` : `v22-alert ${selected.joursReel >= selected.seuilRentabiliteJours ? 'v22-alert-blue' : 'v22-alert-amber'}`} style={{ marginBottom: 16 }}>
               {selected.joursReel >= selected.seuilRentabiliteJours ? <CheckCircle size={14} /> : <Hourglass size={14} />}
               <div>
-                <strong>{t('Seuil de rentabilité :', 'Limiar de rentabilidade:')} {selected.seuilRentabiliteJours} {t('jours', 'dias')}</strong>
+                <strong>{t('Seuil de rentabilité :', 'Limiar de rentabilidade:')} {jours(selected.seuilRentabiliteJours, selected.chantier)}</strong>
                 <div style={{ fontSize: 11 }}>
                   {selected.joursReel >= selected.seuilRentabiliteJours
                     ? t(`Atteint au jour ${selected.seuilRentabiliteJours} — vous êtes en zone de profit`, `Atingido no dia ${selected.seuilRentabiliteJours}: está em zona de lucro`)
-                    : t(`Encore ${selected.seuilRentabiliteJours - selected.joursReel} jours avant d'être rentable`, `Ainda ${selected.seuilRentabiliteJours - selected.joursReel} dias para ser rentável`)}
+                    : t(`Encore ${selected.seuilRentabiliteJours - selected.joursReel} ${unite(selected.chantier)} avant d'être rentable`, `Ainda ${selected.seuilRentabiliteJours - selected.joursReel} ${unite(selected.chantier)} para ser rentável`)}
                 </div>
               </div>
             </div>
@@ -847,6 +970,17 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <div style={{ width: `${(selected.coutMateriaux / selected.coutTotal) * 100}%`, background: '#FFA726', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutMateriaux / selected.coutTotal) * 100)}%
                   </div>
+                  {/* Gasolina et portagens : un segment chacun, seulement s'il y en a (29/11/2026). */}
+                  {selected.coutCarburant > 0 && (
+                    <div style={{ width: `${(selected.coutCarburant / selected.coutTotal) * 100}%`, background: '#8D6E63', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                      {Math.round((selected.coutCarburant / selected.coutTotal) * 100)}%
+                    </div>
+                  )}
+                  {selected.coutPeages > 0 && (
+                    <div style={{ width: `${(selected.coutPeages / selected.coutTotal) * 100}%`, background: '#00897B', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                      {Math.round((selected.coutPeages / selected.coutTotal) * 100)}%
+                    </div>
+                  )}
                   <div style={{ width: `${(selected.coutAutres / selected.coutTotal) * 100}%`, background: '#AB47BC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutAutres / selected.coutTotal) * 100)}%
                   </div>
@@ -860,6 +994,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, color: '#999' }}>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#42A5F5', marginRight: 4, verticalAlign: 'middle' }} />{t("Main d'œuvre", 'Mão de obra')}</span>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#FFA726', marginRight: 4, verticalAlign: 'middle' }} />{t('Matériaux', 'Materiais')}</span>
+              {selected.coutCarburant > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#8D6E63', marginRight: 4, verticalAlign: 'middle' }} />{t('Carburant', 'Gasolina')}</span>}
+              {selected.coutPeages > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#00897B', marginRight: 4, verticalAlign: 'middle' }} />{t('Péages', 'Portagens')}</span>}
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#AB47BC', marginRight: 4, verticalAlign: 'middle' }} />{t('Autres', 'Outros')}</span>
             </div>
           </div>
@@ -873,7 +1009,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 16 }}>
               <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('Jours supplémentaires', 'Dias adicionais')}</label>
+                <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{joursSupplementaires(selected.chantier)}</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input type="range" min={0} max={30} value={simJoursExtra} onChange={e => setSimJoursExtra(parseInt(e.target.value))} style={{ flex: 1 }} />
                   <span style={{ fontWeight: 700, fontSize: 13, color: '#1565C0', minWidth: 36, textAlign: 'center' }}>+{simJoursExtra}{isPt ? ' d' : 'j'}</span>

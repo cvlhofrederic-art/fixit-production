@@ -306,7 +306,7 @@ describe('emploi du fonds de travaux — information ventilée par compte', () =
     expect(juge[0].message).toMatch(/manque : n° de l'ordonnance/)
   })
 
-  it('en-tête : rubrique « Décisions de Hugo du 03/11/2026 » (J30, forme structurée reçue, signalement non bloquant, branchement de travaux-operations à faire)', () => {
+  it('en-tête : rubrique « Décisions du 03/11/2026 » (J30, forme structurée reçue, signalement non bloquant, branchement de travaux-operations à faire)', () => {
     const decisions = enTeteDuModule('avis-appel').item('J30 :')
     expect(decisions).toMatch(/emploi_fonds_forme_incomplete/)
     expect(decisions).toMatch(/avertissement/)
@@ -317,7 +317,7 @@ describe('emploi du fonds de travaux — information ventilée par compte', () =
     expect(decisions).not.toMatch(/à confirmer/)
   })
 
-  it('en-tête : rubrique « Décisions de Hugo du 06/11/2026 » (J42 : forme de la décision d’affectation confirmée, comportement inchangé)', () => {
+  it('en-tête : rubrique « Décisions du 06/11/2026 » (J42 : forme de la décision d’affectation confirmée, comportement inchangé)', () => {
     const j42 = enTeteDuModule('avis-appel').item('J42 :')
     expect(j42).toMatch(/date de l'AG \+ n° de la résolution, obligatoires/)
     expect(j42).toMatch(/comportement inchangé/)
@@ -554,6 +554,23 @@ describe('ap-03 — compte qui reçoit les règlements, lu selon le mode de tenu
       fondement: 'Règl. (UE) n° 260/2012, art. 5 quater, § 1, a), § 5 et § 9 (inséré par le règl. (UE) 2024/886)',
     })
     expect(codesAvis(contenuAvisAppel(avis, options({ compteEncaissement: CDC, reglements: cheques })))).not.toContain('beneficiaire_a_verifier')
+  })
+
+  it('bénéficiaire du virement : l’intitulé exact enregistré du compte est cité dans l’avertissement, sans changer son code', () => {
+    const avecIntitule: CompteEncaissement = { ...CDC, intitule: 'Administrateur ès qualités, mandat fictif' }
+    const anomalie = contenuAvisAppel(avis, options({ compteEncaissement: avecIntitule })).anomalies.find((a) => a.code === 'beneficiaire_a_verifier')
+    expect(anomalie).toMatchObject({ gravite: 'avertissement' })
+    expect(anomalie?.message).toContain('Intitulé exact enregistré pour ce compte : «\u00A0Administrateur ès qualités, mandat fictif ».')
+    expect(anomalie?.message).toContain("vérifier l'intitulé exact du compte avant la diffusion")
+  })
+
+  it('guillemet ouvrant recollé à l’intitulé par une espace insécable, reste du message inchangé (décision du 03/12/2026, #916 point 3, A)', () => {
+    const message = (compteEncaissement: CompteEncaissement) =>
+      contenuAvisAppel(avis, options({ compteEncaissement })).anomalies.find((a) => a.code === 'beneficiaire_a_verifier')?.message
+    const sans = message(CDC)
+    const avec = message({ ...CDC, intitule: 'Administrateur ès qualités, mandat fictif' })
+    expect(sans).toBeTruthy()
+    expect(avec).toBe(`${sans} Intitulé exact enregistré pour ce compte : «\u00A0Administrateur ès qualités, mandat fictif ».`)
   })
 
   it('cotisations au fonds de travaux : l’information nomme le compte qui reçoit les règlements', () => {

@@ -8,7 +8,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
-import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
+import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { useTranslation } from '@/lib/i18n/context'
 import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
@@ -20,6 +20,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -31,9 +32,17 @@ import type { User } from '@supabase/supabase-js'
 import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
-import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
+import { agentDeLaSection } from '@/lib/btp/agents/agents'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
+import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
+import { annulerNotification } from '@/lib/notifications'
+import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 
 // Section loading spinner — shown while JS chunks load
 const SectionLoader = () => (
@@ -95,9 +104,19 @@ const RentabiliteChantierSection = dynamic(() => import('@/components/dashboard/
 const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTPV2').then(mod => mod.ChantiersBTPV2), { loading: SectionLoader })
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
+const SegurosSection = dynamic(() => import('@/components/dashboard/btp/SegurosSection').then(mod => mod.SegurosSection), { loading: SectionLoader })
+const EspaceSalarieSection = dynamic(() => import('@/components/dashboard/btp/EspaceSalarieSection'), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const ContasSection = dynamic(() => import('@/components/dashboard/btp/ContasSection'), { loading: SectionLoader })
+const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
+// Alerte météo de la veille sur le téléphone (appli seulement, 26/11/2026) : n'affiche rien.
+const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/AlertesMeteoTelephone'), { ssr: false })
+// Agenda de la société BTP (29/11/2026) : plusieurs agendas, réunions et rendez-vous typés, chantiers, chronogramme.
+const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
+// Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
+const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
 // V5 layout components
 const V5Sidebar = dynamic(() => import('@/components/dashboard/V5Sidebar'), { loading: SectionLoader })
@@ -143,7 +162,7 @@ function SuspenseFallback() {
 
 // Écran d'ouverture d'un salarié dont le rôle n'a pas accès à la section demandée : son poste de travail d'abord,
 // puis ce qui lui reste. 'home' en dernier recours, même s'il ne l'a pas : mieux vaut un accueil vide qu'une boucle.
-const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
+const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'contas', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
 
 // Sections réellement gouvernées par la matrice des droits (« Mon profil » en fait partie : c'est le module settings).
 // Les autres (Aide, Modules, Portail client, Communication, Canal) n'ont aucun module : personne ne peut les accorder,
@@ -151,8 +170,9 @@ const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'd
 const SECTIONS_GARDEES = new Set<string>(ALL_PRO_MODULES)
 
 // … sauf au salarié de terrain, qui n'ouvre que ce que la matrice lui accorde (décision du 25/11/2026 : la météo, son
-// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide.
-const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help'])
+// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide et, depuis le 04/12/2026, « Mon espace
+// salarié » (ses fiches de paie, son contrat, ses heures et ses droits).
+const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help', 'espace_salarie'])
 
 export default function DashboardPageWrapper() {
   return (
@@ -206,7 +226,11 @@ function DashboardPage() {
   const svcHook = useServices(artisan?.id, t)
   const { services, setServices, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm, savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif } = svcHook
 
-  const absHook = useAbsences(artisan?.id, isPt)
+  // Agenda et horaires d'un compte invité : ceux de la fiche de SA société (idFicheDocuments) ; le cache du navigateur
+  // reste rangé sous son propre compte. Pour un artisan ou le gérant, les deux identifiants sont les mêmes.
+  const ficheAgenda = idFicheDocuments(artisan)
+  const agendaDeLaSociete = estSousCompteSociete(artisan)
+  const absHook = useAbsences(artisan?.id, isPt, ficheAgenda)
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
@@ -259,6 +283,15 @@ function DashboardPage() {
   const { permissions: proPermissions, isGerant: isProGerant, canAccess: proCanAccess, canWrite: proCanWrite, proTeamRole, loading: droitsEnChargement } = usePermissions(orgRole, artisan)
   // Ouvrier, chef de chantier, conducteur de travaux : menu et écrans réduits à ce que la matrice leur ouvre.
   const salarieDeTerrain = orgRole === 'pro_societe' && !isProGerant && estRoleDeTerrain(proTeamRole)
+  // Employé invité (tout rôle sauf gérant) : « Mon espace salarié », et la pastille de ses documents pas encore ouverts.
+  const espaceSalarie = orgRole === 'pro_societe' && !isProGerant && !!artisan
+  const [nouveauxDocumentsSalarie, setNouveauxDocumentsSalarie] = useState(0)
+  useEffect(() => {
+    if (!espaceSalarie || droitsEnChargement) return
+    let actif = true
+    void compterNouveauxDocuments().then((n) => { if (actif) setNouveauxDocumentsSalarie(n) })
+    return () => { actif = false }
+  }, [espaceSalarie, droitsEnChargement])
 
   // ── Messagerie artisan dashboard ──
   const messaging = useDashboardMessaging({ artisan, isPt, dateFmtLocale })
@@ -281,7 +314,8 @@ function DashboardPage() {
     onNewBooking: (b: Booking) => { setBookings(prev => [b, ...prev]); if (b.status === 'confirmed') autoAddClientFromBooking(b) },
     getAuthToken: getDashAuthToken,
     t, isPt,
-  }), [getDashAuthToken, t, isPt, setBookings, autoAddClientFromBooking])
+    estSociete: orgRole === 'pro_societe',
+  }), [getDashAuthToken, t, isPt, setBookings, autoAddClientFromBooking, orgRole])
   const {
     notifications, setNotifications,
     showNotifDropdown, setShowNotifDropdown,
@@ -414,6 +448,13 @@ function DashboardPage() {
         user_id: titulaire.valeur.societeId,
         fiche_societe_id: titulaire.valeur.ficheId,
       })
+      // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
+      // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
+      // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
+      initSettingsForm(ficheSociete, '', role)
+      // État de l'interrupteur « Validation automatique » : celui de la société (absent de la fiche d'en-tête d'un
+      // salarié de terrain, qui ne peut de toute façon pas le changer).
+      setAutoAccept(!!(ficheSociete as { auto_accept?: unknown }).auto_accept)
 
       // Ses propres brouillons d'abord, pour que l'écran s'ouvre tout de suite, puis la liste de la société.
       try {
@@ -541,12 +582,14 @@ function DashboardPage() {
 
   // Lazy-load calendar/horaires data when first visited
   useEffect(() => {
-    if ((activePage === 'calendar' || activePage === 'horaires') && artisan?.id) {
-      loadCalendarData(artisan.id).then((apiAbsences) => {
-        if (apiAbsences && apiAbsences.length > 0) setAbsences(apiAbsences)
+    if ((activePage === 'calendar' || activePage === 'horaires') && ficheAgenda) {
+      // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
+      void loadCalendarData(ficheAgenda, !agendaDeLaSociete).then((apiAbsences) => {
+        // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
+        if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
       })
     }
-  }, [activePage, artisan?.id, loadCalendarData, setAbsences])
+  }, [activePage, ficheAgenda, agendaDeLaSociete, loadCalendarData, setAbsences])
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
@@ -573,11 +616,12 @@ function DashboardPage() {
       situations: 'Situations', garanties: 'Retenues de garantie', sous_traitance: 'Sous-traitance',
       sous_traitance_offres: 'Recruter sous-traitants', rfq_btp: 'Devis fournisseurs',
       marketplace_btp: 'Marketplace', compta_btp: 'Comptabilité IA', rentabilite: 'Rentabilité',
-      comptabilite: 'Comptabilité', messages: 'Messagerie', clients: 'Clients',
-      portail_client: 'Portail client', wallet: 'Conformité', contrats: 'Contrats',
+      comptabilite: 'Comptabilité', contas: 'Notes de frais', messages: 'Messagerie', clients: 'Clients',
+      portail_client: 'Portail client', wallet: 'Conformité', seguros: 'Assurances', contrats: 'Contrats',
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
-      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
+      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs', espace_salarie: 'Mon espace salarié',
       bibliotheque: 'Bibliothèque',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const PAGE_TITLES_PT: Record<string, string> = {
       home: 'Painel', revenus: 'Receitas', stats: 'Estatísticas', prestations: 'Serviços', motifs: 'Serviços',
@@ -588,11 +632,12 @@ function DashboardPage() {
       situations: 'Autos de medição', garanties: 'Retenções para garantia', sous_traitance: 'Subempreitadas',
       sous_traitance_offres: 'Recrutar subempreiteiros', rfq_btp: 'Orçamentos de fornecedores', materiaux: 'Materiais',
       marketplace_btp: 'Marketplace', compta_btp: 'Contabilidade IA', rentabilite: 'Rentabilidade',
-      comptabilite: 'Contabilidade', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
-      portail_client: 'Portal cliente', wallet: 'Conformidade', contrats: 'Contratos',
+      comptabilite: 'Contabilidade', contas: 'Contas', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
+      portail_client: 'Portal cliente', wallet: 'Conformidade', seguros: 'Seguros', contrats: 'Contratos',
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
-      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
+      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores', espace_salarie: 'A minha área',
       bibliotheque: 'Biblioteca',
+      agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
     const titles = locale === 'pt' ? PAGE_TITLES_PT : PAGE_TITLES_FR
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
@@ -613,7 +658,13 @@ function DashboardPage() {
   useEffect(() => {
     if (orgRole !== 'pro_societe') return
     if (!SECTIONS_SOCIETE_BTP.has(activePage)) { navigateTo('home', { remplacer: true }); return }
-    if (isProGerant) return
+    // Le gérant n'a pas d'espace salarié : il gère les documents de chacun depuis Équipes. Seulement une fois son rôle
+    // lu (« GERANT ») : au premier rendu, usePermissions rend un rôle encore vide, que isGerant compte comme gérant ; un
+    // salarié qui recharge « Mon espace salarié » serait sinon renvoyé à l'accueil (relecture du 04/12/2026).
+    if (isProGerant) {
+      if (proTeamRole === 'GERANT' && SECTIONS_DES_SOUS_COMPTES.has(activePage)) navigateTo('home', { remplacer: true })
+      return
+    }
     // Droits par défaut posés, dérogations du gérant pas encore lues : un module qu'il a rouvert à cet employé serait
     // refusé à tort (rechargement de ?p=dictionnaire_materiaux, par exemple). On attend la réponse, ou son échec.
     if (droitsEnChargement) return
@@ -622,14 +673,20 @@ function DashboardPage() {
     if (horsMatrice ? !salarieDeTerrain || SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN.has(activePage) : proCanAccess(moduleGardien)) return
     const repli = ORDRE_ACCUEIL_SALARIE.find((section) => proCanAccess(section)) ?? 'home'
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
-  }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
+  }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
+  // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
+  // (celle de son formulaire), par défaut dans le hook.
+  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
-    transformBookingToDevis(booking)
+    transformBookingToDevis(booking, orgRole === 'pro_societe'
+      ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
+      : { dateDuRendezVous: true })
     navigateTo('devis')
     setSidebarOpen(false)
-  }, [transformBookingToDevis, navigateTo])
+  }, [transformBookingToDevis, navigateTo, orgRole, langueDocumentsSociete])
 
   // ── Devis → Facture : confirmation modal + deferred navigation ──
   const [showFactureConvModal, setShowFactureConvModal] = useState(false)
@@ -750,6 +807,10 @@ function DashboardPage() {
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
   const handleLogout = async () => {
+    // Société BTP : les alertes météo programmées sur ce téléphone ne sonnent plus après la déconnexion (26/11/2026).
+    if (orgRole === 'pro_societe') await annulerAlertesProgrammees(annulerNotification)
+    // Rappels de l'agenda programmés sur ce téléphone (29/11/2026) : ne sonnent plus après la déconnexion.
+    if (orgRole === 'pro_societe') await annulerRappelsTelephone(annulerNotification)
     await supabase.auth.signOut()
     window.location.href = `/${locale}/`
   }
@@ -792,6 +853,8 @@ function DashboardPage() {
           dynamicCategories={moduleCategories}
           definitionsModules={ALL_MODULES}
           salarieDeTerrain={salarieDeTerrain}
+          espaceSalarie={espaceSalarie} nouveauxDocuments={nouveauxDocumentsSalarie}
+          ouvertSurMobile={sidebarOpen}
         />
       )}
       {isV5 && orgRole === 'artisan' && (
@@ -799,6 +862,7 @@ function DashboardPage() {
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isModuleEnabled={isModuleEnabled} isPt={isPt} pendingBookings={pendingBookings}
           unreadMsgCount={unreadMsgCount}
+          ouvertSurMobile={sidebarOpen}
         />
       )}
 
@@ -1022,8 +1086,11 @@ function DashboardPage() {
       </aside>
       )}
 
+      {/* Voile du menu ouvert. Design V5 : seulement là où le ☰ existe (« md:hidden », comme lui), sans quoi un téléphone
+          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) :
+          au clavier, le ☰ ou le choix d'une entrée referme le menu. */}
       {sidebarOpen && (
-        <div className={`fixed inset-0 z-30 ${isV5 ? '' : 'lg:hidden'} bg-black/50`} onClick={() => setSidebarOpen(false)} />
+        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ══════════ CONTENT ══════════ */}
@@ -1047,7 +1114,24 @@ function DashboardPage() {
           )}
 
           {/* ────── AGENDA ────── */}
-          {activePage === 'calendar' && (
+          {activePage === 'calendar' && orgRole === 'pro_societe' && artisan && (
+            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
+            <AgendaBtpSection
+              artisan={artisan} bookings={bookings} pendingBookings={pendingBookings}
+              getCalendarHours={getCalendarHours} availability={availability}
+              isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
+              showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
+              newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
+              updateBookingStatus={updateBookingStatus}
+              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              onNavigate={navigateTo}
+              showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
+              showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
+              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking}
+            />
+            </SectionErrorBoundary>
+          )}
+          {activePage === 'calendar' && orgRole !== 'pro_societe' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <CalendarSection
               artisan={artisan!} bookings={bookings} services={services}
@@ -1150,6 +1234,9 @@ function DashboardPage() {
                 const clientEmail = matchedBooking?.client_email || ''
                 const clientPhone = matchedBooking?.client_phone || ''
 
+                // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
+                const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
+
                 // ── Pré-remplir le devis avec TOUTES les données de la mission ──
                 setConvertingDevis({
                   docType: 'devis',
@@ -1159,8 +1246,11 @@ function DashboardPage() {
                   clientPhone,
                   clientAddress: missionData.contactName || '',
                   interventionAddress: missionData.adresse || '',
-                  prestationDate: missionData.date_souhaitee || '',
-                  notes: `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`,
+                  // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
+                  // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
+                  prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
+                  // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
+                  notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
                   lines: [{
                     description: matchedService?.name || missionData.description || missionData.titre || '',
                     quantity: 1,
@@ -1390,7 +1480,9 @@ function DashboardPage() {
           {/* ────── CHANTIERS V2 (Société BTP) — Supabase + GPS ────── */}
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
-            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')} />
+            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
+              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
+              depensesVisibles={isProGerant || proCanWrite('compta_btp')} />
             </FiletSocieteBtp>
           )}
 
@@ -1398,7 +1490,7 @@ function DashboardPage() {
           {activePage === 'gantt' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no planeamento Gantt' : 'Erreur dans le planning Gantt'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} devisParLeServeur={estSousCompteSociete(artisan)} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1439,6 +1531,24 @@ function DashboardPage() {
             </FiletSocieteBtp>
           )}
 
+          {/* ────── MON ESPACE SALARIÉ (employé invité d'une société BTP) — fiches de paie, contrat, heures, droits ────── */}
+          {activePage === 'espace_salarie' && orgRole === 'pro_societe' && espaceSalarie && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na sua área' : 'Erreur dans votre espace'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── SEGUROS (Société BTP) — assurances des viaturas et de l'entreprise, échéances de renouvellement ────── */}
+          {activePage === 'seguros' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos seguros' : 'Erreur dans les assurances'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <SegurosSection />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
           {/* ────── SOUS-TRAITANCE DC4 (Société BTP) ────── */}
           {activePage === 'sous_traitance' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na subempreitada' : 'Erreur dans la sous-traitance'} locale={isPt ? 'pt' : 'fr'}>
@@ -1463,6 +1573,23 @@ function DashboardPage() {
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
             </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── CONTAS (Société BTP) — talões, faturas et recibos des dépenses de l'équipe, en photo, par mois ────── */}
+          {activePage === 'contas' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas contas' : 'Erreur dans les notes de frais'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── AGENTS IA (Société BTP) — Fixy, Max Expert, Léa, Alfredo, Tempo, comme le dashboard syndic v54.
+              Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
+          {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
+            <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
+              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} />
             </FiletSocieteBtp>
           )}
 
@@ -1640,6 +1767,7 @@ function DashboardPage() {
               <MeteoChantierSection
                 userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} isPt={isPt}
                 importDevis={isProGerant || proCanAccess('devis')} gestionChantiers={isProGerant || proCanWrite('chantiers')}
+                devisParLeServeur={estSousCompteSociete(artisan)}
               />
             </SectionErrorBoundary>
           )}
@@ -1670,6 +1798,16 @@ function DashboardPage() {
           animation: fadeIn 0.3s ease;
         }
       `}</style>
+
+      {/* Alerte météo des chantiers soumis à l'alerte, sur le téléphone (appli seulement) : gérant comme salariés. */}
+      {orgRole === 'pro_societe' && artisan && (
+        <AlertesMeteoTelephone artisanId={artisan.id} userId={artisan.user_id || ''} isPt={isPt} />
+      )}
+
+      {/* Rappels de l'agenda de la société (réunions, rendez-vous, fins de chantier) : pour les comptes qui voient l'agenda. */}
+      {orgRole === 'pro_societe' && artisan && !droitsEnChargement && (isProGerant || proCanAccess('calendar')) && (
+        <RappelsAgendaBtp ficheId={artisan.id} isPt={isPt} onOuvrirAgenda={() => navigateTo('calendar')} />
+      )}
 
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de
           ce qu'il reçoit (25/11/2026 : « uniquement » la météo, son chantier et le pointage). */}
@@ -1714,17 +1852,20 @@ function DashboardPage() {
             }
           }}
           onNavigate={navigateTo}
+          // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
+          avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              fetch(`/api/availability?artisan_id=${artisan.id}`),
+              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${artisan.id}`),
+              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
-              lireAbsencesArtisan(artisan.id),
+              lireAbsencesArtisan(ficheAgenda ?? artisan.id),
             ])
             const availJson = await availRes.json()
             setAvailability(availJson.data || [])
@@ -1732,13 +1873,15 @@ function DashboardPage() {
             if (bkRes.data) setBookings(bkRes.data)
             try {
               const dsJson = await dsRes.json()
-              if (dsJson.dayServices) setDayServices(dsJson.dayServices)
+              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
+              if (dsJson.data) setDayServices(dsJson.data)
             } catch { toast.error('Erreur lors du chargement des disponibilités') }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.
               const absencesLues = absencesDetaillees(absJson.data)
-              if (absencesLues) setAbsences(absencesLues)
+              // Même fusion qu'à l'ouverture de l'agenda : les saisies gardées dans le navigateur restent affichées.
+              if (absencesLues) setAbsences(prev => fusionnerAbsences(absencesLues, prev))
             } catch { toast.error('Erreur lors du chargement des absences') }
           }}
         />

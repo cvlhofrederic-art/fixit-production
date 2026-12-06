@@ -49,10 +49,19 @@ describe('sections du tableau de bord ouvertes à une société BTP', () => {
 //
 // Depuis que le tableau de bord vérifie la permission avant d'ouvrir une section, une section sans module
 // correspondant serait refusée à tout salarié — et « Mon profil », qui porte le changement de mot de passe,
-// l'enfermerait dehors. Ces six-là sont donc laissées ouvertes exprès. Si une septième apparaît, ce test le dit :
+// l'enfermerait dehors. Ces six-là sont donc laissées ouvertes exprès, plus les cinq pages des agents IA (28/11/2026 :
+// ouvertes à tout sous-compte sauf au salarié de terrain, comme la bulle Fixy ; la route /api/btp/agent ne leur
+// montre que ce que leurs droits ouvrent). Si une autre apparaît, ce test le dit :
 // il faut alors décider, soit lui donner un module, soit l'ajouter ici en connaissance de cause.
+// « Mon espace salarié » (espace_salarie, 04/12/2026) : l'espace personnel de chaque employé connecté (ses fiches de
+// paie, son contrat, ses droits) ; ouvert à tout sous-compte, salarié de terrain compris, et jamais au gérant
+// (SECTIONS_DES_SOUS_COMPTES). Les routes ne lui montrent que SA fiche.
 describe('sections sans module de permission', () => {
-  const SANS_MODULE = ['comm_pro', 'portail_client', 'canal', 'prestations', 'modules', 'help']
+  const SANS_MODULE = [
+    'comm_pro', 'portail_client', 'canal', 'prestations', 'modules', 'help',
+    'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo',
+    'espace_salarie',
+  ]
 
   it('la liste des sections hors matrice est exactement celle-ci', () => {
     const horsMatrice = [...SECTIONS_SOCIETE_BTP].filter((section) => !ALL_PRO_MODULES.includes(section as never))

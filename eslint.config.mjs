@@ -27,6 +27,14 @@ const eslintConfig = defineConfig([
     // exact (--max-warnings), que du code étranger au site ferait sauter. Chaque sous-projet porte son propre
     // tsconfig.json et se vérifie par `npx tsc --noEmit -p apps/<nom>`.
     "apps/**",
+    // Sorties générées (build OpenNext, couverture, Playwright, copies Capacitor) : le plafond
+    // --max-warnings est un compte exact, une mesure locale ne doit pas dépendre d'un build passé.
+    ".open-next/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    "android/app/src/main/assets/public/**",
+    "ios/App/App/public/**",
   ]),
   // Relax rules for existing codebase
   {

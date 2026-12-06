@@ -40,6 +40,9 @@ export type ErreurFactureDepuisDevis =
   | 'client_manquant'
   | 'montant_nul'
   | 'prestation_future'
+  | 'fin_travaux_future'
+  | 'fin_avant_debut'
+  | 'fin_avant_devis'
   | 'deja_facture'
   | 'situations_emises'
   | 'regime_tva'
@@ -65,9 +68,17 @@ export type ResultatControleAcompte = { ok: true } | { ok: false; erreur: Erreur
 export interface OptionsFactureDepuisDevis {
   /** Factures connues (émises ou non) : repère la facture déjà émise et les acomptes du devis. */
   factures: DocumentLike[]
+  /** Langue du document produit (titre, notes, lignes de déduction) : celle de la fiche de la société (lib/btp/langue-documents.ts). */
   locale?: TvaLocale
+  /** Langue des messages de refus, affichés à l'écran : celle de l'interface. Défaut : la langue du document. */
+  langueMessages?: TvaLocale
   /** Date du jour AAAA-MM-JJ (injectable pour les tests). Défaut : aujourd'hui, heure du poste. */
   aujourdHui?: string
+  /**
+   * Fin des travaux AAAA-MM-JJ, saisie dans la fenêtre « Facturer » (03/12/2026) : date de prestation de la facture,
+   * entre le début du chantier (à défaut la date du devis) et aujourd'hui. Absente ou vide : aujourd'hui.
+   */
+  dateFinTravaux?: string
 }
 
 /**
@@ -184,7 +195,10 @@ const MESSAGES: Record<TvaLocale, Record<CleMessage, (detail: string, montant?: 
     devis_refuse: () => 'Ce devis a été refusé : il ne peut pas être facturé.',
     client_manquant: () => 'Renseignez le nom du client sur le devis avant de le facturer.',
     montant_nul: () => 'Ce devis n\'a aucun montant à facturer. Ouvrez-le pour le compléter.',
-    prestation_future: (date) => `La prestation est prévue le ${date} : avant cette date, émettez une facture d'acompte.`,
+    prestation_future: (date) => `Le chantier commence le ${date} : avant cette date, émettez une facture d'acompte.`,
+    fin_travaux_future: (date) => `La fin des travaux (${date}) ne peut pas être postérieure à aujourd'hui : avant la fin, émettez une facture d'acompte.`,
+    fin_avant_debut: (date) => `La fin des travaux ne peut pas précéder le début du chantier (${date}).`,
+    fin_avant_devis: (date) => `La fin des travaux ne peut pas précéder la date du devis (${date}).`,
     deja_facture: (numeros) => `Ce devis a déjà été facturé (${numeros}). Émettez un avoir sur cette facture avant de refacturer.`,
     situations_emises: (numeros) => `Des factures de situation ont déjà été émises sur ce devis (${numeros}) : établissez la facture de solde depuis l'écran Factures.`,
     acomptes_couvrent_le_devis: (numeros) => `Les acomptes déjà facturés (${numeros}) couvrent la totalité du devis : il ne reste rien à facturer.`,
@@ -199,7 +213,10 @@ const MESSAGES: Record<TvaLocale, Record<CleMessage, (detail: string, montant?: 
     devis_refuse: () => 'Este orçamento foi recusado: não pode ser faturado.',
     client_manquant: () => 'Indique o nome do cliente no orçamento antes de o faturar.',
     montant_nul: () => 'Este orçamento não tem nenhum montante a faturar. Abra-o para o completar.',
-    prestation_future: (date) => `A prestação está prevista para ${date}: antes dessa data, emita uma fatura de adiantamento.`,
+    prestation_future: (date) => `A obra começa em ${date}: antes dessa data, emita uma fatura de adiantamento.`,
+    fin_travaux_future: (date) => `A conclusão da obra (${date}) não pode ser posterior a hoje: antes da conclusão, emita uma fatura de adiantamento.`,
+    fin_avant_debut: (date) => `A conclusão da obra não pode ser anterior ao início (${date}).`,
+    fin_avant_devis: (date) => `A conclusão da obra não pode ser anterior à data do orçamento (${date}).`,
     deja_facture: (numeros) => `Este orçamento já foi faturado (${numeros}). Emita uma nota de crédito sobre essa fatura antes de voltar a faturar.`,
     situations_emises: (numeros) => `Já foram emitidas faturas de situação sobre este orçamento (${numeros}): emita a fatura de saldo a partir do ecrã Faturas.`,
     acomptes_couvrent_le_devis: (numeros) => `Os adiantamentos já faturados (${numeros}) cobrem a totalidade do orçamento: não resta nada a faturar.`,
@@ -278,22 +295,41 @@ function notesFacture(devis: DocumentLike, locale: TvaLocale): string {
   return notes ? `${notes}\n${reference}` : reference
 }
 
+/** « AAAA-MM-JJ » tiré d'une valeur (date seule ou ISO complète) ; '' si ce n'est pas une date. */
+function jourIso(valeur: unknown): string {
+  const jour = String(valeur || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(jour) ? jour : ''
+}
+
+/**
+ * Borne basse de la fin des travaux d'une facture totale (03/12/2026) : début du chantier du devis (« Início da obra »),
+ * à défaut date du devis ; null sans l'un ni l'autre. Partagée par la bibliothèque (refus) et la fenêtre « Facturer »
+ * (attribut `min` du champ, components/dashboard/DevisSection.tsx), pour qu'elles ne divergent jamais.
+ */
+export function borneBasseFinTravaux(devis: DocumentLike): { date: string; motif: 'fin_avant_debut' | 'fin_avant_devis' } | null {
+  const debut = jourIso(devis.prestationDate)
+  if (debut) return { date: debut, motif: 'fin_avant_debut' }
+  const dateDuDevis = jourIso(devis.docDate)
+  return dateDuDevis ? { date: dateDuDevis, motif: 'fin_avant_devis' } : null
+}
+
 /**
  * Construit la facture à émettre directement depuis un devis, ou explique pourquoi elle ne
  * peut pas l'être. Ne tire aucun numéro et n'écrit rien : l'émission reste à emitDocument.
  */
 export function buildFactureDepuisDevis(devis: DocumentLike, options: OptionsFactureDepuisDevis): ResultatFactureDepuisDevis {
   const locale = options.locale ?? 'fr'
+  const langueMessages = options.langueMessages ?? locale
   const aujourdHui = options.aujourdHui || dateDuJourLocale()
 
-  const refusDevis = refusStatutOuClient(devis, locale)
+  const refusDevis = refusStatutOuClient(devis, langueMessages)
   if (refusDevis) return refusDevis
 
   // Montants du devis tels que le formulaire les affiche (quantité × prix unitaire).
   const devisRecalcule = recalculerTotauxLignes(devis)
   const basesDevis = basesHtParTaux(devis)
   const totalDevisCents = totalBasesCents(basesDevis)
-  if (!(totalDevisCents > 0)) return refuser(locale, 'montant_nul')
+  if (!(totalDevisCents > 0)) return refuser(langueMessages, 'montant_nul')
 
   // Avant le contrôle de la date de prestation : celui-ci renvoie vers l'acompte, qui serait
   // refusé à son tour sur un devis déjà facturé.
@@ -302,12 +338,19 @@ export function buildFactureDepuisDevis(devis: DocumentLike, options: OptionsFac
     // Une situation de travaux ne s'annule pas : le solde s'établit depuis l'écran Factures.
     const situations = dejaEmises.filter((f) => sousType(f) === 'situation')
     return situations.length === dejaEmises.length
-      ? refuser(locale, 'situations_emises', numerosDe(situations))
-      : refuser(locale, 'deja_facture', numerosDe(dejaEmises))
+      ? refuser(langueMessages, 'situations_emises', numerosDe(situations))
+      : refuser(langueMessages, 'deja_facture', numerosDe(dejaEmises))
   }
 
   const prestation = String(devis.prestationDate || '').slice(0, 10)
-  if (prestation && prestation > aujourdHui) return refuser(locale, 'prestation_future', formaterDateCourte(prestation))
+  if (prestation && prestation > aujourdHui) return refuser(langueMessages, 'prestation_future', formaterDateCourte(prestation))
+  // Fin des travaux saisie à l'émission : jamais dans le futur, jamais avant le début du chantier ni, sans début saisi,
+  // avant la date du devis (une faute de frappe sur l'année serait sinon imprimée sur une facture numérotée).
+  const finSaisie = jourIso(options.dateFinTravaux)
+  if (finSaisie && finSaisie > aujourdHui) return refuser(langueMessages, 'fin_travaux_future', formaterDateCourte(finSaisie))
+  const borne = borneBasseFinTravaux(devis)
+  if (finSaisie && borne && finSaisie < borne.date) return refuser(langueMessages, borne.motif, formaterDateCourte(borne.date))
+  const finTravaux = finSaisie || aujourdHui
 
   const regime = regimeTvaEffectif(devis)
   const refusTva = refusRegime(devis)
@@ -318,11 +361,11 @@ export function buildFactureDepuisDevis(devis: DocumentLike, options: OptionsFac
   const basesDeduites = lignesDeduction.map((l) => ({ taux: l.tvaRate, baseCents: Math.round(l.totalHT * 100) }))
   const totalHtCents = totalDevisCents + totalBasesCents(basesDeduites)
   if (acomptes.length > 0) {
-    if (totalHtCents === 0) return refuser(locale, 'acomptes_couvrent_le_devis', numerosDe(acomptes))
-    if (totalHtCents < 0) return refuser(locale, 'acomptes_depassent_le_devis', numerosDe(acomptes), formaterMontantCents(-totalHtCents))
+    if (totalHtCents === 0) return refuser(langueMessages, 'acomptes_couvrent_le_devis', numerosDe(acomptes))
+    if (totalHtCents < 0) return refuser(langueMessages, 'acomptes_depassent_le_devis', numerosDe(acomptes), formaterMontantCents(-totalHtCents))
     // Devis modifié depuis un acompte : une base négative sur un taux ferait une TVA négative.
     if (additionnerBases(basesDevis, basesDeduites).some((b) => b.baseCents < 0)) {
-      return refuser(locale, 'acomptes_incoherents', numerosDe(acomptes))
+      return refuser(langueMessages, 'acomptes_incoherents', numerosDe(acomptes))
     }
   }
 
@@ -344,8 +387,11 @@ export function buildFactureDepuisDevis(devis: DocumentLike, options: OptionsFac
     docType: 'facture',
     // Antidatage interdit : la facture est datée du jour de son émission, jamais du devis.
     docDate: aujourdHui,
-    // Travaux réalisés : à défaut de date de prestation sur le devis, celle de la facture.
-    prestationDate: prestation || aujourdHui,
+    // Date de la prestation = fin des travaux saisie dans la fenêtre « Facturer » (à défaut, jour d'émission), jamais celle
+    // du devis : sur un devis, ce champ est le DÉBUT du chantier (« Início da obra », 01/12/2026), alors que la facture
+    // doit dire quand les travaux sont faits (décisions de Frédéric des 02 et 03/12/2026). Le début ne sert qu'aux refus
+    // « prestation future » et « fin avant le début » ci-dessus.
+    prestationDate: finTravaux,
     ...devisLinkFields(devis as { id?: unknown; docNumber?: unknown }),
     factureSubType: 'standard',
     // Régime explicite : la synchronisation retombe sinon sur « classique » pour un ancien devis.

@@ -1,11 +1,12 @@
 import { DEMO_COPROPRIETAIRES } from '@/components/administrateur-judiciaire/data/coproprietaires'
-import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
+import { DEMO_COPROPRIETES, type CoproprieteDemo } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { DEMO_NOTIFICATIONS } from '@/components/administrateur-judiciaire/data/notifications'
 import { DEMO_OBLIGATIONS } from '@/components/administrateur-judiciaire/data/obligations'
 import { DEMO_PRESTATAIRES } from '@/components/administrateur-judiciaire/data/prestataires'
 import { DEMO_TACHES } from '@/components/administrateur-judiciaire/data/taches'
 import { genererId } from '@/lib/administrateur-judiciaire/db/ids'
 import {
+  repoBanques,
   repoCoproprietaires,
   repoCoproprietes,
   repoEcheances,
@@ -24,6 +25,38 @@ import { DATE_DEMO_ISO, lireModeStocke } from '@/lib/administrateur-judiciaire/m
 
 /** Auteur des écritures du seed. */
 const ACTEUR_SEED_DEMO: string | null = null
+
+/**
+ * Compte bancaire fictif de la copropriété de démonstration par défaut (Le Clos des Vignes), décision du 26/11/2026
+ * (PR 799, rb-07 A) : sans lui, l'import d'un relevé et « Nouvel arrêté » restent bloqués faute de compte. IBAN fictif
+ * de clé valide, déjà publié comme exemple de test ; les autres copropriétés n'ont pas de compte. Ajouté par
+ * ajouterCompteBancaireDemo, hors du jeu de démonstration de la maquette (initialiserBaseDemo), dont les tests
+ * d'oracle figent les tables et le journal.
+ */
+export const COMPTE_BANCAIRE_DEMO = {
+  id: 'B-DEMO-C2',
+  coproprieteId: 'C2',
+  nature: 'courant',
+  libelle: 'Compte principal',
+  iban: 'FR7630006000011234567890189',
+  bic: null,
+  etablissement: null,
+  actif: true,
+} as const
+
+/** Auteur porté par le journal d'activité et par `updatedBy` pour la mise à jour des anciens mandats de démonstration. */
+export const ACTEUR_MISE_A_JOUR_DEMO = 'VitFix · mise à jour de la démonstration (décision du 30/11/2026)'
+
+/**
+ * États que le jeu de démonstration écrivait avant la décision du 30/11/2026 (questions produit, F30), par identifiant de
+ * copropriété : un mandat de démonstration qui les porte encore n'a pas été modifié (mettreAJourMandatsDemo).
+ */
+const ANCIENS_ETATS_DEMO: ReadonlyMap<string, { statut: string; pill: string }> = new Map([
+  ['C1', { statut: 'En cours', pill: 'sage' }],
+  ['C2', { statut: 'Échéance proche', pill: 'amber' }],
+  ['C3', { statut: 'Prorogation demandée', pill: 'rust' }],
+  ['C4', { statut: 'Notification en cours', pill: 'gold' }],
+])
 
 /**
  * Instant de référence de la démonstration : 9 h, heure LOCALE, le jour de démonstration (chaîne sans fuseau).
@@ -77,6 +110,16 @@ async function peuplerBaseDemo(): Promise<void> {
   })
 }
 
+/**
+ * Ce que la décision du 30/11/2026 (questions produit, F30) fixe dans un mandat de démonstration : statut, couleur, et
+ * date de la demande de prorogation, qui est un champ daté et non un statut.
+ */
+const etatMandatDemo = (copro: CoproprieteDemo) => ({
+  statut: copro.statut,
+  pill: copro.pill,
+  ...(copro.prorogationDemandeeLe ? { prorogationDemandeeLe: dateFrVersDate(copro.prorogationDemandeeLe) } : {}),
+})
+
 /** Insertions du jeu de démonstration (appelée dans la transaction de peuplerBaseDemo, sur une base sans copropriété). */
 async function insererJeuDemo(): Promise<void> {
   const idsParNomCopro = new Map<string, string>()
@@ -108,9 +151,8 @@ async function insererJeuDemo(): Promise<void> {
         ordonnance: dateFrVersDate(copro.ordonnance) || INSTANT_REFERENCE_DEMO,
         dureeMois: copro.dureeMois,
         echeance: dateFrVersDate(copro.echeance) || INSTANT_REFERENCE_DEMO,
-        statut: copro.statut,
-        pill: copro.pill,
         notifOrdonnance: copro.notifOrdonnance,
+        ...etatMandatDemo(copro),
       },
       {
         actor: ACTEUR_SEED_DEMO,
@@ -210,6 +252,43 @@ async function insererJeuDemo(): Promise<void> {
         actor: ACTEUR_SEED_DEMO,
       },
     )
+}
+
+/**
+ * Ajoute le compte bancaire fictif à la copropriété de démonstration par défaut (rb-07 A, décision du 26/11/2026) : en
+ * mode démonstration seulement, si la copropriété existe et n'a encore aucun compte (actif ou clôturé). Idempotent :
+ * une base de démonstration déjà remplie reçoit le compte une seule fois, un compte clôturé ou créé à la main n'est
+ * jamais doublé. Une écriture au journal d'activité, comme toute création de compte.
+ */
+export async function ajouterCompteBancaireDemo(): Promise<void> {
+  if (lireModeStocke() === 'reel') return
+  await ajDb.transaction('rw', ajDb.tables, async () => {
+    if (!(await ajDb.coproprietes.get(COMPTE_BANCAIRE_DEMO.coproprieteId))) return
+    if ((await ajDb.banques.where('coproprieteId').equals(COMPTE_BANCAIRE_DEMO.coproprieteId).count()) > 0) return
+    await repoBanques.create({ ...COMPTE_BANCAIRE_DEMO }, { id: COMPTE_BANCAIRE_DEMO.id, actor: ACTEUR_SEED_DEMO })
+  })
+}
+
+/**
+ * Base de démonstration remplie avant la décision du 30/11/2026 (questions produit, F30) : le jeu de démonstration n'est
+ * inséré que dans une base vide, un navigateur qui l'avait déjà ouvert garderait donc les anciens états, affichés deux
+ * fois (statut et indicateur). Les mandats de démonstration restés inchangés reçoivent le statut, la couleur et la date de
+ * demande de prorogation du jeu actuel. En mode démonstration seulement ; un mandat dont le statut, la couleur ou la
+ * demande de prorogation a été modifié est laissé tel quel. Idempotent : un mandat à jour ne porte plus l'ancien état.
+ * Une entrée au journal d'activité par mandat, sous l'auteur ACTEUR_MISE_A_JOUR_DEMO.
+ */
+export async function mettreAJourMandatsDemo(): Promise<void> {
+  if (lireModeStocke() === 'reel') return
+  await ajDb.transaction('rw', [ajDb.mandats, ajDb.activityLog], async () => {
+    for (const copro of DEMO_COPROPRIETES) {
+      const ancien = ANCIENS_ETATS_DEMO.get(copro.id)
+      const mandats = await ajDb.mandats.where('coproprieteId').equals(copro.id).toArray()
+      const inchanges = mandats.filter(
+        (mandat) => mandat.statut === ancien?.statut && mandat.pill === ancien.pill && !mandat.prorogationDemandeeLe,
+      )
+      for (const mandat of inchanges) await repoMandats.update(mandat.id, etatMandatDemo(copro), { actor: ACTEUR_MISE_A_JOUR_DEMO })
+    }
+  })
 }
 
 /** Initialisation en cours (partagée par les appels concurrents). */

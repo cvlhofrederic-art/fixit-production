@@ -8,9 +8,13 @@ import { supabase } from '@/lib/supabase'
 import { redimensionnerImage } from '@/lib/images/redimensionner-image'
 import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
+import ConditionsInterventionCard from './ConditionsInterventionCard'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
+import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
 
 interface SettingsSectionProps {
   artisan: Artisan
@@ -146,7 +150,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
         toast.success(isPt ? 'Informações de pagamento guardadas' : 'Informations de paiement enregistrées')
       } else {
         const errBody = await res.json().catch(() => ({}))
-        toast.error(`${isPt ? 'Erro' : 'Erreur'}: ${errBody.error || res.statusText}`)
+        toast.error(`${isPt ? 'Erro' : 'Erreur'}: ${messageRefusDocuments({ message: errBody.error || res.statusText, code: errBody.code }, isPt)}`)
       }
     } catch (e) {
       console.error('Payment info save failed:', e)
@@ -444,7 +448,20 @@ function checkPasswordStrength(val: string) {
 
 // ── Zones d'intervention — phase test : FR = PACA/13, PT = Norte/Porto ────
 
-function ZonesInterventionCard({ isV5, artisanId }: { isV5: boolean; artisanId?: string }) {
+function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
+  isV5: boolean
+  artisanId?: string
+  /**
+   * Compte invité dans une société : zones de la fiche de la société, reçues du serveur avec le tableau de bord
+   * (undefined pour tout autre compte). Elles remplacent les zones gardées sur le poste quand la fiche ne se lit pas
+   * depuis le navigateur (fiche non publique).
+   */
+  zonesDeLaSociete?: unknown
+}) {
+  // Lu par une référence : un nouvel objet `artisan` (après un autre enregistrement) ne recharge pas la carte par-dessus
+  // une sélection en cours.
+  const zonesDeLaSocieteRef = useRef(zonesDeLaSociete)
+  useEffect(() => { zonesDeLaSocieteRef.current = zonesDeLaSociete }, [zonesDeLaSociete])
   const locale = useLocale()
   const isPt = locale === 'pt'
   const REGIONS_OPTIONS = isPt ? PT_REGIOES : PHASE_TEST_REGIONS_FR
@@ -504,6 +521,16 @@ function ZonesInterventionCard({ isV5, artisanId }: { isV5: boolean; artisanId?:
   useEffect(() => {
     let cancelled = false
     const loadFromLocal = () => {
+      // Compte invité : jamais les zones gardées sur ce poste, une clé commune à tous les comptes qui s'y connectent,
+      // que l'enregistrement aurait écrites sur la fiche de la société. Celles de la fiche, reçues avec le tableau de bord.
+      const deLaSociete = zonesDeLaSocieteRef.current
+      if (deLaSociete !== undefined) {
+        const zones = (deLaSociete ?? {}) as { regions?: unknown; departments?: unknown; cities?: unknown }
+        setSelectedRegions(Array.isArray(zones.regions) ? (zones.regions as string[]) : [])
+        setSelectedDepts(Array.isArray(zones.departments) ? (zones.departments as string[]) : [])
+        setSelectedCities(Array.isArray(zones.cities) ? (zones.cities as string[]) : [])
+        return
+      }
       try {
         const raw = localStorage.getItem('vitfix_intervention_zones')
         if (raw) {
@@ -570,7 +597,7 @@ function ZonesInterventionCard({ isV5, artisanId }: { isV5: boolean; artisanId?:
       })
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        toast.error(body.error || (isPt ? 'Erro ao guardar' : 'Erreur lors de la sauvegarde'))
+        toast.error(messageRefusDocuments({ message: body.error || (isPt ? 'Erro ao guardar' : 'Erreur lors de la sauvegarde'), code: body.code }, isPt))
       } else {
         toast.success(isPt ? 'Zonas de intervenção guardadas' : 'Zones d\'intervention enregistrées')
       }
@@ -970,6 +997,11 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
             {saving ? `⏳ ${t('proDash.settings.pwdSaving')}` : `🔑 ${t('proDash.settings.pwdUpdate')}`}
           </button>
         </div>
+        {/* Suppression du compte (exigence Google Play), pour tout compte qui ouvre « Mon profil » (artisan, société BTP,
+            salarié de terrain compris) : la page « Mes données », où elle se confirme. */}
+        <div style={{ borderTop: `1px solid ${tv.border}`, marginTop: 16, paddingTop: 12 }}>
+          <LienSuppressionCompte langue={isPt ? 'pt' : 'fr'} style={{ fontSize: 12, color: tv.textSecondary, textDecoration: 'underline' }} />
+        </div>
       </div>
     </div>
   )
@@ -1068,7 +1100,7 @@ export default function SettingsSection({
                               body: JSON.stringify({ base64, field: 'profile_photo_url' }),
                             })
                             const data = await res.json()
-                            if (!res.ok) throw new Error(data.error || (isPt ? 'Erro' : 'Erreur'))
+                            if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt))
                             setUploadMsg({ text: isPt ? '✅ Foto guardada!' : '✅ Photo enregistrée !', type: 'success' })
                           } catch (err: unknown) {
                             setUploadMsg({ text: `❌ ${err instanceof Error ? err.message : String(err)}`, type: 'error' })
@@ -1112,7 +1144,7 @@ export default function SettingsSection({
                               body: JSON.stringify({ base64, field: 'logo_url' }),
                             })
                             const data = await res.json()
-                            if (!res.ok) throw new Error(data.error || (isPt ? 'Erro' : 'Erreur'))
+                            if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt))
                             setUploadMsg({ text: isPt ? '✅ Logótipo guardado!' : '✅ Logo enregistré !', type: 'success' })
                           } catch (err: unknown) {
                             setUploadMsg({ text: `❌ ${err instanceof Error ? err.message : String(err)}`, type: 'error' })
@@ -1343,8 +1375,26 @@ export default function SettingsSection({
               </div>
             </div>
 
+            {/* Visite et démarrage des travaux (artisan et société BTP) : affiché au client dans la recherche et sur la
+                fiche. Compte invité dans une société : conditions de la fiche de la société, reçues avec le tableau de
+                bord quand il a le droit de la modifier (sinon relues sur la fiche). Artisan et société BTP seulement. */}
+            {isV5 && (
+              <ConditionsInterventionCard
+                isV5={isV5}
+                ficheId={idFicheDocuments(artisan)}
+                conditionsDeLaSociete={estSousCompteSociete(artisan) && artisan && 'conditions_intervention' in artisan
+                  ? ((artisan as { conditions_intervention?: unknown }).conditions_intervention ?? null)
+                  : undefined}
+              />
+            )}
+
             {/* Zones d'intervention — nouvelle feature matching HTML */}
-            <ZonesInterventionCard isV5={isV5} artisanId={artisan?.id} />
+            {/* Compte invité dans une société : les zones sont celles de la fiche de la société, pas de son compte */}
+            <ZonesInterventionCard
+              isV5={isV5}
+              artisanId={idFicheDocuments(artisan)}
+              zonesDeLaSociete={estSousCompteSociete(artisan) ? ((artisan as { intervention_zones?: unknown } | null)?.intervention_zones ?? null) : undefined}
+            />
           </div>
         </div>
       </div>

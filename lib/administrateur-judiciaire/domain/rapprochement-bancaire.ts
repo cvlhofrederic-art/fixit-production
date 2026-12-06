@@ -1,4 +1,5 @@
-import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { estDateIsoValide, messagePlausibilite, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
+import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 
 /**
  * Rapprochement bancaire par arrêtés successifs (cartographie Gestéam, tranche 29). Fonctions pures, montants en
@@ -12,9 +13,21 @@ import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
  *
  * Équilibre : solde banque − éléments de banque non rapprochés = solde compta − éléments comptables non rapprochés
  * (les suspens de chaque côté sont ce que l'autre côté n'a pas encore enregistré).
+ *
+ * Décision du 26/11/2026 (PR 799, rb-01 A) — un arrêté « En cours » mal saisi s'abandonne (abandonnerArrete) : absent de
+ * Gestéam, règle de gestion VitFix. L'arrêté abandonné est d'un autre type (ArreteAbandonne) : aucune règle de ce
+ * fichier ni de rapprochement-pieces.ts ne le reçoit, il n'entre donc dans aucun solde ni aucune période arrêtée.
+ *
+ * Décision du 26/11/2026 (PR 799, rb-16 A) — deux règles, jusqu'ici propres à l'écran, sont ici, pour toute écriture des
+ * arrêtés quel que soit l'écran : date d'arrêté ni future ni improbable (refusDateArrete, appliquée par ouvrirArrete) ;
+ * aucune écriture tant qu'un arrêté illisible reste sur le compte (refusArretesIllisibles : la règle et son message,
+ * appliqués par db/rapprochements.ts, seul à lire les lignes de la base).
  */
 
+/** Statuts d'un arrêté qui compte ; l'arrêté abandonné porte STATUT_ARRETE_ABANDONNE, hors de ce type. */
 export type StatutArrete = 'En cours' | 'Clôturé'
+
+export const STATUT_ARRETE_ABANDONNE = 'Abandonné'
 
 /** Nature d'une pièce soldée par un élément rapproché : règlement (sortie, point 38) ou encaissement (entrée, point 16). */
 export type TypePieceRapprochee = 'reglement' | 'encaissement'
@@ -85,12 +98,44 @@ export function etatArrete(arrete: ArreteRapprochement): EtatArrete {
   }
 }
 
-/** Ouvre un arrêté : un seul « En cours » par compte, date postérieure au dernier arrêté du compte. */
+/**
+ * Règle commune (décision du 26/11/2026, PR 799, rb-16 A ; jusqu'ici propre à l'écran) : un arrêté constate un solde
+ * passé, sa date n'est donc ni future ni d'une année improbable (plausibiliteDate). `dateArrete` et `aujourdhui` :
+ * AAAA-MM-JJ valides, sinon une erreur est levée. null si la date est plausible, sinon le refus, dit comme à l'écran.
+ */
+export function refusDateArrete(dateArrete: string, aujourdhui: string): string | null {
+  const anomalie = plausibiliteDate(dateArrete, aujourdhui, { futurAdmis: false })
+  return anomalie ? messagePlausibilite('Arrêté daté', dateArrete, anomalie) : null
+}
+
+/**
+ * Règle commune (même décision, rb-16 A) : une ligne de la base sans la forme d'un arrêté (écrite hors de l'écran)
+ * pourrait cacher un arrêté en cours, plus récent ou clôturé. Tant qu'il en reste une sur le compte, aucune écriture sur
+ * ses arrêtés (ouverture, clôture, déclôture, abandon…). `illisibles` : nombre de ces lignes sur le compte. null s'il n'y
+ * en a aucune, sinon le refus. Seule la base lit ces lignes : c'est elle qui l'applique (db/rapprochements.ts,
+ * arretesSurs), l'écran s'en sert pour désactiver ses boutons.
+ */
+export function refusArretesIllisibles(illisibles: number): string | null {
+  if (!Number.isInteger(illisibles) || illisibles < 0) throw new Error(`Nombre d'arrêtés illisibles invalide (${illisibles}).`)
+  if (illisibles === 0) return null
+  const s = illisibles > 1 ? 's' : ''
+  return `${illisibles} arrêté${s} illisible${s} sur ce compte (écrit${s} hors de l’écran) : à reprendre dans la base locale d’abord.`
+}
+
+/**
+ * Ouvre un arrêté : un seul « En cours » par compte, date postérieure au dernier arrêté du compte, ni future ni d'une
+ * année improbable au jour `aujourdhui` (AAAA-MM-JJ valide, sinon erreur ; refusDateArrete). Ce dernier refus est levé
+ * après les autres : un arrêté déjà en cours, ou une date non postérieure, gardent leur message. L'écran contrôle la
+ * date en premier (arretes-vue.ts) : une faute de frappe sur l'année y est dite comme telle.
+ */
 export function ouvrirArrete(
   existants: ArreteRapprochement[],
   saisie: Pick<ArreteRapprochement, 'id' | 'banqueId' | 'dateArrete' | 'soldeBanqueCentimes' | 'soldeComptaCentimes'>,
+  aujourdhui: string,
 ): ArreteRapprochement {
   if (!estDateIsoValide(saisie.dateArrete)) throw new Error(`Date d'arrêté invalide (${saisie.dateArrete}) : AAAA-MM-JJ attendu.`)
+  // Calculé d'abord (un jour de référence invalide lève tout de suite), levé en dernier.
+  const refusDate = refusDateArrete(saisie.dateArrete, aujourdhui)
   for (const [nom, montant] of [
     ['solde banque', saisie.soldeBanqueCentimes],
     ['solde compta', saisie.soldeComptaCentimes],
@@ -100,14 +145,45 @@ export function ouvrirArrete(
   if (duCompte.some((a) => a.statut === 'En cours')) throw new Error('Un arrêté est déjà en cours sur ce compte : le clôturer d’abord.')
   const dernier = duCompte.reduce<string | null>((max, a) => (max === null || a.dateArrete > max ? a.dateArrete : max), null)
   if (dernier && saisie.dateArrete <= dernier) throw new Error(`Date d'arrêté non postérieure au dernier arrêté du compte (${dernier}).`)
+  if (refusDate) throw new Error(refusDate)
   return { ...saisie, statut: 'En cours', elements: [] }
 }
 
-/** Clôture un arrêté à l'équilibre seulement. */
+/**
+ * Clôture un arrêté en cours, à l'équilibre seulement. Un arrêté déjà clôturé est refusé : ses soldes sont figés à la
+ * clôture (décision du 26/11/2026, rb-03 A), seule une déclôture le rouvre.
+ * Le calcul de la base (cloturerArreteCompte : solde compta recalculé dans la transaction) fait foi ; l'écran n'en montre
+ * qu'une estimation. L'écart est dit en euros, comme dans le panneau (espaces insécables U+00A0, jamais U+202F).
+ */
 export function cloturerArrete(arrete: ArreteRapprochement): ArreteRapprochement {
+  if (arrete.statut !== 'En cours') throw new Error('Clôture refusée : arrêté déjà clôturé.')
   const { equilibre, ecartCentimes } = etatArrete(arrete)
-  if (!equilibre) throw new Error(`Clôture refusée : arrêté non équilibré (écart ${ecartCentimes} centimes).`)
+  if (!equilibre) {
+    const ecart = formatEurosCentimes(ecartCentimes / 100).replaceAll(' ', ' ')
+    throw new Error(`Clôture refusée : arrêté non équilibré (écart ${ecart}).`)
+  }
   return { ...arrete, statut: 'Clôturé' }
+}
+
+/** Arrêté abandonné : gardé pour mémoire avec ses montants, hors de toute règle (voir l'en-tête). */
+export interface ArreteAbandonne extends Omit<ArreteRapprochement, 'statut'> {
+  statut: typeof STATUT_ARRETE_ABANDONNE
+}
+
+/**
+ * Abandonne un arrêté « En cours » mal saisi (solde banque ou date erronés) : décision du 26/11/2026, rb-01 A. Jamais un
+ * arrêté clôturé. Refusé tant qu'un élément y est pointé : les pièces pointées sont « Rapproché » (J8), un pointage ne
+ * se perd pas sans bruit ; les éléments en suspens, eux, ne valent que pour cet arrêté.
+ */
+export function abandonnerArrete(arrete: ArreteRapprochement): ArreteAbandonne {
+  if (arrete.statut !== 'En cours')
+    throw new Error(`Abandon refusé : seul un arrêté en cours peut être abandonné (arrêté « ${arrete.statut} »).`)
+  const pointes = arrete.elements.filter((element) => element.rapproche !== false).length
+  if (pointes > 0) {
+    const s = pointes > 1 ? 's' : ''
+    throw new Error(`Abandon refusé : ${pointes} élément${s} pointé${s} sur cet arrêté, à dépointer d’abord.`)
+  }
+  return { ...arrete, statut: STATUT_ARRETE_ABANDONNE }
 }
 
 export interface SuspensALaDate {
@@ -159,4 +235,15 @@ export function decloturerArrete(arretes: ArreteRapprochement[], id: string): Ar
   const dernier = duCompte.filter((a) => a.statut === 'Clôturé').sort((a, b) => b.dateArrete.localeCompare(a.dateArrete))[0]
   if (dernier?.id !== id) throw new Error('Déclôture refusée : seul le dernier arrêté clôturé du compte peut être déclôturé.')
   return { ...cible, statut: 'En cours' }
+}
+
+/**
+ * Contrôle avant la clôture d'un compte bancaire (réponse du référent métier du 28/11/2026, PR 857, point 1, choix A) :
+ * refusée tant qu'un arrêté du compte est en cours, avec ce qu'il faut faire d'abord (le clôturer ou l'abandonner). Sur
+ * un compte clôturé, les arrêtés sont en lecture seule : l'arrêté resterait « En cours » pour toujours. Règle de gestion
+ * VitFix. Les arrêtés clôturés ne bloquent pas ; un arrêté abandonné n'est pas reçu (autre type).
+ */
+export function verifierClotureCompteBancaire(banqueId: string, arretes: readonly ArreteRapprochement[]): void {
+  if (arretes.some((a) => a.banqueId === banqueId && a.statut === 'En cours'))
+    throw new Error('Un arrêté est en cours sur ce compte : le clôturer ou l’abandonner d’abord.')
 }

@@ -10,11 +10,13 @@ import {
   getAccessibleModules,
   estRoleDeTerrain,
   ALL_PRO_MODULES,
+  MODULE_LABELS,
   PRO_TEAM_ROLES,
   ROLES_DE_TERRAIN,
 } from '@/lib/permissions'
 import type { AccessLevel, ProTeamRole } from '@/lib/permissions'
 import { pageAppliSocieteBtp } from '@/lib/auth/destination-par-role'
+import { peutEcrireTable, visibiliteListe } from '@/lib/btp/perimetre-compte'
 
 describe('lib/permissions', () => {
   describe('getDefaultPermission', () => {
@@ -211,20 +213,52 @@ describe('lib/permissions', () => {
     // Décision de Frédéric du 25/11/2026 : « Les salariés doivent uniquement recevoir les alertes météo, le
     // chantier qui les concerne, et surtout le pointage très important ». Plus « Mon profil » (settings, en lecture),
     // où il change son mot de passe. Rien d'autre par défaut — le gérant rouvre le reste employé par employé.
-    // (Le 24/11 il avait demandé aussi le dictionnaire de matériaux ; le 25/11 il dit « uniquement ».)
+    // (Le 24/11 il avait demandé aussi le dictionnaire de matériaux ; le 25/11 il dit « uniquement » ; le 26/11 :
+    // « Dictionnaire pour tous les employés ».)
+    // Le 26/11/2026 : les rapports, c'est Frédéric qui les accorde « uniquement aux employés qui le font ».
     const TERRAIN: ProTeamRole[] = ['OUVRIER', 'CHEF_CHANTIER', 'CONDUCTEUR_TRAVAUX']
 
     // Le 26/11/2026, Frédéric ajoute la vérification de l'outillage chaque vendredi « par les encarregados », « le
     // responsable de son chantier » : chef de chantier et conducteur de travaux, en lecture (ses chantiers, et valider
     // leur vérification) ; pas l'ouvrier.
-    it('OUVRIER n’ouvre que le pointage, ses chantiers, la météo et son profil', () => {
+    // Le 04/12/2026, Frédéric ouvre les contas aux employés : « quand mes employés vont acheter il faut qu'ils puissent
+    // mettre les photos facture reçu péage ». En lecture : ils enregistrent les leurs, sans voir celles des collègues.
+    it('OUVRIER n’ouvre que le pointage, ses chantiers, la météo, le dictionnaire, ses contas et son profil', () => {
       const accessible = getAccessibleModules(getDefaultPermissionsForRole('OUVRIER'))
-      expect(accessible.sort()).toEqual(['chantiers', 'meteo', 'pointage', 'settings'])
+      expect(accessible.sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'contas', 'dictionnaire_materiaux', 'meteo', 'pointage', 'settings'])
+    })
+
+    it('contas : la gestion (titulaire, secrétaire, comptable) en Complet, les employés de terrain en Lecture', () => {
+      for (const role of ['GERANT', 'SECRETAIRE', 'COMPTABLE'] as const) expect(getDefaultPermission(role, 'contas'), role).toBe('FULL')
+      for (const role of TERRAIN) expect(getDefaultPermission(role, 'contas'), role).toBe('READ')
+      // Le gérant peut la fermer à un employé.
+      expect(getEffectivePermissions('OUVRIER', [{ module_id: 'contas', access_level: 'NONE' }]).contas).toBe('NONE')
+    })
+
+    // « Dictionnaire pour tous les employés » (26/11/2026) : chaque rôle d'équipe le lit ; seul le titulaire et la
+    // secrétaire (tous les pouvoirs) y ont FULL, sans effet puisque le dictionnaire n'écrit rien.
+    it.each(PRO_TEAM_ROLES)('%s lit le dictionnaire de matériaux', (role) => {
+      expect(canAccess(getDefaultPermissionsForRole(role), 'dictionnaire_materiaux')).toBe(true)
+    })
+
+    // Rapports : fermés par défaut ; le gérant les accorde employé par employé, avec un degré.
+    const perimetreAvec = (role: ProTeamRole, niveau?: AccessLevel) => ({
+      societeId: 'societe', titulaire: false, roleEquipe: role, email: '',
+      permissions: getEffectivePermissions(role, niveau ? [{ module_id: 'rapports', access_level: niveau }] : []),
+    })
+    it.each(TERRAIN)('%s : rapports fermés par défaut, ouverts au degré que le gérant choisit', (role) => {
+      expect(visibiliteListe(perimetreAvec(role), 'rapports')).toBe('aucune')
+      expect(peutEcrireTable(perimetreAvec(role), 'rapports_btp')).toBe(false)
+      // Lecture : il voit les rapports de la société, il n'en écrit aucun.
+      expect(visibiliteListe(perimetreAvec(role, 'READ'), 'rapports')).toBe('tout')
+      expect(peutEcrireTable(perimetreAvec(role, 'READ'), 'rapports_btp')).toBe(false)
+      // Écriture : il les rédige et les modifie.
+      expect(peutEcrireTable(perimetreAvec(role, 'FULL'), 'rapports_btp')).toBe(true)
     })
 
     it.each(['CHEF_CHANTIER', 'CONDUCTEUR_TRAVAUX'] as const)('%s ouvre en plus l’outillage de ses chantiers, en lecture', (role) => {
       const droits = getDefaultPermissionsForRole(role)
-      expect(getAccessibleModules(droits).sort()).toEqual(['chantiers', 'meteo', 'outillage', 'pointage', 'settings'])
+      expect(getAccessibleModules(droits).sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'contas', 'dictionnaire_materiaux', 'meteo', 'outillage', 'pointage', 'settings'])
       expect(droits.outillage).toBe('READ')
     })
 
@@ -236,6 +270,16 @@ describe('lib/permissions', () => {
       // Une dérogation du gérant s'applique (le module est dans la matrice de chaque rôle, comptable compris).
       expect(getEffectivePermissions('COMPTABLE', [{ module_id: 'outillage', access_level: 'READ' }]).outillage).toBe('READ')
       expect(getEffectivePermissions('OUVRIER', [{ module_id: 'outillage', access_level: 'READ' }]).outillage).toBe('READ')
+    })
+
+    it('les seguros (04/12/2026) : le gérant et la secrétaire les tiennent, le comptable les consulte, le terrain ne les voit pas', () => {
+      expect(getDefaultPermission('GERANT', 'seguros')).toBe('FULL')
+      expect(getDefaultPermission('SECRETAIRE', 'seguros')).toBe('FULL')
+      expect(getDefaultPermission('COMPTABLE', 'seguros')).toBe('READ')
+      for (const role of ['OUVRIER', 'CHEF_CHANTIER', 'CONDUCTEUR_TRAVAUX'] as const) expect(getDefaultPermission(role, 'seguros'), role).toBe('NONE')
+      // Le gérant peut l'ouvrir à un employé (le module est dans la matrice de chaque rôle).
+      expect(getEffectivePermissions('CHEF_CHANTIER', [{ module_id: 'seguros', access_level: 'READ' }]).seguros).toBe('READ')
+      expect(MODULE_LABELS.seguros).toEqual({ fr: 'Assurances', pt: 'Seguros' })
     })
 
     it('les rôles de terrain sont exactement ceux que l’appli ouvre sur le pointage', () => {

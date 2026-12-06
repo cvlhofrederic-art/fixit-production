@@ -18,6 +18,8 @@ interface V5SidebarArtisanProps {
   isPt: boolean
   pendingBookings: { length: number }
   unreadMsgCount: number
+  /** Téléphone : menu ouvert par le ☰ de l'en-tête (classe v5-sb-ouvert, dashboard-v5.css). */
+  ouvertSurMobile?: boolean
 }
 
 // Prefetch map — hover over sidebar item → preload the JS chunk
@@ -68,9 +70,10 @@ function V5ArtisanItem({ icon, label, active, badge, onClick, page, isPt }: {
 export default function V5SidebarArtisan({
   activePage, navigateTo, handleLogout,
   isModuleEnabled, isPt, pendingBookings, unreadMsgCount,
+  ouvertSurMobile = false,
 }: V5SidebarArtisanProps) {
   return (
-    <aside className="v5-sb" role="navigation" aria-label="Menu principal">
+    <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label="Menu principal">
       <div className="v5-sb-logo">
         <div className="v5-sb-logo-name" style={{ cursor: 'pointer' }} onClick={() => navigateTo('home')}>
           VITFIX <span className="v5-sb-logo-badge">PRO</span>

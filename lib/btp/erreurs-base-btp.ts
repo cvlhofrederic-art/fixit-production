@@ -27,6 +27,8 @@ const RATTACHEMENTS: Record<string, string> = {
   equipe_membres_btp: 'une équipe y est rattachée',
   rapports_btp: 'un rapport y est rattaché',
   membres_btp: 'un membre de l\'équipe y est rattaché',
+  // Fiches de paie, contrat… d'un salarié (04/12/2026) : pièces à conserver ; la fiche se désactive au lieu d'être supprimée.
+  documents_salaries_btp: 'des documents du salarié (fiches de paie, contrat…) y sont rattachés ; désactivez-le plutôt',
 }
 
 /** Début de la phrase, selon la fiche dont la suppression est refusée. */
@@ -37,6 +39,14 @@ const SUJETS: Record<string, string> = {
 }
 
 const aLaCle = (objet: Record<string, unknown>, cle: string) => Object.prototype.hasOwnProperty.call(objet, cle)
+
+/**
+ * Suppression retenue par une clé étrangère : la table qui désigne encore la fiche, sinon null. PostgreSQL n'en nomme
+ * qu'une, la première rencontrée : d'autres peuvent la retenir aussi.
+ */
+export function tableQuiRetient(erreur: ErreurBase | null | undefined): string | null {
+  return erreur?.code === '23503' ? tableRattachee(erreur) : null
+}
 
 /** Table qui désigne encore la fiche, lue dans le message de PostgreSQL (« … on table "situations_btp" »). */
 function tableRattachee(erreur: ErreurBase): string | null {

@@ -14,6 +14,8 @@ import { nomDeRubrique, type ModCategory } from '@/hooks/useModuleCategories'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
 import { ALL_PRO_MODULES } from '@/lib/permissions'
+import { AGENTS_BTP, sectionDeLAgent } from '@/lib/btp/agents/agents'
+import { ICONES_AGENTS_BTP, MOTS_CLES_AGENTS_BTP, RUBRIQUE_AGENTS_IA, TEXTES_AGENTS_BTP } from '@/components/dashboard/btp/agents-ia/agents-btp.messages'
 
 interface V5SidebarProps {
   activePage: string
@@ -34,6 +36,12 @@ interface V5SidebarProps {
    * hors matrice (Portail client…), ni « Modules », où il pouvait éteindre son propre pointage.
    */
   salarieDeTerrain?: boolean
+  /** Employé invité de la société (tout rôle sauf gérant) : « Mon espace salarié » en tête du bloc « Compte ». */
+  espaceSalarie?: boolean
+  /** Documents de son espace qu'il n'a pas encore ouverts (pastille). */
+  nouveauxDocuments?: number
+  /** Téléphone : menu ouvert par le ☰ de l'en-tête (classe v5-sb-ouvert, dashboard-v5.css). */
+  ouvertSurMobile?: boolean
 }
 
 /** Entrées du bloc « Compte » fermées au salarié de terrain. */
@@ -41,6 +49,7 @@ const COMPTE_FERME_AU_TERRAIN: ReadonlySet<string> = new Set(['modules'])
 
 // Bloc « Compte » (toujours en bas du menu) : mêmes entrées que le rendu fixe plus bas, pour la recherche.
 const MODULES_COMPTE: ReadonlyArray<{ id: string; icon: string; fr: string; pt: string; descriptionFr: string; descriptionPt: string }> = [
+  { id: 'espace_salarie', icon: '🗂️', fr: 'Mon espace salarié', pt: 'A minha área', descriptionFr: 'Fiches de paie, contrat de travail, heures et droits', descriptionPt: 'Recibos de vencimento, contrato de trabalho, horas e direitos' },
   { id: 'settings', icon: '⚙️', fr: 'Mon profil', pt: 'O meu perfil', descriptionFr: 'Paramètres du compte', descriptionPt: 'Definições da conta' },
   { id: 'modules', icon: '🧩', fr: 'Modules', pt: 'Módulos', descriptionFr: 'Activer, désactiver et réorganiser le menu', descriptionPt: 'Ativar, desativar e reorganizar o menu' },
   { id: 'help', icon: '❓', fr: 'Aide', pt: 'Ajuda', descriptionFr: 'Questions fréquentes (FAQ) et support', descriptionPt: 'Perguntas frequentes (FAQ) e suporte' },
@@ -54,6 +63,8 @@ const MOTS_CLES: Record<string, { fr: string; pt: string }> = {
   motifs: { fr: '', pt: 'prestações' },
   pointage: { fr: '', pt: 'marcação de horas ponto' },
   outillage: { fr: 'outils matériel machines camion camionnette voiture inventaire vendredi', pt: 'ferramentas máquinas carrinha carro veículos inventário sexta-feira' },
+  seguros: { fr: 'assurance police assureur échéance renouvellement voiture véhicule camionnette entreprise responsabilité civile accidents du travail', pt: 'seguro apólice seguradora mediador vencimento renovação carro carrinha viatura empresa responsabilidade civil acidentes de trabalho' },
+  contas: { fr: 'ticket péage note de frais reçu justificatif dépense achat carburant essence gasoil repas parking photo remboursement', pt: 'talão portagem via verde recibo comprovativo despesa compra combustível gasolina gasóleo refeição estacionamento fotografia reembolso' },
   situations: { fr: '', pt: 'situações de obra' },
   garanties: { fr: '', pt: 'retenções de garantia' },
   marches: { fr: '', pt: 'bolsa de mercados' },
@@ -76,6 +87,7 @@ const PREFETCH_MAP: Record<string, () => void> = {
   gantt: () => import('@/components/dashboard/btp/GanttSection'),
   pointage: () => import('@/components/dashboard/btp/PointageEquipesSection'),
   outillage: () => import('@/components/dashboard/btp/OutillageSection'),
+  seguros: () => import('@/components/dashboard/btp/SegurosSection'),
   devis: () => import('@/components/dashboard/DevisSection'),
   factures: () => import('@/components/dashboard/FacturesSection'),
   clients: () => import('@/components/dashboard/ClientsSection'),
@@ -90,17 +102,21 @@ const PREFETCH_MAP: Record<string, () => void> = {
   modules: () => import('@/components/dashboard/ModulesSection'),
   compta_btp: () => import('@/components/dashboard/ComptaBTPSection'),
   rentabilite: () => import('@/components/dashboard/RentabiliteChantierSection'),
+  contas: () => import('@/components/dashboard/btp/ContasSection'),
   gestion_comptes: () => import('@/components/dashboard/CompteUtilisateursSection'),
   pipeline: () => import('@/components/dashboard/PipelineSection'),
   wallet: () => import('@/components/dashboard/WalletConformiteSection'),
   marketplace_btp: () => import('@/components/dashboard/MarketplaceProBTPSection'),
+  ...Object.fromEntries(AGENTS_BTP.map(agent => [sectionDeLAgent(agent), () => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp')])),
 }
 const prefetched = new Set<string>()
 
-function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi }: {
+function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi, pastille }: {
   icon: string; label: string; active?: boolean; badge?: number; onClick: () => void; page?: string
   /** Résultat de recherche que la touche Entrée ouvre. */
   choisi?: boolean
+  /** Pastille d'état « en service » (Fixy, comme dans le menu du syndic v54). */
+  pastille?: boolean
 }) {
   const handleHover = () => {
     if (page && !prefetched.has(page) && PREFETCH_MAP[page]) {
@@ -113,6 +129,7 @@ function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi }: {
       <span className="v5-sb-icon" aria-hidden="true">{icon}</span>
       <span className="v5-sb-label">{label}</span>
       {badge != null && badge > 0 && <span className="v5-sb-badge" aria-label={`${badge}`}>{badge}</span>}
+      {pastille && <span className="v5-sb-pastille" aria-hidden="true" />}
       {choisi && <span className="v5-sb-entree" aria-hidden="true">↵</span>}
     </button>
   )
@@ -123,12 +140,29 @@ export default function V5Sidebar({
   isProGerant, proCanAccess, isModuleEnabled,
   isPt, pendingBookings, unreadMsgCount, dynamicCategories, definitionsModules,
   salarieDeTerrain = false,
+  espaceSalarie = false,
+  nouveauxDocuments = 0,
+  ouvertSurMobile = false,
 }: V5SidebarProps) {
   const useDynamic = !!(dynamicCategories && dynamicCategories.length > 0)
   const modulesCompte = useMemo(
-    () => (salarieDeTerrain ? MODULES_COMPTE.filter(mod => !COMPTE_FERME_AU_TERRAIN.has(mod.id)) : MODULES_COMPTE),
-    [salarieDeTerrain],
+    () => MODULES_COMPTE.filter(mod => (mod.id === 'espace_salarie' ? espaceSalarie : !(salarieDeTerrain && COMPTE_FERME_AU_TERRAIN.has(mod.id)))),
+    [salarieDeTerrain, espaceSalarie],
   )
+  // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54) : Fixy, Max Expert, Léa, Alfredo, Tempo.
+  // Fermée au salarié de terrain, comme la bulle Fixy : ces agents lisent les chantiers, les équipes et les heures.
+  const agentsMenu = useMemo(() => {
+    if (salarieDeTerrain) return []
+    const langue = isPt ? 'pt' : 'fr'
+    return AGENTS_BTP.map(agent => ({
+      id: sectionDeLAgent(agent),
+      icon: ICONES_AGENTS_BTP[agent],
+      libelle: TEXTES_AGENTS_BTP[langue][agent].name,
+      description: `${TEXTES_AGENTS_BTP[langue][agent].title} ${MOTS_CLES_AGENTS_BTP[langue][agent]}`,
+      pastille: agent === 'fixy',
+    }))
+  }, [isPt, salarieDeTerrain])
+  const nomRubriqueAgents = RUBRIQUE_AGENTS_IA[isPt ? 'pt' : 'fr']
 
   // ─── Recherche de modules (menu dynamique seulement) ───
   const [requete, setRequete] = useState('')
@@ -177,6 +211,9 @@ export default function V5Sidebar({
       vus.add(entree.id)
       cherchables.push(entree)
     }
+    for (const agent of agentsMenu) {
+      ajouter({ id: agent.id, libelle: agent.libelle, rubrique: nomRubriqueAgents, description: agent.description })
+    }
     for (const rubrique of rubriques) {
       for (const mod of rubrique.modules) {
         const motsCles = isPt ? MOTS_CLES[mod.id]?.pt : MOTS_CLES[mod.id]?.fr
@@ -187,7 +224,7 @@ export default function V5Sidebar({
       ajouter({ id: mod.id, libelle: isPt ? mod.pt : mod.fr, rubrique: nomCompte, description: isPt ? mod.descriptionPt : mod.descriptionFr })
     }
     return rechercherModules(requete, cherchables)
-  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte])
+  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte, agentsMenu, nomRubriqueAgents])
 
   const retenus = useMemo(() => new Set(recherche.ids), [recherche])
   // Entrées du bloc « Compte » trouvées par la recherche, sauf celles qu'une rubrique du menu affiche déjà.
@@ -197,8 +234,11 @@ export default function V5Sidebar({
     return modulesCompte.filter(mod => retenus.has(mod.id) && !dejaAuMenu.has(mod.id))
   }, [recherche.active, rubriques, retenus, modulesCompte])
   const idChoisi = choixClavier && retenus.has(choixClavier) ? choixClavier : recherche.meilleur
+  const agentsVisibles = recherche.active ? agentsMenu.filter(agent => retenus.has(agent.id)) : agentsMenu
   const libelleChoisi = useMemo(() => {
     if (!idChoisi) return ''
+    const agent = agentsMenu.find(a => a.id === idChoisi)
+    if (agent) return agent.libelle
     for (const rubrique of rubriques) {
       const mod = rubrique.modules.find(m => m.id === idChoisi)
       if (mod) return mod.name
@@ -206,7 +246,7 @@ export default function V5Sidebar({
     const compte = modulesCompte.find(m => m.id === idChoisi)
     if (!compte) return ''
     return isPt ? compte.pt : compte.fr
-  }, [idChoisi, rubriques, isPt, modulesCompte])
+  }, [idChoisi, rubriques, isPt, modulesCompte, agentsMenu])
 
   const effacerRecherche = () => {
     setRequete('')
@@ -253,11 +293,12 @@ export default function V5Sidebar({
     }
   })
 
-  // Menu réduit aux icônes (≤ 768 px, voir dashboard-v5.css) : le champ est masqué. Une recherche en cours est
-  // refermée, sinon le menu resterait filtré sans moyen de l'effacer (tablette que l'on fait pivoter).
+  // Menu réduit aux icônes (sous 48rem, même requête que dashboard-v5.css, à l'inverse du « md:hidden » du ☰) : le
+  // champ est masqué. Une recherche en cours est refermée, sinon le menu resterait filtré sans moyen de l'effacer
+  // (tablette que l'on fait pivoter).
   useEffect(() => {
     if (typeof globalThis.matchMedia !== 'function') return
-    const petitEcran = globalThis.matchMedia('(max-width: 768px)')
+    const petitEcran = globalThis.matchMedia('(width < 48rem)')
     const surChangement = (e: MediaQueryListEvent) => {
       if (!e.matches) return
       setRequete('')
@@ -316,7 +357,7 @@ export default function V5Sidebar({
   }
 
   return (
-    <aside className="v5-sb" role="navigation" aria-label={isPt ? 'Menu principal' : 'Menu principal'}>
+    <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label="Menu principal">
       <div className="v5-sb-logo">
         <div className="v5-sb-logo-name" style={{ cursor: 'pointer' }} onClick={() => navigateTo('home')}>
           VITFIX <span className="v5-sb-logo-badge">PRO</span>
@@ -359,6 +400,25 @@ export default function V5Sidebar({
         </div>
       )}
       <div className="v5-sb-nav" ref={zoneNavigation}>
+
+        {/* ═══ AGENTS IA — en tête, comme dans le menu du syndic v54 ═══ */}
+        {agentsVisibles.length > 0 && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{nomRubriqueAgents}</div>
+            {agentsVisibles.map(agent => (
+              <V5SidebarItem
+                key={agent.id}
+                icon={agent.icon}
+                label={agent.libelle}
+                active={activePage === agent.id}
+                onClick={() => ouvrir(agent.id)}
+                page={agent.id}
+                choisi={recherche.active && agent.id === idChoisi}
+                pastille={agent.pastille}
+              />
+            ))}
+          </div>
+        )}
 
         {/* ═══ DYNAMIC — driven by ModulesSection ═══ */}
         {rubriques.map(rubrique => {
@@ -568,6 +628,7 @@ export default function V5Sidebar({
                 icon={mod.icon}
                 label={isPt ? mod.pt : mod.fr}
                 active={activePage === mod.id}
+                badge={mod.id === 'espace_salarie' ? nouveauxDocuments : undefined}
                 onClick={() => navigateTo(mod.id)}
                 page={mod.id}
               />

@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import Icon from '../icon/Icon'
 import { Alert, type AlertProps } from '../alert'
 import { useToast } from '../toast'
 import { useMessages } from '@/lib/syndic/v54/i18n'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { texteCorrespond } from '@/lib/recherche/texte-correspond'
 import { AGENT_CHAT_PAGE_MESSAGES } from './agent-chat-page.messages'
 import styles from './AgentChatPage.module.css'
 
@@ -42,10 +43,14 @@ export interface AgentChatPageLabels {
   asideAria: string
   heading: string
   hidePanel: string
+  /** Bouton de l'en-tête qui réaffiche le panneau masqué. */
+  showPanel: string
   newConversation: string
   searchPlaceholder: string
   searchAria: string
   empty: string
+  /** Recherche de conversations sans résultat. */
+  noMatch: string
   bucketLabels: Record<'ontem' | 'esta-semana' | 'mais-antigas', string>
   docsButton: string
   send: string
@@ -98,6 +103,10 @@ const BUCKETS = ['ontem', 'esta-semana', 'mais-antigas'] as const
  * callback optionnel, à défaut un toast (comportement bundle). Réutilise les
  * primitives v54 Icon, Alert, useToast — doit donc vivre dans un `ToastProvider`.
  * Classes en CSS Module (les `.agent-*` / `.btn` du bundle étaient globales).
+ *
+ * Panneau « Conversations » (correctif du 06/12/2026 : le bouton et la recherche du bundle étaient sans effet) : le
+ * bouton « Masquer le panneau » le masque et un bouton de l'en-tête le réaffiche ; la recherche filtre les
+ * conversations par titre (sans accents ni casse) et n'apparaît que s'il y a des conversations à chercher.
  */
 export default function AgentChatPage({
   mascot, name, title, intro, introDetail,
@@ -121,6 +130,23 @@ export default function AgentChatPage({
   const { push } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
   const shortName = name.split(' ').pop()
+  // Panneau « Conversations » : masqué ou non, recherche saisie. Après un clic sur l'un des deux boutons, le focus passe
+  // à l'autre (le bouton cliqué disparaît avec le panneau ou à son retour).
+  const [panneauMasque, setPanneauMasque] = useState(false)
+  const [rechercheConversations, setRechercheConversations] = useState('')
+  const boutonMasquerRef = useRef<HTMLButtonElement>(null)
+  const boutonAfficherRef = useRef<HTMLButtonElement>(null)
+  const focusApresBascule = useRef(false)
+  useEffect(() => {
+    if (!focusApresBascule.current) return
+    focusApresBascule.current = false
+    ;(panneauMasque ? boutonAfficherRef : boutonMasquerRef).current?.focus()
+  }, [panneauMasque])
+  const basculerPanneau = (masquer: boolean) => {
+    focusApresBascule.current = true
+    setPanneauMasque(masquer)
+  }
+  const panneauVisible = !panneauMasque
 
   const applySuggestion = (s: string) => {
     setInputVal(s)
@@ -186,30 +212,49 @@ export default function AgentChatPage({
     else push({ kind: 'info', title: D.conversationChargee, desc: c.title })
   }
 
+  const conversationsAffichees = conversations.filter((c) => texteCorrespond(rechercheConversations, [c.title]))
+  // Liste vide : aucune conversation du tout, ou aucune qui corresponde à la recherche.
+  const messageListeVide = conversations.length === 0 ? L.empty : L.noMatch
   const buckets: Record<string, AgentConversation[]> = { ontem: [], 'esta-semana': [], 'mais-antigas': [] }
-  conversations.forEach((c) => {
+  conversationsAffichees.forEach((c) => {
     (buckets[c.bucket ?? 'mais-antigas'] ?? buckets['mais-antigas']).push(c)
   })
 
   return (
-    <div className={styles.page}>
+    <div className={clsx(styles.page, !panneauVisible && styles.pageSansPanneau)}>
+      {panneauVisible && (
       <aside className={styles.convSide} aria-label={L.asideAria}>
         <div className={styles.convHead}>
           <h3>{L.heading}</h3>
-          <button type="button" className={styles.iconOnly} aria-label={L.hidePanel} title={L.hidePanel}>
+          <button
+            ref={boutonMasquerRef}
+            type="button"
+            className={styles.iconOnly}
+            aria-label={L.hidePanel}
+            title={L.hidePanel}
+            onClick={() => basculerPanneau(true)}
+          >
             <Icon name="chevron-left" />
           </button>
         </div>
         <button type="button" className={clsx(styles.btn, styles.gold, styles.newconv)} onClick={newConv}>
           {L.newConversation}
         </button>
-        <div className={styles.convSearch}>
-          <Icon name="search" />
-          <input type="text" placeholder={L.searchPlaceholder} aria-label={L.searchAria} />
-        </div>
+        {conversations.length > 0 && (
+          <div className={styles.convSearch}>
+            <Icon name="search" />
+            <input
+              type="text"
+              placeholder={L.searchPlaceholder}
+              aria-label={L.searchAria}
+              value={rechercheConversations}
+              onChange={(e) => setRechercheConversations(e.target.value)}
+            />
+          </div>
+        )}
         <div className={styles.convList}>
-          {conversations.length === 0 ? (
-            <p className={styles.convEmpty}>{L.empty}</p>
+          {conversationsAffichees.length === 0 ? (
+            <p className={styles.convEmpty}>{messageListeVide}</p>
           ) : (
             BUCKETS.map((bk) =>
               buckets[bk].length > 0 ? (
@@ -227,9 +272,22 @@ export default function AgentChatPage({
           )}
         </div>
       </aside>
+      )}
 
       <main className={styles.main}>
         <div className={styles.head}>
+          {!panneauVisible && (
+            <button
+              ref={boutonAfficherRef}
+              type="button"
+              className={styles.iconOnly}
+              aria-label={L.showPanel}
+              title={L.showPanel}
+              onClick={() => basculerPanneau(false)}
+            >
+              <Icon name="chevron-right" />
+            </button>
+          )}
           {mascot && <img className={styles.mascotSm} src={mascot} alt="" />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className={styles.name}>
@@ -295,7 +353,9 @@ export default function AgentChatPage({
                   // Réponses de l'agent en Markdown (MarkdownIA gère les retours à la ligne).
                   whiteSpace: msg.role === 'user' ? 'pre-wrap' : undefined,
                   background: msg.role === 'user' ? 'var(--v54-gold-500)' : 'var(--v54-cream)',
-                  color: msg.role === 'user' ? '#fff' : 'var(--v54-ink)',
+                  // Texte de la bulle de l'utilisateur : blanc sur l'or du syndic ; une page qui change l'or (BTP : jaune clair)
+                  // donne sa couleur lisible par --v54-texte-sur-or.
+                  color: msg.role === 'user' ? 'var(--v54-texte-sur-or, #fff)' : 'var(--v54-ink)',
                 }}
               >
                 {msg.role === 'assistant' ? <MarkdownIA texte={msg.content} /> : msg.content}

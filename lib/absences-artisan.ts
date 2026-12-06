@@ -31,3 +31,31 @@ export function absencesDetaillees(donnees: unknown): Absence[] | null {
   const avecDetail = donnees.every((ligne) => typeof ligne === 'object' && ligne !== null && 'reason' in ligne)
   return avecDetail ? (donnees as Absence[]) : null
 }
+
+/**
+ * Absence telle que l'agenda la tient, à l'écran et dans le cache du navigateur : `enBase` repère une ligne lue ou
+ * enregistrée en base. Une absence sans ce repère est une saisie gardée dans le navigateur seul.
+ */
+export type AbsenceAffichee = Absence & { enBase?: boolean }
+
+/** Repère les absences lues ou enregistrées en base. */
+export function marquerEnBase(absences: Absence[]): AbsenceAffichee[] {
+  return absences.map((a) => ({ ...a, enBase: true }))
+}
+
+/**
+ * Absences à afficher après une lecture de la base : celles de la base, puis les saisies gardées dans le navigateur
+ * seul (sans repère `enBase`) que la base n'a pas.
+ *
+ * Jusqu'au 28/11/2026, la création d'une absence échouait toujours (appel sans jeton) et l'écran la gardait dans le
+ * navigateur seul (`fixit_absences_<id>`). Tant que la base n'en avait aucune, l'agenda affichait ces saisies ; la
+ * première absence vraiment enregistrée les aurait fait disparaître de l'écran. Elles restent donc affichées, et
+ * « Supprimer » les retire (la route répond 404, useAbsences les retire alors de l'écran et du cache).
+ *
+ * Une absence repérée `enBase` que la base n'a plus (supprimée par Fixy, sur un autre appareil, par un collègue) n'est
+ * pas gardée : la base fait foi pour tout ce qui en vient.
+ */
+export function fusionnerAbsences(lues: Absence[], affichees: AbsenceAffichee[]): AbsenceAffichee[] {
+  const idsEnBase = new Set(lues.map((a) => a.id))
+  return [...marquerEnBase(lues), ...affichees.filter((a) => !a.enBase && !idsEnBase.has(a.id))]
+}

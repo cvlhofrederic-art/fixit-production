@@ -11,6 +11,7 @@
 //     liste blanche), jamais le nom du client (lib/security/storage-path.ts).
 //   - racines sans propriétaire (misc, kbis, messages, syndic-ged…) : le compte connecté est inséré en tête
 //     sous la racine ({racine}/{user}/…), un identifiant envoyé dans folder ne devient jamais le dossier de tête.
+//   - durée de cache posée par la route (une heure) : la copie qu'un cache peut garder après l'effacement du fichier.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const USER_ID = '550e8400-e29b-41d4-a716-446655440000'
@@ -27,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   colonnesAbsentes: [] as string[],
 }))
 
-vi.mock('@/lib/auth-helpers', () => ({ getAuthUser: vi.fn(async () => mocks.user) }))
+vi.mock('@/lib/auth-helpers', async (io) => (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => mocks.user))
 
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -225,6 +226,23 @@ describe('POST /api/upload — pièce du profil enregistrée par son chemin', ()
     const chemin = mocks.upload.mock.calls[0][0] as string
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ [field]: chemin }))
     expect(await res.json()).toMatchObject({ success: true, url: `https://signe/${chemin}`, path: chemin })
+  })
+})
+
+describe('POST /api/upload — durée de cache', () => {
+  // Contrôle final du 27/11/2026 : en offre FREE, l'effacement n'invalide pas le cache du CDN de Supabase ; la page
+  // publique de suppression du compte promet qu'une copie d'un fichier effacé ne reste pas plus de 24 heures. La durée
+  // est posée par la route (une heure, la valeur par défaut de @supabase/storage-js), jamais laissée à la bibliothèque.
+  it.each([
+    ['profile_photo_url', 'profiles', 'profile-photos'],
+    ['logo_url', 'logos', 'profile-photos'],
+    ['kbis_url', 'kbis', 'artisan-documents'],
+  ])('%s : envoyé avec une durée de cache d’une heure', async (field, folder, bucket) => {
+    const res = await appeler({ folder, bucket, artisan_id: ARTISAN_ID, field })
+    expect(res.status).toBe(200)
+    const options = mocks.upload.mock.calls[0][2] as { cacheControl?: string }
+    expect(options.cacheControl).toBe('3600')
+    expect(Number(options.cacheControl)).toBeLessThanOrEqual(86_400)
   })
 })
 

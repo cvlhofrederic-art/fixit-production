@@ -36,7 +36,7 @@ const mocks = vi.hoisted(() => ({
   bucket: vi.fn(),
 }))
 
-vi.mock('@/lib/auth-helpers', () => ({ getAuthUser: vi.fn(async () => mocks.user) }))
+vi.mock('@/lib/auth-helpers', async (io) => (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => mocks.user))
 
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn(async () => mocks.limiteOk) }))
 
@@ -113,13 +113,14 @@ beforeEach(() => {
 })
 
 describe('POST /api/save-logo — envoi dans Storage', () => {
-  it('envoie le logo dans profile-photos/logos/ et enregistre l’URL https publique', async () => {
+  it('envoie le logo dans profile-photos/logos/{fiche}/ et enregistre l’URL https publique', async () => {
     const res = await appeler({ base64: dataUrl('image/png', PNG), field: 'logo_url' })
 
     expect(res.status).toBe(200)
     expect(mocks.bucket).toHaveBeenCalledWith('profile-photos')
     const [chemin, corps, options] = mocks.upload.mock.calls[0]
-    expect(chemin).toMatch(/^logos\/\d+_[0-9a-f]{8}\.png$/)
+    // Sous le dossier de la fiche modifiée : la suppression du compte retrouve l'image par ce dossier (27/11/2026).
+    expect(chemin).toMatch(new RegExp(`^logos/${ARTISAN_A}/\\d+_[0-9a-f]{8}\\.png$`))
     expect(Array.from(corps as Uint8Array)).toEqual(PNG)
     expect(options).toMatchObject({ contentType: 'image/png', upsert: false })
 
@@ -134,12 +135,12 @@ describe('POST /api/save-logo — envoi dans Storage', () => {
     expect(mocks.loggerError).not.toHaveBeenCalled()
   })
 
-  it('envoie la photo de profil dans profiles/', async () => {
+  it('envoie la photo de profil dans profiles/{fiche}/', async () => {
     const res = await appeler({ base64: dataUrl('image/jpeg', JPEG), field: 'profile_photo_url' })
 
     expect(res.status).toBe(200)
     const chemin = mocks.upload.mock.calls[0][0] as string
-    expect(chemin).toMatch(/^profiles\/\d+_[0-9a-f]{8}\.jpg$/)
+    expect(chemin).toMatch(new RegExp(`^profiles/${ARTISAN_A}/\\d+_[0-9a-f]{8}\\.jpg$`))
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ profile_photo_url: `${URL_PUBLIQUE}/profile-photos/${chemin}` })
   })
 

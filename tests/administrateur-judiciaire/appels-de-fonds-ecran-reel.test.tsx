@@ -235,7 +235,10 @@ describe('Appels de fonds en mode réel — écran', () => {
     expect(texte).toContain('Bloque la diffusion de l’avis : Compte')
     expect(texte).not.toContain('Bloquant')
     // ap-03 du 22/11/2026 : mode du cabinet par défaut (compte séparé), aucun compte courant ouvert : pas de compte désigné.
-    expect(texte).toContain('Compte qui reçoit les règlements non désigné : aucun compte actif « Compte courant au nom du syndicat »')
+    // Question 11 du 26/11/2026 : cette anomalie bloquante de l'avis entier porte le même début de phrase que celle d'un
+    // compte, car le bouton « Écrire l'appel » reste actif à côté.
+    const alerte = avis().getByText(/Compte qui reçoit les règlements non désigné/)
+    expect(texteDe(alerte)).toMatch(/^Bloque la diffusion de l’avis : Compte qui reçoit les règlements non désigné : aucun compte actif « Compte courant au nom du syndicat »/)
     const ecrire = avis().getByRole('button', { name: 'Écrire l’appel' })
     expect((ecrire as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(ecrire)
@@ -299,6 +302,29 @@ describe('Appels de fonds en mode réel — écran', () => {
     expect(texteDe(carte)).toContain('Vente ce jour : appel au vendeur')
     expect(texteDe(carte)).toContain('Vendeur appelé : Personne 2 — Copropriétaire 1/1 · compte 00002')
     expect(texteDe(carte)).toContain('Personne 4 — Copropriétaire 1/1 · compte 00004')
+  })
+
+  it('numéros de lot déjà écrits « Lot… » (ct-09) : jamais « Lot Lot » dans les lignes de l’avis ni dans l’anomalie', async () => {
+    await ajDb.lots.update('L1', { numero: 'Lot 1' })
+    await ajDb.lots.update('L2', { numero: 'LOT2' })
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await donneesD2()
+    await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await appelsDb.enregistrerNouvelAppel(copro.id, SAISIE_APPEL)
+    await rendre()
+    const texte = texteDe(panneau('Avis d’appel par copropriétaire'))
+    expect(texte).not.toMatch(/Lot\s+Lot/i)
+    expect(texte).toContain('Provisions T1 2027 · Lot 1 (clé')
+    expect(texte).toContain('Provisions T1 2027 · LOT2 (clé')
+  })
+
+  it('numéro « Lot 3 » sans compte : l’anomalie dit « Lot 3 », pas « Lot Lot 3 »', async () => {
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await donneesD2({ sansLot3: true })
+    await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await appelsDb.enregistrerNouvelAppel(copro.id, SAISIE_APPEL)
+    await rendre()
+    expect(avis().getByText('Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).')).toBeTruthy()
   })
 
   it('lot sans compte : anomalie affichée, écriture bloquée', async () => {
@@ -404,6 +430,9 @@ describe('Appels de fonds en mode réel — écran', () => {
     const texte = texteDe(panneau('Avis d’appel par copropriétaire'))
     expect(texte).toContain("Virement au compte à la Caisse des dépôts : l'avis nomme le syndicat comme bénéficiaire")
     expect(texte).not.toContain('Compte qui reçoit les règlements non désigné')
+    // Question 11 du 26/11/2026 : seule une anomalie bloquante change de début ; l'avertissement de l'avis entier reste tel quel.
+    expect(texteDe(avis().getByText(/^Virement au compte à la Caisse des dépôts/))).toMatch(/^Virement au compte/)
+    expect(texte).not.toContain('Bloque la diffusion de l’avis : Virement')
   })
 
   it('fiches non reprises : « Reprendre les fiches de toutes les copropriétés » crée identités, comptes et positions (D2)', async () => {

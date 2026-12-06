@@ -15,6 +15,7 @@ import {
   erreursSaisieSinistre,
   PRESCRIPTION_MOIS,
   statutSinistre,
+  TYPE_CATASTROPHE_NATURELLE,
   type AssuranceSinistre,
   type FicheSinistre,
   type SaisieSinistre,
@@ -39,12 +40,12 @@ import type { PhaseSinistre, StatutSinistre, TypeSinistre } from '@/lib/data/ref
  *   du jour où le tiers a agi en justice contre l'assuré ou a été indemnisé par lui ; cinq ans pour les dommages des
  *   mouvements de terrain consécutifs à la sécheresse-réhydratation des sols reconnus catastrophe naturelle (L. 125-1).
  *   Interruption : art. L. 114-2 (causes ordinaires, désignation d'experts, lettre recommandée).
- *   J67, R56 (décision de Hugo du 17/11/2026 ; L. 114-1 et loi n° 2021-1837, art. 4 et 10, lus sur Légifrance le
+ *   J67, R56 (décision du 17/11/2026 ; L. 114-1 et loi n° 2021-1837, art. 4 et 10, lus sur Légifrance le
  *   17/11/2026) : les cinq ans de la sécheresse-réhydratation ne valent que pour un contrat conclu après le 29/12/2021,
  *   date de publication de la loi, qui ne s'applique pas aux contrats en cours ; contrat reconduit depuis : non établi,
  *   deux ans par prudence. La date suggérée reste à deux ans ; l'avertissement (catastrophe naturelle seulement, sans 🔴)
  *   le dit et lit la date du contrat choisi si l'appelant la donne.
- *   🔴 À confirmer avec Hugo : « Forclusion », au cabinet, désigne-t-il cette prescription biennale (hypothèse retenue)
+ *   🔴 À confirmer avec le référent métier : « Forclusion », au cabinet, désigne-t-il cette prescription biennale (hypothèse retenue)
  *   ou la limite de déclaration de l'art. L. 113-2 ?
  */
 
@@ -178,12 +179,27 @@ function anomaliesParties(fiche: FicheSinistre, refs: readonly string[] | null |
     )
 }
 
+/** Date d'un fait accompli, jamais datée après aujourd'hui : alerte ; année improbable (faute de frappe) : bloquant. */
+function plausibiliteFaitAccompli(champ: ChampAnomalieFiche, datee: string, date: string | null, aujourdhui: string): AnomalieFiche[] {
+  const nature = date ? plausibiliteDate(date, aujourdhui, { futurAdmis: false }) : null
+  if (!date || !nature) return []
+  const message = messagePlausibilite(datee, date, nature)
+  return [nature === 'annee_improbable' ? bloquant(champ, message) : alerte(champ, message)]
+}
+
 /** Ouverture du dossier : un fait accompli, jamais daté après aujourd'hui (année improbable : bloquant). */
 function plausibiliteOuverture(dateOuverture: string | null, aujourdhui: string): AnomalieFiche[] {
-  const nature = dateOuverture ? plausibiliteDate(dateOuverture, aujourdhui, { futurAdmis: false }) : null
-  if (!dateOuverture || !nature) return []
-  const message = messagePlausibilite('Ouverture datée', dateOuverture, nature)
-  return [nature === 'annee_improbable' ? bloquant('dateOuverture', message) : alerte('dateOuverture', message)]
+  return plausibiliteFaitAccompli('dateOuverture', 'Ouverture datée', dateOuverture, aujourdhui)
+}
+
+/**
+ * Catastrophe naturelle, publication de l'arrêté au Journal officiel (décision du 30/11/2026, partie C, F54) : un fait
+ * accompli, jamais daté après aujourd'hui (alerte) ; année improbable : bloquant, aucun repère n'en part. Un autre type
+ * ignore ce champ (masqué à l'écran) : rien à contrôler.
+ */
+function plausibilitePublicationArrete(fiche: FicheSinistre, aujourdhui: string): AnomalieFiche[] {
+  if (fiche.type !== TYPE_CATASTROPHE_NATURELLE) return []
+  return plausibiliteFaitAccompli('datePublicationArreteCatNat', "Publication de l'arrêté datée", fiche.datePublicationArreteCatNat ?? null, aujourdhui)
 }
 
 /** Statut choisi à l'écran ⇔ « Clos le » (bloquant dans les deux sens). */
@@ -245,6 +261,7 @@ export function controlerFicheSinistre(fiche: FicheSinistre, contexte: ContexteC
     ...anomalies,
     ...anomaliesDatesExistantes(fiche, contexte.aujourdhui),
     ...anomaliesDatesGesteam(fiche, contexte.aujourdhui),
+    ...plausibilitePublicationArrete(fiche, contexte.aujourdhui),
     ...anomaliesStatut(fiche, contexte.statutSaisi),
     ...anomaliesContrat(fiche, contexte.contratChoisi),
     ...anomaliesIndemnites(fiche),
@@ -328,7 +345,7 @@ function avertissementSecheresse(dateContrat: string | null | undefined): string
 
 /**
  * Suggestion de date de forclusion, à confirmer : jamais recopiée dans la fiche (dateForclusion reste celle saisie).
- * Hypothèse 🔴 à confirmer avec Hugo : la « Forclusion » de Gestéam vise la prescription biennale de l'art. L. 114-1.
+ * Hypothèse 🔴 à confirmer avec le référent métier : la « Forclusion » de Gestéam vise la prescription biennale de l'art. L. 114-1.
  * Aucune date ne part d'une année improbable (dates.estAnneeImprobable, faute de frappe déjà signalée par la fiche) :
  * survenance ainsi datée, pas de suggestion (null) ; connaissance ainsi datée, pas de point de départ reporté.
  */
@@ -472,6 +489,7 @@ const CHAMPS_FICHE_RELUS = [
   'notes',
   'responsable',
   'assistant',
+  'datePublicationArreteCatNat',
 ] as const satisfies readonly (keyof SaisieSinistre)[]
 
 /** Champs texte (date comprise) ou null de l'assurance. */
@@ -522,6 +540,7 @@ const SAISIE_PAR_DEFAUT: Pick<SaisieSinistre, (typeof CHAMPS_FICHE_RELUS)[number
   notes: '',
   responsable: null,
   assistant: null,
+  datePublicationArreteCatNat: null,
 }
 
 const ASSURANCE_VIDE: Required<AssuranceSinistre> = {
@@ -590,6 +609,7 @@ const CHAMPS_TEXTE_OU_NULL = [
   'bail',
   'heureExpertise',
   'dateForclusion',
+  'datePublicationArreteCatNat',
 ] as const
 const CHAMPS_BOOLEENS = [
   'partiesCommunesLesees',

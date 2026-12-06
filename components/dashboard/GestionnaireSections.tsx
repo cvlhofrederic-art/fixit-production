@@ -18,6 +18,17 @@ interface ContratItem {
   montant: string; periodicite: string; statut: string; description: string; createdAt: string
 }
 
+/**
+ * Type « Sous-traitance » d'un contrat (libellé proDash.gestionnaire.contrats.sousTraitanceFilter). Un contrat garde
+ * le libellé de la langue où il a été créé : le français et le portugais comptent tous deux. Le formulaire de création
+ * le propose depuis le 06/12/2026 (choix délégué par Frédéric) ; le PDF du contrat, générique, présente la société en
+ * prestataire comme pour les autres types.
+ */
+const TYPES_SOUS_TRAITANCE: ReadonlySet<string> = new Set(['sous-traitance', 'subempreitada'])
+function estContratDeSousTraitance(type: string | undefined): boolean {
+  return TYPES_SOUS_TRAITANCE.has((type ?? '').trim().toLowerCase())
+}
+
 /* ========== IMMEUBLES GESTIONNAIRE SECTION ========== */
 export function ImmeublesGestionnaireSection({ artisan }: { artisan: Artisan }) {
   const { t } = useTranslation()
@@ -345,8 +356,9 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
   const valeurTotale = contrats.filter(c => c.statut === actifLabel).reduce((s, c) => s + (parseFloat(c.montant) || 0), 0)
 
   const [tab, setTab] = useState<'all' | 'soustraitance'>('all')
-  const visibleContrats = contrats
-  void tab; void nbActifs; void nbExpires; void valeurTotale; void expirantBientot
+  // Le filtre « Sous-traitance » ne filtrait rien (défaut du 06/12/2026).
+  const visibleContrats = tab === 'soustraitance' ? contrats.filter(c => estContratDeSousTraitance(c.type)) : contrats
+  void nbActifs; void nbExpires; void valeurTotale; void expirantBientot
 
   const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null)
   const handleDownloadPdf = async (c: ContratItem) => {
@@ -510,7 +522,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.type')}</label>
                   <select value={form.type} onChange={e => setForm({...form, type: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
-                    {[t('proDash.gestionnaire.contrats.maintenance'), t('proDash.gestionnaire.contrats.prestation'), t('proDash.gestionnaire.contrats.location'), t('proDash.gestionnaire.contrats.assurance'), t('proDash.gestionnaire.contrats.autre')].map(tp => <option key={tp}>{tp}</option>)}
+                    {[t('proDash.gestionnaire.contrats.maintenance'), t('proDash.gestionnaire.contrats.prestation'), t('proDash.gestionnaire.contrats.sousTraitanceFilter'), t('proDash.gestionnaire.contrats.location'), t('proDash.gestionnaire.contrats.assurance'), t('proDash.gestionnaire.contrats.autre')].map(tp => <option key={tp}>{tp}</option>)}
                   </select>
                 </div>
               </div>
