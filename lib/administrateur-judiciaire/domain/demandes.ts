@@ -112,7 +112,7 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   branchement au suivi « à faire » : à décider, non codés) ;
  * - Décision du 30/11/2026 (questions produit, F74) : une seule table « demandes », où la Nature distingue les devis et
  *   les interventions, comme Gestéam (un seul objet : tranches 14 et 43) ; les tables « devis » et « interventions »,
- *   vides, sont retirées dans la même version de la base (db/schema.ts, version 5 ; dépôt : db/repositories.ts,
+ *   vides, sont retirées dans la même version de la base (db/schema.ts, version 6 ; dépôt : db/repositories.ts,
  *   repoDemandes). Ce module traite déjà un seul objet : deux tables obligeraient à copier les données de l'une à l'autre.
  *
  * 🔵 Déduit (règles de ce module) :

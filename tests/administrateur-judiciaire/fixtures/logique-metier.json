@@ -52435,7 +52435,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },
@@ -52537,7 +52537,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },
@@ -52639,7 +52639,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": false,
-    "detail": "Conditions de l'art. 26-1 non réunies."
+    "detail": "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (19) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (38 au plus) : à vérifier sur la feuille de présence."
    }
   }
  },
@@ -52713,7 +52713,7 @@
    "passerelle": {
     "article": "art25-1",
     "possible": false,
-    "detail": "Moins du tiers des voix : nouvelle assemblée dans les trois mois, à la majorité de l'art. 24."
+    "detail": "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
    }
   }
  },
@@ -52933,7 +52933,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },
@@ -53125,8 +53125,8 @@
    "detail": "Membres pour 0 sur 0 (majorité en nombre non atteinte) · voix pour 0 sur 0 : · (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
-    "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "possible": false,
+    "detail": "Conditions de l'art. 26-1 non réunies."
    }
   }
  },
@@ -53226,8 +53226,8 @@
    "detail": "Membres pour 0 sur 0 (majorité en nombre non atteinte) · voix pour 300 sur 900 : 33.3 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
-    "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "possible": false,
+    "detail": "Conditions de l'art. 26-1 non réunies."
    }
   }
  },
@@ -53419,7 +53419,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },
@@ -53521,7 +53521,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },
@@ -53595,7 +53595,7 @@
    "passerelle": {
     "article": "art25-1",
     "possible": false,
-    "detail": "Moins du tiers des voix : nouvelle assemblée dans les trois mois, à la majorité de l'art. 24."
+    "detail": "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
    }
   }
  },
@@ -53725,7 +53725,7 @@
    "passerelle": {
     "article": "art26-1",
     "possible": true,
-    "detail": "Moitié des membres et tiers des voix : second vote immédiat à la majorité de l'art. 25."
+    "detail": "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
    }
   }
  },

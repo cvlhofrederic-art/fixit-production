@@ -36,6 +36,10 @@ interface V5SidebarProps {
    * hors matrice (Portail client…), ni « Modules », où il pouvait éteindre son propre pointage.
    */
   salarieDeTerrain?: boolean
+  /** Employé invité de la société (tout rôle sauf gérant) : « Mon espace salarié » en tête du bloc « Compte ». */
+  espaceSalarie?: boolean
+  /** Documents de son espace qu'il n'a pas encore ouverts (pastille). */
+  nouveauxDocuments?: number
 }
 
 /** Entrées du bloc « Compte » fermées au salarié de terrain. */
@@ -43,6 +47,7 @@ const COMPTE_FERME_AU_TERRAIN: ReadonlySet<string> = new Set(['modules'])
 
 // Bloc « Compte » (toujours en bas du menu) : mêmes entrées que le rendu fixe plus bas, pour la recherche.
 const MODULES_COMPTE: ReadonlyArray<{ id: string; icon: string; fr: string; pt: string; descriptionFr: string; descriptionPt: string }> = [
+  { id: 'espace_salarie', icon: '🗂️', fr: 'Mon espace salarié', pt: 'A minha área', descriptionFr: 'Fiches de paie, contrat de travail, heures et droits', descriptionPt: 'Recibos de vencimento, contrato de trabalho, horas e direitos' },
   { id: 'settings', icon: '⚙️', fr: 'Mon profil', pt: 'O meu perfil', descriptionFr: 'Paramètres du compte', descriptionPt: 'Definições da conta' },
   { id: 'modules', icon: '🧩', fr: 'Modules', pt: 'Módulos', descriptionFr: 'Activer, désactiver et réorganiser le menu', descriptionPt: 'Ativar, desativar e reorganizar o menu' },
   { id: 'help', icon: '❓', fr: 'Aide', pt: 'Ajuda', descriptionFr: 'Questions fréquentes (FAQ) et support', descriptionPt: 'Perguntas frequentes (FAQ) e suporte' },
@@ -56,6 +61,8 @@ const MOTS_CLES: Record<string, { fr: string; pt: string }> = {
   motifs: { fr: '', pt: 'prestações' },
   pointage: { fr: '', pt: 'marcação de horas ponto' },
   outillage: { fr: 'outils matériel machines camion camionnette voiture inventaire vendredi', pt: 'ferramentas máquinas carrinha carro veículos inventário sexta-feira' },
+  seguros: { fr: 'assurance police assureur échéance renouvellement voiture véhicule camionnette entreprise responsabilité civile accidents du travail', pt: 'seguro apólice seguradora mediador vencimento renovação carro carrinha viatura empresa responsabilidade civil acidentes de trabalho' },
+  contas: { fr: 'ticket péage note de frais reçu justificatif dépense achat carburant essence gasoil repas parking photo remboursement', pt: 'talão portagem via verde recibo comprovativo despesa compra combustível gasolina gasóleo refeição estacionamento fotografia reembolso' },
   situations: { fr: '', pt: 'situações de obra' },
   garanties: { fr: '', pt: 'retenções de garantia' },
   marches: { fr: '', pt: 'bolsa de mercados' },
@@ -78,6 +85,7 @@ const PREFETCH_MAP: Record<string, () => void> = {
   gantt: () => import('@/components/dashboard/btp/GanttSection'),
   pointage: () => import('@/components/dashboard/btp/PointageEquipesSection'),
   outillage: () => import('@/components/dashboard/btp/OutillageSection'),
+  seguros: () => import('@/components/dashboard/btp/SegurosSection'),
   devis: () => import('@/components/dashboard/DevisSection'),
   factures: () => import('@/components/dashboard/FacturesSection'),
   clients: () => import('@/components/dashboard/ClientsSection'),
@@ -92,6 +100,7 @@ const PREFETCH_MAP: Record<string, () => void> = {
   modules: () => import('@/components/dashboard/ModulesSection'),
   compta_btp: () => import('@/components/dashboard/ComptaBTPSection'),
   rentabilite: () => import('@/components/dashboard/RentabiliteChantierSection'),
+  contas: () => import('@/components/dashboard/btp/ContasSection'),
   gestion_comptes: () => import('@/components/dashboard/CompteUtilisateursSection'),
   pipeline: () => import('@/components/dashboard/PipelineSection'),
   wallet: () => import('@/components/dashboard/WalletConformiteSection'),
@@ -129,11 +138,13 @@ export default function V5Sidebar({
   isProGerant, proCanAccess, isModuleEnabled,
   isPt, pendingBookings, unreadMsgCount, dynamicCategories, definitionsModules,
   salarieDeTerrain = false,
+  espaceSalarie = false,
+  nouveauxDocuments = 0,
 }: V5SidebarProps) {
   const useDynamic = !!(dynamicCategories && dynamicCategories.length > 0)
   const modulesCompte = useMemo(
-    () => (salarieDeTerrain ? MODULES_COMPTE.filter(mod => !COMPTE_FERME_AU_TERRAIN.has(mod.id)) : MODULES_COMPTE),
-    [salarieDeTerrain],
+    () => MODULES_COMPTE.filter(mod => (mod.id === 'espace_salarie' ? espaceSalarie : !(salarieDeTerrain && COMPTE_FERME_AU_TERRAIN.has(mod.id)))),
+    [salarieDeTerrain, espaceSalarie],
   )
   // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54) : Fixy, Max Expert, Léa, Alfredo, Tempo.
   // Fermée au salarié de terrain, comme la bulle Fixy : ces agents lisent les chantiers, les équipes et les heures.
@@ -613,6 +624,7 @@ export default function V5Sidebar({
                 icon={mod.icon}
                 label={isPt ? mod.pt : mod.fr}
                 active={activePage === mod.id}
+                badge={mod.id === 'espace_salarie' ? nouveauxDocuments : undefined}
                 onClick={() => navigateTo(mod.id)}
                 page={mod.id}
               />

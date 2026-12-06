@@ -69,7 +69,7 @@ const bouton = () => screen.getByRole('button', { name: tq.envoyer })
 
 type Coordonnees = 'prenom' | 'nom' | 'telephone' | 'email' | 'batiment' | 'etage' | 'numLot'
 
-function remplirCoordonnees(sur: Partial<Record<Coordonnees, string>> = {}, qualite: string | null = tq.qualites.proprietaire) {
+function remplirCoordonnees(sur: Partial<Record<Coordonnees, string>> = {}) {
   const valeurs: Record<Coordonnees, string> = {
     prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'marie.durand@example.com', batiment: 'B', etage: '4', numLot: '12', ...sur,
   }
@@ -78,7 +78,6 @@ function remplirCoordonnees(sur: Partial<Record<Coordonnees, string>> = {}, qual
     fireEvent.change(input, { target: { value: valeurs[champ] } })
     fireEvent.blur(input)
   }
-  if (qualite) fireEvent.click(screen.getByLabelText(qualite))
 }
 
 function remplirParcours() {
@@ -131,16 +130,17 @@ describe('page ouverte par le QR code', () => {
     expect(bouton()).toBeEnabled()
   })
 
-  it('tous les champs sont obligatoires : bâtiment et qualité compris', () => {
+  it('tous les champs sont obligatoires, bâtiment compris ; plus de question « Vous êtes » (04/12/2026)', () => {
     rendre()
-    remplirCoordonnees({ batiment: '' }, null)
+    remplirCoordonnees({ batiment: '' })
     remplirParcours()
     expect(bouton()).toBeDisabled()
     expect(screen.getByLabelText(tq.batiment)).toBeRequired()
     fireEvent.change(screen.getByLabelText(tq.batiment), { target: { value: 'A' } })
-    expect(bouton()).toBeDisabled()
-    fireEvent.click(screen.getByLabelText(tq.qualites.locataire))
     expect(bouton()).toBeEnabled()
+    expect(screen.queryByText('Vous êtes :')).toBeNull()
+    expect(screen.queryByLabelText('Propriétaire')).toBeNull()
+    expect(screen.queryByLabelText('Locataire')).toBeNull()
     expect(screen.queryByText(/facultatif/i)).toBeNull()
   })
 
@@ -182,7 +182,7 @@ describe('page ouverte par le QR code', () => {
     expect(JSON.parse(String(appels[0].init?.body))).toEqual({
       jeton: JETON, prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'marie.durand@example.com', batiment: 'B', etage: '4', numLot: '12',
       estPartieCommune: false, zoneSignalee: '', typeIntervention: 'Ascenseur', description: 'Ascenseur bloqué entre deux étages', priorite: 'urgente', langue: 'fr',
-      qualiteDeclarant: 'proprietaire', adresseProposee: '', signalementLieNumero: '',
+      adresseProposee: '', signalementLieNumero: '',
     })
     expect(screen.getByText(/4 novembre 2026/)).toBeInTheDocument()
     expect(screen.getByText(/06 12 34 56 78/)).toHaveTextContent('marie.durand@example.com')
@@ -190,7 +190,6 @@ describe('page ouverte par le QR code', () => {
     fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
     expect(bouton()).toBeDisabled()
     expect(screen.getByLabelText(tq.prenom)).toHaveValue('')
-    expect(screen.getByLabelText(tq.qualites.proprietaire)).not.toBeChecked()
   })
 
   it('parties communes : la zone est obligatoire et envoyée, le lieu du logement n’est pas transmis', async () => {

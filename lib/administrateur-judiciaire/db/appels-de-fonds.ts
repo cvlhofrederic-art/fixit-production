@@ -18,6 +18,7 @@ import {
 } from '@/lib/administrateur-judiciaire/db/schema'
 import { enregistrerPieceTraitement } from '@/lib/administrateur-judiciaire/db/traitements'
 import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   bornesDesExercices,
   controlerDateComptableAppel,
@@ -176,7 +177,7 @@ const A_SAISIR = 'à saisir ou corriger dans « Lots & copropriétaires »'
 function lotsDeLaCleGenerale(lots: readonly Lot[]): Lot[] {
   if (lots.length === 0) throw new Error(`Clé générale impossible : aucun lot du syndicat avec des tantièmes (${A_SAISIR}).`)
   const tries = [...lots].sort((a, b) => a.numero.localeCompare(b.numero, 'fr', { numeric: true }))
-  const sansTantiemes = tries.filter((l) => !(Number.isInteger(l.tantiemes?.numerateur) && l.tantiemes.numerateur > 0)).map((l) => `lot ${l.numero}`)
+  const sansTantiemes = tries.filter((l) => !(Number.isInteger(l.tantiemes?.numerateur) && l.tantiemes.numerateur > 0)).map((l) => lotDansUnePhrase(l.numero.trim()))
   if (sansTantiemes.length > 0)
     throw new Error(`Clé générale impossible : ${sansTantiemes.join(', ')} sans tantièmes (${A_SAISIR}) ; leur part serait appelée aux autres lots.`)
   const bases = [...new Set(tries.map((l) => l.tantiemes.denominateur))]

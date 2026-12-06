@@ -99,7 +99,7 @@ export const repoTravaux = creerRepository(ajDb.travaux, 'travaux')
 /**
  * Demandes (Décision du 30/11/2026, questions produit, F74) : une seule table, où la Nature distingue les devis et les
  * interventions (domain/demandes.ts) ; elle remplace les tables « devis » et « interventions », vides, retirées en
- * version 5 de la base. Sans usage à l'écran pour l'instant : le branchement de l'écran Ordres de service reste à faire.
+ * version 6 de la base. Sans usage à l'écran pour l'instant : le branchement de l'écran Ordres de service reste à faire.
  */
 export const repoDemandes = creerRepository(ajDb.demandes, 'demandes')
 /** Store des données (lecture) ; écrit par enregistrerSinistre (db/sinistres.ts, écran Sinistres en mode réel). */
@@ -136,6 +136,7 @@ export const repoCourriers: Repository<Courrier> = {
 // ─── D1 et D2 (version 3) ─────────────────────────────────────────────────────────────────────────────────────────
 // Les échéances d'appel (clé composée [coproprieteId+id]) n'ont pas de repository : db/echeances-appel.ts.
 // Les encaissements des copropriétaires (version 4) non plus : ils s'écrivent avec leur pièce, db/encaissements.ts.
+// Les relevés importés (version 5) non plus : ils s'écrivent avec les lignes de leur relevé, db/releves-importes.ts.
 
 const repoIdentitesSansGarde = creerRepository(ajDb.identites, 'identites')
 

@@ -66,6 +66,19 @@ export function montantHorsIva(montant: number, tauxIvaPct: number): number {
   return arrondi2(montant / (1 + taux / 100))
 }
 
+/** Taux d'IVA d'un montant payé, et part de cette IVA qui se récupère (1 = toute, 0 = rien). */
+export interface RegleIva { taux: number; deductible: number }
+
+/**
+ * Coût réel hors IVA récupérable d'un montant payé : 123 € à 23 % → 100 € ; à 23 % déductible à 50 % → 111,50 € ;
+ * IVA non déductible (taux 0 ou part 0) → 123 €. Arrondi au centime. Sert à la fiche de l'obra
+ * (components/dashboard/btp/DepensesObraEditeur.tsx) et aux contas rattachées à une obra (lib/btp/contas-obra.ts).
+ */
+export function coutHorsIvaRecuperable(paye: number, regle: RegleIva): number {
+  const horsIva = montantHorsIva(paye, regle.taux)
+  return Math.round((paye - (paye - horsIva) * regle.deductible) * 100) / 100
+}
+
 /** Une dépense telle que la route la renvoie (colonnes de depenses_btp), ou telle que le hook la met en forme. */
 export interface DepenseObra {
   id?: string
@@ -83,6 +96,9 @@ export function montantDepense(d: DepenseObra): number {
   const n = typeof d.amount === 'string' ? Number.parseFloat(d.amount) : d.amount
   return typeof n === 'number' && Number.isFinite(n) ? n : 0
 }
+
+/** Dépense venue d'une conta de l'équipe (lib/btp/contas-obra.ts) : en lecture seule, marquée `origine: 'conta'`. */
+export const estDepenseDeConta = (d: DepenseObra): boolean => (d as { origine?: unknown }).origine === 'conta'
 
 /** Dépense comptée comme matériaux. */
 export const estMateriau = (d: DepenseObra) => (CATEGORIES_MATERIAUX as readonly string[]).includes(d.category ?? '')
@@ -102,6 +118,20 @@ export function achatsMateriaux(depenses: readonly DepenseObra[], chantierId: st
 export function totalMateriauxHT(depenses: readonly DepenseObra[], chantierId: string): number | null {
   const achats = achatsMateriaux(depenses, chantierId)
   return achats.length === 0 ? null : arrondi2(achats.reduce((s, d) => s + montantDepense(d), 0))
+}
+
+/**
+ * Matériaux de l'obra pour le moteur de rentabilité : achats saisis dans la fiche (`materiauxHT`, null s'il n'y en a
+ * aucun) et achats de l'équipe par ses contas (`materiauxContasHT`), comptés à part. Se passe tel quel à
+ * rentabiliteObra.
+ */
+export function materiauxDeLObra(
+  depenses: readonly DepenseObra[], chantierId: string,
+): Pick<EntreeRentabiliteObra, 'materiauxHT' | 'materiauxContasHT'> {
+  return {
+    materiauxHT: totalMateriauxHT(depenses.filter(d => !estDepenseDeConta(d)), chantierId),
+    materiauxContasHT: totalMateriauxHT(depenses.filter(estDepenseDeConta), chantierId) ?? 0,
+  }
 }
 
 /** Total hors IVA des autres dépenses de l'obra (carburant, péages, location, transport, autres). */
@@ -294,8 +324,16 @@ export interface EntreeRentabiliteObra {
   coutJourParDefaut: number
   /** Ancienne fiche sans aucun employé désigné : nombre d'ouvriers saisi (colonne equipe), 1 à défaut. */
   nbEmployesSansEquipe: number
-  /** Total des achats de matériaux hors IVA ; null : aucun achat saisi. */
+  /** Total des achats de matériaux saisis dans la fiche de l'obra, hors IVA ; null : aucun achat saisi. */
   materiauxHT: number | null
+  /**
+   * Matériaux achetés par l'équipe (contas rattachées à l'obra, hors IVA récupérable : lib/btp/contas-obra.ts,
+   * 06/12/2026), comptés à part de `materiauxHT`. Tant qu'aucun achat n'est saisi dans la fiche, l'estimation de 15 %
+   * couvre aussi ces petits achats et le plus grand des deux compte : un sac de ciment acheté par un employé ne fait pas
+   * tomber les matériaux d'une obra de 15 000 € à 30 € (relecture adverse du 06/12/2026). Dès qu'un achat est saisi
+   * dans la fiche, les deux s'additionnent. 0 par défaut.
+   */
+  materiauxContasHT?: number
   /** Total des autres dépenses de l'obra hors IVA (0 par défaut). */
   autresDepensesHT?: number
   /** Pointages de l'obra par jour (pointagesParJour) : ils font foi pour les jours passés où il y en a. */
@@ -399,6 +437,17 @@ function coutJourPointe(c: CompositionJour, couts: ReturnType<typeof coutsDe>): 
   return pointes + c.prevus.reduce((s, id) => s + couts.jour(id), 0)
 }
 
+/**
+ * Matériaux retenus : sans achat saisi dans la fiche, le plus grand de l'estimation de 15 % de la valeur et des contas
+ * de matériaux (« estimés » quand l'estimation l'emporte) ; sinon les achats de la fiche plus les contas.
+ */
+function materiauxRetenus(e: EntreeRentabiliteObra, valeurHT: number): Pick<ResultatRentabiliteObra, 'materiauxHT' | 'materiauxEstimes'> {
+  const materiauxContas = Number.isFinite(e.materiauxContasHT) && (e.materiauxContasHT as number) > 0 ? (e.materiauxContasHT as number) : 0
+  if (e.materiauxHT !== null) return { materiauxHT: e.materiauxHT + materiauxContas, materiauxEstimes: false }
+  const estimationMateriaux = valeurHT * TAUX_MATERIAUX_ESTIME_PCT / 100
+  return { materiauxHT: Math.max(estimationMateriaux, materiauxContas), materiauxEstimes: estimationMateriaux >= materiauxContas }
+}
+
 /** Rentabilité de l'obra, hors IVA ; null sans valeur ou sans dates valides (comme l'ancien calcul). */
 export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteObra | null {
   const valeurHT = Number.isFinite(e.valeurHT) ? e.valeurHT : 0
@@ -452,8 +501,7 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
   const retard = jours.filter(j => j.enRetard)
   const coutMOPrevu = prevusJours.reduce((s, j) => s + j.cout, 0)
   const coutRetard = retard.reduce((s, j) => s + j.cout, 0)
-  const materiauxEstimes = e.materiauxHT === null
-  const materiauxHT = materiauxEstimes ? valeurHT * TAUX_MATERIAUX_ESTIME_PCT / 100 : (e.materiauxHT as number)
+  const { materiauxHT, materiauxEstimes } = materiauxRetenus(e, valeurHT)
   const autresDepensesHT = Number.isFinite(e.autresDepensesHT) ? (e.autresDepensesHT as number) : 0
   const coutTotalPrevu = coutMOPrevu + materiauxHT + autresDepensesHT
   const beneficePrevu = valeurHT - coutTotalPrevu

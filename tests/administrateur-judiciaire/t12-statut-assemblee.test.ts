@@ -153,8 +153,8 @@ describe('T12 — base locale', () => {
     await expect(changerStatutAg('inconnue', 'Convoquée', { dateEffet: '2026-02-10' })).rejects.toThrow(/introuvable/)
   })
 
-  it('le schéma, passé en version 2, en version 3 (base D2), en version 4 (encaissements) puis en version 5 (demandes ; « devis » et « interventions », vides, retirées), garde les tables de la version 1 qui portent des données', () => {
-    expect(ajDb.verno).toBe(5)
+  it('le schéma, passé en version 2, en version 3 (base D2), en version 4 (encaissements), en version 5 (relevés importés) puis en version 6 (demandes ; « devis » et « interventions », vides, retirées), garde les tables de la version 1 qui portent des données', () => {
+    expect(ajDb.verno).toBe(6)
     const tables = ajDb.tables.map((table) => table.name)
     for (const nom of ['coproprietes', 'mandats', 'lots', 'ags', 'journaux', 'notifications', 'activityLog'])
       expect(tables).toContain(nom)

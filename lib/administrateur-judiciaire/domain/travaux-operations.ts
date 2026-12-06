@@ -1697,7 +1697,8 @@ function indexEcheancesDesOperations(operations: readonly OperationTravaux[]): M
 
 /**
  * Écriture de l'appel (famille « Appel de fonds ») dont les crédits portent l'auxiliaire de l'opération : débits des
- * comptes 450 de repartition-appels.traitementAppelDeFonds (mêmes contrôles), crédits cumulés par compte complet
+ * comptes 450 de repartition-appels.traitementAppelDeFonds (mêmes contrôles ; un par compte et par échéance, avec son
+ * origine : décision du 30/11/2026, questions produit, F109), crédits cumulés par compte complet
  * `<syndicat>.<contrepartie>.<n° d'opération>.0`, lien travaux sur le crédit. L'opération d'une échéance est retrouvée
  * par son identifiant parmi les échéances des `operations` de son syndicat (D1) ; une échéance d'aucune opération reste
  * sur 00000. Les totaux par contrepartie sont ceux de traitementAppelDeFonds (echeancier-appels.marquerAppelees les
@@ -1711,7 +1712,7 @@ export function traitementAppelDeFondsTravaux(
   const index = indexEcheancesDesOperations(contexte.operations)
   const debits: LigneMouvement[] = base.mouvements
     .filter((m) => m.sens === 'debit')
-    .map(({ compte, sens, montantCentimes }) => ({ compte, sens, montantCentimes }))
+    .map(({ compte, sens, montantCentimes, origine }) => ({ compte, sens, montantCentimes, ...(origine ? { origine } : {}) }))
   const credits = new Map<string, LigneMouvement>()
   for (const e of avis.echeances) {
     if (e.montantCentimes === 0) continue

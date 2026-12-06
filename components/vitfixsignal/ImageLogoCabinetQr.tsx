@@ -2,7 +2,7 @@
 //
 // Demande du 13/11/2026 (brouillon soumis à Frédéric) : le logo du cabinet dans l'espace du cabinet (connexion,
 // suivi, invitation, confirmation d'adresse) et sur la page publique ouverte par le QR code, toujours sur un fond BLANC
-// (un logo sombre serait illisible sur le bleu nuit). Image de la route publique versionnée (lib/vitfixsignal/logo.ts,
+// (un logo sombre serait illisible sur le noir). Image de la route publique versionnée (lib/vitfixsignal/logo.ts,
 // PNG revérifié, jamais de SVG) ; texte alternatif : nom du cabinet ; attributs width et height calculés dans le cadre
 // demandé (proportions gardées, jamais agrandie) : la place est réservée avant le chargement. Aucune adresse d'origine
 // transmise (referrerPolicy no-referrer : le chemin de la page publique porte le jeton du QR code). Composant sans état,
