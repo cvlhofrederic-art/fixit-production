@@ -24,6 +24,12 @@ interface ModulesSectionProps {
   CATEGORIES_DEFAULT?: unknown
 }
 
+/** Infobulle du ✕ d'une rubrique : refus quand c'est la dernière, sinon l'action. */
+const TITRE_SUPPRESSION_RUBRIQUE = {
+  gardee: { pt: 'Mantenha pelo menos uma categoria', fr: 'Gardez au moins une catégorie' },
+  supprimer: { pt: 'Eliminar a categoria', fr: 'Supprimer la catégorie' },
+} as const
+
 export default function ModulesSection({
   orgRole,
   ALL_MODULES,
@@ -42,6 +48,10 @@ export default function ModulesSection({
   const [localCats, setLocalCats] = useState<ModCategory[]>(() => buildDefaultCategories(ALL_MODULES))
   const categories = extCategories ?? localCats
   const applyCats = extSetCategories ?? setLocalCats
+  // La dernière rubrique ne se supprime pas (défaut du 06/12/2026, société BTP puis tous les rôles). Sans aucune
+  // rubrique, les modules de la rubrique supprimée disparaissaient de cette page, commit([]) rallumait tous les modules
+  // éteints et le menu latéral de la société BTP retombait sur l'ancien menu figé.
+  const derniereRubriqueGardee = categories.length <= 1
 
   // Drag state
   const dragType = useRef<'cat' | 'mod' | null>(null)
@@ -80,7 +90,7 @@ export default function ModulesSection({
 
   const deleteCategory = (catId: string) => {
     const cat = categories.find(c => c.id === catId)
-    if (!cat) return
+    if (!cat || derniereRubriqueGardee) return
     const remaining = categories.filter(c => c.id !== catId)
     if (cat.modules.length > 0 && remaining.length > 0) {
       remaining[0] = { ...remaining[0], modules: [...remaining[0].modules, ...cat.modules] }
@@ -237,6 +247,7 @@ export default function ModulesSection({
         .mc-cat-toggle:hover { background: #F0F0F0; color: #555; }
         .mc-cat-del { color: #DDD; }
         .mc-cat-del:hover { color: #E53935; background: #FFEBEE; }
+        .mc-cat-del:disabled, .mc-cat-del:disabled:hover { color: #DDD; background: none; cursor: not-allowed; }
         .mc-mod-list { padding: .4rem .5rem; min-height: 44px; transition: background .15s; }
         .mc-mod-list.drop-target { background: var(--tv-primary-bg, #FFF8E1); }
         .mc-mod-empty { text-align: center; color: #BBB; font-size: 11px; padding: 10px; font-style: italic; }
@@ -322,7 +333,12 @@ export default function ModulesSection({
                       <button className="mc-cat-toggle" onClick={() => toggleCatOpen(cat.id)} title={isPt ? (cat.open ? 'Recolher' : 'Expandir') : (cat.open ? 'Réduire' : 'Développer')}>
                         {cat.open ? '▲' : '▼'}
                       </button>
-                      <button className="mc-cat-del" onClick={() => deleteCategory(cat.id)} title={isPt ? 'Eliminar a categoria' : 'Supprimer la catégorie'}>✕</button>
+                      <button
+                        className="mc-cat-del"
+                        onClick={() => deleteCategory(cat.id)}
+                        disabled={derniereRubriqueGardee}
+                        title={TITRE_SUPPRESSION_RUBRIQUE[derniereRubriqueGardee ? 'gardee' : 'supprimer'][isPt ? 'pt' : 'fr']}
+                      >✕</button>
                     </div>
                   </div>
                   {cat.open && (

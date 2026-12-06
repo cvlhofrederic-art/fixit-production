@@ -35,6 +35,8 @@ interface Props {
   gestion: boolean
   membres: readonly OptionNommee[]
   chantiers: readonly OptionNommee[]
+  /** Date proposée pour une nouvelle conta (dateParDefautConta : le mois affiché) ; sans elle, aujourd'hui. */
+  dateParDefaut?: string
   onFermer: () => void
   onEnregistree: (conta: ContaEcran) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
@@ -48,11 +50,11 @@ const ACCEPTES = 'image/jpeg,image/png,image/webp,application/pdf'
 
 const montantSaisi = (n: number) => n.toFixed(2).replace('.', ',')
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
-  const [date, setDate] = useState(conta?.date ?? dateDuJour())
+  const [date, setDate] = useState(() => conta?.date ?? dateParDefaut ?? dateDuJour())
   const [categorie, setCategorie] = useState<CategorieConta>(conta?.categorie ?? 'peage')
   const [valeur, setValeur] = useState(conta ? montantSaisi(conta.valeur) : '')
   const [payePar, setPayePar] = useState<PayeurConta>(conta?.payePar ?? 'societe')
@@ -206,12 +208,17 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, onFe
                     <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void ouvrirFichier(conta.id, f.id).then(r => { if (!r.ok) toast.error(messageContas(r.code, isPt)) }) }}>
                       {f.type === 'application/pdf' ? '📄' : '📷'} {f.nom.length > 24 ? `${f.nom.slice(0, 22)}…` : f.nom}
                     </button>
-                    <button type="button" className="v5-btn v5-btn-sm" aria-label={`${T.retirerPhoto} ${f.nom}`} disabled={envoi} onClick={() => { void retirerExistant(f) }}>
-                      <X size={12} />
-                    </button>
+                    {conta.retirable && (
+                      <button type="button" className="v5-btn v5-btn-sm" aria-label={`${T.retirerPhoto} ${f.nom}`} disabled={envoi} onClick={() => { void retirerExistant(f) }}>
+                        <X size={12} />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+            {conta?.rembourseLe && fichiers.length > 0 && (
+              <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.justificatifsConserves}</p>
             )}
           </div>
 

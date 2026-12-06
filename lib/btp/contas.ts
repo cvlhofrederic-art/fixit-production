@@ -54,6 +54,8 @@ export function premierEnvoiConta(tailles: readonly number[]): number {
 export const DUREE_URL_FICHIER_CONTA_S = 600
 /** Contas rendues par une lecture (un mois d'une grande équipe tient largement dedans). */
 export const PLAFOND_CONTAS_LECTURE = 1000
+/** Table ou seau absents : la migration 20261204c n'est pas appliquée. */
+export const CODES_TABLE_ABSENTE: ReadonlySet<string> = new Set(['42P01', 'PGRST205'])
 /** Valeur maximale d'une conta (colonne numeric(10,2)). */
 export const VALEUR_MAX_CONTA = 99_999_999.99
 
@@ -67,7 +69,8 @@ export const TYPES_FICHIER_CONTA: Readonly<Record<string, string>> = {
 
 // ── Catégories ──────────────────────────────────────────────────────────────────
 // Les clés communes avec les dépenses d'une obra (depenses_btp, lib/btp/rentabilite-obra.ts) gardent la même orthographe
-// (peage, carburant, materiaux, transport, autre) : une conta pourra un jour y être reportée sans traduction.
+// (peage, carburant, materiaux, transport, autre) : une conta rattachée à une obra compte dans ses dépenses sans
+// traduction (lib/btp/contas-obra.ts, 06/12/2026).
 
 export const CATEGORIES_CONTA = [
   'peage', 'carburant', 'materiaux', 'outillage', 'repas', 'hebergement', 'stationnement', 'entretien_vehicule',
@@ -159,8 +162,10 @@ export interface ContaEcran {
   membreId: string | null
   /** Enregistrée par le compte connecté. */
   propre: boolean
-  /** Le compte connecté peut la modifier ou la retirer. */
+  /** Le compte connecté peut la modifier. */
   modifiable: boolean
+  /** Le compte connecté peut la retirer, ou retirer l'un de ses justificatifs (jamais une conta remboursée). */
+  retirable: boolean
   fichiers: FichierContaEcran[]
   creeLe: string
 }
@@ -169,7 +174,7 @@ const arrondi2 = (n: number) => Math.round(n * 100) / 100
 
 export function contaPourEcran(
   ligne: LigneConta,
-  options: { fichiers: readonly LigneFichierConta[]; chantierTitre: string | null; propre: boolean; modifiable: boolean },
+  options: { fichiers: readonly LigneFichierConta[]; chantierTitre: string | null; propre: boolean; modifiable: boolean; retirable: boolean },
 ): ContaEcran {
   const valeur = Number(ligne.valeur)
   return {
@@ -187,6 +192,7 @@ export function contaPourEcran(
     membreId: ligne.membre_id ?? null,
     propre: options.propre,
     modifiable: options.modifiable,
+    retirable: options.retirable,
     fichiers: options.fichiers.map(f => ({ id: f.id, nom: f.nom_fichier, type: f.type_mime, taille: f.taille })),
     creeLe: ligne.created_at,
   }
@@ -244,6 +250,16 @@ export function bornesDuMois(mois: string): { de: string; a: string } {
   const [annee, m] = mois.split('-').map(Number)
   const dernier = new Date(Date.UTC(annee, m, 0)).getUTCDate()
   return { de: `${mois}-01`, a: `${mois}-${String(dernier).padStart(2, '0')}` }
+}
+
+/**
+ * Date proposée pour une nouvelle conta (décision du 06/12/2026, « méthode pro ») : aujourd'hui quand l'écran montre le
+ * mois en cours ; le dernier jour du mois affiché quand c'est un mois passé — on y range un talão oublié, la conta reste
+ * dans le mois que l'on regarde, et il ne reste qu'à corriger le jour. Mois illisible ou à venir : aujourd'hui.
+ */
+export function dateParDefautConta(moisAffiche: string, aujourdhui: string = dateDuJour()): string {
+  if (!moisValide(moisAffiche) || moisAffiche >= moisDe(aujourdhui)) return aujourdhui
+  return bornesDuMois(moisAffiche).a
 }
 
 /** Mois voisin (`pas` = -1 : le précédent, +1 : le suivant). */

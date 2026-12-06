@@ -52,6 +52,10 @@ const DEFINITIONS = {
   prendrePhoto: { pt: 'Tirar fotografia', fr: 'Prendre une photo' },
   choisirFichier: { pt: 'Escolher ficheiro', fr: 'Choisir un fichier' },
   photosAide: { pt: 'Até 6 ficheiros: talão, fatura, recibo do cartão…', fr: 'Jusqu’à 6 fichiers : ticket, facture, reçu de carte…' },
+  justificatifsConserves: {
+    pt: 'Conta reembolsada: os comprovativos ficam guardados (pode juntar outros).',
+    fr: 'Dépense remboursée : ses justificatifs sont conservés (vous pouvez en ajouter).',
+  },
   retirerPhoto: { pt: 'Retirar', fr: 'Retirer' },
   date: { pt: 'Data da despesa', fr: 'Date de la dépense' },
   categorie: { pt: 'Categoria', fr: 'Catégorie' },
@@ -122,6 +126,14 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   deja_rembourse: { pt: 'Conta já reembolsada: só o escritório a pode alterar.', fr: 'Dépense déjà remboursée : seul le bureau peut la modifier.' },
   modification_refusee: { pt: 'Só pode alterar as contas que registou.', fr: 'Vous ne pouvez modifier que les dépenses que vous avez enregistrées.' },
   retrait_refuse: { pt: 'Só pode apagar as contas que registou.', fr: 'Vous ne pouvez supprimer que les dépenses que vous avez enregistrées.' },
+  rembourse_annuler_avant: {
+    pt: 'Conta já reembolsada: anule primeiro o reembolso para a apagar ou retirar um comprovativo.',
+    fr: 'Dépense déjà remboursée : annulez d’abord le remboursement pour la supprimer ou retirer un justificatif.',
+  },
+  rembourse_paye_societe: {
+    pt: 'Conta já reembolsada ao colaborador: anule primeiro o reembolso para indicar que foi paga pela empresa.',
+    fr: 'Dépense déjà remboursée au salarié : annulez d’abord le remboursement pour indiquer qu’elle a été payée par la société.',
+  },
   remboursement_reserve: { pt: 'Só o escritório marca os reembolsos.', fr: 'Seul le bureau marque les remboursements.' },
   rien_a_rembourser: { pt: 'Esta conta foi paga pela empresa: nada a reembolsar.', fr: 'Dépense payée par la société : rien à rembourser.' },
   telechargement_impossible: { pt: 'Não foi possível descarregar os comprovativos.', fr: 'Les justificatifs n’ont pas pu être téléchargés.' },

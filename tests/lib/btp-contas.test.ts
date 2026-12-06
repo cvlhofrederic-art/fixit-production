@@ -23,7 +23,7 @@ function conta(champs: Partial<ContaEcran> = {}): ContaEcran {
   return {
     id: `c${rang}`, date: '2026-12-03', categorie: 'peage', valeur: 10, fournisseur: null, description: null, chantierId: null,
     chantierTitre: null, payePar: 'societe', rembourseLe: null, nomEmploye: 'João Silva', membreId: FICHE, propre: true,
-    modifiable: true, fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 1000 }],
+    modifiable: true, retirable: true, fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 1000 }],
     creeLe: `2026-12-03T10:00:${String(rang % 60).padStart(2, '0')}Z`, ...champs,
   }
 }
@@ -110,7 +110,7 @@ describe('stockage', () => {
     }
     const ecran = contaPourEcran(ligne, {
       fichiers: [{ id: FICHIER, conta_id: CONTA, owner_id: SOCIETE, chemin: `${SOCIETE}/${CONTA}_${FICHIER}.jpg`, nom_fichier: 'a.jpg', type_mime: 'image/jpeg', taille: 9, created_at: '' }],
-      chantierTitre: null, propre: true, modifiable: true,
+      chantierTitre: null, propre: true, modifiable: true, retirable: true,
     })
     expect(ecran).toMatchObject({ categorie: 'autre', valeur: 12.4 })
     expect(JSON.stringify(ecran)).not.toContain(SOCIETE)
