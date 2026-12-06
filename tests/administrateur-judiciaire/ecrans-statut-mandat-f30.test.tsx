@@ -368,4 +368,47 @@ describe('décision du 03/12/2026 (#927 · c2 A) : un mandat « Archivé » n’
       })
     }
   })
+
+  /*
+   * La décision ne porte que sur l'affichage des pastilles : le filtre « Échéance / prorogation » et l'automatisation
+   * « Notifier les ordonnances en attente » retiennent un mandat archivé comme avant (cas non tranché, à soumettre).
+   */
+
+  it('ordonnances et missions : le filtre « Échéance / prorogation » retient toujours un mandat archivé, sans pastille', async () => {
+    // Le Méridien (RG 26/00892) : échéance lointaine (12/03/2027) ; seule sa demande de prorogation datée le retient.
+    const PRORO = ['Prorogation demandée']
+    for (const [statut, indicateurs] of [
+      ['En gestion', PRORO],
+      ['Archivé', []],
+    ] as const) {
+      const meridien = (await repoMandats.list()).find((m) => m.coproprieteId === 'C1')
+      if (!meridien) throw new Error('mandat de démonstration introuvable')
+      await repoMandats.update(meridien.id, { statut, prorogationDemandeeLe: new Date(2026, 4, 20) })
+      useDonneesStore.setState({ loaded: false, loading: false })
+      await useDonneesStore.getState().loadAll()
+      await rendre(<OrdonnancesMissionsModule />)
+      await waitFor(() => expect(screen.getAllByText('Résidence Le Méridien').length).toBeGreaterThan(0))
+      const puce = screen.getByRole('button', { name: /Échéance \/ prorogation/ })
+      expect(puce.textContent, statut).toMatch(/3$/)
+      fireEvent.click(puce)
+      const rgAffiches = ['26/00892', '25/03517', '24/04521', '26/01044'].filter((rg) => screen.queryByText(`RG ${rg}`) !== null)
+      expect(rgAffiches, statut).toEqual(['26/00892', '25/03517', '24/04521'])
+      expect(pastilles(screen.getByText('RG 26/00892').parentElement as HTMLElement), statut).toEqual([
+        'art. 46 — carence',
+        statut,
+        ...indicateurs,
+      ])
+      cleanup()
+    }
+  })
+
+  it('automatisation « Notifier les ordonnances en attente » : un mandat archivé reste compté', async () => {
+    const automatisation = AUTOMATISATIONS_PAR_ROLE.find((a) => a.id === 'notif')
+    for (const statut of ['En gestion', 'Archivé']) {
+      await avecDemo(statut, async () => {
+        // Villa Montaigne et Le Clos des Vignes : notification de l'ordonnance « En cours ».
+        expect(automatisation?.run(), statut).toBe('2 notification(s) envoyée(s)')
+      })
+    }
+  })
 })

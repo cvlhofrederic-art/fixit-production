@@ -8,6 +8,8 @@ import {
   etatEcheanceMission,
   indicateursDeLaVue,
   indicateursMandat,
+  indicateursSansStatut,
+  indicateursSansStatutDeLaVue,
   INDICATEURS_MANDAT,
   JOURS_ECHEANCE_PROCHE,
   LIBELLES_INDICATEURS_MANDAT,
@@ -189,6 +191,37 @@ describe('mandat « Archivé » : aucun indicateur (décision du 03/12/2026, #92
   it('une date mal formée reste refusée, même sur un mandat archivé', () => {
     expect(() => indicateursMandat({ echeanceLe: '22/07/2026', statut: 'Archivé' }, AUJOURDHUI)).toThrow(/Échéance de la mission invalide/)
   })
+
+  it('hors affichage (filtre, automatisation) : indicateursSansStatut garde les faits d’un mandat archivé, comme avant', () => {
+    for (const statut of ['Archivé', '  Archivé ', 'En gestion', null, undefined])
+      expect(indicateursSansStatut({ ...TROIS_FAITS, statut }, AUJOURDHUI), String(statut)).toEqual([...INDICATEURS_MANDAT])
+    const vue = { echeance: '22/07/2026', prorogationDemandeeLe: '20/04/2026', notifOrdonnance: 'En cours' }
+    expect(indicateursSansStatutDeLaVue({ ...vue, statut: 'Archivé' }, AUJOURDHUI)).toEqual([...INDICATEURS_MANDAT])
+    expect(
+      indicateursSansStatutDeLaVue({ echeance: '12/03/2027', prorogationDemandeeLe: '20/04/2026', statut: 'Archivé' }, AUJOURDHUI),
+    ).toEqual(['prorogation_demandee'])
+  })
+
+  it('hors « Archivé », indicateursSansStatut et indicateursMandat disent la même chose ; mêmes dates refusées', () => {
+    const faits = [
+      { echeanceLe: '2026-07-22' },
+      { echeanceLe: '2026-05-05', prorogationDemandeeLe: '2026-04-20' },
+      { echeanceLe: '2027-01-28', notificationOrdonnance: ' En  cours ' },
+      { echeanceLe: '2027-03-12', prorogationDemandeeLe: '2026-06-05', notificationOrdonnance: 'À notifier' },
+      { echeanceLe: null },
+    ]
+    for (const fait of faits)
+      for (const statut of ['Prospect', 'En gestion', 'En clôture', 'Échéance proche', '', null, undefined])
+        expect(indicateursSansStatut({ ...fait, statut }, AUJOURDHUI), `${JSON.stringify(fait)} ${String(statut)}`).toEqual(
+          indicateursMandat({ ...fait, statut }, AUJOURDHUI),
+        )
+    expect(() => indicateursSansStatut({ echeanceLe: '22/07/2026', statut: 'Archivé' }, AUJOURDHUI)).toThrow(
+      /Échéance de la mission invalide/,
+    )
+    expect(() => indicateursSansStatut({ echeanceLe: null, prorogationDemandeeLe: '20/04/2026' }, AUJOURDHUI)).toThrow(
+      /Date de la demande de prorogation invalide/,
+    )
+  })
 })
 
 describe('couleur de la pastille « Échéance » d’après la seule date (décision du 02/12/2026, PR 927, point 4)', () => {
@@ -273,6 +306,16 @@ describe('en-tête de statut-mandat.ts — décision F30', () => {
     expect(decision).toMatch(/les autres statuts ne bornent pas les indicateurs/)
     expect(item('Décision du 30/11/2026 (questions produit, F30)')).not.toMatch(/à confirmer/)
     expect(texte).not.toMatch(/aucun indicateur n'est borné par le statut/)
+  })
+
+  it('décision du 03/12/2026 : l’affichage seul ; filtre et automatisation lisent les faits sans le statut, comme avant', () => {
+    const decision = item('Décision du 03/12/2026 (#927 · c2 A)')
+    expect(decision).not.toMatch(/ne le retiennent plus/)
+    expect(decision).toMatch(/La décision ne porte que sur l'affichage/)
+    expect(decision).toMatch(
+      /le filtre « Échéance \/ prorogation » \(Ordonnances & missions\) et l'automatisation « Notifier les ordonnances en attente » lisent les mêmes faits sans le statut \(indicateursSansStatut\) et retiennent un mandat archivé comme avant/,
+    )
+    expect(decision).toMatch(/leur cas n'est pas tranché par le référent métier/)
   })
 
   it('la question du champ distinct n’est plus ouverte', () => {
