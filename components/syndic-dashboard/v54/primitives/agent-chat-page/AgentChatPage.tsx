@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import Icon from '../icon/Icon'
 import { Alert, type AlertProps } from '../alert'
 import { useToast } from '../toast'
 import { useMessages } from '@/lib/syndic/v54/i18n'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { texteCorrespond } from '@/lib/recherche/texte-correspond'
 import { AGENT_CHAT_PAGE_MESSAGES } from './agent-chat-page.messages'
 import styles from './AgentChatPage.module.css'
 
@@ -42,10 +43,14 @@ export interface AgentChatPageLabels {
   asideAria: string
   heading: string
   hidePanel: string
+  /** Bouton qui réaffiche le panneau masqué (`panneauInteractif`). */
+  showPanel: string
   newConversation: string
   searchPlaceholder: string
   searchAria: string
   empty: string
+  /** Recherche sans résultat (`panneauInteractif`). */
+  noMatch: string
   bucketLabels: Record<'ontem' | 'esta-semana' | 'mais-antigas', string>
   docsButton: string
   send: string
@@ -82,6 +87,12 @@ export interface AgentChatPageProps {
   onNewConversation?: () => void
   onOpenDocs?: () => void
   onSelectConversation?: (conv: AgentConversation) => void
+  /**
+   * Panneau « Conversations » actif : le bouton « Masquer le panneau » le masque (un bouton de l'en-tête le réaffiche)
+   * et la recherche filtre les conversations par titre. Activé par le BTP pro (06/12/2026). Omis = rendu du bundle :
+   * bouton et recherche sans effet (syndic v54, administrateur judiciaire inchangés).
+   */
+  panneauInteractif?: boolean
 }
 
 const BUCKETS = ['ontem', 'esta-semana', 'mais-antigas'] as const
@@ -105,6 +116,7 @@ export default function AgentChatPage({
   inputPlaceholder,
   labels,
   onSend, onAsk, onNewConversation, onOpenDocs, onSelectConversation,
+  panneauInteractif = false,
 }: AgentChatPageProps) {
   const D = useMessages(AGENT_CHAT_PAGE_MESSAGES)
   const L: AgentChatPageLabels = { ...D.labels, ...labels, bucketLabels: { ...D.labels.bucketLabels, ...labels?.bucketLabels } }
@@ -121,6 +133,23 @@ export default function AgentChatPage({
   const { push } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
   const shortName = name.split(' ').pop()
+  // Panneau « Conversations » (`panneauInteractif`) : masqué ou non, recherche saisie. Après un clic sur l'un des deux
+  // boutons, le focus passe à l'autre (le bouton cliqué disparaît ou change de place).
+  const [panneauMasque, setPanneauMasque] = useState(false)
+  const [rechercheConversations, setRechercheConversations] = useState('')
+  const boutonMasquerRef = useRef<HTMLButtonElement>(null)
+  const boutonAfficherRef = useRef<HTMLButtonElement>(null)
+  const focusApresBascule = useRef(false)
+  useEffect(() => {
+    if (!focusApresBascule.current) return
+    focusApresBascule.current = false
+    ;(panneauMasque ? boutonAfficherRef : boutonMasquerRef).current?.focus()
+  }, [panneauMasque])
+  const basculerPanneau = (masquer: boolean) => {
+    focusApresBascule.current = true
+    setPanneauMasque(masquer)
+  }
+  const panneauVisible = !(panneauInteractif && panneauMasque)
 
   const applySuggestion = (s: string) => {
     setInputVal(s)
@@ -186,17 +215,28 @@ export default function AgentChatPage({
     else push({ kind: 'info', title: D.conversationChargee, desc: c.title })
   }
 
+  const conversationsAffichees = panneauInteractif
+    ? conversations.filter((c) => texteCorrespond(rechercheConversations, [c.title]))
+    : conversations
   const buckets: Record<string, AgentConversation[]> = { ontem: [], 'esta-semana': [], 'mais-antigas': [] }
-  conversations.forEach((c) => {
+  conversationsAffichees.forEach((c) => {
     (buckets[c.bucket ?? 'mais-antigas'] ?? buckets['mais-antigas']).push(c)
   })
 
   return (
-    <div className={styles.page}>
+    <div className={clsx(styles.page, !panneauVisible && styles.pageSansPanneau)}>
+      {panneauVisible && (
       <aside className={styles.convSide} aria-label={L.asideAria}>
         <div className={styles.convHead}>
           <h3>{L.heading}</h3>
-          <button type="button" className={styles.iconOnly} aria-label={L.hidePanel} title={L.hidePanel}>
+          <button
+            ref={boutonMasquerRef}
+            type="button"
+            className={styles.iconOnly}
+            aria-label={L.hidePanel}
+            title={L.hidePanel}
+            onClick={panneauInteractif ? () => basculerPanneau(true) : undefined}
+          >
             <Icon name="chevron-left" />
           </button>
         </div>
@@ -205,11 +245,18 @@ export default function AgentChatPage({
         </button>
         <div className={styles.convSearch}>
           <Icon name="search" />
-          <input type="text" placeholder={L.searchPlaceholder} aria-label={L.searchAria} />
+          <input
+            type="text"
+            placeholder={L.searchPlaceholder}
+            aria-label={L.searchAria}
+            {...(panneauInteractif ? { value: rechercheConversations, onChange: (e: ChangeEvent<HTMLInputElement>) => setRechercheConversations(e.target.value) } : {})}
+          />
         </div>
         <div className={styles.convList}>
           {conversations.length === 0 ? (
             <p className={styles.convEmpty}>{L.empty}</p>
+          ) : conversationsAffichees.length === 0 ? (
+            <p className={styles.convEmpty}>{L.noMatch}</p>
           ) : (
             BUCKETS.map((bk) =>
               buckets[bk].length > 0 ? (
@@ -227,9 +274,22 @@ export default function AgentChatPage({
           )}
         </div>
       </aside>
+      )}
 
       <main className={styles.main}>
         <div className={styles.head}>
+          {!panneauVisible && (
+            <button
+              ref={boutonAfficherRef}
+              type="button"
+              className={styles.iconOnly}
+              aria-label={L.showPanel}
+              title={L.showPanel}
+              onClick={() => basculerPanneau(false)}
+            >
+              <Icon name="chevron-right" />
+            </button>
+          )}
           {mascot && <img className={styles.mascotSm} src={mascot} alt="" />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className={styles.name}>
