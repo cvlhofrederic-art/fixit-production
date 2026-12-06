@@ -18,6 +18,7 @@ import {
 import type { Artisan } from '@/lib/types'
 import { CATEGORIES_PROPOSEES, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
 import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
+import { texteCorrespond } from '@/lib/recherche/texte-correspond'
 
 type ContractType = 'cdi' | 'cdd' | 'sous_traitant' | 'interim' | 'stagiaire' | 'apprenti'
 
@@ -142,6 +143,8 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
   const [saving, setSaving] = useState(false)
   const [editPerms, setEditPerms] = useState<Record<string, AccessLevel>>({})
   const [editCategorie, setEditCategorie] = useState('')
+  // Champ « Rechercher un utilisateur » : il ne filtrait rien (défaut du 06/12/2026).
+  const [recherche, setRecherche] = useState('')
 
   const getAuthToken = useCallback(async () => {
     const { data: { session } } = await supabase.auth.getSession()
@@ -404,6 +407,11 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
   }
 
   const getRoleLabel = (role: ProTeamRole) => ROLE_LABELS[role][isPt ? 'pt' : 'fr']
+  /** Le membre correspond-il à la recherche (nom, e-mail, téléphone, catégorie professionnelle ou rôle) ? */
+  const correspondALaRecherche = (member: TeamMember) => texteCorrespond(recherche, [
+    member.full_name, member.email, member.phone, member.job_title, ROLE_LABELS[member.role]?.[isPt ? 'pt' : 'fr'],
+  ])
+  const membresAffiches = members.filter(correspondALaRecherche)
   const getModuleLabel = (moduleId: string) => {
     const labels = MODULE_LABELS[moduleId]
     return labels ? labels[isPt ? 'pt' : 'fr'] : moduleId
@@ -485,7 +493,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
       {/* Search + Create */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.75rem', flexWrap: 'wrap', gap: '.5rem' }}>
-        <input className="v5-search-in" placeholder={isPt ? 'Pesquisar um utilizador...' : 'Rechercher un utilisateur...'} style={{ maxWidth: 300 }} />
+        <input className="v5-search-in" placeholder={isPt ? 'Pesquisar um utilizador...' : 'Rechercher un utilisateur...'} aria-label={isPt ? 'Pesquisar um utilizador' : 'Rechercher un utilisateur'} autoComplete="off" style={{ maxWidth: 300 }} value={recherche} onChange={e => setRecherche(e.target.value)} />
         {isGerant && (
           <button onClick={() => setShowInviteModal(true)} className="v5-btn v5-btn-p">
             + {isPt ? 'Criar uma conta' : 'Créer un compte'}
@@ -511,7 +519,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
             {members.length === 0 && (
               <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum membro na equipa' : 'Aucun membre dans l\'équipe'}</td></tr>
             )}
+            {members.length > 0 && membresAffiches.length === 0 && (
+              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum utilizador corresponde à pesquisa' : 'Aucun utilisateur ne correspond à la recherche'}</td></tr>
+            )}
             {members.map((member, idx) => {
+              // Recherche : le membre est masqué, sa couleur d'avatar (rang dans l'équipe) ne change pas.
+              if (!correspondALaRecherche(member)) return null
               const initials = member.full_name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
               const badgeStyle = ROLE_BADGE[member.role] || ROLE_BADGE.OUVRIER
               const avatarColor = AVATAR_COLORS[idx % AVATAR_COLORS.length]
