@@ -1,11 +1,16 @@
 // tests/pro-dashboard/menu-artisan-interrupteurs-modules.test.tsx
 //
-// Menu latéral de l'artisan (components/dashboard/V5SidebarArtisan.tsx) : sept entrées ne consultaient pas leur
-// interrupteur de la page Modules (défaut relevé le 06/12/2026 sur origin/main) : Agenda, Chantiers, Prestations,
-// Horaires, Pipeline, Photos Chantier et Bibliothèque. Éteindre « Agenda / Planning » laissait l'entrée Agenda dans le
-// menu. Correction demandée par Frédéric le 06/12/2026 : chaque entrée suit son interrupteur, comme les autres entrées
-// du menu, et une rubrique dont toutes les entrées sont éteintes disparaît avec son titre (comme « Profil Pro » dans ce
-// menu, et comme le menu de la société BTP).
+// Menu latéral de l'artisan (components/dashboard/V5SidebarArtisan.tsx) et sa page Modules, deux demandes de Frédéric
+// du 06/12/2026 :
+// 1. Sept entrées du menu ne consultaient pas leur interrupteur de la page Modules (défaut relevé sur origin/main) :
+//    Agenda, Chantiers, Prestations, Horaires, Pipeline, Photos Chantier et Bibliothèque. Éteindre « Agenda / Planning »
+//    laissait l'entrée Agenda dans le menu. Chaque entrée suit désormais son interrupteur, comme les autres entrées du
+//    menu, et une rubrique dont toutes les entrées sont éteintes disparaît avec son titre (comme « Profil Pro » dans ce
+//    menu, et comme le menu de la société BTP).
+// 2. La page Modules de l'artisan montrait aussi les 19 modules réservés à la société BTP, l'organisation en rubriques
+//    (sans effet sur son menu figé), des interrupteurs sans effet (Tableau de bord, Mon profil), et elle lisait un autre
+//    réglage que le menu. L'artisan n'y voit plus que ce qui lui est destiné : les entrées de son menu qui ont un
+//    interrupteur, sous les rubriques et les libellés du menu, avec le réglage que lit le menu.
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -35,18 +40,15 @@ import { ID_MODULE_DICTIONNAIRE } from '@/lib/dictionnaire-materiaux/disponibili
 
 const t = (cle: string, repli?: string) => repli ?? cle
 
-/**
- * Les sept modules dont l'entrée ignorait l'interrupteur : identifiant, libellé dans le menu (français, portugais),
- * libellé de la ligne dans la page Modules (français, portugais).
- */
-const SEPT: Array<[module: string, menuFr: string, menuPt: string, pageFr: string, pagePt: string]> = [
-  ['calendar', 'Agenda', 'Agenda', 'Agenda / Planning', 'Agenda'],
-  ['chantiers', 'Chantiers', 'Obras', 'Chantiers', 'Obras'],
-  ['motifs', 'Prestations', 'Serviços', 'Prestations', 'Serviços'],
-  ['horaires', 'Horaires', 'Horários', 'Horaires chantier', 'Horários de obra'],
-  ['pipeline', 'Pipeline', 'Pipeline', 'Pipeline', 'Pipeline'],
-  ['photos_chantier', 'Photos Chantier', 'Fotos de obra', 'Photos Chantier', 'Fotos de obra'],
-  ['bibliotheque', 'Bibliothèque', 'Biblioteca', 'Bibliothèque', 'Biblioteca'],
+/** Les sept modules dont l'entrée ignorait l'interrupteur : identifiant, libellé (français, portugais). */
+const SEPT: Array<[module: string, fr: string, pt: string]> = [
+  ['calendar', 'Agenda', 'Agenda'],
+  ['chantiers', 'Chantiers', 'Obras'],
+  ['motifs', 'Prestations', 'Serviços'],
+  ['horaires', 'Horaires', 'Horários'],
+  ['pipeline', 'Pipeline', 'Pipeline'],
+  ['photos_chantier', 'Photos Chantier', 'Fotos de obra'],
+  ['bibliotheque', 'Bibliothèque', 'Biblioteca'],
 ]
 
 /** Menu français tel qu'il est sur main (06/12/2026), tous modules allumés : rien ne doit y changer. */
@@ -61,9 +63,41 @@ const MENU_FR = [
 ]
 const RUBRIQUES_FR = ['Principal', 'Commercial', 'Facturation', 'Communication', 'Analyse', 'Profil Pro', 'Compte']
 
+/** Entrées du menu sans interrupteur : toujours dans le menu, sans ligne dans la page Modules. */
+const ENTREES_FIXES = {
+  fr: ['Tableau de bord', 'Mon profil', 'Modules', 'Aide'],
+  pt: ['Painel', 'O meu perfil', 'Módulos', 'Ajuda'],
+}
+
+/** Page Modules de l'artisan en français : ses rubriques et ses interrupteurs, dans l'ordre de son menu. */
+const PAGE_FR: Section[] = [
+  { rubrique: 'Principal', entrees: ['Agenda', 'Chantiers', 'Prestations', 'Horaires'] },
+  { rubrique: 'Commercial', entrees: ['Pipeline', 'Devis', 'Bourse aux Marchés'] },
+  { rubrique: 'Facturation', entrees: ['Factures', 'Rapports', 'Photos Chantier', 'Bibliothèque'] },
+  { rubrique: 'Communication', entrees: ['Messagerie', 'Base clients'] },
+  { rubrique: 'Analyse', entrees: ['Statistiques', 'Revenus', 'Comptabilité', 'Matériaux', 'Marketplace BTP'] },
+  { rubrique: 'Profil Pro', entrees: ['Conformité', 'Portfolio', 'Parrainage'] },
+]
+
+/** Quelques modules de la société BTP, absents du menu de l'artisan (libellés de la page de la société). */
+const MODULES_BTP_FR = ['Planification Gantt', 'Équipes', 'Pointage équipes', 'Situations de travaux', 'Contrats', 'Assurances', 'Comptes utilisateurs']
+
+type Section = { rubrique: string; entrees: string[] }
+
 const libelles = (menu: ParentNode): string[] =>
   [...menu.querySelectorAll('button .v5-sb-label')].map((l) => l.textContent ?? '')
 const rubriques = (menu: ParentNode): string[] => [...menu.querySelectorAll('.v5-sb-sec-t')].map((r) => r.textContent ?? '')
+/** Rubriques du menu et leurs entrées, dans l'ordre. */
+const sectionsDuMenu = (menu: ParentNode): Section[] =>
+  [...menu.querySelectorAll('.v5-sb-sec')].map((s) => ({ rubrique: s.querySelector('.v5-sb-sec-t')?.textContent ?? '', entrees: libelles(s) }))
+/** Cases à cocher de la page Modules, dans l'ordre. */
+const cases = (page: ParentNode) => [...page.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+/** Rubriques de la page Modules et leurs interrupteurs (nom accessible de chaque case), dans l'ordre. */
+const sectionsDeLaPage = (page: ParentNode): Section[] =>
+  [...page.querySelectorAll('section')].map((s) => ({
+    rubrique: s.querySelector('h2')?.textContent ?? '',
+    entrees: cases(s).map((c) => c.getAttribute('aria-label') ?? ''),
+  }))
 /** Réglage de modules où seuls les identifiants donnés sont éteints. */
 const eteints = (...ids: string[]) => (id: string) => !ids.includes(id)
 
@@ -158,13 +192,13 @@ describe('menu de l’artisan : chaque entrée suit son interrupteur de la page 
   })
 })
 
-describe('page Modules puis menu de l’artisan, avec les réglages réellement enregistrés', () => {
-  /** Ce que la page du tableau de bord branche pour un artisan : mêmes hooks, organisation sous la clé commune. */
-  function TableauArtisan({ isPt }: Readonly<{ isPt: boolean }>) {
-    const { ALL_MODULES, modulesConfig, setModulesConfig, isModuleEnabled, reorderModuleTo } = useModulesConfig('artisan-1', t, isPt)
-    const { categories, setCategories } = useModuleCategories(ALL_MODULES)
-    return (
-      <>
+/** Ce que la page du tableau de bord branche pour un artisan : mêmes hooks, organisation sous la clé commune. */
+function TableauArtisan({ isPt }: Readonly<{ isPt: boolean }>) {
+  const { ALL_MODULES, modulesConfig, setModulesConfig, isModuleEnabled, reorderModuleTo } = useModulesConfig('artisan-1', t, isPt)
+  const { categories, setCategories } = useModuleCategories(ALL_MODULES)
+  return (
+    <>
+      <main>
         <ModulesSection
           orgRole="artisan"
           ALL_MODULES={ALL_MODULES}
@@ -174,62 +208,135 @@ describe('page Modules puis menu de l’artisan, avec les réglages réellement 
           categories={categories}
           setCategories={setCategories}
         />
-        <V5SidebarArtisan
-          activePage="modules"
-          navigateTo={vi.fn()}
-          handleLogout={vi.fn()}
-          isModuleEnabled={isModuleEnabled}
-          isPt={isPt}
-          pendingBookings={{ length: 0 }}
-          unreadMsgCount={0}
-        />
-      </>
-    )
-  }
+      </main>
+      <V5SidebarArtisan
+        activePage="modules"
+        navigateTo={vi.fn()}
+        handleLogout={vi.fn()}
+        isModuleEnabled={isModuleEnabled}
+        isPt={isPt}
+        pendingBookings={{ length: 0 }}
+        unreadMsgCount={0}
+      />
+    </>
+  )
+}
 
-  async function monterTableau(isPt: boolean) {
-    etat.langue = isPt ? 'pt' : 'fr'
-    let vue!: ReturnType<typeof render>
-    await act(async () => {
-      vue = render(<TableauArtisan isPt={isPt} />)
-    })
-    const menu = vue.container.querySelector('aside') as HTMLElement
-    /** Case de l'interrupteur d'un module dans la page Modules, trouvée par le libellé de sa ligne. */
-    const interrupteur = (libelle: string) => {
-      const ligne = [...vue.container.querySelectorAll('.mc-row')].find((l) => l.querySelector('.mc-label')?.textContent === libelle)
-      return ligne?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null
+const CLE_REGLAGE = 'fixit_modules_config_artisan-1'
+
+async function monterTableau(isPt: boolean) {
+  etat.langue = isPt ? 'pt' : 'fr'
+  let vue!: ReturnType<typeof render>
+  await act(async () => {
+    vue = render(<TableauArtisan isPt={isPt} />)
+  })
+  const menu = vue.container.querySelector('aside') as HTMLElement
+  const page = vue.container.querySelector('main') as HTMLElement
+  /** Case de l'interrupteur d'un module dans la page Modules, trouvée par son nom accessible (libellé du menu). */
+  const interrupteur = (libelle: string) => cases(page).find((c) => c.getAttribute('aria-label') === libelle) ?? null
+  return { menu, page, interrupteur }
+}
+
+async function basculer(interrupteur: HTMLInputElement | null) {
+  expect(interrupteur).not.toBeNull()
+  await act(async () => {
+    fireEvent.click(interrupteur as HTMLInputElement)
+  })
+}
+
+describe('page Modules de l’artisan : seulement ce qui lui est destiné', () => {
+  it('français : les rubriques et les entrées à interrupteur de son menu, rien de la société BTP ni de l’organisation', async () => {
+    const { page } = await monterTableau(false)
+    expect(sectionsDeLaPage(page)).toEqual(PAGE_FR)
+    const texte = page.textContent ?? ''
+    for (const libelle of MODULES_BTP_FR) expect(texte, libelle).not.toContain(libelle)
+    // Ni rubrique à créer, renommer, supprimer ou replier, ni ordre à changer : son menu est figé.
+    expect(page.querySelector('input:not([type="checkbox"]), [draggable="true"]')).toBeNull()
+    expect([...page.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['↻ Tout réactiver'])
+    // Les entrées sans interrupteur sont nommées, au lieu d'interrupteurs qui ne faisaient rien.
+    expect(texte).toContain('Tableau de bord, Mon profil, Modules et Aide')
+  })
+
+  it.each([['fr', false], ['pt', true]] as const)('%s : mêmes rubriques et mêmes entrées que son menu, sauf les entrées fixes', async (langue, isPt) => {
+    const { menu, page } = await monterTableau(isPt)
+    const fixes = ENTREES_FIXES[langue]
+    expect(libelles(menu)).toEqual(expect.arrayContaining(fixes))
+    const attendu = sectionsDuMenu(menu)
+      .map(({ rubrique, entrees }) => ({ rubrique, entrees: entrees.filter((e) => !fixes.includes(e)) }))
+      .filter(({ entrees }) => entrees.length > 0)
+    expect(sectionsDeLaPage(page)).toEqual(attendu)
+    // Le dictionnaire des matériaux n'existe qu'en portugais, dans le menu comme dans la page.
+    expect(cases(page).some((c) => c.getAttribute('aria-label') === 'Dicionário de materiais')).toBe(isPt)
+  })
+
+  it.each([['fr', false], ['pt', true]] as const)('%s : chaque interrupteur retire exactement son entrée du menu, puis la remet', async (_langue, isPt) => {
+    const { menu, page } = await monterTableau(isPt)
+    const complet = libelles(menu)
+    expect(cases(page)).toHaveLength(isPt ? 22 : 21)
+    for (const case_ of cases(page)) {
+      const libelle = case_.getAttribute('aria-label') ?? ''
+      expect(case_.checked, libelle).toBe(true)
+      await basculer(case_)
+      expect(case_.checked, libelle).toBe(false)
+      expect(libelles(menu), libelle).toEqual(complet.filter((l) => l !== libelle))
+      await basculer(case_)
+      expect(libelles(menu), libelle).toEqual(complet)
     }
-    return { menu, interrupteur }
-  }
-
-  async function basculer(interrupteur: HTMLInputElement | null) {
-    expect(interrupteur).not.toBeNull()
-    await act(async () => {
-      fireEvent.click(interrupteur as HTMLInputElement)
-    })
-  }
+  })
 
   it.each([['fr', false], ['pt', true]] as const)('%s : éteints un à un, les sept quittent le menu, le restent au rechargement, puis reviennent', async (_langue, isPt) => {
     const { menu, interrupteur } = await monterTableau(isPt)
     const complet = libelles(menu)
-    const entrees = SEPT.map(([, menuFr, menuPt]) => (isPt ? menuPt : menuFr))
-    for (const [module, menuFr, menuPt, pageFr, pagePt] of SEPT) {
-      const case_ = interrupteur(isPt ? pagePt : pageFr)
-      expect(case_?.checked, module).toBe(true)
-      await basculer(case_)
-      expect(case_?.checked, module).toBe(false)
-      expect(libelles(menu), module).not.toContain(isPt ? menuPt : menuFr)
+    const entrees = SEPT.map(([, fr, pt]) => (isPt ? pt : fr))
+    for (const entree of entrees) {
+      await basculer(interrupteur(entree))
+      expect(libelles(menu), entree).not.toContain(entree)
     }
     const sansLesSept = complet.filter((l) => !entrees.includes(l))
     expect(libelles(menu)).toEqual(sansLesSept)
 
-    // Rechargement de la page : les réglages enregistrés gardent les sept entrées hors du menu.
+    // Rechargement de la page : les réglages enregistrés gardent les sept entrées hors du menu, et la page les montre
+    // éteintes.
     cleanup()
     const recharge = await monterTableau(isPt)
     expect(libelles(recharge.menu)).toEqual(sansLesSept)
+    for (const entree of entrees) expect(recharge.interrupteur(entree)?.checked, entree).toBe(false)
 
     // Rallumées, les entrées reviennent à leur place.
-    for (const [, , , pageFr, pagePt] of SEPT) await basculer(recharge.interrupteur(isPt ? pagePt : pageFr))
+    for (const entree of entrees) await basculer(recharge.interrupteur(entree))
     expect(libelles(recharge.menu)).toEqual(complet)
+  })
+
+  it('la page montre l’état que lit le menu, même quand l’ancienne organisation en rubriques dit le contraire', async () => {
+    // Agenda éteint dans le réglage du compte ; l'organisation en rubriques (clé commune du navigateur, rien
+    // d'enregistré) le dit allumé.
+    localStorage.setItem(CLE_REGLAGE, JSON.stringify([{ id: 'calendar', enabled: false, order: 0 }]))
+    const { menu, interrupteur } = await monterTableau(false)
+    expect(libelles(menu)).not.toContain('Agenda')
+    expect(interrupteur('Agenda')?.checked).toBe(false)
+    await basculer(interrupteur('Agenda'))
+    expect(libelles(menu)).toEqual(MENU_FR)
+  })
+
+  it('« Tout réactiver » rallume les modules de l’artisan sans toucher aux autres réglages enregistrés', async () => {
+    localStorage.setItem(CLE_REGLAGE, JSON.stringify([
+      { id: 'calendar', enabled: false, order: 0 },
+      { id: 'devis', enabled: false, order: 1 },
+      { id: 'gantt', enabled: false, order: 2 },
+    ]))
+    const { menu, page } = await monterTableau(false)
+    expect(libelles(menu)).not.toContain('Agenda')
+    expect(libelles(menu)).not.toContain('Devis')
+    const bouton = [...page.querySelectorAll('button')].find((b) => b.textContent === '↻ Tout réactiver')
+    expect(bouton).toBeDefined()
+    await act(async () => {
+      fireEvent.click(bouton as HTMLButtonElement)
+    })
+    expect(libelles(menu)).toEqual(MENU_FR)
+    expect(cases(page).every((c) => c.checked)).toBe(true)
+    const enregistre = JSON.parse(localStorage.getItem(CLE_REGLAGE) ?? '[]') as Array<{ id: string; enabled: boolean }>
+    expect(enregistre.find((m) => m.id === 'calendar')?.enabled).toBe(true)
+    // Module de la société BTP, sans entrée dans le menu de l'artisan : laissé tel qu'il était enregistré.
+    expect(enregistre.find((m) => m.id === 'gantt')?.enabled).toBe(false)
   })
 })
