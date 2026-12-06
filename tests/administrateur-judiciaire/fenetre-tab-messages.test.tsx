@@ -4,6 +4,7 @@ import { useState, type ReactElement } from 'react'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { FormModal } from '@/components/administrateur-judiciaire/ui/FormModal'
 import { ToastProvider, useToast, type OptionsToast } from '@/components/administrateur-judiciaire/ui/toast'
+import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
 
 /**
  * Décision du 03/12/2026, point #934 · c4 (5), réponse A du référent métier : « La touche Tab n'atteint pas le × du refus,
@@ -28,6 +29,21 @@ const REFUS: OptionsToast = {
 /** Appui sur une touche depuis l'élément actif (l'événement remonte jusqu'à document). Renvoie false si empêché. */
 const appuyer = (key: string, shiftKey = false) =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key, shiftKey })
+
+/**
+ * Tab (ou Maj+Tab) avec l'avance du navigateur, que jsdom ne fait pas : si la fenêtre laisse passer la touche, le focus va à
+ * l'élément focusable suivant (ou précédent) dans l'ordre du document, comme le navigateur sans tabindex positif (aucun dans
+ * le module). Renvoie false si la fenêtre a déplacé le focus elle-même.
+ */
+const tabuler = (arriere = false) => {
+  const laissePasser = appuyer('Tab', arriere)
+  if (laissePasser) {
+    const ordre = Array.from(document.querySelectorAll<HTMLElement>(SELECTEUR_FOCUSABLES))
+    const index = ordre.indexOf(document.activeElement as HTMLElement)
+    if (index !== -1) ordre[index + (arriere ? -1 : 1)]?.focus()
+  }
+  return laissePasser
+}
 
 const dialogues = () => Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'))
 /** Dialogue du dessus (le dernier rendu). */
@@ -117,20 +133,22 @@ describe('Fenêtre ouverte, message de refus affiché : Tab atteint le × du mes
     expect(document.activeElement).toBe(enregistrer)
   })
 
-  it('deux messages : de l’un à l’autre, Tab reste natif ; après le dernier, Tab revient dans la fenêtre ; avant le premier, Maj+Tab aussi', () => {
+  it('deux messages : Tab, Tab, Tab depuis « Enregistrer » puis Maj+Tab, Maj+Tab, Maj+Tab ; de l’un à l’autre, le navigateur avance seul', () => {
     rendre(<EcranAvecFenetre refus={[REFUS, { ...REFUS, title: 'Enregistrement impossible : Compte de passage' }]} />)
     const { enregistrer } = ouvrirEtRefuser()
     const [premiere, seconde] = croixDesMessages()
-    expect(appuyer('Tab')).toBe(false)
+    expect(tabuler()).toBe(false)
     expect(document.activeElement).toBe(premiere)
-    // Les × se suivent dans la zone des messages : le navigateur passe de l'un à l'autre.
-    expect(appuyer('Tab')).toBe(true)
-    seconde.focus()
-    expect(appuyer('Tab', true)).toBe(true)
-    expect(appuyer('Tab')).toBe(false)
+    // Les × se suivent dans la zone des messages : la fenêtre laisse la touche au navigateur, qui passe de l'un à l'autre.
+    expect(tabuler()).toBe(true)
+    expect(document.activeElement).toBe(seconde)
+    expect(tabuler()).toBe(false)
     expect(document.activeElement).toBe(premierDeLaFenetre())
-    premiere.focus()
-    expect(appuyer('Tab', true)).toBe(false)
+    expect(tabuler(true)).toBe(false)
+    expect(document.activeElement).toBe(seconde)
+    expect(tabuler(true)).toBe(true)
+    expect(document.activeElement).toBe(premiere)
+    expect(tabuler(true)).toBe(false)
     expect(document.activeElement).toBe(enregistrer)
   })
 
