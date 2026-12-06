@@ -64,6 +64,8 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   const [filtres, setFiltres] = useState<FiltresContas>(FILTRES_VIDES)
   const [formulaire, setFormulaire] = useState<ContaEcran | 'nouvelle' | null>(null)
   const [aSupprimer, setASupprimer] = useState<ContaEcran | null>(null)
+  // Remboursement d'une conta sans justificatif : confirmé d'abord (décision du 06/12/2026, photo restée facultative).
+  const [sansJustificatif, setSansJustificatif] = useState<ContaEcran | null>(null)
   const [progression, setProgression] = useState<{ faits: number; total: number } | null>(null)
   const annee = Number(mois.slice(0, 4))
 
@@ -160,13 +162,18 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
     if (reponse.echecs > 0) toast.warning(messageContas('telechargement_impossible', isPt))
   }
 
-  // Échap ferme la confirmation de suppression.
+  // Échap ferme les confirmations (suppression, remboursement sans justificatif).
   useEffect(() => {
-    if (!aSupprimer) return
-    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') setASupprimer(null) }
+    if (!aSupprimer && !sansJustificatif) return
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') { setASupprimer(null); setSansJustificatif(null) } }
     window.addEventListener('keydown', touche)
     return () => window.removeEventListener('keydown', touche)
-  }, [aSupprimer])
+  }, [aSupprimer, sansJustificatif])
+
+  const demanderRemboursement = (conta: ContaEcran, rembourse: boolean) => {
+    if (rembourse && conta.fichiers.length === 0) setSansJustificatif(conta)
+    else void rembourser(conta, rembourse)
+  }
 
   const moisCourant = moisDe(dateDuJour())
   let contenu
@@ -196,7 +203,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         {vide
           ? <div className="v5-card" style={{ padding: 24, textAlign: 'center', color: '#888', fontSize: 13 }}>{vide}</div>
           : <ListeContas contas={visibles} isPt={isPt} gestion={gestion} onModifier={setFormulaire} onSupprimer={setASupprimer}
-              onRembourser={(c, r) => { void rembourser(c, r) }} />}
+              onRembourser={demanderRemboursement} />}
       </>
     )
   }
@@ -245,18 +252,42 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
           onFichiersChanges={fichiersChanges} />
       )}
 
-      {/* Confirmation de suppression : « Cancelar » ou Échap. */}
+      {/* Confirmations : « Cancelar » ou Échap. */}
       {aSupprimer && (
-        <div className="v5-modal-ov show">
-          <div className="v5-modal" role="alertdialog" aria-modal="true" aria-label={T.supprimer} style={{ width: 420, maxWidth: '100%' }}>
-            <div style={{ padding: '18px 20px', fontSize: 13 }}>{T.confirmerSuppression}</div>
-            <div className="v5-btn-g" style={{ padding: '12px 20px', borderTop: '1px solid #E5E7EB', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button type="button" className="v5-btn" onClick={() => setASupprimer(null)}>{T.annuler}</button>
-              <button type="button" className="v5-btn v5-btn-d" onClick={() => { void supprimer(aSupprimer) }}>{T.supprimer}</button>
-            </div>
-          </div>
-        </div>
+        <Confirmation titre={T.supprimer} message={T.confirmerSuppression} action={T.supprimer} danger annuler={T.annuler}
+          onAnnuler={() => setASupprimer(null)} onConfirmer={() => { void supprimer(aSupprimer) }} />
       )}
+      {sansJustificatif && (
+        <Confirmation titre={T.marquerRembourse} message={T.confirmerRemboursementSansJustificatif} action={T.rembourserQuandMeme}
+          annuler={T.annuler} onAnnuler={() => setSansJustificatif(null)}
+          onConfirmer={() => { setSansJustificatif(null); void rembourser(sansJustificatif, true) }} />
+      )}
+    </div>
+  )
+}
+
+interface ConfirmationProps {
+  titre: string
+  message: string
+  action: string
+  annuler: string
+  /** Bouton d'action rouge (suppression). */
+  danger?: boolean
+  onAnnuler: () => void
+  onConfirmer: () => void
+}
+
+/** Petite fenêtre de confirmation, fermée par « Cancelar » ou Échap (géré par l'écran). */
+function Confirmation({ titre, message, action, annuler, danger = false, onAnnuler, onConfirmer }: Readonly<ConfirmationProps>) {
+  return (
+    <div className="v5-modal-ov show">
+      <div className="v5-modal" role="alertdialog" aria-modal="true" aria-label={titre} style={{ width: 420, maxWidth: '100%' }}>
+        <div style={{ padding: '18px 20px', fontSize: 13 }}>{message}</div>
+        <div className="v5-btn-g" style={{ padding: '12px 20px', borderTop: '1px solid #E5E7EB', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" className="v5-btn" onClick={onAnnuler}>{annuler}</button>
+          <button type="button" className={danger ? 'v5-btn v5-btn-d' : 'v5-btn v5-btn-p'} onClick={onConfirmer}>{action}</button>
+        </div>
+      </div>
     </div>
   )
 }

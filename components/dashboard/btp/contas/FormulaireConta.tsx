@@ -82,6 +82,8 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
   // Clé de chaque photo choisie (liste où l'on retire au milieu).
   const numeroPhoto = useRef(0)
   const nombreFichiers = conta ? fichiers.length : photos.length
+  // Conta remboursée (décision du 06/12/2026) : montant, date, payeur et personne figés ; le reste se reclasse.
+  const fige = !!conta?.rembourseLe
 
   // Aperçus libérés à la fermeture.
   const apercus = useRef<string[]>([])
@@ -256,21 +258,22 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
             <div className="v5-fg">
               <label className="v5-fl" htmlFor={`${id}-valeur`}>{T.valeur} *</label>
-              <input id={`${id}-valeur`} className="v5-fi" inputMode="decimal" autoComplete="off" value={valeur} required
+              <input id={`${id}-valeur`} className="v5-fi" inputMode="decimal" autoComplete="off" value={valeur} required disabled={fige}
                 placeholder="0,00" onChange={e => setValeur(e.target.value)} style={{ fontSize: 16, fontWeight: 600 }} />
             </div>
             <div className="v5-fg">
               <label className="v5-fl" htmlFor={`${id}-date`}>{T.date} *</label>
-              <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required onChange={e => setDate(e.target.value)} />
+              <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required disabled={fige} onChange={e => setDate(e.target.value)} />
             </div>
           </div>
+          {fige && <p style={{ fontSize: 11, color: '#888', margin: '-6px 0 0' }}>{T.rembourseFige}</p>}
 
           <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
             <legend className="v5-fl">{T.payePar}</legend>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PAYEURS_CONTA.map(p => (
                 <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: '#FFC107', background: '#FFF8E1' } : {}) }}>
-                  <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} onChange={() => setPayePar(p)} />
+                  <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} disabled={fige} onChange={() => setPayePar(p)} />
                   {LIBELLES_PAYEUR_CONTA[p][langue]}
                 </label>
               ))}
@@ -291,7 +294,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
             {gestion && (
               <div className="v5-fg">
                 <label className="v5-fl" htmlFor={`${id}-membre`}>{T.employe}</label>
-                <select id={`${id}-membre`} className="v5-fi" value={membreId} onChange={e => setMembreId(e.target.value)}>
+                <select id={`${id}-membre`} className="v5-fi" value={membreId} disabled={fige} onChange={e => setMembreId(e.target.value)}>
                   <option value="">{T.moiMeme}</option>
                   {optionsMembres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
                 </select>
