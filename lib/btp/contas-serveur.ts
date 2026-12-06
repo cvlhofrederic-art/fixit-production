@@ -14,6 +14,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getUserRole } from '@/lib/auth-helpers'
 import { logger } from '@/lib/logger'
+import { validateNif } from '@/lib/nif-pt'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { membreDuCompte } from '@/lib/btp/pointage-regles'
@@ -64,6 +65,30 @@ export class MigrationRequise extends Error {
 
 export const tableAbsente = (error: { code?: unknown } | null | undefined): boolean =>
   !!error && CODES_TABLE_ABSENTE.has(String(error.code))
+
+/**
+ * Écriture de nif_empresa refusée parce que la colonne n'existe pas encore (migration 20261206c) : PostgREST la dit
+ * inconnue (PGRST204 à l'écriture, 42703 en base). Seule une case décochée l'écrit (la colonne vaut vrai par défaut).
+ */
+export const colonneNifAbsente = (error: { code?: unknown; message?: unknown } | null | undefined): boolean =>
+  !!error && ['PGRST204', '42703'].includes(String(error.code)) && String(error.message ?? '').includes('nif_empresa')
+
+/**
+ * NIF (NIPC) de la société, rappelé à qui saisit une conta pour le donner en caisse : celui de sa fiche (colonne
+ * siret, où le formulaire BTP range le NIPC), seulement s'il est un NIF portugais valide ; null sinon (société
+ * française, fiche absente ou en double, lecture en erreur : la case reste, sans numéro).
+ */
+export async function lireNifSociete(societeId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('siret').eq('user_id', societeId).limit(2)
+  if (error) {
+    logger.warn('[btp/contas] NIF de la société illisible', { code: error.code })
+    return null
+  }
+  const fiches = (data ?? []) as Array<{ siret?: unknown }>
+  if (fiches.length !== 1) return null
+  const nif = String(fiches[0].siret ?? '').replace(/\D/g, '')
+  return validateNif(nif) ? nif : null
+}
 
 export interface AccesContas {
   user: User

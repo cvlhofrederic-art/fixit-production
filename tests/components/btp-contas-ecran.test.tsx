@@ -5,7 +5,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ContaEcran } from '@/lib/btp/contas'
 
 const etat = vi.hoisted(() => ({
@@ -40,7 +40,7 @@ const conta = (champs: Partial<ContaEcran> = {}): ContaEcran => {
   return {
     id: `c0ffee00-0000-4000-8000-${String(rang).padStart(12, '0')}`, date: '2026-12-03', categorie: 'peage', valeur: 12.4,
     fournisseur: 'Brisa A1', description: null, chantierId: null, chantierTitre: null, payePar: 'societe', rembourseLe: null,
-    nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true, retirable: true,
+    nifEmpresa: true, nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true, retirable: true,
     fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 2000 }], creeLe: `2026-12-03T10:00:0${rang % 10}Z`, ...champs,
   }
 }
@@ -300,5 +300,68 @@ describe('Contas — o escritório', () => {
     render(<ContasSection userId="fiche" authUserId="compte" />)
     expect(await screen.findByText(/ainda não está ativado/)).toBeTruthy()
     expect((screen.getByRole('button', { name: /Nova conta/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('Contas — fatura com o NIF da empresa (decisão de 06/12/2026)', () => {
+  it('o formulário lembra o NIF a dar na caixa ; desmarcada, a conta segue « sem NIF » e o aviso aparece', async () => {
+    mois = { ...mois, nifSociete: '508123453' }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).getByText('NIF a dar na caixa: 508 123 453')).toBeTruthy()
+    const caixa = within(dialogo).getByLabelText('Fatura com o NIF da empresa') as HTMLInputElement
+    expect(caixa.checked).toBe(true)
+    expect(within(dialogo).queryByText(/o IVA não se recupera/)).toBeNull()
+    fireEvent.click(caixa)
+    expect(within(dialogo).getByText(/o IVA não se recupera/)).toBeTruthy()
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '12,40' } })
+    reponseEcriture = { status: 201, corps: { conta: conta({ nifEmpresa: false }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
+    expect((appels.find(a => a.methode === 'POST')!.corps as FormData).get('nifEmpresa')).toBe('false')
+  })
+
+  it('caixa marcada por omissão : « true » enviado ; sem NIF conhecido, nenhum número inventado', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).queryByText(/NIF a dar na caixa/)).toBeNull()
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '12,40' } })
+    reponseEcriture = { status: 201, corps: { conta: conta() } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
+    expect((appels.find(a => a.methode === 'POST')!.corps as FormData).get('nifEmpresa')).toBe('true')
+  })
+
+  it('refeições e transportes : o subsídio diário fica na ficha do colaborador, não numa conta', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).queryByText(/subsídio de refeição diário/)).toBeNull()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Refeições/ }))
+    expect(within(dialogo).getByText(/subsídio de refeição diário está na ficha do colaborador/)).toBeTruthy()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Transportes/ }))
+    expect(within(dialogo).getByText(/deslocação diária fixa está na ficha do colaborador/)).toBeTruthy()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Portagens/ }))
+    expect(within(dialogo).queryByText(/na ficha do colaborador/)).toBeNull()
+  })
+
+  it('o escritório vê as contas sem NIF : marca na lista e contador que filtra (só quando há)', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    expect(screen.queryByText('Sem NIF da empresa')).toBeNull()
+    cleanup()
+    mois = { ...mois, contas: [...(mois.contas as ContaEcran[]), conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false })] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText(/Café Central/)
+    // Marca na conta e contador no resumo.
+    expect(screen.getAllByText('Sem NIF da empresa')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /Só sem NIF da empresa/ }))
+    expect(screen.queryByText('Galp')).toBeNull()
+    expect(screen.getByText(/Café Central/)).toBeTruthy()
   })
 })
