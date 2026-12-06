@@ -3,8 +3,8 @@
 // Écran « Contas de utilizadores » / « Comptes utilisateurs » du tableau de bord BTP pro
 // (components/dashboard/CompteUtilisateursSection.tsx, société BTP seulement) : le champ « Pesquisar um utilizador... »
 // ne filtrait rien (défaut constaté le 06/12/2026 sur origin/main). Il filtre désormais la liste des membres par nom,
-// e-mail, téléphone, catégorie professionnelle ou rôle, sans tenir compte des accents ni de la casse ; le compte des
-// accès en tête reste celui de toute l'équipe.
+// e-mail, téléphone, catégorie professionnelle, rôle ou contrat affiché, sans tenir compte des accents ni de la casse ;
+// le compte des accès en tête reste celui de toute l'équipe.
 // Montage avec le vrai LanguageProvider ; réseau et Supabase simulés, données fictives.
 
 import React from 'react'
@@ -90,6 +90,11 @@ describe('Contas de utilizadores — recherche', () => {
     expect(lignes(c)).toEqual(['JSJoão Silva', 'RSRita Sousa'])
     chercher(c, 'contabilista', champ)
     expect(lignes(c)).toEqual(['ACAna Costa'])
+    // Contrat affiché : « Sem termo » pour les salariés, « Sócio-gerente » pour le gérant.
+    chercher(c, 'sem termo', champ)
+    expect(lignes(c)).toEqual(['JSJoão Silva', 'RSRita Sousa', 'ACAna Costa'])
+    chercher(c, 'socio', champ)
+    expect(lignes(c)).toEqual(['CGCarlos Gerente'])
 
     chercher(c, 'zzz', champ)
     expect(lignes(c)).toEqual(['Nenhum utilizador corresponde à pesquisa'])

@@ -407,9 +407,16 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
   }
 
   const getRoleLabel = (role: ProTeamRole) => ROLE_LABELS[role][isPt ? 'pt' : 'fr']
-  /** Le membre correspond-il à la recherche (nom, e-mail, téléphone, catégorie professionnelle ou rôle) ? */
+  /** Contrat tel que l'affiche la colonne « Contrat » (le gérant a un statut de dirigeant, pas de contrat salarié). */
+  const libelleContrat = (member: TeamMember) => {
+    if (member.role === 'GERANT') return isPt ? 'Sócio-gerente' : 'Dirigeant'
+    const meta = CONTRACT_LABELS[member.contract_type || 'cdi'] ?? CONTRACT_LABELS.cdi
+    return isPt ? meta.pt : meta.fr
+  }
+  /** Le membre correspond-il à la recherche (nom, e-mail, téléphone, catégorie professionnelle, rôle ou contrat) ? */
   const correspondALaRecherche = (member: TeamMember) => texteCorrespond(recherche, [
     member.full_name, member.email, member.phone, member.job_title, ROLE_LABELS[member.role]?.[isPt ? 'pt' : 'fr'],
+    libelleContrat(member),
   ])
   const membresAffiches = members.filter(correspondALaRecherche)
   const getModuleLabel = (moduleId: string) => {
@@ -551,13 +558,13 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                     {(() => {
                       // Gérant = statut dirigeant (pas de chip contrat salarié classique)
                       if (member.role === 'GERANT') {
-                        return <span style={{ fontSize: 11, color: '#666', fontStyle: 'italic' }}>{isPt ? 'Sócio-gerente' : 'Dirigeant'}</span>
+                        return <span style={{ fontSize: 11, color: '#666', fontStyle: 'italic' }}>{libelleContrat(member)}</span>
                       }
                       const ct = member.contract_type || 'cdi'
                       const meta = CONTRACT_LABELS[ct] ?? CONTRACT_LABELS.cdi
                       return (
                         <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: meta.bg, color: meta.color }}>
-                          {isPt ? meta.pt : meta.fr}
+                          {libelleContrat(member)}
                         </span>
                       )
                     })()}
