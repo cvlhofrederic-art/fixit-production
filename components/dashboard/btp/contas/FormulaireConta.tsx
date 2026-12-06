@@ -41,6 +41,8 @@ interface Props {
   nifSociete?: string | null
   onFermer: () => void
   onEnregistree: (conta: ContaEcran) => void
+  /** Enregistrement refusé (code du serveur) : l'écran relit le mois si la conta a changé ailleurs entre-temps. */
+  onRefus?: (code: string) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
   onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
 }
@@ -61,7 +63,7 @@ const nifLisible = (nif: string) => nif.replace(/(\d{3})(?=\d)/g, '$1 ')
  */
 const AIDE_CATEGORIE: Partial<Record<CategorieConta, 'aideRepas' | 'aideTransport'>> = { repas: 'aideRepas', transport: 'aideTransport' }
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onRefus, onFichiersChanges }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
@@ -172,7 +174,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
       ? await modifierConta(conta.id, saisie)
       : await creerConta(saisie, photos.map(p => p.fichier))
     setEnvoi(false)
-    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); onRefus?.(reponse.code); return }
     if (reponse.nonEnvoyes) toast.warning(messageContas('justificatifs_non_envoyes', isPt))
     else toast.success(conta ? T.modifiee : T.enregistree)
     onEnregistree(reponse.conta)

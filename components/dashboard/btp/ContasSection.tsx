@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Download, Loader2, Plus } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
@@ -47,6 +47,15 @@ import { TEXTES_CONTAS, messageContas } from './contas/textes'
 // ═══════════════════════════════════════════════════════════════════════════════
 
 interface ChantierListe { id: string; titre?: string | null; statut?: string | null }
+
+/**
+ * Refus dus à un changement fait ailleurs (autre poste, autre personne) entre l'affichage et l'action : la conta a été
+ * remboursée, son remboursement annulé, ou elle a été retirée. L'écran relit alors le mois pour montrer l'état réel
+ * (sinon « Annulez d'abord le remboursement » s'affiche sur une carte sans bouton « Anular reembolso »).
+ */
+const CODES_CONTA_CHANGEE = new Set([
+  'deja_rembourse', 'rembourse_montant_fige', 'rembourse_paye_societe', 'rembourse_annuler_avant', 'rien_a_rembourser', 'introuvable',
+])
 
 interface Props {
   /** Fiche société (clés du navigateur) et compte connecté : liste des obras, comme les autres écrans BTP. */
@@ -135,13 +144,19 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
     if (moisConta !== mois && moisConta <= moisDe(dateDuJour())) changerMois(moisConta)
   }
 
+  const relireSiChangee = (code: string) => {
+    if (!CODES_CONTA_CHANGEE.has(code)) return
+    setFormulaire(null)
+    void chargerMois(mois).then(appliquer)
+  }
+
   const fichiersChanges = useCallback((contaId: string, fichiers: FichierContaEcran[]) => {
     setDonnees(d => (d ? { ...d, contas: d.contas.map(c => (c.id === contaId ? { ...c, fichiers } : c)) } : d))
   }, [])
 
   const rembourser = async (conta: ContaEcran, rembourse: boolean) => {
     const reponse = await marquerRembourse(conta.id, rembourse)
-    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); relireSiChangee(reponse.code); return }
     if (rembourse) toast.success(T.remboursee)
     remplacer(reponse.conta)
   }
@@ -149,7 +164,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   const supprimer = async (conta: ContaEcran) => {
     setASupprimer(null)
     const reponse = await supprimerConta(conta.id)
-    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); relireSiChangee(reponse.code); return }
     toast.success(T.supprimee)
     remplacer(null, conta.id)
   }
@@ -170,9 +185,15 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
     return () => window.removeEventListener('keydown', touche)
   }, [aSupprimer, sansJustificatif])
 
+  // Une seule confirmation à la fois (la liste reste atteignable au clavier derrière).
   const demanderRemboursement = (conta: ContaEcran, rembourse: boolean) => {
+    setASupprimer(null)
     if (rembourse && conta.fichiers.length === 0) setSansJustificatif(conta)
     else void rembourser(conta, rembourse)
+  }
+  const demanderSuppression = (conta: ContaEcran) => {
+    setSansJustificatif(null)
+    setASupprimer(conta)
   }
 
   const moisCourant = moisDe(dateDuJour())
@@ -202,7 +223,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         {donnees.plafondAtteint && <div className="v5-al info" style={{ marginBottom: 12 }}>{T.plafond}</div>}
         {vide
           ? <div className="v5-card" style={{ padding: 24, textAlign: 'center', color: '#888', fontSize: 13 }}>{vide}</div>
-          : <ListeContas contas={visibles} isPt={isPt} gestion={gestion} onModifier={setFormulaire} onSupprimer={setASupprimer}
+          : <ListeContas contas={visibles} isPt={isPt} gestion={gestion} onModifier={setFormulaire} onSupprimer={demanderSuppression}
               onRembourser={demanderRemboursement} />}
       </>
     )
@@ -249,6 +270,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
           dateParDefaut={dateParDefautConta(mois, dateDuJour())}
           nifSociete={donnees?.nifSociete ?? null}
           onEnregistree={enregistree}
+          onRefus={relireSiChangee}
           onFichiersChanges={fichiersChanges} />
       )}
 
@@ -277,14 +299,20 @@ interface ConfirmationProps {
   onConfirmer: () => void
 }
 
-/** Petite fenêtre de confirmation, fermée par « Cancelar » ou Échap (géré par l'écran). */
+/**
+ * Petite fenêtre de confirmation, fermée par « Cancelar » ou Échap (géré par l'écran). Le focus va sur « Cancelar »
+ * (choix sans effet) et le message est lu par les lecteurs d'écran.
+ */
 function Confirmation({ titre, message, action, annuler, danger = false, onAnnuler, onConfirmer }: Readonly<ConfirmationProps>) {
+  const messageId = useId()
+  const boutonAnnuler = useRef<HTMLButtonElement>(null)
+  useEffect(() => { boutonAnnuler.current?.focus() }, [])
   return (
     <div className="v5-modal-ov show">
-      <div className="v5-modal" role="alertdialog" aria-modal="true" aria-label={titre} style={{ width: 420, maxWidth: '100%' }}>
-        <div style={{ padding: '18px 20px', fontSize: 13 }}>{message}</div>
+      <div className="v5-modal" role="alertdialog" aria-modal="true" aria-label={titre} aria-describedby={messageId} style={{ width: 420, maxWidth: '100%' }}>
+        <div id={messageId} style={{ padding: '18px 20px', fontSize: 13 }}>{message}</div>
         <div className="v5-btn-g" style={{ padding: '12px 20px', borderTop: '1px solid #E5E7EB', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="v5-btn" onClick={onAnnuler}>{annuler}</button>
+          <button ref={boutonAnnuler} type="button" className="v5-btn" onClick={onAnnuler}>{annuler}</button>
           <button type="button" className={danger ? 'v5-btn v5-btn-d' : 'v5-btn v5-btn-p'} onClick={onConfirmer}>{action}</button>
         </div>
       </div>

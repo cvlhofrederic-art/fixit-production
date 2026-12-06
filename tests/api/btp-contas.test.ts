@@ -500,6 +500,18 @@ describe('conta remboursée : montant, date et personne figés, le reste se recl
     expect(conta).toMatchObject({ categorie: 'outillage', valeur: 60, rembourse_le: '2026-12-04' })
   })
 
+  it('rouverte sans rien changer par une gestion qui a sa propre fiche : pas de faux refus, même sans employé nommé', async () => {
+    // Comptable relié à la fiche de João par l'e-mail : la personne n'est recalculée que si elle change.
+    employe('COMPTABLE', 'joao@exemple.test')
+    const deRui = contaEnBase({ paye_par: 'employe', membre_id: FICHE_RUI, nom_employe: 'Rui Costa', rembourse_le: '2026-12-03' })
+    const sansFiche = contaEnBase({ paye_par: 'employe', membre_id: null, nom_employe: 'Ana (sem ficha)', rembourse_le: '2026-12-03' })
+    expect((await corriger({ id: deRui.id, action: 'modifier', conta: { ...avancee, membreId: FICHE_RUI, categorie: 'outillage' } })).status).toBe(200)
+    // L'écran envoie '' pour une conta sans fiche.
+    expect((await corriger({ id: sansFiche.id, action: 'modifier', conta: { ...avancee, membreId: '', categorie: 'outillage' } })).status).toBe(200)
+    expect(deRui).toMatchObject({ membre_id: FICHE_RUI, nom_employe: 'Rui Costa', categorie: 'outillage', rembourse_le: '2026-12-03' })
+    expect(sansFiche).toMatchObject({ membre_id: null, nom_employe: 'Ana (sem ficha)', categorie: 'outillage', rembourse_le: '2026-12-03' })
+  })
+
   it('non remboursée : la gestion change toujours montant, date et personne', async () => {
     gerant()
     const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva' })

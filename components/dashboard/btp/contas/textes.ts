@@ -95,8 +95,8 @@ const DEFINITIONS = {
     fr: 'Dépense remboursée : montant, date, payeur et employé sont bloqués. Pour les changer, annulez d’abord le remboursement.',
   },
   confirmerRemboursementSansJustificatif: {
-    pt: 'Esta conta não tem comprovativo: a despesa não é aceite pelo contabilista e o reembolso pode ser considerado rendimento do colaborador. Reembolsar mesmo assim?',
-    fr: 'Cette dépense n’a pas de justificatif : elle n’est pas déductible et l’URSSAF peut réintégrer son remboursement dans les cotisations. Rembourser quand même ?',
+    pt: 'Esta conta não tem comprovativo: a despesa pode não ser aceite pelo contabilista e o reembolso pode ser considerado rendimento do colaborador. Reembolsar mesmo assim?',
+    fr: 'Cette dépense n’a pas de justificatif : sa déduction peut être refusée et l’URSSAF peut réintégrer son remboursement dans l’assiette des cotisations. Rembourser quand même ?',
   },
   rembourserQuandMeme: { pt: 'Reembolsar mesmo assim', fr: 'Rembourser quand même' },
   annulerRemboursement: { pt: 'Anular reembolso', fr: 'Annuler le remboursement' },

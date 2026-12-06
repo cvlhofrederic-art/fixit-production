@@ -435,7 +435,11 @@ describe('Contas — reembolso e confirmações (decisões de 06/12/2026)', () =
     const marcar = () => fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
 
     marcar()
-    expect(within(screen.getByRole('alertdialog')).getByText(/não tem comprovativo/)).toBeTruthy()
+    const confirmacao = screen.getByRole('alertdialog')
+    expect(within(confirmacao).getByText(/não tem comprovativo/)).toBeTruthy()
+    // Foco em « Cancelar » (escolha sem efeito) ; a mensagem é lida pelos leitores de ecrã.
+    expect(document.activeElement).toBe(within(confirmacao).getByRole('button', { name: 'Cancelar' }))
+    expect(document.getElementById(confirmacao.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/não tem comprovativo/)
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     marcar()
@@ -449,6 +453,50 @@ describe('Contas — reembolso e confirmações (decisões de 06/12/2026)', () =
     expect(screen.queryByRole('alertdialog')).toBeNull()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Marcada como reembolsada.'))
     expect(appels.filter(a => a.methode === 'PATCH').map(a => a.corps)).toEqual([{ id: semTalao.id, action: 'rembourser', date: '2026-12-04' }])
+  })
+
+  it('conta reembolsada noutro posto durante a edição : recusa, formulário fechado e mês relido (« Anular reembolso » aparece)', async () => {
+    const porReembolsar = conta({ fournisseur: 'Hotel Aveiro', categorie: 'hebergement', valeur: 60, payePar: 'employe' })
+    mois = { ...mois, gestion: true, membres: [], contas: [porReembolsar] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Hotel Aveiro')
+    const leiturasDoMes = () => appels.filter(a => a.methode === 'GET' && a.url.includes('mois=')).length
+    const antes = leiturasDoMes()
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/Valor pago/), { target: { value: '75' } })
+    reponseEcriture = { status: 409, corps: { error: 'rembourse_montant_fige' } }
+    mois = { ...mois, contas: [{ ...porReembolsar, rembourseLe: '2026-12-04', retirable: false }] }
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Conta já reembolsada/)))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(leiturasDoMes()).toBe(antes + 1)
+    expect(await screen.findByRole('button', { name: 'Anular reembolso' })).toBeTruthy()
+  })
+
+  it('recusa sem relação com outro posto (valor recusado) : o formulário fica aberto, o mês não é relido', async () => {
+    mois = { ...mois, gestion: true, membres: [] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    const leiturasDoMes = () => appels.filter(a => a.methode === 'GET' && a.url.includes('mois=')).length
+    const antes = leiturasDoMes()
+    fireEvent.click(screen.getAllByRole('button', { name: /Editar/ })[0])
+    reponseEcriture = { status: 400, corps: { error: 'saisie_invalide' } }
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(leiturasDoMes()).toBe(antes)
+  })
+
+  it('uma só confirmação de cada vez : « Apagar » com a do reembolso aberta substitui-a', async () => {
+    const semTalao = conta({ fournisseur: 'Bomba Repsol', categorie: 'carburant', valeur: 30, payePar: 'employe', fichiers: [] })
+    mois = { ...mois, gestion: true, membres: [], contas: [semTalao] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Bomba Repsol')
+    fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apagar' })[0])
+    expect(screen.getAllByRole('alertdialog').map(d => d.getAttribute('aria-label'))).toEqual(['Apagar'])
+    fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+    expect(screen.getAllByRole('alertdialog').map(d => d.getAttribute('aria-label'))).toEqual(['Marcar como reembolsado'])
   })
 
   it('anular o reembolso de uma conta sem comprovativo : sem confirmação', async () => {
