@@ -130,6 +130,10 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
     pt: 'Conta já reembolsada: anule primeiro o reembolso para a apagar ou retirar um comprovativo.',
     fr: 'Dépense déjà remboursée : annulez d’abord le remboursement pour la supprimer ou retirer un justificatif.',
   },
+  rembourse_paye_societe: {
+    pt: 'Conta já reembolsada ao colaborador: anule primeiro o reembolso para indicar que foi paga pela empresa.',
+    fr: 'Dépense déjà remboursée au salarié : annulez d’abord le remboursement pour indiquer qu’elle a été payée par la société.',
+  },
   remboursement_reserve: { pt: 'Só o escritório marca os reembolsos.', fr: 'Seul le bureau marque les remboursements.' },
   rien_a_rembourser: { pt: 'Esta conta foi paga pela empresa: nada a reembolsar.', fr: 'Dépense payée par la société : rien à rembourser.' },
   telechargement_impossible: { pt: 'Não foi possível descarregar os comprovativos.', fr: 'Les justificatifs n’ont pas pu être téléchargés.' },

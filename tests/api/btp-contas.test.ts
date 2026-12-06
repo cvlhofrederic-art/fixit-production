@@ -382,9 +382,31 @@ describe('la gestion (Complet) : toute la société', () => {
     expect((await corriger({ id: avancee.id, action: 'rembourser', date: '2027-01-10' })).corps.error).toBe('date_invalide')
     expect((await corriger({ id: avancee.id, action: 'annuler_remboursement' })).corps.conta.rembourseLe).toBeNull()
     // Une conta repassée « payée par la société » n'a plus rien à rembourser.
-    await corriger({ id: avancee.id, action: 'rembourser' })
     const { corps } = await corriger({ id: avancee.id, action: 'modifier', conta: { date: '2026-12-02', categorie: 'carburant', valeur: '60', payePar: 'societe', membreId: FICHE_JOAO } })
     expect(corps.conta).toMatchObject({ payePar: 'societe', rembourseLe: null })
+  })
+
+  it('conta remboursée passée « payée par la société » : refusée (409), la date de remboursement reste ; annuler d’abord', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, rembourse_le: '2026-12-03' })
+    const societe = { date: '2026-12-02', categorie: 'carburant', valeur: '60', payePar: 'societe', membreId: FICHE_JOAO }
+    expect(await corriger({ id: conta.id, action: 'modifier', conta: societe })).toMatchObject({ status: 409, corps: { error: 'rembourse_paye_societe' } })
+    expect(conta).toMatchObject({ paye_par: 'employe', rembourse_le: '2026-12-03' })
+    // Refusée avant toute écriture.
+    expect(requetes(etat.base, 'contas_btp', 'update')).toHaveLength(0)
+    // La gestion corrige encore une conta remboursée (montant, catégorie) tant qu'elle reste avancée par l'employé.
+    expect((await corriger({ id: conta.id, action: 'modifier', conta: { ...societe, payePar: 'employe' } })).corps.conta).toMatchObject({ rembourseLe: '2026-12-03' })
+    await corriger({ id: conta.id, action: 'annuler_remboursement' })
+    expect((await corriger({ id: conta.id, action: 'modifier', conta: societe })).corps.conta).toMatchObject({ payePar: 'societe', rembourseLe: null })
+  })
+
+  it('remboursée entre la lecture et le passage « payée par la société » : 409, la date de remboursement reste', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    const societe = { date: '2026-12-02', categorie: 'carburant', valeur: '60', payePar: 'societe', membreId: FICHE_JOAO }
+    expect(await corriger({ id: conta.id, action: 'modifier', conta: societe })).toMatchObject({ status: 409, corps: { error: 'rembourse_paye_societe' } })
+    expect(conta).toMatchObject({ paye_par: 'employe', rembourse_le: '2026-12-04' })
   })
 
   it('archive du mois : une adresse signée par justificatif, rangé sous la société et la conta', async () => {

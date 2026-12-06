@@ -158,6 +158,7 @@ export function refusSiNonModifiable(acces: AccesContas, ligne: Pick<LigneConta,
 export async function refusConcurrent(acces: AccesContas, contaId: string, action: string): Promise<NextResponse> {
   if (!(await lireConta(acces.societeId, contaId))) return refusContas(404, 'introuvable')
   if (action === 'rembourser') return refusContas(409, 'rien_a_rembourser')
+  if (action === 'passer_societe' && acces.gestion) return refusContas(409, 'rembourse_paye_societe')
   return refusContas(409, acces.gestion && action === 'retirer' ? 'rembourse_annuler_avant' : 'deja_rembourse')
 }
 

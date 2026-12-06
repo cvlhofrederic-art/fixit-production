@@ -282,6 +282,10 @@ async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, br
   if (!saisie.success) return refusContas(400, 'saisie_invalide')
   const refusSaisie = await refusDeLaSaisie(acces, saisie.data)
   if (refusSaisie) return refusSaisie
+  // Conta remboursée passée « payée par la société » : sa date de remboursement s'effacerait sans trace et la conta
+  // redeviendrait supprimable (décision du 06/12/2026 : le remboursement garde sa trace). Annuler d'abord le
+  // remboursement, comme pour un retrait.
+  if (conta.rembourse_le && saisie.data.payePar === 'societe') return refusContas(409, 'rembourse_paye_societe')
   // La personne ne change que par la gestion ; un employé garde celle de la conta.
   const personne = acces.gestion && saisie.data.membreId !== conta.membre_id
     ? personneDeLaConta(acces, await lireMembres(acces.societeId), saisie.data.membreId)
@@ -329,12 +333,15 @@ export async function PATCH(request: NextRequest) {
     let requete = supabaseAdmin.from(TABLE_CONTAS)
       .update({ ...modifications, updated_at: new Date().toISOString() })
       .eq('owner_id', acces.societeId).eq('id', conta.id)
-    // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus.
+    const passeSociete = demande.action === 'modifier' && 'rembourse_le' in modifications
+    // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus, et la gestion ne la passe pas « payée
+    // par la société » (la date de remboursement s'effacerait).
     if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+    else if (passeSociete) requete = requete.is('rembourse_le', null)
     if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
     const { data, error } = await requete.select('*').maybeSingle()
     if (error) throw new Error(`modification de la conta : ${error.message}`)
-    if (!data) return await refusConcurrent(acces, conta.id, demande.action)
+    if (!data) return await refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
     const [ecran] = await contasPourEcran(acces, [data as LigneConta])
     return NextResponse.json({ conta: ecran }, { headers: SANS_CACHE })
   } catch (err) {
