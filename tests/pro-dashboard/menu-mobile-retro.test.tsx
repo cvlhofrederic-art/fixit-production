@@ -178,8 +178,9 @@ describe('feuille du design V5 — téléphone (sous 48rem, seuil du ☰)', () =
     const debut = css.indexOf(`@media ${condition} {`)
     return debut < 0 ? '' : css.slice(debut, css.indexOf('\n}\n', debut))
   }
-  // Exact inverse du « md:hidden » du ☰ (Tailwind 4 : `@media (width >= 48rem)`).
-  const telephone = bloc('(width < 48rem)')
+  // Exact inverse du « md:hidden » du ☰ (Tailwind 4 : `@media (width >= 48rem)`, servi en `min-width: 48rem`), avec la
+  // forme classique pour Safari et iOS antérieurs à 16.4 (tests/lib/requetes-media-anciens-safari.test.ts).
+  const telephone = bloc('(width < 48rem), (max-width: 47.99rem)')
   const jusqua768 = bloc('(max-width: 768px)')
   /** Déclarations de la règle `selecteur` dans un bloc. */
   const regle = (texte: string, selecteur: string) => {

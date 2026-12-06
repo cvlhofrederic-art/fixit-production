@@ -295,10 +295,10 @@ export default function V5Sidebar({
 
   // Menu réduit aux icônes (sous 48rem, même requête que dashboard-v5.css, à l'inverse du « md:hidden » du ☰) : le
   // champ est masqué. Une recherche en cours est refermée, sinon le menu resterait filtré sans moyen de l'effacer
-  // (tablette que l'on fait pivoter).
+  // (tablette que l'on fait pivoter). La forme classique (max-width) sert Safari et iOS antérieurs à 16.4.
   useEffect(() => {
     if (typeof globalThis.matchMedia !== 'function') return
-    const petitEcran = globalThis.matchMedia('(width < 48rem)')
+    const petitEcran = globalThis.matchMedia('(width < 48rem), (max-width: 47.99rem)')
     const surChangement = (e: MediaQueryListEvent) => {
       if (!e.matches) return
       setRequete('')
