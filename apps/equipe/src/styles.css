@@ -150,15 +150,6 @@ input {
   color: var(--encre-douce);
 }
 
-/* Les deux écrans centrés verticalement. Sans ceci, un enfant qui rétrécit fait tenir le contenu dans les 100vh
-   de `.ecran` en le rognant, et la page NE DÉFILE PAS : sur un écran court (petit iPhone, mode paysage), le
-   bouton « Entrar » et les liens du bas devenaient inatteignables. Avec `flex: none`, le conteneur grandit avec
-   son contenu, donc le centrage n'a plus rien à rogner et le document défile. */
-.ecran-attente > *,
-.ecran-connexion > * {
-  flex: none;
-}
-
 /* ── Marque ──────────────────────────────────────────────────────────────
    Le menu noir de la maquette, réduit à ce qu'un téléphone peut en porter : le bloc noir et le logo VIT/FIX.
    Arrondi comme une carte, et non collé aux bords, pour laisser la barre d'état sur le fond clair. */
@@ -255,7 +246,9 @@ input {
 .champ input:focus {
   outline: none;
   border-color: var(--encre);
-  /* Le jaune franc, pas le jaune pâle : #fff5c4 sur le fond gris ne fait que 1,03:1, on ne le voit pas. */
+  /* Ce qui signale la mise au point, c'est le bord passé à l'encre : #0d0d0d sur le blanc du champ, 19,4:1. Le
+     halo jaune est l'ornement de la maquette et ne porte rien à lui seul (1,45:1) ; jaune franc tout de même, le
+     jaune pâle #fff5c4 ne se voyant pas du tout (1,03:1). */
   box-shadow: 0 0 0 3px var(--jaune);
 }
 
@@ -555,8 +548,11 @@ input {
     --vert: #6fdc8c;
     --ombre-carte: none;
     --focus: #ffd200;
-    /* Sans ombre, une carte #1f1f1e sur un fond #141413 ne se distingue plus (1,14:1) : elle prend le filet. */
-    --carte-bord: var(--bord);
+    /* Sans ombre, une carte #1f1f1e sur un fond #141413 ne se distingue plus (1,12:1) : elle prend un filet.
+       Pas `--bord` : il ne ferait que 1,32:1 contre l'intérieur de la carte et 1,47:1 contre le fond, quand une
+       limite qui porte du sens demande 3:1 (WCAG 1.4.11). Ce gris-ci donne 3,08:1 sur la carte et 3,44:1 sur le
+       fond. Mesuré le 06/12/2026. */
+    --carte-bord: #6b6b66;
   }
 
   .champ input:focus {
@@ -572,13 +568,14 @@ input {
     background: #4a4a46;
   }
 
-  /* Ce qui n'a que l'ombre pour se détacher reçoit un filet. Les cartes passent par --carte-bord, pour que le
-     vert « sur place » et le jaune « en cours » l'emportent encore (même spécificité, bloc plus bas). */
+  /* Ce qui n'a que l'ombre pour se détacher reçoit le même filet que les cartes, et pour la même raison. Les
+     cartes passent par --carte-bord, pour que le vert « sur place » et le jaune « en cours » l'emportent encore
+     (même spécificité, bloc plus bas). */
   .pointage,
   .message-info,
   .onglets,
   .marque {
-    border: 1px solid var(--bord);
+    border: 1px solid var(--carte-bord);
   }
 
   .message-erreur {

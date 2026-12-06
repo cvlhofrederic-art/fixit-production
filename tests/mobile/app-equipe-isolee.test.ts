@@ -257,8 +257,9 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
   it('rien de ce qui entre dans le binaire n’emploie une API absente d’iOS 15.0', () => {
     // IPHONEOS_DEPLOYMENT_TARGET vaut 15.0 et Array.prototype.at n'arrive qu'avec Safari 15.4. Le périmètre est
     // le GRAPHE : les écrans de l'appli ET les modules du site qu'ils importent par VALEUR (un `import type`
-    // disparaît au build, lui). Le 06/12/2026, s'en tenir à apps/equipe/src laissait passer un `.at(` dans
-    // components/dashboard/btp/pointage/textes.ts, qui est bel et bien dans le binaire.
+    // disparaît au build, lui). Vérifié le 06/12/2026 en posant un `.at(` dans
+    // components/dashboard/btp/pointage/positionSurPlace.ts, que textes.ts tire et que le binaire embarque :
+    // tant que le cas ne regardait que apps/equipe/src il restait vert, et il échoue dès qu’il suit le graphe.
     const vus = new Set<string>()
     const aVoir = fichiersDuSite('apps/equipe/src')
     expect(aVoir.length).toBeGreaterThan(5)

@@ -86,8 +86,8 @@ export function periodeTronquee(debut: string | null | undefined, fin: string | 
   const jours = joursEntre(debut, fin)
   // Indice explicite et non `jours.at(-1)` : `Array.prototype.at` n'existe qu'à partir de Safari 15.4, et le
   // polyfill que Next sert aux navigateurs modernes (polyfill-module.js, 1 Kio) ne le fournit pas. Cette fonction
-  // est appelée par le tableau de bord pro (ChantiersBTPV2, rentabilite-obra) et par l'appli des salariés, dont la
-  // cible iOS est 15.0 : sur un iPhone resté en 15.0 à 15.3, `.at` lèverait une exception.
+  // est appelée par le tableau de bord pro (ChantiersBTPV2, rentabilite-obra), que des salariés ouvrent depuis
+  // l'appli Vitfix Pro : sur un iPhone resté en 15.0 à 15.3, `.at` lèverait une exception.
   return jours.length === JOURS_MAX_PAR_CHANTIER && jours[jours.length - 1] < (fin as string)
 }
 
