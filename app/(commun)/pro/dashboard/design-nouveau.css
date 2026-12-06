@@ -489,12 +489,15 @@
    temps du focus. Un champ en erreur (aria-invalid) garde son rouge et reprend l'anneau. */
 .v5-app.dn-app .v5-fi:focus:not([aria-invalid="true"]) { border-color: var(--dn-ink) !important; }
 .v5-app.dn-app .v5-fi[aria-invalid="true"]:focus { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+/* Formulaire BTP, dictionnaire et estimation : bordure à l'encre au focus, sans anneau transparent. Le sélecteur
+   « Chantier » du devis BTP (ChantierSelect, composant importé, donc hors de la règle styled-jsx du formulaire qui pose
+   outline: none) n'a d'autre repère que l'anneau général du nouveau design. */
 .v5-app.dn-app .dvbtp-root .dv-fg input:focus, .v5-app.dn-app .dvbtp-root .dv-fg select:focus,
 .v5-app.dn-app .dvbtp-root .dv-fg textarea:focus, .v5-app.dn-app .dvbtp-root .dv-presta-table input:focus,
 .v5-app.dn-app .dvbtp-root .dv-presta-table select:focus, .v5-app.dn-app .dvbtp-root .dv-remise-globale input:focus,
 .v5-app.dn-app .dvbtp-root .dv-remise-globale select:focus, .v5-app.dn-app .dico-recherche input:focus,
 .v5-app.dn-app .dico-saisie textarea:focus, .v5-app.dn-app .estim-wrap .search-wrap input:focus,
-.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); outline: 2px solid transparent; }
+.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); }
 /* Dictionnaire des matériaux : ses boutons retirent l'anneau (outline: none, même précision que la règle générale,
    l'ordre des feuilles déciderait) ; celui de la maquette leur est rendu, en dedans pour les lignes pleine largeur. */
 .v5-app.dn-app .dico-res:focus-visible, .v5-app.dn-app .dico-volet-t:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: -2px; }
@@ -507,11 +510,11 @@
    quand le champ n'a pas de bordure ; anneau à l'encre pour une case, un interrupteur, un curseur ou un bouton. */
 
 /* Devis artisan : dashboard-v5.css y retire l'anneau de tout élément (.devis-create *:focus) et, sur les champs, la
-   bordure de focus et l'ombre, toujours en !important. L'identifiant porte la règle des champs à (1,7,1), devant
+   bordure de focus et l'ombre, toujours en !important. L'identifiant porte la règle des champs à (1,8,2), devant
    #artisan-dashboard-v5 [style*="border: 1px solid rgb(229, 231, 235)"] (1,1,0, dashboard-v5-overrides.css), qui
    figeait la bordure du « Détail complémentaire » d'une ligne. Les étapes d'une ligne, bordées par .v22-devis-table,
    prennent la bordure et le halo de leurs voisines. */
-#artisan-dashboard-v5.dn-app .devis-create :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):focus {
+#artisan-dashboard-v5.dn-app .devis-create :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.dn-cadre-champ > input), select, textarea):focus {
   border-color: var(--dn-ink) !important; box-shadow: 0 0 0 3px var(--dn-yellow-soft) !important; outline: 2px solid transparent !important;
 }
 /* Boutons, cases et curseur de la marge (scanner de ticket, sans bordure) : anneau à l'encre. */
@@ -519,8 +522,10 @@
   outline: 2px solid var(--dn-ink) !important; outline-offset: 2px !important;
 }
 /* Pourcentage de la marge du scanner : le champ, sans bordure, est dans un cadre bordé (classe dn-cadre-champ, sans effet
-   en Rétro) ; c'est le cadre qui passe à l'encre. */
+   en Rétro) ; c'est le cadre qui passe à l'encre, sans halo sur le champ (exclu de la règle des champs), comme les autres
+   champs encadrés. */
 .v5-app.dn-app .devis-create .dn-cadre-champ:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .devis-create .dn-cadre-champ > input:focus { outline: 2px solid transparent !important; }
 
 /* Devis BTP : bordures posées en ligne (nom d'une table, motif d'un avoir, description d'une prestation) ; halo des autres
    champs du formulaire (2 px, --tv-primary-light) pour le champ isolé de la fenêtre. L'anneau transparent, ici comme sur
@@ -560,8 +565,8 @@
 .v5-app.dn-app .estim-wrap .project-bar:has(> input:focus) { border-color: var(--dn-ink); }
 .v5-app.dn-app .estim-wrap .project-bar > input:focus { outline: 2px solid transparent !important; }
 
-/* Messagerie (recherche, saisie) et réponse automatique des réglages : bordure à l'encre et halo, comme la recherche de
-   l'en-tête. La recherche n'avait aucun repère (bordure jaune à 1,6:1 sur blanc, anneau retiré par globals.css) ; la
+/* Messagerie (recherche, saisie) et réponse automatique des réglages : bordure à l'encre et halo, comme les recherches
+   des écrans (.v5-search-in). La recherche n'avait aucun repère (bordure jaune à 1,6:1 sur blanc, anneau retiré par globals.css) ; la
    saisie et la réponse automatique avaient l'anneau du nouveau design, remplacé ici pour que les trois se ressemblent. */
 .v5-app.dn-app .v7-msg-search input:focus, .v5-app.dn-app .v7-msg-input:focus, .v5-app.dn-app .set-reponse-ta:focus {
   border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); outline: 2px solid transparent;
