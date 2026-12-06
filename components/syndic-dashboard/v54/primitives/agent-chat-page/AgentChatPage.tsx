@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import Icon from '../icon/Icon'
 import { Alert, type AlertProps } from '../alert'
@@ -43,13 +43,13 @@ export interface AgentChatPageLabels {
   asideAria: string
   heading: string
   hidePanel: string
-  /** Bouton qui réaffiche le panneau masqué (`panneauInteractif`). */
+  /** Bouton de l'en-tête qui réaffiche le panneau masqué. */
   showPanel: string
   newConversation: string
   searchPlaceholder: string
   searchAria: string
   empty: string
-  /** Recherche sans résultat (`panneauInteractif`). */
+  /** Recherche de conversations sans résultat. */
   noMatch: string
   bucketLabels: Record<'ontem' | 'esta-semana' | 'mais-antigas', string>
   docsButton: string
@@ -87,12 +87,6 @@ export interface AgentChatPageProps {
   onNewConversation?: () => void
   onOpenDocs?: () => void
   onSelectConversation?: (conv: AgentConversation) => void
-  /**
-   * Panneau « Conversations » actif : le bouton « Masquer le panneau » le masque (un bouton de l'en-tête le réaffiche)
-   * et la recherche filtre les conversations par titre. Activé par le BTP pro (06/12/2026). Omis = rendu du bundle :
-   * bouton et recherche sans effet (syndic v54, administrateur judiciaire inchangés).
-   */
-  panneauInteractif?: boolean
 }
 
 const BUCKETS = ['ontem', 'esta-semana', 'mais-antigas'] as const
@@ -109,6 +103,10 @@ const BUCKETS = ['ontem', 'esta-semana', 'mais-antigas'] as const
  * callback optionnel, à défaut un toast (comportement bundle). Réutilise les
  * primitives v54 Icon, Alert, useToast — doit donc vivre dans un `ToastProvider`.
  * Classes en CSS Module (les `.agent-*` / `.btn` du bundle étaient globales).
+ *
+ * Panneau « Conversations » (correctif du 06/12/2026 : le bouton et la recherche du bundle étaient sans effet) : le
+ * bouton « Masquer le panneau » le masque et un bouton de l'en-tête le réaffiche ; la recherche filtre les
+ * conversations par titre (sans accents ni casse) et n'apparaît que s'il y a des conversations à chercher.
  */
 export default function AgentChatPage({
   mascot, name, title, intro, introDetail,
@@ -116,7 +114,6 @@ export default function AgentChatPage({
   inputPlaceholder,
   labels,
   onSend, onAsk, onNewConversation, onOpenDocs, onSelectConversation,
-  panneauInteractif = false,
 }: AgentChatPageProps) {
   const D = useMessages(AGENT_CHAT_PAGE_MESSAGES)
   const L: AgentChatPageLabels = { ...D.labels, ...labels, bucketLabels: { ...D.labels.bucketLabels, ...labels?.bucketLabels } }
@@ -133,8 +130,8 @@ export default function AgentChatPage({
   const { push } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
   const shortName = name.split(' ').pop()
-  // Panneau « Conversations » (`panneauInteractif`) : masqué ou non, recherche saisie. Après un clic sur l'un des deux
-  // boutons, le focus passe à l'autre (le bouton cliqué disparaît ou change de place).
+  // Panneau « Conversations » : masqué ou non, recherche saisie. Après un clic sur l'un des deux boutons, le focus passe
+  // à l'autre (le bouton cliqué disparaît avec le panneau ou à son retour).
   const [panneauMasque, setPanneauMasque] = useState(false)
   const [rechercheConversations, setRechercheConversations] = useState('')
   const boutonMasquerRef = useRef<HTMLButtonElement>(null)
@@ -149,7 +146,7 @@ export default function AgentChatPage({
     focusApresBascule.current = true
     setPanneauMasque(masquer)
   }
-  const panneauVisible = !(panneauInteractif && panneauMasque)
+  const panneauVisible = !panneauMasque
 
   const applySuggestion = (s: string) => {
     setInputVal(s)
@@ -215,9 +212,9 @@ export default function AgentChatPage({
     else push({ kind: 'info', title: D.conversationChargee, desc: c.title })
   }
 
-  const conversationsAffichees = panneauInteractif
-    ? conversations.filter((c) => texteCorrespond(rechercheConversations, [c.title]))
-    : conversations
+  const conversationsAffichees = conversations.filter((c) => texteCorrespond(rechercheConversations, [c.title]))
+  // Liste vide : aucune conversation du tout, ou aucune qui corresponde à la recherche.
+  const messageListeVide = conversations.length === 0 ? L.empty : L.noMatch
   const buckets: Record<string, AgentConversation[]> = { ontem: [], 'esta-semana': [], 'mais-antigas': [] }
   conversationsAffichees.forEach((c) => {
     (buckets[c.bucket ?? 'mais-antigas'] ?? buckets['mais-antigas']).push(c)
@@ -235,7 +232,7 @@ export default function AgentChatPage({
             className={styles.iconOnly}
             aria-label={L.hidePanel}
             title={L.hidePanel}
-            onClick={panneauInteractif ? () => basculerPanneau(true) : undefined}
+            onClick={() => basculerPanneau(true)}
           >
             <Icon name="chevron-left" />
           </button>
@@ -243,20 +240,21 @@ export default function AgentChatPage({
         <button type="button" className={clsx(styles.btn, styles.gold, styles.newconv)} onClick={newConv}>
           {L.newConversation}
         </button>
-        <div className={styles.convSearch}>
-          <Icon name="search" />
-          <input
-            type="text"
-            placeholder={L.searchPlaceholder}
-            aria-label={L.searchAria}
-            {...(panneauInteractif ? { value: rechercheConversations, onChange: (e: ChangeEvent<HTMLInputElement>) => setRechercheConversations(e.target.value) } : {})}
-          />
-        </div>
+        {conversations.length > 0 && (
+          <div className={styles.convSearch}>
+            <Icon name="search" />
+            <input
+              type="text"
+              placeholder={L.searchPlaceholder}
+              aria-label={L.searchAria}
+              value={rechercheConversations}
+              onChange={(e) => setRechercheConversations(e.target.value)}
+            />
+          </div>
+        )}
         <div className={styles.convList}>
-          {conversations.length === 0 ? (
-            <p className={styles.convEmpty}>{L.empty}</p>
-          ) : conversationsAffichees.length === 0 ? (
-            <p className={styles.convEmpty}>{L.noMatch}</p>
+          {conversationsAffichees.length === 0 ? (
+            <p className={styles.convEmpty}>{messageListeVide}</p>
           ) : (
             BUCKETS.map((bk) =>
               buckets[bk].length > 0 ? (

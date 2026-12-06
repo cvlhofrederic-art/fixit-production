@@ -77,7 +77,6 @@ export default function AgentsIaBtp({ agent, isPt, artisanId, userId }: Readonly
               conversations={[]}
               onAsk={onAsk}
               onNewConversation={() => setFil((n) => n + 1)}
-              panneauInteractif
             />
           </div>
         </ToastProvider>

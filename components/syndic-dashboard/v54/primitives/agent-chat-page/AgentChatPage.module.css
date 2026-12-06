@@ -12,7 +12,7 @@
   .page { grid-template-columns: 1fr; }
   .convSide { order: 2; }
 }
-/* Panneau « Conversations » masqué (option panneauInteractif, BTP pro) : la conversation prend toute la largeur. */
+/* Panneau « Conversations » masqué : la conversation prend toute la largeur. */
 .page.pageSansPanneau { grid-template-columns: minmax(0, 1fr); }
 
 .main {
