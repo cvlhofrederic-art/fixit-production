@@ -32,7 +32,7 @@ import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 
@@ -292,7 +292,8 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(telhador.textContent).toContain('Lavagem do telhado, tratamento antimusgo e limpeza de caleiras feitos pela equipa VITFIX:')
     expect(telhador.textContent).toContain(LIMPEZA_DE_TELHADOS.titulo)
     expect(liens(telhador)).not.toContain('/pt/servicos/renovacao-de-fachadas/')
-    expect(date('/pt/perto-de-mim/telhador/')).toBe(comFotosEquipa('/pt/perto-de-mim/telhador/', DATA_ZONA_DISTRITOS))
+    // Date du hub telhador : lien vers Ponte de Lima (DATA_PONTE_DE_LIMA), plus récent que la zone, ou ses photos.
+    expect(date('/pt/perto-de-mim/telhador/')).toBe(comFotosEquipa('/pt/perto-de-mim/telhador/', DATA_PONTE_DE_LIMA))
     const eletricista = await hub('eletricista')
     expect(liens(eletricista).some((h) => SERVICOS_DISTRITO.some((s) => h === caminho(s)))).toBe(false)
   })
@@ -346,6 +347,10 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     // distritos (Ponte de Lima, ajoutée le 06/12/2026, porte la date de son ajout : tests/seo/pt-ponte-de-lima.test.tsx).
     const dosDistritos = CITIES.filter((city) => ['Porto', 'Braga', 'Aveiro'].includes(city.distrito))
     expect(dosDistritos).toHaveLength(22)
-    for (const city of dosDistritos) expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(DATA_ZONA_DISTRITOS)
+    // Águeda : page ville réécrite depuis avec la base géographique (DATA_CIDADE_AGUEDA_LOCALIDADES, plus récente).
+    for (const city of dosDistritos) {
+      const attendue = city.slug === 'agueda' ? [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES].sort((a, b) => a.localeCompare(b)).at(-1) : DATA_ZONA_DISTRITOS
+      expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(attendue)
+    }
   })
 })

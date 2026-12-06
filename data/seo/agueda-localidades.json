@@ -1,0 +1,7731 @@
+{
+ "$comment": "Généré par scripts/seo/agueda-localidades.mjs à partir de docs/seo/agueda-localidades/fontes/ (ne pas éditer à la main). Aucune page par localité : les localités servent à vérifier les chantiers réels et le texte des pages du concelho (docs/seo/agueda-localidades/README.md).",
+ "municipality": "Águeda",
+ "municipality_code": "0101",
+ "district": "Aveiro",
+ "country": "Portugal",
+ "country_code": "PT",
+ "sources": {
+  "lei-25-a-2025": "Lei n.º 25-A/2025 (freguesias en vigueur depuis les autárquicas de 2025)",
+  "ine": "INE, Censos 2021",
+  "camara": "Câmara Municipal de Águeda, páginas das freguesias (rubrique « Lugares ») (2026-12-06)",
+  "ctt": "Designações postais dos CTT para o concelho de Águeda, relevé de postalcodes.pt/concelho/01-01 (pages 1 à 3) (2026-12-06)",
+  "osm": "OpenStreetMap via Overpass API : place=* et landuse=industrial nommés dans chaque freguesia (relations admin_level=8 du município de Águeda) (2026-12-06) ; © OpenStreetMap contributors, Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright",
+  "wikipedia": "pt.wikipedia.org, section « Lugares » des articles de freguesia (texte CC BY-SA, seuls les noms de lieux sont repris) (2026-12-06)",
+  "pedido": "Liste fournie par le propriétaire le 06/12/2026 (cahier « SEO local — Concelho de Águeda », section 4), classée par freguesia historique",
+  "documentos": "Documents officiels qui nomment une zone d’activités (Agência Portuguesa do Ambiente, Câmara Municipal) : liens dans `references` de la zone (consultés le 06/12/2026)"
+ },
+ "license_note": "Coordonnées et rattachements OSM : © OpenStreetMap contributors, ODbL 1.0 ; ce fichier, base dérivée, est diffusé sous la même licence.",
+ "seo_pages": [
+  "/pt/cidade/agueda/",
+  "/pt/servicos/limpeza-de-terrenos-agueda/",
+  "/pt/servicos/terraplanagem-agueda/",
+  "/pt/servicos/poda-arvores-agueda/"
+ ],
+ "localities": [
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "concelho-agueda",
+   "name": "Águeda",
+   "aliases": [
+    "Agueda",
+    "Concelho de Águeda",
+    "Município de Águeda"
+   ],
+   "type": "municipality",
+   "current_parish": null,
+   "historical_parish": null,
+   "postal_codes": null,
+   "latitude": 40.5747,
+   "longitude": -8.4404,
+   "source": [
+    "lei-25-a-2025",
+    "ine"
+   ],
+   "verified": true,
+   "seo_page_url": "/pt/cidade/agueda/"
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-agadao",
+   "name": "Agadão",
+   "aliases": [
+    "Agadao"
+   ],
+   "type": "parish",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-aguada-de-baixo",
+   "name": "Aguada de Baixo",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-aguada-de-cima",
+   "name": "Aguada de Cima",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-agueda",
+   "name": "Águeda",
+   "aliases": [
+    "Agueda"
+   ],
+   "type": "parish",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-barro",
+   "name": "Barrô",
+   "aliases": [
+    "Barro"
+   ],
+   "type": "parish",
+   "current_parish": "Barrô",
+   "historical_parish": "Barrô",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-belazaima-do-chao",
+   "name": "Belazaima do Chão",
+   "aliases": [
+    "Belazaima do Chao"
+   ],
+   "type": "parish",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-borralha",
+   "name": "Borralha",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-castanheira-do-vouga",
+   "name": "Castanheira do Vouga",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-recardaes-e-espinhel",
+   "name": "Recardães e Espinhel",
+   "aliases": [
+    "União das Freguesias de Recardães e Espinhel",
+    "Recardaes e Espinhel"
+   ],
+   "type": "parish",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": null,
+   "former_parishes": [
+    "Recardães",
+    "Espinhel"
+   ],
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-fermentelos",
+   "name": "Fermentelos",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-trofa-segadaes-e-lamas-do-vouga",
+   "name": "Trofa, Segadães e Lamas do Vouga",
+   "aliases": [
+    "União das Freguesias de Trofa, Segadães e Lamas do Vouga",
+    "Trofa, Segadaes e Lamas do Vouga"
+   ],
+   "type": "parish",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": null,
+   "former_parishes": [
+    "Trofa",
+    "Segadães",
+    "Lamas do Vouga"
+   ],
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-prestimo-e-macieira-de-alcoba",
+   "name": "Préstimo e Macieira de Alcoba",
+   "aliases": [
+    "União das Freguesias de Préstimo e Macieira de Alcoba",
+    "Prestimo e Macieira de Alcoba"
+   ],
+   "type": "parish",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": null,
+   "former_parishes": [
+    "Préstimo",
+    "Macieira de Alcoba"
+   ],
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-macinhata-do-vouga",
+   "name": "Macinhata do Vouga",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-travasso-e-ois-da-ribeira",
+   "name": "Travassô e Óis da Ribeira",
+   "aliases": [
+    "União das Freguesias de Travassô e Óis da Ribeira",
+    "Travasso e Ois da Ribeira"
+   ],
+   "type": "parish",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": null,
+   "former_parishes": [
+    "Travassô",
+    "Óis da Ribeira"
+   ],
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "freguesia-valongo-do-vouga",
+   "name": "Valongo do Vouga",
+   "aliases": [],
+   "type": "parish",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-recardaes",
+   "name": "Recardães",
+   "aliases": [
+    "Recardaes"
+   ],
+   "type": "former_parish",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-espinhel",
+   "name": "Espinhel",
+   "aliases": [],
+   "type": "former_parish",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-trofa",
+   "name": "Trofa",
+   "aliases": [
+    "Trofa (Águeda)",
+    "Trofa de Águeda"
+   ],
+   "type": "former_parish",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "note": "Ne pas confondre avec le município da Trofa (distrito do Porto).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-segadaes",
+   "name": "Segadães",
+   "aliases": [
+    "Segadaes"
+   ],
+   "type": "former_parish",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-lamas-do-vouga",
+   "name": "Lamas do Vouga",
+   "aliases": [],
+   "type": "former_parish",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-travasso",
+   "name": "Travassô",
+   "aliases": [
+    "Travasso"
+   ],
+   "type": "former_parish",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-ois-da-ribeira",
+   "name": "Óis da Ribeira",
+   "aliases": [
+    "Ois da Ribeira"
+   ],
+   "type": "former_parish",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Óis da Ribeira",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-prestimo",
+   "name": "Préstimo",
+   "aliases": [
+    "Prestimo"
+   ],
+   "type": "former_parish",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "antiga-freguesia-macieira-de-alcoba",
+   "name": "Macieira de Alcoba",
+   "aliases": [],
+   "type": "former_parish",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Macieira de Alcoba",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "lei-25-a-2025",
+    "camara"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "agadao",
+   "name": "Agadão",
+   "aliases": [
+    "Agadao"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": null,
+   "latitude": 40.5412,
+   "longitude": -8.31567,
+   "source": [
+    "camara",
+    "osm"
+   ],
+   "verified": true,
+   "note": "siège de la freguesia : nom de sa page sur le site de la Câmara.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alcafaz",
+   "name": "Alcafaz",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-011"
+   ],
+   "latitude": 40.57581,
+   "longitude": -8.32369,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bertufo",
+   "name": "Bertufo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-013"
+   ],
+   "latitude": 40.58017,
+   "longitude": -8.3087,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "boa-aldeia",
+   "name": "Boa Aldeia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-021"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "caselho",
+   "name": "Caselho",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-012"
+   ],
+   "latitude": 40.56277,
+   "longitude": -8.3223,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "corga-da-serra",
+   "name": "Corga da Serra",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-013"
+   ],
+   "latitude": 40.58604,
+   "longitude": -8.30691,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "covo",
+   "name": "Côvo",
+   "aliases": [
+    "Covo"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-022"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "ctt",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "felgueira",
+   "name": "Felgueira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-020"
+   ],
+   "latitude": 40.52577,
+   "longitude": -8.28652,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "foz",
+   "name": "Foz",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-014"
+   ],
+   "latitude": 40.54948,
+   "longitude": -8.3216,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "guistola",
+   "name": "Guistola",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-015"
+   ],
+   "latitude": 40.53376,
+   "longitude": -8.31171,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "guistolinha",
+   "name": "Guistolinha",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-016"
+   ],
+   "latitude": 40.53178,
+   "longitude": -8.30664,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lazaro",
+   "name": "Lázaro",
+   "aliases": [
+    "Lazaro"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-022"
+   ],
+   "latitude": 40.51762,
+   "longitude": -8.30501,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lomba",
+   "name": "Lomba",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-017"
+   ],
+   "latitude": 40.53955,
+   "longitude": -8.31517,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lousa",
+   "name": "Lousa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-022"
+   ],
+   "latitude": 40.51226,
+   "longitude": -8.28876,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povinho",
+   "name": "Povinho",
+   "aliases": [
+    "Povinha"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-018"
+   ],
+   "latitude": 40.55293,
+   "longitude": -8.3228,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sobreira",
+   "name": "Sobreira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-022"
+   ],
+   "latitude": 40.52236,
+   "longitude": -8.30019,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vila-mendo",
+   "name": "Vila Mendo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Agadão",
+   "historical_parish": "Agadão",
+   "postal_codes": [
+    "3750-019"
+   ],
+   "latitude": 40.54431,
+   "longitude": -8.31756,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aguada-de-baixo",
+   "name": "Aguada de Baixo",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-031",
+    "3750-996"
+   ],
+   "latitude": 40.51047,
+   "longitude": -8.45196,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "note": "siège de la freguesia : nom de sa page sur le site de la Câmara.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aguadela",
+   "name": "Aguadela",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-031"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alto-da-povoa",
+   "name": "Alto da Póvoa",
+   "aliases": [
+    "Alto da Povoa"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-031"
+   ],
+   "latitude": 40.50397,
+   "longitude": -8.45222,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bicarenho",
+   "name": "Bicarenho",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "borralha-aguada-de-baixo",
+   "name": "Borralha",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-031"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "ctt",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "landiosa",
+   "name": "Landiosa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-033"
+   ],
+   "latitude": 40.51799,
+   "longitude": -8.45418,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "passadouro",
+   "name": "Passadouro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": [
+    "3750-035"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-da-bruxa",
+   "name": "Póvoa da Bruxa",
+   "aliases": [
+    "Povoa da Bruxa"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-da-raposa",
+   "name": "Póvoa da Raposa",
+   "aliases": [
+    "Povoa da Raposa"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-do-nascido",
+   "name": "Póvoa do Nascido",
+   "aliases": [
+    "Povoa do Nascido"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-do-salgueiro",
+   "name": "Póvoa do Salgueiro",
+   "aliases": [
+    "Povoa do Salgueiro"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-mouro",
+   "name": "Vale do Mouro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vidoeiro",
+   "name": "Vidoeiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Baixo",
+   "historical_parish": "Aguada de Baixo",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aguada-de-cima",
+   "name": "Aguada de Cima",
+   "aliases": [],
+   "type": "town",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-041",
+    "3750-998"
+   ],
+   "latitude": 40.51695,
+   "longitude": -8.41582,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "note": "siège de la freguesia : nom de sa page sur le site de la Câmara.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aguadalte",
+   "name": "Aguadalte",
+   "aliases": [
+    "Agualdalte"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-042"
+   ],
+   "latitude": 40.50683,
+   "longitude": -8.39347,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "almas-da-areosa",
+   "name": "Almas da Areosa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": 40.50974,
+   "longitude": -8.43283,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bairro-de-santa-eulalia",
+   "name": "Bairro de Santa Eulália",
+   "aliases": [
+    "Bairro de Santa Eulalia"
+   ],
+   "type": "neighbourhood",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bustelo",
+   "name": "Bustelo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-044"
+   ],
+   "latitude": 40.51199,
+   "longitude": -8.38836,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabeco-da-igreja",
+   "name": "Cabeço da Igreja",
+   "aliases": [
+    "Cabeco da Igreja"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabeco-de-lama",
+   "name": "Cabeço de Lama",
+   "aliases": [
+    "Cabeco de Lama"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabeco-grande",
+   "name": "Cabeço Grande",
+   "aliases": [
+    "Cabeco Grande"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cadaval",
+   "name": "Cadaval",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-046"
+   ],
+   "latitude": 40.51363,
+   "longitude": -8.35732,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "canavai",
+   "name": "Canavai",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhitos",
+   "name": "Carvalhitos",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": 40.54201,
+   "longitude": -8.42247,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cova-da-areia",
+   "name": "Cova da Areia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-071"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "engenho",
+   "name": "Engenho",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "forcada",
+   "name": "Forcada",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-050"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "formigueiro",
+   "name": "Formigueiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "forno",
+   "name": "Forno",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-052"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "garrido",
+   "name": "Garrido",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "insuas",
+   "name": "Ínsuas",
+   "aliases": [
+    "Ínsua",
+    "Insuas"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "miragaia",
+   "name": "Miragaia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "monte-verde",
+   "name": "Monte Verde",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-069"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "outeiro",
+   "name": "Outeiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pousadouros",
+   "name": "Pousadouros",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-057"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-de-baixo",
+   "name": "Póvoa de Baixo",
+   "aliases": [
+    "Povoa de Baixo"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-058"
+   ],
+   "latitude": 40.52327,
+   "longitude": -8.38314,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-de-sao-domingos",
+   "name": "Póvoa de São Domingos",
+   "aliases": [
+    "Póvoa de S. Domingos",
+    "Povoa de S. Domingos",
+    "Povoa de Sao Domingos"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "other_historical_parishes": [
+    "Belazaima do Chão"
+   ],
+   "other_current_parishes": [
+    "Belazaima do Chão"
+   ],
+   "postal_codes": [
+    "3750-060",
+    "3750-365"
+   ],
+   "latitude": 40.51754,
+   "longitude": -8.35983,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : listé par les pages de la Câmara des deux freguesias ; une seule désignation CTT, de 3750-060 à 3750-365.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-do-teso",
+   "name": "Póvoa do Teso",
+   "aliases": [
+    "Povoa do Teso"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-do-vale-de-trigo",
+   "name": "Póvoa do Vale de Trigo",
+   "aliases": [
+    "Povoa de Vale Trigo",
+    "Póvoa do Vale do Trigo",
+    "Póvoa de Vale do Trigo",
+    "Povoa do Vale de Trigo"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "other_historical_parishes": [
+    "Belazaima do Chão"
+   ],
+   "other_current_parishes": [
+    "Belazaima do Chão"
+   ],
+   "postal_codes": [
+    "3750-061",
+    "3750-364"
+   ],
+   "latitude": 40.52255,
+   "longitude": -8.37219,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : listé par les pages de la Câmara des deux freguesias ; une seule désignation CTT, de 3750-061 à 3750-364.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sao-martinho",
+   "name": "São Martinho",
+   "aliases": [
+    "S. Martinho",
+    "Sao Martinho"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-048",
+    "3750-062"
+   ],
+   "latitude": 40.53855,
+   "longitude": -8.4151,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "seixo",
+   "name": "Seixo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-063"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "teso",
+   "name": "Teso",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-grou",
+   "name": "Vale do Grou",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "other_historical_parishes": [
+    "Aguada de Baixo"
+   ],
+   "other_current_parishes": [
+    "Aguada de Baixo"
+   ],
+   "postal_codes": [
+    "3750-064"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : listé par les pages de la Câmara des deux freguesias ; CTT 3750-064 (bloc d’Aguada de Cima).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-lobo-aguada-de-cima",
+   "name": "Vale do Lobo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-065"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-grande",
+   "name": "Vale Grande",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": [
+    "3750-066"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vila",
+   "name": "Vila",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Aguada de Cima",
+   "historical_parish": "Aguada de Cima",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "agueda",
+   "name": "Águeda",
+   "aliases": [
+    "Águeda (cidade)",
+    "Agueda"
+   ],
+   "type": "city",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-099",
+    "3754-605"
+   ],
+   "latitude": 40.5785,
+   "longitude": -8.4438,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alagoa",
+   "name": "Alagoa",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alagoa-oriente",
+   "name": "Alagoa Oriente",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.59361,
+   "longitude": -8.44949,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alhandra",
+   "name": "Alhandra",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-302"
+   ],
+   "latitude": 40.56391,
+   "longitude": -8.41958,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ameal",
+   "name": "Ameal",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.57942,
+   "longitude": -8.43275,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "assequins",
+   "name": "Assequins",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-304"
+   ],
+   "latitude": 40.57308,
+   "longitude": -8.43298,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "barril",
+   "name": "Barril",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.57251,
+   "longitude": -8.44905,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bolfiar",
+   "name": "Bolfiar",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-307"
+   ],
+   "latitude": 40.56327,
+   "longitude": -8.39675,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "caldeireiro",
+   "name": "Caldeireiro",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.57689,
+   "longitude": -8.45016,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "catraia-de-assequins",
+   "name": "Catraia de Assequins",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-308"
+   ],
+   "latitude": 40.57191,
+   "longitude": -8.42475,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Wikipédia le range à Borralha (même union de freguesias de 2013 à 2025).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cavadas",
+   "name": "Cavadas",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-326"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cimo-da-aldeia",
+   "name": "Cimo da Aldeia",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.56696,
+   "longitude": -8.39462,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "giesteira",
+   "name": "Giesteira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-309"
+   ],
+   "latitude": 40.59061,
+   "longitude": -8.39658,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "gravanco",
+   "name": "Gravanço",
+   "aliases": [
+    "Gravanco"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-310"
+   ],
+   "latitude": 40.58694,
+   "longitude": -8.43009,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lapas-de-sao-pedro",
+   "name": "Lapas de São Pedro",
+   "aliases": [
+    "Lapas de S. Pedro",
+    "Lapas de Sao Pedro"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "macoida",
+   "name": "Maçoida",
+   "aliases": [
+    "Macoida"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-312"
+   ],
+   "latitude": 40.60577,
+   "longitude": -8.3853,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ninho-de-aguia",
+   "name": "Ninho de Águia",
+   "aliases": [
+    "Ninho d'Águia",
+    "Ninho de Aguia"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.58359,
+   "longitude": -8.44223,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "outeiro-agueda",
+   "name": "Outeiro",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.57376,
+   "longitude": -8.44329,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "paredes",
+   "name": "Paredes",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "other_historical_parishes": [
+    "Recardães"
+   ],
+   "other_current_parishes": [
+    "Recardães e Espinhel"
+   ],
+   "postal_codes": [
+    "3750-314",
+    "3750-712"
+   ],
+   "latitude": 40.57505,
+   "longitude": -8.45454,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Águeda ; une désignation CTT sur les deux blocs (3750-314 à 3750-712).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pessegueiro",
+   "name": "Pessegueiro",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.57355,
+   "longitude": -8.44212,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-do-atalho",
+   "name": "Quinta do Atalho",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.56192,
+   "longitude": -8.44787,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "raivo",
+   "name": "Raivo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-315"
+   ],
+   "latitude": 40.56403,
+   "longitude": -8.40999,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "regote",
+   "name": "Regote",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "rio-covo",
+   "name": "Rio Covo",
+   "aliases": [
+    "Rio Côvo"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-327"
+   ],
+   "latitude": 40.57945,
+   "longitude": -8.39991,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sao-pedro",
+   "name": "São Pedro",
+   "aliases": [
+    "S. Pedro",
+    "Sao Pedro"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.5759,
+   "longitude": -8.43701,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sardao",
+   "name": "Sardão",
+   "aliases": [
+    "Sardao"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "other_historical_parishes": [
+    "Recardães"
+   ],
+   "other_current_parishes": [
+    "Recardães e Espinhel"
+   ],
+   "postal_codes": [
+    "3750-318",
+    "3750-871"
+   ],
+   "latitude": 40.56435,
+   "longitude": -8.44568,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Águeda, et « parte do Sardão » à Recardães ; CTT 3750-318 à 3750-871 ; Wikipédia le range à Borralha (même union de freguesias de 2013 à 2025).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "urgueira-agueda",
+   "name": "Urgueira",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "seulement Wikipédia ; homonyme possible de Urgueira (Macieira de Alcoba)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-de-erva",
+   "name": "Vale de Erva",
+   "aliases": [
+    "Vale d´Erva"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.5814,
+   "longitude": -8.45813,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-sobreirinho",
+   "name": "Vale do Sobreirinho",
+   "aliases": [
+    "Vale dos Sobreirinhos",
+    "Vale Sobreirinhos",
+    "Vale Sobreirinho"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-323"
+   ],
+   "latitude": 40.59113,
+   "longitude": -8.42447,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-domingos",
+   "name": "Vale Domingos",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-321"
+   ],
+   "latitude": 40.5844,
+   "longitude": -8.42448,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-durao",
+   "name": "Vale Durão",
+   "aliases": [
+    "Vale Durao"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-verde",
+   "name": "Vale Verde",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.5813,
+   "longitude": -8.45261,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "veiga-agueda",
+   "name": "Veiga",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "seulement Wikipédia ; homonyme possible de Veiga (Valongo do Vouga)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "venda-nova",
+   "name": "Venda Nova",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": null,
+   "latitude": 40.5742,
+   "longitude": -8.44709,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "barro",
+   "name": "Barrô",
+   "aliases": [
+    "Barro"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Barrô",
+   "historical_parish": "Barrô",
+   "postal_codes": [
+    "3750-351",
+    "3750-990"
+   ],
+   "latitude": 40.53698,
+   "longitude": -8.47065,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carqueijo",
+   "name": "Carqueijo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Barrô",
+   "historical_parish": "Barrô",
+   "postal_codes": [
+    "3750-352"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alvarim",
+   "name": "Alvarim",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": [
+    "3750-361"
+   ],
+   "latitude": 40.54079,
+   "longitude": -8.38707,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "belazaima-do-chao",
+   "name": "Belazaima do Chão",
+   "aliases": [
+    "Belazaima do Chao"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": [
+    "3750-362",
+    "3750-992"
+   ],
+   "latitude": 40.53292,
+   "longitude": -8.36607,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "belazaima-a-velha",
+   "name": "Belazaima-a-Velha",
+   "aliases": [
+    "Belazaima a Velha"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": null,
+   "latitude": 40.51594,
+   "longitude": -8.32882,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabeco-santo",
+   "name": "Cabeço Santo",
+   "aliases": [
+    "Cabeco Santo"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": null,
+   "latitude": 40.52654,
+   "longitude": -8.3273,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cepos",
+   "name": "Cepos",
+   "aliases": [
+    "Cêpos"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": null,
+   "latitude": 40.50937,
+   "longitude": -8.32166,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "corca",
+   "name": "Corça",
+   "aliases": [
+    "Corsa",
+    "Corca"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "other_historical_parishes": [
+    "Aguada de Cima"
+   ],
+   "other_current_parishes": [
+    "Aguada de Cima"
+   ],
+   "postal_codes": [
+    "3750-365"
+   ],
+   "latitude": 40.51676,
+   "longitude": -8.35564,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : listé par les pages de la Câmara des deux freguesias ; CTT 3750-365 (bloc de Belazaima) ; nœud OSM côté Aguada de Cima.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "feridouro",
+   "name": "Feridouro",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Belazaima do Chão",
+   "historical_parish": "Belazaima do Chão",
+   "postal_codes": [
+    "3750-363"
+   ],
+   "latitude": 40.53229,
+   "longitude": -8.34412,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "agueiro",
+   "name": "Agueiro",
+   "aliases": [
+    "Bairro do Agueiro"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alteiralto",
+   "name": "Alteiralto",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alto-do-vale-do-grou",
+   "name": "Alto do Vale do Grou",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "amainho",
+   "name": "Amaínho",
+   "aliases": [
+    "Amainho"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "borralha",
+   "name": "Borralha",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": [
+    "3750-851",
+    "3754-603"
+   ],
+   "latitude": 40.5587,
+   "longitude": -8.43793,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "note": "siège de la freguesia : nom de sa page sur le site de la Câmara.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "brejo-borralha",
+   "name": "Brejo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "candam",
+   "name": "Candam",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": 40.55845,
+   "longitude": -8.41343,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "note": "Wikipédia le range à Águeda (même union de freguesias de 2013 à 2025).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carrasqueira",
+   "name": "Carrasqueira",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casais",
+   "name": "Casais",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casarao",
+   "name": "Casarão",
+   "aliases": [
+    "Casarao"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "other_historical_parishes": [
+    "Aguada de Cima"
+   ],
+   "other_current_parishes": [
+    "Aguada de Cima"
+   ],
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "note": "Lieu à cheval : listé par les pages de la Câmara des deux freguesias ; le Parque Empresarial do Casarão touche les deux (OSM).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "castelo",
+   "name": "Castelo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "castinceira",
+   "name": "Castinceira",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "catraia",
+   "name": "Catraia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "chapado",
+   "name": "Chapado",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "horta-velha",
+   "name": "Horta Velha",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lomba-borralha",
+   "name": "Lomba",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "machuqueira",
+   "name": "Machuqueira",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "nova-borralha",
+   "name": "Nova Borralha",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pinheirais",
+   "name": "Pinheirais",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "redolho",
+   "name": "Redolho",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sao-tiago",
+   "name": "São Tiago",
+   "aliases": [
+    "S. Tiago",
+    "Sao Tiago"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-forno",
+   "name": "Vale do Forno",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vista",
+   "name": "Vista",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "avelal-de-baixo",
+   "name": "Avelal de Baixo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-371"
+   ],
+   "latitude": 40.58703,
+   "longitude": -8.33518,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "avelal-de-cima",
+   "name": "Avelal de Cima",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-372"
+   ],
+   "latitude": 40.58838,
+   "longitude": -8.3281,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "castanheira-do-vouga",
+   "name": "Castanheira do Vouga",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-373"
+   ],
+   "latitude": 40.5891,
+   "longitude": -8.36034,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "falgarosa",
+   "name": "Falgarosa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-374"
+   ],
+   "latitude": 40.54578,
+   "longitude": -8.35944,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "falgoselhe",
+   "name": "Falgoselhe",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-375"
+   ],
+   "latitude": 40.56275,
+   "longitude": -8.352,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "falgueirinho",
+   "name": "Falgueirinho",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": null,
+   "latitude": 40.60491,
+   "longitude": -8.33678,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "fontao",
+   "name": "Fontao",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": null,
+   "latitude": 40.57329,
+   "longitude": -8.34827,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "igreja",
+   "name": "Igreja",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-376"
+   ],
+   "latitude": 40.5686,
+   "longitude": -8.36698,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "massadas",
+   "name": "Massadas",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-377"
+   ],
+   "latitude": 40.57775,
+   "longitude": -8.36522,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "redonda-castanheira-do-vouga",
+   "name": "Redonda",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-378"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "serra-de-baixo",
+   "name": "Serra de Baixo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-370"
+   ],
+   "latitude": 40.59934,
+   "longitude": -8.32803,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "serra-de-cima",
+   "name": "Serra de Cima",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-381"
+   ],
+   "latitude": 40.60812,
+   "longitude": -8.31961,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "talhada",
+   "name": "Talhada",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-379"
+   ],
+   "latitude": 40.57186,
+   "longitude": -8.35582,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-da-galega",
+   "name": "Vale da Galega",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Castanheira do Vouga",
+   "historical_parish": "Castanheira do Vouga",
+   "postal_codes": [
+    "3750-380"
+   ],
+   "latitude": 40.57066,
+   "longitude": -8.37069,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casainho-de-baixo",
+   "name": "Casainho de Baixo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-401"
+   ],
+   "latitude": 40.57339,
+   "longitude": -8.47121,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casal-de-alvaro",
+   "name": "Casal de Álvaro",
+   "aliases": [
+    "Casal D'Alvaro",
+    "Casal d'Álvaro",
+    "Casal de Alvaro"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-402"
+   ],
+   "latitude": 40.58078,
+   "longitude": -8.48562,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "espinhel",
+   "name": "Espinhel",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-403",
+    "3750-989"
+   ],
+   "latitude": 40.56887,
+   "longitude": -8.49007,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "oronhe",
+   "name": "Oronhe",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-404"
+   ],
+   "latitude": 40.57527,
+   "longitude": -8.47779,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "paradela",
+   "name": "Paradela",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-405"
+   ],
+   "latitude": 40.54782,
+   "longitude": -8.48749,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "piedade",
+   "name": "Piedade",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": [
+    "3750-406"
+   ],
+   "latitude": 40.55774,
+   "longitude": -8.49106,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pista-do-salgueiro",
+   "name": "Pista do Salgueiró",
+   "aliases": [
+    "Pista do Salgueiro"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": null,
+   "latitude": 40.58712,
+   "longitude": -8.47328,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "freguesia historique déduite du lugar le plus proche (Casal de Álvaro, à 1,3 km)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-do-morangal",
+   "name": "Quinta do Morangal",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "postal_codes": null,
+   "latitude": 40.56279,
+   "longitude": -8.48854,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "freguesia historique déduite du lugar le plus proche (Piedade, à 0,6 km)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vascos",
+   "name": "Vascos",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Espinhel",
+   "other_historical_parishes": [
+    "Recardães"
+   ],
+   "other_current_parishes": [],
+   "postal_codes": [
+    "3750-407",
+    "3750-713"
+   ],
+   "latitude": 40.56583,
+   "longitude": -8.48083,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Espinhel ; une désignation CTT sur les deux blocs (3750-407 à 3750-713).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bico",
+   "name": "Bico",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": 40.57612,
+   "longitude": -8.53605,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cepo-mouro",
+   "name": "Cepo Mouro",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": 40.57542,
+   "longitude": -8.53093,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cocao",
+   "name": "Coção",
+   "aliases": [
+    "Cocao"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": 40.57103,
+   "longitude": -8.53542,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "fermentelos",
+   "name": "Fermentelos",
+   "aliases": [],
+   "type": "town",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": [
+    "3750-420",
+    "3753-304"
+   ],
+   "latitude": 40.56912,
+   "longitude": -8.52583,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "porto-da-minhoteira",
+   "name": "Porto da Minhoteira",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": 40.57589,
+   "longitude": -8.52298,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lamas-do-vouga",
+   "name": "Lamas do Vouga",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "postal_codes": [
+    "3750-551"
+   ],
+   "latitude": 40.63497,
+   "longitude": -8.47166,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "marnel",
+   "name": "Marnel",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "postal_codes": [
+    "3750-551"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "ctt",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pedacaes",
+   "name": "Pedaçães",
+   "aliases": [
+    "Pedacaes"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "other_historical_parishes": [
+    "Trofa"
+   ],
+   "other_current_parishes": [],
+   "postal_codes": [
+    "3750-552",
+    "3750-774"
+   ],
+   "latitude": 40.62523,
+   "longitude": -8.46994,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Lamas do Vouga ; une désignation CTT sur les deux blocs (3750-552 à 3750-774).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vila-verde",
+   "name": "Vila Verde",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vouga",
+   "name": "Vouga",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Lamas do Vouga",
+   "postal_codes": [
+    "3750-602"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "note": "CTT : codes postaux 3750-602 dans le bloc de Macinhata do Vouga.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalho",
+   "name": "Carvalho",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Macieira de Alcoba",
+   "postal_codes": [
+    "3750-561"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "macieira-de-alcoba",
+   "name": "Macieira de Alcoba",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Macieira de Alcoba",
+   "postal_codes": [
+    "3750-561"
+   ],
+   "latitude": 40.62083,
+   "longitude": -8.27418,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ribeiro",
+   "name": "Ribeiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Macieira de Alcoba",
+   "postal_codes": [
+    "3750-561"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "urgueira",
+   "name": "Urgueira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Macieira de Alcoba",
+   "postal_codes": [
+    "3750-562"
+   ],
+   "latitude": 40.61542,
+   "longitude": -8.24846,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alombada",
+   "name": "Alombada",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-581"
+   ],
+   "latitude": 40.68123,
+   "longitude": -8.40831,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "arrota-da-moita",
+   "name": "Arrôta da Moita",
+   "aliases": [
+    "Arrota da Moita"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "beco",
+   "name": "Beco",
+   "aliases": [
+    "Béco"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-582",
+    "3750-876"
+   ],
+   "latitude": 40.65195,
+   "longitude": -8.43935,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhal-macinhata-do-vouga",
+   "name": "Carvalhal",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvoeiro",
+   "name": "Carvoeiro",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-603"
+   ],
+   "latitude": 40.68189,
+   "longitude": -8.4364,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cavada-nova",
+   "name": "Cavada Nova",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-604"
+   ],
+   "latitude": 40.67887,
+   "longitude": -8.47046,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cavadas-de-cima",
+   "name": "Cavadas de Cima",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-586"
+   ],
+   "latitude": 40.64026,
+   "longitude": -8.44885,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "chas",
+   "name": "Chãs",
+   "aliases": [
+    "Chas"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-587"
+   ],
+   "latitude": 40.67448,
+   "longitude": -8.42076,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cova",
+   "name": "Cova",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "foz-macinhata-do-vouga",
+   "name": "Foz",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": 40.69052,
+   "longitude": -8.41851,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "jafafe-de-baixo",
+   "name": "Jafafe de Baixo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-590"
+   ],
+   "latitude": 40.66867,
+   "longitude": -8.45884,
+   "coordinates_note": "nœud OSM « Jafafe », commun à plusieurs lugares",
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "jafafe-de-cima",
+   "name": "Jafafe de Cima",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-591"
+   ],
+   "latitude": 40.66867,
+   "longitude": -8.45884,
+   "coordinates_note": "nœud OSM « Jafafe », commun à plusieurs lugares",
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lameiro",
+   "name": "Lameiro",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-589"
+   ],
+   "latitude": 40.64594,
+   "longitude": -8.46647,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "macida",
+   "name": "Macida",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-592"
+   ],
+   "latitude": 40.63918,
+   "longitude": -8.44397,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "macinhata-do-vouga",
+   "name": "Macinhata do Vouga",
+   "aliases": [],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-588",
+    "3753-303"
+   ],
+   "latitude": 40.6554,
+   "longitude": -8.45353,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "mata-do-carvoeiro",
+   "name": "Mata do Carvoeiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "mesa-do-vouga",
+   "name": "Mesa do Vouga",
+   "aliases": [
+    "Mesa"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-594"
+   ],
+   "latitude": 40.64187,
+   "longitude": -8.46053,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "moita",
+   "name": "Moita",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-595"
+   ],
+   "latitude": 40.67115,
+   "longitude": -8.39197,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pontilhao",
+   "name": "Pontilhão",
+   "aliases": [
+    "Pontilhao"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-589"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa",
+   "name": "Póvoa",
+   "aliases": [
+    "Povoa"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "serem-de-baixo",
+   "name": "Serém de Baixo",
+   "aliases": [
+    "Serem de Baixo"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-598"
+   ],
+   "latitude": 40.65619,
+   "longitude": -8.47357,
+   "coordinates_note": "nœud OSM « Serém », commun à plusieurs lugares",
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "serem-de-cima",
+   "name": "Serém de Cima",
+   "aliases": [
+    "Serem de Cima"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-599"
+   ],
+   "latitude": 40.65619,
+   "longitude": -8.47357,
+   "coordinates_note": "nœud OSM « Serém », commun à plusieurs lugares",
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sernada-do-vouga",
+   "name": "Sernada do Vouga",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-600"
+   ],
+   "latitude": 40.67278,
+   "longitude": -8.45123,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "soutelo",
+   "name": "Soutelo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Macinhata do Vouga",
+   "historical_parish": "Macinhata do Vouga",
+   "postal_codes": [
+    "3750-601"
+   ],
+   "latitude": 40.66748,
+   "longitude": -8.43649,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ois-da-ribeira",
+   "name": "Óis da Ribeira",
+   "aliases": [
+    "Ois da Ribeira"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Óis da Ribeira",
+   "postal_codes": [
+    "3750-650"
+   ],
+   "latitude": 40.58239,
+   "longitude": -8.50364,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "a-dos-ferreiros",
+   "name": "Á-dos-Ferreiros",
+   "aliases": [
+    "A-dos-Ferreiros"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-801"
+   ],
+   "latitude": 40.62221,
+   "longitude": -8.3793,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "CTT : codes postaux 3750-801 dans le bloc de Valongo do Vouga.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "bairro-doutor-correia-de-sousa",
+   "name": "Bairro Doutor Correia de Sousa",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": null,
+   "latitude": 40.62906,
+   "longitude": -8.37188,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "freguesia historique déduite du lugar le plus proche (Á-dos-Ferreiros, à 1,0 km)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "barrosa",
+   "name": "Barrosa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-671"
+   ],
+   "latitude": 40.6217,
+   "longitude": -8.3419,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabeco-do-cao",
+   "name": "Cabeço do Cão",
+   "aliases": [
+    "Cabeço Cão",
+    "Cabeça de Cão",
+    "Cabeco do Cao"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-672"
+   ],
+   "latitude": 40.6251,
+   "longitude": -8.3166,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cambra",
+   "name": "Cambra",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-673"
+   ],
+   "latitude": 40.61067,
+   "longitude": -8.36537,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhal",
+   "name": "Carvalhal",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-700"
+   ],
+   "latitude": 40.59927,
+   "longitude": -8.30819,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casal",
+   "name": "Casal",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-674"
+   ],
+   "latitude": 40.61659,
+   "longitude": -8.36508,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "chousinha",
+   "name": "Chousinha",
+   "aliases": [
+    "Chouzinha"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-675"
+   ],
+   "latitude": 40.63163,
+   "longitude": -8.34816,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "horta-nova",
+   "name": "Horta Nova",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-676"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "ctt",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "junqueiro",
+   "name": "Junqueiro",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "other_historical_parishes": [
+    "Valongo do Vouga"
+   ],
+   "other_current_parishes": [
+    "Valongo do Vouga"
+   ],
+   "postal_codes": [
+    "3750-676",
+    "3750-875"
+   ],
+   "latitude": 40.61841,
+   "longitude": -8.38755,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Préstimo ; une désignation CTT sur les deux blocs (3750-676 à 3750-875) ; nœud OSM à Valongo do Vouga.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lourizela",
+   "name": "Lourizela",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-677"
+   ],
+   "latitude": 40.64089,
+   "longitude": -8.31717,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pousadas",
+   "name": "Pousadas",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-678"
+   ],
+   "latitude": 40.61877,
+   "longitude": -8.32034,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "prestimo",
+   "name": "Préstimo",
+   "aliases": [
+    "Prestimo"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-679"
+   ],
+   "latitude": 40.62543,
+   "longitude": -8.33648,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-da-serrascosa",
+   "name": "Quinta da Serrascosa",
+   "aliases": [
+    "Serrascosa"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-683"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-das-hortas",
+   "name": "Quinta das Hortas",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-680"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-do-pereiro",
+   "name": "Quinta do Pereiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-681"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "rio-de-macas",
+   "name": "Rio de Maçãs",
+   "aliases": [
+    "Rio de Maças",
+    "Rio de Macas"
+   ],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-701"
+   ],
+   "latitude": 40.60659,
+   "longitude": -8.29912,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "salgueiro",
+   "name": "Salgueiro",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-682"
+   ],
+   "latitude": 40.6259,
+   "longitude": -8.29874,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sernada",
+   "name": "Sernada",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-684"
+   ],
+   "latitude": 40.60742,
+   "longitude": -8.37378,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sernadinha",
+   "name": "Sernadinha",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-684"
+   ],
+   "latitude": 40.6034,
+   "longitude": -8.34746,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-de-egua",
+   "name": "Vale de Égua",
+   "aliases": [
+    "Vale Égua",
+    "Vale de Egua"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-687"
+   ],
+   "latitude": 40.6439,
+   "longitude": -8.30102,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-lobo",
+   "name": "Vale do Lobo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-686"
+   ],
+   "latitude": 40.60832,
+   "longitude": -8.34876,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ventoso",
+   "name": "Ventoso",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Préstimo e Macieira de Alcoba",
+   "historical_parish": "Préstimo",
+   "postal_codes": [
+    "3750-690"
+   ],
+   "latitude": 40.64061,
+   "longitude": -8.34708,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alem-da-ponte",
+   "name": "Além da Ponte",
+   "aliases": [
+    "Alem da Ponte"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": null,
+   "latitude": 40.56987,
+   "longitude": -8.44867,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "freguesia historique déduite du lugar le plus proche (Recardães, à 1,1 km)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "alto-do-rio",
+   "name": "Alto do Rio",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-170"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "brejo",
+   "name": "Brejo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-711"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casainho-de-cima",
+   "name": "Casainho de Cima",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-712"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "corga",
+   "name": "Corga",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "crasto-dalem",
+   "name": "Crasto D'além",
+   "aliases": [
+    "Crasto d´Alem",
+    "Crasto d'Além",
+    "Crasto D'alem"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-713"
+   ],
+   "latitude": 40.56231,
+   "longitude": -8.47903,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "crasto-sao-jorge",
+   "name": "Crasto São Jorge",
+   "aliases": [
+    "Crasto de São Jorge",
+    "Crasto Sao Jorge"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-713"
+   ],
+   "latitude": 40.56582,
+   "longitude": -8.47675,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "ferreiros",
+   "name": "Ferreirós",
+   "aliases": [
+    "Ferreiros"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-716"
+   ],
+   "latitude": 40.5574,
+   "longitude": -8.47181,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "fujacos",
+   "name": "Fujacos",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-717"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "miradouro",
+   "name": "Miradouro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-718"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "pinheiro-manso",
+   "name": "Pinheiro Manso",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-719"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-carvalha",
+   "name": "Póvoa Carvalha",
+   "aliases": [
+    "Póvoa da Carvalha",
+    "Povoa Carvalha"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-720"
+   ],
+   "latitude": 40.55871,
+   "longitude": -8.46039,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-da-laceira",
+   "name": "Póvoa da Laceira",
+   "aliases": [
+    "Póvoa das Laceiras",
+    "Povoa da Laceira"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-722"
+   ],
+   "latitude": 40.56047,
+   "longitude": -8.46946,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-igreja",
+   "name": "Póvoa Igreja",
+   "aliases": [
+    "Póvoa da Igreja",
+    "Povoa Igreja"
+   ],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-721",
+    "3754-604"
+   ],
+   "latitude": 40.56415,
+   "longitude": -8.46399,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-marta",
+   "name": "Póvoa Marta",
+   "aliases": [
+    "Povoa Marta"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-723"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-poco",
+   "name": "Póvoa Poço",
+   "aliases": [
+    "Povoa Poco"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-724"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-do-barao",
+   "name": "Quinta do Barão",
+   "aliases": [
+    "Quinta do Barao"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": null,
+   "latitude": 40.56095,
+   "longitude": -8.46189,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "freguesia historique déduite du lugar le plus proche (Póvoa Carvalha, à 0,3 km)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "randam",
+   "name": "Randam",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "other_historical_parishes": [
+    "Águeda"
+   ],
+   "other_current_parishes": [
+    "Águeda"
+   ],
+   "postal_codes": [
+    "3750-331",
+    "3750-725"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Recardães ; Wikipédia : Águeda ; une désignation CTT sur les deux blocs (3750-331 à 3750-725).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "raso-de-paredes",
+   "name": "Raso de Paredes",
+   "aliases": [],
+   "type": "locality",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "other_historical_parishes": [
+    "Águeda"
+   ],
+   "other_current_parishes": [
+    "Águeda"
+   ],
+   "postal_codes": [
+    "3750-170"
+   ],
+   "latitude": 40.58468,
+   "longitude": -8.46383,
+   "source": [
+    "ctt",
+    "osm",
+    "pedido"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "note": "Lieu à cheval : un nœud OSM dans chaque freguesia ; CTT 3750-170 (codes de la ville).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "recardaes",
+   "name": "Recardães",
+   "aliases": [
+    "Recardaes"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-726"
+   ],
+   "latitude": 40.5688,
+   "longitude": -8.46183,
+   "source": [
+    "camara",
+    "ctt",
+    "osm"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-do-senhor",
+   "name": "Vale do Senhor",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Recardães e Espinhel",
+   "historical_parish": "Recardães",
+   "postal_codes": [
+    "3750-727"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aldeia",
+   "name": "Aldeia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": [
+    "3750-743",
+    "3750-757"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "barrosinha",
+   "name": "Barrosinha",
+   "aliases": [
+    "Barrosinhas"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": null,
+   "latitude": 40.59663,
+   "longitude": -8.46114,
+   "source": [
+    "camara",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhais",
+   "name": "Carvalhais",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "fontinha",
+   "name": "Fontinha",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": [
+    "3750-741"
+   ],
+   "latitude": 40.60495,
+   "longitude": -8.50102,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "segadaes",
+   "name": "Segadães",
+   "aliases": [
+    "Segadaes"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": [
+    "3750-742"
+   ],
+   "latitude": 40.60635,
+   "longitude": -8.48846,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale",
+   "name": "Vale",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Segadães",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "almear",
+   "name": "Almear",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": [
+    "3750-751"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cabanoes",
+   "name": "Cabanões",
+   "aliases": [
+    "Cabanoes"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": [
+    "3750-752"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "travasso",
+   "name": "Travassô",
+   "aliases": [
+    "Travasso"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": [
+    "3750-755",
+    "3754-601"
+   ],
+   "latitude": 40.59952,
+   "longitude": -8.51302,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "travasso-de-baixo",
+   "name": "Travassô de Baixo",
+   "aliases": [
+    "Travasso de Baixo"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": [
+    "3750-754"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "travasso-de-cima",
+   "name": "Travassô de Cima",
+   "aliases": [
+    "Travasso de Cima"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carrasqueiras",
+   "name": "Carrasqueiras",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cheira",
+   "name": "Cheira",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": [
+    "3750-774"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "covelas",
+   "name": "Covelas",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": [
+    "3750-774"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "crastovaes",
+   "name": "Crastovães",
+   "aliases": [
+    "Crastovaes"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": [
+    "3750-775"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "mourisca-do-vouga",
+   "name": "Mourisca do Vouga",
+   "aliases": [],
+   "type": "town",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": [
+    "3750-744",
+    "3750-997"
+   ],
+   "latitude": 40.60714,
+   "longitude": -8.46436,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "CTT : codes postaux 3750-744 à 3750-997 dans le bloc de Segadães.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sao-sebastiao",
+   "name": "São Sebastião",
+   "aliases": [
+    "S. Sebastião",
+    "Sao Sebastiao"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "trofa-agueda",
+   "name": "Trofa",
+   "aliases": [
+    "Trofa (Águeda)",
+    "Trofa de Águeda"
+   ],
+   "type": "village",
+   "type_source": "osm",
+   "current_parish": "Trofa, Segadães e Lamas do Vouga",
+   "historical_parish": "Trofa",
+   "postal_codes": [
+    "3750-790",
+    "3750-791"
+   ],
+   "latitude": 40.61167,
+   "longitude": -8.47665,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "note": "Ne pas confondre avec le município da Trofa (distrito do Porto).",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "a-do-fernando",
+   "name": "A-do-Fernando",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aguieira",
+   "name": "Aguieira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-761",
+    "3750-883"
+   ],
+   "latitude": 40.61179,
+   "longitude": -8.43802,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "aldeia-valongo-do-vouga",
+   "name": "Aldeia",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-803"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "arrancada-do-vouga",
+   "name": "Arrancada do Vouga",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-804",
+    "3750-849"
+   ],
+   "latitude": 40.61649,
+   "longitude": -8.42981,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "brunhido",
+   "name": "Brunhido",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-811",
+    "3754-503"
+   ],
+   "latitude": 40.63111,
+   "longitude": -8.43017,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cadaveira",
+   "name": "Cadaveira",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-812"
+   ],
+   "latitude": 40.63621,
+   "longitude": -8.37741,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhal-da-portela",
+   "name": "Carvalhal da Portela",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "other_historical_parishes": [
+    "Macinhata do Vouga"
+   ],
+   "other_current_parishes": [
+    "Macinhata do Vouga"
+   ],
+   "postal_codes": [
+    "3750-583",
+    "3750-597"
+   ],
+   "latitude": 40.63563,
+   "longitude": -8.45211,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Lieu à cheval : Câmara : Valongo do Vouga, et « (parte) » à Macinhata do Vouga ; OSM à Valongo ; CTT 3750-583 à 3750-597.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "carvalhosa",
+   "name": "Carvalhosa",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-818"
+   ],
+   "latitude": 40.61857,
+   "longitude": -8.44934,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "casais-valongo-do-vouga",
+   "name": "Casais",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "seulement Wikipédia ; homonyme possible de Casais (Borralha)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cavadas-de-baixo",
+   "name": "Cavadas de Baixo",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-585"
+   ],
+   "latitude": 40.63665,
+   "longitude": -8.44779,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "CTT : codes postaux 3750-585 dans le bloc de Macinhata do Vouga.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cavadinhas",
+   "name": "Cavadinhas",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "covao",
+   "name": "Covão",
+   "aliases": [
+    "Covao"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": 40.60205,
+   "longitude": -8.44414,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "cumeada",
+   "name": "Cumeada",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-802",
+    "3750-887"
+   ],
+   "latitude": 40.60771,
+   "longitude": -8.43764,
+   "source": [
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "espinheiros",
+   "name": "Espinheiros",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-829"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "fermentoes",
+   "name": "Fermentões",
+   "aliases": [
+    "Fermentoes"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-822"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "gandara",
+   "name": "Gândara",
+   "aliases": [
+    "Gandara"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-825"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lanheses",
+   "name": "Lanheses",
+   "aliases": [
+    "Lanhezes"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-824"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "lavagadas",
+   "name": "Lavagadas",
+   "aliases": [
+    "Luvegadas (Santa Rita)",
+    "Santa Rita"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-833"
+   ],
+   "latitude": 40.62306,
+   "longitude": -8.45029,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "moutedo",
+   "name": "Moutedo",
+   "aliases": [
+    "Moitedo"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-825"
+   ],
+   "latitude": 40.65211,
+   "longitude": -8.38174,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "outeiro-valongo-do-vouga",
+   "name": "Outeiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "paco",
+   "name": "Paço",
+   "aliases": [
+    "Paco"
+   ],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-827"
+   ],
+   "latitude": 40.62317,
+   "longitude": -8.43016,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "picadas",
+   "name": "Picadas",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "povoa-do-espirito-santo",
+   "name": "Póvoa do Espírito Santo",
+   "aliases": [
+    "Póvoa do Espirito Santo",
+    "Povoa do Espirito Santo"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-829",
+    "3750-995"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta",
+   "name": "Quintã",
+   "aliases": [
+    "Quinta"
+   ],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "quinta-da-loba",
+   "name": "Quinta da Loba",
+   "aliases": [],
+   "type": "neighbourhood",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": 40.61929,
+   "longitude": -8.41299,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "redonda",
+   "name": "Redonda",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-830"
+   ],
+   "latitude": 40.65332,
+   "longitude": -8.41847,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sabugal",
+   "name": "Sabugal",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-831"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "salgueiro-valongo-do-vouga",
+   "name": "Salgueiro",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-832"
+   ],
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "ctt",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "sobreiro",
+   "name": "Sobreiro",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-834"
+   ],
+   "latitude": 40.62353,
+   "longitude": -8.39936,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "toural",
+   "name": "Toural",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-835"
+   ],
+   "latitude": 40.62547,
+   "longitude": -8.4569,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "val-covo",
+   "name": "Val Covo",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "camara",
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-das-figueiras",
+   "name": "Vale das Figueiras",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": 40.60932,
+   "longitude": -8.4493,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "vale-de-silvares",
+   "name": "Vale de Silvares",
+   "aliases": [],
+   "type": "place",
+   "type_source": "default",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": null,
+   "latitude": null,
+   "longitude": null,
+   "source": [
+    "wikipedia"
+   ],
+   "verified": false,
+   "to_verify": "une seule source",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "valongo-do-vouga",
+   "name": "Valongo do Vouga",
+   "aliases": [
+    "Valongo"
+   ],
+   "type": "town",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-836"
+   ],
+   "latitude": 40.6276,
+   "longitude": -8.44373,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "veiga",
+   "name": "Veiga",
+   "aliases": [],
+   "type": "hamlet",
+   "type_source": "osm",
+   "current_parish": "Valongo do Vouga",
+   "historical_parish": "Valongo do Vouga",
+   "postal_codes": [
+    "3750-837"
+   ],
+   "latitude": 40.6104,
+   "longitude": -8.42754,
+   "source": [
+    "camara",
+    "ctt",
+    "osm",
+    "wikipedia",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "zona-industrial-da-giesteira",
+   "name": "Zona Industrial da Giesteira",
+   "aliases": [
+    "Espaço de Atividades Económicas da Giesteira"
+   ],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "postal_codes": [
+    "3750-325"
+   ],
+   "latitude": 40.58187,
+   "longitude": -8.41177,
+   "source": [
+    "osm",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "zona-industrial-en-1-norte",
+   "name": "Zona Industrial EN 1 Norte",
+   "aliases": [
+    "Espaço de Atividades Económicas EN1 Norte"
+   ],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Águeda",
+   "historical_parish": "Águeda",
+   "other_current_parishes": [
+    "Valongo do Vouga",
+    "Recardães e Espinhel",
+    "Trofa, Segadães e Lamas do Vouga",
+    "Travassô e Óis da Ribeira"
+   ],
+   "postal_codes": [
+    "3750-301",
+    "3753-305"
+   ],
+   "latitude": 40.59159,
+   "longitude": -8.46041,
+   "source": [
+    "osm",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Le polygone OSM touche aussi Valongo do Vouga, Recardães e Espinhel, Trofa, Segadães e Lamas do Vouga, Travassô e Óis da Ribeira ; freguesia principale retenue : Águeda.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "zona-industrial-en-1-sul",
+   "name": "Zona Industrial EN 1 Sul",
+   "aliases": [
+    "Espaço de Atividades Económicas EN1 Sul"
+   ],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Barrô",
+   "historical_parish": "Barrô",
+   "other_current_parishes": [
+    "Aguada de Cima",
+    "Borralha",
+    "Recardães e Espinhel",
+    "Aguada de Baixo"
+   ],
+   "postal_codes": [
+    "3750-353",
+    "3750-872"
+   ],
+   "latitude": 40.53491,
+   "longitude": -8.44615,
+   "source": [
+    "osm",
+    "ctt",
+    "pedido"
+   ],
+   "verified": true,
+   "note": "Le polygone OSM touche aussi Aguada de Cima, Borralha, Recardães e Espinhel, Aguada de Baixo ; freguesia principale retenue : Barrô.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "parque-empresarial-do-casarao",
+   "name": "Parque Empresarial do Casarão",
+   "aliases": [
+    "PEC"
+   ],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Borralha",
+   "historical_parish": "Borralha",
+   "other_current_parishes": [
+    "Aguada de Cima",
+    "Belazaima do Chão"
+   ],
+   "postal_codes": null,
+   "latitude": 40.54896,
+   "longitude": -8.39873,
+   "source": [
+    "osm",
+    "documentos"
+   ],
+   "references": [
+    "https://apambiente.pt/sites/default/files/_SNIAMB_Avaliacao_Gestao_Ambiental/AAE/Declaracoes_ambientais/DA%20AAE433%20PP%20Parque%20Empresarial%20do%20Casar%C3%A3o.pdf",
+    "https://www.cm-agueda.pt/cmagueda/uploads/writer_file/document/9101/hasta_publica_programa_procedimento.pdf"
+   ],
+   "verified": true,
+   "note": "Le polygone OSM touche aussi Aguada de Cima, Belazaima do Chão ; freguesia principale retenue : Borralha.",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "espaco-de-atividades-economicas-de-fermentelos",
+   "name": "Espaço de Atividades Económicas de Fermentelos",
+   "aliases": [],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Fermentelos",
+   "historical_parish": "Fermentelos",
+   "postal_codes": null,
+   "latitude": 40.558,
+   "longitude": -8.54688,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source (OSM)",
+   "seo_page_url": null
+  },
+  {
+   "municipality": "Águeda",
+   "district": "Aveiro",
+   "slug": "espaco-de-atividades-economicas-de-travasso",
+   "name": "Espaço de Atividades Económicas de Travassô",
+   "aliases": [],
+   "type": "industrial_area",
+   "type_source": "osm",
+   "current_parish": "Travassô e Óis da Ribeira",
+   "historical_parish": "Travassô",
+   "postal_codes": null,
+   "latitude": 40.59438,
+   "longitude": -8.489,
+   "source": [
+    "osm"
+   ],
+   "verified": false,
+   "to_verify": "une seule source (OSM)",
+   "seo_page_url": null
+  }
+ ],
+ "excluded": {
+  "extinct_places": [
+   "Arrável (Valongo do Vouga)",
+   "Beco de Baixo (Valongo do Vouga)",
+   "Chousa (Valongo do Vouga)",
+   "Crestêlo (Valongo do Vouga)",
+   "Farelanes (Valongo do Vouga)",
+   "Pedra Salgueira ou Pé da Salgueira (Valongo do Vouga)",
+   "Ribeiro (Valongo do Vouga)",
+   "Troviscal (Valongo do Vouga)",
+   "Viade (Valongo do Vouga)"
+  ],
+  "unnamed_or_outside_industrial_areas": [
+   "Zona Industrial de Oiã [Fermentelos] way/239250266",
+   "Espaço Atividades Economicas [Belazaima do Chão] way/164427581",
+   "Espaço Atividades Economicas [Barrô] way/164427578",
+   "Espaço Atividades Economicas [Agadão] way/164427577"
+  ]
+ }
+}

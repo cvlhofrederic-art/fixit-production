@@ -151,6 +151,16 @@ export const DATA_ZONA_DISTRITOS = '2026-10-28'
 export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
 
 /**
+ * Page ville d'Águeda (/pt/cidade/agueda/) : sections « Desafios de construção » et « Freguesias » réécrites avec des faits
+ * sourcés et des lieux vérifiés dans la base géographique du concelho (data/seo/agueda-localidades.json, demande du
+ * propriétaire du 06/12/2026). Date de cette seule page : ses pages métier x ville et de concelho ne changent pas (la
+ * correction « Gandra » → « Gândara » de la page limpeza de terrenos est orthographique : la ficha de la Câmara écrit
+ * « Gandra », sa page « Lugares », les CTT et la Wikipédia « Gândara »). Jour de la mise en production, consigné dans
+ * docs/seo/journal-pt.md ; `contentUpdatedAt` de la ville (lib/data/seo-pages-data.ts) porte la même date (test).
+ */
+export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
+
+/**
  * Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté à la grille le 06/12/2026, à la demande du propriétaire
  * (« tout ce qu'on fait sur Porto ») : 23e ville de CITIES. Pages datées de ce jour, et seulement elles :
  * - les 21 pages métier x ville de Ponte de Lima et sa page ville (nouvelles) ;
@@ -163,7 +173,7 @@ export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
  *   repris par les pages concelho, qui n'affichent pas la zone) ne change pas.
  * Les pages de la grille des autres villes et les pages concelho ne changent pas (leurs liens et leurs ancres restent les
  * mêmes) ; les articles de blog non plus (seul le texte d'appel commun du gabarit dit la zone, leur contenu ne change pas).
- * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967 et #969) ; ne plus l'avancer.
+ * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967, #970 et #969) ; ne plus l'avancer.
  */
 export const DATA_PONTE_DE_LIMA = '2026-12-07'
 

@@ -16,7 +16,7 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { DATAS_PT, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
@@ -264,12 +264,14 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
 
   // Les pages ville couvertes par des services de district (leur distrito, ou la ville elle-même : Ponte de Lima) les lient
   // (carte « Serviços disponíveis ») : date des liens ; la page ville d'un concelho qui a des pages de service propres (Águeda :
-  // freguesias corrigées, section qui les lie) prend la plus récente de cette date et de celle de ses pages ; celle d'une ville
-  // ajoutée à la grille (ABERTURA_CIDADE), au plus tôt le jour de son ajout. Le hub /pt/cidade/ liste toutes les villes.
+  // freguesias corrigées, section qui les lie) prend la plus récente de cette date et de celle de ses pages (Águeda : aussi sa
+  // réécriture avec la base géographique, DATA_CIDADE_AGUEDA_LOCALIDADES) ; celle d'une ville ajoutée à la grille
+  // (ABERTURA_CIDADE), au plus tôt le jour de son ajout. Le hub /pt/cidade/ liste toutes les villes.
   const dataCidade = (city: CityData): string => {
     const cobertos = SERVICOS_DISTRITO.filter((s) => cobreLocal(s, city)).map((s) => s.slug)
     const ligacoes = cobertos.length ? dataLigacoesConcelho(city.slug, cobertos) : ''
     const abertura = ABERTURA_CIDADE[city.slug] ?? ''
+    if (city.slug === 'agueda') return maisRecente([DATA_PAGINAS_AGUEDA, DATA_CIDADE_AGUEDA_LOCALIDADES, ligacoes, abertura])
     if (CIDADES_PAGINAS_CONCELHO.has(city.slug)) return maisRecente([DATA_PAGINAS_AGUEDA, ligacoes, abertura])
     return maisRecente([ligacoes || DATAS_PT.cidades, abertura])
   }

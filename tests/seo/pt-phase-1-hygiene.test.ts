@@ -20,12 +20,12 @@ import { tituloComCidade, METIERS_URGENCIA, URGENCIA_NO_TEXTO, fraseUrgenciasEnc
 import {
   SUFIXO_MARCA, TITULO_MAX, DESCRICAO_MAX, tituloBlog, nomeDistrito,
   tituloServico, descricaoServico,
-  tituloPertoDeMim, descricaoPertoDeMim, tituloCidade, descricaoCidade,
+  tituloPertoDeMim, descricaoPertoDeMim, tituloCidade, descricaoCidade, zonaGrelhaCurta,
 } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { FICHIERS_SITEMAP_PT, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -192,9 +192,13 @@ describe('1.4 titres et descriptions de la grille (527 pages depuis Ponte de Lim
     expect(doublons).toEqual([])
   })
 
-  it('chaque description tient en 155 caractères, cite la ville ou la zone et un fait réel (freguesias, habitants, concelhos)', () => {
+  it('chaque description tient en 155 caractères, cite la ville ou la zone et un fait réel (freguesias, habitants, concelhos ; hubs : zone nommée)', () => {
+    // Hubs : quand la zone chiffrée (« 22 concelhos do Porto, Braga e Aveiro e em Ponte de Lima ») ne laisse pas la place au
+    // numéro de téléphone, la zone nommée (« Porto, Braga, Aveiro e Ponte de Lima ») tient lieu de fait (descricaoPertoDeMim).
+    const fait = (chemin: string, d: string) =>
+      /(freguesias|habitantes|concelhos)/.test(d) || (chemin.startsWith('perto-de-mim/') && d.includes(zonaGrelhaCurta()))
     const fautives = descriptions
-      .filter(([, d]) => d.length > DESCRICAO_MAX || d.length < DESCRICAO_MIN || !/(freguesias|habitantes|concelhos)/.test(d))
+      .filter(([chemin, d]) => d.length > DESCRICAO_MAX || d.length < DESCRICAO_MIN || !fait(chemin, d))
       .map(([chemin, d]) => `${chemin} : « ${d} » (${d.length})`)
     expect(fautives).toEqual([])
   })
@@ -322,7 +326,9 @@ describe('1.4 titres et descriptions de la grille (527 pages depuis Ponte de Lim
       const entree = cidades.find((u) => u.url === `${BASE}/pt/cidade/${city.slug}/`)
       const doDistrito = SERVICOS_DISTRITO.filter((s) => cobreDistrito(s, city.distrito) || s.concelhos.includes(city.slug)).map((s) => s.slug)
       const ligacoes = doDistrito.length ? dataLigacoesConcelho(city.slug, doDistrito) : ''
-      const attendue = villesConcelho.has(city.slug) ? [DATA_PAGINAS_AGUEDA, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
+      // Page ville d'Águeda : aussi ses sections réécrites avec la base géographique (DATA_CIDADE_AGUEDA_LOCALIDADES).
+      const propres = city.slug === 'agueda' ? [DATA_PAGINAS_AGUEDA, DATA_CIDADE_AGUEDA_LOCALIDADES] : [DATA_PAGINAS_AGUEDA]
+      const attendue = villesConcelho.has(city.slug) ? [...propres, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
       // Ponte de Lima : page ville créée le jour de son ajout.
       expect(entree?.lastModified, city.slug).toBe(city.slug === 'ponte-de-lima' ? DATA_PONTE_DE_LIMA : attendue)
     }
