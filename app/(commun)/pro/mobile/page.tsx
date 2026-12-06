@@ -10,6 +10,7 @@ import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
+import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -1409,12 +1410,14 @@ export default function MobileDashboard() {
     setMsgSending(false)
   }
 
+  // « Validation automatique des RDV » : jusqu'au 06/12/2026, l'interrupteur basculait avant l'écriture, dont le
+  // résultat n'était pas lu (un refus ou une coupure du réseau le laissaient basculé, rien d'enregistré, sans un mot).
+  // Il ne bascule plus qu'une fois la valeur enregistrée ; un échec se dit dans la langue de l'écran. Écriture commune
+  // avec le tableau de bord (lib/agenda/validation-automatique.ts).
   const toggleAutoAccept = async () => {
+    if (!artisan) return
     const v = !autoAccept
-    setAutoAccept(v)
-    if (artisan) {
-      await supabase.from('profiles_artisan').update({ auto_accept: v }).eq('id', artisan.id)
-    }
+    if (await enregistrerValidationAuto(artisan.id, v, locale === 'pt')) setAutoAccept(v)
   }
 
   const toggleDayAvailability = async (day: number) => {
