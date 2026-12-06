@@ -4,12 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATISATIONS_PAR_ROLE } from '@/components/administrateur-judiciaire/data/automatisations'
+import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { SuiviDossiersModule } from '@/components/administrateur-judiciaire/modules/cabinet/SuiviDossiersModule'
 import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
 import { TableauDeBordModule } from '@/components/administrateur-judiciaire/modules/mandat/TableauDeBordModule'
 import { CoproprietesModule } from '@/components/administrateur-judiciaire/modules/patrimoine/CoproprietesModule'
 import { Fiche360CoproprieteModule } from '@/components/administrateur-judiciaire/modules/pilotage/Fiche360CoproprieteModule'
 import { RoleCabinetContext } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
+import { teinteEcheance } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
@@ -25,8 +27,12 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * Décision du 02/12/2026 (PR 927, point 3) : la pastille du mandat s'appelle « Fin de mission proche » sur tous les écrans
  * (« Échéance proche » reste le nom du suivi de la prochaine tâche, 5 jours) ; dans la fenêtre du dossier, la liste
  * s'appelle « État du dossier » et le pied donne l'état choisi dans cette liste, plus le statut du mandat.
+ * Décision du 02/12/2026 (PR 927, point 4) : la pastille « Échéance » de la fiche « Détails » prend sa couleur de la
+ * seule date de fin de mission. Décision du 03/12/2026 (#927 · c2 A) : un mandat « Archivé » n'affiche aucun indicateur
+ * (aucun écran ne permet encore d'archiver : mandat archivé fictif, écrit dans la base ou dans la démonstration).
  * Démonstration : jour du 04/06/2026 ; Le Clos des Vignes (échéance le 22/07/2026), Les Tilleuls (prorogation demandée
- * le 20/04/2026, échéance du 05/05/2026 dépassée), Villa Montaigne (notification en cours), Le Méridien (rien).
+ * le 20/04/2026, échéance du 05/05/2026 dépassée), Villa Montaigne (notification en cours, échéance du 28/01/2027),
+ * Le Méridien (rien, échéance du 12/03/2027).
  */
 
 const INDICATEURS = ['Fin de mission proche', 'Prorogation demandée', 'Notification en cours']
@@ -72,6 +78,13 @@ const listeEtat = (boite: HTMLElement) => within(boite).getByLabelText('État du
 
 /** Texte du pied de la fenêtre, à gauche des boutons. */
 const pied = (boite: HTMLElement): string => boite.querySelector('.modal-foot > span')?.textContent ?? ''
+
+/** Teintes du module (Pill) portées par la pastille « Échéance JJ/MM/AAAA » de la fiche « Détails ». */
+const couleursEcheance = (boite: HTMLElement): string[] => {
+  const echeance = Array.from(boite.querySelectorAll('.pill')).find((p) => /^Échéance \d/.test(p.textContent ?? ''))
+  if (!echeance) throw new Error('Pastille « Échéance » introuvable')
+  return ['sage', 'amber', 'rust', 'gold', 'navy', 'dark'].filter((teinte) => echeance.classList.contains(teinte))
+}
 
 beforeEach(reinitialiser)
 
@@ -141,19 +154,18 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
     expect(pastilles(boite).slice(0, 3)).toEqual(['En gestion', 'Prorogation demandée', 'Échéance 05/05/2026'])
   })
 
-  it('fiche de la copropriété (Détails) : la pastille « Échéance » garde ses couleurs d’avant', async () => {
+  it('fiche de la copropriété (Détails) : la pastille « Échéance » prend sa couleur de la seule date (02/12/2026, point 4)', async () => {
     await rendre(<CoproprietesModule />)
     await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
     for (const [nom, couleur] of [
-      ['Résidence Le Méridien', 'sage'],
-      ['Le Clos des Vignes', 'amber'],
-      ['Copropriété Les Tilleuls', 'rust'],
-      ['Villa Montaigne', 'gold'],
+      ['Résidence Le Méridien', 'sage'], // 12/03/2027 : au-delà de 90 jours
+      ['Le Clos des Vignes', 'amber'], // 22/07/2026 : 48 jours
+      ['Copropriété Les Tilleuls', 'rust'], // 05/05/2026 : dépassée
+      ['Villa Montaigne', 'sage'], // 28/01/2027 : au-delà de 90 jours ; « Notification en cours » ne la colore plus
     ] as const) {
       fireEvent.click(within(blocDe(nom, '.entity-card')).getByRole('button', { name: 'Détails' }))
       const boite = await screen.findByRole('dialog')
-      const echeance = Array.from(boite.querySelectorAll('.pill')).find((p) => /^Échéance \d/.test(p.textContent ?? ''))
-      expect(Array.from(echeance?.classList ?? []), nom).toContain(couleur)
+      expect(couleursEcheance(boite), nom).toEqual([couleur])
       fireEvent.click(within(boite).getAllByRole('button', { name: /Fermer/ })[0])
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     }
@@ -229,5 +241,131 @@ describe('F30 — statut « En gestion » et indicateurs à côté du statut', (
   it('automatisation « Notifier les ordonnances en attente » : compte les notifications en cours, pas un statut', () => {
     const automatisation = AUTOMATISATIONS_PAR_ROLE.find((a) => a.id === 'notif')
     expect(automatisation?.run()).toBe('1 notification(s) envoyée(s)')
+  })
+})
+
+describe('pastille « Échéance » : couleur d’après la seule date (décision du 02/12/2026, PR 927, point 4)', () => {
+  const JOUR = '2026-06-04'
+  type Autres = { pill?: string; statut?: string; notifOrdonnance?: string; prorogationDemandeeLe?: string }
+  const teinte = (echeance: string, autres: Autres = {}) => teinteEcheance({ echeance, pill: 'navy', ...autres }, JOUR)
+
+  it('verte au-delà de 90 jours, orange à 90 jours ou moins (jour même compris), rouge une fois la date passée', () => {
+    expect(teinte('12/03/2027')).toBe('sage')
+    expect(teinte('03/09/2026')).toBe('sage') // 91 jours
+    expect(teinte('02/09/2026')).toBe('amber') // 90 jours
+    expect(teinte('04/06/2026')).toBe('amber') // jour même
+    expect(teinte('03/06/2026')).toBe('rust') // veille
+  })
+
+  it('ni les indicateurs ni la couleur du statut ne la donnent plus', () => {
+    expect(teinte('05/05/2026', { pill: 'sage' })).toBe('rust') // dépassée sans demande de prorogation : était verte
+    expect(teinte('28/01/2027', { notifOrdonnance: 'En cours' })).toBe('sage') // était dorée
+    expect(teinte('12/03/2027', { prorogationDemandeeLe: '20/04/2026' })).toBe('sage') // était rouge
+  })
+
+  it('mandat « Archivé » : même règle de date (couleur non tranchée par le référent métier)', () => {
+    expect(teinte('05/05/2026', { statut: 'Archivé' })).toBe('rust')
+    expect(teinte('22/07/2026', { statut: 'Archivé' })).toBe('amber')
+    expect(teinte('12/03/2027', { statut: 'Archivé' })).toBe('sage')
+  })
+
+  it('sans date lisible (copropriété sans mandat : horodatage de création), la couleur reste celle d’avant', () => {
+    expect(teinteEcheance({ echeance: '2026-06-01T08:00:00.000Z', pill: 'navy' }, JOUR)).toBe('navy')
+  })
+})
+
+describe('décision du 03/12/2026 (#927 · c2 A) : un mandat « Archivé » n’affiche aucun indicateur', () => {
+  /**
+   * Le Clos des Vignes (C2, échéance proche) reçoit le statut donné, une demande de prorogation datée et une notification
+   * en cours : les trois indicateurs s'affichent tant que le mandat n'est pas archivé (témoin).
+   */
+  async function preparerBase(statut: string): Promise<void> {
+    const mandat = (await repoMandats.list()).find((m) => m.coproprieteId === 'C2')
+    if (!mandat) throw new Error('mandat de démonstration introuvable')
+    await repoMandats.update(mandat.id, { statut, prorogationDemandeeLe: new Date(2026, 4, 20), notifOrdonnance: 'En cours' })
+    useDonneesStore.setState({ loaded: false, loading: false })
+    await useDonneesStore.getState().loadAll()
+  }
+
+  /** Même mandat fictif dans le jeu de démonstration (tableau de bord, fenêtre de suivi), remis en l'état ensuite. */
+  async function avecDemo(statut: string, verifier: () => Promise<void>): Promise<void> {
+    const copro = DEMO_COPROPRIETES.find((c) => c.code === 'CV')
+    if (!copro) throw new Error('copropriété de démonstration introuvable')
+    const avant = { ...copro }
+    Object.assign(copro, { statut, prorogationDemandeeLe: '20/05/2026', notifOrdonnance: 'En cours' })
+    try {
+      await verifier()
+    } finally {
+      delete copro.prorogationDemandeeLe
+      Object.assign(copro, avant)
+    }
+  }
+
+  const CAS = [
+    ['En gestion', INDICATEURS],
+    ['Archivé', []],
+  ] as const
+
+  it('portefeuille (Copropriétés) : la carte ne porte plus que le statut et le fondement', async () => {
+    for (const [statut, indicateurs] of CAS) {
+      await preparerBase(statut)
+      await rendre(<CoproprietesModule />)
+      await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
+      expect(pastilles(blocDe('Le Clos des Vignes', '.entity-card')), statut).toEqual([statut, ...indicateurs, 'art. 46 — carence'])
+      cleanup()
+    }
+  })
+
+  it('fiche de la copropriété (Détails) : aucun indicateur ; la pastille « Échéance » suit la date', async () => {
+    for (const [statut, indicateurs] of CAS) {
+      await preparerBase(statut)
+      await rendre(<CoproprietesModule />)
+      await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
+      fireEvent.click(within(blocDe('Le Clos des Vignes', '.entity-card')).getByRole('button', { name: 'Détails' }))
+      const boite = await screen.findByRole('dialog')
+      expect(pastilles(boite).filter((p) => INDICATEURS.includes(p)), statut).toEqual(indicateurs)
+      expect(pastilles(boite), statut).toContain('Échéance 22/07/2026')
+      expect(couleursEcheance(boite), statut).toEqual(['amber'])
+      cleanup()
+    }
+  })
+
+  it('tableau de bord, « État des mandats » : le statut seul', async () => {
+    for (const [statut, indicateurs] of CAS) {
+      await avecDemo(statut, async () => {
+        await rendre(<TableauDeBordModule />)
+        const panneau = blocDe('État des mandats', '.panel')
+        const ligne = within(panneau).getByText('Le Clos des Vignes').closest('.list-row') as HTMLElement
+        expect(pastilles(ligne), statut).toEqual([statut, ...indicateurs])
+        cleanup()
+      })
+    }
+  })
+
+  it('ordonnances et missions, fiche 360, fenêtre de suivi du dossier : aucun indicateur non plus', async () => {
+    for (const [statut, indicateurs] of CAS) {
+      await preparerBase(statut)
+      await rendre(<OrdonnancesMissionsModule />)
+      await waitFor(() => expect(screen.getAllByText('Le Clos des Vignes').length).toBeGreaterThan(0))
+      expect(pastilles(screen.getByText('RG 25/03517').parentElement as HTMLElement), statut).toEqual([
+        'art. 46 — carence',
+        statut,
+        ...indicateurs,
+      ])
+      cleanup()
+
+      useSelectionDossier.setState({ code: 'CV', coproprietaireId: null })
+      await rendre(<Fiche360CoproprieteModule />)
+      await waitFor(() => expect(screen.getAllByText('Fondement saisi').length).toBeGreaterThan(0))
+      const ligneStatut = within(blocDe('Fondement saisi', '.panel')).getByText('Statut').parentElement as HTMLElement
+      expect(pastilles(ligneStatut), statut).toEqual([statut, ...indicateurs])
+      cleanup()
+
+      await avecDemo(statut, async () => {
+        const boite = await ouvrirDossier('CV')
+        expect(pastilles(listeEtat(boite).parentElement as HTMLElement).filter((p) => INDICATEURS.includes(p)), statut).toEqual(indicateurs)
+        cleanup()
+      })
+    }
   })
 })
