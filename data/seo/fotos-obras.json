@@ -7,13 +7,20 @@
         900
       ]
     },
-    "capoto-placas-xps-moradia-em-obra": {
+    "colocacao-pavimento-ceramico-nivelamento": {
+      "larguras": [
+        480,
+        960,
+        1242
+      ]
+    },
+    "cumeeira-telhas-ceramicas-novas": {
       "larguras": [
         480,
         900
       ]
     },
-    "cumeeira-telhas-ceramicas-novas": {
+    "fachada-pedra-granito-moradia-em-obra": {
       "larguras": [
         480,
         900
