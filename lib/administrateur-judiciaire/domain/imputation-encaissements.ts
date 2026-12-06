@@ -9,7 +9,7 @@ import {
   type LigneReleve,
   type PropositionImputation,
 } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
-import type { AvisAppels, CleRepartition, NatureEcheance } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { TYPE_APPEL_DE_LA_NATURE, type AvisAppels, type CleRepartition } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import type { LigneMouvement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import { TYPE_APPEL_LIE_AU_MOUVEMENT, type TypeAppelLieAuMouvement } from '@/lib/data/referentiels-gesteam-judiciaire'
 
@@ -89,13 +89,6 @@ export const estPosteDuBudget = (poste: Pick<PosteDette, 'typeAppel' | 'compteBu
 export const MOTIF_HORS_19_2_ART_43 =
   "provision appelée sur le budget de l'exercice précédent, le budget n'étant voté qu'en cours d'exercice : « La procédure prévue à l'article 19-2 [...] ne s'applique pas à cette situation » (D. 1967 art. 43, al. 2 ; J67, R98)"
 
-/** Type d'appel Gestéam de chaque nature d'échéance (TYPE_APPEL_LIE_AU_MOUVEMENT). */
-const TYPE_APPEL_PAR_NATURE: Record<NatureEcheance, TypeAppelLieAuMouvement> = {
-  budget: 'Budget',
-  travaux: 'Travaux',
-  fonds_travaux: 'Fonds travaux',
-}
-
 /**
  * Postes de terme tirés de l'avis d'appel (repartition-appels.avisDAppel ; Gestéam : l'avis se décompose en postes —
  * clé, lot, base, taux, total, réglé, solde — tranches 30 et 43 § 8) : un poste par compte, échéance et lot, non réglé,
@@ -122,7 +115,7 @@ export function postesDepuisAvis(avis: AvisAppels, cles: CleRepartition[] = []):
           id: `${echeance.id}:${ligne.lotId}`,
           compteId: compte.compteId,
           appelId: echeance.id,
-          typeAppel: TYPE_APPEL_PAR_NATURE[echeance.nature],
+          typeAppel: TYPE_APPEL_DE_LA_NATURE[echeance.nature],
           libelle: echeance.libelle,
           exigibilite: echeance.exigibilite,
           montantCentimes: ligne.centimes,

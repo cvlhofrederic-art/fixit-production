@@ -150,7 +150,13 @@ describe('avis d’appel par compte (D2)', () => {
       ['TILL.45010.00002.0', 33_400],
       ['TILL.45000.00002.0', 3_340],
     ])
-    expect(ecrire(null).mouvements.filter((m) => m.sens === 'debit').map((m) => m.compte)).toEqual(['TILL.45000.00001.0', 'TILL.45000.00002.0'])
+    // Décision du 30/11/2026 (questions produit, F109) : sans sous-compte, une ligne au 45000 par compte et par échéance.
+    expect(ecrire(null).mouvements.filter((m) => m.sens === 'debit').map((m) => [m.compte, m.montantCentimes])).toEqual([
+      ['TILL.45000.00001.0', 66_600],
+      ['TILL.45000.00001.0', 6_660],
+      ['TILL.45000.00002.0', 33_400],
+      ['TILL.45000.00002.0', 3_340],
+    ])
     expect(() => ecrire({ ...sousComptes450, planBudget: '45000' })).toThrow(/450-1/)
     expect(() => ecrire({ ...sousComptes450, planBudget: '47100' })).toThrow(/450-1/)
     expect(() => ecrire({ ...sousComptes450, decision: ' ' })).toThrow(/décision/)

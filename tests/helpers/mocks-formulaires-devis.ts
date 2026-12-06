@@ -9,6 +9,8 @@ import { vi } from 'vitest'
 export const traductions = (locale: 'fr' | 'pt' = 'fr') => ({
   useTranslation: () => ({ t: (cle: string) => cle, locale }),
   useLocale: () => locale,
+  // Traducteur d'une autre langue (documents dans la langue de la fiche) : la clé aussi.
+  traducteurPour: () => (cle: string) => cle,
 })
 
 /** Client Supabase du navigateur : aucune session, requêtes vides. */

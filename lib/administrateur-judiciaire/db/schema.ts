@@ -64,9 +64,19 @@ export interface Mandat extends EntiteEnregistree {
   ordonnance: Date
   dureeMois: number
   echeance: Date
+  /**
+   * Statut du mandat : une des cinq valeurs Gestéam (STATUT_MANDAT), « En gestion » à la création (décision du 30/11/2026,
+   * questions produit, F30). Valeur libre en base : toute autre valeur est signalée inconnue (domain/statut-mandat.ts).
+   */
   statut: string
   pill: string
   notifOrdonnance: string
+  /**
+   * Date (locale) de la demande de prorogation de la mission ; null ou absente : aucune demande enregistrée. Fonde
+   * l'indicateur « Prorogation demandée », calculé et jamais écrit dans le statut (décision du 30/11/2026, questions
+   * produit, F30). Champ facultatif, non indexé : aucune version de base.
+   */
+  prorogationDemandeeLe?: Date | null
   /** Mode de tenue des comptes propre au mandat (D-BANQUE) ; null ou absent = mode par défaut du cabinet. */
   modeComptesBancaires?: ModeTenueComptes | null
   /** Volet « Administration judiciaire » de la fiche mandat Gestéam (D1 : côté mandat) ; voir domain/mandat-judiciaire. */
@@ -171,6 +181,20 @@ export interface Ecriture extends EntiteEnregistree {
   libelle: string
   montant: number
   sens: SensEcriture
+  /**
+   * Ligne de banque importée d'un relevé CFONB 120 ou camt.053 (décision du 26/11/2026, PR 799, point 11 B) : le relevé
+   * gardé dont elle vient et les informations de son mouvement (référence de la banque, date de valeur, payeur… :
+   * domain/import/releves-importes.ts). Non indexé : aucun index ne change. Absent d'une ligne importée d'un CSV, d'une
+   * ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
+   */
+  releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineReleve
+  /**
+   * Écriture contraire passée par l'annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) :
+   * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation, qui est aussi la date de l'écriture
+   * contraire (domain/import/annulation-releve.ts). Non indexé. Elle ne porte jamais `releve` : elle n'est pas un
+   * mouvement importé. L'écriture annulée n'est pas modifiée.
+   */
+  annulation?: import('@/lib/administrateur-judiciaire/domain/import/annulation-releve').AnnulationEcriture
 }
 
 /** Dossier d'impayé ; statut « étape:AAAA-MM-JJ » (voir domain/recouvrement). */
@@ -232,6 +256,11 @@ export interface Banque extends EntiteEnregistree {
   coproprieteId: string
   nature?: NatureCompteBancaire
   libelle?: string
+  /**
+   * Intitulé exact du compte, tel que la banque le porte (nom du bénéficiaire d'un virement ; décision du 26/11/2026,
+   * #828 q3). Champ non indexé, optionnel : aucun changement de version de la base ; absent des comptes écrits avant lui.
+   */
+  intitule?: string | null
   iban?: string | null
   bic?: string | null
   etablissement?: string | null
@@ -244,6 +273,16 @@ export interface Banque extends EntiteEnregistree {
    */
   tenaitFondsTravaux?: boolean
   reserveAuFondsTravaux?: boolean
+  /**
+   * Solde d'ouverture du compte (décision du 26/11/2026, PR 799, point 2, choix A ; domain/solde-ouverture-compte.ts) :
+   * solde à la fin du jour `soldeOuvertureAu` (AAAA-MM-JJ ; réponse du référent métier du 28/11/2026, PR 848, point 2,
+   * choix B : solde de fin de journée), en centimes entiers signés (négatif : découvert). Les deux
+   * champs vont ensemble ; absents ou à null : aucun solde d'ouverture (le compte part de zéro). Optionnels et non
+   * indexés : aucun changement de version de la base. Aucune écriture au journal de banque : les calculs du sous-compte
+   * 512 le lisent (db/sous-comptes-banque.ts).
+   */
+  soldeOuvertureCentimes?: number | null
+  soldeOuvertureAu?: string | null
 }
 
 // ─── Tables déclarées mais jamais alimentées (seuls les champs indexés sont connus) ────────
@@ -515,6 +554,19 @@ export type PieceTraitementEnregistree = EntiteEnregistree & import('@/lib/admin
  */
 export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/postes-comptes').EncaissementImpute
 
+// ─── Relevés importés (version 5) ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Relevé CFONB 120 ou camt.053 importé sur un compte bancaire (domain/import/releves-importes.ts : empreinte, solde de
+ * clôture, compte bancaire, syndicat, date d'import), gardé pour être reconnu à l'import suivant et pour proposer le
+ * solde banque d'un arrêté. Écrit par db/releves-importes.ts seulement, dans la transaction des lignes du relevé ; jamais
+ * supprimé. Seule modification : son annulation (décision du 28/11/2026, point #858 · 9 A, db/annulation-releve.ts), qui
+ * pose `annulation` sur le relevé dans la transaction des écritures contraires. Son repository générique reste privé
+ * à db/releves-importes.ts, qui n'en sort que la création à l'import et marquerReleveAnnule : aucune autre modification,
+ * aucune suppression.
+ */
+export type ReleveImporteEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ReleveImporte
+
 // ─── Journal d'activité ────────────────────────────────────────────────────────────────────
 
 export type ActionJournal = 'create' | 'update' | 'remove'
@@ -586,6 +638,7 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare echeancesAppel: Table<EcheanceAppelEnregistree, [string, string]>
   declare traitements: Table<PieceTraitementEnregistree, string>
   declare encaissements: Table<EncaissementCoproprietaireEnregistre, string>
+  declare relevesImportes: Table<ReleveImporteEnregistre, string>
 
   constructor() {
     super(NOM_BASE_LOCALE)
@@ -664,6 +717,17 @@ export class AdministrateurJudiciaireDb extends Dexie {
     // échéances appelées et de ces encaissements. Index : la lecture des encaissements d'un syndicat (D1).
     this.version(4).stores({
       encaissements: 'id, coproprieteId',
+    })
+    // Version 5 (décision du 26/11/2026 du référent métier, PR 799, point 10 B) : AJOUTE une table, les relevés importés
+    // (empreinte et solde de clôture de chaque relevé CFONB 120 ou camt.053 importé : db/releves-importes.ts). Les blocs
+    // version(1) à version(4) ci-dessus ne sont jamais modifiés ; aucune fonction upgrade : la montée de version crée une
+    // table vide et ne touche à aucune donnée. Les relevés importés avant cette version n'ont pas d'empreinte, et aucune
+    // n'est reconstituée : leurs lignes restent telles quelles, sans origine (l'écran le dit à l'analyse d'un relevé).
+    // Les informations du mouvement gardées sur chaque ligne (Ecriture.releve) ne sont pas indexées : la table
+    // « ecritures » ne change pas. Index : la lecture des relevés d'un syndicat (D1, écran « Banque et recouvrement ») et
+    // celle des relevés d'un compte bancaire (contrôle à l'écriture : un relevé déjà gardé sur le compte est refusé).
+    this.version(5).stores({
+      relevesImportes: 'id, coproprieteId, banqueId',
     })
   }
 }

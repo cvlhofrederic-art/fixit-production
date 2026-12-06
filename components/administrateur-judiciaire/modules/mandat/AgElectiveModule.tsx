@@ -61,6 +61,25 @@ const ETAPES_CONVOCATION_AG: EtapeConvocationAg[] = [
 ]
 
 /**
+ * Choix de la liste « Mode d'envoi » de la convocation (décision du 30/11/2026, questions produit, F17) : depuis le
+ * 25/12/2025, la voie électronique est le principe (D. 1967 art. 64), la lettre recommandée avec demande d'avis de
+ * réception vaut pour qui a demandé la voie postale (art. 64-1), et la convocation peut être remise contre émargement
+ * (art. 64-3) ; l'« accord exprès » n'est plus dans le décret (articles relus sur Légifrance le 02/12/2026). Une lettre
+ * recommandée électronique adressée à un non-professionnel demande toujours son consentement (CPCE art. L. 100).
+ * Décision du 02/12/2026 (PR 927, point 1) : la liste s'ouvre sur une ligne vide (pas de LRE choisie sans y penser), et le
+ * champ occupe toute la largeur de la fenêtre (textes longs).
+ * Décision du 03/12/2026, point #927 · c1 A : la ligne vide se lit « — Choisir — » et le libellé porte l'étoile rouge des
+ * champs obligatoires. Comme pour les autres champs à étoile de la fenêtre, le bouton ne refuse pas encore une case vide :
+ * la fenêtre ne crée rien (« Simulation ») ; il la refusera le jour où elle créera vraiment la convocation.
+ */
+const MODES_ENVOI_CONVOCATION = [
+  'Voie électronique : LRE (D. 1967 art. 64, 1°)',
+  'Voie électronique : prestataire qualifié (art. 64, 2°)',
+  'LRAR (voie postale demandée, art. 64-1)',
+  'Remise contre émargement (art. 64-3)',
+]
+
+/**
  * Assemblée générale élective : indicateurs et étapes figés (Le Clos des Vignes), calculateur de majorité alimenté par
  * la base locale (tantièmes du premier lot et nombre de copropriétaires de la copropriété sélectionnée, « CV » à défaut),
  * projet d'ordre du jour et formulaire de convocation simulé.
@@ -293,7 +312,10 @@ export function AgElectiveModule() {
           {
             label: "Mode d'envoi",
             type: 'select',
-            options: ['LRAR', 'Voie électronique (accord exprès)', 'Remise contre émargement'],
+            options: MODES_ENVOI_CONVOCATION,
+            placeholder: '— Choisir —',
+            required: true,
+            full: true,
           },
           {
             label: 'Délai de convocation',

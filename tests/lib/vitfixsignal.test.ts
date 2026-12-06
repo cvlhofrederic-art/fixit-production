@@ -27,7 +27,7 @@ const JETON = '0123456789abcdef0123456789abcdef'
 const complet: ValeursFormulaireQr = {
   ...VALEURS_INITIALES_QR,
   prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'Marie.Durand@Example.com', batiment: 'B', etage: '4', numLot: '12',
-  qualite: 'proprietaire', lieu: 'logement', type: 'Plomberie (fuite, colonne, robinetterie)', description: 'Fuite sous l’évier de la cuisine', urgence: 'urgent',
+  lieu: 'logement', type: 'Plomberie (fuite, colonne, robinetterie)', description: 'Fuite sous l’évier de la cuisine', urgence: 'urgent',
 }
 
 export function signalementTest(sur: Partial<SignalementQr> = {}): SignalementQr {
@@ -80,8 +80,8 @@ describe('formulaire public : parcours du portail', () => {
     expect(formulaireComplet({ ...complet, type: '' })).toBe(false)
     expect(formulaireComplet({ ...complet, email: '' })).toBe(false)
     expect(formulaireComplet({ ...complet, batiment: '' })).toBe(false)
-    expect(formulaireComplet({ ...complet, qualite: '' })).toBe(false)
-    expect(formulaireComplet({ ...complet, qualite: 'locataire' })).toBe(true)
+    // Question « Vous êtes » retirée le 04/12/2026 : rien à choisir.
+    expect(Object.keys(VALEURS_INITIALES_QR)).not.toContain('qualite')
   })
 
   it('corps du POST : e-mail en minuscules, zone seulement pour les parties communes, priorité comme le portail', () => {
@@ -89,8 +89,9 @@ describe('formulaire public : parcours du portail', () => {
     expect(saisie).toMatchObject({
       jeton: JETON, prenom: 'Marie', nom: 'Durand', email: 'marie.durand@example.com', batiment: 'B', etage: '4', numLot: '12',
       estPartieCommune: false, zoneSignalee: '', priorite: 'urgente', langue: 'fr', description: 'Fuite sous l’évier de la cuisine',
-      qualiteDeclarant: 'proprietaire', adresseProposee: '', signalementLieNumero: '',
+      adresseProposee: '', signalementLieNumero: '',
     })
+    expect(saisie).not.toHaveProperty('qualiteDeclarant')
     expect(construireSaisieQr({ ...complet, lieu: 'communes', zone: 'Escalier', urgence: 'genant' }, JETON, 'pt'))
       .toMatchObject({ estPartieCommune: true, zoneSignalee: 'Escalier', priorite: 'normale', langue: 'pt' })
     expect(construireSaisieQr({ ...complet, urgence: 'non' }, JETON, 'fr').priorite).toBe('normale')
@@ -128,10 +129,10 @@ describe('schémas Zod de la route', () => {
     expect(signalementQrSchema.safeParse(sansBatiment).success).toBe(false)
   })
 
-  it('bâtiment et qualité obligatoires ; numéro lié = 8 hexadécimaux majuscules ou vide ; adresse proposée bornée à 300', () => {
+  it('bâtiment obligatoire, qualité facultative depuis le 04/12/2026 mais contrôlée ; numéro lié = 8 hexadécimaux majuscules ou vide ; adresse proposée bornée à 300', () => {
     expect(signalementQrSchema.safeParse({ ...base, batiment: '  ' }).success).toBe(false)
     const { qualiteDeclarant: _q, ...sansQualite } = base
-    expect(signalementQrSchema.safeParse(sansQualite).success).toBe(false)
+    expect(signalementQrSchema.safeParse(sansQualite).success).toBe(true)
     expect(signalementQrSchema.safeParse({ ...base, qualiteDeclarant: 'syndic' }).success).toBe(false)
     expect(signalementQrSchema.safeParse({ ...base, qualiteDeclarant: 'locataire' }).success).toBe(true)
     expect(signalementQrSchema.safeParse({ ...base, signalementLieNumero: '1A2B3C4D' }).success).toBe(true)
@@ -270,7 +271,7 @@ describe('corps du POST : adresse proposée et signalement lié (demandes du 06/
   it('adresse proposée nettoyée et bornée ; numéro lié seulement pour les parties communes et bien formé', () => {
     const communes = { ...complet, lieu: 'communes' as const, zone: 'Escalier' }
     expect(construireSaisieQr(communes, JETON, 'fr', { adresseProposee: '  1 Quai du Port 13002 Marseille ', signalementLieNumero: '1A2B3C4D' }))
-      .toMatchObject({ adresseProposee: '1 Quai du Port 13002 Marseille', signalementLieNumero: '1A2B3C4D', qualiteDeclarant: 'proprietaire' })
+      .toMatchObject({ adresseProposee: '1 Quai du Port 13002 Marseille', signalementLieNumero: '1A2B3C4D' })
     expect(construireSaisieQr(communes, JETON, 'fr', { adresseProposee: 'x'.repeat(400) }).adresseProposee).toHaveLength(300)
     expect(construireSaisieQr(complet, JETON, 'fr', { signalementLieNumero: '1A2B3C4D' }).signalementLieNumero).toBe('')
     expect(construireSaisieQr(communes, JETON, 'fr', { signalementLieNumero: 'pas-un-numero' }).signalementLieNumero).toBe('')

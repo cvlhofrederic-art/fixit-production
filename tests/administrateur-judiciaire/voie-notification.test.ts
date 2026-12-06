@@ -207,9 +207,8 @@ describe('mention et marqueurs', () => {
 
   it('J74 : retour à la voie électronique tranché ; la question 🔴 de R18 est retirée, la décision est citée', () => {
     const { texte, item } = enTeteDuModule('voie-notification')
-    const ouvert = texte.slice(texte.indexOf('🔴 Non établi'))
-    expect(ouvert).not.toMatch(/retour à la voie électronique après une DemandeVoiePostale/)
-    expect(ouvert).not.toMatch(/d'ici là, le code ne change pas/)
+    expect(texte).not.toMatch(/retour à la voie électronique après une DemandeVoiePostale/)
+    expect(texte).not.toMatch(/d'ici là, le code ne change pas/)
     const j74 = item('Décision du 18/11/2026 (registre des décisions juridiques, J74')
     expect(j74).toMatch(/RenonciationVoiePostale/)
     expect(j74).toMatch(/lendemain du huitième jour suivant leur réception/)
@@ -220,11 +219,11 @@ describe('mention et marqueurs', () => {
     expect(j74).toMatch(/Le calcul des délais \(controle-voie-notification\.ts\) lit les renonciations/)
   })
 
-  it('l’en-tête date la vérification du texte et garde ses points ouverts', () => {
+  it('l’en-tête date la vérification du texte et garde ses choix 🔵 ; la dernière question 🔴 est close (F17, décision du 30/11/2026)', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'voie-notification.ts'), 'utf8')
     expect(source).toMatch(/Légifrance le 28\/10\/2026/)
     expect(source).toMatch(/🔵/)
-    expect(source).toMatch(/🔴/)
+    expect(source).not.toMatch(/🔴/)
   })
 })
 

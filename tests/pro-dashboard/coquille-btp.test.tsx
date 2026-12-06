@@ -503,6 +503,30 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(proprietesRecues(mocks.etat, 'MeteoChantierSection')).toMatchObject({ importDevis: false, gestionChantiers: false })
   })
 
+  // « Mon espace salarié » (04/12/2026) : ouvert à tout sous-compte, même rechargé par son adresse ; fermé au gérant.
+  it.each(['OUVRIER', 'SECRETAIRE'] as const)('%s, ?p=espace_salarie : son espace affiché, adresse inchangée', async (role) => {
+    const { container } = await ouvrir(droitsDe(role), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('EspaceSalarieSection')])
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar')).toMatchObject({ espaceSalarie: true })
+  })
+
+  it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
+    // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+  })
+
+  it('compte de la société, ?p=espace_salarie : retour à l’accueil, sans entrée de menu', async () => {
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: 'GERANT' })
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=espace_salarie' })
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(expect.anything(), '', '/fr/pro/dashboard'))
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar')).toMatchObject({ espaceSalarie: false })
+  })
+
   it('secrétaire, ?p=modules : ouvert comme avant, menu complet, Fixy présent', async () => {
     const { container } = await ouvrir(droitsDe('SECRETAIRE'), { adresse: 'p=modules' })
     await attendre(30)
@@ -674,5 +698,96 @@ describe('tableau de bord — agenda de la société BTP', () => {
     const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
     expect(sectionsAffichees(container)).toEqual([expect.stringContaining('CalendarSection')])
     expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).toBeNull()
+  })
+})
+
+// Décision de Frédéric du 02/12/2026 (« pas cohérent ») : un devis créé depuis un rendez-vous de l'Agenda BTP ne prend
+// plus la date du rendez-vous comme début du chantier (« Início da obra ») ; l'agenda de l'artisan garde son comportement.
+describe('devis créé depuis un rendez-vous de l\'agenda', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Mme Exemple' }
+  const transformation = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock })().transformBookingToDevis
+  }
+
+  it('société BTP (Agenda BTP) : la date du rendez-vous n\'est pas reprise comme début du chantier', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    // Note du rendez-vous dans la langue des documents de la société (03/12/2026) : ici une fiche française.
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'fr' })
+  })
+
+  it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'CalendarSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: true })
+  })
+})
+
+// Ordre de mission reçu par la messagerie (03/12/2026, « Fait au mieux méthode pro ») : pour une société BTP, la date
+// souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis ; elle reste dans les notes. Artisan inchangé.
+describe('devis prérempli depuis un ordre de mission', () => {
+  const MISSION = { titre: 'Fuite toiture', description: 'Fuite toiture', adresse: '1 rue Exemple', contactName: 'Syndic Exemple', date_souhaitee: '2026-12-20' }
+  const devisPrerempli = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    const appels = (useBookings as unknown as () => { setConvertingDevis: Mock })().setConvertingDevis.mock.calls
+    return appels[appels.length - 1]?.[0] as Record<string, unknown>
+  }
+
+  it('société BTP : pas de début du chantier, date souhaitée dans les notes', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('')
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : 20/12/2026')
+  })
+
+  it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('2026-12-20')
+    // Notes de l'artisan inchangées (règle n° 1) : date longue dans la langue de l'écran.
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : dimanche 20 décembre 2026')
+  })
+})
+
+// Langue des documents de la société, pas de l'écran (03/12/2026) : une société portugaise ouverte sur /fr reçoit une note
+// de rendez-vous et des notes d'ordre de mission en portugais (visibles par son client sur le PDF).
+describe('notes d\'un devis BTP prérempli : langue des documents de la société', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Cliente Exemplo' }
+  const MISSION = { titre: 'Fuga no telhado', description: 'Fuga no telhado', adresse: 'Rua Exemplo 1, Porto', contactName: 'Administração Exemplo', date_souhaitee: '2026-12-20' }
+  const reservations = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock; setConvertingDevis: Mock })()
+  }
+
+  it('Agenda BTP : langueDocument « pt » pour une fiche portugaise sur un écran français', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect((await reservations()).transformBookingToDevis).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'pt' })
+  })
+
+  it('ordre de mission : notes portugaises, date souhaitée en jj/mm/aaaa, pas de début du chantier', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const appels = (await reservations()).setConvertingDevis.mock.calls
+    const devis = appels[appels.length - 1]?.[0] as Record<string, unknown>
+    expect(devis.notes).toBe('Missão: Fuga no telhado\nLocal de intervenção: Rua Exemplo 1, Porto\nData pretendida: 20/12/2026')
+    expect(devis.prestationDate).toBe('')
   })
 })

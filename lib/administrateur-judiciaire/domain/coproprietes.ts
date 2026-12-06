@@ -37,6 +37,8 @@ export interface MandatEnregistre {
   statut?: string
   pill?: string
   notifOrdonnance?: string
+  /** Date de la demande de prorogation (décision du 30/11/2026, questions produit, F30) ; null ou absente : aucune. */
+  prorogationDemandeeLe?: Date | null
 }
 
 /** Lot enregistré dans la base locale. */
@@ -83,6 +85,11 @@ export interface CoproprieteVue {
   statut: string
   pill: string
   notifOrdonnance: string
+  /**
+   * Date de la demande de prorogation, présente seulement si le mandat en porte une : fonde l'indicateur « Prorogation
+   * demandée » (statut-mandat.indicateursDeLaVue ; décision du 30/11/2026, questions produit, F30).
+   */
+  prorogationDemandeeLe?: Date
   /** Fiche détaillée (Copropriete.fiche), présente seulement si elle est enregistrée. */
   fiche?: FicheCopropriete
 }
@@ -122,6 +129,7 @@ export function fusionnerCoproMandat(
     statut: mandat?.statut || '',
     pill: mandat?.pill || 'navy',
     notifOrdonnance: mandat?.notifOrdonnance || '',
+    ...(mandat?.prorogationDemandeeLe ? { prorogationDemandeeLe: mandat.prorogationDemandeeLe } : {}),
     ...(copro.fiche ? { fiche: copro.fiche } : {}),
   }
 }

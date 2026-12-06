@@ -1,11 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AbandonArreteModal } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AbandonArreteModal'
 import { arreteCourant, controlerSaisieArrete, eurosArrete, type ValeursArrete } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
 import {
+  AUCUN_COMPTE_ACTIF_NOUVEL_ARRETE,
   ChoixCompteBancaire,
   comptesActifs,
+  comptesClotures,
   type EtatComptes,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
 import { nomDuCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
@@ -25,6 +27,7 @@ import {
 } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { useArretesRapprochement, type ArretesLusEcran } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { etatArrete, refusArretesIllisibles, type ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -39,15 +42,37 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   hors équilibre par le domaine ; « Déclôturer » sur le dernier arrêté clôturé.
  * - Décision du 26/11/2026 (PR 799, rb-01 A) : « Abandonner l'arrêté » sur l'arrêté en cours, à la place qu'occupe
  *   « Déclôturer » sur un arrêté clôturé, avec confirmation (AbandonArreteModal). L'arrêté abandonné reste en base et
- *   n'est plus affiché : « Nouvel arrêté » redevient possible.
+ *   n'est plus l'arrêté affiché : « Nouvel arrêté » redevient possible.
+ * - Réponse du référent métier du 28/11/2026 (corrections de la PR 799, cr-01 A) : les arrêtés abandonnés sont affichés
+ *   dans « Arrêtés du compte », à leur date, statut « Abandonné » : la trace reste à l'écran. Ils n'entrent dans aucun
+ *   calcul (arrêté affiché, dernier arrêté, solde, période arrêtée) : leur ligne montre la date et le solde banque
+ *   saisi, sans solde compta ni écart (le solde compta enregistré d'un arrêté resté en cours n'est que celui de son
+ *   ouverture). La liste est montrée dès qu'un arrêté abandonné existe, même seul. Un arrêté clôturé puis déclôturé
+ *   s'abandonne comme tout arrêté en cours ; la confirmation dit alors qu'il perd sa période arrêtée. Quand il ne reste
+ *   que des arrêtés abandonnés, la phrase du panneau dit « Aucun arrêté en cours ni clôturé pour ce compte. » : « Aucun
+ *   arrêté pour ce compte. » contredirait la liste affichée juste en dessous (relecture du 28/11/2026 ; libellé à
+ *   valider par le référent métier).
  * - Décision du 26/11/2026 (rb-01 C et rb-03 A) : le solde compta et l'écart d'un arrêté en cours sont ceux de l'instant,
  *   recalculés sur les écritures affichées (avecSoldeComptaCourant), dans le panneau comme dans la liste ; la clôture
  *   enregistre ce solde et le fige. Même mise en page.
+ * - Décision du 26/11/2026 (PR 799, point 18) : les comptes clôturés sont proposés après les actifs, marqués
+ *   « (clôturé) » ; leurs arrêtés (panneau et « Arrêtés du compte ») s'affichent en lecture seule, sans « Nouvel
+ *   arrêté », « Clôturer », « Déclôturer » ni « Abandonner », avec une phrase qui le dit. L'écriture les refuse aussi
+ *   (db/rapprochements.ts). Un arrêté encore en cours sur un compte clôturé s'affiche de même, sans action possible.
+ * - Réponse du référent métier du 28/11/2026 (PR 857, point 1, choix A) : la clôture d'un compte est refusée tant qu'un
+ *   arrêté y est en cours (cloturerCompteBancaire : le clôturer ou l'abandonner d'abord). Un arrêté « En cours » sur un
+ *   compte clôturé ne peut donc plus venir que d'un compte clôturé avant cette règle ; il reste affiché en lecture seule,
+ *   son écart recalculé à l'écran.
+ * - Réponse du référent métier du 28/11/2026 (PR 857, point 2, choix A) : sans compte actif, la phrase sous « Compte
+ *   rapproché » dit qu'elle vaut pour un nouvel arrêté (AUCUN_COMPTE_ACTIF_NOUVEL_ARRETE) : un compte clôturé peut être
+ *   affiché juste au-dessus.
  * - Aucun élément à pointer : les écritures du compte viennent toutes du relevé importé, le côté compta indépendant
  *   (règlements, remises) n'est pas branché ; les cases « Auto / Pointé / En suspens » de la maquette n'ont donc rien à
  *   montrer, et le panneau le dit. Décision du 26/11/2026 (rb-13 B) : les taux « Rapproché auto » et « manuel », toujours
  *   à 0 % sans pointage, sont masqués tant qu'aucun élément n'est pointé ; ils reviendront avec le pointage.
  * - Décision du 26/11/2026 (rb-c02 A) : montants avec un séparateur des milliers visible (eurosArrete).
+ * - Décision du 26/11/2026 (rb-03 C) : « Nouvel arrêté » propose comme solde banque le solde de clôture du dernier relevé
+ *   importé du compte à la date de l'arrêté (relevés gardés reçus de l'écran), modifiable.
  * - Sur téléphone : statut et actions secondaires dans le corps (l'en-tête ne garde qu'un bouton), indicateurs en une
  *   colonne (card-grid cols-4), liste des arrêtés en une fiche par arrêté (rb-c04 A : classe vfx-fiches, étiquette de
  *   chaque valeur dans data-label, règles de aj-correctifs.css).
@@ -133,6 +158,8 @@ function useEcrituresArretes(relire: () => void, fermer: () => void) {
 
 /** Actions sur l'arrêté affiché, hors de l'en-tête : « Déclôturer » (clôturé), « Abandonner l'arrêté » (en cours). */
 interface ActionsArrete {
+  /** Compte clôturé : arrêtés en lecture seule, aucune action. */
+  lectureSeule: boolean
   decloturer: (arrete: ArreteRapprochement) => void
   abandonner: () => void
   /** Une écriture est en cours, ou le compte n'est pas prêt (lecture, arrêté illisible). */
@@ -140,36 +167,37 @@ interface ActionsArrete {
 }
 
 /** Arrêté affiché : statut, soldes, écart et taux du domaine (disposition de la maquette), note et règle d'équilibre. */
-function ArreteAffiche({ arrete, decloturer, abandonner, occupe }: Readonly<{ arrete: ArreteRapprochement } & ActionsArrete>) {
+function ArreteAffiche({ arrete, decloturer, abandonner, occupe, lectureSeule }: Readonly<{ arrete: ArreteRapprochement } & ActionsArrete>) {
   const etat = etatArrete(arrete)
   const cloture = arrete.statut === 'Clôturé'
   return (
     <>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         <Pill kind={cloture ? 'sage' : 'gold'}>{arrete.statut}</Pill>
-        {cloture ? (
-          <button
-            type="button"
-            className="btn ghost sm"
-            aria-label={`Déclôturer l’arrêté du ${dateIsoVersFr(arrete.dateArrete)}`}
-            disabled={occupe}
-            onClick={() => decloturer(arrete)}
-          >
-            <Icon name="history" />
-            Déclôturer
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn ghost sm"
-            aria-label={`Abandonner l’arrêté du ${dateIsoVersFr(arrete.dateArrete)}`}
-            disabled={occupe}
-            onClick={abandonner}
-          >
-            <Icon name="ban" />
-            Abandonner l’arrêté
-          </button>
-        )}
+        {!lectureSeule &&
+          (cloture ? (
+            <button
+              type="button"
+              className="btn ghost sm"
+              aria-label={`Déclôturer l’arrêté du ${dateIsoVersFr(arrete.dateArrete)}`}
+              disabled={occupe}
+              onClick={() => decloturer(arrete)}
+            >
+              <Icon name="history" />
+              Déclôturer
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn ghost sm"
+              aria-label={`Abandonner l’arrêté du ${dateIsoVersFr(arrete.dateArrete)}`}
+              disabled={occupe}
+              onClick={abandonner}
+            >
+              <Icon name="ban" />
+              Abandonner l’arrêté
+            </button>
+          ))}
       </div>
       <div className="card-grid cols-4" style={{ fontSize: 13, marginBottom: 12 }}>
         <div>
@@ -197,15 +225,64 @@ function ArreteAffiche({ arrete, decloturer, abandonner, occupe }: Readonly<{ ar
         </p>
       )}
       <div style={{ fontSize: 11.5, color: 'var(--navy-300)' }}>
-        Équilibre : solde banque − suspens banque = solde compta − suspens compta. Clôture possible seulement à l’équilibre.
+        Équilibre : solde banque − suspens banque = solde compta − suspens compta.{!lectureSeule && ' Clôture possible seulement à l’équilibre.'}
       </div>
     </>
   )
 }
 
-/** Arrêtés du compte, du plus récent au plus ancien (montrés à partir de deux). */
-function ListeArretes({ arretes }: Readonly<{ arretes: readonly ArreteRapprochement[] }>) {
-  const lignes = [...arretes].sort((a, b) => b.dateArrete.localeCompare(a.dateArrete))
+/** Valeur absente d'une ligne de la liste, comme dans « Comptes bancaires du mandat ». */
+const SANS_VALEUR = '—'
+
+/** Arrêté abandonné, tel que l'écran le lit : à afficher seulement. */
+type ArreteAbandonneLu = ArretesLusEcran['abandonnes'][number]
+
+/** Ligne de « Arrêtés du compte » : les textes affichés. */
+interface LigneArrete {
+  id: string
+  /** AAAA-MM-JJ. */
+  dateArrete: string
+  soldeBanque: string
+  soldeCompta: string
+  ecart: string
+  statut: string
+}
+
+/** Arrêté qui compte : ses soldes et son écart (etatArrete). */
+const ligneArrete = (arrete: ArreteRapprochement): LigneArrete => ({
+  id: arrete.id,
+  dateArrete: arrete.dateArrete,
+  soldeBanque: euros(arrete.soldeBanqueCentimes),
+  soldeCompta: euros(arrete.soldeComptaCentimes),
+  ecart: euros(etatArrete(arrete).ecartCentimes),
+  statut: arrete.statut,
+})
+
+/**
+ * Arrêté abandonné : sa date, son solde banque saisi et son statut, rien de calculé. Ni solde compta ni écart : celui
+ * enregistré d'un arrêté resté en cours n'est que le solde compta de son ouverture, jamais recalculé depuis.
+ */
+const ligneAbandonnee = (arrete: ArreteAbandonneLu): LigneArrete => ({
+  id: arrete.id,
+  dateArrete: arrete.dateArrete,
+  soldeBanque: euros(arrete.soldeBanqueCentimes),
+  soldeCompta: SANS_VALEUR,
+  ecart: SANS_VALEUR,
+  statut: arrete.statut,
+})
+
+/**
+ * Arrêtés du compte, du plus récent au plus ancien (montrés à partir de deux, ou dès qu'un arrêté abandonné existe).
+ * Réponse du référent métier du 28/11/2026 (cr-01 A) : les arrêtés abandonnés y sont à leur date, statut « Abandonné »,
+ * après l'arrêté qui compte de la même date.
+ */
+function ListeArretes({ arretes, abandonnes }: Readonly<{ arretes: readonly ArreteRapprochement[]; abandonnes: readonly ArreteAbandonneLu[] }>) {
+  const lignes = [...arretes].sort((a, b) => b.dateArrete.localeCompare(a.dateArrete)).map(ligneArrete)
+  // Chaque arrêté abandonné, lu du plus ancien au plus récent, se place avant la première ligne plus ancienne que lui.
+  for (const abandonne of abandonnes) {
+    const suivante = lignes.findIndex((ligne) => ligne.dateArrete < abandonne.dateArrete)
+    lignes.splice(suivante === -1 ? lignes.length : suivante, 0, ligneAbandonnee(abandonne))
+  }
   return (
     <div className="tbl-wrap" style={{ marginTop: 14 }}>
       <table className="tbl vfx-fiches" aria-label="Arrêtés du compte" role="table">
@@ -225,21 +302,21 @@ function ListeArretes({ arretes }: Readonly<{ arretes: readonly ArreteRapprochem
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {lignes.map((arrete) => (
-            <tr key={arrete.id} role="row">
+          {lignes.map((ligne) => (
+            <tr key={ligne.id} role="row">
               <td role="cell" className="num-cell" data-label="Date">
-                {dateIsoVersFr(arrete.dateArrete)}
+                {dateIsoVersFr(ligne.dateArrete)}
               </td>
               <td role="cell" className="num-cell" style={STYLE_MONTANT} data-label="Solde banque">
-                {euros(arrete.soldeBanqueCentimes)}
+                {ligne.soldeBanque}
               </td>
               <td role="cell" className="num-cell" style={STYLE_MONTANT} data-label="Solde compta">
-                {euros(arrete.soldeComptaCentimes)}
+                {ligne.soldeCompta}
               </td>
               <td role="cell" className="num-cell" style={STYLE_MONTANT} data-label="Écart">
-                {euros(etatArrete(arrete).ecartCentimes)}
+                {ligne.ecart}
               </td>
-              <td role="cell" data-label="Statut">{arrete.statut}</td>
+              <td role="cell" data-label="Statut">{ligne.statut}</td>
             </tr>
           ))}
         </tbody>
@@ -273,43 +350,55 @@ function ContenuArretes({
   const s = lus.illisibles > 1 ? 's' : ''
   return (
     <>
+      {actions.lectureSeule && (
+        <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>
+          Compte clôturé : ses arrêtés sont consultables en lecture seule.
+        </p>
+      )}
       {lus.illisibles > 0 && (
         <Alert kind="rust" title={`${lus.illisibles} arrêté${s} de la base non affiché${s}`}>
-          Sans la forme d’un arrêté : à reprendre dans la base locale. Ni ouverture, ni clôture, ni déclôture tant qu’il en reste.
+          Sans la forme d’un arrêté : à reprendre dans la base locale.{!actions.lectureSeule && ' Ni ouverture, ni clôture, ni déclôture tant qu’il en reste.'}
         </Alert>
       )}
       {courant ? (
         <ArreteAffiche arrete={courant} {...actions} />
       ) : (
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          Aucun arrêté pour ce compte.
+          {lus.abandonnes.length > 0 ? 'Aucun arrêté en cours ni clôturé pour ce compte.' : 'Aucun arrêté pour ce compte.'}
         </p>
       )}
-      {arretes.length > 1 && <ListeArretes arretes={arretes} />}
+      {(arretes.length > 1 || lus.abandonnes.length > 0) && <ListeArretes arretes={arretes} abandonnes={lus.abandonnes} />}
     </>
   )
 }
 
 export interface RapprochementPanelProps {
-  /** Comptes lisibles de la copropriété, actifs et clôturés : seuls les actifs sont proposés. */
+  /** Comptes lisibles de la copropriété, actifs et clôturés : les actifs d'abord, puis les clôturés en lecture seule. */
   comptes: readonly CompteAffiche[]
   etatComptes: EtatComptes
   /** Écritures du journal de banque de la copropriété : solde compta montré dans « Nouvel arrêté ». */
   ecrituresBanque: readonly EcritureSolde[]
+  /** Relevés importés gardés de la copropriété : solde banque proposé dans « Nouvel arrêté ». */
+  relevesImportes: readonly ReleveImporte[]
 }
 
-export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Readonly<RapprochementPanelProps>) {
+export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque, relevesImportes }: Readonly<RapprochementPanelProps>) {
   const { push } = useToast()
   const [choix, setChoix] = useState('')
   const [modale, setModale] = useState<null | 'nouvel-arrete' | 'abandon'>(null)
   const [occupe, setOccupe] = useState(false)
   const actifs = comptesActifs(comptes, etatComptes)
-  const compte = actifs.find((candidat) => candidat.id === choix) ?? actifs[0] ?? null
+  const clotures = comptesClotures(comptes, etatComptes)
+  const proposes = [...actifs, ...clotures]
+  const compte = proposes.find((candidat) => candidat.id === choix) ?? proposes[0] ?? null
+  // Compte clôturé : arrêtés en lecture seule (aucune action, l'écriture les refuse aussi).
+  const lectureSeule = compte !== null && !compte.actif
   const lus = useArretesRapprochement(compte?.id ?? null, (message) => push({ kind: 'warn', title: 'Arrêtés illisibles', desc: message }))
   const fermer = () => setModale(null)
   const ecritures = useEcrituresArretes(lus.relire, fermer)
   // Arrêté en cours : solde compta de l'instant, recalculé sur les écritures affichées ; arrêté clôturé : solde figé.
-  const arretes = lus.arretes.map((arrete) => avecSoldeComptaCourant(arrete, ecrituresBanque))
+  // Les arrêtés lus sont ceux du compte choisi : son solde d'ouverture entre dans leur solde compta (PR 799, point 2).
+  const arretes = lus.arretes.map((arrete) => avecSoldeComptaCourant(arrete, ecrituresBanque, compte?.soldeOuverture ?? null))
   const courant = arreteCourant(arretes)
   // Arrêté illisible sur le compte : toute écriture refusée, règle commune du domaine (refusArretesIllisibles, rb-16 A).
   const pret = compte !== null && !lus.chargement && !lus.erreur && refusArretesIllisibles(lus.illisibles) === null
@@ -324,32 +413,49 @@ export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Re
     }
   }
 
+  // Bouton d'en-tête : aucun en lecture seule (compte clôturé), « Clôturer » sur l'arrêté en cours, sinon « Nouvel arrêté ».
+  let boutonEntete: ReactNode = null
+  if (!lectureSeule && courant?.statut === 'En cours') {
+    boutonEntete = (
+      <button
+        type="button"
+        className="btn gold sm"
+        aria-label={`Clôturer l’arrêté du ${dateIsoVersFr(courant.dateArrete)}`}
+        disabled={!pret || occupe}
+        onClick={() => void lancer(() => ecritures.cloturer(courant))}
+      >
+        <Icon name="check" />
+        Clôturer
+      </button>
+    )
+  } else if (!lectureSeule) {
+    boutonEntete = (
+      <button type="button" className="btn gold sm" disabled={!pret} onClick={() => setModale('nouvel-arrete')}>
+        <Icon name="plus" />
+        Nouvel arrêté
+      </button>
+    )
+  }
+
   return (
     <Panel
       title={courant ? `Rapprochement au ${dateIsoVersFr(courant.dateArrete)}` : 'Rapprochement bancaire'}
       sub="Arrêtés successifs par compte : un seul en cours, clôture à l’équilibre"
       icon="check"
-      right={
-        courant?.statut === 'En cours' ? (
-          <button
-            type="button"
-            className="btn gold sm"
-            aria-label={`Clôturer l’arrêté du ${dateIsoVersFr(courant.dateArrete)}`}
-            disabled={!pret || occupe}
-            onClick={() => void lancer(() => ecritures.cloturer(courant))}
-          >
-            <Icon name="check" />
-            Clôturer
-          </button>
-        ) : (
-          <button type="button" className="btn gold sm" disabled={!pret} onClick={() => setModale('nouvel-arrete')}>
-            <Icon name="plus" />
-            Nouvel arrêté
-          </button>
-        )
-      }
+      controlesALaLigne
+      titreUneLigne
+      right={boutonEntete}
     >
-      <ChoixCompteBancaire label="Compte rapproché" name="rapprochement-compte" etat={etatComptes} actifs={actifs} choisi={compte} choisir={setChoix} />
+      <ChoixCompteBancaire
+        label="Compte rapproché"
+        name="rapprochement-compte"
+        etat={etatComptes}
+        actifs={actifs}
+        clotures={clotures}
+        choisi={compte}
+        choisir={setChoix}
+        sansCompteActif={AUCUN_COMPTE_ACTIF_NOUVEL_ARRETE}
+      />
       {compte && (
         <ContenuArretes
           lus={lus}
@@ -359,6 +465,7 @@ export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Re
             decloturer: (arrete) => void lancer(() => ecritures.decloturer(arrete)),
             abandonner: () => setModale('abandon'),
             occupe: occupe || !pret,
+            lectureSeule,
           }}
         />
       )}
@@ -367,12 +474,19 @@ export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque }: Re
           key={compte.id}
           compte={compte}
           ecrituresBanque={ecrituresBanque}
+          relevesImportes={relevesImportes}
           onClose={fermer}
           onEnregistrer={(valeurs) => ecritures.ouvrir(compte, valeurs)}
         />
       )}
       {modale === 'abandon' && compte && courant?.statut === 'En cours' && (
-        <AbandonArreteModal compte={compte} arrete={courant} onClose={fermer} onConfirmer={() => ecritures.abandonner(courant)} />
+        <AbandonArreteModal
+          compte={compte}
+          arrete={courant}
+          dejaCloture={lus.enCoursDejaCloture}
+          onClose={fermer}
+          onConfirmer={() => ecritures.abandonner(courant)}
+        />
       )}
     </Panel>
   )
