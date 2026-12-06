@@ -213,3 +213,30 @@ describe('feuille du design V5 — téléphone (sous 48rem, seuil du ☰)', () =
     expect(regle(jusqua768, '.v5-hdr')).toContain('position: relative')
   })
 })
+
+// Coquille V22 (conciergerie, gestionnaire) : son menu, components/dashboard/V22Sidebar.tsx, branché sur la page (rôle,
+// ☰ de l'en-tête V22, écran actif, déconnexion). Entrées et interrupteurs : menu-v22-interrupteurs-modules.test.tsx.
+describe('coquille V22 — menu branché sur la page', () => {
+  it.each([
+    ['pro_conciergerie', 'proDash.sidebar.channelManager', 'proDash.sidebar.ordresMission'],
+    ['pro_gestionnaire', 'proDash.sidebar.ordresMission', 'proDash.sidebar.channelManager'],
+  ] as const)('%s : le menu de son rôle, ouvert par le ☰, refermé par l’entrée choisie ; Déconnexion', async (role, sienne, autre) => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: utilisateur(role), access_token: 'jeton' } }, error: null })
+    const { container } = render(<DashboardPageWrapper />)
+    const menu = () => container.querySelector<HTMLElement>('aside.v22-sidebar')
+    const ligne = (libelle: string) => [...(menu()?.querySelectorAll<HTMLElement>('.v22-sidebar-item') ?? [])].find((l) => l.textContent === libelle)
+    await waitFor(() => expect(ligne(sienne)).toBeDefined())
+    expect(ligne(autre)).toBeUndefined()
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar') ?? proprietesRecues(mocks.etat, 'V5SidebarArtisan')).toBeUndefined()
+
+    expect(menu()?.classList.contains('-translate-x-full')).toBe(true)
+    fireEvent.click([...container.querySelectorAll('header button')].find((b) => b.textContent === '☰') as Element)
+    expect(menu()?.classList.contains('translate-x-0')).toBe(true)
+    fireEvent.click(ligne(sienne) as Element)
+    expect(ligne(sienne)?.classList.contains('active')).toBe(true)
+    expect(menu()?.classList.contains('-translate-x-full')).toBe(true)
+
+    fireEvent.click(ligne('proDash.logout') as Element)
+    await waitFor(() => expect(lieu.navigations).toContain('/fr/'))
+  })
+})
