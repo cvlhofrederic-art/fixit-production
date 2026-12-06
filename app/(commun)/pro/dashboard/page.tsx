@@ -867,6 +867,10 @@ function DashboardPage() {
   const nouveauDesign = isV5 && designPro === 'nouveau'
   let classeRacine = 'h-screen flex flex-col overflow-hidden'
   if (isV5) classeRacine = nouveauDesign ? 'v5-app dn-app' : 'v5-app'
+  // Voile du menu ouvert, seulement là où le menu s'ouvre par un ☰ : tiroir du nouveau design jusqu'à 900 px
+  // (dn-voile-menu, design-nouveau.css), ☰ du Rétro sous 768 px (« md:hidden », comme lui), V22 sous 1024 px.
+  let classeVoileMenu = 'lg:hidden'
+  if (isV5) classeVoileMenu = nouveauDesign ? 'dn-voile-menu' : 'md:hidden'
 
   if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} onReessayer={() => window.location.reload()} />
   if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} message={societeIndisponible} onReessayer={() => window.location.reload()} />
@@ -1152,11 +1156,11 @@ function DashboardPage() {
       </aside>
       )}
 
-      {/* Voile du menu ouvert. Design V5 : seulement là où le ☰ existe (« md:hidden », comme lui), sans quoi un téléphone
-          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) :
-          au clavier, le ☰ ou le choix d'une entrée referme le menu. */}
+      {/* Voile du menu ouvert : seulement là où le ☰ existe (classeVoileMenu), sans quoi un téléphone que l'on fait
+          pivoter au-delà de ce seuil, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) : au clavier,
+          le ☰ ou le choix d'une entrée referme le menu. */}
       {sidebarOpen && (
-        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
+        <div className={`fixed inset-0 z-30 ${classeVoileMenu} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ══════════ CONTENT ══════════ */}

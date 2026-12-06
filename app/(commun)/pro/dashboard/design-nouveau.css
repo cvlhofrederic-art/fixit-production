@@ -256,6 +256,9 @@
   .dn-app .dn-search kbd { display: none; }
   .dn-app .dn-pop-notif { width: min(380px, calc(100vw - 32px)); right: -60px; }
 }
+/* Voile du tiroir ouvert (page.tsx) : au-delà de 900 px, plus de tiroir ; un écran que l'on fait pivoter ou que l'on
+   agrandit, tiroir ouvert, ne garde pas la page sous le voile. */
+@media (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }
 @media (max-width: 600px) {
   .dn-app .dn-icon-btn, .dn-app .dn-avatar { width: 44px; height: 44px; }
   .dn-app .dn-search { height: 44px; }

@@ -21,6 +21,8 @@
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
  */
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
@@ -787,6 +789,22 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app dn-app')
     expect(container.querySelector('[data-dynamique*="MenuNouveau"]')).not.toBeNull()
     expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
+  })
+
+  it('tiroir ouvert : le voile suit le seuil du tiroir (900 px), pas celui du ☰ Rétro ; le toucher referme le menu', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirMenu as () => void)() })
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: true })
+    const voile = container.querySelector('.fixed.inset-0.z-30')
+    expect(voile?.classList.contains('dn-voile-menu')).toBe(true)
+    // Le « md:hidden » du Rétro le masquerait dès 768 px : tiroir ouvert sans voile entre 768 et 900 px.
+    expect(voile?.classList.contains('md:hidden')).toBe(false)
+    fireEvent.click(voile as Element)
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
+    // jsdom n'applique pas les media queries : la règle est lue dans la feuille, au seuil du tiroir.
+    const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/design-nouveau.css'), 'utf8').replaceAll('\r\n', '\n')
+    expect(feuille).toContain('@media (max-width: 900px) {\n  /* Fermé, le tiroir')
+    expect(feuille).toContain('@media (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }')
   })
 
   it('société BTP, gérant : agents IA en tête du menu, puis Mon profil, Modules et Aide ; pas d’espace salarié', async () => {
