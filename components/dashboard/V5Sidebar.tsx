@@ -14,6 +14,7 @@ import type { ModCategory } from '@/hooks/useModuleCategories'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { rechercherModules } from '@/lib/btp/recherche-modules'
 import { PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
+import { estAppareilApple, estRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
 import {
   agentsDuMenu, badgeDuModule, libelleModuleCompte, moduleActif, modulesCherchables, modulesCompteVisibles,
   nomRubriqueAgents, nomRubriqueCompte, rubriquesVisibles, sectionDuModule,
@@ -189,11 +190,11 @@ export default function V5Sidebar({
   // (menu réduit aux icônes sur petit écran) : le raccourci du navigateur reste alors disponible.
   useEffect(() => {
     if (!useDynamic) return
-    // Sur Mac, Ctrl+K appartient aux champs de texte (effacer la fin de la ligne) : seul ⌘K est pris.
-    const estMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
+    // Sur Mac, Ctrl+K appartient aux champs de texte (effacer la fin de la ligne) : seul ⌘K est pris (même règle que le
+    // nouveau design, menu-pro/raccourci-recherche).
+    const apple = estAppareilApple()
     const surRaccourci = (e: globalThis.KeyboardEvent) => {
-      const modificateur = estMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!modificateur || e.altKey || e.shiftKey || typeof e.key !== 'string' || e.key.toLowerCase() !== 'k') return
+      if (!estRaccourciRecherche(e, apple)) return
       const champ = champRecherche.current
       const bloc = champ?.parentElement
       if (!champ || !bloc || globalThis.getComputedStyle(bloc).display === 'none') return

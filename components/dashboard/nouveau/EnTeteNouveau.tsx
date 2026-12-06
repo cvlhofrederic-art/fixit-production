@@ -12,6 +12,9 @@ import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import {
   genreDeLaNotification, tempsRelatifNotification, useNotificationsPro, type GenreNotification,
 } from '@/components/dashboard/menu-pro/useNotificationsPro'
+import {
+  estAppareilApple, estRaccourciRecherche, useLibelleRaccourciRecherche,
+} from '@/components/dashboard/menu-pro/raccourci-recherche'
 import PaletteNouveau from './PaletteNouveau'
 import type { ActionRapide, IdActionRapide } from './menu-nouveau'
 
@@ -49,6 +52,8 @@ interface EnTeteNouveauProps {
   // ── Navigation ──
   navigateTo: (page: string) => void
   ouvrirMenu: () => void
+  /** Tiroir du menu ouvert (petit écran) : état annoncé par le bouton du menu. */
+  menuOuvert: boolean
   /** Recherche rapide : modules du menu de ce compte et actions qu'il peut lancer. */
   cherchables: ReadonlyArray<ModuleCherchable>
   actions: ReadonlyArray<ActionRapide>
@@ -68,13 +73,16 @@ type Fenetre = 'notifications' | 'compte' | null
 export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
   const {
     isPt, artisan, libelleRole, salarieDeTerrain, notifications, showNotifDropdown, setShowNotifDropdown, unreadNotifCount,
-    notifLoading, navigateTo, ouvrirMenu, cherchables, actions, sectionDuModule, lancerAction, demanderDeconnexion,
+    notifLoading, navigateTo, ouvrirMenu, menuOuvert, cherchables, actions, sectionDuModule, lancerAction, demanderDeconnexion,
   } = props
   const [compteOuvert, setCompteOuvert] = useState(false)
   const [paletteOuverte, setPaletteOuverte] = useState(false)
   const [defile, setDefile] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
   const compteRef = useRef<HTMLDivElement>(null)
+  const clocheRef = useRef<HTMLButtonElement>(null)
+  const avatarRef = useRef<HTMLButtonElement>(null)
+  const raccourci = useLibelleRaccourciRecherche()
 
   const fenetre: Fenetre = (showNotifDropdown && 'notifications') || (compteOuvert && 'compte') || null
   const fermerFenetres = useCallback(() => {
@@ -90,25 +98,37 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
     navigateTo, fermer: () => setShowNotifDropdown(false),
   })
 
-  // Ctrl K (ou Cmd K) ouvre la recherche rapide, de n'importe où dans le tableau de bord.
+  // Ctrl K (⌘K sur Mac, comme le menu Rétro) ouvre la recherche rapide, de n'importe où dans le tableau de bord.
   useEffect(() => {
+    const apple = estAppareilApple()
     const surTouche = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        fermerFenetres()
-        setPaletteOuverte(true)
-      }
+      if (!estRaccourciRecherche(e, apple)) return
+      e.preventDefault()
+      fermerFenetres()
+      setPaletteOuverte(true)
     }
     globalThis.addEventListener('keydown', surTouche)
     return () => globalThis.removeEventListener('keydown', surTouche)
   }, [fermerFenetres])
 
-  // Clic hors de la fenêtre ouverte, ou Échap : elle se referme.
+  // À l'ouverture d'une fenêtre, le focus va sur sa première commande.
   useEffect(() => {
     if (!fenetre) return
     const ancre = fenetre === 'notifications' ? notifRef.current : compteRef.current
+    ancre?.querySelector<HTMLElement>('.dn-pop button:not([disabled]), .dn-pop a[href]')?.focus()
+  }, [fenetre])
+
+  // Clic hors de la fenêtre ouverte, ou Échap : elle se referme (Échap rend le focus au bouton qui l'a ouverte).
+  useEffect(() => {
+    if (!fenetre) return
+    const ancre = fenetre === 'notifications' ? notifRef.current : compteRef.current
+    const bouton = fenetre === 'notifications' ? clocheRef.current : avatarRef.current
     const surClic = (e: MouseEvent) => { if (ancre && !ancre.contains(e.target as Node)) fermerFenetres() }
-    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') fermerFenetres() }
+    const surTouche = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      fermerFenetres()
+      bouton?.focus()
+    }
     document.addEventListener('mousedown', surClic)
     globalThis.addEventListener('keydown', surTouche)
     return () => {
@@ -136,7 +156,14 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
 
   return (
     <header className={`dn-top${defile ? ' scrolled' : ''}`}>
-      <button type="button" className="dn-icon-btn dn-menu-btn" onClick={ouvrirMenu} aria-label={isPt ? 'Abrir menu' : 'Ouvrir le menu'}>
+      <button
+        type="button"
+        className="dn-icon-btn dn-menu-btn"
+        onClick={ouvrirMenu}
+        aria-label={isPt ? 'Abrir menu' : 'Ouvrir le menu'}
+        aria-expanded={menuOuvert}
+        aria-controls="dn-menu-principal"
+      >
         <Menu className="dn-i" aria-hidden="true" />
       </button>
 
@@ -144,16 +171,17 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
         type="button"
         className="dn-search"
         onClick={() => { fermerFenetres(); setPaletteOuverte(true) }}
-        aria-label={isPt ? 'Pesquisar módulos e ações (Ctrl K)' : 'Rechercher un module ou une action (Ctrl K)'}
+        aria-label={isPt ? `Pesquisar módulos e ações (${raccourci})` : `Rechercher un module ou une action (${raccourci})`}
       >
         <Search className="dn-i" aria-hidden="true" />
         <span>{isPt ? 'Pesquisar' : 'Rechercher'}</span>
-        <kbd>Ctrl K</kbd>
+        <kbd>{raccourci}</kbd>
       </button>
 
       <div className="dn-top-r">
         <div className="dn-anchor" ref={notifRef}>
           <button
+            ref={clocheRef}
             type="button"
             className="dn-icon-btn"
             aria-label={libelleCloche}
@@ -178,7 +206,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                   </small>
                 </span>
                 {unreadNotifCount > 0 && (
-                  <button type="button" className="dn-lien" onClick={marquerToutLu} disabled={notifLoading}>
+                  <button type="button" className="dn-lien" onClick={() => void marquerToutLu()} disabled={notifLoading}>
                     {isPt ? 'Marcar tudo como lido' : 'Tout marquer comme lu'}
                   </button>
                 )}
@@ -192,10 +220,9 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                     <button
                       key={n.id}
                       type="button"
-                     
                       className={`dn-row dn-al-row${n.read ? '' : ' nonlue'}`}
                       aria-busy={notifLoading || undefined}
-                      onClick={() => ouvrirNotification(n)}
+                      onClick={() => void ouvrirNotification(n)}
                     >
                       <span className="dn-al-ic sm"><Icone className="dn-i" aria-hidden="true" /></span>
                       <span>
@@ -213,6 +240,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
 
         <div className="dn-anchor" ref={compteRef}>
           <button
+            ref={avatarRef}
             type="button"
             className="dn-avatar"
             aria-label={isPt ? `Conta ${nomCompte}` : `Compte ${nomCompte}`}
@@ -244,7 +272,8 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                 <ShieldHalf className="dn-i" aria-hidden="true" />{isPt ? 'Painel de administração' : 'Panneau admin'}
               </LienPanneauAdmin>
               <div className="dn-pop-sep" />
-              <button type="button" className="dn-row danger" onClick={() => { fermerFenetres(); demanderDeconnexion() }}>
+              {/* Focus d'abord rendu à l'avatar : « Annuler » dans la fenêtre de déconnexion l'y ramène. */}
+              <button type="button" className="dn-row danger" onClick={() => { avatarRef.current?.focus(); fermerFenetres(); demanderDeconnexion() }}>
                 <LogOut className="dn-i" aria-hidden="true" />{isPt ? 'Sair' : 'Déconnexion'}
               </button>
             </div>
@@ -261,6 +290,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
           actions={actions}
           ouvrirModule={ouvrirModule}
           lancerAction={lancerAction}
+          voirTousLesModules={salarieDeTerrain ? undefined : () => navigateTo('modules')}
         />,
         document.body,
       )}

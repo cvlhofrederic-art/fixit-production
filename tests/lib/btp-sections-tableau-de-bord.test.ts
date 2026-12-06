@@ -46,6 +46,16 @@ describe('sections du tableau de bord ouvertes à une société BTP', () => {
     }
   })
 
+  it('contiennent chaque destination fixe du nouveau design (logo, menu du compte, « Voir tous les modules »)', () => {
+    // Les entrées du menu viennent des mêmes fonctions que le menu Rétro (menu-pro/menu-btp) ; restent les écrans
+    // nommés en dur dans la coquille.
+    const fichiers = ['components/dashboard/nouveau/MenuNouveau.tsx', 'components/dashboard/nouveau/EnTeteNouveau.tsx']
+    const destinations = fichiers.flatMap((fichier) =>
+      [...lire(fichier).matchAll(/(?:navigateTo|allerA|ouvrir)\('([a-z0-9_]+)'\)/g)].map((m) => m[1]))
+    expect(new Set(destinations)).toEqual(new Set(['home', 'settings', 'modules', 'help']))
+    expect(destinations.filter((d) => !SECTIONS_SOCIETE_BTP.has(d))).toEqual([])
+  })
+
   it('contiennent l’écran ouvert par chaque genre de notification (en-tête des deux designs)', () => {
     // Depuis le 06/12/2026, l'en-tête Rétro (V5Header) et celui du nouveau design ouvrent l'écran que rend
     // ecranDeLaNotification (menu-pro/useNotificationsPro) : on vérifie donc la fonction elle-même, type par type.

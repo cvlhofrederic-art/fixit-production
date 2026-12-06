@@ -6,7 +6,7 @@ import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
 import { IconeModule } from './IconeModule'
 import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
-import { useMenuReduit, useRubriquesRepliees } from './reglages-affichage'
+import { useGrandEcran, useMenuReduit, useRubriquesRepliees } from './reglages-affichage'
 
 interface MenuNouveauProps {
   orgRole: RoleMenu
@@ -27,6 +27,17 @@ interface Bulle {
   haut: number
 }
 
+/** Nombre exact d'une pastille (elle s'arrête à 99+), lu avec le libellé de l'entrée. */
+function lectureDeLaPastille(nombre: number, documents: boolean, isPt: boolean): string {
+  const un = nombre === 1
+  if (documents) {
+    if (isPt) return un ? ', 1 novo documento' : `, ${nombre} novos documentos`
+    return un ? ', 1 nouveau document' : `, ${nombre} nouveaux documents`
+  }
+  if (isPt) return un ? ', 1 pendente' : `, ${nombre} pendentes`
+  return `, ${nombre} en attente`
+}
+
 /**
  * Menu latéral du nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : noir, logo VIT FIX, rubriques
  * repliables, menu réduit aux icônes avec bulles, tiroir sur petit écran. Les entrées viennent de menu-nouveau.ts,
@@ -35,7 +46,11 @@ interface Bulle {
 export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, demanderDeconnexion, isPt, ouvert, fermer }: Readonly<MenuNouveauProps>) {
   const [reduit, basculerReduit] = useMenuReduit()
   const [repliees, basculerRubrique] = useRubriquesRepliees()
+  const grandEcran = useGrandEcran()
+  // Le menu réduit n'existe que sur grand écran : dans le tiroir, le réglage de l'ordinateur ne change rien.
+  const mini = reduit && grandEcran
   const [bulle, setBulle] = useState<Bulle | null>(null)
+  const asideRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const carte = orgRole === 'pro_societe' ? PRECHARGEMENT_SOCIETE : PRECHARGEMENT_ARTISAN
   // La rubrique de l'écran ouvert reste dépliée, même repliée auparavant.
@@ -55,6 +70,22 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
     return () => globalThis.removeEventListener('keydown', surTouche)
   }, [ouvert, fermer])
 
+  // Tiroir ouvert : le focus y entre (sur l'écran ouvert) ; refermé, il revient là où il était (le bouton du menu),
+  // sauf s'il est allé ailleurs entre-temps.
+  useEffect(() => {
+    if (!ouvert) return
+    const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const aside = asideRef.current
+    const nav = navRef.current
+    const cible = nav?.querySelector<HTMLElement>('.dn-item.on') ?? nav?.querySelector<HTMLElement>('.dn-item')
+    cible?.focus()
+    return () => {
+      const actif = document.activeElement
+      const resteDansLeMenu = actif === document.body || !!aside?.contains(actif)
+      if (precedent && document.contains(precedent) && resteDansLeMenu) precedent.focus()
+    }
+  }, [ouvert])
+
   const tr = (pt: string, fr: string) => (isPt ? pt : fr)
   const libelleReduire = reduit ? tr('Expandir menu', 'Agrandir le menu') : tr('Recolher menu', 'Réduire le menu')
 
@@ -63,7 +94,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
     const element = e.currentTarget
     const libelle = element.querySelector<HTMLElement>('.dn-l')
     const coupe = !!libelle && libelle.scrollWidth > libelle.clientWidth + 1
-    if (!reduit && !coupe) { setBulle(null); return }
+    if (!mini && !coupe) { setBulle(null); return }
     const r = element.getBoundingClientRect()
     setBulle({ texte: element.dataset.libelle ?? '', gauche: Math.round(r.right + 12), haut: Math.round(r.top + r.height / 2) })
   }
@@ -75,7 +106,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   }
 
   return (
-    <aside className={`dn-side${reduit ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`} aria-label="Menu principal">
+    <aside id="dn-menu-principal" ref={asideRef} className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`} aria-label="Menu principal">
       <button type="button" className="dn-brand" onClick={() => ouvrir('home')} aria-label={isPt ? 'Vitfix, ir para o Painel' : 'Vitfix, aller au tableau de bord'}>
         <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>
         <span className="dn-logo-mini" aria-hidden="true">V<b>F</b></span>
@@ -90,7 +121,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
                 type="button"
                 className="dn-grp-h"
                 aria-expanded={!replie}
-                tabIndex={reduit ? -1 : undefined}
+                tabIndex={mini ? -1 : undefined}
                 onClick={() => basculerRubrique(groupe.id)}
               >
                 {groupe.nom}
@@ -117,8 +148,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
                       {entree.badge != null && entree.badge > 0 && (
                         <>
                           <em className="dn-nl" aria-hidden="true">{entree.badge > 99 ? '99+' : entree.badge}</em>
-                          {/* Nombre exact lu avec le libellé de l'entrée (la pastille s'arrête à 99+). */}
-                          <span className="dn-sr">{isPt ? `, ${entree.badge} pendentes` : `, ${entree.badge} en attente`}</span>
+                          <span className="dn-sr">{lectureDeLaPastille(entree.badge, !!entree.badgeDocuments, isPt)}</span>
                         </>
                       )}
                       {entree.pastille && <em className="dn-dot" aria-hidden="true" />}

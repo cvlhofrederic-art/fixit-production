@@ -6,13 +6,12 @@
    Actif seulement quand la racine du tableau de bord porte la classe « dn-app » (design « Nouveau », choisi dans
    Mon profil). Le design « Rétro » (V5) n'utilise rien de ce fichier.
 
-   Polices : Manrope (auto-hébergée) tient lieu de Plus Jakarta Sans, Montserrat 900 d'Archivo pour le logo.
+   Polices déjà servies par le site (aucun téléchargement) : Manrope variable, graisses 200 à 800 (celle du syndic
+   v54), tient lieu de Plus Jakarta Sans ; Montserrat 900 (déclarée pour tout le site dans app/polices.css) tient
+   lieu d'Archivo pour le logo. La maquette emploie la graisse 800 pour les titres et les chiffres.
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 
-@font-face { font-family: Manrope; font-style: normal; font-display: swap; font-weight: 400; src: url("/fonts/administrateur-judiciaire/manrope-400.woff2") format("woff2"); }
-@font-face { font-family: Manrope; font-style: normal; font-display: swap; font-weight: 500; src: url("/fonts/administrateur-judiciaire/manrope-500.woff2") format("woff2"); }
-@font-face { font-family: Manrope; font-style: normal; font-display: swap; font-weight: 600; src: url("/fonts/administrateur-judiciaire/manrope-600.woff2") format("woff2"); }
-@font-face { font-family: Manrope; font-style: normal; font-display: swap; font-weight: 700; src: url("/fonts/administrateur-judiciaire/manrope-700.woff2") format("woff2"); }
+@font-face { font-family: Manrope; font-style: normal; font-display: swap; font-weight: 200 800; src: url("/fonts/syndic-v54/manrope.woff2") format("woff2"); }
 
 /* ─── Jetons ─── */
 .dn-app, .dn-pal {
@@ -187,6 +186,9 @@
 .dn-pal-o.act { background: var(--dn-yellow-soft); }
 .dn-pal-o.act .dn-ic { background: var(--dn-yellow); }
 .dn-pal-none { padding: 28px 12px; text-align: center; color: var(--dn-ink-2); }
+.dn-pal-none output { display: block; }
+.dn-pal .dn-pal-tous { margin-top: 12px; border: 0; background: none; padding: 0 0 1px; font-size: 13px; font-weight: 700; color: var(--dn-ink); border-bottom: 2px solid var(--dn-yellow); cursor: pointer; }
+.dn-pal .dn-pal-tous:hover { border-color: var(--dn-ink); }
 .dn-pal-foot { display: flex; gap: 16px; flex-wrap: wrap; flex: none; padding: 10px 18px; border-top: 1px solid var(--dn-line); font-size: 12px; color: var(--dn-ink-3); }
 .dn-pal-foot span { display: inline-flex; align-items: center; gap: 6px; }
 .dn-pal-foot kbd { padding: 4px 7px; font-size: 11px; }
@@ -208,8 +210,10 @@
 
 /* ═══ Petits écrans : le menu devient un tiroir ═══ */
 @media (max-width: 900px) {
-  .dn-app .dn-side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; transform: translateX(-104%); transition: transform .22s ease; box-shadow: 24px 0 60px -24px rgba(0, 0, 0, .6); }
-  .dn-app .dn-side.ouvert { transform: none; }
+  /* Fermé, le tiroir est caché (visibility) une fois sorti de l'écran : ni Tab ni lecteur d'écran ne parcourent ses
+     entrées invisibles. */
+  .dn-app .dn-side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; transform: translateX(-104%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 24px 0 60px -24px rgba(0, 0, 0, .6); }
+  .dn-app .dn-side.ouvert { transform: none; visibility: visible; transition: transform .22s ease; }
   .dn-app .dn-side-foot { display: none; }
   .dn-app .dn-menu-btn { display: grid; }
   .dn-app .dn-top { height: 72px; padding: 0 16px; gap: 10px; }
@@ -220,8 +224,19 @@
   .dn-app .dn-icon-btn, .dn-app .dn-avatar { width: 44px; height: 44px; }
   .dn-app .dn-search { height: 44px; }
 }
+/* Écran tactile : globals.css donne 44 px au moins à tout bouton. Les liens soulignés et les filets du menu réduit
+   gardent leur taille (comme les éléments équivalents du design Rétro, dashboard-v5.css). */
+@media (pointer: coarse) {
+  .dn-app .dn-lien, .dn-pal .dn-pal-tous { min-height: 0; min-width: 0; }
+}
+@media (pointer: coarse) and (min-width: 901px) {
+  .dn-app .dn-side.mini .dn-grp-h { min-height: 0; min-width: 0; }
+}
+/* Mouvements réduits : seulement ceux de la coquille (menu, fenêtres) ; les indicateurs de chargement des écrans
+   continuent de tourner, comme dans le design Rétro. */
 @media (prefers-reduced-motion: reduce) {
-  .dn-app *, .dn-app *::before, .dn-app *::after, .dn-pal * { animation: none !important; transition: none !important; }
+  .dn-app .dn-side, .dn-app .dn-side.ouvert, .dn-app .dn-grp-h .dn-i { transition: none; }
+  .dn-app .dn-pop, .dn-pal-box, .dn-app .dn-modal-box { animation: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════

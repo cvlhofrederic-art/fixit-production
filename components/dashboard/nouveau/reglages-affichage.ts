@@ -56,6 +56,28 @@ export function useMenuReduit(): [boolean, () => void] {
   return [reduit, basculer]
 }
 
+/** Pour les tests : oublie les réglages gardés pour la page faute de stockage. */
+export function oublierReglagesDeLaPage(): void {
+  valeursDeLaPage.clear()
+}
+
+/** Largeur où le menu est une colonne (au-dessous, c'est un tiroir) : même seuil que design-nouveau.css. */
+const REQUETE_GRAND_ECRAN = '(min-width: 901px)'
+
+function abonnerLargeur(rappel: () => void): () => void {
+  const requete = globalThis.matchMedia?.(REQUETE_GRAND_ECRAN)
+  requete?.addEventListener?.('change', rappel)
+  return () => requete?.removeEventListener?.('change', rappel)
+}
+
+/**
+ * Grand écran : le menu réduit aux icônes n'existe qu'à partir de là. Dans le tiroir d'un petit écran, le réglage
+ * enregistré sur un ordinateur ne change rien (en-têtes de rubrique au clavier, pas de bulles).
+ */
+export function useGrandEcran(): boolean {
+  return useSyncExternalStore(abonnerLargeur, () => globalThis.matchMedia?.(REQUETE_GRAND_ECRAN).matches ?? true, () => true)
+}
+
 /** Rubriques repliées (identifiants) et la fonction qui replie ou déplie une rubrique. */
 export function useRubriquesRepliees(): [ReadonlySet<string>, (id: string) => void] {
   const brut = useSyncExternalStore(abonner, () => lire(CLE_RUBRIQUES_REPLIEES), rienCoteServeur)

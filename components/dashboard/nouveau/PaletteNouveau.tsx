@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Search } from 'lucide-react'
 import { cleDeRecherche, rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
+import { garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import type { ActionRapide, IdActionRapide } from './menu-nouveau'
 
@@ -13,9 +14,11 @@ interface PaletteNouveauProps {
   actions: ReadonlyArray<ActionRapide>
   ouvrirModule: (id: string) => void
   lancerAction: (id: IdActionRapide) => void
+  /** Lien « Voir tous les modules » quand rien ne correspond, comme le menu Rétro ; absent pour un salarié de terrain. */
+  voirTousLesModules?: () => void
 }
 
-interface Element {
+interface LignePalette {
   cle: string
   icone: string
   libelle: string
@@ -28,7 +31,7 @@ interface Element {
  * modules, avec la même recherche que le menu Rétro (nom, rubrique, description et mots-clés, sans accents). Ne propose
  * que ce que le menu de ce compte montre.
  */
-export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouvrirModule, lancerAction }: Readonly<PaletteNouveauProps>) {
+export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouvrirModule, lancerAction, voirTousLesModules }: Readonly<PaletteNouveauProps>) {
   const [requete, setRequete] = useState('')
   /** Ligne choisie au clavier ou à la souris ; null = la ligne de départ de la recherche en cours. */
   const [indexChoisi, setIndexChoisi] = useState<number | null>(null)
@@ -52,7 +55,7 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
       const meilleur = modulesRetenus.find(m => m.id === resultatModules.meilleur)
       if (meilleur) modulesRetenus = [meilleur, ...modulesRetenus.filter(m => m !== meilleur)]
     }
-    const liste: Element[] = [
+    const liste: LignePalette[] = [
       ...actionsRetenues.map(a => ({ cle: `a-${a.id}`, icone: a.module, libelle: a.libelle, precision: libelleAction, lancer: () => lancerAction(a.id) })),
       ...modulesRetenus.map(m => ({ cle: `m-${m.id}`, icone: m.id, libelle: m.libelle, precision: m.rubrique, lancer: () => ouvrirModule(m.id) })),
     ]
@@ -80,14 +83,27 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
     if (e.key === 'ArrowDown' && elements.length > 0) { e.preventDefault(); setIndexActif(i => (i + 1) % elements.length) }
     else if (e.key === 'ArrowUp' && elements.length > 0) { e.preventDefault(); setIndexActif(i => (i - 1 + elements.length) % elements.length) }
     else if (e.key === 'Enter') { e.preventDefault(); lancer(indexActif) }
-    else if (e.key === 'Escape') { e.preventDefault(); fermer() }
   }
 
-  const ligne = (element: Element, index: number) => (
+  /** Échap ferme, d'où que vienne la touche ; Tab reste dans la fenêtre (le voile cache la page). */
+  const surToucheFenetre = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      fermer()
+      return
+    }
+    garderLeFocusDans(e)
+  }
+
+  // Les lignes se parcourent aux flèches depuis le champ, qui garde le focus (hors de Tab, et un clic ne le lui
+  // retire pas).
+  const ligne = (element: LignePalette, index: number) => (
     <button
       key={element.cle}
       type="button"
       role="option"
+      tabIndex={-1}
+      onMouseDown={e => e.preventDefault()}
       id={`dn-pal-o-${index}`}
       data-index={index}
       aria-selected={index === indexActif}
@@ -113,7 +129,7 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
   const resultats = elements.length > 0
   return (
     <div className="dn-pal" onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
-      <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre}>
+      <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre} onKeyDown={surToucheFenetre}>
         <div className="dn-pal-in">
           <Search className="dn-i" aria-hidden="true" />
           <input
@@ -140,9 +156,16 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
               {elements.length > nbActions && groupe(isPt ? 'Módulos' : 'Modules', nbActions, elements.length)}
             </div>
           ) : (
-            <p className="dn-pal-none" role="status">
-              {isPt ? `Nenhum resultado para «${requete.trim()}».` : `Aucun résultat pour « ${requete.trim()} ».`}
-            </p>
+            <div className="dn-pal-none">
+              <output>
+                {isPt ? `Nenhum resultado para «${requete.trim()}».` : `Aucun résultat pour « ${requete.trim()} ».`}
+              </output>
+              {voirTousLesModules && (
+                <button type="button" className="dn-pal-tous" onClick={() => { fermer(); voirTousLesModules() }}>
+                  {isPt ? 'Ver todos os módulos' : 'Voir tous les modules'}
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div className="dn-pal-foot" aria-hidden="true">

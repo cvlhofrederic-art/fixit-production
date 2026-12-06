@@ -20,6 +20,9 @@ import { useModuleCategories } from '@/hooks/useModuleCategories'
 import { useDesignPro } from '@/hooks/useDesignPro'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import type { IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+// Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
+// rechargerait la page au lieu de demander confirmation.
+import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
@@ -130,7 +133,6 @@ const V5Header = dynamic(() => import('@/components/dashboard/V5Header'), { load
 // Nouveau design (06/12/2026), choisi dans Mon profil ; le design « Rétro » est la coquille V5 ci-dessus.
 const MenuNouveau = dynamic(() => import('@/components/dashboard/nouveau/MenuNouveau'), { loading: SectionLoader })
 const EnTeteNouveau = dynamic(() => import('@/components/dashboard/nouveau/EnTeteNouveau'), { loading: SectionLoader })
-const FenetreDeconnexion = dynamic(() => import('@/components/dashboard/nouveau/FenetreDeconnexion'))
 
 // Conciergerie sections — NO ssr:false (causes React #419 hydration error)
 const ProprietesConciergerieSection = dynamic(() => import('@/components/dashboard/ConciergerieSections').then(mod => mod.ProprietesConciergerieSection), { loading: SectionLoader })
@@ -1053,7 +1055,7 @@ function DashboardPage() {
           setNotifications={setNotifications} notifLoading={notifLoading} setNotifLoading={setNotifLoading}
           getDashAuthToken={getDashAuthToken} bookings={bookings}
           setSelectedBooking={setSelectedBooking} setShowBookingDetail={setShowBookingDetail}
-          navigateTo={navigateTo} ouvrirMenu={ouvrirMenuMobile}
+          navigateTo={navigateTo} ouvrirMenu={ouvrirMenuMobile} menuOuvert={sidebarOpen}
           cherchables={menuNouveau.cherchables} actions={menuNouveau.actions}
           sectionDuModule={sectionDuModuleNouveau} lancerAction={lancerActionRapide}
           demanderDeconnexion={demanderDeconnexion}

@@ -54,6 +54,19 @@ export function moduleDynamicSimule(etat: EtatTableauDeBordSimule) {
   }
 }
 
+/**
+ * Composant que la page importe directement (sans next/dynamic), simulé de la même façon : repère vide
+ * `data-dynamique` portant son nom, dernières propriétés rangées sous ce nom (lisibles par proprietesRecues).
+ */
+export function moduleComposantSimule(etat: EtatTableauDeBordSimule, nom: string) {
+  return {
+    default: function ComposantSimule(props: Record<string, unknown>) {
+      etat.proprietes?.set(nom, props)
+      return createElement('div', { 'data-dynamique': nom })
+    },
+  }
+}
+
 /** Dernières propriétés reçues par le composant dynamique dont le chargeur contient `fragment`. */
 export function proprietesRecues(etat: EtatTableauDeBordSimule, fragment: string): Record<string, unknown> | undefined {
   for (const [source, props] of etat.proprietes ?? []) if (source.includes(fragment)) return props

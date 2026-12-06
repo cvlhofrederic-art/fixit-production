@@ -25,7 +25,10 @@ import EnTeteNouveau from '@/components/dashboard/nouveau/EnTeteNouveau'
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
 import MenuNouveau from '@/components/dashboard/nouveau/MenuNouveau'
 import PaletteNouveau from '@/components/dashboard/nouveau/PaletteNouveau'
-import { CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES } from '@/components/dashboard/nouveau/reglages-affichage'
+import { estRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
+import {
+  CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES, oublierReglagesDeLaPage,
+} from '@/components/dashboard/nouveau/reglages-affichage'
 import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import type { Notification } from '@/lib/types'
@@ -37,9 +40,15 @@ import {
 const refuserLeStockage = () =>
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
 
+/** Écran étroit (tiroir) : matchMedia('(min-width: 901px)') ne correspond pas. */
+const simulerPetitEcran = () => vi.stubGlobal('matchMedia', (requete: string) => ({
+  matches: false, media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+}))
+
 beforeEach(() => {
   localStorage.clear()
   oublierChoixDeLaPage()
+  oublierReglagesDeLaPage()
   mocks.lienAdmin = null
   vi.clearAllMocks()
 })
@@ -218,6 +227,47 @@ describe('menu latéral du nouveau design', () => {
     expect(localStorage.getItem(CLE_MENU_REDUIT)).toBe('0')
   })
 
+  it('petit écran : le menu réduit enregistré sur l’ordinateur ne change rien dans le tiroir', () => {
+    simulerPetitEcran()
+    localStorage.setItem(CLE_MENU_REDUIT, '1')
+    monter({ ouvert: true })
+    expect(menu()).not.toHaveClass('mini')
+    expect(screen.getByRole('button', { name: 'Commercial' })).not.toHaveAttribute('tabindex')
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Agenda, 120 en attente' }))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('stockage refusé : le menu réduit vaut pour la page ouverte', () => {
+    refuserLeStockage()
+    monter()
+    fireEvent.click(screen.getByRole('button', { name: 'Réduire le menu' }))
+    expect(menu()).toHaveClass('mini')
+    expect(localStorage.getItem(CLE_MENU_REDUIT)).toBeNull()
+  })
+
+  it('tiroir ouvert : le focus entre sur l’écran ouvert, puis revient au bouton du menu à la fermeture', () => {
+    render(<button type="button">Ouvrir le menu</button>)
+    const boutonMenu = screen.getByRole('button', { name: 'Ouvrir le menu' })
+    boutonMenu.focus()
+    const { rendu, ...props } = monter({ ouvert: true, activePage: 'calendar' })
+    expect(menu()).toHaveAttribute('id', 'dn-menu-principal')
+    expect(screen.getByRole('button', { name: 'Agenda, 120 en attente' })).toHaveFocus()
+    rendu.rerender(<MenuNouveau {...props} ouvert={false} />)
+    expect(boutonMenu).toHaveFocus()
+  })
+
+  it('« Mon espace salarié » : la pastille compte de nouveaux documents (singulier compris)', () => {
+    const avecDocuments = (badge: number): GroupeMenuNouveau[] => [{
+      id: 'compte', nom: 'Compte', compte: true,
+      entrees: [{ id: 'espace_salarie', section: 'espace_salarie', libelle: 'Mon espace salarié', badge, badgeDocuments: true }],
+    }]
+    monter({ groupes: avecDocuments(4) })
+    expect(screen.getByRole('button', { name: 'Mon espace salarié, 4 nouveaux documents' })).toBeInTheDocument()
+    cleanup()
+    monter({ groupes: avecDocuments(1), isPt: true })
+    expect(screen.getByRole('button', { name: 'Mon espace salarié, 1 novo documento' })).toBeInTheDocument()
+  })
+
   it('déconnexion : la page demande confirmation', () => {
     const p = monter()
     fireEvent.click(screen.getByRole('button', { name: 'Déconnexion' }))
@@ -345,6 +395,39 @@ describe('recherche rapide (Ctrl K)', () => {
     fireEvent.keyDown(p.champ, { key: 'Enter' })
     expect(p.fermer).not.toHaveBeenCalled()
     expect(p.ouvrirModule).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Voir tous les modules' })).toBeNull()
+  })
+
+  it('aucun résultat : « Voir tous les modules » (comme le menu Rétro) ferme la recherche et ouvre les modules', () => {
+    const voirTousLesModules = vi.fn()
+    const p = monter({ voirTousLesModules })
+    fireEvent.change(p.champ, { target: { value: 'zzz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Voir tous les modules' }))
+    expect(p.fermer).toHaveBeenCalledTimes(1)
+    expect(voirTousLesModules).toHaveBeenCalledTimes(1)
+  })
+
+  it('clavier : les lignes hors de Tab, le focus reste dans la fenêtre, Échap ferme d’où qu’il vienne', () => {
+    const p = monter({ voirTousLesModules: vi.fn() })
+    for (const option of screen.getAllByRole('option')) expect(option).toHaveAttribute('tabindex', '-1')
+    // Un clic sur une ligne ne retire pas le focus au champ.
+    expect(fireEvent.mouseDown(screen.getByRole('option', { name: /^Agenda/ }))).toBe(false)
+    // Le champ seul est atteignable : Tab y reste.
+    expect(fireEvent.keyDown(p.champ, { key: 'Tab' })).toBe(false)
+    expect(p.champ).toHaveFocus()
+
+    // Sans résultat, Tab va du champ au lien et du lien au champ ; Maj+Tab fait le tour dans l'autre sens.
+    fireEvent.change(p.champ, { target: { value: 'zzz' } })
+    const lien = screen.getByRole('button', { name: 'Voir tous les modules' })
+    expect(fireEvent.keyDown(p.champ, { key: 'Tab' })).toBe(true)
+    lien.focus()
+    expect(fireEvent.keyDown(lien, { key: 'Tab' })).toBe(false)
+    expect(p.champ).toHaveFocus()
+    fireEvent.keyDown(p.champ, { key: 'Tab', shiftKey: true })
+    expect(lien).toHaveFocus()
+    expect(p.fermer).not.toHaveBeenCalled()
+    fireEvent.keyDown(lien, { key: 'Escape' })
+    expect(p.fermer).toHaveBeenCalledTimes(1)
   })
 
   it('Échap ou un clic sur le voile ferme ; un clic sur une ligne la lance', () => {
@@ -372,15 +455,45 @@ describe('recherche rapide (Ctrl K)', () => {
   })
 
   it('en portugais', () => {
-    monter({ isPt: true, actions: [{ id: 'nouveau_devis', module: 'devis', libelle: 'Novo orçamento' }] })
+    const p = monter({ isPt: true, actions: [{ id: 'nouveau_devis', module: 'devis', libelle: 'Novo orçamento' }], voirTousLesModules: vi.fn() })
     expect(screen.getByRole('dialog', { name: 'Pesquisar módulos e ações' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Ações' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Módulos' })).toBeInTheDocument()
+    fireEvent.change(p.champ, { target: { value: 'zzz' } })
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhum resultado para «zzz».')
+    expect(screen.getByRole('button', { name: 'Ver todos os módulos' })).toBeInTheDocument()
+  })
+})
+
+describe('raccourci de la recherche (les deux designs)', () => {
+  const touche = (k: Partial<KeyboardEvent>) => ({ key: 'k', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...k })
+
+  it('Ctrl+K hors Mac ; jamais avec Maj ou Alt (Ctrl+Maj+K duplique l’onglet sous Edge)', () => {
+    expect(estRaccourciRecherche(touche({ ctrlKey: true }), false)).toBe(true)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, key: 'K' }), false)).toBe(true)
+    expect(estRaccourciRecherche(touche({ metaKey: true }), false)).toBe(false)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, shiftKey: true }), false)).toBe(false)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, altKey: true }), false)).toBe(false)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, metaKey: true }), false)).toBe(false)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, key: 'j' }), false)).toBe(false)
+    // Certains claviers virtuels envoient un keydown sans touche.
+    expect(estRaccourciRecherche(touche({ ctrlKey: true, key: undefined }), false)).toBe(false)
+  })
+
+  it('sur Mac, ⌘K seulement : Ctrl+K efface la fin de la ligne dans les champs de texte', () => {
+    expect(estRaccourciRecherche(touche({ metaKey: true }), true)).toBe(true)
+    expect(estRaccourciRecherche(touche({ ctrlKey: true }), true)).toBe(false)
   })
 })
 
 describe('barre du haut du nouveau design', () => {
-  const MAINTENANT = Date.now()
+  // Horloge figée : « il y a 5 min » ne dépend pas du temps écoulé entre la collecte et l'exécution des tests.
+  const MAINTENANT = new Date('2026-12-06T10:00:00Z').getTime()
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(MAINTENANT)
+  })
+  afterEach(() => { vi.useRealTimers() })
   const NOTIFICATIONS = [
     { id: 'n-1', type: 'devis_signed', title: 'Devis signé', body: 'Le devis D-001 est signé', read: false, created_at: new Date(MAINTENANT - 5 * 60_000).toISOString() },
     { id: 'n-2', type: 'message', title: 'Nouveau message', read: true, created_at: new Date(MAINTENANT - 3 * 3_600_000).toISOString() },
@@ -392,7 +505,7 @@ describe('barre du haut du nouveau design', () => {
       salarieDeTerrain: false, notifications: NOTIFICATIONS, showNotifDropdown: false, setShowNotifDropdown: vi.fn(),
       unreadNotifCount: 1, setUnreadNotifCount: vi.fn(), setNotifications: vi.fn(), notifLoading: false,
       setNotifLoading: vi.fn(), getDashAuthToken: vi.fn(async () => 'jeton'), bookings: [], setSelectedBooking: vi.fn(),
-      setShowBookingDetail: vi.fn(), navigateTo: vi.fn(), ouvrirMenu: vi.fn(), cherchables: CHERCHABLES, actions: ACTIONS,
+      setShowBookingDetail: vi.fn(), navigateTo: vi.fn(), ouvrirMenu: vi.fn(), menuOuvert: false, cherchables: CHERCHABLES, actions: ACTIONS,
       sectionDuModule: (id: string) => (id === 'motifs' ? 'prestations' : id), lancerAction: vi.fn(), demanderDeconnexion: vi.fn(),
       ...props,
     }
@@ -418,10 +531,47 @@ describe('barre du haut du nouveau design', () => {
     expect(p.lancerAction).toHaveBeenCalledWith('nouveau_devis')
   })
 
-  it('petit écran : le bouton menu ouvre le menu', () => {
+  it('recherche sans résultat : « Voir tous les modules » ouvre l’écran Modules ; pas pour un salarié de terrain', () => {
     const p = monter()
-    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir le menu' }))
+    fireEvent.keyDown(globalThis.window, { key: 'k', ctrlKey: true })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rechercher' }), { target: { value: 'zzz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Voir tous les modules' }))
+    expect(p.navigateTo).toHaveBeenCalledWith('modules')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    cleanup()
+
+    monter({ salarieDeTerrain: true, libelleRole: 'Chef de chantier' })
+    fireEvent.keyDown(globalThis.window, { key: 'k', ctrlKey: true })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rechercher' }), { target: { value: 'zzz' } })
+    expect(screen.getByRole('status')).toHaveTextContent('Aucun résultat pour « zzz ».')
+    expect(screen.queryByRole('button', { name: 'Voir tous les modules' })).toBeNull()
+  })
+
+  it('petit écran : le bouton menu ouvre le menu et dit s’il est ouvert', () => {
+    const p = monter()
+    const bouton = screen.getByRole('button', { name: 'Ouvrir le menu' })
+    expect(bouton).toHaveAttribute('aria-expanded', 'false')
+    expect(bouton).toHaveAttribute('aria-controls', 'dn-menu-principal')
+    fireEvent.click(bouton)
     expect(p.ouvrirMenu).toHaveBeenCalledTimes(1)
+    cleanup()
+    monter({ menuOuvert: true })
+    expect(screen.getByRole('button', { name: 'Ouvrir le menu' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('Ctrl+Maj+K ne prend pas la main ; sur Mac, ⌘K ouvre la recherche, pas Ctrl+K, et le bouton l’affiche', () => {
+    monter()
+    fireEvent.keyDown(globalThis.window, { key: 'K', ctrlKey: true, shiftKey: true })
+    expect(screen.queryByRole('combobox')).toBeNull()
+    cleanup()
+
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel')
+    monter()
+    expect(screen.getByRole('button', { name: 'Rechercher un module ou une action (⌘K)' })).toHaveTextContent('⌘K')
+    fireEvent.keyDown(globalThis.window, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('combobox')).toBeNull()
+    fireEvent.keyDown(globalThis.window, { key: 'k', metaKey: true })
+    expect(screen.getByRole('combobox', { name: 'Rechercher' })).toBeInTheDocument()
   })
 
   it('cloche : nombre de non lues dans son nom ; elle ouvre les notifications', () => {
@@ -485,6 +635,24 @@ describe('barre du haut du nouveau design', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Déconnexion' }))
     expect(p.demanderDeconnexion).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog', { name: 'Compte' })).toBeNull()
+    // « Annuler » dans la fenêtre de déconnexion rendra le focus à l'avatar, pas à la page.
+    expect(screen.getByRole('button', { name: 'Compte Société Exemple' })).toHaveFocus()
+  })
+
+  it('fenêtre ouverte : le focus va sur sa première commande ; Échap le rend au bouton qui l’a ouverte', () => {
+    const p = monter()
+    const avatar = screen.getByRole('button', { name: 'Compte Société Exemple' })
+    fireEvent.click(avatar)
+    expect(screen.getByRole('button', { name: 'Mon profil' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Mon profil' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Compte' })).toBeNull()
+    expect(avatar).toHaveFocus()
+    cleanup()
+
+    monter({ showNotifDropdown: true, setShowNotifDropdown: p.setShowNotifDropdown })
+    expect(screen.getByRole('button', { name: 'Tout marquer comme lu' })).toHaveFocus()
+    fireEvent.keyDown(globalThis.window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Notifications (1 non lues)' })).toHaveFocus()
   })
 
   it('salarié de terrain : pas de « Modules » dans le menu du compte ; super_admin : « Panneau admin »', () => {
@@ -523,6 +691,17 @@ describe('fenêtre de déconnexion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
     expect(p.annuler).toHaveBeenCalledTimes(2)
     expect(p.confirmer).not.toHaveBeenCalled()
+  })
+
+  it('Tab et Maj+Tab restent dans la fenêtre', () => {
+    monter()
+    const annuler = screen.getByRole('button', { name: 'Annuler' })
+    const sortir = screen.getByRole('button', { name: 'Se déconnecter' })
+    sortir.focus()
+    expect(fireEvent.keyDown(sortir, { key: 'Tab' })).toBe(false)
+    expect(annuler).toHaveFocus()
+    expect(fireEvent.keyDown(annuler, { key: 'Tab', shiftKey: true })).toBe(false)
+    expect(sortir).toHaveFocus()
   })
 
   it('« Se déconnecter » lance la déconnexion ; pendant ce temps, rien ne l’interrompt', async () => {

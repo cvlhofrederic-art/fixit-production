@@ -2,6 +2,7 @@
 
 import { toast } from 'sonner'
 import { useDesignPro } from '@/hooks/useDesignPro'
+import { useLibelleRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
 import type { DesignPro } from '@/lib/design-pro/preference'
 
 interface ChoixDesign {
@@ -39,6 +40,8 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
  */
 export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
   const [design, choisirDesign] = useDesignPro()
+  // ⌘K sur Mac, Ctrl K ailleurs : le raccourci que la barre du haut du nouveau design accepte.
+  const raccourci = useLibelleRaccourciRecherche()
 
   const choisir = (valeur: DesignPro) => {
     if (valeur === design) return
@@ -75,7 +78,7 @@ export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
                 <Apercu valeur={choix.valeur} />
                 <span className="choix-design-texte">
                   <b>{textes.nom}</b>
-                  <small>{textes.description}</small>
+                  <small>{textes.description.replace('Ctrl K', raccourci)}</small>
                 </span>
               </label>
             )

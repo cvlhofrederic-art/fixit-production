@@ -159,6 +159,9 @@ describe('menu du nouveau design — pastilles', () => {
       proCanAccess: () => true, categories: [], salarieDeTerrain: false, espaceSalarie: true, nouveauxDocuments: 4,
     })
     expect(entree(salarie, 'espace_salarie')?.badge).toBe(4)
+    // Lue « 4 nouveaux documents », pas « 4 en attente ».
+    expect(entree(salarie, 'espace_salarie')?.badgeDocuments).toBe(true)
+    expect(entree(salarie, 'settings')?.badgeDocuments).toBeUndefined()
     expect(entree(salarie, SECTIONS_AGENTS_BTP[0])?.pastille).toBe(true)
     expect(salarie.groupes.at(-1)).toMatchObject({ id: 'compte', compte: true })
     const sansDocument = menuDuNouveauDesign({

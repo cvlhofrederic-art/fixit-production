@@ -24,6 +24,8 @@ export interface EntreeMenuNouveau {
   libelle: string
   /** Pastille de nombre (réservations en attente, messages non lus, nouveaux documents). */
   badge?: number
+  /** La pastille compte de nouveaux documents (Mon espace salarié), pas des éléments en attente. */
+  badgeDocuments?: boolean
   /** Point jaune « en service » (Fixy). */
   pastille?: boolean
 }
@@ -103,6 +105,7 @@ function menuSociete(ctx: ContexteMenuNouveau): MenuNouveau {
       section: mod.id,
       libelle: libelleModuleCompte(mod, isPt),
       badge: mod.id === 'espace_salarie' ? (ctx.nouveauxDocuments || undefined) : undefined,
+      badgeDocuments: mod.id === 'espace_salarie' || undefined,
     })),
   })
   const cherchables = modulesCherchables({ isPt, agents, rubriques, modulesCompte, definitionsModules: ctx.definitionsModules })

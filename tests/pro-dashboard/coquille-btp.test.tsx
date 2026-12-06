@@ -56,6 +56,9 @@ vi.mock('@/lib/supabase', async () => {
 vi.mock('@/lib/btp/alerte-meteo-telephone', () => ({ annulerAlertesProgrammees: mocks.annulerAlertes }))
 vi.mock('next/navigation', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleNavigationSimule(mocks.etat, mocks.push))
 vi.mock('next/dynamic', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleDynamicSimule(mocks.etat))
+// Fenêtre de déconnexion du nouveau design : importée directement par la page (chargée avec elle), simulée à l'identique.
+vi.mock('@/components/dashboard/nouveau/FenetreDeconnexion', async () =>
+  (await import('../helpers/tableau-de-bord-pro-simule')).moduleComposantSimule(mocks.etat, 'FenetreDeconnexion'))
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/simulations-dashboard')).moduleI18nSimule())
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: vi.fn(), info: vi.fn() } }))
 vi.mock('@/hooks/dashboard', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleHooksDashboardSimule())

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
+import { garderLeFocusDans } from './garder-le-focus'
 
 interface FenetreDeconnexionProps {
   isPt: boolean
@@ -43,7 +44,7 @@ export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer
 
   return (
     <div className="dn-modal" onMouseDown={e => { if (e.target === e.currentTarget && !enCours) annuler() }}>
-      <div className="dn-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dn-modal-t" aria-describedby="dn-modal-d">
+      <div className="dn-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dn-modal-t" aria-describedby="dn-modal-d" onKeyDown={garderLeFocusDans}>
         <span className="dn-modal-ic"><LogOut className="dn-i" aria-hidden="true" /></span>
         <h2 id="dn-modal-t">{isPt ? 'Terminar sessão?' : 'Se déconnecter ?'}</h2>
         <p id="dn-modal-d">
@@ -53,7 +54,7 @@ export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer
           <button type="button" className="dn-btn" ref={boutonAnnulerRef} onClick={annuler} disabled={enCours}>
             {isPt ? 'Cancelar' : 'Annuler'}
           </button>
-          <button type="button" className="dn-btn dn-btn-red" onClick={sortir} disabled={enCours}>
+          <button type="button" className="dn-btn dn-btn-red" onClick={() => void sortir()} disabled={enCours}>
             {isPt ? 'Sair' : 'Se déconnecter'}
           </button>
         </div>
