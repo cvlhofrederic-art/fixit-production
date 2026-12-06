@@ -73,6 +73,11 @@ describe('photos de chantier publiées (données réelles)', () => {
     const presentes = existsSync(PASTA) ? readdirSync(PASTA) : []
     expect(presentes.filter((f) => !attendus.has(f)), 'fichiers hors manifeste dans public/images/obras').toEqual([])
   }, 30_000)
+
+  it('chaque photo du manifeste sert à un chantier ou à une entrée fotos_equipa : aucune image publique inutilisée', () => {
+    const affichees = new Set([...CHANTIERS.map((c) => c.foto!), ...EQUIPA.map((f) => f.foto)].map((foto) => partesFotoObra(foto)?.nome))
+    expect(Object.keys(FOTOS).filter((nome) => !affichees.has(nome)), 'photos préparées mais utilisées nulle part').toEqual([])
+  })
 })
 
 describe('photos des travaux de l’équipe sans lieu connu (fotos_equipa, données réelles)', () => {
