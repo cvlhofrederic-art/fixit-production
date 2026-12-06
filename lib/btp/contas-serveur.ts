@@ -14,6 +14,8 @@ import type { User } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getUserRole } from '@/lib/auth-helpers'
 import { logger } from '@/lib/logger'
+import { validateNif } from '@/lib/nif-pt'
+import { paysFicheBtp } from '@/lib/btp/pays-societe'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { membreDuCompte } from '@/lib/btp/pointage-regles'
@@ -64,6 +66,33 @@ export class MigrationRequise extends Error {
 
 export const tableAbsente = (error: { code?: unknown } | null | undefined): boolean =>
   !!error && CODES_TABLE_ABSENTE.has(String(error.code))
+
+/**
+ * Écriture de nif_empresa refusée parce que la colonne n'existe pas encore (migration 20261206c) : PostgREST la dit
+ * inconnue (PGRST204 à l'écriture, 42703 en base). Seule une case décochée l'écrit (la colonne vaut vrai par défaut).
+ */
+export const colonneNifAbsente = (error: { code?: unknown; message?: unknown } | null | undefined): boolean =>
+  !!error && ['PGRST204', '42703'].includes(String(error.code)) && String(error.message ?? '').includes('nif_empresa')
+
+/**
+ * NIF (NIPC) de la société, rappelé à qui saisit une conta pour le donner en caisse : celui de sa fiche (colonne
+ * siret, où le formulaire BTP range le NIPC), seulement pour une fiche portugaise (paysFicheBtp, comme le pays de
+ * l'IVA des contas d'obra) et un NIF valide ; null sinon (société française, dont un SIREN de 9 chiffres peut passer
+ * le contrôle modulo 11 ; fiche absente ou en double ; lecture en erreur : la case reste, sans numéro).
+ * Exception voulue à « ni SIRET ou NIPC » pour l'ouvrier (lib/btp/titulaire-documents.ts) : sans ce numéro, il ne
+ * peut pas demander en caisse la fatura qui rend l'IVA déductible.
+ */
+export async function lireNifSociete(societeId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('siret, language').eq('user_id', societeId).limit(2)
+  if (error) {
+    logger.warn('[btp/contas] NIF de la société illisible', { code: error.code })
+    return null
+  }
+  const fiches = (data ?? []) as Array<{ siret?: unknown; language?: unknown }>
+  if (fiches.length !== 1 || paysFicheBtp(fiches[0]) !== 'PT') return null
+  const nif = String(fiches[0].siret ?? '').replace(/\D/g, '')
+  return validateNif(nif) ? nif : null
+}
 
 export interface AccesContas {
   user: User
