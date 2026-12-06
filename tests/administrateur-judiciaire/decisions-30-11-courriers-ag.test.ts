@@ -1133,6 +1133,10 @@ describe('F19 — mise en concurrence (D. 1967 art. 19) : une liste de candidatu
     // relecture : la passerelle reste celle de la résolution, la passerelle par candidature est une question ouverte
     expect(f19).toMatch(/La passerelle \(art\. 25-1 ou 26-1\) reste celle de la résolution/)
     expect(f19).toMatch(/Passerelle appréciée candidature par candidature : question soumise au référent métier/)
-    expect(f19).toMatch(/majorites-ag\.ts \(calculateur affiché\) : correction décidée le 30\/11\/2026 \(questions produit, F20\), faite avec l'écran/)
+    // #927 en ligne : majorites-ag.ts est corrigé, l'en-tête ne décrit plus l'ancien calcul « en attendant »
+    expect(f19).toMatch(/majorites-ag\.ts \(calculateur affiché\) : corrigé selon la décision du 30\/11\/2026 \(questions produit, F20\), avec l'écran \(#927\)/)
+    expect(f19).toMatch(/sous le tiers, la nouvelle assemblée de l'art\. 25-1 est réservée aux travaux du f de l'art\. 25/)
+    expect(f19).toMatch(/la moitié de l'art\. 26-1 se compte sur les membres présents, représentés ou ayant voté par correspondance/)
+    expect(f19).not.toMatch(/en attendant|pour toute décision|compte la moitié sur tous les membres/)
   })
 })

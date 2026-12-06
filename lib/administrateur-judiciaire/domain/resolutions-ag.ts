@@ -44,9 +44,11 @@ import type { Bulletin, LignePresence } from '@/lib/administrateur-judiciaire/do
  * (voterCandidature) ne l'ouvre pas, même si elle recueille seule le tiers des voix, et une résolution rejetée au premier
  * vote n'a pas de second vote. Passerelle appréciée candidature par candidature : question soumise au référent métier, à
  * traiter avec l'écran des votes.
- * majorites-ag.ts (calculateur affiché) : correction décidée le 30/11/2026 (questions produit, F20), faite avec l'écran ;
- * en attendant, sa passerelle de l'art. 25-1 annonce une nouvelle assemblée sous le tiers pour toute décision, et celle
- * de l'art. 26-1 compte la moitié sur tous les membres. Ce module applique le texte en vigueur.
+ * majorites-ag.ts (calculateur affiché) : corrigé selon la décision du 30/11/2026 (questions produit, F20), avec l'écran
+ * (#927) ; il suit la règle de ce module : sous le tiers, la nouvelle assemblée de l'art. 25-1 est réservée aux travaux
+ * du f de l'art. 25 ; la moitié de l'art. 26-1 se compte sur les membres présents, représentés ou ayant voté par
+ * correspondance. Ne connaissant ni la nature de la décision ni ce nombre de membres, il énonce la condition quand il ne
+ * peut pas conclure. Ce module applique le texte en vigueur.
  */
 
 export const ETATS_RESOLUTION = ['a_voter', 'second_vote', 'adoptee', 'rejetee', 'reportee'] as const
