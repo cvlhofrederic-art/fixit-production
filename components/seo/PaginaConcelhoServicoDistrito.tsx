@@ -1,11 +1,12 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import FotoObra from './FotoObra'
+import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { SERVICES } from '@/lib/data/seo-pages-data'
 import type { PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { PHONE_PT } from '@/lib/constants'
 import { deConcelho, descricaoConcelhoDistrito, dosDistritos, emConcelho } from '@/lib/seo/pt-meta'
 import { noServicoLocal } from '@/lib/seo/pt-schemas'
-import { avisPara, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
+import { avisPara, cleChantier, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
 
 // Page concelho d'un service de district (/pt/servicos/{servico}-{concelho}/), ouverte seulement quand
@@ -51,6 +52,7 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
           serviceType: servico.tipoServico,
           descricao: descricaoConcelhoDistrito(pagina),
           city,
+          imagem: imagemPrincipalChantiers(chantiers),
         })}
         migalhas={migalhasServicos({ name: servico.nome, url: `https://vitfix.io${urlDistrito}` }, { name: city.name, url: urlPagina })}
         icon={servico.icon}
@@ -88,13 +90,9 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
           <h2 className={`${TITULO_SECCAO} mb-2`}>Trabalhos realizados {noConcelho}</h2>
           <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais da equipa VITFIX no concelho.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {chantiers.map((c, i) => (
-              <article key={i} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
-                {c.foto && c.foto_alt && (
-                  <div className="relative w-full aspect-[4/3] bg-warm-gray">
-                    <Image src={c.foto} alt={c.foto_alt} fill sizes="(min-width: 1024px) 472px, (min-width: 768px) 50vw, 100vw" className="object-cover" />
-                  </div>
-                )}
+            {chantiers.map((c) => (
+              <article key={cleChantier(c)} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
+                {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                 <div className="p-5 text-sm text-dark/85 leading-relaxed space-y-1">
                   <p className="font-semibold text-dark">{fraseChantier(c)}</p>
                   {detalhesChantier(c).map((d) => (

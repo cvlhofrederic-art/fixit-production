@@ -31,7 +31,7 @@ import {
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
@@ -269,8 +269,9 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
       const c = await hub(slug)
       expect(liens(c), slug).toContain('/pt/servicos/renovacao-de-fachadas/')
       expect(c.textContent, slug).not.toContain('Lavagem do telhado, tratamento antimusgo e limpeza de caleiras feitos pela equipa VITFIX:')
-      // Titre des pages de district (texte des liens) changé avec la zone le 28/10/2026 ; hub isolamento-termico : prix du capoto.
-      expect(date(`/pt/perto-de-mim/${slug}/`), slug).toBe(comPrecoCapoto(slug, DATA_ZONA_DISTRITOS))
+      // Titre des pages de district (texte des liens) changé avec la zone le 28/10/2026 ; hub isolamento-termico : prix du capoto ;
+      // photos des travaux de l'équipe : leur date de publication (comFotosEquipa).
+      expect(date(`/pt/perto-de-mim/${slug}/`), slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${slug}/`, comPrecoCapoto(slug, DATA_ZONA_DISTRITOS)))
     }
     expect(liens(await hub('pintor'))).toContain('/pt/servicos/trabalhos-verticais/')
     expect(liens(await hub('pedreiro'))).not.toContain('/pt/servicos/trabalhos-verticais/')
@@ -282,7 +283,7 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(telhador.textContent).toContain('Lavagem do telhado, tratamento antimusgo e limpeza de caleiras feitos pela equipa VITFIX:')
     expect(telhador.textContent).toContain(LIMPEZA_DE_TELHADOS.titulo)
     expect(liens(telhador)).not.toContain('/pt/servicos/renovacao-de-fachadas/')
-    expect(date('/pt/perto-de-mim/telhador/')).toBe(DATA_ZONA_DISTRITOS)
+    expect(date('/pt/perto-de-mim/telhador/')).toBe(comFotosEquipa('/pt/perto-de-mim/telhador/', DATA_ZONA_DISTRITOS))
     const eletricista = await hub('eletricista')
     expect(liens(eletricista).some((h) => SERVICOS_DISTRITO.some((s) => h === caminho(s)))).toBe(false)
   })
@@ -303,7 +304,7 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     let liees = 0
     for (const city of PORTO) {
       for (const metier of ['pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV))
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV)))
         liees++
       }
       expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(DATA_LIGACOES_DISTRITO)

@@ -43,7 +43,7 @@ import { SERVICOS_DISTRITO } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { METODOS_METIER } from '@/lib/data/pt-metodos'
 import provas from '@/data/seo/local-proof.json'
-import { comPrecoCapoto, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precoPara } from '@/lib/seo/pt-provas-locais'
 
@@ -263,10 +263,12 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_ZONA_DISTRITOS)
     const urls = Object.values(sitemapsPt(BASE)).flat()
     const date = (chemin: string) => urls.find((u) => u.url === `${BASE}${chemin}`)?.lastModified
-    for (const chemin of [
-      ...getAllPageCombos().filter((c) => c.service.slug === 'isolamento-termico').map((c) => `/pt/servicos/${c.slug}/`),
-      '/pt/perto-de-mim/isolamento-termico/',
-    ]) expect(date(chemin), chemin).toBe(attendue)
+    // Chantiers réels publiés sur une page métier x ville, photos des travaux de l'équipe sur le hub : leur date de mise en
+    // production l'emporte quand elle est plus récente.
+    for (const c of getAllPageCombos().filter((p) => p.service.slug === 'isolamento-termico')) {
+      expect(date(`/pt/servicos/${c.slug}/`), c.slug).toBe(comChantiersGrelha('isolamento-termico', c.city.slug, attendue ?? ''))
+    }
+    expect(date('/pt/perto-de-mim/isolamento-termico/')).toBe(comFotosEquipa('/pt/perto-de-mim/isolamento-termico/', attendue ?? ''))
     for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(date(`/pt/blog/${slug}/`), slug).toBe(DATA_ZONA_DISTRITOS)
     // La date la plus récente l'emporte, pour isolamento-termico seulement.
     expect(comPrecoCapoto('isolamento-termico', '2026-10-14')).toBe(attendue)
