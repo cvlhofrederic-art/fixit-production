@@ -13,11 +13,14 @@ const etat = vi.hoisted(() => ({
   app: false,
   // Réduction d'une photo (canvas absent de jsdom) : par défaut, image non décodée, le fichier part tel quel.
   redim: (_f: Blob): { dataUrl: string; redimensionnee: boolean; blob?: Blob } => ({ dataUrl: '', redimensionnee: false }),
+  // Appels à oublierDepensesBTP : la copie en mémoire des dépenses (qui comptent les contas d'obra) est oubliée.
+  depensesOubliees: 0,
 }))
 vi.mock('@/lib/i18n/context', () => ({ useLocale: () => etat.locale, useTranslation: () => ({ t: (c: string) => c }) }))
 vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: async () => 'tok' }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({
+  oublierDepensesBTP: () => { etat.depensesOubliees += 1 },
   useBTPData: () => ({ items: [
     { id: 'b1f0c2d3-0000-4000-8000-000000000001', titre: 'Moradia Gaia', statut: 'En cours' },
     { id: 'b1f0c2d3-0000-4000-8000-000000000002', titre: 'Armazém Maia', statut: 'Terminé' },
@@ -54,6 +57,7 @@ beforeEach(() => {
   etat.locale = 'pt'
   etat.app = false
   etat.redim = () => ({ dataUrl: '', redimensionnee: false })
+  etat.depensesOubliees = 0
   statutMois = 200
   appels = []
   mois = {
@@ -133,6 +137,8 @@ describe('Contas — o colaborador', () => {
     expect((formulaire.getAll('fichier') as File[]).map(f => f.name)).toEqual(['talao.jpg'])
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(await screen.findByText(/Repsol/)).toBeTruthy()
+    // Les dépenses de l'obra (Obras, Rentabilidade, Contabilidade) seront relues : la conta y compte tout de suite.
+    expect(etat.depensesOubliees).toBe(1)
   })
 
   it('valor ilegível : nada é enviado', async () => {

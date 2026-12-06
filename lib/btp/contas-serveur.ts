@@ -19,6 +19,7 @@ import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-doc
 import { membreDuCompte } from '@/lib/btp/pointage-regles'
 import { membreEspace, type MembreEspace } from '@/lib/btp/documents-salaries-serveur'
 import {
+  CODES_TABLE_ABSENTE,
   SEAU_CONTAS,
   TABLE_CONTAS,
   TABLE_FICHIERS_CONTAS,
@@ -31,8 +32,7 @@ import {
   type LigneFichierConta,
 } from '@/lib/btp/contas'
 
-/** Table ou seau absents : la migration 20261204c n'est pas appliquée. */
-export const CODES_TABLE_ABSENTE: ReadonlySet<string> = new Set(['42P01', 'PGRST205'])
+export { CODES_TABLE_ABSENTE }
 
 export const SANS_CACHE = { 'Cache-Control': 'private, no-store' } as const
 

@@ -54,6 +54,8 @@ export function premierEnvoiConta(tailles: readonly number[]): number {
 export const DUREE_URL_FICHIER_CONTA_S = 600
 /** Contas rendues par une lecture (un mois d'une grande équipe tient largement dedans). */
 export const PLAFOND_CONTAS_LECTURE = 1000
+/** Table ou seau absents : la migration 20261204c n'est pas appliquée. */
+export const CODES_TABLE_ABSENTE: ReadonlySet<string> = new Set(['42P01', 'PGRST205'])
 /** Valeur maximale d'une conta (colonne numeric(10,2)). */
 export const VALEUR_MAX_CONTA = 99_999_999.99
 

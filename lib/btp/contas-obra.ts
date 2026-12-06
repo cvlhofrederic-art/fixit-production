@@ -13,26 +13,33 @@
 //     l'obra montre ces contas dans sa liste de dépenses : le bureau voit qu'une dépense y est déjà avant de la saisir.
 //   - Hors IVA récupérable, comme toute dépense d'obra (rentabilité hors IVA, demande du 28/11/2026). La conta garde la
 //     valeur payée, IVA comprise, sans détail d'IVA : la part récupérable est prise selon la catégorie et le PAYS DE LA
-//     SOCIÉTÉ, et seulement là où la règle est sûre pour une entreprise de travaux ; partout ailleurs, la valeur payée
-//     compte en entier (prudence : jamais un bénéfice surestimé). Pays inconnu : valeur payée partout.
-//       Portugal (CIVA art. 21.º) : materiais et ferramentas à 23 %, récupérable ; gasóleo à 23 %, récupérable à 50 %
-//       (viaturas ligeiras, n.º 1 b) ; même règle que la fiche de l'obra) ; portagens et transportes (n.º 1 c)),
-//       refeições et alojamento (n.º 1 d)) : non déductible ; estacionamento, manutenção de viaturas, outros : selon le
-//       véhicule ou la nature, donc valeur payée.
+//     SOCIÉTÉ (sa fiche), avec les mêmes règles par défaut que la fiche de l'obra ; ailleurs la valeur payée compte en
+//     entier. Société sans IVA récupérable (franchise en base, isenção de l'art. 53.º) ou pays inconnu : valeur payée.
+//       Portugal (CIVA art. 21.º) : materiais et ferramentas à 23 %, récupérable ; combustível à 23 %, récupérable à
+//       50 % (gasóleo des viaturas ligeiras, n.º 1 b), cas courant des carrinhas et défaut de la fiche de l'obra ; la
+//       gasolina n'est pas déductible, le pesado l'est à 100 % : une telle conta se saisit dans la fiche de l'obra) ;
+//       portagens et transportes (n.º 1 c)), refeições et alojamento (n.º 1 d)) : non déductible ; estacionamento,
+//       manutenção de viaturas, outros : selon le véhicule ou la nature, donc valeur payée (prudence).
 //       France (CGI art. 298-4, annexe II art. 206) : matériaux et outillage à 20 %, récupérable ; carburant à 20 %,
 //       récupérable à 80 % (véhicule de tourisme ; 100 % pour un utilitaire, d'où la prudence) ; hébergement et
 //       transport de personnes : non récupérable ; le reste selon le véhicule ou la facture, donc valeur payée.
-//     Une conta dont l'IVA réelle diffère (gasolina, poids lourd, fatura sans le NIF de la société…) se corrige en
-//     saisissant la dépense dans la fiche de l'obra et en détachant la conta de l'obra.
+//     Une conta dont l'IVA réelle diffère (gasolina, pesado, talão sans le NIF de la société…) se corrige en saisissant
+//     la dépense dans la fiche de l'obra et en détachant la conta de l'obra.
 //   - Poste de la dépense : Portagens, Gasolina et Materiais comme la fiche de l'obra ; transports en « transport » ;
 //     tout le reste (ferramentas, refeições, alojamento, estacionamento, manutenção, outros) dans les autres dépenses.
-//     Les ferramentas ne vont pas dans les matériaux : un premier achat de matériaux remplace l'estimation de 15 % du
-//     budget (lib/btp/rentabilite-obra.ts), et une boîte de vis ne doit pas faire disparaître cette estimation.
-// Module pur : aucune requête. Lecture en base : lib/btp/contas-serveur.ts (depensesDesContas).
+//     Matériaux des contas et estimation de 15 % du budget : tant qu'aucun achat n'est saisi dans la fiche, le plus
+//     grand des deux compte (lib/btp/rentabilite-obra.ts, `materiauxContasHT`).
+//   - Droits : la liste des dépenses se lit avec le module Contabilidade (compta_btp) en Complet ; le détail d'une conta
+//     (employé, fournisseur, description) ne se montre qu'avec le module Contas en Complet. Sans lui, la conta d'obra
+//     compte avec son montant et sa catégorie seulement (`detail: false`).
+// Module pur : aucune requête. Lecture en base : lib/btp/contas-obra-serveur.ts (depensesDesContas), pour GET /api/btp
+// et pour le contexte des agents IA du BTP (lib/btp/agents/lecture-contexte.ts).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { LIBELLES_CATEGORIE_CONTA, estCategorieConta, type CategorieConta, type LigneConta } from './contas'
-import { coutHorsIvaRecuperable, repartitionDepensesObra, type DepenseObra, type RegleIva } from './rentabilite-obra'
+import { coutHorsIvaRecuperable, estDepenseDeConta, repartitionDepensesObra, type DepenseObra, type RegleIva } from './rentabilite-obra'
+
+export { estDepenseDeConta }
 
 /** Pays dont les règles d'IVA s'appliquent (celui de la fiche de la société) ; null : inconnu. */
 export type PaysIvaConta = 'PT' | 'FR' | null
@@ -54,9 +61,9 @@ export const REGLES_IVA_CONTA: Readonly<Record<'PT' | 'FR', Partial<Record<Categ
   },
 }
 
-/** Règle d'IVA d'une conta. */
-export function regleIvaConta(categorie: CategorieConta, pays: PaysIvaConta): RegleIva {
-  if (pays === null) return VALEUR_PAYEE
+/** Règle d'IVA d'une conta ; `recupereIva` faux (franchise, isenção de l'art. 53.º) : valeur payée partout. */
+export function regleIvaConta(categorie: CategorieConta, pays: PaysIvaConta, recupereIva = true): RegleIva {
+  if (pays === null || !recupereIva) return VALEUR_PAYEE
   return REGLES_IVA_CONTA[pays][categorie] ?? VALEUR_PAYEE
 }
 
@@ -90,7 +97,7 @@ export interface DepenseDeConta extends DepenseObra {
   conta_id: string
   /** Catégorie de la conta (plus fine que celle de la dépense : refeições, alojamento…). */
   conta_categorie: CategorieConta
-  /** Employé qui a fait la dépense. */
+  /** Employé qui a fait la dépense ; vide sans le détail (module Contas pas en Complet). */
   employe: string
   /** Valeur payée, IVA comprise, telle qu'imprimée sur le justificatif. */
   valeur_paga: number
@@ -102,11 +109,22 @@ export type LigneContaObra = Pick<LigneConta, 'id' | 'categorie' | 'valeur' | 'd
 /** Colonnes de contas_btp lues pour les dépenses d'obra. */
 export const COLONNES_CONTA_OBRA = 'id, categorie, valeur, date_depense, fournisseur, description, nom_employe, chantier_id, created_at'
 
+/** Société dont les contas sont lues : pays de sa fiche, IVA récupérable ou non, détail montré ou non. */
+export interface LectureContasObra {
+  pays: PaysIvaConta
+  /** Faux pour une société sans IVA récupérable (régime « franchise ») ; vrai par défaut. */
+  recupereIva?: boolean
+  /** Faux sans le module Contas en Complet : ni employé, ni fournisseur, ni description ; vrai par défaut. */
+  detail?: boolean
+}
+
 /**
  * Dépense d'obra d'une conta rattachée à une obra ; null si elle n'est rattachée à aucune obra ou si sa valeur est
- * illisible. Libellé : le fournisseur, sinon la description, sinon la catégorie dans la langue de la société.
+ * illisible. Libellé : le fournisseur, sinon la description, sinon la catégorie dans la langue de la société ; sans le
+ * détail, la catégorie seulement.
  */
-export function depenseDeLaConta(ligne: LigneContaObra, pays: PaysIvaConta): DepenseDeConta | null {
+export function depenseDeLaConta(ligne: LigneContaObra, lecture: LectureContasObra): DepenseDeConta | null {
+  const { pays, recupereIva = true, detail = true } = lecture
   if (!ligne.chantier_id) return null
   const valeur = Number(ligne.valeur)
   if (!Number.isFinite(valeur) || valeur <= 0) return null
@@ -117,20 +135,17 @@ export function depenseDeLaConta(ligne: LigneContaObra, pays: PaysIvaConta): Dep
     id: `${PREFIXE_DEPENSE_CONTA}${ligne.id}`,
     chantier_id: ligne.chantier_id,
     category: categorieDepenseDeLaConta(categorie),
-    amount: coutHorsIvaRecuperable(valeurPaga, regleIvaConta(categorie, pays)),
-    label: ligne.fournisseur?.trim() || ligne.description?.trim() || libelleCategorie,
+    amount: coutHorsIvaRecuperable(valeurPaga, regleIvaConta(categorie, pays, recupereIva)),
+    label: (detail && (ligne.fournisseur?.trim() || ligne.description?.trim())) || libelleCategorie,
     date: String(ligne.date_depense).slice(0, 10),
     notes: null,
     origine: 'conta',
     conta_id: ligne.id,
     conta_categorie: categorie,
-    employe: ligne.nom_employe,
+    employe: detail ? ligne.nom_employe : '',
     valeur_paga: valeurPaga,
   }
 }
-
-/** La dépense vient-elle d'une conta (lecture seule dans la fiche de l'obra) ? */
-export const estDepenseDeConta = (d: DepenseObra): boolean => (d as { origine?: unknown }).origine === 'conta'
 
 /**
  * Dépenses de depenses_btp et dépenses venues des contas, en une liste triée comme la route la rend (date la plus
@@ -156,6 +171,10 @@ export interface CoutsVueRentabilite {
   total_depenses: number
   cout_total: number
   benefice_net: number
+  /** Bénéfice net / (ouvriers × jours pointés) : recalculé quand les deux sont positifs, comme la vue. */
+  benefice_par_homme_jour?: number
+  nb_ouvriers?: number
+  nb_jours_pointes?: number
 }
 
 const nombre = (n: unknown): number => {
@@ -166,13 +185,16 @@ const nombre = (n: unknown): number => {
 /**
  * Ligne de la vue de rentabilité avec les contas de l'obra : la vue SQL ne lit que depenses_btp (migration 060), les
  * contas d'obra rendues par la lecture des dépenses (`origine: 'conta'`) s'ajoutent ici aux matériaux, aux autres
- * dépenses, au total des dépenses et au coût total, et se retirent du bénéfice net. Les dépenses de depenses_btp de la
- * liste ne comptent pas : la vue les a déjà.
+ * dépenses, au total des dépenses et au coût total, et se retirent du bénéfice net et du bénéfice par homme-jour. Les
+ * dépenses de depenses_btp de la liste ne comptent pas : la vue les a déjà.
  */
 export function avecLesContasDeLObra<T extends CoutsVueRentabilite>(ligne: T, depenses: readonly DepenseObra[]): T {
   const r = repartitionDepensesObra(depenses.filter(estDepenseDeConta), ligne.chantier_id)
   if (r.total === 0) return ligne
   const arrondi = (n: number) => Math.round(n * 100) / 100
+  const ouvriers = nombre(ligne.nb_ouvriers)
+  const jours = nombre(ligne.nb_jours_pointes)
+  const hommesJours = ouvriers > 0 && jours > 0 ? ouvriers * jours : 0
   return {
     ...ligne,
     total_materiaux: arrondi(nombre(ligne.total_materiaux) + r.materiaux),
@@ -180,5 +202,6 @@ export function avecLesContasDeLObra<T extends CoutsVueRentabilite>(ligne: T, de
     total_depenses: arrondi(nombre(ligne.total_depenses) + r.total),
     cout_total: arrondi(nombre(ligne.cout_total) + r.total),
     benefice_net: arrondi(nombre(ligne.benefice_net) - r.total),
+    ...(hommesJours > 0 ? { benefice_par_homme_jour: arrondi(nombre(ligne.benefice_par_homme_jour) - r.total / hommesJours) } : {}),
   }
 }

@@ -132,11 +132,55 @@ describe('GET /api/btp?table=depenses — les contas d’obra s’ajoutent, hors
     expect((await lire('?table=depenses')).status).toBe(500)
   })
 
-  it('au-delà de 1000 contas d’obra : la liste des dépenses est dite incomplète', async () => {
-    h.base.lignes.contas_btp = Array.from({ length: 1001 }, () => conta({ valeur: 1 }))
+  it('plus de 1000 contas d’obra : lues par pages de 1000 (PostgREST n’en rend pas plus), toutes comptées', async () => {
+    h.base.maxLignes = 1000
+    h.base.lignes.contas_btp = Array.from({ length: 1500 }, () => conta({ valeur: 1, categorie: 'peage' }))
     const { json } = await lire('?table=depenses')
-    expect((json.depenses as Json[]).filter(d => d.origine === 'conta')).toHaveLength(1000)
-    expect(json.plafondsAtteints).toEqual({ depenses: 1000 })
+    expect((json.depenses as Json[]).filter(d => d.origine === 'conta')).toHaveLength(1500)
+    expect(json.plafondsAtteints).toBeUndefined()
+    expect(requetes(h.base, 'contas_btp', 'select').map(r => r.plage)).toEqual([[0, 999], [1000, 1999]])
+  })
+
+  it('au-delà de 5000 contas d’obra : la liste des dépenses est dite incomplète', async () => {
+    h.base.maxLignes = 1000
+    h.base.lignes.contas_btp = Array.from({ length: 5001 }, () => conta({ valeur: 1, categorie: 'peage' }))
+    const { json } = await lire('?table=depenses')
+    expect((json.depenses as Json[]).filter(d => d.origine === 'conta')).toHaveLength(5000)
+    expect(json.plafondsAtteints).toEqual({ depenses: 5000 })
+    expect(requetes(h.base, 'contas_btp', 'select').at(-1)!.plage).toEqual([5000, 5000])
+  })
+
+  it('société en franchise (isenção do art. 53.º) : aucune IVA récupérable, la valeur payée compte en entier', async () => {
+    h.base.lignes.settings_btp = [{ owner_id: SOCIETE, regime_tva: 'franchise' }]
+    h.base.lignes.contas_btp = [conta({ categorie: 'carburant' }), conta()]
+    const { json } = await lire('?table=depenses')
+    expect((json.depenses as Json[]).filter(d => d.origine === 'conta').map(d => d.amount)).toEqual([123, 123])
+  })
+
+  it('comptable à qui le gérant a fermé le détail des contas (Contas en Lecture) : montants seulement, sans nom', async () => {
+    const userId = '99999999-0000-4000-8000-000000000003'
+    const ligneEquipe = '99999999-0000-4000-8000-000000000004'
+    h.user = { id: userId, email: 'contabilista@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'COMPTABLE', company_id: SOCIETE } }
+    h.base.lignes.pro_team_members = [{ id: ligneEquipe, user_id: userId, company_id: SOCIETE, is_active: true }]
+    h.base.lignes.pro_role_permissions = [{ member_id: ligneEquipe, company_id: SOCIETE, module_id: 'contas', access_level: 'READ' }]
+    h.base.lignes.contas_btp = [conta({ description: 'Cimento cola' })]
+    const { status, json } = await lire('?table=depenses')
+    expect(status).toBe(200)
+    const daConta = (json.depenses as Json[]).find(d => d.origine === 'conta')!
+    expect(daConta).toMatchObject({ amount: 100, label: 'Materiais', employe: '' })
+    expect(JSON.stringify(json)).not.toMatch(/João|Leroy|Cimento cola/)
+    // Contas en Complet (défaut du comptable) : le détail revient.
+    h.base.lignes.pro_role_permissions = []
+    expect(((await lire('?table=depenses')).json.depenses as Json[]).find(d => d.origine === 'conta')).toMatchObject({ employe: 'João Silva', label: 'Leroy Merlin' })
+  })
+
+  it('compte artisan (pas de module Contas) : ses dépenses seules, aucune lecture des contas', async () => {
+    h.user = { id: SOCIETE, email: 'artisan@exemple.test', app_metadata: { role: 'artisan' } }
+    h.base.lignes.contas_btp = [conta()]
+    const { status, json } = await lire('?table=depenses')
+    expect(status).toBe(200)
+    expect((json.depenses as Json[]).map(d => d.id)).toEqual(['d1', 'd2'])
+    expect(requetes(h.base, 'contas_btp')).toEqual([])
   })
 
   it('compte sans accès aux dépenses (salarié de terrain) : ni dépenses ni contas lues', async () => {

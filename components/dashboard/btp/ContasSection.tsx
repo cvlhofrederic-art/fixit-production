@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Download, Loader2, Plus } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { oublierDepensesBTP, useBTPData } from '@/lib/hooks/use-btp-data'
 import {
   FILTRES_VIDES,
   dateDuJour,
@@ -108,13 +108,17 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   const visibles = useMemo(() => filtrerContas(contas, filtres), [contas, filtres])
   const gestion = donnees?.gestion ?? false
 
-  /** Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. */
+  /**
+   * Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. Les
+   * dépenses des obras, qui comptent les contas d'obra, sont relues à la prochaine ouverture d'Obras ou de Contabilidade.
+   */
   const remplacer = useCallback((conta: ContaEcran | null, idRetire?: string) => {
     setDonnees(d => {
       if (!d) return d
       const autres = d.contas.filter(c => c.id !== (conta?.id ?? idRetire))
       return { ...d, contas: conta && moisDe(conta.date) === mois ? [conta, ...autres] : autres }
     })
+    oublierDepensesBTP()
     rechargerAnnee()
   }, [mois, rechargerAnnee])
 

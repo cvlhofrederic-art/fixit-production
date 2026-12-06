@@ -95,15 +95,20 @@ const RAPPELS_IVA: Record<'PT' | 'FR', Rappels> = {
   },
 }
 
-/** Marque d'une dépense venue des contas : qui l'a faite, et la valeur payée quand l'IVA récupérable en a été retirée. */
+/**
+ * Marque d'une dépense venue des contas : qui l'a faite (nom absent sans le module Contas en Complet), et la valeur
+ * payée quand l'IVA récupérable en a été retirée.
+ */
 function OrigineConta({ depense, isPt, euros }: Readonly<{ depense: DepenseDeConta; isPt: boolean; euros: (n: number) => string }>) {
   const paye = depense.valeur_paga !== depense.amount
     ? (isPt ? `, valor pago ${euros(depense.valeur_paga)}` : `, payé ${euros(depense.valeur_paga)} TTC`)
     : ''
+  const employe = depense.employe.trim()
+  const de = employe ? ` de ${employe}` : ''
   return (
     <span style={{ color: '#6A1B9A', fontSize: 10, border: '1px solid #CE93D8', borderRadius: 3, padding: '0 4px' }}
-      title={isPt ? `Conta de ${depense.employe}${paye} — corrige-se em Contas` : `Note de frais de ${depense.employe}${paye} — se corrige dans Notes de frais`}>
-      {isPt ? 'Conta' : 'Note de frais'} · {depense.employe}
+      title={isPt ? `Conta${de}${paye}. Corrige-se em Contas.` : `Note de frais${de}${paye}. Elle se corrige dans Notes de frais.`}>
+      {isPt ? 'Conta' : 'Note de frais'}{employe ? ` · ${employe}` : ''}
     </span>
   )
 }
@@ -160,7 +165,10 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
   const repartition = repartitionDepenses(depenses)
   // Détail par poste (matériaux, gasolina, portagens, autres) dès que la dépense n'est pas d'un seul poste.
   const postesSaisis = POSTES_DEPENSE.filter(p => repartition[p] !== 0)
-  const aucunMateriau = !depenses.some(estMateriau)
+  // L'estimation de 15 % tient tant qu'aucun achat n'est saisi dans la fiche ; les contas de matériaux ne la remplacent
+  // que si elles la dépassent (lib/btp/rentabilite-obra.ts, `materiauxContasHT`).
+  const aucunMateriau = !depenses.some(d => estMateriau(d) && !estDepenseDeConta(d))
+  const materiauxDesContas = depenses.some(d => estMateriau(d) && estDepenseDeConta(d))
   const rappelIva = RAPPELS_IVA[paysIva][categorie]
 
   /**
@@ -237,6 +245,9 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
       {aucunMateriau && (
         <div style={{ fontSize: 11, color: '#999', padding: '2px 6px 6px' }}>
           {isPt ? 'Nenhuma compra de materiais registada: a rentabilidade usa uma estimativa de 15% do valor.' : 'Aucun achat de matériaux saisi : la rentabilité prend une estimation de 15 % du budget.'}
+          {materiauxDesContas && (isPt
+            ? ' As contas de materiais substituem-na quando a ultrapassam.'
+            : ' Les notes de frais de matériaux la remplacent quand elles la dépassent.')}
         </div>
       )}
 

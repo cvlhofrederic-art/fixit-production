@@ -238,6 +238,20 @@ describe('Obras — achats de matériaux et rentabilité hors TVA', () => {
     expect(screen.getByText(/ne les saisissez pas une seconde fois/)).toBeTruthy()
   })
 
+  it('note de frais de matériaux sous l’estimation, détail fermé (module Notes de frais) : estimation gardée, marque sans nom', async () => {
+    etat.tables.depenses = [{
+      id: 'conta:c2', chantier_id: 'c-villa', category: 'materiaux', amount: 100, date: '2026-12-01', label: 'Matériaux',
+      notes: null, origine: 'conta', conta_id: 'c2', conta_categorie: 'materiaux', employe: '', valeur_paga: 120,
+    }]
+    await monter()
+    // 100 € de notes de frais contre 1 500 € d'estimation : l'estimation reste, sans que les deux s'additionnent.
+    expect(screen.getByText(/Matériaux 1\s500 € \(estimation 15 %\)/)).toBeTruthy()
+    await ouvrirFiche()
+    const marque = screen.getByText('Note de frais')
+    expect(marque.getAttribute('title')).toMatch(/^Note de frais, payé 120,00\s€ TTC\. Elle se corrige dans Notes de frais\.$/)
+    expect(screen.getByText(/Les notes de frais de matériaux la remplacent quand elles la dépassent/)).toBeTruthy()
+  })
+
   it('autre dépense (location de matériel) : enregistrée dans sa catégorie, déduite du résultat sans toucher aux matériaux', async () => {
     await monter()
     await ouvrirFiche()

@@ -137,8 +137,8 @@ export function DepensesParObra({ isPt, periode, onOuvrirObras }: Readonly<Props
       <div className="v5-st" id="depenses-par-obra-titre">{isPt ? 'Despesas por obra (s/ IVA)' : 'Dépenses par chantier (HT)'}</div>
       <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
         {isPt
-          ? 'Registadas na ficha de cada obra (Obras), sem o IVA dedutível. Não entram nos totais desta página.'
-          : 'Saisies dans la fiche de chaque chantier (Obras), hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
+          ? 'Registadas na ficha de cada obra (Obras), com as contas da equipa ligadas a uma obra, sem o IVA dedutível. Não entram nos totais desta página.'
+          : 'Saisies dans la fiche de chaque chantier (Obras), avec les notes de frais de l’équipe rattachées à un chantier, hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
         {boutonObras && (
           <>
             {' '}

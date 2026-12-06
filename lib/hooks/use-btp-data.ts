@@ -584,6 +584,19 @@ function marquerEcriture(cacheKey: string, oublierCopie = true): void {
 }
 
 /**
+ * Une conta enregistrée, modifiée ou retirée change la liste des dépenses : GET /api/btp y ajoute les contas d'obra
+ * (lib/btp/contas-obra.ts, 06/12/2026). Le module Contas n'écrit pas par ce hook : sans cet appel, Obras,
+ * Rentabilidade et Contabilidade servaient jusqu'à 5 minutes la copie d'avant, et un GET parti avant l'écriture pouvait
+ * la remettre. Toutes les clés `depenses_*` : celle du compte connecté, quel que soit l'écran qui l'a chargée.
+ */
+export function oublierDepensesBTP(): void {
+  const cles = new Set([...Object.keys(_dataCache), ...Object.keys(_enVol), ...Object.keys(_generations)])
+  for (const cacheKey of cles) {
+    if (cacheKey.startsWith('depenses_')) marquerEcriture(cacheKey)
+  }
+}
+
+/**
  * Émis sur `window` après une écriture confirmée sur les chantiers (ajout, modification, suppression) : les instances
  * du hook ne se préviennent pas entre elles, et l'alerte météo du téléphone (AlertesMeteoTelephone, 27/11/2026) doit
  * relire tout de suite une case cochée ou décochée dans l'appli. Émis avant la relecture de l'instance qui écrit : les
