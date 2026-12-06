@@ -14,6 +14,8 @@ import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
 import { avisPara, chantiersPara, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
 import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
+import FotoObra from '@/components/seo/FotoObra'
 import ServiceFeaturesGrid from '@/components/seo/ServiceFeaturesGrid'
 import ProblemsGrid from '@/components/seo/ProblemsGrid'
 
@@ -34,11 +36,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = combo ? tituloServico(combo.service, combo.city) : tituloConcelhoDistrito(concelho!)
   const description = combo ? descricaoServico(combo.service, combo.city) : descricaoConcelhoDistrito(concelho!)
 
-  // Page concelho avec une photo de chantier : c'est elle l'image de partage (pas l'image générique).
-  const foto = concelho?.chantiers.find((c) => c.foto && c.foto_alt)
-  const images = foto?.foto && foto.foto_alt
-    ? [{ url: foto.foto.startsWith('http') ? foto.foto : `https://vitfix.io${foto.foto}`, alt: foto.foto_alt }]
-    : ogImageMeta({ title, locale: 'pt' })
+  // Page avec la photo d'un chantier réel (page concelho, ou page métier x ville qui affiche ses chantiers) : c'est elle
+  // l'image de partage et la vignette proposée à Google, pas la bannière générique (lib/seo/fotos-obras.ts).
+  const chantiersDaPagina = combo ? chantiersPara(combo.service.slug, combo.city.slug) : concelho!.chantiers
+  const images = imagemPartilhaChantiers(chantiersDaPagina) ?? ogImageMeta({ title, locale: 'pt' })
 
   return {
     title,
@@ -118,6 +119,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       serviceType: service.name,
       descricao: descricaoServico(service, city),
       city,
+      imagem: imagemPrincipalChantiers(chantiers),
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -251,11 +253,15 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais dos últimos meses no concelho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
-                <article key={i} className="p-5 rounded-2xl bg-white border border-border/40 flex gap-4">
-                  <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
-                  <p className="text-sm text-dark/85 leading-relaxed">
-                    {c.tipo}{c.quantidade ? `, ${c.quantidade}` : ''}{c.freguesia ? `, ${c.freguesia}` : ''} · {mesPorExtenso(c.mes)}
-                  </p>
+                <article key={i} className="rounded-2xl bg-white border border-border/40 overflow-hidden">
+                  {/* Photo réelle du chantier, au-dessus du texte qui la situe (lib/seo/fotos-obras.ts). */}
+                  {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
+                  <div className="p-5 flex gap-4">
+                    <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
+                    <p className="text-sm text-dark/85 leading-relaxed">
+                      {c.tipo}{c.quantidade ? `, ${c.quantidade}` : ''}{c.freguesia ? `, ${c.freguesia}` : ''} · {mesPorExtenso(c.mes)}
+                    </p>
+                  </div>
                 </article>
               ))}
             </div>

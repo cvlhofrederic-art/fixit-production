@@ -6,6 +6,8 @@ import { descricaoServicoDistrito, dosDistritos, emConcelho, enumerar, nomeDistr
 import { noServicoDistrito } from '@/lib/seo/pt-schemas'
 import { prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, complementoPreco, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
+import FotoObra from './FotoObra'
+import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 
 // Page de service à l'échelle du district (/pt/servicos/{slug}/, lib/data/pt-servicos-distrito.ts). Même
 // langage visuel que les pages métier x ville (app/pt/servicos/[slug]/page.tsx). Blocs de données réelles
@@ -47,6 +49,7 @@ export default function PaginaServicoDistrito({ servico }: Readonly<{ servico: S
           serviceType: servico.tipoServico,
           descricao: descricaoServicoDistrito(servico),
           distritos,
+          imagem: imagemPrincipalChantiers(chantiers),
         })}
         migalhas={migalhasServicos({ name: servico.nome, url: urlPagina })}
         icon={servico.icon}
@@ -81,18 +84,22 @@ export default function PaginaServicoDistrito({ servico }: Readonly<{ servico: S
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais da equipa na zona.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
-                <article key={i} className={`p-5 rounded-2xl ${cartao('chantiers')} border border-border/40 flex gap-4`}>
-                  <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
-                  <div className="text-sm text-dark/85 leading-relaxed space-y-1">
-                    <p className="font-semibold text-dark">{fraseChantier(c, nomeCidade(c.cidade))}</p>
-                    {detalhesChantier(c).map((d) => (
-                      <p key={d.rotulo}><span className="font-semibold">{d.rotulo}:</span> {d.texto}</p>
-                    ))}
-                    {paginaDoConcelho(c.cidade) && (
-                      <Link href={`/pt/servicos/${paginaDoConcelho(c.cidade)?.slug}/`} className="inline-block text-yellow font-semibold hover:underline">
-                        {servico.nome} {emConcelho(nomeCidade(c.cidade))}
-                      </Link>
-                    )}
+                <article key={i} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
+                  {/* Photo réelle du chantier, au-dessus du texte qui la situe et la décrit (lib/seo/fotos-obras.ts). */}
+                  {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
+                  <div className="p-5 flex gap-4">
+                    <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
+                    <div className="text-sm text-dark/85 leading-relaxed space-y-1">
+                      <p className="font-semibold text-dark">{fraseChantier(c, nomeCidade(c.cidade))}</p>
+                      {detalhesChantier(c).map((d) => (
+                        <p key={d.rotulo}><span className="font-semibold">{d.rotulo}:</span> {d.texto}</p>
+                      ))}
+                      {paginaDoConcelho(c.cidade) && (
+                        <Link href={`/pt/servicos/${paginaDoConcelho(c.cidade)?.slug}/`} className="inline-block text-yellow font-semibold hover:underline">
+                          {servico.nome} {emConcelho(nomeCidade(c.cidade))}
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}

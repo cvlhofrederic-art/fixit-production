@@ -43,7 +43,7 @@ Je rédige cette phrase en portugais et je te la fais valider. Ce qui ne concern
 Règles :
 
 - **Seulement des chantiers réels**, faits par ton équipe. Jamais de chantier inventé ou « type » : c'est la règle 0.2 du plan SEO, et Google sanctionne les fausses informations sur une entreprise.
-- **Photo** : la tienne, nette, sans filtre, sans texte ni logo incrusté, sans visage ni numéro de maison lisible. Avant de la mettre en ligne, je retire ses métadonnées (position GPS, appareil) et je la redimensionne. Dis-moi où tu la déposes (dossier, chemin) : une image collée dans la conversation n'est pas un fichier que je peux copier.
+- **Photo** : la tienne, nette, sans filtre, sans texte ni logo incrusté, sans visage ni numéro de maison lisible, jamais retouchée par une IA générative (elle redessine l'image : ce ne serait plus la photo du chantier). Avant de la mettre en ligne, je la prépare (section « Photos » ci-dessous) : métadonnées retirées (position GPS, appareil), recadrage, lumière et netteté corrigées comme le ferait un photographe, WebP en plusieurs tailles. Dis-moi où tu la déposes (dossier, chemin) : une image collée dans la conversation n'est pas un fichier que je peux copier.
 - **Nom du client** : jamais sans son accord écrit (`consentimento_nome`).
 - **Avis d'un client** : seulement avec son autorisation écrite. Il s'affiche alors comme texte sur la page du concelho (pas d'étoiles Google sur ton propre site).
 
@@ -52,12 +52,73 @@ Règles :
 Dans `data/seo/local-proof.json` (format complet : `docs/seo/phase-3-donnees-reelles.md`, section 3 bis). Exemple fictif, pour le format seulement :
 
 ```json
-{ "cidade": "<slug-do-concelho>", "metier": "limpeza-de-telhados", "tipo": "<tipo de trabalho>", "quantidade": "<m²>", "mes": "<AAAA-MM>", "freguesia": "<freguesia>", "problema": "<o que encontrámos>", "solucao": "<o que fizemos>", "acesso": "corda", "foto": "/images/chantiers/limpeza-de-telhados/<ficheiro>.jpg", "foto_alt": "<o que mostra a foto>", "publicado": "<AAAA-MM-JJ>" }
+{ "cidade": "<slug-do-concelho>", "metier": "limpeza-de-telhados", "tipo": "<tipo de trabalho>", "quantidade": "<m²>", "mes": "<AAAA-MM>", "freguesia": "<freguesia>", "problema": "<o que encontrámos>", "solucao": "<o que fizemos>", "acesso": "corda", "foto": "/images/obras/<nome>-<largura>.webp", "foto_alt": "<o que mostra a foto>", "publicado": "<AAAA-MM-JJ>" }
 ```
 
 - `publicado` est le **jour de la mise en production** (pas le jour de saisie). Je l'aligne au jour de la fusion, comme les autres dates du plan. Une modification visible plus tard (photo, texte) se note dans `atualizado`.
 - La particularité du concelho va dans `notas_concelho` (une phrase complète de plus de 20 caractères), avec sa date `publicado`.
 - Ma relecture va dans `revisoes_concelho` (`revisto` = jour de la mise en production). Sans elle, la page ne s'ouvre pas.
+
+## Photos : préparation et emplacement (ajout du 06/12/2026)
+
+Une photo de chantier n'est utile que reliée à un chantier réel confirmé (concelho, freguesia, mois, ce qui a été fait) :
+c'est la preuve d'expérience que Google cherche. Les photos s'affichent dans la carte de leur chantier, sur la page
+métier x ville du concelho (`/pt/servicos/{metier}-{concelho}/`, 5 chantiers au plus), sur la page de district du service
+(6 au plus) et sur les pages concelho ouvertes ; la photo du chantier le plus récent devient l'image de partage de la page
+(og:image, en JPEG) et l'image du `Service` dans le JSON-LD, à la place de la bannière générique. Une même photo peut
+servir sur quelques pages pertinentes, toujours avec la même adresse de fichier (Google ne pénalise pas la réutilisation)
+et jamais avec un lieu qu'elle ne montre pas ; jamais en galerie répétée sur toutes les pages des villes : aucun gain, et
+c'est le motif des pages satellites (doorway pages) que Google déclasse.
+
+Préparation (`scripts/seo/preparar-fotos-obras.mjs`, jamais d'IA générative : aucun pixel inventé) :
+
+```bash
+node scripts/seo/preparar-fotos-obras.mjs --origem "<fichier d'origine>" --nome capoto-moradia-pedra-<concelho> [--foco topo] [--rotacao -2]
+```
+
+- remise à l'endroit, redressement de l'horizon sur demande (10° au plus), recadrage en 4:3 (`--foco` : centro, topo,
+  baixo, esquerda, direita, ou un pourcentage de 0 à 100 : de haut en bas pour une photo en hauteur, de gauche à droite
+  pour une photo en largeur), lumière, contraste et netteté légèrement corrigés (`--sem-retoque` pour s'en passer) ;
+- WebP en 480, 960 et 1440 px de large (jamais agrandis) sous `public/images/obras/<nome>-<largeur>.webp`, et un JPEG
+  de partage de 1200 px au plus, `<nome>-partilha.jpg` (og:image : des réseaux sociaux lisent mal le WebP), sans couche
+  alpha ni aucune métadonnée (ni GPS, ni appareil, ni date), largeurs notées dans `data/seo/fotos-obras.json` ;
+- `--substituir` remplace une photo déjà préparée et retire les largeurs qu'elle ne produit plus ; les fichiers de
+  `public/` restent 24 heures en cache : pour une photo visiblement différente, préférer un nouveau nom. Les photos HEIC
+  (iPhone) ne sont pas lues : les exporter d'abord en JPEG ;
+- le champ `foto` du chantier = le chemin que le script affiche (la plus grande largeur) ; `foto_alt` = ce que montre la
+  photo, en portugais, en une phrase (10 à 150 caractères), sans liste de mots-clés.
+
+L'optimiseur d'images de Next ne redimensionne rien sur ce déploiement (relevé du 06/12/2026 : `/_next/image` renvoie le
+fichier d'origine après une redirection 308) : d'où les largeurs préparées et la balise img native de
+`components/seo/FotoObra.tsx`. Ces fichiers sont des Static Assets : ils ne comptent pas dans la taille du Worker.
+
+Avant de publier une photo, vérifier : chantier fait par l'équipe (pas une photo d'un autre chantier ni d'avant Vitfix,
+pas un rendu 3D), accord écrit du propriétaire si la maison est reconnaissable, aucun visage reconnaissable sans accord
+écrit de la personne, aucune plaque d'immatriculation ni numéro de porte lisible, pas de travail en hauteur sans
+équipement de protection visible. Garde : `tests/seo/pt-fotos-obras-dados.test.ts` (fichiers présents dans toutes leurs
+largeurs et en JPEG de partage, 4:3, sans couche alpha ni métadonnées, aucun fichier orphelin, description et date de
+mise en production ; pour `fotos_equipa`, aucun lieu dans les textes, une à trois pages, des hubs qui existent).
+
+### Photos des travaux de l'équipe sans lieu confirmé (`fotos_equipa`, ajout du 06/12/2026)
+
+Une photo dont le lieu n'est pas confirmé (photo reçue par WhatsApp : la position GPS est retirée à l'envoi) ne va pas
+dans `chantiers` : elle va dans `fotos_equipa`, une ligne par photo, et ne s'affiche que sur les hubs métier
+`/pt/perto-de-mim/{metier}/`, jamais sur une page de ville ni de métier x ville.
+
+```json
+{ "foto": "/images/obras/<nome>-<largeur>.webp", "foto_alt": "<o que mostra a foto>", "legenda": "<legenda curta>", "mes": "<AAAA-MM>", "paginas": ["/pt/perto-de-mim/<metier>/"], "publicado": "<AAAA-MM-JJ>" }
+```
+
+- Section « Trabalhos da equipa VITFIX » du hub (`components/seo/GaleriaTrabalhosEquipa.tsx`, entre les points forts et
+  le bloc d'urgence), la plus récente d'abord, légende suivie du mois (« novembro de 2026 ») ; la plus récente devient
+  l'og:image (JPEG de partage) et l'image du `Service` du hub ; la date du hub dans le sitemap suit `publicado` (jour de
+  la mise en production).
+- `mes` : mois de la photo (à défaut, celui de l'envoi WhatsApp) ; `foto_alt` (10 à 150 caractères) et `legenda` (10 à
+  90) en portugais, **sans aucun lieu** (ni ville, ni distrito, concelho ou freguesia) ; une à trois pages par photo,
+  celles du métier que la photo montre.
+- Une entrée incomplète est ignorée sans bruit (rien ne s'affiche) : la garde le signale.
+- Quand le lieu d'une photo est confirmé (concelho, freguesia, mois, travaux), elle devient un chantier dans
+  `chantiers`, avec son lieu réel ; elle peut rester sur son hub, avec le même fichier.
 
 ## Ce qui se passe ensuite
 
