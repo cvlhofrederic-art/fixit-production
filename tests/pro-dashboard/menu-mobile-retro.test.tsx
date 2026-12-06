@@ -141,6 +141,8 @@ for (const [role, menu] of [['pro_societe', 'V5Sidebar'], ['artisan', 'V5Sidebar
       act(() => { (proprietesRecues(mocks.etat, 'V5Header')?.setSidebarOpen as (ouvert: boolean) => void)(true) })
       // Un téléphone que l'on fait pivoter au-delà de 768 px, menu ouvert, ne garde pas la page sous le voile.
       expect(voile(container)?.classList.contains('md:hidden')).toBe(true)
+      // Voile décoratif, caché aux lecteurs d'écran (au clavier, le ☰ referme le menu).
+      expect(voile(container)?.getAttribute('aria-hidden')).toBe('true')
       fireEvent.click(voile(container) as Element)
       expect(proprietesRecues(mocks.etat, menu)).toMatchObject({ ouvertSurMobile: false })
       expect(voile(container)).toBeNull()

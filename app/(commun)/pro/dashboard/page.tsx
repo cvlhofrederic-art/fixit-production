@@ -1087,9 +1087,10 @@ function DashboardPage() {
       )}
 
       {/* Voile du menu ouvert. Design V5 : seulement là où le ☰ existe (« md:hidden », comme lui), sans quoi un téléphone
-          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. */}
+          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) :
+          au clavier, le ☰ ou le choix d'une entrée referme le menu. */}
       {sidebarOpen && (
-        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} onClick={() => setSidebarOpen(false)} />
+        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ══════════ CONTENT ══════════ */}

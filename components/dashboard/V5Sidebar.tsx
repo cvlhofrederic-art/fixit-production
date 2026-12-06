@@ -357,7 +357,7 @@ export default function V5Sidebar({
   }
 
   return (
-    <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label={isPt ? 'Menu principal' : 'Menu principal'}>
+    <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label="Menu principal">
       <div className="v5-sb-logo">
         <div className="v5-sb-logo-name" style={{ cursor: 'pointer' }} onClick={() => navigateTo('home')}>
           VITFIX <span className="v5-sb-logo-badge">PRO</span>

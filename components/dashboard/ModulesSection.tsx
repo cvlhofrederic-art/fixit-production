@@ -24,6 +24,12 @@ interface ModulesSectionProps {
   CATEGORIES_DEFAULT?: unknown
 }
 
+/** Infobulle du ✕ d'une rubrique : refus quand c'est la dernière, sinon l'action. */
+const TITRE_SUPPRESSION_RUBRIQUE = {
+  gardee: { pt: 'Mantenha pelo menos uma categoria', fr: 'Gardez au moins une catégorie' },
+  supprimer: { pt: 'Eliminar a categoria', fr: 'Supprimer la catégorie' },
+} as const
+
 export default function ModulesSection({
   orgRole,
   ALL_MODULES,
@@ -331,9 +337,7 @@ export default function ModulesSection({
                         className="mc-cat-del"
                         onClick={() => deleteCategory(cat.id)}
                         disabled={derniereRubriqueGardee}
-                        title={derniereRubriqueGardee
-                          ? (isPt ? 'Mantenha pelo menos uma categoria' : 'Gardez au moins une catégorie')
-                          : (isPt ? 'Eliminar a categoria' : 'Supprimer la catégorie')}
+                        title={TITRE_SUPPRESSION_RUBRIQUE[derniereRubriqueGardee ? 'gardee' : 'supprimer'][isPt ? 'pt' : 'fr']}
                       >✕</button>
                     </div>
                   </div>
