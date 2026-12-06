@@ -47,11 +47,17 @@ describe('useArretesRapprochement, journal d’activité illisible', () => {
     journalIllisible.actif = true
     const signaler = vi.fn<(message: string) => void>()
     const { result } = renderHook(() => useArretesRapprochement(banqueId, signaler))
-    await waitFor(() => expect(signaler).toHaveBeenCalledTimes(1))
+    // Le hook demande la mise à jour des arrêtés avant d'appeler `signaler`, mais React la rend plus tard, dans une
+    // tâche à part, et renderHook ne publie `result.current` qu'après le rendu (effet passif) : sous charge, `signaler`
+    // peut être vu appelé avant que `result.current` ait les arrêtés. L'état est donc attendu avec l'appel.
+    await waitFor(() => {
+      expect(signaler).toHaveBeenCalledTimes(1)
+      expect(result.current.chargement).toBe(false)
+      expect(result.current.erreur).toBeNull()
+      expect(result.current.arretes.map((arrete) => arrete.statut)).toEqual(['En cours'])
+    })
+    expect(signaler).toHaveBeenCalledTimes(1)
     expect(signaler).toHaveBeenCalledWith('Journal illisible (test).')
-    expect(result.current.erreur).toBeNull()
-    expect(result.current.chargement).toBe(false)
-    expect(result.current.arretes.map((arrete) => arrete.statut)).toEqual(['En cours'])
     expect(result.current.enCoursDejaCloture).toBe(false)
   })
 })
