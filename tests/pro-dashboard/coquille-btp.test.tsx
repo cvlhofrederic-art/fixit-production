@@ -803,8 +803,10 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
     // jsdom n'applique pas les media queries : la règle est lue dans la feuille, au seuil du tiroir.
     const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/design-nouveau.css'), 'utf8').replaceAll('\r\n', '\n')
-    expect(feuille).toContain('@media (max-width: 900px) {\n  /* Fermé, le tiroir')
-    expect(feuille).toContain('@media (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }')
+    expect(feuille).toContain('@media (width <= 900px) {\n  /* Fermé, le tiroir')
+    expect(feuille).toContain('@media (width > 900px) { .dn-app .dn-voile-menu { display: none; } }')
+    // Plus aucun seuil en min-width: 901px ni max-width: 900px : une largeur entre les deux ne serait ni l'un ni l'autre.
+    expect(feuille).not.toMatch(/min-width: 901px|max-width: 900px/)
   })
 
   it('société BTP, gérant : agents IA en tête du menu, puis Mon profil, Modules et Aide ; pas d’espace salarié', async () => {

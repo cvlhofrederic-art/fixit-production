@@ -61,8 +61,13 @@ export function oublierReglagesDeLaPage(): void {
   valeursDeLaPage.clear()
 }
 
-/** Largeur où le menu est une colonne (au-dessous, c'est un tiroir) : même seuil que design-nouveau.css. */
-const REQUETE_GRAND_ECRAN = '(min-width: 901px)'
+/**
+ * Largeur où le menu est une colonne (au-dessous, c'est un tiroir) : même seuil que design-nouveau.css, en syntaxe
+ * d'intervalle. « (width > 900px) » est l'exact contraire de « (width <= 900px) » ; avec min-width: 901px, une largeur
+ * fractionnaire (zoom à 110 %, Windows à 125 %) entre 900 et 901 px n'était ni l'un ni l'autre : menu en colonne mais
+ * inerte, sans ☰.
+ */
+const REQUETE_GRAND_ECRAN = '(width > 900px)'
 
 function abonnerLargeur(rappel: () => void): () => void {
   const requete = globalThis.matchMedia?.(REQUETE_GRAND_ECRAN)

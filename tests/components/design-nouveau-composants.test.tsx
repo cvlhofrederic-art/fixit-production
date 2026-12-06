@@ -45,7 +45,7 @@ const COMPTE_B = '22222222-2222-4222-8222-222222222222'
 const refuserLeStockage = () =>
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
 
-/** Écran étroit (tiroir) : matchMedia('(min-width: 901px)') ne correspond pas. */
+/** Écran étroit (tiroir) : matchMedia('(width > 900px)') ne correspond pas. */
 const simulerPetitEcran = () => vi.stubGlobal('matchMedia', (requete: string) => ({
   matches: false, media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn(),
 }))
@@ -307,6 +307,19 @@ describe('menu latéral du nouveau design', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agrandir le menu' }))
     expect(menu()).not.toHaveClass('mini')
     expect(localStorage.getItem(CLE_MENU_REDUIT)).toBe('0')
+  })
+
+  it('seuil grand écran lu en syntaxe d’intervalle, exact contraire du tiroir « (width <= 900px) » de la feuille', () => {
+    const requetes: string[] = []
+    vi.stubGlobal('matchMedia', (requete: string) => {
+      requetes.push(requete)
+      return { matches: true, media: requete, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    })
+    monter()
+    // Avec « (min-width: 901px) », une largeur fractionnaire entre 900 et 901 px (zoom) laissait le menu en colonne mais
+    // inerte, sans ☰ (la feuille, elle, ne le passait pas en tiroir).
+    expect(requetes).toContain('(width > 900px)')
+    expect(requetes).not.toContain('(min-width: 901px)')
   })
 
   it('petit écran : le menu réduit enregistré sur l’ordinateur ne change rien dans le tiroir', () => {

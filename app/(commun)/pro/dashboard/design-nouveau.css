@@ -144,7 +144,7 @@
 .dn-app .dn-tip { position: fixed; z-index: 110; padding: 6px 10px; border-radius: 8px; background: var(--dn-ink); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .45); }
 
 /* Menu réduit aux icônes (grand écran seulement) : libellés gardés pour les lecteurs d'écran. */
-@media (min-width: 901px) {
+@media (width > 900px) {
   .dn-app .dn-side.mini { --sw: 84px; }
   .dn-app .dn-side.mini .dn-brand { justify-content: center; padding: 0; }
   .dn-app .dn-side.mini .dn-logo { display: none; }
@@ -244,8 +244,11 @@
 .dn-app .dn-btn-red { background: var(--dn-red); border-color: var(--dn-red); color: #fff; font-weight: 700; }
 .dn-app .dn-btn-red:hover { background: #C93C41; border-color: #C93C41; }
 
-/* ═══ Petits écrans : le menu devient un tiroir ═══ */
-@media (max-width: 900px) {
+/* ═══ Petits écrans : le menu devient un tiroir ═══
+   Seuil en syntaxe d'intervalle, « (width <= 900px) » et « (width > 900px) », exacts contraires l'un de l'autre et de
+   useGrandEcran (reglages-affichage.ts) : avec un plafond à 900 px d'un côté et un plancher à 901 px de l'autre, une
+   largeur fractionnaire entre les deux (zoom, mise à l'échelle de Windows) n'était ni tiroir ni grand écran. */
+@media (width <= 900px) {
   /* Fermé, le tiroir est caché (visibility) une fois sorti de l'écran : ni Tab ni lecteur d'écran ne parcourent ses
      entrées invisibles. */
   .dn-app .dn-side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; transform: translateX(-104%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 24px 0 60px -24px rgba(0, 0, 0, .6); }
@@ -258,7 +261,7 @@
 }
 /* Voile du tiroir ouvert (page.tsx) : au-delà de 900 px, plus de tiroir ; un écran que l'on fait pivoter ou que l'on
    agrandit, tiroir ouvert, ne garde pas la page sous le voile. */
-@media (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }
+@media (width > 900px) { .dn-app .dn-voile-menu { display: none; } }
 @media (max-width: 600px) {
   .dn-app .dn-icon-btn, .dn-app .dn-avatar { width: 44px; height: 44px; }
   .dn-app .dn-search { height: 44px; }
@@ -268,7 +271,7 @@
 @media (pointer: coarse) {
   .dn-app .dn-lien, .dn-pal .dn-pal-tous, .dn-app .dn-crumb button { min-height: 0; min-width: 0; }
 }
-@media (pointer: coarse) and (min-width: 901px) {
+@media (pointer: coarse) and (width > 900px) {
   .dn-app .dn-side.mini .dn-grp-h { min-height: 0; min-width: 0; }
 }
 /* Mouvements réduits : globals.css ramène déjà toute animation et toute transition à 0,01 ms, dans les deux designs
@@ -502,7 +505,7 @@
 @media (max-width: 1320px) {
   .v5-app.dn-app .v5-kpi-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .v5-app.dn-app .v5-ct { padding: 4px 16px 110px; }
 }
 @media (max-width: 600px) {
