@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { getServerTranslation } from '@/lib/i18n/server'
-import { NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
+import { ADRESSE_PT_TEXTE, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
 
 export const metadata: Metadata = {
   title: 'Legal Notices',
@@ -23,9 +23,9 @@ export default async function LegalNoticesPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-4">{t('legal.editor.title')}</h2>
             <ul className="space-y-2 text-sm">
               <li><strong>Name:</strong> {RAISON_SOCIALE_PT} (trade name: VITFIX)</li>
-              <li><strong>Legal form:</strong> Sociedade por Quotas (Portuguese private limited company)</li>
+              <li><strong>Legal form:</strong> {FORME_JURIDIQUE_PT} (Portuguese private limited company)</li>
               <li><strong>Tax ID (NIPC):</strong> {NIPC_PT_TEXTE}</li>
-              <li><strong>Headquarters:</strong> Portugal</li>
+              <li><strong>Headquarters:</strong> {ADRESSE_PT_TEXTE}</li>
               <li><strong>Email:</strong> <a href="mailto:contact@vitfix.io" className="text-yellow hover:underline">contact@vitfix.io</a></li>
               <li><strong>Phone:</strong> <a href="tel:+351912014971" className="text-yellow hover:underline">+351 912 014 971</a></li>
             </ul>

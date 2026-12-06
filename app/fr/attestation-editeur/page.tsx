@@ -10,7 +10,6 @@
 'use client'
 
 import Link from 'next/link'
-import { NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
 
 export default function AttestationEditeurPage() {
   return (
@@ -44,9 +43,9 @@ export default function AttestationEditeurPage() {
             <table className="w-full text-sm">
               <tbody>
                 <tr><td className="py-1 pr-4 text-gray-600 align-top w-1/3">Nom commercial</td><td className="py-1 font-medium">Vitfix.io</td></tr>
-                <tr><td className="py-1 pr-4 text-gray-600 align-top">Dénomination</td><td className="py-1 font-medium">{RAISON_SOCIALE_PT}</td></tr>
-                <tr><td className="py-1 pr-4 text-gray-600 align-top">Forme juridique</td><td className="py-1 font-medium">Sociedade por Quotas (société à responsabilité limitée de droit portugais)</td></tr>
-                <tr><td className="py-1 pr-4 text-gray-600 align-top">NIPC</td><td className="py-1 font-medium">{NIPC_PT_TEXTE}</td></tr>
+                <tr><td className="py-1 pr-4 text-gray-600 align-top">Dénomination</td><td className="py-1 font-medium">VITFIX</td></tr>
+                <tr><td className="py-1 pr-4 text-gray-600 align-top">Forme juridique</td><td className="py-1 font-medium">Empresário em Nome Individual (entrepreneur individuel)</td></tr>
+                <tr><td className="py-1 pr-4 text-gray-600 align-top">NIF</td><td className="py-1 font-medium">276 873 297</td></tr>
                 <tr><td className="py-1 pr-4 text-gray-600 align-top">Siège social</td><td className="py-1 font-medium">Portugal</td></tr>
                 <tr><td className="py-1 pr-4 text-gray-600 align-top">Représentant légal</td><td className="py-1 font-medium">Frédéric Carvalho</td></tr>
                 <tr><td className="py-1 pr-4 text-gray-600 align-top">Contact conformité</td><td className="py-1 font-medium">conformite@vitfix.io</td></tr>

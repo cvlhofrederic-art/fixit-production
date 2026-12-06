@@ -1,30 +1,42 @@
 /**
  * Entité légale de Vitfix au Portugal (décision du propriétaire, 06/12/2026) : VITFIX CONSTRUÇÕES, LDA,
  * société par quotas, NIPC 519 618 300. « VITFIX » reste le nom commercial. L'ancienne identité
- * (entrepreneur individuel, son NIF) ne doit plus apparaître sur les pages publiques ni dans le JSON-LD.
+ * (entrepreneur individuel, son NIF, « Vitfix SAS ») ne doit plus apparaître sur les pages publiques,
+ * dans les fichiers lus par les moteurs d'IA ni dans le JSON-LD.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PT_NIF_EMPRESA } from '@/lib/constants'
 import { validateNif } from '@/lib/nif-pt'
-import { ENTITE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
+import { ENTITE_PT, FORME_JURIDIQUE_PT, NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
 
 const RACINE = process.cwd()
 const lire = (...segments: string[]) => readFileSync(join(RACINE, ...segments), 'utf8')
 
-/** Anciens identifiants de l'entrepreneur individuel (avec et sans espaces). */
+/** Ancien NIF de l'entrepreneur individuel (avec et sans espaces). */
 const ANCIEN_NIF = /276\s?873\s?297/
+/** Ancien éditeur inexact (ni SAS ni France) qui traînait dans llms.txt et la feuille de style d'impression. */
+const ANCIEN_EDITEUR = /Vitfix SAS/i
 
-function sources(dossier: string): string[] {
+/**
+ * Pages dont l'identité reste volontairement à l'ancienne valeur, en attendant la décision du propriétaire :
+ * l'attestation d'éditeur FR est un document daté du 05/05/2026, signé à Aix-en-Provence, version 1.0 ;
+ * changer l'éditeur sans changer la date, le signataire et la version reviendrait à antidater un document.
+ */
+const A_TRANCHER_PAR_LE_PROPRIETAIRE = ['app/fr/attestation-editeur/page.tsx']
+
+function sources(dossier: string, extensions: RegExp): string[] {
   return (readdirSync(join(RACINE, dossier), { recursive: true }) as string[])
-    .filter((f) => /\.(ts|tsx)$/.test(f))
-    .map((f) => join(dossier, f))
+    .filter((f) => extensions.test(f))
+    .map((f) => `${dossier}/${f}`.replaceAll('\\', '/'))
+    .filter((f) => statSync(join(RACINE, f)).isFile())
 }
 
 describe('entité légale : VITFIX CONSTRUÇÕES, LDA', () => {
-  it('la source unique porte la raison sociale et le NIPC, et le NIPC est un NIF portugais valide', () => {
+  it('la source unique porte la raison sociale, la forme et le NIPC, et le NIPC est un NIF portugais valide', () => {
     expect(RAISON_SOCIALE_PT).toBe('VITFIX CONSTRUÇÕES, LDA')
+    expect(FORME_JURIDIQUE_PT).toBe('Sociedade por Quotas')
     expect(PT_NIF_EMPRESA).toBe('519618300')
     expect(NIPC_PT_TEXTE).toBe('519 618 300')
     expect(validateNif(PT_NIF_EMPRESA)).toBe(true)
@@ -41,29 +53,33 @@ describe('entité légale : VITFIX CONSTRUÇÕES, LDA', () => {
     expect(coquille).not.toContain('Nome Individual')
   })
 
+  // Les jetons JSX avec accolades : l'import seul ne suffit pas, la valeur doit être rendue dans la page.
   it.each([
     ['PT', 'app/pt/avisos-legais/page.tsx'],
     ['PT', 'app/pt/termos/page.tsx'],
     ['FR', 'app/fr/mentions-legales/page.tsx'],
     ['FR', 'app/fr/cgu/page.tsx'],
-    ['FR', 'app/fr/attestation-editeur/page.tsx'],
     ['EN', 'app/en/legal-notices/page.tsx'],
     ['EN', 'app/en/terms/page.tsx'],
-  ])('%s %s : raison sociale et NIPC lus dans la source unique, pas de NIF ni de forme d\'entrepreneur individuel', (_langue, fichier) => {
+  ])('%s %s : la raison sociale et le NIPC sont rendus depuis la source unique, sans ancienne identité', (_langue, fichier) => {
     const page = readFileSync(join(RACINE, fichier), 'utf8')
-    expect(page).toContain('RAISON_SOCIALE_PT')
-    expect(page).toContain('NIPC_PT_TEXTE')
+    expect(page).toContain('{RAISON_SOCIALE_PT}')
+    expect(page).toContain('{NIPC_PT_TEXTE}')
     expect(page).toContain("from '@/lib/seo/entite-pt'")
     expect(page).not.toMatch(ANCIEN_NIF)
     expect(page).not.toContain('Nome Individual')
     expect(page).not.toMatch(/entrepreneur individuel|sole trader/i)
   })
 
-  it('les avis légaux PT indiquent la forme société par quotas et le NIPC', () => {
-    const page = lire('app', 'pt', 'avisos-legais', 'page.tsx')
-    expect(page).toContain('Sociedade por Quotas (Lda.)')
-    expect(page).toContain('<strong>NIPC :</strong>')
-    expect(page).toContain('(nome comercial : VITFIX)')
+  it.each([
+    ['PT', 'app/pt/avisos-legais/page.tsx', '<strong>Sede :</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Lda.)'],
+    ['FR', 'app/fr/mentions-legales/page.tsx', '<strong>Siège social :</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (société à responsabilité limitée de droit portugais)'],
+    ['EN', 'app/en/legal-notices/page.tsx', '<strong>Headquarters:</strong> {ADRESSE_PT_TEXTE}', '{FORME_JURIDIQUE_PT} (Portuguese private limited company)'],
+  ])('%s : les avis légaux donnent l\'adresse du siège (plus « Portugal » seul), la forme et le nom commercial', (_langue, fichier, siege, forme) => {
+    const page = readFileSync(join(RACINE, fichier), 'utf8')
+    expect(page).toContain(siege)
+    expect(page).toContain(forme)
+    expect(page).toMatch(/nome comercial : VITFIX|nom commercial : VITFIX|trade name: VITFIX/)
   })
 
   it('le pied de page PT affiche le NIPC', () => {
@@ -72,12 +88,33 @@ describe('entité légale : VITFIX CONSTRUÇÕES, LDA', () => {
     expect(pied).not.toMatch(ANCIEN_NIF)
   })
 
-  it('aucune page publique ni aucun module SEO ne publie l\'ancien NIF', () => {
-    const dossiers = ['app/pt', 'app/fr', 'app/en', 'app/es', 'app/nl', 'components/common', 'components/seo', 'lib/seo', 'lib/schemas']
-    const fautifs = dossiers
-      .flatMap(sources)
-      .filter((f) => ANCIEN_NIF.test(readFileSync(join(RACINE, f), 'utf8')))
-    expect(fautifs).toEqual([])
-    expect(lire('lib', 'constants.ts')).not.toMatch(ANCIEN_NIF)
+  it('llms.txt nomme le bon éditeur', () => {
+    const llms = lire('public', 'llms.txt')
+    expect(llms).toContain('Éditeur : VITFIX CONSTRUÇÕES, LDA (Portugal)')
+    expect(llms).not.toMatch(ANCIEN_EDITEUR)
+  })
+
+  it('aucune surface publique (app, public, locales, composants et modules SEO) ne publie l\'ancien NIF ni l\'ancien éditeur', () => {
+    const texte = /\.(ts|tsx|css|txt|md|json|xml|html)$/
+    const fichiers = [
+      ...sources('app', texte),
+      ...sources('public', texte),
+      ...sources('locales', texte),
+      ...sources('components/common', texte),
+      ...sources('components/seo', texte),
+      ...sources('lib/seo', texte),
+      ...sources('lib/schemas', texte),
+      'lib/constants.ts',
+    ].filter((f) => !A_TRANCHER_PAR_LE_PROPRIETAIRE.includes(f))
+
+    const nif = fichiers.filter((f) => ANCIEN_NIF.test(readFileSync(join(RACINE, f), 'utf8')))
+    const editeur = fichiers.filter((f) => ANCIEN_EDITEUR.test(readFileSync(join(RACINE, f), 'utf8')))
+    expect({ nif, editeur }).toEqual({ nif: [], editeur: [] })
+  })
+
+  it('les pages laissées à la décision du propriétaire existent toujours (sinon retirer l\'exception)', () => {
+    for (const f of A_TRANCHER_PAR_LE_PROPRIETAIRE) {
+      expect(() => readFileSync(join(RACINE, f), 'utf8')).not.toThrow()
+    }
   })
 })

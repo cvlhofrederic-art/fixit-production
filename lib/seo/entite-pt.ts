@@ -12,6 +12,9 @@ import { CONTACT_EMAIL, PHONE_PT, PT_NIF_EMPRESA } from '@/lib/constants'
 /** Raison sociale (firma) de l'entité légale, telle qu'elle figure sur la certidão permanente. */
 export const RAISON_SOCIALE_PT = 'VITFIX CONSTRUÇÕES, LDA'
 
+/** Forme juridique : société par quotas (suffixe « Lda. » obligatoire dans la firma, CSC art. 200). */
+export const FORME_JURIDIQUE_PT = 'Sociedade por Quotas'
+
 /** NIPC affiché (519 618 300). */
 export const NIPC_PT_TEXTE = PT_NIF_EMPRESA.replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3')
 
