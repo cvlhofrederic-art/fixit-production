@@ -13,6 +13,7 @@ import { paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/b
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
 import { repartitionDepensesObra, type DepenseObra } from '@/lib/btp/rentabilite-obra'
+import { avecLesContasDeLObra } from '@/lib/btp/contas-obra'
 import type { ChantierContext, ChantierCosts, ChantierProfitability, KPIAlert, WorkerDetail } from '@/lib/services/pipeline-types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -75,7 +76,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
     ? typeDeLaFicheBtp(artisan, (settings.country || 'FR') as 'FR' | 'PT')
     : undefined
 
-  const [data, setData] = useState<RentaData[]>([])
+  /** Lignes de la vue de rentabilité, telles que la base les rend (sans les contas d'obra : voir `data`). */
+  const [vue, setVue] = useState<RentaData[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<'dashboard' | 'profil' | 'equipe' | 'frais'>('dashboard')
@@ -97,6 +99,14 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   const [depenses, setDepenses] = useState<DepenseObra[]>([])
   /** Liste des dépenses lue (et visible pour ce compte) : sinon gasolina et portagens sont inconnues, pas nulles. */
   const [depensesLues, setDepensesLues] = useState(false)
+  /**
+   * Rentabilité par obra avec les contas qui lui sont rattachées (06/12/2026, lib/btp/contas-obra.ts) : la vue SQL ne
+   * lit que les dépenses saisies, la lecture des dépenses rend aussi les contas d'obra. Dépenses non lues : la vue seule.
+   */
+  const data = useMemo(
+    () => (depensesLues ? vue.map(d => avecLesContasDeLObra(d, depenses)) : vue),
+    [vue, depenses, depensesLues],
+  )
 
   useEffect(() => {
     async function load() {
@@ -112,7 +122,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
         ])
         if (rentaRes.ok) {
           const j = await rentaRes.json()
-          setData(j.rentabilite || [])
+          setVue(j.rentabilite || [])
           signalerPlafondsAtteints(j) // au-delà de 100 chantiers, la rentabilité affichée est incomplète : on le dit
         }
         if (membresRes.ok) {

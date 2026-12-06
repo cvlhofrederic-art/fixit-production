@@ -29,7 +29,7 @@ import {
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
 import { classer, SERVICOS_CONCELHO_CIDADES } from '../../scripts/seo/pt-audit/lib/classer.mjs'
@@ -194,7 +194,8 @@ describe('sitemap et liens entrants', () => {
         const attendue = m.slug === 'isolamento-termico' ? plusRecente(DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS)
           : servicosDistritoLigados(m.slug, 'Aveiro').length ? plusRecente(DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS)
             : m.slug === 'poda-arvores' ? plusRecente(DATA_PAGINAS_AGUEDA, DATA_LIGACOES_AGUEDA_TELHADOS) : DATA_PAGINAS_AGUEDA
-        expect(servicos.find((u) => u.url === `${BASE}/pt/servicos/${m.slug}-${s.cidade}/`)?.lastModified, m.slug).toBe(attendue)
+        // Un chantier réel publié sur la page (fiche avec photo) en avance la date (comChantiersGrelha).
+        expect(servicos.find((u) => u.url === `${BASE}/pt/servicos/${m.slug}-${s.cidade}/`)?.lastModified, m.slug).toBe(comChantiersGrelha(m.slug, s.cidade, attendue ?? ''))
       }
       // La page ville lie aussi les trois pages de district depuis le 28/10/2026.
       expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/${s.cidade}/`)?.lastModified).toBe(plusRecente(DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS))

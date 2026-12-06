@@ -23,7 +23,7 @@ import {
 import { jourLocal } from '@/lib/btp/accueil'
 import {
   TAUX_MATERIAUX_ESTIME_PCT, compositionDuJour, dateFinProlongee, debutPointagesFiables, depensesDeLObra, lirePointages,
-  nomsDesPointes, pointagesParJour, rentabiliteObra, repartitionDepensesObra, totalAutresDepensesHT, totalMateriauxHT,
+  materiauxDeLObra, nomsDesPointes, pointagesParJour, rentabiliteObra, repartitionDepensesObra, totalAutresDepensesHT,
   type DepenseObra,
 } from '@/lib/btp/rentabilite-obra'
 import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
@@ -889,7 +889,8 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
     coutJourParMembre,
     coutJourParDefaut,
     nbEmployesSansEquipe: Number(c.equipe) || 1,
-    materiauxHT: totalMateriauxHT(depenses, c.id),
+    // Achats saisis dans la fiche et achats de l'équipe par ses contas, à part (estimation de 15 % : le plus grand).
+    ...materiauxDeLObra(depenses, c.id),
     autresDepensesHT: totalAutresDepensesHT(depenses, c.id),
     pointesIci: pointesDeLObra(c.id),
     pointesSociete,

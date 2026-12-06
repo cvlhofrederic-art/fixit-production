@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Download, Loader2, Plus } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { oublierDepensesBTP, useBTPData } from '@/lib/hooks/use-btp-data'
 import {
   FILTRES_VIDES,
   dateDuJour,
+  dateParDefautConta,
   estChantierOuvert,
   filtrerContas,
   moisDe,
@@ -107,15 +108,30 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   const visibles = useMemo(() => filtrerContas(contas, filtres), [contas, filtres])
   const gestion = donnees?.gestion ?? false
 
-  /** Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. */
+  /**
+   * Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. Les
+   * dépenses des obras, qui comptent les contas d'obra, sont relues à la prochaine ouverture d'Obras ou de Contabilidade.
+   */
   const remplacer = useCallback((conta: ContaEcran | null, idRetire?: string) => {
     setDonnees(d => {
       if (!d) return d
       const autres = d.contas.filter(c => c.id !== (conta?.id ?? idRetire))
       return { ...d, contas: conta && moisDe(conta.date) === mois ? [conta, ...autres] : autres }
     })
+    oublierDepensesBTP()
     rechargerAnnee()
   }, [mois, rechargerAnnee])
+
+  /**
+   * Conta enregistrée (nouvelle ou modifiée). Datée d'un autre mois que celui affiché : l'écran passe à son mois, pour
+   * qu'elle ne disparaisse pas de la vue sans explication (décision du 06/12/2026).
+   */
+  const enregistree = (conta: ContaEcran) => {
+    setFormulaire(null)
+    remplacer(conta)
+    const moisConta = moisDe(conta.date)
+    if (moisConta !== mois && moisConta <= moisDe(dateDuJour())) changerMois(moisConta)
+  }
 
   const fichiersChanges = useCallback((contaId: string, fichiers: FichierContaEcran[]) => {
     setDonnees(d => (d ? { ...d, contas: d.contas.map(c => (c.id === contaId ? { ...c, fichiers } : c)) } : d))
@@ -223,7 +239,8 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         <FormulaireConta isPt={isPt} conta={formulaire === 'nouvelle' ? null : formulaire} gestion={gestion}
           membres={donnees?.membres ?? []} chantiers={donnees?.chantiers ?? chantiersDuCompte}
           onFermer={() => setFormulaire(null)}
-          onEnregistree={(conta) => { setFormulaire(null); remplacer(conta) }}
+          dateParDefaut={dateParDefautConta(mois, dateDuJour())}
+          onEnregistree={enregistree}
           onFichiersChanges={fichiersChanges} />
       )}
 
