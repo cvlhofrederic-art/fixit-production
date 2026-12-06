@@ -3,6 +3,7 @@ import { lignesAvantOuverture, soldeCompteBancaireCentimes } from '@/lib/adminis
 import {
   MODE_COMPTES_ADMINISTRATEUR_PROVISOIRE,
   NATURES_COMPTE_BANCAIRE,
+  consigneClotureCompteRepris,
   controlerComptesMandat,
   creerReglagesComptesCabinet,
   estCompteDuFondsTravaux,
@@ -148,6 +149,21 @@ const estReprisActif = (compte: CompteAffiche): boolean => compte.actif && compt
  */
 const soldePourControle = (compte: CompteAffiche): number | null =>
   estReprisActif(compte) && compte.soldeOuverture !== null ? compte.soldeCentimes : null
+
+/**
+ * Consigne de l'avertissement de solde de la confirmation « Clôturer le compte » (domaine, consigneClotureCompteRepris) ;
+ * null : l'avertissement de #857 · 5 reste. Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du
+ * référent métier) : clôturer un compte repris fait disparaître son rappel « à solder ou à clôturer ». Le domaine reçoit
+ * donc le solde même du rappel (soldePourControle) : la consigne ne vaut que pour un compte repris actif au solde
+ * d'ouverture saisi et lisible. Sans lui (relecture du 06/12/2026), le solde du tableau ne reprend que les lignes de relevé
+ * importées, pas le solde du compte avant le premier relevé : aucune consigne de virer ni de régulariser, rappel non lancé.
+ */
+export const consigneClotureCompte = (compte: CompteAffiche): string | null =>
+  consigneClotureCompteRepris({
+    nature: compte.nature,
+    soldeCentimes: soldePourControle(compte),
+    tenaitFondsTravaux: compte.tenaitFondsTravaux,
+  })
 
 const estNatureConnue = (nature: unknown): nature is NatureCompteBancaire =>
   typeof nature === 'string' && Object.hasOwn(NATURES_COMPTE_BANCAIRE, nature)

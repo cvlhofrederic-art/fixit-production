@@ -1,4 +1,7 @@
+import './fuseau-paris'
 import { describe, expect, it } from 'vitest'
+import { comptesLisibles, consigneClotureCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import type { Banque, Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import {
   NATURES_COMPTE_BANCAIRE,
   consigneClotureCompteRepris,
@@ -12,6 +15,9 @@ import {
  * avant de clôturer, sans bloquer la clôture, dans les mots des rappels de #912 (domain/comptes-bancaires.ts) : compte
  * qui tenait le fonds de travaux, vérification d'abord (#912 point 3) ; découvert, à régulariser (#912 point 9 et b1).
  * Les autres comptes gardent l'avertissement de #857 · 5 (aucune consigne propre ici).
+ * Relecture du 06/12/2026 : la consigne ne vaut que là où le rappel de #912 est lancé, pour un compte repris au solde
+ * d'ouverture saisi et lisible (solde connu). Sans lui, le solde affiché ne reprend que les lignes de relevé importées :
+ * la confirmation garde « Vérifier qu’aucun relevé ne manque » (cas soumis au référent métier).
  */
 
 const repris = (soldeCentimes: number | null, tenaitFondsTravaux = false) =>
@@ -49,5 +55,57 @@ describe('Confirmation « Clôturer le compte » : consigne d’un compte repris
     for (const nature of autres)
       for (const soldeCentimes of [150_000, -12_050, 0, null])
         expect(consigneClotureCompteRepris({ nature, soldeCentimes, tenaitFondsTravaux: false })).toBeNull()
+  })
+})
+
+type EcritureSolde = Pick<Ecriture, 'compte' | 'montant' | 'sens' | 'date'>
+const ecriture = (montant: number, sens: 'debit' | 'credit'): EcritureSolde => ({ compte: '512-B2', montant, sens, date: new Date(2026, 4, 10) })
+const banque = (surcharge: Partial<Banque> = {}): Banque => ({
+  id: 'B2',
+  createdAt: '2026-05-01T08:00:00.000Z',
+  updatedAt: '2026-05-01T08:00:00.000Z',
+  createdBy: null,
+  updatedBy: null,
+  coproprieteId: 'C1',
+  nature: 'repris_ancien_gestionnaire',
+  libelle: 'Ancien compte',
+  iban: null,
+  actif: true,
+  ...surcharge,
+})
+const ouverture = (centimes: number) => ({ soldeOuvertureCentimes: centimes, soldeOuvertureAu: '2026-05-01' })
+/** Solde du tableau des comptes et consigne de la confirmation, pour le compte tel que la vue l'affiche. */
+const confirmation = (surcharge: Partial<Banque>, ecritures: EcritureSolde[] = []) => {
+  const [compte] = comptesLisibles([banque(surcharge)], ecritures)
+  return { solde: compte.soldeCentimes, consigne: consigneClotureCompte(compte) }
+}
+
+describe('Confirmation « Clôturer le compte » : la consigne lit le solde connu, comme le rappel de #912', () => {
+  it('solde d’ouverture saisi : consigne selon le solde du tableau (solde d’ouverture plus les lignes importées après son jour)', () => {
+    expect(confirmation(ouverture(150_000))).toEqual({ solde: 150_000, consigne: 'Virer le solde sur le compte du mandat avant de clôturer.' })
+    // Ouvert à zéro, puis une ligne importée après : le compte garde un solde, comme au rappel.
+    expect(confirmation(ouverture(0), [ecriture(200, 'debit')])).toEqual({
+      solde: 20_000,
+      consigne: 'Virer le solde sur le compte du mandat avant de clôturer.',
+    })
+    expect(confirmation(ouverture(-12_050)).consigne).toBe('Régulariser le découvert avant de clôturer.')
+    expect(confirmation({ tenaitFondsTravaux: true, ...ouverture(800_000) }).consigne).toBe(
+      "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer.",
+    )
+  })
+
+  it('sans solde d’ouverture : solde des seules lignes importées, non connu, aucune consigne propre (rappel non lancé)', () => {
+    expect(confirmation({}, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+    expect(confirmation({}, [ecriture(120.5, 'credit')])).toEqual({ solde: -12_050, consigne: null })
+    expect(confirmation({ tenaitFondsTravaux: true }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+  })
+
+  it('solde d’ouverture illisible (sans date ou mal formé) : même chose, aucune consigne propre', () => {
+    for (const illisible of [{ soldeOuvertureCentimes: 100_000 }, { soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '01/05/2026' }])
+      expect(confirmation(illisible, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+  })
+
+  it('autre compte au solde d’ouverture saisi : aucune consigne propre', () => {
+    expect(confirmation({ nature: 'courant', ...ouverture(150_000) })).toEqual({ solde: 150_000, consigne: null })
   })
 })

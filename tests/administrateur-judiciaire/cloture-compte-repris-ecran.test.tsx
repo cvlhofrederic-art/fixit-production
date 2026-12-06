@@ -141,15 +141,47 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${DECOUVERT_FONDS}`)
   })
 
-  it('compte repris sans solde d’ouverture, au solde des seules lignes importées : même rappel de virer le solde', async () => {
+  it('compte repris au solde d’ouverture saisi puis des lignes importées après son jour : le solde du tableau, à virer', async () => {
+    await ajouter()
+    const repris = await ajouterRepris('0')
+    await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])
+    await chargerStore()
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER}`)
+  })
+})
+
+/**
+ * Relecture du 06/12/2026 : sans solde d'ouverture saisi, le solde affiché ne reprend que les lignes de relevé importées,
+ * pas le solde du compte avant le premier relevé ; le rappel de #912 n'est pas lancé pour ce compte (le panneau le dit :
+ * « solde inconnu ici »). La confirmation garde donc l'avertissement de #857 · 5 ; cas soumis au référent métier.
+ */
+describe('Confirmation « Clôturer le compte » d’un compte repris sans solde d’ouverture : avertissement de #857 · 5 inchangé', () => {
+  it('lignes importées au crédit : « Vérifier qu’aucun relevé ne manque », pas de consigne de virer le solde', async () => {
     await ajouter()
     const repris = await ajouterRepris(null)
     await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])
     await chargerStore()
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul : 450,00 €')
-    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
+    expect(avertissement()?.textContent).not.toContain('avant de clôturer')
+  })
+
+  it('lignes importées au débit, compte qui tenait le fonds de travaux : même avertissement, aucun découvert annoncé', async () => {
+    await ajouter()
+    const repris = await ajouterRepris(null, { tenaitFondsTravaux: true })
+    await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'PRLV ASSURANCE', montant: -120.5 }])
+    await chargerStore()
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(-120.5)}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
+    expect(avertissement()?.textContent).not.toContain('Régulariser le découvert')
+    expect(avertissement()?.textContent).not.toContain('avant de clôturer')
   })
 })
 

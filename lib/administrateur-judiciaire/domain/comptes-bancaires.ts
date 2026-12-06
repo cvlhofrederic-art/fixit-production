@@ -440,15 +440,18 @@ function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boo
 }
 
 /**
- * Consigne de la confirmation « Clôturer le compte » d'un compte repris de l'ancien syndic ou administrateur au solde non
- * nul ; null pour tout autre compte, et pour un solde nul ou inconnu (null), où la confirmation n'affiche aucun
- * avertissement de solde. Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du référent métier) :
- * clôturé, le compte sort des contrôles et son rappel (rappelCompteRepris) disparaît, même s'il garde un solde ; la
- * confirmation rappelle donc de virer le solde avant de clôturer, sans bloquer la clôture, au lieu de « Vérifier qu'aucun
- * relevé ne manque » (#857 · 5), qui reste pour les autres comptes. Mêmes consignes que le rappel (etatEtConsigne),
- * « avant de clôturer » au lieu de « puis le clôturer » : compte qui tenait le fonds de travaux, vérification d'abord
- * (#912 point 3) ; découvert, rien à virer, à régulariser dans tous les cas (#912 points 9 et b1). Le solde lu est celui
- * de l'avertissement (solde du tableau des comptes), que le compte ait un solde d'ouverture ou non.
+ * Consigne de la confirmation « Clôturer le compte » d'un compte repris de l'ancien syndic ou administrateur au solde
+ * connu non nul ; null pour tout autre compte, et pour un solde nul ou inconnu (null) : la confirmation garde alors
+ * l'avertissement de #857 · 5 s'il y a lieu. Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du
+ * référent métier) : clôturé, le compte sort des contrôles et son rappel (rappelCompteRepris) disparaît, même s'il garde
+ * un solde ; la confirmation rappelle donc de virer le solde avant de clôturer, sans bloquer la clôture, au lieu de
+ * « Vérifier qu'aucun relevé ne manque » (#857 · 5), qui reste pour les autres comptes. Mêmes consignes que le rappel
+ * (etatEtConsigne), « avant de clôturer » au lieu de « puis le clôturer » : compte qui tenait le fonds de travaux,
+ * vérification d'abord (#912 point 3) ; découvert, rien à virer, à régulariser dans tous les cas (#912 points 9 et b1).
+ * Le solde lu est le solde connu, celui même que lit le rappel (CompteBancaireMandat.soldeCentimes) : la vue le passe
+ * pour un compte repris actif au solde d'ouverture saisi et lisible, null sinon (comptes-bancaires-vue.ts,
+ * consigneClotureCompte). Relecture du 06/12/2026 : sans solde d'ouverture, le solde affiché ne reprend que les lignes de
+ * relevé importées et le rappel n'est pas lancé ; aucune consigne n'est donnée (cas soumis au référent métier).
  */
 export function consigneClotureCompteRepris(
   compte: Pick<CompteBancaireMandat, 'nature' | 'soldeCentimes' | 'tenaitFondsTravaux'>,

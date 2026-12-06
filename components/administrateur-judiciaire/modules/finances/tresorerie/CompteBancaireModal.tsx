@@ -2,7 +2,11 @@
 
 import { useState } from 'react'
 import type { AvertissementCompteRecree, EntreeCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
-import { ibanGroupe, type CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import {
+  consigneClotureCompte,
+  ibanGroupe,
+  type CompteAffiche,
+} from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
@@ -10,11 +14,7 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import type { SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { arretesConnus, useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
-import {
-  NATURES_COMPTE_BANCAIRE,
-  consigneClotureCompteRepris,
-  type NatureCompteBancaire,
-} from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
+import { NATURES_COMPTE_BANCAIRE, type NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -259,7 +259,9 @@ export interface ClotureCompteModalProps {
  * l'écriture.
  * Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du référent métier) : pour un compte repris de
  * l'ancien syndic ou administrateur, l'avertissement rappelle de virer le solde avant de clôturer (consigne du domaine,
- * consigneClotureCompteRepris), toujours sans blocage ; les autres comptes gardent « Vérifier qu’aucun relevé ne manque ».
+ * lue par la vue : consigneClotureCompte), toujours sans blocage ; les autres comptes gardent « Vérifier qu’aucun relevé
+ * ne manque ». Relecture du 06/12/2026 : comme le rappel de #912, la consigne ne vaut que pour un compte repris au solde
+ * d'ouverture saisi et lisible ; sans lui, l'avertissement de #857 · 5 reste (cas soumis au référent métier).
  */
 export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<ClotureCompteModalProps>) {
   const [enCours, setEnCours] = useState(false)
@@ -270,7 +272,7 @@ export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<Cl
   }
   // Solde du tableau des comptes ; null : inconnu (aucune ligne importée), distinct d'un solde nul.
   const solde = compte.soldeCentimes
-  const consigne = consigneClotureCompteRepris(compte) ?? 'Vérifier qu’aucun relevé ne manque.'
+  const consigne = consigneClotureCompte(compte) ?? 'Vérifier qu’aucun relevé ne manque.'
   return (
     <Modal open onClose={onClose} labelledBy="cloture-compte-titre">
       <ModalHeader id="cloture-compte-titre" icon="archive" title="Clôturer le compte" onClose={onClose} />
