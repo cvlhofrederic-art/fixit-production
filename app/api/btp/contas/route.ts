@@ -310,6 +310,23 @@ function modificationsDuRemboursement(acces: AccesContas, conta: LigneConta, dem
   return { rembourse_le: date }
 }
 
+/** Écrit les colonnes modifiées sous les conditions de la lecture ; rend la ligne écrite, ou la réponse de refus. */
+async function ecrireModification(acces: AccesContas, conta: LigneConta, demande: DemandePatch, modifications: Record<string, unknown>): Promise<LigneConta | NextResponse> {
+  let requete = supabaseAdmin.from(TABLE_CONTAS)
+    .update({ ...modifications, updated_at: new Date().toISOString() })
+    .eq('owner_id', acces.societeId).eq('id', conta.id)
+  const passeSociete = demande.action === 'modifier' && 'rembourse_le' in modifications
+  // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus, et la gestion ne la passe pas « payée
+  // par la société » (la date de remboursement s'effacerait).
+  if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+  else if (passeSociete) requete = requete.is('rembourse_le', null)
+  if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
+  const { data, error } = await requete.select('*').maybeSingle()
+  if (error) throw new Error(`modification de la conta : ${error.message}`)
+  if (!data) return refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
+  return data as LigneConta
+}
+
 export async function PATCH(request: NextRequest) {
   const user = await getAuthUser(request)
   if (!user) return refusContas(401, 'non_authentifie')
@@ -330,19 +347,9 @@ export async function PATCH(request: NextRequest) {
       : modificationsDuRemboursement(acces, conta, demande)
     if (modifications instanceof NextResponse) return modifications
 
-    let requete = supabaseAdmin.from(TABLE_CONTAS)
-      .update({ ...modifications, updated_at: new Date().toISOString() })
-      .eq('owner_id', acces.societeId).eq('id', conta.id)
-    const passeSociete = demande.action === 'modifier' && 'rembourse_le' in modifications
-    // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus, et la gestion ne la passe pas « payée
-    // par la société » (la date de remboursement s'effacerait).
-    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
-    else if (passeSociete) requete = requete.is('rembourse_le', null)
-    if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
-    const { data, error } = await requete.select('*').maybeSingle()
-    if (error) throw new Error(`modification de la conta : ${error.message}`)
-    if (!data) return await refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
-    const [ecran] = await contasPourEcran(acces, [data as LigneConta])
+    const ecrite = await ecrireModification(acces, conta, demande, modifications)
+    if (ecrite instanceof NextResponse) return ecrite
+    const [ecran] = await contasPourEcran(acces, [ecrite])
     return NextResponse.json({ conta: ecran }, { headers: SANS_CACHE })
   } catch (err) {
     if (err instanceof MigrationRequise) return refusContas(503, 'migration_requise')

@@ -77,7 +77,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
     : undefined
 
   /** Lignes de la vue de rentabilité, telles que la base les rend (sans les contas d'obra : voir `data`). */
-  const [vue, setData] = useState<RentaData[]>([])
+  const [vue, setVue] = useState<RentaData[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<'dashboard' | 'profil' | 'equipe' | 'frais'>('dashboard')
@@ -122,7 +122,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
         ])
         if (rentaRes.ok) {
           const j = await rentaRes.json()
-          setData(j.rentabilite || [])
+          setVue(j.rentabilite || [])
           signalerPlafondsAtteints(j) // au-delà de 100 chantiers, la rentabilité affichée est incomplète : on le dit
         }
         if (membresRes.ok) {

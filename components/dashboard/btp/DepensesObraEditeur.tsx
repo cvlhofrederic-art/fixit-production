@@ -100,9 +100,9 @@ const RAPPELS_IVA: Record<'PT' | 'FR', Rappels> = {
  * payée quand l'IVA récupérable en a été retirée.
  */
 function OrigineConta({ depense, isPt, euros }: Readonly<{ depense: DepenseDeConta; isPt: boolean; euros: (n: number) => string }>) {
-  const paye = depense.valeur_paga !== depense.amount
-    ? (isPt ? `, valor pago ${euros(depense.valeur_paga)}` : `, payé ${euros(depense.valeur_paga)} TTC`)
-    : ''
+  const montantPaye = euros(depense.valeur_paga)
+  const detailPaye = isPt ? `, valor pago ${montantPaye}` : `, payé ${montantPaye} TTC`
+  const paye = depense.valeur_paga === depense.amount ? '' : detailPaye
   const employe = depense.employe.trim()
   const de = employe ? ` de ${employe}` : ''
   return (

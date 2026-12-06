@@ -159,8 +159,11 @@ export function fusionnerDepenses<T extends { date?: unknown }>(
   coupees: { depenses?: boolean; contas?: boolean } = {},
 ): T[] {
   const date = (l: T) => (typeof l.date === 'string' ? l.date : '')
-  const derniere = (liste: readonly T[], coupee?: boolean) => (coupee && liste.length > 0 ? date(liste[liste.length - 1]) : '')
-  const limite = [derniere(depensesLues, coupees.depenses), derniere(contasLues, coupees.contas)].reduce((a, b) => (a > b ? a : b))
+  const derniere = (liste: readonly T[], coupee?: boolean) => {
+    const fin = coupee ? liste.at(-1) : undefined
+    return fin === undefined ? '' : date(fin)
+  }
+  const limite = [derniere(depensesLues, coupees.depenses), derniere(contasLues, coupees.contas)].reduce((a, b) => (a > b ? a : b), '')
   const depenses = limite ? depensesLues.filter(l => date(l) >= limite) : depensesLues
   const contas = limite ? contasLues.filter(l => date(l) >= limite) : contasLues
   const resultat: T[] = []

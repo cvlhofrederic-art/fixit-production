@@ -437,6 +437,17 @@ function coutJourPointe(c: CompositionJour, couts: ReturnType<typeof coutsDe>): 
   return pointes + c.prevus.reduce((s, id) => s + couts.jour(id), 0)
 }
 
+/**
+ * Matériaux retenus : sans achat saisi dans la fiche, le plus grand de l'estimation de 15 % de la valeur et des contas
+ * de matériaux (« estimés » quand l'estimation l'emporte) ; sinon les achats de la fiche plus les contas.
+ */
+function materiauxRetenus(e: EntreeRentabiliteObra, valeurHT: number): Pick<ResultatRentabiliteObra, 'materiauxHT' | 'materiauxEstimes'> {
+  const materiauxContas = Number.isFinite(e.materiauxContasHT) && (e.materiauxContasHT as number) > 0 ? (e.materiauxContasHT as number) : 0
+  if (e.materiauxHT !== null) return { materiauxHT: e.materiauxHT + materiauxContas, materiauxEstimes: false }
+  const estimationMateriaux = valeurHT * TAUX_MATERIAUX_ESTIME_PCT / 100
+  return { materiauxHT: Math.max(estimationMateriaux, materiauxContas), materiauxEstimes: estimationMateriaux >= materiauxContas }
+}
+
 /** Rentabilité de l'obra, hors IVA ; null sans valeur ou sans dates valides (comme l'ancien calcul). */
 export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteObra | null {
   const valeurHT = Number.isFinite(e.valeurHT) ? e.valeurHT : 0
@@ -490,10 +501,7 @@ export function rentabiliteObra(e: EntreeRentabiliteObra): ResultatRentabiliteOb
   const retard = jours.filter(j => j.enRetard)
   const coutMOPrevu = prevusJours.reduce((s, j) => s + j.cout, 0)
   const coutRetard = retard.reduce((s, j) => s + j.cout, 0)
-  const materiauxContas = Number.isFinite(e.materiauxContasHT) && (e.materiauxContasHT as number) > 0 ? (e.materiauxContasHT as number) : 0
-  const estimationMateriaux = valeurHT * TAUX_MATERIAUX_ESTIME_PCT / 100
-  const materiauxEstimes = e.materiauxHT === null && estimationMateriaux >= materiauxContas
-  const materiauxHT = e.materiauxHT === null ? Math.max(estimationMateriaux, materiauxContas) : e.materiauxHT + materiauxContas
+  const { materiauxHT, materiauxEstimes } = materiauxRetenus(e, valeurHT)
   const autresDepensesHT = Number.isFinite(e.autresDepensesHT) ? (e.autresDepensesHT as number) : 0
   const coutTotalPrevu = coutMOPrevu + materiauxHT + autresDepensesHT
   const beneficePrevu = valeurHT - coutTotalPrevu

@@ -175,7 +175,8 @@ export async function reserverEcriture(acces: AccesContas, contaId: string, retr
   if (!acces.gestion || retrait) requete = requete.is('rembourse_le', null)
   const { data, error } = await requete.select('id')
   if (error) throw new Error(`date de modification de la conta : ${error.message}`)
-  return data?.length ? null : refusConcurrent(acces, contaId, retrait ? 'retirer' : 'modifier')
+  if (data?.length) return null
+  return refusConcurrent(acces, contaId, retrait ? 'retirer' : 'modifier')
 }
 
 /** Une conta de la société, ou null ; MigrationRequise si la table n'existe pas. */
