@@ -40,6 +40,8 @@ interface V5SidebarProps {
   espaceSalarie?: boolean
   /** Documents de son espace qu'il n'a pas encore ouverts (pastille). */
   nouveauxDocuments?: number
+  /** Téléphone : menu ouvert par le ☰ de l'en-tête (classe v5-sb-ouvert, dashboard-v5.css). */
+  ouvertSurMobile?: boolean
 }
 
 /** Entrées du bloc « Compte » fermées au salarié de terrain. */
@@ -140,6 +142,7 @@ export default function V5Sidebar({
   salarieDeTerrain = false,
   espaceSalarie = false,
   nouveauxDocuments = 0,
+  ouvertSurMobile = false,
 }: V5SidebarProps) {
   const useDynamic = !!(dynamicCategories && dynamicCategories.length > 0)
   const modulesCompte = useMemo(
@@ -353,7 +356,7 @@ export default function V5Sidebar({
   }
 
   return (
-    <aside className="v5-sb" role="navigation" aria-label={isPt ? 'Menu principal' : 'Menu principal'}>
+    <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label={isPt ? 'Menu principal' : 'Menu principal'}>
       <div className="v5-sb-logo">
         <div className="v5-sb-logo-name" style={{ cursor: 'pointer' }} onClick={() => navigateTo('home')}>
           VITFIX <span className="v5-sb-logo-badge">PRO</span>

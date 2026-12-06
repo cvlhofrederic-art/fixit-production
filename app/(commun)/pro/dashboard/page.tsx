@@ -854,6 +854,7 @@ function DashboardPage() {
           definitionsModules={ALL_MODULES}
           salarieDeTerrain={salarieDeTerrain}
           espaceSalarie={espaceSalarie} nouveauxDocuments={nouveauxDocumentsSalarie}
+          ouvertSurMobile={sidebarOpen}
         />
       )}
       {isV5 && orgRole === 'artisan' && (
@@ -861,6 +862,7 @@ function DashboardPage() {
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isModuleEnabled={isModuleEnabled} isPt={isPt} pendingBookings={pendingBookings}
           unreadMsgCount={unreadMsgCount}
+          ouvertSurMobile={sidebarOpen}
         />
       )}
 
