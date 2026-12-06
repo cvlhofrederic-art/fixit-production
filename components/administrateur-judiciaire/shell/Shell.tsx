@@ -581,8 +581,8 @@ export function Shell() {
   }, [route])
 
   useEffect(() => {
-    // Menu ouvert : le focus va sur la première entrée de navigation visible (les entrées des groupes repliés sont
-    // masquées), sinon sur le premier élément du menu qui le reçoit (décision du 27/11/2026 du référent métier, point 1
+    // Menu ouvert : le focus va sur la première entrée de navigation visible (un groupe replié n'affiche que son
+    // titre), sinon sur le premier élément du menu qui le reçoit (décision du 27/11/2026 du référent métier, point 1
     // de la page de #842). Menu refermé avec le focus dedans, ou déjà perdu sur la page (élément devenu masqué) : le menu
     // fermé est masqué (visibility:hidden, aj-correctifs.css) et le focus tomberait sur le document ; il revient au bouton
     // ☰. Déclaré après l'effet de la palette : si elle se referme en même temps, le focus qu'elle vient de rendre à un
@@ -796,7 +796,9 @@ export function Shell() {
                   <span>{groupe.title}</span>
                   <span className="caret">▼</span>
                 </h6>
-                {groupe.items.map((entree, indexEntree) => {
+                {/* Groupe replié : seul son titre reste, sans sous-titres, entrées ni étoiles « favoris », que Tab ne
+                    parcourt donc plus (décision du 02/12/2026 du référent métier, #859 · 3). */}
+                {!replie && groupe.items.map((entree, indexEntree) => {
                   if (entree[0] === ROUTE_SOUS_TITRE)
                     return (
                       <div className="nav-subheader" role="presentation" key={indexEntree}>
