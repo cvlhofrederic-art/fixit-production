@@ -30,7 +30,15 @@ interface ServicoOptions {
   nome: string
   serviceType: string
   descricao: string
+  /**
+   * Adresse absolue de la photo réelle (chantier ou travaux de l'équipe) affichée sur la page (lib/seo/fotos-obras.ts), quand
+   * il y en a une : image principale de la page pour Google (guide « Image SEO », mars 2026). Jamais l'image générique ni un
+   * logo.
+   */
+  imagem?: string
 }
+
+const imagemDe = (options: ServicoOptions) => (options.imagem ? { image: options.imagem } : {})
 
 /** Service d'un métier dans une ville : provider = entité unique, areaServed = la ville. */
 export function noServicoLocal(options: ServicoOptions & { city: CityData }) {
@@ -42,6 +50,7 @@ export function noServicoLocal(options: ServicoOptions & { city: CityData }) {
     description: options.descricao,
     url: options.url,
     inLanguage: 'pt-PT',
+    ...imagemDe(options),
     provider: { '@id': ENTITE_PT.id },
     areaServed: noCidade(options.city),
   }
@@ -57,6 +66,7 @@ export function noServicoRegional(options: ServicoOptions) {
     description: options.descricao,
     url: options.url,
     inLanguage: 'pt-PT',
+    ...imagemDe(options),
     provider: { '@id': ENTITE_PT.id },
     areaServed: areaServidaPt(),
   }
@@ -75,6 +85,7 @@ export function noServicoDistrito(options: ServicoOptions & { distritos: readonl
     description: options.descricao,
     url: options.url,
     inLanguage: 'pt-PT',
+    ...imagemDe(options),
     provider: { '@id': ENTITE_PT.id },
     areaServed: options.distritos.map((d) => ({ '@type': 'AdministrativeArea', name: `Distrito ${nomeDistrito(d)}` })),
   }

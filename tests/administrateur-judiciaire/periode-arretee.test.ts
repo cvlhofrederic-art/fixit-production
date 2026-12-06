@@ -195,7 +195,7 @@ describe('base locale : import refusé dans une période arrêtée', () => {
     await initialiserBaseDemo()
     useDonneesStore.setState({ loaded: false, loading: false })
     await useDonneesStore.getState().loadAll()
-    banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', iban: IBAN_A, bic: null, etablissement: null })).id
+    banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: '', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
   })
 
   it('ligne datée au plus tard de l’arrêté clôturé : relevé refusé en entier, aucune écriture, solde de la période inchangé', async () => {
@@ -328,7 +328,7 @@ describe('base locale : import refusé dans une période arrêtée', () => {
 
   it('l’arrêté clôturé d’un compte ne protège pas un autre compte, ni les lignes non rattachées (« 512 » seul)', async () => {
     await cloturerMai()
-    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', iban: IBAN_B, bic: null, etablissement: null })
+    const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: '', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await importerReleveSurCompte('C2', autre.id, [{ date: '2026-05-12', libelle: 'COTISATION FONDS', montant: 300 }])
     await useDonneesStore.getState().importerReleve('C2', [{ date: '2026-05-11', libelle: 'VIR ANCIEN', montant: 1000 }])
     expect(await ecrituresDuCompte(autre.id)).toHaveLength(1)
@@ -337,7 +337,7 @@ describe('base locale : import refusé dans une période arrêtée', () => {
 
   it('copropriété sans journal : le refus n’en ouvre pas', async () => {
     const copro = await useDonneesStore.getState().createCopropriete({ nom: 'Résidence des Tilleuls', adresse: '1 rue des Tilleuls', nbLots: 4, fondement: 'art. 29-1', rg: '' })
-    const compte = await enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_B, bic: null, etablissement: null })
+    const compte = await enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     const ouvert = await ouvrirArreteCompte(compte.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(ouvert.id)
     await expect(importerReleveSurCompte(copro.id, compte.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])).rejects.toThrow(
@@ -348,7 +348,7 @@ describe('base locale : import refusé dans une période arrêtée', () => {
 
   it('copropriété sans journal, appel direct du store : le refus n’en laisse pas non plus, ni en base ni dans l’état', async () => {
     const copro = await useDonneesStore.getState().createCopropriete({ nom: 'Résidence des Tilleuls', adresse: '1 rue des Tilleuls', nbLots: 4, fondement: 'art. 29-1', rg: '' })
-    const compte = await enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', iban: IBAN_B, bic: null, etablissement: null })
+    const compte = await enregistrerCompteBancaire(copro.id, { nature: 'courant', libelle: '', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     const ouvert = await ouvrirArreteCompte(compte.id, { dateArrete: '2026-05-31', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(ouvert.id)
     const duCopro = (journal: { coproprieteId: string }) => journal.coproprieteId === copro.id

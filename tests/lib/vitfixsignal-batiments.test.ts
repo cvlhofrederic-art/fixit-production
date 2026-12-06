@@ -78,7 +78,7 @@ describe('batimentListeQrSchema : contrôle Zod du dépôt quand la copropriét�
   it('le schéma du dépôt lui-même ne change pas : un bâtiment libre reste valide (copropriété sans liste)', () => {
     const saisie = construireSaisieQr({
       ...VALEURS_INITIALES_QR, prenom: 'Marie', nom: 'Durand', telephone: '06 12 34 56 78', email: 'marie@example.com', batiment: 'A',
-      etage: '4', numLot: '12', qualite: 'proprietaire', lieu: 'logement', type: 'Ascenseur', description: 'Ascenseur bloqué', urgence: 'non',
+      etage: '4', numLot: '12', lieu: 'logement', type: 'Ascenseur', description: 'Ascenseur bloqué', urgence: 'non',
     }, JETON, 'fr')
     expect(signalementQrSchema.safeParse(saisie).success).toBe(true)
   })

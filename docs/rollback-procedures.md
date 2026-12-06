@@ -477,3 +477,61 @@ marcher sans elle : chaque viatura s'affiche « sans responsable » et `/api/btp
 ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_responsavel_pour_une_viatura;
 ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS responsavel_id;
 ```
+
+---
+
+## Migration 20261204 — Documents des salariés BTP : fiches de paie, contrat, justificatifs (`20261204_documents_salaries_btp.sql`)
+
+Retire la table `documents_salaries_btp` et le seau privé `documents-salaries`. ATTENTION : cela EFFACE tous les
+documents déposés pour les employés (fiches de paie, contrats, avenants, attestations, justificatifs envoyés par les
+salariés) et leur date d'ouverture. Ce sont des pièces que l'employeur doit pouvoir produire : les télécharger avant
+(Équipes › Documents de chaque employé, ou Storage › `documents-salaries` dans Supabase). Le code continue de marcher
+sans eux : « Mon espace salarié » affiche la fiche, les heures et les droits, et indique que les documents ne sont pas
+encore activés ; `/api/btp/documents-salaries` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-salaries` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_salaries_btp;
+```
+
+---
+
+## Migration 20261204s — Seguros BTP : assurances des viaturas et de la société (`20261204s_btp_seguros.sql`)
+
+Supprime la table `seguros_btp`. ATTENTION : cela EFFACE toutes les assurances saisies dans le module Seguros (viaturas
+et entreprise : assureur, police, échéances, primes). Les viaturas du répertoire Ferramentas e viaturas
+(`outillage_btp`) ne sont pas touchées. Le code continue de marcher sans elle : l'écran Seguros affiche « Disponível após
+a atualização da base de dados » et `/api/btp/seguros` refuse toute écriture (409 `migration_requise`). Exporter d'abord
+les lignes si elles doivent être gardées (`select * from public.seguros_btp`).
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.seguros_btp;
+```
+
+---
+
+## Migration 20261204c — Contas BTP : talões, faturas et recibos de l'équipe (`20261204c_btp_contas.sql`)
+
+Retire les tables `contas_btp` et `contas_btp_fichiers` et le seau privé `contas-btp`. ATTENTION : cela EFFACE toutes les
+contas enregistrées (dates, catégories, valeurs, remboursements) et leurs justificatifs (photos des talões, faturas,
+recibos). Ce sont des pièces comptables : télécharger d'abord chaque mois (Contas › « Descarregar o mês », archive ZIP
+avec le tableau CSV), ou Storage › `contas-btp` dans Supabase. Le code continue de marcher sans elles : l'écran Contas
+indique que le module n'est pas encore activé et `/api/btp/contas` refuse toute écriture (503 `migration_requise`).
+Aucune autre table n'est touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `contas-btp` › tout sélectionner › Delete, puis
+   « Delete bucket » (Supabase refuse la suppression directe des fichiers par SQL).
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.contas_btp_fichiers;
+DROP TABLE IF EXISTS public.contas_btp;
+```

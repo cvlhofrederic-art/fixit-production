@@ -225,6 +225,50 @@ export function calculerCotisations(
 // ── CA FACTURES ──────────────────────────────────────────────────────────────
 
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { logger } from '@/lib/logger'
+import { colonneRawDataAbsente } from '@/lib/documents/champs-lecture'
+import { chiffresDesFactures, totalHT } from '@/lib/documents/encaissements'
+import { acomptesSurFactureEtLeursAvoirs, sousTypeDe } from '@/lib/documents/liste-effective'
+
+// Acomptes émis SUR une facture (« → Acompte » de la liste des factures) : la facture porte le chiffre d'affaires, ses
+// acomptes en sont les encaissements fractionnés (lib/documents/encaissements.ts). Le sous-type, la facture parente et
+// le pourcentage ne vivent que dans le contenu du document (raw_data) : ils sont lus par chemin JSON, sans relire tout
+// le contenu.
+const COLONNES_CA = 'numero, status, total_ht_cents, sous_type:raw_data->>factureSubType, '
+  + 'parent:raw_data->>parentInvoiceNumber, pourcentage:raw_data->>acomptePourcentage'
+
+interface LigneCA {
+  numero?: string | null
+  status?: string | null
+  total_ht_cents?: number | null
+  sous_type?: string | null
+  parent?: string | null
+  pourcentage?: string | null
+}
+
+/** Une ligne de la table sous la forme que lisent les règles de chiffre d'affaires (lib/documents/liste-effective.ts). */
+interface FactureEnBase {
+  docType: 'facture'
+  docNumber: string
+  status: string
+  factureSubType: string | null
+  parentInvoiceNumber: string | null
+  acomptePourcentage: number | null
+  totalHtCents: number
+}
+
+const versFacture = (ligne: LigneCA): FactureEnBase => ({
+  docType: 'facture',
+  docNumber: ligne.numero || '',
+  status: ligne.status || '',
+  factureSubType: ligne.sous_type ?? null,
+  parentInvoiceNumber: ligne.parent ?? null,
+  acomptePourcentage: Number(ligne.pourcentage) || null,
+  totalHtCents: ligne.total_ht_cents || 0,
+})
+const montantHT = (facture: FactureEnBase): number => facture.totalHtCents / 100
+const sommeCentimes = (lignes: ReadonlyArray<{ total_ht_cents?: number | null }>): number =>
+  lignes.reduce((s, f) => s + (f.total_ht_cents || 0), 0) / 100
 
 export async function getCAFactures(
   artisanId: string,
@@ -234,31 +278,118 @@ export async function getCAFactures(
 ): Promise<{ montant: number; nb_factures: number }> {
   const debutStr = dateDebut.toISOString().split('T')[0]
   const finStr = dateFin.toISOString().split('T')[0]
+  return pays === 'FR'
+    ? caEncaisse(artisanId, debutStr, finStr)
+    : caEmis(artisanId, debutStr, finStr)
+}
 
-  if (pays === 'FR') {
-    // FR : CA encaissé = factures payées dans la période
-    const { data } = await supabaseAdmin
-      .from('factures')
-      .select('total_ht_cents')
-      .eq('artisan_id', artisanId)
-      .eq('status', 'paid')
-      .gte('paid_at', debutStr)
-      .lte('paid_at', finStr + 'T23:59:59')
+/**
+ * FR : CA encaissé = factures payées dans la période (`paid_at`).
+ *
+ * Une facture réglée par des acomptes émis sur elle n'apporte que son reste : son montant moins ses acomptes payés
+ * jusqu'à la fin de la période — ceux de la période y entrent pour eux-mêmes, ceux d'avant appartiennent à leur propre
+ * période. Un acompte payé APRÈS la période ne la change pas : le chiffre d'une période close reste celui qui a été
+ * calculé (et un acompte marqué payé après sa facture, cas d'une saisie à rebours, compte dans sa propre période).
+ */
+async function caEncaisse(artisanId: string, debutStr: string, finStr: string): Promise<{ montant: number; nb_factures: number }> {
+  const lirePayees = (colonnes: string) => supabaseAdmin
+    .from('factures')
+    .select(colonnes)
+    .eq('artisan_id', artisanId)
+    .eq('status', 'paid')
+    .gte('paid_at', debutStr)
+    .lte('paid_at', finStr + 'T23:59:59')
 
-    const montant = (data || []).reduce((s: number, f: any) => s + (f.total_ht_cents || 0), 0) / 100
-    return { montant, nb_factures: (data || []).length }
+  const { data, error } = await lirePayees(COLONNES_CA)
+  if (error) {
+    // Base sans contenu des documents : ni sous-type ni facture parente, l'ancienne lecture (qui échoue de même, et
+    // rend 0 comme avant, si c'est la table elle-même qui est illisible).
+    if (!colonneRawDataAbsente(error.message)) logger.warn('[declaration-sociale] factures payées illisibles', { error: error.message })
+    const { data: sommaires } = await lirePayees('total_ht_cents')
+    const lignes = (sommaires || []) as LigneCA[]
+    return { montant: sommeCentimes(lignes), nb_factures: lignes.length }
   }
 
-  // PT : CA émis = factures émises dans la période (quel que soit le paiement)
-  const { data } = await supabaseAdmin
+  const periode = ((data || []) as LigneCA[]).map(versFacture)
+  const numerosPeriode = new Set(periode.map((f) => f.docNumber).filter(Boolean))
+  const parents = periode
+    .filter((f) => f.docNumber && sousTypeDe(f) !== 'acompte' && sousTypeDe(f) !== 'avoir')
+    .map((f) => f.docNumber)
+
+  // Acomptes payés de ces factures avant ou pendant la période : ils réduisent le reste de leur facture.
+  let acomptesAnterieurs: FactureEnBase[] = []
+  if (parents.length > 0) {
+    const acomptes = await supabaseAdmin
+      .from('factures')
+      .select(COLONNES_CA)
+      .eq('artisan_id', artisanId)
+      .eq('status', 'paid')
+      .lte('paid_at', finStr + 'T23:59:59')
+      .eq('raw_data->>factureSubType', 'acompte')
+      .in('raw_data->>parentInvoiceNumber', parents)
+    if (acomptes.error) logger.error('[declaration-sociale] acomptes des factures illisibles', { error: acomptes.error.message })
+    acomptesAnterieurs = ((acomptes.data || []) as LigneCA[]).map(versFacture).filter((f) => !numerosPeriode.has(f.docNumber))
+  }
+
+  const { encaissements } = chiffresDesFactures([...periode, ...acomptesAnterieurs], () => false, montantHT)
+  const dansLaPeriode = new Set(periode)
+  return {
+    montant: totalHT(encaissements.filter((e) => dansLaPeriode.has(e.document))),
+    nb_factures: periode.length,
+  }
+}
+
+/**
+ * PT : CA émis = factures émises dans la période (`created_at`, quel que soit le paiement).
+ *
+ * Les acomptes émis sur une facture n'y entrent pas (la facture y est déjà, pour son montant entier), ni les avoirs
+ * émis sur ces acomptes. Pour le savoir, il faut le document parent de chaque acompte ou avoir de la période, et le
+ * parent de ce parent (avoir → acompte → facture) : deux lectures au plus, sur ces seuls numéros.
+ */
+async function caEmis(artisanId: string, debutStr: string, finStr: string): Promise<{ montant: number; nb_factures: number }> {
+  const lireEmises = (colonnes: string) => supabaseAdmin
     .from('factures')
-    .select('total_ht_cents')
+    .select(colonnes)
     .eq('artisan_id', artisanId)
     .gte('created_at', debutStr)
     .lte('created_at', finStr + 'T23:59:59')
 
-  const montant = (data || []).reduce((s: number, f: any) => s + (f.total_ht_cents || 0), 0) / 100
-  return { montant, nb_factures: (data || []).length }
+  const { data, error } = await lireEmises(COLONNES_CA)
+  if (error) {
+    if (!colonneRawDataAbsente(error.message)) logger.warn('[declaration-sociale] factures émises illisibles', { error: error.message })
+    const { data: sommaires } = await lireEmises('total_ht_cents')
+    const lignes = (sommaires || []) as LigneCA[]
+    return { montant: sommeCentimes(lignes), nb_factures: lignes.length }
+  }
+
+  const periode = ((data || []) as LigneCA[]).map(versFacture)
+  const connus = new Set(periode.map((f) => f.docNumber).filter(Boolean))
+  const parentsInconnus = (factures: readonly FactureEnBase[]): string[] => [...new Set(
+    factures
+      .filter((f) => sousTypeDe(f) === 'acompte' || sousTypeDe(f) === 'avoir')
+      .map((f) => (f.parentInvoiceNumber || '').trim())
+      .filter((numero) => numero !== '' && !connus.has(numero)),
+  )]
+
+  const parentsLus: FactureEnBase[] = []
+  let aLire = parentsInconnus(periode)
+  for (let cran = 0; cran < 2 && aLire.length > 0; cran++) {
+    const lus = await supabaseAdmin.from('factures').select(COLONNES_CA).eq('artisan_id', artisanId).in('numero', aLire)
+    if (lus.error) {
+      logger.error('[declaration-sociale] factures parentes illisibles', { error: lus.error.message })
+      break
+    }
+    const nouveaux = ((lus.data || []) as LigneCA[]).map(versFacture).filter((f) => f.docNumber && !connus.has(f.docNumber))
+    for (const f of nouveaux) connus.add(f.docNumber)
+    parentsLus.push(...nouveaux)
+    aLire = parentsInconnus(nouveaux)
+  }
+
+  const doublons = acomptesSurFactureEtLeursAvoirs([...periode, ...parentsLus])
+  return {
+    montant: totalHT(periode.filter((f) => !doublons.has(f)).map((f) => ({ montantHT: montantHT(f) }))),
+    nb_factures: periode.length,
+  }
 }
 
 // Fallback : CA depuis les bookings (si pas de factures)

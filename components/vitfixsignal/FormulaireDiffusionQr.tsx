@@ -22,7 +22,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Bouton, Champ, ChoixCartes, CLASSES_SAISIE, Encadre, Ligne } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, ChoixCartes, Encadre, Ligne } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import {
   apercuDiffusionQr, chargerValeursDiffusionQr, diffuserMessageQr,
   type ApercuDiffusionQr, type ChampRefusDiffusionQr, type DemandeApercuDiffusionQr, type SaisieDiffusionQr, type ValeursDiffusionQr,
@@ -188,7 +189,7 @@ export default function FormulaireDiffusionQr({
     }
   }, [etape.nom])
 
-  if (chargement.etat === 'chargement') return <p role="status" className="text-base text-[#4A5E78]">{TD.chargement}</p>
+  if (chargement.etat === 'chargement') return <p role="status" className="text-base text-[#555555]">{TD.chargement}</p>
   if (chargement.etat === 'erreur') {
     return (
       <div className="space-y-4">
@@ -200,7 +201,7 @@ export default function FormulaireDiffusionQr({
 
   const v = chargement.valeurs
   const annonce = mode === 'annonce' ? annonceDiffusionQr(v.langue, copropriete.cabinetNom ?? '') : null
-  const rappel = <p className="text-base text-[#1F2D3D]">{rappelMoisDiffusionQr(v.ceMois)}</p>
+  const rappel = <p className="text-base text-[#333333]">{rappelMoisDiffusionQr(v.ceMois)}</p>
 
   if (!v.possible) {
     return (
@@ -422,11 +423,11 @@ export default function FormulaireDiffusionQr({
         <Encadre ton="info">
           <p>{remplir(TD.annonce.encadre, { n: v.nbNonAnnonces })}</p>
           <div className="mt-2">
-            <Bouton variante="or" petit icone="annonces" onClick={onAnnoncer}>{remplir(TD.annonce.bouton, { n: v.nbNonAnnonces })}</Bouton>
+            <Bouton variante="secondaire" petit icone="annonces" onClick={onAnnoncer}>{remplir(TD.annonce.bouton, { n: v.nbNonAnnonces })}</Bouton>
           </div>
         </Encadre>
       )}
-      {v.finMissionLe && <p className="text-sm text-[#4A5E78]">{remplir(TD.finMission.info, { date: jourCourtParisQr(v.finMissionLe) })}</p>}
+      {v.finMissionLe && <p className="text-sm text-[#555555]">{remplir(TD.finMission.info, { date: jourCourtParisQr(v.finMissionLe) })}</p>}
     </>
   )
 
@@ -434,7 +435,7 @@ export default function FormulaireDiffusionQr({
     return (
       <div className="space-y-4" aria-busy="true">
         {enTete(false)}
-        <p ref={zoneEnvoi} tabIndex={-1} role="status" aria-live="polite" className="rounded-xl bg-[#F7F4EE] px-4 py-3 text-base font-semibold text-[#0D1B2E] outline-none">
+        <p ref={zoneEnvoi} tabIndex={-1} role="status" aria-live="polite" className="rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base font-semibold text-[#0D0D0D] outline-none">
           {etape.repondu ? remplir(TD.envoi.progression, { envoyes: etape.envoyes, total: etape.total }) : TD.envoi.enCours}
         </p>
       </div>
@@ -463,7 +464,7 @@ export default function FormulaireDiffusionQr({
     return (
       <section className="space-y-4" aria-labelledby={`${idBase}-confirmation`}>
         {enTete(false)}
-        <h3 id={`${idBase}-confirmation`} ref={titreConfirmation} tabIndex={-1} className="text-lg font-bold text-[#0D1B2E] outline-none">{TD.confirmation.titre}</h3>
+        <h3 id={`${idBase}-confirmation`} ref={titreConfirmation} tabIndex={-1} className="text-lg font-bold text-[#0D0D0D] outline-none">{TD.confirmation.titre}</h3>
         {etape.avis && <Encadre ton="avertissement" role="alert">{etape.avis}</Encadre>}
         <dl>
           <Ligne etiquette={TD.confirmation.objet}>{objetEnvoye}</Ligne>
@@ -471,8 +472,8 @@ export default function FormulaireDiffusionQr({
           <Ligne etiquette={TD.confirmation.destinataires}>{personnesQr(a.nbDestinataires)}</Ligne>
         </dl>
         {etape.erreur && <Encadre ton="erreur">{etape.erreur}</Encadre>}
-        <div className="space-y-3 border-t border-[#E4DDD0] pt-4">
-          <p id={ids.phraseConfirmation} className="text-base font-semibold text-[#0D1B2E]">{PHRASE_CONFORT_DIFFUSION_QR}</p>
+        <div className="space-y-3 border-t border-[#EFEFEF] pt-4">
+          <p id={ids.phraseConfirmation} className="text-base font-semibold text-[#0D0D0D]">{PHRASE_CONFORT_DIFFUSION_QR}</p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Bouton variante="principal" icone="envoyer" aria-describedby={ids.phraseConfirmation} disabled={!possible} onClick={() => { void envoyer() }} className="flex-1">
               {remplir(TD.boutons.envoyer, { personnes: personnesQr(a.nbDestinataires) })}
@@ -540,12 +541,12 @@ export default function FormulaireDiffusionQr({
         <>
           <Encadre ton="info">{TD.annonce.intro}</Encadre>
           <div>
-            <p className="text-sm font-semibold text-[#4A5E78]">{TD.annonce.objet}</p>
-            <p className="text-base text-[#0D1B2E]">{annonce.objet}</p>
+            <p className="text-sm font-semibold text-[#555555]">{TD.annonce.objet}</p>
+            <p className="text-base text-[#0D0D0D]">{annonce.objet}</p>
           </div>
           <div>
-            <p className="text-sm font-semibold text-[#4A5E78]">{TD.annonce.texte}</p>
-            <p className="whitespace-pre-wrap rounded-xl bg-[#F7F4EE] px-4 py-3 text-base text-[#0D1B2E]">{annonce.texte}</p>
+            <p className="text-sm font-semibold text-[#555555]">{TD.annonce.texte}</p>
+            <p className="whitespace-pre-wrap rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base text-[#0D0D0D]">{annonce.texte}</p>
           </div>
         </>
       ) : (
@@ -569,7 +570,7 @@ export default function FormulaireDiffusionQr({
           <div>
             <Champ id={ids.objet} etiquette={TD.formulaire.objet}>
               <input
-                id={ids.objet} value={objet} maxLength={120} autoComplete="off" className={CLASSES_SAISIE}
+                id={ids.objet} value={objet} maxLength={120} autoComplete="off" className={CLASSES_SAISIE_QR}
                 aria-invalid={invalide('objet')} aria-describedby={decrire(erreurs.objet && `${ids.objet}-erreur`)}
                 onChange={(e) => { setObjet(e.target.value); effacerErreurs('objet') }}
               />
@@ -581,7 +582,7 @@ export default function FormulaireDiffusionQr({
           <div>
             <Champ id={ids.texte} etiquette={TD.formulaire.texte} aide={TD.formulaire.aideTexte}>
               <textarea
-                id={ids.texte} value={texte} maxLength={2000} rows={7} className={`${CLASSES_SAISIE} resize-y`}
+                id={ids.texte} value={texte} maxLength={2000} rows={7} className={`${CLASSES_SAISIE_QR} resize-y`}
                 aria-invalid={invalide('texte')} aria-describedby={decrire(`${ids.texte}-aide`, erreurs.texte && `${ids.texte}-erreur`)}
                 onChange={(e) => { setTexte(e.target.value); effacerErreurs('texte') }}
               />
@@ -592,13 +593,13 @@ export default function FormulaireDiffusionQr({
 
           {signalementId ? (
             <div>
-              <p className="text-base font-semibold text-[#0D1B2E]">{TD.portee.signalement}</p>
-              <p className="text-sm text-[#4A5E78]">{TD.portee.signalementAide}</p>
+              <p className="text-base font-semibold text-[#0D0D0D]">{TD.portee.signalement}</p>
+              <p className="text-sm text-[#555555]">{TD.portee.signalementAide}</p>
             </div>
           ) : (
             <div className="space-y-4">
               <ChoixCartes nom={`${idBase}-portee`} legende={TD.portee.legende} valeur={choix.portee} onChange={choisirPortee} options={optionsPortee} />
-              {v.batiments.length === 0 && <p className="text-sm text-[#4A5E78]">{TD.portee.aucunBatiment}</p>}
+              {v.batiments.length === 0 && <p className="text-sm text-[#555555]">{TD.portee.aucunBatiment}</p>}
               {choix.portee !== 'copropriete' && (
                 <div>
                   <ChoixValeurQr
@@ -606,28 +607,28 @@ export default function FormulaireDiffusionQr({
                     valeur={choix.batiment} onChange={choisirBatiment} rechercher={TD.portee.rechercher}
                     erreurId={erreurs.batiment ? `${ids.batiment}-erreur` : undefined}
                   />
-                  {v.sansBatiment > 0 && <p className="mt-2 text-sm text-[#4A5E78]">{remplir(TD.portee.sansBatiment, { n: v.sansBatiment })}</p>}
+                  {v.sansBatiment > 0 && <p className="mt-2 text-sm text-[#555555]">{remplir(TD.portee.sansBatiment, { n: v.sansBatiment })}</p>}
                   {erreurChamp('batiment')}
                 </div>
               )}
               {choix.portee === 'etage' && batimentChoisi && (
                 <div>
-                  {optionsEtages.length === 0 ? <p className="text-sm text-[#4A5E78]">{TD.portee.aucunEtage}</p> : (
+                  {optionsEtages.length === 0 ? <p className="text-sm text-[#555555]">{TD.portee.aucunEtage}</p> : (
                     <ChoixValeurQr
                       id={ids.etage} nom={`${idBase}-etages`} legende={TD.portee.etageLegende} options={optionsEtages}
                       valeur={choix.etage} onChange={choisirEtage} rechercher={TD.portee.rechercherEtage}
                       erreurId={erreurs.etage ? `${ids.etage}-erreur` : undefined}
                     />
                   )}
-                  {batimentChoisi.sansEtage > 0 && <p className="mt-2 text-sm text-[#4A5E78]">{remplir(TD.portee.sansEtage, { n: batimentChoisi.sansEtage })}</p>}
+                  {batimentChoisi.sansEtage > 0 && <p className="mt-2 text-sm text-[#555555]">{remplir(TD.portee.sansEtage, { n: batimentChoisi.sansEtage })}</p>}
                   {erreurChamp('etage')}
                 </div>
               )}
               {avecNomBatiment && (
                 <div>
-                  <Champ id={ids.nomBatiment} etiquette={TD.portee.nomBatiment} aide={TD.portee.nomAide}>
+                  <Champ id={ids.nomBatiment} etiquette={TD.portee.nomBatiment} aide={TD.portee.nomAide} question>
                     <input
-                      id={ids.nomBatiment} value={nomBatiment} maxLength={50} autoComplete="off" className={CLASSES_SAISIE}
+                      id={ids.nomBatiment} value={nomBatiment} maxLength={50} autoComplete="off" className={CLASSES_SAISIE_QR}
                       aria-invalid={invalide('nomBatiment')} aria-describedby={decrire(`${ids.nomBatiment}-aide`, erreurs.nomBatiment && `${ids.nomBatiment}-erreur`)}
                       onChange={(e) => { setNomBatiment(e.target.value); effacerErreurs('nomBatiment') }}
                     />
@@ -637,9 +638,9 @@ export default function FormulaireDiffusionQr({
               )}
               {avecNomEtage && (
                 <div>
-                  <Champ id={ids.nomEtage} etiquette={TD.portee.nomEtage} aide={TD.portee.nomAide}>
+                  <Champ id={ids.nomEtage} etiquette={TD.portee.nomEtage} aide={TD.portee.nomAide} question>
                     <input
-                      id={ids.nomEtage} value={nomEtage} maxLength={50} autoComplete="off" className={CLASSES_SAISIE}
+                      id={ids.nomEtage} value={nomEtage} maxLength={50} autoComplete="off" className={CLASSES_SAISIE_QR}
                       aria-invalid={invalide('nomEtage')} aria-describedby={decrire(`${ids.nomEtage}-aide`, erreurs.nomEtage && `${ids.nomEtage}-erreur`)}
                       onChange={(e) => { setNomEtage(e.target.value); effacerErreurs('nomEtage') }}
                     />
@@ -653,18 +654,18 @@ export default function FormulaireDiffusionQr({
       )}
 
       {/* Nombre exact (D-R2), annoncé poliment : il ne change qu'à un choix, jamais à chaque frappe. */}
-      <div id={ids.nombre} role="status" aria-live="polite" className="space-y-1 rounded-xl bg-[#F7F4EE] px-4 py-3 text-base text-[#0D1B2E]">
+      <div id={ids.nombre} role="status" aria-live="polite" className="space-y-1 rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base text-[#0D0D0D]">
         {nombre}
       </div>
 
       {profil === 'super_admin' && (
-        <fieldset className="space-y-3 rounded-xl border border-[#E4DDD0] p-4">
-          <legend className="px-1 text-base font-semibold text-[#0D1B2E]">{TD.instruction.legende}</legend>
-          <p id={ids.aideInstruction} className="text-sm text-[#4A5E78]">{TD.instruction.aide}</p>
+        <fieldset className="space-y-3 rounded-xl border border-[#EFEFEF] p-4">
+          <legend className="px-1 text-base font-semibold text-[#0D0D0D]">{TD.instruction.legende}</legend>
+          <p id={ids.aideInstruction} className="text-sm text-[#555555]">{TD.instruction.aide}</p>
           <div>
-            <Champ id={ids.reference} etiquette={TD.instruction.reference}>
+            <Champ id={ids.reference} etiquette={TD.instruction.reference} question>
               <input
-                id={ids.reference} value={reference} maxLength={200} autoComplete="off" className={CLASSES_SAISIE}
+                id={ids.reference} value={reference} maxLength={200} autoComplete="off" className={CLASSES_SAISIE_QR}
                 aria-invalid={invalide('reference')} aria-describedby={decrire(ids.aideInstruction, erreurs.reference && `${ids.reference}-erreur`)}
                 onChange={(e) => { setReference(e.target.value); effacerErreurs('reference') }}
               />
@@ -672,9 +673,9 @@ export default function FormulaireDiffusionQr({
             {erreurChamp('reference')}
           </div>
           <div>
-            <Champ id={ids.date} etiquette={TD.instruction.date}>
+            <Champ id={ids.date} etiquette={TD.instruction.date} question>
               <input
-                id={ids.date} type="date" value={dateInstruction} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE}
+                id={ids.date} type="date" value={dateInstruction} max={aujourdhuiParisEcranQr()} className={CLASSES_SAISIE_QR}
                 aria-invalid={invalide('date')} aria-describedby={decrire(erreurs.date && `${ids.date}-erreur`)}
                 onChange={(e) => { setDateInstruction(e.target.value); effacerErreurs('date') }}
               />
@@ -687,8 +688,8 @@ export default function FormulaireDiffusionQr({
       {erreur && <div id={ids.erreurGlobale} tabIndex={-1} className="outline-none"><Encadre ton="erreur">{erreur}</Encadre></div>}
 
       {/* Droit § 5.6 : la phrase, À LA LETTRE, juste au-dessus du bouton, reliée à lui. */}
-      <div className="space-y-3 border-t border-[#E4DDD0] pt-4">
-        <p id={ids.phrase} className="text-base font-semibold text-[#0D1B2E]">{PHRASE_CONFORT_DIFFUSION_QR}</p>
+      <div className="space-y-3 border-t border-[#EFEFEF] pt-4">
+        <p id={ids.phrase} className="text-base font-semibold text-[#0D0D0D]">{PHRASE_CONFORT_DIFFUSION_QR}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Bouton id={ids.verifier} variante="principal" type="submit" aria-describedby={ids.phrase} disabled={occupe || zeroOuImpossible} className="flex-1">
             {TD.boutons.verifier}
@@ -732,23 +733,23 @@ function ChoixValeurQr({ id, nom, legende, options, valeur, onChange, rechercher
       id={id} tabIndex={-1} role="radiogroup" aria-labelledby={`${id}-legende`} aria-invalid={erreurId ? true : undefined}
       aria-describedby={erreurId} className="space-y-2 outline-none"
     >
-      <legend id={`${id}-legende`} className="mb-1 text-base font-semibold text-[#0D1B2E]">{legende}</legend>
+      <legend id={`${id}-legende`} className="mb-1 text-base font-semibold text-[#0D0D0D]">{legende}</legend>
       {rechercher && options.length > SEUIL_RECHERCHE && (
-        <input type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} aria-label={rechercher} placeholder={rechercher} className={CLASSES_SAISIE} />
+        <input type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} aria-label={rechercher} placeholder={rechercher} className={CLASSES_SAISIE_QR} />
       )}
-      <ul className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-[#E4DDD0] bg-white p-2">
+      <ul className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-[#EFEFEF] bg-white p-2">
         {visibles.map((o, i) => {
           const idDescription = o.description ? `${id}-description-${i}` : undefined
           return (
             <li key={o.cle}>
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-base text-[#0D1B2E] hover:bg-[#F7F4EE]">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-base text-[#0D0D0D] hover:bg-[#FAFAFA]">
                 <input
                   type="radio" name={nom} value={o.cle} checked={o.cle === valeur} onChange={() => onChange(o.cle)}
-                  aria-describedby={idDescription} className="h-5 w-5 shrink-0 accent-[#C9A84C]"
+                  aria-describedby={idDescription} className="h-5 w-5 shrink-0 accent-[#0D0D0D]"
                 />
                 <span>{o.libelle}</span>
               </label>
-              {o.description && <p id={idDescription} className="pl-10 text-sm text-[#4A5E78]">{o.description}</p>}
+              {o.description && <p id={idDescription} className="pl-10 text-sm text-[#555555]">{o.description}</p>}
             </li>
           )
         })}
@@ -769,7 +770,7 @@ function CompteurQr({ n, max }: Readonly<{ n: number; max: number }>) {
     return () => clearTimeout(minuteur)
   }, [texte])
   return (
-    <p className="mt-1 text-right text-sm text-[#4A5E78]">
+    <p className="mt-1 text-right text-sm text-[#555555]">
       <span aria-hidden="true">{texte}</span>
       <span className="sr-only" aria-live="polite">{annonce === texte && texte !== depart ? texte : ''}</span>
     </p>

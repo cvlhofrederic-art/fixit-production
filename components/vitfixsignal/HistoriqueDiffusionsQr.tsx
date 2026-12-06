@@ -23,6 +23,7 @@ import {
   rappelMoisDiffusionQr, type CoproprieteEcranDiffusionQr, type GardeDiffusionQr, type ProfilDiffusionQr,
 } from '@/lib/vitfixsignal/affichage-ecran-diffusion'
 import { lignesIssueEnvoiDiffusionQr, messageEchecDiffusionQr, poursuivreEnvoiDiffusionQr } from '@/components/vitfixsignal/envoiDiffusionQr'
+import { CLASSES_BOUTON_SUR_ENCADRE_QR } from '@/components/vitfixsignal/apparence'
 
 type Liste =
   | { etat: 'chargement' }
@@ -119,13 +120,13 @@ export default function HistoriqueDiffusionsQr({ copropriete, profil, delaiRepri
     await poursuivre(d.id, r, d.nombres.destinataires, confirme)
   }
 
-  if (liste.etat === 'chargement') return <p role="status" className="text-base text-[#4A5E78]">{TD.chargement}</p>
+  if (liste.etat === 'chargement') return <p role="status" className="text-base text-[#555555]">{TD.chargement}</p>
   if (liste.etat === 'erreur') return <Encadre ton="erreur">{liste.message}</Encadre>
 
   return (
     <div className="space-y-4">
-      <p className="text-base text-[#1F2D3D]">{rappelMoisDiffusionQr(liste.ceMois)}</p>
-      {liste.diffusions.length === 0 ? <p className="text-base text-[#4A5E78]">{TD.historique.aucun}</p> : (
+      <p className="text-base text-[#333333]">{rappelMoisDiffusionQr(liste.ceMois)}</p>
+      {liste.diffusions.length === 0 ? <p className="text-base text-[#555555]">{TD.historique.aucun}</p> : (
         <ul className="space-y-3">
           {liste.diffusions.map((d) => (
             <LigneHistoriqueQr
@@ -170,20 +171,20 @@ function LigneHistoriqueQr({
   }, [etapeReprise])
   const poserZone = (el: HTMLElement | null) => { zoneReprise.current = el }
   return (
-    <li className="rounded-2xl border border-[#E4DDD0] bg-white px-5 py-4 shadow-sm">
+    <li className="rounded-2xl border border-[#EFEFEF] bg-white px-5 py-4 shadow-sm">
       <div className="space-y-1">
-        <p className="text-base font-bold text-[#0D1B2E]">{d.objet}</p>
-        <p className="text-sm text-[#4A5E78]">
+        <p className="text-base font-bold text-[#0D0D0D]">{d.objet}</p>
+        <p className="text-sm text-[#555555]">
           {remplir(h.ligne, { date: dateHeureParis(d.creeLe), auteur: auteurDiffusionTexteQr(d.auteur), perimetre: d.libellePerimetre })}
         </p>
-        <p className="text-sm font-semibold text-[#1F2D3D]">{etatDiffusionHistoriqueQr(d.nombres)}</p>
+        <p className="text-sm font-semibold text-[#333333]">{etatDiffusionHistoriqueQr(d.nombres)}</p>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Bouton variante="secondaire" petit icone={ouvert ? 'chevron-bas' : 'chevron-droite'} aria-expanded={ouvert} onClick={onDetail}>
           {ouvert ? h.masquerDetail : h.voirDetail}
         </Bouton>
         {d.nombres.attente > 0 && (
-          <Bouton variante="or" petit icone="envoyer" disabled={repriseOccupee} onClick={onReprendre}>{h.reprendre}</Bouton>
+          <Bouton variante="principal" petit icone="envoyer" disabled={repriseOccupee} onClick={onReprendre}>{h.reprendre}</Bouton>
         )}
       </div>
 
@@ -192,14 +193,14 @@ function LigneHistoriqueQr({
           <Encadre ton="avertissement">
             <p>{remplir(h.aConfirmer, { date: dateHeureParis(reprise.creeLe) })}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Bouton variante="principal" petit onClick={onConfirmer}>{h.confirmerReprise}</Bouton>
-              <Bouton variante="secondaire" petit onClick={onAnnulerReprise}>{TD.boutons.annuler}</Bouton>
+              <Bouton variante="fort" petit onClick={onConfirmer}>{h.confirmerReprise}</Bouton>
+              <Bouton variante="secondaire" petit className={CLASSES_BOUTON_SUR_ENCADRE_QR} onClick={onAnnulerReprise}>{TD.boutons.annuler}</Bouton>
             </div>
           </Encadre>
         </div>
       )}
       {(reprise?.etape === 'appel' || reprise?.etape === 'envoi') && (
-        <p ref={poserZone} tabIndex={-1} role="status" aria-live="polite" aria-busy="true" className="mt-3 rounded-xl bg-[#F7F4EE] px-4 py-3 text-base font-semibold text-[#0D1B2E] outline-none">
+        <p ref={poserZone} tabIndex={-1} role="status" aria-live="polite" aria-busy="true" className="mt-3 rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base font-semibold text-[#0D0D0D] outline-none">
           {reprise.etape === 'envoi' ? remplir(TD.envoi.progression, { envoyes: reprise.envoyes, total: reprise.total }) : TD.envoi.enCours}
         </p>
       )}
@@ -211,7 +212,7 @@ function LigneHistoriqueQr({
         </div>
       )}
 
-      {detail?.etat === 'chargement' && <p role="status" className="mt-3 text-sm text-[#4A5E78]">{TD.chargement}</p>}
+      {detail?.etat === 'chargement' && <p role="status" className="mt-3 text-sm text-[#555555]">{TD.chargement}</p>}
       {detail?.etat === 'erreur' && <Encadre ton="erreur" className="mt-3">{detail.message}</Encadre>}
       {detail?.etat === 'pret' && <DetailDiffusionEcranQr diffusion={detail.diffusion} profil={profil} />}
     </li>
@@ -222,10 +223,10 @@ function DetailDiffusionEcranQr({ diffusion: x, profil }: Readonly<{ diffusion: 
   const dd = TD.historique.detail
   const n = x.nombres
   return (
-    <section aria-label={TD.historique.detailTitre} className="mt-3 space-y-3 border-t border-[#E4DDD0] pt-3">
+    <section aria-label={TD.historique.detailTitre} className="mt-3 space-y-3 border-t border-[#EFEFEF] pt-3">
       <div>
-        <p className="mb-1 text-sm font-semibold text-[#4A5E78]">{dd.texte}</p>
-        <p className="whitespace-pre-wrap rounded-xl bg-[#F7F4EE] px-4 py-3 text-base text-[#0D1B2E]">{x.texte}</p>
+        <p className="mb-1 text-sm font-semibold text-[#555555]">{dd.texte}</p>
+        <p className="whitespace-pre-wrap rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base text-[#0D0D0D]">{x.texte}</p>
       </div>
       <dl>
         <Ligne etiquette={dd.modele}>{nomModeleDiffusionQr(x.modele)}</Ligne>

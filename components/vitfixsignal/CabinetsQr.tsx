@@ -27,7 +27,8 @@
 
 import { useCallback, useEffect, useId, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Carte, Champ, CLASSES_SAISIE, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Carte, Champ, Encadre, EtatVide, Modale } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { ChoixCoproprietesQr } from '@/components/vitfixsignal/ChoixMultipleQr'
 import { messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
 import ReglagesDiffusionCabinetQr from '@/components/vitfixsignal/ReglagesDiffusionCabinetQr'
@@ -98,12 +99,12 @@ export default function CabinetsQr({ cabinets, erreur, coproprietes, onModifie, 
       </div>
     )
   }
-  if (cabinets === null) return <p role="status" className="py-10 text-center text-base text-[#4A5E78]">{G.chargement}</p>
+  if (cabinets === null) return <p role="status" className="py-10 text-center text-base text-[#555555]">{G.chargement}</p>
 
   const sansCabinet = coproprietes.filter((c) => c.cabinet === null)
   return (
     <div className="space-y-6">
-      <Carte ton="or"><p className="text-base text-[#1F2D3D]">{G.cabinets.intro}</p></Carte>
+      <Carte ton="gris"><p className="text-base text-[#333333]">{G.cabinets.intro}</p></Carte>
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Bouton variante="discret" icone="horloge" onClick={onJournal}>{G.cabinets.voirJournal}</Bouton>
         <Bouton variante="or" icone="plus" onClick={() => ouvrir({ type: 'creation' })}>{G.cabinets.nouveau}</Bouton>
@@ -129,7 +130,7 @@ export default function CabinetsQr({ cabinets, erreur, coproprietes, onModifie, 
                 </>
               )}
             >
-              <div className="space-y-1 text-sm text-[#4A5E78]">
+              <div className="space-y-1 text-sm text-[#555555]">
                 <p>{remplir(G.cabinets.langueLigne, { langue: G.cabinets.langues[c.langue] ?? c.langue })}</p>
                 <p>{remplir(G.cabinets.domainesLigne, { domaines: c.domaines.length > 0 ? c.domaines.join(', ') : G.cabinets.aucunDomaine })}</p>
                 <p>{remplir(G.cabinets.compteurs, { copros: c.nbCoproprietes, gestionnaires: c.nbGestionnaires })}</p>
@@ -269,7 +270,7 @@ function FormulaireCabinetQr({ cabinet, onFermer, onEnregistre }: Readonly<Props
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void enregistrer() }} aria-busy={occupe}>
       <Champ id={`${idBase}-nom`} etiquette={G.cabinets.nom}>
-        <input id={`${idBase}-nom`} value={nom} onChange={(e) => changerNom(e.target.value)} maxLength={200} required className={CLASSES_SAISIE} />
+        <input id={`${idBase}-nom`} value={nom} onChange={(e) => changerNom(e.target.value)} maxLength={200} required className={CLASSES_SAISIE_QR} />
       </Champ>
       <Champ
         id={`${idBase}-identifiant`}
@@ -280,18 +281,18 @@ function FormulaireCabinetQr({ cabinet, onFermer, onEnregistre }: Readonly<Props
           id={`${idBase}-identifiant`} value={identifiant} disabled={fige} maxLength={40} autoComplete="off" spellCheck={false}
           aria-describedby={`${idBase}-identifiant-aide`}
           onChange={(e) => { setIdentifiantSaisi(true); setIdentifiant(e.target.value) }}
-          className={`${CLASSES_SAISIE} disabled:bg-[#F7F4EE] disabled:text-[#4A5E78]`}
+          className={`${CLASSES_SAISIE_QR} disabled:bg-[#EFEFEF] disabled:text-[#555555]`}
         />
       </Champ>
       <Champ id={`${idBase}-langue`} etiquette={G.cabinets.langue}>
-        <select id={`${idBase}-langue`} value={langue} onChange={(e) => setLangue(e.target.value === 'pt' ? 'pt' : 'fr')} className={CLASSES_SAISIE}>
+        <select id={`${idBase}-langue`} value={langue} onChange={(e) => setLangue(e.target.value === 'pt' ? 'pt' : 'fr')} className={CLASSES_SAISIE_QR}>
           {LANGUES_CABINET_QR.map((l) => <option key={l} value={l}>{G.cabinets.langues[l]}</option>)}
         </select>
       </Champ>
       <Champ id={`${idBase}-domaines`} etiquette={G.cabinets.domaines} aide={G.cabinets.domainesAide}>
         <input
           id={`${idBase}-domaines`} value={domaines} onChange={(e) => setDomaines(e.target.value)} autoComplete="off" spellCheck={false}
-          aria-describedby={`${idBase}-domaines-aide`} className={CLASSES_SAISIE}
+          aria-describedby={`${idBase}-domaines-aide`} className={CLASSES_SAISIE_QR}
         />
       </Champ>
 
@@ -363,7 +364,7 @@ function RattachementQr({ cabinets, coproprietes, onFait }: Readonly<PropsRattac
           onChange={(ids) => { setSelection(ids); changer() }}
         />
         <Champ id={`${idBase}-cabinet`} etiquette={G.cabinets.rattacherA}>
-          <select id={`${idBase}-cabinet`} value={cabinetId} onChange={(e) => { setCabinetId(e.target.value); changer() }} className={CLASSES_SAISIE}>
+          <select id={`${idBase}-cabinet`} value={cabinetId} onChange={(e) => { setCabinetId(e.target.value); changer() }} className={CLASSES_SAISIE_QR}>
             <option value="">{G.cabinets.choisirCabinet}</option>
             {cabinets.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
           </select>
@@ -392,7 +393,7 @@ function RattachementQr({ cabinets, coproprietes, onFait }: Readonly<PropsRattac
             </div>
           </div>
         ) : (
-          <Bouton variante="principal" icone="immeuble" onClick={demander}>{G.cabinets.rattacher}</Bouton>
+          <Bouton variante="secondaire" icone="immeuble" onClick={demander}>{G.cabinets.rattacher}</Bouton>
         )}
       </div>
     </Carte>

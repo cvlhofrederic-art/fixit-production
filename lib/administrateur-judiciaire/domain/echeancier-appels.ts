@@ -3,6 +3,7 @@ import type { Exercice } from '@/lib/administrateur-judiciaire/domain/exercices-
 import { numeroCompteCoproprietaire, type CompteCoproprietaire } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import { soldePoste, type PosteDette } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import {
+  TYPE_APPEL_DE_LA_NATURE,
   codeContrepartie,
   planDuCompteBudget,
   type AvisAppels,
@@ -59,11 +60,12 @@ import {
  *   répartition des charges (point 25 : remboursement des provisions au crédit du 450), comme l'appel de régularisation
  *   (appels-budget.ts) ; annulerTraitement contre-passe le traitement entier, donc toutes ses échéances passent
  *   « Annulé » ensemble ;
- * - le traitement « Appel de fonds » ne porte pas l'identifiant des échéances : crédits cumulés par compte de
- *   contrepartie, un débit par compte 450, rien pour une échéance à 0 centime ; l'origine R8 d'un mouvement existe
- *   (traitements.ts, LigneMouvement.origine { type: 'appel', appelId, typeAppel }), mais traitementAppelDeFonds ne la pose
- *   pas. Les échéances appelées se lisent donc dans l'avis qui l'a produit, recoupé avec l'écriture (crédits par
- *   contrepartie, débits des comptes 450) ;
+ * - depuis la décision du 30/11/2026 (questions produit, F109, ci-dessous), le traitement « Appel de fonds » désigne
+ *   ses échéances : un débit 450 par compte et par échéance, avec son origine R8 (traitements.ts, LigneMouvement.origine
+ *   { type: 'appel', appelId, typeAppel }) ; crédits cumulés par compte de contrepartie, rien pour une échéance à
+ *   0 centime, qui n'a donc aucune ligne. Un appel écrit avant portait un seul débit par compte 450, sans origine. Dans
+ *   les deux cas, les échéances appelées se lisent dans l'avis qui l'a produit, recoupé avec l'écriture (crédits par
+ *   contrepartie, total des débits de chaque compte 450) ;
  * - marquerAppelees et annulerAppelees reçoivent la LISTE COMPLÈTE des échéances suivies du syndicat et en déduisent
  *   elles-mêmes celles de l'appel : un traitement n'appelle qu'un lot d'échéances, une seule fois (refusé s'il porte déjà
  *   sur une échéance de la liste, même annulée) ; chaque échéance appelée retient la composition de son appel
@@ -124,18 +126,27 @@ import {
  *   exige au moins un débit et un crédit. L'avis suivant la mentionne pour information (avis-appel.contenuAvisAppel,
  *   option echeancesAppeleesSansEcriture : mention « echeance_financee_par_le_fonds », hors du total).
  *
+ * Décisions du 30/11/2026 (questions produit, section C.14) :
+ * - Décision du 30/11/2026 (questions produit, F109) : l'écriture de l'appel a une ligne de débit 450 par compte de
+ *   copropriétaire et par échéance ; chaque ligne porte son origine, c'est-à-dire la marque de l'échéance qu'elle appelle
+ *   (son identifiant et le type d'appel : LigneMouvement.origine). Il y a plus de lignes, mais les soldes ne changent pas
+ *   (repartition-appels.traitementAppelDeFonds ; même règle pour l'appel de travaux, travaux-operations.ts). Chaque
+ *   enregistrement doit permettre d'identifier sa pièce, notamment la « période de l'appel de fonds et son objet »
+ *   (arrêté du 14/03/2005, art. 4, relu sur Légifrance le 02/12/2026 : il n'impose pas une ligne par échéance, c'est un
+ *   choix de tenue). Une échéance à 0 centime n'a toujours aucune ligne (F108). L'écriture contraire d'une seule
+ *   échéance (F104) reprend l'origine de ses lignes. Une écriture déjà enregistrée avant la décision, avec un débit par
+ *   compte et sans origine, reste lue telle quelle : marquerAppelees, annulerAppelees, annulerEcheanceAppelee et la
+ *   lecture des postes (postes-comptes.ts) recoupent l'avis et l'écriture au total de chaque compte 450, sans exiger
+ *   l'origine. Les échéances d'un appel se lisent toujours dans la composition retenue par chaque échéance
+ *   (echeancesDeLAppel), qui couvre aussi les échéances à 0 centime et les appels d'avant la décision.
+ *
  * 🔴 Non établi (questions pour Frédéric ou le référent métier) :
  * - « Une échéance "En attente" est-elle une échéance suspendue avant son appel (par exemple des travaux pendant le
  *   délai de contestation de l'art. 42, al. 3, qui suspend l'exécution des travaux et non l'appel), et peut-on l'appeler
  *   sans la repasser "Prévu" ? » (VitFix : non, la reprendre d'abord) ;
  * - « Que regroupe le "Regroupement (n)" de la fiche appel : des échéances appelées sur un même avis, ou la "banque du
  *   regroupement" du journal (tranche 43 § 2) ? » (VitFix : simple donnée, entier ≥ 1) ;
- * - « "Relançable" vaut-il oui par défaut ? » (VitFix : oui, modifiable par échéance) ;
- * - « Faut-il, dans l'écriture de l'appel, un débit 450 par compte ET par échéance, portant son origine R8
- *   (LigneMouvement.origine { type: 'appel', appelId, typeAppel }), pour que le traitement désigne lui-même ses
- *   échéances ? Cela modifie repartition-appels.traitementAppelDeFonds et ses tests, et une échéance à 0 centime n'y
- *   figurerait toujours pas (aucune ligne nulle). » (VitFix : non ; liste complète et composition retenue par chaque
- *   échéance, voir ci-dessus).
+ * - « "Relançable" vaut-il oui par défaut ? » (VitFix : oui, modifiable par échéance).
  * Non repris : « Règlement priorité » (l'ordre légal d'imputation le remplace, bilan n° 15) ; part d'honoraires, montant
  * non réparti, % base, TVA ; plafond d'emploi du fonds de travaux (point 17) ; régularisation des charges, positive ou
  * négative, après la répartition (point 25).
@@ -160,7 +171,8 @@ export interface SuiviEcheanceAppel {
   envoyeLe: string | null
   /**
    * Composition de l'appel : identifiants des échéances que le même traitement a appelées (celles de son avis), elle
-   * comprise ; vide tant qu'elle n'est pas appelée. Le traitement ne les porte pas (🔵 voir l'en-tête).
+   * comprise ; vide tant qu'elle n'est pas appelée. Le traitement ne porte ni les échéances à 0 centime, ni, s'il a été
+   * écrit avant la décision du 30/11/2026 (questions produit, F109), aucune échéance (🔵 voir l'en-tête).
    */
   echeancesDeLAppel: string[]
   /**
@@ -429,8 +441,9 @@ function echeancesDeLAvis<E extends EcheanceAppelSuivie>(index: ReadonlyMap<stri
 const listeMontants = (montants: number[]): string => [...montants].sort((a, b) => a - b).join(', ')
 
 /**
- * L'avis est celui du traitement : crédits par compte de contrepartie et débits des comptes 450 concordent (le
- * traitement ne porte pas l'identifiant des échéances, 🔵 voir l'en-tête).
+ * L'avis est celui du traitement : crédits par compte de contrepartie et débits des comptes 450 concordent, au total de
+ * chaque compte (une ligne par compte et par échéance depuis la décision du 30/11/2026, questions produit, F109 ; une
+ * seule par compte avant : 🔵 voir l'en-tête).
  */
 function verifierAvisDuTraitement(avis: AvisAppels, traitement: Traitement): void {
   const credits = traitement.mouvements.filter((m) => m.sens === 'credit')
@@ -680,17 +693,20 @@ function verifierPostesNonRegles(e: EcheanceAppelSuivie, postes: readonly PosteD
 
 /**
  * Lignes de l'écriture contraire de la seule échéance : débit du compte de produit ou de provision de l'appel, crédit du
- * 450 de chaque compte (le 450-1 pour le budget si l'AG l'a créé : J67, R104), pour les quotes-parts de l'avis.
+ * 450 de chaque compte (le 450-1 pour le budget si l'AG l'a créé : J67, R104), pour les quotes-parts de l'avis. Chaque
+ * crédit du 450 porte l'origine de la ligne qu'il contre-passe : l'échéance et son type d'appel (décision du 30/11/2026,
+ * questions produit, F109).
  */
 function lignesContrairesDeLEcheance(e: EcheanceAppelSuivie, options: OptionsAnnulationEcheance): LigneMouvement[] {
   const { avis, comptes, segmentSyndicat, sousComptes450 = null } = options
   const plan = e.nature === 'budget' && sousComptes450 ? planDuCompteBudget(sousComptes450) : '45000'
+  const origine = { type: 'appel' as const, appelId: e.id, typeAppel: TYPE_APPEL_DE_LA_NATURE[e.nature] }
   const credits = avis.parCompte.flatMap((a): LigneMouvement[] => {
     const part = a.lignes.filter((l) => l.echeanceId === e.id).reduce((s, l) => s + l.centimes, 0)
     if (part === 0) return []
     const compte = comptes.find((c) => c.id === a.compteId)
     if (!compte) throw new Error(`Compte copropriétaire introuvable : « ${a.compteId} ».`)
-    return [{ compte: numeroCompteCoproprietaire(compte, segmentSyndicat, plan), sens: 'credit', montantCentimes: part }]
+    return [{ compte: numeroCompteCoproprietaire(compte, segmentSyndicat, plan), sens: 'credit', montantCentimes: part, origine }]
   })
   return [{ compte: `${segmentSyndicat}.${codeContrepartie(e)}.00000.0`, sens: 'debit', montantCentimes: e.montantCentimes }, ...credits]
 }

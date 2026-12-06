@@ -8,7 +8,8 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Démarrage de l'application (demarrerApplication) : base de démonstration, puis compte bancaire fictif (rb-07 A,
- * décision du 26/11/2026). Le démarrage est mémorisé au niveau du module : chaque test le réinitialise.
+ * décision du 26/11/2026) et mise à jour des anciens mandats de démonstration (F30, décision du 30/11/2026). Le démarrage
+ * est mémorisé au niveau du module : chaque test le réinitialise.
  */
 
 beforeEach(async () => {
@@ -29,6 +30,16 @@ describe('demarrerApplication', () => {
     await demarrerApplication()
     await demarrerApplication()
     expect(await ajDb.banques.count()).toBe(1)
+  })
+
+  it('une démonstration déjà remplie avant la décision du 30/11/2026 (F30) est remise à jour', async () => {
+    await demarrerApplication()
+    const mandat = (await ajDb.mandats.toArray()).find((m) => m.coproprieteId === 'C2')
+    if (!mandat) throw new Error('mandat de démonstration introuvable')
+    await ajDb.mandats.put({ ...mandat, statut: 'Échéance proche', pill: 'amber' })
+    reinitialiserDemarrageEnTest()
+    await demarrerApplication()
+    expect(await ajDb.mandats.get(mandat.id)).toMatchObject({ statut: 'En gestion', pill: 'sage' })
   })
 
   it('en mode réel : aucun compte n’est ajouté', async () => {
