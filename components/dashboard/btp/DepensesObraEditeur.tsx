@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import { Loader2, Package, Trash2 } from 'lucide-react'
 import {
-  CATEGORIES_DEPENSE_OBRA, LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, estMateriau, montantDepense, montantHorsIva,
+  CATEGORIES_DEPENSE_OBRA, LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, coutHorsIvaRecuperable, estMateriau, montantDepense,
   repartitionDepenses, type DepenseObra,
 } from '@/lib/btp/rentabilite-obra'
 import { jourLocal } from '@/lib/btp/accueil'
+import { estDepenseDeConta, type DepenseDeConta } from '@/lib/btp/contas-obra'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DÉPENSES D'UNE OBRA — fiche d'une obra (components/dashboard/ChantiersBTPV2.tsx), 28/11/2026
@@ -50,11 +51,8 @@ const MODES_IVA_FRANCE: readonly ModeIva[] = [
   { cle: '0', taux: 0, deductible: 0, pt: 'sem IVA', fr: 'HT' },
 ]
 
-/** Coût réel hors IVA récupérable d'un montant payé : 123 € à 23 % → 100 € ; à 23 % dédutible à 50 % → 111,50 €. */
-export function coutHorsIvaRecuperable(paye: number, mode: Pick<ModeIva, 'taux' | 'deductible'>): number {
-  const horsIva = montantHorsIva(paye, mode.taux)
-  return Math.round((paye - (paye - horsIva) * mode.deductible) * 100) / 100
-}
+/** Coût réel hors IVA récupérable (lib/btp/rentabilite-obra.ts, commun avec les contas rattachées à une obra). */
+export { coutHorsIvaRecuperable }
 
 type CategorieObra = typeof CATEGORIES_DEPENSE_OBRA[number]
 
@@ -95,6 +93,24 @@ const RAPPELS_IVA: Record<'PT' | 'FR', Rappels> = {
       fr: 'Véhicule utilitaire : TVA récupérable (facture au nom de la société). Véhicule de tourisme : non récupérable.',
     },
   },
+}
+
+/**
+ * Marque d'une dépense venue des contas : qui l'a faite (nom absent sans le module Contas en Complet), et la valeur
+ * payée quand l'IVA récupérable en a été retirée.
+ */
+function OrigineConta({ depense, isPt, euros }: Readonly<{ depense: DepenseDeConta; isPt: boolean; euros: (n: number) => string }>) {
+  const montantPaye = euros(depense.valeur_paga)
+  const detailPaye = isPt ? `, valor pago ${montantPaye}` : `, payé ${montantPaye} TTC`
+  const paye = depense.valeur_paga === depense.amount ? '' : detailPaye
+  const employe = depense.employe.trim()
+  const de = employe ? ` de ${employe}` : ''
+  return (
+    <span style={{ color: '#6A1B9A', fontSize: 10, border: '1px solid #CE93D8', borderRadius: 3, padding: '0 4px' }}
+      title={isPt ? `Conta${de}${paye}. Corrige-se em Contas.` : `Note de frais${de}${paye}. Elle se corrige dans Notes de frais.`}>
+      {isPt ? 'Conta' : 'Note de frais'}{employe ? ` · ${employe}` : ''}
+    </span>
+  )
 }
 
 function libelleCategorie(categorie: string | null | undefined, isPt: boolean): string {
@@ -149,7 +165,10 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
   const repartition = repartitionDepenses(depenses)
   // Détail par poste (matériaux, gasolina, portagens, autres) dès que la dépense n'est pas d'un seul poste.
   const postesSaisis = POSTES_DEPENSE.filter(p => repartition[p] !== 0)
-  const aucunMateriau = !depenses.some(estMateriau)
+  // L'estimation de 15 % tient tant qu'aucun achat n'est saisi dans la fiche ; les contas de matériaux ne la remplacent
+  // que si elles la dépassent (lib/btp/rentabilite-obra.ts, `materiauxContasHT`).
+  const aucunMateriau = !depenses.some(d => estMateriau(d) && !estDepenseDeConta(d))
+  const materiauxDesContas = depenses.some(d => estMateriau(d) && estDepenseDeConta(d))
   const rappelIva = RAPPELS_IVA[paysIva][categorie]
 
   /**
@@ -194,6 +213,10 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
         {isPt
           ? 'Materiais, gasolina, portagens, aluguer, transporte… Contam na rentabilidade sem o IVA dedutível: o IVA que se recupera não é um custo. Se o IVA não for dedutível (ou só em parte), escolha a opção certa.'
           : 'Matériaux, carburant, péages, location, transport… Comptés dans la rentabilité hors TVA récupérable : la TVA qui se récupère n’est pas un coût. Si elle ne l’est pas (ou en partie), choisissez l’option qui convient.'}
+        {' '}
+        {isPt
+          ? 'As contas da equipa ligadas a esta obra já contam aqui (marcadas «Conta»): não as volte a lançar; corrigem-se em Contas.'
+          : 'Les notes de frais de l’équipe rattachées à ce chantier comptent déjà ici (marquées « Note de frais ») : ne les saisissez pas une seconde fois ; elles se corrigent dans Notes de frais.'}
       </div>
 
       {depenses.length > 0 && (
@@ -202,9 +225,10 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
             <li key={d.id ?? `${d.date}-${d.label}`} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, padding: '3px 6px', border: '1px solid #E0E0E0', borderRadius: 4 }}>
               <span style={{ color: '#999', minWidth: 40 }}>{d.date ? new Date(`${d.date}T00:00:00Z`).toLocaleDateString(dl, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }) : ''}</span>
               <span style={{ flex: 1 }} title={d.notes ?? undefined}>{d.label}</span>
+              {estDepenseDeConta(d) && <OrigineConta depense={d as DepenseDeConta} isPt={isPt} euros={euros} />}
               <span style={{ color: '#999' }}>{libelleCategorie(d.category, isPt)}</span>
               <span style={{ fontWeight: 600 }}>{euros(montantDepense(d))}</span>
-              {d.id && (
+              {d.id && !estDepenseDeConta(d) && (
                 <button type="button" className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => { void retirer(d) }}
                   aria-label={isPt ? `Eliminar a despesa ${d.label ?? ''}` : `Supprimer la dépense ${d.label ?? ''}`}>
                   <Trash2 size={11} />
@@ -221,6 +245,9 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
       {aucunMateriau && (
         <div style={{ fontSize: 11, color: '#999', padding: '2px 6px 6px' }}>
           {isPt ? 'Nenhuma compra de materiais registada: a rentabilidade usa uma estimativa de 15% do valor.' : 'Aucun achat de matériaux saisi : la rentabilité prend une estimation de 15 % du budget.'}
+          {materiauxDesContas && (isPt
+            ? ' As contas de materiais substituem-na quando a ultrapassam.'
+            : ' Les notes de frais de matériaux la remplacent quand elles la dépassent.')}
         </div>
       )}
 

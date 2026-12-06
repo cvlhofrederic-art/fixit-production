@@ -13,6 +13,7 @@ import { estRoleDeTerrain } from '@/lib/permissions'
 import { AGENTS_BTP, type LangueAgentBtp } from '@/lib/btp/agents/agents'
 import { extraireAction } from '@/lib/btp/agents/reponse'
 import { lireContexteAgentBtp } from '@/lib/btp/agents/lecture-contexte'
+import { lectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { construirePromptAgentBtp, dateDuJour } from '@/lib/btp/agents/prompts'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 
@@ -100,6 +101,8 @@ export async function POST(request: NextRequest) {
       agent,
       utilisateur: typeof nom === 'string' && nom.trim() ? nom.trim().slice(0, 80) : undefined,
       aujourdhui,
+      // Contas d'obra dans les dépenses, comme les écrans (lib/btp/contas-obra.ts).
+      contas: lectureDesContas(user, perimetre),
     })
 
     // Fixy : l'agenda de la société (réunions, rendez-vous sur place ou téléphoniques, réservations, débuts et fins de

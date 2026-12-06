@@ -40,6 +40,7 @@ import {
   nomDuCompte,
   refusConcurrent,
   refusSiNonModifiable,
+  refusSiNonRetirable,
   peutVoir,
   refusContas,
   refusTailleEnvoi,
@@ -281,6 +282,10 @@ async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, br
   if (!saisie.success) return refusContas(400, 'saisie_invalide')
   const refusSaisie = await refusDeLaSaisie(acces, saisie.data)
   if (refusSaisie) return refusSaisie
+  // Conta remboursée passée « payée par la société » : sa date de remboursement s'effacerait sans trace et la conta
+  // redeviendrait supprimable (décision du 06/12/2026 : le remboursement garde sa trace). Annuler d'abord le
+  // remboursement, comme pour un retrait.
+  if (conta.rembourse_le && saisie.data.payePar === 'societe') return refusContas(409, 'rembourse_paye_societe')
   // La personne ne change que par la gestion ; un employé garde celle de la conta.
   const personne = acces.gestion && saisie.data.membreId !== conta.membre_id
     ? personneDeLaConta(acces, await lireMembres(acces.societeId), saisie.data.membreId)
@@ -305,6 +310,23 @@ function modificationsDuRemboursement(acces: AccesContas, conta: LigneConta, dem
   return { rembourse_le: date }
 }
 
+/** Écrit les colonnes modifiées sous les conditions de la lecture ; rend la ligne écrite, ou la réponse de refus. */
+async function ecrireModification(acces: AccesContas, conta: LigneConta, demande: DemandePatch, modifications: Record<string, unknown>): Promise<LigneConta | NextResponse> {
+  let requete = supabaseAdmin.from(TABLE_CONTAS)
+    .update({ ...modifications, updated_at: new Date().toISOString() })
+    .eq('owner_id', acces.societeId).eq('id', conta.id)
+  const passeSociete = demande.action === 'modifier' && 'rembourse_le' in modifications
+  // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus, et la gestion ne la passe pas « payée
+  // par la société » (la date de remboursement s'effacerait).
+  if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+  else if (passeSociete) requete = requete.is('rembourse_le', null)
+  if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
+  const { data, error } = await requete.select('*').maybeSingle()
+  if (error) throw new Error(`modification de la conta : ${error.message}`)
+  if (!data) return refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
+  return data as LigneConta
+}
+
 export async function PATCH(request: NextRequest) {
   const user = await getAuthUser(request)
   if (!user) return refusContas(401, 'non_authentifie')
@@ -325,16 +347,9 @@ export async function PATCH(request: NextRequest) {
       : modificationsDuRemboursement(acces, conta, demande)
     if (modifications instanceof NextResponse) return modifications
 
-    let requete = supabaseAdmin.from(TABLE_CONTAS)
-      .update({ ...modifications, updated_at: new Date().toISOString() })
-      .eq('owner_id', acces.societeId).eq('id', conta.id)
-    // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus.
-    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
-    if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
-    const { data, error } = await requete.select('*').maybeSingle()
-    if (error) throw new Error(`modification de la conta : ${error.message}`)
-    if (!data) return await refusConcurrent(acces, conta.id, demande.action)
-    const [ecran] = await contasPourEcran(acces, [data as LigneConta])
+    const ecrite = await ecrireModification(acces, conta, demande, modifications)
+    if (ecrite instanceof NextResponse) return ecrite
+    const [ecran] = await contasPourEcran(acces, [ecrite])
     return NextResponse.json({ conta: ecran }, { headers: SANS_CACHE })
   } catch (err) {
     if (err instanceof MigrationRequise) return refusContas(503, 'migration_requise')
@@ -355,13 +370,16 @@ export async function DELETE(request: NextRequest) {
     const fiche = ficheDuCompte(acces, await lireMembres(acces.societeId))
     const conta = await lireConta(acces.societeId, id)
     if (!conta || !peutVoir(acces, fiche, conta)) return refusContas(404, 'introuvable')
-    const refus = refusSiNonModifiable(acces, conta, 'retrait_refuse')
+    // Jamais une conta remboursée, pas même par la gestion : elle annule d'abord le remboursement (peutRetirer).
+    const refus = refusSiNonRetirable(acces, conta, 'retrait_refuse')
     if (refus) return refus
 
     const chemins = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id)?.map(f => f.chemin) ?? []
     // La ligne d'abord (ses justificatifs suivent par cascade) : c'est elle qui ouvre l'accès aux fichiers.
     let requete = supabaseAdmin.from(TABLE_CONTAS).delete().eq('owner_id', acces.societeId).eq('id', conta.id)
-    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
+    if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id)
+    // Remboursée entre la lecture et le retrait : la conta reste, pour tous.
+    requete = requete.is('rembourse_le', null)
     const { data, error } = await requete.select('id')
     if (error) throw new Error(`retrait de la conta : ${error.message}`)
     if (!data?.length) return await refusConcurrent(acces, conta.id, 'retirer')
