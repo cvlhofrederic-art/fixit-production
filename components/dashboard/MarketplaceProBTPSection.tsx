@@ -15,6 +15,7 @@ import {
 } from '@/lib/marketplace-btp-types'
 import { PlusCircle, Pencil, Trash2, Search, ShoppingCart, Package, BarChart3, Tag, Eye, MapPin, Phone, Mail, AlertTriangle, ChevronDown, Camera, Check, Send, Clock, Pause, Play, X, Lock, DollarSign, Calendar, Euro } from 'lucide-react'
 import { useThemeVars } from './useThemeVars'
+import { texteCorrespond } from '@/lib/recherche/texte-correspond'
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 function fmtEur(v: number, locale: string) {
@@ -397,6 +398,13 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   // Filtres parcourir
+  // Recherche de l'en-tête (« Pesquisar... ») : elle ne filtrait rien (défaut du 06/12/2026). Société BTP : elle filtre
+  // « Explorar » et « Os meus anúncios ». Artisan : inchangé (règle n° 1), défaut signalé.
+  const [recherche, setRecherche] = useState('')
+  const rechercheActive = orgRole === 'pro_societe'
+  const correspondALaRecherche = (l: MarketplaceListing) => !rechercheActive || texteCorrespond(recherche, [
+    l.title, l.description, l.marque, l.modele, l.localisation, l.vendeur_nom, getCat(l.categorie, isPt), typeLabel(l.type_annonce, isPt),
+  ])
   const [filterCat, setFilterCat] = useState<string>('')
   const [filterType, setFilterType] = useState<string>('')
 
@@ -546,6 +554,10 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   const statsVues = myListings.reduce((s, l) => s + (l.vues || 0), 0)
   const statsDemandesPending = demandes.filter(d => d.status === 'pending').length
 
+  const annoncesAffichees = listings.filter(correspondALaRecherche)
+  const mesAnnoncesAffichees = myListings.filter(correspondALaRecherche)
+  const aucuneAnnonceTrouvee = isPt ? 'Nenhum anúncio corresponde à pesquisa' : 'Aucune annonce ne correspond à la recherche'
+
   // ── Tabs ───────────────────────────────────────────────────────────────────
   const tabs = [
     { key: 'parcourir' as Tab, icon: <Search size={13} />, label: isPt ? 'Explorar' : 'Parcourir', count: listings.length },
@@ -581,7 +593,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
             <p>{isPt ? 'Compra e venda de materiais e equipamentos entre profissionais' : <>Achat/vente de mat&eacute;riaux et &eacute;quipements entre pros</>}</p>
           </div>
           <div className="v5-search">
-            <input className="v5-search-in" placeholder={isPt ? 'Pesquisar...' : 'Rechercher...'} style={{ maxWidth: 300 }} />
+            <input className="v5-search-in" placeholder={isPt ? 'Pesquisar...' : 'Rechercher...'} aria-label={isPt ? 'Pesquisar anúncios' : 'Rechercher des annonces'} autoComplete="off" style={{ maxWidth: 300 }} value={recherche} onChange={e => setRecherche(e.target.value)} />
             <button className="v5-btn v5-btn-p" onClick={() => { setEditListing(null); setTab('nouvelle_annonce') }}>
               + {isPt ? 'Publicar anúncio' : 'Déposer annonce'}
             </button>
@@ -659,9 +671,11 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               text={isPt ? 'Nenhum anúncio disponível' : 'Aucune annonce disponible'}
               sub={isPt ? 'Seja o primeiro a publicar!' : 'Soyez le premier à publier !'}
             />
+          ) : annoncesAffichees.length === 0 ? (
+            <EmptyState isV5={isV5} text={aucuneAnnonceTrouvee} />
           ) : (
             <div className={isV5 ? 'v5-sc3' : ''} style={isV5 ? undefined : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
-              {listings.map(l => (
+              {annoncesAffichees.map(l => (
                 <ListingCard key={l.id} listing={l} isPt={isPt} isV5={isV5}
                   onContact={l.user_id !== artisan?.user_id ? () => { setSelectedListing(l); setShowDemandeModal(true) } : undefined}
                 />
@@ -679,9 +693,11 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               text={isPt ? 'Nenhum anúncio publicado' : 'Aucune annonce publiée'}
               sub={isPt ? 'Clique em "+ Novo anúncio" para começar' : 'Cliquez "+ Nouvelle annonce" pour commencer'}
             />
+          ) : mesAnnoncesAffichees.length === 0 ? (
+            <EmptyState isV5={isV5} text={aucuneAnnonceTrouvee} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {myListings.map(l => (
+              {mesAnnoncesAffichees.map(l => (
                 <div key={l.id} className={cardCls}>
                   <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <div style={{ width: 48, height: 48, borderRadius: 6, background: l.photos?.[0] ? `url(${l.photos[0]}) center/cover` : tv.bg, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, border: `1px solid ${tv.border}` }}>
