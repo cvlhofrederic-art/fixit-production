@@ -106,6 +106,17 @@ import {
  * l'art. 64-2 et le rappel de l'art. 10 ; l'administrateur provisoire joint l'appel de fonds à la copie de ses décisions
  * (art. 62-9). Ce n'est pas une notification : forme libre. 🔵 Le solde antérieur, le total à payer et le reste hors
  * prélèvement peuvent être créditeurs : type de champ « montant_signe ».
+ *
+ * Décision du 30/11/2026 (questions produit, F117) — copie des décisions de l'administrateur provisoire
+ * (copie_decision_administrateur_provisoire) : le courrier reprend la décision (date, numéro au registre des décisions),
+ * l'ordonnance qui fonde ses pouvoirs, et joint l'avis d'appel ; avis-appel.ts garde l'avertissement « décision à
+ * joindre » tant que ce courrier n'est pas relié à l'avis. 🟢 Relu sur Légifrance le 02/12/2026 : D. 1967 art. 62-9 (en
+ * vigueur depuis le 04/06/2004) : « L'administrateur provisoire adresse copie aux copropriétaires de la ou des décisions
+ * prises et joint, s'il y a lieu, l'appel de fonds correspondant » ; art. 62-8 : ces décisions sont mentionnées, à leur
+ * date, sur le registre des décisions. 🔵 Déduit, à relire : le texte n'impose ni forme ni délai à cet envoi (forme
+ * libre ; lettre simple par défaut, à confirmer) ; il ne parle pas de numéro au registre (celui que le cabinet y porte) ;
+ * les mentions du gabarit ne disent rien de plus que ces deux articles. Famille « Comptabilité syndic », comme l'avis
+ * d'appel qu'il accompagne (à confirmer).
  */
 
 export const FORMES_LEGALES = ['notification_coproprietaire', 'acte_extrajudiciaire', 'libre'] as const
@@ -214,7 +225,8 @@ export const CHAMPS_PAR_CONTEXTE: Readonly<Record<ContexteFusionCourrier, readon
     champ('appel.soldeAnterieurCentimes', 'Solde antérieur (négatif : crédit)', 'montant_signe'),
     champ('appel.totalAPayerCentimes', 'Total à payer (négatif : crédit)', 'montant_signe'),
     champ('appel.souscriptionFondsTravauxCentimes', 'Souscription au fonds de travaux', 'montant'),
-    champ('appel.emploiFondsTravauxCentimes', 'Emploi du fonds de travaux (information, hors total)', 'montant'),
+    champ('appel.emploiFondsTravauxCentimes', 'Financé par le fonds de travaux (pour information, hors du total)', 'montant'),
+    champ('appel.emploiFondsTravaux', "« financé par le fonds de travaux : … (pour information) », sous le total et hors du total, si l'emploi du fonds est autorisé (décision du 30/11/2026, questions produit, F115)"),
     champ('reglement.mode', 'Mode de règlement'),
     champ('reglement.instructions', 'Instructions de règlement'),
     champ('prelevement.date', 'Date du prélèvement', 'date'),
@@ -231,6 +243,9 @@ export const CHAMPS_PAR_CONTEXTE: Readonly<Record<ContexteFusionCourrier, readon
     champ('mention.echeancesSansEcriture', 'Échéance à 0 € financée par le fonds de travaux, appelée sans écriture : pour information (décision du 20/11/2026, partie C, F108)'),
     champ('mention.confirmationAdresse', "Invitation à confirmer l'adresse électronique pour les avis (D. 1967 art. 35-2 ; J69)"),
     champ('mention.payerUneFois', 'Même somme pour tout le lot, à payer une seule fois ; copie au mandataire commun (J67, R100)'),
+    champ('decision.date', "Date de la décision de l'administrateur provisoire (décision du 30/11/2026, questions produit, F117)", 'date'),
+    champ('decision.numeroRegistre', 'Numéro de la décision au registre des décisions (D. 1967 art. 62-8)'),
+    champ('decision.ordonnance', "Ordonnance qui fonde les pouvoirs de l'administrateur provisoire (juridiction, date, numéro)"),
   ],
 }
 
@@ -573,6 +588,27 @@ export const GABARITS_COURRIER = {
       "Provision appelée sur le budget de l'exercice précédent : le dire, régularisée après le vote du budget (D. 1967 art. 43, al. 2 ; J67, R98)",
       "Premier avis à l'adresse des notifications : inviter à confirmer l'adresse pour les avis ou à demander la lettre simple (J69)",
       'Indivision ou démembrement : « Même somme pour tout le lot, à payer une seule fois » sur chaque avis (J67, R100)',
+    ],
+  },
+  // Décision du 30/11/2026 (questions produit, F117) : copie des décisions de l'administrateur provisoire, avis d'appel joint
+  copie_decision_administrateur_provisoire: {
+    famille: 'Comptabilité syndic',
+    objet: "Copie de la décision de l'administrateur provisoire",
+    libelleGesteam: null,
+    contexte: 'appel_coproprietaire',
+    champsPropres: ['decision.date', 'decision.numeroRegistre', 'decision.ordonnance'],
+    formeLegale: 'libre',
+    formeEnvoiParDefaut: 'Normal',
+    formeObservee: null,
+    fondements: ['D. 1967 art. 62-9', 'D. 1967 art. 62-8'],
+    sansTexte: null,
+    delai: null,
+    mentions: [
+      'Date de la décision et son numéro au registre des décisions (D. 1967 art. 62-8)',
+      "Ordonnance qui fonde les pouvoirs de l'administrateur provisoire : juridiction, date, numéro",
+      'Copie de la décision',
+      "Avis d'appel de fonds correspondant, joint s'il y a lieu (D. 1967 art. 62-9)",
+      'Signataire ès qualités',
     ],
   },
 } as const satisfies Record<string, GabaritCourrier>

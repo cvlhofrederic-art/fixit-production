@@ -83,13 +83,13 @@ export default function DetailSignalementQr({
       <div className="flex flex-wrap items-center gap-2">
         <Badge ton={TON_STATUT_QR[s.statut]}>{LIBELLE_STATUT_QR[s.statut]}</Badge>
         {s.priorite === 'urgente' && <Badge ton="rouge">{T.urgent}</Badge>}
-        <span className="text-sm text-[#4A5E78]">{remplir(d.titre, { numero: numeroSignalementQr(s.id) })}</span>
+        <span className="text-sm text-[#555555]">{remplir(d.titre, { numero: numeroSignalementQr(s.id) })}</span>
       </div>
-      {auteur && <p className="text-sm text-[#4A5E78]">{auteur}</p>}
+      {auteur && <p className="text-sm text-[#555555]">{auteur}</p>}
 
       <div>
         <Ligne etiquette={d.declarant}><span className="font-semibold">{nomDeclarantQr(s)}</span></Ligne>
-        <Ligne etiquette={d.qualite}>{libelleQualiteQr(s.qualiteDeclarant)}</Ligne>
+        {s.qualiteDeclarant && <Ligne etiquette={d.qualite}>{libelleQualiteQr(s.qualiteDeclarant)}</Ligne>}
         <Ligne etiquette={d.telephone}><a href={lienTelephone(s.telephone)} className="underline underline-offset-4">{s.telephone}</a></Ligne>
         <Ligne etiquette={d.email}><a href={`mailto:${s.email}`} className="break-all underline underline-offset-4">{s.email}</a></Ligne>
         <Ligne etiquette={d.lot}>{situationLotQr(s)}</Ligne>
@@ -103,19 +103,19 @@ export default function DetailSignalementQr({
       </div>
 
       <div>
-        <p className="mb-1 text-sm font-semibold text-[#4A5E78]">{d.description}</p>
-        <p className="whitespace-pre-wrap rounded-xl bg-[#F7F4EE] px-4 py-3 text-base text-[#0D1B2E]">{s.description}</p>
+        <p className="mb-1 text-sm font-semibold text-[#555555]">{d.description}</p>
+        <p className="whitespace-pre-wrap rounded-[14px] border-[1.5px] border-[#EFEFEF] bg-[#FAFAFA] px-4 py-3 text-base text-[#0D0D0D]">{s.description}</p>
       </div>
 
       {s.emailEnvoyeLe ? (
-        <p className="text-sm text-[#4A5E78]">{remplir(d.emailEnvoye, { date: dateHeureParis(s.emailEnvoyeLe) })}</p>
+        <p className="text-sm text-[#555555]">{remplir(d.emailEnvoye, { date: dateHeureParis(s.emailEnvoyeLe) })}</p>
       ) : (
         <Encadre ton="avertissement">{texteEmailNonEnvoye}</Encadre>
       )}
-      <p className="text-sm text-[#4A5E78]">{etatConfirmationQr(s)}</p>
+      <p className="text-sm text-[#555555]">{etatConfirmationQr(s)}</p>
 
       {(onInformer || oppositionDiffusion) && (
-        <div className="space-y-3 border-t border-[#E4DDD0] pt-4">
+        <div className="space-y-3 border-t border-[#EFEFEF] pt-4">
           {onInformer && <Bouton variante="secondaire" petit icone="annonces" onClick={onInformer}>{TD.detail.informer}</Bouton>}
           {oppositionDiffusion && (
             <OppositionDiffusionQr coproprieteId={s.coproprieteId} signalementId={s.id} profil={vueGestionnaire ? 'gestionnaire' : 'super_admin'} />
@@ -125,7 +125,7 @@ export default function DetailSignalementQr({
 
       {erreur && <Encadre ton="erreur">{erreur}</Encadre>}
 
-      <div className="flex flex-wrap gap-2 border-t border-[#E4DDD0] pt-4">
+      <div className="flex flex-wrap gap-2 border-t border-[#EFEFEF] pt-4">
         {ACTIONS_STATUT_QR[s.statut].map((action) => (
           <Bouton
             key={action.statut}

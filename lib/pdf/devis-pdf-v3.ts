@@ -993,10 +993,11 @@ export async function generateDevisPdfV3(
     ? [
         { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
         { label: locale === 'pt' ? 'VALIDADE' : 'VALIDITÉ', value: docValidity ? `${docValidity} ${locale === 'pt' ? 'dias' : 'jours'}` : '---' },
-        // Délai d'exécution + Date prestation : « À convenir » si vide
+        // Délai d'exécution + début du chantier : « À convenir » si vide
         // (cohérent : tant que rien n'est saisi, le devis ne fixe pas de date).
+        // Sur un devis, prestationDate est la date de début du chantier saisie dans le formulaire (01/12/2026).
         { label: locale === 'pt' ? 'PRAZO DE EXECUÇÃO' : 'DÉLAI D\'EXÉCUTION', value: executionDelay || (locale === 'pt' ? 'A combinar' : 'À convenir') },
-        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'INÍCIO DA OBRA' : 'DÉBUT DES TRAVAUX', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
       ]
     : [
         { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },

@@ -21,10 +21,12 @@ import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import type { Ecriture, Impaye } from '@/lib/administrateur-judiciaire/db/schema'
 import { banqueDuCompte, estCompteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { useComptesBancaires } from '@/lib/administrateur-judiciaire/db/use-comptes-bancaires'
+import { useRelevesImportes } from '@/lib/administrateur-judiciaire/db/use-releves-importes'
 import { dateIsoVersFr, dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import { MESSAGES_ETAT_ECHEANCES } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import { listerCoproprietairesCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { lignesVivantes } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import {
   analyserRecouvrement,
   ETAPES_RECOUVREMENT,
@@ -71,7 +73,8 @@ const etatLectureComptes = (lus: { chargement: boolean; erreur: string | null })
  * Banque et recouvrement (données réelles de la base locale) : comptes bancaires du mandat, arrêtés de rapprochement,
  * import d'un relevé sur le compte bancaire choisi (CSV, CFONB 120, camt.053 ; dédoublonnage, imputation des
  * encaissements aux copropriétaires), lettrage des lignes de banque et dossiers de recouvrement de l'art. 19-2. Les
- * comptes bancaires sont lus ici et partagés par les panneaux.
+ * comptes bancaires sont lus ici et partagés par les panneaux, comme les relevés importés gardés (décision du
+ * 26/11/2026, PR 799) : l'import y reconnaît un relevé déjà importé, « Nouvel arrêté » y reprend le solde de clôture.
  */
 export function TresorerieModule() {
   const { push } = useToast()
@@ -83,9 +86,14 @@ export function TresorerieModule() {
   const lus = useComptesBancaires(copro?.id ?? null, (message) =>
     push({ kind: 'warn', title: 'Comptes bancaires illisibles', desc: message }),
   )
+  const relevesLus = useRelevesImportes(copro?.id ?? null, (message) =>
+    push({ kind: 'warn', title: 'Relevés importés illisibles', desc: message }),
+  )
   const personnes = copro ? listerCoproprietairesCopropriete(copro, donnees.lots, donnees.coproprietaires) : []
   const journal = copro ? donnees.journaux.find((candidat) => candidat.coproprieteId === copro.id) : null
-  const ecrituresJournal = journal ? donnees.ecritures.filter((ecriture) => ecriture.journalId === journal.id) : []
+  // Annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) : les écritures contraires et
+  // les écritures qu'elles annulent restent en base, mais ne sont ni montrées ni comptées par l'écran (lignesVivantes).
+  const ecrituresJournal = journal ? lignesVivantes(donnees.ecritures.filter((ecriture) => ecriture.journalId === journal.id)) : []
   const lignesBanque = ecrituresJournal
     .filter((ecriture) => estCompteBanque(ecriture.compte))
     .sort((a, b) => b.date.getTime() - a.date.getTime())
@@ -205,13 +213,15 @@ export function TresorerieModule() {
         ]}
       />
       <ComptesBancairesPanel copro={copro} lus={lus} ecrituresBanque={lignesBanque} />
-      <RapprochementPanel comptes={comptes} etatComptes={etatComptes} ecrituresBanque={lignesBanque} />
+      <RapprochementPanel comptes={comptes} etatComptes={etatComptes} ecrituresBanque={lignesBanque} relevesImportes={relevesLus.releves} />
       <ImportRelevePanel
         copro={copro}
         comptes={comptes}
         etatComptes={etatComptes}
         personnes={personnes}
         lignesBanque={lignesBanque}
+        relevesImportes={relevesLus.releves}
+        relireReleves={relevesLus.relire}
       />
       <Panel
         title={`Lignes de relevé (${lignesBanque.length})`}
@@ -231,6 +241,7 @@ export function TresorerieModule() {
           </div>
         ) : (
           <DataTable
+            fiches="Lignes de relevé"
             rowKey="id"
             columns={[
               {

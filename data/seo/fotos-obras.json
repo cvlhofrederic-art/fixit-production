@@ -1,0 +1,89 @@
+{
+  "_": "Manifeste des photos de chantier servies depuis public/images/obras/ (lib/seo/fotos-obras.ts). Écrit par scripts/seo/preparar-fotos-obras.mjs, jamais à la main : pour chaque photo, les largeurs réellement produites (fichiers <nome>-<largeur>.webp, et le JPEG de partage <nome>-partilha.jpg, recadrés en 4:3, sans métadonnées de l'appareil ni position GPS). Seulement des photos réelles de chantiers de l'équipe, retouchées comme le ferait un photographe (lumière, contraste, netteté, recadrage), jamais par une IA générative (règle 0.2). Servies par les chantiers documentés (clé chantiers de data/seo/local-proof.json) et par les photos des travaux de l'équipe dont le lieu n'est pas confirmé (clé fotos_equipa, hubs métier seulement).",
+  "fotos": {
+    "betonilha-pavimento-quarto": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "capoto-placas-xps-moradia-em-obra": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "cumeeira-telhas-ceramicas-novas": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "fachada-predio-andaime-isolamento-exterior": {
+      "larguras": [
+        480,
+        960,
+        1080
+      ]
+    },
+    "parede-blocos-cimento-obra-interior": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "parede-rebocada-argamassa-cimento": {
+      "larguras": [
+        480,
+        960,
+        1152
+      ]
+    },
+    "paredes-pintadas-chao-protegido": {
+      "larguras": [
+        480,
+        960,
+        1440
+      ]
+    },
+    "pavimento-ceramico-grande-formato": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "pavimento-reguas-efeito-madeira": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "pintura-teto-rolo-extensao": {
+      "larguras": [
+        480,
+        960,
+        1440
+      ]
+    },
+    "placas-isolamento-cortadas-andaime": {
+      "larguras": [
+        480,
+        900
+      ]
+    },
+    "telhado-protegido-lona": {
+      "larguras": [
+        480,
+        960,
+        1152
+      ]
+    },
+    "telhado-telha-ceramica-nova": {
+      "larguras": [
+        480,
+        960,
+        1440
+      ]
+    }
+  }
+}

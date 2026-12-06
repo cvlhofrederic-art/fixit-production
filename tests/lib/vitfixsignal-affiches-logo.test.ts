@@ -1,9 +1,10 @@
 // tests/lib/vitfixsignal-affiches-logo.test.ts
 //
 // Logo du cabinet sur les affiches PDF (demande du 13/11/2026 ; lib/vitfixsignal/qr.ts) :
-//   - SANS logo, l'affiche est identique au pixel près à celle d'avant : la suite COMPLÈTE des appels jsPDF (méthode et
-//     arguments) est comparée à celle relevée sur le code d'avant le logo (instantané écrit sur ce code-là) ;
-//   - AVEC logo : le logo est posé dans une zone BLANCHE sous le bandeau bleu nuit (un logo sombre y reste lisible), au-
+//   - SANS logo, l'affiche est celle de la page sans zone de logo : la suite COMPLÈTE des appels jsPDF (méthode et arguments)
+//     est comparée à un instantané. Régénéré UNE fois le 02/12/2026 (nouvelle apparence : bandeau noir, logo en texte, cadre
+//     jaune du QR code, texte « par e-mail » et ligne du 112) ; la place du logo du cabinet n'a pas changé ;
+//   - AVEC logo : le logo est posé dans une zone BLANCHE sous le bandeau noir (un logo sombre y reste lisible), au-
 //     dessus du nom de la copropriété, centré, proportions gardées, hauteur bornée ; le reste de la page descend de la
 //     hauteur de cette zone, le QR code reste dans la page, au-dessus de l'adresse du lien et du pied de page (fixes) ;
 //   - toutes les affiches d'un import : le logo sur chaque page, incorporé une seule fois (même alias jsPDF).
@@ -29,6 +30,8 @@ vi.mock('jspdf', () => ({
           if (nom === 'appels' || typeof nom === 'symbol') return Reflect.get(cible, nom)
           return (...args: unknown[]) => {
             cible.appels.push([String(nom), ...args.map(relever)])
+            if (nom === 'getTextWidth') return String(args[0]).length * 2
+            if (nom === 'splitTextToSize') return [args[0]]
             return nom === 'output' ? new Blob(['%PDF-simule'], { type: 'application/pdf' }) : undefined
           }
         },
@@ -68,8 +71,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setFillColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "rect",
@@ -80,34 +83,66 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "F",
         ],
         [
-          "setTextColor",
-          201,
-          168,
-          76,
-        ],
-        [
           "setFont",
           "helvetica",
           "bold",
         ],
         [
           "setFontSize",
-          13,
+          20,
+        ],
+        [
+          "getTextWidth",
+          "VIT",
+        ],
+        [
+          "getTextWidth",
+          "FIX",
+        ],
+        [
+          "getTextWidth",
+          "Signal",
+        ],
+        [
+          "setTextColor",
+          255,
+          214,
+          0,
         ],
         [
           "text",
-          "VITFIX SIGNAL",
-          105,
+          "VIT",
+          91.9416,
           16,
-          {
-            "align": "center",
-          },
         ],
         [
           "setTextColor",
           255,
           255,
           255,
+        ],
+        [
+          "text",
+          "FIX",
+          97.9416,
+          16,
+        ],
+        [
+          "text",
+          "Signal",
+          106.05839999999999,
+          16,
+        ],
+        [
+          "setTextColor",
+          255,
+          255,
+          255,
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "bold",
         ],
         [
           "setFontSize",
@@ -125,12 +160,17 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "setFontSize",
           22,
+        ],
+        [
+          "splitTextToSize",
+          "Résidence Exemple",
+          180,
         ],
         [
           "text",
@@ -148,14 +188,19 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "normal",
         ],
         [
+          "setTextColor",
+          85,
+          85,
+          85,
+        ],
+        [
           "setFontSize",
           13,
         ],
         [
-          "setTextColor",
-          74,
-          94,
-          120,
+          "splitTextToSize",
+          "12 rue Exemple, 13001 Marseille",
+          180,
         ],
         [
           "text",
@@ -168,13 +213,29 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
-          "addImage",
-          "data:image/png;base64,QR-656x656",
-          "PNG",
+          "setFillColor",
+          255,
+          214,
+          0,
+        ],
+        [
+          "roundedRect",
           52.5,
           80,
           105,
           105,
+          5,
+          5,
+          "F",
+        ],
+        [
+          "addImage",
+          "data:image/png;base64,QR-720x720",
+          "PNG",
+          54.7,
+          82.2,
+          100.6,
+          100.6,
         ],
         [
           "setFont",
@@ -188,8 +249,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "text",
@@ -212,13 +273,13 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "setTextColor",
-          31,
-          45,
-          61,
+          51,
+          51,
+          51,
         ],
         [
           "text",
-          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement immédiatement.",
+          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement par e-mail.",
           105,
           209,
           {
@@ -227,14 +288,40 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
+          "setFont",
+          "helvetica",
+          "bold",
+        ],
+        [
+          "setTextColor",
+          13,
+          13,
+          13,
+        ],
+        [
+          "text",
+          "En cas de danger immédiat (incendie, gaz, personne en danger), appelez le 112.",
+          105,
+          224,
+          {
+            "align": "center",
+            "maxWidth": 170,
+          },
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "normal",
+        ],
+        [
           "setFontSize",
           10,
         ],
         [
           "setTextColor",
-          74,
-          94,
-          120,
+          85,
+          85,
+          85,
         ],
         [
           "text",
@@ -281,8 +368,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setFillColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "rect",
@@ -293,34 +380,66 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "F",
         ],
         [
-          "setTextColor",
-          201,
-          168,
-          76,
-        ],
-        [
           "setFont",
           "helvetica",
           "bold",
         ],
         [
           "setFontSize",
-          13,
+          20,
+        ],
+        [
+          "getTextWidth",
+          "VIT",
+        ],
+        [
+          "getTextWidth",
+          "FIX",
+        ],
+        [
+          "getTextWidth",
+          "Signal",
+        ],
+        [
+          "setTextColor",
+          255,
+          214,
+          0,
         ],
         [
           "text",
-          "VITFIX SIGNAL",
-          105,
+          "VIT",
+          91.9416,
           16,
-          {
-            "align": "center",
-          },
         ],
         [
           "setTextColor",
           255,
           255,
           255,
+        ],
+        [
+          "text",
+          "FIX",
+          97.9416,
+          16,
+        ],
+        [
+          "text",
+          "Signal",
+          106.05839999999999,
+          16,
+        ],
+        [
+          "setTextColor",
+          255,
+          255,
+          255,
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "bold",
         ],
         [
           "setFontSize",
@@ -338,12 +457,17 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "setFontSize",
           22,
+        ],
+        [
+          "splitTextToSize",
+          "Résidence Exemple",
+          180,
         ],
         [
           "text",
@@ -361,14 +485,19 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "normal",
         ],
         [
+          "setTextColor",
+          85,
+          85,
+          85,
+        ],
+        [
           "setFontSize",
           13,
         ],
         [
-          "setTextColor",
-          74,
-          94,
-          120,
+          "splitTextToSize",
+          "12 rue Exemple, 13001 Marseille",
+          180,
         ],
         [
           "text",
@@ -381,13 +510,29 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
-          "addImage",
-          "data:image/png;base64,QR-656x656",
-          "PNG",
+          "setFillColor",
+          255,
+          214,
+          0,
+        ],
+        [
+          "roundedRect",
           52.5,
           80,
           105,
           105,
+          5,
+          5,
+          "F",
+        ],
+        [
+          "addImage",
+          "data:image/png;base64,QR-720x720",
+          "PNG",
+          54.7,
+          82.2,
+          100.6,
+          100.6,
         ],
         [
           "setFont",
@@ -401,8 +546,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "text",
@@ -425,13 +570,13 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "setTextColor",
-          31,
-          45,
-          61,
+          51,
+          51,
+          51,
         ],
         [
           "text",
-          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement immédiatement.",
+          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement par e-mail.",
           105,
           209,
           {
@@ -440,14 +585,40 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
+          "setFont",
+          "helvetica",
+          "bold",
+        ],
+        [
+          "setTextColor",
+          13,
+          13,
+          13,
+        ],
+        [
+          "text",
+          "En cas de danger immédiat (incendie, gaz, personne en danger), appelez le 112.",
+          105,
+          224,
+          {
+            "align": "center",
+            "maxWidth": 170,
+          },
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "normal",
+        ],
+        [
           "setFontSize",
           10,
         ],
         [
           "setTextColor",
-          74,
-          94,
-          120,
+          85,
+          85,
+          85,
         ],
         [
           "text",
@@ -477,8 +648,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setFillColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "rect",
@@ -489,34 +660,66 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           "F",
         ],
         [
-          "setTextColor",
-          201,
-          168,
-          76,
-        ],
-        [
           "setFont",
           "helvetica",
           "bold",
         ],
         [
           "setFontSize",
-          13,
+          20,
+        ],
+        [
+          "getTextWidth",
+          "VIT",
+        ],
+        [
+          "getTextWidth",
+          "FIX",
+        ],
+        [
+          "getTextWidth",
+          "Signal",
+        ],
+        [
+          "setTextColor",
+          255,
+          214,
+          0,
         ],
         [
           "text",
-          "VITFIX SIGNAL",
-          105,
+          "VIT",
+          91.9416,
           16,
-          {
-            "align": "center",
-          },
         ],
         [
           "setTextColor",
           255,
           255,
           255,
+        ],
+        [
+          "text",
+          "FIX",
+          97.9416,
+          16,
+        ],
+        [
+          "text",
+          "Signal",
+          106.05839999999999,
+          16,
+        ],
+        [
+          "setTextColor",
+          255,
+          255,
+          255,
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "bold",
         ],
         [
           "setFontSize",
@@ -534,12 +737,17 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "setFontSize",
           22,
+        ],
+        [
+          "splitTextToSize",
+          "Parc Exemple",
+          180,
         ],
         [
           "text",
@@ -552,13 +760,29 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
-          "addImage",
-          "data:image/png;base64,QR-656x656",
-          "PNG",
+          "setFillColor",
+          255,
+          214,
+          0,
+        ],
+        [
+          "roundedRect",
           52.5,
           80,
           105,
           105,
+          5,
+          5,
+          "F",
+        ],
+        [
+          "addImage",
+          "data:image/png;base64,QR-720x720",
+          "PNG",
+          54.7,
+          82.2,
+          100.6,
+          100.6,
         ],
         [
           "setFont",
@@ -572,8 +796,8 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         [
           "setTextColor",
           13,
-          27,
-          46,
+          13,
+          13,
         ],
         [
           "text",
@@ -596,13 +820,13 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
         ],
         [
           "setTextColor",
-          31,
-          45,
-          61,
+          51,
+          51,
+          51,
         ],
         [
           "text",
-          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement immédiatement.",
+          "Décrivez le problème (fuite, panne, ascenseur, parties communes...) et laissez vos coordonnées : l'administrateur de la copropriété reçoit votre signalement par e-mail.",
           105,
           209,
           {
@@ -611,14 +835,40 @@ describe('sans logo : affiche identique à celle d’avant (même suite d’appe
           },
         ],
         [
+          "setFont",
+          "helvetica",
+          "bold",
+        ],
+        [
+          "setTextColor",
+          13,
+          13,
+          13,
+        ],
+        [
+          "text",
+          "En cas de danger immédiat (incendie, gaz, personne en danger), appelez le 112.",
+          105,
+          224,
+          {
+            "align": "center",
+            "maxWidth": 170,
+          },
+        ],
+        [
+          "setFont",
+          "helvetica",
+          "normal",
+        ],
+        [
           "setFontSize",
           10,
         ],
         [
           "setTextColor",
-          74,
-          94,
-          120,
+          85,
+          85,
+          85,
         ],
         [
           "text",
@@ -675,7 +925,7 @@ describe('avec logo : zone blanche sous le bandeau, au-dessus du nom de la copro
     expect(proche(logo.l / logo.h, 800 / 296)).toBe(true)
     expect(proche(logo.x + logo.l / 2, 105)).toBe(true)
     expect(logo.y).toBeGreaterThan(BANDEAU_BAS)
-    expect(qr.image).toBe('data:image/png;base64,QR-656x656')
+    expect(qr.image).toBe('data:image/png;base64,QR-720x720')
     // Le logo est dessiné après le bandeau (dans la zone blanche), avant le nom de la copropriété.
     const ordre = documents[0].map((a) => a[0] === 'addImage' ? `image:${String(a[1]).slice(0, 6)}` : a[0] === 'text' ? `texte:${String(a[1])}` : a[0])
     expect(ordre.indexOf('rect')).toBeLessThan(ordre.indexOf(`image:octets`))
