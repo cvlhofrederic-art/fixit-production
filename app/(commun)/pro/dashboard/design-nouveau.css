@@ -489,15 +489,17 @@
    temps du focus. Un champ en erreur (aria-invalid) garde son rouge et reprend l'anneau. */
 .v5-app.dn-app .v5-fi:focus:not([aria-invalid="true"]) { border-color: var(--dn-ink) !important; }
 .v5-app.dn-app .v5-fi[aria-invalid="true"]:focus { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
-/* Formulaire BTP, dictionnaire et estimation : bordure à l'encre au focus, sans anneau transparent. Le sélecteur
-   « Chantier » du devis BTP (ChantierSelect, composant importé, donc hors de la règle styled-jsx du formulaire qui pose
-   outline: none) n'a d'autre repère que l'anneau général du nouveau design. */
+/* Formulaire BTP, dictionnaire et estimation : bordure à l'encre au focus, et anneau transparent pour les couleurs
+   forcées (leurs propres règles posent outline: none). Le sélecteur « Chantier » du devis BTP (ChantierSelect, composant
+   importé : seul select du formulaire sans la classe jsx- de styled-jsx, donc sans bordure ni halo) reprend juste après
+   l'anneau à l'encre, son seul repère. */
 .v5-app.dn-app .dvbtp-root .dv-fg input:focus, .v5-app.dn-app .dvbtp-root .dv-fg select:focus,
 .v5-app.dn-app .dvbtp-root .dv-fg textarea:focus, .v5-app.dn-app .dvbtp-root .dv-presta-table input:focus,
 .v5-app.dn-app .dvbtp-root .dv-presta-table select:focus, .v5-app.dn-app .dvbtp-root .dv-remise-globale input:focus,
 .v5-app.dn-app .dvbtp-root .dv-remise-globale select:focus, .v5-app.dn-app .dico-recherche input:focus,
 .v5-app.dn-app .dico-saisie textarea:focus, .v5-app.dn-app .estim-wrap .search-wrap input:focus,
-.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); outline: 2px solid transparent; }
+.v5-app.dn-app .dvbtp-root .dv-fg select:not([class*="jsx-"]):focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
 /* Dictionnaire des matériaux : ses boutons retirent l'anneau (outline: none, même précision que la règle générale,
    l'ordre des feuilles déciderait) ; celui de la maquette leur est rendu, en dedans pour les lignes pleine largeur. */
 .v5-app.dn-app .dico-res:focus-visible, .v5-app.dn-app .dico-volet-t:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: -2px; }
