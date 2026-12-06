@@ -33,8 +33,9 @@ async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
 /* Bandeau « Pilotage » retiré le 06/12/2026 (décision « méthode pro ») : il lisait /api/btp sans jeton (401 à chaque
-   affichage, rien ne s'est jamais montré) et ses chiffres mêlaient le mois en cours et tout l'historique des obras.
-   Les chiffres justes du mois sont dans Rentabilidade et Contabilidade. */
+   affichage, rien ne s'est jamais montré, ni pour une société ni pour un artisan) et ses chiffres mêlaient le mois en
+   cours et tout l'historique des obras. Côté BTP, les chiffres justes du mois sont dans Rentabilidade et Contabilidade ;
+   côté artisan, rien n'est retiré de ce qui s'affichait. */
 
 interface StatsRevenusSectionProps {
   artisan: import('@/lib/types').Artisan
