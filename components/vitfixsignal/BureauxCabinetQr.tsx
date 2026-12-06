@@ -18,7 +18,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Badge, Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Badge, Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import { messageEchecBureauQr } from '@/components/vitfixsignal/messageEchecQr'
 import { useBureauxCabinetQr } from '@/components/vitfixsignal/useBureauxCabinetQr'
 import { creerBureauQr, modifierBureauQr, type ResultatBureauQr } from '@/lib/vitfixsignal/api'
@@ -134,7 +135,7 @@ export default function BureauxCabinetQr({ cabinet, onFermer, onModifie }: Reado
     setOccupe(null)
   }
 
-  if (lecture.etat === 'chargement') return <p role="status" className="text-base text-[#4A5E78]">{B.chargement}</p>
+  if (lecture.etat === 'chargement') return <p role="status" className="text-base text-[#555555]">{B.chargement}</p>
   if (lecture.etat === 'indisponible') {
     return (
       <div className="space-y-4">
@@ -147,7 +148,7 @@ export default function BureauxCabinetQr({ cabinet, onFermer, onModifie }: Reado
   const libre = occupe === null
   return (
     <div className="space-y-4" aria-busy={!libre}>
-      <p className="text-base text-[#1F2D3D]">{B.intro}</p>
+      <p className="text-base text-[#333333]">{B.intro}</p>
       {annonce && <div id={idMessage} tabIndex={-1} className="outline-none"><Encadre ton={annonce.ton}>{annonce.texte}</Encadre></div>}
       {lecture.etat === 'erreur' ? (
         <div className="space-y-3">
@@ -165,7 +166,7 @@ export default function BureauxCabinetQr({ cabinet, onFermer, onModifie }: Reado
             <Champ id={idNom} etiquette={B.nom} aide={B.nomAide}>
               <input
                 id={idNom} value={nom} maxLength={NOM_BUREAU_MAX_QR} autoComplete="off" aria-describedby={`${idNom}-aide`}
-                onChange={(e) => setNom(e.target.value)} className={CLASSES_SAISIE}
+                onChange={(e) => setNom(e.target.value)} className={CLASSES_SAISIE_QR}
               />
             </Champ>
             <Bouton variante="or" icone="plus" type="submit" disabled={!libre}>{occupe === 'ajout' ? B.ajout : B.ajouter}</Bouton>
@@ -192,10 +193,10 @@ interface PropsListe {
   onBasculer: (b: BureauQr) => void
 }
 
-const CLASSES_LIGNE = 'rounded-2xl border border-[#E4DDD0] bg-white px-5 py-4 shadow-sm'
+const CLASSES_LIGNE = 'rounded-2xl border border-[#EFEFEF] bg-white px-5 py-4 shadow-sm'
 
 function ListeBureauxQr({ bureaux, renommage, ...ligne }: Readonly<PropsListe>) {
-  if (bureaux.length === 0) return <p className="text-base text-[#4A5E78]">{B.aucun}</p>
+  if (bureaux.length === 0) return <p className="text-base text-[#555555]">{B.aucun}</p>
   return (
     <ul className="space-y-3" aria-label={B.liste}>
       {bureaux.map((b) => (
@@ -218,10 +219,10 @@ function LigneBureauQr({ bureau: b, libre, idRenommer, onRenommer, onBasculer }:
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-bold text-[#0D1B2E]">{b.nom}</h3>
+          <h3 className="text-base font-bold text-[#0D0D0D]">{b.nom}</h3>
           <Badge ton={b.ferme ? 'gris' : 'vert'}>{b.ferme ? B.ferme : B.ouvert}</Badge>
         </div>
-        <p className="text-sm text-[#4A5E78]">{compteursBureauQr(b)}</p>
+        <p className="text-sm text-[#555555]">{compteursBureauQr(b)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Bouton
@@ -240,14 +241,14 @@ function LigneBureauQr({ bureau: b, libre, idRenommer, onRenommer, onBasculer }:
 function RenommageBureauQr({ bureau: b, saisie, libre, idNouveauNom, onSaisie, onEnregistrer, onAnnuler }: PropsLigne & Readonly<{ saisie: string }>) {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onEnregistrer(b) }}>
-      <Champ id={idNouveauNom} etiquette={remplir(B.nouveauNom, { nom: b.nom })}>
+      <Champ id={idNouveauNom} etiquette={remplir(B.nouveauNom, { nom: b.nom })} question>
         <input
           id={idNouveauNom} value={saisie} maxLength={NOM_BUREAU_MAX_QR} autoComplete="off" onChange={(e) => onSaisie(e.target.value)}
-          className={CLASSES_SAISIE}
+          className={CLASSES_SAISIE_QR}
         />
       </Champ>
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Bouton variante="principal" type="submit" disabled={!libre} className="flex-1">{G.enregistrer}</Bouton>
+        <Bouton variante="fort" type="submit" disabled={!libre} className="flex-1">{G.enregistrer}</Bouton>
         <Bouton variante="secondaire" disabled={!libre} className="flex-1" onClick={() => onAnnuler(b)}>{G.annuler}</Bouton>
       </div>
     </form>

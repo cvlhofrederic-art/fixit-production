@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMPTES_APERCU_REPLIE,
+  apercuEcriture,
   centimesDepuisSaisie,
   datePrelevementProposee,
   exigibilitesAAppeler,
   indicateursAppels,
+  libelleLot,
   vueAvisAppel,
   vueDroitsLots,
   type BanqueAppel,
@@ -15,7 +18,7 @@ import type { MandatPrelevement } from '@/lib/administrateur-judiciaire/domain/a
 import type { ModeComptesLu, ModeTenueComptes } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { suivreEcheances, type EcheanceAppelSuivie } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import { creerCompteCoproprietaire, creerIdentite, creerPosition, type Position } from '@/lib/administrateur-judiciaire/domain/identites-positions'
-import { creerCleRepartition, type EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { creerCleRepartition, traitementAppelDeFonds, type AvisAppels, type EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 
 /**
  * Vue de l'écran « Appels de fonds » en données réelles (plan des écrans, § 5.7) : calculs purs sur les tables D2 lues
@@ -173,6 +176,25 @@ describe('vente le jour de l’exigibilité : appel au vendeur', () => {
   })
 })
 
+describe('libellé du lot (ct-09)', () => {
+  it('numéro simple : préfixé ; numéro déjà écrit « Lot », « Lots » (toute casse, collé ou non) : tel quel, sans espace de bord', () => {
+    expect(libelleLot('6')).toBe('Lot 6')
+    expect(libelleLot('Lot 4')).toBe('Lot 4')
+    expect(libelleLot('Lot12')).toBe('Lot12')
+    expect(libelleLot('LOT12')).toBe('LOT12')
+    expect(libelleLot('LOTS 3-4')).toBe('LOTS 3-4')
+    expect(libelleLot('  Lot 4 ')).toBe('Lot 4')
+    expect(libelleLot('Lotissement A')).toBe('Lot Lotissement A')
+    expect(libelleLot('Parking lot 2')).toBe('Lot Parking lot 2')
+  })
+
+  it('lot dont le numéro contient déjà « Lot » : anomalie écrite « Lot 3 », pas « Lot Lot 3 »', () => {
+    const lotsNommes = lots.map((l) => (l.id === 'L3' ? { ...l, numero: 'Lot 3' } : l))
+    const vue = vueAvisAppel(donnees({ lots: lotsNommes, positions: positions.filter((p) => p.lotId !== 'L3') }), contexte())
+    expect(vue.anomalies).toEqual(['Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).'])
+  })
+})
+
 describe('anomalies : écriture bloquée', () => {
   it('lot sans compte : anomalie lisible, ni écriture ni contenu d’avis', () => {
     const vue = vueAvisAppel(donnees({ positions: positions.filter((p) => p.lotId !== 'L3') }), contexte())
@@ -245,8 +267,10 @@ describe('écriture de l’appel', () => {
       contexte({ jusquAu: '2027-04-01', dateEmission: '2027-03-15', datePrelevement: '2027-04-05', sousComptes450: { decision: 'AG du 10/06/2026, résolution 12 (fictive)', planBudget: '45010' } }),
     )
     const debitsC1 = vue.ecriture?.mouvements.filter((m) => m.sens === 'debit' && m.compte.includes('.00001.')).map((m) => [m.compte, m.montantCentimes])
+    // Décision du 30/11/2026 (questions produit, F109) : une ligne par compte et par échéance (T1, T2, fonds de travaux).
     expect(debitsC1).toEqual([
-      ['ACAC.45010.00001.0', 72_001],
+      ['ACAC.45010.00001.0', 45_001],
+      ['ACAC.45010.00001.0', 27_000],
       ['ACAC.45000.00001.0', 1_350],
     ])
     expect(vue.equilibre?.equilibree).toBe(true)
@@ -254,6 +278,103 @@ describe('écriture de l’appel', () => {
       ['ACAC.70100.00000.0', 160_001],
       ['ACAC.10500.00000.0', 3_000],
     ])
+  })
+})
+
+/**
+ * Décision du 02/12/2026 (page de validation de la PR, points 1 et 2) : l'aperçu regroupe les débits par compte (le total
+ * du compte, puis une ligne par échéance) ; l'écriture elle-même ne change pas.
+ */
+describe('aperçu de l’écriture : débits regroupés par compte', () => {
+  const apercuDe = (surcharge: Partial<ContexteAppel> = {}, d: DonneesAppels = donnees()) => {
+    const vue = vueAvisAppel(d, contexte(surcharge))
+    if (!vue.ecriture) throw new Error(`Écriture attendue : ${vue.erreur ?? vue.blocage}`)
+    return { vue, ecriture: vue.ecriture, apercu: apercuEcriture(vue.ecriture, vue.echeances) }
+  }
+  const PLUSIEURS = { jusquAu: '2027-04-01', dateEmission: '2027-03-15', datePrelevement: '2027-04-05' }
+  const lignesDe = (c: ReturnType<typeof apercuEcriture>['comptes'][number]) => c.details.map((l) => [l.libelle, l.montantCentimes])
+
+  it('une seule échéance : une ligne par compte, sans détail (rien ne change)', () => {
+    const { apercu } = apercuDe()
+    expect(apercu.comptes).toEqual([
+      { compte: 'ACAC.45000.00001.0', totalCentimes: 45_001, details: [] },
+      { compte: 'ACAC.45000.00002.0', totalCentimes: 55_000, details: [] },
+    ])
+    expect(apercu.contreparties).toEqual([{ compte: 'ACAC.70100.00000.0', totalCentimes: 100_001 }])
+  })
+
+  it('plusieurs échéances : le total du compte, puis une ligne par échéance, au libellé de l’échéance', () => {
+    const { apercu } = apercuDe(PLUSIEURS)
+    expect(apercu.comptes.map((c) => [c.compte, c.totalCentimes])).toEqual([
+      ['ACAC.45000.00001.0', 73_351],
+      ['ACAC.45000.00002.0', 89_650],
+    ])
+    expect(lignesDe(apercu.comptes[0])).toEqual([
+      ['Provisions T1 2027', 45_001],
+      ['Provisions T2 2027', 27_000],
+      ['Fonds de travaux T2 2027', 1_350],
+    ])
+    expect(apercu.contreparties).toEqual([
+      { compte: 'ACAC.70100.00000.0', totalCentimes: 160_001 },
+      { compte: 'ACAC.10500.00000.0', totalCentimes: 3_000 },
+    ])
+  })
+
+  it('un compte appelé sur une seule des échéances garde sa ligne d’échéance : on voit laquelle', () => {
+    const cleLot1 = creerCleRepartition({ id: 'k2', coproprieteId: 'C1', code: '002', libelle: 'Ascenseur', lots: [{ lotId: 'L1', tantiemes: 1 }] })
+    const ascenseur = suivreEcheances([
+      ech({ id: 'A-20270101-001-1', cleId: 'k1', exigibilite: '2027-01-01', libelle: 'Provisions T1 2027', montantCentimes: 100_001, nature: 'budget' }),
+      ech({ id: 'A-20270101-002-1', cleId: 'k2', exigibilite: '2027-01-01', libelle: 'Ascenseur — appel n° 1', montantCentimes: 5_000, nature: 'travaux' }),
+    ])
+    const { apercu } = apercuDe({}, donnees({ cles: [cleGenerale, cleLot1], echeances: ascenseur }))
+    expect(apercu.comptes.map((c) => [c.totalCentimes, lignesDe(c)])).toEqual([
+      [50_001, [['Provisions T1 2027', 45_001], ['Ascenseur — appel n° 1', 5_000]]],
+      [55_000, [['Provisions T1 2027', 55_000]]],
+    ])
+  })
+
+  it('le budget au 450-1 (J67, R104) : un groupe par numéro de compte, même si ses lignes ne se suivent pas', () => {
+    const reordonnees = suivreEcheances([
+      ech({ id: 'A1', cleId: 'k1', exigibilite: '2027-01-01', libelle: 'Provisions T1 2027', montantCentimes: 100_000, nature: 'budget' }),
+      ech({ id: 'A2', cleId: 'k1', exigibilite: '2027-01-01', libelle: 'Fonds de travaux T1 2027', montantCentimes: 3_000, nature: 'fonds_travaux' }),
+      ech({ id: 'A3', cleId: 'k1', exigibilite: '2027-01-01', libelle: 'Complément T1 2027', montantCentimes: 10_000, nature: 'budget' }),
+    ])
+    const { apercu } = apercuDe({ sousComptes450: { decision: 'AG du 10/06/2026, résolution 12 (fictive)', planBudget: '45010' } }, donnees({ echeances: reordonnees }))
+    expect(apercu.comptes.map((c) => [c.compte, c.totalCentimes, c.details.length])).toEqual([
+      ['ACAC.45010.00001.0', 49_500, 2],
+      ['ACAC.45000.00001.0', 1_350, 1],
+      ['ACAC.45010.00002.0', 60_500, 2],
+      ['ACAC.45000.00002.0', 1_650, 1],
+    ])
+  })
+
+  it('une échéance inconnue de l’appel ou un débit sans origine restent lisibles : rien n’est perdu', () => {
+    const { ecriture } = apercuDe(PLUSIEURS)
+    const mouvements = ecriture.mouvements.map((m, i) => (i === 0 ? { ...m, origine: undefined } : m))
+    const { comptes: groupes } = apercuEcriture({ ...ecriture, mouvements }, [])
+    expect(lignesDe(groupes[0])).toEqual([['—', 45_001], ['A-20270401-001-1', 27_000], ['A-20270401-001-2', 1_350]])
+    expect(new Set(groupes[0].details.map((l) => l.cle)).size).toBe(3)
+  })
+
+  it('l’écriture ne change pas : même objet, mêmes lignes ; les totaux de l’aperçu sont ceux de l’écriture', () => {
+    const { vue, ecriture } = apercuDe(PLUSIEURS)
+    const avant = structuredClone(ecriture)
+    const apercu = apercuEcriture(ecriture, vue.echeances)
+    expect(ecriture).toEqual(avant)
+    const temoin = traitementAppelDeFonds(vue.avis as AvisAppels, { id: 'apercu', date: '2027-04-01', segmentSyndicat: 'ACAC', comptes: [...comptes] })
+    expect(ecriture.mouvements).toEqual(temoin.mouvements)
+    expect(ecriture.mouvements.filter((m) => m.sens === 'debit')).toHaveLength(6)
+    const somme = (montants: readonly number[]) => montants.reduce((s, x) => s + x, 0)
+    for (const c of apercu.comptes) {
+      expect(somme(c.details.map((l) => l.montantCentimes))).toBe(c.totalCentimes)
+      expect(c.details.map((l) => l.montantCentimes)).toEqual(ecriture.mouvements.filter((m) => m.compte === c.compte).map((m) => m.montantCentimes))
+    }
+    expect(somme(apercu.comptes.map((c) => c.totalCentimes))).toBe(vue.equilibre?.debitCentimes)
+    expect(somme(apercu.contreparties.map((c) => c.totalCentimes))).toBe(vue.equilibre?.creditCentimes)
+  })
+
+  it('seuil de la liste repliée : trois comptes', () => {
+    expect(COMPTES_APERCU_REPLIE).toBe(3)
   })
 })
 

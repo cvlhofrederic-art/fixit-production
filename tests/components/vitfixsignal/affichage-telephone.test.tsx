@@ -133,7 +133,11 @@ describe('en-tête de l’espace (titre tronqué à une lettre sur téléphone)'
     expect(textes).toHaveClass('min-w-0', 'grow')
     const lignes = [...textes.children].filter((e) => e !== h1)
     expect(lignes).toHaveLength(2)
-    for (const ligne of lignes) expect(ligne).toHaveClass('w-0', 'min-w-full', 'truncate')
+    // Décision du 02/12/2026 : la première ligne est la pastille jaune du surtitre, dont le texte est tronqué dans la pastille.
+    for (const ligne of lignes) {
+      expect(ligne).toHaveClass('w-0', 'min-w-full')
+      expect(ligne.matches('.truncate') || ligne.querySelector('.truncate') !== null).toBe(true)
+    }
     const boutons = screen.getByRole('button', { name: 'Se déconnecter' }).parentElement as HTMLElement
     expect(boutons).toBe(rangee.lastElementChild)
     expect(boutons).toHaveClass('flex', 'flex-wrap', 'max-w-full', 'shrink-0')

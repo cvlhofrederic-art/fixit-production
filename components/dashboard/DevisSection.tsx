@@ -17,8 +17,8 @@ import { getDocSeq, dedupeDocsByIdentity, stableDocId, optionsFusionPourRole, nu
 import { useOrgRoleContext, type OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import { AcompteQuickModal } from '@/components/dashboard/FacturesSection'
 import { buildAcomptePrefill } from '@/lib/acompte-prefill'
-import { buildAcompteParTauxPrefill, formaterMontantCents } from '@/lib/acompte-par-taux'
-import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
+import { buildAcompteParTauxPrefill, dateDuJourLocale, formaterMontantCents } from '@/lib/acompte-par-taux'
+import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, borneBasseFinTravaux, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
 import { emitDocument } from '@/lib/emit-document'
@@ -525,6 +525,10 @@ function DevisSectionV5({
   // directe existante) ou Facture d'acompte (échéancier du devis / % choisi →
   // émission directe d'une facture d'acompte reliée au devis).
   const [factureChoiceDevis, setFactureChoiceDevis] = useState<DevisDocument | null>(null)
+  // Fin des travaux saisie dans la fenêtre « Facturer » (BTP, 03/12/2026) : date de prestation de la facture totale.
+  // Rattachée au devis ouvert : un autre devis repart d'aujourd'hui (null). Champ vidé : '' (aujourd'hui à l'émission).
+  const [finTravauxSaisie, setFinTravauxSaisie] = useState<{ devis: DevisDocument; date: string } | null>(null)
+  const finTravaux = finTravauxSaisie?.devis === factureChoiceDevis ? finTravauxSaisie.date : null
   const [acompteParentDevis, setAcompteParentDevis] = useState<DevisDocument | null>(null)
   // Verrou des émissions BTP en un clic (facture totale et acompte) : une seule à la fois. Une
   // référence et non un état : elle est lue avant le rendu suivant, et chaque émission voit
@@ -537,18 +541,19 @@ function DevisSectionV5({
   }
   // « Facture totale » côté BTP : le devis devient une facture émise, sans repasser par le
   // formulaire (montants du devis repris, acomptes déjà facturés déduits).
-  const emettreFactureTotale = async (devis: DevisDocument) => {
+  const emettreFactureTotale = async (devis: DevisDocument, dateFinTravaux = '') => {
     if (!artisan?.id) return
     if (refuserSiEmissionEnCours()) return
     const resultat = buildFactureDepuisDevis(devis as unknown as Record<string, unknown>, {
       factures: factures as unknown as Record<string, unknown>[],
       locale: langueDocuments,
       langueMessages: isPt ? 'pt' : 'fr',
+      dateFinTravaux,
     })
     if (!resultat.ok) {
       toast.error(resultat.message)
-      // Avant la prestation, le bon document est la facture d'acompte : on ouvre son sélecteur.
-      if (resultat.erreur === 'prestation_future') setAcompteParentDevis(devis)
+      // Avant la prestation ou avant la fin des travaux, le bon document est la facture d'acompte : on ouvre son sélecteur.
+      if (resultat.erreur === 'prestation_future' || resultat.erreur === 'fin_travaux_future') setAcompteParentDevis(devis)
       return
     }
     emissionEnCours.current = true
@@ -905,13 +910,30 @@ function DevisSectionV5({
             <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {/* BTP (03/12/2026) : la facture totale dit quand les travaux sont finis (date de prestation), entre le début du
+                  chantier (à défaut la date du devis) et aujourd'hui ; aujourd'hui par défaut. Placé AVANT le bouton « Facture
+                  totale », qui émet tout de suite un numéro définitif. */}
+              {orgRole === 'pro_societe' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#444' }}>
+                  {tx('Travaux terminés le')}
+                  <input
+                    type="date"
+                    value={finTravaux ?? dateDuJourLocale()}
+                    max={dateDuJourLocale()}
+                    min={borneBasseFinTravaux(factureChoiceDevis)?.date}
+                    onChange={(e) => setFinTravauxSaisie({ devis: factureChoiceDevis, date: e.target.value })}
+                    style={{ padding: '4px 6px', border: '1px solid #ddd', borderRadius: 4, fontSize: 13 }}
+                  />
+                  <span style={{ fontSize: 11, color: '#888' }}>{tx('(date de prestation de la facture totale)')}</span>
+                </label>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   const d = factureChoiceDevis
                   setFactureChoiceDevis(null)
                   // BTP : émission directe. Artisan : conversion historique (formulaire), inchangée.
-                  if (orgRole === 'pro_societe') void emettreFactureTotale(d)
+                  if (orgRole === 'pro_societe') void emettreFactureTotale(d, finTravaux ?? '')
                   else convertDevisToFacture(d)
                 }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600 }}

@@ -16,6 +16,10 @@ import {
   lirePerimetreBtp, peutEcrireTable, projeter, visibiliteListe, type PerimetreBtp, type Visibilite,
 } from '@/lib/btp/perimetre-compte'
 import { figerJoursPasses, lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
+import { fusionnerDepenses } from '@/lib/btp/contas-obra'
+import {
+  PLAFOND_CONTAS_OBRAS, depensesDesContas, lectureDesContas, type LectureDesContas,
+} from '@/lib/btp/contas-obra-serveur'
 import { paysDeLaLangue, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
 import { calendrierObra, formeEnregistree } from '@/lib/btp/calendrier-obra'
 import {
@@ -138,18 +142,41 @@ async function lireListePour(
   perimetre: PerimetreBtp,
   cle: string,
   chantierId: string | null,
+  contas: LectureDesContas | null = null,
 ): Promise<{ liste: ListeLue; rattachement: Rattachement; visibilite: Visibilite }> {
   const visibilite = visibiliteListe(perimetre, cle)
   if (visibilite === 'aucune') return { liste: { lignes: [], plafondAtteint: null }, rattachement: null, visibilite }
 
   const brute = await lireListe(cle, perimetre.societeId, chantierId)
-  if (visibilite === 'tout') return { liste: brute, rattachement: null, visibilite }
+  if (visibilite === 'tout') {
+    const liste = cle === 'depenses' && contas ? await avecLesContas(brute, perimetre.societeId, chantierId, contas) : brute
+    return { liste, rattachement: null, visibilite }
+  }
 
   if (cle === 'chantiers') {
     const { lignes, rattachement } = await chantiersDuSalarie(perimetre, brute.lignes)
     return { liste: { lignes: projeter(cle, lignes), plafondAtteint: brute.plafondAtteint }, rattachement, visibilite }
   }
   return { liste: { lignes: projeter(cle, brute.lignes), plafondAtteint: brute.plafondAtteint }, rattachement: null, visibilite }
+}
+
+/**
+ * Dépenses d'obra et contas rattachées à une obra (lib/btp/contas-obra.ts, décision du 06/12/2026) : une conta n'est
+ * jamais recopiée dans depenses_btp, elle est ajoutée à la lecture, marquée `origine: 'conta'`, hors IVA récupérable.
+ * Seulement en visibilité complète : la liste des dépenses n'a pas de vue restreinte. Liste coupée si l'une des deux
+ * l'est (le nombre dit est celui des dépenses, sinon le plafond des contas).
+ */
+async function avecLesContas(
+  depenses: ListeLue, societeId: string, chantierId: string | null, lecture: LectureDesContas,
+): Promise<ListeLue> {
+  const contas = await depensesDesContas(supabaseAdmin, societeId, chantierId, lecture)
+  return {
+    lignes: fusionnerDepenses<Record<string, unknown>>(
+      depenses.lignes, contas.lignes as unknown as Record<string, unknown>[],
+      { depenses: depenses.plafondAtteint !== null, contas: contas.coupee },
+    ),
+    plafondAtteint: depenses.plafondAtteint ?? (contas.coupee ? PLAFOND_CONTAS_OBRAS : null),
+  }
 }
 
 /**
@@ -218,7 +245,7 @@ export async function GET(request: NextRequest) {
         lireListePour(perimetre, 'membres', chantierId),
         lireListePour(perimetre, 'equipes', chantierId),
         lireListePour(perimetre, 'pointages', chantierId),
-        lireListePour(perimetre, 'depenses', chantierId),
+        lireListePour(perimetre, 'depenses', chantierId, lectureDesContas(user, perimetre)),
         visibiliteReglages === 'tout' ? lireReglages(perimetre.societeId) : Promise.resolve(null),
       ])
       return NextResponse.json({
@@ -246,7 +273,7 @@ export async function GET(request: NextRequest) {
     if (!cle) {
       return NextResponse.json({ error: 'Table invalide' }, { status: 400 })
     }
-    const { liste, rattachement, visibilite } = await lireListePour(perimetre, cle, chantierId)
+    const { liste, rattachement, visibilite } = await lireListePour(perimetre, cle, chantierId, lectureDesContas(user, perimetre))
     return NextResponse.json({
       [cle]: cle === 'equipes' ? avecMembreIds(liste.lignes) : liste.lignes,
       ...plafondsAtteints({ [cle]: liste }),

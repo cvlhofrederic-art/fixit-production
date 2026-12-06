@@ -7,6 +7,7 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DetailModal, type ChampDetail } from '@/components/administrateur-judiciaire/ui/DetailModal'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
@@ -16,6 +17,8 @@ import { useCoproprietesAffichees, type CoproprieteAffichee } from '@/lib/admini
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -53,6 +56,13 @@ const estMissionExpiree = (copro: CoproprieteAffichee): boolean => {
   const jours = joursAvantDateFr(copro.echeance)
   return jours != null && jours < 0
 }
+
+/**
+ * Prorogation demandée : indicateur calculé depuis la demande datée du mandat, et non plus lu dans le statut (décision du
+ * 30/11/2026, questions produit, F30).
+ */
+const estProrogationDemandee = (copro: CoproprieteAffichee): boolean =>
+  indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('prorogation_demandee')
 
 /** Fiche détail d'une mission (le libellé de la notification dépend du régime : art. 62-5 si 29-1, sinon art. 59). */
 const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
@@ -138,7 +148,7 @@ export function OrdonnancesMissionsModule() {
       : filtre === 'a29'
         ? copro.fondement.includes('29-1')
         : filtre === 'proche'
-          ? estEcheanceProche(copro) || estMissionExpiree(copro) || copro.statut === 'Prorogation demandée'
+          ? estEcheanceProche(copro) || estMissionExpiree(copro) || estProrogationDemandee(copro)
           : true,
   )
   const puces: PuceFiltre[] = [
@@ -149,7 +159,7 @@ export function OrdonnancesMissionsModule() {
       'proche',
       'Échéance / prorogation',
       copros.filter(
-        (copro) => estEcheanceProche(copro) || estMissionExpiree(copro) || copro.statut === 'Prorogation demandée',
+        (copro) => estEcheanceProche(copro) || estMissionExpiree(copro) || estProrogationDemandee(copro),
       ).length,
     ],
   ]
@@ -284,6 +294,7 @@ export function OrdonnancesMissionsModule() {
                 <Pill kind={copro.pill} noDot>
                   {copro.statut}
                 </Pill>
+                <IndicateursMandat copro={copro} />
                 <span
                   className="mono"
                   style={{

@@ -14,6 +14,7 @@ import {
 } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheCoproprieteDetail'
 import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navigation'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
@@ -265,6 +266,7 @@ export function CoproprietesModule() {
                     }}
                   >
                     <Pill kind={copro.pill}>{copro.statut}</Pill>
+                    <IndicateursMandat copro={copro} />
                     <Pill kind="navy" noDot>
                       {copro.fondement}
                     </Pill>

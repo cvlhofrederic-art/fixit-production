@@ -3,14 +3,17 @@ import {
   MODE_COMPTES_ADMINISTRATEUR_PROVISOIRE,
   MODES_TENUE_COMPTES,
   NATURES_COMPTE_BANCAIRE,
+  autreFicheActiveDuMemeIban,
   controlerComptesMandat,
   creerReglagesComptesCabinet,
   estCompteDuFondsTravaux,
   informationsComptesMandat,
   resoudreModeComptes,
   validerIban,
+  verifierIbanSansAutreFicheActive,
   verifierMarquesFondsTravaux,
   type CompteBancaireMandat,
+  type FicheCompteIban,
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { enTeteDuModule } from './en-tete-module'
 
@@ -165,6 +168,99 @@ describe('D-BANQUE — IBAN', () => {
   })
 })
 
+describe('seconde fiche active du même IBAN : refusée (réponse du référent métier du 28/11/2026, p858-07 A)', () => {
+  const principal: FicheCompteIban = { id: 'B1', iban: 'FR7630006000011234567890189', actif: true, libelle: 'Compte principal', nature: 'courant' }
+  const REFUS =
+    'IBAN déjà enregistré sur un autre compte actif de la copropriété (« Compte principal ») : un IBAN désigne un seul compte. ' +
+    'Modifier ce compte, ou le clôturer avant de créer une nouvelle fiche.'
+
+  it('création : même IBAN qu’une fiche active, quels que soient les espaces et la casse : refusée, la fiche est nommée', () => {
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal])).toThrow(REFUS)
+    expect(() => verifierIbanSansAutreFicheActive('fr7630006000011234567890189', [principal])).toThrow(REFUS)
+    expect(() => verifierIbanSansAutreFicheActive(' fr76 3000 6000 0112 3456 7890 189 ', [{ ...principal, iban: 'FR76 3000 6000 0112 3456 7890 189' }])).toThrow(REFUS)
+    // Fiche sans marque d'état : active (comme partout dans le domaine).
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ ...principal, actif: undefined }])).toThrow(REFUS)
+  })
+
+  it('fiche clôturée puis recréée : acceptée', () => {
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ ...principal, actif: false }])).not.toThrow()
+    // Une fiche clôturée et une fiche active du même IBAN : la fiche active fait refuser.
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ ...principal, actif: false }, { ...principal, id: 'B2', libelle: 'Compte recréé' }])).toThrow(
+      /« Compte recréé »/,
+    )
+  })
+
+  it('autre IBAN, fiche sans IBAN, saisie sans IBAN : rien à refuser', () => {
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_B, [principal])).not.toThrow()
+    expect(() => verifierIbanSansAutreFicheActive(null, [principal, { id: 'B2', iban: null, actif: true }])).not.toThrow()
+    expect(() => verifierIbanSansAutreFicheActive('  ', [{ id: 'B2', iban: null, actif: true }, { id: 'B3', iban: '', actif: true }])).not.toThrow()
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [])).not.toThrow()
+  })
+
+  it('modification : la fiche elle-même ne compte pas ; son IBAN changé pour celui d’une autre fiche active : refusé', () => {
+    const second: FicheCompteIban = { id: 'B2', iban: 'FR1420041010050500013M02606', actif: true, libelle: 'Compte travaux', nature: 'avance_travaux' }
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, second], 'B1')).not.toThrow()
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, second], 'B2')).toThrow(/^IBAN déjà enregistré sur un autre compte actif de la copropriété \(« Compte principal »\)/)
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_B, [principal, second], 'B2')).not.toThrow()
+  })
+
+  it('fin du message selon le geste (retour de la relecture du 28/11/2026) : à la création, modifier ou clôturer l’autre fiche ; à la modification, rien ne parle de créer une fiche', () => {
+    const second: FicheCompteIban = { id: 'B2', iban: 'FR1420041010050500013M02606', actif: true, libelle: 'Compte travaux', nature: 'avance_travaux' }
+    const message = (appel: () => void): string | null => {
+      try {
+        appel()
+      } catch (erreur) {
+        return erreur instanceof Error ? erreur.message : String(erreur)
+      }
+      return null
+    }
+    expect(message(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, second]))).toBe(REFUS)
+    // « Modifier » du compte travaux, IBAN changé pour celui du compte principal : on ne crée rien, et « ce compte » serait ambigu.
+    expect(message(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, second], 'B2'))).toBe(
+      'IBAN déjà enregistré sur un autre compte actif de la copropriété (« Compte principal ») : un IBAN désigne un seul compte. ' +
+        'Saisir un autre IBAN pour le compte modifié, ou clôturer d’abord « Compte principal ».',
+    )
+    // Autre fiche sans nom à citer.
+    expect(message(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ id: 'B1', iban: IBAN_A }, second], 'B2'))).toBe(
+      'IBAN déjà enregistré sur un autre compte actif de la copropriété : un IBAN désigne un seul compte. ' +
+        'Saisir un autre IBAN pour le compte modifié, ou clôturer d’abord l’autre compte.',
+    )
+    // Fiche modifiée absente de la liste reçue : c'est toujours une modification.
+    expect(message(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal], 'B9'))).toContain('Saisir un autre IBAN pour le compte modifié')
+  })
+
+  it('modification d’une fiche clôturée : jamais refusée (elle n’est pas active)', () => {
+    const cloturee: FicheCompteIban = { id: 'B2', iban: 'FR1420041010050500013M02606', actif: false }
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, cloturee], 'B2')).not.toThrow()
+  })
+
+  it('deux fiches actives du même IBAN déjà en base (écrites avant cette règle) : chacune reste modifiable tant que son IBAN ne change pas', () => {
+    const double: FicheCompteIban = { ...principal, id: 'B2', libelle: 'Compte en double' }
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [principal, double], 'B2')).not.toThrow()
+    expect(() => verifierIbanSansAutreFicheActive('fr76 3000 6000 0112 3456 7890 189', [principal, double], 'B1')).not.toThrow()
+  })
+
+  it('autreFicheActiveDuMemeIban : la fiche qui ferait refuser l’IBAN, ou aucune', () => {
+    const double: FicheCompteIban = { ...principal, id: 'B2', libelle: 'Compte en double' }
+    expect(autreFicheActiveDuMemeIban('fr76 3000 6000 0112 3456 7890 189', [principal])).toBe(principal)
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [principal], 'B9')).toBe(principal)
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [{ ...principal, actif: false }])).toBeUndefined()
+    expect(autreFicheActiveDuMemeIban(IBAN_B, [principal])).toBeUndefined()
+    expect(autreFicheActiveDuMemeIban(null, [{ id: 'B3', iban: null, actif: true }])).toBeUndefined()
+    // IBAN inchangé : fiches en double d'avant la règle, chacune reste modifiable.
+    expect(autreFicheActiveDuMemeIban(IBAN_A, [principal, double], 'B2')).toBeUndefined()
+  })
+
+  it('nom de la fiche citée : son libellé, à défaut le libellé de sa nature, à défaut rien', () => {
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ ...principal, libelle: ' ' }])).toThrow(
+      'IBAN déjà enregistré sur un autre compte actif de la copropriété (« Compte courant au nom du syndicat ») : un IBAN désigne un seul compte.',
+    )
+    expect(() => verifierIbanSansAutreFicheActive(IBAN_A, [{ id: 'B1', iban: IBAN_A }])).toThrow(
+      'IBAN déjà enregistré sur un autre compte actif de la copropriété : un IBAN désigne un seul compte.',
+    )
+  })
+})
+
 describe('D-BANQUE — contrôle des comptes d\'un mandat', () => {
   it('aucune anomalie quand les comptes requis par le mode et le fonds de travaux sont ouverts', () => {
     const anomalies = controlerComptesMandat({
@@ -225,13 +321,25 @@ describe('D-BANQUE — contrôle des comptes d\'un mandat', () => {
     expect(anomalies[0].fondement).toBeNull()
   })
 
-  it('un compte repris soldé ne déclenche rien', () => {
+  it('un compte repris soldé mais encore ouvert : rappel « clôturer » seul, sans texte cité (décision du 02/12/2026, #912 point 8)', () => {
     const anomalies = controlerComptesMandat({
       mode: 'compte_separe_syndicat',
       fondsTravaux: false,
       comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, soldeCentimes: 0 })],
     })
-    expect(anomalies).toEqual([])
+    expect(anomalies).toHaveLength(1)
+    expect(anomalies[0]).toMatchObject({ code: 'compte_repris_a_cloturer', gravite: 'alerte', fondement: null })
+  })
+
+  it('un compte repris au solde inconnu (null), ou clôturé, ne déclenche rien', () => {
+    for (const surcharge of [{ soldeCentimes: null }, { soldeCentimes: 152_000, actif: false }])
+      expect(
+        controlerComptesMandat({
+          mode: 'compte_separe_syndicat',
+          fondsTravaux: false,
+          comptes: [compte({}), compte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B, ...surcharge })],
+        }),
+      ).toEqual([])
   })
 
   it('le mode centralisateur demande un sous-compte du cabinet, sans IBAN propre', () => {

@@ -175,6 +175,47 @@ describe('POST /api/comptable-ai — sous quel compte le contexte est lu', () =>
   })
 })
 
+describe('POST /api/comptable-ai — contas d’obra dans la rentabilité (06/12/2026)', () => {
+  const OBRA = 'aaaaaaaa-0000-4000-8000-000000000001'
+  const vue = {
+    owner_id: SOCIETE, chantier_id: OBRA, titre: 'Moradia Gaia', client: 'Cliente', budget: 10000, ca_reel: 10000,
+    cout_main_oeuvre_total: 2000, total_materiaux: 1000, total_autres: 50, total_depenses: 1050, cout_total: 3050, benefice_net: 6950,
+  }
+  const conta = {
+    id: 'c0ffee00-0000-4000-8000-000000000001', owner_id: SOCIETE, chantier_id: OBRA, categorie: 'materiaux', valeur: 123,
+    date_depense: '2026-12-03', fournisseur: 'Leroy Merlin', description: null, nom_employe: 'João Silva', created_at: '2026-12-03T10:00:00Z',
+  }
+  const prompt = () => String((h.appelerIA.mock.calls[0][0] as { messages: Array<{ content: string }> }).messages[0].content)
+
+  it('société BTP : Léa dit les mêmes chiffres que la Contabilidade IA (matériaux et bénéfice avec les contas)', async () => {
+    h.user = { id: SOCIETE, app_metadata: { role: 'pro_societe', pro_team_role: 'GERANT' } }
+    h.base.lignes.profiles_artisan = [{ id: FICHE_SOCIETE, user_id: SOCIETE, language: 'pt' }]
+    h.base.lignes.v_rentabilite_chantier = [vue]
+    h.base.lignes.contas_btp = [conta]
+    expect((await demander({ message: 'Ma marge ?' })).status).toBe(200)
+    // 123 € payés, 23 % d'IVA récupérable : 100 € de matériaux en plus, 100 € de bénéfice en moins.
+    expect(prompt()).toMatch(/Moradia Gaia .*Mat: 1\s100,00\s€ .*Bénéfice: 6\s850,00\s€/)
+    expect(prompt()).not.toMatch(/João|Leroy/)
+  })
+
+  it('contas illisibles : aucune rentabilité dans le contexte plutôt qu’un bénéfice surestimé', async () => {
+    h.user = { id: SOCIETE, app_metadata: { role: 'pro_societe', pro_team_role: 'GERANT' } }
+    h.base.lignes.v_rentabilite_chantier = [vue]
+    h.base.erreurs.push({ table: 'contas_btp', operation: 'select', erreur: { code: '57014', message: 'timeout' } })
+    expect((await demander({ message: 'Ma marge ?' })).status).toBe(200)
+    expect(prompt()).not.toContain('Moradia Gaia')
+  })
+
+  it('artisan : la vue seule, aucune lecture des contas (règle n° 1)', async () => {
+    const artisan = nouveauCompte()
+    h.user = { id: artisan, app_metadata: { role: 'artisan' } }
+    h.base.lignes.v_rentabilite_chantier = [{ ...vue, owner_id: artisan }]
+    expect((await demander({ message: 'Ma marge ?' })).status).toBe(200)
+    expect(requetes(h.base, 'contas_btp')).toHaveLength(0)
+    expect(prompt()).toMatch(/Moradia Gaia .*Mat: 1\s000,00\s€/)
+  })
+})
+
 describe('POST /api/comptable-ai — qui a droit au contexte financier', () => {
   it('refuse un rôle sans accès à la comptabilité, sans rien lire', async () => {
     // Un ouvrier pointe ses heures ; les marges et les charges fixes de l'entreprise ne le concernent pas.

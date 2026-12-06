@@ -15,7 +15,9 @@ vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: 
 import { lireContexteAgentBtp } from '@/lib/btp/agents/lecture-contexte'
 import { logger } from '@/lib/logger'
 
-interface Requete { table: string; colonnes?: string; filtres: Array<[string, string, unknown]>; tri?: string; limite?: number }
+interface Requete {
+  table: string; colonnes?: string; filtres: Array<[string, string, unknown]>; tri?: string; limite?: number; plage?: [number, number]
+}
 
 /** Faux client : rend `donnees[table]` (ou l'erreur de `erreurs[table]`) et garde chaque requête faite. */
 function fauxSupabase(donnees: Record<string, unknown[]>, erreurs: Record<string, { code: string }> = {}) {
@@ -24,11 +26,14 @@ function fauxSupabase(donnees: Record<string, unknown[]>, erreurs: Record<string
     from(table: string) {
       const requete: Requete = { table, filtres: [] }
       requetes.push(requete)
-      const resultat = () => (erreurs[table] ? { data: null, error: erreurs[table] } : { data: donnees[table] ?? [], error: null })
+      const lignes = () => (requete.plage ? (donnees[table] ?? []).slice(requete.plage[0], requete.plage[1] + 1) : donnees[table] ?? [])
+      const resultat = () => (erreurs[table] ? { data: null, error: erreurs[table] } : { data: lignes(), error: null })
       const constructeur = {
         select(colonnes: string) { requete.colonnes = colonnes; return constructeur },
         eq(colonne: string, valeur: unknown) { requete.filtres.push(['eq', colonne, valeur]); return constructeur },
         gte(colonne: string, valeur: unknown) { requete.filtres.push(['gte', colonne, valeur]); return constructeur },
+        not(colonne: string, operateur: string, valeur: unknown) { requete.filtres.push(['not', colonne, `${operateur}.${String(valeur)}`]); return constructeur },
+        range(de: number, a: number) { requete.plage = [de, a]; return constructeur },
         order(colonne: string) { requete.tri = colonne; return constructeur },
         limit(n: number) { requete.limite = n; return constructeur },
         maybeSingle: async () => {
@@ -109,6 +114,36 @@ describe('lecture du contexte d’un agent BTP', () => {
     expect(ctx.societe).toEqual({})
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith('[btp-agent] fiche de la société illisible', { code: '42703' })
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith('[btp-agent] lecture du contexte en échec', { source: 'chantiers_btp', code: '57014' })
+  })
+
+  it('dépenses : les contas d’obra s’y ajoutent, hors IVA, sans détail hors module Contas ; illisibles : « indisponible »', async () => {
+    const donnees = {
+      profiles_artisan: [{ company_name: 'BTP Test', language: 'pt' }],
+      chantiers_btp: [{ id: 'c1', titre: 'Villa', statut: 'En cours' }],
+      depenses_btp: [{ id: 'd1', chantier_id: 'c1', category: 'materiaux', amount: 200, label: 'Cimento', date: '2026-11-20' }],
+      contas_btp: [{
+        id: 'k1', categorie: 'materiaux', valeur: 123, date_depense: '2026-11-25', fournisseur: 'Leroy Merlin', description: null,
+        nom_employe: 'João Silva', chantier_id: 'c1', created_at: '2026-11-25T10:00:00Z',
+      }],
+    }
+    const { admin, requetes } = fauxSupabase(donnees)
+    const ctx = await lireContexteAgentBtp({ admin, perimetre: titulaire, agent: 'lea', aujourdhui: AUJOURDHUI, contas: { detail: false } })
+    const resume = ctx.depenses?.etat === 'ok' ? ctx.depenses.lignes[0] : null
+    // 200 € saisis + 123 € payés à 23 % d'IVA récupérable (100 € HT) ; la conta sans employé ni fournisseur.
+    expect(resume).toMatchObject({ nombre: 2, total: 300 })
+    expect(resume?.dernieres.map((d) => [d.libelle, d.montant])).toEqual([['Materiais', 100], ['Cimento', 200]])
+    expect(JSON.stringify(ctx)).not.toMatch(/João|Leroy/)
+    expect(requetes.find((r) => r.table === 'contas_btp')?.filtres).toEqual([['eq', 'owner_id', 'societe-1'], ['not', 'chantier_id', 'is.null']])
+
+    // Compte qui n'est pas une société BTP (`contas` absent) : les contas ne sont pas lues.
+    const sans = fauxSupabase(donnees)
+    await lireContexteAgentBtp({ admin: sans.admin, perimetre: titulaire, agent: 'lea', aujourdhui: AUJOURDHUI })
+    expect(sans.requetes.some((r) => r.table === 'contas_btp')).toBe(false)
+
+    // Contas illisibles (panne) : la liste des dépenses est dite indisponible, jamais rendue amputée.
+    const panne = fauxSupabase(donnees, { contas_btp: { code: '57014' } })
+    const enPanne = await lireContexteAgentBtp({ admin: panne.admin, perimetre: titulaire, agent: 'lea', aujourdhui: AUJOURDHUI, contas: { detail: true } })
+    expect(enPanne.depenses).toEqual({ etat: 'indisponible' })
   })
 
   it('liste plus longue que le plafond : marquée coupée, plafond respecté', async () => {

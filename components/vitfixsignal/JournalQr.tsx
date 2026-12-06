@@ -31,7 +31,7 @@ interface Filtre {
 
 type Etat = { statut: 'chargement' } | { statut: 'erreur'; message: string } | { statut: 'pret'; evenements: EvenementJournalQr[]; suite: SuitePageQr }
 
-const CLASSES_FILTRE = 'min-h-[44px] rounded-xl border-2 border-[#E4DDD0] bg-white px-3 text-base text-[#0D1B2E]'
+const CLASSES_FILTRE = 'min-h-[44px] w-full min-w-0 max-w-full rounded-lg border-[1.5px] border-[#858585] bg-[#FAFAFA] px-3 text-base text-[#0D0D0D]'
 
 const estAction = (v: string): v is ActionJournalQr => (ACTIONS_JOURNAL_QR as readonly string[]).includes(v)
 
@@ -69,7 +69,7 @@ export default function JournalQr({ coproprietes, gestionnaires }: Readonly<Prop
   }
 
   const selecteur = (cle: keyof Filtre, etiquette: string, tous: string, options: ReadonlyArray<{ valeur: string; libelle: string }>) => (
-    <label className="flex flex-col gap-1 text-sm text-[#4A5E78]" htmlFor={`${idBase}-${cle}`}>
+    <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-[#555555]" htmlFor={`${idBase}-${cle}`}>
       <span>{etiquette}</span>
       <select id={`${idBase}-${cle}`} value={filtre[cle]} onChange={(e) => changer(cle, e.target.value)} className={CLASSES_FILTRE}>
         <option value="">{tous}</option>
@@ -80,13 +80,13 @@ export default function JournalQr({ coproprietes, gestionnaires }: Readonly<Prop
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {selecteur('action', G.journal.filtreAction, G.journal.toutesActions, ACTIONS_JOURNAL_QR.map((a) => ({ valeur: a, libelle: LIBELLE_ACTION_JOURNAL_QR[a] })))}
         {selecteur('copropriete', G.journal.filtreCopro, G.journal.toutesCopros, coproprietes.map((c) => ({ valeur: c.id, libelle: c.nom })))}
         {selecteur('gestionnaire', G.journal.filtreGestionnaire, G.journal.tousGestionnaires, (gestionnaires ?? []).map((g) => ({ valeur: g.id, libelle: g.nom ?? G.fiche.ancien })))}
       </div>
 
-      {etat.statut === 'chargement' && <p role="status" className="py-6 text-center text-base text-[#4A5E78]">{G.chargement}</p>}
+      {etat.statut === 'chargement' && <p role="status" className="py-6 text-center text-base text-[#555555]">{G.chargement}</p>}
       {etat.statut === 'erreur' && (
         <div className="space-y-3">
           <Encadre ton="erreur">{etat.message}</Encadre>
@@ -96,12 +96,12 @@ export default function JournalQr({ coproprietes, gestionnaires }: Readonly<Prop
       {etat.statut === 'pret' && (etat.evenements.length === 0 ? <EtatVide texte={G.journal.aucun} icone="horloge" /> : (
         <ul className="space-y-2" aria-label={G.journal.liste}>
           {etat.evenements.map((e) => (
-            <li key={e.id} className="rounded-xl border border-[#E4DDD0] bg-white px-4 py-3">
-              <p className="text-base font-semibold text-[#0D1B2E]">{LIBELLE_ACTION_JOURNAL_QR[e.action] ?? e.action}</p>
-              <p className="text-sm text-[#4A5E78]">
+            <li key={e.id} className="rounded-xl border border-[#EFEFEF] bg-white px-4 py-3">
+              <p className="text-base font-semibold text-[#0D0D0D]">{LIBELLE_ACTION_JOURNAL_QR[e.action] ?? e.action}</p>
+              <p className="text-sm text-[#555555]">
                 {dateHeureParis(e.creeLe)} · {auteurJournalQr(e)}{e.coproprieteNom ? ` · ${e.coproprieteNom}` : ''}{e.gestionnaireNom ? ` · ${e.gestionnaireNom}` : ''}
               </p>
-              {e.champs.length > 0 && <p className="text-sm text-[#4A5E78]">{remplir(G.journal.champs, { champs: e.champs.join(', ') })}</p>}
+              {e.champs.length > 0 && <p className="text-sm text-[#555555]">{remplir(G.journal.champs, { champs: e.champs.join(', ') })}</p>}
             </li>
           ))}
         </ul>
@@ -110,7 +110,7 @@ export default function JournalQr({ coproprietes, gestionnaires }: Readonly<Prop
         <Bouton variante="secondaire" icone="plus" disabled={suiteEnCours} onClick={() => { void suivante() }}>{G.journal.voirPlus}</Bouton>
       )}
 
-      <p className="text-sm text-[#4A5E78]">{G.journal.conservation}</p>
+      <p className="text-sm text-[#555555]">{G.journal.conservation}</p>
     </div>
   )
 }

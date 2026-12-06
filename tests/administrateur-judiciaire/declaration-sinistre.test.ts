@@ -203,7 +203,7 @@ describe('point 58 — proposition de date de déclaration', () => {
 })
 
 /** Libellé « à déclarer » du suivi (J67, R49) pour le repère du 03/11/2026. */
-const REPERE_SUIVI = 'à déclarer au plus tard le 03/11/2026 (minimum légal, C. assur. L. 113-2, 4° ; le contrat peut accorder plus)'
+const REPERE_SUIVI = 'à déclarer au plus tard le 03/11/2026 (minimum légal, C. assur. art. L. 113-2, 4° ; le contrat peut accorder plus)'
 
 describe('point 58 — report sur la fiche', () => {
   it('remplit une date vide depuis la proposition, sans modifier la fiche reçue', () => {
@@ -470,7 +470,7 @@ describe('point 58 — contrôle du délai de déclaration', () => {
     const tempete = controlerDelaiDeclaration(sinistre({ type: 'Tempête, Grêles, Neiges' }), [], { aujourdhui: '2026-11-03' })
     expect(tempete).toMatchObject({ etat: 'a_declarer', declarationAuPlusTard: '2026-11-03', delai: { jours: 5, unite: 'jours_ouvres' } })
     expect(tempete.avertissement).toContain(
-      'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. L. 123-1 ; application à la multirisque à vérifier sur la police).',
+      'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. art. L. 123-1 ; application à la multirisque à vérifier sur la police).',
     )
     expect(controlerDelaiDeclaration(sinistre(), [], { aujourdhui }).avertissement).not.toMatch(/grêle/)
   })
@@ -479,7 +479,7 @@ describe('point 58 — contrôle du délai de déclaration', () => {
     const catnat = sinistre({ type: 'Catastrophes naturelles' })
     const samedi = controlerDelaiDeclaration(catnat, [], { aujourdhui: '2026-12-06', datePublicationArrete: '2026-11-05' })
     expect(samedi).toMatchObject({ etat: 'delai_depasse', declarationAuPlusTard: '2026-12-05', declarationAuPlusTardReportee: '2026-12-07', retardJours: 1 })
-    expect(samedi.message).toContain('Premier jour ouvrable suivant : 07/12/2026 ; report non prévu par le texte : déclarer au plus tard le 05/12/2026.')
+    expect(samedi.message).toContain('Premier jour ouvrable suivant : 07/12/2026 ; report non prévu par le texte : le repère reste au 05/12/2026.')
     // 30e jour ouvrable, ou droit commun : rien de reporté.
     const mercredi = controlerDelaiDeclaration(catnat, [], { aujourdhui: '2026-11-20', datePublicationArrete: '2026-11-02' })
     expect(mercredi).toMatchObject({ declarationAuPlusTard: '2026-12-02', declarationAuPlusTardReportee: null })
@@ -762,11 +762,9 @@ describe('J67 — en-tête de declaration-sinistre.ts : questions des R50 à R55
     expect(questions).not.toMatch(/Décompte de L\. 113-2, 4°/)
     // Question tranchée par la décision du 20/11/2026 (partie C, F53).
     expect(questions).not.toMatch(/quelle date le cabinet retient-il comme date de déclaration/)
-    expect(questions).toMatch(/la date de publication de l'arrêté doit-elle devenir un champ de la fiche sinistre/)
-    // Depuis la relecture de J67, R49 (suivi-a-faire.ts), la date de cinq jours ouvrés est marquée « à confirmer ».
-    expect(questions).toMatch(
-      /suivi-a-faire\.ts applique encore à ce type cinq jours ouvrés depuis la connaissance, date marquée « à confirmer » avec sa raison \(sinistres\.REGIMES_A_CONFIRMER/,
-    )
+    // Question tranchée par la décision du 30/11/2026 (partie C, F54) : la date de l'arrêté est un champ de la fiche.
+    expect(questions).not.toMatch(/la date de publication de l'arrêté doit-elle devenir un champ de la fiche sinistre/)
+    expect(questions).not.toMatch(/suivi-a-faire\.ts applique encore à ce type cinq jours ouvrés/)
     expect(questions).toMatch(/Phase saisie sans date de déclaration/)
   })
 
