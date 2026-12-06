@@ -92,12 +92,13 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   mandat), elle garde la couleur du statut.
  * - Décision du 03/12/2026 (#927 · c2 A) : un mandat « Archivé » n'affiche aucun indicateur (indicateursMandat), ni « Fin
  *   de mission proche », ni « Prorogation demandée », ni « Notification en cours », sur aucun écran (cartes du
- *   portefeuille, tableau de bord, fiche « Détails », fiche 360, ordonnances et missions, fenêtre de suivi du dossier) ;
- *   le filtre « Échéance / prorogation » et l'automatisation « Notifier les ordonnances en attente », qui lisent les
- *   indicateurs, ne le retiennent plus à ce titre. Seule la valeur « Archivé » du référentiel compte (aux espaces
- *   près) : les autres statuts ne bornent pas les indicateurs, une valeur absente ou inconnue non plus. Aucun écran ne
- *   permet encore d'archiver un mandat. La couleur de la pastille « Échéance » d'un mandat archivé suit la même règle de
- *   date (point 4) : non tranchée par le référent métier.
+ *   portefeuille, tableau de bord, fiche « Détails », fiche 360, ordonnances et missions, fenêtre de suivi du dossier).
+ *   Seule la valeur « Archivé » du référentiel compte (aux espaces près) : les autres statuts ne bornent pas les
+ *   indicateurs, une valeur absente ou inconnue non plus. La décision ne porte que sur l'affichage : le filtre
+ *   « Échéance / prorogation » (Ordonnances & missions) et l'automatisation « Notifier les ordonnances en attente »
+ *   lisent les mêmes faits sans le statut (indicateursSansStatut) et retiennent un mandat archivé comme avant ; leur cas
+ *   n'est pas tranché par le référent métier. Aucun écran ne permet encore d'archiver un mandat. La couleur de la
+ *   pastille « Échéance » d'un mandat archivé suit la même règle de date (point 4) : non tranchée par le référent métier.
  * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
  *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
  *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
@@ -470,7 +471,10 @@ export interface FaitsIndicateursMandat {
   prorogationDemandeeLe?: string | null
   /** État enregistré de la notification de l'ordonnance (valeur libre de `Mandat.notifOrdonnance`). */
   notificationOrdonnance?: string | null
-  /** Statut enregistré du mandat (valeur libre de `Mandat.statut`) ; « Archivé » : aucun indicateur. */
+  /**
+   * Statut enregistré du mandat (valeur libre de `Mandat.statut`) ; « Archivé » : aucun indicateur affiché
+   * (indicateursSansStatut ne le lit pas).
+   */
   statut?: string | null
 }
 
@@ -497,17 +501,17 @@ const estStatutArchive = (statut: string | null | undefined): boolean => {
 }
 
 /**
- * Indicateurs du mandat au jour donné : « Fin de mission proche » (échéance du jour à JOURS_ECHEANCE_PROCHE jours ; une
- * échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus tard du jour), « Notification en
- * cours » (état enregistré « En cours », aux espaces près). Aucun n'est écrit dans le statut. Un mandat « Archivé » n'en a
- * aucun (décision du 03/12/2026, #927 · c2 A) ; ses dates sont tout de même vérifiées.
+ * Faits du mandat au jour donné, sans lire son statut : « Fin de mission proche » (échéance du jour à
+ * JOURS_ECHEANCE_PROCHE jours ; une échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus
+ * tard du jour), « Notification en cours » (état enregistré « En cours », aux espaces près). Pour les lectures qui ne
+ * sont pas l'affichage des pastilles (filtre « Échéance / prorogation », automatisation « Notifier les ordonnances en
+ * attente ») : la décision du 03/12/2026 (#927 · c2 A) ne les vise pas, elles retiennent un mandat archivé comme avant.
  */
-export function indicateursMandat(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+export function indicateursSansStatut(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
   verifierDateIso(aujourdhui, 'Date du jour')
   verifierDateFacultative(faits.echeanceLe, 'Échéance de la mission')
   verifierDateFacultative(faits.prorogationDemandeeLe, 'Date de la demande de prorogation')
-  const { echeanceLe, prorogationDemandeeLe = null, notificationOrdonnance = null, statut } = faits
-  if (estStatutArchive(statut)) return []
+  const { echeanceLe, prorogationDemandeeLe = null, notificationOrdonnance = null } = faits
   const actifs: Readonly<Record<IndicateurMandat, boolean>> = {
     echeance_proche: etatEcheanceMission(echeanceLe, aujourdhui) === 'proche',
     prorogation_demandee: prorogationDemandeeLe !== null && prorogationDemandeeLe <= aujourdhui,
@@ -516,12 +520,21 @@ export function indicateursMandat(faits: FaitsIndicateursMandat, aujourdhui: str
   return INDICATEURS_MANDAT.filter((indicateur) => actifs[indicateur])
 }
 
+/**
+ * Indicateurs affichés du mandat au jour donné : ceux d'indicateursSansStatut, aucun n'étant écrit dans le statut. Un
+ * mandat « Archivé » n'en a aucun (décision du 03/12/2026, #927 · c2 A) ; ses dates sont tout de même vérifiées.
+ */
+export function indicateursMandat(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  const actifs = indicateursSansStatut(faits, aujourdhui)
+  return estStatutArchive(faits.statut) ? [] : actifs
+}
+
 /** Champs d'une vue copropriété (base ou démonstration) lus pour les indicateurs : Date locale ou « JJ/MM/AAAA ». */
 export interface VueIndicateursMandat {
   echeance?: Date | string | null
   prorogationDemandeeLe?: Date | string | null
   notifOrdonnance?: string | null
-  /** Statut du mandat affiché ; « Archivé » : aucun indicateur. */
+  /** Statut du mandat affiché ; « Archivé » : aucun indicateur affiché (indicateursSansStatutDeLaVue ne le lit pas). */
   statut?: string | null
 }
 
@@ -529,17 +542,22 @@ export interface VueIndicateursMandat {
 const dateDeVueVersIso = (valeur: Date | string | null | undefined): string | null =>
   typeof valeur === 'string' ? dateFrVersIso(valeur) : dateVersIso(valeur ?? null)
 
+/** Faits d'une vue copropriété, dates en ISO ; une date illisible devient null et ne fonde aucun indicateur. */
+const faitsDeLaVue = (vue: VueIndicateursMandat): FaitsIndicateursMandat => ({
+  echeanceLe: dateDeVueVersIso(vue.echeance),
+  prorogationDemandeeLe: dateDeVueVersIso(vue.prorogationDemandeeLe),
+  notificationOrdonnance: vue.notifOrdonnance,
+  statut: vue.statut,
+})
+
 /** Indicateurs d'une copropriété affichée (indicateursMandat) ; une date illisible ne fonde aucun indicateur. */
 export function indicateursDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
-  return indicateursMandat(
-    {
-      echeanceLe: dateDeVueVersIso(vue.echeance),
-      prorogationDemandeeLe: dateDeVueVersIso(vue.prorogationDemandeeLe),
-      notificationOrdonnance: vue.notifOrdonnance,
-      statut: vue.statut,
-    },
-    aujourdhui,
-  )
+  return indicateursMandat(faitsDeLaVue(vue), aujourdhui)
+}
+
+/** Faits d'une copropriété affichée sans lire son statut (indicateursSansStatut) : filtre et automatisation. */
+export function indicateursSansStatutDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
+  return indicateursSansStatut(faitsDeLaVue(vue), aujourdhui)
 }
 
 /**
