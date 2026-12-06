@@ -514,3 +514,24 @@ les lignes si elles doivent être gardées (`select * from public.seguros_btp`).
 -- Rollback
 DROP TABLE IF EXISTS public.seguros_btp;
 ```
+
+---
+
+## Migration 20261204c — Contas BTP : talões, faturas et recibos de l'équipe (`20261204c_btp_contas.sql`)
+
+Retire les tables `contas_btp` et `contas_btp_fichiers` et le seau privé `contas-btp`. ATTENTION : cela EFFACE toutes les
+contas enregistrées (dates, catégories, valeurs, remboursements) et leurs justificatifs (photos des talões, faturas,
+recibos). Ce sont des pièces comptables : télécharger d'abord chaque mois (Contas › « Descarregar o mês », archive ZIP
+avec le tableau CSV), ou Storage › `contas-btp` dans Supabase. Le code continue de marcher sans elles : l'écran Contas
+indique que le module n'est pas encore activé et `/api/btp/contas` refuse toute écriture (503 `migration_requise`).
+Aucune autre table n'est touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `contas-btp` › tout sélectionner › Delete, puis
+   « Delete bucket » (Supabase refuse la suppression directe des fichiers par SQL).
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.contas_btp_fichiers;
+DROP TABLE IF EXISTS public.contas_btp;
+```

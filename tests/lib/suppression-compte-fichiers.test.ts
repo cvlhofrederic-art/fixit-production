@@ -127,11 +127,15 @@ describe('dossiersDuCompte', () => {
     expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: false }))).toContain(`${PP}/logos/${U}`)
   })
 
-  it('documents des salariés (04/12/2026) : le dossier de la société, jamais celui d’un sous-compte', () => {
+  it.each([
     // Fiches de paie, contrats et documents de l'entreprise sont rangés sous l'identifiant de la société.
-    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: F, sousCompteSociete: false }))).toContain(`documents-salaries/${U}`)
+    ['documents des salariés', 'documents-salaries'],
+    // Justificatifs des contas de l'équipe (talões, recibos), rangés {société}/{conta}_….
+    ['justificatifs des contas', 'contas-btp'],
+  ])('%s (04/12/2026) : le dossier de la société, jamais celui d’un sous-compte', (_, seau) => {
+    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: F, sousCompteSociete: false }))).toContain(`${seau}/${U}`)
     // Un salarié qui supprime son compte n'efface pas les pièces que son employeur doit conserver.
-    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: true })).filter(d => d.startsWith('documents-salaries/'))).toEqual([])
+    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: true })).filter(d => d.startsWith(`${seau}/`))).toEqual([])
   })
 
   it('sous-compte qui a SA fiche : il n’écrit que sur elle, ses dépôts de logo et de photo sont les siens', () => {

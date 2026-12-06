@@ -70,6 +70,7 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
     { id: 'compta_btp', icon: '🧠', label: isPt ? 'Contabilidade IA' : 'Compta Intelligente', description: isPt ? 'Contabilidade assistida por IA' : 'Comptabilité assistée par IA', category: 'finances' },
     { id: 'rentabilite', icon: '💰', label: isPt ? 'Rentabilidade' : 'Rentabilité Chantier', description: isPt ? 'Orçamento previsto vs realizado' : 'Budget prévu vs réalisé', category: 'finances' },
     { id: 'comptabilite', icon: '🧮', label: isPt ? 'Contabilidade' : 'Comptabilité', description: isPt ? 'Receitas, despesas, IVA' : 'Revenus, dépenses, TVA', category: 'finances' },
+    { id: 'contas', icon: '🧾', label: isPt ? 'Contas' : 'Notes de frais', description: isPt ? 'Talões, recibos e comprovativos das compras da equipa, por mês' : 'Tickets, reçus et justificatifs des achats de l\'équipe, par mois', category: 'finances' },
     // ── Communication ──
     { id: 'messages', icon: '💬', label: isPt ? 'Mensagens' : 'Messagerie', description: isPt ? 'Mensagens com clientes e equipas' : 'Messages clients et équipes', category: 'communication' },
     { id: 'clients', icon: '👥', label: isPt ? 'Clientes' : 'Base clients', description: isPt ? 'Gestão de contactos de clientes' : 'Gestion des contacts clients', category: 'communication' },

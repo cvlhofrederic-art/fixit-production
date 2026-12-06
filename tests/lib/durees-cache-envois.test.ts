@@ -24,6 +24,8 @@ const ENVOIS_ATTENDUS = [
   'app/api/pro/register/finalize/route.ts',
   'app/api/tracking/update/route.ts',
   'app/api/upload/route.ts',
+  // Justificatifs des contas BTP (04/12/2026), déposés pour les deux routes de app/api/btp/contas.
+  'lib/storage/contas-btp.ts',
   'lib/storage/images-artisan.ts',
 ]
 
