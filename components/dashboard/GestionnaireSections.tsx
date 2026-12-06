@@ -543,7 +543,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
             </div>
             <div style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 12 }}>
               <button onClick={() => setShowModal(false)} style={{ flex: 1, padding: '10px 0', border: '1px solid #d1d5db', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer', background: '#fff', color: '#374151' }}>{t('proDash.gestionnaire.contrats.annuler')}</button>
-              <button onClick={handleSave} style={{ flex: 1, padding: '10px 0', background: '#FFC107', color: '#1a1a1a', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t('proDash.gestionnaire.contrats.creerLeContrat')}</button>
+              <button onClick={handleSave} style={{ flex: 1, padding: '10px 0', background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t('proDash.gestionnaire.contrats.creerLeContrat')}</button>
             </div>
           </div>
         </div>

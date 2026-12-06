@@ -154,7 +154,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.noteMoyenne')}</div>
             <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{artisan?.rating_avg || '5.0'}/5</div>
-            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? '#F57F17' : tv.primary }}>
+            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-primary, #F57F17)' : tv.primary }}>
               {artisan?.rating_count || 0} {t('proDash.home.avis')}
             </div>
           </div>
@@ -221,8 +221,8 @@ export default function CalendarSection(props: CalendarSectionProps) {
                         {hourBookings.map((b) => {
                           const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || (isPt ? 'Cliente' : 'Client')
                           const motif = b.services?.name || (isPt ? 'Marcação' : 'RDV')
-                          const borderColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.primary : b.status === 'completed' ? tv.green : tv.red
-                          const bgColor = b.status === 'confirmed' ? tv.greenLight : b.status === 'pending' ? tv.primaryLight : b.status === 'completed' ? tv.greenLight : tv.redBg
+                          const borderColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.pending : b.status === 'completed' ? tv.green : tv.red
+                          const bgColor = b.status === 'confirmed' ? tv.greenLight : b.status === 'pending' ? tv.pendingBg : b.status === 'completed' ? tv.greenLight : tv.redBg
                           return (
                             <div key={b.id} onClick={() => handleBookingClick(b)}
                               style={{ borderLeft: `3px solid ${borderColor}`, background: bgColor, borderRadius: '0 3px 3px 0', padding: '8px 10px', marginBottom: 4, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -315,8 +315,8 @@ export default function CalendarSection(props: CalendarSectionProps) {
                             {hourBookings.map((b) => {
                               const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || (isPt ? 'Cliente' : 'Client')
                               const motif = b.services?.name || (isPt ? 'Marcação' : 'RDV')
-                              const borderColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.primary : b.status === 'completed' ? tv.green : tv.red
-                              const bgColor = b.status === 'confirmed' ? tv.greenLight : b.status === 'pending' ? tv.primaryLight : b.status === 'completed' ? tv.greenLight : tv.redBg
+                              const borderColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.pending : b.status === 'completed' ? tv.green : tv.red
+                              const bgColor = b.status === 'confirmed' ? tv.greenLight : b.status === 'pending' ? tv.pendingBg : b.status === 'completed' ? tv.greenLight : tv.redBg
                               return (
                                 <div key={b.id} onClick={(e) => { e.stopPropagation(); handleBookingClick(b) }}
                                   style={{ borderLeft: `3px solid ${borderColor}`, background: bgColor, borderRadius: '0 3px 3px 0', padding: '4px 6px', marginBottom: 3, cursor: 'pointer', overflow: 'hidden', maxHeight: 52 }}>
@@ -385,7 +385,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           )}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             {dayBookings.slice(0, absInfo.absent ? 1 : 3).map((b) => {
-                              const dotColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.primary : b.status === 'completed' ? tv.green : tv.red
+                              const dotColor = b.status === 'confirmed' ? tv.green : b.status === 'pending' ? tv.pending : b.status === 'completed' ? tv.green : tv.red
                               return (
                                 <div key={b.id} onClick={(e) => { e.stopPropagation(); handleBookingClick(b) }}
                                   style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
@@ -418,7 +418,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
             </div>
             <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 10, ...(isV5 ? { padding: '16px 20px' } : {}) }}>
               {pendingBookings.map((b) => (
-                <div key={b.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.primaryLight, border: `1px solid ${tv.primaryBorder}`, borderRadius: 4 }}>
+                <div key={b.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.pendingBg, border: `1px solid ${isV5 ? tv.pending : tv.primaryBorder}`, borderRadius: 4 }}>
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{b.services?.name || (isPt ? 'Serviço' : 'Service')}</div>
                     <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>

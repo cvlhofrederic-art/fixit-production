@@ -155,7 +155,7 @@ function DemandeModal({ listing, isPt, onClose, onSubmit, isV5 }: {
               <label className={isV5 ? 'v5-fl' : 'v22-label'}>{isPt ? 'Tipo de pedido' : 'Type de demande'}</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {(['achat', 'location'] as const).map(t => (
-                  <button key={t} onClick={() => setType(t)} className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, background: type === t ? tv.primary : tv.surface, color: type === t ? tv.text : tv.textMuted, border: `1px solid ${type === t ? tv.primary : tv.border}`, fontWeight: type === t ? 700 : 400 }}>
+                  <button key={t} onClick={() => setType(t)} className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, background: type === t ? tv.primaryFill : tv.surface, color: type === t ? tv.text : tv.textMuted, border: `1px solid ${type === t ? tv.primaryFill : tv.border}`, fontWeight: type === t ? 700 : 400 }}>
                     {t === 'achat' ? (isPt ? 'Compra' : 'Achat') : (isPt ? 'Aluguer' : 'Location')}
                   </button>
                 ))}

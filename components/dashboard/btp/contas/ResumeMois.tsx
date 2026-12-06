@@ -51,11 +51,11 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
           <div className="v5-st" style={{ marginBottom: 8 }}>{T.parCategorie}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="v5-btn v5-btn-sm" aria-pressed={filtres.categorie === null}
-              style={filtres.categorie === null ? { background: '#FFF8E1', borderColor: '#FFC107' } : undefined}
+              style={filtres.categorie === null ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)' } : undefined}
               onClick={() => onFiltres({ ...filtres, categorie: null })}>{T.toutes}</button>
             {resume.parCategorie.map(({ categorie, total, nombre }) => (
               <button key={categorie} type="button" className="v5-btn v5-btn-sm" aria-pressed={filtres.categorie === categorie}
-                style={filtres.categorie === categorie ? { background: '#FFF8E1', borderColor: '#FFC107', fontWeight: 600 } : undefined}
+                style={filtres.categorie === categorie ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)', fontWeight: 600 } : undefined}
                 onClick={() => basculerCategorie(categorie)}>
                 <span aria-hidden="true">{LIBELLES_CATEGORIE_CONTA[categorie].icone}</span> {LIBELLES_CATEGORIE_CONTA[categorie][langue]} · {euros(total, isPt)} ({nombre})
               </button>
@@ -80,7 +80,7 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
                 <tr key={p.cle} style={{ borderTop: '1px solid #F0F0F0' }}>
                   <td style={{ padding: '4px 6px' }}>
                     <button type="button" className="v5-btn v5-btn-sm" aria-pressed={filtres.employe === p.cle}
-                      style={filtres.employe === p.cle ? { background: '#FFF8E1', borderColor: '#FFC107' } : undefined}
+                      style={filtres.employe === p.cle ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)' } : undefined}
                       onClick={() => onFiltres({ ...filtres, employe: filtres.employe === p.cle ? null : p.cle })}>
                       {p.nom} ({p.nombre})
                     </button>
@@ -115,8 +115,8 @@ export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonl
           const mois = `${annee}-${String(i + 1).padStart(2, '0')}`
           const nom = new Date(Date.UTC(annee, i, 15)).toLocaleDateString(isPt ? 'pt-PT' : 'fr-FR', { month: 'short', timeZone: 'UTC' })
           const actif = mois === moisActif
-          let couleur = total > 0 ? '#FCD34D' : '#E5E7EB'
-          if (actif) couleur = '#F59E0B'
+          let couleur = total > 0 ? 'var(--tv-primary-fill, #FCD34D)' : '#E5E7EB'
+          if (actif) couleur = 'var(--tv-primary, #F59E0B)'
           return (
             <button key={mois} type="button" onClick={() => onMois(mois)} aria-current={actif ? 'date' : undefined}
               aria-label={`${nom} ${annee} : ${euros(total, isPt)}`} title={euros(total, isPt)}

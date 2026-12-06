@@ -304,7 +304,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
                 <div key={i} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
                   <div style={{
                     width: 32, height: 32, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0,
-                    background: msg.role === 'assistant' ? 'linear-gradient(135deg, #FFC107, #FFD54F)' : '#2C3E50',
+                    background: msg.role === 'assistant' ? 'linear-gradient(135deg, var(--tv-primary-fill, #FFC107), var(--tv-primary-fill, #FFD54F))' : '#2C3E50',
                     color: msg.role === 'user' ? '#fff' : undefined,
                   }}>
                     {msg.role === 'assistant' ? <LeaAvatar size={20} src={avatarLea} /> : '👤'}
@@ -312,7 +312,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
                   <div style={{
                     maxWidth: '80%', padding: '10px 14px', fontSize: 13, lineHeight: 1.6,
                     borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
-                    background: msg.role === 'user' ? tv.primary : tv.bg,
+                    background: msg.role === 'user' ? tv.primaryFill : tv.bg,
                     color: tv.text,
                   }}>
                     <div dangerouslySetInnerHTML={{ __html: formatMessage(msg.content) }} />
@@ -1072,7 +1072,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
           {/* Add expense form */}
           {showAddExpense && (
-            <div className="v5-card" style={{ marginBottom: '1rem', border: '2px solid #FFC107' }}>
+            <div className="v5-card" style={{ marginBottom: '1rem', border: '2px solid var(--tv-primary-border, #FFC107)' }}>
               <div className="v5-st">{isPt ? 'Nova despesa dedut\u00edvel' : 'Nouvelle charge déductible'}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div className="v5-fg">
@@ -1294,8 +1294,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '.5rem .65rem', borderRadius: 4,
-                    background: item.highlight ? '#FFF8E1' : '#F5F5F5',
-                    borderLeft: item.highlight ? '3px solid #FFC107' : 'none',
+                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5',
+                    borderLeft: item.highlight ? '3px solid var(--tv-primary-border, #FFC107)' : 'none',
                   }}>
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 600 }}>{item.title}</div>
@@ -1342,11 +1342,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   {formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#FFF8E1', borderRadius: 5, border: '1px solid #FFE082' }}>
+              <div style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
                 <div style={{ fontSize: 10, color: '#8B7D00', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Provisão aconselhada' : 'Provision conseillée'}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#F57C00' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tv-primary, #F57C00)' }}>
                   {formatEur(Math.max(0, isEntreprise ? impotRevenu * 0.25 : cotisationsSociales / 4))}
                 </div>
               </div>
@@ -1376,7 +1376,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 aria-pressed={tvaAutoActivate}
                 style={{
                   flexShrink: 0, width: 44, height: 24, borderRadius: 12,
-                  background: tvaAutoActivate ? '#FFC107' : '#E0E0E0',
+                  background: tvaAutoActivate ? 'var(--tv-toggle-on, #FFC107)' : '#E0E0E0',
                   border: 'none', cursor: tvaTogglingLoading ? 'not-allowed' : 'pointer',
                   position: 'relative', transition: 'background 0.2s',
                   opacity: tvaTogglingLoading ? 0.6 : 1,
