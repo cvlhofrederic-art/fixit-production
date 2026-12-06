@@ -76,8 +76,18 @@ describe('photos de chantier publiées (données réelles)', () => {
 })
 
 describe('photos des travaux de l’équipe sans lieu connu (fotos_equipa, données réelles)', () => {
-  // « Paredes » est aussi le nom commun (les murs) : une légende peut commencer par lui.
-  const LUGARES = CITIES.map((c) => c.name).filter((n) => n !== 'Paredes')
+  // Noms de lieu interdits : villes du site et leurs freguesias (noms composés découpés, parenthèses retirées), formes
+  // courtes d'usage, grandes villes hors de la zone. Mot entier, majuscule comprise : « telhado » n'est pas un lieu.
+  // « Paredes » est aussi le nom commun (les murs) : lieu seulement après une préposition (« em Paredes »).
+  const decouper = (nome: string) => nome.replace(/\s*\([^)]*\)/g, '').split(/,\s*|\s+e\s+/).map((n) => n.trim()).filter((n) => n.length >= 3)
+  const LUGARES = [...new Set([
+    ...CITIES.flatMap((c) => [c.name, ...c.freguesias]).flatMap(decouper),
+    'Gaia', 'Póvoa', 'Varzim', 'Tirso', 'Paços', 'Canaveses', 'Lisboa', 'Coimbra', 'Viseu', 'Guimarães', 'Barcelos', 'Famalicão', 'Viana do Castelo', 'Vila Real', 'Leiria', 'Faro',
+  ])].filter((n) => n !== 'Paredes')
+  const escapar = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+  const NOME_DE_LUGAR = new RegExp(String.raw`(?<!\p{L})(${LUGARES.map(escapar).join('|')})(?!\p{L})`, 'u')
+  const EM_PAREDES = /(?<!\p{L})(em|de|do|da|no|na|para)\s+Paredes(?!\p{L})/u
+  const temLugar = (texto: string) => /\b(distrito|concelho|freguesia)\b/i.test(texto) || NOME_DE_LUGAR.test(texto) || EM_PAREDES.test(texto)
   const PAGINAS = new Set(getAllPtSitemapUrls('https://vitfix.io').map((u) => u.url.replace('https://vitfix.io', '')))
 
   it('chaque entrée est complète et s’affiche : photo préparée, texte alternatif, légende, mois, date de mise en production', () => {
@@ -97,12 +107,18 @@ describe('photos des travaux de l’équipe sans lieu connu (fotos_equipa, donn�
     }
   })
 
-  it('jamais de lieu : ni ville du site, ni distrito, concelho ou freguesia, dans le texte alternatif ou la légende', () => {
+  it('la garde de lieu reconnaît un lieu (ville, forme courte, freguesia, grande ville, « em Paredes ») et laisse passer les murs', () => {
+    for (const exemplo of ['Telhado renovado em Gaia', 'Obra na Póvoa', 'Reboco numa moradia em Paredes', 'Moradia em Alpendorada', 'Capoto em Vila Nova de Gaia', 'Pintura em Lisboa', 'Obra no concelho']) {
+      expect(temLugar(exemplo), exemplo).toBe(true)
+    }
+    for (const exemplo of ['Paredes pintadas de branco', 'Parede rebocada com argamassa de cimento', 'Telhado com telha cerâmica nova', 'Pormenor da cumeeira']) {
+      expect(temLugar(exemplo), exemplo).toBe(false)
+    }
+  })
+
+  it('jamais de lieu : ni ville ou freguesia de la zone, ni grande ville, ni distrito, concelho ou freguesia, dans le texte alternatif ou la légende', () => {
     for (const f of EQUIPA) {
-      for (const texto of [f.foto_alt, f.legenda]) {
-        expect(texto, f.foto).not.toMatch(/\b(distrito|concelho|freguesia)\b/i)
-        for (const lugar of LUGARES) expect(texto.includes(lugar), `${lugar} dans « ${texto} »`).toBe(false)
-      }
+      for (const texto of [f.foto_alt, f.legenda]) expect(temLugar(texto), `lieu dans « ${texto} »`).toBe(false)
     }
   })
 

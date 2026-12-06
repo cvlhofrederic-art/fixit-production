@@ -11,7 +11,8 @@ import { servicosConcelhoLigados } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
 import { tituloServico, descricaoServico, fraseUrgenciasEncabecado, nomeDistrito, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
-import { avisPara, chantiersPara, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
+import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
 import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
@@ -131,7 +132,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   return (
     <div className="min-h-screen bg-warm-gray">
       {/* JSON-LD structured data */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
@@ -253,7 +254,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais dos últimos meses no concelho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
-                <article key={i} className="rounded-2xl bg-white border border-border/40 overflow-hidden">
+                <article key={cleChantier(c)} className="rounded-2xl bg-white border border-border/40 overflow-hidden">
                   {/* Photo réelle du chantier, au-dessus du texte qui la situe (lib/seo/fotos-obras.ts). */}
                   {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                   <div className="p-5 flex gap-4">

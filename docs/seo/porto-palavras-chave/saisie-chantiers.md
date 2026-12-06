@@ -112,7 +112,8 @@ dans `chantiers` : elle va dans `fotos_equipa`, une ligne par photo, et ne s'aff
 - Section « Trabalhos da equipa VITFIX » du hub (`components/seo/GaleriaTrabalhosEquipa.tsx`, entre les points forts et
   le bloc d'urgence), la plus récente d'abord, légende suivie du mois (« novembro de 2026 ») ; la plus récente devient
   l'og:image (JPEG de partage) et l'image du `Service` du hub ; la date du hub dans le sitemap suit `publicado` (jour de
-  la mise en production).
+  la mise en production) ; une modification visible plus tard (photo, légende, texte alternatif) se note dans
+  `atualizado`.
 - `mes` : mois de la photo (à défaut, celui de l'envoi WhatsApp) ; `foto_alt` (10 à 150 caractères) et `legenda` (10 à
   90) en portugais, **sans aucun lieu** (ni ville, ni distrito, concelho ou freguesia) ; une à trois pages par photo,
   celles du métier que la photo montre.

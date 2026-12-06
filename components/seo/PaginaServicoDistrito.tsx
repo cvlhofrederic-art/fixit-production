@@ -4,7 +4,7 @@ import { chantiersExibidosDistrito, paginasConcelhoDistrito, type ServicoDistrit
 import { PHONE_PT } from '@/lib/constants'
 import { descricaoServicoDistrito, dosDistritos, emConcelho, enumerar, nomeDistrito, nosDistritos } from '@/lib/seo/pt-meta'
 import { noServicoDistrito } from '@/lib/seo/pt-schemas'
-import { prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
+import { cleChantier, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, complementoPreco, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
 import FotoObra from './FotoObra'
 import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
@@ -84,7 +84,7 @@ export default function PaginaServicoDistrito({ servico }: Readonly<{ servico: S
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais da equipa na zona.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
-                <article key={i} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
+                <article key={cleChantier(c)} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
                   {/* Photo réelle du chantier, au-dessus du texte qui la situe et la décrit (lib/seo/fotos-obras.ts). */}
                   {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                   <div className="p-5 flex gap-4">

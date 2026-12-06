@@ -130,10 +130,10 @@ export function comChantiersGrelha(metier: string, cidade: string, data: string)
 
 /**
  * Hub métier qui affiche des photos des travaux de l'équipe (data/seo/local-proof.json, clé `fotos_equipa`) : la date de
- * mise en production de la plus récente (`publicado`) l'emporte.
+ * mise en production la plus récente (`publicado`, ou `atualizado` pour une photo ou un texte changés) l'emporte.
  */
 export function comFotosEquipa(caminho: string, data: string): string {
-  return maisRecente([data, ...fotosEquipaPara(caminho).map((f) => f.publicado).filter((d) => dataIsoValida(d))])
+  return maisRecente([data, ...fotosEquipaPara(caminho).flatMap((f) => [f.publicado, f.atualizado]).filter((d) => dataIsoValida(d))])
 }
 
 /** Lot 1 (phase 3) : date du lot 1 pour une page d'un métier d'urgence, sinon la date du groupe. */

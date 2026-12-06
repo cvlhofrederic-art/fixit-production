@@ -89,7 +89,7 @@ order by r.created_at desc;
 2. Un chantier sans `mes` ou sans `tipo` est ignoré par le code ; un avis sans `autorizacao: true` aussi.
 3. Commencer par les concelhos où il y a eu de l'activité ces douze derniers mois, même deux ou trois : ce sont les pages du lot A.
 4. Pour les couples métier x ville sans aucune donnée après extraction : règle du plan (section 9), redirection vers la page ville ou le hub métier, pas de remplissage. Décision à prendre lot par lot (`DECISION PROPRIETAIRE`).
-5. Photos des travaux de l'équipe dont le lieu n'est pas confirmé : clé `fotos_equipa`, `{ "foto", "foto_alt", "legenda", "mes", "paginas", "publicado" }`, affichées seulement sur les hubs métier listés dans `paginas`, sans aucun lieu dans les textes ; une entrée incomplète est ignorée. Procédure et règles : `docs/seo/porto-palavras-chave/saisie-chantiers.md`, section « Photos ».
+5. Photos des travaux de l'équipe dont le lieu n'est pas confirmé : clé `fotos_equipa`, `{ "foto", "foto_alt", "legenda", "mes", "paginas", "publicado" }` (et `atualizado` pour une modification visible ultérieure), affichées seulement sur les hubs métier listés dans `paginas`, sans aucun lieu dans les textes ; une entrée incomplète est ignorée. Procédure et règles : `docs/seo/porto-palavras-chave/saisie-chantiers.md`, section « Photos ».
 
 ## 3 bis. Pages de district (gel A0 levé le 20/10/2026)
 

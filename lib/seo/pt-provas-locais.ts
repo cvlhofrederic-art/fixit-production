@@ -88,8 +88,8 @@ export interface RevisaoConcelho {
 
 /**
  * Photo des travaux de l'équipe VITFIX dont le lieu n'est pas encore confirmé (galerie « Trabalhos da equipa VITFIX ») :
- * seulement sur des pages qui couvrent toute la zone (hubs métier, articles), jamais sur une page de ville ; ni la légende
- * ni le texte alternatif ne citent de lieu. Quand le propriétaire donne le lieu, le chantier entre dans `chantiers`.
+ * seulement sur les hubs métier, qui couvrent toute la zone, jamais sur une page de ville ; ni la légende ni le texte
+ * alternatif ne citent de lieu. Quand le propriétaire donne le lieu, le chantier entre dans `chantiers`.
  */
 export interface FotoEquipa {
   /** Photo préparée par scripts/seo/preparar-fotos-obras.mjs : /images/obras/<nome>-<largeur>.webp, la plus grande. */
@@ -100,10 +100,12 @@ export interface FotoEquipa {
   legenda: string
   /** Mois de la photo (AAAA-MM). */
   mes: string
-  /** Pages qui l'affichent : chemins /pt/…/ (hubs métier, articles). */
+  /** Hubs qui l'affichent (1 à 3) : chemins /pt/perto-de-mim/<metier>/. */
   paginas: string[]
   /** Jour de mise en production (AAAA-MM-JJ) : date de ces pages dans le sitemap. */
   publicado: string
+  /** Jour d'une modification visible ultérieure (photo, légende, texte alternatif), s'il y en a une. */
+  atualizado?: string
 }
 
 interface ProvasLocais {
@@ -128,6 +130,9 @@ export function todosChantiersPara(metier: string, cidade: string): Chantier[] {
     .filter((c) => c.metier === metier && c.cidade === cidade && chantierValido(c))
     .sort((a, b) => b.mes.localeCompare(a.mes))
 }
+
+/** Clé React stable d'un chantier affiché dans une liste (jamais son rang). */
+export const cleChantier = (c: Pick<Chantier, 'cidade' | 'freguesia' | 'mes' | 'tipo'>) => [c.cidade, c.freguesia ?? '', c.mes, c.tipo].join('|')
 
 /** Chantiers réels d'un métier dans une ville, du plus récent au plus ancien, 5 au plus. */
 export function chantiersPara(metier: string, cidade: string): Chantier[] {
