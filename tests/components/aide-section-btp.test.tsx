@@ -2,7 +2,8 @@
  * Aide du tableau de bord BTP (pro_societe), constat coquille-6 de l'audit du 11/11/2026 : le téléphone affiché était
  * un numéro d'exemple, l'adresse n'était pas celle du site, et « Ouvrir un ticket » annonçait « Ticket créé — réponse
  * sous 24h » sans rien transmettre. Pour une société BTP, l'Aide donne l'adresse de contact du site
- * (lib/constants.ts) et le bouton ouvre un e-mail vers elle. L'artisan, qui reçoit le même écran, est inchangé.
+ * (lib/constants.ts) et le bouton ouvre un e-mail vers elle. L'artisan, qui reçoit le même écran, a reçu la même
+ * correction le 06/12/2026 : tests/components/aide-section-artisan.test.tsx.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -73,16 +74,5 @@ describe('Aide — société BTP', () => {
     const lien = new URL(lieu.navigations[0])
     expect(lien.pathname).toBe(CONTACT_EMAIL)
     expect(lien.searchParams.get('subject')).toBe('Pedido de assistência: empresa de construção')
-  })
-})
-
-describe('Aide — artisan (même écran), inchangée', () => {
-  it('garde son contenu et son bouton tels quels', () => {
-    const { container } = render(<AideSection navigateTo={vi.fn()} orgRole="artisan" />)
-    expect(container.textContent).toContain('support@vitfix.io')
-    expect(container.textContent).toContain('04 91 00 00 00')
-    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir un ticket' }))
-    expect(mocks.toastInfo).toHaveBeenCalledWith('Ticket créé — réponse sous 24h')
-    expect(lieu.navigations).toEqual([])
   })
 })

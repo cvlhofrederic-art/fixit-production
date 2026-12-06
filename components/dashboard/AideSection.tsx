@@ -45,8 +45,8 @@ const FAQ_ITEMS_SOCIETE_PT = [
   { q: 'Como contactar o suporte?', a: 'E-mail: support@vitfix.io • Chat Fixy 24/7 (botão amarelo em baixo à direita).' },
 ]
 
-// Société BTP : la réponse « contacter le support » donne l'adresse de contact du site (lib/constants.ts), sans le
-// numéro d'exemple. Le tableau de bord artisan, qui affiche aussi la FAQ « société », garde la sienne (règle n° 1).
+// Design V5 (société BTP depuis l'audit du 11/11/2026, artisan depuis le 06/12/2026) : la réponse « contacter le
+// support » donne l'adresse de contact du site (lib/constants.ts), sans le numéro d'exemple.
 const REPONSE_SUPPORT_BTP: Record<string, string> = {
   'Comment contacter le support ?': `Email : ${CONTACT_EMAIL} • Chat Fixy 24/7 (bouton jaune en bas à droite).`,
   'Como contactar o suporte?': `E-mail: ${CONTACT_EMAIL} • Chat Fixy 24/7 (botão amarelo em baixo à direita).`,
@@ -56,9 +56,18 @@ const faqSocieteBtp = (items: typeof FAQ_ITEMS_SOCIETE_FR) =>
 const FAQ_ITEMS_BTP_FR = faqSocieteBtp(FAQ_ITEMS_SOCIETE_FR)
 const FAQ_ITEMS_BTP_PT = faqSocieteBtp(FAQ_ITEMS_SOCIETE_PT)
 
-/** Société BTP : « Ouvrir un ticket » ouvre un e-mail vers l'adresse de contact du site, au lieu d'un faux accusé de réception. */
-function ecrireAuSupport(isPt: boolean) {
-  const objet = isPt ? 'Pedido de assistência: empresa de construção' : 'Demande d’assistance — Société BTP'
+/** Objet de l'e-mail au support, selon le côté (société BTP ou artisan) et la langue. */
+const OBJET_DEMANDE_SUPPORT = {
+  btp: { pt: 'Pedido de assistência: empresa de construção', fr: 'Demande d’assistance — Société BTP' },
+  artisan: { pt: 'Pedido de assistência: profissional', fr: 'Demande d’assistance — Artisan' },
+} as const
+
+/**
+ * Design V5 (société BTP et artisan) : « Ouvrir un ticket » ouvre un e-mail vers l'adresse de contact du site, au lieu
+ * d'un faux accusé de réception (« Ticket créé — réponse sous 24h » sans rien transmettre).
+ */
+function ecrireAuSupport(isPt: boolean, estBtp: boolean) {
+  const objet = OBJET_DEMANDE_SUPPORT[estBtp ? 'btp' : 'artisan'][isPt ? 'pt' : 'fr']
   window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(objet)}`
 }
 
@@ -71,7 +80,7 @@ export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSec
   const isV5 = isSociete
   const tv = useThemeVars(isV5)
   const FAQ_ITEMS = isSociete
-    ? (estBtp ? (isPt ? FAQ_ITEMS_BTP_PT : FAQ_ITEMS_BTP_FR) : (isPt ? FAQ_ITEMS_SOCIETE_PT : FAQ_ITEMS_SOCIETE_FR))
+    ? (isPt ? FAQ_ITEMS_BTP_PT : FAQ_ITEMS_BTP_FR)
     : (isPt ? FAQ_ITEMS_ARTISAN_PT : FAQ_ITEMS_ARTISAN_FR)
 
   // ═══════════════════════════════════════════════════════
@@ -123,11 +132,10 @@ export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSec
         <div className="v5-card" style={{ marginTop: '1rem' }}>
           <div className="v5-st">{isPt ? 'Contacto de suporte' : 'Contact support'}</div>
           <div style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
-            {isPt ? 'E-mail:' : 'Email :'} <strong>{estBtp ? CONTACT_EMAIL : 'support@vitfix.io'}</strong><br />
-            {!isPt && !estBtp && <>Tél : <strong>04 91 00 00 00</strong><br /></>}
+            {isPt ? 'E-mail:' : 'Email :'} <strong>{CONTACT_EMAIL}</strong><br />
             {isPt ? 'Chat Fixy 24/7 (botão amarelo em baixo à direita)' : 'Chat Fixy 24/7 (bouton jaune en bas à droite)'}
           </div>
-          <button className="v5-btn v5-btn-p" style={{ marginTop: 10 }} onClick={() => (estBtp ? ecrireAuSupport(isPt) : toast.info(isPt ? 'Pedido criado: resposta em 24 h' : 'Ticket créé — réponse sous 24h'))}>{isPt ? 'Abrir pedido de suporte' : 'Ouvrir un ticket'}</button>
+          <button className="v5-btn v5-btn-p" style={{ marginTop: 10 }} onClick={() => ecrireAuSupport(isPt, estBtp)}>{isPt ? 'Abrir pedido de suporte' : 'Ouvrir un ticket'}</button>
         </div>
       </div>
     )
