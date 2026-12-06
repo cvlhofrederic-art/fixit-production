@@ -36,6 +36,7 @@ import {
   lireConta,
   lireFichiers,
   lireMembres,
+  lireNifSociete,
   nomDeLaFiche,
   nomDuCompte,
   refusConcurrent,
@@ -45,6 +46,7 @@ import {
   refusContas,
   refusTailleEnvoi,
   retirerDuSeau,
+  colonneNifAbsente,
   tableAbsente,
   type AccesContas,
 } from '@/lib/btp/contas-serveur'
@@ -57,7 +59,8 @@ import type { MembreEspace } from '@/lib/btp/documents-salaries-serveur'
 //                                 le formulaire). &liens=1 : chaque justificatif avec son adresse signée (archive du mois).
 //          ?annee=AAAA          : les totaux des douze mois (date et valeur seulement, lues page par page).
 //   POST   multipart            : nouvelle conta — champs date, categorie, valeur, fournisseur?, description?,
-//                                 chantierId?, payePar, membreId? (gestion seulement), et 0 à 6 fichiers « fichier ».
+//                                 chantierId?, payePar, membreId? (gestion seulement), nifEmpresa? (« false » : talão
+//                                 sans le NIF de la société ; migration 20261206c), et 0 à 6 fichiers « fichier ».
 //   PATCH  JSON                 : { id, action: 'modifier', conta } · { id, action: 'rembourser', date? } ·
 //                                 { id, action: 'annuler_remboursement' } (ces deux-là : gestion seulement).
 //   DELETE ?id=                 : retrait d'une conta et de ses justificatifs.
@@ -87,7 +90,8 @@ function requeteVisible(acces: AccesContas, visibilite: string | null, colonnes:
 }
 
 async function reponseMois(acces: AccesContas, mois: string, liens: boolean): Promise<NextResponse> {
-  const membres = await lireMembres(acces.societeId)
+  // NIF de la société à donner en caisse : rappelé dans le formulaire (case « Fatura com o NIF da empresa »).
+  const [membres, nifSociete] = await Promise.all([lireMembres(acces.societeId), lireNifSociete(acces.societeId)])
   const visibilite = filtreVisibilite(acces, ficheDuCompte(acces, membres))
   const { de, a } = bornesDuMois(mois)
   const { data, error } = await requeteVisible(acces, visibilite, '*', de, a)
@@ -96,7 +100,9 @@ async function reponseMois(acces: AccesContas, mois: string, liens: boolean): Pr
   if (error) throw new Error(`contas illisibles : ${error.message}`)
   const lignes = (data ?? []) as unknown as LigneConta[]
   const contas = (await contasPourEcran(acces, lignes)).sort(comparerContas)
-  const corps: Record<string, unknown> = { disponible: true, gestion: acces.gestion, contas, plafondAtteint: lignes.length >= PLAFOND_CONTAS_LECTURE }
+  const corps: Record<string, unknown> = {
+    disponible: true, gestion: acces.gestion, contas, plafondAtteint: lignes.length >= PLAFOND_CONTAS_LECTURE, nifSociete,
+  }
   if (acces.gestion) {
     corps.membres = nomsDesMembres(membres)
     corps.chantiers = await lireChantiersOuverts(acces.societeId)
@@ -193,6 +199,16 @@ const colonnesDeLaSaisie = (saisie: ContaSaisie) => ({
   description: saisie.description, chantier_id: saisie.chantierId, paye_par: saisie.payePar,
 })
 
+/**
+ * nif_empresa, seulement quand la saisie change la valeur actuelle (`avant` : vrai pour une nouvelle conta, comme la
+ * colonne par défaut) : tant que la migration 20261206c n'est pas appliquée, une conta « avec NIF » s'enregistre sans
+ * nommer la colonne ; seule une case décochée la nomme, et le refus dit alors ce qui manque (nif_indisponible).
+ */
+const colonneNif = (saisie: ContaSaisie, avant: boolean) => (saisie.nifEmpresa === avant ? {} : { nif_empresa: saisie.nifEmpresa })
+
+/** La modification dit-elle la case ? Absente, nulle ou vide, le schéma la lirait « avec NIF ». */
+const caseNifEnvoyee = (brute: Record<string, unknown>) => brute.nifEmpresa !== undefined && brute.nifEmpresa !== null && brute.nifEmpresa !== ''
+
 /** Champs et justificatifs d'une nouvelle conta, contrôlés ; ou la réponse de refus. */
 async function lireEnvoi(request: NextRequest): Promise<{ saisie: ContaSaisie; fichiers: FichierControle[] } | NextResponse> {
   let formulaire: FormData
@@ -208,6 +224,7 @@ async function lireEnvoi(request: NextRequest): Promise<{ saisie: ContaSaisie; f
   const saisie = contaSchema.safeParse({
     date: champ('date'), categorie: champ('categorie'), valeur: champ('valeur'), fournisseur: champ('fournisseur'),
     description: champ('description'), chantierId: champ('chantierId'), payePar: champ('payePar'), membreId: champ('membreId'),
+    nifEmpresa: champ('nifEmpresa'),
   })
   if (!saisie.success) return refusContas(400, 'saisie_invalide')
 
@@ -231,9 +248,10 @@ async function enregistrerConta(acces: AccesContas, saisie: ContaSaisie, fichier
 
   const id = crypto.randomUUID()
   const { data, error } = await supabaseAdmin.from(TABLE_CONTAS)
-    .insert({ id, owner_id: acces.societeId, auteur_id: acces.user.id, ...personne, ...colonnesDeLaSaisie(saisie) })
+    .insert({ id, owner_id: acces.societeId, auteur_id: acces.user.id, ...personne, ...colonnesDeLaSaisie(saisie), ...colonneNif(saisie, true) })
     .select('*').single()
   if (tableAbsente(error)) return refusContas(503, 'migration_requise')
+  if (colonneNifAbsente(error)) return refusContas(503, 'nif_indisponible')
   if (error) throw new Error(`enregistrement de la conta : ${error.message}`)
   try {
     await deposerFichiersConta(acces.societeId, id, fichiers)
@@ -293,6 +311,8 @@ async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, br
   if (personne instanceof NextResponse) return personne
   return {
     ...colonnesDeLaSaisie(saisie.data),
+    // Envoi sans la case (écran d'avant le 06/12/2026, encore ouvert) : la valeur en base est gardée, jamais remise à vrai.
+    ...(caseNifEnvoyee(brute) ? colonneNif(saisie.data, conta.nif_empresa !== false) : {}),
     // Payée par la société : plus rien à rembourser.
     ...(saisie.data.payePar === 'societe' ? { rembourse_le: null } : {}),
     ...(personne ?? {}),
@@ -322,6 +342,7 @@ async function ecrireModification(acces: AccesContas, conta: LigneConta, demande
   else if (passeSociete) requete = requete.is('rembourse_le', null)
   if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
   const { data, error } = await requete.select('*').maybeSingle()
+  if (colonneNifAbsente(error)) return refusContas(503, 'nif_indisponible')
   if (error) throw new Error(`modification de la conta : ${error.message}`)
   if (!data) return refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
   return data as LigneConta
