@@ -402,6 +402,9 @@
 .v5-app.dn-app .v5-tgl input:checked + .sl:before { transform: translateX(20px); }
 .v5-app.dn-app .v5-tgl input:disabled + .sl { opacity: .38; cursor: not-allowed; }
 .v5-app.dn-app .v5-tgl input:focus-visible + .sl { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+/* Page Modules de l'artisan (ModulesArtisan) : interrupteurs allumés au vert par --tv-toggle-on, comme ceux de l'écran
+   Modules des autres rôles ; leur anneau orange du Rétro devient celui des autres interrupteurs. */
+.v5-app.dn-app .ma-tgl input:focus-visible + .ma-sl { box-shadow: none; outline: 2px solid var(--dn-ink); outline-offset: 2px; }
 
 /* Dépôt de fichiers, galeries, questions fréquentes */
 .v5-app.dn-app .v5-upload { border: 1.5px dashed #DDB52C; border-radius: 16px; background: #FFFDF3; color: #8A6500; font-size: 13px; font-weight: 600; }
