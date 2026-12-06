@@ -18,11 +18,13 @@ import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
 import { useDesignPro } from '@/hooks/useDesignPro'
+import { definirCompteDesignPro } from '@/lib/design-pro/preference'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
-import type { IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+import type { CreationDemandee, IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
+import FilAriane from '@/components/dashboard/nouveau/FilAriane'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
@@ -55,7 +57,7 @@ import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 // Section loading spinner — shown while JS chunks load
 const SectionLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200 }}>
-    <div style={{ width: 24, height: 24, border: '3px solid #E0E0E0', borderTopColor: '#FFC107', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+    <div style={{ width: 24, height: 24, border: '3px solid #E0E0E0', borderTopColor: 'var(--tv-primary-border, #FFC107)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
   </div>
 )
 
@@ -214,12 +216,17 @@ function DashboardPage() {
   const [notifLoading, setNotifLoading] = useState(false)
   const [activePage, setActivePage] = useState(() => searchParams?.get('p') || 'home')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  // Formulaire demandé par la recherche rapide (Nova obra, Nova equipa, Registar horas) : l'écran l'ouvre quand il est prêt.
+  const [creationDemandee, setCreationDemandee] = useState<CreationDemandee | null>(null)
+  const creationServie = useCallback(() => setCreationDemandee(null), [])
 
   // ── Sync URL → state on browser back/forward ──
   useEffect(() => {
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search)
       setActivePage(params.get('p') || 'home')
+      // Comme navigateTo : une demande de la recherche rapide pas encore servie ne survit pas à Précédent/Suivant.
+      setCreationDemandee(null)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -389,6 +396,8 @@ function DashboardPage() {
   /** Central data loader — initializes state across all hooks */
   const loadDashboardData = async (user: User) => {
     if (!user) { router.push(`/${locale}/auth/login`); return }
+    // Design choisi par ce compte (Mon profil) : connu avant que la coquille s'affiche (écran de chargement neutre).
+    definirCompteDesignPro(user.id)
 
     const role = user.app_metadata?.role || 'artisan'
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role)) {
@@ -608,6 +617,8 @@ function DashboardPage() {
     window.scrollTo(0, 0)
     setActivePage(page)
     setSidebarOpen(false)
+    // Une demande de formulaire de la recherche rapide qui n'a pas été servie ne survit pas à un changement d'écran.
+    setCreationDemandee(null)
     if (page === 'devis') setShowDevisForm(false)
     if (page === 'factures') setShowFactureForm(false)
     // Push URL without full page reload — enables back/forward + bookmarks
@@ -828,7 +839,7 @@ function DashboardPage() {
   })
   const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
-    executerActionRapide(id, { navigateTo, openDevisForm, openFactureForm, setShowNewRdv })
+    executerActionRapide(id, { navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee })
   }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv])
   const [confirmerSortie, setConfirmerSortie] = useState(false)
   const demanderDeconnexion = useCallback(() => setConfirmerSortie(true), [])
@@ -1145,6 +1156,11 @@ function DashboardPage() {
 
       {/* ══════════ CONTENT ══════════ */}
       <main className={isV5 ? 'v5-ct' : 'flex-1 overflow-y-auto p-6'} style={isV5 ? undefined : { background: 'var(--v22-bg)' }}>
+
+          {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design). */}
+          {nouveauDesign && (
+            <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
+          )}
 
           {/* ────── HOME ────── */}
           {activePage === 'home' && (
@@ -1523,7 +1539,8 @@ function DashboardPage() {
           {/* ────── ÉQUIPES (Société BTP) ────── */}
           {activePage === 'equipes' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas equipas' : 'Erreur dans les équipes'} locale={isPt ? 'pt' : 'fr'}>
-            <EquipesBTPV2 artisan={artisan!} orgRole={orgRole} />
+            <EquipesBTPV2 artisan={artisan!} orgRole={orgRole}
+              creationDemandee={creationDemandee === 'equipe'} creationServie={creationServie} />
             </FiletSocieteBtp>
           )}
 
@@ -1532,7 +1549,8 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
             <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
               gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
-              depensesVisibles={isProGerant || proCanWrite('compta_btp')} />
+              depensesVisibles={isProGerant || proCanWrite('compta_btp')}
+              creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie} />
             </FiletSocieteBtp>
           )}
 
@@ -1567,7 +1585,8 @@ function DashboardPage() {
           {activePage === 'pointage' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no registo de horas' : 'Erreur dans le pointage'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <PointageGeoSection artisan={artisan!} orgRole={orgRole} />
+              <PointageGeoSection artisan={artisan!} orgRole={orgRole}
+                saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1944,7 +1963,7 @@ function DashboardPage() {
 
       {/* ── Fullscreen Image Viewer (artisan) ── */}
       {dashMsgFullscreenImg && (
-        <div className="fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)}>
+        <div className="dn-sombre fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)}>
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>
@@ -2129,7 +2148,7 @@ function DashboardPage() {
                   placeholder={dashMsgRecording ? `🔴 ${t('proDash.msg.recording')}` : t('proDash.msg.placeholder')}
                   aria-label="Écrire un message"
                   disabled={dashMsgRecording}
-                  className="flex-1 border border-[#E0E0E0] rounded px-3 py-2 text-xs focus:outline-none focus:border-[#FFC107] disabled:bg-gray-50"
+                  className="flex-1 border border-[#E0E0E0] rounded px-3 py-2 text-xs focus:outline-none focus:border-[color:var(--tv-primary,#FFC107)] disabled:bg-gray-50"
                 />
                 {/* Send button */}
                 <button
@@ -2177,7 +2196,7 @@ function DashboardPage() {
               <button
                 type="button"
                 onClick={handleGoToConvertedFacture}
-                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#FFC107', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
+                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: 'var(--tv-primary-fill, #FFC107)', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
                 autoFocus
               >
                 {isPt ? 'Ir para a fatura' : 'Aller à la facture'}

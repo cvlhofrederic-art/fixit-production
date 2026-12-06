@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'r
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
+import { garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
 import { useGrandEcran, useMenuReduit, useRubriquesRepliees } from './reglages-affichage'
@@ -49,6 +50,8 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   const grandEcran = useGrandEcran()
   // Le menu réduit n'existe que sur grand écran : dans le tiroir, le réglage de l'ordinateur ne change rien.
   const mini = reduit && grandEcran
+  // Tiroir ouvert (petit écran) : la page est sous le voile, Tab reste dans le menu.
+  const tiroir = ouvert && !grandEcran
   const [bulle, setBulle] = useState<Bulle | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
@@ -91,6 +94,8 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
 
   /** Bulle du libellé : menu réduit, ou libellé coupé faute de place. */
   const montrerBulle = (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    // Pas de bulle dans le tiroir : libellés en entier, et rien ne surgit quand il s'ouvre sur l'écran en cours.
+    if (!grandEcran) { setBulle(null); return }
     const element = e.currentTarget
     const libelle = element.querySelector<HTMLElement>('.dn-l')
     const coupe = !!libelle && libelle.scrollWidth > libelle.clientWidth + 1
@@ -106,7 +111,16 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   }
 
   return (
-    <aside id="dn-menu-principal" ref={asideRef} className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`} aria-label="Menu principal">
+    <aside
+      id="dn-menu-principal"
+      ref={asideRef}
+      className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`}
+      aria-label="Menu principal"
+      onKeyDown={tiroir ? garderLeFocusDans : undefined}
+      // Tiroir fermé (petit écran) : hors d'atteinte dès la fermeture, pendant qu'il glisse hors de l'écran ; le focus
+      // ne peut pas y revenir (la recherche rapide ouverte depuis le tiroir le rend alors au bouton du menu).
+      inert={!grandEcran && !ouvert}
+    >
       <button type="button" className="dn-brand" onClick={() => ouvrir('home')} aria-label={isPt ? 'Vitfix, ir para o Painel' : 'Vitfix, aller au tableau de bord'}>
         <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>
         <span className="dn-logo-mini" aria-hidden="true">V<b>F</b></span>
@@ -183,20 +197,23 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
         })}
       </nav>
 
-      <div className="dn-side-foot">
-        <button
-          type="button"
-          className="dn-item"
-          data-libelle={libelleReduire}
-          aria-label={libelleReduire}
-          onClick={() => { cacherBulle(); basculerReduit() }}
-          onMouseEnter={montrerBulle}
-          onMouseLeave={cacherBulle}
-        >
-          {reduit ? <PanelLeftOpen className="dn-i" aria-hidden="true" /> : <PanelLeftClose className="dn-i" aria-hidden="true" />}
-          <span className="dn-l">{libelleReduire}</span>
-        </button>
-      </div>
+      {/* « Réduire le menu » : grand écran seulement (le tiroir n'a pas de menu réduit). */}
+      {grandEcran && (
+        <div className="dn-side-foot">
+          <button
+            type="button"
+            className="dn-item"
+            data-libelle={libelleReduire}
+            aria-label={libelleReduire}
+            onClick={() => { cacherBulle(); basculerReduit() }}
+            onMouseEnter={montrerBulle}
+            onMouseLeave={cacherBulle}
+          >
+            {reduit ? <PanelLeftOpen className="dn-i" aria-hidden="true" /> : <PanelLeftClose className="dn-i" aria-hidden="true" />}
+            <span className="dn-l">{libelleReduire}</span>
+          </button>
+        </div>
+      )}
 
       {bulle && (
         <div className="dn-tip" role="tooltip" style={{ left: bulle.gauche, top: bulle.haut }}>{bulle.texte}</div>

@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import type { ModCategory } from '@/hooks/useModuleCategories'
 import { ROLE_LABELS, type ProTeamRole } from '@/lib/permissions'
 import { sectionDuModule } from '@/components/dashboard/menu-pro/menu-btp'
-import { actionsRapides, menuDuNouveauDesign, type IdActionRapide, type RoleMenu } from './menu-nouveau'
+import { actionsRapides, menuDuNouveauDesign, type CreationDemandee, type IdActionRapide, type RoleMenu } from './menu-nouveau'
 
 interface ParametresMenuNouveau {
   orgRole: RoleMenu
@@ -39,7 +39,7 @@ export function useMenuNouveau(p: ParametresMenuNouveau) {
     })
     // Un artisan et un gérant créent librement ; un salarié, seulement là où la matrice lui donne l'écriture.
     const peutModifier = (module: string) => orgRole !== 'pro_societe' || isProGerant || proCanWrite(module)
-    return { ...menu, actions: actionsRapides(isPt, menu.groupes, peutModifier) }
+    return { ...menu, actions: actionsRapides(orgRole, isPt, menu.groupes, peutModifier) }
   }, [
     orgRole, isPt, isModuleEnabled, enAttente, nonLus, isProGerant, proCanAccess, proCanWrite, categories,
     salarieDeTerrain, espaceSalarie, nouveauxDocuments, definitionsModules,
@@ -64,13 +64,35 @@ interface OutilsActionRapide {
   openDevisForm: () => void
   openFactureForm: () => void
   setShowNewRdv: (v: boolean) => void
+  /** Demande à l'écran de la société BTP (Obras, Equipas, Registo de horas) d'ouvrir son formulaire, une fois affiché. */
+  demanderCreation: (creation: CreationDemandee) => void
+}
+
+/** Écran de la société BTP qui ouvre chaque formulaire demandé par une action rapide. */
+const ECRAN_DE_LA_CREATION: Record<CreationDemandee, string> = {
+  chantier: 'chantiers',
+  equipe: 'equipes',
+  heures: 'pointage',
+}
+
+const CREATION_DE_L_ACTION: Partial<Record<IdActionRapide, CreationDemandee>> = {
+  nouveau_chantier: 'chantier',
+  nouvelle_equipe: 'equipe',
+  saisir_heures: 'heures',
 }
 
 /**
  * Lance une action rapide comme les boutons de l'accueil : l'écran s'ouvre d'abord (ce qui referme un formulaire
- * resté ouvert), puis le formulaire vierge.
+ * resté ouvert), puis le formulaire vierge. Pour Obras, Equipas et Registo de horas, l'écran ouvre lui-même son
+ * formulaire quand il est prêt (navigateTo efface toute demande précédente, la nouvelle est posée après).
  */
 export function executerActionRapide(id: IdActionRapide, outils: OutilsActionRapide): void {
+  const creation = CREATION_DE_L_ACTION[id]
+  if (creation) {
+    outils.navigateTo(ECRAN_DE_LA_CREATION[creation])
+    outils.demanderCreation(creation)
+    return
+  }
   if (id === 'nouveau_rdv') {
     outils.setShowNewRdv(true)
     outils.navigateTo('calendar')

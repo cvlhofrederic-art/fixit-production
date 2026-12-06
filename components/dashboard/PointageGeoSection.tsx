@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
@@ -21,11 +21,42 @@ import { OngletHistorique } from './btp/pointage/OngletHistorique'
 
 type Onglet = 'pointer' | 'affectations' | 'historique'
 
-export function PointageGeoSection({ artisan }: { artisan: Artisan; orgRole?: string }) {
+export function PointageGeoSection({ artisan, saisieDemandee = false, saisieServie }: {
+  artisan: Artisan
+  orgRole?: string
+  /**
+   * « Registar horas » de la recherche rapide (nouveau design, 06/12/2026) : le gérant arrive sur Historique, saisie à la
+   * main ouverte ; un salarié sur son onglet Pointer. Le gérant qui a des affectations modifiées et pas encore
+   * enregistrées reste sur Affectations, pour ne pas les perdre. saisieServie prévient le tableau de bord que la demande
+   * est prise (ou sans objet : registo de horas illisible, affectations à enregistrer).
+   */
+  saisieDemandee?: boolean
+  saisieServie?: () => void
+}) {
   const isPt = useLocale() === 'pt'
   const { contexte, chargement, erreur, recharger, envoyer } = useContextePointage()
   const [onglet, setOnglet] = useState<Onglet>('pointer')
+  // Saisie à la main demandée à l'onglet Historique (gérant), le temps qu'il l'ouvre.
+  const [saisieHistorique, setSaisieHistorique] = useState(false)
+  // Affectations modifiées mais pas enregistrées (signalées par l'onglet) : quitter l'onglet les perdrait.
+  const [affectationsNonEnregistrees, setAffectationsNonEnregistrees] = useState(false)
   const gerant = contexte?.gerant === true
+
+  const servirLaSaisie = useEffectEvent(() => {
+    if (contexte?.gerant === true) {
+      if (onglet !== 'affectations' || !affectationsNonEnregistrees) {
+        setOnglet('historique')
+        setSaisieHistorique(true)
+      }
+    } else if (contexte) {
+      setOnglet('pointer')
+    }
+    saisieServie?.()
+  })
+  // Attend la fin du chargement : on ne sait qu'alors si le compte est gérant.
+  useEffect(() => {
+    if (saisieDemandee && !chargement) servirLaSaisie()
+  }, [saisieDemandee, chargement])
 
   const onglets: Array<[Onglet, string]> = [
     ['pointer', isPt ? 'Registar ponto' : 'Pointer'],
@@ -85,9 +116,12 @@ export function PointageGeoSection({ artisan }: { artisan: Artisan; orgRole?: st
             reglageDisponible={contexte.reglageDisponible}
             envoyer={envoyer}
             onModifie={recharger}
+            signalerNonEnregistre={setAffectationsNonEnregistrees}
           />
         )}
-        {gerant && onglet === 'historique' && <OngletHistorique artisan={artisan} isPt={isPt} />}
+        {gerant && onglet === 'historique' && (
+          <OngletHistorique artisan={artisan} isPt={isPt} saisieDemandee={saisieHistorique} saisieServie={() => setSaisieHistorique(false)} />
+        )}
       </>
     )
   }

@@ -97,7 +97,7 @@ vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() })
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
 import { droitsSimules, proprietesRecues, remettreDroitsSimules } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
-import { CLE_DESIGN_PRO, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
+import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
 
@@ -171,10 +171,11 @@ function sectionsAffichees(container: HTMLElement): string[] {
 
 /**
  * Les deux designs du tableau de bord (06/12/2026) : le nouveau, par défaut, et le Rétro (la coquille V5 d'avant),
- * choisi dans Mon profil et rangé dans le stockage du navigateur. Les cas qui lisent le menu sont joués dans les deux.
+ * choisi dans Mon profil et rangé dans le stockage du navigateur pour le compte connecté (ici compte-1, l'utilisateur
+ * de tous les cas). Les cas qui lisent le menu sont joués dans les deux.
  */
 const DESIGNS: DesignPro[] = ['nouveau', 'retro']
-const choisirDesign = (design: DesignPro) => localStorage.setItem(CLE_DESIGN_PRO, design)
+const choisirDesign = (design: DesignPro) => localStorage.setItem(cleDesignPro('compte-1'), design)
 
 /** Identifiants des entrées du menu du nouveau design, tous groupes confondus, dans l'ordre du menu. */
 function entreesDuMenuNouveau(): string[] {
@@ -829,6 +830,25 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     act(() => { lancer('nouveau_rdv') })
     expect(reservations.setShowNewRdv).toHaveBeenCalledWith(true)
     expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+  })
+
+  it('« Saisir des heures » pas encore servie, puis Précédent et Suivant : la saisie ne se rouvre pas', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+    const pointageAffiche = () => sectionsAffichees(container).some((source) => source.includes('PointageGeoSection'))
+
+    act(() => { lancer('saisir_heures') })
+    expect(pointageAffiche()).toBe(true)
+    expect(proprietesRecues(mocks.etat, 'PointageGeoSection')).toMatchObject({ saisieDemandee: true })
+
+    // Précédent avant que l'écran ait servi la demande (l'écran simulé ne la sert jamais), puis Suivant.
+    window.location.search = ''
+    act(() => { fireEvent.popState(window) })
+    expect(pointageAffiche()).toBe(false)
+    window.location.search = '?p=pointage'
+    act(() => { fireEvent.popState(window) })
+    expect(pointageAffiche()).toBe(true)
+    expect(proprietesRecues(mocks.etat, 'PointageGeoSection')).toMatchObject({ saisieDemandee: false })
   })
 
   it('téléphone : le bouton menu de l’en-tête ouvre le menu, qui se referme de lui-même', async () => {

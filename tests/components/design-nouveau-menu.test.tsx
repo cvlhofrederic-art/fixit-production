@@ -223,22 +223,58 @@ describe('actions rapides', () => {
     { id: 'g', nom: 'G', entrees: ids.map((id) => ({ id, section: id, libelle: id })) },
   ]
 
+  const ids = (liste: ReturnType<typeof actionsRapides>) => liste.map((action) => action.id)
+  const outilsVides = () => ({
+    navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn(), demanderCreation: vi.fn(),
+  })
+
   it('seulement pour un module au menu que le compte peut modifier, dans l’ordre devis, facture, rendez-vous', () => {
-    const ids = (liste: ReturnType<typeof actionsRapides>) => liste.map((action) => action.id)
-    expect(ids(actionsRapides(false, groupes(['calendar', 'factures', 'devis']), () => true))).toEqual(['nouveau_devis', 'nouvelle_facture', 'nouveau_rdv'])
-    expect(ids(actionsRapides(false, groupes(['devis', 'clients']), () => true))).toEqual(['nouveau_devis'])
-    expect(ids(actionsRapides(false, groupes(['devis', 'factures']), (module) => module !== 'devis'))).toEqual(['nouvelle_facture'])
-    expect(ids(actionsRapides(false, groupes([]), () => true))).toEqual([])
+    expect(ids(actionsRapides('artisan', false, groupes(['calendar', 'factures', 'devis']), () => true))).toEqual(['nouveau_devis', 'nouvelle_facture', 'nouveau_rdv'])
+    expect(ids(actionsRapides('artisan', false, groupes(['devis', 'clients']), () => true))).toEqual(['nouveau_devis'])
+    expect(ids(actionsRapides('artisan', false, groupes(['devis', 'factures']), (module) => module !== 'devis'))).toEqual(['nouvelle_facture'])
+    expect(ids(actionsRapides('artisan', false, groupes([]), () => true))).toEqual([])
+  })
+
+  it('société BTP : Nova obra, Nova equipa et Registar horas dans l’ordre de la maquette, selon le menu et les droits', () => {
+    const tout = groupes(['devis', 'factures', 'calendar', 'chantiers', 'equipes', 'pointage'])
+    expect(ids(actionsRapides('pro_societe', false, tout, () => true))).toEqual([
+      'nouveau_devis', 'nouveau_chantier', 'nouvelle_facture', 'nouvelle_equipe', 'saisir_heures', 'nouveau_rdv',
+    ])
+    // Salarié sans écriture sur les obras ni les équipes : seulement ses heures.
+    expect(ids(actionsRapides('pro_societe', false, groupes(['chantiers', 'equipes', 'pointage']), (module) => module === 'pointage')))
+      .toEqual(['saisir_heures'])
+    // Module absent du menu : pas d'action.
+    expect(ids(actionsRapides('pro_societe', false, groupes(['devis']), () => true))).toEqual(['nouveau_devis'])
+  })
+
+  it('jamais pour un artisan, même avec des entrées du même nom (règle n° 1)', () => {
+    expect(ids(actionsRapides('artisan', false, groupes(['chantiers', 'equipes', 'pointage']), () => true))).toEqual([])
   })
 
   it('libellés en français et en portugais', () => {
-    const libelles = (isPt: boolean) => actionsRapides(isPt, groupes(['devis', 'factures', 'calendar']), () => true).map((a) => a.libelle)
-    expect(libelles(false)).toEqual(['Nouveau devis', 'Nouvelle facture', 'Nouveau rendez-vous'])
-    expect(libelles(true)).toEqual(['Novo orçamento', 'Nova fatura', 'Nova marcação'])
+    const tout = groupes(['devis', 'factures', 'calendar', 'chantiers', 'equipes', 'pointage'])
+    const libelles = (isPt: boolean) => actionsRapides('pro_societe', isPt, tout, () => true).map((a) => a.libelle)
+    expect(libelles(false)).toEqual(['Nouveau devis', 'Nouveau chantier', 'Nouvelle facture', 'Nouvelle équipe', 'Saisir des heures', 'Nouveau rendez-vous'])
+    expect(libelles(true)).toEqual(['Novo orçamento', 'Nova obra', 'Nova fatura', 'Nova equipa', 'Registar horas', 'Nova marcação'])
+  })
+
+  it.each([
+    ['nouveau_chantier', 'chantiers', 'chantier'],
+    ['nouvelle_equipe', 'equipes', 'equipe'],
+    ['saisir_heures', 'pointage', 'heures'],
+  ] as const)('%s : l’écran %s, puis la demande de formulaire (posée après le changement d’écran, qui efface la précédente)', (action, ecran, creation) => {
+    const outils = outilsVides()
+    executerActionRapide(action, outils)
+    expect(outils.navigateTo).toHaveBeenCalledWith(ecran)
+    expect(outils.demanderCreation).toHaveBeenCalledWith(creation)
+    expect(outils.navigateTo.mock.invocationCallOrder[0]).toBeLessThan(outils.demanderCreation.mock.invocationCallOrder[0])
+    expect(outils.openDevisForm).not.toHaveBeenCalled()
+    expect(outils.openFactureForm).not.toHaveBeenCalled()
+    expect(outils.setShowNewRdv).not.toHaveBeenCalled()
   })
 
   it('« Nouveau rendez-vous » : fenêtre de création ouverte, puis l’agenda', () => {
-    const outils = { navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn() }
+    const outils = outilsVides()
     executerActionRapide('nouveau_rdv', outils)
     expect(outils.setShowNewRdv).toHaveBeenCalledWith(true)
     expect(outils.navigateTo).toHaveBeenCalledWith('calendar')
@@ -251,7 +287,7 @@ describe('actions rapides', () => {
   ] as const)('%s : l’écran %s d’abord, puis le formulaire vierge (comme l’accueil)', (action, ecran, formulaire, autre) => {
     vi.useFakeTimers()
     try {
-      const outils = { navigateTo: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(), setShowNewRdv: vi.fn() }
+      const outils = outilsVides()
       executerActionRapide(action, outils)
       expect(outils.navigateTo).toHaveBeenCalledWith(ecran)
       expect(outils[formulaire]).not.toHaveBeenCalled()
@@ -260,6 +296,7 @@ describe('actions rapides', () => {
       expect(outils[formulaire]).toHaveBeenCalledWith()
       expect(outils[autre]).not.toHaveBeenCalled()
       expect(outils.setShowNewRdv).not.toHaveBeenCalled()
+      expect(outils.demanderCreation).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }

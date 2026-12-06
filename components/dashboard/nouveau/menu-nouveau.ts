@@ -148,7 +148,11 @@ export function groupeDeLaSection(groupes: ReadonlyArray<GroupeMenuNouveau>, org
 
 // ── Actions rapides de la recherche (Ctrl K) ───────────────────────────────────────────────────────────────
 
-export type IdActionRapide = 'nouveau_devis' | 'nouvelle_facture' | 'nouveau_rdv'
+export type IdActionRapide =
+  | 'nouveau_devis' | 'nouveau_chantier' | 'nouvelle_facture' | 'nouvelle_equipe' | 'saisir_heures' | 'nouveau_rdv'
+
+/** Formulaire qu'une action rapide demande à l'écran de la société BTP d'ouvrir (page.tsx le transmet à l'écran). */
+export type CreationDemandee = 'chantier' | 'equipe' | 'heures'
 
 export interface ActionRapide {
   id: IdActionRapide
@@ -157,19 +161,38 @@ export interface ActionRapide {
   module: string
 }
 
-const ACTIONS_RAPIDES: ReadonlyArray<{ id: IdActionRapide; module: string; fr: string; pt: string }> = [
+interface DefinitionActionRapide {
+  id: IdActionRapide
+  module: string
+  fr: string
+  pt: string
+  /** Action de la société BTP seulement (ses écrans Obras, Equipas et Registo de horas). */
+  societe?: true
+}
+
+/** Dans l'ordre de la maquette (Novo orçamento, Nova obra, Nova fatura, Nova equipa, Registar horas), puis l'agenda. */
+const ACTIONS_RAPIDES: ReadonlyArray<DefinitionActionRapide> = [
   { id: 'nouveau_devis', module: 'devis', fr: 'Nouveau devis', pt: 'Novo orçamento' },
+  { id: 'nouveau_chantier', module: 'chantiers', fr: 'Nouveau chantier', pt: 'Nova obra', societe: true },
   { id: 'nouvelle_facture', module: 'factures', fr: 'Nouvelle facture', pt: 'Nova fatura' },
+  { id: 'nouvelle_equipe', module: 'equipes', fr: 'Nouvelle équipe', pt: 'Nova equipa', societe: true },
+  { id: 'saisir_heures', module: 'pointage', fr: 'Saisir des heures', pt: 'Registar horas', societe: true },
   { id: 'nouveau_rdv', module: 'calendar', fr: 'Nouveau rendez-vous', pt: 'Nova marcação' },
 ]
 
 /**
  * Actions proposées par la recherche rapide : seulement celles dont le module est au menu de ce compte et qu'il peut
  * modifier (peutModifier : toujours vrai pour un artisan ou un gérant, selon la matrice des droits pour un salarié).
+ * Celles de la société BTP ne sont jamais proposées à un artisan (règle n° 1 : ses écrans sont autres).
  */
-export function actionsRapides(isPt: boolean, groupes: ReadonlyArray<GroupeMenuNouveau>, peutModifier: (module: string) => boolean): ActionRapide[] {
+export function actionsRapides(
+  orgRole: RoleMenu,
+  isPt: boolean,
+  groupes: ReadonlyArray<GroupeMenuNouveau>,
+  peutModifier: (module: string) => boolean,
+): ActionRapide[] {
   const auMenu = new Set(groupes.flatMap(groupe => groupe.entrees.map(entree => entree.id)))
   return ACTIONS_RAPIDES
-    .filter(action => auMenu.has(action.module) && peutModifier(action.module))
+    .filter(action => (!action.societe || orgRole === 'pro_societe') && auMenu.has(action.module) && peutModifier(action.module))
     .map(action => ({ id: action.id, module: action.module, libelle: isPt ? action.pt : action.fr }))
 }

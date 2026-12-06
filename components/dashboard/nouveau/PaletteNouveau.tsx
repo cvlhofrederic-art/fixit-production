@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Search } from 'lucide-react'
 import { cleDeRecherche, rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
 import { garderLeFocusDans } from './garder-le-focus'
@@ -16,6 +16,11 @@ interface PaletteNouveauProps {
   lancerAction: (id: IdActionRapide) => void
   /** Lien « Voir tous les modules » quand rien ne correspond, comme le menu Rétro ; absent pour un salarié de terrain. */
   voirTousLesModules?: () => void
+  /**
+   * Où rendre le focus à la fermeture, choisi par l'en-tête à l'ouverture (le bouton d'une fenêtre qui s'est fermée
+   * pour laisser place à la recherche). À défaut : l'élément qui avait le focus à l'ouverture.
+   */
+  retourDuFocus?: HTMLElement | null
 }
 
 interface LignePalette {
@@ -31,17 +36,22 @@ interface LignePalette {
  * modules, avec la même recherche que le menu Rétro (nom, rubrique, description et mots-clés, sans accents). Ne propose
  * que ce que le menu de ce compte montre.
  */
-export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouvrirModule, lancerAction, voirTousLesModules }: Readonly<PaletteNouveauProps>) {
+export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouvrirModule, lancerAction, voirTousLesModules, retourDuFocus }: Readonly<PaletteNouveauProps>) {
   const [requete, setRequete] = useState('')
   /** Ligne choisie au clavier ou à la souris ; null = la ligne de départ de la recherche en cours. */
   const [indexChoisi, setIndexChoisi] = useState<number | null>(null)
   const champRef = useRef<HTMLInputElement>(null)
   const listeRef = useRef<HTMLDivElement>(null)
+  // Lu une seule fois, à l'ouverture.
+  const retourDuFocusRef = useRef(retourDuFocus)
 
   useEffect(() => {
-    const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const actif = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const precedent = retourDuFocusRef.current ?? actif
     champRef.current?.focus()
-    return () => { if (precedent && document.contains(precedent)) precedent.focus() }
+    // Pas de retour dans une partie devenue inerte entre-temps (tiroir du menu refermé par le module choisi) : le focus
+    // reste où elle l'a laissé (le bouton du menu).
+    return () => { if (precedent && document.contains(precedent) && !precedent.closest('[inert]')) precedent.focus() }
   }, [])
 
   const { elements, nbActions, indexDeDepart } = useMemo(() => {
@@ -85,14 +95,24 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
     else if (e.key === 'Enter') { e.preventDefault(); lancer(indexActif) }
   }
 
-  /** Échap ferme, d'où que vienne la touche ; Tab reste dans la fenêtre (le voile cache la page). */
+  /**
+   * Échap ferme, d'où que vienne la touche, et ne va pas plus loin (le tiroir du menu, ouvert dessous sur petit écran,
+   * ne se ferme pas avec) ; Tab reste dans la fenêtre (le voile cache la page).
+   */
   const surToucheFenetre = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       fermer()
       return
     }
     garderLeFocusDans(e)
+  }
+
+  /** Clic dans la fenêtre hors d'une commande (titres de groupe, aide du bas) : le champ garde le focus, donc le clavier. */
+  const garderLeChamp = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.target instanceof Element && e.target.closest('input, button, a[href], select, textarea')) return
+    e.preventDefault()
   }
 
   // Les lignes se parcourent aux flèches depuis le champ, qui garde le focus (hors de Tab, et un clic ne le lui
@@ -129,7 +149,7 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
   const resultats = elements.length > 0
   return (
     <div className="dn-pal" onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
-      <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre} onKeyDown={surToucheFenetre}>
+      <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre} onKeyDown={surToucheFenetre} onMouseDown={garderLeChamp}>
         <div className="dn-pal-in">
           <Search className="dn-i" aria-hidden="true" />
           <input

@@ -77,6 +77,8 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
   } = props
   const [compteOuvert, setCompteOuvert] = useState(false)
   const [paletteOuverte, setPaletteOuverte] = useState(false)
+  // Où la recherche rend le focus en se fermant (choisi à son ouverture).
+  const [retourDuFocus, setRetourDuFocus] = useState<HTMLElement | null>(null)
   const [defile, setDefile] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
   const compteRef = useRef<HTMLDivElement>(null)
@@ -98,27 +100,45 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
     navigateTo, fermer: () => setShowNotifDropdown(false),
   })
 
+  /**
+   * Ouvre la recherche rapide. Le focus y reviendra à sa fermeture : à l'élément qui l'avait, ou au bouton de la
+   * fenêtre (notifications, compte) qu'elle referme en s'ouvrant, si le focus était dedans.
+   */
+  const ouvrirPalette = useCallback(() => {
+    if (paletteOuverte) return
+    const actif = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    let retour = actif
+    if (actif && notifRef.current?.contains(actif)) retour = clocheRef.current
+    else if (actif && compteRef.current?.contains(actif)) retour = avatarRef.current
+    setRetourDuFocus(retour)
+    fermerFenetres()
+    setPaletteOuverte(true)
+  }, [paletteOuverte, fermerFenetres])
+
   // Ctrl K (⌘K sur Mac, comme le menu Rétro) ouvre la recherche rapide, de n'importe où dans le tableau de bord.
   useEffect(() => {
     const apple = estAppareilApple()
     const surTouche = (e: KeyboardEvent) => {
       if (!estRaccourciRecherche(e, apple)) return
       e.preventDefault()
-      fermerFenetres()
-      setPaletteOuverte(true)
+      ouvrirPalette()
     }
     globalThis.addEventListener('keydown', surTouche)
     return () => globalThis.removeEventListener('keydown', surTouche)
-  }, [fermerFenetres])
+  }, [ouvrirPalette])
 
-  // À l'ouverture d'une fenêtre, le focus va sur sa première commande.
+  // À l'ouverture d'une fenêtre, le focus va sur sa première ligne : la notification la plus récente plutôt que
+  // « Tout marquer comme lu » (Entrée tapée aussitôt ne doit rien effacer), sinon la première commande.
   useEffect(() => {
     if (!fenetre) return
     const ancre = fenetre === 'notifications' ? notifRef.current : compteRef.current
-    ancre?.querySelector<HTMLElement>('.dn-pop button:not([disabled]), .dn-pop a[href]')?.focus()
+    const cible = ancre?.querySelector<HTMLElement>('.dn-pop .dn-al-row')
+      ?? ancre?.querySelector<HTMLElement>('.dn-pop button:not([disabled]), .dn-pop a[href]')
+    cible?.focus()
   }, [fenetre])
 
-  // Clic hors de la fenêtre ouverte, ou Échap : elle se referme (Échap rend le focus au bouton qui l'a ouverte).
+  // Clic hors de la fenêtre ouverte, ou Échap : elle se referme. Échap rend le focus au bouton qui l'a ouverte s'il
+  // était dans la fenêtre (ou perdu) ; parti ailleurs dans la page, il y reste.
   useEffect(() => {
     if (!fenetre) return
     const ancre = fenetre === 'notifications' ? notifRef.current : compteRef.current
@@ -126,8 +146,10 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
     const surClic = (e: MouseEvent) => { if (ancre && !ancre.contains(e.target as Node)) fermerFenetres() }
     const surTouche = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      const actif = document.activeElement
+      const focusDansLaFenetre = !actif || actif === document.body || !!ancre?.contains(actif)
       fermerFenetres()
-      bouton?.focus()
+      if (focusDansLaFenetre) bouton?.focus()
     }
     document.addEventListener('mousedown', surClic)
     globalThis.addEventListener('keydown', surTouche)
@@ -170,7 +192,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
       <button
         type="button"
         className="dn-search"
-        onClick={() => { fermerFenetres(); setPaletteOuverte(true) }}
+        onClick={ouvrirPalette}
         aria-label={isPt ? `Pesquisar módulos e ações (${raccourci})` : `Rechercher un module ou une action (${raccourci})`}
       >
         <Search className="dn-i" aria-hidden="true" />
@@ -291,6 +313,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
           ouvrirModule={ouvrirModule}
           lancerAction={lancerAction}
           voirTousLesModules={salarieDeTerrain ? undefined : () => navigateTo('modules')}
+          retourDuFocus={retourDuFocus}
         />,
         document.body,
       )}

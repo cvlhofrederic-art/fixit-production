@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { adresseComplete, geocoderAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
@@ -319,8 +319,18 @@ function sousTitreChantiers(actifs: number, isPt: boolean, lectureSeule: boolean
  * client ni montant — sans aucun bouton de création, de modification, de statut, de suppression ni de liaison de
  * devis : le serveur les lui refuserait tous (403).
  */
-export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true }: {
+export function ChantiersBTPV2({
+  artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true, creationDemandee = false,
+  creationServie,
+}: {
   artisan: Artisan; orgRole?: string; lectureSeule?: boolean
+  /**
+   * « Nova obra » de la recherche rapide (nouveau design, 06/12/2026) : ouvrir la fiche vierge, comme le bouton
+   * « + Nova obra » (une fenêtre de l'écran déjà ouverte reste telle quelle). creationServie prévient le tableau de bord
+   * que la demande est prise (ou sans objet : lecture seule, fenêtre déjà ouverte).
+   */
+  creationDemandee?: boolean
+  creationServie?: () => void
   /**
    * Le compte voit les dépenses des obras (module Comptabilité BTP en lecture). Sans ce droit, la ligne de chaque obra
    * ne montre ni gasolina ni portagens : 0 € y serait lu comme un vrai montant (relecture adverse du 29/11/2026).
@@ -528,6 +538,28 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
     demandeGeoRef.current += 1
     setGeocoding(false)
   }
+
+  /** Fiche vierge « Nouveau chantier » (boutons de l'écran et « Nova obra » de la recherche rapide). */
+  const ouvrirNouveauChantier = () => {
+    oublierGeocodage()
+    setEditId(null)
+    setForm(EMPTY_FORM)
+    setChoixAdresseOuvert(false)
+    setShowModal(true)
+    void loadDevisAndMembres(true)
+  }
+
+  // « Nova obra » de la recherche rapide : la fiche s'ouvre dès l'arrivée sur l'écran (jamais en lecture seule). Ctrl K
+  // marche par-dessus les fenêtres de l'écran : une fenêtre ouverte reste telle quelle (vider une fiche perdrait ce qui
+  // n'est pas enregistré ; une fiche ouverte dessous resterait cachée par « Lier un devis », qui vient après dans la page).
+  const servirLaCreation = useEffectEvent(() => {
+    const fenetreOuverte = showModal || prolongModal !== null || deleteConfirm !== null || showLinkModal !== null
+    if (!lectureSeule && !fenetreOuverte) ouvrirNouveauChantier()
+    creationServie?.()
+  })
+  useEffect(() => {
+    if (creationDemandee) servirLaCreation()
+  }, [creationDemandee])
 
   // ── Import devis → form ──
   const importDevis = (devis: DevisSummary) => {
@@ -1061,7 +1093,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
         {!lectureSeule && (
           <button
             className={isV5 ? "v5-btn v5-btn-p" : "v22-btn v22-btn-primary"}
-            onClick={() => { oublierGeocodage(); setEditId(null); setForm(EMPTY_FORM); setChoixAdresseOuvert(false); setShowModal(true); void loadDevisAndMembres(true) }}
+            onClick={ouvrirNouveauChantier}
           >
             + {isPt ? 'Nova obra' : 'Nouveau chantier'}
           </button>
@@ -1088,7 +1120,7 @@ export function ChantiersBTPV2({ artisan, orgRole, lectureSeule = false, gestion
               </p>
               <button
                 className={isV5 ? "v5-btn v5-btn-p" : "v22-btn v22-btn-primary"}
-                onClick={() => { oublierGeocodage(); setEditId(null); setForm(EMPTY_FORM); setChoixAdresseOuvert(false); setShowModal(true); void loadDevisAndMembres(true) }}
+                onClick={ouvrirNouveauChantier}
               >
                 + {isPt ? 'Criar obra' : 'Créer un chantier'}
               </button>

@@ -17,6 +17,8 @@ interface FenetreDeconnexionProps {
 /** Confirmation de la déconnexion (nouveau design, comme la maquette) : rien ne se ferme sans ce second clic. */
 export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer }: Readonly<FenetreDeconnexionProps>) {
   const [enCours, setEnCours] = useState(false)
+  // Déconnexions échouées : à chacune, « Annuler » reprend le focus (les boutons désactivés pendant l'essai l'ont perdu).
+  const [echecs, setEchecs] = useState(0)
   const boutonAnnulerRef = useRef<HTMLButtonElement>(null)
 
   // Le focus va sur « Annuler » (la sortie sans risque) et revient où il était à la fermeture.
@@ -25,6 +27,10 @@ export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer
     boutonAnnulerRef.current?.focus()
     return () => { if (precedent && document.contains(precedent)) precedent.focus() }
   }, [])
+
+  useEffect(() => {
+    if (echecs > 0) boutonAnnulerRef.current?.focus()
+  }, [echecs])
 
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape' && !enCours) annuler() }
@@ -38,13 +44,15 @@ export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer
       await confirmer()
     } catch {
       setEnCours(false)
+      setEchecs(n => n + 1)
       toast.error(isPt ? 'Não foi possível terminar a sessão. Tente novamente.' : 'La déconnexion a échoué. Réessayez.')
     }
   }
 
   return (
     <div className="dn-modal" onMouseDown={e => { if (e.target === e.currentTarget && !enCours) annuler() }}>
-      <div className="dn-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dn-modal-t" aria-describedby="dn-modal-d" onKeyDown={garderLeFocusDans}>
+      {/* tabIndex -1 : un clic dans la fenêtre hors des boutons y garde le focus, donc Tab et Échap. */}
+      <div className="dn-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dn-modal-t" aria-describedby="dn-modal-d" tabIndex={-1} onKeyDown={garderLeFocusDans}>
         <span className="dn-modal-ic"><LogOut className="dn-i" aria-hidden="true" /></span>
         <h2 id="dn-modal-t">{isPt ? 'Terminar sessão?' : 'Se déconnecter ?'}</h2>
         <p id="dn-modal-d">

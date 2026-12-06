@@ -33,8 +33,13 @@ import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nou
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import type { Notification } from '@/lib/types'
 import {
-  abonnerDesignPro, CLE_DESIGN_PRO, enregistrerDesignPro, lireDesignPro, oublierChoixDeLaPage,
+  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, enregistrerDesignPro, lireDesignPro, oublierChoixDeLaPage,
 } from '@/lib/design-pro/preference'
+import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
+
+/** Deux comptes qui se partagent un appareil. */
+const COMPTE_A = '11111111-1111-4111-8111-111111111111'
+const COMPTE_B = '22222222-2222-4222-8222-222222222222'
 
 /** Stockage du navigateur plein ou refusé (navigation privée stricte). */
 const refuserLeStockage = () =>
@@ -60,74 +65,151 @@ afterEach(() => {
 })
 
 describe('préférence de design', () => {
-  it('nouveau par défaut ; le choix enregistré ; une valeur inconnue compte comme absente', () => {
+  it('nouveau par défaut ; le choix du compte enregistré ; une valeur inconnue compte comme absente', () => {
+    definirCompteDesignPro(COMPTE_A)
     expect(lireDesignPro()).toBe('nouveau')
-    localStorage.setItem(CLE_DESIGN_PRO, 'retro')
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
     expect(lireDesignPro()).toBe('retro')
-    localStorage.setItem(CLE_DESIGN_PRO, 'violet')
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'violet')
     expect(lireDesignPro()).toBe('nouveau')
   })
 
+  it('clé du compte suivie par le miroir user_storage (préfixe fixit_, identifiant du compte)', () => {
+    expect(cleDesignPro(COMPTE_A)).toBe(`fixit_design_pro_${COMPTE_A}`)
+  })
+
+  it('compte pas encore connu (chargement) : design par défaut, quel que soit le choix d’un compte', () => {
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
+    expect(lireDesignPro()).toBe('nouveau')
+    definirCompteDesignPro(COMPTE_A)
+    expect(lireDesignPro()).toBe('retro')
+  })
+
+  it('deux comptes sur le même appareil : chacun son design ; la page suit le changement de compte', () => {
+    const rappel = vi.fn()
+    const desabonner = abonnerDesignPro(rappel)
+    definirCompteDesignPro(COMPTE_A)
+    expect(rappel).toHaveBeenCalledTimes(1)
+    expect(enregistrerDesignPro('retro')).toBe(true)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+
+    definirCompteDesignPro(COMPTE_B)
+    expect(rappel).toHaveBeenCalledTimes(3)
+    expect(lireDesignPro()).toBe('nouveau')
+    enregistrerDesignPro('nouveau')
+    expect(localStorage.getItem(cleDesignPro(COMPTE_B))).toBe('nouveau')
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+
+    definirCompteDesignPro(COMPTE_A)
+    expect(lireDesignPro()).toBe('retro')
+    // Même compte redonné : rien ne change, la page n'est pas dérangée.
+    const avant = rappel.mock.calls.length
+    definirCompteDesignPro(COMPTE_A)
+    expect(rappel).toHaveBeenCalledTimes(avant)
+    desabonner()
+  })
+
   it('enregistrer range le choix et prévient la page', () => {
+    definirCompteDesignPro(COMPTE_A)
     const rappel = vi.fn()
     const desabonner = abonnerDesignPro(rappel)
     expect(enregistrerDesignPro('retro')).toBe(true)
-    expect(localStorage.getItem(CLE_DESIGN_PRO)).toBe('retro')
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
     expect(rappel).toHaveBeenCalledTimes(1)
     desabonner()
     enregistrerDesignPro('nouveau')
     expect(rappel).toHaveBeenCalledTimes(1)
   })
 
-  it('stockage refusé : le choix vaut pour la page ouverte seulement', () => {
+  it('stockage refusé : le choix vaut pour la page ouverte et ce compte seulement', () => {
+    definirCompteDesignPro(COMPTE_A)
     refuserLeStockage()
     expect(enregistrerDesignPro('retro')).toBe(false)
     expect(lireDesignPro()).toBe('retro')
-    expect(localStorage.getItem(CLE_DESIGN_PRO)).toBeNull()
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBeNull()
+    definirCompteDesignPro(COMPTE_B)
+    expect(lireDesignPro()).toBe('nouveau')
+    definirCompteDesignPro(COMPTE_A)
+    expect(lireDesignPro()).toBe('retro')
     oublierChoixDeLaPage()
+    definirCompteDesignPro(COMPTE_A)
     expect(lireDesignPro()).toBe('nouveau')
   })
 
+  it('compte pas encore connu : un choix ne s’enregistre pas, il vaut pour la page', () => {
+    expect(enregistrerDesignPro('retro')).toBe(false)
+    expect(lireDesignPro()).toBe('retro')
+    expect(Object.keys(localStorage).filter(cle => cle.startsWith('fixit_design_pro_'))).toEqual([])
+  })
+
   it('lecture refusée par le navigateur : design par défaut', () => {
+    definirCompteDesignPro(COMPTE_A)
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('refusé', 'SecurityError') })
     expect(lireDesignPro()).toBe('nouveau')
   })
 
-  it('choix fait dans un autre onglet : la page suit ; un autre réglage ne la dérange pas', () => {
+  it('choix fait dans un autre onglet pour ce compte : la page suit ; un autre compte ou réglage ne la dérange pas', () => {
+    definirCompteDesignPro(COMPTE_A)
     const rappel = vi.fn()
     const desabonner = abonnerDesignPro(rappel)
     globalThis.dispatchEvent(new StorageEvent('storage', { key: 'fixit_autre_cle' }))
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: cleDesignPro(COMPTE_B) }))
     expect(rappel).not.toHaveBeenCalled()
-    globalThis.dispatchEvent(new StorageEvent('storage', { key: CLE_DESIGN_PRO }))
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: cleDesignPro(COMPTE_A) }))
     expect(rappel).toHaveBeenCalledTimes(1)
     // Stockage vidé dans un autre onglet (clé nulle).
     globalThis.dispatchEvent(new StorageEvent('storage', { key: null }))
     expect(rappel).toHaveBeenCalledTimes(2)
     desabonner()
   })
+
+  it('choix rapporté d’un autre appareil par la restauration du miroir : la page le relit', () => {
+    definirCompteDesignPro(COMPTE_A)
+    const rappel = vi.fn()
+    const desabonner = abonnerDesignPro(rappel)
+    expect(lireDesignPro()).toBe('nouveau')
+    // La restauration écrit sans événement « storage » (même onglet), puis prévient la page.
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
+    globalThis.dispatchEvent(new Event(EVENEMENT_STOCKAGE_RESTAURE))
+    expect(rappel).toHaveBeenCalledTimes(1)
+    expect(lireDesignPro()).toBe('retro')
+    desabonner()
+    globalThis.dispatchEvent(new Event(EVENEMENT_STOCKAGE_RESTAURE))
+    expect(rappel).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('carte « Design » de Mon profil', () => {
-  it('nouveau design coché par défaut ; choisir Rétro l’enregistre et le coche', () => {
+  beforeEach(() => { definirCompteDesignPro(COMPTE_A) })
+
+  it('nouveau design coché par défaut ; choisir Rétro l’enregistre pour le compte et le coche', () => {
     render(<CarteDesign isPt={false} />)
     const nouveau = screen.getByRole('radio', { name: /Nouveau/ })
     const retro = screen.getByRole('radio', { name: /Rétro/ })
     expect(screen.getByRole('group', { name: 'Choisissez l’apparence du tableau de bord.' })).toBeInTheDocument()
     expect(nouveau).toBeChecked()
     fireEvent.click(retro)
-    expect(localStorage.getItem(CLE_DESIGN_PRO)).toBe('retro')
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
     expect(retro).toBeChecked()
     expect(nouveau).not.toBeChecked()
     expect(mocks.toastInfo).not.toHaveBeenCalled()
+    expect(screen.getByText('Ce choix vaut pour votre compte, sur tous vos appareils.')).toBeInTheDocument()
   })
 
-  it('en portugais, sur le design enregistré', () => {
-    localStorage.setItem(CLE_DESIGN_PRO, 'retro')
+  it('en portugais, sur le design enregistré par ce compte', () => {
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
     render(<CarteDesign isPt />)
     expect(screen.getByRole('group', { name: 'Escolha o aspeto do painel.' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Retro/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Novo/ })).not.toBeChecked()
-    expect(screen.getByText('Esta escolha aplica-se a este dispositivo.')).toBeInTheDocument()
+    expect(screen.getByText('Esta escolha aplica-se à sua conta, em todos os seus dispositivos.')).toBeInTheDocument()
+  })
+
+  it('autre compte connecté sur l’appareil : la carte montre son propre choix', () => {
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
+    act(() => { definirCompteDesignPro(COMPTE_B) })
+    render(<CarteDesign isPt={false} />)
+    expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
   })
 
   it('stockage refusé : le design change pour la page et un message le dit', () => {
@@ -254,6 +336,81 @@ describe('menu latéral du nouveau design', () => {
     expect(screen.getByRole('button', { name: 'Agenda, 120 en attente' })).toHaveFocus()
     rendu.rerender(<MenuNouveau {...props} ouvert={false} />)
     expect(boutonMenu).toHaveFocus()
+  })
+
+  it('tiroir ouvert après coup (fermé → ouvert) : le focus entre sur l’écran ouvert, sans bulle même pour un libellé coupé', () => {
+    // Libellés plus larges que leur place : sur grand écran, le focus montre leur bulle.
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100)
+    monter()
+    act(() => { screen.getByRole('button', { name: 'Agenda, 120 en attente' }).focus() })
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Agenda')
+    cleanup()
+
+    simulerPetitEcran()
+    const { rendu, ...props } = monter({ activePage: 'calendar' })
+    const agenda = screen.getByRole('button', { name: 'Agenda, 120 en attente' })
+    expect(agenda).not.toHaveFocus()
+    rendu.rerender(<MenuNouveau {...props} ouvert />)
+    expect(agenda).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('tiroir refermé alors que le focus est parti ailleurs dans la page : il y reste', () => {
+    render(<><button type="button">Ouvrir le menu</button><button type="button">Ailleurs</button></>)
+    screen.getByRole('button', { name: 'Ouvrir le menu' }).focus()
+    const { rendu, ...props } = monter({ ouvert: true, activePage: 'calendar' })
+    expect(screen.getByRole('button', { name: 'Agenda, 120 en attente' })).toHaveFocus()
+    const ailleurs = screen.getByRole('button', { name: 'Ailleurs' })
+    act(() => { ailleurs.focus() })
+    rendu.rerender(<MenuNouveau {...props} ouvert={false} />)
+    expect(ailleurs).toHaveFocus()
+  })
+
+  it('tiroir ouvert : Tab fait le tour du menu sans en sortir, rubrique repliée sautée ; refermé, il est inerte', () => {
+    simulerPetitEcran()
+    // Le navigateur dit quelles commandes sont affichées (jsdom ne calcule pas la mise en page) : pas celles d'une
+    // rubrique repliée.
+    Object.defineProperty(Element.prototype, 'checkVisibility', {
+      configurable: true,
+      value(this: Element) { return !this.closest('.dn-grp.closed .dn-grp-items') },
+    })
+    try {
+      const { rendu, ...props } = monter({ ouvert: true })
+      expect(menu()).not.toHaveAttribute('inert')
+      // Pas de « Réduire le menu » dans le tiroir.
+      expect(screen.queryByRole('button', { name: 'Réduire le menu' })).toBeNull()
+      const logo = screen.getByRole('button', { name: 'Vitfix, aller au tableau de bord' })
+      const deconnexion = screen.getByRole('button', { name: 'Déconnexion' })
+      act(() => { deconnexion.focus() })
+      expect(fireEvent.keyDown(deconnexion, { key: 'Tab' })).toBe(false)
+      expect(logo).toHaveFocus()
+      expect(fireEvent.keyDown(logo, { key: 'Tab', shiftKey: true })).toBe(false)
+      expect(deconnexion).toHaveFocus()
+      // Entre les deux, Tab suit son cours.
+      act(() => { logo.focus() })
+      expect(fireEvent.keyDown(logo, { key: 'Tab' })).toBe(true)
+
+      // Rubrique « Compte » repliée : son en-tête devient la dernière commande affichée.
+      const compte = screen.getByRole('button', { name: 'Compte' })
+      fireEvent.click(compte)
+      act(() => { compte.focus() })
+      expect(fireEvent.keyDown(compte, { key: 'Tab' })).toBe(false)
+      expect(logo).toHaveFocus()
+
+      rendu.rerender(<MenuNouveau {...props} ouvert={false} />)
+      expect(menu()).toHaveAttribute('inert')
+    } finally {
+      delete (Element.prototype as { checkVisibility?: unknown }).checkVisibility
+    }
+  })
+
+  it('grand écran : jamais inerte, Tab libre, « Réduire le menu » présent', () => {
+    monter()
+    expect(menu()).not.toHaveAttribute('inert')
+    const reduire = screen.getByRole('button', { name: 'Réduire le menu' })
+    act(() => { reduire.focus() })
+    expect(fireEvent.keyDown(reduire, { key: 'Tab' })).toBe(true)
   })
 
   it('« Mon espace salarié » : la pastille compte de nouveaux documents (singulier compris)', () => {
@@ -440,6 +597,56 @@ describe('recherche rapide (Ctrl K)', () => {
     expect(p.fermer).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('option', { name: /^Agenda/ }))
     expect(p.ouvrirModule).toHaveBeenCalledWith('calendar')
+  })
+
+  it('clic dans la fenêtre hors d’une commande : le champ garde le focus, donc le clavier', () => {
+    const p = monter()
+    expect(fireEvent.mouseDown(document.querySelector('.dn-pal-foot') as Element)).toBe(false)
+    expect(fireEvent.mouseDown(document.querySelector('.dn-pal-g') as Element)).toBe(false)
+    // Le champ se clique normalement.
+    expect(fireEvent.mouseDown(p.champ)).toBe(true)
+    expect(p.fermer).not.toHaveBeenCalled()
+  })
+
+  it('Échap ferme la recherche seulement : le tiroir du menu ouvert dessous reste ouvert', () => {
+    simulerPetitEcran()
+    const fermerMenu = vi.fn()
+    render(
+      <MenuNouveau
+        orgRole="pro_societe" groupes={[]} activePage="home" navigateTo={vi.fn()} demanderDeconnexion={vi.fn()}
+        isPt={false} ouvert fermer={fermerMenu}
+      />,
+    )
+    const p = monter()
+    fireEvent.keyDown(p.champ, { key: 'Escape' })
+    expect(p.fermer).toHaveBeenCalledTimes(1)
+    expect(fermerMenu).not.toHaveBeenCalled()
+    // Hors de la recherche, Échap ferme toujours le tiroir.
+    fireEvent.keyDown(globalThis.window, { key: 'Escape' })
+    expect(fermerMenu).toHaveBeenCalledTimes(1)
+  })
+
+  it('rend le focus à l’élément choisi par la barre du haut ; jamais dans une partie devenue inerte', () => {
+    render(
+      <>
+        <button type="button">avant</button>
+        <button type="button">retour</button>
+        <div data-testid="zone"><button type="button">dans la zone</button></div>
+      </>,
+    )
+    screen.getByRole('button', { name: 'avant' }).focus()
+    const props = { fermer: vi.fn(), isPt: false, cherchables: CHERCHABLES, actions: [], ouvrirModule: vi.fn(), lancerAction: vi.fn() }
+    const premiere = render(<PaletteNouveau {...props} retourDuFocus={screen.getByRole('button', { name: 'retour' })} />)
+    premiere.unmount()
+    expect(screen.getByRole('button', { name: 'retour' })).toHaveFocus()
+
+    // Tiroir du menu refermé par le module choisi : le focus ne retourne pas dedans.
+    const dansLaZone = screen.getByRole('button', { name: 'dans la zone' })
+    dansLaZone.focus()
+    const seconde = render(<PaletteNouveau {...props} />)
+    screen.getByTestId('zone').setAttribute('inert', '')
+    seconde.unmount()
+    expect(dansLaZone).not.toHaveFocus()
   })
 
   it('rend le focus là où il était à la fermeture', () => {
@@ -639,7 +846,7 @@ describe('barre du haut du nouveau design', () => {
     expect(screen.getByRole('button', { name: 'Compte Société Exemple' })).toHaveFocus()
   })
 
-  it('fenêtre ouverte : le focus va sur sa première commande ; Échap le rend au bouton qui l’a ouverte', () => {
+  it('fenêtre ouverte : le focus va sur sa première ligne ; Échap le rend au bouton qui l’a ouverte', () => {
     const p = monter()
     const avatar = screen.getByRole('button', { name: 'Compte Société Exemple' })
     fireEvent.click(avatar)
@@ -650,9 +857,44 @@ describe('barre du haut du nouveau design', () => {
     cleanup()
 
     monter({ showNotifDropdown: true, setShowNotifDropdown: p.setShowNotifDropdown })
-    expect(screen.getByRole('button', { name: 'Tout marquer comme lu' })).toHaveFocus()
+    // La notification la plus récente, pas « Tout marquer comme lu » : Entrée tapée aussitôt n'efface rien.
+    expect(screen.getByRole('button', { name: /Devis signé/ })).toHaveFocus()
     fireEvent.keyDown(globalThis.window, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'Notifications (1 non lues)' })).toHaveFocus()
+    cleanup()
+
+    // Liste pas encore arrivée : la première commande.
+    monter({ showNotifDropdown: true, notifications: [], unreadNotifCount: 2 })
+    expect(screen.getByRole('button', { name: 'Tout marquer comme lu' })).toHaveFocus()
+  })
+
+  it('Échap avec le focus parti ailleurs dans la page : la fenêtre se ferme, le focus reste où il est', () => {
+    render(<button type="button">Ailleurs</button>)
+    const setShowNotifDropdown = vi.fn()
+    monter({ showNotifDropdown: true, setShowNotifDropdown })
+    const ailleurs = screen.getByRole('button', { name: 'Ailleurs' })
+    act(() => { ailleurs.focus() })
+    fireEvent.keyDown(ailleurs, { key: 'Escape' })
+    expect(setShowNotifDropdown).toHaveBeenLastCalledWith(false)
+    expect(ailleurs).toHaveFocus()
+  })
+
+  it('Ctrl K depuis le menu du compte : la recherche le referme, puis rend le focus à l’avatar', () => {
+    monter()
+    const avatar = screen.getByRole('button', { name: 'Compte Société Exemple' })
+    fireEvent.click(avatar)
+    const monProfil = screen.getByRole('button', { name: 'Mon profil' })
+    expect(monProfil).toHaveFocus()
+    fireEvent.keyDown(monProfil, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('dialog', { name: 'Compte' })).toBeNull()
+    const champ = screen.getByRole('combobox', { name: 'Rechercher' })
+    expect(champ).toHaveFocus()
+    // Ctrl K une seconde fois, recherche ouverte : rien ne change.
+    fireEvent.keyDown(champ, { key: 'k', ctrlKey: true })
+    expect(champ).toHaveFocus()
+    fireEvent.keyDown(champ, { key: 'Escape' })
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(avatar).toHaveFocus()
   })
 
   it('salarié de terrain : pas de « Modules » dans le menu du compte ; super_admin : « Panneau admin »', () => {
@@ -716,12 +958,28 @@ describe('fenêtre de déconnexion', () => {
     await act(async () => { finir() })
   })
 
-  it('déconnexion en échec : un message, et la fenêtre redevient utilisable', async () => {
+  it('déconnexion en échec : un message, la fenêtre redevient utilisable, le focus sur « Annuler »', async () => {
     monter({ confirmer: vi.fn(async () => { throw new Error('réseau') }) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' })) })
+    const sortir = screen.getByRole('button', { name: 'Se déconnecter' })
+    sortir.focus()
+    await act(async () => { fireEvent.click(sortir) })
     expect(mocks.toastError).toHaveBeenCalledWith('La déconnexion a échoué. Réessayez.')
-    expect(screen.getByRole('button', { name: 'Se déconnecter' })).toBeEnabled()
+    expect(sortir).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Annuler' })).toBeEnabled()
+    // Les boutons, désactivés pendant l'essai, avaient perdu le focus : il revient sur la sortie sans risque.
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveFocus()
+  })
+
+  it('clic dans la fenêtre hors des boutons : elle garde le focus ; Tab repart du premier, Maj+Tab du dernier', () => {
+    monter()
+    const fenetre = screen.getByRole('alertdialog', { name: 'Se déconnecter ?' })
+    expect(fenetre).toHaveAttribute('tabindex', '-1')
+    fenetre.focus()
+    expect(fireEvent.keyDown(fenetre, { key: 'Tab' })).toBe(false)
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveFocus()
+    fenetre.focus()
+    expect(fireEvent.keyDown(fenetre, { key: 'Tab', shiftKey: true })).toBe(false)
+    expect(screen.getByRole('button', { name: 'Se déconnecter' })).toHaveFocus()
   })
 
   it('en portugais ; un clic à côté de la fenêtre l’annule', () => {

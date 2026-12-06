@@ -36,7 +36,8 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
 
 /**
  * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design (maquette « Vitfix Pro
- * Painel ») ou le design Rétro (V5). Le choix vaut pour cet appareil et s'applique tout de suite.
+ * Painel ») ou le design Rétro (V5). Le choix vaut pour le compte connecté, sur tous ses appareils, et s'applique tout
+ * de suite.
  */
 export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
   const [design, choisirDesign] = useDesignPro()
@@ -85,7 +86,7 @@ export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
           })}
         </fieldset>
         <p className="choix-design-note">
-          {isPt ? 'Esta escolha aplica-se a este dispositivo.' : 'Ce choix vaut pour cet appareil.'}
+          {isPt ? 'Esta escolha aplica-se à sua conta, em todos os seus dispositivos.' : 'Ce choix vaut pour votre compte, sur tous vos appareils.'}
         </p>
       </div>
     </div>
