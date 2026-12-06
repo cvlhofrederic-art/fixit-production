@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CLASSE_ZONE_MESSAGES } from '@/components/administrateur-judiciaire/ui/clavier'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
@@ -228,7 +229,7 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
 
 function ToastViewport({ toasts, onDismiss }: { toasts: readonly ToastAffiche[]; onDismiss: (id: number) => void }) {
   return (
-    <div className="vfx-toast-viewport" role="region" aria-label="Notifications">
+    <div className={CLASSE_ZONE_MESSAGES} role="region" aria-label="Notifications">
       {toasts.map((toast) => (
         <div
           className={`vfx-toast vfx-toast--${toast.kind}`}

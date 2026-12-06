@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
+import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
 import { ToastContext, ToastProvider, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
@@ -721,6 +722,32 @@ describe('Solde d’ouverture : rapprochement', () => {
         expect(titres()).toEqual([`Enregistrement impossible : Fonds de travaux · ${fin('2606')}`])
         fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
         expect(refusAffiches()).toEqual([])
+      })
+
+      it('fenêtre du compte ouverte, refus affiché : Tab atteint le × du refus puis revient dans la fenêtre ; Échap ferme la fenêtre, le refus reste (décision du 03/12/2026, point #934 · c4 (5))', async () => {
+        await deuxArretesClotures()
+        await rendreApplication()
+        fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+        saisirOuverture('1329,50', '2026-05-01')
+        await cliquerEnregistrer()
+        await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+        const elementsDeLaFenetre = Array.from(screen.getByRole('dialog').querySelectorAll<HTMLElement>(SELECTEUR_FOCUSABLES))
+        const [premier, dernier] = [elementsDeLaFenetre[0], elementsDeLaFenetre.at(-1) as HTMLElement]
+        const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+        dernier.focus()
+        expect(fireEvent.keyDown(dernier, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(premier)
+        expect(fireEvent.keyDown(premier, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(dernier)
+        croix.focus()
+        fireEvent.keyDown(croix, { key: 'Escape' })
+        await patienter()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(titres()).toEqual([TITRE_REFUS])
       })
 
       describe('fermé au clic suivant sur « Enregistrer », dans la fenêtre d’un compte (décision du 03/12/2026, point #934 · c3 A)', () => {
