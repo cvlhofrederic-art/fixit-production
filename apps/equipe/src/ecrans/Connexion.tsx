@@ -15,6 +15,7 @@
 // (lien par token_hash, lib/auth/lien-email.ts, PR #667). Adresses : liens.ts.
 import { useState, type FormEvent } from 'react'
 import { Browser } from '@capacitor/browser'
+import { Marque } from '../Marque'
 import { supabase } from '../supabase'
 import { echecConnexion } from '../erreurs'
 import { lienConfidentialite, lienMotDePasseOublie } from '../liens'
@@ -56,6 +57,7 @@ export function Connexion({ langue }: Props) {
 
   return (
     <main className="ecran ecran-connexion">
+      <Marque />
       <header className="connexion-entete">
         <h1>{texte('titreConnexion', langue)}</h1>
         <p className="connexion-sous-titre">{texte('sousTitreConnexion', langue)}</p>

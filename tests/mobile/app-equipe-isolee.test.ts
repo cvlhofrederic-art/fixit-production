@@ -38,7 +38,7 @@ const lireCode = (chemin: string): string =>
     })
     .join('\n')
 
-/** Fichiers TypeScript d'un dossier du site, en chemins relatifs à la racine. */
+/** Fichiers TypeScript d'un dossier, en chemins relatifs à la racine. */
 function fichiersDuSite(dossier: string): string[] {
   const entrees = readdirSync(join(racine, dossier), { recursive: true, encoding: 'utf8' })
   return entrees
@@ -227,9 +227,21 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     }
   })
 
+  it('le code de l’appli n’emploie aucune API absente d’iOS 15.0', () => {
+    // « lib » du tsconfig admet ES2022.Array depuis le 06/12/2026 : un import de TYPE met
+    // lib/btp/equipe-par-jour.ts dans le programme vérifié par tsc, sans jamais le mettre dans le binaire.
+    // Ce cas remet la garde que « lib » portait pour les sources PROPRES à l'appli — l'API en question
+    // n'arrive qu'avec iOS 15.4, et IPHONEOS_DEPLOYMENT_TARGET vaut 15.0.
+    const sources = fichiersDuSite('apps/equipe/src')
+    expect(sources.length).toBeGreaterThan(5)
+    expect(sources.filter(f => /\.at\(/.test(lireCode(f)))).toEqual([])
+  })
+
   it('texte sombre sur le jaune, même en mode sombre', () => {
     const styles = lire('apps/equipe/src/styles.css')
-    expect(styles).toContain('--encre-sur-jaune: #1a1a1a')
+    // Valeur de la maquette depuis le 06/12/2026 (#0D0D0D) ; ce qui compte reste qu'elle soit SOMBRE et
+    // qu'elle ne suive pas --encre, qui s'éclaircit en mode sombre.
+    expect(styles).toContain('--encre-sur-jaune: #0d0d0d')
     expect(styles).not.toMatch(/\.bouton-principal \{[^}]*color: var\(--encre\);/)
     expect(styles).not.toMatch(/\.onglet-actif \{[^}]*color: var\(--encre\);/)
   })

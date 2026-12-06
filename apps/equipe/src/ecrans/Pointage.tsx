@@ -17,6 +17,7 @@ import { Browser } from '@capacitor/browser'
 import type { ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
 import { appelApi, fuseauDuTelephone } from '../api'
 import { echecApi, type EchecLisible } from '../erreurs'
+import { Marque } from '../Marque'
 import { dateLisible, dureeLisible, heureCourte } from '../format'
 import { lienConfidentialite } from '../liens'
 import { supabase } from '../supabase'
@@ -290,6 +291,7 @@ export function Pointage({ langue }: Props) {
 function EnTete({ langue }: { langue: Langue }) {
   return (
     <header className="entete">
+      <Marque />
       <h1>{texte('titrePointage', langue)}</h1>
     </header>
   )

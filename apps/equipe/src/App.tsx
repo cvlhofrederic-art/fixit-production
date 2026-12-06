@@ -7,6 +7,7 @@
 // déconnexion : l'écran le dit et propose de réessayer, au lieu de renvoyer à la connexion un salarié connecté.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { Marque } from './Marque'
 import { supabase } from './supabase'
 import { Connexion } from './ecrans/Connexion'
 import { Pointage } from './ecrans/Pointage'
@@ -53,6 +54,7 @@ export function App() {
   if (etat === 'lecture') {
     return (
       <main className="ecran ecran-attente">
+        <Marque />
         <p>{texte('chargement', langue)}</p>
       </main>
     )
@@ -61,6 +63,7 @@ export function App() {
   if (etat === 'hors-reseau') {
     return (
       <main className="ecran ecran-attente">
+        <Marque />
         <p className="message message-erreur" role="alert">
           {messageSansReseau(langue)}
         </p>
