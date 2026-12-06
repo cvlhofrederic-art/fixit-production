@@ -376,7 +376,7 @@ export default function MotifsSection({
                         {localEtapes.map((et, i) => (
                           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', lineHeight: 1.6 }}>
                             <span style={{ color: '#999', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
-                            <input type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
+                            <input className="dn-champ-souligne" type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
                               onChange={(e) => setLocalEtapes(prev => prev.map((x, j) => j === i ? e.target.value : x))}
                               style={{ flex: 1, fontSize: 12, color: '#555', background: 'transparent', border: 'none', borderBottom: '1px solid #e5e7eb', outline: 'none', padding: '2px 0' }}
                             />

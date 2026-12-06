@@ -494,12 +494,83 @@
 .v5-app.dn-app .dvbtp-root .dv-presta-table select:focus, .v5-app.dn-app .dvbtp-root .dv-remise-globale input:focus,
 .v5-app.dn-app .dvbtp-root .dv-remise-globale select:focus, .v5-app.dn-app .dico-recherche input:focus,
 .v5-app.dn-app .dico-saisie textarea:focus, .v5-app.dn-app .estim-wrap .search-wrap input:focus,
-.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); outline: 2px solid transparent; }
 /* Dictionnaire des matériaux : ses boutons retirent l'anneau (outline: none, même précision que la règle générale,
    l'ordre des feuilles déciderait) ; celui de la maquette leur est rendu, en dedans pour les lignes pleine largeur. */
 .v5-app.dn-app .dico-res:focus-visible, .v5-app.dn-app .dico-volet-t:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: -2px; }
 .v5-app.dn-app .dico-lien:focus-visible, .v5-app.dn-app .dico-magasin-c:focus-visible,
 .v5-app.dn-app .dico-chip:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+
+/* Champs restés sans repère de focus : défauts antérieurs au nouveau design (le Rétro les garde tels quels). Une bordure
+   posée en ligne, ou un outline: none en ligne ou en !important, masquait tout changement au focus. Chacun reprend le
+   repère de ses voisins : bordure à l'encre (et halo jaune pâle là où les voisins l'ont) pour un champ, ou pour son cadre
+   quand le champ n'a pas de bordure ; anneau à l'encre pour une case, un interrupteur, un curseur ou un bouton. */
+
+/* Devis artisan : dashboard-v5.css y retire l'anneau de tout élément (.devis-create *:focus) et, sur les champs, la
+   bordure de focus et l'ombre, toujours en !important. L'identifiant porte la règle des champs à (1,7,1), devant
+   #artisan-dashboard-v5 [style*="border: 1px solid rgb(229, 231, 235)"] (1,1,0, dashboard-v5-overrides.css), qui
+   figeait la bordure du « Détail complémentaire » d'une ligne. Les étapes d'une ligne, bordées par .v22-devis-table,
+   prennent la bordure et le halo de leurs voisines. */
+#artisan-dashboard-v5.dn-app .devis-create :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 3px var(--dn-yellow-soft) !important; outline: 2px solid transparent !important;
+}
+/* Boutons, cases et curseur de la marge (scanner de ticket, sans bordure) : anneau à l'encre. */
+.v5-app.dn-app .devis-create :is(button, a[href], summary, input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible {
+  outline: 2px solid var(--dn-ink) !important; outline-offset: 2px !important;
+}
+/* Pourcentage de la marge du scanner : le champ, sans bordure, est dans un cadre bordé (classe dn-cadre-champ, sans effet
+   en Rétro) ; c'est le cadre qui passe à l'encre. */
+.v5-app.dn-app .devis-create .dn-cadre-champ:has(> input:focus) { border-color: var(--dn-ink); }
+
+/* Devis BTP : bordures posées en ligne (nom d'une table, motif d'un avoir, description d'une prestation) ; halo des autres
+   champs du formulaire (2 px, --tv-primary-light) pour le champ isolé de la fenêtre. L'anneau transparent, ici comme sur
+   les champs encadrés plus bas, ne se voit qu'en couleurs forcées, où bordure et ombre ne marquent plus le focus. */
+.v5-app.dn-app .dvbtp-root .dvbtp-modal input:not(.picker-search):focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 2px var(--tv-primary-light); outline: 2px solid transparent !important;
+}
+.v5-app.dn-app .dvbtp-root .dv-fg textarea:focus,
+.v5-app.dn-app .dvbtp-root .dv-presta-table input[type="text"]:focus {
+  border-color: var(--dn-ink) !important; outline: 2px solid transparent !important;
+}
+/* Import d'une intervention : la bordure verte dit qu'une intervention est choisie, et le champ garde le focus après le
+   choix ; il prend donc l'anneau, sans toucher à sa bordure. */
+.v5-app.dn-app .dvbtp-root .dv-import-card select:focus { outline: 2px solid var(--dn-ink) !important; outline-offset: 2px !important; }
+/* Étape d'une prestation (devis BTP, écran Prestations BTP) et pourcentage d'un acompte : le champ, sans bordure, est
+   dans un cadre bordé ; c'est le cadre qui passe à l'encre. */
+.v5-app.dn-app .dvbtp-root .dv-presta-table div:has(> span + input:focus),
+.v5-app.dn-app .prest-fg div:has(> span + input:focus) { border-color: var(--dn-ink) !important; }
+.v5-app.dn-app .dvbtp-root .dv-acompte-input-pct:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .prest-fg div > span + input:focus,
+.v5-app.dn-app .dvbtp-root .dv-acompte-input-pct > input:focus { outline: 2px solid transparent !important; }
+
+/* Interrupteurs (case masquée, curseur .sl visible) : l'anneau va sur le curseur, comme pour .v5-tgl. */
+.v5-app.dn-app .h2-tgl input:focus-visible + .sl, .v5-app.dn-app .mc-tgl input:focus-visible + .sl,
+.v5-app.dn-app .dvbtp-root .tgl input:focus-visible + .sl { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+
+/* Fenêtre « Nouveau contrat » et étapes d'un motif : champs stylés en ligne, repérés par une classe (sans effet en Rétro). */
+.v5-app.dn-app .dn-champ:focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 3px var(--dn-yellow-soft); outline: 2px solid transparent !important;
+}
+.v5-app.dn-app .dn-champ-souligne:focus {
+  border-bottom-color: var(--dn-ink) !important; box-shadow: 0 1px 0 var(--dn-ink); outline: 2px solid transparent !important;
+}
+
+/* Estimation des matériaux : le nom du projet est un champ sans bordure dans la barre du projet, qui passe à l'encre comme
+   la recherche voisine. :has() plutôt que :focus-within, qui s'allumerait aussi pour le bouton « Charger ». */
+.v5-app.dn-app .estim-wrap .project-bar:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .project-bar > input:focus { outline: 2px solid transparent !important; }
+
+/* Messagerie (recherche, saisie) et réponse automatique des réglages : bordure à l'encre et halo, comme la recherche de
+   l'en-tête. La recherche n'avait aucun repère (bordure jaune à 1,6:1 sur blanc, anneau retiré par globals.css) ; la
+   saisie et la réponse automatique avaient l'anneau du nouveau design, remplacé ici pour que les trois se ressemblent. */
+.v5-app.dn-app .v7-msg-search input:focus, .v5-app.dn-app .v7-msg-input:focus, .v5-app.dn-app .set-reponse-ta:focus {
+  border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); outline: 2px solid transparent;
+}
+
+/* Recherche de Matériaux : la zone de saisie, sans bordure, occupe le haut d'une carte. La carte prend le repère du champ ;
+   le halo de .v22-form-input est retiré, il déborderait sur la barre du bas. */
+.v5-app.dn-app .v5-card:has(textarea.dn-champ-nu:focus) { box-shadow: 0 0 0 1px var(--dn-ink), 0 0 0 4px var(--dn-yellow-soft); }
+#artisan-dashboard-v5.dn-app textarea.dn-champ-nu:focus { box-shadow: none; }
 
 /* Petits écrans */
 @media (max-width: 1320px) {
