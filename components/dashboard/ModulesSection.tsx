@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { ModuleDef, ModuleConfig } from '@/hooks/useModulesConfig'
 import type { ModCategory, CatMod } from '@/hooks/useModuleCategories'
 import { buildDefaultCategories, nomDeRubrique, nomRubriqueApresSaisie } from '@/hooks/useModuleCategories'
+import ModulesArtisan from '@/components/dashboard/ModulesArtisan'
 
 interface ModulesSectionProps {
   orgRole?: string
@@ -30,13 +31,25 @@ const TITRE_SUPPRESSION_RUBRIQUE = {
   supprimer: { pt: 'Eliminar a categoria', fr: 'Supprimer la catégorie' },
 } as const
 
-export default function ModulesSection({
+/**
+ * Page « Modules » du tableau de bord pro. L'artisan n'y voit que les modules de son menu (ModulesArtisan) : son menu
+ * est figé, il n'a ni rubriques à organiser ni modules de la société BTP. Les autres rôles gardent l'organisation du
+ * menu par rubriques.
+ */
+export default function ModulesSection(props: Readonly<ModulesSectionProps>) {
+  if (props.orgRole === 'artisan') {
+    return <ModulesArtisan ALL_MODULES={props.ALL_MODULES} modulesConfig={props.modulesConfig} saveModulesConfig={props.saveModulesConfig} />
+  }
+  return <OrganisationDuMenu {...props} />
+}
+
+function OrganisationDuMenu({
   orgRole,
   ALL_MODULES,
   saveModulesConfig,
   categories: extCategories,
   setCategories: extSetCategories,
-}: ModulesSectionProps) {
+}: Readonly<ModulesSectionProps>) {
   const { t: _t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'

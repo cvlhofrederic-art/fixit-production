@@ -49,8 +49,8 @@ function entreesDuMenuRetro(navigateTo: Mock): Entree[] {
 }
 
 /**
- * Titres des rubriques du menu Rétro monté qui montrent au moins une entrée : le Rétro garde le titre d'une rubrique
- * dont tous les modules sont éteints, le nouveau design ne montre pas une rubrique vide.
+ * Titres des rubriques du menu Rétro monté qui montrent au moins une entrée. Comme le nouveau design, le Rétro ne montre
+ * plus une rubrique dont toutes les entrées sont éteintes ; le filtre reste une garde.
  */
 const rubriquesDuMenuRetro = () => [...document.querySelectorAll('.v5-sb-sec')]
   .filter((rubrique) => rubrique.querySelector('.v5-sb-label'))
@@ -89,7 +89,7 @@ describe('menu du nouveau design — artisan, comme le menu Rétro (V5SidebarArt
     const retro = entreesDuMenuRetro(navigateTo)
     const menu = menuDuNouveauDesign({ orgRole: 'artisan', isPt, isModuleEnabled, enAttente: 0, nonLus: 0 })
 
-    expect(retro.length).toBeGreaterThan(5)
+    expect(retro.length).toBeGreaterThan(3)
     expect(entreesDuMenu(menu)).toEqual(retro)
     expect(menu.groupes.map((groupe) => groupe.nom)).toEqual(rubriquesDuMenuRetro())
   })

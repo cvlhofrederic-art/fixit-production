@@ -45,6 +45,11 @@ export default function V5SidebarArtisan({
   isModuleEnabled, isPt, pendingBookings, unreadMsgCount,
   ouvertSurMobile = false,
 }: V5SidebarArtisanProps) {
+  // Chaque entrée suit son interrupteur de la page Modules ; une rubrique dont toutes les entrées sont éteintes
+  // disparaît avec son titre, comme « Profil Pro » ici et les rubriques du menu de la société BTP.
+  const auMoinsUnModule = (...modules: string[]) => modules.some((m) => isModuleEnabled(m))
+  // Dictionnaire matériaux : seulement dans les langues dont le pays a un dictionnaire (comme côté BTP).
+  const dictionnaireVisible = dictionnaireDisponible(isPt ? 'PT' : 'FR') && isModuleEnabled(ID_MODULE_DICTIONNAIRE)
   return (
     <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label="Menu principal">
       <div className="v5-sb-logo">
@@ -58,74 +63,95 @@ export default function V5SidebarArtisan({
         <div className="v5-sb-sec">
           <div className="v5-sb-sec-t">Principal</div>
           <V5ArtisanItem icon="📊" label={isPt ? 'Painel' : 'Tableau de bord'} active={activePage === 'home'} onClick={() => navigateTo('home')} page="home" />
-          <V5ArtisanItem icon="📅" label="Agenda" active={activePage === 'calendar'} badge={pendingBookings.length || undefined} isPt={isPt} onClick={() => navigateTo('calendar')} page="calendar" />
-          <V5ArtisanItem icon="🏗️" label={isPt ? 'Obras' : 'Chantiers'} active={activePage === 'chantiers_v22'} onClick={() => navigateTo('chantiers_v22')} page="chantiers_v22" />
-          <V5ArtisanItem icon="🗂️" label={isPt ? 'Serviços' : 'Prestations'} active={activePage === 'motifs'} onClick={() => navigateTo('motifs')} page="motifs" />
-          <V5ArtisanItem icon="⏱️" label={isPt ? 'Horários' : 'Horaires'} active={activePage === 'horaires'} onClick={() => navigateTo('horaires')} page="horaires" />
+          {isModuleEnabled('calendar') && (
+            <V5ArtisanItem icon="📅" label="Agenda" active={activePage === 'calendar'} badge={pendingBookings.length || undefined} isPt={isPt} onClick={() => navigateTo('calendar')} page="calendar" />
+          )}
+          {isModuleEnabled('chantiers') && (
+            <V5ArtisanItem icon="🏗️" label={isPt ? 'Obras' : 'Chantiers'} active={activePage === 'chantiers_v22'} onClick={() => navigateTo('chantiers_v22')} page="chantiers_v22" />
+          )}
+          {isModuleEnabled('motifs') && (
+            <V5ArtisanItem icon="🗂️" label={isPt ? 'Serviços' : 'Prestations'} active={activePage === 'motifs'} onClick={() => navigateTo('motifs')} page="motifs" />
+          )}
+          {isModuleEnabled('horaires') && (
+            <V5ArtisanItem icon="⏱️" label={isPt ? 'Horários' : 'Horaires'} active={activePage === 'horaires'} onClick={() => navigateTo('horaires')} page="horaires" />
+          )}
         </div>
 
         {/* ═══ COMMERCIAL ═══ */}
-        <div className="v5-sb-sec">
-          <div className="v5-sb-sec-t">{isPt ? 'Comercial' : 'Commercial'}</div>
-          <V5ArtisanItem icon="📊" label="Pipeline" active={activePage === 'pipeline'} onClick={() => navigateTo('pipeline')} page="pipeline" />
-          {isModuleEnabled('devis') && (
-            <V5ArtisanItem icon="📄" label={isPt ? 'Orçamentos' : 'Devis'} active={activePage === 'devis'} onClick={() => navigateTo('devis')} page="devis" />
-          )}
-          {isModuleEnabled('marches') && (
-            <V5ArtisanItem icon="📢" label={isPt ? 'Bolsa de oportunidades' : 'Bourse aux Marchés'} active={activePage === 'marches'} onClick={() => navigateTo('marches')} />
-          )}
-        </div>
+        {auMoinsUnModule('pipeline', 'devis', 'marches') && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{isPt ? 'Comercial' : 'Commercial'}</div>
+            {isModuleEnabled('pipeline') && (
+              <V5ArtisanItem icon="📊" label="Pipeline" active={activePage === 'pipeline'} onClick={() => navigateTo('pipeline')} page="pipeline" />
+            )}
+            {isModuleEnabled('devis') && (
+              <V5ArtisanItem icon="📄" label={isPt ? 'Orçamentos' : 'Devis'} active={activePage === 'devis'} onClick={() => navigateTo('devis')} page="devis" />
+            )}
+            {isModuleEnabled('marches') && (
+              <V5ArtisanItem icon="📢" label={isPt ? 'Bolsa de oportunidades' : 'Bourse aux Marchés'} active={activePage === 'marches'} onClick={() => navigateTo('marches')} />
+            )}
+          </div>
+        )}
 
         {/* ═══ FACTURATION ═══ */}
-        <div className="v5-sb-sec">
-          <div className="v5-sb-sec-t">{isPt ? 'Faturação' : 'Facturation'}</div>
-          {isModuleEnabled('factures') && (
-            <V5ArtisanItem icon="💳" label={isPt ? 'Faturas' : 'Factures'} active={activePage === 'factures'} onClick={() => navigateTo('factures')} page="factures" />
-          )}
-          {isModuleEnabled('rapports') && (
-            <V5ArtisanItem icon="📋" label={isPt ? 'Relatórios' : 'Rapports'} active={activePage === 'rapports'} onClick={() => navigateTo('rapports')} page="rapports" />
-          )}
-          <V5ArtisanItem icon="📸" label={isPt ? 'Fotos de obra' : 'Photos Chantier'} active={activePage === 'photos_chantier'} onClick={() => navigateTo('photos_chantier')} page="photos_chantier" />
-          <V5ArtisanItem icon="📚" label={isPt ? 'Biblioteca' : 'Bibliothèque'} active={activePage === 'bibliotheque'} onClick={() => navigateTo('bibliotheque')} page="bibliotheque" />
-        </div>
+        {auMoinsUnModule('factures', 'rapports', 'photos_chantier', 'bibliotheque') && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{isPt ? 'Faturação' : 'Facturation'}</div>
+            {isModuleEnabled('factures') && (
+              <V5ArtisanItem icon="💳" label={isPt ? 'Faturas' : 'Factures'} active={activePage === 'factures'} onClick={() => navigateTo('factures')} page="factures" />
+            )}
+            {isModuleEnabled('rapports') && (
+              <V5ArtisanItem icon="📋" label={isPt ? 'Relatórios' : 'Rapports'} active={activePage === 'rapports'} onClick={() => navigateTo('rapports')} page="rapports" />
+            )}
+            {isModuleEnabled('photos_chantier') && (
+              <V5ArtisanItem icon="📸" label={isPt ? 'Fotos de obra' : 'Photos Chantier'} active={activePage === 'photos_chantier'} onClick={() => navigateTo('photos_chantier')} page="photos_chantier" />
+            )}
+            {isModuleEnabled('bibliotheque') && (
+              <V5ArtisanItem icon="📚" label={isPt ? 'Biblioteca' : 'Bibliothèque'} active={activePage === 'bibliotheque'} onClick={() => navigateTo('bibliotheque')} page="bibliotheque" />
+            )}
+          </div>
+        )}
 
         {/* ═══ COMMUNICATION ═══ */}
-        <div className="v5-sb-sec">
-          <div className="v5-sb-sec-t">{isPt ? 'Comunicação' : 'Communication'}</div>
-          {isModuleEnabled('messages') && (
-            <V5ArtisanItem icon="💬" label={isPt ? 'Mensagens' : 'Messagerie'} active={activePage === 'messages' || activePage === 'comm_pro'} badge={(unreadMsgCount + pendingBookings.length) || undefined} isPt={isPt} onClick={() => navigateTo('messages')} page="messages" />
-          )}
-          {isModuleEnabled('clients') && (
-            <V5ArtisanItem icon="👥" label={isPt ? 'Clientes' : 'Base clients'} active={activePage === 'clients'} onClick={() => navigateTo('clients')} page="clients" />
-          )}
-        </div>
+        {auMoinsUnModule('messages', 'clients') && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{isPt ? 'Comunicação' : 'Communication'}</div>
+            {isModuleEnabled('messages') && (
+              <V5ArtisanItem icon="💬" label={isPt ? 'Mensagens' : 'Messagerie'} active={activePage === 'messages' || activePage === 'comm_pro'} badge={(unreadMsgCount + pendingBookings.length) || undefined} isPt={isPt} onClick={() => navigateTo('messages')} page="messages" />
+            )}
+            {isModuleEnabled('clients') && (
+              <V5ArtisanItem icon="👥" label={isPt ? 'Clientes' : 'Base clients'} active={activePage === 'clients'} onClick={() => navigateTo('clients')} page="clients" />
+            )}
+          </div>
+        )}
 
         {/* ═══ ANALYSE ═══ */}
-        <div className="v5-sb-sec">
-          <div className="v5-sb-sec-t">{isPt ? 'Análise' : 'Analyse'}</div>
-          {isModuleEnabled('stats') && (
-            <V5ArtisanItem icon="📈" label={isPt ? 'Estatísticas' : 'Statistiques'} active={activePage === 'stats'} onClick={() => navigateTo('stats')} page="stats" />
-          )}
-          {isModuleEnabled('revenus') && (
-            <V5ArtisanItem icon="💰" label={isPt ? 'Receitas' : 'Revenus'} active={activePage === 'revenus'} onClick={() => navigateTo('revenus')} />
-          )}
-          {isModuleEnabled('comptabilite') && (
-            <V5ArtisanItem icon="🧮" label={isPt ? 'Contabilidade' : 'Comptabilité'} active={activePage === 'comptabilite'} onClick={() => navigateTo('comptabilite')} page="comptabilite" />
-          )}
-          {isModuleEnabled('materiaux') && (
-            <V5ArtisanItem icon="🧱" label={isPt ? 'Materiais' : 'Matériaux'} active={activePage === 'materiaux'} onClick={() => navigateTo('materiaux')} page="materiaux" />
-          )}
-          {/* Dictionnaire matériaux : seulement dans les langues dont le pays a un dictionnaire (comme côté BTP). */}
-          {dictionnaireDisponible(isPt ? 'PT' : 'FR') && isModuleEnabled(ID_MODULE_DICTIONNAIRE) && (
-            <V5ArtisanItem icon="📖" label={isPt ? 'Dicionário de materiais' : 'Dictionnaire matériaux'} active={activePage === ID_MODULE_DICTIONNAIRE} onClick={() => navigateTo(ID_MODULE_DICTIONNAIRE)} page={ID_MODULE_DICTIONNAIRE} />
-          )}
-          {isModuleEnabled('marketplace_btp') && (
-            <V5ArtisanItem icon="🏪" label={isPt ? 'Marketplace da construção' : 'Marketplace BTP'} active={activePage === 'marketplace_btp'} onClick={() => navigateTo('marketplace_btp')} page="marketplace_btp" />
-          )}
-        </div>
+        {(auMoinsUnModule('stats', 'revenus', 'comptabilite', 'materiaux', 'marketplace_btp') || dictionnaireVisible) && (
+          <div className="v5-sb-sec">
+            <div className="v5-sb-sec-t">{isPt ? 'Análise' : 'Analyse'}</div>
+            {isModuleEnabled('stats') && (
+              <V5ArtisanItem icon="📈" label={isPt ? 'Estatísticas' : 'Statistiques'} active={activePage === 'stats'} onClick={() => navigateTo('stats')} page="stats" />
+            )}
+            {isModuleEnabled('revenus') && (
+              <V5ArtisanItem icon="💰" label={isPt ? 'Receitas' : 'Revenus'} active={activePage === 'revenus'} onClick={() => navigateTo('revenus')} />
+            )}
+            {isModuleEnabled('comptabilite') && (
+              <V5ArtisanItem icon="🧮" label={isPt ? 'Contabilidade' : 'Comptabilité'} active={activePage === 'comptabilite'} onClick={() => navigateTo('comptabilite')} page="comptabilite" />
+            )}
+            {isModuleEnabled('materiaux') && (
+              <V5ArtisanItem icon="🧱" label={isPt ? 'Materiais' : 'Matériaux'} active={activePage === 'materiaux'} onClick={() => navigateTo('materiaux')} page="materiaux" />
+            )}
+            {dictionnaireVisible && (
+              <V5ArtisanItem icon="📖" label={isPt ? 'Dicionário de materiais' : 'Dictionnaire matériaux'} active={activePage === ID_MODULE_DICTIONNAIRE} onClick={() => navigateTo(ID_MODULE_DICTIONNAIRE)} page={ID_MODULE_DICTIONNAIRE} />
+            )}
+            {isModuleEnabled('marketplace_btp') && (
+              <V5ArtisanItem icon="🏪" label={isPt ? 'Marketplace da construção' : 'Marketplace BTP'} active={activePage === 'marketplace_btp'} onClick={() => navigateTo('marketplace_btp')} page="marketplace_btp" />
+            )}
+          </div>
+        )}
 
         {/* ═══ PROFIL PRO ═══ */}
-        {(isModuleEnabled('wallet') || isModuleEnabled('portfolio') || isModuleEnabled('parrainage')) && (
+        {auMoinsUnModule('wallet', 'portfolio', 'parrainage') && (
           <div className="v5-sb-sec">
             <div className="v5-sb-sec-t">{isPt ? 'Perfil Pro' : 'Profil Pro'}</div>
             {isModuleEnabled('wallet') && (
