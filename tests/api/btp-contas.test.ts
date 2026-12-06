@@ -511,6 +511,9 @@ describe('fatura com o NIF da empresa (décision du 06/12/2026)', () => {
     etat.base.erreurs.push({ table: 'contas_btp', operation: 'insert', erreur: colonneAbsente })
     expect(await creer({ nifEmpresa: 'false' })).toMatchObject({ status: 503, corps: { error: 'nif_indisponible' } })
     expect(etat.objets.size).toBe(0)
+    // Une autre colonne refusée n'est pas « nif_indisponible » : la panne reste une panne.
+    etat.base.erreurs = [{ table: 'contas_btp', operation: 'insert', erreur: { code: 'PGRST204', message: "Could not find the 'paye_par' column of 'contas_btp' in the schema cache" } }]
+    expect((await creer({ nifEmpresa: 'false' })).status).toBe(500)
   })
 
   it('modification : la colonne n’est écrite que si la case change', async () => {
@@ -535,14 +538,34 @@ describe('fatura com o NIF da empresa (décision du 06/12/2026)', () => {
       .toMatchObject({ status: 503, corps: { error: 'nif_indisponible' } })
   })
 
-  it('le mois rend le NIF de la société à donner en caisse, seulement s’il est valide', async () => {
+  it('le mois rend le NIF de la société à donner en caisse, seulement s’il est valide et la fiche portugaise', async () => {
     employe('OUVRIER', 'joao@exemple.test')
-    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508 123 453' }]
+    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508 123 453', language: 'pt' }]
     expect((await mois()).corps.nifSociete).toBe('508123453')
-    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508123450' }]
+    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508123450', language: 'pt' }]
     expect((await mois()).corps.nifSociete).toBeNull()
     // SIRET d'une société française : pas un NIF portugais.
-    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '12345678900012' }]
+    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '12345678900012', language: 'fr' }]
     expect((await mois()).corps.nifSociete).toBeNull()
+    // SIREN français de 9 chiffres qui passe le modulo 11 : fiche française, aucun NIF montré.
+    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508123453', language: 'fr' }]
+    expect((await mois()).corps.nifSociete).toBeNull()
+    // Fiche sans langue lisible, ou en double : rien plutôt qu'un numéro au hasard.
+    etat.base.lignes.profiles_artisan = [{ id: nouvelId(), user_id: SOCIETE, siret: '508123453' }]
+    expect((await mois()).corps.nifSociete).toBeNull()
+    etat.base.lignes.profiles_artisan = [
+      { id: nouvelId(), user_id: SOCIETE, siret: '508123453', language: 'pt' }, { id: nouvelId(), user_id: SOCIETE, siret: '508123453', language: 'pt' },
+    ]
+    expect((await mois()).corps.nifSociete).toBeNull()
+  })
+
+  it('modification envoyée sans la case (écran d’avant) : une conta « sem NIF » le reste', async () => {
+    gerant()
+    const conta = contaEnBase({ nif_empresa: false })
+    const { corps } = await corriger({ id: conta.id, action: 'modifier', conta: champs })
+    expect(corps.conta.nifEmpresa).toBe(false)
+    expect(Object.keys(requetes(etat.base, 'contas_btp', 'update')[0].valeur as object)).not.toContain('nif_empresa')
+    await corriger({ id: conta.id, action: 'modifier', conta: { ...champs, nifEmpresa: null } })
+    expect(Object.keys(requetes(etat.base, 'contas_btp', 'update')[1].valeur as object)).not.toContain('nif_empresa')
   })
 })

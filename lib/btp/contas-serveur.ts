@@ -15,6 +15,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getUserRole } from '@/lib/auth-helpers'
 import { logger } from '@/lib/logger'
 import { validateNif } from '@/lib/nif-pt'
+import { paysFicheBtp } from '@/lib/btp/pays-societe'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { membreDuCompte } from '@/lib/btp/pointage-regles'
@@ -75,17 +76,20 @@ export const colonneNifAbsente = (error: { code?: unknown; message?: unknown } |
 
 /**
  * NIF (NIPC) de la société, rappelé à qui saisit une conta pour le donner en caisse : celui de sa fiche (colonne
- * siret, où le formulaire BTP range le NIPC), seulement s'il est un NIF portugais valide ; null sinon (société
- * française, fiche absente ou en double, lecture en erreur : la case reste, sans numéro).
+ * siret, où le formulaire BTP range le NIPC), seulement pour une fiche portugaise (paysFicheBtp, comme le pays de
+ * l'IVA des contas d'obra) et un NIF valide ; null sinon (société française, dont un SIREN de 9 chiffres peut passer
+ * le contrôle modulo 11 ; fiche absente ou en double ; lecture en erreur : la case reste, sans numéro).
+ * Exception voulue à « ni SIRET ou NIPC » pour l'ouvrier (lib/btp/titulaire-documents.ts) : sans ce numéro, il ne
+ * peut pas demander en caisse la fatura qui rend l'IVA déductible.
  */
 export async function lireNifSociete(societeId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('siret').eq('user_id', societeId).limit(2)
+  const { data, error } = await supabaseAdmin.from('profiles_artisan').select('siret, language').eq('user_id', societeId).limit(2)
   if (error) {
     logger.warn('[btp/contas] NIF de la société illisible', { code: error.code })
     return null
   }
-  const fiches = (data ?? []) as Array<{ siret?: unknown }>
-  if (fiches.length !== 1) return null
+  const fiches = (data ?? []) as Array<{ siret?: unknown; language?: unknown }>
+  if (fiches.length !== 1 || paysFicheBtp(fiches[0]) !== 'PT') return null
   const nif = String(fiches[0].siret ?? '').replace(/\D/g, '')
   return validateNif(nif) ? nif : null
 }

@@ -90,7 +90,8 @@ function requeteVisible(acces: AccesContas, visibilite: string | null, colonnes:
 }
 
 async function reponseMois(acces: AccesContas, mois: string, liens: boolean): Promise<NextResponse> {
-  const membres = await lireMembres(acces.societeId)
+  // NIF de la société à donner en caisse : rappelé dans le formulaire (case « Fatura com o NIF da empresa »).
+  const [membres, nifSociete] = await Promise.all([lireMembres(acces.societeId), lireNifSociete(acces.societeId)])
   const visibilite = filtreVisibilite(acces, ficheDuCompte(acces, membres))
   const { de, a } = bornesDuMois(mois)
   const { data, error } = await requeteVisible(acces, visibilite, '*', de, a)
@@ -100,9 +101,7 @@ async function reponseMois(acces: AccesContas, mois: string, liens: boolean): Pr
   const lignes = (data ?? []) as unknown as LigneConta[]
   const contas = (await contasPourEcran(acces, lignes)).sort(comparerContas)
   const corps: Record<string, unknown> = {
-    disponible: true, gestion: acces.gestion, contas, plafondAtteint: lignes.length >= PLAFOND_CONTAS_LECTURE,
-    // À donner en caisse : rappelé dans le formulaire (case « Fatura com o NIF da empresa »).
-    nifSociete: await lireNifSociete(acces.societeId),
+    disponible: true, gestion: acces.gestion, contas, plafondAtteint: lignes.length >= PLAFOND_CONTAS_LECTURE, nifSociete,
   }
   if (acces.gestion) {
     corps.membres = nomsDesMembres(membres)
@@ -207,6 +206,9 @@ const colonnesDeLaSaisie = (saisie: ContaSaisie) => ({
  */
 const colonneNif = (saisie: ContaSaisie, avant: boolean) => (saisie.nifEmpresa === avant ? {} : { nif_empresa: saisie.nifEmpresa })
 
+/** La modification dit-elle la case ? Absente, nulle ou vide, le schéma la lirait « avec NIF ». */
+const caseNifEnvoyee = (brute: Record<string, unknown>) => brute.nifEmpresa !== undefined && brute.nifEmpresa !== null && brute.nifEmpresa !== ''
+
 /** Champs et justificatifs d'une nouvelle conta, contrôlés ; ou la réponse de refus. */
 async function lireEnvoi(request: NextRequest): Promise<{ saisie: ContaSaisie; fichiers: FichierControle[] } | NextResponse> {
   let formulaire: FormData
@@ -309,7 +311,8 @@ async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, br
   if (personne instanceof NextResponse) return personne
   return {
     ...colonnesDeLaSaisie(saisie.data),
-    ...colonneNif(saisie.data, conta.nif_empresa !== false),
+    // Envoi sans la case (écran d'avant le 06/12/2026, encore ouvert) : la valeur en base est gardée, jamais remise à vrai.
+    ...(caseNifEnvoyee(brute) ? colonneNif(saisie.data, conta.nif_empresa !== false) : {}),
     // Payée par la société : plus rien à rembourser.
     ...(saisie.data.payePar === 'societe' ? { rembourse_le: null } : {}),
     ...(personne ?? {}),

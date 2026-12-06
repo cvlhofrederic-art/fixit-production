@@ -18,7 +18,7 @@ const DEFINITIONS = {
   total: { pt: 'Total do mês', fr: 'Total du mois' },
   aRembourser: { pt: 'A reembolsar', fr: 'À rembourser' },
   sansJustificatif: { pt: 'Sem comprovativo', fr: 'Sans justificatif' },
-  sansNif: { pt: 'Sem NIF da empresa', fr: 'Sans facture société' },
+  sansNif: { pt: 'Sem NIF da empresa', fr: 'Sans facture au nom de la société' },
   contas: { pt: (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`, fr: (n: number) => `${n} ${n === 1 ? 'dépense' : 'dépenses'}` },
   parCategorie: { pt: 'Por categoria', fr: 'Par catégorie' },
   parEmploye: { pt: 'Por colaborador', fr: 'Par employé' },
@@ -27,7 +27,7 @@ const DEFINITIONS = {
   tousEmployes: { pt: 'Todos os colaboradores', fr: 'Tous les employés' },
   filtreARembourser: { pt: 'Só a reembolsar', fr: 'À rembourser seulement' },
   filtreSansJustificatif: { pt: 'Só sem comprovativo', fr: 'Sans justificatif seulement' },
-  filtreSansNif: { pt: 'Só sem NIF da empresa', fr: 'Sans facture société seulement' },
+  filtreSansNif: { pt: 'Só sem NIF da empresa', fr: 'Seulement sans facture au nom de la société' },
   vide: { pt: 'Nenhuma conta neste mês.', fr: 'Aucune dépense ce mois-ci.' },
   videFiltre: { pt: 'Nenhuma conta corresponde aos filtros.', fr: 'Aucune dépense ne correspond aux filtres.' },
   videEmploye: {
@@ -70,17 +70,17 @@ const DEFINITIONS = {
   moiMeme: { pt: 'Eu próprio(a)', fr: 'Moi-même' },
   payePar: { pt: 'Quem pagou?', fr: 'Qui a payé ?' },
   nifEmpresa: { pt: 'Fatura com o NIF da empresa', fr: 'Facture au nom de la société' },
-  nifAPresenter: { pt: (nif: string) => `NIF a dar na caixa: ${nif}`, fr: (nif: string) => `NIF à donner en caisse : ${nif}` },
+  nifAPresenter: { pt: (nif: string) => `NIF a indicar na caixa: ${nif}`, fr: (nif: string) => `NIF à donner en caisse : ${nif}` },
   aideSansNif: {
-    pt: 'Sem o NIF da empresa, o IVA não se recupera e a despesa pode não ser aceite pelo contabilista. Peça sempre a fatura com o NIF.',
-    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas. Demandez toujours une facture au nom de la société.',
+    pt: 'Sem o NIF da empresa, o IVA não se recupera e a despesa pode não ser aceite pelo contabilista. Peça sempre a fatura com o NIF. Cartão de frota ou Via Verde: a fatura mensal traz o NIF, deixe a opção assinalada.',
+    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas. Demandez toujours une facture au nom de la société. Carte carburant ou télépéage : la facture mensuelle est au nom de la société, laissez la case cochée.',
   },
   aideRepas: {
     pt: 'Refeição paga, com fatura. O subsídio de refeição diário está na ficha do colaborador (Equipas): não o registe aqui.',
     fr: 'Repas payé, avec facture. Le panier repas journalier est dans la fiche de l’employé (Équipes) : ne l’enregistrez pas ici.',
   },
   aideTransport: {
-    pt: 'Bilhete ou viagem paga, com fatura. A deslocação diária fixa está na ficha do colaborador (Equipas): não a registe aqui.',
+    pt: 'Bilhete ou viagem pagos, com fatura. A deslocação diária fixa está na ficha do colaborador (Equipas): não a registe aqui.',
     fr: 'Billet ou trajet payé, avec facture. L’indemnité de trajet journalière est dans la fiche de l’employé (Équipes) : ne l’enregistrez pas ici.',
   },
   description: { pt: 'Nota (opcional)', fr: 'Note (facultatif)' },
@@ -124,7 +124,7 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   reserve_btp: { pt: 'Reservado às empresas de construção.', fr: 'Réservé aux sociétés du BTP.' },
   migration_requise: { pt: 'O módulo Contas ainda não está ativado (atualização da base de dados pendente).', fr: 'Le module n’est pas encore activé (mise à jour de la base de données en attente).' },
   nif_indisponible: {
-    pt: 'A opção « sem NIF da empresa » ainda não está ativada (atualização da base de dados pendente): guarde com a caixa marcada.',
+    pt: 'A opção « sem NIF da empresa » ainda não está ativada (atualização da base de dados pendente): guarde com a opção assinalada.',
     fr: 'L’option « sans facture au nom de la société » n’est pas encore activée (mise à jour de la base de données en attente) : enregistrez avec la case cochée.',
   },
   perimetre_illisible: { pt: 'Não foi possível ler os seus acessos. Tente novamente dentro de instantes.', fr: 'Vos droits n’ont pas pu être lus. Réessayez dans un instant.' },

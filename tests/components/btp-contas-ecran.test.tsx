@@ -304,13 +304,13 @@ describe('Contas — o escritório', () => {
 })
 
 describe('Contas — fatura com o NIF da empresa (decisão de 06/12/2026)', () => {
-  it('o formulário lembra o NIF a dar na caixa ; desmarcada, a conta segue « sem NIF » e o aviso aparece', async () => {
+  it('o formulário lembra o NIF a indicar na caixa ; desmarcada, a conta segue « sem NIF » e o aviso aparece', async () => {
     mois = { ...mois, nifSociete: '508123453' }
     render(<ContasSection userId="fiche" authUserId="compte" />)
     await screen.findByText('Galp')
     fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
     const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
-    expect(within(dialogo).getByText('NIF a dar na caixa: 508 123 453')).toBeTruthy()
+    expect(within(dialogo).getByText('NIF a indicar na caixa: 508 123 453')).toBeTruthy()
     const caixa = within(dialogo).getByLabelText('Fatura com o NIF da empresa') as HTMLInputElement
     expect(caixa.checked).toBe(true)
     expect(within(dialogo).queryByText(/o IVA não se recupera/)).toBeNull()
@@ -328,12 +328,26 @@ describe('Contas — fatura com o NIF da empresa (decisão de 06/12/2026)', () =
     await screen.findByText('Galp')
     fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
     const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
-    expect(within(dialogo).queryByText(/NIF a dar na caixa/)).toBeNull()
+    expect(within(dialogo).queryByText(/NIF a indicar na caixa/)).toBeNull()
     fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '12,40' } })
     reponseEcriture = { status: 201, corps: { conta: conta() } }
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
     expect((appels.find(a => a.methode === 'POST')!.corps as FormData).get('nifEmpresa')).toBe('true')
+  })
+
+  it('conta « sem NIF » reaberta : a caixa vem desmarcada, o aviso aparece e « false » é reenviado', async () => {
+    mois = { ...mois, contas: [conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false })] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText(/Café Central/)
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const dialogo = screen.getByRole('dialog')
+    expect((within(dialogo).getByLabelText('Fatura com o NIF da empresa') as HTMLInputElement).checked).toBe(false)
+    expect(within(dialogo).getByText(/o IVA não se recupera/)).toBeTruthy()
+    reponseEcriture = { status: 200, corps: { conta: conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(appels.some(a => a.methode === 'PATCH')).toBe(true))
+    expect(appels.find(a => a.methode === 'PATCH')!.corps).toMatchObject({ action: 'modifier', conta: { nifEmpresa: 'false' } })
   })
 
   it('refeições e transportes : o subsídio diário fica na ficha do colaborador, não numa conta', async () => {
