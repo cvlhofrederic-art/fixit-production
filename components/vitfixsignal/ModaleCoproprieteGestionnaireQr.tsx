@@ -3,7 +3,7 @@
 // ── Fenêtre « Nouvelle copropriété » / « Modifier la copropriété » d'un gestionnaire (PR 2, lot 5) ───────────────
 //
 // Espace d'un cabinet (vitfix.io/<identifiant>/suivi/, SPEC § 2.8). Même socle que ModaleCoproprieteQr (Champ,
-// CLASSES_SAISIE, Encadre, Bouton), que l'on ne touche pas : le super admin garde sa fenêtre. Ici, seulement ce que les
+// CLASSES_SAISIE_QR, Encadre, Bouton), que l'on ne touche pas : le super admin garde sa fenêtre. Ici, seulement ce que les
 // schémas stricts du gestionnaire acceptent (coproprieteGestionnaireQrSchema / modificationCoproprieteGestionnaireQrSchema) :
 // Nom* · Adresse* · Code postal* · Ville* (nécessaires aux doublons) · N° d'immatriculation · Référence du cabinet ·
 // Bâtiments · Destinataires supplémentaires (adresses des domaines de SON cabinet seulement). Jamais de cabinet, de
@@ -19,7 +19,8 @@
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { Bouton, Champ, CLASSES_SAISIE, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
 import {
   creerCoproprieteGestionnaireQr, modifierCoproprieteGestionnaireQr, type ModificationCoproprieteGestionnaireQr,
   type SaisieCoproprieteGestionnaireQr,
@@ -121,7 +122,7 @@ export default function ModaleCoproprieteGestionnaireQr({
     <Champ id={`${idBase}-${cle}`} etiquette={etiquette}>
       <input
         id={`${idBase}-${cle}`} value={valeur} onChange={(e) => changer(e.target.value)} maxLength={max}
-        aria-required={obligatoire || undefined} className={CLASSES_SAISIE}
+        aria-required={obligatoire || undefined} className={CLASSES_SAISIE_QR}
       />
     </Champ>
   )
@@ -143,7 +144,7 @@ export default function ModaleCoproprieteGestionnaireQr({
       <Champ id={`${idBase}-emails`} etiquette={f.emails} aide={aideEmails}>
         <input
           id={`${idBase}-emails`} value={emails} onChange={(e) => setEmails(e.target.value)} inputMode="email" autoComplete="off"
-          aria-describedby={`${idBase}-emails-aide`} className={CLASSES_SAISIE}
+          aria-describedby={`${idBase}-emails-aide`} className={CLASSES_SAISIE_QR}
         />
       </Champ>
 

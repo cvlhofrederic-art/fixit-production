@@ -6,6 +6,7 @@ import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
 import { resolveCompanyType, getCompanyTypesByCountry } from '@/lib/config/companyTypes'
 import { Pencil, Trash2, Users, HardHat, Clock, FileText, BarChart3, Wrench, DollarSign, Phone, Mail, Check, Minus, AlertTriangle } from 'lucide-react'
+import { DocumentsSalarieModal, type MembreDocuments } from '@/components/dashboard/btp/espace-salarie/DocumentsSalarieModal'
 
 /* ══════════════════════════════════════════════════════════
    ÉQUIPES BTP V2 — Supabase + Champs financiers
@@ -318,6 +319,10 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
   const [calcMode, setCalcMode] = useState<'auto' | 'manuel'>('auto') // auto = smart calc, manuel = free edit
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{type: string, id: string} | null>(null)
+  // Société BTP : fiches de paie, contrat et attestations d'un salarié, qu'il retrouve dans « Mon espace salarié » (04/12/2026).
+  const [documentsDe, setDocumentsDe] = useState<MembreDocuments | null>(null)
+  // Documents de l'entreprise (règlement intérieur, sécurité…), lus par tous les salariés dans leur espace.
+  const [documentsEntreprise, setDocumentsEntreprise] = useState(false)
 
   const defaultChargesSalariales = Math.round(companyConfig.employee_charge_rate * 100)
   const defaultChargesPatronales = Math.round(companyConfig.employer_charge_rate * 100)
@@ -470,7 +475,13 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
           <h1>{isPt ? 'Equipas e colaboradores' : 'Équipes & Collaborateurs'}</h1>
           <p>{isPt ? 'Membros, equipas e custos detalhados' : 'Membres, équipes et coûts détaillés'}</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {isV5 && tab === 'membres' && (
+            <button type="button" className="v5-btn" onClick={() => setDocumentsEntreprise(true)}
+              title={isPt ? 'Regulamento interno, segurança, comunicações internas: para todos os trabalhadores' : 'Règlement intérieur, sécurité, notes de service : pour tous les salariés'}>
+              <FileText size={13} /> {isPt ? 'Documentos da empresa' : 'Documents de l’entreprise'}
+            </button>
+          )}
           {tab === 'membres' && (
             <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} onClick={() => { setEditingMembre(null); setMForm({ ...EMPTY_MFORM, charges_salariales_pct: defaultChargesSalariales, charges_patronales_pct: defaultChargesPatronales, chargesPct: defaultChargesPatronales, heures_hebdo: defaultHeuresHebdo }); setShowFinance(false); setShowMembreModal(true) }}>
               + {isPt ? 'Membro' : 'Membre'}
@@ -576,6 +587,10 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
                               <td style={{ whiteSpace: 'nowrap' }}>
                                 <div style={{ display: 'flex', gap: 4 }}>
                                   <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => openEditMembre(m)} title={isPt ? 'Editar' : 'Modifier'} aria-label={isPt ? 'Editar' : 'Modifier'}><Pencil size={12} /></button>
+                                  {isV5 && (
+                                    <button className="v5-btn v5-btn-sm" onClick={() => setDocumentsDe({ id: m.id, prenom: m.prenom, nom: m.nom, email: m.email || '' })}
+                                      title={isPt ? 'Documentos (recibos, contrato…)' : 'Documents (fiches de paie, contrat…)'} aria-label={`${isPt ? 'Documentos de' : 'Documents de'} ${m.prenom} ${m.nom}`}><FileText size={12} /></button>
+                                  )}
                                   <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => toggleActif(m)} title={isPt ? 'Desativar' : 'Désactiver'}
                                     style={{ background: '#FFF3E0', color: '#EF6C00' }} aria-label={isPt ? 'Desativar' : 'Désactiver'}><Minus size={12} /></button>
                                   <button className={isV5 ? 'v5-btn v5-btn-sm v5-btn-d' : 'v22-btn v22-btn-sm v22-btn-danger'} onClick={() => deleteMembre(m.id)} title={isPt ? 'Remover' : 'Supprimer'}
@@ -1243,6 +1258,14 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── DOCUMENTS D'UN SALARIÉ (société BTP) ── */}
+      {isV5 && documentsDe && (
+        <DocumentsSalarieModal membre={documentsDe} isPt={isPt} onClose={() => setDocumentsDe(null)} />
+      )}
+      {isV5 && documentsEntreprise && (
+        <DocumentsSalarieModal membre={null} isPt={isPt} onClose={() => setDocumentsEntreprise(false)} />
       )}
 
       {/* ── MODAL CONFIRMATION SUPPRESSION ── */}

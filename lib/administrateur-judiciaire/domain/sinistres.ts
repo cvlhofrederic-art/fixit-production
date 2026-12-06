@@ -1,4 +1,5 @@
 import {
+  ajouterJours,
   ajouterJoursOuvres,
   ajouterMois,
   dateIsoVersFr,
@@ -65,6 +66,21 @@ import {
  *   depuis une survenance ou une connaissance ainsi datée (reperesDelaisSinistre rend null ; anneeImprobableDesReperes
  *   en donne le message). Depuis 9998, deux ans de prescription tombaient en l'an 10000, hors du calendrier ISO, et le
  *   formatage de la date levait pendant le rendu de la fiche.
+ * Décision du 30/11/2026 (partie C, F54 ; écran : #759, point 9) : la règle propre de la catastrophe naturelle, attendue
+ * par la relecture de R49. La fiche porte un champ facultatif, la date de publication au Journal officiel de l'arrêté
+ * (datePublicationArreteCatNat ; hors Gestéam). Remplie, elle donne le repère « publication + 30 jours » calendaires,
+ * comptés du lendemain, sans report (J67, R55), à la place des cinq jours ouvrés. Ce repère est sans réserve (aucune raison « à confirmer »), sauf si le
+ * délai du contrat mène plus loin : il ne déplace pas le repère, mais une raison « à confirmer » le signale (voir
+ * contratPlusLongAConfirmer). Vide (ou d'une année improbable) : repli sur la connaissance + cinq jours ouvrés, « à
+ * confirmer », avec la raison « déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir ». Un autre type
+ * ignore ce champ. 🟢 Textes relus sur Légifrance le 01/12/2026 : C. assur. art. L. 125-2, al. 4 (en vigueur depuis le
+ * 28/05/2026, loi n° 2026-403, art. 33) : avis à l'assureur dès la connaissance du sinistre et au plus tard trente jours
+ * après la publication de l'arrêté ; art. D. 125-6 (en vigueur depuis le 01/01/2023, décret n° 2022-1737) : même règle,
+ * « à l'assureur ou à son représentant local » ; art. L. 125-1 (en vigueur depuis le 01/01/2024, ordonnance
+ * n° 2023-78) : état de catastrophe naturelle constaté par arrêté interministériel, publié au Journal officiel.
+ * Libellés (accords du 30/11/2026, #759, points 19 et 20) : la justification de la déclaration, affichée sous un titre
+ * « repère indicatif », dit « repère au JJ/MM/AAAA » et non « au plus tard le » ; le code des assurances se cite sous une
+ * seule forme, « C. assur. art. L. … ». Le suivi « à faire » garde « à déclarer au plus tard le » (échéances, R49).
  */
 
 export interface AssuranceSinistre {
@@ -144,7 +160,22 @@ export interface ChampsFicheGesteamSinistre {
   assistant: IntervenantSinistre | null
 }
 
-export interface SaisieSinistre extends Partial<ChampsFicheGesteamSinistre> {
+/**
+ * Champs propres à VitFix, hors fiche Gestéam : OPTIONNELS à la saisie (les saisies et les lignes antérieures restent
+ * valides), toujours présents sur la fiche (valeur par défaut posée par creerSinistre). Non indexés : la table locale
+ * « sinistres » garde sa version.
+ */
+export interface ChampsFicheVitfixSinistre {
+  /**
+   * Catastrophe naturelle : date de publication au Journal officiel de l'arrêté interministériel qui constate l'état de
+   * catastrophe naturelle (C. assur. art. L. 125-1). Facultative (décision du 30/11/2026, partie C, F54) : remplie, elle
+   * donne le repère de déclaration « publication + 30 jours » (C. assur. art. L. 125-2 et D. 125-6) ; null : non
+   * renseignée. Sans effet pour un autre type de sinistre.
+   */
+  datePublicationArreteCatNat: string | null
+}
+
+export interface SaisieSinistre extends Partial<ChampsFicheGesteamSinistre>, Partial<ChampsFicheVitfixSinistre> {
   coproprieteId: string
   type: TypeSinistre
   /** Phase de traitement Gestéam, saisie ; null si non précisée. */
@@ -172,8 +203,9 @@ export interface SaisieSinistre extends Partial<ChampsFicheGesteamSinistre> {
 }
 
 export interface FicheSinistre
-  extends Omit<SaisieSinistre, keyof ChampsFicheGesteamSinistre | 'dateConnaissance' | 'assurance'>,
-    ChampsFicheGesteamSinistre {
+  extends Omit<SaisieSinistre, keyof ChampsFicheGesteamSinistre | keyof ChampsFicheVitfixSinistre | 'dateConnaissance' | 'assurance'>,
+    ChampsFicheGesteamSinistre,
+    ChampsFicheVitfixSinistre {
   dateConnaissance: string
   assurance: Required<AssuranceSinistre>
 }
@@ -239,6 +271,7 @@ export function erreursSaisieSinistre(saisie: SaisieSinistre): string[] {
       : `Date de survenance invalide (${saisie.dateSurvenance}) : AAAA-MM-JJ attendu.`,
     erreurDate('dateConnaissance', saisie.dateConnaissance),
     ...DATES_SUIVI.map((champ) => erreurDate(champ, saisie[champ])),
+    erreurDate('datePublicationArreteCatNat', saisie.datePublicationArreteCatNat),
     erreurDate('transmisCompagnieLe', saisie.assurance.transmisCompagnieLe),
     erreurMandatCourtier(saisie.assurance.courtierMandateParAssureur),
     erreurCentimes('indemniteImmediateCentimes', saisie.indemniteImmediateCentimes),
@@ -286,6 +319,7 @@ export function creerSinistre(saisie: SaisieSinistre): FicheSinistre {
     ...champsGesteam(saisie),
     assurance: assuranceComplete(saisie.assurance),
     dateConnaissance: saisie.dateConnaissance ?? saisie.dateSurvenance,
+    datePublicationArreteCatNat: saisie.datePublicationArreteCatNat ?? null,
     origine: nettoyer(saisie.origine),
     lieu: nettoyer(saisie.lieu),
     dommages: nettoyer(saisie.dommages),
@@ -419,12 +453,14 @@ export function indemnitesSinistre(sinistre: FicheSinistre): IndemnitesSinistre 
   return { totalCentimes, regleCentimes, resteCentimes: totalCentimes - regleCentimes }
 }
 
-/** Délais du code des assurances (relus le 17/11/2026). */
+/** Délais du code des assurances (relus le 17/11/2026 ; catastrophe naturelle : le 01/12/2026). */
 export const DELAIS_ASSURANCE_SINISTRE = {
   /** L. 113-2, 4° : le délai du contrat « ne peut être inférieur à cinq jours ouvrés ». */
   declarationMinimumJoursOuvres: 5,
   /** L. 113-2, 4° : délai ramené à deux jours ouvrés en cas de vol. */
   declarationVolJoursOuvres: 2,
+  /** L. 125-2, al. 4 et D. 125-6 : catastrophe naturelle, au plus tard trente jours après la publication de l'arrêté. */
+  declarationCatastropheNaturelleJours: 30,
   /** L. 114-1 : prescription par deux ans à compter de l'événement (L. 114-3 : durée non modifiable par contrat). */
   prescriptionMois: 24,
 } as const
@@ -438,6 +474,18 @@ export const PRESCRIPTION_MOIS = DELAIS_ASSURANCE_SINISTRE.prescriptionMois
 
 /** Dommages-ouvrage : les clauses types ne fixent aucun délai de déclaration à l'assuré (J67, R52). */
 const DOMMAGES_OUVRAGE: TypeSinistre = 'Dommages Ouvrage'
+
+/** Type Gestéam de la catastrophe naturelle : délai propre, compté de la publication de l'arrêté (L. 125-2, al. 4). */
+export const TYPE_CATASTROPHE_NATURELLE = 'Catastrophes naturelles' satisfies TypeSinistre
+
+/**
+ * Catastrophe naturelle : publication de l'arrêté + trente jours calendaires, soit le 30e jour compté du lendemain,
+ * sans report au jour ouvrable suivant (J67, R55). Seul calcul de ce repère : reperesDelaisSinistre et
+ * declaration-sinistre.controlerDelaiDeclaration le lisent ici. La date de départ ne doit pas être d'une année
+ * improbable (dates.estAnneeImprobable) : l'appelant l'écarte.
+ */
+export const declarationAuPlusTardCatastropheNaturelle = (publication: string): string =>
+  ajouterJours(publication, DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours)
 
 /**
  * Minimum du délai de déclaration prévu au contrat, en jours ouvrés (C. assur. art. L. 113-2, 4° : cinq, deux pour le
@@ -465,6 +513,9 @@ const AVERTISSEMENT_REPERES =
 
 const AVERTISSEMENT_REPERES_DOMMAGES_OUVRAGE = `Dommages-ouvrage : déclarer dès la connaissance du sinistre (C. assur. art. L. 113-2, 4°) ; aucun délai dans les clauses types (C. assur. annexe II à l'art. A. 243-1), sauf délai fixé par la police. ${PHRASE_PRESCRIPTION}`
 
+/** Catastrophe naturelle dont la publication de l'arrêté est saisie (décision du 30/11/2026, partie C, F54). */
+const AVERTISSEMENT_REPERES_CATASTROPHE_NATURELLE = `Catastrophe naturelle : déclarer dès la connaissance du sinistre, au plus tard ${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours après la publication de l'arrêté (C. assur. art. L. 125-2 et D. 125-6). ${PHRASE_PRESCRIPTION}`
+
 /** Types Gestéam sous lesquels un vol a pu être rangé (effraction, bris) : 2 jours ouvrés s'il y a eu vol (J67, R49). */
 const TYPES_VOL_POSSIBLE: ReadonlySet<TypeSinistre> = new Set<TypeSinistre>(['Vandalisme', 'Bris de glace'])
 
@@ -482,16 +533,33 @@ interface RegimeAConfirmer {
  * contentieux-assurance-impayes.repereDeclarationImpayes. Le repère `aConfirmer` ci-dessous est gardé (choix actuel).
  */
 const ASSURANCE_CREDIT_POSSIBLE: RegimeAConfirmer = {
-  declaration: 'assurance-crédit possible : seule la police fixe alors le délai (C. assur. L. 111-1)',
-  prescription: "assurance-crédit possible : L. 114-1 ne s'applique alors pas, voir la police (C. assur. L. 111-1)",
+  declaration: 'assurance-crédit possible : seule la police fixe alors le délai (C. assur. art. L. 111-1)',
+  prescription: "assurance-crédit possible : L. 114-1 ne s'applique alors pas, voir la police (C. assur. art. L. 111-1)",
+}
+
+/**
+ * Catastrophe naturelle sans date de publication de l'arrêté (décision du 30/11/2026, partie C, F54) : le repère reste
+ * la connaissance + cinq jours ouvrés, à confirmer ; libellé de la décision (L. 125-2, al. 4 et D. 125-6 disent aussi
+ * « dès qu'il en a connaissance », et le même dommage peut relever d'une autre garantie de la police).
+ */
+const CATASTROPHE_NATURELLE_DATE_A_SAISIR: RegimeAConfirmer = {
+  declaration: "catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir",
+  prescription: null,
+}
+
+/** Date de publication d'une année improbable (faute de frappe) : aucun délai n'en part, même repli. */
+const CATASTROPHE_NATURELLE_DATE_A_CORRIGER: RegimeAConfirmer = {
+  declaration: "catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à corriger (année improbable)",
+  prescription: null,
 }
 
 /**
  * Relecture de J67, R49 : sa contre-vérification n'a vu que le vol. Pour ces types, le minimum de L. 113-2, 4° n'est pas
  * sûrement le délai : la date calculée reste un repère `aConfirmer`, avec sa raison, en attendant la règle propre du type.
  * - garantie impayés : ASSURANCE_CREDIT_POSSIBLE ;
- * - « Catastrophes naturelles » : délai compté de la publication de l'arrêté (L. 125-2 ; declaration-sinistre.ts), date que
- *   la fiche ne porte pas.
+ * - « Catastrophes naturelles » : délai compté de la publication de l'arrêté (L. 125-2 ; declaration-sinistre.ts) ; sa
+ *   règle propre s'applique dès que la fiche porte cette date (F54 : publicationArreteRetenue), sinon le repli reste à
+ *   confirmer (regimeAConfirmer).
  * « Tempête, Grêles, Neiges » n'y est pas : J67, R53 garde le repère de droit commun. « Dommages Ouvrage » n'y est plus :
  * sa règle propre, attendue ici, est appliquée (J67, R52 : aucun minimum, à déclarer dès la connaissance, sauf délai de
  * la police ; delaiMinimumJoursOuvres).
@@ -499,21 +567,52 @@ const ASSURANCE_CREDIT_POSSIBLE: RegimeAConfirmer = {
 const REGIMES_A_CONFIRMER: Readonly<Partial<Record<TypeSinistre, RegimeAConfirmer>>> = {
   'Charges Impayées': ASSURANCE_CREDIT_POSSIBLE,
   'Loyers Impayés': ASSURANCE_CREDIT_POSSIBLE,
-  'Catastrophes naturelles': {
-    declaration: "catastrophe naturelle : délai compté de la publication de l'arrêté (C. assur. L. 125-2)",
-    prescription: null,
-  },
+  [TYPE_CATASTROPHE_NATURELLE]: CATASTROPHE_NATURELLE_DATE_A_SAISIR,
+}
+
+type FicheCatastropheNaturelle = Pick<FicheSinistre, 'type' | 'datePublicationArreteCatNat'>
+
+/** Date de publication de l'arrêté portée par une fiche de catastrophe naturelle ; null : autre type, ou non saisie. */
+const publicationArreteSaisie = ({ type, datePublicationArreteCatNat }: FicheCatastropheNaturelle): string | null =>
+  type === TYPE_CATASTROPHE_NATURELLE ? (datePublicationArreteCatNat ?? null) : null
+
+/**
+ * Publication de l'arrêté qui fait le repère de déclaration (F54) : celle de la fiche de catastrophe naturelle, sauf
+ * une année improbable (aucun délai n'en part) ; null : autre type, date non saisie ou à corriger.
+ */
+function publicationArreteRetenue(sinistre: FicheCatastropheNaturelle): string | null {
+  const publication = publicationArreteSaisie(sinistre)
+  return publication !== null && !estAnneeImprobable(publication) ? publication : null
+}
+
+/** Raison « à confirmer » du type ; catastrophe naturelle : selon la date de publication de l'arrêté (F54). */
+function regimeAConfirmer(sinistre: FicheCatastropheNaturelle): RegimeAConfirmer | undefined {
+  const publication = publicationArreteSaisie(sinistre)
+  return publication !== null && estAnneeImprobable(publication) ? CATASTROPHE_NATURELLE_DATE_A_CORRIGER : REGIMES_A_CONFIRMER[sinistre.type]
 }
 
 export interface ReperesDelaisSinistre {
   /** Minimum légal de l'art. L. 113-2, 4° pour ce type (vol : 2 jours ouvrés ; dommages-ouvrage : aucun, J67, R52). */
   minimumLegalJoursOuvres: number
-  delaiDeclarationJoursOuvres: number
+  /**
+   * Délai en jours ouvrés depuis la connaissance ; null quand la publication de l'arrêté fait le repère : il est alors en
+   * jours calendaires (DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours), jamais « cinq jours ouvrés ».
+   */
+  delaiDeclarationJoursOuvres: number | null
   /** Le délai du contrat, saisi et au moins égal au minimum légal, est retenu. */
   delaiDuContrat: boolean
+  /**
+   * Catastrophe naturelle : date de publication de l'arrêté qui fait le repère, publication + 30 jours calendaires
+   * (décision du 30/11/2026, partie C, F54) ; null : autre type, date non saisie ou d'une année improbable.
+   */
+  publicationArrete: string | null
   /** Un vol a pu être rangé sous ce type : la date suppose qu'il n'y en a pas eu (J67, R49). */
   volPossible: boolean
-  /** Le minimum de L. 113-2, 4° n'est pas sûrement le délai de ce type : raison (REGIMES_A_CONFIRMER) ; null : il l'est. */
+  /**
+   * Le repère de déclaration n'est pas sûr : raison. Le minimum de L. 113-2, 4° n'est pas sûrement le délai de ce type
+   * (REGIMES_A_CONFIRMER) ; ou, catastrophe naturelle datée de son arrêté, le délai du contrat mène plus loin que
+   * « publication + 30 jours » (contratPlusLongAConfirmer). Null : le repère est celui du texte, sans réserve.
+   */
   declarationAConfirmer: string | null
   declarationAuPlusTard: string
   /** Aucun délai (dommages-ouvrage sans délai de la police) : à déclarer dès la connaissance (J67, R52). */
@@ -536,47 +635,125 @@ const fr = dateIsoVersFr
 
 /** Texte retenu pour le délai de déclaration : délai du contrat, ou minimum légal (au lieu d'un délai du contrat plus court). */
 function texteDelaiDeclaration(delaiDuContrat: boolean, delaiContratJoursOuvres: number | undefined): string {
-  if (delaiDuContrat) return 'délai du contrat ; C. assur. L. 113-2, 4°'
-  if (delaiContratJoursOuvres === undefined) return 'minimum légal, C. assur. L. 113-2, 4°'
-  return `minimum légal, C. assur. L. 113-2, 4°, retenu au lieu des ${delaiContratJoursOuvres} jours ouvrés du contrat`
+  if (delaiDuContrat) return 'délai du contrat ; C. assur. art. L. 113-2, 4°'
+  if (delaiContratJoursOuvres === undefined) return 'minimum légal, C. assur. art. L. 113-2, 4°'
+  return `minimum légal, C. assur. art. L. 113-2, 4°, retenu au lieu des ${delaiContratJoursOuvres} jours ouvrés du contrat`
+}
+
+/** Ce qui fait la date de déclaration d'un sinistre, selon sa règle : départ, durée, texte, date retenue. */
+type RepereDeclarationSinistre = Pick<
+  ReperesDelaisSinistre,
+  | 'delaiDeclarationJoursOuvres'
+  | 'delaiDuContrat'
+  | 'publicationArrete'
+  | 'declarationAuPlusTard'
+  | 'desLaConnaissance'
+  | 'justificationDeclaration'
+  | 'fondements'
+  | 'avertissement'
+>
+
+const FONDEMENT_PRESCRIPTION = 'C. assur. art. L. 114-1'
+
+/**
+ * Catastrophe naturelle dont la publication de l'arrêté est saisie (F54) : publication + 30 jours calendaires, sans
+ * report ; le délai du contrat ne déplace pas ce repère (clause réputée incluse, nonobstant toute stipulation
+ * contraire : L. 125-2, al. 4 ; un délai du contrat plus long : contratPlusLongAConfirmer). Aucun délai en jours
+ * ouvrés. Justification affichée sous un titre « repère indicatif » : « repère au » (#759, point 19).
+ */
+function repereDeclarationCatastropheNaturelle(publication: string): RepereDeclarationSinistre {
+  const declarationAuPlusTard = declarationAuPlusTardCatastropheNaturelle(publication)
+  return {
+    delaiDeclarationJoursOuvres: null,
+    delaiDuContrat: false,
+    publicationArrete: publication,
+    declarationAuPlusTard,
+    desLaConnaissance: false,
+    justificationDeclaration:
+      `Publication de l'arrêté du ${fr(publication)} + ${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours calendaires, comptés du lendemain, sans report ` +
+      `(C. assur. art. L. 125-2 et D. 125-6) : repère au ${fr(declarationAuPlusTard)}.`,
+    fondements: ['C. assur. art. L. 125-2', 'C. assur. art. D. 125-6', FONDEMENT_PRESCRIPTION],
+    avertissement: AVERTISSEMENT_REPERES_CATASTROPHE_NATURELLE,
+  }
 }
 
 /**
- * Déclaration « au plus tard » et prescription « au plus tôt » (voir l'en-tête du module ; J67, R49). Null quand la
- * survenance ou la connaissance est d'une année improbable (anneeImprobableDesReperes) : aucun repère n'en part.
+ * Catastrophe naturelle datée de son arrêté, délai du contrat saisi : s'il mène plus loin que « publication + 30 jours »,
+ * le repère reste celui du texte (le plus tôt), mais jamais en silence : raison « à confirmer ». L. 125-2, al. 4 répute
+ * la clause incluse « nonobstant toute stipulation contraire », ce qui protège l'assuré ; qu'une clause plus favorable
+ * reste valable n'est pas vérifié (relecture du 01/12/2026 : question de droit ouverte, non tranchée par cette relecture).
+ * Null : pas de délai du contrat, ou il ne dépasse pas le repère.
+ */
+function contratPlusLongAConfirmer(dateConnaissance: string, repere: string, delaiContratJoursOuvres: number | undefined): string | null {
+  if (delaiContratJoursOuvres === undefined || delaiContratJoursOuvres <= 0) return null
+  const selonContrat = ajouterJoursOuvres(dateConnaissance, delaiContratJoursOuvres)
+  return selonContrat > repere
+    ? `délai du contrat plus long (${delaiContratJoursOuvres} jours ouvrés depuis la connaissance, soit le ${fr(selonContrat)}) : le contrat peut accorder plus, à vérifier sur la police`
+    : null
+}
+
+/** Droit commun et dommages-ouvrage : jours ouvrés depuis la connaissance (minimum légal ou délai du contrat). */
+function repereDeclarationDepuisConnaissance(
+  sinistre: FicheSinistre,
+  minimumLegalJoursOuvres: number,
+  delaiContratJoursOuvres: number | undefined,
+): RepereDeclarationSinistre {
+  const dommagesOuvrage = sinistre.type === DOMMAGES_OUVRAGE
+  const delaiDeclarationJoursOuvres = Math.max(minimumLegalJoursOuvres, delaiContratJoursOuvres ?? 0)
+  const delaiDuContrat = delaiContratJoursOuvres !== undefined && delaiContratJoursOuvres >= minimumLegalJoursOuvres
+  const declarationAuPlusTard = ajouterJoursOuvres(sinistre.dateConnaissance, delaiDeclarationJoursOuvres)
+  const desLaConnaissance = delaiDeclarationJoursOuvres === 0
+  return {
+    delaiDeclarationJoursOuvres,
+    delaiDuContrat,
+    publicationArrete: null,
+    declarationAuPlusTard,
+    desLaConnaissance,
+    justificationDeclaration: desLaConnaissance
+      ? `Connaissance du ${fr(sinistre.dateConnaissance)}, sans délai (clauses types, C. assur. annexe II à l'art. A. 243-1 ; J67, R52) : à déclarer dès la connaissance (C. assur. art. L. 113-2, 4°).`
+      : `Connaissance du ${fr(sinistre.dateConnaissance)} + ${delaiDeclarationJoursOuvres} jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés ` +
+        `(${texteDelaiDeclaration(delaiDuContrat, delaiContratJoursOuvres)}) : repère au ${fr(declarationAuPlusTard)}.`,
+    fondements: dommagesOuvrage
+      ? ['C. assur. art. L. 113-2', 'C. assur. annexe II à l’art. A. 243-1', FONDEMENT_PRESCRIPTION]
+      : ['C. assur. art. L. 113-2', FONDEMENT_PRESCRIPTION],
+    avertissement: dommagesOuvrage ? AVERTISSEMENT_REPERES_DOMMAGES_OUVRAGE : AVERTISSEMENT_REPERES,
+  }
+}
+
+/**
+ * Déclaration « au plus tard » et prescription « au plus tôt » (voir l'en-tête du module ; J67, R49). Catastrophe
+ * naturelle dont la fiche porte la date de publication de l'arrêté : publication + 30 jours, à la place des jours ouvrés
+ * (décision du 30/11/2026, partie C, F54). Null quand la survenance ou la connaissance est d'une année improbable
+ * (anneeImprobableDesReperes) : aucun repère n'en part.
  */
 export function reperesDelaisSinistre(
   sinistre: FicheSinistre,
   { delaiContratJoursOuvres }: { delaiContratJoursOuvres?: number } = {},
 ): ReperesDelaisSinistre | null {
   if (anneeImprobableDesReperes(sinistre) !== null) return null
-  const dommagesOuvrage = sinistre.type === DOMMAGES_OUVRAGE
   const minimumLegalJoursOuvres = delaiMinimumJoursOuvres(sinistre.type)
-  const delaiDeclarationJoursOuvres = Math.max(minimumLegalJoursOuvres, delaiContratJoursOuvres ?? 0)
-  const delaiDuContrat = delaiContratJoursOuvres !== undefined && delaiContratJoursOuvres >= minimumLegalJoursOuvres
-  const declarationAuPlusTard = ajouterJoursOuvres(sinistre.dateConnaissance, delaiDeclarationJoursOuvres)
-  const desLaConnaissance = delaiDeclarationJoursOuvres === 0
+  const publication = publicationArreteRetenue(sinistre)
+  const declaration =
+    publication === null
+      ? repereDeclarationDepuisConnaissance(sinistre, minimumLegalJoursOuvres, delaiContratJoursOuvres)
+      : repereDeclarationCatastropheNaturelle(publication)
   const prescription = ajouterMois(sinistre.dateSurvenance, PRESCRIPTION_MOIS)
-  const regime = REGIMES_A_CONFIRMER[sinistre.type]
+  // La règle propre de la catastrophe naturelle est appliquée : plus de raison « à confirmer » tirée du type ; seule
+  // reste celle d'un délai du contrat qui mène plus loin que le repère.
+  const regime = publication === null ? regimeAConfirmer(sinistre) : undefined
+  const declarationAConfirmer =
+    publication === null
+      ? (regime?.declaration ?? null)
+      : contratPlusLongAConfirmer(sinistre.dateConnaissance, declaration.declarationAuPlusTard, delaiContratJoursOuvres)
   return {
     minimumLegalJoursOuvres,
-    delaiDeclarationJoursOuvres,
-    delaiDuContrat,
+    ...declaration,
     volPossible: TYPES_VOL_POSSIBLE.has(sinistre.type),
-    declarationAConfirmer: regime?.declaration ?? null,
-    declarationAuPlusTard,
-    desLaConnaissance,
-    justificationDeclaration: desLaConnaissance
-      ? `Connaissance du ${fr(sinistre.dateConnaissance)}, sans délai (clauses types, C. assur. annexe II à l'art. A. 243-1 ; J67, R52) : à déclarer dès la connaissance (C. assur. L. 113-2, 4°).`
-      : `Connaissance du ${fr(sinistre.dateConnaissance)} + ${delaiDeclarationJoursOuvres} jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés ` +
-        `(${texteDelaiDeclaration(delaiDuContrat, delaiContratJoursOuvres)}) : au plus tard le ${fr(declarationAuPlusTard)}.`,
-    declarationTardive: !desLaConnaissance && sinistre.dateDeclaration !== null && sinistre.dateDeclaration > declarationAuPlusTard,
+    declarationAConfirmer,
+    declarationTardive:
+      !declaration.desLaConnaissance && sinistre.dateDeclaration !== null && sinistre.dateDeclaration > declaration.declarationAuPlusTard,
     prescription,
     prescriptionAConfirmer: regime?.prescription ?? null,
-    justificationPrescription: `Survenance du ${fr(sinistre.dateSurvenance)} + ${PRESCRIPTION_MOIS} mois (C. assur. L. 114-1) : au plus tôt le ${fr(prescription)}.`,
-    fondements: dommagesOuvrage
-      ? ['C. assur. art. L. 113-2', 'C. assur. annexe II à l’art. A. 243-1', 'C. assur. art. L. 114-1']
-      : ['C. assur. art. L. 113-2', 'C. assur. art. L. 114-1'],
-    avertissement: dommagesOuvrage ? AVERTISSEMENT_REPERES_DOMMAGES_OUVRAGE : AVERTISSEMENT_REPERES,
+    justificationPrescription: `Survenance du ${fr(sinistre.dateSurvenance)} + ${PRESCRIPTION_MOIS} mois (C. assur. art. L. 114-1) : au plus tôt le ${fr(prescription)}.`,
   }
 }

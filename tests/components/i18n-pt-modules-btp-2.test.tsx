@@ -436,7 +436,8 @@ const SCENARIOS: Record<string, Scenario> = {
     saisir(c.querySelectorAll('div[style*="position: fixed"] input[step="50"]')[1], '1200'); await pause()
     etape('membro-avisos', c)
     fermerModale(c); await pause()
-    cliquer(c.querySelectorAll('tbody tr')[1].querySelectorAll('button')[2]); await pause()
+    // Bouton « Supprimer » de la ligne, par sa classe : d'autres boutons (Documents, 04/12/2026) le précèdent.
+    cliquer(c.querySelectorAll('tbody tr')[1].querySelector('button.v5-btn-d')); await pause()
     etape('eliminar', c)
   },
 

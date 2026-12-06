@@ -391,8 +391,9 @@ export const coproSignalementSchema = z.object({
 
 // ── Vitfix Signal (signalements déposés par QR code) ───────────────────────
 // Dépôt public : la copropriété est désignée par le jeton du QR code ; tous les champs du déclarant sont
-// obligatoires, bâtiment et qualité (propriétaire / locataire) compris depuis le 06/11/2026 ; pour les parties
-// communes, la zone l'est aussi. Mêmes bornes et mêmes règles que lib/vitfixsignal/formulaire.ts.
+// obligatoires, bâtiment compris depuis le 06/11/2026 ; pour les parties communes, la zone l'est aussi. La qualité
+// (propriétaire / locataire) n'est plus demandée depuis le 04/12/2026. Mêmes bornes et mêmes règles que
+// lib/vitfixsignal/formulaire.ts.
 export const jetonQrSchema = z.string().regex(/^[0-9a-f]{32}$/, 'Jeton de QR code invalide')
 
 export const signalementQrSchema = z.object({
@@ -406,7 +407,9 @@ export const signalementQrSchema = z.object({
   batiment: z.string().trim().min(1, 'Bâtiment requis').max(50),
   etage: z.string().trim().min(1, 'Étage requis').max(20),
   numLot: z.string().trim().min(1, 'Numéro de lot requis').max(20),
-  qualiteDeclarant: z.enum(['proprietaire', 'locataire'], 'Qualité requise (propriétaire ou locataire)'),
+  // Question « Vous êtes » retirée du formulaire (décision du 04/12/2026) : facultative ; une valeur envoyée par une page
+  // ouverte avant la mise en ligne reste acceptée et enregistrée.
+  qualiteDeclarant: z.enum(['proprietaire', 'locataire'], 'Qualité invalide (propriétaire ou locataire)').optional(),
   estPartieCommune: z.boolean(),
   zoneSignalee: z.string().trim().max(200).optional().default(''),
   typeIntervention: z.string().trim().min(1, 'Type de problème requis').max(100),
@@ -2235,6 +2238,8 @@ export const devisEnvoiEmailSchema = z.object({
   companyName: texteFacultatifEmail(300),
   companyPhone: texteFacultatifEmail(60),
   pdfBase64: z.string().min(1),
+  /** Langue du document joint (04/12/2026) : objet et message en portugais pour un PDF portugais. Absente : français. */
+  langue: z.enum(['fr', 'pt']).optional(),
 })
 
 // ── Syndic v54 — lot features net-new (Reservas, Infrações, Enquetes, Checklists) ──

@@ -15,7 +15,7 @@ import {
   assertInvoiceInvariant,
 } from '@/lib/money'
 import * as Sentry from '@sentry/nextjs'
-import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
 import { getLocaleFormats, type Locale } from '@/lib/i18n/config'
 import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
@@ -51,7 +51,7 @@ import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
-import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET, VERSION_RENDU_ORIGINE } from '@/lib/version-rendu'
+import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import {
@@ -64,6 +64,7 @@ import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { fichePortugaise, prefixeSerie } from '@/lib/numerotation-prefixes'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 
 // ═══════════════════════════════════════════════
 // HELPERS — saisie décimale FR + input buffered (parité BTP)
@@ -284,11 +285,10 @@ export default function DevisFactureForm({
   const [escompteSurPdf, setEscompteSurPdf] = useState<boolean>(() => escompteImprimeAuDepart(initialData))
   // Rendu et totaux corrigés (lib/version-rendu.ts) : matériaux et frais annexes imprimés et comptés,
   // en-têtes HT, TVA lisible. Document nouveau : oui ; document d'avant la correction, ou tiré d'un
-  // document d'avant : PDF d'origine, même rouvert. Portugal (hors champ) : la marque du document est
-  // gardée telle quelle, jamais posée.
-  const [versionRendu] = useState<number>(() => (locale === 'pt'
-    ? (typeof initialData?.versionRendu === 'number' ? initialData.versionRendu : VERSION_RENDU_ORIGINE)
-    : versionRenduAuDepart(initialData)))
+  // document d'avant : PDF d'origine, même rouvert. Même règle sur /pt depuis le 04/12/2026 : le PDF V2 est
+  // en portugais (#938) ; sans la marque, un orçamento imprimait son IVA avec les matériaux mais son
+  // sous-total sans eux, et ses acomptes sur le HT sous un total c/ IVA.
+  const [versionRendu] = useState<number>(() => versionRenduAuDepart(initialData))
   // Remise commerciale sur le total (lib/remise-commerciale.ts) — France seulement (le
   // Portugal relève d'un autre droit, hors de ce lot).
   const [remiseGlobale, setRemiseGlobale] = useState<Remise | undefined>(() => lireRemise(initialData?.remiseGlobale) ?? undefined)
@@ -1542,6 +1542,11 @@ export default function DevisFactureForm({
       versionRendu,
       acomptesEnabled, acomptes, notes, mediatorName, mediatorUrl,
       isHorsEtablissement,
+      // Langue du PDF (04/12/2026) : celle de la fiche de l'artisan (pays de son activité, donc de ses mentions légales),
+      // à défaut celle de l'écran, comme la numérotation ORC/DEV. Avant : toujours en français, même sur /pt.
+      locale: langueDocumentsBtp(artisan, locale),
+      // Statut juridique, capital et immatriculation (04/12/2026) : une société imprime sa mention, comme ce formulaire.
+      companyStatus, companyCapital, companyRCS,
     })
   }
 
@@ -1944,7 +1949,10 @@ export default function DevisFactureForm({
       // jsPDF: output base64 sans le préfixe data:
       const pdfBase64 = pdf.output('datauristring').split(',')[1]
       const totalVal = tvaEnabled ? totalTTC : subtotalHT
-      const totalStr = `${localeFormats.currencyFormat(totalVal)} ${tvaEnabled ? t('devis.ttc') : t('devis.ht')}`
+      // Montant écrit dans la langue du PDF joint, comme le message (« 1 234,50 € TTC », « 1.234,50 € c/ IVA »).
+      const langueEmail: Locale = input.locale === 'pt' ? 'pt' : 'fr'
+      const tEmail = traducteurPour(langueEmail)
+      const totalStr = `${getLocaleFormats(langueEmail).currencyFormat(totalVal)} ${tvaEnabled ? tEmail('devis.ttc') : tEmail('devis.ht')}`
       const headers = await getAuthHeaders()
       const res = await fetch('/api/devis/send-email', {
         method: 'POST',
@@ -1959,6 +1967,8 @@ export default function DevisFactureForm({
           companyName,
           companyPhone,
           pdfBase64,
+          // Langue du PDF joint (04/12/2026) : objet et message de l'e-mail dans cette langue.
+          langue: langueEmail,
         }),
       })
       if (!res.ok) {
@@ -2837,10 +2847,11 @@ export default function DevisFactureForm({
                 </div>
                 {docType === 'devis' && (
                   <div className="v22-form-group">
-                    <label className="v22-form-label">Date début prestation</label>
-                    <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
+                    {/* Début des travaux sur un devis (03/12/2026) : libellé et aide traduits, ils restaient en français sur /pt. */}
+                    <label className="v22-form-label" htmlFor="devis-date-debut">{t('devis.startDate')}</label>
+                    <input id="devis-date-debut" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
                       className={normalFieldClass} />
-                    <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>Optionnelle — apparaîtra sur le PDF</div>
+                    <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>{t('devis.startDateHint')}</div>
                   </div>
                 )}
                 {docType === 'devis' && (

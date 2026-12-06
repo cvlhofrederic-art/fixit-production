@@ -32,12 +32,15 @@ import type { User } from '@supabase/supabase-js'
 import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
-import { MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 
@@ -101,7 +104,10 @@ const RentabiliteChantierSection = dynamic(() => import('@/components/dashboard/
 const ChantiersBTPV2 = dynamic(() => import('@/components/dashboard/ChantiersBTPV2').then(mod => mod.ChantiersBTPV2), { loading: SectionLoader })
 const PointageGeoSection = dynamic(() => import('@/components/dashboard/PointageGeoSection').then(mod => mod.PointageGeoSection), { loading: SectionLoader })
 const OutillageSection = dynamic(() => import('@/components/dashboard/btp/OutillageSection').then(mod => mod.OutillageSection), { loading: SectionLoader })
+const SegurosSection = dynamic(() => import('@/components/dashboard/btp/SegurosSection').then(mod => mod.SegurosSection), { loading: SectionLoader })
+const EspaceSalarieSection = dynamic(() => import('@/components/dashboard/btp/EspaceSalarieSection'), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const ContasSection = dynamic(() => import('@/components/dashboard/btp/ContasSection'), { loading: SectionLoader })
 const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
@@ -156,7 +162,7 @@ function SuspenseFallback() {
 
 // Écran d'ouverture d'un salarié dont le rôle n'a pas accès à la section demandée : son poste de travail d'abord,
 // puis ce qui lui reste. 'home' en dernier recours, même s'il ne l'a pas : mieux vaut un accueil vide qu'une boucle.
-const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
+const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'contas', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
 
 // Sections réellement gouvernées par la matrice des droits (« Mon profil » en fait partie : c'est le module settings).
 // Les autres (Aide, Modules, Portail client, Communication, Canal) n'ont aucun module : personne ne peut les accorder,
@@ -164,8 +170,9 @@ const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'd
 const SECTIONS_GARDEES = new Set<string>(ALL_PRO_MODULES)
 
 // … sauf au salarié de terrain, qui n'ouvre que ce que la matrice lui accorde (décision du 25/11/2026 : la météo, son
-// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide.
-const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help'])
+// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide et, depuis le 04/12/2026, « Mon espace
+// salarié » (ses fiches de paie, son contrat, ses heures et ses droits).
+const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help', 'espace_salarie'])
 
 export default function DashboardPageWrapper() {
   return (
@@ -276,6 +283,15 @@ function DashboardPage() {
   const { permissions: proPermissions, isGerant: isProGerant, canAccess: proCanAccess, canWrite: proCanWrite, proTeamRole, loading: droitsEnChargement } = usePermissions(orgRole, artisan)
   // Ouvrier, chef de chantier, conducteur de travaux : menu et écrans réduits à ce que la matrice leur ouvre.
   const salarieDeTerrain = orgRole === 'pro_societe' && !isProGerant && estRoleDeTerrain(proTeamRole)
+  // Employé invité (tout rôle sauf gérant) : « Mon espace salarié », et la pastille de ses documents pas encore ouverts.
+  const espaceSalarie = orgRole === 'pro_societe' && !isProGerant && !!artisan
+  const [nouveauxDocumentsSalarie, setNouveauxDocumentsSalarie] = useState(0)
+  useEffect(() => {
+    if (!espaceSalarie || droitsEnChargement) return
+    let actif = true
+    void compterNouveauxDocuments().then((n) => { if (actif) setNouveauxDocumentsSalarie(n) })
+    return () => { actif = false }
+  }, [espaceSalarie, droitsEnChargement])
 
   // ── Messagerie artisan dashboard ──
   const messaging = useDashboardMessaging({ artisan, isPt, dateFmtLocale })
@@ -600,10 +616,10 @@ function DashboardPage() {
       situations: 'Situations', garanties: 'Retenues de garantie', sous_traitance: 'Sous-traitance',
       sous_traitance_offres: 'Recruter sous-traitants', rfq_btp: 'Devis fournisseurs',
       marketplace_btp: 'Marketplace', compta_btp: 'Comptabilité IA', rentabilite: 'Rentabilité',
-      comptabilite: 'Comptabilité', messages: 'Messagerie', clients: 'Clients',
-      portail_client: 'Portail client', wallet: 'Conformité', contrats: 'Contrats',
+      comptabilite: 'Comptabilité', contas: 'Notes de frais', messages: 'Messagerie', clients: 'Clients',
+      portail_client: 'Portail client', wallet: 'Conformité', seguros: 'Assurances', contrats: 'Contrats',
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
-      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs',
+      settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs', espace_salarie: 'Mon espace salarié',
       bibliotheque: 'Bibliothèque',
       agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
@@ -616,10 +632,10 @@ function DashboardPage() {
       situations: 'Autos de medição', garanties: 'Retenções para garantia', sous_traitance: 'Subempreitadas',
       sous_traitance_offres: 'Recrutar subempreiteiros', rfq_btp: 'Orçamentos de fornecedores', materiaux: 'Materiais',
       marketplace_btp: 'Marketplace', compta_btp: 'Contabilidade IA', rentabilite: 'Rentabilidade',
-      comptabilite: 'Contabilidade', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
-      portail_client: 'Portal cliente', wallet: 'Conformidade', contrats: 'Contratos',
+      comptabilite: 'Contabilidade', contas: 'Contas', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
+      portail_client: 'Portal cliente', wallet: 'Conformidade', seguros: 'Seguros', contrats: 'Contratos',
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
-      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores',
+      settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores', espace_salarie: 'A minha área',
       bibliotheque: 'Biblioteca',
       agent_fixy: 'Fixy', agent_max: 'Max Expert', agent_lea: 'Léa', agent_alfredo: 'Alfredo', agent_tempo: 'Tempo',
     }
@@ -642,7 +658,13 @@ function DashboardPage() {
   useEffect(() => {
     if (orgRole !== 'pro_societe') return
     if (!SECTIONS_SOCIETE_BTP.has(activePage)) { navigateTo('home', { remplacer: true }); return }
-    if (isProGerant) return
+    // Le gérant n'a pas d'espace salarié : il gère les documents de chacun depuis Équipes. Seulement une fois son rôle
+    // lu (« GERANT ») : au premier rendu, usePermissions rend un rôle encore vide, que isGerant compte comme gérant ; un
+    // salarié qui recharge « Mon espace salarié » serait sinon renvoyé à l'accueil (relecture du 04/12/2026).
+    if (isProGerant) {
+      if (proTeamRole === 'GERANT' && SECTIONS_DES_SOUS_COMPTES.has(activePage)) navigateTo('home', { remplacer: true })
+      return
+    }
     // Droits par défaut posés, dérogations du gérant pas encore lues : un module qu'il a rouvert à cet employé serait
     // refusé à tort (rechargement de ?p=dictionnaire_materiaux, par exemple). On attend la réponse, ou son échec.
     if (droitsEnChargement) return
@@ -651,14 +673,20 @@ function DashboardPage() {
     if (horsMatrice ? !salarieDeTerrain || SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN.has(activePage) : proCanAccess(moduleGardien)) return
     const repli = ORDRE_ACCUEIL_SALARIE.find((section) => proCanAccess(section)) ?? 'home'
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
-  }, [orgRole, activePage, navigateTo, isProGerant, proCanAccess, salarieDeTerrain, droitsEnChargement])
+  }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
   // ── Wrap transformBookingToDevis to also navigate ──
+  // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
+  // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
+  // (celle de son formulaire), par défaut dans le hook.
+  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
-    transformBookingToDevis(booking)
+    transformBookingToDevis(booking, orgRole === 'pro_societe'
+      ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
+      : { dateDuRendezVous: true })
     navigateTo('devis')
     setSidebarOpen(false)
-  }, [transformBookingToDevis, navigateTo])
+  }, [transformBookingToDevis, navigateTo, orgRole, langueDocumentsSociete])
 
   // ── Devis → Facture : confirmation modal + deferred navigation ──
   const [showFactureConvModal, setShowFactureConvModal] = useState(false)
@@ -825,6 +853,7 @@ function DashboardPage() {
           dynamicCategories={moduleCategories}
           definitionsModules={ALL_MODULES}
           salarieDeTerrain={salarieDeTerrain}
+          espaceSalarie={espaceSalarie} nouveauxDocuments={nouveauxDocumentsSalarie}
         />
       )}
       {isV5 && orgRole === 'artisan' && (
@@ -1200,6 +1229,9 @@ function DashboardPage() {
                 const clientEmail = matchedBooking?.client_email || ''
                 const clientPhone = matchedBooking?.client_phone || ''
 
+                // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
+                const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
+
                 // ── Pré-remplir le devis avec TOUTES les données de la mission ──
                 setConvertingDevis({
                   docType: 'devis',
@@ -1209,8 +1241,11 @@ function DashboardPage() {
                   clientPhone,
                   clientAddress: missionData.contactName || '',
                   interventionAddress: missionData.adresse || '',
-                  prestationDate: missionData.date_souhaitee || '',
-                  notes: `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`,
+                  // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
+                  // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
+                  prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
+                  // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
+                  notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
                   lines: [{
                     description: matchedService?.name || missionData.description || missionData.titre || '',
                     quantity: 1,
@@ -1491,6 +1526,24 @@ function DashboardPage() {
             </FiletSocieteBtp>
           )}
 
+          {/* ────── MON ESPACE SALARIÉ (employé invité d'une société BTP) — fiches de paie, contrat, heures, droits ────── */}
+          {activePage === 'espace_salarie' && orgRole === 'pro_societe' && espaceSalarie && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na sua área' : 'Erreur dans votre espace'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── SEGUROS (Société BTP) — assurances des viaturas et de l'entreprise, échéances de renouvellement ────── */}
+          {activePage === 'seguros' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos seguros' : 'Erreur dans les assurances'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <SegurosSection />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
           {/* ────── SOUS-TRAITANCE DC4 (Société BTP) ────── */}
           {activePage === 'sous_traitance' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na subempreitada' : 'Erreur dans la sous-traitance'} locale={isPt ? 'pt' : 'fr'}>
@@ -1514,6 +1567,15 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na contabilidade IA' : 'Erreur dans la comptabilité IA'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── CONTAS (Société BTP) — talões, faturas et recibos des dépenses de l'équipe, en photo, par mois ────── */}
+          {activePage === 'contas' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas contas' : 'Erreur dans les notes de frais'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} />
             </div>
             </FiletSocieteBtp>
           )}

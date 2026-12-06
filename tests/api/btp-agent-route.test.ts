@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   reponseIA: 'Bonjour.' as string | Error,
   appels: [] as Array<{ messages: Array<{ role: string; content: string }> }>,
   configs: [] as Array<Record<string, unknown>>,
-  contextes: [] as Array<{ agent: string }>,
+  contextes: [] as Array<{ agent: string; contas?: unknown }>,
   agenda: null as string | null | Error,
   lecturesAgenda: [] as unknown[][],
 }))
@@ -34,7 +34,10 @@ vi.mock('@/lib/auth-helpers', async (importOriginal) => ({
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: {} }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: vi.fn((_p: unknown, fn: () => unknown) => fn()) }))
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
-vi.mock('@/lib/btp/perimetre-compte', () => ({ lirePerimetreBtp: vi.fn(async () => h.perimetre) }))
+vi.mock('@/lib/btp/perimetre-compte', async (io) => ({
+  ...(await io<typeof import('@/lib/btp/perimetre-compte')>()),
+  lirePerimetreBtp: vi.fn(async () => h.perimetre),
+}))
 // Agenda de la société lu pour Fixy (lib/btp/agenda-serveur.ts, testé à part dans tests/api/fixy-ai-agenda-btp.test.ts).
 vi.mock('@/lib/btp/agenda-serveur', () => ({
   agendaPourFixy: vi.fn(async (...args: unknown[]) => {
@@ -44,8 +47,8 @@ vi.mock('@/lib/btp/agenda-serveur', () => ({
   }),
 }))
 vi.mock('@/lib/btp/agents/lecture-contexte', () => ({
-  lireContexteAgentBtp: vi.fn(async ({ agent, utilisateur }: { agent: 'fixy' | 'max' | 'lea' | 'alfredo' | 'tempo'; utilisateur?: string }) => {
-    h.contextes.push({ agent })
+  lireContexteAgentBtp: vi.fn(async ({ agent, utilisateur, contas }: { agent: 'fixy' | 'max' | 'lea' | 'alfredo' | 'tempo'; utilisateur?: string; contas?: unknown }) => {
+    h.contextes.push({ agent, contas })
     return construireContexteAgentBtp({
       agent,
       lectures: {
@@ -187,6 +190,20 @@ describe('POST /api/btp/agent — réponse', () => {
       expect(json.response, agent).toBe('Réponse.')
     }
     expect(h.contextes.map((c) => c.agent)).toEqual(['max', 'lea', 'alfredo', 'tempo'])
+  })
+
+  it('contas d’obra dans les dépenses du contexte, comme les écrans : détail avec le module Contas en Complet seulement', async () => {
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    // Comptable (module Contas en Complet) puis salarié de bureau à qui le gérant a fermé le détail des contas.
+    h.perimetre = { ...titulaire, titulaire: false, roleEquipe: 'COMPTABLE', permissions: { compta_btp: 'FULL', contas: 'FULL' } }
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    h.perimetre = { ...titulaire, titulaire: false, roleEquipe: 'COMPTABLE', permissions: { compta_btp: 'FULL', contas: 'READ' } }
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    // super_admin (aucune société BTP à lui) : les dépenses seules.
+    h.user = { ...h.user!, app_metadata: { role: 'super_admin' } }
+    h.perimetre = titulaire
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    expect(h.contextes.map((c) => c.contas)).toEqual([{ detail: true }, { detail: true }, { detail: false }, null])
   })
 
   it('Max : prompt portugais pour locale pt, appel nommé pour les journaux', async () => {

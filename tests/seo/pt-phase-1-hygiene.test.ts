@@ -24,7 +24,7 @@ import {
 } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { FICHIERS_SITEMAP_PT, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
+import { FICHIERS_SITEMAP_PT, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
 import { DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
@@ -285,7 +285,8 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
         : SERVICOS_CONCELHO.some((s) => s.cidade === c.city.slug) ? maxi(DATA_PAGINAS_AGUEDA, ligacoes, proprias)
           : maxi(ligacoes || (c.service.slug === 'poda-arvores' ? DATA_CORRECOES_FAQ
             : METIERS_URGENCIA.has(c.service.slug) ? DATA_FASE_3_LOT_1 : DATA_FASE_3), proprias)
-      expect(entree?.lastModified, c.slug).toBe(attendue)
+      // Chantiers réels publiés sur la page (data/seo/local-proof.json) : la date du plus récent l'emporte.
+      expect(entree?.lastModified, c.slug).toBe(comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? ''))
       // Grille du distrito do Porto : lien et ancre inchangés par l’extension de la zone, date gardée.
       if (ligacoes && c.city.distrito === 'Porto') expect(ligacoes, c.slug).not.toBe(DATA_ZONA_DISTRITOS)
     }
@@ -298,7 +299,8 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
         : ligados.length ? dataLigacoesServicos(ligados)
           : ['poda-arvores', 'faz-tudo'].includes(s.slug) ? DATA_CORRECOES_FAQ
             : METIERS_URGENCIA.has(s.slug) ? DATA_FASE_3_LOT_1 : DATA_FASE_3
-      expect(entree?.lastModified, s.slug).toBe(attendue)
+      // Photos des travaux de l'équipe affichées sur le hub (fotos_equipa) : date de mise en production de la plus récente.
+      expect(entree?.lastModified, s.slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, attendue ?? ''))
     }
     // Pages ville des distritos couverts par les pages de district (les 22 depuis le 28/10/2026) : elles les lient (carte
     // « Serviços disponíveis ») ; Águeda : la plus récente de cette date et de celle de ses pages de concelho.
@@ -453,6 +455,10 @@ describe('1.6 JSON-LD', () => {
     const regional = noServicoRegional({ url: 'https://vitfix.io/pt/perto-de-mim/eletricista/', nome: 'Eletricista perto de mim', serviceType: 'Eletricista', descricao: 'x' })
     expect(regional.areaServed).toHaveLength(22)
     expect(regional.provider).toEqual({ '@id': ENTITE_PT.id })
+    // Photo des travaux de l'équipe : `image` seulement si une photo est donnée.
+    expect(regional).not.toHaveProperty('image')
+    const img = 'https://vitfix.io/images/obras/telhado-teste-1440.webp'
+    expect(noServicoRegional({ url: 'https://vitfix.io/pt/perto-de-mim/telhador/', nome: 'Telhador perto de mim', serviceType: 'Telhador', descricao: 'x', imagem: img }).image).toBe(img)
     const page = noWebPage({ url: 'https://vitfix.io/pt/cidade/porto/', nome: 'Serviços para casa em Porto' })
     expect(page).toMatchObject({ '@type': 'WebPage', isPartOf: { '@id': 'https://vitfix.io/#website' }, publisher: { '@id': ENTITE_PT.id } })
   })

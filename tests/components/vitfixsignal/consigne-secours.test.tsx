@@ -56,7 +56,6 @@ function remplirSaufUrgence(langue: LangueSignalementQr = 'fr') {
   for (const champ of Object.keys(valeurs) as Coordonnees[]) {
     fireEvent.change(screen.getByLabelText(tq[champ]), { target: { value: valeurs[champ] } })
   }
-  fireEvent.click(screen.getByLabelText(tq.qualites.proprietaire))
   const logement = document.querySelector<HTMLInputElement>('input[type="radio"][value="logement"]')
   if (!logement) throw new Error('choix « dans mon logement » introuvable')
   fireEvent.click(logement)
