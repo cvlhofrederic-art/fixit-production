@@ -120,11 +120,13 @@ Barrô, Fermentelos et Óis da Ribeira : la page de la Câmara ne cite que la se
 
 ## Localités découvertes en plus de la liste
 
-115 lieux que la liste ne donne pas dans leur freguesia : les 20 sièges de freguesia (la liste ne les reprend pas comme
-lieux) et 95 autres, dont 11 homonymes d'un lieu qu'elle cite ailleurs (Outeiro à Aguada de Cima, Águeda et Valongo do
-Vouga ; Urgueira et Veiga à Águeda ; Brejo, Casais et Lomba à Borralha ; Carvalhal et Foz à Macinhata do Vouga ; Casais à
-Valongo do Vouga). Liste obtenue en croisant `fontes/pedido-2026-12-06.json` avec la base, freguesia historique par
-freguesia historique. * = à vérifier :
+115 lieux, hors zones d'activités, que la liste ne donne pas dans leur freguesia (Aguieira, qu'elle donne « à rattacher »,
+compte comme donnée) : les 20 sièges de freguesia (la liste ne les reprend pas comme lieux) et 95 autres. Parmi ces 95,
+11 sont homonymes d'une autre fiche de la base : 6 d'un lieu que la liste cite dans une autre freguesia (Urgueira et Veiga
+à Águeda ; Brejo et Lomba à Borralha ; Carvalhal et Foz à Macinhata do Vouga) et 5 d'un lieu qu'elle ne cite nulle part
+(Outeiro à Aguada de Cima, Águeda et Valongo do Vouga ; Casais à Borralha et à Valongo do Vouga). Zones d'activités absentes
+de la liste : Parque Empresarial do Casarão, EAE de Fermentelos, EAE de Travassô. Liste obtenue en croisant
+`fontes/pedido-2026-12-06.json` avec la base, freguesia historique par freguesia historique. * = à vérifier :
 
 - **Aguada de Baixo** : Bicarenho*, Póvoa da Bruxa*, Póvoa da Raposa*, Póvoa do Nascido*, Póvoa do Salgueiro*, Vale do Mouro*,
   Vidoeiro*
@@ -163,12 +165,15 @@ Redonda, Carvalhal, Salgueiro, Aldeia.
 ## À vérifier (101)
 
 - **Câmara et Wikipédia seulement** (48) : la liste de la Wikipédia reprend probablement celle de la Câmara ; ni code postal
-  dans le bloc de la freguesia ni nœud OSM dans la freguesia. Borralha 14 (une seule désignation postale pour toute l'ancienne freguesia), Aguada de Cima
-  11, Macinhata do Vouga 5, Valongo do Vouga 5, Águeda 4, Aguada de Baixo 4, Lamas do Vouga 2, Segadães 2, Travassô 1.
-- **Une seule source** (45) : 21 que seul OSM connaît (quartiers de la ville d'Águeda, rives de la Pateira à Fermentelos,
-  EAE de Fermentelos et de Travassô), 11 que seule la Câmara cite (6 à Borralha), 7 que seule la Wikipédia cite, 4 que
-  seuls les CTT connaissent mais que la liste de Frédéric cite aussi (Côvo, Borralha d'Aguada de Baixo, Marnel, Horta Nova),
-  et 2 dont le code postal tombe hors du bloc de la freguesia (Alto do Rio, Raso de Paredes).
+  dans le bloc de la freguesia ni nœud OSM dans la freguesia (Vouga, à Lamas do Vouga, a un code du bloc de Macinhata).
+  Borralha 14 (une seule désignation postale pour toute l'ancienne freguesia), Aguada de Cima 11, Macinhata do Vouga 5,
+  Valongo do Vouga 5, Águeda 4, Aguada de Baixo 4, Lamas do Vouga 2, Segadães 2, Travassô 1.
+- **Une seule famille de sources concordante** (45) : 21 que seul OSM connaît (8 à Águeda, quartiers et hameaux de la ville ;
+  4 sur les rives de la Pateira à Fermentelos ; les EAE de Fermentelos et de Travassô ; 7 dans la serra et les vallées, à
+  Belazaima do Chão, Castanheira do Vouga, Macinhata do Vouga et Valongo do Vouga), 11 que seule la Câmara cite (6 à
+  Borralha), 7 que seule la Wikipédia cite, 4 que seuls les CTT connaissent mais que la liste de Frédéric cite aussi (Côvo,
+  Borralha d'Aguada de Baixo, Marnel, Horta Nova), et 2 dont le code postal tombe hors du bloc de la freguesia (Alto do Rio,
+  Raso de Paredes : « une seule source concordante »).
 - **Seulement Wikipédia, homonyme possible** (3) : Urgueira et Veiga rangées à Águeda, Casais à Valongo do Vouga ; les lieux
   connus de ce nom sont à Macieira de Alcoba, Valongo do Vouga et Borralha.
 - **Freguesia historique déduite du lieu le plus proche** (5) : Pista do Salgueiró et Quinta do Morangal (Espinhel), Bairro

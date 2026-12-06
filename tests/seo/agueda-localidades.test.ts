@@ -5,11 +5,11 @@
 // - « verified » = au moins deux familles de sources indépendantes (Câmara et Wikipédia comptent pour une, la liste du
 //   propriétaire ne compte pas) ;
 // - Trofa de Águeda distinguée du município da Trofa ; variantes d'accent en alias, pas en doublon ;
-// - pages de service du concelho : chaque aldeia citée en liste entre parenthèses existe dans la base, dans une freguesia
-//   de sa section (le test a trouvé en production « Gandra », graphie de la ficha de la Câmara, pour « Gândara », graphie
+// - pages de service du concelho : chaque aldeia citée en liste entre parenthèses existe dans la base, vérifiée, dans une
+//   freguesia de sa section (le test a trouvé en production « Gandra », graphie de la ficha de la Câmara, pour « Gândara », graphie
 //   de sa page « Lugares », des CTT et de la Wikipédia) ;
-// - page ville : les lieux des cartes « Freguesias » sont déclarés dans LUGARES_DAS_CARTAS, existent dans la freguesia de
-//   la carte, et aucun autre lieu de la base n'y est cité sans déclaration ; la date du contenu est celle du lastmod ;
+// - page ville : les lieux des cartes « Freguesias » sont déclarés dans LUGARES_DAS_CARTAS, existent, vérifiés, dans la
+//   freguesia de la carte, et aucun autre lieu de la base n'y est cité sans déclaration ; la date du contenu est celle du lastmod ;
 // - la freguesia d'un chantier réel d'Águeda (data/seo/local-proof.json) est un lieu de la base (aucun chantier
 //   d'Águeda au 06/12/2026 : ce test ne vérifie rien tant qu'il n'y en a pas).
 
@@ -35,7 +35,7 @@ const AGUEDA = CITIES.find((c) => c.slug === 'agueda')!
 // Familles de sources indépendantes (scripts/seo/agueda-localidades.mjs) : la Wikipédia recopie souvent la liste de la Câmara.
 const FAMILIA: Record<string, string> = { camara: 'listas', wikipedia: 'listas', ctt: 'ctt', osm: 'osm', documentos: 'documentos' }
 // Lieux que nomment les cartes « Freguesias » de la page ville : [texte cité, nom dans la base]. Un lieu ajouté à une
-// carte se déclare ici : le test vérifie alors qu'il existe dans la freguesia de la carte (un nom mal écrit et non
+// carte se déclare ici : le test vérifie alors qu'il existe, vérifié, dans la freguesia de la carte (un nom mal écrit et non
 // déclaré n'est pas détecté, d'où la déclaration).
 const LUGARES_DAS_CARTAS: Record<string, [string, string][]> = {
   Águeda: [['Giesteira', 'Zona Industrial da Giesteira'], ['EN 1 Norte', 'Zona Industrial EN 1 Norte']],
@@ -171,7 +171,7 @@ describe('Lieux nommés dans les pages d’Águeda', () => {
             if (/^\d|Lei|Decreto|PMDFCI|Ramsar/.test(nome)) continue
             const achados = procurarLocalidadesAgueda(nome)
             expect(achados.length, `${p.slug} / ${g.titulo} : « ${nome} » absent de la base`).toBeGreaterThan(0)
-            expect(achados.some((l) => freguesiasAtuaisDe(l).some((f) => g.freguesias.includes(f))), `${p.slug} / ${g.titulo} : « ${nome} » hors de la section`).toBe(true)
+            expect(achados.some((l) => l.verified && freguesiasAtuaisDe(l).some((f) => g.freguesias.includes(f))), `${p.slug} / ${g.titulo} : « ${nome} » non vérifié ou hors de la section`).toBe(true)
             citadas++
           }
         }
@@ -180,7 +180,7 @@ describe('Lieux nommés dans les pages d’Águeda', () => {
     expect(citadas).toBeGreaterThan(0)
   })
 
-  it('page ville : les lieux des cartes de freguesia sont déclarés et appartiennent à la freguesia de la carte', () => {
+  it('page ville : les lieux des cartes de freguesia sont déclarés, vérifiés et dans la freguesia de la carte', () => {
     const cartes = AGUEDA.notableFreguesias ?? []
     expect(cartes.map((c) => c.name).sort()).toEqual(Object.keys(LUGARES_DAS_CARTAS).sort())
     for (const c of cartes) {
@@ -189,10 +189,13 @@ describe('Lieux nommés dans les pages d’Águeda', () => {
       for (const [citado, nome] of declarados) {
         expect(c.context, `${c.name} : « ${citado} » n'est plus dans la carte`).toContain(citado)
         const daBase = LUGARES_AGUEDA.filter((l) => l.name === nome)
-        expect(daBase.some((l) => freguesiasAtuaisDe(l).includes(c.name)), `${c.name} : « ${nome} » absent de la base ou hors de la freguesia`).toBe(true)
+        expect(daBase.some((l) => l.verified && freguesiasAtuaisDe(l).includes(c.name)), `${c.name} : « ${nome} » absent de la base, non vérifié ou hors de la freguesia`).toBe(true)
       }
+      // lugaresCitados rend le nom de la base même quand c'est un alias ou un nom plus court qui a été trouvé : le texte
+      // cité et le nom déclaré valent tous deux déclaration.
+      const permitidos = declarados.flatMap(([citado, nome]) => [citado, nome])
       for (const [nome] of lugaresCitados(c.context)) {
-        expect(declarados.map(([citado]) => citado), `${c.name} : « ${nome} » cité sans être déclaré`).toContain(nome)
+        expect(permitidos, `${c.name} : « ${nome} » cité sans être déclaré`).toContain(nome)
       }
     }
   })

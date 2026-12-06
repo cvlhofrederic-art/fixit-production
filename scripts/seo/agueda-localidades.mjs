@@ -296,8 +296,16 @@ function verificado(r) {
 }
 function motivoAVerificar(r) {
   if (r.conflitos.length) return r.conflitos.join(' ; ')
-  if (r.fontes.has('camara') && r.fontes.has('wikipedia') && familiasConcordantes(r).size === 1) return 'Câmara et Wikipédia seulement (liste de la Wikipédia probablement recopiée de la Câmara)'
-  return 'une seule source'
+  const familias = familiasConcordantes(r)
+  const presentes = INDEPENDENTES.filter((f) => r.fontes.has(f))
+  const partes = [
+    r.fontes.has('camara') && r.fontes.has('wikipedia') && familias.size === 1 && familias.has('listas')
+      ? 'Câmara et Wikipédia seulement (liste de la Wikipédia probablement reprise de la Câmara)'
+      : presentes.length <= 1 ? 'une seule source' : 'une seule source concordante',
+  ]
+  if (r.fontes.has('ctt') && !familias.has('ctt')) partes.push('code postal hors du bloc de la freguesia (CTT non compté)')
+  if (r.fontes.has('osm') && !familias.has('osm')) partes.push('nœud OSM hors de la freguesia (OSM non compté)')
+  return partes.join(' ; ')
 }
 // Ordre du fichier indépendant de la version d'ICU de Node (la CI et ce poste n'ont pas la même) : nom sans accents en
 // minuscules, puis points de code.
