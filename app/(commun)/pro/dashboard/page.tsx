@@ -107,6 +107,7 @@ const OutillageSection = dynamic(() => import('@/components/dashboard/btp/Outill
 const SegurosSection = dynamic(() => import('@/components/dashboard/btp/SegurosSection').then(mod => mod.SegurosSection), { loading: SectionLoader })
 const EspaceSalarieSection = dynamic(() => import('@/components/dashboard/btp/EspaceSalarieSection'), { loading: SectionLoader })
 const ComptaBTPSection = dynamic(() => import('@/components/dashboard/ComptaBTPSection').then(mod => mod.ComptaBTPSection), { loading: SectionLoader })
+const ContasSection = dynamic(() => import('@/components/dashboard/btp/ContasSection'), { loading: SectionLoader })
 const AgentsIaBtp = dynamic(() => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp'), { loading: SectionLoader })
 const CompteUtilisateursSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/CompteUtilisateursSection'), { loading: SectionLoader })
 const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/MeteoChantierSection').then(mod => mod.MeteoChantierSection), { loading: SectionLoader })
@@ -161,7 +162,7 @@ function SuspenseFallback() {
 
 // Écran d'ouverture d'un salarié dont le rôle n'a pas accès à la section demandée : son poste de travail d'abord,
 // puis ce qui lui reste. 'home' en dernier recours, même s'il ne l'a pas : mieux vaut un accueil vide qu'une boucle.
-const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
+const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'contas', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
 
 // Sections réellement gouvernées par la matrice des droits (« Mon profil » en fait partie : c'est le module settings).
 // Les autres (Aide, Modules, Portail client, Communication, Canal) n'ont aucun module : personne ne peut les accorder,
@@ -615,7 +616,7 @@ function DashboardPage() {
       situations: 'Situations', garanties: 'Retenues de garantie', sous_traitance: 'Sous-traitance',
       sous_traitance_offres: 'Recruter sous-traitants', rfq_btp: 'Devis fournisseurs',
       marketplace_btp: 'Marketplace', compta_btp: 'Comptabilité IA', rentabilite: 'Rentabilité',
-      comptabilite: 'Comptabilité', messages: 'Messagerie', clients: 'Clients',
+      comptabilite: 'Comptabilité', contas: 'Notes de frais', messages: 'Messagerie', clients: 'Clients',
       portail_client: 'Portail client', wallet: 'Conformité', seguros: 'Assurances', contrats: 'Contrats',
       horaires: 'Horaires', portfolio: 'Références', parrainage: 'Parrainage',
       settings: 'Mon profil', modules: 'Modules', help: 'Aide', gestion_comptes: 'Comptes utilisateurs', espace_salarie: 'Mon espace salarié',
@@ -631,7 +632,7 @@ function DashboardPage() {
       situations: 'Autos de medição', garanties: 'Retenções para garantia', sous_traitance: 'Subempreitadas',
       sous_traitance_offres: 'Recrutar subempreiteiros', rfq_btp: 'Orçamentos de fornecedores', materiaux: 'Materiais',
       marketplace_btp: 'Marketplace', compta_btp: 'Contabilidade IA', rentabilite: 'Rentabilidade',
-      comptabilite: 'Contabilidade', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
+      comptabilite: 'Contabilidade', contas: 'Contas', messages: 'Mensagens', comm_pro: 'Mensagens', clients: 'Clientes',
       portail_client: 'Portal cliente', wallet: 'Conformidade', seguros: 'Seguros', contrats: 'Contratos',
       horaires: 'Horários', portfolio: 'Referências', parrainage: 'Programa de recomendação', canal: 'Canal Pro',
       settings: 'O meu perfil', modules: 'Módulos', help: 'Ajuda', gestion_comptes: 'Contas de utilizadores', espace_salarie: 'A minha área',
@@ -1566,6 +1567,15 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na contabilidade IA' : 'Erreur dans la comptabilité IA'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
               <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
+            </div>
+            </FiletSocieteBtp>
+          )}
+
+          {/* ────── CONTAS (Société BTP) — talões, faturas et recibos des dépenses de l'équipe, en photo, par mois ────── */}
+          {activePage === 'contas' && orgRole === 'pro_societe' && (
+            <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas contas' : 'Erreur dans les notes de frais'} locale={isPt ? 'pt' : 'fr'}>
+            <div className="p-4 lg:p-5 animate-fadeIn">
+              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} />
             </div>
             </FiletSocieteBtp>
           )}

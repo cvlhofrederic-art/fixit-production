@@ -34,6 +34,8 @@ const CLES_EXPORT = [
 const SECTIONS_BTP = [
   'agendas', 'evenements_agenda', 'chantiers', 'charges_fixes', 'dc4', 'dce_analyses', 'depenses', 'dpgf', 'equipe_membres', 'equipes', 'marches_candidatures', 'membres',
   'outillage', 'pointage_reglages', 'pointages', 'points_outillage', 'rapports', 'retenues', 'seguros', 'settings', 'situations', 'team', 'verifications_outillage',
+  // Contas de l'équipe et leurs justificatifs (04/12/2026).
+  'contas', 'justificatifs_contas',
 ]
 const trie = (v: string[]) => [...v].sort((a, b) => a.localeCompare(b))
 

@@ -319,7 +319,7 @@ describe('Barre latérale BTP — recherche de modules', () => {
   it('rubrique : « finances » affiche les modules de la rubrique Finances', async () => {
     const { champ } = await monter()
     saisir(champ, 'finances')
-    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité'])
+    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité', 'Notes de frais'])
   })
 
   it('description et mots-clés en dernier recours : tva, paramètres, accueil, faq', async () => {
@@ -509,23 +509,24 @@ describe('Barre latérale BTP — ce qu’un salarié voit du menu', () => {
 
   // Décision de Frédéric du 25/11/2026 : « Les salariés doivent uniquement recevoir les alertes météo, le chantier
   // qui les concerne, et surtout le pointage ». Le menu entier, bloc « Compte » compris, ne montre rien d'autre que
-  // ces trois écrans, « Mon profil » (son mot de passe) et « Aide ».
-  it('un salarié de terrain ne voit que le pointage, ses chantiers, la météo, son profil et l’aide', async () => {
+  // ces trois écrans, « Mon profil » (son mot de passe) et « Aide ». Le 04/12/2026, il y ajoute les notes de frais :
+  // « quand mes employés vont acheter il faut qu'ils puissent mettre les photos facture reçu péage ».
+  it('un salarié de terrain ne voit que le pointage, ses chantiers, la météo, ses notes de frais, son profil et l’aide', async () => {
     await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Mon profil', 'Aide']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
   })
 
   // Le dictionnaire de matériaux, ouvert à tous les employés le 26/11/2026, n'existe qu'au Portugal
   // (lib/dictionnaire-materiaux/disponibilite.ts) : au menu en portugais seulement, et c'est voulu.
   it('en portugais, avec le dictionnaire de matériaux', async () => {
     await monter({ isPt: true, isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Registo de horas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'O meu perfil', 'Ajuda']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Registo de horas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
   })
 
   it('un encarregado voit en plus « Ferramentas e viaturas », juste sous le registo de horas', async () => {
     await monter({ isPt: true, isProGerant: false, proCanAccess: chefDeChantier, salarieDeTerrain: true })
     const affiches = modulesAffiches()
-    expect(new Set(affiches)).toEqual(new Set(['Registo de horas', 'Ferramentas e viaturas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'O meu perfil', 'Ajuda']))
+    expect(new Set(affiches)).toEqual(new Set(['Registo de horas', 'Ferramentas e viaturas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
     expect(affiches.indexOf('Ferramentas e viaturas')).toBe(affiches.indexOf('Registo de horas') + 1)
   })
 
@@ -601,6 +602,6 @@ describe('Barre latérale BTP — ce qu’un salarié voit du menu', () => {
       isModuleEnabled: (id: string) => id !== 'meteo' && id !== 'pointage',
       rubriques: (parDefaut) => parDefaut.map(cat => ({ ...cat, modules: cat.modules.map(m => ({ ...m, on: m.id !== 'chantiers' })) })),
     })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Mon profil', 'Aide']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
   })
 })
