@@ -7,6 +7,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import { peutEcrireTable, visibiliteListe, type PerimetreBtp } from '@/lib/btp/perimetre-compte'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
+import { fusionnerDepenses } from '@/lib/btp/contas-obra'
+import { depensesDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import type { AgentBtp } from './agents'
 import {
   LISTES_PAR_AGENT, construireContexteAgentBtp,
@@ -87,6 +89,27 @@ async function lireSociete(admin: SupabaseClient, societeId: string): Promise<Co
   }
 }
 
+/**
+ * Dépenses et contas d'obra, comme GET /api/btp (lib/btp/contas-obra.ts, 06/12/2026) : la conta compte dans les
+ * dépenses de l'obra que l'agent résume. Contas illisibles : la liste des dépenses entière est dite illisible, jamais
+ * rendue amputée sans le dire.
+ */
+async function avecLesContas(
+  admin: SupabaseClient, societeId: string, depenses: Lecture, contas: LectureDesContas,
+): Promise<Lecture> {
+  if (depenses === null || depenses === 'erreur') return depenses
+  try {
+    const lues = await depensesDesContas(admin, societeId, null, contas)
+    return {
+      lignes: fusionnerDepenses<Ligne>(depenses.lignes, lues.lignes as unknown as Ligne[], { depenses: depenses.coupee, contas: lues.coupee }),
+      coupee: depenses.coupee || lues.coupee,
+    }
+  } catch (err) {
+    logger.warn('[btp-agent] contas des obras illisibles', { error: err instanceof Error ? err.message : String(err) })
+    return 'erreur'
+  }
+}
+
 /** Contexte de l'agent pour le compte : listes utiles à cet agent, lues selon les droits du compte. */
 export async function lireContexteAgentBtp(params: {
   admin: SupabaseClient
@@ -94,15 +117,17 @@ export async function lireContexteAgentBtp(params: {
   agent: AgentBtp
   utilisateur?: string
   aujourdhui: string
+  /** Contas d'obra ajoutées aux dépenses (lectureDesContas) ; absent ou null : depenses_btp seules. */
+  contas?: LectureDesContas | null
 }): Promise<ContexteAgentBtp> {
-  const { admin, perimetre, agent, aujourdhui } = params
+  const { admin, perimetre, agent, aujourdhui, contas } = params
   const listes = LISTES_PAR_AGENT[agent]
-  const [societe, ...lues] = await Promise.all([
-    lireSociete(admin, perimetre.societeId),
-    ...listes.map((cle) =>
-      visibiliteListe(perimetre, cle) === 'tout' ? lireListe(admin, perimetre.societeId, cle, aujourdhui) : Promise.resolve(null),
-    ),
-  ])
+  const lire = async (cle: ListeContexte): Promise<Lecture> => {
+    if (visibiliteListe(perimetre, cle) !== 'tout') return null
+    const lecture = await lireListe(admin, perimetre.societeId, cle, aujourdhui)
+    return cle === 'depenses' && contas ? avecLesContas(admin, perimetre.societeId, lecture, contas) : lecture
+  }
+  const [societe, ...lues] = await Promise.all([lireSociete(admin, perimetre.societeId), ...listes.map(lire)])
   const lectures: Partial<Record<ListeContexte, Lecture>> = {}
   listes.forEach((cle, i) => { lectures[cle] = lues[i] as Lecture })
   return construireContexteAgentBtp({

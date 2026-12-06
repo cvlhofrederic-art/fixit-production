@@ -25,6 +25,7 @@ import {
   peutVoir,
   refusContas,
   refusSiNonModifiable,
+  refusSiNonRetirable,
   refusTailleEnvoi,
   reserverEcriture,
   retirerDuSeau,
@@ -143,11 +144,12 @@ export async function DELETE(request: NextRequest, { params }: Contexte) {
     if (acces instanceof NextResponse) return acces
     const conta = await contaVisible(acces, id)
     if (conta instanceof NextResponse) return conta
-    const refus = refusSiNonModifiable(acces, conta, 'modification_refusee')
+    // Le justificatif d'une conta remboursée reste, pour tous (peutRetirer) ; en ajouter un reste permis à la gestion.
+    const refus = refusSiNonRetirable(acces, conta, 'modification_refusee')
     if (refus) return refus
     const fichier = (await lireFichiers(acces.societeId, [conta.id])).get(conta.id)?.find(f => f.id === fichierId)
     if (!fichier) return refusContas(404, 'introuvable')
-    const reserve = await reserverEcriture(acces, conta.id)
+    const reserve = await reserverEcriture(acces, conta.id, true)
     if (reserve) return reserve
 
     // La ligne d'abord : c'est elle qui ouvre l'accès au fichier.
