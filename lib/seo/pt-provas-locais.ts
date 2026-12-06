@@ -86,10 +86,33 @@ export interface RevisaoConcelho {
   revisto: string
 }
 
+/**
+ * Photo des travaux de l'équipe VITFIX dont le lieu n'est pas encore confirmé (galerie « Trabalhos da equipa VITFIX ») :
+ * seulement sur les hubs métier, qui couvrent toute la zone, jamais sur une page de ville ; ni la légende ni le texte
+ * alternatif ne citent de lieu. Quand le propriétaire donne le lieu, le chantier entre dans `chantiers`.
+ */
+export interface FotoEquipa {
+  /** Photo préparée par scripts/seo/preparar-fotos-obras.mjs : /images/obras/<nome>-<largeur>.webp, la plus grande. */
+  foto: string
+  /** Ce que montre la photo, en portugais (10 à 150 caractères). */
+  foto_alt: string
+  /** Légende visible : le travail montré, sans lieu. */
+  legenda: string
+  /** Mois de la photo (AAAA-MM). */
+  mes: string
+  /** Hubs qui l'affichent (1 à 3) : chemins /pt/perto-de-mim/<metier>/. */
+  paginas: string[]
+  /** Jour de mise en production (AAAA-MM-JJ) : date de ces pages dans le sitemap. */
+  publicado: string
+  /** Jour d'une modification visible ultérieure (photo, légende, texte alternatif), s'il y en a une. */
+  atualizado?: string
+}
+
 interface ProvasLocais {
   notas_concelho?: NotaConcelho[]
   revisoes_concelho?: RevisaoConcelho[]
   chantiers?: Chantier[]
+  fotos_equipa?: FotoEquipa[]
   precos?: PrecoMetier[]
   prazos?: PrazoCidade[]
   avis?: Avis[]
@@ -108,9 +131,27 @@ export function todosChantiersPara(metier: string, cidade: string): Chantier[] {
     .sort((a, b) => b.mes.localeCompare(a.mes))
 }
 
+/** Clé React stable d'un chantier affiché dans une liste (jamais son rang). */
+export const cleChantier = (c: Pick<Chantier, 'cidade' | 'freguesia' | 'mes' | 'tipo'>) => [c.cidade, c.freguesia ?? '', c.mes, c.tipo].join('|')
+
 /** Chantiers réels d'un métier dans une ville, du plus récent au plus ancien, 5 au plus. */
 export function chantiersPara(metier: string, cidade: string): Chantier[] {
   return todosChantiersPara(metier, cidade).slice(0, 5)
+}
+
+const fotoEquipaValida = (f: FotoEquipa) =>
+  Boolean(f.foto?.trim() && f.foto_alt?.trim() && f.legenda?.trim() && /^\d{4}-\d{2}$/.test(f.mes || '') && Array.isArray(f.paginas))
+
+/** Toutes les photos des travaux de l'équipe (data/seo/local-proof.json, clé `fotos_equipa`), telles que saisies. */
+export function todasFotosEquipa(): FotoEquipa[] {
+  return DADOS.fotos_equipa ?? []
+}
+
+/** Photos des travaux de l'équipe affichées sur une page (chemin /pt/…/), de la plus récente à la plus ancienne. */
+export function fotosEquipaPara(caminho: string): FotoEquipa[] {
+  return todasFotosEquipa()
+    .filter((f) => fotoEquipaValida(f) && f.paginas.includes(caminho))
+    .sort((a, b) => b.mes.localeCompare(a.mes))
 }
 
 /** Particularités locales écrites par le propriétaire pour un service dans un concelho (phrase de plus de 20 caractères). */
