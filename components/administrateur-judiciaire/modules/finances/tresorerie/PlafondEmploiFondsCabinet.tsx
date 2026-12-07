@@ -102,7 +102,8 @@ export function PlafondEmploiFondsCabinet({ disabled = false }: Readonly<Plafond
       : undefined)
 
   return (
-    <div>
+    // Même marge sous le bouton que sous les champs voisins (.field) : il ne touche pas la ligne « Mode appliqué ».
+    <div style={{ marginBottom: 14 }}>
       <Field label={LIBELLE} name="plafond-emploi-fonds-cabinet" hint={INDICATION} error={erreur} suffix="€">
         <input
           value={saisie}
