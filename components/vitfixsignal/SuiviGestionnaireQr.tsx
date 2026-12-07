@@ -178,7 +178,7 @@ function CoproprieteSuivieQr({ copropriete: c, onInformer }: Readonly<{ copropri
       {signalementDetail && (
         <Modale titre={`${signalementDetail.typeIntervention} — ${signalementDetail.coproprieteNom}`} onFermer={() => setDetail(null)} labelFermer={T.fermerFenetre}>
           <DetailSignalementQr
-            signalement={signalementDetail} jeton={null} onFermer={() => setDetail(null)} onStatut={surStatut} onConflit={() => { void recharger() }}
+            signalement={signalementDetail} jeton={null} onFermer={() => setDetail(null)} onStatut={surStatut} onConflit={() => { void recharger() }} onRattachesClotures={() => { void recharger() }}
             onInformer={onInformer ? () => {
               setDetail(null)
               onInformer({ copropriete: { id: c.id, nom: c.nom, cabinetNom: c.cabinet?.nom ?? null }, signalementId: signalementDetail.id })

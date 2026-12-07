@@ -14,14 +14,20 @@
 // PR 3, lot 8 (cahier § 7.1, BROUILLON pour Frédéric) : « Informer les déclarants de ce signalement » (portée
 // « signalement ») et « Ne plus envoyer d'informations à ce déclarant (à sa demande) » (D-R7), seulement quand
 // l'appelant les donne : le profil a le droit « diffuser » sur la copropriété (H11 pour un gestionnaire).
+// Clôture (décision du 07/12/2026, BROUILLON d'écran à valider par le référent métier) : « Marquer résolu » et
+// « Classer sans suite » n'écrivent plus au clic, ils ouvrent PanneauClotureQr à la place des boutons de statut
+// (prévenir le déclarant par e-mail, commentaire facultatif, rattachés clôturés aussi, Confirmer / Retour). Statut
+// changé mais e-mail demandé non parti : notification. Rattachés clôturés : l'appelant recharge (onRattachesClotures).
 
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, Encadre, Ligne } from '@/components/coproprietaire-dashboard/ui'
 import OppositionDiffusionQr from '@/components/vitfixsignal/OppositionDiffusionQr'
+import PanneauClotureQr from '@/components/vitfixsignal/PanneauClotureQr'
 import { numeroSignalementQr, type SignalementQr, type StatutSignalementQr } from '@/lib/vitfixsignal/types'
-import { changerStatutSignalementQr } from '@/lib/vitfixsignal/api'
+import { changerStatutSignalementQr, type OptionsClotureQr } from '@/lib/vitfixsignal/api'
+import { TEXTES_PANNEAU_CLOTURE_QR as TC, estStatutClotureQr, type BilanClotureQr, type StatutClotureQr } from '@/lib/vitfixsignal/cloture'
 import {
   ACTIONS_STATUT_QR, LIBELLE_PRIORITE_QR, LIBELLE_STATUT_QR, TEXTES_TABLEAU_QR as T, TON_STATUT_QR, dateHeureParis,
   etatConfirmationQr, libelleQualiteQr, lieuSignalementQr, nomDeclarantQr, situationLotQr, texteSignalementLieQr,
@@ -42,27 +48,39 @@ export interface PropsDetailSignalementQr {
   onInformer?: () => void
   /** PR 3 : « Ne plus envoyer d'informations à ce déclarant (à sa demande) », même droit. */
   oppositionDiffusion?: boolean
+  /** Clôture : des signalements rattachés ont été clôturés avec celui-ci — l'appelant recharge sa liste. */
+  onRattachesClotures?: () => void
+}
+
+/** Le statut a changé ; si un e-mail demandé n'est pas parti, le gestionnaire le sait (il peut appeler ou écrire). */
+function signalerEmailsNonEnvoyesQr(bilan: BilanClotureQr): void {
+  if (!bilan.declarantPrevenu) toast.warning(TC.emailNonEnvoye)
+  const manquants = bilan.rattaches - bilan.rattachesPrevenus
+  if (manquants > 0) toast.warning(remplir(TC.emailsRattachesNonEnvoyes, { n: manquants }))
 }
 
 /** Lien tel: sans espaces ni ponctuation. */
 const lienTelephone = (telephone: string): string => `tel:${telephone.replace(/[\s.()-]/g, '')}`
 
 export default function DetailSignalementQr({
-  signalement: s, jeton, onFermer, onStatut, onConflit, vueGestionnaire = false, onInformer, oppositionDiffusion = false,
+  signalement: s, jeton, onFermer, onStatut, onConflit, vueGestionnaire = false, onInformer, oppositionDiffusion = false, onRattachesClotures,
 }: Readonly<PropsDetailSignalementQr>) {
   const [occupe, setOccupe] = useState<StatutSignalementQr | null>(null)
+  // Panneau de clôture ouvert sur ce statut (rien n'est écrit avant « Confirmer »).
+  const [cloture, setCloture] = useState<StatutClotureQr | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const d = T.detail
   const auteur = texteAuteurStatutQr(s.statutModifiePar)
 
-  const changer = async (statut: StatutSignalementQr) => {
+  const changer = async (statut: StatutSignalementQr, choix?: OptionsClotureQr) => {
     if (occupe) return
     setErreur(null)
     setOccupe(statut)
-    const resultat = await changerStatutSignalementQr(s.id, statut, jeton, undefined, s.statut)
+    const resultat = await changerStatutSignalementQr(s.id, statut, jeton, undefined, s.statut, choix)
     setOccupe(null)
     if (!resultat.ok) {
       if (resultat.code === 'conflit_statut') {
+        setCloture(null)
         setErreur(d.conflitStatut)
         onConflit?.()
         return
@@ -72,7 +90,20 @@ export default function DetailSignalementQr({
       setErreur(message)
       return
     }
+    setCloture(null)
     onStatut(s.id, resultat.statut, resultat.misAJourLe || new Date().toISOString())
+    if (!resultat.cloture) return
+    if (choix?.prevenirDeclarant) signalerEmailsNonEnvoyesQr(resultat.cloture)
+    if (resultat.cloture.rattaches > 0) onRattachesClotures?.()
+  }
+
+  const choisir = (statut: StatutSignalementQr) => {
+    if (!estStatutClotureQr(statut)) {
+      void changer(statut)
+      return
+    }
+    setErreur(null)
+    setCloture(statut)
   }
 
   // Vue d'un gestionnaire : jamais le texte d'une erreur d'envoi (le serveur ne le rend pas).
@@ -125,20 +156,27 @@ export default function DetailSignalementQr({
 
       {erreur && <Encadre ton="erreur">{erreur}</Encadre>}
 
-      <div className="flex flex-wrap gap-2 border-t border-[#EFEFEF] pt-4">
-        {ACTIONS_STATUT_QR[s.statut].map((action) => (
-          <Bouton
-            key={action.statut}
-            variante={action.statut === 'annulee' ? 'danger' : action.statut === 'terminee' ? 'principal' : 'secondaire'}
-            petit
-            disabled={occupe !== null}
-            onClick={() => { void changer(action.statut) }}
-          >
-            {occupe === action.statut ? '…' : action.libelle}
-          </Bouton>
-        ))}
-        <Bouton variante="discret" petit onClick={onFermer}>{d.fermer}</Bouton>
-      </div>
+      {cloture ? (
+        <PanneauClotureQr
+          signalementId={s.id} statut={cloture} jeton={jeton} occupe={occupe !== null}
+          onConfirmer={(choix) => { void changer(cloture, choix) }} onRetour={() => setCloture(null)}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-2 border-t border-[#EFEFEF] pt-4">
+          {ACTIONS_STATUT_QR[s.statut].map((action) => (
+            <Bouton
+              key={action.statut}
+              variante={action.statut === 'annulee' ? 'danger' : action.statut === 'terminee' ? 'principal' : 'secondaire'}
+              petit
+              disabled={occupe !== null}
+              onClick={() => choisir(action.statut)}
+            >
+              {occupe === action.statut ? '…' : action.libelle}
+            </Bouton>
+          ))}
+          <Bouton variante="discret" petit onClick={onFermer}>{d.fermer}</Bouton>
+        </div>
+      )}
     </div>
   )
 }
