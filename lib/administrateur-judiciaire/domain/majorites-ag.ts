@@ -1,6 +1,8 @@
 /**
  * Calcul des majorités d'assemblée générale (L. 1965 art. 24, 25, 25-1, 26, 26-1 et unanimité).
  * Les textes « detail » sont ceux de la maquette, au caractère près, sauf ceux des passerelles des art. 25-1 et 26-1.
+ * Typographie : espace ordinaire avant « : », comme dans la maquette ; les textes ajoutés depuis la reprennent, pour
+ * qu'une même ligne ne mêle pas deux typographies.
  *
  * Décision du 30/11/2026 (questions produit, F20) : le calculateur affiché à l'écran suit la règle du module des
  * résolutions (resolutions-ag.ts, suite du premier vote), qui applique le texte ; les textes de la maquette et les cas
@@ -113,7 +115,9 @@ function votantsRetenus(vote: VoteAssemblee, membresPour: number, votants: numbe
  * Nombres de copropriétaires saisis dans le calculateur (décision du 02/12/2026, #927 · 2, réponse A) : vrai s'ils sont
  * cohérents. `null` : champ vide. Rien de saisi pour le total et les présents : vrai (le nombre de copropriétaires pour
  * n'est pas contrôlé, comme avant). Sinon, tous entiers et positifs, et copropriétaires pour ≤ présents, représentés ou
- * ayant voté par correspondance ≤ total : ceux qui votent font partie des présents, eux-mêmes membres du syndicat.
+ * ayant voté par correspondance ≤ total : ceux qui votent font partie des présents, eux-mêmes membres du syndicat. Un
+ * total saisi compte au moins un copropriétaire : un syndicat sans membre n'existe pas, et un total de 0 remplacerait les
+ * copropriétaires enregistrés par une base nulle (relecture de la branche, décision du 02/12/2026, #927 · 2).
  */
 export function membresSaisisCoherents({
   membresPour,
@@ -127,9 +131,24 @@ export function membresSaisisCoherents({
   if (membresSyndicat === null && membresVotants === null) return true
   const entier = (n: number) => Number.isInteger(n) && n >= 0
   if (!entier(membresPour)) return false
-  if (membresSyndicat !== null && !(entier(membresSyndicat) && membresSyndicat >= membresPour)) return false
+  if (membresSyndicat !== null && !(entier(membresSyndicat) && membresSyndicat >= Math.max(membresPour, 1))) return false
   if (membresVotants !== null && !(entier(membresVotants) && membresVotants >= membresPour)) return false
   return membresSyndicat === null || membresVotants === null || membresVotants <= membresSyndicat
+}
+
+/** Art. 25-1 sous le tiers des voix : première phrase, commune aux deux états de la case des travaux du f de l'art. 25. */
+const MOINS_DU_TIERS = 'Moins du tiers des voix : pas de second vote immédiat.'
+
+/**
+ * Art. 25-1 sous le tiers des voix. L. 1965 art. 25-1, al. 2 : la nouvelle assemblée, convoquée dans un délai de trois mois
+ * sur un projet identique, peut statuer à la majorité de l'art. 24, pour les seuls travaux du f de l'art. 25. Case cochée
+ * (décision du 02/12/2026, #927 · 2, réponse A) : elle est ouverte ; case non cochée : la condition est énoncée (texte de
+ * #927, inchangé).
+ */
+function texteSousLeTiers(travauxArt25f: boolean | undefined): string {
+  return travauxArt25f
+    ? `${MOINS_DU_TIERS} Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.`
+    : `${MOINS_DU_TIERS} Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.`
 }
 
 export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, donnees: DonneesDuVote = {}): ResultatMajorite {
@@ -160,10 +179,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
             possible: tiersAtteint,
             detail: tiersAtteint
               ? "Au moins le tiers des voix : second vote immédiat à la majorité de l'art. 24."
-              : donnees.travauxArt25f
-                ? // #927 · 2 A, case cochée : L. 1965 art. 25-1, al. 2, la nouvelle assemblée est ouverte à ces travaux.
-                  "Moins du tiers des voix\u00A0: pas de second vote immédiat. Travaux du f de l'art. 25\u00A0: une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
-                : "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
+              : texteSousLeTiers(donnees.travauxArt25f),
           },
     }
   }
