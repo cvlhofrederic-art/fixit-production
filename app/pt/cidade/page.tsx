@@ -1,15 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CITIES, SERVICES, type CityData } from '@/lib/data/seo-pages-data'
-import { nomeDistrito } from '@/lib/seo/pt-meta'
+import { concelhosDaGrelha, nomeDistrito, zonaGrelhaCurta } from '@/lib/seo/pt-meta'
 
-// Phase 1 SEO PT : marque une fois (template du layout), faits réels (22 concelhos, 3 distritos).
+// Phase 1 SEO PT : marque une fois (template du layout), faits réels (22 concelhos, 3 distritos). Depuis le 06/12/2026, zone
+// de la grille calculée sur CITIES (lib/seo/pt-meta.ts) : 22 concelhos des trois distritos, plus Ponte de Lima.
 export const metadata: Metadata = {
-  title: `Cidades: ${CITIES.length} concelhos do Porto, Braga e Aveiro`,
-  description: `Escolha a sua cidade entre ${CITIES.length} concelhos do Porto, Braga e Aveiro e veja os ${SERVICES.length} serviços: eletricista, canalizador, pintor, pladur. Orçamento grátis.`,
+  title: `Cidades: ${zonaGrelhaCurta()}`,
+  description: `Escolha a sua cidade e veja os ${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}: eletricista, canalizador, pintor. Orçamento grátis.`,
   openGraph: {
     title: 'Cidades VITFIX : Profissionais na Sua Zona',
-    description: 'Serviços para casa nos distritos do Porto, Braga e Aveiro.',
+    description: `Serviços para casa em ${concelhosDaGrelha()}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -29,6 +30,8 @@ const DISTRITO_DESCRIPTIONS: Record<string, string> = {
   Porto: 'Cidades do Tâmega e Sousa e Grande Porto.',
   Braga: 'Cidades do distrito de Braga.',
   Aveiro: 'Cidades do distrito de Aveiro, da ria à serra.',
+  // Seul concelho de ce distrito couvert (06/12/2026) : jamais « cidades do distrito de Viana do Castelo ».
+  'Viana do Castelo': 'Concelho de Ponte de Lima, no vale do Lima (Alto Minho).',
 }
 
 function groupByDistrito(cities: CityData[]): Map<string, CityData[]> {
@@ -107,7 +110,7 @@ export default function CidadesHubPage() {
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
               <header className="mb-8">
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-dark text-white text-xs font-semibold uppercase tracking-wider mb-3">
-                  <span>{cities.length} cidades</span>
+                  <span>{cities.length} {cities.length > 1 ? 'cidades' : 'cidade'}</span>
                 </span>
                 <h2 className="font-display text-[clamp(1.6rem,3vw,2.2rem)] font-bold tracking-tight text-dark">
                   Distrito {nomeDistrito(distrito)}

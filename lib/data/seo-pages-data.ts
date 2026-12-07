@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -1156,6 +1156,73 @@ export const CITIES: CityData[] = [
       },
       'pintor': {
         intro: 'Pintores na Trofa especializados em pavilhões industriais, fachadas de habitação coletiva e restauro pontual de edifícios em pedra das freguesias rurais.',
+      },
+    },
+  },
+  {
+    // Ponte de Lima (06/12/2026, demande du propriétaire : « tout ce qu'on fait sur Porto ») : concelho seul, pas le distrito
+    // de Viana do Castelo. Faits sourcés (base géographique et sources : data/seo/geo/ponte-de-lima.json) : population INE
+    // Censos 2021 ; 41 freguesias de la CAOP 2025 (DGT, 31/12/2025), Gaifar, Sandiães et Vilar das Almas repostas par la
+    // Lei n.º 25-A/2025, rangées par population 2021 (les trois repostas à la fin, par population 2011, l'INE 2021 ne les
+    // séparant pas) ; coordonnées de la vila (OpenStreetMap, nœud 25278432) ; climat : normales IPMA 1991-2020, station
+    // Ponte de Lima / Escola Agrícola (cn_91-20_PONTE_DE_LIMA_ESCOLA_AGRARIA.pdf ; « série híbrida » : on écrit « a normal
+    // dá », jamais « a estação registou ») ; histoire et patrimoine : Câmara Municipal (cm-pontedelima.pt/visitar/ponte-de-lima,
+    // 13/11/2026) ; TURIHAB (solaresdeportugal.pt) ; Lagoas de Bertiandos e São Pedro d'Arcos (lagoas.cm-pontedelima.pt,
+    // Decreto Regulamentar n.º 19/2000, Regulamento n.º 274/2025) ; Serra d'Arga, environ 8 % dans le concelho (Lusa,
+    // Agroportal, 17/11/2021). URL : fontes_factos du JSON. Faits vérifiés contre ces sources le 06/12/2026 : la Câmara
+    // dit « a vila mais antiga », on écrit « uma das » ; la ponte « única passagem segura » lui est attribuée.
+    // Pas d'économie locale : aucune source lue ne la décrit. Une seule ville voisine du site à moins de 30 km : Braga.
+    slug: 'ponte-de-lima',
+    name: 'Ponte de Lima',
+    distrito: 'Viana do Castelo',
+    population: 41164,
+    lat: 41.7675,
+    lng: -8.5831,
+    freguesias: ['Arca e Ponte de Lima', 'Arcozelo', 'Correlhã', 'Refóios do Lima', 'Fornelos e Queijada', 'Feitosa', 'Ribeira', 'Ardegão, Freixo e Mato', 'Navió e Vitorino dos Piães', 'Facha', 'Fontão', 'Gandra', 'Anais', 'Rebordões (Souto)', 'Vitorino das Donas', 'Rebordões (Santa Maria)', 'Calheiros', 'Cabração e Moreira do Lima', 'Cabaços e Fojo Lobal', 'Bárrio e Cepões', 'Poiares', 'Seara', 'Calvelo', 'Gemieira', 'São Pedro d\'Arcos', 'Santa Comba', 'Beiral do Lima', 'Friastelas', 'Serdedelo', 'Gondufe', 'Brandara', 'Estorãos', 'Santa Cruz do Lima', 'Labruja', 'Bertiandos', 'Sá', 'Labrujó, Rendufe e Vilar do Monte', 'Boalhosa', 'Sandiães', 'Vilar das Almas', 'Gaifar'],
+    nearby: ['braga'],
+    specialty: 'Uma das vilas mais antigas de Portugal, com foral de 4 de março de 1125, no vale do rio Lima (Alto Minho). O burgo medieval era cercado de muralhas e nove torres, das quais restam duas; a ponte foi, segundo a Câmara Municipal, a única passagem segura do rio Lima até aos finais da Idade Média. Concelho de 320 km² e 41 freguesias, com casas senhoriais e solares: a TURIHAB, associação do turismo de habitação que criou a marca Solares de Portugal, foi fundada em 1983 e tem sede em Ponte de Lima.',
+    climateChallenges: [
+      'Chuva abundante: 1 592,5 mm por ano em média, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada (normal IPMA 1991-2020 da estação de Ponte de Lima), o que põe à prova telhados, caleiras e fachadas',
+      'Chuvadas fortes: 26,6 dias por ano com 20 mm de chuva ou mais na mesma estação, que testam a impermeabilização de terraços e a capacidade de caleiras e tubos de queda',
+      'Geada no inverno: 15,5 dias por ano com mínima abaixo de 0 °C na mesma estação, sobretudo em janeiro e dezembro (a mais baixa da normal: −6,1 °C), num ciclo de gelo e degelo que degrada rebocos e juntas húmidas',
+      'Verões quentes no vale: 38,8 dias por ano com máxima de 30 °C ou mais na mesma estação (a mais alta da normal: 40,6 °C, em agosto de 2016), o que pede isolamento térmico pensado para o frio e para o calor',
+      'Paisagem Protegida Regional das Lagoas de Bertiandos e São Pedro d\'Arcos, na Rede Natura 2000 e sítio Ramsar n.º 1613, com regulamento de gestão próprio (Regulamento n.º 274/2025) a consultar antes de obras na sua área',
+    ],
+    notableFreguesias: [
+      { name: 'Arca e Ponte de Lima', context: 'Freguesia da vila e a mais populosa do concelho (3 925 habitantes em 2021), com o burgo medieval, as torres que restam das muralhas e a ponte sobre o Lima.' },
+      { name: 'Arcozelo', context: 'Segunda freguesia mais populosa (3 562 habitantes em 2021), com a vila de Arcozelo.' },
+      { name: 'Bertiandos', context: 'Freguesia que dá nome, com São Pedro d\'Arcos, à paisagem protegida regional das lagoas, criada em 2000 (Decreto Regulamentar n.º 19/2000), integrada na Rede Natura 2000 e sítio Ramsar n.º 1613.' },
+      { name: 'Gaifar', context: 'Freguesia reposta pela Lei n.º 25-A/2025, com Sandiães e Vilar das Almas: as três estiveram agrupadas de 2013 a 2025 numa só, a Associação de Freguesias do Vale do Neiva.' },
+    ],
+    landmarks: [
+      'Ponte sobre o rio Lima, única passagem segura do rio até aos finais da Idade Média, segundo a Câmara Municipal',
+      'Torres e troços das muralhas do burgo medieval (restam duas das nove torres)',
+      'Lagoas de Bertiandos e São Pedro d\'Arcos (paisagem protegida regional, sítio Ramsar n.º 1613)',
+      'Solares e casas senhoriais do turismo de habitação',
+      'Serra d\'Arga, em parte no concelho',
+    ],
+    contentUpdatedAt: DATA_PONTE_DE_LIMA,
+    serviceCityOverrides: {
+      'eletricista': {
+        intro: 'Eletricistas em Ponte de Lima, da vila medieval às freguesias rurais do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em casas antigas, moradias e solares. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 117 dias de chuva por ano: as caixas e tomadas exteriores estanques evitam as fugas de corrente que fazem disparar o diferencial.',
+      },
+      'canalizador': {
+        intro: 'Canalizadores em Ponte de Lima para fugas de água, esquentadores, autoclismos e esgotos entupidos, na vila e nas freguesias do concelho. Com 15,5 dias de geada por ano e uma mínima de −6,1 °C na normal IPMA 1991-2020 da estação de Ponte de Lima, os tubos exteriores sem isolamento e os contadores expostos são os primeiros a sofrer no inverno.',
+      },
+      'pintor': {
+        intro: 'Pintores em Ponte de Lima para fachadas, muros e interiores, das casas da vila às moradias das freguesias rurais. Com 1 592,5 mm de chuva por ano em média na estação do IPMA de Ponte de Lima (normal 1991-2020), as fachadas pedem primários e tintas adequados à humidade, e os interiores mal ventilados tintas antibolor.',
+      },
+      'telhador': {
+        intro: 'Telhadores em Ponte de Lima para telhas partidas, infiltrações, caleiras e rufos. Na estação do IPMA de Ponte de Lima chovem em média mais de 200 mm por mês de outubro a janeiro, e o ano conta 26,6 dias com 20 mm ou mais (normal 1991-2020): caleiras e tubos de queda entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+      },
+      'impermeabilizacao': {
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Ponte de Lima. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 1 592,5 mm de chuva por ano, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada: fissuras e telas gastas tratam-se antes do outono.',
+      },
+      'isolamento-termico': {
+        intro: 'Isolamento térmico em Ponte de Lima: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Na estação do IPMA de Ponte de Lima, a normal 1991-2020 dá 15,5 dias de geada e 38,8 dias com 30 °C ou mais por ano: isolar as paredes pelo exterior corta o frio do inverno e o calor do verão.',
+        respostas: {
+          'Quanto custa aplicar capoto por m²?': 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+        },
       },
     },
   },
