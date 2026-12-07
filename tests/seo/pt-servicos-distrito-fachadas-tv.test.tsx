@@ -32,7 +32,7 @@ import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 
@@ -335,6 +335,10 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     }
     // Résumé des cartes changé partout (zone), cartes ajoutées à Braga, Aveiro, Ovar et Águeda : les 22 pages ville.
     expect(CITIES).toHaveLength(22)
-    for (const city of CITIES) expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(DATA_ZONA_DISTRITOS)
+    // Águeda : page ville réécrite depuis avec la base géographique (DATA_CIDADE_AGUEDA_LOCALIDADES, plus récente).
+    for (const city of CITIES) {
+      const attendue = city.slug === 'agueda' ? [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES].sort((a, b) => a.localeCompare(b)).at(-1) : DATA_ZONA_DISTRITOS
+      expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(attendue)
+    }
   })
 })
