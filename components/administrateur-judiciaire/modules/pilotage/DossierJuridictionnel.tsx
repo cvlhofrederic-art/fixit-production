@@ -14,6 +14,7 @@ import { useEcheancesMandat } from '@/lib/administrateur-judiciaire/db/use-echea
 import { dateFrVersIso, dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { MESSAGES_ETAT_ECHEANCES } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import { ficheRegimeCopro, LIBELLES_REGIMES, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { codeLigneDemo } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
@@ -42,6 +43,21 @@ export interface RequeteTribunal {
 const pvDerniereAg = (dossierDemoTL: boolean): Omit<PieceDossierJuridictionnel, 'nom'> =>
   dossierDemoTL ? { date: '18/05/2026', statut: 'Versé', pill: 'sage' } : { date: '—', statut: 'À verser', pill: 'gold' }
 
+/**
+ * Requête en prorogation du dossier de démonstration des Tilleuls, d'après la demande datée du mandat (décision du
+ * 02/12/2026, #927 · 5 A) : déposée à cette date, ordonnance attendue ; sans demande datée, « À déposer » comme avant.
+ */
+const requeteProrogationDemo = (copro: { prorogationDemandeeLe?: Date | string | null }): RequeteTribunal => {
+  const deposeeLe = dateDemandeProrogationFr(copro)
+  return {
+    objet: 'Requête en prorogation de la mission',
+    ...(deposeeLe
+      ? { date: deposeeLe, statut: 'Déposée', pill: 'amber' }
+      : { date: 'À déposer', statut: 'À préparer', pill: 'rust' }),
+    ord: '—',
+  }
+}
+
 /** Événement de la chronologie de la mission (date « JJ/MM/AAAA », texte, couleur de la pastille). */
 export interface EvenementChronologieMission {
   d: string
@@ -53,7 +69,8 @@ export interface EvenementChronologieMission {
  * Dossier juridictionnel du mandat (statut partiel) : pièces du dossier, requêtes au tribunal, échéances légales
  * calculées par le moteur de délais et chronologie. Les lignes datées avant l'ordonnance sont masquées ; les dates
  * non analysables (« — », « À déposer ») restent affichées. Contenu propre à certaines copropriétés (maquette) :
- * TL a la requête en prorogation et une taxation « En délibéré », VM une notification « En cours ».
+ * TL a la requête en prorogation (déposée à la date de la demande enregistrée sur le mandat, décision du 02/12/2026) et
+ * une taxation « En délibéré », VM une notification « En cours ».
  */
 export function DossierJuridictionnelModule() {
   const { push } = useToast()
@@ -129,13 +146,7 @@ export function DossierJuridictionnelModule() {
   const requetes: RequeteTribunal[] = [
     ...(dossierDemoTL
       ? [
-          {
-            objet: 'Requête en prorogation de la mission',
-            date: 'À déposer',
-            statut: 'À préparer',
-            pill: 'rust',
-            ord: '—',
-          },
+          requeteProrogationDemo(copro),
           {
             objet: 'Requête en autorisation de travaux urgents',
             date: '02/04/2026',

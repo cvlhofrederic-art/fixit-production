@@ -291,6 +291,50 @@ export async function mettreAJourMandatsDemo(): Promise<void> {
   })
 }
 
+/** Auteur porté par le journal d'activité et par `updatedBy` pour la mise à jour des textes de démonstration des Tilleuls. */
+export const ACTEUR_MISE_A_JOUR_PROROGATION_DEMO = 'VitFix · mise à jour de la démonstration (décision du 02/12/2026, #927 · 5 A)'
+
+/** Tâche de démonstration des Tilleuls, telle que le jeu l'écrivait avant la décision du 02/12/2026 (#927 · 5 A). */
+const ANCIENNE_TACHE_PROROGATION_DEMO = { id: 't03', libelle: 'Déposer la requête en prorogation de mission' }
+
+/** Notification de démonstration des Tilleuls, telle que le jeu l'écrivait avant la décision du 02/12/2026 (#927 · 5 A). */
+const ANCIENNE_NOTIFICATION_PROROGATION_DEMO = {
+  id: 'n07',
+  titre: 'Prorogation à demander',
+  description: 'Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ',
+}
+
+/**
+ * Base de démonstration remplie avant la décision du 02/12/2026 (#927 · 5, réponse A du référent métier) : la demande de
+ * prorogation des Tilleuls est datée du 20/04/2026, mais la tâche t03 (« Déposer la requête en prorogation de mission »)
+ * et la notification n07 (« Prorogation à demander ») disaient la requête non déposée. Elles reçoivent les textes du jeu
+ * actuel (DEMO_TACHES, DEMO_NOTIFICATIONS) : libellé de la tâche ; titre et description de la notification. En mode
+ * démonstration seulement ; une tâche ou une notification dont le texte n'est plus l'ancien (modifiée par l'utilisateur,
+ * ou déjà à jour) est laissée telle quelle ; échéance, date et état « lu » ne changent pas. Une entrée au journal
+ * d'activité par élément mis à jour, sous l'auteur ACTEUR_MISE_A_JOUR_PROROGATION_DEMO.
+ */
+export async function mettreAJourProrogationDemo(): Promise<void> {
+  if (lireModeStocke() === 'reel') return
+  const tache = DEMO_TACHES.find((candidate) => candidate.id === ANCIENNE_TACHE_PROROGATION_DEMO.id)
+  const notification = DEMO_NOTIFICATIONS.find((candidate) => candidate.id === ANCIENNE_NOTIFICATION_PROROGATION_DEMO.id)
+  await ajDb.transaction('rw', [ajDb.taches, ajDb.notifications, ajDb.activityLog], async () => {
+    const tacheEnregistree = await ajDb.taches.get(ANCIENNE_TACHE_PROROGATION_DEMO.id)
+    if (tache && tacheEnregistree?.libelle === ANCIENNE_TACHE_PROROGATION_DEMO.libelle)
+      await repoTaches.update(tacheEnregistree.id, { libelle: tache.title }, { actor: ACTEUR_MISE_A_JOUR_PROROGATION_DEMO })
+    const notificationEnregistree = await ajDb.notifications.get(ANCIENNE_NOTIFICATION_PROROGATION_DEMO.id)
+    if (
+      notification &&
+      notificationEnregistree?.titre === ANCIENNE_NOTIFICATION_PROROGATION_DEMO.titre &&
+      notificationEnregistree.description === ANCIENNE_NOTIFICATION_PROROGATION_DEMO.description
+    )
+      await repoNotifications.update(
+        notificationEnregistree.id,
+        { titre: notification.title, description: notification.desc },
+        { actor: ACTEUR_MISE_A_JOUR_PROROGATION_DEMO },
+      )
+  })
+}
+
 /** Initialisation en cours (partagée par les appels concurrents). */
 let initialisationEnCours: Promise<void> | null = null
 
