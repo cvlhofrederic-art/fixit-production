@@ -258,7 +258,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                     onChange={(e) => setMargin(Number(e.target.value))}
                     className="flex-1 accent-amber-500"
                   />
-                  <div className="flex items-center gap-1 bg-white border border-amber-300 rounded-lg px-2 py-1">
+                  <div className="flex items-center gap-1 bg-white border border-amber-300 rounded-lg px-2 py-1 dn-cadre-champ">
                     <input
                       type="number"
                       min="0"

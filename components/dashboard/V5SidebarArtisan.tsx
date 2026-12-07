@@ -9,6 +9,7 @@
 
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { ID_MODULE_DICTIONNAIRE, dictionnaireDisponible } from '@/lib/dictionnaire-materiaux/disponibilite'
+import { PRECHARGEMENT_ARTISAN, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
 
 interface V5SidebarArtisanProps {
   activePage: string
@@ -22,42 +23,14 @@ interface V5SidebarArtisanProps {
   ouvertSurMobile?: boolean
 }
 
-// Prefetch map — hover over sidebar item → preload the JS chunk
-const PREFETCH_MAP: Record<string, () => void> = {
-  home: () => import('@/components/dashboard/HomeSection'),
-  calendar: () => import('@/components/dashboard/CalendarSection'),
-  chantiers_v22: () => import('@/components/dashboard/ChantiersSection'),
-  motifs: () => import('@/components/dashboard/MotifsSection'),
-  horaires: () => import('@/components/dashboard/HorairesSection'),
-  devis: () => import('@/components/dashboard/DevisSection'),
-  factures: () => import('@/components/dashboard/FacturesSection'),
-  pipeline: () => import('@/components/dashboard/PipelineSection'),
-  clients: () => import('@/components/dashboard/ClientsSection'),
-  messages: () => import('@/components/dashboard/MessagerieArtisan'),
-  comptabilite: () => import('@/components/dashboard/ComptabiliteSection'),
-  materiaux: () => import('@/components/dashboard/MateriauxSection'),
-  dictionnaire_materiaux: () => import('@/components/dashboard/DictionnaireMateriauxSection'),
-  rapports: () => import('@/components/dashboard/RapportsSection'),
-  stats: () => import('@/components/dashboard/StatsRevenusSection'),
-  settings: () => import('@/components/dashboard/SettingsSection'),
-  wallet: () => import('@/components/dashboard/WalletConformiteSection'),
-  bibliotheque: () => import('@/components/dashboard/BibliothequeSection'),
-  photos_chantier: () => import('@/components/dashboard/PhotosChantierSection'),
-  marketplace_btp: () => import('@/components/dashboard/MarketplaceProBTPSection'),
-}
-const prefetched = new Set<string>()
+// Préchargement au survol : components/dashboard/menu-pro/prechargement.ts (commun aux deux designs).
 
 function V5ArtisanItem({ icon, label, active, badge, onClick, page, isPt }: {
   icon: string; label: string; active?: boolean; badge?: number; onClick: () => void; page?: string
   /** Langue du libellé lu par les lecteurs d'écran sur la pastille (« en attente » / « pendentes »). */
   isPt?: boolean
 }) {
-  const handleHover = () => {
-    if (page && !prefetched.has(page) && PREFETCH_MAP[page]) {
-      prefetched.add(page)
-      PREFETCH_MAP[page]()
-    }
-  }
+  const handleHover = () => prechargerSection(PRECHARGEMENT_ARTISAN, page)
   return (
     <button type="button" onClick={onClick} onMouseEnter={handleHover} className={`v5-sb-i${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
       <span className="v5-sb-icon" aria-hidden="true">{icon}</span>

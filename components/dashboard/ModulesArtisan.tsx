@@ -86,7 +86,7 @@ export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModules
         .ma-tgl input { opacity: 0; width: 0; height: 0; position: absolute; }
         .ma-tgl .ma-sl { position: absolute; inset: 0; background: #E0E0E0; border-radius: 10px; cursor: pointer; transition: .3s; }
         .ma-tgl .ma-sl::before { content: ''; position: absolute; width: 16px; height: 16px; background: #fff; border-radius: 50%; left: 2px; bottom: 2px; transition: .3s; }
-        .ma-tgl input:checked + .ma-sl { background: ${JAUNE}; }
+        .ma-tgl input:checked + .ma-sl { background: var(--tv-toggle-on, ${JAUNE}); }
         .ma-tgl input:checked + .ma-sl::before { left: 18px; }
         .ma-tgl input:focus-visible + .ma-sl { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #FFA000; }
       `}</style>
