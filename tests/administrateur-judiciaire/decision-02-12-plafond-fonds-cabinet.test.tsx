@@ -86,6 +86,15 @@ describe('#928 · 4 A — saisie du montant en euros', () => {
     expect(lirePlafondSaisi('0')).toBe(0)
     for (const illisible of ['-10', 'abc', '10,555', '(80)']) expect(lirePlafondSaisi(illisible)).toBe('illisible')
   })
+
+  it('un point suivi de trois chiffres, sans virgule (« 1.500 », séparateur des milliers ?) : illisible, jamais 1,50 €', () => {
+    for (const ambigu of ['1.500', '1.500 €', '12.000', ' 1.500 ', '.500', '1.500EUR']) expect(lirePlafondSaisi(ambigu)).toBe('illisible')
+    // Avec la virgule décimale, le point est forcément celui des milliers ; avec un ou deux chiffres après, c'est une décimale.
+    expect(lirePlafondSaisi('1.500,00')).toBe(150_000)
+    expect(lirePlafondSaisi('1.5')).toBe(150)
+    expect(lirePlafondSaisi('1.50')).toBe(150)
+    expect(lirePlafondSaisi('1 500')).toBe(150_000)
+  })
 })
 
 async function rendre() {
@@ -151,6 +160,14 @@ describe('#928 · 4 A — écran « Banque et recouvrement », à côté de l’
     expect(toasts).toEqual([])
     expect(within(champ().closest('.field') as HTMLElement).getByRole('alert').textContent).toBe('Montant en euros attendu, par exemple 1 500,00 ; vide : aucun réglage.')
     expect(champ().getAttribute('aria-invalid')).toBe('true')
+    expect(await ajDb.cabinets.count()).toBe(0)
+  })
+
+  it('« 1.500 » : signalé sous le champ comme illisible, rien n’est écrit (pas de plafond de 1,50 €)', async () => {
+    const { push } = await rendre()
+    const toasts = await enregistrer(push, '1.500')
+    expect(toasts).toEqual([])
+    expect(within(champ().closest('.field') as HTMLElement).getByRole('alert').textContent).toBe('Montant en euros attendu, par exemple 1 500,00 ; vide : aucun réglage.')
     expect(await ajDb.cabinets.count()).toBe(0)
   })
 
