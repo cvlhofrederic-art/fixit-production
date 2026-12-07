@@ -261,6 +261,13 @@ export interface Cabinet extends EntiteEnregistree {
    * Écrit par l'écran « Banque et recouvrement » (db/comptes-bancaires.ts), sur la seule ligne de la table.
    */
   modeComptesBancaires?: ModeTenueComptes
+  /**
+   * Plafond d'emploi du fonds de travaux par tranche, réglage du cabinet, en centimes (décision du 02/12/2026, #928 · 4 A) ;
+   * absent ou null : aucun réglage. Sert à défaut de plafond fixé par l'acte sur l'opération de travaux (domain/avis-appel.ts).
+   * Écrit par l'écran « Banque et recouvrement » (db/comptes-bancaires.ts), sur la même ligne que le mode. Champ non
+   * indexé : aucune version nouvelle de la base.
+   */
+  plafondEmploiFondsTrancheCentimes?: number | null
 }
 
 /**

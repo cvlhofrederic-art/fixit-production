@@ -18,6 +18,7 @@ import {
   type EcritureSolde,
   type VueComptesBancaires,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import { PlafondEmploiFondsCabinet } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/PlafondEmploiFondsCabinet'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Field } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
@@ -566,6 +567,8 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
                 ))}
               </select>
             </Field>
+            {/* Décision du 02/12/2026, #928 · 4 A : plafond d'emploi du fonds de travaux par tranche, réglage du cabinet en euros. */}
+            <PlafondEmploiFondsCabinet disabled={!pret} />
           </div>
           {lus.erreur && (
             <Alert kind="warn" icon="alert" title="Comptes bancaires illisibles">
