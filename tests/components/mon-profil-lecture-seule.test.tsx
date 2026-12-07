@@ -30,6 +30,7 @@ vi.mock('@/lib/supabase', () => {
 // next/image n'est pas simulé : sans photo ni logo (fiche et aperçus vides), « Mon profil » ne rend aucune <Image>.
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
 import type { Artisan } from '@/lib/types'
@@ -306,6 +307,34 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
       Reflect.deleteProperty(navigator, 'clipboard')
     }
     expect(writeText.mock.calls).toEqual([[lien], [lien]])
+  })
+
+  // « Lien copié » seulement quand le presse-papiers a pris le lien ; un refus (page sans focus, permission refusée)
+  // est dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
+  it.each(LANGUES)('%s : « Lien copié » seulement si la copie a réussi, sinon un message d’erreur', async (langue) => {
+    await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
+    const [copier, partager] = boutons(carte(TEXTES[langue].lienReservation))
+    const copie = { fr: fr.proDash.settings.lienCopie, pt: pt.proDash.settings.lienCopie }[langue]
+    const refus = { fr: 'Impossible de copier le lien', pt: 'Não foi possível copiar a ligação' }[langue]
+    const cliquer = async (bouton: HTMLElement, writeText: (texte: string) => Promise<void>, attendu: 'succes' | 'erreur') => {
+      vi.mocked(toast.success).mockClear()
+      vi.mocked(toast.error).mockClear()
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      try {
+        fireEvent.click(bouton)
+        if (attendu === 'succes') await waitFor(() => expect(toast.success).toHaveBeenCalledWith(copie))
+        else await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refus))
+      } finally {
+        Reflect.deleteProperty(navigator, 'clipboard')
+      }
+      expect(attendu === 'succes' ? toast.error : toast.success).not.toHaveBeenCalled()
+    }
+    const refuse = () => Promise.reject(new DOMException('Document is not focused.', 'NotAllowedError'))
+    // « Partager » copie aussi : jsdom n'a pas navigator.share.
+    for (const bouton of [copier, partager]) {
+      await cliquer(bouton, vi.fn<(texte: string) => Promise<void>>().mockResolvedValue(undefined), 'succes')
+      await cliquer(bouton, vi.fn<(texte: string) => Promise<void>>(refuse), 'erreur')
+    }
   })
 
   // Sans adresse publique (slug), l'identifiant de sa fiche, comme avant : `artisan.id`, puisqu'il n'a pas de

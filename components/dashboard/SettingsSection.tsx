@@ -133,7 +133,11 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
       try {
         const token = (await supabase.auth.getSession()).data.session?.access_token
         // Sans session, rien n'a été lu : en lecture seule, pas de modes par défaut présentés comme ceux de la société.
-        if (!token) { if (!cancelled) setIllisible(true); setLoading(false); return }
+        if (!token) {
+          if (!cancelled) setIllisible(true)
+          setLoading(false)
+          return
+        }
         const res = await fetch('/api/artisan-payment-info', {
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -1078,6 +1082,14 @@ export default function SettingsSection({
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
   const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`
+  // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
+  // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
+  const copierLien = (url: string) => {
+    navigator.clipboard.writeText(url).then(
+      () => toast.success(t('proDash.settings.lienCopie')),
+      () => toast.error(isPt ? 'Não foi possível copiar a ligação' : 'Impossible de copier le lien'),
+    )
+  }
   const noteFicheEnTete = isPt
     ? 'Os contactos, os dados legais e as definições da sua empresa não são partilhados com a sua conta.'
     : 'Les coordonnées, les mentions légales et les réglages de votre société ne sont pas transmis à votre compte.'
@@ -1355,14 +1367,14 @@ export default function SettingsSection({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="text" readOnly value={lienReservation}
                     style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
-                  <button onClick={() => { navigator.clipboard.writeText(lienReservation); toast.success(t('proDash.settings.lienCopie')) }}
+                  <button onClick={() => copierLien(lienReservation)}
                     style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                     📋 {t('proDash.settings.copier')}
                   </button>
                   <button onClick={() => {
                     const url = lienReservation
                     if (navigator.share) { navigator.share({ url }).catch(() => {}) }
-                    else { navigator.clipboard.writeText(url); toast.success(t('proDash.settings.lienCopie')) }
+                    else { copierLien(url) }
                   }}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>
                     {isPt ? '🔗 Partilhar' : '🔗 Partager'}
