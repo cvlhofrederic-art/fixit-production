@@ -7,20 +7,29 @@
 // - Confirmer : PATCH avec statutAttendu, prevenirDeclarant et le commentaire (jamais envoyé si la case est décochée) ;
 // - Retour : rien n'est écrit, les boutons de statut reviennent ;
 // - le statut a changé mais un e-mail demandé n'est pas parti : notification, le statut reste changé ;
-// - rattachés clôturés aussi : l'appelant recharge sa liste (onRattachesClotures) ;
-// - conflit (409) : le panneau se ferme, message, liste rechargée ; autre erreur : le panneau reste, la saisie aussi.
+// - après toute clôture, avec ou sans rattachés, l'appelant recharge sa liste (onCloture) ;
+// - conflit (409) : le panneau se ferme, message, liste rechargée ; autre erreur : le panneau reste, la saisie aussi ;
+// - rattachés (décision du 07/12/2026) : « Marquer résolu » les clôture aussi, « Classer sans suite » les laisse
+//   ouverts ; sous la phrase, une ligne par rattaché (déclarant, bâtiment · étage · lot, numéro) ; nombre ou liste
+//   illisible : jamais de liste inventée ;
+// - clavier et lecteur d'écran : indication pendant la lecture des rattachés, bouton « Envoi… » pendant la demande,
+//   focus rendu au bouton d'origine après Retour, à la ligne du statut quand ce bouton a disparu ;
+// - état de l'e-mail de la dernière clôture sous l'état de la confirmation (envoyé le …, non envoyé et pourquoi,
+//   commentaire adressé au déclarant).
 // Données fictives.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const sonner = vi.hoisted(() => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 vi.mock('sonner', () => sonner)
 
 const { default: DetailSignalementQr } = await import('@/components/vitfixsignal/DetailSignalementQr')
-const { TEXTES_PANNEAU_CLOTURE_QR: P } = await import('@/lib/vitfixsignal/cloture')
+const { TEXTES_PANNEAU_CLOTURE_QR: P, TEXTES_ETAT_EMAIL_CLOTURE_QR: TE } = await import('@/lib/vitfixsignal/cloture')
 const { TEXTES_TABLEAU_QR: T } = await import('@/lib/vitfixsignal/affichage')
 type SignalementQr = import('@/lib/vitfixsignal/types').SignalementQr
+type StatutSignalementQr = import('@/lib/vitfixsignal/types').StatutSignalementQr
 
 const ID = '5f2c9a1e-1111-4222-8333-444444444444'
 const signalement: SignalementQr = {
@@ -45,14 +54,29 @@ const cloture = (bilan: { declarantPrevenu: boolean; rattaches: number; rattache
 const patchs = () => appels.filter((a) => a.methode === 'PATCH')
 const surStatut = vi.fn()
 const surConflit = vi.fn()
-const surRattaches = vi.fn()
+const surCloture = vi.fn()
+
+// Deux signalements rattachés fictifs, tels que la route les rend (six champs).
+const RATTACHE_1 = { id: '6a000000-0000-4000-8000-000000000011', prenom: 'Premier', nom: 'Voisin', batiment: 'B', etage: '4', numLot: '12' }
+const RATTACHE_2 = { id: '6b000000-0000-4000-8000-000000000012', prenom: 'Second', nom: 'Voisin', batiment: '', etage: '', numLot: '3' }
 
 function afficher(props: Partial<React.ComponentProps<typeof DetailSignalementQr>> = {}) {
   return render(
     <DetailSignalementQr
-      signalement={signalement} jeton={null} onFermer={() => {}} onStatut={surStatut} onConflit={surConflit} onRattachesClotures={surRattaches}
+      signalement={signalement} jeton={null} onFermer={() => {}} onStatut={surStatut} onConflit={surConflit} onCloture={surCloture}
       {...props}
     />,
+  )
+}
+
+/** Comme un appelant réel : le statut rendu par la clôture est répercuté sur le signalement affiché. */
+function DetailQuiSuitLeStatut() {
+  const [statut, setStatut] = useState<StatutSignalementQr>(signalement.statut)
+  return (
+    <DetailSignalementQr
+      signalement={{ ...signalement, statut }} jeton={null} onFermer={() => {}} onConflit={surConflit} onCloture={surCloture}
+      onStatut={(id, nouveau, le) => { surStatut(id, nouveau, le); setStatut(nouveau) }}
+    />
   )
 }
 
@@ -66,11 +90,11 @@ beforeEach(() => {
   appels = []
   surStatut.mockReset()
   surConflit.mockReset()
-  surRattaches.mockReset()
+  surCloture.mockReset()
   sonner.toast.warning.mockReset()
   sonner.toast.error.mockReset()
   reponses = {
-    rattaches: () => json({ ouverts: 0 }),
+    rattaches: () => json({ ouverts: 0, rattaches: [] }),
     patch: () => cloture({ declarantPrevenu: true, rattaches: 0, rattachesPrevenus: 0 }),
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -155,21 +179,119 @@ describe('signalements rattachés', () => {
     expect(screen.getByText('3 signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.', { exact: false })).toBeInTheDocument()
   })
 
-  it('nombre illisible (panne) : la phrase générale, jamais un zéro inventé ; la clôture reste possible', async () => {
+  it('nombre illisible (panne) : la phrase générale, sans liste, jamais un zéro inventé ; la clôture reste possible', async () => {
     reponses.rattaches = () => json({ error: 'serveur' }, 500)
     afficher()
     await ouvrirPanneau()
     expect(screen.getByText(P.rattachesInconnus, { exact: false })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: P.listeRattaches })).toBeNull()
   })
 
-  it('tant que le nombre n’est pas lu, Confirmer attend', async () => {
+  it('tant que les rattachés ne sont pas lus : « Vérification… » visible et annoncée, Confirmer attend', async () => {
     let repondre: (r: Response) => void = () => {}
     reponses.rattaches = () => new Promise<Response>((resolve) => { repondre = resolve }) as unknown as Response
     afficher()
     fireEvent.click(screen.getByRole('button', { name: 'Marquer résolu' }))
     expect(screen.getByRole('button', { name: P.confirmer })).toBeDisabled()
-    repondre(json({ ouverts: 2 }))
+    const indication = screen.getByText('Vérification des signalements rattachés…')
+    expect(indication).toHaveAttribute('role', 'status')
+    expect(indication).toHaveAttribute('aria-live', 'polite')
+    repondre(json({ ouverts: 2, rattaches: [RATTACHE_1, RATTACHE_2] }))
     await waitFor(() => expect(screen.getByRole('button', { name: P.confirmer })).toBeEnabled())
+    expect(screen.queryByText(P.verification)).toBeNull()
+  })
+
+  describe('« Classer sans suite » : les rattachés restent ouverts (décision du 07/12/2026)', () => {
+    it('un seul : « reste ouvert », sans « sera clôturé » ni « chaque déclarant recevra »', async () => {
+      reponses.rattaches = () => json({ ouverts: 1, rattaches: [RATTACHE_1] })
+      afficher()
+      await ouvrirPanneau('Classer sans suite')
+      expect(screen.getByText('1 signalement rattaché à celui-ci reste ouvert.')).toBeInTheDocument()
+      expect(screen.queryByText(/clôturé/)).toBeNull()
+      expect(screen.queryByText(P.rattachesPrevenus, { exact: false })).toBeNull()
+    })
+
+    it('plusieurs : leur nombre', async () => {
+      reponses.rattaches = () => json({ ouverts: 2, rattaches: [RATTACHE_1, RATTACHE_2] })
+      afficher()
+      await ouvrirPanneau('Classer sans suite')
+      expect(screen.getByText('2 signalements rattachés à celui-ci restent ouverts.')).toBeInTheDocument()
+    })
+
+    it('nombre illisible : la phrase générale « s’il y en a, restent ouverts », sans liste', async () => {
+      reponses.rattaches = () => json({ error: 'serveur' }, 500)
+      afficher()
+      await ouvrirPanneau('Classer sans suite')
+      expect(screen.getByText('Les signalements rattachés à celui-ci, s’il y en a, restent ouverts.')).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: P.listeRattaches })).toBeNull()
+    })
+
+    it('aucun : rien n’est dit', async () => {
+      afficher()
+      await ouvrirPanneau('Classer sans suite')
+      expect(screen.queryByText(/rattaché/)).toBeNull()
+    })
+  })
+
+  describe('qui sont les rattachés : une ligne par signalement, sous la phrase', () => {
+    const lignes = () => within(screen.getByRole('list', { name: 'Signalements rattachés encore ouverts' })).getAllByRole('listitem')
+
+    it.each([
+      ['Marquer résolu', '2 signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.'],
+      ['Classer sans suite', '2 signalements rattachés à celui-ci restent ouverts.'],
+    ] as const)('« %s » : déclarant, « bât. B · étage 4 · lot 12 » et numéro de chacun', async (bouton, phrase) => {
+      reponses.rattaches = () => json({ ouverts: 2, rattaches: [RATTACHE_1, RATTACHE_2] })
+      afficher()
+      await ouvrirPanneau(bouton)
+      const encadre = screen.getByText(phrase, { exact: false })
+      expect(lignes()).toHaveLength(2)
+      expect(lignes()[0]).toHaveTextContent('Premier Voisin')
+      expect(lignes()[0]).toHaveTextContent('bât. B · étage 4 · lot 12 · n° 6A000000')
+      // Parties vides du lot omises ; le numéro reste.
+      expect(lignes()[1]).toHaveTextContent('Second Voisin')
+      expect(lignes()[1]).toHaveTextContent('lot 3 · n° 6B000000')
+      expect(lignes()[1]).not.toHaveTextContent('bât.')
+      // La liste suit la phrase dans le document.
+      expect(encadre.compareDocumentPosition(lignes()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('rien d’autre que ces champs n’est affiché, même si la réponse en portait', async () => {
+      reponses.rattaches = () => json({ ouverts: 1, rattaches: [{ ...RATTACHE_1, email: 'premier@exemple.test', telephone: '0611111111', description: 'Même fuite' }] })
+      afficher()
+      await ouvrirPanneau()
+      expect(lignes()).toHaveLength(1)
+      expect(lignes()[0].textContent).toBe('Premier Voisinbât. B · étage 4 · lot 12 · n° 6A000000')
+    })
+
+    it('serveur ancien (nombre seul) : la phrase au bon nombre, sans liste', async () => {
+      reponses.rattaches = () => json({ ouverts: 2 })
+      afficher()
+      await ouvrirPanneau()
+      expect(screen.getByText('2 signalements rattachés', { exact: false })).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: P.listeRattaches })).toBeNull()
+    })
+
+    it('liste inattendue (un élément mal formé, ou un nombre d’éléments différent) : la phrase, sans liste', async () => {
+      reponses.rattaches = () => json({ ouverts: 2, rattaches: [RATTACHE_1, { id: 'pas-un-uuid' }] })
+      afficher()
+      await ouvrirPanneau()
+      expect(screen.getByText('2 signalements rattachés', { exact: false })).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: P.listeRattaches })).toBeNull()
+    })
+
+    it('cinquante rattachés : toute la liste est montrée', async () => {
+      const cinquante = Array.from({ length: 50 }, (_, n) => ({ ...RATTACHE_1, id: `7${String(n).padStart(2, '0')}00000-0000-4000-8000-000000000001` }))
+      reponses.rattaches = () => json({ ouverts: 50, rattaches: cinquante })
+      afficher()
+      await ouvrirPanneau()
+      expect(lignes()).toHaveLength(50)
+    })
+
+    it('aucun rattaché : pas de liste', async () => {
+      afficher()
+      await ouvrirPanneau()
+      expect(screen.queryByRole('list', { name: P.listeRattaches })).toBeNull()
+    })
   })
 })
 
@@ -187,7 +309,6 @@ describe('Confirmer', () => {
     }])
     expect(screen.queryByRole('group')).toBeNull()
     expect(sonner.toast.warning).not.toHaveBeenCalled()
-    expect(surRattaches).not.toHaveBeenCalled()
   })
 
   it('sans commentaire : le champ n’est pas envoyé', async () => {
@@ -212,28 +333,130 @@ describe('Confirmer', () => {
     expect(sonner.toast.warning).not.toHaveBeenCalled()
   })
 
-  it('pendant l’envoi : Confirmer et Retour inactifs, une seule demande', async () => {
+  it('pendant l’envoi : bouton « Envoi… » (un nom lisible, pas « … »), Confirmer et Retour inactifs, une seule demande', async () => {
     let repondre: (r: Response) => void = () => {}
     reponses.patch = () => new Promise<Response>((resolve) => { repondre = resolve }) as unknown as Response
     afficher()
     await ouvrirPanneau()
     fireEvent.click(screen.getByRole('button', { name: P.confirmer }))
     await waitFor(() => expect(screen.getByRole('button', { name: P.retour })).toBeDisabled())
-    fireEvent.click(screen.getByRole('button', { name: '…' }))
+    expect(screen.queryByRole('button', { name: '…' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Envoi…' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Envoi…' }))
     expect(patchs()).toHaveLength(1)
     repondre(cloture({ declarantPrevenu: true, rattaches: 0, rattachesPrevenus: 0 }))
     await waitFor(() => expect(surStatut).toHaveBeenCalledTimes(1))
   })
 
-  it('rattachés clôturés aussi : l’appelant recharge sa liste', async () => {
-    reponses.rattaches = () => json({ ouverts: 2 })
-    reponses.patch = () => cloture({ declarantPrevenu: true, rattaches: 2, rattachesPrevenus: 2 })
+  it.each([
+    ['avec des rattachés clôturés aussi', { declarantPrevenu: true, rattaches: 2, rattachesPrevenus: 2 }],
+    ['sans rattaché', { declarantPrevenu: true, rattaches: 0, rattachesPrevenus: 0 }],
+  ])('après toute clôture (%s), l’appelant recharge sa liste, une fois', async (_cas, bilan) => {
+    reponses.rattaches = () => json({ ouverts: bilan.rattaches })
+    reponses.patch = () => cloture(bilan)
     afficher()
     await ouvrirPanneau()
     fireEvent.click(screen.getByRole('button', { name: P.confirmer }))
-    await waitFor(() => expect(surRattaches).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(surCloture).toHaveBeenCalledTimes(1))
     expect(surStatut).toHaveBeenCalledWith(ID, 'terminee', '2026-12-07T10:00:00.000Z')
     expect(sonner.toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('un statut qui n’est pas une clôture ne fait pas recharger', async () => {
+    afficher({ signalement: { ...signalement, statut: 'en_attente' } })
+    reponses.patch = () => json({ signalement: { id: ID, statut: 'acceptee', misAJourLe: '2026-12-07T10:00:00.000Z' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Prendre en charge' }))
+    await waitFor(() => expect(surStatut).toHaveBeenCalled())
+    expect(surCloture).not.toHaveBeenCalled()
+  })
+})
+
+describe('clavier : où va le focus', () => {
+  it('à l’ouverture : sur la première commande du panneau', async () => {
+    afficher()
+    await ouvrirPanneau()
+    expect(screen.getByRole('checkbox', { name: P.prevenir })).toHaveFocus()
+  })
+
+  it.each(['Marquer résolu', 'Classer sans suite'] as const)('Retour : le focus revient sur « %s », le bouton qui avait ouvert le panneau', async (bouton) => {
+    afficher()
+    await ouvrirPanneau(bouton)
+    fireEvent.click(screen.getByRole('button', { name: P.retour }))
+    expect(screen.getByRole('button', { name: bouton })).toHaveFocus()
+  })
+
+  it('Confirmer : le bouton d’origine a disparu (statut changé) → le focus va sur la ligne du statut, en tête du détail', async () => {
+    render(<DetailQuiSuitLeStatut />)
+    await ouvrirPanneau()
+    fireEvent.click(screen.getByRole('button', { name: P.confirmer }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rouvrir' })).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Marquer résolu' })).toBeNull()
+    const ligneStatut = screen.getByText('Signalement 5F2C9A1E').parentElement as HTMLElement
+    expect(ligneStatut).toHaveFocus()
+    expect(ligneStatut).toHaveAttribute('tabindex', '-1')
+    expect(ligneStatut).toHaveTextContent('Résolu')
+  })
+
+  it('statut changé entre-temps (409) : le focus va sur la ligne du statut (les boutons vont changer avec la liste relue)', async () => {
+    reponses.patch = () => json({ error: 'conflit_statut' }, 409)
+    afficher()
+    await ouvrirPanneau()
+    fireEvent.click(screen.getByRole('button', { name: P.confirmer }))
+    await waitFor(() => expect(surConflit).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('Signalement 5F2C9A1E').parentElement).toHaveFocus()
+  })
+
+  it('autre erreur : le panneau reste, le focus n’est pas déplacé hors de lui', async () => {
+    reponses.patch = () => json({ error: 'serveur' }, 500)
+    afficher()
+    await ouvrirPanneau()
+    const confirmer = screen.getByRole('button', { name: P.confirmer })
+    confirmer.focus()
+    fireEvent.click(confirmer)
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(screen.getByRole('group', { name: P.titres.terminee })).toContainElement(document.activeElement as HTMLElement)
+  })
+})
+
+describe('état de l’e-mail de la dernière clôture, sous l’état de la confirmation', () => {
+  const clos: SignalementQr = { ...signalement, statut: 'terminee' }
+
+  it('aucun e-mail de clôture demandé : rien n’est ajouté', () => {
+    afficher({ signalement: clos })
+    expect(screen.queryByText(/E-mail de clôture/)).toBeNull()
+    expect(screen.queryByText(TE.commentaire, { exact: false })).toBeNull()
+  })
+
+  it('envoyé : sa date (heure de Paris) et le commentaire adressé au déclarant, même style que les lignes voisines', () => {
+    afficher({ signalement: { ...clos, cloture: { emailEnvoyeLe: '2026-12-07T09:00:02.000Z', emailNonEnvoye: null, commentaire: 'Réparé ce matin.\nMerci de votre patience.' } } })
+    const etat = screen.getByText('E-mail de clôture envoyé au déclarant le 7 décembre 2026 à 10:00.')
+    const confirmation = screen.getByText(/^Confirmation envoyée au déclarant le/)
+    expect(etat.className).toBe(confirmation.className)
+    expect(confirmation.compareDocumentPosition(etat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const commentaire = screen.getByText(/Commentaire envoyé au déclarant :/)
+    expect(commentaire).toHaveTextContent('Commentaire envoyé au déclarant : Réparé ce matin. Merci de votre patience.')
+    expect(commentaire.className).toContain('whitespace-pre-wrap')
+  })
+
+  it('envoyé sans commentaire : la date seule', () => {
+    afficher({ signalement: { ...clos, cloture: { emailEnvoyeLe: '2026-12-07T09:00:02.000Z', emailNonEnvoye: null, commentaire: null } } })
+    expect(screen.getByText(/^E-mail de clôture envoyé au déclarant le/)).toBeInTheDocument()
+    expect(screen.queryByText(TE.commentaire, { exact: false })).toBeNull()
+  })
+
+  it.each([
+    ['limite', 'E-mail de clôture non envoyé au déclarant : trop d’e-mails de clôture lui ont déjà été envoyés.'],
+    ['adresse', 'E-mail de clôture non envoyé au déclarant : son adresse e-mail est absente.'],
+    ['echec', 'E-mail de clôture non envoyé au déclarant : l’envoi a échoué.'],
+  ] as const)('non envoyé (%s) : une raison en mots simples, aucun détail technique, pas de bouton pour renvoyer', (raison, texte) => {
+    afficher({ signalement: { ...clos, cloture: { emailEnvoyeLe: null, emailNonEnvoye: raison, commentaire: null } } })
+    expect(screen.getByText(texte)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /renvoyer|réessayer/i })).toBeNull()
+  })
+
+  it('vue d’un gestionnaire : le même état', () => {
+    afficher({ vueGestionnaire: true, signalement: { ...clos, cloture: { emailEnvoyeLe: null, emailNonEnvoye: 'echec', commentaire: null } } })
+    expect(screen.getByText(TE.nonEnvoye.echec)).toBeInTheDocument()
   })
 })
 

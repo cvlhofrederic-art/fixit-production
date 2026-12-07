@@ -14,12 +14,15 @@
 // PR 3, lot 8 (cahier § 7.1, BROUILLON pour Frédéric) : « Informer les déclarants de ce signalement » (portée
 // « signalement ») et « Ne plus envoyer d'informations à ce déclarant (à sa demande) » (D-R7), seulement quand
 // l'appelant les donne : le profil a le droit « diffuser » sur la copropriété (H11 pour un gestionnaire).
-// Clôture (décision du 07/12/2026, BROUILLON d'écran à valider par le référent métier) : « Marquer résolu » et
-// « Classer sans suite » n'écrivent plus au clic, ils ouvrent PanneauClotureQr à la place des boutons de statut
-// (prévenir le déclarant par e-mail, commentaire facultatif, rattachés clôturés aussi, Confirmer / Retour). Statut
-// changé mais e-mail demandé non parti : notification. Rattachés clôturés : l'appelant recharge (onRattachesClotures).
+// Clôture (décision du 07/12/2026 ; écran : brouillon soumis pour accord) : « Marquer résolu » et « Classer sans
+// suite » n'écrivent plus au clic, ils ouvrent PanneauClotureQr à la place des boutons de statut (prévenir le
+// déclarant par e-mail, commentaire facultatif, rattachés, Confirmer / Retour). Statut changé mais e-mail demandé
+// non parti : notification. Après toute clôture, l'appelant recharge sa liste (onCloture) : même suite qu'il y ait
+// des rattachés ou non. Panneau refermé : le clavier revient sur le bouton d'origine, ou, s'il a disparu (statut
+// changé), sur la ligne du statut en tête du détail. Sous l'état de la confirmation : l'état de l'e-mail de la
+// dernière clôture (envoyé le …, ou non envoyé et pourquoi, en mots simples) et le commentaire adressé au déclarant.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, Encadre, Ligne } from '@/components/coproprietaire-dashboard/ui'
@@ -27,7 +30,10 @@ import OppositionDiffusionQr from '@/components/vitfixsignal/OppositionDiffusion
 import PanneauClotureQr from '@/components/vitfixsignal/PanneauClotureQr'
 import { numeroSignalementQr, type SignalementQr, type StatutSignalementQr } from '@/lib/vitfixsignal/types'
 import { changerStatutSignalementQr, type OptionsClotureQr } from '@/lib/vitfixsignal/api'
-import { TEXTES_PANNEAU_CLOTURE_QR as TC, estStatutClotureQr, type BilanClotureQr, type StatutClotureQr } from '@/lib/vitfixsignal/cloture'
+import {
+  TEXTES_ETAT_EMAIL_CLOTURE_QR as TE, TEXTES_PANNEAU_CLOTURE_QR as TC, estStatutClotureQr, etatEmailClotureQr, type BilanClotureQr,
+  type StatutClotureQr,
+} from '@/lib/vitfixsignal/cloture'
 import {
   ACTIONS_STATUT_QR, LIBELLE_PRIORITE_QR, LIBELLE_STATUT_QR, TEXTES_TABLEAU_QR as T, TON_STATUT_QR, dateHeureParis,
   etatConfirmationQr, libelleQualiteQr, lieuSignalementQr, nomDeclarantQr, situationLotQr, texteSignalementLieQr,
@@ -48,8 +54,8 @@ export interface PropsDetailSignalementQr {
   onInformer?: () => void
   /** PR 3 : « Ne plus envoyer d'informations à ce déclarant (à sa demande) », même droit. */
   oppositionDiffusion?: boolean
-  /** Clôture : des signalements rattachés ont été clôturés avec celui-ci — l'appelant recharge sa liste. */
-  onRattachesClotures?: () => void
+  /** Le signalement vient d'être clôturé (avec ou sans rattachés) : l'appelant recharge sa liste. */
+  onCloture?: () => void
 }
 
 /** Le statut a changé ; si un e-mail demandé n'est pas parti, le gestionnaire le sait (il peut appeler ou écrire). */
@@ -63,14 +69,34 @@ function signalerEmailsNonEnvoyesQr(bilan: BilanClotureQr): void {
 const lienTelephone = (telephone: string): string => `tel:${telephone.replace(/[\s.()-]/g, '')}`
 
 export default function DetailSignalementQr({
-  signalement: s, jeton, onFermer, onStatut, onConflit, vueGestionnaire = false, onInformer, oppositionDiffusion = false, onRattachesClotures,
+  signalement: s, jeton, onFermer, onStatut, onConflit, vueGestionnaire = false, onInformer, oppositionDiffusion = false, onCloture,
 }: Readonly<PropsDetailSignalementQr>) {
   const [occupe, setOccupe] = useState<StatutSignalementQr | null>(null)
   // Panneau de clôture ouvert sur ce statut (rien n'est écrit avant « Confirmer »).
   const [cloture, setCloture] = useState<StatutClotureQr | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
+  const ligneStatut = useRef<HTMLDivElement>(null)
+  const boutonsStatut = useRef<HTMLDivElement>(null)
+  // Où rendre le focus quand le panneau se referme : le bouton qui l'avait ouvert, ou la ligne du statut.
+  const retourFocus = useRef<StatutClotureQr | 'statut' | null>(null)
   const d = T.detail
   const auteur = texteAuteurStatutQr(s.statutModifiePar)
+
+  // Panneau refermé : ses commandes ont disparu, le clavier ne doit pas repartir du haut de la page.
+  useEffect(() => {
+    const origine = retourFocus.current
+    if (cloture !== null || origine === null) return
+    retourFocus.current = null
+    const bouton = origine === 'statut' ? null : boutonsStatut.current?.querySelector<HTMLButtonElement>(`button[data-statut="${origine}"]`)
+    const cible = bouton ?? ligneStatut.current
+    cible?.focus()
+  }, [cloture])
+
+  /** Referme le panneau ; `vers` : où le focus revient (par défaut, le bouton qui l'avait ouvert). */
+  const fermerPanneau = (vers: StatutClotureQr | 'statut' | null = cloture) => {
+    retourFocus.current = vers
+    setCloture(null)
+  }
 
   const changer = async (statut: StatutSignalementQr, choix?: OptionsClotureQr) => {
     if (occupe) return
@@ -80,7 +106,8 @@ export default function DetailSignalementQr({
     setOccupe(null)
     if (!resultat.ok) {
       if (resultat.code === 'conflit_statut') {
-        setCloture(null)
+        // La liste va être relue et les boutons de statut vont changer : le focus va sur la ligne du statut.
+        if (cloture !== null) fermerPanneau('statut')
         setErreur(d.conflitStatut)
         onConflit?.()
         return
@@ -90,11 +117,11 @@ export default function DetailSignalementQr({
       setErreur(message)
       return
     }
-    setCloture(null)
+    if (cloture !== null) fermerPanneau()
     onStatut(s.id, resultat.statut, resultat.misAJourLe || new Date().toISOString())
-    if (!resultat.cloture) return
-    if (choix?.prevenirDeclarant) signalerEmailsNonEnvoyesQr(resultat.cloture)
-    if (resultat.cloture.rattaches > 0) onRattachesClotures?.()
+    if (!estStatutClotureQr(resultat.statut)) return
+    if (resultat.cloture && choix?.prevenirDeclarant) signalerEmailsNonEnvoyesQr(resultat.cloture)
+    onCloture?.()
   }
 
   const choisir = (statut: StatutSignalementQr) => {
@@ -108,10 +135,11 @@ export default function DetailSignalementQr({
 
   // Vue d'un gestionnaire : jamais le texte d'une erreur d'envoi (le serveur ne le rend pas).
   const texteEmailNonEnvoye = vueGestionnaire ? EC.emailNonEnvoye : remplir(d.emailNonEnvoye, { erreur: s.emailErreur || '—' })
+  const etatEmailCloture = etatEmailClotureQr(s.cloture, dateHeureParis)
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={ligneStatut} tabIndex={-1} className="flex flex-wrap items-center gap-2">
         <Badge ton={TON_STATUT_QR[s.statut]}>{LIBELLE_STATUT_QR[s.statut]}</Badge>
         {s.priorite === 'urgente' && <Badge ton="rouge">{T.urgent}</Badge>}
         <span className="text-sm text-[#555555]">{remplir(d.titre, { numero: numeroSignalementQr(s.id) })}</span>
@@ -144,6 +172,8 @@ export default function DetailSignalementQr({
         <Encadre ton="avertissement">{texteEmailNonEnvoye}</Encadre>
       )}
       <p className="text-sm text-[#555555]">{etatConfirmationQr(s)}</p>
+      {etatEmailCloture && <p className="text-sm text-[#555555]">{etatEmailCloture}</p>}
+      {s.cloture?.commentaire && <p className="whitespace-pre-wrap text-sm text-[#555555]">{TE.commentaire} {s.cloture.commentaire}</p>}
 
       {(onInformer || oppositionDiffusion) && (
         <div className="space-y-3 border-t border-[#EFEFEF] pt-4">
@@ -159,16 +189,17 @@ export default function DetailSignalementQr({
       {cloture ? (
         <PanneauClotureQr
           signalementId={s.id} statut={cloture} jeton={jeton} occupe={occupe !== null}
-          onConfirmer={(choix) => { void changer(cloture, choix) }} onRetour={() => setCloture(null)}
+          onConfirmer={(choix) => { void changer(cloture, choix) }} onRetour={() => fermerPanneau()}
         />
       ) : (
-        <div className="flex flex-wrap gap-2 border-t border-[#EFEFEF] pt-4">
+        <div ref={boutonsStatut} className="flex flex-wrap gap-2 border-t border-[#EFEFEF] pt-4">
           {ACTIONS_STATUT_QR[s.statut].map((action) => (
             <Bouton
               key={action.statut}
               variante={action.statut === 'annulee' ? 'danger' : action.statut === 'terminee' ? 'principal' : 'secondaire'}
               petit
               disabled={occupe !== null}
+              data-statut={action.statut}
               onClick={() => choisir(action.statut)}
             >
               {occupe === action.statut ? '…' : action.libelle}
