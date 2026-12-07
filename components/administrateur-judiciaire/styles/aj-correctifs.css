@@ -268,6 +268,21 @@
 @media (max-width: 768px){#aj-root .list-row.vfx-ligne-etat-mandat{grid-template-columns:auto 1fr}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(3){display:none}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(4){grid-column:2;justify-content:flex-start!important}}
 
 /*
+ * Toutes les autres lignes de liste (.list-row) sous 360 px (décision du 02/12/2026, page « Suites du 01/12 », #908 · 3 A ;
+ * test : lignes-liste-sous-360.test.tsx). Mesuré dans Chrome sur la démonstration : les pastilles d'« Échéances
+ * prioritaires » (tableau de bord) étaient coupées par le bord droit du panneau de 320 à 349 px (jusqu'à 67 px au-delà de
+ * la ligne), la date des « Doléances » aussi à 320 px ; une demande du portail (quatre pastilles dans les détails) y perd
+ * « Normale » et « Ouverte ». Laissée à droite, la pastille ne laissait que 58 à 80 px au texte à 320 px : mots coupés en
+ * deux ou cachés sous elle. Sous 360 px, la ligne passe donc à deux colonnes, comme « État des mandats » ci-dessus : la
+ * case vide disparaît, la colonne de droite (pastille, date ou heure) passe sous le texte, alignée sur lui, et les détails
+ * qui contiennent une pastille passent à la ligne au lieu de pousser les suivantes hors du panneau. Le texte garde tous ses
+ * mots (170 px à 320 px). Seuls les éléments après le texte sont visés : une vignette vide garde sa colonne.
+ * Écrans : tableau de bord (« Échéances prioritaires »), « Doléances », « Planning », écrans génériques (aucun déclaré) et
+ * cockpit (ancre redirigée vers le tableau de bord). « État des mandats » garde sa règle. À partir de 360 px, rien ne change.
+ */
+@media (max-width: 359px){#aj-root .list-row:not(.vfx-ligne-etat-mandat){grid-template-columns:auto 1fr}#aj-root .list-row:not(.vfx-ligne-etat-mandat)>:nth-child(n+3):empty{display:none}#aj-root .list-row:not(.vfx-ligne-etat-mandat)>:nth-child(n+3){grid-column:2;justify-self:start}#aj-root .list-row:not(.vfx-ligne-etat-mandat)>.info .meta:has(.pill){flex-wrap:wrap}}
+
+/*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
  * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
