@@ -18,6 +18,7 @@ import { signalementVuGestionnaireQr } from '@/lib/vitfixsignal/minimisation'
 import { STATUTS_OUVERTS_QR, type SuitePageQr } from '@/lib/vitfixsignal/types'
 import {
   COLONNES_SIGNALEMENT_GESTIONNAIRE_QR, COLONNES_SIGNALEMENT_QR, TABLE_SIGNALEMENTS_QR, colonneInconnue, controlerAccesQr, estUuid,
+  journaliserRepliLectureSignalementsQr,
   journaliserRepliColonnesSignalementQr, lireLigneCoproprieteQr, parametresQr, porteeDuProfilQr, reponseErreur, reponseErreurSqlQr,
   reponseInvalide, reponseLectureGestionnaireQr, reponsePriveeQr, signalementDepuisLigne, traceStatutDepuisLigneQr, type LigneSignalementQr,
 } from '@/lib/vitfixsignal/serveur'
@@ -60,9 +61,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(f.limite + 1)
     }
     let r = await lire(profil.type === 'gestionnaire' ? COLONNES_SIGNALEMENT_GESTIONNAIRE_QR : COLONNES_SIGNALEMENT_QR)
-    // Colonnes du 06/11/2026 (ou trace du statut du 11/11/2026) absentes : relecture complète, repli journalisé une fois.
+    // Colonnes du 06/11/2026, trace du statut du 11/11/2026 ou colonnes de clôture du 07/12/2026 absentes : relecture
+    // complète, repli journalisé une fois.
     if (colonneInconnue(r.error)) {
-      journaliserRepliColonnesSignalementQr('signalements d’une copropriété', r.error)
+      journaliserRepliLectureSignalementsQr('signalements d’une copropriété', r.error, journaliserRepliColonnesSignalementQr)
       r = await lire('*')
     }
     if (r.error) return reponseErreurSqlQr(r.error, 'lecture des signalements', { copropriete: id })

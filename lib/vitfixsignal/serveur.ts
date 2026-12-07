@@ -31,7 +31,7 @@ import {
   type AdresseProposeeQr, type CabinetResumeQr, type CabinetsDesDomainesQr, type CoproprieteDoublonQr, type CoproprieteQr,
   type CreateurCoproprieteQr, type GestionnaireResumeQr, type GestionnaireSuiviQr, type LangueCabinetQr, type LangueSignalementQr,
   type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
-  type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr,
+  type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr, type ClotureSignalementQr,
   type StatutSignalementQr, type TableauQr, type TypeProfilQr,
 } from '@/lib/vitfixsignal/types'
 import { tableauVuGestionnaireQr, type TraceStatutQr } from '@/lib/vitfixsignal/minimisation'
@@ -44,7 +44,7 @@ import { boiteEmailQr, emailCanoniqueQr, partiesBoiteQr } from '@/lib/vitfixsign
 import { porteeGestionnaireQr } from '@/lib/vitfixsignal/acces-espace'
 import { validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 import { BUDGET_EMAILS_CABINET_HEURE, BUDGET_EMAILS_COPRO_HEURE } from '@/lib/vitfixsignal/budget-emails'
-import { MIGRATION_CLOTURE_QR } from '@/lib/vitfixsignal/cloture'
+import { MIGRATION_CLOTURE_QR, raisonEmailClotureQr } from '@/lib/vitfixsignal/cloture'
 
 export const TABLE_COPROPRIETES_QR = 'signalements_qr_coproprietes'
 export const TABLE_SIGNALEMENTS_QR = 'signalements_qr'
@@ -288,10 +288,15 @@ export const COLONNES_COPROPRIETE_ETENDUES_QR = `${COLONNES_COPROPRIETE_QR}, ${C
 export const COLONNES_NOUVELLES_SIGNALEMENT_QR: readonly string[] = [
   'confirmation_envoyee_le', 'confirmation_erreur', 'qualite_declarant', 'adresse_proposee', 'signalement_lie_id',
 ]
+/**
+ * Colonnes de la migration du 07/12/2026 lues par les écrans (état de l'e-mail de la dernière clôture) : peut-être
+ * absentes en production (repli : relecture par select('*'), journalisée au nom de cette migration).
+ */
+export const COLONNES_CLOTURE_LUES_QR: readonly string[] = ['cloture_commentaire', 'cloture_email_envoye_le', 'cloture_email_erreur']
 export const COLONNES_SIGNALEMENT_QR =
   'id, copropriete_id, prenom, nom, telephone, email, batiment, etage, num_lot, est_partie_commune, zone_signalee, ' +
   'type_intervention, description, priorite, statut, langue, email_envoye_le, email_erreur, ' +
-  `${COLONNES_NOUVELLES_SIGNALEMENT_QR.join(', ')}, created_at, updated_at`
+  `${COLONNES_NOUVELLES_SIGNALEMENT_QR.join(', ')}, ${COLONNES_CLOTURE_LUES_QR.join(', ')}, created_at, updated_at`
 /**
  * Lecture des signalements pour un gestionnaire : la trace du dernier changement de statut (migration du 11/11/2026),
  * réduite par la minimisation à « vous / un collègue / le cabinet ». Colonnes absentes : relecture par select('*').
@@ -346,6 +351,10 @@ export interface LigneSignalementQr {
   /** Migration 20261111 : trace du dernier changement de statut (lue pour un gestionnaire seulement). */
   statut_modifie_par?: string | null
   statut_modifie_profil?: string | null
+  /** Migration 20261207 : e-mail de la dernière clôture (absentes avant). */
+  cloture_commentaire?: string | null
+  cloture_email_envoye_le?: string | null
+  cloture_email_erreur?: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -442,7 +451,32 @@ export function coproprieteDepuisLigne(
   }
 }
 
+/**
+ * E-mail de la dernière clôture : parti (date, commentaire adressé au déclarant) ou non (raison simple — le texte
+ * enregistré de l'erreur ne quitte jamais le serveur, pour aucun profil) ; null si aucun n'a été demandé.
+ */
+export function clotureDepuisLigneQr(
+  ligne: Pick<LigneSignalementQr, 'cloture_commentaire' | 'cloture_email_envoye_le' | 'cloture_email_erreur'>,
+): ClotureSignalementQr | null {
+  const envoyeLe = chaine(ligne.cloture_email_envoye_le)
+  if (envoyeLe) return { emailEnvoyeLe: envoyeLe, emailNonEnvoye: null, commentaire: chaine(ligne.cloture_commentaire) || null }
+  const erreur = chaine(ligne.cloture_email_erreur)
+  return erreur ? { emailEnvoyeLe: null, emailNonEnvoye: raisonEmailClotureQr(erreur), commentaire: null } : null
+}
+
+/**
+ * Repli d'une lecture de signalements sur select('*') : journalisé au nom de la migration dont une colonne manque —
+ * celle du 07/12/2026 si l'erreur nomme une colonne de clôture, sinon `sinon` (migrations antérieures).
+ */
+export function journaliserRepliLectureSignalementsQr(
+  operation: string, erreur: ErreurBase | null, sinon: (operation: string, erreur: ErreurBase | null) => void,
+): void {
+  if ((erreur?.message ?? '').includes('cloture_')) journaliserRepliClotureQr(operation, erreur)
+  else sinon(operation, erreur)
+}
+
 export function signalementDepuisLigne(ligne: LigneSignalementQr, coproprieteNom: string): SignalementQr {
+  const cloture = clotureDepuisLigneQr(ligne)
   return {
     id: ligne.id,
     coproprieteId: ligne.copropriete_id,
@@ -470,6 +504,7 @@ export function signalementDepuisLigne(ligne: LigneSignalementQr, coproprieteNom
     signalementLieId: chaine(ligne.signalement_lie_id) || null,
     creeLe: chaine(ligne.created_at),
     misAJourLe: chaine(ligne.updated_at) || chaine(ligne.created_at),
+    ...(cloture ? { cloture } : {}),
   }
 }
 
@@ -1085,7 +1120,7 @@ async function lireSignalementsDuTableauQr(filtre: readonly string[] | null, lim
   if (filtre?.length === 0) return { ok: true, lignes: [] }
   let signalements = await lireSignalementsTableau(COLONNES_SIGNALEMENT_QR, filtre, limite)
   if (colonneInconnue(signalements.error)) {
-    journaliserRepliColonnesSignalementQr('lecture du tableau', signalements.error)
+    journaliserRepliLectureSignalementsQr('lecture du tableau', signalements.error, journaliserRepliColonnesSignalementQr)
     signalements = await lireSignalementsTableau('*', filtre, limite)
   }
   if (signalements.error) {
@@ -1176,7 +1211,7 @@ export async function lireTableauGestionnaireQr(profil: ProfilGestionnaireQr): P
   if (ids.length > 0) {
     let signalements = await lireSignalementsTableau(COLONNES_SIGNALEMENT_GESTIONNAIRE_QR, ids, SIGNALEMENTS_MAX)
     if (colonneInconnue(signalements.error)) {
-      journaliserRepliGestionQr('lecture du tableau d’un gestionnaire', signalements.error)
+      journaliserRepliLectureSignalementsQr('lecture du tableau d’un gestionnaire', signalements.error, journaliserRepliGestionQr)
       signalements = await lireSignalementsTableau('*', ids, SIGNALEMENTS_MAX)
     }
     if (signalements.error) return { ok: false, erreur: signalements.error }

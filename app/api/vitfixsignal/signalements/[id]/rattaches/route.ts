@@ -1,12 +1,16 @@
 // app/api/vitfixsignal/signalements/[id]/rattaches/route.ts
 //
-// GET — nombre de signalements rattachés à celui-ci (« C'est le même problème », signalement_lie_id) et encore ouverts,
-// de proche en proche : ceux qu'une clôture emportera avec lui (décision du 07/12/2026). Lu par le panneau de clôture
-// AVANT la confirmation, pour que le gestionnaire sache ce qu'il clôture. Même accès et même portée que le changement
-// de statut : super admin, ou gestionnaire dans SA portée (signalement hors portée → 404, comme un inconnu ; rattachés
-// hors portée : non comptés, la clôture ne les touchera pas). Lecture seule ; la réponse ne porte qu'un nombre.
+// GET — signalements rattachés à celui-ci (« C'est le même problème », signalement_lie_id) et encore ouverts, de proche
+// en proche : ceux que « Marquer résolu » emportera avec lui, et qui resteront ouverts après « Classer sans suite »
+// (décision du 07/12/2026). Lu par le panneau de clôture AVANT la confirmation. Même accès et même portée que le
+// changement de statut : super admin, ou gestionnaire dans SA portée (signalement hors portée → 404, comme un
+// inconnu ; rattachés hors portée, et ce qui leur est rattaché : ni comptés ni listés, la clôture ne les touchera pas).
+// Lecture seule. Réponse : { ouverts, rattaches } — leur nombre, et pour chacun de quoi le reconnaître (décision du
+// 07/12/2026 : le panneau montre QUI ils sont) : identifiant (d'où le numéro), prénom, nom, bâtiment, étage, lot, et
+// rien d'autre (ni e-mail, ni téléphone, ni description). Lecture par select('*') : une colonne absente donne un
+// champ vide, jamais une erreur.
 
-import { NextResponse, type NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
@@ -14,10 +18,17 @@ import { droitsSurCoproprieteQr } from '@/lib/vitfixsignal/acces-espace'
 import { rattachesAClotureQr } from '@/lib/vitfixsignal/serveur-cloture'
 import {
   TABLE_SIGNALEMENTS_QR, controlerAccesQr, estUuid, porteeDuProfilQr, reponseErreur, reponseErreurSqlQr, reponseLectureGestionnaireQr,
+  reponsePriveeQr, signalementDepuisLigne, type LigneSignalementQr,
 } from '@/lib/vitfixsignal/serveur'
-import type { PorteeQr } from '@/lib/vitfixsignal/types'
+import type { PorteeQr, RattacheOuvertQr } from '@/lib/vitfixsignal/types'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
+
+/** Les six champs du panneau, écrits un par un : aucune autre colonne de la ligne ne peut passer dans la réponse. */
+function rattacheOuvertQr(ligne: LigneSignalementQr): RattacheOuvertQr {
+  const s = signalementDepuisLigne(ligne, '')
+  return { id: s.id, prenom: s.prenom, nom: s.nom, batiment: s.batiment, etage: s.etage, numLot: s.numLot }
+}
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -46,7 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       id, (coproprieteId) => porteeLue === null || droitsSurCoproprieteQr('gestionnaire', coproprieteId, porteeLue).changerStatut,
     )
     if (!rattaches.ok) return reponseErreurSqlQr(rattaches.erreur, 'lecture des signalements rattachés', { signalement: id })
-    return NextResponse.json({ ouverts: rattaches.valeur.length })
+    return reponsePriveeQr({ ouverts: rattaches.valeur.length, rattaches: rattaches.valeur.map(rattacheOuvertQr) })
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} signalements rattachés`, { message: e instanceof Error ? e.name : 'inconnue' }, e)
     return reponseErreur('serveur', 500)

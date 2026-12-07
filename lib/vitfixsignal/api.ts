@@ -44,6 +44,7 @@ import {
   type DoublonRenduGestionnaireQr, type DoublonRenduQr, type EtatLigneImportQr, type EvenementJournalQr, type FicheGestionnaireDetailQr,
   type FiltreJournalQr, type GestionnaireInconnuImportQr, type GestionnaireQr, type GestionnaireResumeQr, type LangueSignalementQr,
   type LogoCabinetQr, type MessageImportQr, type ResultatImportQr, type SaisieCabinetQr, type SaisieImportQr,
+  type RattacheOuvertQr,
   type SaisieCoproprieteQr, type SaisieGestionCoproprieteQr, type SaisieGestionnaireQr, type SaisieSignalementQr, type SignalementQr,
   type SignalementSemblableQr,
   type StatutSignalementQr, type SuccessionDepartQr, type SuitePageQr, type TableauQr, type VerificationImportQr,
@@ -130,7 +131,8 @@ export type ResultatTableauQr = { ok: true; tableau: TableauQr } | EchecQr
 export type ResultatCoproprieteQr = { ok: true; copropriete: CoproprieteQr } | EchecQr
 /** `cloture` : bilan rendu par une clôture (terminee, annulee) ; absent pour les autres statuts. */
 export type ResultatStatutQr = { ok: true; statut: StatutSignalementQr; misAJourLe: string; cloture?: BilanClotureQr } | EchecQr
-export type ResultatRattachesQr = { ok: true; ouverts: number } | EchecQr
+/** `rattaches` : null quand le serveur ne rend pas la liste (serveur ancien) ou qu'elle n'a pas la forme attendue. */
+export type ResultatRattachesQr = { ok: true; ouverts: number; rattaches: RattacheOuvertQr[] | null } | EchecQr
 export type ResultatAdresseQr = { ok: true; adresse: string | null } | EchecQr
 export type ResultatSemblablesQr = { ok: true; semblables: SignalementSemblableQr[] } | EchecQr
 export type ResultatSimpleQr = { ok: true } | EchecQr
@@ -518,16 +520,35 @@ export async function changerStatutSignalementQr(
   }
 }
 
+const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Un rattaché de la liste : identifiant bien formé et cinq textes ; tout autre champ reçu est écarté. Sinon null. */
+function rattacheDepuisCorps(v: unknown): RattacheOuvertQr | null {
+  if (!estObjet(v) || typeof v.id !== 'string' || !FORME_UUID.test(v.id)) return null
+  const { prenom, nom, batiment, etage, numLot } = v
+  if (typeof prenom !== 'string' || typeof nom !== 'string' || typeof batiment !== 'string' || typeof etage !== 'string' || typeof numLot !== 'string') return null
+  return { id: v.id, prenom, nom, batiment, etage, numLot }
+}
+
+/** La liste entière ou rien : un élément inattendu, ou un nombre d'éléments différent de `ouverts`, la rend « non lue ». */
+function rattachesDepuisCorps(v: unknown, ouverts: number): RattacheOuvertQr[] | null {
+  if (!Array.isArray(v) || v.length !== ouverts) return null
+  const liste = v.map(rattacheDepuisCorps)
+  return liste.every((r): r is RattacheOuvertQr => r !== null) ? liste : null
+}
+
 /**
- * Nombre de signalements rattachés à celui-ci et encore ouverts : ceux qu'une clôture emportera avec lui. Réponse
- * sans nombre : échec (le panneau affiche alors la phrase générale, jamais un « 0 » inventé).
+ * Signalements rattachés à celui-ci et encore ouverts : leur nombre, et la liste de quoi les reconnaître. Réponse sans
+ * nombre : échec (le panneau affiche alors la phrase générale, jamais un « 0 » inventé). Liste absente (serveur
+ * ancien) ou inattendue : `rattaches` null, le nombre reste (le panneau montre la phrase, sans liste).
  */
 export async function compterRattachesOuvertsQr(id: string, jeton: string | null, fetchImpl: Fetch = fetch): Promise<ResultatRattachesQr> {
   const r = await appeler(fetchImpl, `${URL_API_QR}/signalements/${segment(id)}/rattaches`, { method: 'GET', headers: entetes(jeton, false) })
   if (!r.ok) return r
-  const ouverts = estObjet(r.corps) ? r.corps.ouverts : null
+  const corps = estObjet(r.corps) ? r.corps : {}
+  const ouverts = corps.ouverts
   if (typeof ouverts !== 'number' || !Number.isInteger(ouverts) || ouverts < 0) return { ok: false, code: 'serveur' }
-  return { ok: true, ouverts }
+  return { ok: true, ouverts, rattaches: rattachesDepuisCorps(corps.rattaches, ouverts) }
 }
 
 // ── Espace d'un cabinet : gestionnaire connecté (PR 2, lot 5) ─────────────────
