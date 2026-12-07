@@ -365,6 +365,7 @@ describe('feuilles du tableau de bord : champs grisés de Mon profil en lecture 
     const feuille = lire(fichier)
     expect(feuille).toMatch(/\.set-lecture-seule \.v5-fi:disabled[^{]*\{[^}]*background\s*:/)
     expect(feuille).toMatch(/\.set-lecture-seule \.v5-fi\[readonly\][^{]*\{[^}]*background\s*:/)
+    expect(feuille).toMatch(/\.set-lecture-seule \.set-reponse-ta\[readonly\][^{]*\{[^}]*background\s*:/)
   })
 
   it('les deux designs (dashboard-v5.css, chargée pour les deux) : listes désactivées lisibles sous Safari iOS', () => {
