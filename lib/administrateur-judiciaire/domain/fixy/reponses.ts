@@ -11,6 +11,7 @@ import { MOTIFS_ECRAN_NAVIGATION, type IntentionFixy } from '@/lib/administrateu
 import type { DossierImpayeFixy } from '@/lib/administrateur-judiciaire/domain/fixy/veille'
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosReponseFixy } from '@/lib/administrateur-judiciaire/domain/format'
+import { textePastillesMandat } from '@/lib/administrateur-judiciaire/domain/indicateurs-transmis'
 import {
   analyserRecouvrement,
   ETAPES_RECOUVREMENT,
@@ -422,9 +423,11 @@ function repondreCoproOuComptes(intention: IntentionFixy, fiche: Fiche360Copropr
     ]
   else {
     const echues = compterEcheancesEchues(fiche, reference)
+    // Pastilles calculées à côté du statut, comme à l'écran (décision du 02/12/2026, #927 · 5 A).
+    const pastilles = textePastillesMandat(vue, reference)
     lignes = [
       `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${vue.rg ? ` · RG ${vue.rg}` : ''}.`,
-      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}.`,
+      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}${pastilles ? ` · ${pastilles}` : ''}.`,
       `Impayés ${formatEurosReponseFixy(vue.impayes)}${fiche.tauxImpayes != null ? ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)` : ''} · ${fiche.debiteurs.length} débiteur${fiche.debiteurs.length > 1 ? 's' : ''} · ${echues} échéance${echues > 1 ? 's' : ''} échue${echues > 1 ? 's' : ''}.`,
     ]
   }
