@@ -2,22 +2,15 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { annulerReleveImporte } from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
-import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
-import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
-import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », fenêtre « Modifier » d'un compte : solde d'ouverture proposé depuis le premier relevé
@@ -39,21 +32,10 @@ const TITRE = 'Solde d’ouverture proposé : 1 250,00 € au 30/04/2026'
 const TEXTE =
   'Ancien solde du premier relevé importé sur ce compte (relevé du 30/04/2026 au 05/05/2026). « Reprendre ce solde » remplit les deux champs ; il n’est gardé qu’après « Enregistrer ».'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = await preparerBaseEtCompte(IBAN_FIXTURE)
 })
 
 afterEach(() => cleanup())
@@ -61,28 +43,11 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
 }
 
 /** Importe un relevé structuré hors de l'écran, en entier, comme le ferait « Importer N lignes ». */
-async function importerHorsEcran(texte: string, compteId = banqueId) {
-  const releves = lireReleve(texte).releves.map((releve) => ({ releve, repris: releve.mouvements }))
-  await importerReleveSurCompte(
-    'C2',
-    compteId,
-    releves.flatMap((releve) => releve.repris),
-    releves,
-  )
-}
+const importerHorsEcran = (texte: string, compteId = banqueId) => importerReleveEntier(compteId, texte)
 
 const panneauComptes = () => screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement
 const lignesComptes = () => within(panneauComptes()).queryAllByRole('row').slice(1)
