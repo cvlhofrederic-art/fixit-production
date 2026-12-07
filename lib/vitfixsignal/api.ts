@@ -49,6 +49,7 @@ import {
   type StatutSignalementQr, type SuccessionDepartQr, type SuitePageQr, type TableauQr, type VerificationImportQr,
 } from '@/lib/vitfixsignal/types'
 import type { BureauQr, BureauResumeQr } from '@/lib/vitfixsignal/bureaux'
+import type { BilanClotureQr } from '@/lib/vitfixsignal/cloture'
 import { analyserPngQr, base64DepuisOctetsQr, cheminLogoCabinetQr, metaLogoDepuisLigneQr } from '@/lib/vitfixsignal/logo'
 import type { LogoAfficheQr } from '@/lib/vitfixsignal/qr'
 
@@ -127,7 +128,9 @@ export type ResultatEnvoiQr =
   | EchecQr
 export type ResultatTableauQr = { ok: true; tableau: TableauQr } | EchecQr
 export type ResultatCoproprieteQr = { ok: true; copropriete: CoproprieteQr } | EchecQr
-export type ResultatStatutQr = { ok: true; statut: StatutSignalementQr; misAJourLe: string } | EchecQr
+/** `cloture` : bilan rendu par une clôture (terminee, annulee) ; absent pour les autres statuts. */
+export type ResultatStatutQr = { ok: true; statut: StatutSignalementQr; misAJourLe: string; cloture?: BilanClotureQr } | EchecQr
+export type ResultatRattachesQr = { ok: true; ouverts: number } | EchecQr
 export type ResultatAdresseQr = { ok: true; adresse: string | null } | EchecQr
 export type ResultatSemblablesQr = { ok: true; semblables: SignalementSemblableQr[] } | EchecQr
 export type ResultatSimpleQr = { ok: true } | EchecQr
@@ -474,19 +477,57 @@ export async function chargerSignalementsCoproprieteQr(
   return { ok: true, signalements: Array.isArray(c.signalements) ? (c.signalements as SignalementQr[]) : [], suite: suiteDepuisCorps(c.suite) }
 }
 
+/** Choix du panneau de clôture (décision du 07/12/2026) : prévenir le déclarant, commentaire facultatif. */
+export interface OptionsClotureQr {
+  prevenirDeclarant: boolean
+  commentaire?: string
+}
+
+function bilanClotureDepuisCorps(v: unknown): BilanClotureQr | null {
+  if (!estObjet(v)) return null
+  return { declarantPrevenu: v.declarantPrevenu === true, rattaches: entier(v.rattaches), rattachesPrevenus: entier(v.rattachesPrevenus) }
+}
+
 /**
  * Statut d'un signalement. `statutAttendu` (PR 2) : le statut affiché à l'écran ; changé entre-temps → 409
  * conflit_statut (exigé pour un gestionnaire, facultatif pour le super admin) ; absent : le corps d'avant.
+ * `cloture` (statuts terminee et annulee seulement) : choix du panneau de clôture. Le commentaire n'est envoyé que
+ * si le déclarant est prévenu (la route refuse un commentaire sans e-mail) ; le bilan de la réponse est rendu.
  */
 export async function changerStatutSignalementQr(
   id: string, statut: StatutSignalementQr, jeton: string | null, fetchImpl: Fetch = fetch, statutAttendu?: StatutSignalementQr,
+  cloture?: OptionsClotureQr,
 ): Promise<ResultatStatutQr> {
+  const commentaire = cloture?.prevenirDeclarant ? (cloture.commentaire ?? '').trim() : ''
+  const corps = {
+    statut,
+    ...(statutAttendu ? { statutAttendu } : {}),
+    ...(cloture ? { prevenirDeclarant: cloture.prevenirDeclarant } : {}),
+    ...(commentaire ? { commentaire } : {}),
+  }
   const r = await appeler(fetchImpl, `${URL_API_QR}/signalements/${segment(id)}`, {
-    method: 'PATCH', headers: entetes(jeton, true), body: JSON.stringify(statutAttendu ? { statut, statutAttendu } : { statut }),
+    method: 'PATCH', headers: entetes(jeton, true), body: JSON.stringify(corps),
   })
   if (!r.ok) return r
-  const s = (r.corps as { signalement?: { statut?: unknown; misAJourLe?: unknown } } | null)?.signalement
-  return { ok: true, statut: (chaine(s?.statut) || statut) as StatutSignalementQr, misAJourLe: chaine(s?.misAJourLe) }
+  const reponse = estObjet(r.corps) ? r.corps : {}
+  const s = reponse.signalement as { statut?: unknown; misAJourLe?: unknown } | undefined
+  const bilan = bilanClotureDepuisCorps(reponse.cloture)
+  return {
+    ok: true, statut: (chaine(s?.statut) || statut) as StatutSignalementQr, misAJourLe: chaine(s?.misAJourLe),
+    ...(bilan ? { cloture: bilan } : {}),
+  }
+}
+
+/**
+ * Nombre de signalements rattachés à celui-ci et encore ouverts : ceux qu'une clôture emportera avec lui. Réponse
+ * sans nombre : échec (le panneau affiche alors la phrase générale, jamais un « 0 » inventé).
+ */
+export async function compterRattachesOuvertsQr(id: string, jeton: string | null, fetchImpl: Fetch = fetch): Promise<ResultatRattachesQr> {
+  const r = await appeler(fetchImpl, `${URL_API_QR}/signalements/${segment(id)}/rattaches`, { method: 'GET', headers: entetes(jeton, false) })
+  if (!r.ok) return r
+  const ouverts = estObjet(r.corps) ? r.corps.ouverts : null
+  if (typeof ouverts !== 'number' || !Number.isInteger(ouverts) || ouverts < 0) return { ok: false, code: 'serveur' }
+  return { ok: true, ouverts }
 }
 
 // ── Espace d'un cabinet : gestionnaire connecté (PR 2, lot 5) ─────────────────

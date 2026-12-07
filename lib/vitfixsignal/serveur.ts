@@ -44,6 +44,7 @@ import { boiteEmailQr, emailCanoniqueQr, partiesBoiteQr } from '@/lib/vitfixsign
 import { porteeGestionnaireQr } from '@/lib/vitfixsignal/acces-espace'
 import { validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 import { BUDGET_EMAILS_CABINET_HEURE, BUDGET_EMAILS_COPRO_HEURE } from '@/lib/vitfixsignal/budget-emails'
+import { MIGRATION_CLOTURE_QR } from '@/lib/vitfixsignal/cloture'
 
 export const TABLE_COPROPRIETES_QR = 'signalements_qr_coproprietes'
 export const TABLE_SIGNALEMENTS_QR = 'signalements_qr'
@@ -181,6 +182,14 @@ export function journaliserRepliBureauxQr(operation: string, erreur: ErreurBase 
   if (replisJournalises.has(cle)) return
   replisJournalises.add(cle)
   logger.warn(`${CONTEXTE} migration du 19/11/2026 absente : repli (${operation})`, { migration: MIGRATION_BUREAUX_QR, code: erreur?.code })
+}
+
+/** Même règle pour la migration du 07/12/2026 (colonnes de clôture d'un signalement) : le code seul. */
+export function journaliserRepliClotureQr(operation: string, erreur: ErreurBase | null | undefined): void {
+  const cle = `cloture:${operation}`
+  if (replisJournalises.has(cle)) return
+  replisJournalises.add(cle)
+  logger.warn(`${CONTEXTE} migration du 07/12/2026 absente : repli (${operation})`, { migration: MIGRATION_CLOTURE_QR, code: erreur?.code })
 }
 
 /**

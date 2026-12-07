@@ -93,7 +93,7 @@ const SUIVI_PAR_CABINET_QR = 'Le cabinet suit ce signalement dans Vitfix Signal.
 const SANS_DESTINATAIRE_CABINET_QR =
   'Aucun gestionnaire ni aucune adresse ne reçoit les signalements de cette copropriété : ce signalement est envoyé à l’adresse de contact du cabinet.'
 
-function ligne(libelle: string, valeurHtml: string): string {
+export function ligne(libelle: string, valeurHtml: string): string {
   return `<tr>
       <td style="padding:8px 12px 8px 0;font-size:13px;color:#555555;white-space:nowrap;vertical-align:top;">${libelle}</td>
       <td style="padding:8px 0;font-size:15px;color:#0D0D0D;vertical-align:top;">${valeurHtml}</td>
@@ -163,7 +163,7 @@ export function templateSignalementQr({
 }
 
 /** Libellé puis description (déjà échappée, retours à la ligne en <br/>). */
-function blocDescription(libelle: string, descriptionHtml: string): string {
+export function blocDescription(libelle: string, descriptionHtml: string): string {
   return `<p style="margin:20px 0 6px;font-size:13px;color:#555555;">${libelle}</p>
           <div style="padding:14px 16px;background:#FAFAFA;border:1.5px solid #EFEFEF;border-radius:14px;font-size:15px;line-height:1.55;color:#0D0D0D;">${descriptionHtml}</div>`
 }
@@ -180,7 +180,7 @@ const LOGO_EMAIL_QR = `<span role="img" aria-label="Vitfix Signal"><span style="
  * cabinet : aucune mention de Vitfix, art. 21.4), le nom du cabinet remplace le logo ; titre, contenu, pied de page. Contenus déjà échappés. `logoHtml` (accusé de réception seulement, 13/11/2026) : rangée
  * blanche du logo du cabinet, au-dessus du bandeau ; absente, le HTML est octet pour octet celui d'avant.
  */
-function cadreEmailQr(p: {
+export function cadreEmailQr(p: {
   langue: LangueSignalementQr; titreHtml: string; corpsHtml: string; piedHtml: string; bandeauHtml?: string; logoHtml?: string
 }): string {
   return `<!DOCTYPE html>
@@ -220,7 +220,7 @@ export const BOITE_LOGO_EMAIL_QR: BoiteLogoQr = { largeur: 240, hauteur: 64 }
  * une adresse distante), texte alternatif = nom du cabinet (échappé), dimensions en attributs ET en style (Outlook
  * ignore max-height ; proportions gardées, jamais agrandie).
  */
-function rangeeLogoEmailQr(logo: LogoEmailCabinetQr): string {
+export function rangeeLogoEmailQr(logo: LogoEmailCabinetQr): string {
   const { largeur, hauteur } = dimensionsLogoQr(logo.largeur, logo.hauteur, BOITE_LOGO_EMAIL_QR)
   return `<tr><td style="background:#FFFFFF;padding:24px 32px 20px;"><img src="cid:${CID_LOGO_CABINET_QR}" alt="${echapperHtml(logo.nom)}" width="${largeur}" height="${hauteur}" style="display:block;border:0;outline:none;text-decoration:none;width:${largeur}px;height:${hauteur}px;"></td></tr>`
 }
@@ -671,7 +671,7 @@ function lieuConfirmationHtml(s: SignalementQr, t: TextesConfirmationQr): string
  * information sur l'immeuble : elle ne fait pas de l'accusé une diffusion (droit § 5.4, condition 1). Seul lien
  * possible de l'accusé ; '' si la politique manque ou sort de la forme de la contrainte de la base, ou sans nom.
  */
-function ligneInformationConfirmationQr(t: TextesConfirmationQr, politique: PolitiqueCabinetQr | null | undefined): string {
+export function ligneInformationConfirmationQr(t: TextesConfirmationQr, politique: PolitiqueCabinetQr | null | undefined): string {
   if (!politique || !politiqueConfidentialiteValideQr(politique.url)) return ''
   const cabinet = nettoyerLigneDiffusionQr(politique.cabinet)
   if (!cabinet) return ''
