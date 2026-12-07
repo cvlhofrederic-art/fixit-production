@@ -23,7 +23,7 @@ import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX } from '@/lib/seo/pt-meta'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const TELHADOS = '/pt/servicos/limpeza-de-telhados/'
@@ -204,7 +204,8 @@ describe('dates des pages touchées', () => {
   })
 
   it('rien d’autre ne bouge à Águeda : page ville et pages métier sans lien nouveau', () => {
-    expect(date('/pt/cidade/agueda/')).toBe([DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS].sort((a, b) => a.localeCompare(b)).at(-1))
+    // Ce lot ne touche pas la page ville ; la base géographique l'a réécrite depuis (DATA_CIDADE_AGUEDA_LOCALIDADES).
+    expect(date('/pt/cidade/agueda/')).toBe([DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES].sort((a, b) => a.localeCompare(b)).at(-1))
     for (const m of ['jardineiro', 'canalizador', 'limpeza-espacos', 'eletricista']) expect(date(`/pt/servicos/${m}-agueda/`), m).toBe(DATA_PAGINAS_AGUEDA)
     expect(date('/pt/servicos/poda-arvores-aveiro/')).not.toBe(DATA_LIGACOES_AGUEDA_TELHADOS)
   })
