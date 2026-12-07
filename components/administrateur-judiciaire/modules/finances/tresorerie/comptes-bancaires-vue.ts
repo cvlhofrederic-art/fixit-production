@@ -31,11 +31,14 @@ import {
 /**
  * Vue du panneau « Comptes bancaires du mandat » : ce que rend le domaine (domain/comptes-bancaires.ts,
  * domain/fonds-travaux.ts) sur les comptes lus dans la base locale. Aucune règle propre à l'écran.
- * Entrées du domaine que la base ne stocke pas (point ouvert, soumis à Frédéric) :
- * - données de l'immeuble lues par obligationFondsTravaux : passées comme non renseignées (null), car la date de
- *   réception des travaux (ou l'année de construction) n'est stockée nulle part, et la fiche de copropriété (lots
- *   d'habitation et de commerce, 0 par défaut) n'est pas lue en attendant sa réponse. Le domaine répond alors
- *   « à établir » (obligatoire : null), avec son motif ;
+ * Données de l'immeuble lues par obligationFondsTravaux (décision du 30/11/2026, point 6 de la PR 758) : destination,
+ * date de réception et lots de bureaux ; et (décision du 02/12/2026, #920 · 2, choix A) année de construction, lots de
+ * logements et de commerces. Elles sont saisies depuis le panneau (BandeauObligationFonds, db/immeuble-fonds-travaux.ts)
+ * et reçues ici (`immeuble`) ; non transmises, elles sont passées comme non renseignées (null). La fiche de copropriété
+ * (lots d'habitation et de commerce, 0 par défaut) n'est pas lue. Destination non renseignée, ou ni réception ni année de
+ * construction : le domaine répond « à établir » (obligatoire : null), avec son motif. Rien n'est déduit des comptes :
+ * un compte « fonds de travaux » ouvert ne dit pas que le fonds est obligatoire.
+ * Entrées du domaine que la base ne stocke pas :
  * - « la copropriété est dotée d'un fonds de travaux » (controlerComptesMandat) : le domaine n'a pas de valeur inconnue.
  *   La vue lui passe une valeur neutre, « non dotée » tant que l'obligation n'est pas établie : le contrôle « fonds de
  *   travaux manquant » est donc neutralisé ;
@@ -130,6 +133,8 @@ export interface EntreeVueComptes {
   fondement: string
   /** Jour courant (AAAA-MM-JJ). */
   aujourdhui: string
+  /** Données saisies de l'immeuble, telles que le domaine les lit ; null ou absent : non renseignées. */
+  immeuble?: SaisieObligationFondsTravaux | null
 }
 
 /** Données de l'immeuble lues par obligationFondsTravaux : non renseignées (voir l'en-tête). */
@@ -213,16 +218,20 @@ function resoudreMode(
 export function vueComptesBancaires(entree: EntreeVueComptes): VueComptesBancaires {
   const comptes = comptesLisibles(entree.comptes, entree.ecritures)
   const { resolu, erreurMode } = resoudreMode(entree.reglagesCabinet, entree.choixMandat)
-  const obligationFonds = obligationFondsTravaux(IMMEUBLE_NON_RENSEIGNE, entree.aujourdhui)
+  const obligationFonds = obligationFondsTravaux(entree.immeuble ?? IMMEUBLE_NON_RENSEIGNE, entree.aujourdhui)
   const reprisActifs = comptes.filter(estReprisActif)
   const reprisSansSoldeConnu = reprisActifs.filter((compte) => compte.soldeOuverture === null).length
   const controles: CompteBancaireMandat[] = comptes.map((compte) => ({
     nature: compte.nature,
+    // Marques du fonds de travaux (compte repris qui le tenait, placement réservé au fonds, J71) : obligation établie,
+    // le contrôle « fonds de travaux à ouvrir » est lancé, et un compte affiché comme tenant le fonds ne doit jamais
+    // être accompagné d'un « compte à ouvrir ». La première sert aussi au rappel « compte repris à solder » (#912).
+    tenaitFondsTravaux: compte.tenaitFondsTravaux,
+    reserveAuFondsTravaux: compte.reserveAuFondsTravaux,
     iban: compte.iban,
     actif: compte.actif,
     soldeCentimes: soldePourControle(compte),
     nom: compte.libelle,
-    tenaitFondsTravaux: compte.tenaitFondsTravaux,
   }))
   return {
     comptes,

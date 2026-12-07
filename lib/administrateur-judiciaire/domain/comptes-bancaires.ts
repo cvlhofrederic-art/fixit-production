@@ -43,6 +43,15 @@ import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/form
  *   (reserveAuFondsTravaux) ; il tient alors le fonds, comme le compte séparé du fonds ou le compte repris qui le tenait
  *   (estCompteDuFondsTravaux, lu par virement-interne.ts et fonds-detenus.ts). Enregistrement de la marque : à brancher.
  *
+ * Suite de la décision du 30/11/2026 (validation de l'écran de trésorerie, point 6 de la PR 758 : l'obligation du fonds
+ * de travaux se lit des données saisies de l'immeuble, et le contrôle « fonds de travaux à ouvrir » est alors lancé) :
+ * - le contrôle lit la même définition que J71 (estCompteDuFondsTravaux) : un compte actif qui tient le fonds suffit,
+ *   compte séparé du fonds ou placement réservé au fonds ; sans cela, l'écran montrait un placement « réservé au fonds »
+ *   et demandait en même temps d'ouvrir un compte séparé ;
+ * - provisoire, à faire trancher par le référent métier : le compte repris qui tenait le fonds, tant qu'il est actif,
+ *   est lu de la même façon (il tient le fonds, J71) ; une fois clôturé, le compte du fonds est de nouveau à ouvrir ;
+ * - inchangé : le contrôle « même IBAN qu'un autre compte » ne porte que sur le compte de nature « fonds_travaux ».
+ *
  * Décision du 22/11/2026 (page « Appels de fonds », point 3, ap-03) : l'avis lit le mode réglé (choix du mandat, à défaut
  * réglage du cabinet) avant toute diffusion, au lieu d'un ordre fixe entre natures. Chaque mode désigne la nature du
  * compte qui reçoit les règlements des copropriétaires (natureEncaissement) ; compteEncaissement retient le seul compte
@@ -333,8 +342,12 @@ export interface CompteBancaireMandat {
   soldeCentimes: number | null
   /** Nom saisi du compte, en tête du rappel ; absent ou vide : le rappel commence par la nature. */
   nom?: string
-  /** Compte repris qui tenait le fonds de travaux (MarquesFondsTravaux) : rappel propre. */
+  /**
+   * Marques du fonds de travaux (MarquesFondsTravaux) ; absentes : le compte ne tient le fonds que par sa nature. La
+   * première donne aussi au compte repris qui tenait le fonds son rappel propre.
+   */
   tenaitFondsTravaux?: boolean
+  reserveAuFondsTravaux?: boolean
 }
 
 export interface ContexteComptesMandat {
@@ -438,6 +451,7 @@ function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boo
 /**
  * Contrôle les comptes ouverts d'un mandat contre le mode retenu. Seuls les comptes actifs comptent ; l'ordre des
  * anomalies suit celui des contrôles (mode, fonds de travaux, IBAN, comptes repris).
+ * Copropriété dotée d'un fonds : aucun compte à ouvrir dès qu'un compte actif tient le fonds (estCompteDuFondsTravaux).
  */
 export function controlerComptesMandat(contexte: ContexteComptesMandat): AnomalieComptes[] {
   const { libelle: libelleMode, naturesRequises } = MODES_TENUE_COMPTES[verifierMode(contexte.mode)]
@@ -453,14 +467,14 @@ export function controlerComptesMandat(contexte: ContexteComptesMandat): Anomali
         fondement: null,
       })
 
-  const fonds = actifs.filter((c) => c.nature === 'fonds_travaux')
-  if (contexte.fondsTravaux && fonds.length === 0)
+  if (contexte.fondsTravaux && !actifs.some(estCompteDuFondsTravaux))
     anomalies.push({
       code: 'fonds_travaux_manquant',
       gravite: 'bloquant',
       message: 'Fonds de travaux : ouvrir un compte séparé, distinct de la trésorerie courante.',
       fondement: FONDEMENT_FONDS_TRAVAUX,
     })
+  const fonds = actifs.filter((c) => c.nature === 'fonds_travaux')
   const ibansAutres = new Set(
     actifs.filter((c) => c.nature !== 'fonds_travaux' && c.iban).map((c) => normaliserIban(c.iban as string)),
   )

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { BandeauObligationFonds } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
 import {
   ClotureCompteModal,
   CompteBancaireModal,
@@ -34,6 +35,7 @@ import {
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { controlerClotureCompteBancaire } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import type { ComptesBancairesLus } from '@/lib/administrateur-judiciaire/db/use-comptes-bancaires'
+import { useImmeubleFondsTravaux, type ImmeubleFondsTravauxLu } from '@/lib/administrateur-judiciaire/db/use-immeuble-fonds-travaux'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import {
   MODES_TENUE_COMPTES,
@@ -41,6 +43,7 @@ import {
   type ModeTenueComptes,
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { saisieObligationDepuisImmeuble } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { refusDeclotureUnParUn } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -201,11 +204,15 @@ function TableauComptes({ comptes, ouvrir }: Readonly<{ comptes: readonly Compte
 }
 
 /**
- * Aucun écran ne saisit encore la destination de l'immeuble : la vue la passe toujours comme non renseignée
- * (comptes-bancaires-vue.ts), et le bandeau de l'obligation du fonds de travaux le dit (décision du 19/11, #758,
- * point 6). La saisie viendra dans une PR à part.
+ * Alertes du panneau : celles du domaine (AlertesComptes) et, sauf données de l'immeuble illisibles (l'écran le signale
+ * à part), le bandeau de l'obligation du fonds de travaux, qui ouvre la saisie de ces données (décision du 30/11/2026,
+ * point 6 de la PR 758 : BandeauObligationFonds).
  */
-const SAISIE_IMMEUBLE_ABSENTE = "La saisie de la destination de l'immeuble n'existe pas encore."
+interface AlertesComptesProps {
+  vue: VueComptesBancaires
+  copro: CoproprieteVue
+  immeuble: ImmeubleFondsTravauxLu
+}
 
 /**
  * Avertissement d'un compte dont des lignes de relevé sont datées du jour de son solde d'ouverture ou d'avant (décision
@@ -277,7 +284,7 @@ function AlerteSoldesOuvertureIllisibles({ comptes }: Readonly<{ comptes: readon
  * lancé » pour le seul cas où aucun contrôle ne tourne (mode appliqué non établi). Ce dernier dit « un compte repris
  * encore ouvert » : il couvre aussi un compte repris à 0 € (décision du 03/12/2026, #912 point b2, choix A).
  */
-function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
+function AlertesComptes({ vue, copro, immeuble }: Readonly<AlertesComptesProps>) {
   return (
     <>
       {vue.controle &&
@@ -301,10 +308,8 @@ function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
           {information.message}
         </Alert>
       ))}
-      {vue.obligationFonds.obligatoire === null && (
-        <Alert kind="" icon="info" title="Obligation du fonds de travaux non établie">
-          {`${vue.obligationFonds.motif} ${SAISIE_IMMEUBLE_ABSENTE} Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.`}
-        </Alert>
+      {!immeuble.erreur && (
+        <BandeauObligationFonds coproprieteId={copro.id} obligation={vue.obligationFonds} donnees={immeuble.donnees} relire={immeuble.relire} />
       )}
       {vue.comptes.map(
         (compte) =>
@@ -480,6 +485,11 @@ export interface ComptesBancairesPanelProps {
 
 export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<ComptesBancairesPanelProps>) {
   const [edition, setEdition] = useState<Edition>(null)
+  const { push } = useToast()
+  // Données de l'immeuble lues par l'obligation du fonds de travaux (destination, réception ou construction, lots).
+  const immeuble = useImmeubleFondsTravaux(copro?.id ?? null, (message) =>
+    push({ kind: 'warn', title: 'Données de l’immeuble illisibles', desc: message }),
+  )
   const mandat = useDonneesStore((etat) => etat.mandats.find((candidat) => candidat.id === copro?.mandatId))
   const ecritures = useEcrituresComptes(copro, lus.relire, () => setEdition(null))
   // « Clôturer » : la confirmation ne s'ouvre qu'une fois la clôture contrôlée (arrêté en cours : refus par toast).
@@ -494,6 +504,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
     choixMandat: mandat?.modeComptesBancaires,
     fondement: copro?.fondement ?? '',
     aujourdhui: AUJOURDHUI_ISO,
+    immeuble: saisieObligationDepuisImmeuble(immeuble.donnees),
   })
   const avertirCompteRecree: CompteBancaireModalProps['avertirCompteRecree'] = (saisie) =>
     avertissementCompteRecree({ ...saisie, comptes: vue.comptes, ecritures: ecrituresBanque, aujourdhui: AUJOURDHUI_ISO })
@@ -572,6 +583,11 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
               {lus.erreur}
             </Alert>
           )}
+          {immeuble.erreur && (
+            <Alert kind="warn" icon="alert" title="Données de l’immeuble illisibles">
+              {immeuble.erreur}
+            </Alert>
+          )}
           {vue.erreurMode && (
             <Alert kind="rust" icon="alert" title="Mode du mandat illisible">
               {vue.erreurMode}
@@ -586,7 +602,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
               </Pill>
             </div>
           )}
-          {lus.chargement ? (
+          {lus.chargement || immeuble.chargement ? (
             <p className="muted" style={{ fontSize: 13 }}>
               Chargement…
             </p>
@@ -611,7 +627,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
                     Aucun compte enregistré pour cette copropriété.
                   </p>
                 )}
-                <AlertesComptes vue={vue} />
+                <AlertesComptes vue={vue} copro={copro} immeuble={immeuble} />
               </>
             )
           )}
