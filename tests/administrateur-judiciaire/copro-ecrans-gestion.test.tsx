@@ -237,7 +237,8 @@ describe('Planning — selon la copropriété choisie', () => {
       'Visite technique — Les Tilleuls (toiture)',
       'Mise en demeure — SCI Belvédère',
       'Rapprochement bancaire (compte séparé)',
-      'Dépôt requête en prorogation — Les Tilleuls',
+      // Décision du 02/12/2026 (#927 · 5 A) : requête déposée le 20/04/2026 (avant : « Dépôt requête en prorogation »).
+      'Suivi requête en prorogation — Les Tilleuls',
     ])
     choisir('VM')
     expect(titreListe()).toBe('Événements de la semaine (3)')

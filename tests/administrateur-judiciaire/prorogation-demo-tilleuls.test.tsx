@@ -2,8 +2,10 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEMO_ACTES_CIRCUIT_VALIDATION } from '@/components/administrateur-judiciaire/data/circuit-validation'
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { DEMO_NOTIFICATIONS } from '@/components/administrateur-judiciaire/data/notifications'
+import { DEMO_EVENEMENTS_PLANNING } from '@/components/administrateur-judiciaire/data/planning'
 import { DEMO_TACHES } from '@/components/administrateur-judiciaire/data/taches'
 import { DossierJuridictionnelModule } from '@/components/administrateur-judiciaire/modules/pilotage/DossierJuridictionnel'
 import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
@@ -23,8 +25,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * Décision du 02/12/2026 (#927 · 5, réponse A du référent métier), partie « démonstration des Tilleuls » : la demande de
  * prorogation datée du 20/04/2026 (date fictive) reste, et montre la pastille « Prorogation demandée » ; le reste de la
  * démonstration est mis d'accord avec elle : la requête est déposée (dossier juridictionnel), la tâche et la notification
- * ne demandent plus de la déposer. Une démonstration déjà ouverte reçoit ces textes une seule fois, sauf ce que
- * l'utilisateur a changé.
+ * ne demandent plus de la déposer, le planning n'en prévoit plus le dépôt et le circuit de validation la montre validée et
+ * signée. Une démonstration déjà ouverte reçoit les textes enregistrés en base (tâche, notification) une seule fois, sauf
+ * ce que l'utilisateur a changé ; le planning et le circuit, sans base, suivent les données de démonstration.
  */
 
 /** Textes de la démonstration avant la décision. */
@@ -33,6 +36,10 @@ const ANCIENNE_NOTIFICATION = {
   titre: 'Prorogation à demander',
   description: 'Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ',
 }
+
+/** Événement du planning de démonstration (id 9), avant et après la décision. */
+const ANCIEN_EVENEMENT_PLANNING = 'Dépôt requête en prorogation — Les Tilleuls'
+const NOUVEL_EVENEMENT_PLANNING = 'Suivi requête en prorogation — Les Tilleuls'
 
 /** Textes de la démonstration après la décision. */
 const NOUVELLE_TACHE = 'Relancer le greffe sur la requête en prorogation'
@@ -91,6 +98,34 @@ describe('données de démonstration des Tilleuls', () => {
   it('une démonstration neuve porte les nouveaux textes dans la base', async () => {
     expect((await ajDb.taches.get('t03'))?.libelle).toBe(NOUVELLE_TACHE)
     expect(await ajDb.notifications.get('n07')).toMatchObject(NOUVELLE_NOTIFICATION)
+  })
+
+  // Planning (semaine figée du 8 au 14 juin 2026) : la requête est déposée depuis le 20/04/2026, le jeudi 11/06 n'en
+  // est plus le dépôt mais le suivi (créneau, couleur et personne inchangés).
+  it('planning, jeudi 11/06 à 16:00 : suivi de la requête en prorogation, et non plus son dépôt', () => {
+    expect(DEMO_EVENEMENTS_PLANNING.find((evenement) => evenement.id === 9)).toEqual({
+      id: 9,
+      day: 'thu',
+      start: '16:00',
+      end: '17:00',
+      label: NOUVEL_EVENEMENT_PLANNING,
+      code: 'TL',
+      kind: 'rust',
+      owner: 'CN',
+    })
+    expect(DEMO_EVENEMENTS_PLANNING.map((evenement) => evenement.label)).not.toContain(ANCIEN_EVENEMENT_PLANNING)
+  })
+
+  // Circuit de validation : une requête déposée a été validée et signée ; elle n'attend plus la direction.
+  it('circuit de validation : la requête en prorogation des Tilleuls est validée et signée (objet et auteur inchangés)', () => {
+    expect(DEMO_ACTES_CIRCUIT_VALIDATION.find((acte) => acte.id === 1)).toEqual({
+      id: 1,
+      objet: 'Requête en prorogation — Les Tilleuls',
+      copro: 'Copropriété Les Tilleuls',
+      type: 'Requête',
+      stage: 'valide',
+      by: 'C. Noël',
+    })
   })
 })
 

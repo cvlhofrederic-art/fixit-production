@@ -10,14 +10,16 @@ export interface ActeCircuit {
   by: string
 }
 
-/** Valeur initiale de l'écran (état local, sans persistance) : 3 préparés, 2 vérifiés, 1 validé. */
+/** Valeur initiale de l'écran (état local, sans persistance) : 3 préparés, 1 vérifié, 2 validés. */
 export const DEMO_ACTES_CIRCUIT_VALIDATION: ActeCircuit[] = [
   {
     id: 1,
     objet: 'Requête en prorogation — Les Tilleuls',
     copro: 'Copropriété Les Tilleuls',
     type: 'Requête',
-    stage: 'verifie',
+    // Décision du 02/12/2026 (#927 · 5 A) : la requête est déposée depuis le 20/04/2026, donc validée et signée
+    // (avant : 'verifie', en attente de la direction).
+    stage: 'valide',
     by: 'C. Noël',
   },
   {
