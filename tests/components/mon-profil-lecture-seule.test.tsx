@@ -31,6 +31,7 @@ vi.mock('@/lib/supabase', () => {
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
 import { LanguageProvider } from '@/lib/i18n/context'
+import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
 import type { Artisan } from '@/lib/types'
 import fr from '@/locales/fr.json'
 import pt from '@/locales/pt.json'
@@ -115,8 +116,12 @@ afterEach(() => {
   session.jeton = 'jeton-essai'
 })
 
-async function afficherMonProfil(langue: Langue, { ficheModifiable, paiement = 'lu', modes = MODES, orgRole = 'pro_societe', artisan = INVITE }: {
-  ficheModifiable?: boolean; paiement?: Paiement; modes?: typeof MODES; orgRole?: string; artisan?: Artisan
+/**
+ * Monte Mon profil. `ficheEnTete` : ce que la page décide à la lecture de la fiche (app/(commun)/pro/dashboard/page.tsx),
+ * par défaut d'après la fiche passée, comme elle.
+ */
+async function afficherMonProfil(langue: Langue, { ficheModifiable, paiement = 'lu', modes = MODES, orgRole = 'pro_societe', artisan = INVITE, ficheEnTete = estFicheEnTeteSeulement(artisan) }: {
+  ficheModifiable?: boolean; paiement?: Paiement; modes?: typeof MODES; orgRole?: string; artisan?: Artisan; ficheEnTete?: boolean
 } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (adresse: RequestInfo | URL) => {
     if (String(adresse).includes('/api/artisan-payment-info')) {
@@ -130,7 +135,7 @@ async function afficherMonProfil(langue: Langue, { ficheModifiable, paiement = '
     artisan, initials: 'EC', orgRole, settingsForm: FORMULAIRE, setSettingsForm: vi.fn(), savingSettings: false,
     saveSettings: vi.fn(), autoAccept: true, toggleAutoAccept: vi.fn(), profilePhotoPreview: '', setProfilePhotoPreview: vi.fn(),
     profilePhotoFile: null, setProfilePhotoFile: vi.fn(), profilePhotoUploading: false, uploadDocument: vi.fn(),
-    setProfilePhotoUploading: vi.fn(), uploadMsg: null, setUploadMsg: vi.fn(),
+    setProfilePhotoUploading: vi.fn(), uploadMsg: null, setUploadMsg: vi.fn(), ficheEnTeteSeulement: ficheEnTete,
     // Absente, comme chez l'appelant qui ne la passe pas : fiche modifiable.
     ...(ficheModifiable === undefined ? {} : { ficheModifiable }),
   }
@@ -293,7 +298,7 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     const carteLien = carte(TEXTES[langue].lienReservation)
     expect(champs(carteLien).map((champ) => champ.value)).toEqual([lien])
     // « Copier », puis « Partager » (sans navigator.share sous jsdom, il copie) : la même adresse.
-    const writeText = vi.fn<(texte: string) => Promise<void>>(async () => undefined)
+    const writeText = vi.fn<(texte: string) => Promise<void>>().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     try {
       for (const bouton of boutons(carteLien)) fireEvent.click(bouton)
@@ -303,9 +308,16 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     expect(writeText.mock.calls).toEqual([[lien], [lien]])
   })
 
-  it.each(LANGUES)('%s, artisan ou gérant titulaire : le lien de réservation de sa propre fiche, comme avant', async (langue) => {
-    await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
-    expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([`${SITE}/artisan/exemple-renovation`])
+  // Sans adresse publique (slug), l'identifiant de sa fiche, comme avant : `artisan.id`, puisqu'il n'a pas de
+  // `fiche_societe_id`.
+  const SANS_ADRESSE = { ...TITULAIRE, slug: null } as unknown as Artisan
+  it.each(LANGUES.flatMap((langue) => [
+    { langue, compte: 'artisan avec son adresse', orgRole: 'artisan', artisan: TITULAIRE, lien: `${SITE}/artisan/exemple-renovation` },
+    { langue, compte: 'artisan sans adresse', orgRole: 'artisan', artisan: SANS_ADRESSE, lien: `${SITE}/artisan/fiche-1` },
+    { langue, compte: 'gérant titulaire sans adresse', orgRole: 'pro_societe', artisan: SANS_ADRESSE, lien: `${SITE}/artisan/fiche-1` },
+  ]))('$langue, $compte : le lien de réservation de sa propre fiche, comme avant', async ({ langue, orgRole, artisan, lien }) => {
+    await afficherMonProfil(langue, { orgRole, artisan })
+    expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([lien])
   })
 })
 
@@ -338,6 +350,17 @@ describe('Mon profil d’un salarié de terrain (fiche de sa société réduite 
     expect(screen.getByDisplayValue('Exemple Construções')).toHaveAttribute('readonly')
     expect(page.querySelectorAll('input[type="file"]')).toHaveLength(0)
     expect(screen.queryAllByText(TEXTES[langue].paiement, { exact: false })).toHaveLength(0)
+    expect(adressesLues().filter((adresse) => adresse.includes('/api/artisan-payment-info'))).toEqual([])
+    expect(boutonsDEcriture(page)).toHaveLength(0)
+  })
+
+  it.each(LANGUES)('%s : la fiche que Horaires complète ensuite (présentation) reste traitée comme reçue', async (langue) => {
+    // La page décide à la lecture de la fiche (tests/pro-dashboard/coquille-btp.test.tsx) ; Mon profil suit sa décision,
+    // pas la forme de `artisan`, qu'un autre écran peut compléter.
+    const artisan = { ...INVITE_EN_TETE, bio: 'Apresentação da empresa.' } as unknown as Artisan
+    const page = await afficherMonProfil(langue, { ficheModifiable: false, artisan, ficheEnTete: true })
+    expect(screen.getByText(TEXTES[langue].noteEnTete)).toBeInTheDocument()
+    expect(champs(carte(TEXTES[langue].profil)).map((champ) => champ.value)).toEqual(['Exemple Construções'])
     expect(adressesLues().filter((adresse) => adresse.includes('/api/artisan-payment-info'))).toEqual([])
     expect(boutonsDEcriture(page)).toHaveLength(0)
   })

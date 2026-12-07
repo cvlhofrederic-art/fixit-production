@@ -129,9 +129,9 @@ export function ficheSansSecrets(fiche: Record<string, unknown>): Record<string,
 }
 
 /**
- * La fiche réduite à l'en-tête d'écran (CHAMPS_EN_TETE, lib/documents/identite-documents.ts, où « Mon profil » la
- * reconnaît) : ce qu'un compte sans droit sur les documents reçoit, de quoi afficher son entreprise dans l'application,
- * et rien de l'identité légale qu'il n'imprimera jamais.
+ * La fiche réduite à l'en-tête d'écran (CHAMPS_EN_TETE, lib/documents/identite-documents.ts, où le tableau de bord la
+ * reconnaît pour « Mon profil ») : ce qu'un compte sans droit sur les documents reçoit, de quoi afficher son entreprise
+ * dans l'application, et rien de l'identité légale qu'il n'imprimera jamais.
  */
 export function ficheEnTeteSeulement(fiche: Record<string, unknown>): Record<string, unknown> {
   const gardes = new Set<string>(CHAMPS_EN_TETE)

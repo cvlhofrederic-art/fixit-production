@@ -320,9 +320,9 @@ describe('un compte sans droit sur les documents garde son application', () => {
     ])
   })
 
-  // « Mon profil » reconnaît la fiche réduite pour ne pas montrer vide ce qui ne lui a pas été envoyé : la reconnaissance
-  // suit ce que le serveur envoie, colonne pour colonne.
-  it('« Mon profil » reconnaît la fiche réduite à l’en-tête, et elle seule', () => {
+  // Le tableau de bord reconnaît à la lecture la fiche réduite, pour que Mon profil ne montre pas vide ce qui n'a pas été
+  // envoyé : la reconnaissance suit ce que le serveur envoie, colonne pour colonne.
+  it('le tableau de bord reconnaît la fiche réduite à l’en-tête, et elle seule', () => {
     const fiche = {
       id: FICHE, user_id: SOCIETE, company_name: 'X', logo_url: null, language: 'pt', legal_form: 'Lda.',
       email: 'x@y.test', phone: '+351', intervention_zones: null, iban: 'PT50',

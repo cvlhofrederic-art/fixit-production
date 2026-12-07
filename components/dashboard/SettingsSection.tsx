@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { redimensionnerImage } from '@/lib/images/redimensionner-image'
 import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
-import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
@@ -40,6 +40,12 @@ interface SettingsSectionProps {
    * lien de réservation restent à lui. Absent : modifiable, comme avant.
    */
   ficheModifiable?: boolean
+  /**
+   * Vrai quand le serveur n'a envoyé que l'en-tête de la fiche de la société (estFicheEnTeteSeulement : salarié sans
+   * droit sur les documents ni sur la fiche), décidé par la page à la lecture : ce qui n'a pas été transmis n'est pas
+   * affiché, et la page reste en lecture seule. Absent : faux.
+   */
+  ficheEnTeteSeulement?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -1051,7 +1057,7 @@ function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
 
 export default function SettingsSection({
   artisan, initials, orgRole, settingsForm, setSettingsForm,
-  savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true,
+  savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
   profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
@@ -1066,8 +1072,9 @@ export default function SettingsSection({
   // Salarié sans droit sur les documents (ouvrier, chef de chantier…) : le serveur ne lui envoie que l'en-tête de la
   // fiche de sa société (nom, logo), et jamais à un compte qui pourrait la modifier. Ce qu'il n'a pas reçu n'est pas
   // affiché, plutôt que montré vide comme si la société ne l'avait pas renseigné ; et la page reste en lecture seule
-  // même si les droits lus par le navigateur disaient le contraire.
-  const masquerNonTransmis = estFicheEnTeteSeulement(artisan)
+  // même si les droits lus par le navigateur disaient le contraire. La page en décide à la lecture de la fiche : un
+  // écran qui complète ensuite `artisan` (Horaires y remet la présentation de la société) n'y change rien.
+  const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
   const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`

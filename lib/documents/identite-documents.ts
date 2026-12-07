@@ -50,7 +50,9 @@ export const CHAMPS_EN_TETE = ['id', 'user_id', 'company_name', 'logo_url', 'lan
  * Vrai pour la fiche d'en-tête d'un salarié sans droit sur les documents (ouvrier, chef de chantier…) : le serveur ne
  * lui a envoyé ni coordonnées, ni mentions légales, ni assurance, ni réglages. Un écran ne doit pas montrer ces valeurs
  * absentes comme des champs vides de la société. Reconnue à ce qu'elle ne porte que les colonnes de l'en-tête et la
- * fiche de la société (`fiche_societe_id`, posée par le tableau de bord).
+ * fiche de la société (`fiche_societe_id`, posée par le tableau de bord). À appliquer à la fiche telle qu'elle est
+ * reçue : un écran peut ensuite compléter `artisan` (Horaires y remet la présentation), le tableau de bord en décide
+ * donc à la lecture.
  */
 export function estFicheEnTeteSeulement(artisan: Artisan | null | undefined): boolean {
   if (!artisan || !estSousCompteSociete(artisan)) return false
