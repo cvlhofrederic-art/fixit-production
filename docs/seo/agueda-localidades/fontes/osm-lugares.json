@@ -1,0 +1,1818 @@
+{
+ "fonte": "OpenStreetMap via Overpass API : place=* et landuse=industrial nommés dans chaque freguesia (relations admin_level=8 du município de Águeda)",
+ "consultado": "2026-12-06",
+ "licenca": "© OpenStreetMap contributors, Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright",
+ "nota": "freguesias = polygones OSM qui contiennent le nœud (ou que touche la voie, pour les zones d’activités, d’où plusieurs freguesias possibles).",
+ "lugares": [
+  {
+   "osm": "node/1135471995",
+   "nome": "São Martinho",
+   "tipo": "locality",
+   "lat": 40.53855,
+   "lon": -8.4151,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1334100974",
+   "nome": "Povoa de Baixo",
+   "tipo": "hamlet",
+   "lat": 40.52327,
+   "lon": -8.38314,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1345924873",
+   "nome": "Aguada de Cima",
+   "tipo": "town",
+   "lat": 40.51695,
+   "lon": -8.41582,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1362176892",
+   "nome": "Almas da Areosa",
+   "tipo": "hamlet",
+   "lat": 40.50974,
+   "lon": -8.43283,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1668155462",
+   "nome": "Cadaval",
+   "tipo": "hamlet",
+   "lat": 40.51363,
+   "lon": -8.35732,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1668155463",
+   "nome": "Corça",
+   "tipo": "locality",
+   "lat": 40.51676,
+   "lon": -8.35564,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1668155464",
+   "nome": "Póvoa de São Domingos",
+   "tipo": "hamlet",
+   "lat": 40.51754,
+   "lon": -8.35983,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/1795164607",
+   "nome": "Agualdalte",
+   "tipo": "hamlet",
+   "lat": 40.50683,
+   "lon": -8.39347,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/4476721230",
+   "nome": "Bustelo",
+   "tipo": "hamlet",
+   "lat": 40.51199,
+   "lon": -8.38836,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/4476721231",
+   "nome": "Aguadalte",
+   "tipo": "hamlet",
+   "lat": 40.50586,
+   "lon": -8.39368,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "node/7712210686",
+   "nome": "Carvalhitos",
+   "tipo": "locality",
+   "lat": 40.54201,
+   "lon": -8.42247,
+   "freguesias": [
+    "Aguada de Cima"
+   ]
+  },
+  {
+   "osm": "way/98962656",
+   "nome": "Parque Empresarial do Casarão",
+   "tipo": "industrial",
+   "lat": 40.54896,
+   "lon": -8.39873,
+   "freguesias": [
+    "Aguada de Cima",
+    "Belazaima do Chão",
+    "Borralha"
+   ]
+  },
+  {
+   "osm": "way/164427579",
+   "nome": "Espaço Atividades Economicas EN1 Sul",
+   "tipo": "industrial",
+   "lat": 40.53491,
+   "lon": -8.44615,
+   "freguesias": [
+    "Aguada de Cima",
+    "Borralha",
+    "Recardães e Espinhel",
+    "Aguada de Baixo",
+    "Barrô"
+   ]
+  },
+  {
+   "osm": "node/695120627",
+   "nome": "Fermentelos",
+   "tipo": "town",
+   "lat": 40.56912,
+   "lon": -8.52583,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "node/10536748367",
+   "nome": "Coção",
+   "tipo": "locality",
+   "lat": 40.57103,
+   "lon": -8.53542,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "node/10536748368",
+   "nome": "Porto da Minhoteira",
+   "tipo": "locality",
+   "lat": 40.57589,
+   "lon": -8.52298,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "node/10536748369",
+   "nome": "Cepo Mouro",
+   "tipo": "locality",
+   "lat": 40.57542,
+   "lon": -8.53093,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "node/10536748370",
+   "nome": "Bico",
+   "tipo": "locality",
+   "lat": 40.57612,
+   "lon": -8.53605,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "way/164427572",
+   "nome": "Espaço de Atividades Economicas de Fermentelos",
+   "tipo": "industrial",
+   "lat": 40.558,
+   "lon": -8.54688,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "way/239250266",
+   "nome": "Zona Industrial de Oiã",
+   "tipo": "industrial",
+   "lat": 40.5538,
+   "lon": -8.55363,
+   "freguesias": [
+    "Fermentelos"
+   ]
+  },
+  {
+   "osm": "node/805603891",
+   "nome": "Carvoeiro",
+   "tipo": "hamlet",
+   "lat": 40.68189,
+   "lon": -8.4364,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1036608858",
+   "nome": "Macinhata do Vouga",
+   "tipo": "village",
+   "lat": 40.6554,
+   "lon": -8.45353,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1124130243",
+   "nome": "Sernada do Vouga",
+   "tipo": "hamlet",
+   "lat": 40.67278,
+   "lon": -8.45123,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1173980084",
+   "nome": "Alombada",
+   "tipo": "hamlet",
+   "lat": 40.68123,
+   "lon": -8.40831,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1173980085",
+   "nome": "Chãs",
+   "tipo": "hamlet",
+   "lat": 40.67448,
+   "lon": -8.42076,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1226237825",
+   "nome": "Beco",
+   "tipo": "hamlet",
+   "lat": 40.65195,
+   "lon": -8.43935,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1231383581",
+   "nome": "Cavada Nova",
+   "tipo": "hamlet",
+   "lat": 40.67887,
+   "lon": -8.47046,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382681",
+   "nome": "Jafafe",
+   "tipo": "hamlet",
+   "lat": 40.66867,
+   "lon": -8.45884,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1260352981",
+   "nome": "Lameiro",
+   "tipo": "hamlet",
+   "lat": 40.64594,
+   "lon": -8.46647,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1260352984",
+   "nome": "Mesa",
+   "tipo": "hamlet",
+   "lat": 40.64187,
+   "lon": -8.46053,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1260352987",
+   "nome": "Serém",
+   "tipo": "hamlet",
+   "lat": 40.65619,
+   "lon": -8.47357,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/6798757529",
+   "nome": "Cavadas de Cima",
+   "tipo": "hamlet",
+   "lat": 40.64026,
+   "lon": -8.44885,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/6798757530",
+   "nome": "Macida",
+   "tipo": "hamlet",
+   "lat": 40.63918,
+   "lon": -8.44397,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/8422802482",
+   "nome": "Moita",
+   "tipo": "hamlet",
+   "lat": 40.67115,
+   "lon": -8.39197,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/8422966829",
+   "nome": "Soutelo",
+   "tipo": "hamlet",
+   "lat": 40.66748,
+   "lon": -8.43649,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/13685326918",
+   "nome": "Foz",
+   "tipo": "hamlet",
+   "lat": 40.69052,
+   "lon": -8.41851,
+   "freguesias": [
+    "Macinhata do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382680",
+   "nome": "Arrancada do Vouga",
+   "tipo": "hamlet",
+   "lat": 40.61649,
+   "lon": -8.42981,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382684",
+   "nome": "Veiga",
+   "tipo": "hamlet",
+   "lat": 40.6104,
+   "lon": -8.42754,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382685",
+   "nome": "Paço",
+   "tipo": "hamlet",
+   "lat": 40.62317,
+   "lon": -8.43016,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382687",
+   "nome": "Brunhido",
+   "tipo": "hamlet",
+   "lat": 40.63111,
+   "lon": -8.43017,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1233382688",
+   "nome": "Valongo do Vouga",
+   "tipo": "town",
+   "lat": 40.6276,
+   "lon": -8.44373,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1260352978",
+   "nome": "Toural",
+   "tipo": "hamlet",
+   "lat": 40.62547,
+   "lon": -8.4569,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1260352989",
+   "nome": "Carvalhal da Portela",
+   "tipo": "hamlet",
+   "lat": 40.63563,
+   "lon": -8.45211,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1421415607",
+   "nome": "Covão",
+   "tipo": "hamlet",
+   "lat": 40.60205,
+   "lon": -8.44414,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1421415609",
+   "nome": "Aguieira",
+   "tipo": "hamlet",
+   "lat": 40.61179,
+   "lon": -8.43802,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1421415610",
+   "nome": "Vale das Figueiras",
+   "tipo": "hamlet",
+   "lat": 40.60932,
+   "lon": -8.4493,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1421415611",
+   "nome": "Cumeada",
+   "tipo": "hamlet",
+   "lat": 40.60771,
+   "lon": -8.43764,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1454178493",
+   "nome": "Junqueiro",
+   "tipo": "locality",
+   "lat": 40.61841,
+   "lon": -8.38755,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/5395918700",
+   "nome": "Redonda",
+   "tipo": "hamlet",
+   "lat": 40.65332,
+   "lon": -8.41847,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/6798757528",
+   "nome": "Cavadas de Baixo",
+   "tipo": "hamlet",
+   "lat": 40.63665,
+   "lon": -8.44779,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/7453536463",
+   "nome": "Carvalhosa",
+   "tipo": "hamlet",
+   "lat": 40.61857,
+   "lon": -8.44934,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/7453765887",
+   "nome": "Santa Rita",
+   "tipo": "hamlet",
+   "lat": 40.62306,
+   "lon": -8.45029,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/7559830203",
+   "nome": "Cadaveira",
+   "tipo": "hamlet",
+   "lat": 40.63621,
+   "lon": -8.37741,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/8422973762",
+   "nome": "Moitedo",
+   "tipo": "hamlet",
+   "lat": 40.65211,
+   "lon": -8.38174,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/8974416354",
+   "nome": "Quinta da Loba",
+   "tipo": "neighbourhood",
+   "lat": 40.61929,
+   "lon": -8.41299,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "node/13130275429",
+   "nome": "Sobreiro",
+   "tipo": "hamlet",
+   "lat": 40.62353,
+   "lon": -8.39936,
+   "freguesias": [
+    "Valongo do Vouga"
+   ]
+  },
+  {
+   "osm": "way/164427582",
+   "nome": "Espaço Atividades Económicas EN1 Norte",
+   "tipo": "industrial",
+   "lat": 40.59159,
+   "lon": -8.46041,
+   "freguesias": [
+    "Valongo do Vouga",
+    "Águeda",
+    "Recardães e Espinhel",
+    "Trofa, Segadães e Lamas do Vouga",
+    "Travassô e Óis da Ribeira"
+   ]
+  },
+  {
+   "osm": "node/1083002640",
+   "nome": "Belazaima do Chão",
+   "tipo": "village",
+   "lat": 40.53292,
+   "lon": -8.36607,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/1227273300",
+   "nome": "Feridouro",
+   "tipo": "locality",
+   "lat": 40.53229,
+   "lon": -8.34412,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/1419945759",
+   "nome": "Alvarim",
+   "tipo": "hamlet",
+   "lat": 40.54079,
+   "lon": -8.38707,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/1782054927",
+   "nome": "Cabeço Santo",
+   "tipo": "locality",
+   "lat": 40.52654,
+   "lon": -8.3273,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/1782434989",
+   "nome": "Belazaima a Velha",
+   "tipo": "locality",
+   "lat": 40.51594,
+   "lon": -8.32882,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/1783115669",
+   "nome": "Cêpos",
+   "tipo": "hamlet",
+   "lat": 40.50937,
+   "lon": -8.32166,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/11766785174",
+   "nome": "Póvoa de Vale do Trigo",
+   "tipo": "hamlet",
+   "lat": 40.52255,
+   "lon": -8.37219,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "way/164427581",
+   "nome": "Espaço Atividades Economicas",
+   "tipo": "industrial",
+   "lat": 40.52872,
+   "lon": -8.37335,
+   "freguesias": [
+    "Belazaima do Chão"
+   ]
+  },
+  {
+   "osm": "node/999534952",
+   "nome": "Borralha",
+   "tipo": "village",
+   "lat": 40.5587,
+   "lon": -8.43793,
+   "freguesias": [
+    "Borralha"
+   ]
+  },
+  {
+   "osm": "node/1190128401",
+   "nome": "Candam",
+   "tipo": "hamlet",
+   "lat": 40.55845,
+   "lon": -8.41343,
+   "freguesias": [
+    "Borralha"
+   ]
+  },
+  {
+   "osm": "node/1006497875",
+   "nome": "Assequins",
+   "tipo": "neighbourhood",
+   "lat": 40.57308,
+   "lon": -8.43298,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1006505190",
+   "nome": "Paredes",
+   "tipo": "locality",
+   "lat": 40.57505,
+   "lon": -8.45454,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1006656998",
+   "nome": "Ameal",
+   "tipo": "locality",
+   "lat": 40.57942,
+   "lon": -8.43275,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1006657002",
+   "nome": "Alagoa Oriente",
+   "tipo": "hamlet",
+   "lat": 40.59361,
+   "lon": -8.44949,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1016498025",
+   "nome": "Ninho d'Águia",
+   "tipo": "locality",
+   "lat": 40.58359,
+   "lon": -8.44223,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1092573851",
+   "nome": "Bolfiar",
+   "tipo": "hamlet",
+   "lat": 40.56327,
+   "lon": -8.39675,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1092575157",
+   "nome": "Raivo",
+   "tipo": "hamlet",
+   "lat": 40.56403,
+   "lon": -8.40999,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1092576204",
+   "nome": "Alhandra",
+   "tipo": "hamlet",
+   "lat": 40.56391,
+   "lon": -8.41958,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1127166190",
+   "nome": "Catraia de Assequins",
+   "tipo": "hamlet",
+   "lat": 40.57191,
+   "lon": -8.42475,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1127171130",
+   "nome": "Giesteira",
+   "tipo": "hamlet",
+   "lat": 40.59061,
+   "lon": -8.39658,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1136461788",
+   "nome": "Gravanço",
+   "tipo": "hamlet",
+   "lat": 40.58694,
+   "lon": -8.43009,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1148080618",
+   "nome": "Rio Covo",
+   "tipo": "hamlet",
+   "lat": 40.57945,
+   "lon": -8.39991,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1156965137",
+   "nome": "Vale Domingos",
+   "tipo": "hamlet",
+   "lat": 40.5844,
+   "lon": -8.42448,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1156965488",
+   "nome": "Vale Sobreirinho",
+   "tipo": "hamlet",
+   "lat": 40.59113,
+   "lon": -8.42447,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1226701949",
+   "nome": "Cimo da Aldeia",
+   "tipo": "hamlet",
+   "lat": 40.56696,
+   "lon": -8.39462,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1278022490",
+   "nome": "Vale d´Erva",
+   "tipo": "hamlet",
+   "lat": 40.5814,
+   "lon": -8.45813,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1278022504",
+   "nome": "Vale Verde",
+   "tipo": "hamlet",
+   "lat": 40.5813,
+   "lon": -8.45261,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1421322727",
+   "nome": "Raso de Paredes",
+   "tipo": "locality",
+   "lat": 40.58468,
+   "lon": -8.46383,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1998712844",
+   "nome": "Quinta do Atalho",
+   "tipo": "hamlet",
+   "lat": 40.56192,
+   "lon": -8.44787,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/2558383539",
+   "nome": "Águeda",
+   "tipo": "city",
+   "lat": 40.5785,
+   "lon": -8.4438,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/2922647788",
+   "nome": "Barril",
+   "tipo": "neighbourhood",
+   "lat": 40.57251,
+   "lon": -8.44905,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/3510395385",
+   "nome": "Pessegueiro",
+   "tipo": "neighbourhood",
+   "lat": 40.57355,
+   "lon": -8.44212,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/3669228391",
+   "nome": "Maçoida",
+   "tipo": "hamlet",
+   "lat": 40.60577,
+   "lon": -8.3853,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/3671591425",
+   "nome": "Sardão",
+   "tipo": "neighbourhood",
+   "lat": 40.56435,
+   "lon": -8.44568,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/3833204204",
+   "nome": "Outeiro",
+   "tipo": "neighbourhood",
+   "lat": 40.57376,
+   "lon": -8.44329,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/4759502395",
+   "nome": "Caldeireiro",
+   "tipo": "neighbourhood",
+   "lat": 40.57689,
+   "lon": -8.45016,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/5050625832",
+   "nome": "Venda Nova",
+   "tipo": "neighbourhood",
+   "lat": 40.5742,
+   "lon": -8.44709,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/5318461147",
+   "nome": "São Pedro",
+   "tipo": "neighbourhood",
+   "lat": 40.5759,
+   "lon": -8.43701,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "way/164427575",
+   "nome": "Espaço Atividades Economicas da Giesteira",
+   "tipo": "industrial",
+   "lat": 40.58187,
+   "lon": -8.41177,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "way/164427580",
+   "nome": "Espaço Atividades Economicas EN1 Norte",
+   "tipo": "industrial",
+   "lat": 40.5916,
+   "lon": -8.44229,
+   "freguesias": [
+    "Águeda"
+   ]
+  },
+  {
+   "osm": "node/1183257830",
+   "nome": "Á-dos-Ferreiros",
+   "tipo": "hamlet",
+   "lat": 40.62221,
+   "lon": -8.3793,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1183273226",
+   "nome": "Ventoso",
+   "tipo": "hamlet",
+   "lat": 40.64061,
+   "lon": -8.34708,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1227316509",
+   "nome": "Salgueiro",
+   "tipo": "hamlet",
+   "lat": 40.6259,
+   "lon": -8.29874,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1227318565",
+   "nome": "Cabeça de Cão",
+   "tipo": "hamlet",
+   "lat": 40.6251,
+   "lon": -8.3166,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1228950272",
+   "nome": "Rio de Maças",
+   "tipo": "locality",
+   "lat": 40.60659,
+   "lon": -8.29912,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1228962743",
+   "nome": "Macieira de Alcoba",
+   "tipo": "village",
+   "lat": 40.62083,
+   "lon": -8.27418,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1228966271",
+   "nome": "Lourizela",
+   "tipo": "hamlet",
+   "lat": 40.64089,
+   "lon": -8.31717,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1228966288",
+   "nome": "Vale do Lobo",
+   "tipo": "hamlet",
+   "lat": 40.60832,
+   "lon": -8.34876,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1228966305",
+   "nome": "Préstimo",
+   "tipo": "village",
+   "lat": 40.62543,
+   "lon": -8.33648,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1240453680",
+   "nome": "Urgueira",
+   "tipo": "hamlet",
+   "lat": 40.61542,
+   "lon": -8.24846,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1406166418",
+   "nome": "Carvalhal",
+   "tipo": "hamlet",
+   "lat": 40.59927,
+   "lon": -8.30819,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1454312812",
+   "nome": "Sernada",
+   "tipo": "hamlet",
+   "lat": 40.60742,
+   "lon": -8.37378,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1454312820",
+   "nome": "Casal",
+   "tipo": "hamlet",
+   "lat": 40.61659,
+   "lon": -8.36508,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1454312831",
+   "nome": "Cambra",
+   "tipo": "hamlet",
+   "lat": 40.61067,
+   "lon": -8.36537,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1463478190",
+   "nome": "Pousadas",
+   "tipo": "hamlet",
+   "lat": 40.61877,
+   "lon": -8.32034,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/1750713655",
+   "nome": "Chousinha",
+   "tipo": "hamlet",
+   "lat": 40.63163,
+   "lon": -8.34816,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/4265416408",
+   "nome": "Vale de Égua",
+   "tipo": "hamlet",
+   "lat": 40.6439,
+   "lon": -8.30102,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/4265416409",
+   "nome": "Sernadinha",
+   "tipo": "hamlet",
+   "lat": 40.6034,
+   "lon": -8.34746,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/5524624574",
+   "nome": "Bairro Doutor Correia de Sousa",
+   "tipo": "neighbourhood",
+   "lat": 40.62906,
+   "lon": -8.37188,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/8423123287",
+   "nome": "Barrosa",
+   "tipo": "hamlet",
+   "lat": 40.6217,
+   "lon": -8.3419,
+   "freguesias": [
+    "Préstimo e Macieira de Alcoba"
+   ]
+  },
+  {
+   "osm": "node/999534955",
+   "nome": "Recardães",
+   "tipo": "village",
+   "lat": 40.5688,
+   "lon": -8.46183,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1125625914",
+   "nome": "Espinhel",
+   "tipo": "village",
+   "lat": 40.56887,
+   "lon": -8.49007,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1264773451",
+   "nome": "Vascos",
+   "tipo": "hamlet",
+   "lat": 40.56583,
+   "lon": -8.48083,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1264773454",
+   "nome": "Crasto de São Jorge",
+   "tipo": "hamlet",
+   "lat": 40.56582,
+   "lon": -8.47675,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1264773456",
+   "nome": "Crasto d´Alem",
+   "tipo": "hamlet",
+   "lat": 40.56231,
+   "lon": -8.47903,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1277325154",
+   "nome": "Piedade",
+   "tipo": "hamlet",
+   "lat": 40.55774,
+   "lon": -8.49106,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1278188023",
+   "nome": "Paradela",
+   "tipo": "hamlet",
+   "lat": 40.54782,
+   "lon": -8.48749,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1428369238",
+   "nome": "Quinta do Morangal",
+   "tipo": "hamlet",
+   "lat": 40.56279,
+   "lon": -8.48854,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1798327235",
+   "nome": "Casal d'Álvaro",
+   "tipo": "hamlet",
+   "lat": 40.58078,
+   "lon": -8.48562,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2401416520",
+   "nome": "Póvoa da Carvalha",
+   "tipo": "neighbourhood",
+   "lat": 40.55871,
+   "lon": -8.46039,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2401416521",
+   "nome": "Póvoa da Igreja",
+   "tipo": "neighbourhood",
+   "lat": 40.56415,
+   "lon": -8.46399,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2401416522",
+   "nome": "Quinta do Barão",
+   "tipo": "hamlet",
+   "lat": 40.56095,
+   "lon": -8.46189,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2401416523",
+   "nome": "Ferreirós",
+   "tipo": "neighbourhood",
+   "lat": 40.5574,
+   "lon": -8.47181,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2401416524",
+   "nome": "Póvoa das Laceiras",
+   "tipo": "neighbourhood",
+   "lat": 40.56047,
+   "lon": -8.46946,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/2933504490",
+   "nome": "Pista do Salgueiró",
+   "tipo": "locality",
+   "lat": 40.58712,
+   "lon": -8.47328,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/4265416430",
+   "nome": "Oronhe",
+   "tipo": "hamlet",
+   "lat": 40.57527,
+   "lon": -8.47779,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/4265416431",
+   "nome": "Casainho de Baixo",
+   "tipo": "hamlet",
+   "lat": 40.57339,
+   "lon": -8.47121,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/4759502394",
+   "nome": "Raso de Paredes",
+   "tipo": "neighbourhood",
+   "lat": 40.58147,
+   "lon": -8.46298,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/5050625831",
+   "nome": "Além da Ponte",
+   "tipo": "neighbourhood",
+   "lat": 40.56987,
+   "lon": -8.44867,
+   "freguesias": [
+    "Recardães e Espinhel"
+   ]
+  },
+  {
+   "osm": "node/1016469825",
+   "nome": "Lamas do Vouga",
+   "tipo": "village",
+   "lat": 40.63497,
+   "lon": -8.47166,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1030189857",
+   "nome": "Trofa",
+   "tipo": "village",
+   "lat": 40.61167,
+   "lon": -8.47665,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1030206848",
+   "nome": "Mourisca do Vouga",
+   "tipo": "town",
+   "lat": 40.60714,
+   "lon": -8.46436,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1205012423",
+   "nome": "Pedaçães",
+   "tipo": "hamlet",
+   "lat": 40.62523,
+   "lon": -8.46994,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1278022519",
+   "nome": "Barrosinhas",
+   "tipo": "hamlet",
+   "lat": 40.59663,
+   "lon": -8.46114,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1753796959",
+   "nome": "Fontinha",
+   "tipo": "hamlet",
+   "lat": 40.60495,
+   "lon": -8.50102,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1753796968",
+   "nome": "Segadães",
+   "tipo": "village",
+   "lat": 40.60635,
+   "lon": -8.48846,
+   "freguesias": [
+    "Trofa, Segadães e Lamas do Vouga"
+   ]
+  },
+  {
+   "osm": "node/999532254",
+   "nome": "Travassô",
+   "tipo": "village",
+   "lat": 40.59952,
+   "lon": -8.51302,
+   "freguesias": [
+    "Travassô e Óis da Ribeira"
+   ]
+  },
+  {
+   "osm": "node/1225879959",
+   "nome": "Óis da Ribeira",
+   "tipo": "village",
+   "lat": 40.58239,
+   "lon": -8.50364,
+   "freguesias": [
+    "Travassô e Óis da Ribeira"
+   ]
+  },
+  {
+   "osm": "way/164427574",
+   "nome": "Espaço Atividades Economicas de Travassô",
+   "tipo": "industrial",
+   "lat": 40.59438,
+   "lon": -8.489,
+   "freguesias": [
+    "Travassô e Óis da Ribeira"
+   ]
+  },
+  {
+   "osm": "node/1218787478",
+   "nome": "Aguada de Baixo",
+   "tipo": "village",
+   "lat": 40.51047,
+   "lon": -8.45196,
+   "freguesias": [
+    "Aguada de Baixo"
+   ]
+  },
+  {
+   "osm": "node/1354226474",
+   "nome": "Landiosa",
+   "tipo": "hamlet",
+   "lat": 40.51799,
+   "lon": -8.45418,
+   "freguesias": [
+    "Aguada de Baixo"
+   ]
+  },
+  {
+   "osm": "node/1358443928",
+   "nome": "Alto da Povoa",
+   "tipo": "hamlet",
+   "lat": 40.50397,
+   "lon": -8.45222,
+   "freguesias": [
+    "Aguada de Baixo"
+   ]
+  },
+  {
+   "osm": "node/1223716522",
+   "nome": "Barrô",
+   "tipo": "village",
+   "lat": 40.53698,
+   "lon": -8.47065,
+   "freguesias": [
+    "Barrô"
+   ]
+  },
+  {
+   "osm": "way/164427578",
+   "nome": "Espaço Atividades Economicas",
+   "tipo": "industrial",
+   "lat": 40.52386,
+   "lon": -8.4542,
+   "freguesias": [
+    "Barrô"
+   ]
+  },
+  {
+   "osm": "node/1334108033",
+   "nome": "Lousa",
+   "tipo": "hamlet",
+   "lat": 40.51226,
+   "lon": -8.28876,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1334108091",
+   "nome": "Sobreira",
+   "tipo": "hamlet",
+   "lat": 40.52236,
+   "lon": -8.30019,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1406166413",
+   "nome": "Bertufo",
+   "tipo": "hamlet",
+   "lat": 40.58017,
+   "lon": -8.3087,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1406166414",
+   "nome": "Alcafaz",
+   "tipo": "hamlet",
+   "lat": 40.57581,
+   "lon": -8.32369,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1406166417",
+   "nome": "Corga da Serra",
+   "tipo": "hamlet",
+   "lat": 40.58604,
+   "lon": -8.30691,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1596083724",
+   "nome": "Foz",
+   "tipo": "hamlet",
+   "lat": 40.54948,
+   "lon": -8.3216,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1596083725",
+   "nome": "Caselho",
+   "tipo": "hamlet",
+   "lat": 40.56277,
+   "lon": -8.3223,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1596083726",
+   "nome": "Povinha",
+   "tipo": "hamlet",
+   "lat": 40.55293,
+   "lon": -8.3228,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1783136906",
+   "nome": "Lázaro",
+   "tipo": "hamlet",
+   "lat": 40.51762,
+   "lon": -8.30501,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/3715331001",
+   "nome": "Vila Mendo",
+   "tipo": "hamlet",
+   "lat": 40.54431,
+   "lon": -8.31756,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/3715331002",
+   "nome": "Lomba",
+   "tipo": "hamlet",
+   "lat": 40.53955,
+   "lon": -8.31517,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/3715333156",
+   "nome": "Guistola",
+   "tipo": "hamlet",
+   "lat": 40.53376,
+   "lon": -8.31171,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/3715333157",
+   "nome": "Guistolinha",
+   "tipo": "hamlet",
+   "lat": 40.53178,
+   "lon": -8.30664,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/3715333158",
+   "nome": "Felgueira",
+   "tipo": "hamlet",
+   "lat": 40.52577,
+   "lon": -8.28652,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/4034601589",
+   "nome": "Agadão",
+   "tipo": "village",
+   "lat": 40.5412,
+   "lon": -8.31567,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "way/164427577",
+   "nome": "Espaço Atividades Economicas",
+   "tipo": "industrial",
+   "lat": 40.57571,
+   "lon": -8.33196,
+   "freguesias": [
+    "Agadão"
+   ]
+  },
+  {
+   "osm": "node/1092561640",
+   "nome": "Igreja",
+   "tipo": "hamlet",
+   "lat": 40.5686,
+   "lon": -8.36698,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1263741497",
+   "nome": "Falgoselhe",
+   "tipo": "hamlet",
+   "lat": 40.56275,
+   "lon": -8.352,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1263741508",
+   "nome": "Castanheira do Vouga",
+   "tipo": "village",
+   "lat": 40.5891,
+   "lon": -8.36034,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1263741510",
+   "nome": "Massadas",
+   "tipo": "hamlet",
+   "lat": 40.57775,
+   "lon": -8.36522,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1295082633",
+   "nome": "Falgueirinho",
+   "tipo": "locality",
+   "lat": 40.60491,
+   "lon": -8.33678,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1295795895",
+   "nome": "Serra de Cima",
+   "tipo": "hamlet",
+   "lat": 40.60812,
+   "lon": -8.31961,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1295795937",
+   "nome": "Vale da Galega",
+   "tipo": "hamlet",
+   "lat": 40.57066,
+   "lon": -8.37069,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1295795943",
+   "nome": "Serra de Baixo",
+   "tipo": "hamlet",
+   "lat": 40.59934,
+   "lon": -8.32803,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1371060107",
+   "nome": "Falgarosa",
+   "tipo": "hamlet",
+   "lat": 40.54578,
+   "lon": -8.35944,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1406166412",
+   "nome": "Avelal de Baixo",
+   "tipo": "hamlet",
+   "lat": 40.58703,
+   "lon": -8.33518,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1406166415",
+   "nome": "Avelal de Cima",
+   "tipo": "hamlet",
+   "lat": 40.58838,
+   "lon": -8.3281,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1419499698",
+   "nome": "Fontao",
+   "tipo": "locality",
+   "lat": 40.57329,
+   "lon": -8.34827,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  },
+  {
+   "osm": "node/1419499699",
+   "nome": "Talhada",
+   "tipo": "hamlet",
+   "lat": 40.57186,
+   "lon": -8.35582,
+   "freguesias": [
+    "Castanheira do Vouga"
+   ]
+  }
+ ]
+}
