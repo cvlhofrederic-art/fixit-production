@@ -68,6 +68,13 @@ export const RATTACHES_CLOTURE_MAX_QR = 50
 /** Longueur comptée comme char_length de PostgreSQL (un émoji = un caractère). */
 export const longueurCommentaireClotureQr = (texte: string): number => Array.from(texte).length
 
+/**
+ * Saisie bornée à COMMENTAIRE_CLOTURE_MAX_QR caractères, comptés comme le compteur de l'écran et comme la base : le
+ * champ s'arrête à « 1000 / 1000 », jamais avant (maxLength compte des unités UTF-16 : un émoji en vaut deux).
+ */
+export const bornerCommentaireClotureQr = (texte: string): string =>
+  longueurCommentaireClotureQr(texte) <= COMMENTAIRE_CLOTURE_MAX_QR ? texte : Array.from(texte).slice(0, COMMENTAIRE_CLOTURE_MAX_QR).join('')
+
 // Séparateurs de ligne et de paragraphe Unicode : ramenés à un retour à la ligne.
 const SEPARATEURS_DE_LIGNE = /[\p{Zl}\p{Zp}]/gu
 // Tout caractère de contrôle sauf le retour à la ligne (tabulation comprise) : remplacé par une espace.
@@ -116,6 +123,9 @@ export const TEXTES_PANNEAU_CLOTURE_QR = {
   unRattacheReste: '1 signalement rattaché à celui-ci reste ouvert.',
   plusieursRattachesRestent: '{n} signalements rattachés à celui-ci restent ouverts.',
   rattachesInconnusRestent: 'Les signalements rattachés à celui-ci, s’il y en a, restent ouverts.',
+  // Plafond d'une clôture atteint (RATTACHES_CLOTURE_MAX_QR) : il peut y en avoir d'autres, que cette clôture n'emporte pas.
+  plafondRattaches: 'Au moins {n} signalements rattachés à celui-ci sont encore ouverts : les {n} premiers seront clôturés aussi, avec le même statut ; les suivants resteront ouverts.',
+  plafondRattachesRestent: 'Au moins {n} signalements rattachés à celui-ci restent ouverts.',
   // Liste des rattachés sous la phrase : son nom accessible, et le numéro de chacun (« n° 6A000000 »).
   listeRattaches: 'Signalements rattachés encore ouverts',
   numeroRattache: 'n° {numero}',
@@ -153,13 +163,15 @@ export function etatEmailClotureQr(cloture: ClotureSignalementQr | null | undefi
 /**
  * Phrase sur les signalements rattachés encore ouverts : null s'il n'y en a aucun ; phrase générale quand leur nombre
  * n'a pas pu être lu (null). « terminee » : la clôture les emporte, le gestionnaire doit le savoir avant de confirmer ;
- * « annulee » : ils restent ouverts, il doit savoir qu'il lui reste à les traiter.
+ * « annulee » : ils restent ouverts, il doit savoir qu'il lui reste à les traiter. Plafond atteint (le serveur n'en
+ * rend et n'en clôture pas plus) : « au moins 50 », et les suivants resteront ouverts.
  */
 export function texteRattachesClotureQr(nombre: number | null, statut: StatutClotureQr): string | null {
   const t = TEXTES_PANNEAU_CLOTURE_QR
   const emportes = clotureEmporteRattachesQr(statut)
   if (nombre === null) return emportes ? t.rattachesInconnus : t.rattachesInconnusRestent
   if (nombre <= 0) return null
+  if (nombre >= RATTACHES_CLOTURE_MAX_QR) return remplir(emportes ? t.plafondRattaches : t.plafondRattachesRestent, { n: RATTACHES_CLOTURE_MAX_QR })
   if (nombre === 1) return emportes ? t.unRattache : t.unRattacheReste
   return (emportes ? t.plusieursRattaches : t.plusieursRattachesRestent).replace('{n}', String(nombre))
 }

@@ -8,8 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   COLONNES_CLOTURE_QR, COMMENTAIRE_CLOTURE_MAX_QR, ERREURS_EMAIL_CLOTURE_QR, RATTACHES_CLOTURE_MAX_QR, STATUTS_CLOTURE_QR, TEXTES_ETAT_EMAIL_CLOTURE_QR,
-  TEXTES_PANNEAU_CLOTURE_QR, bornerErreurEmailClotureQr, clotureEmporteRattachesQr, estStatutClotureQr, etatEmailClotureQr, nettoyerCommentaireClotureQr,
-  raisonEmailClotureQr, texteRattachesClotureQr,
+  TEXTES_PANNEAU_CLOTURE_QR, bornerCommentaireClotureQr, bornerErreurEmailClotureQr, clotureEmporteRattachesQr, estStatutClotureQr, etatEmailClotureQr,
+  longueurCommentaireClotureQr, nettoyerCommentaireClotureQr, raisonEmailClotureQr, texteRattachesClotureQr,
 } from '@/lib/vitfixsignal/cloture'
 import { STATUTS_OUVERTS_QR, STATUTS_SIGNALEMENT_QR } from '@/lib/vitfixsignal/types'
 import { statutSignalementQrSchema } from '@/lib/validation'
@@ -124,6 +124,30 @@ describe('textes du panneau de clôture', () => {
     expect(texteRattachesClotureQr(1, 'annulee')).toBe('1 signalement rattaché à celui-ci reste ouvert.')
     expect(texteRattachesClotureQr(4, 'annulee')).toBe('4 signalements rattachés à celui-ci restent ouverts.')
     expect(texteRattachesClotureQr(null, 'annulee')).toBe('Les signalements rattachés à celui-ci, s’il y en a, restent ouverts.')
+  })
+
+  it('plafond d’une clôture atteint (50) : « au moins 50 », et les suivants resteront ouverts ; en dessous, le nombre exact', () => {
+    expect(texteRattachesClotureQr(49, 'terminee')).toBe('49 signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.')
+    const plafond = 'Au moins 50 signalements rattachés à celui-ci sont encore ouverts : les 50 premiers seront clôturés aussi, avec le même statut ; les suivants resteront ouverts.'
+    expect(texteRattachesClotureQr(RATTACHES_CLOTURE_MAX_QR, 'terminee')).toBe(plafond)
+    expect(texteRattachesClotureQr(RATTACHES_CLOTURE_MAX_QR + 10, 'terminee')).toBe(plafond)
+    expect(texteRattachesClotureQr(49, 'annulee')).toBe('49 signalements rattachés à celui-ci restent ouverts.')
+    expect(texteRattachesClotureQr(RATTACHES_CLOTURE_MAX_QR, 'annulee')).toBe('Au moins 50 signalements rattachés à celui-ci restent ouverts.')
+  })
+
+  it('saisie du commentaire : bornée à 1 000 caractères comptés comme le compteur (un émoji = un), jamais avant', () => {
+    const court = 'Réparé ce matin. 🙂'
+    expect(bornerCommentaireClotureQr(court)).toBe(court)
+    // 1 000 émojis : 2 000 unités UTF-16 (maxLength aurait coupé à 500), mais 1 000 caractères — tout est gardé.
+    const mille = '🙂'.repeat(COMMENTAIRE_CLOTURE_MAX_QR)
+    expect(mille).toHaveLength(2 * COMMENTAIRE_CLOTURE_MAX_QR)
+    expect(longueurCommentaireClotureQr(mille)).toBe(COMMENTAIRE_CLOTURE_MAX_QR)
+    expect(bornerCommentaireClotureQr(mille)).toBe(mille)
+    // Au-delà : coupé à 1 000 caractères entiers, sans demi-émoji.
+    const trop = bornerCommentaireClotureQr(`${mille}🙂 suite`)
+    expect(trop).toBe(mille)
+    expect(bornerCommentaireClotureQr(`${'a'.repeat(999)}🙂🙂`)).toBe(`${'a'.repeat(999)}🙂`)
+    expect(bornerCommentaireClotureQr('a'.repeat(1200))).toHaveLength(COMMENTAIRE_CLOTURE_MAX_QR)
   })
 
   it('attente et envoi : des textes lisibles, pas des points de suspension seuls', () => {

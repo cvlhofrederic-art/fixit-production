@@ -19,8 +19,9 @@
 // déclarant par e-mail, commentaire facultatif, rattachés, Confirmer / Retour). Statut changé mais e-mail demandé
 // non parti : notification. Après toute clôture, l'appelant recharge sa liste (onCloture) : même suite qu'il y ait
 // des rattachés ou non. Panneau refermé : le clavier revient sur le bouton d'origine, ou, s'il a disparu (statut
-// changé), sur la ligne du statut en tête du détail. Sous l'état de la confirmation : l'état de l'e-mail de la
-// dernière clôture (envoyé le …, ou non envoyé et pourquoi, en mots simples) et le commentaire adressé au déclarant.
+// changé), sur la ligne du statut en tête du détail. Sous l'état de la confirmation, tant que le signalement est clos
+// (« terminee » ou « annulee » ; rouvert, ces lignes disparaissent) : l'état de l'e-mail de la dernière clôture (envoyé
+// le …, ou non envoyé et pourquoi, en mots simples) et le commentaire adressé au déclarant.
 
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -135,7 +136,9 @@ export default function DetailSignalementQr({
 
   // Vue d'un gestionnaire : jamais le texte d'une erreur d'envoi (le serveur ne le rend pas).
   const texteEmailNonEnvoye = vueGestionnaire ? EC.emailNonEnvoye : remplir(d.emailNonEnvoye, { erreur: s.emailErreur || '—' })
-  const etatEmailCloture = etatEmailClotureQr(s.cloture, dateHeureParis)
+  // L'e-mail de la dernière clôture ne se lit que sur un signalement clos : rouvert, il décrirait un état passé.
+  const clotureAffichee = estStatutClotureQr(s.statut) ? s.cloture : null
+  const etatEmailCloture = etatEmailClotureQr(clotureAffichee, dateHeureParis)
 
   return (
     <div className="space-y-4">
@@ -173,7 +176,7 @@ export default function DetailSignalementQr({
       )}
       <p className="text-sm text-[#555555]">{etatConfirmationQr(s)}</p>
       {etatEmailCloture && <p className="text-sm text-[#555555]">{etatEmailCloture}</p>}
-      {s.cloture?.commentaire && <p className="whitespace-pre-wrap text-sm text-[#555555]">{TE.commentaire} {s.cloture.commentaire}</p>}
+      {clotureAffichee?.commentaire && <p className="whitespace-pre-wrap text-sm text-[#555555]">{TE.commentaire} {clotureAffichee.commentaire}</p>}
 
       {(onInformer || oppositionDiffusion) && (
         <div className="space-y-3 border-t border-[#EFEFEF] pt-4">
