@@ -9,6 +9,7 @@ import {
 import { batimentDeLaListeQr } from './vitfixsignal/batiments'
 import { validerDomaineCabinetQr } from './vitfixsignal/gestionnaires'
 import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './vitfixsignal/logo'
+import { ADRESSE_CONSTAT_DDE_MAX, adresseConstatDdeValideQr } from './vitfixsignal/constat-dde/reglage'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
@@ -681,6 +682,19 @@ export const logoCabinetQrSchema = z.strictObject({
     .min(Math.ceil(LOGO_OCTETS_MIN_QR / 3) * 4, 'PNG trop court')
     .max(LOGO_BASE64_MAX_QR, 'PNG trop lourd (200 Kio au plus)')
     .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'PNG en base64 attendu'),
+})
+
+// Constat amiable dégât des eaux (décision du 07/12/2026), super admin : réglage complet d'un cabinet. Activer exige
+// l'adresse du cabinet et la déclaration de son accord écrit ; l'adresse tient sur une ligne (10 à 200 caractères).
+export const constatDdeCabinetQrSchema = z.strictObject({
+  active: z.boolean(),
+  logo: z.boolean(),
+  adresse: z.string().max(ADRESSE_CONSTAT_DDE_MAX + 20).transform((v) => v.trim()),
+  accordEcrit: z.boolean().optional().default(false),
+}).superRefine((v, ctx) => {
+  if (!adresseConstatDdeValideQr(v.adresse)) ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse sur une ligne, de 10 à 200 caractères' })
+  if (v.active && v.adresse === '') ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse requise pour activer' })
+  if (v.active && !v.accordEcrit) ctx.addIssue({ code: 'custom', path: ['accordEcrit'], message: 'accord écrit du cabinet requis pour activer' })
 })
 
 // P1-R23 : rattachement définitif ; doublon avec le cabinet (RG-08) refusé sauf confirmation (probable) ou « Ce n'est
