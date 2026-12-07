@@ -176,7 +176,8 @@ describe('liste des relevés importés, dans le panneau « Importer un relevé �
     expect(dansImport().getByRole('heading', { level: 4, name: 'Relevés importés (2)' })).toBeInTheDocument()
     expect(
       dansImport().getByText(
-        'Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas gardé : il n’apparaît pas ici.',
+        'Relevés CFONB 120, camt.053 et CSV gardés pour cette copropriété, du dernier importé au premier. ' +
+          'Un CSV importé avant la mise à jour de cet écran n’est pas gardé : il n’apparaît pas ici.',
       ),
     ).toBeInTheDocument()
     expect(tableau()).toHaveClass('tbl', 'vfx-fiches')
