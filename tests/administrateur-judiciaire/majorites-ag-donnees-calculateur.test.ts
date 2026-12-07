@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import {
+  calculerMajoriteAG,
+  membresSaisisCoherents,
+  type TypeMajorite,
+  type VoteAssemblee,
+} from '@/lib/administrateur-judiciaire/domain/majorites-ag'
+import { creerResolution, voterResolution } from '@/lib/administrateur-judiciaire/domain/resolutions-ag'
+import { enTeteDuModule } from './en-tete-module'
+
+/**
+ * Décision du 02/12/2026 (page « Décisions du 30/11 », point #927 · 2, réponse A) : le calculateur de majorité reçoit,
+ * en plus du vote, la case « travaux du f de l'art. 25 », le nombre total de copropriétaires (membres du syndicat) et le
+ * nombre de copropriétaires présents, représentés ou ayant voté par correspondance. Avec ces données, il conclut là où
+ * la décision F20 (#927) lui faisait énoncer la condition ; sans elles, il garde le comportement de #927.
+ *
+ * Règles reprises de majorites-ag.ts et resolutions-ag.ts (textes relus sur Légifrance le 02/12/2026), rien d'autre :
+ * - L. 1965 art. 25-1, al. 2 : sous le tiers des voix, la nouvelle assemblée à la majorité de l'art. 24 vaut pour les
+ *   seuls travaux du f de l'art. 25 ;
+ * - L. 1965 art. 26 : majorité des membres du syndicat (en nombre) représentant au moins les deux tiers des voix ;
+ * - L. 1965 art. 26-1 : au moins la moitié des membres présents, représentés ou ayant voté par correspondance, et au
+ *   moins le tiers des voix de tous les copropriétaires, pour le second vote immédiat à la majorité de l'art. 25.
+ */
+
+const vote = (surcharge: Partial<VoteAssemblee> = {}): VoteAssemblee => ({
+  voixTotales: 10_000,
+  membresTotaux: 40,
+  pour: 0,
+  contre: 0,
+  abstention: 0,
+  membresPour: 0,
+  ...surcharge,
+})
+
+const TEXTE_927_SOUS_LE_TIERS =
+  "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+const TEXTE_TRAVAUX_F =
+  "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+const TEXTE_ACQUIS =
+  "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
+const NON_REUNIES = "Conditions de l'art. 26-1 non réunies."
+
+describe('art. 25-1 — case « travaux du f de l’art. 25 »', () => {
+  it('sous le tiers, case cochée : le calculateur conclut, la nouvelle assemblée est ouverte (pas de second vote immédiat)', () => {
+    expect(calculerMajoriteAG(vote({ pour: 3_000, contre: 6_000 }), 'art25', { travauxArt25f: true }).passerelle).toEqual({
+      article: 'art25-1',
+      possible: false,
+      detail: TEXTE_TRAVAUX_F,
+    })
+  })
+
+  it('sous le tiers, case non cochée ou absente : texte de #927 (la condition est énoncée)', () => {
+    for (const donnees of [undefined, {}, { travauxArt25f: false }])
+      expect(calculerMajoriteAG(vote({ pour: 3_000, contre: 6_000 }), 'art25', donnees).passerelle?.detail).toBe(TEXTE_927_SOUS_LE_TIERS)
+  })
+
+  it('au moins le tiers, ou décision adoptée : la case ne change rien', () => {
+    for (const v of [vote({ pour: 3_334, contre: 6_000 }), vote({ pour: 5_001 })])
+      expect(calculerMajoriteAG(v, 'art25', { travauxArt25f: true })).toEqual(calculerMajoriteAG(v, 'art25'))
+  })
+
+  it('art. 24, art. 26 et unanimité : la case ne change rien', () => {
+    for (const majorite of ['art24', 'art26', 'unanimite'] as TypeMajorite[])
+      for (const v of [vote({ pour: 3_000, contre: 6_000, membresPour: 5 }), vote({ pour: 7_000, membresPour: 30 })])
+        expect(calculerMajoriteAG(v, majorite, { travauxArt25f: true }), majorite).toEqual(calculerMajoriteAG(v, majorite))
+  })
+
+  it('même règle que le module des résolutions : nouvelle assemblée annoncée là où il l’ouvre', () => {
+    const travaux = creerResolution({ id: 'R1', agId: 'AG', numero: 1, intitule: 'Isolation des façades', majorite: 'art25', travauxArt25f: true })
+    for (const pour of [0, 2_000, 3_333, 3_334, 5_000, 5_001, 10_000]) {
+      const v = vote({ pour, contre: 10_000 - pour })
+      const { passerelle } = calculerMajoriteAG(v, 'art25', { travauxArt25f: true })
+      expect(passerelle?.detail === TEXTE_TRAVAUX_F, `pour ${pour}`).toBe(voterResolution(travaux, v).suite?.code === 'nouvelle_ag_trois_mois')
+    }
+  })
+})
+
+describe('art. 26-1 — nombre de membres présents, représentés ou ayant voté par correspondance', () => {
+  const passerelle = (v: VoteAssemblee, membresVotants: number | null | undefined) => {
+    const { passerelle: p } = calculerMajoriteAG(v, 'art26', { membresVotants })
+    if (!p) throw new Error('Passerelle attendue')
+    return p
+  }
+
+  it('total connu : 12 pour sur 24 votants, second vote acquis ; sur 25 votants, conditions non réunies', () => {
+    expect(passerelle(vote({ pour: 4_000, contre: 2_000, membresPour: 12 }), 24)).toEqual({ article: 'art26-1', possible: true, detail: TEXTE_ACQUIS })
+    expect(passerelle(vote({ pour: 4_000, contre: 2_000, membresPour: 12 }), 25)).toEqual({ article: 'art26-1', possible: false, detail: NON_REUNIES })
+  })
+
+  it('total inconnu (copropriétaires enregistrés seulement) : les votants suffisent pour conclure', () => {
+    const v = vote({ pour: 4_000, contre: 4_000, membresTotaux: 3, membresEnregistres: true, membresPour: 2 })
+    expect(passerelle(v, 4)).toEqual({ article: 'art26-1', possible: true, detail: TEXTE_ACQUIS })
+    // Plus de votants que de copropriétaires enregistrés : la liste est incomplète, le nombre reste valable.
+    expect(passerelle(v, 5)).toEqual({ article: 'art26-1', possible: false, detail: NON_REUNIES })
+  })
+
+  it('sous le tiers des voix, ou aucun copropriétaire pour : conditions non réunies, quels que soient les votants', () => {
+    expect(passerelle(vote({ pour: 3_000, contre: 1_000, membresPour: 21 }), 21)).toEqual({ article: 'art26-1', possible: false, detail: NON_REUNIES })
+    expect(passerelle(vote({ pour: 4_000, contre: 1_000, membresPour: 0 }), 1)).toEqual({ article: 'art26-1', possible: false, detail: NON_REUNIES })
+  })
+
+  it('nombre absent, ou incohérent (non entier, moins que les copropriétaires pour, plus que le total connu) : comportement de #927', () => {
+    const v = vote({ pour: 4_000, contre: 2_000, membresPour: 12 })
+    const texte927 = passerelle(v, undefined)
+    expect(texte927.detail).toMatch(/\(24 au plus\) : à vérifier sur la feuille de présence\.$/)
+    for (const votants of [null, 11, 24.5, 41, Number.NaN, -1]) expect(passerelle(v, votants), String(votants)).toEqual(texte927)
+  })
+
+  it('les votants ne changent pas le résultat du premier vote (art. 26 : majorité de tous les membres du syndicat)', () => {
+    for (const v of [vote({ pour: 7_000, membresPour: 21 }), vote({ pour: 7_000, membresPour: 20 }), vote({ pour: 6_000, membresPour: 30 })]) {
+      const sans = calculerMajoriteAG(v, 'art26')
+      const avec = calculerMajoriteAG(v, 'art26', { membresVotants: 30 })
+      expect({ adopte: avec.adopte, detail: avec.detail }).toEqual({ adopte: sans.adopte, detail: sans.detail })
+    }
+  })
+
+  it('même règle que le module des résolutions, pour tout nombre de votants possible : jamais « à vérifier »', () => {
+    const resolution = creerResolution({ id: 'R3', agId: 'AG', numero: 3, intitule: 'Vente d’une loge', majorite: 'art26' })
+    for (const pour of [0, 2_000, 3_333, 3_334, 4_000, 5_000, 6_666, 6_667, 10_000])
+      for (const membresPour of [0, 1, 12, 19, 20, 21, 40])
+        for (let votants = Math.max(membresPour, 1); votants <= 40; votants++) {
+          const v = vote({ pour, contre: 10_000 - pour, membresPour })
+          const { adopte, passerelle: p } = calculerMajoriteAG(v, 'art26', { membresVotants: votants })
+          const repere = `pour ${pour}, membres pour ${membresPour}, votants ${votants}`
+          const suite = voterResolution(resolution, v, { membresVotants: votants }).suite?.code ?? null
+          if (adopte) expect(p, repere).toBeUndefined()
+          else {
+            expect(p?.possible, repere).toBe(suite === 'second_vote_immediat')
+            expect(p?.detail, repere).toBe(p?.possible ? TEXTE_ACQUIS : NON_REUNIES)
+          }
+        }
+  })
+})
+
+describe('nombres de copropriétaires saisis : cohérence', () => {
+  it('rien de saisi : cohérent (comportement de #927, le nombre de copropriétaires pour n’est pas contrôlé)', () => {
+    expect(membresSaisisCoherents({ membresPour: 12.5, membresSyndicat: null, membresVotants: null })).toBe(true)
+  })
+
+  it('cohérents : entiers, copropriétaires pour ≤ présents, représentés ou votants par correspondance ≤ total', () => {
+    for (const [membresPour, membresSyndicat, membresVotants] of [
+      [12, 40, 24],
+      [12, 40, null],
+      [12, null, 24],
+      [12, 12, 12],
+      [0, 0, 0],
+      [0, 40, null],
+    ] as const)
+      expect(membresSaisisCoherents({ membresPour, membresSyndicat, membresVotants }), `${membresPour} / ${membresSyndicat} / ${membresVotants}`).toBe(true)
+  })
+
+  it('incohérents : un nombre non entier ou négatif, plus de pour que de votants ou que le total, plus de votants que le total', () => {
+    for (const [membresPour, membresSyndicat, membresVotants] of [
+      [12, 40, 41],
+      [12, 10, null],
+      [12, null, 10],
+      [12, 40, 10],
+      [12, 40.5, null],
+      [12, null, 24.5],
+      [12.5, 40, null],
+      [12, -1, null],
+      [-1, null, 3],
+      [12, Number.NaN, null],
+      [12, null, Number.NaN],
+    ] as const)
+      expect(membresSaisisCoherents({ membresPour, membresSyndicat, membresVotants }), `${membresPour} / ${membresSyndicat} / ${membresVotants}`).toBe(false)
+  })
+})
+
+describe('en-tête de majorites-ag.ts', () => {
+  const { texte } = enTeteDuModule('majorites-ag')
+
+  it('porte la décision du 02/12/2026 (#927 · 2, réponse A) et ce que le calculateur fait sans les données', () => {
+    expect(texte).toMatch(/Décision du 02\/12\/2026 \(page « Décisions du 30\/11 », point #927 · 2, réponse A\)/)
+    expect(texte).toMatch(/travaux du f de l'art\. 25/)
+    expect(texte).toMatch(/présents, représentés ou ayant voté par correspondance/)
+    expect(texte).toMatch(/sans elles, comportement de la décision F20/)
+    // La limite de F20 ne vaut plus que sans les données.
+    expect(texte).not.toMatch(/Limite : le calculateur ne reçoit ni la nature de la décision/)
+  })
+})

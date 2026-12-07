@@ -47,8 +47,10 @@ import type { Bulletin, LignePresence } from '@/lib/administrateur-judiciaire/do
  * majorites-ag.ts (calculateur affiché) : corrigé selon la décision du 30/11/2026 (questions produit, F20), avec l'écran
  * (#927) ; il suit la règle de ce module : sous le tiers, la nouvelle assemblée de l'art. 25-1 est réservée aux travaux
  * du f de l'art. 25 ; la moitié de l'art. 26-1 se compte sur les membres présents, représentés ou ayant voté par
- * correspondance. Ne connaissant ni la nature de la décision ni ce nombre de membres, il énonce la condition quand il ne
- * peut pas conclure. Ce module applique le texte en vigueur.
+ * correspondance. Sans la nature de la décision ni ce nombre de membres, il énonce la condition quand il ne peut pas
+ * conclure ; décision du 02/12/2026 (#927 · 2, réponse A) : il peut les recevoir (case des travaux du f de l'art. 25,
+ * nombre total de copropriétaires, membres présents, représentés ou ayant voté par correspondance) et conclut alors comme
+ * ce module. Ce module applique le texte en vigueur.
  */
 
 export const ETATS_RESOLUTION = ['a_voter', 'second_vote', 'adoptee', 'rejetee', 'reportee'] as const

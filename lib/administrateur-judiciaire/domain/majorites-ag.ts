@@ -17,8 +17,26 @@
  * - D. 1967 art. 19 (second vote après un vote sur chaque candidature mise en concurrence) et art. 19-1 (pas d'art. 25-1
  *   après le second vote de l'art. 26-1) : relus, non modélisés ici.
  *
- * Limite : le calculateur ne reçoit ni la nature de la décision ni le nombre de membres présents, représentés ou ayant
- * voté par correspondance (VoteAssemblee ne les porte pas). Il n'affirme donc rien qu'il ne puisse établir :
+ * Décision du 02/12/2026 (page « Décisions du 30/11 », point #927 · 2, réponse A) : le calculateur reçoit, en plus du
+ * vote, trois données facultatives (DonneesDuVote, et le nombre total dans membresTotaux) ; avec elles, il conclut ; sans
+ * elles, comportement de la décision F20, décrit plus bas. Règles reprises des articles ci-dessus, rien d'autre :
+ * - case « travaux du f de l'art. 25 » (travauxArt25f ; L. 1965 art. 25-1, al. 2) : sous le tiers des voix, cochée, la
+ *   nouvelle assemblée à la majorité de l'art. 24 est annoncée ouverte (pas de second vote immédiat : `possible` faux) ;
+ *   non cochée, le texte énonce la condition, comme avant. Elle ne change rien au-dessus du tiers ni hors de l'art. 25 ;
+ * - nombre total de copropriétaires, membres du syndicat (membresTotaux, membresEnregistres faux) : base de la majorité
+ *   en nombre de l'art. 26 (L. 1965 art. 26, al. 1 : majorité des membres du syndicat) et de la moitié de tous les
+ *   membres (art. 26-1, voir plus bas) ;
+ * - nombre de membres présents, représentés ou ayant voté par correspondance (membresVotants ; L. 1965 art. 26-1) :
+ *   base de la moitié de l'art. 26-1 ; connu, `possible` est vrai si les copropriétaires pour (au moins un) en sont au
+ *   moins la moitié et ont au moins le tiers des voix de tous les copropriétaires, faux sinon (« Conditions de l'art.
+ *   26-1 non réunies. »), sans « à vérifier » ; il ne change pas le résultat du premier vote. Pris en compte s'il est
+ *   entier, au moins égal aux copropriétaires pour et au plus égal au total connu (bornes de voterResolution) ; sinon
+ *   ignoré. membresSaisisCoherents contrôle ces nombres à la saisie : l'écran ignore le total et les présents
+ *   incohérents.
+ *
+ * Sans ces données (champs vides à l'écran), comportement de la décision F20 : le calculateur ne connaît ni la nature de
+ * la décision ni le nombre de membres présents, représentés ou ayant voté par correspondance. Il n'affirme donc rien
+ * qu'il ne puisse établir :
  * - art. 25-1, sous le tiers : `possible` faux, et le texte énonce la condition de l'al. 2 (travaux du f de l'art. 25) ;
  * - art. 26-1, tiers des voix atteint : `possible` vrai seulement si les copropriétaires pour sont au moins la moitié
  *   de TOUS les membres (nombre connu, non nul), car ils le sont alors de tout sous-ensemble de votants ; sinon, avec au
@@ -27,7 +45,8 @@
  *   conditions non réunies. L'écran ne connaît que les copropriétaires enregistrés (liste peut-être incomplète,
  *   membresEnregistres) : la moitié de tous les membres n'y est alors jamais tenue pour acquise.
  * Le résultat du vote lui-même (majorité en nombre de l'art. 26) se calcule toujours sur membresTotaux, comme dans la
- * maquette : sur une liste incomplète, « Adoptée » peut être faux. Hors de la décision F20, soumis au référent produit.
+ * maquette : sans le nombre total, l'écran y met les copropriétaires enregistrés et, sur une liste incomplète,
+ * « Adoptée » peut être faux ; avec le nombre total (#927 · 2, réponse A), ce défaut disparaît.
  */
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
@@ -45,8 +64,24 @@ export interface VoteAssemblee {
   membresPour?: number | null
 }
 
+/**
+ * Données du vote que le calculateur demande en plus (décision du 02/12/2026, #927 · 2, réponse A). Facultatives :
+ * absentes, le calcul est celui de la décision F20. Le nombre total de copropriétaires passe par
+ * VoteAssemblee.membresTotaux (membresEnregistres faux).
+ */
+export interface DonneesDuVote {
+  /** Travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre) : L. 1965 art. 25-1, al. 2. */
+  travauxArt25f?: boolean
+  /**
+   * Membres présents, représentés ou ayant voté par correspondance, base de la moitié de l'art. 26-1 ; absent ou null :
+   * inconnu. Ignoré s'il n'est pas entier, s'il est inférieur aux copropriétaires pour ou supérieur au total connu.
+   */
+  membresVotants?: number | null
+}
+
 export interface PasserelleMajorite {
   article: 'art25-1' | 'art26-1'
+  /** Vrai : second vote immédiat ouvert (art. 25-1, al. 1 ; art. 26-1). */
   possible: boolean
   detail: string
 }
@@ -64,7 +99,40 @@ export interface ResultatMajorite {
 export const formaterPourcentageVoix = (voix: number, base: number): string =>
   base > 0 ? `${((voix / base) * 100).toFixed(1)} %` : '·'
 
-export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite): ResultatMajorite {
+/**
+ * Nombre de membres présents, représentés ou ayant voté par correspondance retenu pour l'art. 26-1, ou null : entier, au
+ * moins égal aux copropriétaires pour (et à 0), au plus égal au total s'il est connu (mêmes bornes que voterResolution).
+ */
+function votantsRetenus(vote: VoteAssemblee, membresPour: number, votants: number | null | undefined): number | null {
+  if (votants === null || votants === undefined || !Number.isInteger(votants) || votants < Math.max(membresPour, 0)) return null
+  const totalConnu = !vote.membresEnregistres && vote.membresTotaux > 0
+  return totalConnu && votants > vote.membresTotaux ? null : votants
+}
+
+/**
+ * Nombres de copropriétaires saisis dans le calculateur (décision du 02/12/2026, #927 · 2, réponse A) : vrai s'ils sont
+ * cohérents. `null` : champ vide. Rien de saisi pour le total et les présents : vrai (le nombre de copropriétaires pour
+ * n'est pas contrôlé, comme avant). Sinon, tous entiers et positifs, et copropriétaires pour ≤ présents, représentés ou
+ * ayant voté par correspondance ≤ total : ceux qui votent font partie des présents, eux-mêmes membres du syndicat.
+ */
+export function membresSaisisCoherents({
+  membresPour,
+  membresSyndicat,
+  membresVotants,
+}: {
+  membresPour: number
+  membresSyndicat: number | null
+  membresVotants: number | null
+}): boolean {
+  if (membresSyndicat === null && membresVotants === null) return true
+  const entier = (n: number) => Number.isInteger(n) && n >= 0
+  if (!entier(membresPour)) return false
+  if (membresSyndicat !== null && !(entier(membresSyndicat) && membresSyndicat >= membresPour)) return false
+  if (membresVotants !== null && !(entier(membresVotants) && membresVotants >= membresPour)) return false
+  return membresSyndicat === null || membresVotants === null || membresVotants <= membresSyndicat
+}
+
+export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, donnees: DonneesDuVote = {}): ResultatMajorite {
   const voixExprimees = vote.pour + vote.contre
   if (majorite === 'art24') {
     const adopte = voixExprimees > 0 && vote.pour > vote.contre
@@ -92,7 +160,10 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
             possible: tiersAtteint,
             detail: tiersAtteint
               ? "Au moins le tiers des voix : second vote immédiat à la majorité de l'art. 24."
-              : "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
+              : donnees.travauxArt25f
+                ? // #927 · 2 A, case cochée : L. 1965 art. 25-1, al. 2, la nouvelle assemblée est ouverte à ces travaux.
+                  "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+                : "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
           },
     }
   }
@@ -102,12 +173,14 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       deuxTiersVoix = vote.pour >= (2 * vote.voixTotales) / 3,
       adopte = majoriteEnNombre && deuxTiersVoix,
       tiersDesVoix = vote.pour >= vote.voixTotales / 3,
-      // Art. 26-1 : la moitié se compte sur les membres présents, représentés ou ayant voté par correspondance, que le
-      // calculateur ne connaît pas. La moitié de tous les membres (nombre connu) vaut pour tout sous-ensemble de votants ;
-      // un nombre de copropriétaires enregistrés ne la donne pas, le syndicat peut en compter plus.
+      // Art. 26-1 : la moitié se compte sur les membres présents, représentés ou ayant voté par correspondance. Nombre
+      // saisi (#927 · 2 A) : le calculateur conclut. Sinon, la moitié de tous les membres (nombre connu) vaut pour tout
+      // sous-ensemble de votants ; un nombre de copropriétaires enregistrés ne la donne pas, le syndicat peut en compter plus.
+      votants = votantsRetenus(vote, membresPour, donnees.membresVotants),
       moitieDeTousLesMembres = !vote.membresEnregistres && vote.membresTotaux > 0 && membresPour >= vote.membresTotaux / 2,
-      secondVoteAcquis = tiersDesVoix && moitieDeTousLesMembres,
-      secondVoteAVerifier = tiersDesVoix && !moitieDeTousLesMembres && membresPour > 0
+      secondVoteAcquis =
+        tiersDesVoix && (votants === null ? moitieDeTousLesMembres : membresPour > 0 && membresPour >= votants / 2),
+      secondVoteAVerifier = votants === null && tiersDesVoix && !moitieDeTousLesMembres && membresPour > 0
     return {
       majorite,
       adopte,
