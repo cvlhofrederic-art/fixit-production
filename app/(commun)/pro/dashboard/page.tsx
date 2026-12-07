@@ -5,6 +5,7 @@ import './dashboard-v5-overrides.css'
 // Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
 import './design-nouveau.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
+import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
@@ -700,16 +701,35 @@ function DashboardPage() {
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
   }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
+  // ── Devis ou facture prérempli : Fixy, fiche client, Matériaux, ordre de mission, agenda (« → devis ») ──
+  // L'écran d'abord, le formulaire ensuite. navigateTo referme le formulaire de l'écran visé (le menu y ramène à la
+  // liste) ; React applique dans l'ordre les mises à jour d'un même geste, et la dernière l'emporte. Ouvert avant
+  // navigateTo, le document prérempli restait caché derrière la liste (défaut relevé le 06/12/2026).
+  // navigateTo est rendu à part (flushSync) : un formulaire déjà ouvert sur cet écran (Fixy reste affiché partout) se
+  // referme vraiment avant le nouveau document. Sinon il resterait monté (sans key côté artisan, même key « …-new »
+  // côté BTP pour deux documents neufs) et ses useState(initialData…) garderaient le document précédent. Les appelants
+  // sont des gestes de l'utilisateur (clic, réponse à Fixy), jamais un rendu ni un effet, où flushSync ne peut rien.
+  const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
+    flushSync(() => navigateTo('devis'))
+    openDevisForm(prerempli)
+  }, [navigateTo, openDevisForm])
+  const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
+    flushSync(() => navigateTo('factures'))
+    openFactureForm(preremplie)
+  }, [navigateTo, openFactureForm])
+
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
   // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
-  // (celle de son formulaire), par défaut dans le hook.
+  // (celle de son formulaire), par défaut dans le hook. L'écran d'abord, comme ouvrirDevisPrerempli :
+  // transformBookingToDevis ouvre ensuite le devis prérempli. Sans rendu à part : l'agenda n'est jamais affiché sur
+  // l'écran Devis, dont le formulaire est donc monté à neuf.
   const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
+    navigateTo('devis')
     transformBookingToDevis(booking, orgRole === 'pro_societe'
       ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
       : { dateDuRendezVous: true })
-    navigateTo('devis')
     setSidebarOpen(false)
   }, [transformBookingToDevis, navigateTo, orgRole, langueDocumentsSociete])
 
@@ -1262,7 +1282,7 @@ function DashboardPage() {
                 const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
 
                 // ── Pré-remplir le devis avec TOUTES les données de la mission ──
-                setConvertingDevis({
+                ouvrirDevisPrerempli({
                   docType: 'devis',
                   docTitle: matchedService?.name || missionData.titre || missionData.description || '',
                   clientName: missionData.contactName || '',
@@ -1275,17 +1295,17 @@ function DashboardPage() {
                   prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
                   // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
                   notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
+                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`.
                   lines: [{
+                    id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
-                    quantity: 1,
+                    qty: 1,
                     unit: lineUnit,
                     priceHT: linePrice,
                     tvaRate: 0,
                     totalHT: linePrice,
                   }],
                 })
-                setShowDevisForm(true)
-                navigateTo('devis')
               }}
             />
               </div>
@@ -1406,11 +1426,7 @@ function DashboardPage() {
               <MateriauxSection
                 artisan={artisan!}
                 orgRole={orgRole}
-                onExportDevis={(lines: DevisLine[]) => {
-                  setConvertingDevis({ docType: 'devis', lines })
-                  setShowDevisForm(true)
-                  navigateTo('devis')
-                }}
+                onExportDevis={(lines: DevisLine[]) => ouvrirDevisPrerempli({ docType: 'devis', lines })}
               />
             </SectionErrorBoundary>
           )}
@@ -1486,11 +1502,8 @@ function DashboardPage() {
                   setShowNewRdv(true)
                   navigateTo('calendar')
                 }}
-                onNewDevis={(clientName: string) => {
-                  setConvertingDevis({ client_name: clientName, docType: 'devis' })
-                  setShowDevisForm(true)
-                  navigateTo('devis')
-                }}
+                // `clientName` : le champ que lisent les deux formulaires (`client_name` n'était lu par aucun).
+                onNewDevis={(clientName: string) => ouvrirDevisPrerempli({ clientName, docType: 'devis' })}
               />
             </SectionErrorBoundary>
           )}
@@ -1875,14 +1888,8 @@ function DashboardPage() {
             }
           }}
           onCreateDevis={(data) => {
-            setConvertingDevis(data)
-            if (data.docType === 'facture') {
-              setShowFactureForm(true)
-              navigateTo('factures')
-            } else {
-              setShowDevisForm(true)
-              navigateTo('devis')
-            }
+            if (data.docType === 'facture') ouvrirFacturePreremplie(data)
+            else ouvrirDevisPrerempli(data)
           }}
           onNavigate={navigateTo}
           // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
