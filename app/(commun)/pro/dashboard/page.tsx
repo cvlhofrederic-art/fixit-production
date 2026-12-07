@@ -3,6 +3,7 @@
 import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
+import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
@@ -679,12 +680,16 @@ function DashboardPage() {
   // L'écran d'abord, le formulaire ensuite. navigateTo referme le formulaire de l'écran visé (le menu y ramène à la
   // liste) ; React applique dans l'ordre les mises à jour d'un même geste, et la dernière l'emporte. Ouvert avant
   // navigateTo, le document prérempli restait caché derrière la liste (défaut relevé le 06/12/2026).
+  // navigateTo est rendu à part (flushSync) : un formulaire déjà ouvert sur cet écran (Fixy reste affiché partout) se
+  // referme vraiment avant le nouveau document. Sinon il resterait monté (sans key côté artisan, même key « …-new »
+  // côté BTP pour deux documents neufs) et ses useState(initialData…) garderaient le document précédent. Les appelants
+  // sont des gestes de l'utilisateur (clic, réponse à Fixy), jamais un rendu ni un effet, où flushSync ne peut rien.
   const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
-    navigateTo('devis')
+    flushSync(() => navigateTo('devis'))
     openDevisForm(prerempli)
   }, [navigateTo, openDevisForm])
   const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
-    navigateTo('factures')
+    flushSync(() => navigateTo('factures'))
     openFactureForm(preremplie)
   }, [navigateTo, openFactureForm])
 
@@ -692,7 +697,8 @@ function DashboardPage() {
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
   // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
   // (celle de son formulaire), par défaut dans le hook. L'écran d'abord, comme ouvrirDevisPrerempli :
-  // transformBookingToDevis ouvre ensuite le devis prérempli.
+  // transformBookingToDevis ouvre ensuite le devis prérempli. Sans rendu à part : l'agenda n'est jamais affiché sur
+  // l'écran Devis, dont le formulaire est donc monté à neuf.
   const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
     navigateTo('devis')

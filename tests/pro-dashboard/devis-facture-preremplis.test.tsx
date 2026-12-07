@@ -14,12 +14,14 @@
  * Correction : l'écran d'abord, le formulaire ensuite (ouvrirDevisPrerempli, ouvrirFacturePreremplie). Au passage, deux
  * données préremplies que les formulaires ne lisaient pas : le nom du client de la fiche client (`client_name` au lieu
  * de `clientName`) et la ligne de l'ordre de mission (`quantity` au lieu de `qty`, sans `id`).
+ * Relecture adverse du 07/12/2026 : Fixy reste affiché sur l'écran d'un formulaire déjà ouvert. Une seconde demande
+ * gardait ce formulaire monté sur le premier document : l'écran est désormais rendu à part (flushSync) avant d'ouvrir.
  *
  * Les autres bancs de la page (tests/helpers/tableau-de-bord-pro-simule.ts) remplacent les setters de useBookings par
  * des espions : l'état final leur échappe. Ici le VRAI useBookings garde ses états (formulaires de devis et de facture,
  * document prérempli). Les sections chargées par next/dynamic sont des repères vides dont on lit les dernières
  * propriétés : DevisSection affiche le formulaire quand showDevisForm est vrai, avec convertingDevis pour données
- * initiales (FacturesSection : showFactureForm).
+ * initiales (FacturesSection : showFactureForm). Leur formulaire simulé fige ce document à son montage, comme les vrais.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +60,12 @@ const COMPOSANT = {
   agendaArtisan: 'dashboard/CalendarSection',
   agendaSociete: 'agenda/AgendaBtpSection',
 } as const
+
+// Formulaires de DevisSection et FacturesSection : document figé au montage (FormulaireSimule du banc).
+banc.etat.formulaires = [
+  { fragment: COMPOSANT.devis, ouvert: 'showDevisForm', document: 'convertingDevis' },
+  { fragment: COMPOSANT.factures, ouvert: 'showFactureForm', document: 'convertingDevis' },
+]
 
 const LIGNE = { id: 1, description: 'Remplacement du mitigeur', qty: 1, unit: 'u', priceHT: 180, tvaRate: 10, totalHT: 180 }
 
@@ -117,13 +125,21 @@ async function jouer(fragment: string, nom: string, ...args: unknown[]): Promise
   await act(async () => { (rappel as (...valeurs: unknown[]) => void)(...args) })
 }
 
-/** Écran affiché dans la zone centrale, et ce que DevisSection ou FacturesSection reçoit pour décider liste ou formulaire. */
+/**
+ * Écran affiché dans la zone centrale : ce que DevisSection ou FacturesSection reçoit pour décider liste ou formulaire
+ * (`ouvert`), et le document que montre son formulaire, figé à son montage (`document` ; null : aucun formulaire).
+ */
 function formulaireDe(container: HTMLElement, ecran: Ecran): { ouvert: unknown; document: unknown } {
   const zone = container.querySelector('main')
-  const affiches = zone ? [...zone.querySelectorAll('[data-dynamique]')].map((e) => e.getAttribute('data-dynamique') ?? '') : []
-  expect(affiches.some((source) => source.includes(COMPOSANT[ecran])), `écran ${ecran} affiché`).toBe(true)
+  const section = zone ? [...zone.querySelectorAll('[data-dynamique]')]
+    .find((e) => (e.getAttribute('data-dynamique') ?? '').includes(COMPOSANT[ecran])) : undefined
+  expect(section, `écran ${ecran} affiché`).toBeDefined()
   const recues = proprietesRecues(banc.etat, COMPOSANT[ecran])
-  return { ouvert: ecran === 'devis' ? recues?.showDevisForm : recues?.showFactureForm, document: recues?.convertingDevis }
+  const formulaire = section?.querySelector('form[data-document]')
+  return {
+    ouvert: ecran === 'devis' ? recues?.showDevisForm : recues?.showFactureForm,
+    document: formulaire ? JSON.parse(formulaire.getAttribute('data-document') ?? 'null') : null,
+  }
 }
 
 describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis', (_libelle, role) => {
@@ -216,5 +232,21 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     await jouer(COMPOSANT.fixy, 'onNavigate', ecran)
 
     expect(formulaireDe(container, ecran).ouvert).toBe(false)
+  })
+
+  it.each<[Ecran, string]>([
+    ['devis', 'devis'],
+    ['factures', 'facture'],
+  ])('Fixy, nouvelle demande sur l’écran « %s », formulaire précédent ouvert : il montre le nouveau document', async (ecran, docType) => {
+    const container = await ouvrir(role, 'home', COMPOSANT.fixy)
+    const premier = { docType, clientName: 'Marie Martin', lines: [LIGNE] }
+    const second = { docType, clientName: 'Jean Dupont', lines: [{ ...LIGNE, description: 'Débouchage de l’évier' }] }
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', premier)
+    expect(formulaireDe(container, ecran)).toEqual({ ouvert: true, document: premier })
+
+    // Fixy reste affiché sur l'écran du formulaire ouvert : on lui demande un autre document.
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', second)
+
+    expect(formulaireDe(container, ecran)).toEqual({ ouvert: true, document: second })
   })
 })

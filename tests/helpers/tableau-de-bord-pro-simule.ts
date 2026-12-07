@@ -7,7 +7,7 @@
  * À appeler depuis une fabrique de vi.mock, par import dynamique (comme tests/helpers/simulations-dashboard.ts).
  * Ou, d'un seul tenant : creerBancPage et simulationsDeLaPage, posées par vi.doMock avant d'importer la page.
  */
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { vi, type Mock } from 'vitest'
 import { moduleI18nSimule, moduleSupabaseSimule, type RappelAuth } from './simulations-dashboard'
 
@@ -20,6 +20,11 @@ export interface EtatTableauDeBordSimule {
   recherche: string
   /** Dernières propriétés reçues par chaque composant chargé par next/dynamic, rangées par son chargeur. */
   proprietes?: Map<string, Record<string, unknown>>
+  /**
+   * Sections qui rendent un formulaire simulé (FormulaireSimule) : fragment de leur chargeur, propriété qui l'ouvre,
+   * propriété qui porte son document initial. Absent : les sections restent des repères vides.
+   */
+  formulaires?: ReadonlyArray<{ fragment: string; ouvert: string; document: string }>
 }
 
 /**
@@ -40,8 +45,20 @@ export function fromSimule(etat: EtatTableauDeBordSimule) {
 }
 
 /**
+ * Formulaire d'une section simulée : il fige le document reçu à son montage, comme les useState(initialData…) de
+ * DevisFactureForm et DevisFactureFormBTP, et l'affiche (`data-document`, en JSON). Il reste monté tant que la section
+ * le garde ouvert, comme les vrais pour deux documents neufs (formulaire de l'artisan sans key, key « …-new » côté
+ * BTP) : seul un rendu formulaire fermé entre deux ouvertures le remonte sur le nouveau document.
+ */
+function FormulaireSimule({ initial }: { initial: unknown }) {
+  const [fige] = useState(() => initial)
+  return createElement('form', { 'data-document': JSON.stringify(fige ?? null) })
+}
+
+/**
  * Module next/dynamic simulé : chaque composant rend un repère vide `data-dynamique` portant le texte de son chargeur
- * (chemin d'import, nom exporté), sauf celui dont le chargeur contient `sectionQuiPlante`, qui plante au rendu.
+ * (chemin d'import, nom exporté), sauf celui dont le chargeur contient `sectionQuiPlante`, qui plante au rendu. Une
+ * section de `formulaires` y rend son formulaire simulé tant que sa propriété `ouvert` est vraie.
  */
 export function moduleDynamicSimule(etat: EtatTableauDeBordSimule) {
   return {
@@ -50,7 +67,11 @@ export function moduleDynamicSimule(etat: EtatTableauDeBordSimule) {
       return function ComposantDynamiqueSimule(props: Record<string, unknown>) {
         etat.proprietes?.set(source, props)
         if (etat.sectionQuiPlante && source.includes(etat.sectionQuiPlante)) throw new Error('panne simulée de la section')
-        return createElement('div', { 'data-dynamique': source })
+        const formulaire = etat.formulaires?.find((f) => source.includes(f.fragment))
+        const enfant = formulaire && props[formulaire.ouvert]
+          ? createElement(FormulaireSimule, { initial: props[formulaire.document] })
+          : null
+        return createElement('div', { 'data-dynamique': source }, enfant)
       }
     },
   }
