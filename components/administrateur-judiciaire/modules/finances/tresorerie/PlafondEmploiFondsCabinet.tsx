@@ -26,11 +26,20 @@ const SAISIE_ILLISIBLE = 'Montant en euros attendu, par exemple 1 500,00 ; vid
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 
 /**
+ * Point suivi d'exactement trois chiffres, sans virgule (« 1.500 », « 12.000 € ») : séparateur des milliers à la
+ * française ou décimale ? parserMontant le lirait comme une décimale (1,50 € au lieu de 1 500 €) ; la saisie est donc
+ * refusée. Avec une virgule (« 1.500,00 »), le point est forcément celui des milliers.
+ */
+const pointAmbigu = (texte: string): boolean => !texte.includes(',') && /\.\d{3}(?!\d)/.test(texte)
+
+/**
  * Montant saisi en euros (« 80 », « 1 500,50 € », « 12.5 ») → centimes entiers ; vide (ou fait d'espaces) : null, aucun
- * réglage ; négatif, au-delà du centime ou illisible : « illisible ».
+ * réglage ; négatif, au-delà du centime, point suivi de trois chiffres sans virgule (pointAmbigu) ou illisible :
+ * « illisible ».
  */
 export function lirePlafondSaisi(texte: string): number | null | 'illisible' {
   if (texte.trim() === '') return null
+  if (pointAmbigu(texte)) return 'illisible'
   const euros = parserMontant(texte)
   if (euros === null || euros < 0) return 'illisible'
   const centimes = Math.round(euros * 100)
