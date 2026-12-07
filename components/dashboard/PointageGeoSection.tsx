@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
@@ -42,21 +42,25 @@ export function PointageGeoSection({ artisan, saisieDemandee = false, saisieServ
   const [affectationsNonEnregistrees, setAffectationsNonEnregistrees] = useState(false)
   const gerant = contexte?.gerant === true
 
-  const servirLaSaisie = useEffectEvent(() => {
-    if (contexte?.gerant === true) {
+  // La demande est servie pendant le rendu où elle devient possible (état ajusté sur changement de prop, sans effet qui
+  // rendrait l'écran deux fois). Elle attend la fin du chargement : on ne sait qu'alors si le compte est gérant.
+  const saisiePrete = saisieDemandee && !chargement
+  const [saisieVue, setSaisieVue] = useState(false)
+  if (saisiePrete !== saisieVue) {
+    setSaisieVue(saisiePrete)
+    if (saisiePrete && contexte?.gerant === true) {
       if (onglet !== 'affectations' || !affectationsNonEnregistrees) {
         setOnglet('historique')
         setSaisieHistorique(true)
       }
-    } else if (contexte) {
+    } else if (saisiePrete && contexte) {
       setOnglet('pointer')
     }
-    saisieServie?.()
-  })
-  // Attend la fin du chargement : on ne sait qu'alors si le compte est gérant.
+  }
+  // Le tableau de bord est prévenu ensuite que la demande est prise (ou sans objet).
   useEffect(() => {
-    if (saisieDemandee && !chargement) servirLaSaisie()
-  }, [saisieDemandee, chargement])
+    if (saisiePrete) saisieServie?.()
+  }, [saisiePrete, saisieServie])
 
   const onglets: Array<[Onglet, string]> = [
     ['pointer', isPt ? 'Registar ponto' : 'Pointer'],

@@ -1975,7 +1975,7 @@ function DashboardPage() {
 
       {/* ── Fullscreen Image Viewer (artisan) ── */}
       {dashMsgFullscreenImg && (
-        <div className="dn-sombre fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)}>
+        <div className="dn-sombre fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>

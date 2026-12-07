@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
@@ -349,17 +349,20 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
   // Ctrl K marche par-dessus les fenêtres de l'écran : une fenêtre ouverte reste telle quelle, onglet compris (vider une
   // fiche perdrait ce qui n'est pas enregistré ; la fiche d'équipe resterait cachée sous Documents ou une confirmation,
   // qui viennent après dans la page).
-  const servirLaCreation = useEffectEvent(() => {
+  // La demande est servie pendant le rendu où elle arrive (état ajusté sur changement de prop, sans effet qui rendrait
+  // l'écran deux fois) ; le tableau de bord est prévenu ensuite que la demande est prise.
+  const [creationVue, setCreationVue] = useState(false)
+  if (creationDemandee !== creationVue) {
+    setCreationVue(creationDemandee)
     const fenetreOuverte = showEquipeModal || showMembreModal || documentsDe !== null || documentsEntreprise || confirmDelete !== null
-    if (!fenetreOuverte) {
+    if (creationDemandee && !fenetreOuverte) {
       setTab('equipes')
       ouvrirNouvelleEquipe()
     }
-    creationServie?.()
-  })
+  }
   useEffect(() => {
-    if (creationDemandee) servirLaCreation()
-  }, [creationDemandee])
+    if (creationDemandee) creationServie?.()
+  }, [creationDemandee, creationServie])
   // Écran ouvert par « Nova equipa » : pas de fondu d'entrée. Son décalage (transform) ferait de l'écran le repère de la
   // fiche (position fixed), affichée 0,3 s dans le cadre de l'écran puis recentrée d'un saut sur la fenêtre.
   const [fondu] = useState(() => !creationDemandee)

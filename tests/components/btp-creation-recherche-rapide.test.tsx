@@ -111,6 +111,20 @@ describe('« Nova equipa »', () => {
     // Pas de fondu d'entrée : son décalage déplacerait la fiche (position fixed) le temps de l'animation.
     expect(container.querySelector('.v5-fade')).toBeNull()
   })
+
+  it('seconde demande après fermeture de la fiche : elle se rouvre, demande servie deux fois', async () => {
+    const servie = vi.fn()
+    const artisan = nouvelArtisan()
+    const { rerender } = render(<EquipesBTPV2 artisan={artisan} orgRole="pro_societe" creationDemandee creationServie={servie} />)
+    expect(await screen.findByText('Nouvelle équipe')).toBeInTheDocument()
+    // Le tableau de bord retire la demande dès qu'elle est servie ; la fiche est ensuite fermée sans rien créer.
+    rerender(<EquipesBTPV2 artisan={artisan} orgRole="pro_societe" creationServie={servie} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(screen.queryByText('Nouvelle équipe')).toBeNull()
+    rerender(<EquipesBTPV2 artisan={artisan} orgRole="pro_societe" creationDemandee creationServie={servie} />)
+    expect(await screen.findByText('Nouvelle équipe')).toBeInTheDocument()
+    expect(servie).toHaveBeenCalledTimes(2)
+  })
 })
 
 // La recherche rapide (Ctrl K) s'ouvre par-dessus une fiche : la demande ne doit pas vider ce qui n'est pas enregistré.
@@ -187,6 +201,21 @@ describe('« Registar horas »', () => {
     expect(await screen.findByText('Nouveau pointage')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Historique' })).toHaveAttribute('aria-pressed', 'true')
     expect(servie).toHaveBeenCalledTimes(1)
+  })
+
+  it('gérant : seconde demande après fermeture de la saisie, elle se rouvre ; demande servie deux fois', async () => {
+    const servie = vi.fn()
+    const artisan = nouvelArtisan()
+    const { rerender } = render(<PointageGeoSection artisan={artisan} orgRole="pro_societe" saisieDemandee saisieServie={servie} />)
+    expect(await screen.findByText('Nouveau pointage')).toBeInTheDocument()
+    // Le tableau de bord retire la demande dès qu'elle est servie ; la saisie est ensuite fermée sans rien enregistrer.
+    rerender(<PointageGeoSection artisan={artisan} orgRole="pro_societe" saisieServie={servie} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+    expect(screen.queryByText('Nouveau pointage')).toBeNull()
+    rerender(<PointageGeoSection artisan={artisan} orgRole="pro_societe" saisieDemandee saisieServie={servie} />)
+    expect(await screen.findByText('Nouveau pointage')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Historique' })).toHaveAttribute('aria-pressed', 'true')
+    expect(servie).toHaveBeenCalledTimes(2)
   })
 
   it('salarié : son onglet Pointer, sans onglets de gestion ; demande servie', async () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { NOTE_A_REGULARISER, NOTE_DEPART_APRES_COUPURE, NOTE_DOUBLON, pointagesEnCsv, STATUT_EN_COURS } from '@/lib/btp/pointage-regles'
@@ -120,13 +120,16 @@ export function OngletHistorique({ artisan, isPt, saisieDemandee = false, saisie
   const [filtreEmploye, setFiltreEmploye] = useState('')
   const [filtreMode, setFiltreMode] = useState<FiltreMode>('tous')
 
-  const servirLaSaisie = useEffectEvent(() => {
-    setFormulaireOuvert(true)
-    saisieServie?.()
-  })
+  // La saisie s'ouvre pendant le rendu où la demande arrive (état ajusté sur changement de prop, sans effet qui
+  // rendrait l'onglet deux fois) ; Pointage est prévenu ensuite que la demande est prise.
+  const [saisieVue, setSaisieVue] = useState(false)
+  if (saisieDemandee !== saisieVue) {
+    setSaisieVue(saisieDemandee)
+    if (saisieDemandee) setFormulaireOuvert(true)
+  }
   useEffect(() => {
-    if (saisieDemandee) servirLaSaisie()
-  }, [saisieDemandee])
+    if (saisieDemandee) saisieServie?.()
+  }, [saisieDemandee, saisieServie])
 
   const pointages = pointagesBtp.items
   const jourCourant = aujourdhui()
