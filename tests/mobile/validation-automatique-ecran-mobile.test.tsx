@@ -4,10 +4,11 @@
  *
  * Il basculait avant d'écrire `profiles_artisan.auto_accept`, sans lire le résultat : un refus de la base, une ligne
  * filtrée par la RLS ou une coupure du réseau le laissaient basculé sans que rien soit enregistré, et sans un mot (même
- * défaut que le tableau de bord, corrigé par #967). Contrat vérifié ici, sur la page entière : l'interrupteur ne bascule
- * qu'une fois la valeur enregistrée sur la fiche chargée ; un échec le laisse en place et se dit dans la langue de
- * l'écran. Les autres motifs (session expirée…) passent par la même écriture (lib/agenda/validation-automatique.ts),
- * couverte aussi par tests/pro-dashboard/validation-automatique-invite.test.ts.
+ * défaut que le tableau de bord, corrigé par #967). Contrat vérifié ici, sur la page entière (la section Compte, chargée
+ * à la demande, est remplacée par un bouton simulé qui reçoit les mêmes props) : l'interrupteur ne bascule qu'une fois la
+ * valeur enregistrée sur la fiche chargée, un toucher de plus pendant l'écriture est ignoré, et un échec le laisse en
+ * place et se dit dans la langue de l'écran. Les autres motifs (session expirée…) passent par la même écriture
+ * (lib/agenda/validation-automatique.ts), couverte aussi par tests/pro-dashboard/validation-automatique-invite.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -26,25 +27,25 @@ const m = vi.hoisted(() => ({
 // `m.reponseEcriture`.
 vi.mock('@/lib/supabase', () => {
   const canal = { on: () => canal }
+  const lecture = (table: string) => Object.assign(Promise.resolve({ data: [], error: null }), {
+    single: async () => ({ data: table === 'profiles_artisan' ? { ...m.fiche } : null, error: null }),
+  })
+  const ecriture = (table: string, valeur: unknown) => ({
+    eq: (colonne: string, id: unknown) => ({
+      select: (colonnes: string) => {
+        m.ecritures.push({ table, valeur, filtre: { [colonne]: id }, colonnes })
+        return m.reponseEcriture()
+      },
+    }),
+  })
   return {
     supabase: {
       auth: { getSession: async () => ({ data: { session: { user: { id: m.fiche.user_id }, access_token: 'jeton-de-test' } } }) },
       channel: () => canal,
       removeChannel: () => undefined,
       from: (table: string) => ({
-        select: () => ({
-          eq: () => Object.assign(Promise.resolve({ data: [], error: null }), {
-            single: async () => ({ data: table === 'profiles_artisan' ? { ...m.fiche } : null, error: null }),
-          }),
-        }),
-        update: (valeur: unknown) => ({
-          eq: (colonne: string, id: unknown) => ({
-            select: (colonnes: string) => {
-              m.ecritures.push({ table, valeur, filtre: { [colonne]: id }, colonnes })
-              return m.reponseEcriture()
-            },
-          }),
-        }),
+        select: () => ({ eq: () => lecture(table) }),
+        update: (valeur: unknown) => ecriture(table, valeur),
       }),
     },
   }
@@ -136,6 +137,27 @@ describe('écran mobile : « Validation automatique des RDV » ne bascule qu’u
     expect(interrupteur).toHaveAttribute('aria-pressed', 'false')
     await act(async () => { repondre(LIGNE_ECRITE) })
     await waitFor(() => expect(interrupteur).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('ignore un toucher de plus pendant l’écriture, puis repart de la valeur enregistrée', async () => {
+    let repondre: (reponse: unknown) => void = () => undefined
+    m.reponseEcriture.mockReturnValueOnce(new Promise(resoudre => { repondre = resoudre }))
+    const interrupteur = await ouvrirCompte(false)
+
+    fireEvent.click(interrupteur)
+    fireEvent.click(interrupteur)
+
+    expect(m.ecritures).toHaveLength(1)
+    await act(async () => { repondre(LIGNE_ECRITE) })
+    await waitFor(() => expect(interrupteur).toHaveAttribute('aria-pressed', 'true'))
+    expect(m.ecritures).toHaveLength(1)
+
+    m.reponseEcriture.mockResolvedValueOnce(LIGNE_ECRITE)
+    fireEvent.click(interrupteur)
+
+    await waitFor(() => expect(interrupteur).toHaveAttribute('aria-pressed', 'false'))
+    expect(m.ecritures.map(e => e.valeur)).toEqual([{ auto_accept: true }, { auto_accept: false }])
+    expect(m.toastError).not.toHaveBeenCalled()
   })
 
   it.each([

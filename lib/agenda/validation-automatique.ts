@@ -1,6 +1,6 @@
 // « Validation automatique des RDV » (`profiles_artisan.auto_accept`) écrite depuis le navigateur par le titulaire de
 // la fiche, artisan ou gérant : tableau de bord (hooks/dashboard/useAvailability.ts : Mon profil, Horaires d'une société
-// BTP) et écran mobile (app/(commun)/pro/mobile/page.tsx, onglet Compte, que l'appli Vitfix Pro affiche aussi).
+// BTP) et écran mobile des artisans (app/(commun)/pro/mobile/page.tsx, onglet Compte, que l'appli Vitfix Pro affiche).
 //
 // Les deux écrans basculaient l'interrupteur avant d'écrire, sans lire le résultat : un refus de la base, une ligne
 // filtrée par la RLS ou une coupure du réseau le laissaient basculé sans que rien soit enregistré, et sans un mot.
