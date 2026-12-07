@@ -465,11 +465,35 @@ export interface CompteCoproprietaire {
    */
   mandataireCommunId?: string | null
   /**
+   * Décision du 30/11/2026 (questions produit, F85) — liste datée des mandataires communs du compte : pour chacun, la date
+   * de début (accord des indivisaires ou ordonnance du juge), la date de fin et la pièce. Facultatif et non indexé ; absent,
+   * null ou vide : seul l'ancien champ unique mandataireCommunId est lu, comme un mandataire sans dates. Le contrôle d'un
+   * règlement lit le mandataire en place à la date du règlement, et non à la date du contrôle (reglements-fournisseurs.ts,
+   * mandataireCommunA, dont l'en-tête porte la décision). Enregistrement : à brancher.
+   */
+  mandatairesCommuns?: readonly MandataireCommunDate[] | null
+  /**
    * J67, R80 (17/11/2026) — compte démembré (usufruit, nue-propriété) : accord écrit des deux qui désigne la personne à
    * payer (C. civ. art. 1342-2) ; absent ou null : aucun, le remboursement va aux deux ensemble ou il est refusé
    * (reglements-fournisseurs.ts, controlerBeneficiaireCompte). Enregistrement : à brancher.
    */
   accordPaiementDemembrement?: AccordPaiementDemembrement | null
+}
+
+/**
+ * Mandataire commun des indivisaires d'un compte, sur une période (Décision du 30/11/2026, questions produit, F85 ;
+ * L. 1965 art. 23, al. 2 : désigné d'accord entre eux ou, à défaut, par le président du tribunal judiciaire).
+ */
+export interface MandataireCommunDate {
+  identiteId: string
+  /** Ce qui date le début : l'accord des indivisaires, ou l'ordonnance du juge ; null : inconnu (mandataire repris de l'ancien champ unique). */
+  origine: 'accord_indivisaires' | 'ordonnance_juge' | null
+  /** Date de début : celle de l'accord ou de l'ordonnance ; null : inconnue (mandataire repris de l'ancien champ unique). */
+  debut: string | null
+  /** Date de fin, dernier jour compris ; null : en place. */
+  fin: string | null
+  /** Pièce de la désignation (document de la GED) ; null : non rattachée. */
+  documentId: string | null
 }
 
 /** Accord écrit de l'usufruitier et du nu-propriétaire sur la personne qui reçoit les paiements du compte (J67, R80). */
