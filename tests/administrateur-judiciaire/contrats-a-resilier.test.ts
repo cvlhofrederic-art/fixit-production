@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   alertesAResilier,
+  caseExploitantEauAProposer,
   elementsSuiviAResilier,
   fusionnerSuiviAResilier,
   type ContratAResilier,
@@ -248,7 +249,8 @@ describe('autres régimes', () => {
     const { texte } = enTeteDuModule('contrats-a-resilier')
     expect(texte).not.toMatch(/🔴 Non établi : résiliation de l'assurance dommages-ouvrage/)
     expect(texte).toMatch(/J67, R57 \(décision du 17\/11\/2026/)
-    expect(texte).toMatch(/🔴 Non établi : contrat d'eau ou d'assainissement/)
+    expect(texte).not.toMatch(/🔴 Non établi : contrat d'eau ou d'assainissement/)
+    expect(texte).toMatch(/Décision du 30\/11\/2026 \(questions produit, F60\) : une case « prestataire = exploitant d'un service d'eau potable ou d'assainissement »/)
     // Aucune consigne de changer le type de la police ; les points 1 et 3 de R57 restent à préciser.
     expect(texte).not.toMatch(/type « Assurance »/)
     expect(texte).toMatch(/R57, point 3/)
@@ -283,6 +285,100 @@ describe('autres régimes', () => {
     const [echu] = alertesAResilier([contrat({ facturation: facturation({ tacite: false, dateEffet: '2024-01-01' }) })], '2026-09-05')
     expect(echu).toMatchObject({ etat: 'terme_depasse', terme: '2025-01-01', aAgirLe: '2026-09-05', aConfirmer: true, fondement: 'C. civ. art. 1211, 1214, 1215' })
     expect(alertesAResilier([contrat({ facturation: undefined })], '2026-09-05')).toMatchObject([{ etat: 'dates_a_completer', aAgirLe: '2026-09-05' }])
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F60) — exploitant d’un service d’eau potable ou d’assainissement : plus d’alerte de L. 215-1', () => {
+  const eau = (surcharge: Partial<ContratAResilier> = {}): ContratAResilier =>
+    contrat({ libelle: "Fourniture d'eau potable", type: 'Autres abonnements', exploitantEauAssainissement: true, ...surcharge })
+  const L215 = /L\. 215-1|résiliation gratuite|information conforme|non renseignée/i
+
+  it('case non cochée (absente, nulle ou « non ») : les alertes de L. 215-1 restent « à confirmer », comme aujourd’hui', () => {
+    for (const exploitantEauAssainissement of [undefined, null, false])
+      expect(alertesAResilier([eau({ exploitantEauAssainissement, informationsRecues: [] })], '2026-09-05')).toMatchObject([
+        { etat: 'resiliable_a_tout_moment', aAgirLe: '2026-09-05', aConfirmer: true, fondement: 'C. consom. art. L. 215-1, L. 215-3' },
+      ])
+  })
+
+  it('case cochée, contrat reconduit sans information du prestataire : plus de faculté de L. 215-1, la limite du contrat seule', () => {
+    const [alerte] = alertesAResilier([eau({ informationsRecues: [] })], '2026-09-05')
+    expect(alerte).toMatchObject({ etat: 'avant_limite', aAgirLe: '2026-09-01', dateLimite: '2026-10-01', terme: '2027-01-01', aConfirmer: false, fondement: null })
+    expect(alerte.message).toBe(
+      "Dénoncer au plus tard le 01/10/2026 (préavis de 3 mois avant le terme du 01/01/2027). Prestataire exploitant d'un service d'eau potable ou d'assainissement : information sur la reconduction non due (C. consom. L. 215-2).",
+    )
+    expect(alerte.message.replace(/\(C\. consom\. L\. 215-2\)/, '')).not.toMatch(L215)
+  })
+
+  it('case cochée, limite dépassée : reconduction au terme, sans résiliation « gratuite » ni « à confirmer »', () => {
+    // Information reçue pour la reconduction passée, aucune pour la limite du 01/10/2026 : sans la case, la faculté s'ouvrirait au terme.
+    const [alerte] = alertesAResilier([eau({ informationsRecues: ['2025-08-15'] })], '2026-10-15')
+    expect(alerte).toMatchObject({ etat: 'limite_depassee', dateLimite: '2026-10-01', terme: '2027-01-01', prochaineLimite: '2027-10-01', aAgirLe: '2027-09-01', aConfirmer: false, fondement: null })
+    expect(alerte.message).not.toMatch(/résiliation gratuite/)
+    // Sans la case : la faculté de L. 215-1, à confirmer.
+    expect(alertesAResilier([eau({ exploitantEauAssainissement: false, informationsRecues: ['2025-08-15'] })], '2026-10-15')).toMatchObject([
+      { etat: 'limite_depassee', aAgirLe: '2027-01-01', aConfirmer: true, fondement: 'C. consom. art. L. 215-1, L. 215-3' },
+    ])
+  })
+
+  it('case cochée, information non renseignée : le message ne la réclame plus', () => {
+    const [alerte] = alertesAResilier([eau({ informationsRecues: null })], '2026-09-05')
+    expect(alerte).toMatchObject({ etat: 'avant_limite', aConfirmer: false })
+    expect(alerte.message).not.toMatch(/information du prestataire non renseignée/i)
+    expect(alertesAResilier([eau({ exploitantEauAssainissement: false, informationsRecues: null })], '2026-09-05')[0].message).toMatch(
+      /information du prestataire non renseignée/i,
+    )
+  })
+
+  it('case cochée, résiliation déjà envoyée : ni « par faculté », ni renouvellement « dès la reconduction »', () => {
+    // Contrat déjà reconduit sans information, résiliation envoyée avant la limite : effet au terme, comme un contrat ordinaire.
+    expect(alertesAResilier([eau({ informationsRecues: [], resiliationNotifieeLe: '2026-09-20' })], '2026-10-15')).toMatchObject([
+      { etat: 'resiliation_envoyee', terme: '2027-01-01', aConfirmer: false, fondement: null },
+    ])
+    expect(alertesAResilier([eau({ exploitantEauAssainissement: false, informationsRecues: [], resiliationNotifieeLe: '2026-09-20' })], '2026-10-15')).toMatchObject([
+      { etat: 'resiliation_par_faculte', aConfirmer: true, fondement: 'C. consom. art. L. 215-1, L. 215-3' },
+    ])
+    // Après la limite : effet au terme suivant, sans la faculté.
+    const [tardive] = alertesAResilier([eau({ informationsRecues: ['2025-08-15'], resiliationNotifieeLe: '2026-10-10' })], '2026-10-15')
+    expect(tardive).toMatchObject({ etat: 'resiliation_tardive', terme: '2028-01-01', aAgirLe: '2026-10-15', aConfirmer: false, fondement: null })
+    expect(tardive.message).not.toMatch(/résiliation gratuite/)
+  })
+
+  it('la case ne vaut que pour L. 215-1 : une assurance garde ses règles, un type absent sa réserve', () => {
+    const assurance = { type: 'Assurance' as const, facturation: facturation({ preavisMois: 2 }) }
+    expect(alertesAResilier([eau(assurance)], '2026-09-05')).toEqual(alertesAResilier([eau({ ...assurance, exploitantEauAssainissement: false })], '2026-09-05'))
+    const [sansType] = alertesAResilier([eau({ type: undefined, informationsRecues: [] })], '2026-09-05')
+    expect(sansType).toMatchObject({ etat: 'avant_limite', aConfirmer: true })
+    expect(sansType.message).toMatch(/Type du contrat à renseigner/)
+  })
+
+  it('case qui n’est pas oui ou non : refusée', () => {
+    expect(() => alertesAResilier([eau({ exploitantEauAssainissement: 'oui' as unknown as boolean })], '2026-09-05')).toThrow(
+      /case « prestataire = exploitant d'un service d'eau potable ou d'assainissement » : oui ou non attendu/,
+    )
+  })
+
+  it('option : la case est proposée quand le libellé contient « eau » ou « assainissement », jamais cochée d’office', () => {
+    for (const libelle of ["Fourniture d'eau potable", 'Abonnement EAU froide', 'Service des eaux', 'Assainissement collectif', 'Contrat ASSAINISSEMENT'])
+      expect(caseExploitantEauAProposer({ libelle })).toBe(true)
+    // Le mot entier seulement : ni « bureau », ni « réseau », ni « tableau », ni « niveau ».
+    for (const libelle of ['Maintenance ascenseur', 'Nettoyage des bureaux', 'Réseau de chaleur', 'Tableau électrique', 'Mise à niveau'])
+      expect(caseExploitantEauAProposer({ libelle })).toBe(false)
+    // Case déjà répondue, oui ou non : plus de proposition.
+    expect(caseExploitantEauAProposer({ libelle: "Fourniture d'eau potable", exploitantEauAssainissement: true })).toBe(false)
+    expect(caseExploitantEauAProposer({ libelle: "Fourniture d'eau potable", exploitantEauAssainissement: false })).toBe(false)
+    expect(caseExploitantEauAProposer({ libelle: "Fourniture d'eau potable", exploitantEauAssainissement: null })).toBe(true)
+    // Proposer n'est pas cocher : le contrat proposé garde ses alertes de L. 215-1.
+    const propose = eau({ exploitantEauAssainissement: undefined, informationsRecues: [] })
+    expect(caseExploitantEauAProposer(propose)).toBe(true)
+    expect(alertesAResilier([propose], '2026-09-05')).toMatchObject([{ etat: 'resiliable_a_tout_moment', aConfirmer: true }])
+  })
+
+  it('en-tête : textes relus le 02/12/2026, L. 215-1-1 toujours applicable à ces contrats', () => {
+    const { texte } = enTeteDuModule('contrats-a-resilier')
+    expect(texte).toMatch(/C\. consom\. art\. L\. 215-1 à L\. 215-3 relus sur Légifrance le 02\/12\/2026 \(bandeau « En vigueur au 02\/12\/2026 »/)
+    expect(texte).toMatch(/« ne sont pas applicables aux exploitants des services d'eau potable et d'assainissement »/)
+    expect(texte).toMatch(/L\. 215-1-1 \(résiliation par voie électronique\) vaut toujours pour ces contrats/)
+    expect(texte).toMatch(/non cochée par défaut/)
   })
 })
 

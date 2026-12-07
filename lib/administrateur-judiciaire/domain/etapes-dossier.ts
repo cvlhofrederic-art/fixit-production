@@ -90,8 +90,9 @@ import { creerRattachement, memeRattachement, type FicheLiee, type Rattachement 
  *   programmation les gardent.
  * 🔴 Non établi (fiches lues vides, aucun « Effectuer » actionné ; aucun texte) — questions restantes ; les n° 1, 3 à 7
  *   et 11 sont tranchées (J20 à J24, J41 et J44, ci-dessus) :
- * 2. Frédéric : quelle valeur de N pour « étape automatique non réalisée » (30 jours proposés) ; réglage par cabinet ou
- *    par collaborateur ?
+ * 2. Décision du 30/11/2026 (questions produit, F27) : 30 jours par défaut, en réglage du cabinet seulement (une seule
+ *    règle pour tous) ; N n'est jamais affiché comme un délai légal ; un réglage par collaborateur pourra venir plus
+ *    tard si le besoin apparaît (JOURS_SUIVI_ETAPE_AUTOMATIQUE, inchangé).
  * 8. Point de départ tranché (J3, J50) : un délai légal ouvert par un courrier part du lendemain de la première
  *    présentation ou de la transmission de l'avis électronique (D. 1967 art. 64 et 64-1), calculé par le module qui
  *    porte ce délai (recouvrement.ts pour les trente jours de L. 1965 art. 19-2), jamais par l'étape : la limite d'une
@@ -100,8 +101,11 @@ import { creerRattachement, memeRattachement, type FicheLiee, type Rattachement 
  *    limite de gestion d'une étape reste sans report. Reste à Frédéric : afficher ou non cette limite légale dans l'étape.
  * 9. Frédéric : dans « à compter de la demande » (L. 1965 art. 8-2 et 21), compte-t-on de l'envoi ou de la réception
  *    par le syndic ? La date de création d'une étape n'est pas, à ce jour, la date de la demande.
- * 10. Frédéric ou le référent métier (suite de J22) : demandeur extérieur sans adresse électronique connue : quel canal de repli
- *    (courrier, appel) ? L'accusé décrit « E-mail » ; l'envoi relève de l'écran.
+ * 10. Décision du 30/11/2026 (questions produit, F28), suite de J22 : demandeur extérieur sans adresse électronique
+ *    connue : aucun envoi automatique ; une alerte « accusé non envoyé : adresse électronique inconnue » et une
+ *    proposition de lettre simple, à valider par le collaborateur. Pas d'appel par défaut (il ne laisse pas de trace).
+ *    L'appelant dit si l'adresse est connue (canalAccuseRealisation, realiserEtapeDossier) ; sans cette précision,
+ *    l'accusé décrit « E-mail », comme avant. Rien n'est envoyé : l'envoi relève de l'écran.
  *
  * Le droit (relevé sur Légifrance le 29/10/2026) :
  * - aucun texte ne régit le rattachement, les instructions, « à faire le », la date de création, l'origine, les durées,
@@ -143,15 +147,32 @@ export const LIBELLES_NATURES_DEMANDEUR_ETAPE: Record<NatureDemandeurEtape, stri
   tiers: 'Tiers',
 }
 
-/** Canal de l'accusé de réalisation (J22). */
-export const CANAUX_ACCUSE_REALISATION = ['memo_interne', 'courriel'] as const
+/** Canal de l'accusé de réalisation (J22) ; « lettre simple » : repli sans adresse électronique, à valider (F28). */
+export const CANAUX_ACCUSE_REALISATION = ['memo_interne', 'courriel', 'lettre_simple'] as const
 export type CanalAccuseRealisation = (typeof CANAUX_ACCUSE_REALISATION)[number]
 
-export const LIBELLES_CANAUX_ACCUSE_REALISATION: Record<CanalAccuseRealisation, string> = { memo_interne: 'Mémo interne', courriel: 'E-mail' }
+export const LIBELLES_CANAUX_ACCUSE_REALISATION: Record<CanalAccuseRealisation, string> = {
+  memo_interne: 'Mémo interne',
+  courriel: 'E-mail',
+  lettre_simple: 'Lettre simple (à valider)',
+}
 
-/** J22 : mémo interne entre collaborateurs ; e-mail vers un demandeur extérieur (copropriétaire, conseil syndical, tiers). */
-export const canalAccuseRealisation = (nature: NatureDemandeurEtape): CanalAccuseRealisation =>
-  nature === 'collaborateur' ? 'memo_interne' : 'courriel'
+/** Décision du 30/11/2026 (questions produit, F28) : alerte d'un accusé sans adresse électronique connue. */
+export const ALERTE_ACCUSE_ADRESSE_INCONNUE = 'accusé non envoyé : adresse électronique inconnue'
+
+/**
+ * J22 : mémo interne entre collaborateurs ; e-mail vers un demandeur extérieur (copropriétaire, conseil syndical, tiers).
+ * Décision du 30/11/2026 (questions produit, F28) : demandeur extérieur dont l'adresse électronique est inconnue
+ * (`adresseElectroniqueConnue: false`) : lettre simple, proposée et à valider par le collaborateur ; jamais d'appel.
+ * Sans cette précision, l'adresse est tenue pour connue (J22, inchangée).
+ */
+export const canalAccuseRealisation = (
+  nature: NatureDemandeurEtape,
+  { adresseElectroniqueConnue = true }: { adresseElectroniqueConnue?: boolean } = {},
+): CanalAccuseRealisation => {
+  if (nature === 'collaborateur') return 'memo_interne'
+  return adresseElectroniqueConnue ? 'courriel' : 'lettre_simple'
+}
 
 /**
  * Mode de réalisation d'une étape (point 50) : 🟢 « réalisation par Courrier », seule valeur relevée (tranche 42, étape
@@ -456,7 +477,8 @@ export function anomaliesProgrammation(etape: EtapeDossier): AnomalieProgrammati
 
 /**
  * Accusé de réalisation : une description pure, adressée au demandeur, avec son canal (J22 : e-mail vers un demandeur
- * extérieur, mémo interne entre collaborateurs) ; rien n'est envoyé.
+ * extérieur, mémo interne entre collaborateurs ; F28 : lettre simple à valider quand l'adresse électronique est
+ * inconnue) ; rien n'est envoyé.
  */
 export interface AccuseRealisation {
   etapeId: string
@@ -464,20 +486,31 @@ export interface AccuseRealisation {
   destinataireId: string
   destinataireNature: NatureDemandeurEtape
   canal: CanalAccuseRealisation
+  /** F28 : ALERTE_ACCUSE_ADRESSE_INCONNUE quand le demandeur extérieur n'a pas d'adresse électronique connue ; null sinon. */
+  alerte: string | null
+  /** F28 : la lettre simple n'est qu'une proposition, à valider par le collaborateur ; faux pour les autres canaux. */
+  aValider: boolean
   realiseParId: string | null
   titre: string
   faitLe: string
   compteRendu: string
 }
 
-/** Case cochée et étape réalisée par un autre que le demandeur (🔵 : on ne s'accuse pas réception à soi-même). */
-function accuseDeRealisation(etape: EtapeDossier): AccuseRealisation | null {
+/**
+ * Case cochée et étape réalisée par un autre que le demandeur (🔵 : on ne s'accuse pas réception à soi-même). F28 : sans
+ * adresse électronique connue du demandeur extérieur, l'accusé porte l'alerte et propose une lettre simple à valider.
+ */
+function accuseDeRealisation(etape: EtapeDossier, adresseElectroniqueConnue: boolean): AccuseRealisation | null {
   if (!etape.accuseAuDemandeur || etape.faitLe === null || etape.demandeurId === etape.realisateurId) return null
+  const canal = canalAccuseRealisation(etape.demandeurNature, { adresseElectroniqueConnue })
+  const lettreSimple = canal === 'lettre_simple'
   return {
     etapeId: etape.id,
     destinataireId: etape.demandeurId,
     destinataireNature: etape.demandeurNature,
-    canal: canalAccuseRealisation(etape.demandeurNature),
+    canal,
+    alerte: lettreSimple ? ALERTE_ACCUSE_ADRESSE_INCONNUE : null,
+    aValider: lettreSimple,
     realiseParId: etape.realisateurId,
     titre: etape.titre,
     faitLe: etape.faitLe,
@@ -489,6 +522,8 @@ function accuseDeRealisation(etape: EtapeDossier): AccuseRealisation | null {
  * Réalise l'étape (etapes.realiserEtape) et note la durée réelle ; produit l'accusé au demandeur si la case est cochée
  * (`accuseAuDemandeur` : la case cochée ou décochée au moment de réaliser, sous-onglet Réalisation ; absente : celle de
  * l'étape). Refus : date invalide, étape déjà réalisée (un second accusé partirait), réalisation antérieure à la création.
+ * `adresseElectroniqueDuDemandeurConnue` (F28) : faux quand le demandeur extérieur n'a pas d'adresse électronique
+ * connue ; l'accusé porte alors l'alerte et propose une lettre simple à valider ; absent : adresse tenue pour connue.
  */
 export function realiserEtapeDossier(
   etape: EtapeDossier,
@@ -497,7 +532,14 @@ export function realiserEtapeDossier(
     compteRendu,
     dureeReelleMinutes = null,
     accuseAuDemandeur = etape.accuseAuDemandeur,
-  }: { date: string; compteRendu: string; dureeReelleMinutes?: number | null; accuseAuDemandeur?: boolean },
+    adresseElectroniqueDuDemandeurConnue = true,
+  }: {
+    date: string
+    compteRendu: string
+    dureeReelleMinutes?: number | null
+    accuseAuDemandeur?: boolean
+    adresseElectroniqueDuDemandeurConnue?: boolean
+  },
 ): { etape: EtapeDossier; accuse: AccuseRealisation | null } {
   verifierDateObligatoire(date, 'Date de réalisation')
   if (etape.faitLe !== null) throw new Error(`Réalisation refusée : l’étape est déjà réalisée (le ${dateIsoVersFr(etape.faitLe)}).`)
@@ -510,7 +552,7 @@ export function realiserEtapeDossier(
     accuseAuDemandeur,
     durees: { ...etape.durees, realisationReelle: dureeReelleMinutes },
   }
-  return { etape: faite, accuse: accuseDeRealisation(faite) }
+  return { etape: faite, accuse: accuseDeRealisation(faite, adresseElectroniqueDuDemandeurConnue) }
 }
 
 /** Refus de validation : avant la réalisation ou à une date antérieure, sans valideur, « sans objet », déjà validée. */
@@ -618,11 +660,46 @@ function sansOrigineCourrier({ courrierOrigineId: _courrier, modeRealisation: _m
   return etape
 }
 
+/** Résultat de l'enchaînement depuis une étape d'une liste de contrôle (décision du 30/11/2026, F26). */
+export interface ResultatEnchainementDeListe {
+  /** L'étape enchaînée (enchainerEtapeDossier) ; null en fin de processus, ou quand son type est déjà dans la liste. */
+  etape: EtapeDossier | null
+  /** Étape du même type déjà présente dans la liste du dossier : citée, rien n'est créé ; null sinon. */
+  dejaDansLaListe: EtapeDossier | null
+  message: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F26) : pour une liste de contrôle (modèle d'usage « liste », dont toutes
+ * les étapes sont créées d'un coup), le bouton Enchaînement ne crée pas une étape dont le type existe déjà dans la
+ * liste du dossier : il la cite. `etapesDeLaListe` : les étapes de la liste du dossier (ListeControleInstanciee.etapes).
+ * Type absent de la liste : enchainerEtapeDossier, inchangé (mêmes refus, J20 compris). « En cours depuis » n'est pas
+ * touché (J23) : il compte depuis la création, soit le jour où la liste est créée.
+ */
+export function enchainerEtapeDeListe(
+  etape: EtapeDossier,
+  processus: EtapeTypeProcessus[],
+  saisie: { id: string; date: string; creeeParId: string },
+  etapesDeLaListe: readonly EtapeDossier[],
+): ResultatEnchainementDeListe {
+  const suivante = enchainerEtapeDossier(etape, processus, saisie)
+  if (!suivante) return { etape: null, dejaDansLaListe: null, message: null }
+  const deja = etapesDeLaListe.find((e) => e.id !== etape.id && e.etapeType !== null && e.etapeType === suivante.etapeType) ?? null
+  if (deja === null) return { etape: suivante, dejaDansLaListe: null, message: null }
+  return {
+    etape: null,
+    dejaDansLaListe: deja,
+    message: `« ${deja.titre} » existe déjà dans la liste du dossier (étape ${deja.id}, créée le ${dateIsoVersFr(deja.creeeLe)}) : l’enchaînement ne la recrée pas.`,
+  }
+}
+
 // ─── Étape automatique non réalisée après N jours ──────────────────────────────────────────
 
 /**
  * N par défaut : réglage de GESTION du cabinet, modifiable (comme DELAIS_SUIVI_CONTENTIEUX) ; aucun texte ne le fixe et
- * il ne s'affiche jamais comme un délai légal. 🔴 Valeur à fixer par Frédéric.
+ * il ne s'affiche jamais comme un délai légal. Décision du 30/11/2026 (questions produit, F27) : 30 jours gardés par
+ * défaut, en réglage du cabinet seulement (une seule règle pour tous) ; un réglage par collaborateur pourra venir plus
+ * tard si le besoin apparaît.
  */
 export const JOURS_SUIVI_ETAPE_AUTOMATIQUE = 30
 

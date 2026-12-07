@@ -14,6 +14,7 @@ import type { ReglementFournisseur } from '@/lib/administrateur-judiciaire/domai
 import type { ApprobationComptes } from '@/lib/administrateur-judiciaire/domain/regularisation-charges'
 import type { ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import { creerTraitement, estPourcentage, type LiensMouvement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { NATURES_DEPENSE_TRAVAUX, type NatureDepenseTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-budget'
 import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 
 /**
@@ -99,6 +100,33 @@ import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrat
  *   l'alerte « caution insuffisante » ; la seule différence (retenue stipulée − caution, au prorata de la facture) est
  *   permise marché par marché, avec un motif enregistré (retenueLimiteeALaDifference) : l'alerte devient alors une
  *   information qui rappelle le motif.
+ *
+ * Décisions du 30/11/2026 (page des questions produit, section C.9 ; CGI art. 31 relu sur Légifrance le 02/12/2026
+ * (bandeau « En vigueur au 02/12/2026 » ; version en vigueur depuis le 21/02/2026, loi n° 2026-103 du 19 février 2026,
+ * art. 47) : le b vise les dépenses d'amélioration « afférentes aux locaux d'habitation », le b bis celles des « locaux
+ * professionnels et commerciaux » destinées à les protéger des effets de l'amiante ou à faciliter l'accueil des
+ * handicapés) :
+ * - Décision du 30/11/2026 (questions produit, F63) : le cabinet saisit sur le lot son usage tel qu'il ressort de l'état
+ *   descriptif de division ou du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu :
+ *   USAGES_LOT_FISCAL ; champ facultatif Lot.usageEtatDescriptif de db/schema.ts, non indexé ; usagesDepuisLesLots le
+ *   porte aux charges réparties) : une donnée de l'immeuble, pas un avis fiscal ; l'usage réel reste à apprécier par le
+ *   copropriétaire, la mention « à apprécier par le copropriétaire » est gardée. Le comportement par défaut ne change
+ *   pas : une amélioration sur un lot professionnel est écartée et marquée « à vérifier » (b bis : amiante ou accueil des
+ *   handicapés seulement) ; si l'usage est inconnu, elle est comptée et signalée. 🔵 Lecture faite en codant, à
+ *   soumettre : le lot commercial suit le lot professionnel (le b bis vise les deux, et la règle écrite ci-dessous les
+ *   traitait déjà ensemble) ; la décision ne dit pas comment traiter le lot mixte : l'amélioration y est comptée et
+ *   signalée « à vérifier », comme pour un usage inconnu.
+ * - Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le
+ *   total des lignes de ses factures qui ne sont pas marquées « Non déductible » ; si elle le dépasse, alerte « déduction
+ *   du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage
+ *   (alertesDeductionAuDelaDesLignesDeductibles) : la déduction est une information pour les copropriétaires, pas une
+ *   écriture, et deux saisies qui se contredisent donneraient une information fausse aux bailleurs. L'alerte reste « à
+ *   confirmer » : le sens de la marque « Non déductible » n'est pas établi (revenus fonciers, ou TVA d'un copropriétaire
+ *   assujetti : analytiques.ts, question (h) ; relevé de l'ancien logiciel attendu), et elle pourrait devenir inutile si
+ *   la « Déduction fiscale € » s'y calcule depuis les codes fiscaux des lignes. 🔵 Lecture faite en codant, à
+ *   soumettre : montants TTC des deux côtés (la déduction se saisit en regard du montant TTC du marché) ; un marché sans
+ *   déduction, ou sans aucune ligne de facture, n'est pas comparé ; la comparaison se fait dès la première facture, donc
+ *   aussi sur un marché facturé en partie.
  *
  * Règles :
  * - garantie du marché : retenue (taux stipulé, 5 % au plus, art. 1er, al. 1), caution ou aucune ; sous caution, la
@@ -209,7 +237,8 @@ import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrat
  *   forts restes : la somme des parts égale la déduction, chacune au plus les charges du lot), puis la part de chaque
  *   lot se ventile entre les marchés au prorata de leurs déductions (plus forts restes) ; d'une amélioration : comptée
  *   pour un lot d'habitation (b) ; pour un lot professionnel ou commercial, écartée et signalée « à vérifier » (b bis :
- *   amiante ou accueil des handicapés seulement) ; usage non renseigné : comptée et signalée ; une déduction saisie sur
+ *   amiante ou accueil des handicapés seulement) ; usage inconnu ou non renseigné : comptée et signalée ; lot mixte :
+ *   comptée et signalée « à vérifier » (décision du 30/11/2026, F63) ; une déduction saisie sur
  *   un marché de construction, reconstruction ou agrandissement est écartée (avertissement) ;
  * - l'échéance de libération est `aConfirmer` : le délai d'un an est lu (art. 2), son jour exact reste à confirmer
  *   faute d'arrêt (J67, R63) ; les anomalies qui dépendent de ce jour (opposition tardive ou peut-être tardive,
@@ -241,10 +270,12 @@ import { reglementsDeLOperation, type OperationTravaux } from '@/lib/administrat
  *   § 20) se saisit-il en facture au TTC négatif ? Diminue-t-il le facturé du marché et la retenue pratiquée ? »
  *   (VitFix : TTC strictement positif, comme l'en-tête de la facture ; une facture au TTC nul ou négatif est bloquante et
  *   écartée des totaux, l'avoir n'est pas suivi ici) ;
- * - « Qui qualifie l'usage du lot (habitation, professionnel) pour le b et le b bis du CGI art. 31 ? » (VitFix : donnée
- *   fournie par l'appelant, non vérifiée) ;
- * - « La marque "Non déductible" des lignes de facture (point 28) doit-elle se rapprocher de la déduction du marché ? »
- *   (VitFix : non rapprochées).
+ * - Décision du 30/11/2026 (questions produit, F63) : le cabinet saisit sur le lot son usage tel qu'il ressort de l'état
+ *   descriptif de division ou du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu), pour
+ *   le b et le b bis du CGI art. 31 (ci-dessus) ; le champ à l'écran reste à faire ;
+ * - Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le
+ *   total des lignes de ses factures qui ne sont pas marquées « Non déductible » (point 28) ; au-delà, une alerte, sans
+ *   blocage (ci-dessus).
  *
  * Ajouts hors de ce module : facture-ventilee.ts — TAUX_MAXIMAL_RETENUE_GARANTIE_PCT, COMPTE_ATTENTE_RETENUE_GARANTIE,
  * plafondRetenueGarantie et retenueAuTaux (plafond au centime inférieur, retenue au taux en calcul entier bornée au
@@ -395,6 +426,13 @@ export interface SaisieMarcheTravaux {
   qualificationFiscale?: QualificationFiscaleTravaux | null
   /** Gestéam « Déduction fiscale € » de la ligne de marché ; absente : aucune part déductible. */
   deductionFiscaleCentimes?: number | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F61) — nature de la dépense, saisie sur la ligne de marché (un marché = une
+   * nature : travaux, étude, dommages-ouvrage, honoraires… NATURES_DEPENSE_TRAVAUX de travaux-budget.ts) ; ses factures
+   * la reprennent par défaut (depensesDepuisLesMarches). Absente ou nulle : dépense « à qualifier », hors de l'assiette
+   * du droit proportionnel.
+   */
+  natureDepense?: NatureDepenseTravaux | null
 }
 
 export interface MarcheTravaux extends SaisieMarcheTravaux {
@@ -414,6 +452,7 @@ export interface MarcheTravaux extends SaisieMarcheTravaux {
 
 const MODES_CONNUS: ReadonlySet<string> = new Set(MODES_GARANTIE_MARCHE)
 const QUALIFICATIONS_CONNUES: ReadonlySet<string> = new Set(QUALIFICATIONS_FISCALES_TRAVAUX)
+const NATURES_DEPENSE_CONNUES: ReadonlySet<string> = new Set(NATURES_DEPENSE_TRAVAUX)
 const ORIGINES_CONNUES: ReadonlySet<string> = new Set(ORIGINES_MAINLEVEE)
 
 const estCentimesPositifs = (valeur: unknown): valeur is number => Number.isInteger(valeur) && (valeur as number) > 0
@@ -549,6 +588,12 @@ function verifierDeduction({ id, montantTtcCentimes, qualificationFiscale, deduc
     throw new Error(`Marché ${id} : déduction fiscale sans qualification des travaux (CGI art. 31, I, 1°, a, b ou b bis).`)
 }
 
+/** F61 — nature de la dépense du marché : une valeur de NATURES_DEPENSE_TRAVAUX, ou non saisie (« à qualifier »). */
+function verifierNatureDepense({ id, natureDepense }: SaisieMarcheTravaux): void {
+  if (natureDepense != null && !NATURES_DEPENSE_CONNUES.has(natureDepense))
+    throw new Error(`Marché ${id} : nature de dépense inconnue « ${natureDepense} » (NATURES_DEPENSE_TRAVAUX ; décision du 30/11/2026, F61).`)
+}
+
 /**
  * Champs facultatifs à leur valeur par défaut : ni taux, ni caution, ni réception, ni opposition, ni déduction ; la
  * caution actuelle est la dernière de l'historique (J67, R65).
@@ -592,6 +637,7 @@ export function creerMarcheTravaux(saisie: SaisieMarcheTravaux): MarcheTravaux {
   verifierReceptionEtOpposition(saisie)
   verifierLiberationCaution(saisie)
   verifierDeduction(saisie)
+  verifierNatureDepense(saisie)
   return normaliserMarche(saisie, cautions)
 }
 
@@ -814,6 +860,8 @@ export type CodeAnomalieRetenue =
   | 'reception_non_datee'
   | 'regle_au_dela_du_du'
   | 'deduction_sur_construction'
+  /** Décision du 30/11/2026 (questions produit, F64) : déduction du marché au-delà de ses lignes de facture non marquées « Non déductible ». */
+  | 'deduction_au_dela_des_lignes_deductibles'
   | 'retenue_hors_marche'
 
 /** Anomalie au format du point 31 (travaux-budget.ts), avec l'objet concerné. */
@@ -1572,7 +1620,16 @@ export function echeancesLiberationGarantie(
 export const MENTION_PART_DEDUCTIBLE =
   "Part des dépenses de l'opération qualifiée déductible par le cabinet (CGI art. 31, I, 1°), à apprécier par le copropriétaire selon son régime d'imposition."
 
-export type UsageLotFiscal = 'habitation' | 'professionnel'
+/**
+ * Décision du 30/11/2026 (questions produit, F63) — usage du lot tel qu'il ressort de l'état descriptif de division ou du
+ * règlement de copropriété, saisi par le cabinet : une donnée de l'immeuble, pas un avis fiscal.
+ */
+export const USAGES_LOT_FISCAL = ['habitation', 'professionnel', 'commercial', 'mixte', 'inconnu'] as const
+export type UsageLotFiscal = (typeof USAGES_LOT_FISCAL)[number]
+const USAGES_LOT_CONNUS: ReadonlySet<string> = new Set(USAGES_LOT_FISCAL)
+
+/** F63 — usage fiscal lu sur le lot (champ facultatif « usage selon l'état descriptif ») ; absent : « inconnu ». */
+export const usageFiscalDuLot = (lot: { usageEtatDescriptif?: UsageLotFiscal | null }): UsageLotFiscal => lot.usageEtatDescriptif ?? 'inconnu'
 
 /** Charges d'un copropriétaire dans l'opération (sa part des dépenses réparties) ; bailleur et usage du lot fournis. */
 export interface ChargesCoproprietaireOperation {
@@ -1597,10 +1654,36 @@ export interface PartDeductibleBailleur {
 /** Part d'un marché pour un copropriétaire : comptée, ou écartée avec un motif à vérifier (b bis), selon l'usage du lot. */
 function partPourLeLot(marche: MarcheTravaux, centimes: number, usage: UsageLotFiscal | null): { centimes: number; aVerifier: string | null } {
   if (marche.qualificationFiscale !== 'amelioration' || centimes === 0) return { centimes, aVerifier: null }
-  if (usage === 'professionnel')
-    return { centimes: 0, aVerifier: `Marché ${marche.id} (amélioration) : lot professionnel ou commercial, déductible seulement contre l'amiante ou pour l'accueil des handicapés (CGI art. 31, I, 1°, b bis) ; ${eur(centimes)} écartés.` }
+  const tete = `Marché ${marche.id} (amélioration) :`
+  // Le b bis vise les « locaux professionnels et commerciaux » : le lot commercial suit le lot professionnel (F63).
+  if (usage === 'professionnel' || usage === 'commercial')
+    return { centimes: 0, aVerifier: `${tete} lot professionnel ou commercial, déductible seulement contre l'amiante ou pour l'accueil des handicapés (CGI art. 31, I, 1°, b bis) ; ${eur(centimes)} écartés.` }
   if (usage === 'habitation') return { centimes, aVerifier: null }
-  return { centimes, aVerifier: `Marché ${marche.id} (amélioration) : usage du lot non renseigné ; le b vise les locaux d'habitation (CGI art. 31, I, 1°, b).` }
+  // Lot mixte : non tranché par la décision du 30/11/2026 (F63) ; compté et signalé, comme un usage inconnu.
+  if (usage === 'mixte')
+    return {
+      centimes,
+      aVerifier: `${tete} lot à usage mixte, à vérifier : le b ne vise que les locaux d'habitation, le b bis n'admet pour la part professionnelle ou commerciale que l'amiante et l'accueil des handicapés (CGI art. 31, I, 1°, b et b bis).`,
+    }
+  const constat = usage === 'inconnu' ? "usage du lot inconnu d'après l'état descriptif de division ou le règlement de copropriété" : 'usage du lot non renseigné'
+  return { centimes, aVerifier: `${tete} ${constat} ; le b vise les locaux d'habitation (CGI art. 31, I, 1°, b).` }
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F63) — porte aux charges réparties l'usage saisi sur chaque lot (son « usage
+ * selon l'état descriptif », « inconnu » s'il n'est pas saisi) : la répartition de la part déductible le lit. Des charges
+ * sans lot (tous lots du compte), ou d'un lot absent de la liste, gardent l'usage que l'appelant leur donne. Renvoie des
+ * copies.
+ */
+export function usagesDepuisLesLots(
+  charges: readonly ChargesCoproprietaireOperation[],
+  lots: readonly { id: string; usageEtatDescriptif?: UsageLotFiscal | null }[],
+): ChargesCoproprietaireOperation[] {
+  const parId = new Map(lots.map((lot) => [lot.id, lot]))
+  return charges.map((c) => {
+    const lot = c.lotId ? parId.get(c.lotId) : undefined
+    return lot === undefined ? { ...c } : { ...c, usage: usageFiscalDuLot(lot) }
+  })
 }
 
 const surConstruction = (m: MarcheTravaux): boolean => m.qualificationFiscale === 'construction_reconstruction_agrandissement'
@@ -1611,6 +1694,11 @@ function verifierMarchesEtCharges(marches: readonly MarcheTravaux[], charges: re
   if (operations.size > 1) throw new Error("Parts déductibles : marchés d'une seule opération, d'un seul syndicat (D1), attendus.")
   const invalide = charges.find((c) => !Number.isInteger(c.chargesCentimes) || c.chargesCentimes < 0)
   if (invalide) throw new Error(`Compte ${invalide.compteId} : charges (${invalide.chargesCentimes}) en centimes entiers positifs ou nuls.`)
+  const usageInconnu = charges.find((c) => c.usage != null && !USAGES_LOT_CONNUS.has(c.usage))
+  if (usageInconnu)
+    throw new Error(
+      `Compte ${usageInconnu.compteId} : usage du lot « ${String(usageInconnu.usage)} » ; ${USAGES_LOT_FISCAL.join(', ').replace(/, ([^,]+)$/, ' ou $1')} attendu (décision du 30/11/2026, F63).`,
+    )
 }
 
 /**
@@ -1673,6 +1761,51 @@ export function partsDeductiblesBailleurs(
   )
   const lignes = charges.flatMap((c, rang) => (c.bailleur ? [ligneDuBailleur(c, partsTotales[rang], retenus)] : []))
   return { lignes, anomalies }
+}
+
+// ─── Déduction du marché et marque « Non déductible » des lignes (décision du 30/11/2026, F64) ──
+
+/** Ligne d'une facture du marché, telle que la facture ventilée la porte (facture-ventilee.ts, LigneFacture). */
+export interface LigneDeFactureDuMarche extends RattacheAuMarche {
+  montantTtcCentimes: number
+  /** Marque « Non déductible » de la ligne (point 28) ; absente : non marquée. */
+  nonDeductible?: boolean
+}
+
+/** Libellé décidé de l'alerte (F64). */
+export const ALERTE_DEDUCTION_AU_DELA_DES_LIGNES = 'déduction du marché supérieure aux lignes déductibles : à vérifier'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F64) — cohérence entre la part déductible saisie sur le marché (Gestéam
+ * « Déduction fiscale € ») et la marque « Non déductible » des lignes de ses factures : la déduction ne doit pas dépasser
+ * le total des lignes qui ne sont pas marquées ; au-delà, un avertissement, jamais un blocage (la déduction est une
+ * information pour les copropriétaires, pas une écriture). « À confirmer » : le sens de la marque n'est pas établi
+ * (en-tête). Un marché sans déduction, ou sans aucune ligne de facture, n'est pas comparé. Lève une erreur sur une ligne
+ * dont le montant n'est pas en centimes entiers positifs ou nuls.
+ */
+export function alertesDeductionAuDelaDesLignesDeductibles(
+  marches: readonly MarcheTravaux[],
+  lignes: readonly LigneDeFactureDuMarche[],
+): AnomalieRetenue[] {
+  return marches.flatMap((marche) => {
+    const siennes = lignes.filter(duMarche(marche))
+    const invalide = siennes.find((l) => !Number.isInteger(l.montantTtcCentimes) || l.montantTtcCentimes < 0)
+    if (invalide) throw new Error(`Marché ${marche.id} : ligne de facture de ${invalide.montantTtcCentimes} ; centimes entiers positifs ou nuls attendus.`)
+    if (marche.deductionFiscaleCentimes === 0 || siennes.length === 0) return []
+    const total = (retenues: readonly LigneDeFactureDuMarche[]): number => retenues.reduce((s, l) => s + l.montantTtcCentimes, 0)
+    const deductibles = total(siennes.filter((l) => l.nonDeductible !== true))
+    if (marche.deductionFiscaleCentimes <= deductibles) return []
+    return [
+      anomalie(
+        'deduction_au_dela_des_lignes_deductibles',
+        'avertissement',
+        marche.id,
+        `Marché ${marche.id} : ${ALERTE_DEDUCTION_AU_DELA_DES_LIGNES} (déduction saisie : ${eur(marche.deductionFiscaleCentimes)} ; lignes de facture non marquées « Non déductible » : ${eur(deductibles)}, sur ${eur(total(siennes))} facturés).`,
+        null,
+        true,
+      ),
+    ]
+  })
 }
 
 // ─── Part déductible par exercice approuvé et par lot (J67, R66) ─────────────────────────────
