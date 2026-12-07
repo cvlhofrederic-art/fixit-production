@@ -25,7 +25,7 @@ import {
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { FICHIERS_SITEMAP_PT, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -309,7 +309,9 @@ describe('1.4 titres et descriptions de la grille (505 pages)', () => {
       const entree = cidades.find((u) => u.url === `${BASE}/pt/cidade/${city.slug}/`)
       const doDistrito = SERVICOS_DISTRITO.filter((s) => cobreDistrito(s, city.distrito)).map((s) => s.slug)
       const ligacoes = doDistrito.length ? dataLigacoesConcelho(city.slug, doDistrito) : ''
-      const attendue = villesConcelho.has(city.slug) ? [DATA_PAGINAS_AGUEDA, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
+      // Page ville d'Águeda : aussi ses sections réécrites avec la base géographique (DATA_CIDADE_AGUEDA_LOCALIDADES).
+      const propres = city.slug === 'agueda' ? [DATA_PAGINAS_AGUEDA, DATA_CIDADE_AGUEDA_LOCALIDADES] : [DATA_PAGINAS_AGUEDA]
+      const attendue = villesConcelho.has(city.slug) ? [...propres, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
       expect(entree?.lastModified, city.slug).toBe(attendue)
     }
     expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/`)?.lastModified).toBe(DATA_FASE_3)

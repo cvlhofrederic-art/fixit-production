@@ -31,7 +31,7 @@ import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, dosDistritos, enumerar, nosDis
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { prazoDistritoPara, prazoPara } from '@/lib/seo/pt-provas-locais'
 import { comChantiersGrelha, comFotosEquipa, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import provas from '@/data/seo/local-proof.json'
 
 const BASE = 'https://vitfix.io'
@@ -265,6 +265,8 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
     // Pages passées depuis à une date plus récente : photos des travaux de l'équipe (hubs, fotos_equipa) ou chantiers réels
     // publiés (grille) ; elles portent la date de leur mise en production.
     const depois = (chemin: string) => {
+      // Page ville d'Águeda réécrite avec la base géographique du concelho (date propre plus récente).
+      if (chemin === '/pt/cidade/agueda/') return [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES].sort((a, b) => a.localeCompare(b)).at(-1)!
       const grelha = /^\/pt\/servicos\/(.+)\/$/.exec(chemin)
       const combo = grelha ? getAllPageCombos().find((c) => c.slug === grelha[1]) : undefined
       const data = comFotosEquipa(chemin, DATA_ZONA_DISTRITOS)

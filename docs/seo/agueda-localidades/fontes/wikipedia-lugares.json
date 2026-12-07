@@ -1,0 +1,331 @@
+{
+ "fonte": "pt.wikipedia.org, section « Lugares » des articles de freguesia (texte CC BY-SA, seuls les noms de lieux sont repris)",
+ "consultado": "2026-12-06",
+ "freguesias": {
+  "Agadão": {
+   "artigo": "https://pt.wikipedia.org/wiki/Agadão",
+   "lugares": [
+    "Alcafaz",
+    "Bertufo",
+    "Caselho",
+    "Felgueira",
+    "Foz",
+    "Guistola",
+    "Guistolinha",
+    "Lázaro",
+    "Lomba",
+    "Lousa",
+    "Povinha",
+    "Sobreira",
+    "Vila Mendo",
+    "Boa Aldeia",
+    "Corga da Serra"
+   ]
+  },
+  "Aguada de Baixo": {
+   "artigo": "https://pt.wikipedia.org/wiki/Aguada_de_Baixo",
+   "lugares": [
+    "Alto da Póvoa",
+    "Póvoa da Raposa",
+    "Póvoa da Bruxa",
+    "Póvoa do Nascido",
+    "Póvoa do Salgueiro",
+    "Passadouro",
+    "Aguadela",
+    "Vale do Grou",
+    "Landiosa",
+    "Vidoeiro",
+    "Bicarenho"
+   ]
+  },
+  "Aguada de Cima": {
+   "artigo": "https://pt.wikipedia.org/wiki/Aguada_de_Cima",
+   "lugares": [
+    "Aguadalte",
+    "Almas da Areosa",
+    "Bustelo",
+    "Cabeço Grande",
+    "Cabeço da Igreja",
+    "Cabeço de Lama",
+    "Cadaval",
+    "Canavai",
+    "Carvalhitos",
+    "Corsa",
+    "Engenho",
+    "Forcada",
+    "Formigueiro",
+    "Forno",
+    "Garrido",
+    "Ínsua",
+    "Miragaia",
+    "Monte Verde",
+    "Outeiro",
+    "Povoa de Baixo",
+    "Povoa de S. Domingos",
+    "Povoa do Teso",
+    "Povoa de Vale Trigo",
+    "S. Martinho",
+    "Seixo",
+    "Teso",
+    "Vale Grande",
+    "Vale do Lobo",
+    "Vila"
+   ]
+  },
+  "Águeda": {
+   "artigo": "https://pt.wikipedia.org/wiki/Águeda_(freguesia)",
+   "lugares": [
+    "Águeda (cidade)",
+    "Alagoa",
+    "Alhandra",
+    "Ameal",
+    "Assequins",
+    "Bolfiar",
+    "Candam",
+    "Catraia de Assequins",
+    "Cavadas",
+    "Giesteira",
+    "Gravanço",
+    "Lapas de S. Pedro",
+    "Maçoida",
+    "Ninho de Águia",
+    "Paredes",
+    "Raivo",
+    "Randam",
+    "Regote",
+    "Rio Covo",
+    "Sardão",
+    "S. Pedro",
+    "Urgueira",
+    "Vale de Erva",
+    "Vale Domingos",
+    "Vale Durão",
+    "Vale dos Sobreirinhos",
+    "Vale Verde",
+    "Veiga"
+   ]
+  },
+  "Barrô": {
+   "artigo": "https://pt.wikipedia.org/wiki/Barrô_(Águeda)",
+   "lugares": [
+    "Barrô",
+    "Carqueijo"
+   ]
+  },
+  "Belazaima do Chão": {
+   "artigo": "https://pt.wikipedia.org/wiki/Belazaima_do_Chão",
+   "lugares": [
+    "Alvarim",
+    "Belazaima do Chão",
+    "Belazaima-a-Velha",
+    "Cepos",
+    "Corça",
+    "Feridouro",
+    "Póvoa de São Domingos",
+    "Póvoa de Vale do Trigo"
+   ]
+  },
+  "Borralha": {
+   "artigo": "https://pt.wikipedia.org/wiki/Borralha",
+   "lugares": [
+    "Casais",
+    "S. Tiago",
+    "Brejo",
+    "Candam",
+    "Catraia",
+    "Alteiralto",
+    "Redolho",
+    "Horta Velha",
+    "Machuqueira",
+    "Castelo",
+    "Catraia de Assequins",
+    "Vista",
+    "Vale do Forno",
+    "Bairro do Agueiro",
+    "Sardão",
+    "Lomba",
+    "Pinheirais",
+    "Amainho"
+   ]
+  },
+  "Castanheira do Vouga": {
+   "artigo": "https://pt.wikipedia.org/wiki/Castanheira_do_Vouga",
+   "lugares": [
+    "Avelal de Baixo",
+    "Avelal de Cima",
+    "Castanheira do Vouga",
+    "Falgarosa",
+    "Falgoselhe",
+    "Igreja",
+    "Massadas",
+    "Redonda",
+    "Serra de Baixo",
+    "Serra de Cima",
+    "Talhada",
+    "Vale da Galega"
+   ]
+  },
+  "Espinhel": {
+   "artigo": "https://pt.wikipedia.org/wiki/Espinhel_(Águeda)",
+   "lugares": [
+    "Casainho de Baixo",
+    "Casal de Álvaro",
+    "Espinhel",
+    "Oronhe",
+    "Paradela",
+    "Vascos",
+    "Piedade"
+   ]
+  },
+  "Lamas do Vouga": {
+   "artigo": "https://pt.wikipedia.org/wiki/Lamas_do_Vouga",
+   "lugares": [
+    "Lamas do Vouga",
+    "Pedaçães",
+    "Vila Verde",
+    "Vouga"
+   ]
+  },
+  "Macieira de Alcoba": {
+   "artigo": "https://pt.wikipedia.org/wiki/Macieira_de_Alcôba",
+   "lugares": [
+    "Carvalho",
+    "Macieira de Alcoba",
+    "Ribeiro",
+    "Urgueira"
+   ]
+  },
+  "Macinhata do Vouga": {
+   "artigo": "https://pt.wikipedia.org/wiki/Macinhata_do_Vouga",
+   "lugares": [
+    "Alombada",
+    "Arrôta da Moita",
+    "Béco",
+    "Carvalhal",
+    "Carvalhal da Portela (parte)",
+    "Carvoeiro",
+    "Cavada Nova",
+    "Cavadas de Cima",
+    "Chãs",
+    "Cova",
+    "Jafafe de Baixo",
+    "Jafafe de Cima",
+    "Lameiro",
+    "Macida",
+    "Mata do Carvoeiro",
+    "Mesa do Vouga",
+    "Moita",
+    "Pontilhão",
+    "Póvoa",
+    "Serém de Baixo",
+    "Serém de Cima",
+    "Sernada do Vouga",
+    "Soutelo"
+   ]
+  },
+  "Préstimo": {
+   "artigo": "https://pt.wikipedia.org/wiki/Préstimo",
+   "lugares": [
+    "A-dos-Ferreiros",
+    "Salgueiro",
+    "Rio de Maçãs",
+    "Carvalhal",
+    "Cabeço do Cão",
+    "Pousadas",
+    "Lourizela",
+    "Vale de Égua",
+    "Préstimo",
+    "Barrosa",
+    "Vale do Lobo",
+    "Sernadinha",
+    "Sernada",
+    "Cambra",
+    "Junqueiro",
+    "Quinta da Serrascosa",
+    "Ventoso",
+    "Quinta do Pereiro",
+    "Quinta das Hortas",
+    "Chousinha",
+    "Casal"
+   ]
+  },
+  "Segadães": {
+   "artigo": "https://pt.wikipedia.org/wiki/Segadães",
+   "lugares": [
+    "Segadães",
+    "Carvalhais",
+    "Fontinha",
+    "Aldeia",
+    "Barrosinha",
+    "Vale"
+   ]
+  },
+  "Travassô": {
+   "artigo": "https://pt.wikipedia.org/wiki/Travassô",
+   "lugares": [
+    "Travassô",
+    "Travassô de Baixo",
+    "Travassô de Cima",
+    "Cabanões",
+    "Almear"
+   ]
+  },
+  "Valongo do Vouga": {
+   "artigo": "https://pt.wikipedia.org/wiki/Valongo_do_Vouga",
+   "lugares": [
+    "A-do-Fernando",
+    "Aguieira",
+    "Aldeia",
+    "Arrancada do Vouga",
+    "Arrável (lugar extinto)",
+    "Beco de Baixo (lugar extinto)",
+    "Brunhido",
+    "Cadaveira",
+    "Carvalhal da Portela",
+    "Carvalhosa",
+    "Cumeada",
+    "Casais",
+    "Cavadas de Baixo",
+    "Cavadinhas",
+    "Chousa (lugar extinto)",
+    "Crestêlo (lugar extinto)",
+    "Espinheiros",
+    "Farelanes (lugar extinto)",
+    "Fermentões",
+    "Gândara",
+    "Lanheses",
+    "Luvegadas (Santa Rita)",
+    "Moutedo",
+    "Outeiro",
+    "Paço",
+    "Pedra Salgueira ou Pé da Salgueira (lugar extinto)",
+    "Picadas",
+    "Póvoa do Espírito Santo",
+    "Quintã",
+    "Redonda",
+    "Ribeiro (lugar extinto)",
+    "Sabugal",
+    "Salgueiro",
+    "Sobreiro",
+    "Troviscal (lugar extinto)",
+    "Toural",
+    "Val Covo",
+    "Vale de Silvares",
+    "Veiga",
+    "Valongo",
+    "Viade (lugar extinto)"
+   ]
+  },
+  "Trofa": {
+   "artigo": "https://pt.wikipedia.org/wiki/Trofa_(Águeda)",
+   "lugares": [
+    "Trofa",
+    "Crastovães",
+    "Covelas",
+    "Cheira",
+    "Mourisca do Vouga"
+   ],
+   "nota": "Prose de l’article (« Além de Trofa, a freguesia tinha os lugares de… »)."
+  }
+ }
+}
