@@ -882,8 +882,8 @@ function FacturesSectionV5({
               aria-pressed={active}
               style={{
                 padding: '6px 14px', borderRadius: 6, fontSize: 13, cursor: 'pointer', fontWeight: active ? 700 : 500,
-                border: `1px solid ${active ? 'var(--primary-yellow, #FFC107)' : '#ddd'}`,
-                background: active ? 'rgba(255, 193, 7, 0.15)' : '#fff',
+                border: `1px solid ${active ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : '#ddd'}`,
+                background: active ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                 color: active ? '#7A5900' : '#444',
               }}
             >
@@ -1062,7 +1062,7 @@ function FacturesSectionV5({
                             className="v5-btn v5-btn-sm"
                             title={t('proDash.factures.toAcompteTitle')}
                             onClick={e => { e.stopPropagation(); setAcompteParent(doc) }}
-                            style={{ borderColor: 'var(--primary-yellow, #FFC107)', color: '#7A5900' }}
+                            style={{ borderColor: 'var(--tv-primary-border, var(--primary-yellow, #FFC107))', color: '#7A5900' }}
                           >
                             {t('proDash.factures.toAcompte')}
                           </button>
@@ -1279,7 +1279,7 @@ export function AcompteQuickModal({
             ? tx('TVA non applicable (art. 293 B du CGI).')
             : tx("TVA exigible à l'encaissement (BOFIP-TVA-DECLA-30-10-20).")}
         </p>
-        <div style={{ background: 'rgba(255, 193, 7, 0.06)', border: '1px solid rgba(255, 193, 7, 0.4)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           {/* Séparateur : tiret long en français (inchangé), point médian en portugais. */}
           <div><strong>{tx('Base facturée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
           <div><strong>{tx('Acomptes déjà émis :')}</strong> {existingCount}</div>
@@ -1312,8 +1312,8 @@ export function AcompteQuickModal({
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
                       padding: '10px 12px', borderRadius: 6, fontSize: 13, textAlign: 'left',
-                      border: `1px solid ${done ? '#16a34a' : 'var(--primary-yellow, #FFC107)'}`,
-                      background: done ? 'rgba(22, 163, 74, 0.06)' : 'rgba(255, 193, 7, 0.08)',
+                      border: `1px solid ${done ? '#16a34a' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
+                      background: done ? 'rgba(22, 163, 74, 0.06)' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
                       color: '#111', fontWeight: 600, cursor: 'pointer', opacity: 1,
                     }}
                   >
@@ -1367,8 +1367,8 @@ export function AcompteQuickModal({
                 onClick={() => setPercentage(preset)}
                 style={{
                   padding: '4px 10px', fontSize: 11, borderRadius: 4,
-                  border: `1px solid ${percentage === preset ? 'var(--primary-yellow, #FFC107)' : '#ddd'}`,
-                  background: percentage === preset ? 'rgba(255, 193, 7, 0.15)' : '#fff',
+                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : '#ddd'}`,
+                  background: percentage === preset ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                   cursor: 'pointer', fontWeight: percentage === preset ? 700 : 500,
                 }}
               >
@@ -1398,7 +1398,7 @@ export function AcompteQuickModal({
             onClick={() => onConfirm({ percentage, ordre, total, declencheur: declencheur.trim() })}
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? 'var(--primary-yellow, #FFC107)' : '#ddd',
+              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : '#ddd',
               color: '#111', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >

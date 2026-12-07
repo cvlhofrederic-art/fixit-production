@@ -10,12 +10,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { nomDeRubrique, type ModCategory } from '@/hooks/useModuleCategories'
+import type { ModCategory } from '@/hooks/useModuleCategories'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
-import { rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
-import { ALL_PRO_MODULES } from '@/lib/permissions'
-import { AGENTS_BTP, sectionDeLAgent } from '@/lib/btp/agents/agents'
-import { ICONES_AGENTS_BTP, MOTS_CLES_AGENTS_BTP, RUBRIQUE_AGENTS_IA, TEXTES_AGENTS_BTP } from '@/components/dashboard/btp/agents-ia/agents-btp.messages'
+import { rechercherModules } from '@/lib/btp/recherche-modules'
+import { PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
+import { estAppareilApple, estRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
+import {
+  agentsDuMenu, badgeDuModule, libelleModuleCompte, moduleActif, modulesCherchables, modulesCompteVisibles,
+  nomRubriqueAgents, nomRubriqueCompte, rubriquesVisibles, sectionDuModule,
+} from '@/components/dashboard/menu-pro/menu-btp'
 
 interface V5SidebarProps {
   activePage: string
@@ -44,72 +47,10 @@ interface V5SidebarProps {
   ouvertSurMobile?: boolean
 }
 
-/** Entrées du bloc « Compte » fermées au salarié de terrain. */
-const COMPTE_FERME_AU_TERRAIN: ReadonlySet<string> = new Set(['modules'])
+// Entrées, droits, agents IA, bloc « Compte » et liste de recherche : components/dashboard/menu-pro/menu-btp.ts,
+// source commune avec le menu du nouveau design (06/12/2026).
 
-// Bloc « Compte » (toujours en bas du menu) : mêmes entrées que le rendu fixe plus bas, pour la recherche.
-const MODULES_COMPTE: ReadonlyArray<{ id: string; icon: string; fr: string; pt: string; descriptionFr: string; descriptionPt: string }> = [
-  { id: 'espace_salarie', icon: '🗂️', fr: 'Mon espace salarié', pt: 'A minha área', descriptionFr: 'Fiches de paie, contrat de travail, heures et droits', descriptionPt: 'Recibos de vencimento, contrato de trabalho, horas e direitos' },
-  { id: 'settings', icon: '⚙️', fr: 'Mon profil', pt: 'O meu perfil', descriptionFr: 'Paramètres du compte', descriptionPt: 'Definições da conta' },
-  { id: 'modules', icon: '🧩', fr: 'Modules', pt: 'Módulos', descriptionFr: 'Activer, désactiver et réorganiser le menu', descriptionPt: 'Ativar, desativar e reorganizar o menu' },
-  { id: 'help', icon: '❓', fr: 'Aide', pt: 'Ajuda', descriptionFr: 'Questions fréquentes (FAQ) et support', descriptionPt: 'Perguntas frequentes (FAQ) e suporte' },
-]
-
-// Mots que l'on tape pour un module dont ni le nom ni la description ne les contiennent (lus avec la description).
-const MOTS_CLES: Record<string, { fr: string; pt: string }> = {
-  home: { fr: 'accueil', pt: 'início' },
-  dictionnaire_materiaux: { fr: 'silicone mastic spatule produits fournitures quoi utiliser', pt: 'silicone mástique espátula produtos que usar lista de compras' },
-  // Anciens noms portugais des modules renommés le 17/11/2026 : ceux qui les ont appris les retrouvent encore.
-  motifs: { fr: '', pt: 'prestações' },
-  pointage: { fr: '', pt: 'marcação de horas ponto' },
-  outillage: { fr: 'outils matériel machines camion camionnette voiture inventaire vendredi', pt: 'ferramentas máquinas carrinha carro veículos inventário sexta-feira' },
-  seguros: { fr: 'assurance police assureur échéance renouvellement voiture véhicule camionnette entreprise responsabilité civile accidents du travail', pt: 'seguro apólice seguradora mediador vencimento renovação carro carrinha viatura empresa responsabilidade civil acidentes de trabalho' },
-  contas: { fr: 'ticket péage note de frais reçu justificatif dépense achat carburant essence gasoil repas parking photo remboursement', pt: 'talão portagem via verde recibo comprovativo despesa compra combustível gasolina gasóleo refeição estacionamento fotografia reembolso' },
-  situations: { fr: '', pt: 'situações de obra' },
-  garanties: { fr: '', pt: 'retenções de garantia' },
-  marches: { fr: '', pt: 'bolsa de mercados' },
-  parrainage: { fr: '', pt: 'apadrinhamento indicar um amigo' },
-}
-
-// Modules réellement gouvernés par la matrice des droits : une entrée de menu sans module de permission
-// (Portail client, par exemple) n'est fermée à personne, faute de pouvoir être accordée à quiconque.
-const MODULES_GARDES = new Set<string>(ALL_PRO_MODULES)
-
-// ─── Routing alias: motifs → prestations (URL key) ───
-const ROUTE_ALIAS: Record<string, string> = { motifs: 'prestations' }
-
-// Prefetch map — hover over sidebar item → preload the JS chunk
-const PREFETCH_MAP: Record<string, () => void> = {
-  home: () => import('@/components/dashboard/HomeSection'),
-  calendar: () => import('@/components/dashboard/CalendarSection'),
-  chantiers: () => import('@/components/dashboard/btp/ChantiersBTPSection'),
-  equipes: () => import('@/components/dashboard/EquipesBTPV2'),
-  gantt: () => import('@/components/dashboard/btp/GanttSection'),
-  pointage: () => import('@/components/dashboard/btp/PointageEquipesSection'),
-  outillage: () => import('@/components/dashboard/btp/OutillageSection'),
-  seguros: () => import('@/components/dashboard/btp/SegurosSection'),
-  devis: () => import('@/components/dashboard/DevisSection'),
-  factures: () => import('@/components/dashboard/FacturesSection'),
-  clients: () => import('@/components/dashboard/ClientsSection'),
-  messages: () => import('@/components/dashboard/MessagerieArtisan'),
-  comptabilite: () => import('@/components/dashboard/ComptabiliteSection'),
-  materiaux: () => import('@/components/dashboard/MateriauxSection'),
-  estimation_materiaux: () => import('@/components/dashboard/EstimationMateriauxSection'),
-  dictionnaire_materiaux: () => import('@/components/dashboard/DictionnaireMateriauxSection'),
-  rapports: () => import('@/components/dashboard/RapportsSection'),
-  stats: () => import('@/components/dashboard/StatsRevenusSection'),
-  settings: () => import('@/components/dashboard/SettingsSection'),
-  modules: () => import('@/components/dashboard/ModulesSection'),
-  compta_btp: () => import('@/components/dashboard/ComptaBTPSection'),
-  rentabilite: () => import('@/components/dashboard/RentabiliteChantierSection'),
-  contas: () => import('@/components/dashboard/btp/ContasSection'),
-  gestion_comptes: () => import('@/components/dashboard/CompteUtilisateursSection'),
-  pipeline: () => import('@/components/dashboard/PipelineSection'),
-  wallet: () => import('@/components/dashboard/WalletConformiteSection'),
-  marketplace_btp: () => import('@/components/dashboard/MarketplaceProBTPSection'),
-  ...Object.fromEntries(AGENTS_BTP.map(agent => [sectionDeLAgent(agent), () => import('@/components/dashboard/btp/agents-ia/AgentsIaBtp')])),
-}
-const prefetched = new Set<string>()
+// Préchargement au survol : components/dashboard/menu-pro/prechargement.ts (commun aux deux designs).
 
 function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi, pastille }: {
   icon: string; label: string; active?: boolean; badge?: number; onClick: () => void; page?: string
@@ -118,12 +59,7 @@ function V5SidebarItem({ icon, label, active, badge, onClick, page, choisi, past
   /** Pastille d'état « en service » (Fixy, comme dans le menu du syndic v54). */
   pastille?: boolean
 }) {
-  const handleHover = () => {
-    if (page && !prefetched.has(page) && PREFETCH_MAP[page]) {
-      prefetched.add(page)
-      PREFETCH_MAP[page]()
-    }
-  }
+  const handleHover = () => prechargerSection(PRECHARGEMENT_SOCIETE, page)
   return (
     <button type="button" onClick={onClick} onMouseEnter={handleHover} className={`v5-sb-i${active ? ' active' : ''}${choisi ? ' choix' : ''}`} aria-current={active ? 'page' : undefined} data-module={page} data-choix={choisi ? 'oui' : undefined}>
       <span className="v5-sb-icon" aria-hidden="true">{icon}</span>
@@ -145,24 +81,10 @@ export default function V5Sidebar({
   ouvertSurMobile = false,
 }: V5SidebarProps) {
   const useDynamic = !!(dynamicCategories && dynamicCategories.length > 0)
-  const modulesCompte = useMemo(
-    () => MODULES_COMPTE.filter(mod => (mod.id === 'espace_salarie' ? espaceSalarie : !(salarieDeTerrain && COMPTE_FERME_AU_TERRAIN.has(mod.id)))),
-    [salarieDeTerrain, espaceSalarie],
-  )
-  // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54) : Fixy, Max Expert, Léa, Alfredo, Tempo.
-  // Fermée au salarié de terrain, comme la bulle Fixy : ces agents lisent les chantiers, les équipes et les heures.
-  const agentsMenu = useMemo(() => {
-    if (salarieDeTerrain) return []
-    const langue = isPt ? 'pt' : 'fr'
-    return AGENTS_BTP.map(agent => ({
-      id: sectionDeLAgent(agent),
-      icon: ICONES_AGENTS_BTP[agent],
-      libelle: TEXTES_AGENTS_BTP[langue][agent].name,
-      description: `${TEXTES_AGENTS_BTP[langue][agent].title} ${MOTS_CLES_AGENTS_BTP[langue][agent]}`,
-      pastille: agent === 'fixy',
-    }))
-  }, [isPt, salarieDeTerrain])
-  const nomRubriqueAgents = RUBRIQUE_AGENTS_IA[isPt ? 'pt' : 'fr']
+  const modulesCompte = useMemo(() => modulesCompteVisibles(salarieDeTerrain, espaceSalarie), [salarieDeTerrain, espaceSalarie])
+  // Rubrique « Agents IA » (en tête du menu, comme dans le syndic v54), fermée au salarié de terrain.
+  const agentsMenu = useMemo(() => agentsDuMenu(isPt, salarieDeTerrain), [isPt, salarieDeTerrain])
+  const titreRubriqueAgents = nomRubriqueAgents(isPt)
 
   // ─── Recherche de modules (menu dynamique seulement) ───
   const [requete, setRequete] = useState('')
@@ -173,58 +95,18 @@ export default function V5Sidebar({
   // Module ouvert au clavier : son entrée de menu reçoit le focus une fois le menu complet revenu.
   const focusApresOuverture = useRef<string | null>(null)
 
-  // Rubriques réellement affichées : la même liste sert au rendu du menu et à la recherche,
-  // qui ne peut donc rien montrer que le menu ne montre pas.
-  const rubriques = useMemo(() => {
-    if (!dynamicCategories || dynamicCategories.length === 0) return []
-    return dynamicCategories
-      // La rubrique « Compte » est rendue par le bloc fixe du bas.
-      .filter(cat => cat.id !== 'cat-compte')
-      .map(cat => ({
-        id: cat.id,
-        nom: nomDeRubrique(cat, isPt),
-        // Le rôle d'équipe filtre aussi le menu dynamique (24/11/2026). Le filtre `proCanAccess` existait, mais
-        // seulement dans la branche figée plus bas, que le tableau de bord n'atteint jamais : il fournit toujours
-        // des rubriques dynamiques, si bien qu'un ouvrier voyait tout le catalogue, Devis et Factures comprises.
-        // La recherche de modules s'appuie sur cette même liste : elle ne montre donc rien de plus que le menu.
-        // Un salarié de terrain voit exactement ce que la matrice lui accorde (25/11/2026, « uniquement » la météo,
-        // son chantier et le pointage) : une entrée hors matrice lui reste fermée, et un module accordé reste au menu
-        // même s'il l'a éteint lui-même dans « Modules » avant que cet écran lui soit retiré — il n'aurait plus aucun
-        // moyen de le rallumer, et le gérant non plus (le réglage est rangé sous la clé du salarié).
-        modules: cat.modules.filter(m => (salarieDeTerrain
-          ? proCanAccess(m.id)
-          : m.on && isModuleEnabled(m.id) && (isProGerant || !MODULES_GARDES.has(m.id) || proCanAccess(m.id)))),
-      }))
-      .filter(rubrique => rubrique.modules.length > 0)
-  }, [dynamicCategories, isPt, isModuleEnabled, isProGerant, proCanAccess, salarieDeTerrain])
+  // Rubriques réellement affichées (droits du compte compris) : la même liste sert au rendu du menu et à la
+  // recherche, qui ne peut donc rien montrer que le menu ne montre pas.
+  const rubriques = useMemo(
+    () => rubriquesVisibles(dynamicCategories, { isPt, isProGerant, proCanAccess, isModuleEnabled, salarieDeTerrain }),
+    [dynamicCategories, isPt, isModuleEnabled, isProGerant, proCanAccess, salarieDeTerrain],
+  )
 
   const recherche = useMemo(() => {
     // Sans menu dynamique il n'y a pas de champ : une saisie restée en mémoire ne doit rien filtrer.
     if (!useDynamic) return rechercherModules('', [])
-    const nomCompte = isPt ? 'Conta' : 'Compte'
-    const descriptions = new Map((definitionsModules ?? []).map(def => [def.id, def.description]))
-    const vus = new Set<string>()
-    const cherchables: ModuleCherchable[] = []
-    const ajouter = (entree: ModuleCherchable) => {
-      // Un module présent deux fois dans le menu (rubrique « Compte » supprimée dans Modules) ne compte qu'une fois.
-      if (vus.has(entree.id)) return
-      vus.add(entree.id)
-      cherchables.push(entree)
-    }
-    for (const agent of agentsMenu) {
-      ajouter({ id: agent.id, libelle: agent.libelle, rubrique: nomRubriqueAgents, description: agent.description })
-    }
-    for (const rubrique of rubriques) {
-      for (const mod of rubrique.modules) {
-        const motsCles = isPt ? MOTS_CLES[mod.id]?.pt : MOTS_CLES[mod.id]?.fr
-        ajouter({ id: mod.id, libelle: mod.name, rubrique: rubrique.nom, description: `${descriptions.get(mod.id) ?? ''} ${motsCles ?? ''}` })
-      }
-    }
-    for (const mod of modulesCompte) {
-      ajouter({ id: mod.id, libelle: isPt ? mod.pt : mod.fr, rubrique: nomCompte, description: isPt ? mod.descriptionPt : mod.descriptionFr })
-    }
-    return rechercherModules(requete, cherchables)
-  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte, agentsMenu, nomRubriqueAgents])
+    return rechercherModules(requete, modulesCherchables({ isPt, agents: agentsMenu, rubriques, modulesCompte, definitionsModules }))
+  }, [useDynamic, requete, rubriques, definitionsModules, isPt, modulesCompte, agentsMenu])
 
   const retenus = useMemo(() => new Set(recherche.ids), [recherche])
   // Entrées du bloc « Compte » trouvées par la recherche, sauf celles qu'une rubrique du menu affiche déjà.
@@ -245,7 +127,7 @@ export default function V5Sidebar({
     }
     const compte = modulesCompte.find(m => m.id === idChoisi)
     if (!compte) return ''
-    return isPt ? compte.pt : compte.fr
+    return libelleModuleCompte(compte, isPt)
   }, [idChoisi, rubriques, isPt, modulesCompte, agentsMenu])
 
   const effacerRecherche = () => {
@@ -256,7 +138,7 @@ export default function V5Sidebar({
   /** Ouvre un module depuis le menu ; une recherche en cours est refermée. */
   const ouvrir = (id: string) => {
     effacerRecherche()
-    navigateTo(ROUTE_ALIAS[id] ?? id)
+    navigateTo(sectionDuModule(id))
   }
 
   const deplacerChoix = (pas: 1 | -1) => {
@@ -312,11 +194,11 @@ export default function V5Sidebar({
   // (menu réduit aux icônes sur petit écran) : le raccourci du navigateur reste alors disponible.
   useEffect(() => {
     if (!useDynamic) return
-    // Sur Mac, Ctrl+K appartient aux champs de texte (effacer la fin de la ligne) : seul ⌘K est pris.
-    const estMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
+    // Sur Mac, Ctrl+K appartient aux champs de texte (effacer la fin de la ligne) : seul ⌘K est pris (même règle que le
+    // nouveau design, menu-pro/raccourci-recherche).
+    const apple = estAppareilApple()
     const surRaccourci = (e: globalThis.KeyboardEvent) => {
-      const modificateur = estMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!modificateur || e.altKey || e.shiftKey || typeof e.key !== 'string' || e.key.toLowerCase() !== 'k') return
+      if (!estRaccourciRecherche(e, apple)) return
       const champ = champRecherche.current
       const bloc = champ?.parentElement
       if (!champ || !bloc || globalThis.getComputedStyle(bloc).display === 'none') return
@@ -344,17 +226,8 @@ export default function V5Sidebar({
   }
 
   // Items within a dynamic category that carry dynamic badges/active-aliases
-  const badgeFor = (id: string): number | undefined => {
-    if (id === 'calendar') return pendingBookings.length || undefined
-    if (id === 'messages') return (unreadMsgCount + pendingBookings.length) || undefined
-    return undefined
-  }
-  const activeFor = (id: string): boolean => {
-    const route = ROUTE_ALIAS[id] ?? id
-    if (id === 'motifs') return activePage === 'prestations' || activePage === 'motifs' || activePage === 'bibliotheque'
-    if (id === 'messages') return activePage === 'messages' || activePage === 'comm_pro'
-    return activePage === route
-  }
+  const badgeFor = (id: string): number | undefined => badgeDuModule(id, pendingBookings.length, unreadMsgCount)
+  const activeFor = (id: string): boolean => moduleActif(id, activePage)
 
   return (
     <aside className={ouvertSurMobile ? 'v5-sb v5-sb-ouvert' : 'v5-sb'} role="navigation" aria-label="Menu principal">
@@ -404,7 +277,7 @@ export default function V5Sidebar({
         {/* ═══ AGENTS IA — en tête, comme dans le menu du syndic v54 ═══ */}
         {agentsVisibles.length > 0 && (
           <div className="v5-sb-sec">
-            <div className="v5-sb-sec-t">{nomRubriqueAgents}</div>
+            <div className="v5-sb-sec-t">{titreRubriqueAgents}</div>
             {agentsVisibles.map(agent => (
               <V5SidebarItem
                 key={agent.id}
@@ -446,12 +319,12 @@ export default function V5Sidebar({
         {/* ═══ RECHERCHE — entrées du bloc « Compte » trouvées, à la suite des résultats ═══ */}
         {compteTrouves.length > 0 && (
           <div className="v5-sb-sec">
-            <div className="v5-sb-sec-t">{isPt ? 'Conta' : 'Compte'}</div>
+            <div className="v5-sb-sec-t">{nomRubriqueCompte(isPt)}</div>
             {compteTrouves.map(mod => (
               <V5SidebarItem
                 key={mod.id}
                 icon={mod.icon}
-                label={isPt ? mod.pt : mod.fr}
+                label={libelleModuleCompte(mod, isPt)}
                 active={activePage === mod.id}
                 onClick={() => ouvrir(mod.id)}
                 page={mod.id}
@@ -621,12 +494,12 @@ export default function V5Sidebar({
             « Compte » s'affichent plus haut, à la suite des autres. */}
         <div className="v5-sb-bottom" hidden={recherche.active}>
           <div className="v5-sb-sec">
-            <div className="v5-sb-sec-t">{isPt ? 'Conta' : 'Compte'}</div>
+            <div className="v5-sb-sec-t">{nomRubriqueCompte(isPt)}</div>
             {modulesCompte.map(mod => (
               <V5SidebarItem
                 key={mod.id}
                 icon={mod.icon}
-                label={isPt ? mod.pt : mod.fr}
+                label={libelleModuleCompte(mod, isPt)}
                 active={activePage === mod.id}
                 badge={mod.id === 'espace_salarie' ? nouveauxDocuments : undefined}
                 onClick={() => navigateTo(mod.id)}

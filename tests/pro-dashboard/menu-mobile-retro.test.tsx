@@ -12,6 +12,8 @@
  * menu ouvert puis écran pivoté, la page ne reste pas sous le voile.
  * Page montée sous jsdom (banc tests/helpers/tableau-de-bord-pro-simule.ts) ; jsdom n'applique pas les media queries :
  * les règles CSS sont lues dans la feuille, et l'affichage a été vérifié au banc navigateur à 375 px.
+ * Le nouveau design étant celui par défaut (06/12/2026), le compte choisit ici le design Rétro ; le voile du tiroir du
+ * nouveau design est vérifié dans coquille-btp.test.tsx.
  */
 import React from 'react'
 import { readFileSync } from 'node:fs'
@@ -73,6 +75,7 @@ import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
 import V5Sidebar from '@/components/dashboard/V5Sidebar'
 import V5SidebarArtisan from '@/components/dashboard/V5SidebarArtisan'
 import { proprietesRecues, remettreDroitsSimules } from '../helpers/tableau-de-bord-pro-simule'
+import { cleDesignPro, oublierChoixDeLaPage } from '@/lib/design-pro/preference'
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const utilisateur = (role: string) => ({
@@ -90,6 +93,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   remettreDroitsSimules()
   localStorage.clear()
+  oublierChoixDeLaPage()
+  localStorage.setItem(cleDesignPro('compte-1'), 'retro')
   mocks.rappels.length = 0
   mocks.etat.fiche = { data: FICHE, error: null }
   mocks.etat.recherche = ''
@@ -211,5 +216,32 @@ describe('feuille du design V5 — téléphone (sous 48rem, seuil du ☰)', () =
 
   it('le ☰ est placé dans l’en-tête (en-tête positionné), pas sous le logo du menu', () => {
     expect(regle(jusqua768, '.v5-hdr')).toContain('position: relative')
+  })
+})
+
+// Coquille V22 (conciergerie, gestionnaire) : son menu, components/dashboard/V22Sidebar.tsx, branché sur la page (rôle,
+// ☰ de l'en-tête V22, écran actif, déconnexion). Entrées et interrupteurs : menu-v22-interrupteurs-modules.test.tsx.
+describe('coquille V22 — menu branché sur la page', () => {
+  it.each([
+    ['pro_conciergerie', 'proDash.sidebar.channelManager', 'proDash.sidebar.ordresMission'],
+    ['pro_gestionnaire', 'proDash.sidebar.ordresMission', 'proDash.sidebar.channelManager'],
+  ] as const)('%s : le menu de son rôle, ouvert par le ☰, refermé par l’entrée choisie ; Déconnexion', async (role, sienne, autre) => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: utilisateur(role), access_token: 'jeton' } }, error: null })
+    const { container } = render(<DashboardPageWrapper />)
+    const menu = () => container.querySelector<HTMLElement>('aside.v22-sidebar')
+    const ligne = (libelle: string) => [...(menu()?.querySelectorAll<HTMLElement>('.v22-sidebar-item') ?? [])].find((l) => l.textContent === libelle)
+    await waitFor(() => expect(ligne(sienne)).toBeDefined())
+    expect(ligne(autre)).toBeUndefined()
+    expect(proprietesRecues(mocks.etat, 'V5Sidebar') ?? proprietesRecues(mocks.etat, 'V5SidebarArtisan')).toBeUndefined()
+
+    expect(menu()?.classList.contains('-translate-x-full')).toBe(true)
+    fireEvent.click([...container.querySelectorAll('header button')].find((b) => b.textContent === '☰') as Element)
+    expect(menu()?.classList.contains('translate-x-0')).toBe(true)
+    fireEvent.click(ligne(sienne) as Element)
+    expect(ligne(sienne)?.classList.contains('active')).toBe(true)
+    expect(menu()?.classList.contains('-translate-x-full')).toBe(true)
+
+    fireEvent.click(ligne('proDash.logout') as Element)
+    await waitFor(() => expect(lieu.navigations).toContain('/fr/'))
   })
 })
