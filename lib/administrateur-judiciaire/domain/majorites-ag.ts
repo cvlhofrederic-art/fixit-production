@@ -162,7 +162,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
               ? "Au moins le tiers des voix : second vote immédiat à la majorité de l'art. 24."
               : donnees.travauxArt25f
                 ? // #927 · 2 A, case cochée : L. 1965 art. 25-1, al. 2, la nouvelle assemblée est ouverte à ces travaux.
-                  "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+                  "Moins du tiers des voix\u00A0: pas de second vote immédiat. Travaux du f de l'art. 25\u00A0: une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
                 : "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
           },
     }

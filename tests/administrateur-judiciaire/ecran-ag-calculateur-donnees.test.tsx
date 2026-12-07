@@ -28,7 +28,7 @@ const CASE_F = "Travaux du f de l'art. 25"
 const TOTAL = 'Copropriétaires au total (nombre)'
 const VOTANTS = 'Présents, représentés ou votants par correspondance (nombre)'
 const MESSAGE_INCOHERENTS =
-  'Nombres de copropriétaires incohérents : les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total, et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
+  'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total, et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
 
 const saisir = (libelle: string, valeur: string) => fireEvent.change(screen.getByLabelText(libelle), { target: { value: valeur } })
 const choisir = (majorite: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Majorité' }), { target: { value: majorite } })
@@ -57,7 +57,7 @@ describe('#927 · 2 A — case « travaux du f de l’art. 25 »', () => {
     )
     fireEvent.click(screen.getByRole('checkbox', { name: CASE_F }))
     expect(passerelle('Art. 25-1')).toBe(
-      "Art. 25-1 · Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
+      "Art. 25-1 · Moins du tiers des voix\u00A0: pas de second vote immédiat. Travaux du f de l'art. 25\u00A0: une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24.",
     )
     expect(resultat()).toBe('Rejetée')
   })

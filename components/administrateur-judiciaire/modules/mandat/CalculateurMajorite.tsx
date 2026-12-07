@@ -38,7 +38,7 @@ const SAISIE_VIDE: SaisieVoteCalculateur = {
 
 /** Affiché sous les champs de l'art. 26 quand les nombres de copropriétaires saisis sont incohérents (#927 · 2 A). */
 export const TEXTE_MEMBRES_INCOHERENTS =
-  'Nombres de copropriétaires incohérents : les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total, et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
+  'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total, et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
 
 /**
  * Calculateur de majorité d'assemblée générale (L. 1965 art. 24, 25, 25-1, 26, 26-1). Le résultat n'apparaît

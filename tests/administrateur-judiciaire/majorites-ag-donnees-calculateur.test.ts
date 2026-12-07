@@ -35,7 +35,7 @@ const vote = (surcharge: Partial<VoteAssemblee> = {}): VoteAssemblee => ({
 const TEXTE_927_SOUS_LE_TIERS =
   "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
 const TEXTE_TRAVAUX_F =
-  "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+  "Moins du tiers des voix\u00A0: pas de second vote immédiat. Travaux du f de l'art. 25\u00A0: une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
 const TEXTE_ACQUIS =
   "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
 const NON_REUNIES = "Conditions de l'art. 26-1 non réunies."
