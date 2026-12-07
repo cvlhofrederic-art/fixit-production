@@ -443,10 +443,12 @@ describe('en-tête du module', () => {
     expect(item('Restent sur tous les mandats')).toMatch(/la réponse de Fixy sur une copropriété citée/)
   })
 
-  it('pose les questions ouvertes au référent métier et Frédéric', () => {
+  it('pose les questions ouvertes au référent métier', () => {
     expect(item('Référent métier : « En gestion, en clôture »')).toMatch(/\?/)
-    expect(item('Frédéric et le référent métier : `Mandat.statut`')).toMatch(/\?/)
-    expect(item("Référent métier : faut-il refuser d'archiver")).toMatch(/\?/)
+    // La question du champ distinct est fermée : décision du 30/11/2026 (questions produit, F30).
+    expect(texte).not.toMatch(/Faut-il un champ distinct pour le statut Gestéam/)
+    // La question de l'archivage avec des dossiers ouverts est fermée : décision du 30/11/2026 (questions produit, F34).
+    expect(texte).not.toMatch(/faut-il refuser d'archiver/)
     expect(texte).toMatch(/L\. 1965 art\. 29-1, IV/)
   })
 })
@@ -697,23 +699,25 @@ describe('plafond des demandes — même compte au suivi et à l’attribution (
   })
 })
 
-describe('tableau des honoraires — question 🔴 du statut du mandat dans l’en-tête', () => {
-  const { item } = enTeteDuModule('honoraires-tableau')
+describe('tableau des honoraires — statut du mandat dans l’en-tête : question fermée par la décision du 30/11/2026 (F1)', () => {
+  const { item, texte } = enTeteDuModule('honoraires-tableau')
 
-  it('la question est dans l’en-tête, adressée à Frédéric comme « Pas de mandat exclu », avec le choix codé', () => {
-    const question = item('🔴 (Frédéric) Statut du mandat (point 55')
-    expect(question).toMatch(/mandats Prospect et Archivé \?/)
-    expect(question).toMatch(/Choix actuel : oui, avec ou sans filtre Collaborateur \(portefeuille en portée « tous »\)/)
-    expect(question).toMatch(/« Pas de mandat exclu » pourrait être ce réglage/)
+  it('la décision est dans l’en-tête, avec le choix codé ; plus de marque rouge sur le statut du mandat', () => {
+    const decision = item('- Décision du 30/11/2026 (questions produit, F1) : statut du mandat (point 55')
+    expect(decision).toMatch(/garde tous les mandats, comme avant, avec ou sans filtre Collaborateur \(portefeuille en portée « tous »\)/)
+    expect(decision).toMatch(/Un mandat « Archivé » reste sans alerte/)
+    expect(decision).toMatch(/Un élément sur un mandat « Prospect » est signalé « à vérifier », sans blocage/)
+    expect(decision).toMatch(/Le sens de « Pas de mandat exclu » reste à relever/)
+    expect(texte).not.toMatch(/le tableau garde-t-il les éléments des mandats Prospect et Archivé \?/)
   })
 
-  it('le commentaire de filtreDesMandats renvoie à cette question, sans autre destinataire', () => {
+  it('le commentaire de filtreDesMandats renvoie à cette décision, sans marque rouge ni destinataire', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'honoraires-tableau.ts'), 'utf8')
       .replaceAll('\r\n', '\n')
     const fin = source.indexOf('function filtreDesMandats')
     const commentaire = source.slice(source.lastIndexOf('/**', fin), fin).replaceAll(/\n \*\s+/g, ' ')
-    expect(commentaire).toMatch(/🔴 à confirmer par Frédéric, question « Statut du mandat » de l'en-tête/)
-    expect(commentaire).not.toMatch(/le référent métier/)
+    expect(commentaire).toMatch(/Décision du 30\/11\/2026 \(questions produit, F1\) : tous les mandats sont gardés/)
+    expect(commentaire).not.toMatch(/🔴|à confirmer par/)
   })
 })
 

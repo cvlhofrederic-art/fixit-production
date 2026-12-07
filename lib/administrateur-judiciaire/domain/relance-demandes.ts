@@ -79,11 +79,21 @@ import {
  * Décision J13 (03/11/2026) : la relance vise aussi l'« Accusé demandé » et le « Rapport demandé » tant qu'ils ne
  * sont pas reçus (STATUTS_ATTENTE_ENTREPRISE ; même règle pour l'ordre de service, envoi-ordre-service.ts).
  *
- * 🔴 Non établi — questions :
- * - Frédéric : valeurs par défaut de nouvelleFicheEntreprise (devis : 8 jours, 5, 4 ; interventions : 3 jours, 10, 8),
- *   non relevées dans Gestéam (tranche 39) : les garder comme réglages du cabinet ? Elles déclenchent ici les relances de
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F75) : les valeurs par défaut de nouvelleFicheEntreprise (devis : 8 jours,
+ *   5, 4 ; interventions : 3 jours, 10, 8), non relevées dans Gestéam (tranche 39), sont gardées comme valeurs par défaut,
+ *   à afficher sur la fiche avec la mention « valeurs par défaut du cabinet, à ajuster » ; le cabinet peut les changer une
+ *   fois pour toutes dans un réglage commun, qui vaut pour toutes les nouvelles fiches (fiche-entreprise.ts :
+ *   RELANCES_PAR_DEFAUT, MENTION_RELANCES_PAR_DEFAUT, ReglagesCabinetFicheEntreprise). Aucun texte ne fixe un délai de
+ *   relance (relevé du 03/11/2026) ; sans valeur, aucune relance ne partirait. Elles déclenchent donc les relances de
  *   toute entreprise qui a une fiche.
- * - Frédéric : le maximum de demandes en cours doit-il BLOQUER l'attribution d'une nouvelle demande (alerte ici) ?
+ * - Décision du 30/11/2026 (questions produit, F76) : seulement alerter quand une entreprise est au maximum de demandes
+ *   en cours, comme le code le fait déjà (controlerPlafondAvantAttribution : alerte, jamais bloquante) ; le gestionnaire
+ *   voit l'alerte et choisit. Aucun texte ne fixe ce maximum, et un blocage pourrait retarder une intervention urgente
+ *   quand l'entreprise habituelle est la seule disponible. Option possible plus tard, non codée : un réglage du cabinet
+ *   « bloquer au-delà du maximum », désactivé par défaut.
+ *
+ * 🔴 Non établi — questions :
  * - Référent métier : le « Service » de l'onglet Demandes est-il le service du cabinet (Copropriété, Gérance… : retenu ici) ou celui
  *   de l'entreprise (contacts « service, agence », tranche 37) ? Le service d'une demande se lit-il sur sa Nature
  *   (« … Copro », « … Gérance ») ?
@@ -476,7 +486,7 @@ export type CodeAnomaliePlafond = 'seuil_alerte_depasse' | 'maximum_depasse'
 
 export interface AnomaliePlafond {
   code: CodeAnomaliePlafond
-  /** Toujours une alerte : 🔴 blocage au-delà du maximum à confirmer par Frédéric. */
+  /** Toujours une alerte (Décision du 30/11/2026, questions produit, F76) : le gestionnaire voit l'alerte et choisit. */
   gravite: 'alerte'
   message: string
 }

@@ -387,11 +387,11 @@ describe('suites du 02/12/2026 (« fais au mieux méthode pro »)', () => {
   const AC70 = acompte('AC-2026-022', '22', { parentInvoiceNumber: 'FACT-2026-010', acomptePourcentage: 70 })
   const DOCS_SOLDE: Doc[] = [FACTURE, AC30, AC70]
 
-  // Relecture du 02/12/2026 : solder la facture en plus de ses acomptes compterait l'encaissé deux fois (statistiques,
-  // déclaration sociale). La fenêtre le signale et n'enregistre que les acomptes.
-  const INFO_SOLDE = 'Les acomptes couvrent toute la facture FACT-2026-010 et sont payés (le dernier le 01/12/2026) : elle est réglée par eux. Ne la marquez pas payée en plus, l\'encaissé serait compté deux fois.'
+  // Depuis #933 (03/12/2026), une facture et ses acomptes « → Acompte » ne comptent qu'une fois dans les chiffres : la
+  // facture soldée par ses acomptes se marque payée sans fausser l'encaissé. La fenêtre le propose (case cochée).
+  const PROPOSITION_SOLDE = 'Les acomptes couvrent toute la facture FACT-2026-010 : la marquer payée elle aussi, le 01/12/2026 (jour du dernier acompte).'
 
-  it('les acomptes couvrent 100 % : la fenêtre dit la facture réglée par eux, sans la marquer payée en plus', async () => {
+  it('les acomptes couvrent 100 % : la fenêtre propose de marquer aussi la facture payée, au jour du dernier acompte', async () => {
     await liste(SOCIETE_FR, DOCS_SOLDE)
     fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
     const fenetre = screen.getByRole('dialog')
@@ -399,21 +399,74 @@ describe('suites du 02/12/2026 (« fais au mieux méthode pro »)', () => {
 
     fireEvent.click(within(ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement).getByRole('checkbox'))
     // Jour du dernier acompte : celui coché à l'instant (horloge figée au 01/12/2026), après le 20/11.
-    expect((fenetre.querySelector('[data-paiement-solde]') as HTMLElement).textContent).toBe(INFO_SOLDE)
-    expect(within(fenetre.querySelector('[data-paiement-solde]') as HTMLElement).queryByRole('checkbox')).toBeNull()
+    const proposition = fenetre.querySelector('[data-paiement-solde="oui"]') as HTMLElement
+    expect(proposition.textContent).toBe(PROPOSITION_SOLDE)
+    expect(within(proposition).getByRole('checkbox')).toBeChecked()
     fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('AC-2026-022 : paiement du 01/12/2026 enregistré'))
-    expect(societe.changerEtat.mock.calls.map(c => c[2])).toEqual([AC70.id])
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 paiements enregistrés : AC-2026-022, FACT-2026-010'))
+    // L'acompte d'abord, la facture ensuite (échec sur l'acompte : cas suivant).
+    expect(societe.changerEtat.mock.calls.map(c => [c[2], c[3]])).toEqual([
+      [AC70.id, { datePaiement: AUJOURDHUI }],
+      [FACTURE.id, { datePaiement: AUJOURDHUI }],
+    ])
+    expect(docApres('FACT-2026-010')).toMatchObject({ status: 'paid', paidAt: AUJOURDHUI })
+  })
+
+  it('échec sur l’acompte : la facture n’est pas marquée payée, la fenêtre reste ouverte', async () => {
+    societe.changerEtat.mockResolvedValueOnce({ ok: false, message: 'refus', code: 'paiement_non_enregistre' })
+    await liste(SOCIETE_FR, DOCS_SOLDE)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.click(within(ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement).getByRole('checkbox'))
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Le paiement n'a pas été enregistré. Réessayez."))
+    expect(societe.changerEtat).toHaveBeenCalledTimes(1)
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('acompte coché puis onglet Facture finale : ni information ni jour tirés d’une case que cet onglet n’enregistre pas', async () => {
+    await liste(SOCIETE_FR, DOCS_SOLDE)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    const ligne = ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement
+    fireEvent.click(within(ligne).getByRole('checkbox'))
+    fireEvent.change(within(ligne).getByLabelText('Date du paiement AC-2026-022'), { target: { value: '2026-11-25' } })
+    fireEvent.click(within(fenetre).getByLabelText('Facture finale'))
+
+    expect(fenetre.querySelector('[data-paiement-solde]')).toBeNull()
+    expect(within(fenetre).getByLabelText('Date du paiement FACT-2026-010')).toHaveValue(AUJOURDHUI)
+  })
+
+  it('case décochée : seul l’acompte est enregistré', async () => {
+    await liste(SOCIETE_FR, DOCS_SOLDE)
+    fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.click(within(ligneAcompte(fenetre, 'AC-2026-022') as HTMLElement).getByRole('checkbox'))
+    fireEvent.click(within(fenetre.querySelector('[data-paiement-solde="oui"]') as HTMLElement).getByRole('checkbox'))
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledTimes(1))
+    expect(societe.changerEtat.mock.calls[0][2]).toBe(AC70.id)
     expect(docApres('FACT-2026-010').status).toBe('pending')
   })
 
-  it('acomptes déjà tous payés : l’information apparaît dès l’ouverture, aussi sur l’onglet Facture finale', async () => {
-    await liste(SOCIETE_FR, [FACTURE, AC30, { ...AC70, status: 'paid', paidAt: '2026-12-01' }])
+  it('acomptes déjà tous payés : onglet Facture finale au jour du dernier acompte, pas à la date du jour', async () => {
+    await liste(SOCIETE_FR, [FACTURE, AC30, { ...AC70, status: 'paid', paidAt: '2026-11-28' }])
     fireEvent.click(within(ligneDe('FACT-2026-010')).getByText('Marquer payée'))
     const fenetre = screen.getByRole('dialog')
     expect(within(fenetre).getByLabelText('Facture finale')).toBeChecked()
-    expect((fenetre.querySelector('[data-paiement-solde]') as HTMLElement).textContent).toBe(INFO_SOLDE)
+    expect(within(fenetre).getByLabelText('Date du paiement FACT-2026-010')).toHaveValue('2026-11-28')
+    expect((fenetre.querySelector('[data-paiement-solde="info"]') as HTMLElement).textContent)
+      .toBe('Ses acomptes couvrent toute la facture et sont payés : le jour du dernier (28/11/2026) est proposé.')
+    // Aide accordée au jour prérempli (pas « date du jour par défaut »).
+    expect(within(fenetre).getByText('Modifiable si la facture a été réglée un autre jour.')).toBeInTheDocument()
+    expect(within(fenetre).queryByText(/Date du jour par défaut/)).toBeNull()
+    fireEvent.click(within(fenetre).getByText('Enregistrer le paiement'))
+
+    await waitFor(() => expect(societe.changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', FACTURE.id, { datePaiement: '2026-11-28' }))
   })
 
   it('acomptes émis sur le devis : aucune proposition de solde (ils se déduisent d’une facture de solde)', async () => {

@@ -252,5 +252,8 @@ export function vueComptesBancaires(entree: EntreeVueComptes): VueComptesBancair
   }
 }
 
+/** IBAN comparé sans espace et en majuscules, comme partout dans le module ; vide : aucun. */
+export const ibanNormalise = (iban: string | null | undefined): string => (iban ?? '').replaceAll(/\s+/g, '').toUpperCase()
+
 /** IBAN lu par groupes de quatre caractères. */
 export const ibanGroupe = (iban: string): string => iban.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim()

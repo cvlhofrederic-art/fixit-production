@@ -117,4 +117,30 @@ describe('organisation du menu — une clé par compte (société BTP)', () => {
       expect(Object.keys(localStorage).filter((k) => k.startsWith(`${ANCIENNE_CLE}_`))).toEqual([])
     })
   })
+
+  describe('module ajouté après coup dans une organisation déjà enregistrée (Seguros, 04/12/2026)', () => {
+    const sans = (categories: ModCategory[], id: string): ModCategory[] =>
+      categories.map((c) => ({ ...c, modules: c.modules.filter((m) => m.id !== id) }))
+    const idsDe = (categories: ModCategory[], rubrique: string) => categories.find((c) => c.id === rubrique)?.modules.map((m) => m.id)
+
+    it('organisation du compte sans Seguros : le module arrive dans « Administration » après « Conformité », comme pour un compte neuf', async () => {
+      localStorage.setItem(`${ANCIENNE_CLE}_fiche-a`, JSON.stringify(sans(buildDefaultCategories(ALL), 'seguros')))
+      const rendu = await monter(ALL, 'fiche-a')
+
+      // « administration » (catégorie déclarée) n'est pas l'identifiant de la rubrique : le module tombait dans « Compte »,
+      // rubrique absente du menu et de la recherche.
+      expect(rubriqueDe(rendu.result.current.categories, 'seguros')).toBe('cat-admin')
+      const admin = idsDe(rendu.result.current.categories, 'cat-admin') ?? []
+      expect(admin.indexOf('seguros')).toBe(admin.indexOf('wallet') + 1)
+      expect(admin).toEqual(idsDe(buildDefaultCategories(ALL), 'cat-admin'))
+    })
+
+    it('organisation commune écrite par un autre compte du navigateur, sans Seguros ni l’outillage : chacun à sa rubrique', async () => {
+      localStorage.setItem(ANCIENNE_CLE, JSON.stringify(sans(sans(buildDefaultCategories(ALL), 'seguros'), 'outillage')))
+      const rendu = await monter(ALL, 'fiche-a')
+
+      expect(rubriqueDe(rendu.result.current.categories, 'seguros')).toBe('cat-admin')
+      expect(rubriqueDe(rendu.result.current.categories, 'outillage')).toBe('cat-chantiers')
+    })
+  })
 })

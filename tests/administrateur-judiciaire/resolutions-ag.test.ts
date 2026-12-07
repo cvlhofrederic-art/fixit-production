@@ -225,12 +225,14 @@ describe('amendement et report', () => {
     expect(() => voterSecondVote(creerResolution(saisie()), vote())).toThrow(/second vote/i)
   })
 
-  it('l’en-tête date la relecture et signale les deux énoncés du calculateur à corriger', () => {
+  it('l’en-tête date la relecture et dit le calculateur corrigé par #927 (décision du 30/11/2026, F20)', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'resolutions-ag.ts'), 'utf8')
     expect(source).toMatch(/Légifrance le 29\/10\/2026/)
-    expect(source).toMatch(/majorites-ag\.ts/)
-    expect(source).toMatch(/art\. 25-1 annonce une nouvelle assemblée sous le tiers pour toute décision/)
-    expect(source).toMatch(/26-1 compte la moitié sur tous les membres/)
+    expect(source).toMatch(/majorites-ag\.ts \(calculateur affiché\) : corrigé selon la décision du 30\/11\/2026/)
+    expect(source).toMatch(/la nouvelle assemblée de l'art\. 25-1 est réservée aux travaux/)
+    expect(source).toMatch(/la moitié de l'art\. 26-1 se compte sur les membres présents, représentés ou ayant voté par/)
+    // L'ancien calcul « en attendant » n'est plus décrit.
+    expect(source).not.toMatch(/pour toute décision|compte la moitié sur tous les membres/)
   })
 
   it('les messages disent l’état en clair', () => {

@@ -26,11 +26,11 @@ import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos } from '@/lib/data/se
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { sitemapsPt, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara, dataIsoValida } from '@/lib/seo/pt-provas-locais'
 import { chantiersExibidosDistrito, dataModificacaoDistrito, paginasConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
-import { dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, comFotosEquipa, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
 import provas from '@/data/seo/local-proof.json'
 import { classer, SERVICOS_DISTRITO_SLUGS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 
@@ -79,7 +79,7 @@ describe('données des pages de district', () => {
   it('les textes ne contiennent ni prix, ni délai chiffré, ni pourcentage (règle 0.2) ; seules années citées : 2005 et 2007 (amianto)', () => {
     // `condicoesLocais` cite des normales climatiques (jours de gel, mm de pluie, période 1991-2020) et un règlement daté :
     // chiffres sourcés, vérifiés à part (tests/seo/pt-telhados-condicoes-zona.test.tsx), ni prix ni délai de l'équipe.
-    const textes = JSON.stringify(Object.fromEntries(Object.entries(LIMPEZA_DE_TELHADOS).filter(([k]) => !['dataModificacao', 'dataModificacaoLigacoes', 'dataLigacoes', 'dataLigacoesGrelha', 'condicoesLocais'].includes(k))))
+    const textes = JSON.stringify(Object.fromEntries(Object.entries(LIMPEZA_DE_TELHADOS).filter(([k]) => !['dataModificacao', 'dataModificacaoLigacoes', 'dataModificacaoZona', 'dataLigacoes', 'dataLigacoesGrelha', 'condicoesLocais', 'concelhos'].includes(k))))
     expect(textes).not.toMatch(/€|\beuros?\b|%/i)
     expect(textes).not.toMatch(/\b\d+\s*(h|horas?|dias?|semanas?|minutos?|anos?|m2|m²)\b/i)
     expect(textes.match(/\b(19|20)\d{2}\b/g)).toEqual(['2005', '2007'])
@@ -119,6 +119,7 @@ describe('données des pages de district', () => {
 describe('données saisies dans data/seo/local-proof.json', () => {
   const dados = provas as unknown as {
     chantiers?: Array<Record<string, string>>
+    fotos_equipa?: Array<Record<string, string>>
     notas_concelho?: Array<Record<string, string>>
     revisoes_concelho?: Array<Record<string, string>>
   }
@@ -126,7 +127,7 @@ describe('données saisies dans data/seo/local-proof.json', () => {
   const datas = (r: Record<string, string>) => ['publicado', 'atualizado', 'revisto'].map((k) => r[k]).filter((d): d is string => d !== undefined)
 
   it('dates réelles (AAAA-MM-JJ qui existe), jamais dans le futur ; mois du chantier au plus celui de sa publication', () => {
-    for (const r of [...(dados.chantiers ?? []), ...(dados.notas_concelho ?? []), ...(dados.revisoes_concelho ?? [])]) {
+    for (const r of [...(dados.chantiers ?? []), ...(dados.fotos_equipa ?? []), ...(dados.notas_concelho ?? []), ...(dados.revisoes_concelho ?? [])]) {
       for (const d of datas(r)) {
         expect(dataIsoValida(d), d).toBe(true)
         expect(d <= hoje, d).toBe(true)
@@ -201,12 +202,15 @@ describe('/pt/servicos/limpeza-de-telhados/ : rendu', () => {
     // (tests/seo/pt-telhados-condicoes-zona.test.tsx).
     c.querySelector('#condicoes')?.remove()
     c.querySelector('script')?.remove()
-    const texte = c.textContent ?? ''
-    // Porto, Braga et Aveiro sont aussi des concelhos de la grille : ils ne paraissent que dans la zone, dite d'un seul tenant.
+    // Pastille de la zone complète depuis le 06/12/2026 : « Porto, Braga, Aveiro e Ponte de Lima ».
+    const texte = (c.textContent ?? '').split('Porto, Braga, Aveiro e Ponte de Lima').join(' ')
+    // Porto, Braga et Aveiro sont aussi des concelhos de la grille : ils ne paraissent que dans la zone, dite d'un seul tenant ;
+    // Ponte de Lima, concelho de la zone, n'y paraît qu'en tant que tel.
     expect(texte.split('Porto, Braga e Aveiro').length - 1).toBeGreaterThanOrEqual(1)
     expect(texte.split('Porto, Braga e Aveiro').length - 1).toBeLessThanOrEqual(3)
     const horsZona = texte.split('Porto, Braga e Aveiro').join(' ')
-    expect(CITIES.filter((city) => horsZona.includes(city.name)).map((city) => city.name)).toEqual(['Marco de Canaveses'])
+    expect(CITIES.filter((city) => horsZona.includes(city.name)).map((city) => city.name)).toEqual(['Marco de Canaveses', 'Ponte de Lima'])
+    expect(horsZona.split('Ponte de Lima').length - 1).toBe(horsZona.split('concelho de Ponte de Lima').length - 1)
     expect(texte).not.toMatch(/distrito do Porto/)
   })
 
@@ -216,10 +220,12 @@ describe('/pt/servicos/limpeza-de-telhados/ : rendu', () => {
     expect(graphe.map((n) => n['@type'])).toEqual(['Service', 'BreadcrumbList'])
     const service = graphe[0]
     expect(service.provider).toEqual({ '@id': ENTITE_PT.id })
+    // Les trois distritos, puis le concelho de Ponte de Lima (06/12/2026), City dans son distrito comme sur la grille.
     expect(service.areaServed).toEqual([
       { '@type': 'AdministrativeArea', name: 'Distrito do Porto' },
       { '@type': 'AdministrativeArea', name: 'Distrito de Braga' },
       { '@type': 'AdministrativeArea', name: 'Distrito de Aveiro' },
+      { '@type': 'City', name: 'Ponte de Lima', containedInPlace: { '@type': 'AdministrativeArea', name: 'Distrito de Viana do Castelo' } },
     ])
     expect(service.url).toBe(`${BASE}/pt/servicos/limpeza-de-telhados/`)
     expect(JSON.stringify(graphe)).not.toMatch(/FAQPage|HowTo|LocalBusiness|EmergencyService|AggregateRating|"Review"|Offer|PriceSpecification/)
@@ -265,26 +271,30 @@ describe('sitemap et maillage', () => {
     // page qui lie plusieurs pages de district prend la plus récente, une page qui ne lie que limpeza garde la sienne. Le
     // 28/10/2026, le titre des pages (texte des liens des hubs, de /pt/servicos/ et du plan) change avec la zone.
     const date = (chemin: string) => Object.values(groupes).flat().find((u) => u.url === `${BASE}${chemin}`)?.lastModified
+    // Hubs telhador et pintor : photos des travaux de l'équipe publiées depuis, à leur date (comFotosEquipa). Hubs et
+    // /pt/servicos/ : lien et zone de Ponte de Lima le jour de DATA_PONTE_DE_LIMA, plus récent que la zone.
     for (const chemin of ['/pt/perto-de-mim/telhador/', '/pt/servicos/', '/pt/perto-de-mim/impermeabilizacao/', '/pt/perto-de-mim/pintor/']) {
-      expect(date(chemin), chemin).toBe(DATA_ZONA_DISTRITOS)
+      expect(date(chemin), chemin).toBe(comFotosEquipa(chemin, DATA_PONTE_DE_LIMA))
     }
     // Le plan du site lie aussi les pages de service d'Águeda : la plus récente des dates, jamais une date antérieure.
     expect(date('/pt/mapa-do-site/')! >= DATA_ZONA_DISTRITOS).toBe(true)
     expect(date('/pt/mapa-do-site/')! >= DATA_PAGINAS_AGUEDA).toBe(true)
     // Grille du distrito do Porto : lien et ancre inchangés le 28/10/2026, date d'ajout du lien gardée.
-    expect(date('/pt/servicos/telhador-porto/')).toBe(dataLigacoesGrelhaConcelho('porto', ['limpeza-de-telhados']))
-    expect(date('/pt/servicos/telhador-porto/')).toBe(DATA_LIGACOES_DISTRITO)
-    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(dataLigacoesGrelhaConcelho('baiao', ['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais']))
-    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(DATA_LIGACOES_FACHADAS_TV)
+    // Un chantier réel publié sur une page de la grille en avance la date (comChantiersGrelha).
+    expect(date('/pt/servicos/telhador-porto/')).toBe(comChantiersGrelha('telhador', 'porto', dataLigacoesGrelhaConcelho('porto', ['limpeza-de-telhados'])))
+    expect(date('/pt/servicos/telhador-porto/')).toBe(comChantiersGrelha('telhador', 'porto', DATA_LIGACOES_DISTRITO))
+    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', dataLigacoesGrelhaConcelho('baiao', ['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais'])))
+    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', DATA_LIGACOES_FACHADAS_TV))
     // Grille des distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026.
-    for (const chemin of ['/pt/servicos/telhador-braga/', '/pt/servicos/pintor-braga/', '/pt/servicos/telhador-aveiro/', '/pt/servicos/pedreiro-ovar/']) {
-      expect(date(chemin), chemin).toBe(DATA_ZONA_DISTRITOS)
+    for (const [metier, cidade] of [['telhador', 'braga'], ['pintor', 'braga'], ['telhador', 'aveiro'], ['pedreiro', 'ovar']]) {
+      expect(date(`/pt/servicos/${metier}-${cidade}/`), `${metier}-${cidade}`).toBe(comChantiersGrelha(metier, cidade, DATA_ZONA_DISTRITOS))
     }
     for (const chemin of ['/pt/perto-de-mim/eletricista/', '/pt/servicos/canalizador-porto/', '/pt/servicos/canalizador-braga/']) {
       for (const d of [DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS]) expect(date(chemin), chemin).not.toBe(d)
     }
-    // Plus les pages de service du concelho d'Águeda (lib/data/pt-servicos-concelho.ts), même fichier servicos.
-    expect(getAllPtSitemapUrls(BASE)).toHaveLength(554 + SERVICOS_DISTRITO.length + paginasConcelhoDistrito().length + SERVICOS_CONCELHO.length)
+    // Plus les pages de service du concelho d'Águeda (lib/data/pt-servicos-concelho.ts), même fichier servicos, et les pages de
+    // Ponte de Lima, ajoutée à la grille le 06/12/2026 (une page par métier et sa page ville).
+    expect(getAllPtSitemapUrls(BASE)).toHaveLength(554 + (SERVICES.length + 1) + SERVICOS_DISTRITO.length + paginasConcelhoDistrito().length + SERVICOS_CONCELHO.length)
   })
 
   it('liée depuis /pt/servicos/ et le plan du site (profondeur 2 depuis /pt/)', async () => {

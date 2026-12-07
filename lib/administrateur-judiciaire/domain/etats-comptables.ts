@@ -20,7 +20,9 @@ import { defautDuPerimetre, type BorneVerrou } from '@/lib/administrateur-judici
  * couvre ; le journal ne filtre pas par comptes (comme journalDesTraitements) ; une édition ne se fige qu'une fois,
  * contrôle fait sur la liste des éditions figées du syndicat (une édition qui ne marque rien ne laisse aucune marque) ;
  * une édition au périmètre vide ou incohérent est refusée (sa borne ne verrouillerait rien : verrou-saisie.ts).
- * 🔴 Non établi : quelle édition Gestéam marque (définitive seulement, ou aussi provisoire) ; sens de « Éditable » et de
+ * Décision du 30/11/2026 (questions produit, F128) : seule une édition définitive, figée par figerEdition, marque les
+ * mouvements et verrouille ; une édition provisoire ne marque rien, quoi que fasse Gestéam (verrou-saisie.ts).
+ * 🔴 Non établi : sens de « Éditable » et de
  * « Ne pas éditer ». Pas de stockage ici : l'édition et la marque sur le mouvement attendent les tables de Frédéric.
  */
 

@@ -410,12 +410,10 @@ const ilYa = (jours: number) => new Date(Date.now() - jours * 86_400_000).toISOS
 const NOUVELLES_INSEREES = ['qualite_declarant', 'adresse_proposee', 'signalement_lie_id']
 
 describe('tous les champs obligatoires', () => {
-  const { qualiteDeclarant: _q, ...sansQualite } = CORPS
   const { zoneSignalee: _z, ...sansZone } = CORPS
   it.each([
     ['sans bâtiment', { ...CORPS, batiment: '' }],
     ['bâtiment fait d’espaces', { ...CORPS, batiment: '   ' }],
-    ['sans qualité', sansQualite],
     ['qualité inconnue', { ...CORPS, qualiteDeclarant: 'syndic' }],
     ['numéro lié mal formé', { ...CORPS, estPartieCommune: true, signalementLieNumero: '1a2b' }],
     ['adresse proposée de plus de 300 caractères', { ...CORPS, adresseProposee: 'x'.repeat(301) }],
@@ -438,6 +436,15 @@ describe('qualité du déclarant', () => {
     expect(emailAdmin()?.html).toContain('Locataire')
     expect(emailConfirmation()?.html).toContain('Vous êtes')
     expect(emailConfirmation()?.html).toContain('Locataire')
+  })
+
+  it('sans qualité (question retirée du formulaire le 04/12/2026) : dépôt accepté, rien d’enregistré ni de « Vous êtes »', async () => {
+    const { qualiteDeclarant: _q, ...sansQualite } = CORPS
+    expect((await poster(sansQualite)).status).toBe(200)
+    expect(h.etat.insertions[0]).toMatchObject({ qualite_declarant: null })
+    expect(emailConfirmation()?.html).not.toContain('Vous êtes')
+    expect(emailAdmin()?.html).not.toContain('Locataire')
+    expect(emailAdmin()?.html).not.toContain('Propriétaire')
   })
 
   it('page en portugais : « Proprietário » dans la confirmation', async () => {

@@ -4,16 +4,19 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getAllPageCombos, getPageCombo, SERVICES, BLOG_ARTICLES, type ServiceData } from '@/lib/data/seo-pages-data'
 import { METIERS_LIGADOS } from '@/lib/data/pt-metiers-ligados'
-import { paginaConcelhoDistrito, paginasConcelhoDistrito, servicosDistritoLigados, servicosDistritoRelacionados, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
+import { lugarServicoNaCidade, paginaConcelhoDistrito, paginasConcelhoDistrito, servicosDistritoLigados, servicosDistritoRelacionados, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
 import PaginaConcelhoServicoDistrito from '@/components/seo/PaginaConcelhoServicoDistrito'
 import { BotoesContacto } from '@/components/seo/servico-distrito-partilhado'
 import { servicosConcelhoLigados } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
-import { tituloServico, descricaoServico, fraseUrgenciasEncabecado, nomeDistrito, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
+import { tituloServico, descricaoServico, fraseUrgenciasEncabecado, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
-import { avisPara, chantiersPara, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
+import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
 import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
+import FotoObra from '@/components/seo/FotoObra'
 import ServiceFeaturesGrid from '@/components/seo/ServiceFeaturesGrid'
 import ProblemsGrid from '@/components/seo/ProblemsGrid'
 
@@ -34,11 +37,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = combo ? tituloServico(combo.service, combo.city) : tituloConcelhoDistrito(concelho!)
   const description = combo ? descricaoServico(combo.service, combo.city) : descricaoConcelhoDistrito(concelho!)
 
-  // Page concelho avec une photo de chantier : c'est elle l'image de partage (pas l'image générique).
-  const foto = concelho?.chantiers.find((c) => c.foto && c.foto_alt)
-  const images = foto?.foto && foto.foto_alt
-    ? [{ url: foto.foto.startsWith('http') ? foto.foto : `https://vitfix.io${foto.foto}`, alt: foto.foto_alt }]
-    : ogImageMeta({ title, locale: 'pt' })
+  // Page avec la photo d'un chantier réel (page concelho, ou page métier x ville qui affiche ses chantiers) : c'est elle
+  // l'image de partage et la vignette proposée à Google, pas la bannière générique (lib/seo/fotos-obras.ts).
+  const chantiersDaPagina = combo ? chantiersPara(combo.service.slug, combo.city.slug) : concelho!.chantiers
+  const images = imagemPartilhaChantiers(chantiersDaPagina) ?? ogImageMeta({ title, locale: 'pt' })
 
   return {
     title,
@@ -87,9 +89,9 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   const avis = avisPara(service.slug, city.slug)
   const ligados = METIERS_LIGADOS[service.slug] ?? []
   const otherServices = ligados.map(slug => SERVICES.find(s => s.slug === slug)).filter((s): s is ServiceData => Boolean(s))
-  // Pages de district liées à ce métier qui couvrent le distrito de la ville (ex. telhador → limpeza de telhados ; distritos do
-  // Porto, Braga et Aveiro depuis le 28/10/2026).
-  const paginasDistrito = servicosDistritoLigados(service.slug, city.distrito)
+  // Pages de district liées à ce métier qui couvrent la ville (ex. telhador → limpeza de telhados ; distritos do Porto, Braga
+  // et Aveiro depuis le 28/10/2026, concelho de Ponte de Lima depuis le 06/12/2026).
+  const paginasDistrito = servicosDistritoLigados(service.slug, city)
   // Pages de service propres à ce concelho et liées à ce métier (ex. jardineiro em Águeda → limpeza de terrenos em Águeda).
   const paginasConcelho = servicosConcelhoLigados(service.slug, city.slug)
   // Sections locales vérifiées de ce métier dans cette ville (CityData.serviceCityOverrides), quand elles existent,
@@ -97,7 +99,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   const localOverride = city.serviceCityOverrides?.[service.slug]
   // Pages de district liées en plus par ce seul couple métier x ville (ex. poda-arvores-agueda → limpeza de telhados), dans
   // « Serviços relacionados ».
-  const distritoRelacionados = servicosDistritoRelacionados(localOverride?.servicosDistrito, city.distrito)
+  const distritoRelacionados = servicosDistritoRelacionados(localOverride?.servicosDistrito, city)
   const secoesLocais = localOverride?.secoes ?? []
   const fontesLocais = localOverride?.fontes ?? []
   const respostaFaq = (question: string, answer: string) => localOverride?.respostas?.[question] ?? replaceCity(answer)
@@ -118,6 +120,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       serviceType: service.name,
       descricao: descricaoServico(service, city),
       city,
+      imagem: imagemPrincipalChantiers(chantiers),
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -129,7 +132,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   return (
     <div className="min-h-screen bg-warm-gray">
       {/* JSON-LD structured data */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
@@ -251,11 +254,15 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais dos últimos meses no concelho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
-                <article key={i} className="p-5 rounded-2xl bg-white border border-border/40 flex gap-4">
-                  <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
-                  <p className="text-sm text-dark/85 leading-relaxed">
-                    {c.tipo}{c.quantidade ? `, ${c.quantidade}` : ''}{c.freguesia ? `, ${c.freguesia}` : ''} · {mesPorExtenso(c.mes)}
-                  </p>
+                <article key={cleChantier(c)} className="rounded-2xl bg-white border border-border/40 overflow-hidden">
+                  {/* Photo réelle du chantier, au-dessus du texte qui la situe (lib/seo/fotos-obras.ts). */}
+                  {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
+                  <div className="p-5 flex gap-4">
+                    <span className="shrink-0 w-9 h-9 rounded-lg bg-yellow/15 flex items-center justify-center text-base font-bold text-dark">{i + 1}</span>
+                    <p className="text-sm text-dark/85 leading-relaxed">
+                      {c.tipo}{c.quantidade ? `, ${c.quantidade}` : ''}{c.freguesia ? `, ${c.freguesia}` : ''} · {mesPorExtenso(c.mes)}
+                    </p>
+                  </div>
                 </article>
               ))}
             </div>
@@ -419,7 +426,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
                 className="inline-flex items-center gap-2 p-4 rounded-xl border border-border/50 hover:border-yellow hover:bg-yellow/5 transition-all group"
               >
                 <span className="text-xl">{pd.icon}</span>
-                <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{urlServicoDistrito(pd, city.slug) === `/pt/servicos/${pd.slug}/` ? `${pd.nome} no distrito ${nomeDistrito(city.distrito)}` : `${pd.nome} ${emConcelho(city.name)}`}</span>
+                <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{urlServicoDistrito(pd, city.slug) === `/pt/servicos/${pd.slug}/` ? `${pd.nome} ${lugarServicoNaCidade(pd, city)}` : `${pd.nome} ${emConcelho(city.name)}`}</span>
               </Link>
             ))}
           </div>
@@ -489,7 +496,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
                 >
                   <span className="text-3xl block mb-3">{pd.icon}</span>
                   <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">{pd.nome}</span>
-                  <span className="block text-sm text-text-muted mt-1">{href === `/pt/servicos/${pd.slug}/` ? `no distrito ${nomeDistrito(city.distrito)}` : emConcelho(city.name)}</span>
+                  <span className="block text-sm text-text-muted mt-1">{href === `/pt/servicos/${pd.slug}/` ? lugarServicoNaCidade(pd, city) : emConcelho(city.name)}</span>
                 </Link>
               )
             })}

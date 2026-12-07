@@ -40,6 +40,14 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
   ['agendas', 'agendas_btp'],
   ['evenements_agenda', 'evenements_agenda_btp'],
+  // Assurances des viaturas et de la société, avec leurs échéances (migration 20261204s).
+  ['seguros', 'seguros_btp'],
+  // Contas de l'équipe et la liste de leurs justificatifs (migration 20261204c ; les fichiers restent dans le seau).
+  // Décidé le 06/12/2026 : un salarié n'a pas d'export de ses contas ni de ses pointages à lui. Son employeur, la
+  // société, est le responsable du traitement (Vitfix le traite pour elle) : c'est elle qui répond à sa demande d'accès,
+  // avec cet export et, pour les photos, l'archive ZIP du mois de l'écran Contas.
+  ['contas', 'contas_btp'],
+  ['justificatifs_contas', 'contas_btp_fichiers'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */

@@ -1,13 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BandeauObligationFonds } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/BandeauObligationFonds'
 import {
   ClotureCompteModal,
   CompteBancaireModal,
   nomDuCompte,
+  type CompteBancaireModalProps,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/CompteBancaireModal'
+import { textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { eurosArrete } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
+import { libelleCompte } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ChoixCompteBancaire'
+import { avertissementCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
 import {
   ibanGroupe,
   vueComptesBancaires,
@@ -41,6 +45,7 @@ import {
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { saisieObligationDepuisImmeuble } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { refusDeclotureUnParUn } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -56,6 +61,12 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * datées de son jour ou d'avant sont signalées, hors du solde (point 3, choix A) ; sous le solde du tableau, une ligne
  * grise « dont ouverture … au … » pour un compte au solde d'ouverture (point 7, choix A) ; un solde d'ouverture écrit
  * hors de l'écran sans date ou mal formé est signalé par un bandeau, comme les arrêtés illisibles (point 8, choix A).
+ * Décisions du 02/12/2026 : les deux refus du solde d'ouverture qui disent comment déclôturer plusieurs arrêtés restent
+ * affichés jusqu'au clic sur « × » (q858b-02, #848 · b2, choix A) ; formulaires, IBAN d'un compte clôturé : avertissement
+ * du solde d'ouverture à saisir (q858b-01, #858 · b1, choix A ; compte-recree.ts).
+ * Relecture du 02/12/2026 : un seul de ces refus est affiché à la fois ; il nomme le compte, et il est fermé quand on quitte
+ * l'écran ou quand on change de copropriété. Décision du 03/12/2026, point #934 · c3 A : il est aussi fermé au clic suivant
+ * sur « Enregistrer », dans la fenêtre d'un compte.
  */
 
 const MODES = Object.entries(MODES_TENUE_COMPTES) as [ModeTenueComptes, (typeof MODES_TENUE_COMPTES)[ModeTenueComptes]][]
@@ -333,25 +344,78 @@ function AlertesComptes({ vue, copro, immeuble }: Readonly<AlertesComptesProps>)
   )
 }
 
+/**
+ * Refus à relire : celui qui dit comment déclôturer plusieurs arrêtés (décision du 02/12/2026, q858b-02 A : affiché jusqu'au
+ * clic sur « × », durée 0). Relecture du même jour : il nomme le compte, comme les listes de comptes de l'écran ; un seul à
+ * la fois, le nouveau remplace l'ancien ; il est fermé quand l'écran est quitté ou quand la copropriété change. Un refus
+ * arrivé après (enregistrement encore en cours à ce moment) n'a plus d'écran qui le fermerait : il garde une durée ordinaire.
+ * Décision du 03/12/2026, point #934 · c3 A : il est aussi fermé au clic suivant sur « Enregistrer », dans la fenêtre d'un
+ * compte (`fermer`) ; si l'écran refuse encore, un nouveau refus s'affiche. Il ne reste donc pas au-dessus d'un succès.
+ */
+function useRefusARelire(coproId: string | undefined) {
+  const { push, dismiss } = useToast()
+  /** Numéro du toast du refus encore affiché, s'il y en a un. */
+  const affiche = useRef<number | undefined>(undefined)
+  /** Copropriété de l'écran ; indéfinie une fois l'écran quitté. */
+  const coproAffichee = useRef<string | undefined>(undefined)
+
+  const fermerRefus = useCallback(() => {
+    if (affiche.current !== undefined) dismiss(affiche.current)
+    affiche.current = undefined
+  }, [dismiss])
+
+  useEffect(() => {
+    coproAffichee.current = coproId
+    return () => {
+      coproAffichee.current = undefined
+      fermerRefus()
+    }
+  }, [coproId, fermerRefus])
+
+  return {
+    afficher: (compte: CompteAffiche, desc: string) => {
+      // « … » et les quatre chiffres de l'IBAN restent ensemble en bout de ligne (décision du 03/12/2026, point #934 · c4 A).
+      const title = `Enregistrement impossible : ${textePourEcran(libelleCompte(compte))}`
+      if (coproAffichee.current !== coproId) {
+        push({ kind: 'warn', title, desc })
+        return
+      }
+      fermerRefus()
+      affiche.current = push({ kind: 'warn', title, desc, duration: 0 })
+    },
+    fermer: fermerRefus,
+  }
+}
+
 /** Écritures du panneau : chacune confirmée ou refusée par un toast, puis la base est relue. */
 function useEcrituresComptes(copro: CoproprieteVue | undefined, relire: () => void, fermer: () => void) {
   const { push } = useToast()
   const refuser = (titre: string, erreur: unknown) => push({ kind: 'warn', title: titre, desc: messageErreur(erreur) })
+  const refusARelire = useRefusARelire(copro?.id)
+  /** Refus d'enregistrement : à relire (useRefusARelire), ou de durée ordinaire. `compte` : le compte modifié, s'il existe. */
+  const refuserEnregistrement = (compte: CompteAffiche | null, erreur: unknown) => {
+    const desc = messageErreur(erreur)
+    if (compte && refusDeclotureUnParUn(desc)) refusARelire.afficher(compte, desc)
+    else refuser('Enregistrement impossible', erreur)
+  }
   return {
-    enregistrer: async (saisie: SaisieCompteBancaire, id: string | null): Promise<boolean> => {
+    /** « Enregistrer » de la fenêtre d'un compte. `modifie` : compte à modifier ; null : nouveau compte. */
+    enregistrer: async (saisie: SaisieCompteBancaire, modifie: CompteAffiche | null): Promise<boolean> => {
+      // Le refus à relire encore affiché se ferme à ce clic (décision du 03/12/2026, point #934 · c3 A).
+      refusARelire.fermer()
       if (!copro) return false
       try {
-        const compte = await enregistrerCompteBancaire(copro.id, saisie, { id })
+        const compte = await enregistrerCompteBancaire(copro.id, saisie, { id: modifie?.id ?? null })
         push({
           kind: 'success',
-          title: id ? 'Compte modifié' : 'Compte enregistré',
+          title: modifie ? 'Compte modifié' : 'Compte enregistré',
           desc: `${nomDuCompte({ libelle: compte.libelle ?? '', nature: saisie.nature })} : enregistré dans la base locale.`,
         })
         fermer()
         relire()
         return true
       } catch (erreur) {
-        refuser('Enregistrement impossible', erreur)
+        refuserEnregistrement(modifie, erreur)
         return false
       }
     },
@@ -442,6 +506,8 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
     aujourdhui: AUJOURDHUI_ISO,
     immeuble: saisieObligationDepuisImmeuble(immeuble.donnees),
   })
+  const avertirCompteRecree: CompteBancaireModalProps['avertirCompteRecree'] = (saisie) =>
+    avertissementCompteRecree({ ...saisie, comptes: vue.comptes, ecritures: ecrituresBanque, aujourdhui: AUJOURDHUI_ISO })
   const pret = !!copro && !lus.chargement && !lus.erreur
   const choixMandat: string = mandat?.modeComptesBancaires ?? ''
   const choixInconnu = choixMandat !== '' && !Object.hasOwn(MODES_TENUE_COMPTES, choixMandat)
@@ -571,6 +637,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
         <CompteBancaireModal
           key="nouveau"
           compte={null}
+          avertirCompteRecree={avertirCompteRecree}
           onClose={() => setEdition(null)}
           onEnregistrer={(saisie) => ecritures.enregistrer(saisie, null)}
         />
@@ -579,8 +646,9 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
         <CompteBancaireModal
           key={edition.compte.id}
           compte={edition.compte}
+          avertirCompteRecree={avertirCompteRecree}
           onClose={() => setEdition(null)}
-          onEnregistrer={(saisie) => ecritures.enregistrer(saisie, edition.compte.id)}
+          onEnregistrer={(saisie) => ecritures.enregistrer(saisie, edition.compte)}
         />
       )}
       {edition?.type === 'cloturer' && (

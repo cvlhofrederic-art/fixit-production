@@ -216,6 +216,18 @@ function nomDeLaFiche(fiche: FicheCompteIban): string | null {
 }
 
 /**
+ * Autre fiche active de la copropriété qui porte déjà l'IBAN saisi, et le fait refuser ; undefined : IBAN admis (règle et
+ * cas jamais refusés : verifierIbanSansAutreFicheActive).
+ */
+export function autreFicheActiveDuMemeIban<F extends FicheCompteIban>(iban: string | null, fiches: readonly F[], idModifie: string | null = null): F | undefined {
+  const saisi = normaliserIban(iban ?? '')
+  if (saisi === '') return undefined
+  const modifiee = idModifie === null ? undefined : fiches.find((fiche) => fiche.id === idModifie)
+  if (modifiee && (modifiee.actif === false || normaliserIban(modifiee.iban ?? '') === saisi)) return undefined
+  return fiches.find((fiche) => fiche.id !== idModifie && fiche.actif !== false && normaliserIban(fiche.iban ?? '') === saisi)
+}
+
+/**
  * Réponse du référent métier du 28/11/2026 (p858-07, choix A) : refuse, par une erreur, l'IBAN saisi pour une fiche
  * active quand une autre fiche active de la copropriété le porte déjà. Les IBAN sont comparés normalisés (sans espace,
  * en majuscules), comme partout dans ce module. `fiches` : les fiches de la copropriété, actives et clôturées ;
@@ -230,11 +242,7 @@ function nomDeLaFiche(fiche: FicheCompteIban): string | null {
  * (🔵 texte proposé, à valider).
  */
 export function verifierIbanSansAutreFicheActive(iban: string | null, fiches: readonly FicheCompteIban[], idModifie: string | null = null): void {
-  const saisi = normaliserIban(iban ?? '')
-  if (saisi === '') return
-  const modifiee = idModifie === null ? undefined : fiches.find((fiche) => fiche.id === idModifie)
-  if (modifiee && (modifiee.actif === false || normaliserIban(modifiee.iban ?? '') === saisi)) return
-  const autre = fiches.find((fiche) => fiche.id !== idModifie && fiche.actif !== false && normaliserIban(fiche.iban ?? '') === saisi)
+  const autre = autreFicheActiveDuMemeIban(iban, fiches, idModifie)
   if (!autre) return
   const nom = nomDeLaFiche(autre),
     autreCompte = nom === null ? 'l’autre compte' : `« ${nom} »`,

@@ -9,8 +9,10 @@
 // acompte, la fenêtre ne demande que le jour. Un acompte déjà payé reste vert, coché, et son jour se corrige.
 // Suites du 02/12/2026 (« fais au mieux méthode pro ») : un document déjà payé s'ouvre en date seule, préremplie
 // avec son jour enregistré (vide s'il n'en a pas : aucune date inventée). Quand les acomptes émis sur la facture
-// couvrent 100 % et sont tous payés, la fenêtre le dit : la facture est réglée PAR eux, et la marquer payée en plus
-// compterait l'encaissé deux fois (statistiques, déclaration sociale) ; aucun solde n'est donc proposé.
+// couvrent 100 % et sont tous payés, la facture est réglée : la fenêtre propose de la marquer payée elle aussi, au
+// jour du dernier acompte (case cochée sur l'onglet Acomptes, jour prérempli sur l'onglet Facture finale). Depuis
+// #933 (03/12/2026), les chiffres ne comptent plus deux fois une facture et ses acomptes : la marquer payée ne fausse
+// rien et la sort de « Émise » dans la liste.
 // La fenêtre ne fait que recueillir les choix : l'écriture est faite par la liste (onConfirm).
 
 import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
@@ -78,8 +80,13 @@ function paiementsChoisis<T extends object>(
   jourEnregistre: string | null,
   acomptes: T[],
   jours: Record<string, string>,
+  jourSoldeRetenu: string | null,
 ): PaiementSaisi<T>[] {
-  if (!ecranFinal) return acomptesAEnregistrer(acomptes, jours)
+  if (!ecranFinal) {
+    // Acomptes d'abord, puis la facture qu'ils soldent (case cochée) : un échec arrête avant elle.
+    const solde = jourSoldeRetenu ? [{ doc: facture, date: jourSoldeRetenu }] : []
+    return [...acomptesAEnregistrer(acomptes, jours), ...solde]
+  }
   if (jourFinal === '' || jourFinal === jourEnregistre) return []
   return [{ doc: facture, date: jourFinal }]
 }
@@ -263,7 +270,11 @@ export default function PaiementFactureModal<T extends object>({
   })
   // Document payé sans jour connu (payé avant le 01/12/2026) : champ vide ; le jour du jour serait une date inventée.
   const sansJourConnu = estPayee(facture) && !jourEnregistre
-  const [jourFinal, setJourFinal] = useState(sansJourConnu ? '' : jourEnregistre ?? aujourdHui)
+  // Facture soldée par ses acomptes déjà ENREGISTRÉS (sans les cases cochées ici) : le jour du dernier est proposé à
+  // l'ouverture sur l'onglet Facture finale, pas celui d'aujourd'hui.
+  const jourSoldeEnregistre = dateSeule ? null : jourDuSoldeParLesAcomptes(facture, acomptes, {})
+  const [jourFinal, setJourFinal] = useState(sansJourConnu ? '' : jourEnregistre ?? jourSoldeEnregistre ?? aujourdHui)
+  const [solder, setSolder] = useState(true)
   const [enCours, setEnCours] = useState(false)
 
   // Échap ferme la fenêtre même quand le focus est resté sur le bouton de la liste qui l'a ouverte.
@@ -278,9 +289,10 @@ export default function PaiementFactureModal<T extends object>({
   const jourInvalide = ecranFinal
     ? jourFinal !== '' && !valide(jourFinal)
     : acomptes.some(a => jourAcompteInvalide(a, jours[clePaiement(a)], valide))
-  // Facture réglée par ses propres acomptes (100 %, tous payés) : information seulement (voir en tête).
-  const jourSolde = dateSeule ? null : jourDuSoldeParLesAcomptes(facture, acomptes, jours)
-  const choisis = paiementsChoisis(ecranFinal, facture, jourFinal, jourEnregistre, acomptes, jours)
+  // Facture réglée par ses propres acomptes (100 %, tous payés) : proposée payée au jour du dernier (voir en tête).
+  // Onglet Acomptes : avec les cases cochées, enregistrées avec elle. Onglet Facture finale : paiements enregistrés seuls.
+  const jourSolde = ecranFinal ? jourSoldeEnregistre : jourDuSoldeParLesAcomptes(facture, acomptes, jours)
+  const choisis = paiementsChoisis(ecranFinal, facture, jourFinal, jourEnregistre, acomptes, jours, solder ? jourSolde : null)
   const paiements = !jourInvalide && choisis.length > 0 ? choisis : null
   const actif = paiements !== null && !enCours
 
@@ -344,20 +356,30 @@ export default function PaiementFactureModal<T extends object>({
           />
         )}
 
-        {jourSolde && (
-          <p
+        {jourSolde && !ecranFinal && (
+          <label
             data-paiement-solde="oui"
             style={{
-              margin: '0 0 16px', padding: '10px 12px', borderRadius: 6, fontSize: 12, lineHeight: 1.45,
-              color: VERT_FONCE, border: `1px solid ${VERT}`, background: FOND_VERT,
+              display: 'flex', alignItems: 'flex-start', gap: 8, margin: '0 0 16px', padding: '10px 12px', borderRadius: 6,
+              fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: VERT_FONCE, border: `1px solid ${VERT}`,
+              background: FOND_VERT, cursor: 'pointer',
             }}
           >
+            <input type="checkbox" checked={solder} onChange={() => setSolder(v => !v)} style={{ accentColor: VERT }} />
             {tp('soldeAcomptes', { numero: numeroDe(facture), date: formaterDatePaiement(jourSolde) })}
+          </label>
+        )}
+        {jourSolde && ecranFinal && (
+          <p
+            data-paiement-solde="info"
+            style={{ margin: '0 0 16px', fontSize: 12, lineHeight: 1.45, color: VERT_FONCE }}
+          >
+            {tp('soldeAcomptesFinale', { date: formaterDatePaiement(jourSolde) })}
           </p>
         )}
 
         <p style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : '#888' }}>
-          {tp(texteAide(jourInvalide, ecranFinal && jourFinal === ''))}
+          {tp(texteAide(jourInvalide, ecranFinal && jourFinal === '', ecranFinal && jourSolde !== null && jourFinal === jourSolde))}
         </p>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -385,10 +407,14 @@ export default function PaiementFactureModal<T extends object>({
   )
 }
 
-/** Texte sous la date : refus, jour à indiquer (aucun jour enregistré), ou aide par défaut. */
-function texteAide(jourInvalide: boolean, jourAIndiquer: boolean): string {
+/**
+ * Texte sous la date : refus, jour à indiquer (aucun jour enregistré), jour du dernier acompte prérempli (l'information
+ * du solde le dit déjà : pas de « date du jour par défaut »), ou aide par défaut.
+ */
+function texteAide(jourInvalide: boolean, jourAIndiquer: boolean, jourDuSoldePropose: boolean): string {
   if (jourInvalide) return 'dateInvalide'
-  return jourAIndiquer ? 'aideDateInconnue' : 'aideDate'
+  if (jourAIndiquer) return 'aideDateInconnue'
+  return jourDuSoldePropose ? 'aideDateSolde' : 'aideDate'
 }
 
 /** Libellé du badge d'une facture payée avec son jour (« Payée le 01/12/2026 »), ou null sans jour enregistré. */

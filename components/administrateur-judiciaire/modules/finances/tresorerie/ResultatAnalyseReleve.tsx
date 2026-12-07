@@ -44,6 +44,7 @@ import { formatEurosCentimes, libelleLot } from '@/lib/administrateur-judiciaire
  * pour la période des relevés nouveaux du fichier, ceux qui seront importés ; q858-08 C (#858 · 8 de la même page), il
  * s'affiche aussi pour les lignes des autres fiches du même IBAN, actives ou clôturées, dites « de ce compte » comme celles
  * de la fiche choisie.
+ * Décision du 02/12/2026 (q858b-04, #858 · b4, choix B) : ce bandeau est masqué quand aucune ligne ne sera écrite.
  */
 
 const STYLE_DISCRET = { fontSize: 11, color: 'var(--navy-300)' } as const

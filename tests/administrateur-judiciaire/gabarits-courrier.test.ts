@@ -42,8 +42,9 @@ const socle = {
 describe('registre des gabarits', () => {
   it('tient ses invariants : familles, formes, champs requis du contexte, fondement ou pratique déclarée', () => {
     expect(verifierRegistreGabarits()).toEqual([])
-    // 13, plus l'information au notaire et le certificat de règlement des charges (J67, R108)
-    expect(CLES_GABARITS_COURRIER).toHaveLength(15)
+    // 13, plus l'information au notaire et le certificat de règlement des charges (J67, R108), plus la copie de la
+    // décision de l'administrateur provisoire (décision du 30/11/2026, questions produit, F117)
+    expect(CLES_GABARITS_COURRIER).toHaveLength(16)
   })
 
   it('avis d’appel de fonds (point 17) : forme libre, e-mail direct comme Gestéam, contexte « appel copropriétaire »', () => {

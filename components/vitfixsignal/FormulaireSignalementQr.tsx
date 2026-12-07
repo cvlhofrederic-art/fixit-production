@@ -4,9 +4,9 @@
 //
 // Même parcours que « Signaler un problème » du portail copropriétaire (FormulaireSignalement.tsx) :
 // où (mon logement / parties communes + zone), quel type, description (10 caractères minimum, compteur),
-// urgence ; précédé des coordonnées du déclarant, toutes obligatoires (bâtiment compris) et de sa qualité
-// (propriétaire / locataire). Bouton désactivé tant que le formulaire est incomplet ; erreur de saisie sous le
-// champ quitté ; erreur d'envoi persistante au-dessus du bouton, formulaire intact. Envoi par
+// urgence ; précédé des coordonnées du déclarant, toutes obligatoires (bâtiment compris) ; la question « Vous êtes »
+// (propriétaire / locataire) est retirée depuis le 04/12/2026. Bouton désactivé tant que le formulaire est incomplet ;
+// erreur de saisie sous le champ quitté ; erreur d'envoi persistante au-dessus du bouton, formulaire intact. Envoi par
 // lib/vitfixsignal/api (POST public).
 // Parties communes : les signalements déjà faits au même endroit (même bâtiment, même zone) sont montrés sous la
 // zone ; la personne peut dire « c'est le même problème » ou « c'est un autre problème », sans que cela bloque l'envoi.
@@ -30,7 +30,7 @@
 
 import { useId, useRef, useState, type InputHTMLAttributes } from 'react'
 import { TYPES_PROBLEME, ZONES_COMMUNES, remplir, type TextesCopro } from '@/lib/coproprietaire/textes'
-import type { LangueSignalementQr, PrioriteSignalementQr, QualiteDeclarantQr, SignalementSemblableQr } from '@/lib/vitfixsignal/types'
+import type { LangueSignalementQr, PrioriteSignalementQr, SignalementSemblableQr } from '@/lib/vitfixsignal/types'
 import { mentionInformationQr, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { envoyerSignalementQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
 import {
@@ -181,10 +181,6 @@ export default function FormulaireSignalementQr({
     { valeur: 'genant', libelle: t.demandes.urgenceGenant },
     { valeur: 'urgent', libelle: t.demandes.urgenceUrgent },
   ]
-  const optionsQualite: OptionChoix<QualiteDeclarantQr>[] = [
-    { valeur: 'proprietaire', libelle: tq.qualites.proprietaire },
-    { valeur: 'locataire', libelle: tq.qualites.locataire },
-  ]
 
   const envoyer = async () => {
     if (!complet || envoi || enCours.current) return
@@ -263,15 +259,6 @@ export default function FormulaireSignalementQr({
               </Champ>
             )
           })}
-        </div>
-        <div className="mt-4">
-          <ChoixCartes
-            nom={`${idBase}-qualite`}
-            legende={tq.qualite}
-            options={optionsQualite}
-            valeur={valeurs.qualite}
-            onChange={(v) => changer('qualite', v)}
-          />
         </div>
       </Carte>
 

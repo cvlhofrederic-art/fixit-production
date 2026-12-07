@@ -1,11 +1,12 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import FotoObra from './FotoObra'
+import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { SERVICES } from '@/lib/data/seo-pages-data'
-import type { PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
+import { dosZonaServico, type PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { PHONE_PT } from '@/lib/constants'
-import { deConcelho, descricaoConcelhoDistrito, dosDistritos, emConcelho } from '@/lib/seo/pt-meta'
+import { deConcelho, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
 import { noServicoLocal } from '@/lib/seo/pt-schemas'
-import { avisPara, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
+import { avisPara, cleChantier, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
 
 // Page concelho d'un service de district (/pt/servicos/{servico}-{concelho}/), ouverte seulement quand
@@ -21,7 +22,8 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
   const urlDistrito = `/pt/servicos/${servico.slug}/`
   const noConcelho = emConcelho(city.name)
   const precos = precosPara(servico.slug)
-  const prazo = prazoDistritoPara(servico.distritos, servico.slug)
+  // Zone et délai du service (distritos et concelhos hors distritos, Ponte de Lima depuis la PR #972), comme la page de district.
+  const prazo = prazoDistritoPara(servico.distritos, servico.slug, servico.concelhos)
   const notas = notasConcelhoPara(servico.slug, city.slug)
   const avis = avisPara(servico.slug, city.slug)
   const lugares = [...new Set(chantiers.map((c) => c.freguesia?.trim()).filter((f): f is string => Boolean(f)))]
@@ -31,8 +33,8 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
   const ondeFoi = `${noConcelho}${listaLugares ? ` (${listaLugares})` : ''}`
   const intro =
     n > 1
-      ? `A equipa VITFIX já fez ${n} trabalhos de ${tipo} ${ondeFoi}, o mais recente em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosDistritos(servico.distritos)}.`
-      : `A equipa VITFIX fez um trabalho de ${tipo} ${ondeFoi}, em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosDistritos(servico.distritos)}.`
+      ? `A equipa VITFIX já fez ${n} trabalhos de ${tipo} ${ondeFoi}, o mais recente em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosZonaServico(servico)}.`
+      : `A equipa VITFIX fez um trabalho de ${tipo} ${ondeFoi}, em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosZonaServico(servico)}.`
   const waHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`${servico.mensagemWhatsapp} ${servico.mensagemLocal} ${noConcelho}.`)}`
   const metiersDaCidade = servico.metiersLigados.map((m) => SERVICES.find((s) => s.slug === m)).filter((s): s is NonNullable<typeof s> => Boolean(s))
 
@@ -51,6 +53,7 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
           serviceType: servico.tipoServico,
           descricao: descricaoConcelhoDistrito(pagina),
           city,
+          imagem: imagemPrincipalChantiers(chantiers),
         })}
         migalhas={migalhasServicos({ name: servico.nome, url: `https://vitfix.io${urlDistrito}` }, { name: city.name, url: urlPagina })}
         icon={servico.icon}
@@ -88,13 +91,9 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
           <h2 className={`${TITULO_SECCAO} mb-2`}>Trabalhos realizados {noConcelho}</h2>
           <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais da equipa VITFIX no concelho.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {chantiers.map((c, i) => (
-              <article key={i} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
-                {c.foto && c.foto_alt && (
-                  <div className="relative w-full aspect-[4/3] bg-warm-gray">
-                    <Image src={c.foto} alt={c.foto_alt} fill sizes="(min-width: 1024px) 472px, (min-width: 768px) 50vw, 100vw" className="object-cover" />
-                  </div>
-                )}
+            {chantiers.map((c) => (
+              <article key={cleChantier(c)} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
+                {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                 <div className="p-5 text-sm text-dark/85 leading-relaxed space-y-1">
                   <p className="font-semibold text-dark">{fraseChantier(c)}</p>
                   {detalhesChantier(c).map((d) => (

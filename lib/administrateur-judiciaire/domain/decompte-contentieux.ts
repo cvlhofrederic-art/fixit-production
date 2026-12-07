@@ -1,5 +1,6 @@
 import { ajouterJours, ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { Demande } from '@/lib/administrateur-judiciaire/domain/demandes'
+import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { PosteCreance } from '@/lib/administrateur-judiciaire/domain/postes-creance'
 import type { PhaseContentieux, TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -475,15 +476,81 @@ export function suivreEcheancier(
   }
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F44) : délai de tolérance avant l'alerte « échéancier impayé », en jours après
+ * l'échéance. Réglage du cabinet, 0 jour par défaut (l'alerte part le lendemain de l'échéance) ; ce n'est pas un délai légal.
+ */
+export const TOLERANCE_ECHEANCIER_IMPAYE_JOURS = 0
+
+/**
+ * Première échéance échue et non soldée à signaler à `aujourdhui` (F44) : celle dont la date, augmentée du délai de
+ * tolérance, est passée. Sa date reste celle de l'échéance. null sans échéancier ni échéance en retard. Lève une erreur
+ * si la tolérance n'est pas un nombre entier de jours positif ou nul.
+ */
+export function premiereEcheanceImpayee(
+  suivi: SuiviEcheancier | null | undefined,
+  aujourdhui: string,
+  toleranceJours: number = TOLERANCE_ECHEANCIER_IMPAYE_JOURS,
+): EcheanceSuivie | null {
+  verifierDate("aujourd'hui", aujourdhui)
+  if (!Number.isInteger(toleranceJours) || toleranceJours < 0)
+    throw new Error(`Délai de tolérance de l'échéancier invalide (${toleranceJours}) : nombre entier de jours positif ou nul attendu.`)
+  const enRetard = (echeance: EcheanceSuivie): boolean =>
+    echeance.payeCentimes < echeance.montantCentimes && ajouterJours(echeance.date, toleranceJours) < aujourdhui
+  return suivi?.echeances.find(enRetard) ?? null
+}
+
+/** Poste lu pour le partage : son identifiant et la date de naissance de la créance, donnée par l'appelant. */
+export interface PosteDateDeNaissance {
+  id: string
+  neeLe: string
+}
+
+export interface PartageDettesSurendettement {
+  /** Dettes nées avant la recevabilité : gelées, plus aucune relance tant que la suspension court. */
+  gelees: string[]
+  /** Charges nées après : relancées normalement. */
+  relancables: string[]
+  /** Dettes nées le jour même de la recevabilité : gelées par prudence, à confirmer. */
+  aConfirmer: string[]
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F46) : partage des postes d'un débiteur dont le dossier de surendettement
+ * est recevable. Le débiteur ne peut plus payer une créance « née antérieurement à la suspension ou à l'interdiction »
+ * (C. consom. art. L. 722-5, al. 1, relu sur Légifrance le 02/12/2026) : ces dettes sont gelées, VitFix ne les relance
+ * plus ; les charges nées après se relancent normalement. 🔵 Née le jour même : gelée par prudence, « à confirmer ». La
+ * date de naissance d'une créance de charges n'est pas définie ici : l'appelant la donne (point à faire trancher).
+ */
+export function partagerDettesSurendettement(recevableLe: string, postes: readonly PosteDateDeNaissance[]): PartageDettesSurendettement {
+  verifierDate('la recevabilité du surendettement', recevableLe)
+  const partage: PartageDettesSurendettement = { gelees: [], relancables: [], aConfirmer: [] }
+  for (const poste of postes) {
+    verifierDate(`la naissance du poste ${poste.id}`, poste.neeLe)
+    if (poste.neeLe > recevableLe) partage.relancables.push(poste.id)
+    else partage.gelees.push(poste.id)
+    if (poste.neeLe === recevableLe) partage.aConfirmer.push(poste.id)
+  }
+  return partage
+}
+
 /** Délais de grâce : report ou échelonnement « dans la limite de deux années » (C. civ. art. 1343-5). */
 export const DUREE_MAX_DELAIS_GRACE_MOIS = 24
 
 /**
  * Origine de l'échéancier. Seuls les délais de grâce accordés par le juge sont bornés à deux ans ; un protocole
  * amiable, un accord homologué ou un plan de surendettement (régime propre, C. consom.) ne le sont pas ici.
+ * Décision du 30/11/2026 (questions produit, F45) : liste inchangée ; toute origine d'échéancier actif donne le groupe de
+ * relance 6 (contentieux.ts). Les échéanciers individualisés que l'administrateur provisoire peut conclure avec les
+ * copropriétaires, s'ils ne compromettent pas le plan d'apurement (L. 1965 art. 29-5, V, relu sur Légifrance le
+ * 02/12/2026), entrent dans l'origine « amiable », avec la mention facultative MENTION_ECHEANCIER_INDIVIDUALISE. Le
+ * paiement par annuités de L. 1965 art. 33 n'est pas une origine d'échéancier : annuites-travaux-art-33.ts.
  */
 export const ORIGINES_ECHEANCIER = ['amiable', 'accord_homologue', 'delais_grace', 'surendettement'] as const
 export type OrigineEcheancier = (typeof ORIGINES_ECHEANCIER)[number]
+
+/** Mention conseillée d'un échéancier individualisé de l'administrateur provisoire (F45 ; L. 1965 art. 29-5, V). */
+export const MENTION_ECHEANCIER_INDIVIDUALISE = 'art. 29-5, V'
 
 export interface DecisionEcheancier {
   origine: OrigineEcheancier
@@ -491,11 +558,57 @@ export interface DecisionEcheancier {
   /** Délais de grâce : jugement contradictoire (délai compté du jugement) ; sinon, de la notification (CPC art. 511). */
   contradictoire?: boolean
   notifieeLe?: string | null
+  /**
+   * F45 : échéancier individualisé conclu par l'administrateur provisoire (L. 1965 art. 29-5, V). Mention facultative,
+   * origine « amiable » seulement ; absent : non.
+   */
+  individualiseArt29_5V?: boolean
 }
 
 export interface AlerteEcheancier {
-  code: 'delais_grace_depasses' | 'premiere_avant_decision' | 'point_de_depart_inconnu'
+  code:
+    | 'delais_grace_depasses'
+    | 'premiere_avant_decision'
+    | 'point_de_depart_inconnu'
+    | 'mention_29_5_hors_amiable'
+    | 'mention_29_5_hors_administration_provisoire'
   message: string
+}
+
+/** Contexte facultatif du contrôle : régime du mandat de justice, quand il est connu. */
+export interface ContexteEcheancier {
+  regime?: Regime | null
+}
+
+/** Mention à porter à côté de l'origine (F45) : « art. 29-5, V » pour un échéancier amiable individualisé ; null sinon. */
+export function mentionOrigineEcheancier(decision: DecisionEcheancier): string | null {
+  return decision.origine === 'amiable' && decision.individualiseArt29_5V === true ? MENTION_ECHEANCIER_INDIVIDUALISE : null
+}
+
+/**
+ * Mention « art. 29-5, V » mal placée (F45) : hors de l'origine « amiable » ; ou, quand le régime est connu, hors de
+ * l'administration provisoire de l'art. 29-1 (J67, R42). Signale, ne refuse pas.
+ */
+function alertesMention29_5(decision: DecisionEcheancier, contexte: ContexteEcheancier): AlerteEcheancier[] {
+  if (decision.individualiseArt29_5V !== undefined && typeof decision.individualiseArt29_5V !== 'boolean')
+    throw new Error(`Mention « ${MENTION_ECHEANCIER_INDIVIDUALISE} » invalide (${String(decision.individualiseArt29_5V)}) : oui ou non attendu.`)
+  if (decision.individualiseArt29_5V !== true) return []
+  if (decision.origine !== 'amiable')
+    return [
+      {
+        code: 'mention_29_5_hors_amiable',
+        message: `Mention « ${MENTION_ECHEANCIER_INDIVIDUALISE} » sur un échéancier qui n'est pas amiable : les échéanciers individualisés de l'administrateur provisoire (L. 1965 art. 29-5, V) entrent dans l'origine « amiable ».`,
+      },
+    ]
+  const regime = contexte.regime ?? null
+  if (regime !== null && regime !== 'ap291')
+    return [
+      {
+        code: 'mention_29_5_hors_administration_provisoire',
+        message: `Mention « ${MENTION_ECHEANCIER_INDIVIDUALISE} » hors administration provisoire de l'art. 29-1 : L. 1965 art. 29-5, V vise les échéanciers individualisés que conclut l'administrateur provisoire, s'ils ne compromettent pas le plan d'apurement ; à retirer ou à vérifier.`,
+      },
+    ]
+  return []
 }
 
 /** Point de départ des délais de grâce : le jugement s'il est contradictoire, sinon sa notification ; null si inconnu. */
@@ -507,9 +620,14 @@ function departDelaisGrace(decision: DecisionEcheancier): string | null {
 /**
  * Contrôles d'un échéancier : première échéance postérieure à la décision qui le fixe ; pour des délais de grâce,
  * dernière échéance au plus tard DUREE_MAX_DELAIS_GRACE_MOIS mois après leur point de départ (jugement contradictoire,
- * sinon notification ; alerte si ce point de départ est inconnu).
+ * sinon notification ; alerte si ce point de départ est inconnu). F45 : mention « art. 29-5, V » hors de l'origine
+ * « amiable », ou hors de l'administration provisoire de l'art. 29-1 quand le régime est donné.
  */
-export function controlerEcheancier(echeances: EcheanceDebiteur[], decision: DecisionEcheancier): AlerteEcheancier[] {
+export function controlerEcheancier(
+  echeances: EcheanceDebiteur[],
+  decision: DecisionEcheancier,
+  contexte: ContexteEcheancier = {},
+): AlerteEcheancier[] {
   if (!(ORIGINES_ECHEANCIER as readonly string[]).includes(decision.origine))
     throw new Error(`Origine d'échéancier inconnue : « ${decision.origine} ».`)
   verifierDate('la décision', decision.decideLe)
@@ -518,8 +636,8 @@ export function controlerEcheancier(echeances: EcheanceDebiteur[], decision: Dec
   const dates = echeances.map((e) => e.date).sort((a, b) => a.localeCompare(b))
   const premiere = dates[0]
   const derniere = dates.at(-1)
-  if (premiere === undefined || derniere === undefined) return []
-  const alertes: AlerteEcheancier[] = []
+  const alertes: AlerteEcheancier[] = alertesMention29_5(decision, contexte)
+  if (premiere === undefined || derniere === undefined) return alertes
   if (premiere < decision.decideLe)
     alertes.push({ code: 'premiere_avant_decision', message: "Première échéance antérieure à la décision qui fixe l'échéancier." })
   if (decision.origine !== 'delais_grace') return alertes

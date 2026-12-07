@@ -130,9 +130,10 @@ import type { Identite } from '@/lib/administrateur-judiciaire/domain/identites-
  * un accord que la loi ne mentionnait plus ; deux lectures, aucun arrêt) ; elle ne fait jamais courir un délai à tort.
  * voieDeNotification ne calcule rien avant cette date ; le calcul du délai (statut-assemblee.ts) en décide.
  *
- * 🔴 Non établi :
- * le libellé « Voie électronique (accord exprès) » de l'écran d'AG (AgElectiveModule.tsx) est à
- * revoir avec Frédéric. Le mode de notification des courriers (LRAR, LRE, prestataire
+ * Décision du 30/11/2026 (questions produit, F17) : la liste « Mode d'envoi » de l'écran d'AG (AgElectiveModule.tsx)
+ * propose « Voie électronique : LRE (D. 1967 art. 64, 1°) », « Voie électronique : prestataire qualifié (art. 64, 2°) »,
+ * « LRAR (voie postale demandée, art. 64-1) », « Remise contre émargement (art. 64-3) » ; reste à faire, plus tard : un
+ * mode par copropriétaire, proposé selon sa voie. Le mode de notification des courriers (LRAR, LRE, prestataire
  * qualifié) est un champ propre à VitFix (courriers.ts, J50) : le référentiel des formes d'envoi, généré depuis Gestéam,
  * n'a pas de LRE et ne change pas.
  */
