@@ -173,7 +173,9 @@ import { MODE_REGLEMENT, type ModeReglement } from '@/lib/data/referentiels-gest
  *   données (db/encaissements.ts, reimputation-encaissements.ts) ; les fonctions de ce fichier ne changent pas.
  * 🔴 Non établi (questions pour le responsable du projet ou le référent métier) :
  * - « Famille "Fichier carte bancaire" : quel mode de règlement ? » (le référentiel des modes n'a pas de carte ; refusée) ;
- * - petites copropriétés sans partie double (L. 1965 art. 41-10) : non traitées.
+ * - Décision du 30/11/2026 (questions produit, F113) : pas de mode sans partie double : VitFix tient toujours la partie
+ *   double ; pour une copropriété de l'art. 41-8, seule la mention « dispense possible (art. 41-10), non utilisée »
+ *   (dispense-partie-double.ts).
  */
 
 /** « Annulé » : chèque impayé ou virement reçu retourné (annulerEncaissement ; décision du 20/11/2026, partie C, F110). */
