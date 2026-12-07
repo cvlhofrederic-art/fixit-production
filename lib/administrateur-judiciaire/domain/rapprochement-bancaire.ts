@@ -159,7 +159,7 @@ export function cloturerArrete(arrete: ArreteRapprochement): ArreteRapprochement
   if (arrete.statut !== 'En cours') throw new Error('Clôture refusée : arrêté déjà clôturé.')
   const { equilibre, ecartCentimes } = etatArrete(arrete)
   if (!equilibre) {
-    const ecart = formatEurosCentimes(ecartCentimes / 100).replaceAll(' ', ' ')
+    const ecart = formatEurosCentimes(ecartCentimes / 100)
     throw new Error(`Clôture refusée : arrêté non équilibré (écart ${ecart}).`)
   }
   return { ...arrete, statut: 'Clôturé' }

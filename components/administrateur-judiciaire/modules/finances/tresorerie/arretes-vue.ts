@@ -14,9 +14,10 @@ import { refusDateArrete, type ArreteRapprochement } from '@/lib/administrateur-
 /**
  * Montant d'un arrêté en euros, pour le panneau et le formulaire (décision du 26/11/2026, PR 799, rb-c02 A) : le
  * séparateur des milliers est une espace insécable de pleine largeur (U+00A0), et non l'espace fine insécable (U+202F) de
- * Intl, presque invisible dans la police du panneau (« 1958,10 € » au lieu de « 1 958,10 € »).
+ * Intl, presque invisible dans la police du panneau (« 1958,10 € » au lieu de « 1 958,10 € ») ; règle étendue à tous les
+ * montants du module dans formatEurosCentimes (décision du 02/12/2026, #909 · 5).
  */
-export const eurosArrete = (centimes: number): string => formatEurosCentimes(centimes / 100).replaceAll('\u202f', '\u00a0')
+export const eurosArrete = (centimes: number): string => formatEurosCentimes(centimes / 100)
 
 /** Arrêté affiché : celui en cours, sinon le dernier par date ; null sans arrêté. */
 export function arreteCourant(arretes: readonly ArreteRapprochement[]): ArreteRapprochement | null {

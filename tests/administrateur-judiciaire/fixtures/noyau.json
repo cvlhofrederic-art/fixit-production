@@ -2060,7 +2060,7 @@
    1234
   ],
   "sortie": "valeur",
-  "attendu": "1 234 €"
+  "attendu": "1 234 €"
  },
  {
   "id": "formatEurosCentimes#3",
@@ -2069,7 +2069,7 @@
    1234
   ],
   "sortie": "valeur",
-  "attendu": "1 234,00 €"
+  "attendu": "1 234,00 €"
  },
  {
   "id": "formatEurosIndexRecherche#3",
@@ -2078,7 +2078,7 @@
    1234
   ],
   "sortie": "valeur",
-  "attendu": "1 234 €"
+  "attendu": "1 234 €"
  },
  {
   "id": "formatEurosReponseFixy#3",
@@ -2087,7 +2087,7 @@
    1234
   ],
   "sortie": "valeur",
-  "attendu": "1 234 €"
+  "attendu": "1 234 €"
  },
  {
   "id": "formatEurosCourrielFixy#3",
@@ -2096,7 +2096,7 @@
    1234
   ],
   "sortie": "valeur",
-  "attendu": "1 234 €"
+  "attendu": "1 234 €"
  },
  {
   "id": "formatEuros#4",
@@ -2105,7 +2105,7 @@
    1234.5
   ],
   "sortie": "valeur",
-  "attendu": "1 235 €"
+  "attendu": "1 235 €"
  },
  {
   "id": "formatEurosCentimes#4",
@@ -2114,7 +2114,7 @@
    1234.5
   ],
   "sortie": "valeur",
-  "attendu": "1 234,50 €"
+  "attendu": "1 234,50 €"
  },
  {
   "id": "formatEurosIndexRecherche#4",
@@ -2123,7 +2123,7 @@
    1234.5
   ],
   "sortie": "valeur",
-  "attendu": "1 235 €"
+  "attendu": "1 235 €"
  },
  {
   "id": "formatEurosReponseFixy#4",
@@ -2132,7 +2132,7 @@
    1234.5
   ],
   "sortie": "valeur",
-  "attendu": "1 235 €"
+  "attendu": "1 235 €"
  },
  {
   "id": "formatEurosCourrielFixy#4",
@@ -2141,7 +2141,7 @@
    1234.5
   ],
   "sortie": "valeur",
-  "attendu": "1 235 €"
+  "attendu": "1 235 €"
  },
  {
   "id": "formatEuros#5",
@@ -2150,7 +2150,7 @@
    1234567.89
   ],
   "sortie": "valeur",
-  "attendu": "1 234 568 €"
+  "attendu": "1 234 568 €"
  },
  {
   "id": "formatEurosCentimes#5",
@@ -2159,7 +2159,7 @@
    1234567.89
   ],
   "sortie": "valeur",
-  "attendu": "1 234 567,89 €"
+  "attendu": "1 234 567,89 €"
  },
  {
   "id": "formatEurosIndexRecherche#5",
@@ -2168,7 +2168,7 @@
    1234567.89
   ],
   "sortie": "valeur",
-  "attendu": "1 234 568 €"
+  "attendu": "1 234 568 €"
  },
  {
   "id": "formatEurosReponseFixy#5",
@@ -2177,7 +2177,7 @@
    1234567.89
   ],
   "sortie": "valeur",
-  "attendu": "1 234 568 €"
+  "attendu": "1 234 568 €"
  },
  {
   "id": "formatEurosCourrielFixy#5",
@@ -2186,7 +2186,7 @@
    1234567.89
   ],
   "sortie": "valeur",
-  "attendu": "1 234 568 €"
+  "attendu": "1 234 568 €"
  },
  {
   "id": "formatEuros#6",
@@ -2195,7 +2195,7 @@
    -5000
   ],
   "sortie": "valeur",
-  "attendu": "-5 000 €"
+  "attendu": "-5 000 €"
  },
  {
   "id": "formatEurosCentimes#6",
@@ -2204,7 +2204,7 @@
    -5000
   ],
   "sortie": "valeur",
-  "attendu": "-5 000,00 €"
+  "attendu": "-5 000,00 €"
  },
  {
   "id": "formatEurosIndexRecherche#6",
@@ -2213,7 +2213,7 @@
    -5000
   ],
   "sortie": "valeur",
-  "attendu": "-5 000 €"
+  "attendu": "-5 000 €"
  },
  {
   "id": "formatEurosReponseFixy#6",
@@ -2222,7 +2222,7 @@
    -5000
   ],
   "sortie": "valeur",
-  "attendu": "-5 000 €"
+  "attendu": "-5 000 €"
  },
  {
   "id": "formatEurosCourrielFixy#6",
@@ -2231,7 +2231,7 @@
    -5000
   ],
   "sortie": "valeur",
-  "attendu": "-5 000 €"
+  "attendu": "-5 000 €"
  },
  {
   "id": "formatEuros#7",
@@ -2330,7 +2330,7 @@
    34800
   ],
   "sortie": "valeur",
-  "attendu": "34 800 €"
+  "attendu": "34 800 €"
  },
  {
   "id": "formatEurosCentimes#9",
@@ -2339,7 +2339,7 @@
    34800
   ],
   "sortie": "valeur",
-  "attendu": "34 800,00 €"
+  "attendu": "34 800,00 €"
  },
  {
   "id": "formatEurosIndexRecherche#9",
@@ -2348,7 +2348,7 @@
    34800
   ],
   "sortie": "valeur",
-  "attendu": "34 800 €"
+  "attendu": "34 800 €"
  },
  {
   "id": "formatEurosReponseFixy#9",
@@ -2357,7 +2357,7 @@
    34800
   ],
   "sortie": "valeur",
-  "attendu": "34 800 €"
+  "attendu": "34 800 €"
  },
  {
   "id": "formatEurosCourrielFixy#9",
@@ -2366,7 +2366,7 @@
    34800
   ],
   "sortie": "valeur",
-  "attendu": "34 800 €"
+  "attendu": "34 800 €"
  },
  {
   "id": "formatDateFr#0",
