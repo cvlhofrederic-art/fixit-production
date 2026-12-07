@@ -309,16 +309,21 @@ describe('Dictionnaire matériaux — module du tableau de bord pro', () => {
     })
   })
 
-  it('est rendu par la page du tableau de bord et préchargé par la barre latérale', () => {
+  it('est rendu par la page du tableau de bord et préchargé par les menus', async () => {
     const page = lire('app/(commun)/pro/dashboard/page.tsx')
     expect(page).toContain("const DictionnaireMateriauxSection = dynamic(() => import('@/components/dashboard/DictionnaireMateriauxSection')")
     expect(page).toContain("{activePage === 'dictionnaire_materiaux' && (")
     expect(page).toContain("dictionnaire_materiaux: 'Dictionnaire matériaux'")
     expect(page).toContain("dictionnaire_materiaux: 'Dicionário de materiais'")
-    for (const barre of ['components/dashboard/V5Sidebar.tsx', 'components/dashboard/V5SidebarArtisan.tsx']) {
-      expect(lire(barre), barre).toContain(
-        "dictionnaire_materiaux: () => import('@/components/dashboard/DictionnaireMateriauxSection')",
-      )
+    // Carte de préchargement commune aux menus Rétro (V5Sidebar, V5SidebarArtisan) et au menu du nouveau design.
+    expect(lire('components/dashboard/menu-pro/prechargement.ts')).toContain(
+      "dictionnaire_materiaux: () => import('@/components/dashboard/DictionnaireMateriauxSection')",
+    )
+    const { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE } = await import('@/components/dashboard/menu-pro/prechargement')
+    expect(PRECHARGEMENT_ARTISAN[ID_MODULE_DICTIONNAIRE]).toBeTypeOf('function')
+    expect(PRECHARGEMENT_SOCIETE[ID_MODULE_DICTIONNAIRE]).toBeTypeOf('function')
+    for (const menu of ['components/dashboard/V5Sidebar.tsx', 'components/dashboard/V5SidebarArtisan.tsx', 'components/dashboard/nouveau/MenuNouveau.tsx']) {
+      expect(lire(menu), menu).toMatch(/prechargerSection\(/)
     }
     // La section est rendue pour tout compte pro : aucune condition de rôle sur son bloc.
     expect(page).toMatch(/\{activePage === 'dictionnaire_materiaux' && \(\s*<SectionErrorBoundary[^>]*>\s*<DictionnaireMateriauxSection \/>/)
@@ -333,6 +338,10 @@ describe('Dictionnaire matériaux — module du tableau de bord pro', () => {
       'lib/dictionnaire-materiaux/disponibilite.ts',
       'components/dashboard/V5Sidebar.tsx',
       'components/dashboard/V5SidebarArtisan.tsx',
+      'components/dashboard/menu-pro/menu-artisan.ts',
+      'components/dashboard/menu-pro/prechargement.ts',
+      'components/dashboard/nouveau/menu-nouveau.ts',
+      'components/dashboard/nouveau/MenuNouveau.tsx',
     ]) {
       const source = lire(fichier)
       expect(source, fichier).not.toMatch(/from ['"]@\/lib\/dictionnaire-materiaux['"]/)

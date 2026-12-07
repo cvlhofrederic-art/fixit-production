@@ -626,7 +626,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                     <div style={{
                       width: 32, height: 32, borderRadius: '50%',
-                      background: '#F57C00', color: '#fff',
+                      background: 'var(--tv-primary, #F57C00)', color: '#fff',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       fontWeight: 700, fontSize: 12, flexShrink: 0, overflow: 'hidden',
                     }}>
