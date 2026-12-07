@@ -74,9 +74,10 @@ export function noServicoRegional(options: ServicoOptions) {
 
 /**
  * Service d'une page de district : areaServed = ses distritos (une AdministrativeArea par distrito, nommée comme
- * `containedInPlace` des villes : « Distrito do Porto », « Distrito de Braga », « Distrito de Aveiro »).
+ * `containedInPlace` des villes : « Distrito do Porto », « Distrito de Braga », « Distrito de Aveiro »), puis les concelhos
+ * servis hors de ces distritos (une City chacun, avec son distrito, comme sur la grille).
  */
-export function noServicoDistrito(options: ServicoOptions & { distritos: readonly string[] }) {
+export function noServicoDistrito(options: ServicoOptions & { distritos: readonly string[]; concelhos?: readonly Pick<CityData, 'name' | 'distrito'>[] }) {
   return {
     '@type': 'Service',
     '@id': `${options.url}#service`,
@@ -87,7 +88,11 @@ export function noServicoDistrito(options: ServicoOptions & { distritos: readonl
     inLanguage: 'pt-PT',
     ...imagemDe(options),
     provider: { '@id': ENTITE_PT.id },
-    areaServed: options.distritos.map((d) => ({ '@type': 'AdministrativeArea', name: `Distrito ${nomeDistrito(d)}` })),
+    areaServed: [
+      ...options.distritos.map((d) => ({ '@type': 'AdministrativeArea', name: `Distrito ${nomeDistrito(d)}` })),
+      // Concelhos servis hors de ces distritos (Ponte de Lima, 06/12/2026) : la ville et son distrito, comme sur la grille.
+      ...(options.concelhos ?? []).map(noCidade),
+    ],
   }
 }
 

@@ -699,6 +699,45 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
   })
 })
 
+// « Validation automatique des RDV » de Mon profil (07/12/2026) : un compte invité sans fiche à lui la change sur la
+// fiche de sa société, que le serveur n'écrit qu'avec le module `settings` en FULL. La page passe la règle
+// (peutChangerValidationAuto, lib/permissions.ts) à Mon profil, qui ne propose plus l'interrupteur sans ce droit.
+describe('tableau de bord — « Validation automatique des RDV » de Mon profil', () => {
+  /** Droits par défaut du rôle, ceux que usePermissions donne avant les dérogations du gérant. */
+  const droitsDuRole = (role: ProTeamRole) => {
+    const droits = getDefaultPermissionsForRole(role)
+    Object.assign(droitsSimules, {
+      permissions: droits, isGerant: role === 'GERANT', proTeamRole: role,
+      canAccess: (id: string) => canAccess(droits, id), canWrite: (id: string) => canWrite(droits, id),
+    })
+  }
+  const proposee = () => proprietesRecues(mocks.etat, 'SettingsSection')?.validationAutoModifiable
+
+  it.each([
+    ['OUVRIER', false],
+    ['CHEF_CHANTIER', false],
+    ['CONDUCTEUR_TRAVAUX', false],
+    ['COMPTABLE', false],
+    ['SECRETAIRE', true],
+    ['GERANT', true],
+  ] as const)('invité %s sans fiche à lui, ?p=settings : interrupteur proposé → %s', async (role, attendu) => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    droitsDuRole(role)
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' }), { adresse: 'p=settings' })
+    await waitFor(() => expect(proposee()).toBe(attendu))
+  })
+
+  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui fait proposer l'interrupteur.
+  it.each([
+    ['gérant titulaire', utilisateur('pro_societe')],
+    ['invité qui a sa propre fiche', utilisateur('pro_societe', SALARIE_INVITE)],
+    ['artisan', utilisateur('artisan')],
+  ])('%s, ?p=settings : interrupteur proposé', async (_cas, compte) => {
+    await ouvrir(compte, { adresse: 'p=settings' })
+    await waitFor(() => expect(proposee()).toBe(true))
+  })
+})
+
 // Alerte météo du téléphone (26/11/2026) : le composant qui programme les notifications est monté pour toute société
 // BTP, hors de la zone centrale (il ne dépend pas de l’écran ouvert), jamais pour l’artisan (règle n° 1).
 describe('tableau de bord — alerte météo du téléphone', () => {

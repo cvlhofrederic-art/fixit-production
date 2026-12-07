@@ -9,12 +9,13 @@ import type { Metadata } from 'next'
 import HomePage from '@/app/(commun)/page'
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 export const metadata: Metadata = {
   // Titre sans marque : le template de app/pt/layout.tsx l'ajoute (« … | VITFIX »), phase 1 SEO PT, point 1.4.
   title: 'Profissionais de construção verificados em Portugal',
   description:
-    'Profissionais verificados em 22 concelhos do Porto, Braga e Aveiro: canalizador, eletricista, pintor, faz-tudo. Orçamento grátis pelo site ou WhatsApp.',
+    `Profissionais verificados em ${concelhosDaGrelha('curta')}: canalizador, eletricista, pintor. Orçamento grátis por WhatsApp.`,
   // L'objet alternates de la page remplace celui de app/pt/layout.tsx (Next ne fusionne pas ses clés) : la
   // canonical seule effaçait les hreflang. x-default sur /fr/ (locale par défaut du middleware, 200) et non
   // sur /, qui redirige en 302 (phase 1 SEO PT, point 1.5).
@@ -38,9 +39,10 @@ const ptHomeSchema = grafo(
   noFilAriane([{ name: 'Início', url: HOME_URL }]),
 )
 
-// Les 22 villes couvertes (source unique : lib/data/seo-pages-data.ts), passées au composant client
+// Les villes couvertes (source unique : lib/data/seo-pages-data.ts) et la phrase de zone, passées au composant client
 // pour ne pas embarquer le fichier de données dans le bundle navigateur.
 const cidadesPt = CITIES.map(c => ({ name: c.name, slug: c.slug, population: c.population }))
+const zonaPt = `Profissionais verificados em ${concelhosDaGrelha()}`
 
 export default function PtHomePage() {
   return (
@@ -49,7 +51,7 @@ export default function PtHomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(ptHomeSchema) }}
       />
-      <HomePage cidadesPt={cidadesPt} />
+      <HomePage cidadesPt={cidadesPt} zonaPt={zonaPt} />
     </>
   )
 }
