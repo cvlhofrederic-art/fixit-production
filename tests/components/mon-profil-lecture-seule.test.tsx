@@ -5,9 +5,10 @@
 // terrain), y voit la fiche de SA société, que le serveur refuse de lui laisser modifier (peutModifierFicheSociete,
 // lib/btp/fiche-societe.ts : /api/artisan-settings, /api/save-logo, /api/artisan-payment-info). Jusque-là, chaque champ
 // se modifiait et chaque enregistrement finissait en refus. Champs texte en lecture seule (le texte se sélectionne,
-// l'IBAN se copie), cases à cocher et listes désactivées ; son mot de passe et son design restent à lui. Un salarié de
-// terrain ne reçoit que l'en-tête de la fiche (ficheEnTeteSeulement) : ce qu'il n'a pas reçu n'est pas affiché. Ce que
-// la page passe à Mon profil, compte par compte : tests/pro-dashboard/coquille-btp.test.tsx ; la règle :
+// l'IBAN se copie), cases à cocher et listes désactivées ; son mot de passe, son design et le lien de réservation de la
+// société restent. Un salarié de terrain ne reçoit que l'en-tête de la fiche (ficheEnTeteSeulement) : ce qu'il n'a pas
+// reçu n'est pas affiché, et cette fiche suffit à mettre la page en lecture seule. Ce que la page passe à Mon profil,
+// compte par compte : tests/pro-dashboard/coquille-btp.test.tsx ; la règle :
 // tests/lib/peut-modifier-fiche-de-mon-profil.test.ts. Données fictives.
 import React from 'react'
 import fs from 'node:fs'
@@ -167,10 +168,13 @@ const boutonsDEcriture = (racine: Element) => boutons(racine).filter((b) => /^(�
 const adressesLues = () => vi.mocked(fetch).mock.calls.map(([adresse]) => String(adresse))
 
 const LANGUES = ['fr', 'pt'] as const
-// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête).
+const SITE = process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'
+// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête). Le lien de réservation mène à la
+// fiche publique de la société : par son adresse, ou par son identifiant (/artisan/<id> y redirige), jamais par le
+// compte du salarié, qui n'a pas de fiche.
 const CAS_LECTURE_SEULE = LANGUES.flatMap((langue) => [
-  { langue, fiche: 'entière', artisan: INVITE },
-  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE },
+  { langue, fiche: 'entière', artisan: INVITE, lien: `${SITE}/artisan/exemple-construcoes` },
+  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/artisan/fiche-societe` },
 ])
 
 describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de sa société)', () => {
@@ -278,7 +282,7 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     expect(boutons(zones).map((b) => b.textContent)).toHaveLength(3)
   })
 
-  it.each(CAS_LECTURE_SEULE)('$langue, fiche $fiche : son mot de passe, son design et le lien de réservation restent', async ({ langue, artisan }) => {
+  it.each(CAS_LECTURE_SEULE)('$langue, fiche $fiche : son mot de passe, son design et le lien de réservation de la société restent', async ({ langue, artisan, lien }) => {
     await afficherMonProfil(langue, { ficheModifiable: false, artisan })
     const motDePasse = champs(carte(TEXTES[langue].motDePasse))
     expect(motDePasse.length).toBeGreaterThan(0)
@@ -286,7 +290,22 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     const design = screen.getAllByRole('radio')
     expect(design).toHaveLength(2)
     for (const choix of design) expect(choix).toBeEnabled()
-    expect(screen.getByText(TEXTES[langue].lienReservation)).toBeInTheDocument()
+    const carteLien = carte(TEXTES[langue].lienReservation)
+    expect(champs(carteLien).map((champ) => champ.value)).toEqual([lien])
+    // « Copier », puis « Partager » (sans navigator.share sous jsdom, il copie) : la même adresse.
+    const writeText = vi.fn<(texte: string) => Promise<void>>(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    try {
+      for (const bouton of boutons(carteLien)) fireEvent.click(bouton)
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+    }
+    expect(writeText.mock.calls).toEqual([[lien], [lien]])
+  })
+
+  it.each(LANGUES)('%s, artisan ou gérant titulaire : le lien de réservation de sa propre fiche, comme avant', async (langue) => {
+    await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
+    expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([`${SITE}/artisan/exemple-renovation`])
   })
 })
 
@@ -308,12 +327,19 @@ describe('Mon profil d’un salarié de terrain (fiche de sa société réduite 
     expect(boutonsDEcriture(page)).toHaveLength(0)
   })
 
-  it('le masquage suit la lecture seule : avec le droit sur la fiche, rien n’est caché', async () => {
-    await afficherMonProfil('fr', { ficheModifiable: true, artisan: INVITE_EN_TETE })
-    expect(screen.queryByText(TEXTES.fr.noteEnTete)).toBeNull()
-    // Les quatorze champs du profil, plus l'envoi de la photo et du logo.
-    expect(champs(carte(TEXTES.fr.profil)).filter((champ) => champ.type !== 'file')).toHaveLength(14)
-    expect(screen.getByText(TEXTES.fr.paiement)).toBeInTheDocument()
+  it.each(LANGUES)('%s : la fiche réduite à l’en-tête suffit, même si les droits lus par le navigateur disent le contraire', async (langue) => {
+    // Le serveur n'envoie jamais l'en-tête seul à un compte qui peut modifier la fiche : la page ne rouvre ni champs vides
+    // ni boutons qui écraseraient la fiche de la société.
+    const page = await afficherMonProfil(langue, { ficheModifiable: true, artisan: INVITE_EN_TETE })
+    expect(screen.getByText(TEXTES[langue].sousTitre)).toBeInTheDocument()
+    expect(page.querySelector('.set-layout')).toHaveClass('set-lecture-seule')
+    expect(screen.getByText(TEXTES[langue].noteEnTete)).toBeInTheDocument()
+    expect(champs(carte(TEXTES[langue].profil)).map((champ) => champ.value)).toEqual(['Exemple Construções'])
+    expect(screen.getByDisplayValue('Exemple Construções')).toHaveAttribute('readonly')
+    expect(page.querySelectorAll('input[type="file"]')).toHaveLength(0)
+    expect(screen.queryAllByText(TEXTES[langue].paiement, { exact: false })).toHaveLength(0)
+    expect(adressesLues().filter((adresse) => adresse.includes('/api/artisan-payment-info'))).toEqual([])
+    expect(boutonsDEcriture(page)).toHaveLength(0)
   })
 })
 
@@ -371,5 +397,14 @@ describe('feuilles du tableau de bord : champs grisés de Mon profil en lecture 
   it('les deux designs (dashboard-v5.css, chargée pour les deux) : listes désactivées lisibles sous Safari iOS', () => {
     // Safari iOS estompe un champ désactivé (opacité, couleur du texte) : l'une et l'autre sont forcées.
     expect(lire('dashboard-v5.css')).toMatch(/\.set-lecture-seule \.v5-fi:disabled[^{]*\{[^}]*opacity\s*:\s*1;[^}]*-webkit-text-fill-color\s*:\s*currentColor/)
+  })
+
+  it('les deux designs : rien ne se donne pour cliquable, ni au survol ni par le curseur', () => {
+    const feuille = lire('dashboard-v5.css')
+    // Cases « sur les devis / sur les factures » : la règle commune leur donne la main.
+    expect(feuille).toMatch(/\.set-lecture-seule \.set-pay-sub label[^{]*\{[^}]*cursor\s*:\s*not-allowed/)
+    // Mode de paiement ou zone non cochés : le fond et la bordure du survol sont annulés.
+    expect(feuille).toMatch(/\.set-lecture-seule \.set-pay-item:hover:not\(:has\(input:checked\)\)\s*\{[^}]*background\s*:\s*#fff;[^}]*border-color\s*:\s*#F0F0F0/)
+    expect(feuille).toMatch(/\.set-lecture-seule \.set-zone-cb:hover:not\(:has\(input:checked\)\)\s*\{[^}]*background\s*:\s*#fff;[^}]*border-color\s*:\s*#E8E8E8/)
   })
 })

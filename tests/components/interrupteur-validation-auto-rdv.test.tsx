@@ -125,7 +125,10 @@ const OPTIONS: Record<Langue, string> = { fr: fr.proDash.settings.optionsAutoAcc
 const DUREE: Record<Langue, string> = { fr: fr.proDash.settings.dureeBlocage, pt: pt.proDash.settings.dureeBlocage }
 const REPONSE_AUTO: Record<Langue, string> = { fr: fr.proDash.settings.reponseAuto, pt: pt.proDash.settings.reponseAuto }
 const LANGUES = ['fr', 'pt'] as const
-/** Réglage inactif : le cas réel d'un salarié de terrain, dont la fiche d'en-tête de la société n'a pas `auto_accept`. */
+/**
+ * Réglage actif ou non, selon la fiche entière de la société, celle que reçoit le comptable. Le salarié de terrain, qui
+ * n'en reçoit que l'en-tête, ne voit pas du tout la carte de l'agenda : tests/components/mon-profil-lecture-seule.test.tsx.
+ */
 const CAS_SANS_DROIT = LANGUES.flatMap((langue) => [false, true].map((autoAccept) => ({ langue, autoAccept })))
 
 describe('« Validation automatique des RDV » et compte invité sans droit sur la fiche de sa société', () => {
@@ -135,7 +138,7 @@ describe('« Validation automatique des RDV » et compte invité sans droit sur 
     expect(screen.queryByText(LIBELLE[langue])).toBeNull()
     expect(screen.queryByText(OPTIONS[langue], { exact: false })).toBeNull()
     expect(screen.queryByText(DUREE[langue])).toBeNull()
-    // La carte « Paramètres de l'agenda » reste, avec sa réponse automatique.
+    // Fiche entière : la carte « Paramètres de l'agenda » reste, avec sa réponse automatique.
     expect(screen.getByText(REPONSE_AUTO[langue])).toBeInTheDocument()
   })
 

@@ -64,11 +64,27 @@ function messageErreur(erreur: ErreurFormulaireConditions, isPt: boolean): strin
     : 'Choisissez une date à partir d’aujourd’hui et dans les trois ans, ou « Dès maintenant ».'
 }
 
-/** Fiche illisible. En lecture seule (compte invité sans droit sur la fiche), rien à modifier : le constat seul. */
+// En lecture seule, le compte est un invité sans droit sur la fiche de sa société : ce sont les conditions de la
+// société, et il n'a rien à saisir ni à modifier.
+
+/** Aide sous le titre de la carte. */
+function aideConditions(isPt: boolean, lectureSeule: boolean): string {
+  if (lectureSeule) {
+    return isPt
+      ? 'Aparece aos clientes na página pública da sua empresa e nos resultados de pesquisa.'
+      : 'Affiché aux clients sur la fiche de votre société et dans les résultats de recherche.'
+  }
+  return isPt
+    ? 'Aparece aos clientes na sua página pública e nos resultados de pesquisa. O que deixar em branco não é mostrado.'
+    : 'Affiché aux clients sur votre fiche et dans les résultats de recherche. Ce que vous laissez vide n’est pas affiché.'
+}
+
+/** Fiche illisible. */
 function messageLectureImpossible(isPt: boolean, lectureSeule: boolean): string {
-  const constat = isPt ? 'Não foi possível ler as suas condições atuais.' : 'Impossible de lire vos conditions actuelles.'
-  if (lectureSeule) return constat
-  return `${constat} ${isPt ? 'Recarregue a página antes de as alterar.' : 'Rechargez la page avant de les modifier.'}`
+  if (lectureSeule) return isPt ? 'Não foi possível ler as condições da sua empresa.' : 'Impossible de lire les conditions de votre société.'
+  return isPt
+    ? 'Não foi possível ler as suas condições atuais. Recarregue a página antes de as alterar.'
+    : 'Impossible de lire vos conditions actuelles. Rechargez la page avant de les modifier.'
 }
 
 interface ReponseEnregistrement { error?: unknown; code?: unknown; partial?: unknown }
@@ -207,9 +223,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <p className="set-toggle-desc" style={{ marginBottom: 12 }}>
-          {isPt
-            ? 'Aparece aos clientes na sua página pública e nos resultados de pesquisa. O que deixar em branco não é mostrado.'
-            : 'Affiché aux clients sur votre fiche et dans les résultats de recherche. Ce que vous laissez vide n’est pas affiché.'}
+          {aideConditions(isPt, lectureSeule)}
         </p>
         {lectureImpossible && (
           <p role="alert" className="set-toggle-desc" style={{ color: '#C62828', marginBottom: 12 }}>

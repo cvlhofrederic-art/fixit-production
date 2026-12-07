@@ -101,6 +101,7 @@ describe('carte « Visite et démarrage des travaux » de Mon profil', () => {
     await afficherCarte('pt')
 
     expect(h.lectures).toEqual(['conditions_intervention'])
+    expect(screen.getByText('Aparece aos clientes na sua página pública e nos resultados de pesquisa. O que deixar em branco não é mostrado.')).toBeInTheDocument()
     expect((screen.getByLabelText('Prazo para fazer a visita') as HTMLInputElement).value).toBe('3')
     expect((screen.getByLabelText('A visita é') as HTMLSelectElement).value).toBe('payante')
     expect((screen.getByLabelText('Valor da visita (€, IVA incluído)') as HTMLInputElement).value).toBe('40')
@@ -111,6 +112,7 @@ describe('carte « Visite et démarrage des travaux » de Mon profil', () => {
 
   it('n’envoie que les conditions, modifiées par le pro (FR)', async () => {
     await afficherCarte('fr')
+    expect(screen.getByText('Affiché aux clients sur votre fiche et dans les résultats de recherche. Ce que vous laissez vide n’est pas affiché.')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Délai pour faire la visite'), { target: { value: '48' } })
     fireEvent.change(screen.getByLabelText('Unité du délai de visite'), { target: { value: 'heures' } })
@@ -189,12 +191,24 @@ describe('carte « Visite et démarrage des travaux » de Mon profil', () => {
     expect(screen.getByRole('button', { name: FR })).toBeDisabled()
   })
 
-  it('fiche illisible en lecture seule (compte invité sans droit sur la fiche) : le constat seul, rien « à modifier »', async () => {
+  it('fiche illisible en lecture seule (compte invité sans droit sur la fiche) : les conditions de la société, rien « à modifier »', async () => {
     h.lecture = { data: null, error: { code: 'PGRST116', message: 'aucune ligne' } }
     await act(async () => {
       render(<LanguageProvider initialLocale="pt"><ConditionsInterventionCard isV5 lectureSeule ficheId={`fiche-${++numeroFiche}`} /></LanguageProvider>)
     })
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Não foi possível ler as suas condições atuais.'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Não foi possível ler as condições da sua empresa.'))
+    expect(screen.getByText('Aparece aos clientes na página pública da sua empresa e nos resultados de pesquisa.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('lecture seule (FR) : l’aide parle de la fiche de la société, sans « ce que vous laissez vide »', async () => {
+    await act(async () => {
+      render(<LanguageProvider initialLocale="fr"><ConditionsInterventionCard isV5 lectureSeule ficheId={`fiche-${++numeroFiche}`} /></LanguageProvider>)
+    })
+    await waitFor(() => expect((screen.getByLabelText('La visite est') as HTMLSelectElement).value).toBe('payante'))
+    expect(screen.getByText('Affiché aux clients sur la fiche de votre société et dans les résultats de recherche.')).toBeInTheDocument()
+    expect(screen.queryByText(/laissez vide/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

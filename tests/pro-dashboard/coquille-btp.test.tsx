@@ -102,6 +102,8 @@ import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } f
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
+import type { Artisan } from '@/lib/types'
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const ECHEC_RESEAU = { code: '', message: 'TypeError: Failed to fetch', details: '', hint: '' }
@@ -736,6 +738,28 @@ describe('tableau de bord — Mon profil modifiable ou en lecture seule', () => 
   ])('%s, ?p=settings : Mon profil modifiable', async (_cas, compte) => {
     await ouvrir(compte, { adresse: 'p=settings' })
     await waitFor(() => expect(modifiable()).toBe(true))
+  })
+
+  // Mon profil cache ce que la fiche reçue ne contient pas (estFicheEnTeteSeulement) : le serveur n'envoie que l'en-tête
+  // de la fiche de la société à un salarié sans droit sur les documents, la fiche entière à un compte qui en lit. La page
+  // n'y ajoute que l'identité du compte : une colonne de plus rouvrirait au salarié des champs vides.
+  it.each([
+    { role: 'OUVRIER' as const, lisibles: [] as Array<'devis' | 'factures'>, fiche: TITULAIRE_SOCIETE.valeur.fiche, enTete: true },
+    {
+      role: 'COMPTABLE' as const,
+      lisibles: ['devis', 'factures'] as Array<'devis' | 'factures'>,
+      fiche: { ...TITULAIRE_SOCIETE.valeur.fiche, slug: 'societe-du-gerant', email: 'contact@exemple.test', bio: 'Présentation.' },
+      enTete: false,
+    },
+  ])('invité $role : fiche de la société reçue par Mon profil réduite à l’en-tête → $enTete', async ({ role, lisibles, fiche, enTete }) => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue({ ok: true, valeur: { ...TITULAIRE_SOCIETE.valeur, roleEquipe: role, lisibles, fiche } })
+    droitsDuRole(role)
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' }), { adresse: 'p=settings' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'SettingsSection')?.artisan).toMatchObject({ fiche_societe_id: 'fiche-gerant' }))
+    const artisan = proprietesRecues(mocks.etat, 'SettingsSection')?.artisan as Artisan
+    expect(artisan).toMatchObject({ id: 'compte-1', user_id: 'compte-gerant', company_name: 'Société du Gérant' })
+    expect(estFicheEnTeteSeulement(artisan)).toBe(enTete)
   })
 })
 
