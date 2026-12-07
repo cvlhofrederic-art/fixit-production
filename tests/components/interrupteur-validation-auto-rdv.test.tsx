@@ -7,6 +7,9 @@
 // aucun style et le bouton n'avait pas de nom accessible. Pour l'artisan, c'est la seule commande web de ce réglage
 // (Horaires n'en a une que pour la société BTP). jsdom ne calcule pas la mise en page : le test vérifie le balisage que
 // la feuille dessine.
+// Compte invité d'une société BTP sans droit sur la fiche de sa société (`validationAutoModifiable` faux, règle dans
+// lib/permissions.ts) : ni l'interrupteur ni ses options, le serveur refusait chaque clic (07/12/2026). Ce que le
+// tableau de bord passe à Mon profil, compte par compte : tests/pro-dashboard/coquille-btp.test.tsx.
 // Données fictives.
 import React from 'react'
 import fs from 'node:fs'
@@ -57,13 +60,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function afficherMonProfil(orgRole: string, langue: Langue, autoAccept: boolean) {
+async function afficherMonProfil(orgRole: string, langue: Langue, autoAccept: boolean, validationAutoModifiable?: boolean) {
   const toggleAutoAccept = vi.fn()
   const proprietes: Proprietes = {
     artisan: ARTISAN, initials: 'ER', orgRole, settingsForm: FORMULAIRE, setSettingsForm: vi.fn(), savingSettings: false,
     saveSettings: vi.fn(), autoAccept, toggleAutoAccept, profilePhotoPreview: '', setProfilePhotoPreview: vi.fn(),
     profilePhotoFile: null, setProfilePhotoFile: vi.fn(), profilePhotoUploading: false, uploadDocument: vi.fn(),
     setProfilePhotoUploading: vi.fn(), uploadMsg: null, setUploadMsg: vi.fn(),
+    // Absente des autres cas, comme chez l'appelant qui ne la passe pas : interrupteur proposé.
+    ...(validationAutoModifiable === undefined ? {} : { validationAutoModifiable }),
   }
   let rendu: ReturnType<typeof render> | undefined
   await act(async () => {
@@ -111,6 +116,33 @@ describe('« Validation automatique des RDV » en V5 (SettingsSection)', () => {
     fireEvent.click(caseAuto.nextElementSibling as HTMLElement)
     expect(toggleAutoAccept).toHaveBeenCalledTimes(2)
     expect(caseAuto).not.toBeChecked()
+  })
+})
+
+/** Textes de la carte, lus dans les locales. */
+const OPTIONS: Record<Langue, string> = { fr: fr.proDash.settings.optionsAutoAccept, pt: pt.proDash.settings.optionsAutoAccept }
+const DUREE: Record<Langue, string> = { fr: fr.proDash.settings.dureeBlocage, pt: pt.proDash.settings.dureeBlocage }
+const REPONSE_AUTO: Record<Langue, string> = { fr: fr.proDash.settings.reponseAuto, pt: pt.proDash.settings.reponseAuto }
+const LANGUES = ['fr', 'pt'] as const
+/** Réglage inactif : le cas réel d'un salarié de terrain, dont la fiche d'en-tête de la société n'a pas `auto_accept`. */
+const CAS_SANS_DROIT = LANGUES.flatMap((langue) => [false, true].map((autoAccept) => ({ langue, autoAccept })))
+
+describe('« Validation automatique des RDV » et compte invité sans droit sur la fiche de sa société', () => {
+  it.each(CAS_SANS_DROIT)('$langue, réglage actif : $autoAccept → ni la case, ni son titre, ni ses options ; le reste de la carte demeure', async ({ langue, autoAccept }) => {
+    await afficherMonProfil('pro_societe', langue, autoAccept, false)
+    expect(screen.queryByRole('checkbox', { name: LIBELLE[langue] })).toBeNull()
+    expect(screen.queryByText(LIBELLE[langue])).toBeNull()
+    expect(screen.queryByText(OPTIONS[langue], { exact: false })).toBeNull()
+    expect(screen.queryByText(DUREE[langue])).toBeNull()
+    // La carte « Paramètres de l'agenda » reste, avec sa réponse automatique.
+    expect(screen.getByText(REPONSE_AUTO[langue])).toBeInTheDocument()
+  })
+
+  it.each(LANGUES)('%s, réglage actif : avec le droit, la case et ses options sont là', async (langue) => {
+    await afficherMonProfil('pro_societe', langue, true, true)
+    expect(screen.getByRole('checkbox', { name: LIBELLE[langue] })).toBeChecked()
+    expect(screen.getByText(OPTIONS[langue], { exact: false })).toBeInTheDocument()
+    expect(screen.getByText(DUREE[langue])).toBeInTheDocument()
   })
 })
 

@@ -36,7 +36,7 @@ import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP }
 import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
-import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
+import { ALL_PRO_MODULES, estRoleDeTerrain, peutChangerValidationAuto } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
@@ -1328,6 +1328,7 @@ function DashboardPage() {
               saveSettings={saveSettings}
               autoAccept={autoAccept}
               toggleAutoAccept={toggleAutoAccept}
+              validationAutoModifiable={peutChangerValidationAuto(estSousCompteSociete(artisan), proPermissions)}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}

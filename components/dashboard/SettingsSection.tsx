@@ -32,6 +32,12 @@ interface SettingsSectionProps {
   saveSettings: () => void
   autoAccept: boolean
   toggleAutoAccept: () => void
+  /**
+   * Faux pour un compte invité qui n'a pas le droit de modifier la fiche de sa société (peutChangerValidationAuto,
+   * lib/permissions.ts) : l'interrupteur « Validation automatique des RDV » et ses options ne lui sont pas proposés.
+   * Absent : proposés, comme avant.
+   */
+  validationAutoModifiable?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -1009,7 +1015,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
 
 export default function SettingsSection({
   artisan, initials, orgRole, settingsForm, setSettingsForm,
-  savingSettings, saveSettings, autoAccept, toggleAutoAccept,
+  savingSettings, saveSettings, autoAccept, toggleAutoAccept, validationAutoModifiable = true,
   profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
@@ -1312,34 +1318,37 @@ export default function SettingsSection({
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'📅'} {t('proDash.settings.parametresAgenda')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                {/* Toggle auto-accept — structure HTML set-toggle-row */}
-                <div className="set-toggle-row">
-                  <div className="set-toggle-info">
-                    <div className="set-toggle-title">{t('proDash.settings.validationAutoRdv')}</div>
-                    <div className="set-toggle-desc">
-                      {autoAccept ? t('proDash.settings.autoAcceptOn') : t('proDash.settings.autoAcceptOff')}
+                {/* Toggle auto-accept — structure HTML set-toggle-row. Ni l'interrupteur ni ses options pour un compte
+                    invité qui n'a pas le droit de modifier la fiche de sa société : le serveur refusait chaque clic. */}
+                {validationAutoModifiable && (
+                  <div className="set-toggle-row">
+                    <div className="set-toggle-info">
+                      <div className="set-toggle-title">{t('proDash.settings.validationAutoRdv')}</div>
+                      <div className="set-toggle-desc">
+                        {autoAccept ? t('proDash.settings.autoAcceptOn') : t('proDash.settings.autoAcceptOff')}
+                      </div>
                     </div>
+                    {isV5 ? (
+                      // Interrupteur V5 comme les autres (case masquée + curseur .sl de dashboard-v5.css) : un bouton vide
+                      // sous .v5-tgl restait transparent (preflight Tailwind) et sans nom accessible.
+                      <label className="v5-tgl">
+                        <input
+                          type="checkbox"
+                          checked={autoAccept}
+                          onChange={toggleAutoAccept}
+                          aria-label={t('proDash.settings.validationAutoRdv')}
+                        />
+                        <span className="sl" />
+                      </label>
+                    ) : (
+                      <button onClick={toggleAutoAccept} style={{ width: 44, height: 24, borderRadius: 12, position: 'relative', transition: 'background .2s', background: autoAccept ? tv.green : tv.borderDark, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
+                        <div style={{ position: 'absolute', top: 2, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 1px 2px rgba(0,0,0,.15)', transition: 'left .2s', left: autoAccept ? 22 : 2 }} />
+                      </button>
+                    )}
                   </div>
-                  {isV5 ? (
-                    // Interrupteur V5 comme les autres (case masquée + curseur .sl de dashboard-v5.css) : un bouton vide
-                    // sous .v5-tgl restait transparent (preflight Tailwind) et sans nom accessible.
-                    <label className="v5-tgl">
-                      <input
-                        type="checkbox"
-                        checked={autoAccept}
-                        onChange={toggleAutoAccept}
-                        aria-label={t('proDash.settings.validationAutoRdv')}
-                      />
-                      <span className="sl" />
-                    </label>
-                  ) : (
-                    <button onClick={toggleAutoAccept} style={{ width: 44, height: 24, borderRadius: 12, position: 'relative', transition: 'background .2s', background: autoAccept ? tv.green : tv.borderDark, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
-                      <div style={{ position: 'absolute', top: 2, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 1px 2px rgba(0,0,0,.15)', transition: 'left .2s', left: autoAccept ? 22 : 2 }} />
-                    </button>
-                  )}
-                </div>
+                )}
 
-                {autoAccept && (
+                {validationAutoModifiable && autoAccept && (
                   <div style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
