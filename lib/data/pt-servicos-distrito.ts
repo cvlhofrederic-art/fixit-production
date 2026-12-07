@@ -916,7 +916,8 @@ export interface PaginaConcelhoDistrito {
   dataAbertura: string
   /**
    * lastmod de la page concelho : textes du service (sans `dataModificacaoLigacoes` : le gabarit concelho n'affiche pas les
-   * cartes de liens de la page de district), relecture, chantiers et notes du concelho.
+   * cartes de liens de la page de district ; sans `dataModificacaoZona`, antérieure à l'ouverture de toute page concelho :
+   * lib/seo/pt-datas.ts, DATA_PONTE_DE_LIMA), relecture, chantiers et notes du concelho.
    */
   dataModificacao: string
 }

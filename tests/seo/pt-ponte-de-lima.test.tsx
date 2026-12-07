@@ -143,6 +143,15 @@ describe('pages de la grille : 21 métiers x Ponte de Lima', () => {
     expect(intros.sort((a, b) => a.localeCompare(b))).toEqual(['canalizador', 'eletricista', 'impermeabilizacao', 'isolamento-termico', 'pintor', 'telhador'])
     const { texte } = await renderPage(ServiceCityPage(params('canalizador-ponte-de-lima')))
     expect(texte).toContain('15,5 dias de geada por ano e uma mínima de −6,1 °C na normal IPMA 1991-2020 da estação de Ponte de Lima')
+    // Normale « série híbrida » (données en partie reconstituées) : une moyenne de la normale, jamais un relevé de la station
+    // (« a estação regista / registou / conta »). Relecture adverse de la PR #972.
+    const textosLocais = [
+      CIDADE.specialty ?? '',
+      ...(CIDADE.climateChallenges ?? []),
+      ...Object.values(CIDADE.serviceCityOverrides ?? {}).map((o) => o.intro ?? ''),
+    ]
+    expect(textosLocais.filter((t) => /esta[çc][ãa]o[^.:;]{0,40}\b(regist\w*|conta)\b/i.test(t))).toEqual([])
+    expect(textosLocais.join(' ')).toContain('A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 117 dias de chuva por ano')
   })
 
   it('liens vers les pages de district « em Ponte de Lima » depuis les métiers qui y mènent', async () => {

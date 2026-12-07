@@ -57,7 +57,7 @@ vi.mock('@/data/seo/local-proof.json', () => ({
       { metier: 'limpeza-de-telhados', cidade: 'ovar', revisto: '2026-11-04' },
     ],
     precos: [{ metier: 'limpeza-de-telhados', servico: 'Limpeza e impermeabilização do telhado', min: 20, max: 30, unite: 'm²', fonte: 'equipa VITFIX, outubro de 2026' }],
-    prazos: [{ distritos: ['Porto', 'Braga', 'Aveiro'], metiers: ['limpeza-de-telhados'], visita_dias: 2, visita_horas_max: 48, fonte: 'compromisso da equipa VITFIX' }],
+    prazos: [{ distritos: ['Porto', 'Braga', 'Aveiro'], concelhos: ['ponte-de-lima'], metiers: ['limpeza-de-telhados'], visita_dias: 2, visita_horas_max: 48, fonte: 'compromisso da equipa VITFIX' }],
     avis: [{ cidade: 'santo-tirso', metier: 'limpeza-de-telhados', nota: 5, texto: 'Telhado limpo num dia.', mes: '2026-09', autorizacao: true }],
     metodos: {},
   },
@@ -147,7 +147,7 @@ describe('contenu d’une page concelho', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Limpeza de telhados em Santo Tirso')
     const intro = container.querySelector('h1')?.nextElementSibling?.textContent ?? ''
     expect(intro).toContain('já fez 2 trabalhos de limpeza de telhados e caleiras em Santo Tirso (Vila das Aves e Roriz), o mais recente em setembro de 2026')
-    expect(intro).toContain('Partimos de Marco de Canaveses e trabalhamos em todos os concelhos dos distritos do Porto, Braga e Aveiro.')
+    expect(intro).toContain('Partimos de Marco de Canaveses e trabalhamos em todos os concelhos dos distritos do Porto, Braga e Aveiro e no concelho de Ponte de Lima.')
     expect(container.textContent).toContain('Grátis e sem compromisso, em Santo Tirso e em todos os concelhos onde trabalhamos.')
     expect(container.textContent).not.toMatch(/distrito do Porto/)
     expect(container.querySelector('#servicos')?.textContent).toMatch(/não fazemos a limpeza/)
@@ -200,7 +200,8 @@ describe('contenu d’une page concelho', () => {
 
 describe('liens et sitemap quand une page concelho est ouverte', () => {
   // Date de la page de district : celle du jeu de test, ou celle de sa zone (Ponte de Lima, dataModificacaoZona) si plus
-  // récente ; les pages concelho n'affichent pas cette zone et gardent la date du jeu de test.
+  // récente. Les pages concelho disent aussi cette zone depuis la PR #972, mais gardent la date de leur relecture : aucune
+  // n'était ouverte avant (local-proof.json, chantiers vides) et une page qui s'ouvre en production est relue après ce jour.
   const comZona = (data: string) => [data, LIMPEZA_DE_TELHADOS.dataModificacaoZona ?? ''].sort((a, b) => a.localeCompare(b)).at(-1)
   it('la page de district lie chaque page concelho depuis une carte de chantier réel, sans liste de villes', () => {
     const { container } = render(LimpezaDeTelhadosPage())

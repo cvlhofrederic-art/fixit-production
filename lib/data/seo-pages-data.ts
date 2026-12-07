@@ -1192,7 +1192,7 @@ export const CITIES: CityData[] = [
       { name: 'Arca e Ponte de Lima', context: 'Freguesia da vila e a mais populosa do concelho (3 925 habitantes em 2021), com o burgo medieval, as torres que restam das muralhas e a ponte sobre o Lima.' },
       { name: 'Arcozelo', context: 'Segunda freguesia mais populosa (3 562 habitantes em 2021), com a vila de Arcozelo.' },
       { name: 'Bertiandos', context: 'Freguesia que dá nome, com São Pedro d\'Arcos, à paisagem protegida regional das lagoas, criada em 2000 (Decreto Regulamentar n.º 19/2000), integrada na Rede Natura 2000 e sítio Ramsar n.º 1613.' },
-      { name: 'Gaifar', context: 'Uma das três freguesias do vale do Neiva, com Sandiães e Vilar das Almas, repostas pela Lei n.º 25-A/2025 depois de doze anos agrupadas numa só.' },
+      { name: 'Gaifar', context: 'Freguesia reposta pela Lei n.º 25-A/2025, com Sandiães e Vilar das Almas: as três estiveram agrupadas de 2013 a 2025 numa só, a Associação de Freguesias do Vale do Neiva.' },
     ],
     landmarks: [
       'Ponte sobre o rio Lima, única passagem segura do rio até aos finais da Idade Média, segundo a Câmara Municipal',
@@ -1204,7 +1204,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: DATA_PONTE_DE_LIMA,
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Ponte de Lima, da vila medieval às freguesias rurais do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em casas antigas, moradias e solares. A estação do IPMA de Ponte de Lima conta 117 dias de chuva por ano (normal 1991-2020): as caixas e tomadas exteriores estanques evitam as fugas de corrente que fazem disparar o diferencial.',
+        intro: 'Eletricistas em Ponte de Lima, da vila medieval às freguesias rurais do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em casas antigas, moradias e solares. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 117 dias de chuva por ano: as caixas e tomadas exteriores estanques evitam as fugas de corrente que fazem disparar o diferencial.',
       },
       'canalizador': {
         intro: 'Canalizadores em Ponte de Lima para fugas de água, esquentadores, autoclismos e esgotos entupidos, na vila e nas freguesias do concelho. Com 15,5 dias de geada por ano e uma mínima de −6,1 °C na normal IPMA 1991-2020 da estação de Ponte de Lima, os tubos exteriores sem isolamento e os contadores expostos são os primeiros a sofrer no inverno.',

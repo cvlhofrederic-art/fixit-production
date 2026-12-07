@@ -170,7 +170,8 @@ export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
  *   /pt/como-funciona/, /pt/condominio/, /pt/contacto/ ;
  * - les trois pages de district, dont la zone s'étend au concelho (pastille, introduction, « Onde trabalhamos »,
  *   areaServed) : champ `dataModificacaoZona` de lib/data/pt-servicos-distrito.ts. Leur champ `dataModificacao` (textes
- *   repris par les pages concelho, qui n'affichent pas la zone) ne change pas.
+ *   repris par les pages concelho) ne change pas : ces pages disent aussi la zone depuis la PR #972, mais aucune n'est
+ *   ouverte (local-proof.json, chantiers vides), et une page qui s'ouvrira portera la date de sa relecture, plus récente.
  * Les pages de la grille des autres villes et les pages concelho ne changent pas (leurs liens et leurs ancres restent les
  * mêmes) ; les articles de blog non plus (seul le texte d'appel commun du gabarit dit la zone, leur contenu ne change pas).
  * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967, #970 et #969) ; ne plus l'avancer.
