@@ -223,7 +223,8 @@ describe('J50 — finDelaiContestationAg : lendemain de la transmission de l’a
 
   it('la preuve de la notification (R9) accepte l’avis électronique transmis, pas l’envoi électronique sans avis', () => {
     const historique = [ligne({ courrierId: 'k1' })]
-    expect(controlerPreuveNotificationAg(historique, [courrier()], 'ag-1')).toBeNull()
+    // « Notifiée » seule dans l'historique : la date de l'assemblée sert de borne (décision du 30/11/2026, F18)
+    expect(controlerPreuveNotificationAg(historique, [courrier()], 'ag-1', d(2026, 2, 10))).toBeNull()
     expect(controlerPreuveNotificationAg(historique, [courrier({ dateAvisElectronique: null })], 'ag-1')?.motif).toMatch(/avis électronique/)
   })
 })

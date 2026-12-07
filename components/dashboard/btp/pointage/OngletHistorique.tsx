@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { NOTE_A_REGULARISER, NOTE_DEPART_APRES_COUPURE, NOTE_DOUBLON, pointagesEnCsv, STATUT_EN_COURS } from '@/lib/btp/pointage-regles'
@@ -101,7 +101,13 @@ function badgeMode(p: PointageLu, isPt: boolean) {
   return <span className="v5-badge v5-badge-gray">{isPt ? 'Manual' : 'Manuel'}</span>
 }
 
-export function OngletHistorique({ artisan, isPt }: { artisan: Artisan; isPt: boolean }) {
+export function OngletHistorique({ artisan, isPt, saisieDemandee = false, saisieServie }: {
+  artisan: Artisan
+  isPt: boolean
+  /** « Registar horas » de la recherche rapide : la saisie à la main s'ouvre, comme par « Pointer manuellement ». */
+  saisieDemandee?: boolean
+  saisieServie?: () => void
+}) {
   const userId = artisan?.user_id || ''
   const langueDates = isPt ? 'pt-PT' : 'fr-FR'
   const pointagesBtp = useBTPData<PointageLu>({ table: 'pointages', artisanId: artisan?.id || '', userId })
@@ -113,6 +119,17 @@ export function OngletHistorique({ artisan, isPt }: { artisan: Artisan; isPt: bo
   const [filtreDate, setFiltreDate] = useState(aujourdhui())
   const [filtreEmploye, setFiltreEmploye] = useState('')
   const [filtreMode, setFiltreMode] = useState<FiltreMode>('tous')
+
+  // La saisie s'ouvre pendant le rendu où la demande arrive (état ajusté sur changement de prop, sans effet qui
+  // rendrait l'onglet deux fois) ; Pointage est prévenu ensuite que la demande est prise.
+  const [saisieVue, setSaisieVue] = useState(false)
+  if (saisieDemandee !== saisieVue) {
+    setSaisieVue(saisieDemandee)
+    if (saisieDemandee) setFormulaireOuvert(true)
+  }
+  useEffect(() => {
+    if (saisieDemandee) saisieServie?.()
+  }, [saisieDemandee, saisieServie])
 
   const pointages = pointagesBtp.items
   const jourCourant = aujourdhui()

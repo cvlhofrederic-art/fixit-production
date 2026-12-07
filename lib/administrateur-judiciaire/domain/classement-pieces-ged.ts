@@ -89,7 +89,9 @@ import {
  * - « L'export des documents Gestéam porte-t-il la catégorie et le type de chaque pièce, sous les libellés du
  *   référentiel relevé ? » — format de l'export non relevé, question pour le référent métier ; en attendant, classementDeLImport
  *   refuse tout libellé hors du relevé, type libre compris (la pièce reste à suggérer, puis à confirmer) ;
- * - voir typologie-documents.ts (classement de l'ordonnance d'un mandat, à confirmer par le référent métier) ;
+ * - (fermé) classement de l'ordonnance d'un mandat : décision du 30/11/2026 (questions produit, F124), proposée
+ *   « Tribunal › Ordonnance de désignation » et « à confirmer » comme toute suggestion (typologie-documents.ts :
+ *   candidatsDuDocument, confirmerOrdonnanceSourceMandat) ;
  * - « Dans quel type Gestéam est rangé le pré-état daté lui-même (document du syndic remis avant la promesse) ? » —
  *   question pour le référent métier : une pièce titrée « Pré-état daté » n'est proposée ni comme état daté ni comme demande.
  */

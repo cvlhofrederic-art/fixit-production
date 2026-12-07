@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { escapeHTML } from '@/lib/sanitize'
+import { CONTACT_EMAIL } from '@/lib/constants'
 
 const kycEmailSchema = z.object({
   to: z.string().email(),
@@ -31,6 +32,8 @@ function buildHtml(body: SendKycEmailBody): { subject: string; html: string } {
   const rejection_reason = escapeHTML(body.rejection_reason ?? '')
   // Portugais : artisan (pt_artisan) ou société BTP (pt_btp) inscrits au Portugal.
   const isPt = market === 'pt_artisan' || market === 'pt_btp'
+  // Une seule adresse pour joindre Vitfix, la même que l'écran Aide du tableau de bord (06/12/2026).
+  const contact = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`
 
   if (isPt) {
     if (action === 'approve') {
@@ -50,7 +53,7 @@ function buildHtml(body: SendKycEmailBody): { subject: string; html: string } {
 <h2>Olá ${name},</h2>
 <p>O registo para <strong>${company}</strong> não pôde ser validado.</p>
 <p><strong>Motivo:</strong> ${rejection_reason}</p>
-<p>Contacte-nos em <a href="mailto:support@vitfix.io">support@vitfix.io</a> ou submeta novamente os seus documentos.</p>
+<p>Contacte-nos em ${contact} ou submeta novamente os seus documentos.</p>
 `,
     }
   }
@@ -73,7 +76,7 @@ function buildHtml(body: SendKycEmailBody): { subject: string; html: string } {
 <h2>Bonjour ${name},</h2>
 <p>Votre inscription pour <strong>${company}</strong> n'a pas pu être validée.</p>
 <p><strong>Motif :</strong> ${rejection_reason}</p>
-<p>Contactez-nous à <a href="mailto:support@vitfix.io">support@vitfix.io</a> ou soumettez à nouveau vos documents.</p>
+<p>Contactez-nous à ${contact} ou soumettez à nouveau vos documents.</p>
 `,
   }
 }
