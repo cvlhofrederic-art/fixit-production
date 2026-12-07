@@ -16,6 +16,7 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useCoproprietesAffichees, type CoproprieteAffichee } from '@/lib/administrateur-judiciaire/db/hooks'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -272,7 +273,10 @@ export function OrdonnancesMissionsModule() {
         {missionsFiltrees.map((copro) => {
           const jours = joursAvantDateFr(copro.echeance),
             expiree = jours != null && jours < 0,
-            echeanceProche = jours != null && jours >= 0 && jours <= 90
+            echeanceProche = jours != null && jours >= 0 && jours <= 90,
+            // Décision du 02/12/2026 (#927 · 5 A) : une demande datée (date lisible, quel que soit le statut du mandat)
+            // masque « Demander la prorogation », pour tous les mandats.
+            prorogationADemander = expiree && dateDemandeProrogationFr(copro) === null
           return (
             <div
               style={{
@@ -310,7 +314,7 @@ export function OrdonnancesMissionsModule() {
                     flex: 1,
                   }}
                 />
-                {expiree && (
+                {prorogationADemander && (
                   <button
                     className="btn sm"
                     style={{

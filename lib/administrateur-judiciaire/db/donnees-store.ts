@@ -76,9 +76,17 @@ export interface SaisieCopropriete {
   source?: { nom: string } | null
 }
 
-/** Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie. */
+/**
+ * Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie.
+ * Décision du 02/12/2026 (#927 · 5 A) : la date de la demande de prorogation et l'état de la notification de l'ordonnance
+ * se modifient aussi (domain/saisie-mandat.ts) ; absents, ils restent inchangés.
+ */
 export type SaisieModificationCopropriete = Pick<SaisieCopropriete, 'nom' | 'adresse' | 'nbLots' | 'rg' | 'fondement'> & {
   fiche?: Copropriete['fiche']
+  /** Date locale de la demande de prorogation ; null : demande retirée ; absente : inchangée. */
+  prorogationDemandeeLe?: Date | null
+  /** État de la notification de l'ordonnance ; absent : inchangé. */
+  notifOrdonnance?: string
 }
 
 export interface ResultatImportCoproprietaires {
@@ -323,6 +331,8 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
         ? await repoMandats.update(mandatExistant.id, {
             fondement: saisie.fondement,
             rg: saisie.rg,
+            ...(saisie.prorogationDemandeeLe !== undefined ? { prorogationDemandeeLe: saisie.prorogationDemandeeLe } : {}),
+            ...(saisie.notifOrdonnance !== undefined ? { notifOrdonnance: saisie.notifOrdonnance } : {}),
           })
         : undefined
     set((etat) => ({
