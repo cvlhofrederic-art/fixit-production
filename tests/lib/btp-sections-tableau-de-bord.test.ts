@@ -11,6 +11,8 @@ import { renderHook } from '@testing-library/react'
 import { SECTIONS_AUTRES_METIERS, MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
 import { ALL_PRO_MODULES } from '@/lib/permissions'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
+import { ecranDeLaNotification } from '@/components/dashboard/menu-pro/useNotificationsPro'
+import type { Notification } from '@/lib/types'
 
 const lire = (chemin: string) => readFileSync(join(process.cwd(), chemin), 'utf8')
 const t = (cle: string, repli?: string) => repli ?? cle
@@ -37,11 +39,39 @@ describe('sections du tableau de bord ouvertes à une société BTP', () => {
   })
 
   it('contiennent chaque destination du menu et de l’en-tête BTP', () => {
-    for (const fichier of ['components/dashboard/V5Sidebar.tsx', 'components/dashboard/V5Header.tsx']) {
+    for (const fichier of ['components/dashboard/V5Sidebar.tsx']) {
       const destinations = [...lire(fichier).matchAll(/navigateTo\('([a-z0-9_]+)'\)/g)].map((m) => m[1])
       expect(destinations.length, fichier).toBeGreaterThan(0)
       expect(destinations.filter((d) => !SECTIONS_SOCIETE_BTP.has(d)), fichier).toEqual([])
     }
+  })
+
+  it('contiennent chaque destination fixe du nouveau design (logo, menu du compte, « Voir tous les modules »)', () => {
+    // Les entrées du menu viennent des mêmes fonctions que le menu Rétro (menu-pro/menu-btp) ; restent les écrans
+    // nommés en dur dans la coquille.
+    const fichiers = ['components/dashboard/nouveau/MenuNouveau.tsx', 'components/dashboard/nouveau/EnTeteNouveau.tsx']
+    const destinations = fichiers.flatMap((fichier) =>
+      [...lire(fichier).matchAll(/(?:navigateTo|allerA|ouvrir)\('([a-z0-9_]+)'\)/g)].map((m) => m[1]))
+    expect(new Set(destinations)).toEqual(new Set(['home', 'settings', 'modules', 'help']))
+    expect(destinations.filter((d) => !SECTIONS_SOCIETE_BTP.has(d))).toEqual([])
+  })
+
+  it('contiennent l’écran ouvert par chaque genre de notification (en-tête des deux designs)', () => {
+    // Depuis le 06/12/2026, l'en-tête Rétro (V5Header) et celui du nouveau design ouvrent l'écran que rend
+    // ecranDeLaNotification (menu-pro/useNotificationsPro) : on vérifie donc la fonction elle-même, type par type.
+    const types = [
+      'message', 'booking_message', 'new_booking', 'new_mission', 'planning_change', 'devis_signed',
+      'tva_threshold', 'marketplace_offre', 'inconnu', undefined,
+    ]
+    const notifications = types.map((type) => ({ id: 'n-1', type }) as Notification)
+    // Ordre de mission : une notification new_mission qui cite une conversation s'ouvre dans la messagerie.
+    notifications.push({
+      id: 'n-2', type: 'new_mission',
+      data_json: JSON.stringify({ message_type: 'ordre_mission', conversation_id: 'conv-1' }),
+    } as Notification)
+    const ecrans = notifications.map((n) => ecranDeLaNotification(n))
+    expect(ecrans.filter((ecran) => !SECTIONS_SOCIETE_BTP.has(ecran))).toEqual([])
+    expect(new Set(ecrans)).toEqual(new Set(['messages', 'calendar', 'devis', 'comptabilite', 'marketplace_btp', 'home']))
   })
 })
 

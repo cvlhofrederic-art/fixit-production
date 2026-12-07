@@ -30,7 +30,7 @@ import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos } from '@/lib/data/se
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
 import { classer, SERVICOS_CONCELHO_CIDADES } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 
@@ -197,8 +197,9 @@ describe('sitemap et liens entrants', () => {
         // Un chantier réel publié sur la page (fiche avec photo) en avance la date (comChantiersGrelha).
         expect(servicos.find((u) => u.url === `${BASE}/pt/servicos/${m.slug}-${s.cidade}/`)?.lastModified, m.slug).toBe(comChantiersGrelha(m.slug, s.cidade, attendue ?? ''))
       }
-      // La page ville lie aussi les trois pages de district depuis le 28/10/2026.
-      expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/${s.cidade}/`)?.lastModified).toBe(plusRecente(DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS))
+      // La page ville lie aussi les trois pages de district depuis le 28/10/2026 ; ses sections « Desafios » et
+      // « Freguesias » ont été réécrites avec la base géographique (DATA_CIDADE_AGUEDA_LOCALIDADES).
+      expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/${s.cidade}/`)?.lastModified).toBe(plusRecente(DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES))
     }
   })
 

@@ -258,7 +258,7 @@ export default function BrowseTabView({
             {!isPt && filterRegion && (
               <div style={{ position: 'relative' }} ref={deptDropdownRef}>
                 <label className="v22-form-label">
-                  Départements {filterDepartments.length > 0 && <span style={{ color: '#f59e0b', fontWeight: 700 }}>({filterDepartments.length})</span>}
+                  Départements {filterDepartments.length > 0 && <span style={{ color: 'var(--tv-primary, #f59e0b)', fontWeight: 700 }}>({filterDepartments.length})</span>}
                 </label>
                 <button
                   type="button"
@@ -291,7 +291,7 @@ export default function BrowseTabView({
                       <button
                         type="button"
                         onClick={() => onFilterDepartmentsChange(FR_REGIONS.find(r => r.id === filterRegion)?.depts || [])}
-                        style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                        style={{ fontSize: 11, color: 'var(--tv-primary, #f59e0b)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       >
                         Choisir tous
                       </button>
@@ -314,7 +314,7 @@ export default function BrowseTabView({
                             style={{
                               display: 'flex', alignItems: 'center', gap: 8,
                               padding: '7px 12px', cursor: 'pointer', fontSize: 12,
-                              background: isSelected ? '#fffbeb' : 'transparent',
+                              background: isSelected ? 'var(--tv-primary-bg, #fffbeb)' : 'transparent',
                               borderBottom: '1px solid #f9fafb',
                             }}
                             onMouseEnter={e => { if (!isSelected) (e.currentTarget as HTMLElement).style.background = '#f9fafb' }}
@@ -323,8 +323,8 @@ export default function BrowseTabView({
                             <div
                               style={{
                                 width: 15, height: 15, borderRadius: 3, flexShrink: 0,
-                                border: isSelected ? '2px solid #f59e0b' : '2px solid #d1d5db',
-                                background: isSelected ? '#f59e0b' : '#fff',
+                                border: isSelected ? '2px solid var(--tv-primary, #f59e0b)' : '2px solid #d1d5db',
+                                background: isSelected ? 'var(--tv-primary, #f59e0b)' : '#fff',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 transition: 'all 0.15s',
                               }}
@@ -349,7 +349,7 @@ export default function BrowseTabView({
                         onClick={() => setDeptDropdownOpen(false)}
                         style={{
                           width: '100%', padding: '6px 0', borderRadius: 6, border: 'none',
-                          background: '#FFC107', color: '#1a1a1a',
+                          background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                           fontWeight: 700, fontSize: 12, cursor: 'pointer',
                         }}
                       >
@@ -383,7 +383,7 @@ export default function BrowseTabView({
                   disabled={scanning}
                   style={{
                     padding: '8px 20px', borderRadius: 8, border: 'none',
-                    background: scanning ? '#d4a017' : '#FFC107', color: '#1a1a1a',
+                    background: scanning ? 'var(--tv-primary-fill-hover, #d4a017)' : 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                     cursor: scanning ? 'not-allowed' : 'pointer',
                     fontWeight: 600, fontSize: 13,
                     display: 'flex', alignItems: 'center', gap: 6,
@@ -427,11 +427,11 @@ export default function BrowseTabView({
       )}
 
       {!isArtisan && filterMarcheType !== 'prives' && scanResults.length > 0 && (
-        <div className="v22-card" style={{ marginBottom: 14, border: '2px solid #FFC107' }}>
+        <div className="v22-card" style={{ marginBottom: 14, border: '2px solid var(--tv-primary-border, #FFC107)' }}>
           <div className="v22-card-head" style={{ background: '#fffbeb' }}>
             <div className="v22-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               📡 {isPt ? 'Concursos públicos encontrados' : 'Marchés publics scannés'}
-              <span style={{ background: '#FFC107', color: '#1a1a1a', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
+              <span style={{ background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
                 {scanResults.length} {isPt ? (scanResults.length === 1 ? 'resultado' : 'resultados') : 'résultats'}
               </span>
             </div>
@@ -471,7 +471,7 @@ export default function BrowseTabView({
                   {/* Score circle */}
                   <div style={{
                     minWidth: 44, height: 44, borderRadius: '50%',
-                    background: priority === 'high' ? '#FFC107' : priority === 'medium' ? '#e5e7eb' : '#f3f4f6',
+                    background: priority === 'high' ? 'var(--tv-primary-fill, #FFC107)' : priority === 'medium' ? '#e5e7eb' : '#f3f4f6',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontWeight: 700, fontSize: 14, color: priority === 'high' ? '#1a1a1a' : '#374151',
                     border: priority === 'high' ? '2px solid #d97706' : '1px solid #d1d5db',
@@ -697,7 +697,7 @@ export default function BrowseTabView({
                         onClick={e => e.stopPropagation()}
                         style={{
                           padding: '6px 14px', borderRadius: 6, border: 'none',
-                          background: '#FFC107', color: '#1a1a1a', fontSize: 11, fontWeight: 600,
+                          background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', fontSize: 11, fontWeight: 600,
                           textDecoration: 'none', whiteSpace: 'nowrap', display: 'inline-block',
                         }}
                       >
@@ -709,7 +709,7 @@ export default function BrowseTabView({
                         disabled={isFull}
                         style={{
                           padding: '6px 14px', borderRadius: 6, border: 'none',
-                          background: isFull ? '#e5e7eb' : '#FFC107', color: '#1a1a1a',
+                          background: isFull ? '#e5e7eb' : 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                           fontSize: 11, fontWeight: 600, cursor: isFull ? 'not-allowed' : 'pointer',
                           whiteSpace: 'nowrap',
                         }}

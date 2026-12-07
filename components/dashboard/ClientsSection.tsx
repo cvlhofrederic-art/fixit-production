@@ -641,7 +641,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {c.interventionAddresses.map((addr: InterventionAddress) => (
                           <div key={addr.id} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 8px', background: '#FAFAFA', borderRadius: 4, border: '1px solid #E8E8E8' }}>
-                            <span style={{ fontWeight: 500, color: '#F57C00', flexShrink: 0, minWidth: 70 }}>{addr.label || t('proDash.clients.lieu')}</span>
+                            <span style={{ fontWeight: 500, color: 'var(--tv-primary, #F57C00)', flexShrink: 0, minWidth: 70 }}>{addr.label || t('proDash.clients.lieu')}</span>
                             <span style={{ color: '#666' }}>{addr.address}</span>
                           </div>
                         ))}

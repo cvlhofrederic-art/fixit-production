@@ -21,7 +21,7 @@
 // 5. note les largeurs produites dans data/seo/fotos-obras.json, que lit lib/seo/fotos-obras.ts. Avec --substituir, retire
 //    les largeurs d'une version précédente que la nouvelle ne produit plus (aucun fichier orphelin).
 //
-// Le nom (--nome) décrit la photo en portugais, en minuscules et tirets (« capoto-placas-xps-moradia-em-obra ») : un indice
+// Le nom (--nome) décrit la photo en portugais, en minuscules et tirets (« fachada-pedra-granito-moradia-em-obra ») : un indice
 // léger pour Google, pas une liste de mots-clés, et jamais un lieu qui n'est pas celui du chantier. Une photo déjà publiée
 // se remplace de préférence sous un nouveau nom : les images sont gardées 24 h en cache (max-age=86400).
 // Format d'origine : JPEG, PNG ou WebP (les binaires de sharp ne lisent pas le HEIC des iPhone : l'exporter en JPEG).

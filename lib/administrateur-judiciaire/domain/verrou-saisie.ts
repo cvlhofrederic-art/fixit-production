@@ -1,8 +1,7 @@
 import { ajouterJours, dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { Exercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import type { PlanComptable } from '@/lib/administrateur-judiciaire/domain/plan-comptable'
-import type { FamilleTraitement } from '@/lib/administrateur-judiciaire/domain/traitements'
-import { FAMILLE_TRAITEMENT } from '@/lib/data/referentiels-gesteam-judiciaire'
+import { FAMILLES_TRAITEMENT_CONNUES, type FamilleTraitement } from '@/lib/administrateur-judiciaire/domain/familles-traitement'
 
 /**
  * Verrouillage de la saisie comptable (point 27 du bilan). Fonctions pures, dates ISO, sans écran ni table. Une BORNE
@@ -82,8 +81,8 @@ import { FAMILLE_TRAITEMENT } from '@/lib/data/referentiels-gesteam-judiciaire'
  *   la couvre ; dans les deux cas, le libellé porte la date d'origine et la référence de la pièce (arrêté, art. 4) :
  *   dateHorsVerrou. Aucun texte propre au syndicat ne fixe cette date ; défaut prudent.
  *
- * 🔴 Non établi (question pour le référent métier ou Frédéric ; « non trouvé » = cherché sans résultat dans les textes lus ci-dessus,
- * les annexes 1 à 5 du décret n° 2005-240 et le PCG consolidé n'ayant pas été lus) :
+ * 🔴 Non établi (question pour le référent métier ou le responsable du projet ; « non trouvé » = cherché sans résultat
+ * dans les textes lus ci-dessus, les annexes 1 à 5 du décret n° 2005-240 et le PCG consolidé n'ayant pas été lus) :
  * - Décision du 30/11/2026 (questions produit, F128) : le verrou d'édition est gardé tel qu'il est : il ne naît que d'une
  *   édition définitive, figée par un geste explicite (etats-comptables.figerEdition), et ne vise que les comptes et les
  *   familles d'écritures de cette édition ; rien ne le lève. Règle de gestion, sans texte propre (non trouvé : aucun
@@ -147,7 +146,8 @@ const DESIGNATION: Record<OrigineVerrou, string> = {
   plan: 'la limite inférieure de saisie du plan',
 }
 
-const FAMILLES_CONNUES: ReadonlySet<string> = new Set(Object.values(FAMILLE_TRAITEMENT).flat())
+/** Familles du référentiel et familles propres à VitFix (familles-traitement.ts). */
+const FAMILLES_CONNUES: ReadonlySet<string> = FAMILLES_TRAITEMENT_CONNUES
 
 /**
  * Défaut d'un périmètre, ou null. Une liste VIDE (qui ne viserait rien, alors qu'une liste absente vise tout), une famille

@@ -96,3 +96,9 @@ data/artisans-PT-*.json
 *.p8
 *.key
 *.base64
+
+# Applications mobiles autonomes (apps/equipe) : sorties de build Vite et dépendances éventuelles. Les projets
+# natifs apps/*/ios et apps/*/android, eux, SONT versionnés, comme ceux de la racine : la chaîne de publication
+# les construit à partir du dépôt. L'entrée /node_modules du haut ne vaut que pour la racine.
+apps/*/dist/
+apps/*/node_modules/

@@ -160,28 +160,28 @@ function HorairesArtisan({
         .h2-sec { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid #F0F0F0; gap: 12px; flex-wrap: wrap; }
         .h2-sec-l { display: flex; align-items: center; gap: .5rem; }
         .h2-sec-t { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #666; letter-spacing: .4px; }
-        .h2-sec-icon { color: #FFA000; font-size: 13px; }
+        .h2-sec-icon { color: var(--tv-primary, #FFA000); font-size: 13px; }
         .h2-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; letter-spacing: .2px; background: #E8F5E9; color: #2E7D32; border: 1px solid #A5D6A7; }
         .h2-badge-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: #2E7D32; }
         .h2-days { display: flex; flex-direction: column; gap: 8px; }
         .h2-day { background: #fff; border: 1px solid #EAEAEA; border-radius: 8px; transition: all .15s; overflow: hidden; }
         .h2-day:hover { border-color: #D5D5D5; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-        .h2-day.active { border-left: 3px solid #FFC107; }
+        .h2-day.active { border-left: 3px solid var(--tv-primary-border, #FFC107); }
         .h2-day.inactive { background: #FAFAFA; opacity: .85; }
         .h2-day.inactive:hover { opacity: 1; }
         .h2-day-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 6px; border-bottom: 1px dashed #F0F0F0; }
         .h2-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-        .h2-dot.on { background: #FFC107; box-shadow: 0 0 0 3px rgba(255, 193, 7, .18); }
+        .h2-dot.on { background: var(--tv-primary-fill, #FFC107); box-shadow: 0 0 0 3px var(--tv-primary-light, rgba(255, 193, 7, .18)); }
         .h2-dot.off { background: #D0D0D0; }
         .h2-day-label { font-size: 14px; font-weight: 700; color: #1a1a1a; letter-spacing: -.01em; }
         .h2-day.inactive .h2-day-label { color: #999; font-weight: 600; }
         .h2-slot { display: grid; grid-template-columns: 220px 1fr auto auto; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid #F4F4F4; }
         .h2-slot:first-of-type { border-top: none; }
-        .h2-slot-rdv { background: linear-gradient(to right, rgba(255, 248, 225, .35), transparent 60%); }
+        .h2-slot-rdv { background: linear-gradient(to right, var(--tv-primary-bg, rgba(255, 248, 225, .35)), transparent 60%); }
         .h2-slot-visite { background: linear-gradient(to right, rgba(232, 245, 233, .25), transparent 60%); }
         .h2-slot-meta { display: flex; align-items: center; gap: 10px; }
         .h2-slot-icon { width: 28px; height: 28px; border-radius: 6px; background: #FFF; border: 1px solid #ECECEC; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
-        .h2-slot-rdv.active .h2-slot-icon { background: #FFF8E1; border-color: #F5C741; }
+        .h2-slot-rdv.active .h2-slot-icon { background: var(--tv-primary-bg, #FFF8E1); border-color: #F5C741; }
         .h2-slot-visite.active .h2-slot-icon { background: #E8F5E9; border-color: #A5D6A7; }
         .h2-slot-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
         .h2-slot-label { font-size: 12px; font-weight: 600; color: #1a1a1a; line-height: 1.2; }
@@ -189,18 +189,18 @@ function HorairesArtisan({
         .h2-times { display: flex; align-items: center; gap: 8px; }
         .h2-time { width: 78px; height: 30px; border: 1px solid #E0E0E0; border-radius: 4px; padding: 0 8px; font-size: 12px; font-family: inherit; color: #1a1a1a; background: #fff; outline: none; transition: border-color .15s; }
         .h2-time:hover { border-color: #C5C5C5; }
-        .h2-time:focus { border-color: #FFC107; box-shadow: 0 0 0 2px rgba(255, 193, 7, .18); }
+        .h2-time:focus { border-color: var(--tv-primary, #FFC107); box-shadow: 0 0 0 2px var(--tv-primary-light, rgba(255, 193, 7, .18)); }
         .h2-time:disabled { background: #F5F5F5; color: #BBB; cursor: not-allowed; }
         .h2-time-arrow { color: #BBB; font-size: 11px; }
         .h2-motif-chip { font-size: 11px; color: #666; padding: 4px 10px; background: #F8F8F8; border: 1px solid #ECECEC; border-radius: 14px; white-space: nowrap; user-select: none; font-family: inherit; font-weight: 500; }
-        .h2-slot-rdv.active .h2-motif-chip { background: #FFF8E1; border-color: #F5C741; color: #8B6F00; }
+        .h2-slot-rdv.active .h2-motif-chip { background: var(--tv-primary-bg, #FFF8E1); border-color: #F5C741; color: #8B6F00; }
         .h2-slot-visite.active .h2-motif-chip { background: #E8F5E9; border-color: #A5D6A7; color: #2E7D32; }
         .h2-motif-chip.empty { color: #BBB; font-style: italic; }
         .h2-tgl { position: relative; width: 36px; height: 20px; display: inline-block; flex-shrink: 0; cursor: pointer; }
         .h2-tgl input { opacity: 0; width: 0; height: 0; position: absolute; }
         .h2-tgl .sl { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #E0E0E0; border-radius: 10px; cursor: pointer; transition: .3s; }
         .h2-tgl .sl::before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; bottom: 2px; background: #fff; border-radius: 50%; transition: .3s; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
-        .h2-tgl input:checked + .sl { background: #FFC107; }
+        .h2-tgl input:checked + .sl { background: var(--tv-toggle-on, #FFC107); }
         .h2-tgl input:checked + .sl::before { transform: translateX(16px); }
         .h2-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #F0F0F0; gap: 12px; flex-wrap: wrap; }
         .h2-foot-l { display: flex; align-items: center; gap: 14px; font-size: 11px; color: #888; flex-wrap: wrap; }
@@ -209,9 +209,9 @@ function HorairesArtisan({
         .h2-foot-r { display: flex; gap: 6px; flex-wrap: wrap; }
         .h2-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 4px; border: 1px solid #E0E0E0; font-size: 11px; font-weight: 500; cursor: pointer; transition: all .2s; background: #fff; color: #555; font-family: inherit; }
         .h2-btn:hover { border-color: #CCC; background: #FAFAFA; }
-        .h2-btn-save { background: #FFC107; border: 1px solid #FFC107; color: #1a1a1a; font-weight: 600; padding: 7px 16px; font-size: 11px; box-shadow: 0 1px 3px rgba(255, 193, 7, .25); }
-        .h2-btn-save:hover { background: #FFB300; border-color: #FFB300; box-shadow: 0 2px 6px rgba(255, 193, 7, .35); }
-        .h2-btn-save:disabled { background: #FFE082; border-color: #FFE082; color: #888; cursor: not-allowed; box-shadow: none; }
+        .h2-btn-save { background: var(--tv-primary-fill, #FFC107); border: 1px solid var(--tv-primary-fill, #FFC107); color: #1a1a1a; font-weight: 600; padding: 7px 16px; font-size: 11px; box-shadow: 0 1px 3px rgba(255, 193, 7, .25); }
+        .h2-btn-save:hover { background: var(--tv-primary-fill-hover, #FFB300); border-color: var(--tv-primary-fill-hover, #FFB300); box-shadow: 0 2px 6px rgba(255, 193, 7, .35); }
+        .h2-btn-save:disabled { background: var(--tv-primary-light, #FFE082); border-color: var(--tv-primary-light, #FFE082); color: #888; cursor: not-allowed; box-shadow: none; }
         .h2-btn-save.is-done { background: #2E7D32; border-color: #2E7D32; color: #fff; box-shadow: 0 1px 3px rgba(46, 125, 50, .25); }
         @media (max-width: 768px) {
           .h2-slot { grid-template-columns: 1fr; gap: 10px; }
@@ -369,30 +369,30 @@ function HorairesBtp({
       <style>{`
         .h-card { padding: 0 !important; overflow: hidden; }
         .h-card-h { padding: .75rem 1.25rem; border-bottom: 1px solid #E8E8E8; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: linear-gradient(to bottom, #FFFEF7 0%, #fff 100%); }
-        .h-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #FFF8E1; color: #B8860B; border: 1px solid #FFE082; }
+        .h-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--tv-primary-bg, #FFF8E1); color: #B8860B; border: 1px solid var(--tv-primary-border, #FFE082); }
         .h-row { display: flex; align-items: center; gap: 16px; padding: .85rem 1.25rem; border-bottom: 1px solid #F0F0EE; transition: background .12s; }
         .h-row:hover:not(.is-off) { background: #FFFDF6; }
         .h-row.is-off { background: #FAFAFA; }
         .h-day { display: inline-flex; align-items: center; gap: 8px; width: 100px; font-weight: 600; font-size: 13px; color: #1a1a1a; }
-        .h-day::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #FFC107; box-shadow: 0 0 0 2px #FFF8E1; flex-shrink: 0; }
+        .h-day::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tv-primary-fill, #FFC107); box-shadow: 0 0 0 2px var(--tv-primary-light, #FFF8E1); flex-shrink: 0; }
         .h-row.is-off .h-day { color: #999; }
         .h-row.is-off .h-day::before { background: #D1D5DB; box-shadow: 0 0 0 2px #F3F4F6; }
         .h-times { display: flex; align-items: center; gap: 8px; flex: 1; flex-wrap: wrap; }
         .h-times input[type=time] { font-size: 12px; padding: 5px 8px; border: 1px solid #E0E0E0; border-radius: 4px; background: #fff; color: #1a1a1a; width: 100px; font-family: inherit; }
         .h-times input[type=time]:disabled { opacity: .4; cursor: not-allowed; }
-        .h-times input[type=time]:focus { outline: none; border-color: #FFC107; box-shadow: 0 0 0 2px #FFF8E1; }
+        .h-times input[type=time]:focus { outline: none; border-color: var(--tv-primary, #FFC107); box-shadow: 0 0 0 2px var(--tv-primary-light, #FFF8E1); }
         .h-closed { font-size: 12px; color: #BBB; font-style: italic; }
         .h-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: #F5F5F5; color: #666; }
-        .h-pill.is-set { background: #FFF8E1; color: #B8860B; }
-        .h-svc-panel { padding: .65rem 1.25rem .85rem 5rem; background: #FAFAFA; border-bottom: 1px solid #F0F0EE; border-left: 3px solid #FFC107; }
+        .h-pill.is-set { background: var(--tv-primary-bg, #FFF8E1); color: #B8860B; }
+        .h-svc-panel { padding: .65rem 1.25rem .85rem 5rem; background: #FAFAFA; border-bottom: 1px solid #F0F0EE; border-left: 3px solid var(--tv-primary-border, #FFC107); }
         .h-svc-lbl { font-size: 10px; font-weight: 700; color: #B8860B; letter-spacing: .3px; text-transform: uppercase; margin-bottom: 6px; }
         .h-svc-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .h-svc-chips label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-        .h-svc-chips input[type=checkbox] { width: 13px; height: 13px; accent-color: #FFC107; cursor: pointer; }
+        .h-svc-chips input[type=checkbox] { width: 13px; height: 13px; accent-color: var(--tv-primary, #FFC107); cursor: pointer; }
         .h-saving { padding: .65rem 1.25rem; background: #FEF5E4; border-top: 1px solid #E8E8E8; font-size: 12px; color: #B8860B; font-weight: 500; }
         .h-saving::before { content: '⏱️'; margin-right: 6px; }
-        .h-acc-auto { background: linear-gradient(to right, #FFF8E1 0%, #fff 60%); border-left: 3px solid #4CAF50; }
-        .h-acc-manuel { border-left: 3px solid #FFC107; }
+        .h-acc-auto { background: linear-gradient(to right, var(--tv-primary-bg, #FFF8E1) 0%, #fff 60%); border-left: 3px solid #4CAF50; }
+        .h-acc-manuel { border-left: 3px solid var(--tv-primary-border, #FFC107); }
         .h-card-body > div:last-child > .h-row,
         .h-card-body > div:last-child > .h-svc-panel { border-bottom: none; }
       `}</style>
@@ -501,7 +501,7 @@ function HorairesBtp({
                               checked={isAssigned}
                               onChange={() => toggleDayService(day, service.id)}
                             />
-                            <span className="v5-chip" style={{ background: isAssigned ? '#FFF8E1' : '#F5F5F5', color: isAssigned ? '#F57F17' : '#666' }}>{service.name}</span>
+                            <span className="v5-chip" style={{ background: isAssigned ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5', color: isAssigned ? 'var(--tv-primary, #F57F17)' : '#666' }}>{service.name}</span>
                           </label>
                         )
                       })}

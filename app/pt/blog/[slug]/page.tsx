@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { BLOG_ARTICLES, getBlogArticle, SERVICES, CITIES } from '@/lib/data/seo-pages-data'
+import { BLOG_ARTICLES, getBlogArticle, SERVICES } from '@/lib/data/seo-pages-data'
 import { buildArticleSchema, buildBreadcrumbSchema } from '@/lib/schemas'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
-import { semMarca, tituloBlog } from '@/lib/seo/pt-meta'
+import { concelhosDaGrelha, semMarca, tituloBlog } from '@/lib/seo/pt-meta'
 
 // ── Generate static pages for all blog articles ──
 export function generateStaticParams() {
@@ -226,8 +226,8 @@ export default async function BlogArticlePage({ params }: { params: Promise<{ sl
           <div className="mt-10 rounded-2xl p-8 md:p-10 text-center" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, rgba(255,214,0,0.18) 100%)' }}>
             <span className="text-4xl block mb-3">{article.icon}</span>
             <p className="font-display font-bold text-xl text-dark mb-2">{article.ctaText}</p>
-            <p className="text-sm text-text-muted mb-6">Profissionais verificados em {CITIES.length} concelhos do Porto, Braga e Aveiro</p>
-            {/* Phase 4 SEO PT : liens vers les hubs métier (qui listent les 22 concelhos), plus de ville figée. */}
+            <p className="text-sm text-text-muted mb-6">Profissionais verificados em {concelhosDaGrelha('curta')}</p>
+            {/* Phase 4 SEO PT : liens vers les hubs métier (qui listent les concelhos de la grille), plus de ville figée. */}
             <div className="flex flex-wrap justify-center gap-3">
               {relatedServiceData.map(s => s && (
                 <Link
