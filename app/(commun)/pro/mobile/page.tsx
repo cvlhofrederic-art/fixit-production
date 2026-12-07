@@ -16,6 +16,7 @@ import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceType, type ComplianceDoc, type ProofPhoto, type InterventionProof } from '@/components/pro-mobile/conformite'
+import { enregistrerJourTravaille, enregistrerReglages, enregistrerStatutRdv, garderPreuveSurAppareil, jourOuvert, relireJoursTravailles, type ReglagesCompte } from '@/components/pro-mobile/enregistrements'
 
 // Dynamic imports for extracted page sections
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -115,7 +116,8 @@ function ProofOfWork({ booking, artisan, onClose, onComplete }: {
   booking: Booking
   artisan: Artisan
   onClose: () => void
-  onComplete: (proof: InterventionProof) => void
+  /** Écrit le statut « terminé » et la suite ; rend false si le statut n'est pas enregistré (la preuve reste ouverte). */
+  onComplete: (proof: InterventionProof) => Promise<boolean>
 }) {
   const { t, locale } = useTranslation()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
@@ -273,16 +275,13 @@ function ProofOfWork({ booking, artisan, onClose, onComplete }: {
       completedAt: new Date().toISOString(),
       step: 'signature' as ProofStep,
     }
-    // Save proof to localStorage (+ optionally Supabase storage)
-    const existingProofs = JSON.parse(localStorage.getItem('fixit_proofs') || '[]')
-    localStorage.setItem('fixit_proofs', JSON.stringify([...existingProofs, finalProof]))
-    // Update booking status to completed
-    await supabase.from('bookings').update({
-      status: 'completed',
-      completed_at: finalProof.completedAt,
-    }).eq('id', booking.id)
-    setSaving(false)
-    onComplete(finalProof)
+    // Preuve archivée sur l'appareil d'abord : un statut non enregistré ne perd ni les photos ni la signature. Un nouvel
+    // essai remplace la preuve de ce même passage au lieu de la doubler ; un stockage plein se dit sans bloquer la suite.
+    garderPreuveSurAppareil(finalProof, locale === 'pt')
+    // Statut « terminé » écrit une seule fois, par onComplete (updateBookingStatus, résultat lu). Jusqu'au 07/12/2026, il
+    // était aussi écrit ici sans lecture, et un échec n'arrêtait ni le rapport ni l'envoi au syndic, et fermait la
+    // preuve. En échec, la preuve reste ouverte, prête à être validée de nouveau.
+    if (!(await onComplete(finalProof))) setSaving(false)
   }
 
   const steps: { key: ProofStep; label: string; icon: string }[] = [
@@ -823,6 +822,10 @@ export default function MobileDashboard() {
   const [savingRdv, setSavingRdv] = useState(false)
   const [settingsForm, setSettingsForm] = useState({ company_name: '', phone: '', bio: '', auto_reply_message: '', auto_block_duration_minutes: 240, zone_radius_km: 30 })
   const [savingSettings, setSavingSettings] = useState(false)
+  // Jours travaillés : jours dont l'écriture est en cours (un second toucher n'envoie rien de plus) et numéro de la
+  // dernière relecture lancée (une relecture plus ancienne, arrivée après elle, ne l'écrase pas).
+  const joursEnEcriture = useRef(new Set<number>())
+  const derniereRelectureJours = useRef(0)
   // ── Messagerie artisan ──
   const [msgModal, setMsgModal] = useState<Booking | null>(null)
   const [msgList, setMsgList] = useState<ChatMessage[]>([])
@@ -946,7 +949,8 @@ export default function MobileDashboard() {
 
     try {
       // Mobile ne pilote que la plage RDV directe (pas Visite & devis qui se gère sur dashboard).
-      const r = await fetch(`${API_BASE}/api/availability?artisan_id=${artisanData.id}&slot_type=rdv`)
+      // Sans cache : la route répond max-age=10, et l'écran calcule chaque toucher sur les jours affichés.
+      const r = await fetch(`${API_BASE}/api/availability?artisan_id=${artisanData.id}&slot_type=rdv`, { cache: 'no-store' })
       const j = await r.json()
       setAvailability(j.data || [])
     } catch { setAvailability([]) }
@@ -1009,12 +1013,15 @@ export default function MobileDashboard() {
     ? artisan.company_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
     : 'PR'
 
-  const updateBookingStatus = async (id: string, status: string) => {
+  // Statut d'un rendez-vous. Jusqu'au 07/12/2026, l'écran affichait le nouveau statut, et programmait le rappel de la
+  // veille d'un rendez-vous confirmé, sans lire le résultat de l'écriture. Il ne change plus qu'une fois le statut
+  // enregistré ; un échec se dit dans la langue de l'écran. Rend true si le statut est enregistré.
+  const updateBookingStatus = async (id: string, status: string): Promise<boolean> => {
     const updates: Partial<Booking> & { status: string } = { status }
     if (status === 'confirmed') updates.confirmed_at = new Date().toISOString()
     if (status === 'cancelled') updates.cancelled_at = new Date().toISOString()
     if (status === 'completed') updates.completed_at = new Date().toISOString()
-    await supabase.from('bookings').update(updates).eq('id', id)
+    if (!(await enregistrerStatutRdv(id, updates, locale === 'pt'))) return false
     setBookings(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b))
 
     // Notifications locales (uniquement sur app native)
@@ -1037,6 +1044,7 @@ export default function MobileDashboard() {
         cancelInterventionReminder(id).catch(() => toast.error('Impossible d\'annuler le rappel d\'intervention'))
       }).catch(() => toast.error('Erreur chargement du module de notifications'))
     }
+    return true
   }
 
   const handleBookingStatusChange = async (id: string, status: string) => {
@@ -1328,17 +1336,21 @@ export default function MobileDashboard() {
     }
   }
 
+  // Réglages de l'onglet Compte. Jusqu'au 07/12/2026, l'écran les affichait comme enregistrés (nom de l'entreprise en
+  // tête de l'onglet) sans lire le résultat de l'écriture. Il ne change plus qu'une fois les réglages enregistrés ; un
+  // échec se dit dans la langue de l'écran et le formulaire garde la saisie, à renvoyer. Seuls les champs écrits passent
+  // dans la fiche affichée : la bio du formulaire n'est pas envoyée.
   const saveSettings = async () => {
     if (!artisan) return
     setSavingSettings(true)
-    await supabase.from('profiles_artisan').update({
+    const reglages: ReglagesCompte = {
       company_name: settingsForm.company_name,
       phone: settingsForm.phone,
       auto_reply_message: settingsForm.auto_reply_message,
       auto_block_duration_minutes: settingsForm.auto_block_duration_minutes,
       zone_radius_km: settingsForm.zone_radius_km,
-    }).eq('id', artisan.id)
-    setArtisan({ ...artisan, ...settingsForm })
+    }
+    if (await enregistrerReglages(artisan.id, reglages, locale === 'pt')) setArtisan(prev => prev && { ...prev, ...reglages })
     setSavingSettings(false)
   }
 
@@ -1430,17 +1442,22 @@ export default function MobileDashboard() {
 
   const toggleDayAvailability = async (day: number) => {
     if (!artisan) return
-    const token = (await supabase.auth.getSession()).data.session?.access_token
-    if (!token) return
-    await fetch(`${API_BASE}/api/availability`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({ artisan_id: artisan.id, day_of_week: day, slot_type: 'rdv' })
-    })
-    // Refetch sans cache + filtre slot_type=rdv (mobile ne pilote que la plage RDV directe)
-    const r = await fetch(`${API_BASE}/api/availability?artisan_id=${artisan.id}&slot_type=rdv`, { cache: 'no-store' })
-    const { data } = await r.json()
-    setAvailability(data || [])
+    // Jusqu'au 07/12/2026, la réponse de l'écriture n'était pas lue : un refus, une session expirée ou une coupure
+    // passaient en silence, et une relecture en échec vidait les jours affichés. L'échec se dit maintenant, et l'écran
+    // garde les jours de la base. Le toucher demande l'état inverse de celui affiché, que la route écrit tel quel : un
+    // second toucher pendant l'écriture n'envoie rien, un nouvel essai après une réponse perdue ne rebascule pas le
+    // jour. Le jour écrit s'affiche, puis la plage RDV directe (la seule que l'écran pilote) est relue sans cache ;
+    // seule la dernière relecture lancée fait foi.
+    if (joursEnEcriture.current.has(day)) return
+    joursEnEcriture.current.add(day)
+    const ecrit = await enregistrerJourTravaille(API_BASE, artisan.id, day, !jourOuvert(availability, day), locale === 'pt')
+    joursEnEcriture.current.delete(day)
+    if (!ecrit) return
+    setAvailability(prev => [...prev.filter(a => a.day_of_week !== day), ecrit])
+    derniereRelectureJours.current += 1
+    const relecture = derniereRelectureJours.current
+    const relus = await relireJoursTravailles(API_BASE, artisan.id)
+    if (relus && relecture === derniereRelectureJours.current) setAvailability(relus)
   }
 
   // Calendar helpers
@@ -1493,8 +1510,8 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'confirmed')
-                      setNotifToast(null)
+                      // Statut non enregistré : la notification reste ouverte (le motif s'affiche), pour réessayer.
+                      if (await updateBookingStatus(bookingId, 'confirmed')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1509,8 +1526,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'cancelled')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'cancelled')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1533,8 +1549,9 @@ export default function MobileDashboard() {
           artisan={artisan!}
           onClose={() => setProofBooking(null)}
           onComplete={async (proof) => {
-            // 1. Mettre à jour le statut booking
-            await updateBookingStatus(proofBooking.id, 'completed')
+            // 1. Mettre à jour le statut booking. Non enregistré : rien d'autre ne part (rapport IA, rapport au syndic),
+            //    le toast dit l'échec et la preuve reste ouverte.
+            if (!(await updateBookingStatus(proofBooking.id, 'completed'))) return false
 
             // 2. Génération IA du texte rapport (non-bloquant)
             try {
@@ -1584,7 +1601,10 @@ export default function MobileDashboard() {
               }
             }
 
-            setProofBooking(null)
+            // Ferme cette preuve seulement : après ✕ pendant l'écriture, la preuve d'un autre rendez-vous ouverte
+            // entre-temps reste ouverte, avec ses photos et sa signature.
+            setProofBooking(courante => (courante?.id === proofBooking.id ? null : courante))
+            return true
           }}
         />
       )}
