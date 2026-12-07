@@ -212,8 +212,9 @@ export interface Impaye extends EntiteEnregistree {
 }
 
 /**
- * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance ») ou journal des pièces
- * de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
+ * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance » : proposée « Ordonnance
+ * de désignation » et à confirmer par le gestionnaire, décision du 30/11/2026, F124 ; typologie-documents.ts) ou journal
+ * des pièces de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
  */
 export interface DocumentLocal extends EntiteEnregistree {
   entiteType: string
@@ -221,6 +222,13 @@ export interface DocumentLocal extends EntiteEnregistree {
   nom: string
   type: string
   dateCreation: Date
+  /**
+   * Statut de traitement du document (« À traiter », « Terminé »…) : décision du 30/11/2026 (questions produit, F125).
+   * Facultatif, vide par défaut, NON indexé (aucune recherche rapide sur ce champ, aucune version de la base). Texte
+   * libre en attendant la liste des statuts de Gestéam, puis liste fermée. Jamais tiré de la GED (le champ `type`),
+   * jamais fusionné avec le statut du courrier.
+   */
+  statut?: string
 }
 
 /** Obligation suivie par le cabinet ; date null quand la date de démonstration n'est pas « JJ/MM/AAAA ». */
