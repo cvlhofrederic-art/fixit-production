@@ -34,8 +34,10 @@ const vote = (surcharge: Partial<VoteAssemblee> = {}): VoteAssemblee => ({
 
 const TEXTE_927_SOUS_LE_TIERS =
   "Moins du tiers des voix : pas de second vote immédiat. Pour les seuls travaux du f de l'art. 25 (économies d'énergie, réduction des émissions de gaz à effet de serre), une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+// Même typographie que les textes voisins de majorites-ag.ts (textes de la maquette et de #927) : espace ordinaire avant
+// « : », pour que la phrase commune aux deux états de la case reste identique.
 const TEXTE_TRAVAUX_F =
-  "Moins du tiers des voix\u00A0: pas de second vote immédiat. Travaux du f de l'art. 25\u00A0: une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
+  "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
 const TEXTE_ACQUIS =
   "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
 const NON_REUNIES = "Conditions de l'art. 26-1 non réunies."
@@ -52,6 +54,15 @@ describe('art. 25-1 — case « travaux du f de l’art. 25 »', () => {
   it('sous le tiers, case non cochée ou absente : texte de #927 (la condition est énoncée)', () => {
     for (const donnees of [undefined, {}, { travauxArt25f: false }])
       expect(calculerMajoriteAG(vote({ pour: 3_000, contre: 6_000 }), 'art25', donnees).passerelle?.detail).toBe(TEXTE_927_SOUS_LE_TIERS)
+  })
+
+  it('case cochée ou non : même première phrase, même typographie que les textes voisins (aucune espace insécable)', () => {
+    const v = vote({ pour: 3_000, contre: 6_000 })
+    const [coche, nonCoche] = [true, false].map((travauxArt25f) => calculerMajoriteAG(v, 'art25', { travauxArt25f }).passerelle?.detail ?? '')
+    const premierePhrase = (texte: string) => texte.slice(0, texte.indexOf('.') + 1)
+    expect(premierePhrase(coche)).toBe('Moins du tiers des voix : pas de second vote immédiat.')
+    expect(premierePhrase(coche)).toBe(premierePhrase(nonCoche))
+    for (const texte of [coche, nonCoche]) expect(texte).not.toMatch(/\u00A0/)
   })
 
   it('au moins le tiers, ou décision adoptée : la case ne change rien', () => {
@@ -143,7 +154,7 @@ describe('nombres de copropriétaires saisis : cohérence', () => {
       [12, 40, null],
       [12, null, 24],
       [12, 12, 12],
-      [0, 0, 0],
+      [0, 1, 0],
       [0, 40, null],
     ] as const)
       expect(membresSaisisCoherents({ membresPour, membresSyndicat, membresVotants }), `${membresPour} / ${membresSyndicat} / ${membresVotants}`).toBe(true)
@@ -164,6 +175,11 @@ describe('nombres de copropriétaires saisis : cohérence', () => {
       [12, null, Number.NaN],
     ] as const)
       expect(membresSaisisCoherents({ membresPour, membresSyndicat, membresVotants }), `${membresPour} / ${membresSyndicat} / ${membresVotants}`).toBe(false)
+  })
+
+  it('incohérent : un total de 0 copropriétaire (un syndicat compte des membres)', () => {
+    for (const membresVotants of [0, null])
+      expect(membresSaisisCoherents({ membresPour: 0, membresSyndicat: 0, membresVotants }), `0 / 0 / ${membresVotants}`).toBe(false)
   })
 })
 
