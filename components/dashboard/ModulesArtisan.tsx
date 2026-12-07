@@ -1,9 +1,11 @@
 'use client'
 
 /**
- * Page « Modules » de l'artisan (orgRole 'artisan') : un interrupteur par entrée de son menu liée à un module, sous la
- * rubrique et le libellé du menu (components/dashboard/menu-pro/menu-artisan.ts). Rien d'autre : ni les modules de la
- * société BTP, ni l'organisation en rubriques (son menu est figé), ni interrupteur pour les entrées toujours présentes.
+ * Page « Modules » des menus figés : un interrupteur par entrée du menu liée à un module, sous la rubrique et le libellé
+ * du menu. Rien d'autre : ni les modules de la société BTP, ni l'organisation en rubriques (ces menus sont figés), ni
+ * interrupteur pour les entrées toujours présentes. Menu montré : celui de l'artisan (orgRole 'artisan',
+ * components/dashboard/menu-pro/menu-artisan.ts) par défaut ; celui de la conciergerie ou du gestionnaire
+ * (menu-pro/menu-v22.ts) quand ModulesSection le lui passe.
  *
  * L'état montré et enregistré est celui que lit le menu (modulesConfig, clé fixit_modules_config_<compte>, recopiée
  * dans user_storage) : la page ne peut plus montrer allumé un module que le menu cache.
@@ -13,10 +15,28 @@ import { useLocale } from '@/lib/i18n/context'
 import type { ModuleConfig, ModuleDef } from '@/hooks/useModulesConfig'
 import { RUBRIQUES_ARTISAN } from '@/components/dashboard/menu-pro/menu-artisan'
 
+/** Rubrique d'un menu telle que la page la montre : nom et libellés déjà dans la langue de la page. */
+export interface RubriqueDeLaPage {
+  id: string
+  nom: string
+  entrees: ReadonlyArray<{ libelle: string; module?: string }>
+}
+
 interface ModulesArtisanProps {
   ALL_MODULES: ModuleDef[]
   modulesConfig: ModuleConfig[]
   saveModulesConfig: (config: ModuleConfig[]) => void
+  /** Menu dont la page montre les interrupteurs ; sans valeur, celui de l'artisan. */
+  menu?: ReadonlyArray<RubriqueDeLaPage>
+}
+
+/** Menu de l'artisan dans la langue de la page. */
+function menuArtisan(isPt: boolean): RubriqueDeLaPage[] {
+  return RUBRIQUES_ARTISAN.map(rubrique => ({
+    id: rubrique.id,
+    nom: isPt ? rubrique.pt : rubrique.fr,
+    entrees: rubrique.entrees.map(entree => ({ libelle: isPt ? entree.pt : entree.fr, module: entree.module })),
+  }))
 }
 
 const JAUNE = '#FFC107'
@@ -47,23 +67,23 @@ function enumerer(mots: ReadonlyArray<string>, et: string): string {
   return `${mots.slice(0, -1).join(', ')} ${et} ${mots[mots.length - 1]}`
 }
 
-export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModulesConfig }: Readonly<ModulesArtisanProps>) {
+export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModulesConfig, menu }: Readonly<ModulesArtisanProps>) {
   const isPt = useLocale() === 'pt'
   const definitions = new Map(ALL_MODULES.map(m => [m.id, m]))
-  // Rubriques de son menu, réduites aux entrées à interrupteur dont le module existe dans cette langue (le dictionnaire
+  const rubriquesDuMenu = menu ?? menuArtisan(isPt)
+  // Rubriques du menu, réduites aux entrées à interrupteur dont le module existe dans cette langue (le dictionnaire
   // des matériaux n'existe qu'en portugais) ; une rubrique sans interrupteur (Compte) n'est pas montrée.
-  const rubriques = RUBRIQUES_ARTISAN
+  const rubriques = rubriquesDuMenu
     .map(rubrique => ({
       id: rubrique.id,
-      nom: isPt ? rubrique.pt : rubrique.fr,
+      nom: rubrique.nom,
       lignes: rubrique.entrees.flatMap(entree => {
         const definition = entree.module ? definitions.get(entree.module) : undefined
-        const libelle = isPt ? entree.pt : entree.fr
-        return definition ? [{ module: definition.id, icone: definition.icon, libelle }] : []
+        return definition ? [{ module: definition.id, icone: definition.icon, libelle: entree.libelle }] : []
       }),
     }))
     .filter(rubrique => rubrique.lignes.length > 0)
-  const entreesFixes = RUBRIQUES_ARTISAN.flatMap(r => r.entrees).filter(e => !e.module).map(e => (isPt ? e.pt : e.fr))
+  const entreesFixes = rubriquesDuMenu.flatMap(r => r.entrees).filter(e => !e.module).map(e => e.libelle)
   const modulesDeLaPage = rubriques.flatMap(r => r.lignes.map(l => l.module))
 
   const basculer = (module: string, allume: boolean) => saveModulesConfig(reglageAvec(modulesConfig, ALL_MODULES, [module], allume))
@@ -86,7 +106,7 @@ export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModules
         .ma-tgl input { opacity: 0; width: 0; height: 0; position: absolute; }
         .ma-tgl .ma-sl { position: absolute; inset: 0; background: #E0E0E0; border-radius: 10px; cursor: pointer; transition: .3s; }
         .ma-tgl .ma-sl::before { content: ''; position: absolute; width: 16px; height: 16px; background: #fff; border-radius: 50%; left: 2px; bottom: 2px; transition: .3s; }
-        .ma-tgl input:checked + .ma-sl { background: ${JAUNE}; }
+        .ma-tgl input:checked + .ma-sl { background: var(--tv-toggle-on, ${JAUNE}); }
         .ma-tgl input:checked + .ma-sl::before { left: 18px; }
         .ma-tgl input:focus-visible + .ma-sl { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #FFA000; }
       `}</style>
