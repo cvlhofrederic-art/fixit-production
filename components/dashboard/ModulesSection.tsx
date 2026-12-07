@@ -6,6 +6,7 @@ import type { ModuleDef, ModuleConfig } from '@/hooks/useModulesConfig'
 import type { ModCategory, CatMod } from '@/hooks/useModuleCategories'
 import { buildDefaultCategories, nomDeRubrique, nomRubriqueApresSaisie } from '@/hooks/useModuleCategories'
 import ModulesArtisan from '@/components/dashboard/ModulesArtisan'
+import { estRoleV22, menuV22, type RoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
 
 interface ModulesSectionProps {
   orgRole?: string
@@ -32,15 +33,27 @@ const TITRE_SUPPRESSION_RUBRIQUE = {
 } as const
 
 /**
- * Page « Modules » du tableau de bord pro. L'artisan n'y voit que les modules de son menu (ModulesArtisan) : son menu
- * est figé, il n'a ni rubriques à organiser ni modules de la société BTP. Les autres rôles gardent l'organisation du
- * menu par rubriques.
+ * Page « Modules » du tableau de bord pro. L'artisan, la conciergerie et le gestionnaire n'y voient que les modules de
+ * leur menu (ModulesArtisan) : leur menu est figé, ils n'ont ni rubriques à organiser ni modules de la société BTP. La
+ * société BTP garde l'organisation du menu par rubriques.
  */
 export default function ModulesSection(props: Readonly<ModulesSectionProps>) {
   if (props.orgRole === 'artisan') {
     return <ModulesArtisan ALL_MODULES={props.ALL_MODULES} modulesConfig={props.modulesConfig} saveModulesConfig={props.saveModulesConfig} />
   }
+  if (estRoleV22(props.orgRole)) {
+    return <ModulesV22 orgRole={props.orgRole} ALL_MODULES={props.ALL_MODULES} modulesConfig={props.modulesConfig} saveModulesConfig={props.saveModulesConfig} />
+  }
   return <OrganisationDuMenu {...props} />
+}
+
+type ModulesV22Props = Pick<ModulesSectionProps, 'ALL_MODULES' | 'modulesConfig' | 'saveModulesConfig'> & { orgRole: RoleV22 }
+
+/** Page Modules de la conciergerie et du gestionnaire : les interrupteurs de leur menu (menu-pro/menu-v22.ts). */
+function ModulesV22({ orgRole, ...reglage }: Readonly<ModulesV22Props>) {
+  const { t, locale } = useTranslation()
+  const { rubriques, compte } = menuV22(orgRole, t, locale === 'pt')
+  return <ModulesArtisan menu={[...rubriques, compte]} {...reglage} />
 }
 
 function OrganisationDuMenu({
