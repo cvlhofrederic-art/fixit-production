@@ -19,9 +19,11 @@
  *   centrale : l'assistant Fixy n'en a pas (l'affichage de sa panne reste à choisir).
  * - Organisation du menu (coquille-10) : la page donne à useModuleCategories l'identifiant de la fiche pour une société
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
+ * - Visionneuse des photos de la messagerie (07/12/2026, artisan et société BTP) : Échap la ferme où que soit le focus,
+ *   et elle passe au-dessus de la fenêtre de messagerie d'où elle s'ouvre.
  */
 import React from 'react'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -97,7 +99,7 @@ vi.mock('@/lib/service-utils', () => ({ getPriceRangeLabel: vi.fn(), getPricingU
 vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() }))
 
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
-import { droitsSimules, proprietesRecues, remettreDroitsSimules } from '../helpers/tableau-de-bord-pro-simule'
+import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
@@ -162,7 +164,8 @@ async function ouvrir(compte: ReturnType<typeof utilisateur>, options: { adresse
     if (!options.sectionQuiPlante) throw erreur
     panneRemontee = erreur
   }
-  return { container: (rendu as ReturnType<typeof render>).container, panneRemontee }
+  const { container, rerender } = rendu as ReturnType<typeof render>
+  return { container, rerender, panneRemontee }
 }
 
 /** Composants dynamiques rendus dans la zone centrale (repères `data-dynamique` du module next/dynamic simulé). */
@@ -214,6 +217,7 @@ function deconnexionDuDesign(design: DesignPro): () => Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks()
   remettreDroitsSimules()
+  remettreMessagerieSimulee()
   // clearAllMocks n'efface que les appels, pas les implémentations : les deux simulations du client de la société
   // sont reposées à chaque cas, sinon un mockResolvedValue d'un cas précédent fuirait sur le suivant.
   mocks.lireTitulaireSociete.mockResolvedValue(TITULAIRE_SOCIETE)
@@ -1086,3 +1090,88 @@ describe('notes d\'un devis BTP prérempli : langue des documents de la sociét�
     expect(devis.prestationDate).toBe('')
   })
 })
+
+describe('tableau de bord — visionneuse des photos de la messagerie (artisan et société BTP)', () => {
+  const PHOTO = '/photo-essai.jpg'
+  /** Fond plein écran de la visionneuse : parent de sa photo. */
+  const visionneuse = (container: HTMLElement) => container.querySelector('img[alt="Photo"]')?.parentElement ?? null
+
+  it.each([
+    ['société BTP', 'pro_societe'],
+    ['artisan', 'artisan'],
+  ] as const)('%s : Échap la ferme alors que le focus est resté sur la page ; une autre touche ne fait rien', async (_cas, role) => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur(role))
+    expect(visionneuse(container)).not.toBeNull()
+    // Le clic sur la vignette ne donne le focus à rien : il reste sur la page, hors de la visionneuse.
+    expect(visionneuse(container)?.contains(document.activeElement)).toBe(false)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(fermer).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledWith(null)
+  })
+
+  it('ouverte puis refermée en cours de session : Échap ne la ferme que pendant qu’elle est ouverte', async () => {
+    const fermer = vi.fn()
+    const poser = (photo: string | null) => { messagerieSimulee.valeur = { dashMsgFullscreenImg: photo, setDashMsgFullscreenImg: fermer } }
+    poser(null)
+    const { container, rerender } = await ouvrir(utilisateur('artisan'))
+    // Clic sur la vignette : la photo arrive à un rendu suivant, l'écouteur se pose à ce moment-là.
+    poser(PHOTO)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+    // Refermée : l'écouteur est retiré, Échap ne la touche plus.
+    poser(null)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+  })
+
+  it('visionneuse fermée : Échap ne la touche pas', async () => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: null, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).not.toHaveBeenCalled()
+  })
+
+  it('elle passe au-dessus de la fenêtre de messagerie d’où elle s’ouvre, quelle que soit la feuille qui la règle', async () => {
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: vi.fn() }
+    const { container } = await ouvrir(utilisateur('artisan'))
+    const classes = visionneuse(container)?.className.split(' ') ?? []
+    const niveaux = classes.filter((c) => c.startsWith('z-[') && c.endsWith(']')).map((c) => Number(c.slice(3, -1)))
+    expect(niveaux).toHaveLength(1)
+    // jsdom ne calcule pas l'empilement : le z-index du voile de la messagerie est lu dans les feuilles de la page.
+    const dossier = 'app/(commun)/pro/dashboard'
+    const feuilles = ['app/globals.css', ...readdirSync(join(process.cwd(), dossier)).filter((f) => f.endsWith('.css')).map((f) => `${dossier}/${f}`)]
+    const voiles = feuilles.flatMap((chemin) => zIndexDesRegles(chemin, '.v22-modal-overlay'))
+    expect(voiles).toEqual(expect.arrayContaining([1000, 200]))
+    expect(niveaux[0]).toBeGreaterThan(Math.max(...voiles))
+  })
+})
+
+/** z-index des règles d'une feuille dont un sélecteur se termine par `fin` (commentaires retirés, sans expression régulière). */
+function zIndexDesRegles(chemin: string, fin: string): number[] {
+  let css = readFileSync(join(process.cwd(), chemin), 'utf8')
+  for (let debut = css.indexOf('/*'); debut >= 0; debut = css.indexOf('/*')) {
+    const finCommentaire = css.indexOf('*/', debut + 2)
+    css = css.slice(0, debut) + (finCommentaire < 0 ? '' : css.slice(finCommentaire + 2))
+  }
+  const valeurs: number[] = []
+  for (const bloc of css.split('}')) {
+    const ouverture = bloc.lastIndexOf('{')
+    if (ouverture < 0) continue
+    const selecteurs = bloc.slice(0, ouverture).split('{').pop() ?? ''
+    if (!selecteurs.split(',').some((s) => s.trim().endsWith(fin))) continue
+    for (const declaration of bloc.slice(ouverture + 1).split(';')) {
+      const [propriete, valeur] = declaration.split(':').map((x) => x.trim())
+      if (propriete === 'z-index') valeurs.push(Number(valeur))
+    }
+  }
+  return valeurs
+}
