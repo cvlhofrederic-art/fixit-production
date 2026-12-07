@@ -368,11 +368,15 @@
  *    bandeau (collant lui aussi, z-index 101) dès qu'on défilait. Elle se colle maintenant au bas du bandeau, comme la
  *    barre latérale (aj.css : top: var(--vfx-banner-h)). Au-dessus de 1024 px seulement : en dessous, `main` coupe le
  *    défilement horizontal (overflow-x: hidden) et la barre n'est pas collante à la fenêtre ; rien n'y change.
- * 2. « Dossier du juge » à 360 px : sélecteur de copropriété et deux boutons tiennent sur une ligne de 395 px dans 336 px,
- *    le dernier bouton (« Rapport au juge ») sortait de l'écran. Sous 641 px, la zone d'actions de cet écran seul (classe
- *    page-head-actions-a-la-ligne, posée par DossierJugeModule) passe à la ligne. Rien
- *    ne change à partir de 641 px, ni sur les autres écrans : la règle commune à tous les en-têtes (PageHead) en change
- *    sept autres sous 641 px (mesures de la PR) et reste à soumettre au référent métier.
+ * 2. Zone de boutons des en-têtes d'écran (PageHead) : elle passe à la ligne quand les boutons ne tiennent pas, sur tous
+ *    les écrans du module et à toutes les largeurs (décision du 02/12/2026, #917 · 2, option A). Posée d'abord sur le seul
+ *    « Dossier du juge » sous 641 px (#917), la règle vaut pour tous les en-têtes. Sans elle, des boutons étaient coupés
+ *    ou hors de l'écran, que la page ne fait pas défiler de côté (« Fiche 360 · copropriété » jusqu'à 794 px puis de
+ *    1 025 à 1 062 px, « Fiche 360 · personne » jusqu'à 527 px, « Planning » jusqu'à 431 px, « Ordres de service »
+ *    jusqu'à 330 px), ou écrasés (« Actes » sur « Fiche 360 · copropriété », jusqu'à 1 173 px). Ordre, couleur et écart
+ *    des boutons inchangés ; un bouton écrasé retrouve sa taille. Mesures du 07/12/2026 sur les écrans de la
+ *    démonstration, de 320 à 1 500 px : quatorze en-têtes changent sous 641 px, seul « Fiche 360 · copropriété »
+ *    au-dessus. Test : correctifs-boutons-entete-a-la-ligne.test.tsx.
  */
 @media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
-@media (max-width: 640px){#aj-root .page-head.page-head-actions-a-la-ligne .actions{flex-wrap:wrap}}
+#aj-root .page-head .actions{flex-wrap:wrap}
