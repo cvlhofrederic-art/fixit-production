@@ -4,8 +4,8 @@
 // GET /api/vitfixsignal/similaires — signalements déjà faits au même endroit (demande du 06/11/2026) :
 // même copropriété (celle du jeton, QR code actif), parties communes, même bâtiment (normalisé) et même zone (FR ou
 // PT), encore ouverts et de moins de 60 jours ; au plus 5, du plus récent au plus ancien.
-// La réponse ne porte que le numéro, le type, la zone, la date (jour de Paris, sans l'heure) et le statut : ni
-// identifiant, ni bâtiment, ni nom, ni coordonnées, ni description, ni heure du dépôt. La requête ne nomme que des colonnes de la migration 20261104 (aucun repli à prévoir).
+// La réponse ne porte que le numéro, le type, la zone, le jour et l'heure de Paris (décision du 07/12/2026) et le statut :
+// ni identifiant, ni bâtiment, ni nom, ni coordonnées, ni description, ni horodatage brut. La requête ne nomme que des colonnes de la migration 20261104 (aucun repli à prévoir).
 // Supabase est simulé par un petit moteur qui applique les filtres eq / in / gte reçus.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -162,14 +162,15 @@ describe('signalements semblables', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     const { semblables } = await res.json()
     const jour = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    const heure = expect.stringMatching(/^\d{2}:\d{2}$/)
     expect(semblables).toEqual([
-      { numero: '2B3C4D5E', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: jour, statut: 'acceptee' },
-      { numero: '1A2B3C4D', typeIntervention: 'Éclairage des parties communes', zone: 'Escalier', creeLe: jour, statut: 'en_attente' },
-      { numero: '92A3B4C5', typeIntervention: 'Autre', zone: 'Escalier', creeLe: jour, statut: 'en_attente' },
+      { numero: '2B3C4D5E', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: jour, heure, statut: 'acceptee' },
+      { numero: '1A2B3C4D', typeIntervention: 'Éclairage des parties communes', zone: 'Escalier', creeLe: jour, heure, statut: 'en_attente' },
+      { numero: '92A3B4C5', typeIntervention: 'Autre', zone: 'Escalier', creeLe: jour, heure, statut: 'en_attente' },
     ])
   })
 
-  it('date du jour de Paris seulement, jamais l’heure du dépôt (minimisation : l’heure aiderait à deviner qui a signalé)', async () => {
+  it('jour et heure de Paris, décision du 07/12/2026 ; jamais l’horodatage brut (microsecondes, décalage)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-06T12:00:00.000Z'))
     try {
@@ -180,11 +181,11 @@ describe('signalements semblables', () => {
       ]
       const res = await lire(PARAMS)
       const texte = await res.text()
-      expect(JSON.parse(texte).semblables.map((s: { numero: string; creeLe: string }) => [s.numero, s.creeLe])).toEqual([
-        ['2B3C4D5E', '2026-11-06'], ['1A2B3C4D', '2026-11-05'],
+      expect(JSON.parse(texte).semblables.map((s: { numero: string; creeLe: string; heure: string }) => [s.numero, s.creeLe, s.heure])).toEqual([
+        ['2B3C4D5E', '2026-11-06', '00:32'], ['1A2B3C4D', '2026-11-05', '14:32'],
       ])
       for (const interdit of ['13:32', '23:32', '123456', '+00:00']) expect(texte, interdit).not.toContain(interdit)
-      expect(texte).not.toMatch(/\d{2}:\d{2}|\dT\d/)
+      expect(texte).not.toMatch(/\dT\d/)
     } finally {
       vi.useRealTimers()
     }

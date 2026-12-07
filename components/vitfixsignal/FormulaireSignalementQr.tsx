@@ -52,6 +52,8 @@ export interface ConfirmationSignalementQr {
   email: string
   /** Priorité envoyée (R70) : « urgente » → consigne renforcée d'appel aux secours sur l'écran de confirmation. */
   priorite: PrioriteSignalementQr
+  /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
+  dejaSignale?: SignalementSemblableQr | null
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -203,6 +205,7 @@ export default function FormulaireSignalementQr({
       telephone: saisie.telephone,
       email: saisie.email,
       priorite: saisie.priorite,
+      dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
     })
   }
 
