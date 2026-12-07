@@ -65,7 +65,7 @@ describe('art. 26-1 — passerelle de l’art. 26', () => {
       article: 'art26-1',
       possible: true,
       detail:
-        "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25.",
+        "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1).",
     })
   })
 
@@ -76,7 +76,7 @@ describe('art. 26-1 — passerelle de l’art. 26', () => {
       article: 'art26-1',
       possible: false,
       detail:
-        "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (12) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (24 au plus) : à vérifier sur la feuille de présence.",
+        "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1), si le nombre de copropriétaires pour (12) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (24 au plus) : à vérifier sur la feuille de présence.",
     })
     expect(p.detail).not.toMatch(/non réunies/)
   })
@@ -87,7 +87,7 @@ describe('art. 26-1 — passerelle de l’art. 26', () => {
       article: 'art26-1',
       possible: false,
       detail:
-        "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (2) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (4 au plus) : à vérifier sur la feuille de présence.",
+        "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1), si le nombre de copropriétaires pour (2) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (4 au plus) : à vérifier sur la feuille de présence.",
     })
     for (const membresPour of [1, 20, 40])
       for (const pour of [3_334, 5_000, 6_666])
@@ -116,6 +116,16 @@ describe('art. 26-1 — passerelle de l’art. 26', () => {
 
   it('décision adoptée : pas de passerelle', () => {
     expect(calculerMajoriteAG(vote({ pour: 6_700, membresPour: 21 }), 'art26').passerelle).toBeUndefined()
+  })
+
+  it('D. 1967 art. 19-1 : le second vote de l’art. 26-1 ne rouvre pas l’art. 25-1, le texte le dit (contrôle juridique de la branche)', () => {
+    // Sans ce rappel, le second vote calculé en « Majorité absolue · art. 25 » afficherait, au-dessus du tiers, un second
+    // vote de l'art. 25-1 que l'art. 19-1 exclut pour une décision de l'art. 26.
+    const rappel = /[Ss]econd vote immédiat à la majorité de l'art\. 25, sans nouveau second vote de l'art\. 25-1 \(D\. 1967 art\. 19-1\)/
+    for (const v of [vote({ pour: 4_000, contre: 4_000, membresPour: 20 }), vote({ pour: 4_000, contre: 2_000, membresPour: 12 })])
+      expect(passerelle(v, 'art26').detail).toMatch(rappel)
+    // Conditions non réunies : pas de second vote, rien à rappeler.
+    expect(passerelle(vote({ pour: 3_000, contre: 1_000, membresPour: 21 }), 'art26').detail).toBe("Conditions de l'art. 26-1 non réunies.")
   })
 })
 

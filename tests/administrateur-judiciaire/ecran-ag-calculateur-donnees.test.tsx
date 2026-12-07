@@ -33,7 +33,7 @@ const MESSAGE_INCOHERENTS =
 const saisir = (libelle: string, valeur: string) => fireEvent.change(screen.getByLabelText(libelle), { target: { value: valeur } })
 const choisir = (majorite: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Majorité' }), { target: { value: majorite } })
 const passerelle = (article: 'Art. 25-1' | 'Art. 26-1') => (screen.getByText(article).parentElement as HTMLElement).textContent
-const resultat = () => screen.getByText(/^(Adoptée|Rejetée)$/).textContent
+const resultat = () => screen.getByText(/^(Adoptée|Rejetée|À vérifier)$/).textContent
 
 describe('#927 · 2 A — case « travaux du f de l’art. 25 »', () => {
   it('demandée en art. 25 seulement, non cochée par défaut', async () => {
@@ -80,7 +80,15 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     saisir('Voix pour', '7000')
     saisir('Voix contre', '1000')
     saisir('Copropriétaires pour (nombre)', '2')
-    // Total vide : comportement de #927 (majorité en nombre sur les copropriétaires enregistrés).
+    // Total vide : les 3 copropriétaires enregistrés ne disent pas la majorité des membres du syndicat (L. 1965 art. 26,
+    // al. 1) ; pas de « Adoptée » (contrôle juridique de la branche) : la condition est énoncée, sans passerelle.
+    expect(resultat()).toBe('À vérifier')
+    expect(screen.getByText('À vérifier').className).toMatch(/\bamber\b/)
+    expect(screen.getByText(/^Membres pour/).textContent).toBe(
+      'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    )
+    expect(screen.queryByText('Art. 26-1')).toBeNull()
+    saisir(TOTAL, '3')
     expect(resultat()).toBe('Adoptée')
     saisir(TOTAL, '40')
     expect(resultat()).toBe('Rejetée')
@@ -89,18 +97,32 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     )
     // Votants inconnus : la condition de l'art. 26-1 est énoncée (texte de #927).
     expect(passerelle('Art. 26-1')).toBe(
-      "Art. 26-1 · Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25 si le nombre de copropriétaires pour (2) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (4 au plus) : à vérifier sur la feuille de présence.",
+      "Art. 26-1 · Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1), si le nombre de copropriétaires pour (2) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (4 au plus) : à vérifier sur la feuille de présence.",
     )
     saisir(VOTANTS, '4')
     expect(passerelle('Art. 26-1')).toBe(
-      "Art. 26-1 · Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25.",
+      "Art. 26-1 · Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1).",
     )
     saisir(VOTANTS, '5')
     expect(passerelle('Art. 26-1')).toBe("Art. 26-1 · Conditions de l'art. 26-1 non réunies.")
-    // Champs vidés : retour au comportement de #927.
+    // Champs vidés : de nouveau à vérifier.
     saisir(VOTANTS, '')
     saisir(TOTAL, '')
+    expect(resultat()).toBe('À vérifier')
+  })
+
+  it('aucun copropriétaire enregistré (« ? ») et total vide : pas de « Adoptée » sur une base nulle', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={0} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir('Copropriétaires pour (nombre)', '3')
+    expect(resultat()).toBe('À vérifier')
+    expect(screen.getByText(/^Membres pour/).textContent).toMatch(/^Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus \(nombre total à saisir\) · /)
+    saisir(TOTAL, '5')
     expect(resultat()).toBe('Adoptée')
+    saisir(TOTAL, '6')
+    expect(resultat()).toBe('Rejetée')
   })
 
   it('présents saisis sans total : l’art. 26-1 conclut, « Adoptée » reste compté comme dans #927', async () => {

@@ -39,7 +39,7 @@ const TEXTE_927_SOUS_LE_TIERS =
 const TEXTE_TRAVAUX_F =
   "Moins du tiers des voix : pas de second vote immédiat. Travaux du f de l'art. 25 : une nouvelle assemblée, convoquée dans les trois mois sur un projet identique, peut statuer à la majorité de l'art. 24."
 const TEXTE_ACQUIS =
-  "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25."
+  "Au moins la moitié des membres présents, représentés ou ayant voté par correspondance et le tiers des voix de tous les copropriétaires : second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1)."
 const NON_REUNIES = "Conditions de l'art. 26-1 non réunies."
 
 describe('art. 25-1 — case « travaux du f de l’art. 25 »', () => {
@@ -143,6 +143,75 @@ describe('art. 26-1 — nombre de membres présents, représentés ou ayant vot�
   })
 })
 
+/**
+ * Contrôle juridique de la branche (L. 1965 art. 26, al. 1 : « majorité des membres du syndicat ») : sans le nombre
+ * total, l'écran ne connaît que les copropriétaires enregistrés (membresEnregistres), peut-être moins nombreux que les
+ * membres du syndicat. La décision gardait #927 dans ce cas (« Adoptée » compté sur eux) ; la règle la plus prudente est
+ * retenue, et soumise au référent métier : « Rejetée » quand c'est sûr, sinon pas de conclusion (aVerifier).
+ */
+describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : jamais « Adoptée »', () => {
+  const enregistres = (surcharge: Partial<VoteAssemblee>) => vote({ membresEnregistres: true, ...surcharge })
+
+  it('deux tiers des voix et majorité des enregistrés : résultat à vérifier, condition énoncée, sans passerelle', () => {
+    const r = calculerMajoriteAG(enregistres({ pour: 7_000, contre: 1_000, membresTotaux: 3, membresPour: 2 }), 'art26')
+    expect(r).toMatchObject({
+      majorite: 'art26',
+      adopte: false,
+      aVerifier: true,
+      voixExprimees: 8_000,
+      detail:
+        'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    })
+    expect(r.passerelle).toBeUndefined()
+  })
+
+  it('nombre de copropriétaires enregistrés inconnu (0), ou un seul copropriétaire pour : même règle', () => {
+    expect(calculerMajoriteAG(enregistres({ pour: 7_000, membresTotaux: 0, membresPour: 3 }), 'art26')).toMatchObject({
+      adopte: false,
+      aVerifier: true,
+      detail: expect.stringMatching(/^Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus \(nombre total à saisir\) · /),
+    })
+    expect(calculerMajoriteAG(enregistres({ pour: 7_000, membresTotaux: 1, membresPour: 1 }), 'art26').detail).toMatch(
+      /^Membres pour 1 : majorité en nombre atteinte si le syndicat compte 1 copropriétaire au plus \(nombre total à saisir\) · /,
+    )
+  })
+
+  it('« Rejetée » reste conclu quand il est sûr : deux tiers des voix manqués, ou pas de majorité des enregistrés', () => {
+    // Le syndicat compte au moins les copropriétaires enregistrés : sans leur majorité, pas de majorité des membres.
+    for (const v of [enregistres({ pour: 7_000, membresTotaux: 40, membresPour: 20 }), enregistres({ pour: 7_000, membresTotaux: 40, membresPour: 0 })]) {
+      const r = calculerMajoriteAG(v, 'art26')
+      expect(r).toMatchObject({ adopte: false, detail: expect.stringMatching(/^Membres pour \d+ sur 40 \(majorité en nombre non atteinte\) · /) })
+      expect(r.aVerifier).toBeUndefined()
+    }
+    // Deux tiers des voix manqués : rejet sûr, passerelle comme avant ; la majorité des seuls enregistrés n'est pas
+    // présentée comme celle des membres du syndicat.
+    const r = calculerMajoriteAG(enregistres({ pour: 6_666, contre: 3_334, membresTotaux: 3, membresPour: 3 }), 'art26')
+    expect(r).toMatchObject({
+      adopte: false,
+      detail:
+        'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 6666 sur 10000 : 66.7 % (deux tiers requis).',
+      passerelle: { article: 'art26-1' },
+    })
+    expect(r.aVerifier).toBeUndefined()
+  })
+
+  it('nombre total connu : le calculateur conclut, jamais « à vérifier » (module des résolutions inchangé)', () => {
+    for (const pour of [0, 3_334, 6_666, 6_667, 10_000])
+      for (const membresPour of [0, 1, 20, 21, 40]) {
+        const r = calculerMajoriteAG(vote({ pour, contre: 10_000 - pour, membresPour }), 'art26')
+        expect(r.aVerifier, `pour ${pour}, membres pour ${membresPour}`).toBeUndefined()
+        expect(r.adopte, `pour ${pour}, membres pour ${membresPour}`).toBe(membresPour > 20 && pour >= 6_667)
+      }
+  })
+
+  it('hors de l’art. 26 : rien ne change', () => {
+    for (const majorite of ['art24', 'art25', 'unanimite'] as TypeMajorite[]) {
+      const v = vote({ pour: 7_000, contre: 1_000, membresTotaux: 3, membresPour: 2 })
+      expect(calculerMajoriteAG({ ...v, membresEnregistres: true }, majorite), majorite).toEqual(calculerMajoriteAG(v, majorite))
+    }
+  })
+})
+
 describe('nombres de copropriétaires saisis : cohérence', () => {
   it('rien de saisi : cohérent (comportement de #927, le nombre de copropriétaires pour n’est pas contrôlé)', () => {
     expect(membresSaisisCoherents({ membresPour: 12.5, membresSyndicat: null, membresVotants: null })).toBe(true)
@@ -193,5 +262,13 @@ describe('en-tête de majorites-ag.ts', () => {
     expect(texte).toMatch(/sans elles, comportement de la décision F20/)
     // La limite de F20 ne vaut plus que sans les données.
     expect(texte).not.toMatch(/Limite : le calculateur ne reçoit ni la nature de la décision/)
+  })
+
+  it('porte les corrections du contrôle juridique : art. 26 sans nombre total, rappel du D. 1967 art. 19-1', () => {
+    expect(texte).toMatch(/L\. 1965 art\. 26, al\. 1/)
+    expect(texte).toMatch(/aVerifier/)
+    expect(texte).toMatch(/sans nouveau second vote de l'art\. 25-1/)
+    // Le défaut « Adoptée peut être faux » de #927 n'est plus décrit comme présent.
+    expect(texte).not.toMatch(/« Adoptée » peut être faux ;/)
   })
 })
