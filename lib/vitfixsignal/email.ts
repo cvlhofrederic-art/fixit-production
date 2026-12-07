@@ -60,10 +60,14 @@ const ECHAPPEMENTS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '
 /** Texte sûr dans un attribut ou un contenu HTML. */
 export const echapperHtml = (texte: string): string => texte.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c] ?? c)
 
-/** Objet de l'e-mail : « [Vitfix Signal] URGENT — Plomberie (fuite…) — Parc Bois Fictif — lot 12 ». */
-export function sujetSignalementQr(s: Pick<SignalementQr, 'priorite' | 'typeIntervention' | 'numLot'>, nomCopropriete: string): string {
+/**
+ * Objet de l'e-mail : « [Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite…) — Parc Bois Fictif — lot 12 ». Le
+ * numéro du signalement y figure depuis le 07/12/2026 (demande du même jour) : chaque signalement a son propre fil dans
+ * la messagerie et se retrouve par son numéro.
+ */
+export function sujetSignalementQr(s: Pick<SignalementQr, 'id' | 'priorite' | 'typeIntervention' | 'numLot'>, nomCopropriete: string): string {
   const urgent = s.priorite === 'urgente' ? 'URGENT — ' : ''
-  return `[Vitfix Signal] ${urgent}${s.typeIntervention} — ${nomCopropriete} — lot ${s.numLot}`
+  return `[Vitfix Signal] ${urgent}n° ${numeroSignalementQr(s.id)} — ${s.typeIntervention} — ${nomCopropriete} — lot ${s.numLot}`
 }
 
 export interface ParametresEmailQr {

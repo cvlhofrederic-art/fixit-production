@@ -175,8 +175,13 @@ export interface SignalementSemblableQr {
   numero: string
   typeIntervention: string
   zone: string
-  /** Jour du dépôt à Paris (AAAA-MM-JJ), jamais l'heure : avec le bâtiment et la zone, elle désignerait le déclarant. */
+  /** Jour du dépôt à Paris (AAAA-MM-JJ). */
   creeLe: string
+  /**
+   * Heure du dépôt à Paris (HH:MM) ; '' si inconnue. Montrée depuis la décision du 07/12/2026 (« signalé le … à … ») :
+   * elle remplace la règle du 06/11/2026 (jour seul). Elle ne sort que pour les parties communes, jamais pour un logement.
+   */
+  heure: string
   statut: StatutOuvertQr
 }
 

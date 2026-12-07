@@ -53,6 +53,7 @@ import type { BureauQr, BureauResumeQr } from '@/lib/vitfixsignal/bureaux'
 import type { BilanClotureQr } from '@/lib/vitfixsignal/cloture'
 import { analyserPngQr, base64DepuisOctetsQr, cheminLogoCabinetQr, metaLogoDepuisLigneQr } from '@/lib/vitfixsignal/logo'
 import type { LogoAfficheQr } from '@/lib/vitfixsignal/qr'
+import { HEURE_QR } from '@/lib/vitfixsignal/semblables'
 
 export const URL_API_QR = '/api/vitfixsignal'
 
@@ -320,16 +321,18 @@ export async function proposerAdresseQr(jeton: string, latitude: number, longitu
   return { ok: true, adresse: typeof adresse === 'string' && adresse.trim() ? adresse.trim() : null }
 }
 
-/** Jour d'une fiche semblable : AAAA-MM-JJ, jamais l'heure du dépôt. */
+/** Jour d'une fiche semblable : AAAA-MM-JJ. */
 const JOUR_QR = /^\d{4}-\d{2}-\d{2}$/
 
-/** Fiche reçue du serveur, gardée seulement si elle a la forme attendue (date = jour seul). */
+/** Fiche reçue du serveur, gardée seulement si elle a la forme attendue (jour AAAA-MM-JJ ; heure HH:MM ou rien). */
 function semblableDepuisCorps(valeur: unknown): SignalementSemblableQr | null {
   if (!valeur || typeof valeur !== 'object') return null
   const v = valeur as Record<string, unknown>
   if (typeof v.numero !== 'string' || !NUMERO_QR.test(v.numero) || !estStatutOuvertQr(v.statut)) return null
   if (typeof v.typeIntervention !== 'string' || typeof v.zone !== 'string' || typeof v.creeLe !== 'string' || !JOUR_QR.test(v.creeLe)) return null
-  return { numero: v.numero, typeIntervention: v.typeIntervention, zone: v.zone, creeLe: v.creeLe, statut: v.statut }
+  // Heure absente ou mal formée (serveur d'avant le 07/12/2026 pendant un déploiement) : le jour seul est montré.
+  const heure = typeof v.heure === 'string' && HEURE_QR.test(v.heure) ? v.heure : ''
+  return { numero: v.numero, typeIntervention: v.typeIntervention, zone: v.zone, creeLe: v.creeLe, heure, statut: v.statut }
 }
 
 /** Signalements déjà faits au même endroit (même copropriété, bâtiment et zone des parties communes). */
