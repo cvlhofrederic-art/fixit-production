@@ -118,7 +118,7 @@ export const TEXTES_PANNEAU_CLOTURE_QR = {
   unRattache: '1 signalement rattaché à celui-ci est encore ouvert : il sera clôturé aussi, avec le même statut.',
   plusieursRattaches: '{n} signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.',
   rattachesInconnus: 'Les signalements rattachés à celui-ci et encore ouverts seront clôturés aussi, avec le même statut.',
-  rattachesPrevenus: 'Chaque déclarant recevra le même e-mail, avec son propre numéro.',
+  rattachesPrevenus: 'Chaque déclarant en est prévenu par e-mail, avec son propre numéro (un seul e-mail par adresse).',
   // Classé sans suite : les rattachés ne sont pas emportés.
   unRattacheReste: '1 signalement rattaché à celui-ci reste ouvert.',
   plusieursRattachesRestent: '{n} signalements rattachés à celui-ci restent ouverts.',
