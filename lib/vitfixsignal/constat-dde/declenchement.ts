@@ -1,0 +1,37 @@
+// ── Vitfix Signal — constat amiable dégât des eaux : quand le proposer ───────────────────────────────────────────
+//
+// Décision du 07/12/2026 : après un signalement, l'écran de confirmation propose de préparer un constat amiable dégât
+// des eaux quand QUATRE conditions sont réunies, toutes évaluées dans le navigateur (rien n'est enregistré ni compté
+// côté serveur : ni « proposition affichée », ni « clic ») :
+//   1. la page est en français (le constat est un usage français : jamais sur une page en portugais) ;
+//   2. le signalement porte sur le LOGEMENT, pas sur les parties communes ;
+//   3. son type est « plomberie » ou « sinistre » (libellés exacts de la liste française du formulaire) ;
+//   4. le cabinet a activé la proposition (réglage inactif par défaut, lib/vitfixsignal/constat-dde/reglage.ts).
+// Le type « sinistre » couvre aussi l'incendie : le texte de la carte est unique et le dit (textes.ts).
+
+import { TYPES_PROBLEME } from '@/lib/coproprietaire/textes'
+
+const libelleFr = (debut: string): string => {
+  const trouve = TYPES_PROBLEME.fr.find((t) => t.startsWith(debut))
+  if (!trouve) throw new Error(`type de problème introuvable : ${debut}`)
+  return trouve
+}
+
+/** Types de problème du formulaire (liste française) qui déclenchent la proposition. */
+export const TYPES_CONSTAT_DDE: readonly string[] = [libelleFr('Plomberie ('), libelleFr('Sinistre (')]
+
+export interface ContexteConstatDde {
+  /** Langue de la page du QR code (celle du cabinet). */
+  langue: string
+  /** Lieu choisi dans le formulaire : « logement » ou « communes » ('' : non renseigné). */
+  lieu: string
+  /** Type de problème choisi (libellé de la liste). */
+  type: string
+  /** Réglage du cabinet : proposition activée. */
+  active: boolean
+}
+
+/** Les quatre conditions sont-elles réunies ? */
+export function proposerConstatDde({ langue, lieu, type, active }: Readonly<ContexteConstatDde>): boolean {
+  return active === true && langue === 'fr' && lieu === 'logement' && TYPES_CONSTAT_DDE.includes(type)
+}
