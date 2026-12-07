@@ -1,7 +1,9 @@
 // tests/lib/vitfixsignal-email-cloture.test.ts
 //
 // E-mail de clôture au déclarant (décision du 07/12/2026) : un texte pour « terminee » (traité), un autre pour
-// « annulee » (classé sans suite, sans reproche), en français et en portugais selon la langue du signalement.
+// « annulee » (« clôturé sans intervention », sans reproche : le gestionnaire, lui, lit « Classer sans suite » sur ses
+// écrans), en français et en portugais selon la langue du signalement. Plusieurs signalements de la même boîte
+// clôturés par la même demande : UN message, les autres numéros sont cités dans le corps.
 // Présentation de l'accusé de réception : logo du cabinet (pièce jointe en ligne), copropriété, numéro, mention de la
 // politique du cabinet s'il en a une. Le numéro est le fil conducteur du premier e-mail à la clôture : même graphie
 // (« n° 5F2C9A1E », « n.º 5F2C9A1E ») dans l'objet et dans le corps ; un signalement rattaché garde SON numéro et le
@@ -58,14 +60,14 @@ describe('objet : le numéro, fil conducteur du premier e-mail à la clôture', 
     expect(gabarit().subject).toBe('Votre signalement n° 5F2C9A1E est traité — Parc Bois Fictif')
   })
 
-  it('annulee, FR : classé sans suite', () => {
-    expect(gabarit({ statut: 'annulee' }).subject).toBe('Votre signalement n° 5F2C9A1E est classé sans suite — Parc Bois Fictif')
+  it('annulee, FR : « clôturé sans intervention » (jamais « classé sans suite » pour le déclarant)', () => {
+    expect(gabarit({ statut: 'annulee' }).subject).toBe('Votre signalement n° 5F2C9A1E est clôturé sans intervention — Parc Bois Fictif')
   })
 
   it('PT : « n.º », comme l’accusé de réception', () => {
     const s = signalement({ langue: 'pt' })
     expect(gabarit({ signalement: s }).subject).toBe('A sua ocorrência n.º 5F2C9A1E foi tratada — Parc Bois Fictif')
-    expect(gabarit({ signalement: s, statut: 'annulee' }).subject).toBe('A sua ocorrência n.º 5F2C9A1E foi arquivada sem seguimento — Parc Bois Fictif')
+    expect(gabarit({ signalement: s, statut: 'annulee' }).subject).toBe('A sua ocorrência n.º 5F2C9A1E foi encerrada sem intervenção — Parc Bois Fictif')
   })
 
   it.each(['fr', 'pt'] as const)('%s : même graphie du numéro que l’objet de l’accusé de réception', (langue) => {
@@ -102,13 +104,15 @@ describe('corps', () => {
     expect(t).toContain('4 novembre 2026')
     expect(t).toContain('Si le problème revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.')
     expect(t).toContain('Message automatique : ne répondez pas à cet e-mail.')
-    expect(t).not.toMatch(/classé sans suite/)
+    expect(t).not.toMatch(/sans intervention|sans suite/)
   })
 
-  it('annulee : classé sans suite, sans reproche (doublon ou erreur cités comme exemples, remerciement)', () => {
-    const t = texte(gabarit({ statut: 'annulee' }).html)
-    expect(t).toContain('Votre signalement est classé sans suite')
-    expect(t).toContain('Votre signalement n° 5F2C9A1E pour la copropriété Parc Bois Fictif a été classé sans suite')
+  it('annulee : clôturé sans intervention, sans reproche (doublon ou erreur cités comme exemples, remerciement)', () => {
+    const { subject, html } = gabarit({ statut: 'annulee' })
+    const t = texte(html)
+    expect(t).toContain('Votre signalement est clôturé sans intervention')
+    expect(t).toContain('Votre signalement n° 5F2C9A1E pour la copropriété Parc Bois Fictif a été clôturé sans intervention')
+    expect(`${subject} ${t}`).not.toMatch(/sans suite/)
     expect(t).toMatch(/par exemple/)
     expect(t).toMatch(/déjà été signalé/)
     expect(t).toMatch(/Merci/)
@@ -125,7 +129,9 @@ describe('corps', () => {
     expect(texte(fini.html)).toContain('Se o problema voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.')
     expect(texte(fini.html)).not.toMatch(/Votre signalement|Copropriété/)
     const classe = texte(gabarit({ signalement: s, statut: 'annulee' }).html)
-    expect(classe).toContain('foi arquivada sem seguimento')
+    expect(classe).toContain('A sua ocorrência foi encerrada sem intervenção')
+    expect(classe).toContain('relativa ao condomínio Parc Bois Fictif foi encerrada sem intervenção')
+    expect(classe).not.toMatch(/arquivada|sem seguimento/)
     expect(classe).toMatch(/Obrigad/)
   })
 
@@ -137,6 +143,24 @@ describe('corps', () => {
     const pt = gabarit({ signalement: signalement({ signalementLieId: ID_PREMIER, langue: 'pt' }) })
     expect(texte(pt.html)).toContain('associada à ocorrência n.º 1A2B3C4D')
     expect(texte(gabarit().html)).not.toMatch(/rattaché au/)
+  })
+
+  it('même boîte, plusieurs signalements clôturés ensemble : un message, les autres numéros cités dans le corps (FR et PT)', () => {
+    const un = gabarit({ autresSignalementsIds: ['6a7b8c9d-2222-4333-8444-555555555555'] })
+    expect(un.subject).toBe('Votre signalement n° 5F2C9A1E est traité — Parc Bois Fictif')
+    expect(texte(un.html)).toContain('Ce message vaut aussi pour votre signalement n° 6A7B8C9D, clôturé en même temps.')
+    const trois = gabarit({ autresSignalementsIds: ['6a7b8c9d-2222-4333-8444-555555555555', '7b000000-0000-4000-8000-000000000001', '8c000000-0000-4000-8000-000000000001'] })
+    expect(texte(trois.html)).toContain('Ce message vaut aussi pour vos signalements n° 6A7B8C9D, n° 7B000000 et n° 8C000000, clôturés en même temps.')
+    const pt = signalement({ langue: 'pt' })
+    expect(texte(gabarit({ signalement: pt, autresSignalementsIds: ['6a7b8c9d-2222-4333-8444-555555555555'] }).html))
+      .toContain('Esta mensagem aplica-se também à sua ocorrência n.º 6A7B8C9D, encerrada ao mesmo tempo.')
+    expect(texte(gabarit({ signalement: pt, autresSignalementsIds: ['6a7b8c9d-2222-4333-8444-555555555555', '7b000000-0000-4000-8000-000000000001'] }).html))
+      .toContain('Esta mensagem aplica-se também às suas ocorrências n.º 6A7B8C9D e n.º 7B000000, encerradas ao mesmo tempo.')
+    // Aucun autre numéro : aucune phrase ; un numéro répété ou celui du message lui-même n'est pas cité deux fois.
+    expect(texte(gabarit().html)).not.toMatch(/vaut aussi/)
+    expect(gabarit({ autresSignalementsIds: [] }).html).toBe(gabarit().html)
+    const repete = texte(gabarit({ autresSignalementsIds: [ID, '6a7b8c9d-2222-4333-8444-555555555555', '6a7b8c9d-0000-4000-8000-000000000009'] }).html)
+    expect(repete).toContain('Ce message vaut aussi pour votre signalement n° 6A7B8C9D, clôturé en même temps.')
   })
 
   it('nom de la copropriété et type échappés', () => {

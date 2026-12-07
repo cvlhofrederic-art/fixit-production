@@ -293,6 +293,28 @@ describe('route D-C1 : reprise', () => {
     expect(texteJournalServeurQr()).not.toContain('@')
   })
 
+  // Conservation des clôtures (décision du 07/12/2026) : le filet lance aussi la purge du commentaire et de la raison
+  // d'échec, 12 mois après la clôture ; elle ne dépend pas de la diffusion (clé des liens, migration 20261113).
+  it('purge des clôtures : lancée une fois par jour, même si la diffusion n’est pas configurée ; jamais sans le secret', async () => {
+    baseQr.etat.fonctions.signalements_qr_cloture_purger = () => ({ data: 0 })
+    const purges = () => baseQr.etat.appelsRpc.filter((a) => a.nom === 'signalements_qr_cloture_purger')
+    expect((await appeler({})).status).toBe(401)
+    expect(purges()).toHaveLength(0)
+    await appeler()
+    expect(purges()).toHaveLength(1)
+    expect(simulQr.limites).toContain('qr_purge_cloture')
+    delete process.env.VITFIXSIGNAL_CLE_LIENS_DIFFUSION
+    expect((await appeler()).status).toBe(503)
+    expect(purges()).toHaveLength(2)
+  })
+
+  it('purge des clôtures : fonction absente (migration du 07/12/2026 non appliquée) → la reprise répond comme avant', async () => {
+    const res = await appeler()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ diffusions: 2, lots: 10 })
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+
   it('clé de signature des liens absente → 503 configuration_incomplete, rien n’est repris', async () => {
     delete process.env.VITFIXSIGNAL_CLE_LIENS_DIFFUSION
     const res = await appeler()

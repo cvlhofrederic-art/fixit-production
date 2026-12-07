@@ -7,8 +7,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  COMMENTAIRE_CLOTURE_MAX_QR, RATTACHES_CLOTURE_MAX_QR, STATUTS_CLOTURE_QR, TEXTES_PANNEAU_CLOTURE_QR, estStatutClotureQr,
-  nettoyerCommentaireClotureQr, texteRattachesClotureQr,
+  COLONNES_CLOTURE_QR, COMMENTAIRE_CLOTURE_MAX_QR, ERREURS_EMAIL_CLOTURE_QR, RATTACHES_CLOTURE_MAX_QR, STATUTS_CLOTURE_QR, TEXTES_ETAT_EMAIL_CLOTURE_QR,
+  TEXTES_PANNEAU_CLOTURE_QR, bornerErreurEmailClotureQr, clotureEmporteRattachesQr, estStatutClotureQr, etatEmailClotureQr, nettoyerCommentaireClotureQr,
+  raisonEmailClotureQr, texteRattachesClotureQr,
 } from '@/lib/vitfixsignal/cloture'
 import { STATUTS_OUVERTS_QR, STATUTS_SIGNALEMENT_QR } from '@/lib/vitfixsignal/types'
 import { statutSignalementQrSchema } from '@/lib/validation'
@@ -111,10 +112,75 @@ describe('textes du panneau de clôture', () => {
     expect(T.retour).toBe('Retour')
   })
 
-  it('signalements rattachés : rien pour zéro, singulier, pluriel ; phrase générale si le nombre n’a pas pu être lu', () => {
-    expect(texteRattachesClotureQr(0)).toBeNull()
-    expect(texteRattachesClotureQr(1)).toBe('1 signalement rattaché à celui-ci est encore ouvert : il sera clôturé aussi, avec le même statut.')
-    expect(texteRattachesClotureQr(3)).toBe('3 signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.')
-    expect(texteRattachesClotureQr(null)).toBe('Les signalements rattachés à celui-ci et encore ouverts seront clôturés aussi, avec le même statut.')
+  it('signalement traité : rien pour zéro, singulier, pluriel ; phrase générale si le nombre n’a pas pu être lu', () => {
+    expect(texteRattachesClotureQr(0, 'terminee')).toBeNull()
+    expect(texteRattachesClotureQr(1, 'terminee')).toBe('1 signalement rattaché à celui-ci est encore ouvert : il sera clôturé aussi, avec le même statut.')
+    expect(texteRattachesClotureQr(3, 'terminee')).toBe('3 signalements rattachés à celui-ci sont encore ouverts : ils seront clôturés aussi, avec le même statut.')
+    expect(texteRattachesClotureQr(null, 'terminee')).toBe('Les signalements rattachés à celui-ci et encore ouverts seront clôturés aussi, avec le même statut.')
+  })
+
+  it('classé sans suite (décision du 07/12/2026) : les rattachés restent ouverts, le panneau le dit', () => {
+    expect(texteRattachesClotureQr(0, 'annulee')).toBeNull()
+    expect(texteRattachesClotureQr(1, 'annulee')).toBe('1 signalement rattaché à celui-ci reste ouvert.')
+    expect(texteRattachesClotureQr(4, 'annulee')).toBe('4 signalements rattachés à celui-ci restent ouverts.')
+    expect(texteRattachesClotureQr(null, 'annulee')).toBe('Les signalements rattachés à celui-ci, s’il y en a, restent ouverts.')
+  })
+
+  it('attente et envoi : des textes lisibles, pas des points de suspension seuls', () => {
+    expect(T.verification).toBe('Vérification des signalements rattachés…')
+    expect(T.envoi).toBe('Envoi…')
+  })
+})
+
+describe('cascade et raisons d’un e-mail non envoyé', () => {
+  it('seul un signalement traité emporte ses rattachés', () => {
+    expect(clotureEmporteRattachesQr('terminee')).toBe(true)
+    expect(clotureEmporteRattachesQr('annulee')).toBe(false)
+  })
+
+  it('raison simple pour l’écran : limite, adresse absente, sinon échec (jamais le texte enregistré)', () => {
+    expect(raisonEmailClotureQr(ERREURS_EMAIL_CLOTURE_QR.limite)).toBe('limite')
+    expect(raisonEmailClotureQr(ERREURS_EMAIL_CLOTURE_QR.adresse)).toBe('adresse')
+    expect(raisonEmailClotureQr(ERREURS_EMAIL_CLOTURE_QR.copropriete)).toBe('echec')
+    expect(raisonEmailClotureQr(ERREURS_EMAIL_CLOTURE_QR.interne)).toBe('echec')
+    expect(raisonEmailClotureQr('boîte refusée : [e-mail]')).toBe('echec')
+  })
+
+  it('erreur bornée à 500 caractères sans couper une paire de substitution', () => {
+    const borne = bornerErreurEmailClotureQr(`${'a'.repeat(499)}🙂🙂 suite`)
+    expect(Array.from(borne)).toHaveLength(500)
+    expect(borne.endsWith('🙂')).toBe(true)
+    // Un demi-codet isolé fait lever encodeURIComponent : coupée par slice(0, 500), la même chaîne en finirait par un.
+    expect(() => encodeURIComponent(borne)).not.toThrow()
+    expect(() => encodeURIComponent(`${'a'.repeat(499)}🙂`.slice(0, 500))).toThrow()
+    expect(bornerErreurEmailClotureQr('court')).toBe('court')
+  })
+
+  it('colonnes de la migration : la date de la clôture d’abord', () => {
+    expect(COLONNES_CLOTURE_QR).toEqual(['cloture_le', 'cloture_commentaire', 'cloture_email_envoye_le', 'cloture_email_erreur'])
+  })
+})
+
+describe('état de l’e-mail de clôture montré dans le détail', () => {
+  const date = (iso: string) => `<${iso}>`
+
+  it('aucun e-mail demandé : rien', () => {
+    expect(etatEmailClotureQr(undefined, date)).toBeNull()
+    expect(etatEmailClotureQr(null, date)).toBeNull()
+    expect(etatEmailClotureQr({ emailEnvoyeLe: null, emailNonEnvoye: null, commentaire: null }, date)).toBeNull()
+  })
+
+  it('parti : « envoyé au déclarant le … », avec la date mise en forme par l’écran', () => {
+    expect(etatEmailClotureQr({ emailEnvoyeLe: '2026-12-07T09:00:02Z', emailNonEnvoye: null, commentaire: 'Réparé.' }, date))
+      .toBe('E-mail de clôture envoyé au déclarant le <2026-12-07T09:00:02Z>.')
+  })
+
+  it('non parti : une phrase par raison simple, sans détail technique', () => {
+    for (const raison of ['limite', 'adresse', 'echec'] as const) {
+      const texte = etatEmailClotureQr({ emailEnvoyeLe: null, emailNonEnvoye: raison, commentaire: null }, date)
+      expect(texte).toBe(TEXTES_ETAT_EMAIL_CLOTURE_QR.nonEnvoye[raison])
+      expect(texte).toMatch(/^E-mail de clôture non envoyé au déclarant : .+\.$/)
+      expect(texte).not.toMatch(/\d{3}|SMTP|limite d’envoi|interne|\[e-mail\]/)
+    }
   })
 })

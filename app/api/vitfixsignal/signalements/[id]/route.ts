@@ -13,10 +13,13 @@
 //   - corps : prevenirDeclarant (absent = faux : les appels d'avant n'envoient rien) et commentaire, validés par Zod ;
 //   - l'écriture est TOUJOURS conditionnée par un statut : statutAttendu, sinon le statut lu. Elle ne réussit donc
 //     qu'une fois ; rien écrit → 409 conflit_statut (un autre l'a changé entre-temps), et aucun e-mail ne part ;
-//   - e-mail au déclarant seulement si CETTE demande a clôturé le signalement (statut lu différent du statut demandé) :
-//     une demande rejouée sur un signalement déjà à ce statut ne renvoie rien et ne touche pas au commentaire ;
-//   - signalements rattachés encore ouverts : clôturés avec le même statut, dans la portée du profil, journal et
-//     e-mail chacun ; l'échec d'un e-mail ou d'un rattaché ne défait jamais le changement de statut ;
+//   - c'est une clôture quand la CONDITION écrite n'est pas déjà le statut demandé : la décision se prend sur ce que
+//     l'écriture exige, pas sur une lecture qui a pu vieillir. E-mail au déclarant seulement dans ce cas ;
+//   - condition égale au statut demandé (demande rejouée) : rien n'est écrit sur ce signalement — ni trace du statut,
+//     ni ligne de journal, ni e-mail, ni commentaire ; 200 s'il est bien à ce statut, 409 sinon ;
+//   - « terminee » seulement : signalements rattachés encore ouverts clôturés avec lui, dans la portée du profil,
+//     journal et e-mail chacun (un e-mail par boîte). « annulee » n'emporte aucun rattaché ;
+//   - l'échec d'un e-mail ou d'un rattaché ne défait jamais le changement de statut ;
 //   - réponse : le signalement comme avant, plus « cloture » (un booléen et deux nombres, aucun détail).
 
 import { NextResponse, type NextRequest } from 'next/server'
@@ -26,10 +29,12 @@ import { statutSignalementQrSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { droitsSurCoproprieteQr } from '@/lib/vitfixsignal/acces-espace'
 import { estStatutClotureQr, type StatutClotureQr } from '@/lib/vitfixsignal/cloture'
-import { detailsJournalClotureQr, ecrireClotureQr, suiteClotureQr, type ActeurClotureQr, type DemandeClotureQr } from '@/lib/vitfixsignal/serveur-cloture'
+import {
+  detailsJournalClotureQr, ecrireClotureQr, purgerCloturesSiBesoinQr, suiteClotureQr, type ActeurClotureQr, type DemandeClotureQr,
+} from '@/lib/vitfixsignal/serveur-cloture'
 import {
   TABLE_SIGNALEMENTS_QR, cabinetDeCoproprieteQr, colonneInconnue, controlerAccesQr, estUuid, journaliserQr, journaliserRepliGestionQr,
-  porteeDuProfilQr, reponseErreur, reponseErreurSqlQr, reponseInvalide, reponseLectureGestionnaireQr,
+  porteeDuProfilQr, reponseErreur, reponseErreurSqlQr, reponseInvalide, reponseLectureGestionnaireQr, type LigneSignalementQr,
 } from '@/lib/vitfixsignal/serveur'
 import type { PorteeQr } from '@/lib/vitfixsignal/types'
 
@@ -37,6 +42,8 @@ const CONTEXTE = '[VITFIX SIGNAL]'
 
 interface LigneStatutQr { id: string; copropriete_id: string; statut: string | null }
 interface LigneStatutEcritQr { id: string; statut: string; updated_at: string | null; statut_modifie_le?: string | null }
+
+type LigneEcriteQr = { id: string; statut: string | null; updated_at: string | null; statut_modifie_le?: string | null }
 
 /**
  * Clôture d'un signalement dans la portée du profil (déjà contrôlée pour le signalement lui-même) : écriture
@@ -48,29 +55,36 @@ async function cloturer(
 ): Promise<NextResponse> {
   const statutLu = avant.statut ?? 'en_attente'
   const demande: DemandeClotureQr = { statut, prevenirDeclarant: corps.prevenirDeclarant === true, commentaire: corps.commentaire ?? null }
-  // Déjà à ce statut : la demande est un rejeu, pas une clôture (ni e-mail, ni commentaire réécrit).
-  const transition = statutLu !== statut
-  const ecrit = await ecrireClotureQr({
-    id: avant.id, coproprieteId: avant.copropriete_id, statutLu: corps.statutAttendu ?? statutLu, statut, acteur, transition,
-    commentaire: demande.commentaire,
-  })
-  if (!ecrit.ok) return reponseErreurSqlQr(ecrit.erreur, 'clôture d’un signalement', { signalement: avant.id })
-  // Rien écrit : le statut n'est plus celui que l'écran (ou cette route) a lu.
-  if (!ecrit.ligne) return reponseErreur('conflit_statut', 409)
+  // La condition que l'écriture exigera : le statut affiché par l'écran, sinon celui que cette route vient de lire.
+  const condition = corps.statutAttendu ?? statutLu
+  const peutChanger = (coproprieteId: string): boolean => portee === null || droitsSurCoproprieteQr('gestionnaire', coproprieteId, portee).changerStatut
+  let ligne: LigneEcriteQr
+  let principal: { ligne: LigneSignalementQr; colonnesCloture: boolean } | null = null
 
-  await journaliserQr({
-    action: 'signalement.statut',
-    cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : await cabinetDeCoproprieteQr(avant.copropriete_id),
-    acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
-    coproprieteId: avant.copropriete_id, signalementId: avant.id, details: detailsJournalClotureQr(statutLu, demande),
-  })
-  const bilan = await suiteClotureQr({
-    principalId: avant.id,
-    principal: transition ? { ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture } : null,
-    demande, acteur,
-    peutChanger: (coproprieteId) => portee === null || droitsSurCoproprieteQr('gestionnaire', coproprieteId, portee).changerStatut,
-  })
-  const ligne = ecrit.ligne as { id: string; statut: string | null; updated_at: string | null; statut_modifie_le?: string | null }
+  if (condition === statut) {
+    // Demande rejouée : le signalement est censé être déjà à ce statut. Rien n'est écrit sur lui.
+    if (statutLu !== statut) return reponseErreur('conflit_statut', 409)
+    const relu = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('*').eq('id', avant.id).maybeSingle()
+    if (relu.error) return reponseErreurSqlQr(relu.error, 'lecture du signalement', { signalement: avant.id })
+    ligne = (relu.data as LigneEcriteQr | null) ?? { id: avant.id, statut, updated_at: null }
+  } else {
+    const ecrit = await ecrireClotureQr({ id: avant.id, coproprieteId: avant.copropriete_id, statutLu: condition, statut, acteur })
+    if (!ecrit.ok) return reponseErreurSqlQr(ecrit.erreur, 'clôture d’un signalement', { signalement: avant.id })
+    // Rien écrit : le statut n'est plus celui que l'écran (ou cette route) a lu.
+    if (!ecrit.ligne) return reponseErreur('conflit_statut', 409)
+    ligne = ecrit.ligne
+    principal = { ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture }
+    await journaliserQr({
+      action: 'signalement.statut',
+      cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : await cabinetDeCoproprieteQr(avant.copropriete_id),
+      acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
+      coproprieteId: avant.copropriete_id, signalementId: avant.id, details: detailsJournalClotureQr(condition, demande),
+    })
+  }
+
+  const bilan = await suiteClotureQr({ principalId: avant.id, principal, demande, acteur, peutChanger })
+  // Conservation : au plus une fois par jour, sans jamais retarder ni faire échouer la réponse sur une erreur.
+  await purgerCloturesSiBesoinQr()
   return NextResponse.json({
     signalement: { id: ligne.id, statut: ligne.statut ?? statut, misAJourLe: ligne.updated_at, statutModifieLe: ligne.statut_modifie_le ?? null },
     cloture: bilan,

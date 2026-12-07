@@ -116,7 +116,29 @@ export interface SignalementQr {
    * nom ni compte (vous, un collègue, le cabinet) ; null : jamais changé. Absent pour le super admin.
    */
   statutModifiePar?: AuteurStatutQr | null
+  /**
+   * E-mail de la dernière clôture (migration 20261207) : absent tant qu'aucun e-mail de clôture n'a été demandé pour ce
+   * signalement, ou que la migration manque.
+   */
+  cloture?: ClotureSignalementQr
 }
+
+/** Raison simple d'un e-mail de clôture non envoyé, telle que l'écran la montre : jamais le texte d'une erreur. */
+export type RaisonEmailClotureQr = 'limite' | 'adresse' | 'echec'
+
+/** Ce que les écrans savent de l'e-mail de la dernière clôture : parti (date, commentaire adressé) ou non (raison simple). */
+export interface ClotureSignalementQr {
+  emailEnvoyeLe: string | null
+  emailNonEnvoye: RaisonEmailClotureQr | null
+  /** Commentaire du gestionnaire tel qu'il a été adressé au déclarant ; null sans commentaire, ou effacé (12 mois). */
+  commentaire: string | null
+}
+
+/**
+ * Signalement rattaché encore ouvert, tel que le panneau de clôture le liste : de quoi le reconnaître (déclarant, lot,
+ * numéro tiré de l'identifiant) et rien d'autre — ni e-mail, ni téléphone, ni description.
+ */
+export type RattacheOuvertQr = Pick<SignalementQr, 'id' | 'prenom' | 'nom' | 'batiment' | 'etage' | 'numLot'>
 
 /** Auteur d'un changement de statut tel qu'un gestionnaire le voit (jamais un nom ni un identifiant). */
 export type AuteurStatutQr = 'vous' | 'collegue' | 'cabinet'

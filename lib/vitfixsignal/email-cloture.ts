@@ -2,14 +2,16 @@
 //
 // Module serveur (il importe Resend par email.ts). Quand un signalement passe à « terminee » ou à « annulee », le
 // déclarant est informé de la suite donnée à SON signalement, si le gestionnaire l'a demandé (case de l'écran) :
-//   - « terminee » : le signalement est traité ; « annulee » : il est classé sans suite, dit sans reproche (un doublon
-//     ou une erreur sont cités comme exemples, jamais comme la raison de CE signalement) ;
+//   - « terminee » : le signalement est traité ; « annulee » : il est « clôturé sans intervention » (décision du
+//     07/12/2026 : le déclarant ne lit jamais « classé sans suite », mot des écrans du gestionnaire), dit sans reproche
+//     (un doublon ou une erreur sont cités comme exemples, jamais comme la raison de CE signalement) ;
 //   - langue du signalement (FR ou PT), présentation de l'accusé de réception (email.ts) : logo du cabinet en pièce
 //     jointe en ligne, copropriété, numéro, ligne de la politique de confidentialité du cabinet s'il en a une ;
-//   - le NUMÉRO est le fil conducteur du premier e-mail à la clôture : numeroSignalementQr(id), écrit « n° 5F2C9A1E »
-//     (« n.º » en portugais) dans l'objet comme dans le corps, exactement comme dans l'accusé de réception et dans
-//     l'e-mail reçu par le gestionnaire. Un signalement rattaché garde SON numéro ; le corps dit à quel numéro il
-//     était rattaché ;
+//   - le NUMÉRO est le fil conducteur du premier e-mail à la clôture (décision du 07/12/2026) : numeroSignalementQr(id),
+//     écrit « n° 5F2C9A1E » (« n.º » en portugais) dans l'objet comme dans le corps, exactement comme dans l'accusé de
+//     réception. Un signalement rattaché garde SON numéro ; le corps dit à quel numéro il était rattaché ;
+//   - plusieurs signalements de la même boîte clôturés par la même demande : UN message (serveur-cloture.ts), dont le
+//     corps cite les autres numéros ;
 //   - commentaire du gestionnaire : texte simple, échappé, retours à la ligne gardés, sous son intitulé ;
 //   - ni bouton ni adresse de réponse (le déclarant n'a pas de compte) : si le problème revient, il refait un
 //     signalement par le QR code.
@@ -18,7 +20,7 @@
 // diffusion, ni publicité ; son seul lien possible est la politique de confidentialité du cabinet.
 // Il ne reprend ni la description, ni le nom, ni le téléphone du déclarant : rien d'autre que ce qui identifie le
 // signalement (numéro, copropriété, type, date du dépôt).
-// Textes portugais proposés, à relire par le référent métier (H4), comme ceux de l'accusé.
+// Textes portugais proposés, à relire (H4), comme ceux de l'accusé.
 
 import { sendEmail, type EmailResult } from '@/lib/email'
 import { remplir } from '@/lib/coproprietaire/textes'
@@ -44,6 +46,13 @@ export interface TextesClotureQr {
   annulee: TextesStatutClotureQr
   recapitulatif: string
   rattache: string
+  /** « n° {numero} » : la graphie du numéro, celle de l'objet. */
+  numero: string
+  /** Conjonction de la liste des numéros (« n° A, n° B et n° C »). */
+  et: string
+  /** Un autre signalement de la même boîte clôturé par la même demande ; plusieurs. */
+  autreSignalement: string
+  autresSignalements: string
   commentaire: string
   revenir: string
 }
@@ -67,13 +76,13 @@ export const TEXTES_CLOTURE_QR: Record<LangueSignalementQr, TextesClotureQr> = p
   }),
   annulee: parLangue<TextesStatutClotureQr>({
     sujet: {
-      fr: 'Votre signalement n° {numero} est classé sans suite — {copropriete}',
-      pt: 'A sua ocorrência n.º {numero} foi arquivada sem seguimento — {copropriete}',
+      fr: 'Votre signalement n° {numero} est clôturé sans intervention — {copropriete}',
+      pt: 'A sua ocorrência n.º {numero} foi encerrada sem intervenção — {copropriete}',
     },
-    titre: { fr: 'Votre signalement est classé sans suite', pt: 'A sua ocorrência foi arquivada sem seguimento' },
+    titre: { fr: 'Votre signalement est clôturé sans intervention', pt: 'A sua ocorrência foi encerrada sem intervenção' },
     introduction: {
-      fr: 'Votre signalement n° {numero} pour la copropriété {copropriete} a été classé sans suite.',
-      pt: 'A sua ocorrência n.º {numero} relativa ao condomínio {copropriete} foi arquivada sem seguimento.',
+      fr: 'Votre signalement n° {numero} pour la copropriété {copropriete} a été clôturé sans intervention.',
+      pt: 'A sua ocorrência n.º {numero} relativa ao condomínio {copropriete} foi encerrada sem intervenção.',
     },
     // Sans reproche : des exemples, pas la raison de ce signalement ; et un remerciement.
     explication: {
@@ -85,6 +94,16 @@ export const TEXTES_CLOTURE_QR: Record<LangueSignalementQr, TextesClotureQr> = p
   rattache: {
     fr: 'Votre signalement était rattaché au n° {numero}, qui porte sur le même problème.',
     pt: 'A sua ocorrência estava associada à ocorrência n.º {numero}, relativa ao mesmo problema.',
+  },
+  numero: { fr: 'n° {numero}', pt: 'n.º {numero}' },
+  et: { fr: 'et', pt: 'e' },
+  autreSignalement: {
+    fr: 'Ce message vaut aussi pour votre signalement {numeros}, clôturé en même temps.',
+    pt: 'Esta mensagem aplica-se também à sua ocorrência {numeros}, encerrada ao mesmo tempo.',
+  },
+  autresSignalements: {
+    fr: 'Ce message vaut aussi pour vos signalements {numeros}, clôturés en même temps.',
+    pt: 'Esta mensagem aplica-se também às suas ocorrências {numeros}, encerradas ao mesmo tempo.',
   },
   commentaire: { fr: 'Message de l’administrateur de la copropriété', pt: 'Mensagem do administrador do condomínio' },
   revenir: {
@@ -98,12 +117,23 @@ export function sujetClotureQr(numero: string, nomCopropriete: string, statut: S
   return remplir(TEXTES_CLOTURE_QR[langue][statut].sujet, { numero, copropriete: nomCopropriete })
 }
 
+/** « n° A, n° B et n° C » (« n.º A e n.º B ») : la graphie de l'objet pour chaque numéro. */
+function listeNumeros(numeros: readonly string[], t: TextesClotureQr): string {
+  const ecrits = numeros.map((numero) => remplir(t.numero, { numero }))
+  return ecrits.length < 2 ? ecrits.join('') : `${ecrits.slice(0, -1).join(', ')} ${t.et} ${ecrits.at(-1)}`
+}
+
 export interface ParametresClotureQr {
   copropriete: { nom: string }
   /** Le signalement clôturé ; sa langue est celle de la page publique du dépôt. */
   signalement: SignalementQr
   /** Statut de clôture qui vient d'être écrit (le gabarit ne lit pas signalement.statut). */
   statut: StatutClotureQr
+  /**
+   * Autres signalements de la même boîte clôturés par la même demande : ce message vaut pour eux aussi, leurs numéros
+   * sont cités dans le corps (l'objet garde le numéro de `signalement`).
+   */
+  autresSignalementsIds?: readonly string[]
   /** Commentaire du gestionnaire, déjà nettoyé (nettoyerCommentaireClotureQr) ; absent ou vide : aucun bloc. */
   commentaire?: string | null
   /** Politique du cabinet (politiqueCabinetDeCoproprieteQr) : présente et bien formée, la ligne d'information et son lien. */
@@ -117,7 +147,7 @@ export interface ParametresClotureQr {
  * retours à la ligne deviennent <br/>. Aucun lien hors la politique du cabinet, aucune image hors son logo (cid).
  */
 export function templateClotureQr({
-  copropriete, signalement: s, statut, commentaire = null, politique = null, logo = null,
+  copropriete, signalement: s, statut, autresSignalementsIds = [], commentaire = null, politique = null, logo = null,
 }: ParametresClotureQr): { subject: string; html: string } {
   const e = echapperHtml
   const t = TEXTES_CLOTURE_QR[s.langue]
@@ -136,6 +166,11 @@ export function templateClotureQr({
     ? `
           ${paragraphe(e(remplir(t.rattache, { numero: numeroSignalementQr(s.signalementLieId) })), '12px 0 0')}`
     : ''
+  const autresNumeros = [...new Set(autresSignalementsIds.map((id) => numeroSignalementQr(id)))].filter((n) => n !== numero)
+  const autres = autresNumeros.length > 0
+    ? `
+          ${paragraphe(e(remplir(autresNumeros.length === 1 ? t.autreSignalement : t.autresSignalements, { numeros: listeNumeros(autresNumeros, t) })), '12px 0 0')}`
+    : ''
   const message = commentaire
     ? `
           ${blocDescription(e(t.commentaire), e(commentaire).replace(/\r?\n/g, '<br/>'))}`
@@ -143,7 +178,7 @@ export function templateClotureQr({
 
   const corps = `${paragraphe(commun.bonjour)}
           ${paragraphe(remplir(e(duStatut.introduction), { copropriete: `<strong>${e(copropriete.nom)}</strong>`, numero: `<strong>${e(numero)}</strong>` }), '0 0 4px')}
-          ${paragraphe(e(duStatut.explication), '12px 0 0')}${rattache}${message}
+          ${paragraphe(e(duStatut.explication), '12px 0 0')}${rattache}${autres}${message}
           ${intertitre(e(t.recapitulatif))}
           <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${lignes}</table>
           ${paragraphe(e(t.revenir), '20px 0 0')}
