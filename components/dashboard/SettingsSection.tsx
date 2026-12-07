@@ -12,6 +12,7 @@ import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
+import CarteDesign from './CarteDesign'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
 import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
@@ -712,7 +713,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
                       onMouseDown={(e) => { e.preventDefault(); if (!already) addDept(d) }}
                       style={{
                         padding: '10px 12px', cursor: already ? 'default' : 'pointer',
-                        background: i === deptCursor ? '#FFF5E6' : '#fff',
+                        background: i === deptCursor ? 'var(--tv-primary-bg, #FFF5E6)' : '#fff',
                         opacity: already ? 0.45 : 1,
                         borderBottom: i < deptSuggestions.length - 1 ? '1px solid #f2f2f2' : 'none',
                         display: 'flex', alignItems: 'center', gap: 10,
@@ -802,7 +803,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
                       onMouseDown={(e) => { e.preventDefault(); if (!already) addCity(c) }}
                       style={{
                         padding: '10px 12px', cursor: already ? 'default' : 'pointer',
-                        background: i === cityCursor ? '#FFF5E6' : '#fff',
+                        background: i === cityCursor ? 'var(--tv-primary-bg, #FFF5E6)' : '#fff',
                         opacity: already ? 0.45 : 1,
                         borderBottom: i < citySuggestions.length - 1 ? '1px solid #f2f2f2' : 'none',
                         display: 'flex', alignItems: 'center', gap: 10,
@@ -1071,7 +1072,7 @@ export default function SettingsSection({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
                   {/* Photo de profil */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid #FFE082', flexShrink: 0, background: '#F57C00', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
+                    <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--tv-primary-border, #FFE082)', flexShrink: 0, background: 'var(--tv-primary, #F57C00)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {profilePhotoPreview ? (
                         <Image src={profilePhotoPreview} alt={t('proDash.settings.photoProfil')} fill className="object-cover" unoptimized />
                       ) : (artisan as any)?.profile_photo_url ? (
@@ -1306,6 +1307,9 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} />}
+
             {/* Auto-accept card */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>

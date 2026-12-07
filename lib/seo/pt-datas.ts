@@ -150,6 +150,16 @@ export const DATA_ZONA_DISTRITOS = '2026-10-28'
  */
 export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
 
+/**
+ * Page ville d'Águeda (/pt/cidade/agueda/) : sections « Desafios de construção » et « Freguesias » réécrites avec des faits
+ * sourcés et des lieux vérifiés dans la base géographique du concelho (data/seo/agueda-localidades.json, demande du
+ * propriétaire du 06/12/2026). Date de cette seule page : ses pages métier x ville et de concelho ne changent pas (la
+ * correction « Gandra » → « Gândara » de la page limpeza de terrenos est orthographique : la ficha de la Câmara écrit
+ * « Gandra », sa page « Lugares », les CTT et la Wikipédia « Gândara »). Jour de la mise en production, consigné dans
+ * docs/seo/journal-pt.md ; `contentUpdatedAt` de la ville (lib/data/seo-pages-data.ts) porte la même date (test).
+ */
+export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.
