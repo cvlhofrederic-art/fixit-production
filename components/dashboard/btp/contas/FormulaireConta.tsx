@@ -245,7 +245,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               {CATEGORIES_CONTA.map(c => (
                 <button key={c} type="button" role="radio" aria-checked={categorie === c} onClick={() => setCategorie(c)}
                   className="v5-btn" style={{ justifyContent: 'flex-start', fontSize: 12, padding: '8px 10px',
-                    ...(categorie === c ? { background: '#FFF8E1', borderColor: '#FFC107', fontWeight: 600 } : {}) }}>
+                    ...(categorie === c ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)', fontWeight: 600 } : {}) }}>
                   <span aria-hidden="true">{LIBELLES_CATEGORIE_CONTA[c].icone}</span> {LIBELLES_CATEGORIE_CONTA[c][langue]}
                 </button>
               ))}
@@ -269,7 +269,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
             <legend className="v5-fl">{T.payePar}</legend>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PAYEURS_CONTA.map(p => (
-                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: '#FFC107', background: '#FFF8E1' } : {}) }}>
+                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: 'var(--tv-primary, #FFC107)', background: 'var(--tv-primary-bg, #FFF8E1)' } : {}) }}>
                   <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} onChange={() => setPayePar(p)} />
                   {LIBELLES_PAYEUR_CONTA[p][langue]}
                 </label>

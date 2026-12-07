@@ -1,0 +1,637 @@
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+   Nouveau design du tableau de bord pro (artisan et société BTP), d'après la maquette « Vitfix Pro Painel »
+   (06/12/2026) : menu noir à pleine hauteur, logo VIT blanc et FIX jaune en italique, recherche, notifications et
+   compte posés sur un fond gris clair, cartes blanches arrondies, jaune Vitfix en accent, vert pour ce qui va bien.
+
+   Actif seulement quand la racine du tableau de bord porte la classe « dn-app » (design « Nouveau », choisi dans
+   Mon profil). Le design « Rétro » (V5) n'utilise rien de ce fichier.
+
+   Polices de la maquette, auto-hébergées comme celles du site (app/polices.css) : Plus Jakarta Sans variable,
+   graisses 200 à 800 (la maquette emploie 800 pour les titres et les chiffres), sous-ensembles latin et latin-ext ;
+   Archivo italique 900 pour le logo, sous-ensemble latin (le logo n'a que des capitales latines). Fichiers de
+   Google Fonts, licence SIL Open Font License 1.1 (public/fonts/design-nouveau/LICENCES). Police de secours ajustée
+   sur Arial (mêmes valeurs que next/font) : le texte ne bouge pas quand Plus Jakarta Sans arrive.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap; src: url("/fonts/design-nouveau/plus-jakarta-sans-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap; src: url("/fonts/design-nouveau/plus-jakarta-sans-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Plus Jakarta Sans Fallback'; src: local("Arial"); ascent-override: 98.88%; descent-override: 21.15%; line-gap-override: 0%; size-adjust: 104.98%; }
+@font-face { font-family: Archivo; font-style: italic; font-weight: 900; font-stretch: 100%; font-display: swap; src: url("/fonts/design-nouveau/archivo-italic-900-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ─── Jetons ─── */
+.dn-app, .dn-pal {
+  --dn-bg: #F7F7F5;
+  --dn-card: #FFFFFF;
+  --dn-ink: #0D0D0D;
+  --dn-ink-2: #4D4D4A;
+  --dn-ink-3: #8A8A85;
+  --dn-line: #ECECE8;
+  --dn-line-2: #F2F2EF;
+  --dn-yellow: #FFD200;
+  --dn-yellow-2: #F0C400;
+  --dn-yellow-soft: #FFF5C4;
+  --dn-side: #0D0D0D;
+  --dn-side-2: #1C1C1B;
+  --dn-side-ink: #ECECE8;
+  --dn-side-mute: #76766F;
+  --dn-green: #19793C;
+  --dn-green-soft: #E4F3E9;
+  --dn-track: #ECEDE8;
+  --dn-red: #E0484D;
+  --dn-r: 20px;
+  --dn-font: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --dn-display: Archivo, 'Arial Black', Impact, sans-serif;
+}
+
+/* Couleurs du design V5 que les écrans lisent encore : repeintes aux couleurs de la maquette. */
+.v5-app.dn-app {
+  --v5-primary-yellow: #FFD200;
+  --v5-primary-yellow-dark: #8A6500;
+  --v5-sidebar-bg: #FFFFFF;
+  --v5-sidebar-border: #ECECE8;
+  --v5-content-bg: #F7F7F5;
+  --v5-card-bg: #FFFFFF;
+  --v5-text-primary: #0D0D0D;
+  --v5-text-secondary: #4D4D4A;
+  --v5-text-light: #8A8A85;
+  --v5-text-muted: #B5B5AE;
+  --v5-border-color: #E4E4DF;
+  --v5-highlight-yellow: #FFF5C4;
+  --v5-yellow-light: #FFE680;
+  /* Couleurs que chaque écran écrit en style (components/dashboard/useThemeVars.ts) : la palette de la maquette. En
+     Rétro, ces variables n'existent pas et chaque style garde sa couleur d'avant (valeur de repli). L'accent en texte
+     devient l'encre ; l'aplat qui porte un texte sombre, le jaune. */
+  --tv-text: #0D0D0D;
+  --tv-text-muted: #B5B5AE;
+  --tv-text-mid: #8A8A85;
+  --tv-text-secondary: #4D4D4A;
+  --tv-bg: #F7F7F5;
+  --tv-card-bg: #FFFFFF;
+  --tv-content-bg: #F7F7F5;
+  --tv-border: #E4E4DF;
+  --tv-border-dark: #C9C9C2;
+  --tv-primary: #0D0D0D;
+  --tv-primary-dark: #000000;
+  --tv-primary-light: #FFF5C4;
+  --tv-primary-border: #FFD200;
+  --tv-primary-bg: #FFF5C4;
+  --tv-primary-fill: #FFD200;
+  --tv-pending: #E0B100;
+  --tv-pending-bg: #FFF3BF;
+  --tv-green: #19793C;
+  --tv-red: #C0262D;
+  --tv-red-bg: #FDE4E4;
+  --tv-green-light: #E4F3E9;
+  --tv-surface: #FFFFFF;
+  /* Lues seulement par les couleurs écrites en toutes lettres dans les écrans, var(--tv-…, <couleur Rétro>) : survol
+     d'un aplat d'accent et interrupteur allumé (vert, comme .v5-tgl et la maquette). */
+  --tv-primary-fill-hover: #F0C400;
+  --tv-toggle-on: #16A34A;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--dn-ink);
+  background: var(--dn-bg);
+}
+
+.v5-app.dn-app, .v5-app.dn-app *, .v5-app.dn-app *::before, .v5-app.dn-app *::after,
+.dn-pal, .dn-pal *, .dn-pal *::before, .dn-pal *::after {
+  font-family: var(--dn-font) !important;
+  -webkit-font-smoothing: antialiased !important;
+}
+
+.dn-app .dn-i { width: 18px; height: 18px; flex: none; stroke-width: 1.9; }
+/* Anneau de focus de la maquette : à l'encre sur les fonds clairs (écrans, en-tête, fenêtres, recherche rapide), jaune
+   sur le menu noir et dans les visionneuses de photos sur fond noir (classe dn-sombre), où l'encre ne se verrait pas. */
+.dn-app :focus-visible, .dn-pal :focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+.dn-app .dn-side :focus-visible, .dn-app .dn-sombre :focus-visible { outline-color: var(--dn-yellow); }
+
+/* ═══ Menu latéral ═══ */
+.dn-app .dn-side { --sw: 284px; position: relative; z-index: 40; width: var(--sw); flex: none; display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--dn-side); color: var(--dn-side-ink); transition: width .2s ease; }
+.dn-app .dn-brand { flex: none; height: 88px; display: flex; align-items: center; padding: 0 28px; background: none; border: 0; cursor: pointer; text-align: left; }
+.dn-app .dn-logo, .dn-app .dn-logo-mini { font-family: var(--dn-display) !important; font-style: italic; font-weight: 900; line-height: 1; color: #fff; white-space: nowrap; }
+.dn-app .dn-logo { font-size: 35px; letter-spacing: -.005em; }
+.dn-app .dn-logo-mini { display: none; font-size: 27px; }
+.dn-app .dn-logo b, .dn-app .dn-logo-mini b { font-weight: inherit; color: var(--dn-yellow); }
+.dn-app .dn-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 18px; scrollbar-width: thin; scrollbar-color: #2D2D2B transparent; }
+.dn-app .dn-nav::-webkit-scrollbar { width: 8px; }
+.dn-app .dn-nav::-webkit-scrollbar-thumb { background: #2D2D2B; border-radius: 8px; border: 2px solid var(--dn-side); }
+.dn-app .dn-grp + .dn-grp { margin-top: 6px; }
+.dn-app .dn-grp.dn-grp-compte { margin-top: 16px; padding-top: 8px; border-top: 1px solid #232321; }
+.dn-app .dn-grp-h { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 7px; border: 0; border-radius: 8px; background: none; color: var(--dn-side-mute); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; text-align: left; cursor: pointer; }
+.dn-app .dn-grp-h:hover { color: #B9B9B1; }
+.dn-app .dn-grp-h .dn-i { width: 14px; height: 14px; opacity: 0; transition: opacity .15s, transform .15s; }
+.dn-app .dn-grp-h:hover .dn-i, .dn-app .dn-grp-h:focus-visible .dn-i, .dn-app .dn-grp.closed .dn-grp-h .dn-i { opacity: 1; }
+.dn-app .dn-grp.closed .dn-grp-h .dn-i { transform: rotate(-90deg); }
+.dn-app .dn-grp-items { display: flex; flex-direction: column; gap: 3px; }
+.dn-app .dn-grp.closed .dn-grp-items { display: none; }
+.dn-app .dn-item { display: flex; align-items: center; gap: 14px; width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--dn-side-ink); font-size: 14px; font-weight: 500; white-space: nowrap; text-align: left; text-decoration: none; cursor: pointer; transition: background .15s, color .15s; }
+.dn-app .dn-item .dn-i { width: 20px; height: 20px; stroke-width: 1.75; }
+.dn-app .dn-item .dn-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dn-app .dn-item:hover { background: var(--dn-side-2); color: #fff; }
+.dn-app .dn-item.on { background: var(--dn-yellow); color: var(--dn-ink); font-weight: 700; }
+.dn-app .dn-item.on .dn-i { stroke-width: 2.1; }
+.dn-app .dn-item.danger { color: #FF8D90; }
+.dn-app .dn-item.danger:hover { background: rgba(224, 72, 77, .16); color: #FFB3B5; }
+.dn-app .dn-nl { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--dn-yellow); color: #111; font-style: normal; font-size: 11.5px; font-weight: 800; display: inline-grid; place-items: center; }
+.dn-app .dn-item.on .dn-nl { background: var(--dn-ink); color: #fff; }
+/* Texte lu par les lecteurs d'écran seulement (nombre exact d'une pastille). */
+.dn-app .dn-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.dn-app .dn-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--dn-yellow); box-shadow: 0 0 0 3px rgba(255, 210, 0, .25); flex: none; }
+.dn-app .dn-item.on .dn-dot { background: var(--dn-ink); box-shadow: none; }
+.dn-app .dn-side-foot { flex: none; padding: 10px 16px 16px; border-top: 1px solid #1E1E1C; }
+.dn-app .dn-side-foot .dn-item { color: var(--dn-side-mute); font-size: 13.5px; }
+.dn-app .dn-side-foot .dn-item:hover { color: #fff; }
+.dn-app .dn-tip { position: fixed; z-index: 110; padding: 6px 10px; border-radius: 8px; background: var(--dn-ink); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .45); }
+
+/* Menu réduit aux icônes (grand écran seulement) : libellés gardés pour les lecteurs d'écran. */
+@media (width > 900px), (min-width: 901px) {
+  .dn-app .dn-side.mini { --sw: 84px; }
+  .dn-app .dn-side.mini .dn-brand { justify-content: center; padding: 0; }
+  .dn-app .dn-side.mini .dn-logo { display: none; }
+  .dn-app .dn-side.mini .dn-logo-mini { display: block; }
+  .dn-app .dn-side.mini .dn-item { justify-content: center; padding: 0; position: relative; }
+  .dn-app .dn-side.mini .dn-item .dn-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dn-app .dn-side.mini .dn-nl { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; font-size: 10.5px; }
+  .dn-app .dn-side.mini .dn-dot { position: absolute; top: 8px; right: 10px; }
+  .dn-app .dn-side.mini .dn-grp-h { height: 1px; padding: 0; margin: 10px 8px; background: #262624; font-size: 0; pointer-events: none; }
+  .dn-app .dn-side.mini .dn-grp-h .dn-i { display: none; }
+  .dn-app .dn-side.mini .dn-grp.closed .dn-grp-items { display: flex; }
+  .dn-app .dn-side.mini .dn-grp.dn-grp-compte { border-top: 0; padding-top: 0; }
+}
+
+/* ═══ Barre du haut ═══ */
+.dn-app .dn-top { flex: none; height: 88px; display: flex; align-items: center; gap: 12px; padding: 0 32px; background: var(--dn-bg); position: relative; z-index: 30; transition: box-shadow .2s; }
+.dn-app .dn-top.scrolled { box-shadow: 0 1px 0 var(--dn-line), 0 12px 24px -22px rgba(0, 0, 0, .35); }
+.dn-app .dn-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 18px; border: 1px solid var(--dn-line); border-radius: 999px; background: var(--dn-card); color: var(--dn-ink-3); text-align: left; cursor: pointer; transition: border-color .15s; }
+.dn-app .dn-search:hover { border-color: #D6D6D0; }
+.dn-app .dn-search > .dn-i { width: 19px; height: 19px; color: var(--dn-ink-2); }
+.dn-app .dn-search span { flex: 1; min-width: 0; font-size: 14.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dn-app kbd, .dn-pal kbd { font-size: 12px; font-weight: 800; line-height: 1; color: var(--dn-ink); background: #F2F2EF; border-radius: 9px; padding: 7px 10px; white-space: nowrap; }
+.dn-app .dn-top-r { display: flex; align-items: center; gap: 12px; }
+.dn-app .dn-anchor { position: relative; }
+.dn-app .dn-icon-btn { position: relative; width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 1px solid var(--dn-line); border-radius: 50%; background: var(--dn-card); color: var(--dn-ink); cursor: pointer; transition: border-color .15s; }
+.dn-app .dn-icon-btn:hover { border-color: #D0D0C9; }
+.dn-app .dn-menu-btn { display: none; }
+.dn-app .dn-badge { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--dn-ink); color: #fff; border: 2px solid var(--dn-bg); font-size: 10.5px; font-weight: 800; display: grid; place-items: center; }
+.dn-app .dn-avatar { width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: var(--dn-yellow); color: var(--dn-ink); display: grid; place-items: center; cursor: pointer; transition: box-shadow .15s; }
+.dn-app .dn-avatar:hover { box-shadow: 0 0 0 4px var(--dn-yellow-soft); }
+.dn-app .dn-avatar .dn-i { width: 21px; height: 21px; stroke-width: 2; }
+.dn-app .dn-avatar.sm { width: 38px; height: 38px; cursor: default; }
+.dn-app .dn-avatar.sm:hover { box-shadow: none; }
+.dn-app .dn-pop { position: absolute; top: calc(100% + 10px); right: 0; min-width: 280px; max-width: calc(100vw - 32px); max-height: calc(100vh - 110px); overflow-y: auto; padding: 8px; background: var(--dn-card); border: 1px solid var(--dn-line); border-radius: 18px; box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .4); z-index: 60; animation: dn-pop .14s ease-out; }
+.dn-app .dn-pop-notif { width: 380px; }
+@keyframes dn-pop { from { opacity: .4; transform: translateY(-4px); } }
+.dn-app .dn-pop-h { display: flex; align-items: center; gap: 12px; padding: 10px 10px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--dn-line-2); }
+.dn-app .dn-pop-h > span:nth-child(2) { flex: 1; min-width: 0; }
+.dn-app .dn-pop-h b { display: block; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+.dn-app .dn-pop-h small { display: block; color: var(--dn-ink-3); font-size: 12px; }
+.dn-app .dn-lien { border: 0; background: none; padding: 0 0 1px; font-size: 12.5px; font-weight: 700; color: var(--dn-ink); border-bottom: 2px solid var(--dn-yellow); cursor: pointer; white-space: nowrap; }
+.dn-app .dn-lien:hover { border-color: var(--dn-ink); }
+.dn-app .dn-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: none; font-weight: 600; font-size: 13.5px; text-align: left; text-decoration: none; color: var(--dn-ink); cursor: pointer; }
+.dn-app .dn-row:hover { background: #F5F5F2; }
+.dn-app .dn-row > .dn-i { color: var(--dn-ink-2); }
+.dn-app .dn-row.danger, .dn-app .dn-row.danger > .dn-i { color: var(--dn-red); }
+.dn-app .dn-row.danger:hover { background: #FDEEEE; }
+.dn-app .dn-pop-sep { height: 1px; background: var(--dn-line-2); margin: 4px 6px; }
+.dn-app .dn-pop-vide { padding: 22px 12px; text-align: center; color: var(--dn-ink-3); font-size: 13px; }
+.dn-app .dn-al-row { align-items: flex-start; }
+.dn-app .dn-al-row b { display: block; font-size: 13.5px; }
+.dn-app .dn-al-row small { display: block; color: var(--dn-ink-3); font-weight: 500; font-size: 12px; margin-top: 1px; }
+.dn-app .dn-al-row.nonlue { background: #FFFBEA; }
+.dn-app .dn-al-row.nonlue:hover { background: var(--dn-yellow-soft); }
+.dn-app .dn-al-row .dn-temps { font-size: 11.5px; }
+.dn-app .dn-al-ic { width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--dn-yellow); color: var(--dn-ink); display: grid; place-items: center; }
+.dn-app .dn-al-ic.sm { width: 36px; height: 36px; }
+.dn-app .dn-al-ic.sm .dn-i { width: 17px; height: 17px; }
+
+/* ═══ Recherche rapide (Ctrl K), rendue hors du tableau de bord ═══ */
+.dn-pal { position: fixed; inset: 0; z-index: 1100; display: flex; justify-content: center; align-items: flex-start; padding: 11vh 16px 16px; background: rgba(10, 10, 10, .45); color: var(--dn-ink); font-size: 14px; }
+.dn-pal .dn-i { width: 18px; height: 18px; flex: none; stroke-width: 1.9; }
+.dn-pal-box { width: min(620px, 100%); max-height: min(560px, 78vh); display: flex; flex-direction: column; overflow: hidden; background: var(--dn-card); border-radius: 22px; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .55); animation: dn-pop .16s ease-out; }
+.dn-pal-in { display: flex; align-items: center; gap: 12px; height: 62px; flex: none; padding: 0 18px; border-bottom: 1px solid var(--dn-line); }
+/* Pas de cadre autour du champ (comme la maquette) : sélecteur plus précis que la règle :focus-visible de .dn-pal. */
+.dn-pal .dn-pal-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 15.5px; color: var(--dn-ink); }
+.dn-pal-in > .dn-i { color: var(--dn-ink-2); }
+.dn-pal-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; }
+.dn-pal-g { padding: 12px 10px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--dn-ink-3); }
+.dn-pal-o { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: none; text-align: left; font-weight: 600; color: var(--dn-ink); cursor: pointer; }
+.dn-pal-o .dn-ic { width: 34px; height: 34px; flex: none; border-radius: 50%; background: #F2F2EF; display: grid; place-items: center; }
+.dn-pal-o .dn-ic .dn-i { width: 17px; height: 17px; }
+.dn-pal-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-pal-o small { font-size: 12px; color: var(--dn-ink-3); font-weight: 500; white-space: nowrap; }
+.dn-pal-o.act { background: var(--dn-yellow-soft); }
+.dn-pal-o.act .dn-ic { background: var(--dn-yellow); }
+.dn-pal-none { padding: 28px 12px; text-align: center; color: var(--dn-ink-2); }
+.dn-pal-none output { display: block; }
+.dn-pal .dn-pal-tous { margin-top: 12px; border: 0; background: none; padding: 0 0 1px; font-size: 13px; font-weight: 700; color: var(--dn-ink); border-bottom: 2px solid var(--dn-yellow); cursor: pointer; }
+.dn-pal .dn-pal-tous:hover { border-color: var(--dn-ink); }
+.dn-pal-foot { display: flex; gap: 16px; flex-wrap: wrap; flex: none; padding: 10px 18px; border-top: 1px solid var(--dn-line); font-size: 12px; color: var(--dn-ink-3); }
+.dn-pal-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.dn-pal-foot kbd { padding: 4px 7px; font-size: 11px; }
+
+/* ═══ Fenêtre de déconnexion ═══ */
+.dn-app .dn-modal { position: fixed; inset: 0; z-index: 1050; display: grid; place-items: center; padding: 16px; background: rgba(10, 10, 10, .45); }
+.dn-app .dn-modal-box { width: min(420px, 100%); padding: 28px 24px 22px; border-radius: 22px; background: var(--dn-card); text-align: center; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .55); animation: dn-pop .16s ease-out; }
+.dn-app .dn-modal-ic { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; background: #FDECEC; color: var(--dn-red); display: grid; place-items: center; }
+.dn-app .dn-modal-ic .dn-i { width: 24px; height: 24px; }
+.dn-app .dn-modal-box h2 { font-size: 19px; font-weight: 800; margin: 0; }
+.dn-app .dn-modal-box p { margin: 6px 0 0; color: var(--dn-ink-2); }
+.dn-app .dn-modal-a { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
+.dn-app .dn-modal-a .dn-btn { flex: 1; }
+.dn-app .dn-btn { height: 44px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); font-weight: 600; font-size: 14px; color: var(--dn-ink); white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s; }
+.dn-app .dn-btn:hover { border-color: #C9C9C2; }
+.dn-app .dn-btn:disabled { opacity: .6; cursor: wait; }
+.dn-app .dn-btn-red { background: var(--dn-red); border-color: var(--dn-red); color: #fff; font-weight: 700; }
+.dn-app .dn-btn-red:hover { background: #C93C41; border-color: #C93C41; }
+
+/* ═══ Petits écrans : le menu devient un tiroir ═══
+   Chaque seuil du menu est une liste, comme les requêtes de reglages-affichage.ts. La syntaxe d'intervalle,
+   « (width <= 900px) » et « (width > 900px) », exacts contraires l'un de l'autre, couvre une largeur fractionnaire entre
+   900 et 901 px (zoom, mise à l'échelle de Windows), qui n'était ni tiroir ni grand écran avec un plafond à 900 px et un
+   plancher à 901 px. La forme classique qui la suit sert aux navigateurs pour qui la syntaxe d'intervalle vaut
+   « not all » (Safari avant 16.4, iOS compris) ; la construction de production (Turbopack) la garde telle quelle. */
+@media (width <= 900px), (max-width: 900px) {
+  /* Fermé, le tiroir est caché (visibility) une fois sorti de l'écran : ni Tab ni lecteur d'écran ne parcourent ses
+     entrées invisibles. */
+  .dn-app .dn-side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; transform: translateX(-104%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 24px 0 60px -24px rgba(0, 0, 0, .6); }
+  .dn-app .dn-side.ouvert { transform: none; visibility: visible; transition: transform .22s ease; }
+  .dn-app .dn-side-foot { display: none; }
+  .dn-app .dn-menu-btn { display: grid; }
+  .dn-app .dn-top { height: 72px; padding: 0 16px; gap: 10px; }
+  .dn-app .dn-search kbd { display: none; }
+  .dn-app .dn-pop-notif { width: min(380px, calc(100vw - 32px)); right: -60px; }
+}
+/* Voile du tiroir ouvert (page.tsx) : au-delà de 900 px, plus de tiroir ; un écran que l'on fait pivoter ou que l'on
+   agrandit, tiroir ouvert, ne garde pas la page sous le voile. */
+@media (width > 900px), (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }
+@media (max-width: 600px) {
+  .dn-app .dn-icon-btn, .dn-app .dn-avatar { width: 44px; height: 44px; }
+  .dn-app .dn-search { height: 44px; }
+}
+/* Écran tactile : globals.css donne 44 px au moins à tout bouton. Les liens soulignés et les filets du menu réduit
+   gardent leur taille (comme les éléments équivalents du design Rétro, dashboard-v5.css). */
+@media (pointer: coarse) {
+  .dn-app .dn-lien, .dn-pal .dn-pal-tous, .dn-app .dn-crumb button { min-height: 0; min-width: 0; }
+}
+@media (pointer: coarse) and (width > 900px), (pointer: coarse) and (min-width: 901px) {
+  .dn-app .dn-side.mini .dn-grp-h { min-height: 0; min-width: 0; }
+}
+/* Mouvements réduits : globals.css ramène déjà toute animation et toute transition à 0,01 ms, dans les deux designs
+   (indicateurs de chargement compris) ; ces règles retirent en plus tout à fait celles de la coquille (menu, fenêtres). */
+@media (prefers-reduced-motion: reduce) {
+  .dn-app .dn-side, .dn-app .dn-side.ouvert, .dn-app .dn-grp-h .dn-i { transition: none; }
+  .dn-app .dn-pop, .dn-pal-box, .dn-app .dn-modal-box { animation: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+   Écrans : les classes du design V5 repeintes aux couleurs et aux formes de la maquette (fond gris clair, cartes
+   blanches de 20 px d'arrondi sans bordure, boutons en pilule, titres plus marqués). Les écrans eux-mêmes ne
+   changent pas : mêmes boutons, mêmes données, mêmes droits.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+.v5-app.dn-app .v5-ct { background: var(--dn-bg); padding: 8px 32px 120px; }
+/* Une seule marge de page, comme la maquette : les écrans emballés dans « p-4 lg:p-5 » (page.tsx) commencent au même
+   bord que les autres et que le fil d'Ariane. */
+.v5-app.dn-app .v5-ct > .p-4 { padding: 0; }
+.v5-app.dn-app .v5-pg-t { margin-bottom: 24px; }
+
+/* Fil d'Ariane « Tableau de bord › rubrique » au-dessus du titre (maquette : .crumb). */
+.v5-app.dn-app .dn-crumb ol { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--dn-ink-3); }
+.v5-app.dn-app .dn-crumb li { display: inline-flex; align-items: center; gap: 6px; }
+.v5-app.dn-app .dn-crumb button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 4px; }
+.v5-app.dn-app .dn-crumb button:hover { color: var(--dn-ink); }
+.v5-app.dn-app .dn-crumb .dn-i { width: 14px; height: 14px; flex: none; }
+.v5-app.dn-app .v5-pg-t h1 { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; margin-bottom: 6px; color: var(--dn-ink); }
+.v5-app.dn-app .v5-pg-t p { font-size: 13.5px; color: var(--dn-ink-3); }
+
+/* Cartes */
+.v5-app.dn-app .v5-card { background: var(--dn-card); border: 0; border-radius: var(--dn-r); padding: 22px; box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .v5-card:hover { border-color: transparent; box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+.v5-app.dn-app .v5-st { font-size: 15px; font-weight: 700; text-transform: none; letter-spacing: -.005em; color: var(--dn-ink); margin-bottom: 14px; }
+
+/* Indicateurs */
+.v5-app.dn-app .v5-kpi-g { gap: 20px; margin-bottom: 20px; }
+.v5-app.dn-app .v5-kpi { display: flex; flex-direction: column; min-height: 136px; padding: 22px; border: 0; border-radius: var(--dn-r); background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .v5-kpi-l { font-size: 15px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2); margin-bottom: 0; }
+.v5-app.dn-app .v5-kpi-v { margin-top: auto; padding-top: 18px; font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--dn-ink); }
+.v5-app.dn-app .v5-kpi-s { margin-top: 8px; font-size: 12.5px; color: var(--dn-ink-3); }
+/* L'indicateur mis en avant du design Rétro (fond jaune pâle) redevient une carte blanche : la maquette n'en
+   distingue aucun. */
+.v5-app.dn-app .v5-kpi.hl { background: var(--dn-card); border-color: transparent; }
+.v5-app.dn-app .v5-kpi.hl .v5-kpi-l { color: var(--dn-ink-2); }
+.v5-app.dn-app .v5-kpi.hl .v5-kpi-v { color: var(--dn-ink); }
+.v5-app.dn-app .v5-kpi.hl .v5-kpi-s { color: var(--dn-ink-3); }
+
+/* Grilles */
+.v5-app.dn-app .v5-sg3, .v5-app.dn-app .v5-sg2, .v5-app.dn-app .v5-sc3 { gap: 20px; margin-bottom: 20px; }
+.v5-app.dn-app .v5-sc4 { gap: 20px; }
+
+/* Boutons */
+.v5-app.dn-app .v5-btn { min-height: 38px; padding: 0 16px; gap: 8px; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); color: var(--dn-ink); font-size: 13px; font-weight: 600; justify-content: center; }
+.v5-app.dn-app .v5-btn:hover { border-color: #C9C9C2; background: var(--dn-card); }
+.v5-app.dn-app .v5-btn-p, .v5-app.dn-app .v5-btn-action { background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-weight: 700; }
+.v5-app.dn-app .v5-btn-p:hover, .v5-app.dn-app .v5-btn-action:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); }
+.v5-app.dn-app .v5-btn-action { min-height: 44px; padding: 0 18px; font-size: 14px; }
+.v5-app.dn-app .v5-btn-s { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
+.v5-app.dn-app .v5-btn-s:hover { background: #146331; border-color: #146331; }
+.v5-app.dn-app .v5-btn-d { background: var(--dn-card); border-color: #F3C5C7; color: #C93C41; }
+.v5-app.dn-app .v5-btn-d:hover { background: #FDEEEE; border-color: var(--dn-red); }
+.v5-app.dn-app .v5-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12px; }
+.v5-app.dn-app .v5-btn:disabled, .v5-app.dn-app .v5-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Tableaux */
+.v5-app.dn-app .v5-dt { font-size: 13.5px; }
+.v5-app.dn-app .v5-dt th { padding: 0 12px 12px; background: transparent; border-bottom: 1px solid var(--dn-line); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dn-ink-3); white-space: nowrap; }
+.v5-app.dn-app .v5-dt td { padding: 14px 12px; border-bottom: 1px solid var(--dn-line-2); color: var(--dn-ink); }
+.v5-app.dn-app .v5-dt tr:hover td { background: #FAFAF7; }
+.v5-app.dn-app .v5-dt tbody tr:last-child td { border-bottom: 0; }
+
+/* Étiquettes d'état */
+.v5-app.dn-app .v5-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.v5-app.dn-app .v5-badge-green { background: #E2F4E8; color: #17703A; }
+.v5-app.dn-app .v5-badge-orange { background: #FFEBD6; color: #B45309; }
+.v5-app.dn-app .v5-badge-red { background: #FDE4E4; color: #C0262D; }
+.v5-app.dn-app .v5-badge-blue { background: #E3EDFF; color: #1D4ED8; }
+.v5-app.dn-app .v5-badge-gray { background: #F0F0EC; color: #5E5E59; }
+.v5-app.dn-app .v5-badge-yellow { background: #FFF3BF; color: #7A5900; }
+.v5-app.dn-app .v5-chip { padding: 3px 9px; border-radius: 999px; background: #FFF3BF; color: #7A5900; font-weight: 700; }
+
+/* Barres de progression */
+.v5-app.dn-app .v5-prog-bg { height: 8px; border-radius: 99px; background: var(--dn-track); }
+.v5-app.dn-app .v5-prog-fill { border-radius: 99px; }
+.v5-app.dn-app .v5-prog-pct { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Recherche et filtres des listes */
+.v5-app.dn-app .v5-search { gap: 10px; margin-bottom: 14px; }
+.v5-app.dn-app .v5-search-in { height: 44px; padding: 0 18px; border: 1px solid var(--dn-line); border-radius: 999px; background: var(--dn-card); font-size: 14px; color: var(--dn-ink); }
+.v5-app.dn-app .v5-search-in:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
+.v5-app.dn-app .v5-filter-sel { height: 44px; padding: 0 14px; border: 1px solid var(--dn-line); border-radius: 999px; background: var(--dn-card); font-size: 13.5px; font-weight: 600; color: var(--dn-ink); }
+
+/* Actions rapides de l'accueil : en ligne, l'icône dans un rond à gauche (comme la maquette). */
+.v5-app.dn-app .v5-act-btn { flex-direction: row; justify-content: flex-start; align-items: center; gap: 14px; padding: 18px; border: 0; border-radius: var(--dn-r); background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); color: var(--dn-ink); font-size: 14.5px; font-weight: 800; text-align: left; transition: transform .15s, box-shadow .15s; }
+.v5-app.dn-app .v5-act-btn:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -20px rgba(0, 0, 0, .35); }
+.v5-app.dn-app .v5-act-btn > span:first-child { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #F2F2EF; }
+.v5-app.dn-app .v5-act-btn.primary { background: var(--dn-yellow); color: var(--dn-ink); }
+.v5-app.dn-app .v5-act-btn.primary:hover { background: var(--dn-yellow-2); }
+.v5-app.dn-app .v5-act-btn.primary > span:first-child { background: rgba(255, 255, 255, .6); }
+@media (prefers-reduced-motion: reduce) { .v5-app.dn-app .v5-act-btn, .v5-app.dn-app .v5-act-btn:hover { transition: none; transform: none; } }
+
+/* Alertes */
+.v5-app.dn-app .v5-al { padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 600; }
+.v5-app.dn-app .v5-al.warn { background: #FFEBD6; color: #8A4B06; }
+.v5-app.dn-app .v5-al.info { background: #E3EDFF; color: #1D4ED8; }
+.v5-app.dn-app .v5-al.err { background: #FDE4E4; color: #C0262D; }
+
+/* Onglets : pastilles, l'onglet ouvert en noir */
+.v5-app.dn-app .v5-tabs { gap: 8px; flex-wrap: wrap; border-bottom: 0; margin-bottom: 18px; }
+.v5-app.dn-app .v5-tab-b { min-height: 38px; padding: 0 16px; margin-bottom: 0; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); color: var(--dn-ink-2); font-size: 13px; font-weight: 600; }
+.v5-app.dn-app .v5-tab-b:hover { color: var(--dn-ink); border-color: #C9C9C2; }
+.v5-app.dn-app .v5-tab-b.active { background: var(--dn-ink); border-color: var(--dn-ink); color: #fff; font-weight: 700; }
+
+/* Formulaires */
+.v5-app.dn-app .v5-fg { margin-bottom: 14px; }
+.v5-app.dn-app .v5-fl { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); margin-bottom: 6px; }
+.v5-app.dn-app .v5-fi { min-height: 44px; padding: 10px 14px; border: 1px solid #E4E4DF; border-radius: 12px; background: var(--dn-card); font-size: 14px; color: var(--dn-ink); }
+.v5-app.dn-app textarea.v5-fi { min-height: 96px; }
+.v5-app.dn-app .v5-fi:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
+.v5-app.dn-app .v5-fr { gap: 14px; }
+
+/* Interrupteurs : rouge éteint, vert allumé (comme l'écran Modules de la maquette) */
+.v5-app.dn-app .v5-tgl { width: 46px; height: 26px; }
+.v5-app.dn-app .v5-tgl .sl { background: #DC2626; border-radius: 99px; }
+.v5-app.dn-app .v5-tgl .sl:before { width: 20px; height: 20px; left: 3px; bottom: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.v5-app.dn-app .v5-tgl input:checked + .sl { background: #16A34A; }
+.v5-app.dn-app .v5-tgl input:checked + .sl:before { transform: translateX(20px); }
+.v5-app.dn-app .v5-tgl input:disabled + .sl { opacity: .38; cursor: not-allowed; }
+.v5-app.dn-app .v5-tgl input:focus-visible + .sl { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+/* Page Modules de l'artisan (ModulesArtisan) : interrupteurs allumés au vert par --tv-toggle-on, comme ceux de l'écran
+   Modules des autres rôles ; leur anneau orange du Rétro devient celui des autres interrupteurs. */
+.v5-app.dn-app .ma-tgl input:focus-visible + .ma-sl { box-shadow: none; outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+
+/* Dépôt de fichiers, galeries, questions fréquentes */
+.v5-app.dn-app .v5-upload { border: 1.5px dashed #DDB52C; border-radius: 16px; background: #FFFDF3; color: #8A6500; font-size: 13px; font-weight: 600; }
+.v5-app.dn-app .v5-upload:hover { border-color: var(--dn-ink); }
+.v5-app.dn-app .v5-gal { gap: 16px; }
+.v5-app.dn-app .v5-gal-card { border: 0; border-radius: 16px; box-shadow: 0 1px 2px rgba(13, 13, 13, .04); }
+.v5-app.dn-app .v5-faq-i { border: 0; border-radius: 16px; margin-bottom: 8px; background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .v5-faq-q { padding: 14px 18px; font-size: 14px; font-weight: 700; border-radius: 16px; }
+.v5-app.dn-app .v5-faq-q:hover { background: #FAFAF7; }
+.v5-app.dn-app .v5-faq-a { padding: 0 18px 14px; font-size: 13.5px; color: var(--dn-ink-2); }
+
+/* Messagerie */
+.v5-app.dn-app .v5-msg-l, .v5-app.dn-app .v5-msg-chat { border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .v5-msg-list { border-right-color: var(--dn-line); }
+.v5-app.dn-app .v5-msg-tab { font-size: 12.5px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-msg-tab.active { color: var(--dn-ink); border-bottom-color: var(--dn-yellow); }
+.v5-app.dn-app .v5-msg-item { padding: 12px; border-bottom-color: var(--dn-line-2); }
+.v5-app.dn-app .v5-msg-item:hover { background: #FAFAF7; }
+.v5-app.dn-app .v5-msg-item.active { background: var(--dn-yellow-soft); }
+.v5-app.dn-app .v5-msg-nm { font-size: 13px; color: var(--dn-ink); }
+.v5-app.dn-app .v5-msg-tx { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-bbl { padding: 9px 13px; border-radius: 16px; font-size: 13.5px; }
+.v5-app.dn-app .v5-bbl.s { background: var(--dn-yellow); color: var(--dn-ink); }
+.v5-app.dn-app .v5-bbl.r { background: #F2F2EF; color: var(--dn-ink); }
+.v5-app.dn-app .v5-msg-snd { width: 38px; height: 38px; background: var(--dn-ink); color: var(--dn-yellow); }
+
+/* Graphiques simples : la barre du mois en cours en noir, les autres en jaune */
+.v5-app.dn-app .v5-ch-bar { background: var(--dn-yellow); border-radius: 9px 9px 0 0; }
+.v5-app.dn-app .v5-ch-bar.alt { background: var(--dn-ink); }
+.v5-app.dn-app .v5-ch-bar-v { font-size: 11px; font-weight: 800; color: var(--dn-ink); }
+.v5-app.dn-app .v5-ch-bar-lb { font-size: 12px; font-weight: 600; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-ch-leg-i { font-size: 12px; color: var(--dn-ink-2); font-weight: 600; }
+
+/* Fenêtres des écrans */
+.v5-app.dn-app .v5-modal { border-radius: 22px; padding: 24px; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .55); }
+.v5-app.dn-app .v5-modal-t { font-size: 19px; font-weight: 800; }
+
+/* Lignes de réglages (horaires, modules) */
+.v5-app.dn-app .v5-horaire-row, .v5-app.dn-app .v5-module-row, .v5-app.dn-app .v5-mod-row { border: 0; border-radius: 14px; background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); padding: 12px 16px; }
+.v5-app.dn-app .v5-mod-row:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+.v5-app.dn-app .v5-parr-code { background: #FFFDF3; border: 1.5px dashed #DDB52C; border-radius: 16px; }
+
+/* Réglages (Mon profil) : cartes sans bandeau gris */
+.v5-app.dn-app .set-layout .v5-card { border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .set-layout .v5-card > div:first-child { background: var(--dn-card); padding: 18px 22px 12px; border-bottom: 1px solid var(--dn-line-2); }
+.v5-app.dn-app .set-layout .v5-card > div:first-child .v5-st { font-size: 15px; letter-spacing: -.005em; text-transform: none; color: var(--dn-ink); }
+.v5-app.dn-app .set-layout .v5-card > div:not(:first-child) { padding: 18px 22px; }
+.v5-app.dn-app .set-layout .v5-fi { min-height: 44px; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
+.v5-app.dn-app .set-layout .v5-fi:focus, .v5-app.dn-app .set-pw-fi:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
+.v5-app.dn-app .set-layout .v5-fl { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+
+/* Horaires BTP : la carte du mode d'acceptation garde son repère (vert : automatique ; jaune : manuel). */
+.v5-app.dn-app .v5-card.h-acc-auto { border-left: 3px solid var(--dn-green); }
+.v5-app.dn-app .v5-card.h-acc-manuel { border-left: 3px solid var(--dn-yellow); }
+
+/* Formulaire de devis artisan : boutons jaune pâle de dashboard-v5.css (« Scanner ticket ») aux couleurs de la maquette. */
+.v5-app.dn-app .devis-create .dv-scanner-btn { background: var(--dn-yellow-soft); border-color: var(--dn-yellow); color: var(--dn-ink); }
+.v5-app.dn-app .devis-create .dv-scanner-btn:hover { background: var(--dn-yellow); }
+.v5-app.dn-app .devis-create button.v22-btn-yellow-soft { background: var(--dn-yellow-soft) !important; border-color: var(--dn-yellow) !important; color: var(--dn-ink) !important; }
+
+/* Écrans encore en classes V22 (repeintes par dashboard-v5-overrides.css) : même traitement. */
+#artisan-dashboard-v5.dn-app .v22-card { border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+#artisan-dashboard-v5.dn-app .v22-card:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+#artisan-dashboard-v5.dn-app .v22-card-head { border-bottom-color: var(--dn-line-2); }
+#artisan-dashboard-v5.dn-app .v22-card-title { font-size: 15px; font-weight: 700; text-transform: none; letter-spacing: -.005em; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-btn { border-radius: 999px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .v22-btn-primary { background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-weight: 700; }
+#artisan-dashboard-v5.dn-app .v22-btn-primary:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); }
+#artisan-dashboard-v5.dn-app .v22-form-input { border-radius: 12px; border-color: #E4E4DF; }
+#artisan-dashboard-v5.dn-app .v22-form-input:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
+#artisan-dashboard-v5.dn-app .v22-modal { border-radius: 22px; }
+#artisan-dashboard-v5.dn-app .v22-msg-bubble.own { background: var(--dn-yellow); color: var(--dn-ink); }
+
+/* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
+.v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }
+
+/* Focus des champs, comme la maquette : bordure à l'encre et halo jaune pâle, sans anneau visible (il doublerait le
+   halo). L'anneau est rendu transparent plutôt que retiré : en mode couleurs forcées (contraste élevé de Windows), où
+   bordures et ombres sont uniformisées, il redevient visible. Les champs des écrans dont la bordure de focus restait
+   jaune (peu visible sur blanc) passent à l'encre. */
+.v5-app.dn-app .v5-search-in:focus, .v5-app.dn-app .v5-fi:focus, .v5-app.dn-app .set-pw-fi:focus,
+.v5-app.dn-app .h2-time:focus, #artisan-dashboard-v5.dn-app .v22-form-input:focus { outline: 2px solid transparent; }
+/* Bordure posée en ligne sur un champ (repère « source » des salaires d'Équipes) : seule une déclaration !important passe
+   devant, sans quoi le focus ne changerait rien à l'œil ; toute bordure en ligne d'un .v5-fi cède donc à l'encre le
+   temps du focus. Un champ en erreur (aria-invalid) garde son rouge et reprend l'anneau. */
+.v5-app.dn-app .v5-fi:focus:not([aria-invalid="true"]) { border-color: var(--dn-ink) !important; }
+.v5-app.dn-app .v5-fi[aria-invalid="true"]:focus { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+/* Formulaire BTP, dictionnaire et estimation : bordure à l'encre au focus, et anneau transparent pour les couleurs
+   forcées (leurs propres règles posent outline: none). Le sélecteur « Chantier » du devis BTP (ChantierSelect, composant
+   importé : seul select d'un .dv-fg sans la classe jsx- de styled-jsx, donc sans bordure ni halo) reprend juste après
+   l'anneau à l'encre, son seul repère. */
+.v5-app.dn-app .dvbtp-root .dv-fg input:focus, .v5-app.dn-app .dvbtp-root .dv-fg select:focus,
+.v5-app.dn-app .dvbtp-root .dv-fg textarea:focus, .v5-app.dn-app .dvbtp-root .dv-presta-table input:focus,
+.v5-app.dn-app .dvbtp-root .dv-presta-table select:focus, .v5-app.dn-app .dvbtp-root .dv-remise-globale input:focus,
+.v5-app.dn-app .dvbtp-root .dv-remise-globale select:focus, .v5-app.dn-app .dico-recherche input:focus,
+.v5-app.dn-app .dico-saisie textarea:focus, .v5-app.dn-app .estim-wrap .search-wrap input:focus,
+.v5-app.dn-app .estim-wrap .ia-zone textarea:focus { border-color: var(--dn-ink); outline: 2px solid transparent; }
+.v5-app.dn-app .dvbtp-root .dv-fg select:not([class*="jsx-"]):focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+/* Dictionnaire des matériaux : ses boutons retirent l'anneau (outline: none, même précision que la règle générale,
+   l'ordre des feuilles déciderait) ; celui de la maquette leur est rendu, en dedans pour les lignes pleine largeur. */
+.v5-app.dn-app .dico-res:focus-visible, .v5-app.dn-app .dico-volet-t:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: -2px; }
+.v5-app.dn-app .dico-lien:focus-visible, .v5-app.dn-app .dico-magasin-c:focus-visible,
+.v5-app.dn-app .dico-chip:focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+
+/* Champs restés sans repère de focus : défauts antérieurs au nouveau design (le Rétro les garde tels quels). Une bordure
+   posée en ligne, ou un outline: none en ligne ou en !important, masquait tout changement au focus. Chacun reprend le
+   repère de ses voisins : bordure à l'encre (et halo jaune pâle là où les voisins l'ont) pour un champ, ou pour son cadre
+   quand le champ n'a pas de bordure ; anneau à l'encre pour une case, un interrupteur, un curseur ou un bouton. */
+
+/* Devis artisan : dashboard-v5.css y retire l'anneau de tout élément (.devis-create *:focus) et, sur les champs, la
+   bordure de focus et l'ombre, toujours en !important. L'identifiant porte la règle des champs à (1,8,2), devant
+   #artisan-dashboard-v5 [style*="border: 1px solid rgb(229, 231, 235)"] (1,1,0, dashboard-v5-overrides.css), qui
+   figeait la bordure du « Détail complémentaire » d'une ligne. Les étapes d'une ligne, bordées par .v22-devis-table,
+   prennent la bordure et le halo de leurs voisines. */
+#artisan-dashboard-v5.dn-app .devis-create :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.dn-cadre-champ > input), select, textarea):focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 3px var(--dn-yellow-soft) !important; outline: 2px solid transparent !important;
+}
+/* Boutons, cases et curseur de la marge (scanner de ticket, sans bordure) : anneau à l'encre. */
+.v5-app.dn-app .devis-create :is(button, a[href], summary, input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible {
+  outline: 2px solid var(--dn-ink) !important; outline-offset: 2px !important;
+}
+/* Pourcentage de la marge du scanner : le champ, sans bordure, est dans un cadre bordé (classe dn-cadre-champ, sans effet
+   en Rétro) ; c'est le cadre qui passe à l'encre, sans halo sur le champ (exclu de la règle des champs), comme les autres
+   champs encadrés. */
+.v5-app.dn-app .devis-create .dn-cadre-champ:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .devis-create .dn-cadre-champ > input:focus { outline: 2px solid transparent !important; }
+
+/* Devis BTP : bordures posées en ligne (nom d'une table, motif d'un avoir, description d'une prestation) ; halo des autres
+   champs du formulaire (2 px, --tv-primary-light) pour le champ isolé de la fenêtre. L'anneau transparent, ici comme sur
+   les champs encadrés plus bas, ne se voit qu'en couleurs forcées, où bordure et ombre ne marquent plus le focus. */
+.v5-app.dn-app .dvbtp-root .dvbtp-modal input:not(.picker-search):focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 2px var(--tv-primary-light); outline: 2px solid transparent !important;
+}
+.v5-app.dn-app .dvbtp-root .dv-fg textarea:focus,
+.v5-app.dn-app .dvbtp-root .dv-presta-table input[type="text"]:focus {
+  border-color: var(--dn-ink) !important; outline: 2px solid transparent !important;
+}
+/* Import d'une intervention : la bordure verte dit qu'une intervention est choisie, et le champ garde le focus après le
+   choix ; il prend donc l'anneau, sans toucher à sa bordure. */
+.v5-app.dn-app .dvbtp-root .dv-import-card select:focus { outline: 2px solid var(--dn-ink) !important; outline-offset: 2px !important; }
+/* Étape d'une prestation (devis BTP, écran Prestations BTP) et pourcentage d'un acompte : le champ, sans bordure, est
+   dans un cadre bordé ; c'est le cadre qui passe à l'encre. */
+.v5-app.dn-app .dvbtp-root .dv-presta-table div:has(> span + input:focus),
+.v5-app.dn-app .prest-fg div:has(> span + input:focus) { border-color: var(--dn-ink) !important; }
+.v5-app.dn-app .dvbtp-root .dv-acompte-input-pct:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .prest-fg div > span + input:focus,
+.v5-app.dn-app .dvbtp-root .dv-acompte-input-pct > input:focus { outline: 2px solid transparent !important; }
+
+/* Interrupteurs (case masquée, curseur .sl visible) : l'anneau va sur le curseur, comme pour .v5-tgl. */
+.v5-app.dn-app .h2-tgl input:focus-visible + .sl, .v5-app.dn-app .mc-tgl input:focus-visible + .sl,
+.v5-app.dn-app .dvbtp-root .tgl input:focus-visible + .sl { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+
+/* Fenêtre « Nouveau contrat » et étapes d'un motif : champs stylés en ligne, repérés par une classe (sans effet en Rétro). */
+.v5-app.dn-app .dn-champ:focus {
+  border-color: var(--dn-ink) !important; box-shadow: 0 0 0 3px var(--dn-yellow-soft); outline: 2px solid transparent !important;
+}
+.v5-app.dn-app .dn-champ-souligne:focus {
+  border-bottom-color: var(--dn-ink) !important; box-shadow: 0 1px 0 var(--dn-ink); outline: 2px solid transparent !important;
+}
+
+/* Estimation des matériaux : le nom du projet est un champ sans bordure dans la barre du projet, qui passe à l'encre comme
+   la recherche voisine. :has() plutôt que :focus-within, qui s'allumerait aussi pour le bouton « Charger ». */
+.v5-app.dn-app .estim-wrap .project-bar:has(> input:focus) { border-color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .project-bar > input:focus { outline: 2px solid transparent !important; }
+
+/* Messagerie (recherche, saisie) et réponse automatique des réglages : bordure à l'encre et halo, comme les recherches
+   des écrans (.v5-search-in). La recherche n'avait aucun repère (bordure jaune à 1,6:1 sur blanc, anneau retiré par globals.css) ; la
+   saisie et la réponse automatique avaient l'anneau du nouveau design, remplacé ici pour que les trois se ressemblent. */
+.v5-app.dn-app .v7-msg-search input:focus, .v5-app.dn-app .v7-msg-input:focus, .v5-app.dn-app .set-reponse-ta:focus {
+  border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); outline: 2px solid transparent;
+}
+
+/* Recherche de Matériaux : la zone de saisie, sans bordure, occupe le haut d'une carte. La carte prend le repère du champ ;
+   le halo de .v22-form-input est retiré, il déborderait sur la barre du bas. */
+.v5-app.dn-app .v5-card:has(textarea.dn-champ-nu:focus) { box-shadow: 0 0 0 1px var(--dn-ink), 0 0 0 4px var(--dn-yellow-soft); }
+#artisan-dashboard-v5.dn-app textarea.dn-champ-nu:focus { box-shadow: none; }
+
+/* Petits écrans */
+@media (max-width: 1320px) {
+  .v5-app.dn-app .v5-kpi-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (width <= 900px), (max-width: 900px) {
+  .v5-app.dn-app .v5-ct { padding: 4px 16px 110px; }
+}
+@media (max-width: 600px) {
+  .v5-app.dn-app .v5-kpi-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .v5-app.dn-app .v5-kpi { min-height: 0; padding: 16px; }
+  .v5-app.dn-app .v5-kpi-l { font-size: 13.5px; }
+  .v5-app.dn-app .v5-kpi-v { padding-top: 12px; font-size: 26px; }
+  .v5-app.dn-app .v5-pg-t h1 { font-size: 26px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+   Carte « Design » de Mon profil (CarteDesign) : présente dans les deux designs, d'où ces règles hors de dn-app
+   (elles ne visent que les classes choix-design-*).
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+.choix-design { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.choix-design-legende { padding: 0; margin-bottom: 10px; font-size: 12.5px; color: #666; }
+.choix-design-option { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 2px solid #E4E4DF; border-radius: 14px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.choix-design-option:hover { border-color: #C9C9C2; }
+.choix-design-option.actif { border-color: #0D0D0D; box-shadow: 0 0 0 3px #FFF5C4; }
+.choix-design-option input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.choix-design-option:has(input:focus-visible) { outline: 2px solid #0D0D0D; outline-offset: 2px; }
+.choix-design-texte b { display: block; font-size: 14px; font-weight: 700; color: #0D0D0D; }
+.choix-design-texte small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: #8A8A85; }
+.choix-design-note { margin: 12px 0 0; font-size: 12px; color: #8A8A85; }
+.choix-design-apercu { display: flex; height: 72px; overflow: hidden; border: 1px solid #ECECE8; border-radius: 10px; }
+.choix-design-apercu i { display: block; }
+.choix-design-apercu .cda-menu { width: 30%; display: flex; flex-direction: column; gap: 5px; padding: 8px 6px; }
+.choix-design-apercu .cda-menu i { height: 6px; border-radius: 3px; }
+.choix-design-apercu .cda-page { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.choix-design-apercu .cda-barre { height: 8px; border-radius: 4px; }
+.choix-design-apercu .cda-carte { flex: 1; border-radius: 6px; }
+/* Nouveau : menu noir, accent jaune, cartes blanches sur gris clair. */
+.choix-design-apercu.nouveau .cda-menu { background: #0D0D0D; }
+.choix-design-apercu.nouveau .cda-menu i { background: #3A3A37; }
+.choix-design-apercu.nouveau .cda-menu i.on { background: #FFD200; }
+.choix-design-apercu.nouveau .cda-page { background: #F7F7F5; }
+.choix-design-apercu.nouveau .cda-barre { background: #fff; border: 1px solid #ECECE8; border-radius: 99px; }
+.choix-design-apercu.nouveau .cda-carte { background: #fff; border-radius: 8px; }
+/* Rétro : menu clair, entrée jaune, cartes bordées. */
+.choix-design-apercu.retro .cda-menu { background: #F5F5F5; border-right: 1px solid #E8E8E8; }
+.choix-design-apercu.retro .cda-menu i { background: #DADADA; }
+.choix-design-apercu.retro .cda-menu i.on { background: #FFC107; }
+.choix-design-apercu.retro .cda-page { background: #FAFAFA; }
+.choix-design-apercu.retro .cda-barre { background: #F5F5F5; border-bottom: 1px solid #E8E8E8; border-radius: 0; }
+.choix-design-apercu.retro .cda-carte { background: #fff; border: 1px solid #E8E8E8; border-radius: 4px; }
+@media (max-width: 480px) { .choix-design { grid-template-columns: minmax(0, 1fr); } }

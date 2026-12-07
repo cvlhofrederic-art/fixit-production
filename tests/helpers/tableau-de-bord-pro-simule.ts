@@ -54,6 +54,19 @@ export function moduleDynamicSimule(etat: EtatTableauDeBordSimule) {
   }
 }
 
+/**
+ * Composant que la page importe directement (sans next/dynamic), simulé de la même façon : repère vide
+ * `data-dynamique` portant son nom, dernières propriétés rangées sous ce nom (lisibles par proprietesRecues).
+ */
+export function moduleComposantSimule(etat: EtatTableauDeBordSimule, nom: string) {
+  return {
+    default: function ComposantSimule(props: Record<string, unknown>) {
+      etat.proprietes?.set(nom, props)
+      return createElement('div', { 'data-dynamique': nom })
+    },
+  }
+}
+
 /** Dernières propriétés reçues par le composant dynamique dont le chargeur contient `fragment`. */
 export function proprietesRecues(etat: EtatTableauDeBordSimule, fragment: string): Record<string, unknown> | undefined {
   for (const [source, props] of etat.proprietes ?? []) if (source.includes(fragment)) return props
@@ -80,6 +93,8 @@ export function moduleHooksDashboardSimule() {
     bookings: [], setBookings: vi.fn(), savedDocuments: [], setSavedDocuments: vi.fn(),
     pendingBookings: [], completedBookings: [], totalRevenue: 0,
     setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(), setConvertingDevis: vi.fn(),
+    // Fenêtre « nouveau rendez-vous » de l'agenda (ouverte par l'accueil et par la recherche rapide du nouveau design).
+    showNewRdv: false, setShowNewRdv: vi.fn(),
     autoAddClientFromBooking: vi.fn(), transformBookingToDevis: vi.fn(), convertDevisToFacture: vi.fn(),
   }
   return {
