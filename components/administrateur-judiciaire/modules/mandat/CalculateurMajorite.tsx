@@ -7,6 +7,7 @@ import {
   MAJORITES_AG,
   calculerMajoriteAG,
   membresSaisisCoherents,
+  type ResultatMajorite,
   type TypeMajorite,
 } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 
@@ -44,6 +45,17 @@ export const TEXTE_MEMBRES_INCOHERENTS =
   'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total\u00A0; le total compte au moins un copropriétaire et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
 
 /**
+ * Pastille du résultat. « À vérifier » (ambre) : art. 26 sans nombre total, quand la majorité des seuls copropriétaires
+ * enregistrés et les deux tiers des voix sont atteints (aVerifier ; L. 1965 art. 26, al. 1 : majorité des membres du
+ * syndicat ; contrôle juridique de la branche, voir majorites-ag.ts).
+ */
+function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: string; texte: string } {
+  if (adopte) return { kind: 'sage', texte: 'Adoptée' }
+  if (aVerifier) return { kind: 'amber', texte: 'À vérifier' }
+  return { kind: 'rust', texte: 'Rejetée' }
+}
+
+/**
  * Calculateur de majorité d'assemblée générale (L. 1965 art. 24, 25, 25-1, 26, 26-1). Le résultat n'apparaît
  * qu'une fois des voix « pour » ou « contre » saisies ; le nombre de copropriétaires pour n'est demandé qu'en art. 26.
  *
@@ -57,9 +69,13 @@ export const TEXTE_MEMBRES_INCOHERENTS =
  * l'art. 25 » (L. 1965 art. 25-1, al. 2) ; en art. 26, le nombre total de copropriétaires (membres du syndicat, base de
  * la majorité en nombre de l'art. 26) et celui des présents, représentés ou votants par correspondance (base de la moitié
  * de l'art. 26-1). Avec eux, le calculateur conclut (règles dans majorites-ag.ts). Champs vides et case non cochée par
- * défaut : comportement de F20. Le total n'est pas pré-rempli avec les copropriétaires enregistrés (`membresTotaux`), qui
- * peuvent être moins nombreux que les membres du syndicat. Nombres incohérents (membresSaisisCoherents) : le total et les
- * présents sont ignorés, et un message le dit.
+ * défaut : comportement de F20, sauf le résultat de l'art. 26. Le total n'est pas pré-rempli avec les copropriétaires
+ * enregistrés (`membresTotaux`), qui peuvent être moins nombreux que les membres du syndicat. Nombres incohérents
+ * (membresSaisisCoherents) : le total et les présents sont ignorés, et un message le dit.
+ *
+ * Contrôle juridique de la branche (L. 1965 art. 26, al. 1) : sans total, la majorité des seuls copropriétaires
+ * enregistrés ne vaut pas celle des membres du syndicat ; l'art. 26 n'affiche plus « Adoptée » sur eux, mais « À
+ * vérifier » et la condition, jusqu'à la saisie du total (règle la plus prudente, soumise au référent métier).
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),
@@ -91,6 +107,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
         membresVotants: membresIncoherents ? null : membresSaisis.membresVotants,
       },
     ),
+    pastille = pastilleResultat(resultat),
     voteSaisi = saisie.pour !== '' || saisie.contre !== '',
     champVoix = (champ: ChampVoteCalculateur, libelle: string) => (
       <label
@@ -206,8 +223,8 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
             background: 'var(--paper)',
           }}
         >
-          <Pill kind={resultat.adopte ? 'sage' : 'rust'} noDot>
-            {resultat.adopte ? 'Adoptée' : 'Rejetée'}
+          <Pill kind={pastille.kind} noDot>
+            {pastille.texte}
           </Pill>
           <span
             style={{
