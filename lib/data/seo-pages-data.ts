@@ -716,12 +716,14 @@ export const CITIES: CityData[] = [
     // par freguesia et point culminant du PMDFCI 2021-2030 (caderno I, quadro 11 et p. 11), faixas de gestão de combustível
     // (DL 124/2006, art. 15.º, régime de transition du SGIFR, comme la page limpeza de terrenos), Pateira (page de la Câmara,
     // sítio Ramsar), incêndios de setembro de 2024 (ficha do projeto de recuperação da Câmara), zones industrielles (base).
-    // Lieux nommés : liste contrôlée par tests/seo/agueda-localidades.test.ts (le lieu existe dans la base, dans la freguesia
-    // de la carte). Les sept anciens textes (pavilhões industriais à moderniser, humidade das caves, amplitude térmica et
+    // Lieux nommés : liste contrôlée par tests/seo/agueda-localidades.test.ts (le lieu existe dans la base, vérifié, dans la
+    // freguesia de la carte). Faixas « em 2026 » : régime de transition, PMDFCI en vigueur jusqu'au 31/12/2026 (DL 86/2026) ;
+    // à revoir avec les pages de service au 1er janvier 2027. Landmark Pateira : « sítio Ramsar » (même source), le
+    // superlatif de la Câmara restant attribué dans la carte Fermentelos. Les sept anciens textes (pavilhões industriais à moderniser, humidade das caves, amplitude térmica et
     // isolamento, festivais, canalização « adaptada », restauro e iluminação pública, eletricistas de Recardães) n'avaient
     // pas de source.
     climateChallenges: [
-      'Perto de três quartos do concelho em floresta, sobretudo eucalipto, segundo o plano municipal de defesa da floresta: à volta das casas em espaço rural rodeadas de floresta ou mato, a faixa a limpar tem pelo menos 50 metros, e 100 metros à volta dos aglomerados definidos no plano municipal',
+      'Perto de três quartos do concelho em floresta, sobretudo eucalipto, segundo o plano municipal de defesa da floresta: em 2026, à volta das casas em espaço rural rodeadas de floresta ou mato, a faixa a limpar tem pelo menos 50 metros, e 100 metros à volta dos aglomerados definidos no plano municipal',
       'Campos baixos e húmidos junto à Pateira de Fermentelos e às margens dos rios, onde as máquinas só entram com o solo seco',
       'Serra a nascente, com vales encaixados dos rios Águeda, Alfusqueiro e Agadão, onde nas encostas o trabalho é sobretudo manual',
       'Áreas ardidas nos incêndios de setembro de 2024 em Macinhata do Vouga e Valongo do Vouga, com um projeto municipal de recuperação',
@@ -733,7 +735,7 @@ export const CITIES: CityData[] = [
     ],
     localEconomy: 'Indústria de bicicletas e ciclomotores, iluminação técnica, ferragens e parque empresarial do Casarão.',
     landmarks: [
-      'Pateira de Fermentelos (maior lagoa natural da Península Ibérica)',
+      'Pateira de Fermentelos (sítio Ramsar)',
       'Talabriga (oppidum lusitano-romano)',
       'Panteão dos Lemos',
       'Umbrella Sky Project (rua Luís de Camões)',

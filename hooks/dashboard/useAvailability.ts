@@ -23,9 +23,16 @@ const ECHEC_HORAIRES: TexteDeRepli = {
   pt: 'Os horários não foram guardados. Tente novamente.',
 }
 
+// Repli de l'interrupteur « Validation automatique des RDV » (Mon profil ; « Acceptation des demandes » des Horaires
+// d'une société BTP), le même pour le titulaire de la fiche et pour un compte invité.
+const ECHEC_VALIDATION_AUTO: TexteDeRepli = {
+  fr: 'Enregistrement impossible.',
+  pt: 'Não foi possível guardar.',
+}
+
 /** Signale un enregistrement qui n'a pas eu lieu (`statut` null : le serveur n'a pas répondu). */
-function signalerEchec(statut: number | null, corps: unknown = {}): void {
-  toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), ECHEC_HORAIRES))
+function signalerEchec(statut: number | null, corps: unknown = {}, repli: TexteDeRepli = ECHEC_HORAIRES): void {
+  toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), repli))
 }
 
 interface ResultatEcriture {
@@ -43,6 +50,24 @@ async function ecrireHoraires(chemin: string, token: string, methode: 'POST' | '
     return { ok: res.ok && !lu.error, statut: res.status, corps: lu }
   } catch (e) {
     console.error('[horaires] écriture impossible :', chemin, e)
+    return { ok: false, statut: null, corps: {} }
+  }
+}
+
+/**
+ * « Validation automatique des RDV » écrite depuis le navigateur sur la fiche du titulaire : le résultat lu, jamais
+ * d'exception. `.select('id')` : une mise à jour que la RLS filtre ne renvoie pas d'erreur, seulement aucune ligne.
+ * postgrest-js rend une panne du réseau sans la lever, avec `status` 0 (`statut: null`, motif « réseau »). Le texte
+ * de l'erreur de la base n'est pas repris : `corps` vide, l'écran ne montre que des messages traduits.
+ */
+async function ecrireValidationAuto(fiche: string, valeur: boolean): Promise<ResultatEcriture> {
+  try {
+    const { data, error, status } = await supabase.from('profiles_artisan').update({ auto_accept: valeur }).eq('id', fiche).select('id')
+    if (!error && data && data.length > 0) return { ok: true, statut: status, corps: {} }
+    console.error('[validation automatique] non enregistrée :', status, error?.message ?? 'aucune ligne modifiée')
+    return { ok: false, statut: status > 0 ? status : null, corps: {} }
+  } catch (e) {
+    console.error('[validation automatique] écriture impossible :', e)
     return { ok: false, statut: null, corps: {} }
   }
 }
@@ -89,13 +114,17 @@ export function useAvailability(
       if (res?.ok) { setAutoAccept(newVal); return }
       const corps = res ? await res.json().catch(() => ({})) as { error?: string; code?: string } : {}
       const estPt = typeof document !== 'undefined' && document.documentElement.lang.startsWith('pt')
-      toast.error(messageRefusDocuments({ message: corps.error || (estPt ? 'Não foi possível guardar.' : 'Enregistrement impossible.'), code: corps.code }, estPt))
+      toast.error(messageRefusDocuments({ message: corps.error || (estPt ? ECHEC_VALIDATION_AUTO.pt : ECHEC_VALIDATION_AUTO.fr), code: corps.code }, estPt))
       return
     }
-    setAutoAccept(newVal)
-    if (artisan) {
-      await supabase.from('profiles_artisan').update({ auto_accept: newVal }).eq('id', artisan.id)
-    }
+    // Titulaire de la fiche (artisan, gérant) : écrite depuis le navigateur, sur sa fiche. Jusqu'au 06/12/2026,
+    // l'interrupteur basculait avant l'écriture, dont le résultat n'était pas lu : un refus ou une coupure du réseau le
+    // laissaient basculé sans que rien soit enregistré, et sans un mot. Comme pour un compte invité, il ne bascule plus
+    // qu'une fois l'enregistrement fait, et un échec se dit. Sans fiche chargée, rien à écrire (comme les horaires).
+    if (!artisan) return
+    const ecrit = await ecrireValidationAuto(artisan.id, newVal)
+    if (ecrit.ok) { setAutoAccept(newVal); return }
+    signalerEchec(ecrit.statut, ecrit.corps, ECHEC_VALIDATION_AUTO)
   }, [autoAccept, artisan])
 
   const toggleDayAvailability = useCallback(async (dayOfWeek: number, slotType: SlotType = 'rdv') => {
