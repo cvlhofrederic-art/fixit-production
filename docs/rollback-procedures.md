@@ -550,14 +550,15 @@ ALTER TABLE public.contas_btp DROP COLUMN IF EXISTS nif_empresa;
 
 ## Migration 20261207 — Vitfix Signal : e-mail de clôture au déclarant (`20261207_signalements_qr_cloture.sql`)
 
-Retire de `signalements_qr` les quatre colonnes de la clôture, leurs contraintes et la fonction de purge
-`signalements_qr_cloture_purger()`. ATTENTION : la date des clôtures, le texte des commentaires adressés aux déclarants
+Retire de `signalements_qr` les quatre colonnes de la clôture, leurs contraintes, l'index partiel
+`idx_signalements_qr_cloture_le` et la fonction de purge `signalements_qr_cloture_purger()`. ATTENTION : la date des clôtures, le texte des commentaires adressés aux déclarants
 et la trace des e-mails de clôture (date d'envoi, raison d'un échec) sont perdus ; les exporter d'abord s'ils doivent
 être gardés (`select id, cloture_le, cloture_commentaire, cloture_email_envoye_le, cloture_email_erreur from
 public.signalements_qr where cloture_le is not null`). Le code continue de marcher sans elles : le statut change,
 l'e-mail de clôture part (l'envoi unique repose sur l'écriture conditionnée du statut, pas sur ces colonnes), ni le
-commentaire ni l'état de l'envoi ne sont enregistrés, et la purge quotidienne ne fait rien (replis journalisés une fois
-par isolat ; le journal `signalement.statut` garde la demande). Aucune autre colonne ni table n'est touchée ; les
+commentaire ni l'état de l'envoi ne sont enregistrés, et la purge quotidienne ne fait rien (le job
+`vitfixsignal-purge-cloture` de `crons.yml` répond 200 « migration absente » ; replis journalisés une fois par isolat ;
+le journal `signalement.statut` garde la demande). Aucune autre colonne ni table n'est touchée ; les
 signalements, leurs statuts et le journal restent tels quels.
 
 Pour arrêter seulement la purge des 12 mois en gardant les colonnes : `DROP FUNCTION IF EXISTS
@@ -569,6 +570,7 @@ avec la durée de conservation annoncée par le cabinet).
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 DROP FUNCTION IF EXISTS public.signalements_qr_cloture_purger();
+DROP INDEX IF EXISTS public.idx_signalements_qr_cloture_le;
 ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_datee;
 ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_email_etat;
 ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_email_erreur_longueur;

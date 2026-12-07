@@ -15,14 +15,19 @@
 //     qu'une fois ; rien écrit → 409 conflit_statut (un autre l'a changé entre-temps), et aucun e-mail ne part ;
 //   - c'est une clôture quand la CONDITION écrite n'est pas déjà le statut demandé : la décision se prend sur ce que
 //     l'écriture exige, pas sur une lecture qui a pu vieillir. E-mail au déclarant seulement dans ce cas ;
-//   - condition égale au statut demandé (demande rejouée) : rien n'est écrit sur ce signalement — ni trace du statut,
-//     ni ligne de journal, ni e-mail, ni commentaire ; 200 s'il est bien à ce statut, 409 sinon ;
+//   - condition égale au statut demandé (demande rejouée) : RIEN n'est fait — ni trace du statut, ni ligne de journal,
+//     ni e-mail, ni commentaire, et aucun rattaché n'est lu ni clôturé (un rattaché rouvert depuis reste ouvert) ;
+//     200 sans « cloture » s'il est bien à ce statut, 409 conflit_statut sinon ;
+//   - condition = l'AUTRE statut de clôture (traité → classé sans suite, ou l'inverse) : 409 deja_cloture, rien
+//     n'est écrit ; le gestionnaire rouvre d'abord le signalement (le déclarant ne reçoit pas deux clôtures) ;
 //   - « terminee » seulement : signalements rattachés encore ouverts clôturés avec lui, dans la portée du profil,
-//     journal et e-mail chacun (un e-mail par boîte). « annulee » n'emporte aucun rattaché ;
+//     journal et e-mail chacun (un e-mail par adresse). « annulee » n'emporte aucun rattaché ;
 //   - l'échec d'un e-mail ou d'un rattaché ne défait jamais le changement de statut ;
-//   - réponse : le signalement comme avant, plus « cloture » (un booléen et deux nombres, aucun détail).
+//   - réponse : le signalement comme avant, plus « cloture » (un booléen et deux nombres, aucun détail) ;
+//   - conservation : la purge des clôtures de plus de 12 mois (filet du calendrier) est lancée APRÈS la réponse
+//     (after de next/server), jamais avant elle.
 
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, after, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { statutSignalementQrSchema, validateBody } from '@/lib/validation'
@@ -34,7 +39,7 @@ import {
 } from '@/lib/vitfixsignal/serveur-cloture'
 import {
   TABLE_SIGNALEMENTS_QR, cabinetDeCoproprieteQr, colonneInconnue, controlerAccesQr, estUuid, journaliserQr, journaliserRepliGestionQr,
-  porteeDuProfilQr, reponseErreur, reponseErreurSqlQr, reponseInvalide, reponseLectureGestionnaireQr, type LigneSignalementQr,
+  porteeDuProfilQr, reponseErreur, reponseErreurSqlQr, reponseInvalide, reponseLectureGestionnaireQr,
 } from '@/lib/vitfixsignal/serveur'
 import type { PorteeQr } from '@/lib/vitfixsignal/types'
 
@@ -44,6 +49,21 @@ interface LigneStatutQr { id: string; copropriete_id: string; statut: string | n
 interface LigneStatutEcritQr { id: string; statut: string; updated_at: string | null; statut_modifie_le?: string | null }
 
 type LigneEcriteQr = { id: string; statut: string | null; updated_at: string | null; statut_modifie_le?: string | null }
+
+/**
+ * Filet de la purge des clôtures (le calendrier la lance chaque jour) : planifiée APRÈS l'envoi de la réponse, qu'elle
+ * ne retarde donc jamais. Hors d'une requête Next (after indisponible) : rien n'est lancé, le calendrier s'en charge.
+ */
+function purgerApresLaReponse(): void {
+  try {
+    after(() => purgerCloturesSiBesoinQr())
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} purge des clôtures non planifiée`, { exception: e instanceof Error ? e.name : 'inconnue' })
+  }
+}
+
+const reponseStatut = (ligne: LigneEcriteQr, statut: StatutClotureQr): { id: string; statut: string; misAJourLe: string | null; statutModifieLe: string | null } =>
+  ({ id: ligne.id, statut: ligne.statut ?? statut, misAJourLe: ligne.updated_at, statutModifieLe: ligne.statut_modifie_le ?? null })
 
 /**
  * Clôture d'un signalement dans la portée du profil (déjà contrôlée pour le signalement lui-même) : écriture
@@ -58,37 +78,31 @@ async function cloturer(
   // La condition que l'écriture exigera : le statut affiché par l'écran, sinon celui que cette route vient de lire.
   const condition = corps.statutAttendu ?? statutLu
   const peutChanger = (coproprieteId: string): boolean => portee === null || droitsSurCoproprieteQr('gestionnaire', coproprieteId, portee).changerStatut
-  let ligne: LigneEcriteQr
-  let principal: { ligne: LigneSignalementQr; colonnesCloture: boolean } | null = null
 
-  if (condition === statut) {
-    // Demande rejouée : le signalement est censé être déjà à ce statut. Rien n'est écrit sur lui.
-    if (statutLu !== statut) return reponseErreur('conflit_statut', 409)
+  if (estStatutClotureQr(condition)) {
+    // La demande part d'un signalement déjà clos : rien n'est écrit, aucun rattaché n'est lu, aucun e-mail ne part.
+    if (statutLu !== condition) return reponseErreur('conflit_statut', 409)
+    // D'une clôture à l'autre : il faut rouvrir d'abord.
+    if (condition !== statut) return reponseErreur('deja_cloture', 409)
+    // Demande rejouée : le signalement est déjà à ce statut.
     const relu = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('*').eq('id', avant.id).maybeSingle()
     if (relu.error) return reponseErreurSqlQr(relu.error, 'lecture du signalement', { signalement: avant.id })
-    ligne = (relu.data as LigneEcriteQr | null) ?? { id: avant.id, statut, updated_at: null }
-  } else {
-    const ecrit = await ecrireClotureQr({ id: avant.id, coproprieteId: avant.copropriete_id, statutLu: condition, statut, acteur })
-    if (!ecrit.ok) return reponseErreurSqlQr(ecrit.erreur, 'clôture d’un signalement', { signalement: avant.id })
-    // Rien écrit : le statut n'est plus celui que l'écran (ou cette route) a lu.
-    if (!ecrit.ligne) return reponseErreur('conflit_statut', 409)
-    ligne = ecrit.ligne
-    principal = { ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture }
-    await journaliserQr({
-      action: 'signalement.statut',
-      cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : await cabinetDeCoproprieteQr(avant.copropriete_id),
-      acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
-      coproprieteId: avant.copropriete_id, signalementId: avant.id, details: detailsJournalClotureQr(condition, demande),
-    })
+    return NextResponse.json({ signalement: reponseStatut((relu.data as LigneEcriteQr | null) ?? { id: avant.id, statut, updated_at: null }, statut) })
   }
 
-  const bilan = await suiteClotureQr({ principalId: avant.id, principal, demande, acteur, peutChanger })
-  // Conservation : au plus une fois par jour, sans jamais retarder ni faire échouer la réponse sur une erreur.
-  await purgerCloturesSiBesoinQr()
-  return NextResponse.json({
-    signalement: { id: ligne.id, statut: ligne.statut ?? statut, misAJourLe: ligne.updated_at, statutModifieLe: ligne.statut_modifie_le ?? null },
-    cloture: bilan,
+  const ecrit = await ecrireClotureQr({ id: avant.id, coproprieteId: avant.copropriete_id, statutLu: condition, statut, acteur })
+  if (!ecrit.ok) return reponseErreurSqlQr(ecrit.erreur, 'clôture d’un signalement', { signalement: avant.id })
+  // Rien écrit : le statut n'est plus celui que l'écran (ou cette route) a lu.
+  if (!ecrit.ligne) return reponseErreur('conflit_statut', 409)
+  await journaliserQr({
+    action: 'signalement.statut',
+    cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : await cabinetDeCoproprieteQr(avant.copropriete_id),
+    acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
+    coproprieteId: avant.copropriete_id, signalementId: avant.id, details: detailsJournalClotureQr(condition, demande),
   })
+  const bilan = await suiteClotureQr({ principal: { ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture }, demande, acteur, peutChanger })
+  purgerApresLaReponse()
+  return NextResponse.json({ signalement: reponseStatut(ecrit.ligne, statut), cloture: bilan })
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

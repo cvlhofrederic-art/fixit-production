@@ -13,8 +13,8 @@
 //   - plusieurs signalements de la même boîte clôturés par la même demande : UN message (serveur-cloture.ts), dont le
 //     corps cite les autres numéros ;
 //   - commentaire du gestionnaire : texte simple, échappé, retours à la ligne gardés, sous son intitulé ;
-//   - ni bouton ni adresse de réponse (le déclarant n'a pas de compte) : si le problème revient, il refait un
-//     signalement par le QR code.
+//   - ni bouton ni adresse de réponse (le déclarant n'a pas de compte) : si le problème revient (ou, pour un
+//     signalement clôturé sans intervention, s'il persiste), il refait un signalement par le QR code.
 // Ce message est la suite du signalement, finalité annoncée au dépôt (« recontacter le déclarant ») : ce n'est ni une
 // diffusion d'informations sur l'immeuble ni de la prospection. Il ne porte donc ni lien de désinscription de la
 // diffusion, ni publicité ; son seul lien possible est la politique de confidentialité du cabinet.
@@ -39,6 +39,8 @@ export interface TextesStatutClotureQr {
   titre: string
   introduction: string
   explication: string
+  /** Dernière phrase : comment signaler de nouveau (« revient » ; clôturé sans intervention : « persiste ou revient »). */
+  revenir: string
 }
 
 export interface TextesClotureQr {
@@ -54,7 +56,6 @@ export interface TextesClotureQr {
   autreSignalement: string
   autresSignalements: string
   commentaire: string
-  revenir: string
 }
 
 /**
@@ -73,6 +74,10 @@ export const TEXTES_CLOTURE_QR: Record<LangueSignalementQr, TextesClotureQr> = p
       pt: 'A sua ocorrência n.º {numero} relativa ao condomínio {copropriete} foi tratada.',
     },
     explication: { fr: 'Il est maintenant clôturé.', pt: 'Está agora encerrada.' },
+    revenir: {
+      fr: 'Si le problème revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.',
+      pt: 'Se o problema voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.',
+    },
   }),
   annulee: parLangue<TextesStatutClotureQr>({
     sujet: {
@@ -88,6 +93,11 @@ export const TEXTES_CLOTURE_QR: Record<LangueSignalementQr, TextesClotureQr> = p
     explication: {
       fr: 'C’est le cas, par exemple, quand le même problème a déjà été signalé par une autre personne ou quand un signalement a été enregistré par erreur. Merci d’avoir pris le temps de le signaler.',
       pt: 'É o caso, por exemplo, quando o mesmo problema já foi comunicado por outra pessoa ou quando uma ocorrência foi registada por engano. Obrigado por ter dedicado tempo a comunicá-la.',
+    },
+    // Rien n'a été fait : le problème peut être encore là.
+    revenir: {
+      fr: 'Si le problème persiste ou revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.',
+      pt: 'Se o problema persistir ou voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.',
     },
   }),
   recapitulatif: { fr: 'Votre signalement', pt: 'A sua ocorrência' },
@@ -106,10 +116,6 @@ export const TEXTES_CLOTURE_QR: Record<LangueSignalementQr, TextesClotureQr> = p
     pt: 'Esta mensagem aplica-se também às suas ocorrências {numeros}, encerradas ao mesmo tempo.',
   },
   commentaire: { fr: 'Message de l’administrateur de la copropriété', pt: 'Mensagem do administrador do condomínio' },
-  revenir: {
-    fr: 'Si le problème revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.',
-    pt: 'Se o problema voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.',
-  },
 })
 
 /** Objet : « Votre signalement n° 5F2C9A1E est traité — Parc Bois Fictif » (texte brut, pas de HTML). */
@@ -181,7 +187,7 @@ export function templateClotureQr({
           ${paragraphe(e(duStatut.explication), '12px 0 0')}${rattache}${autres}${message}
           ${intertitre(e(t.recapitulatif))}
           <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${lignes}</table>
-          ${paragraphe(e(t.revenir), '20px 0 0')}
+          ${paragraphe(e(duStatut.revenir), '20px 0 0')}
           <p style="margin:24px 0 0;font-size:13px;color:#555555;">${commun.pasDeReponse}<br/>${commun.pasVous}</p>${ligneInformationConfirmationQr(commun, politique)}`
   const html = cadreEmailQr({
     langue: s.langue, titreHtml: e(duStatut.titre), corpsHtml: corps, piedHtml: commun.piedDePage, ...(logo ? { logoHtml: rangeeLogoEmailQr(logo) } : {}),

@@ -480,12 +480,18 @@ export function boiteCanoniqueConfirmationQr(email: string): string {
   return `${locale}@${domaine}`
 }
 
-/** Clé du limiteur : empreinte SHA-256 de la boîte canonique ; l'adresse n'est jamais écrite en clair dans Redis. */
-export async function cleLimiteConfirmationQr(email: string): Promise<string> {
+/**
+ * Clé d'un limiteur par boîte : `prefixe` suivi de l'empreinte SHA-256 de la boîte canonique ; l'adresse n'est jamais
+ * écrite en clair dans Redis. Commune à l'accusé de réception et à l'e-mail de clôture (serveur-cloture.ts).
+ */
+export async function cleLimiteBoiteQr(prefixe: string, email: string): Promise<string> {
   const octets = new TextEncoder().encode(boiteCanoniqueConfirmationQr(email))
   const empreinte = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', octets))
-  return `qr_confirmation_${Array.from(empreinte, (o) => o.toString(16).padStart(2, '0')).join('')}`
+  return `${prefixe}${Array.from(empreinte, (o) => o.toString(16).padStart(2, '0')).join('')}`
 }
+
+/** Clé du limiteur de l'accusé de réception (3 par heure et par boîte). */
+export const cleLimiteConfirmationQr = (email: string): Promise<string> => cleLimiteBoiteQr('qr_confirmation_', email)
 
 /** Caractères qui bornent une adresse dans un message : espaces, chevrons, guillemets, accent grave (et « @ », à part). */
 const BORNE_ADRESSE = /([\s<>"'`])/

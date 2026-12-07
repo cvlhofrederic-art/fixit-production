@@ -167,6 +167,7 @@ describe('workflow vitfixsignal-diffusion-reprise.yml (modèle run-automations.y
 const { baseQr } = await import('../helpers/vitfixsignal-base')
 const { copiesCabinetQr, reinitialiserSimulQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
 const { NextRequest } = await import('next/server')
+const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const routeExiste = existsSync(CHEMIN_ROUTE)
 const { POST } = routeExiste ? await import('@/app/api/cron/vitfixsignal-diffusion-reprise/route') : { POST: null }
 
@@ -192,6 +193,8 @@ const appeler = (entetes: Record<string, string> = { 'x-cron-secret': SECRET }) 
 
 beforeEach(() => {
   reinitialiserSimulQr()
+  // Mémoire de l'isolat (migration du 07/12/2026 retenue absente dix minutes) : chaque test repart de zéro.
+  reinitialiserReplisQr()
   baseQr.reinitialiser()
   envoi.appels = []
   envoi.lotsParAppel = 5
@@ -295,17 +298,42 @@ describe('route D-C1 : reprise', () => {
 
   // Conservation des clôtures (décision du 07/12/2026) : le filet lance aussi la purge du commentaire et de la raison
   // d'échec, 12 mois après la clôture ; elle ne dépend pas de la diffusion (clé des liens, migration 20261113).
-  it('purge des clôtures : lancée une fois par jour, même si la diffusion n’est pas configurée ; jamais sans le secret', async () => {
+  // Le calendrier (crons.yml) la lance chaque jour ; ici, ce n'est qu'un filet : le jeton du jour est LU, puis pris par
+  // la purge une fois réussie.
+  it('purge des clôtures : filet lancé si aucune purge n’a réussi depuis 24 heures, même si la diffusion n’est pas configurée ; jamais sans le secret', async () => {
     baseQr.etat.fonctions.signalements_qr_cloture_purger = () => ({ data: 0 })
     const purges = () => baseQr.etat.appelsRpc.filter((a) => a.nom === 'signalements_qr_cloture_purger')
     expect((await appeler({})).status).toBe(401)
     expect(purges()).toHaveLength(0)
+    expect(simulQr.limitesLues).toEqual([])
     await appeler()
     expect(purges()).toHaveLength(1)
+    expect(simulQr.limitesLues).toEqual(['qr_purge_cloture'])
     expect(simulQr.limites).toContain('qr_purge_cloture')
     delete process.env.VITFIXSIGNAL_CLE_LIENS_DIFFUSION
     expect((await appeler()).status).toBe(503)
     expect(purges()).toHaveLength(2)
+    // Purge déjà faite aujourd'hui (jeton pris) : la reprise, appelée toutes les 5 minutes, ne la relance pas.
+    simulQr.refuser = ['qr_purge_cloture']
+    await appeler()
+    expect(purges()).toHaveLength(2)
+  })
+
+  it('purge des clôtures : une panne ne prend pas le jeton du jour — l’appel suivant de la reprise réessaie', async () => {
+    baseQr.etat.fonctions.signalements_qr_cloture_purger = () => ({ error: { code: 'XX000', message: 'panne' } })
+    const purges = () => baseQr.etat.appelsRpc.filter((a) => a.nom === 'signalements_qr_cloture_purger')
+    expect((await appeler()).status).toBe(200)
+    expect(purges()).toHaveLength(1)
+    expect(simulQr.limites).not.toContain('qr_purge_cloture')
+    await appeler()
+    expect(purges()).toHaveLength(2)
+  })
+
+  it('purge des clôtures : fonction absente → retenue dix minutes, la reprise (toutes les 5 minutes) ne la rappelle pas à chaque passage', async () => {
+    const purges = () => baseQr.etat.appelsRpc.filter((a) => a.nom === 'signalements_qr_cloture_purger')
+    await appeler()
+    await appeler()
+    expect(purges()).toHaveLength(1)
   })
 
   it('purge des clôtures : fonction absente (migration du 07/12/2026 non appliquée) → la reprise répond comme avant', async () => {

@@ -1,20 +1,24 @@
 // ── Vitfix Signal, côté serveur : clôture d'un signalement (décision du 07/12/2026) ─────────────────────────
 //
-// Importé par les routes app/api/vitfixsignal/signalements/[id] (PATCH) et …/[id]/rattaches (GET), et par le filet
-// app/api/cron/vitfixsignal-diffusion-reprise (purge) ; jamais par un composant client. Clé service (supabaseAdmin).
+// Importé par les routes app/api/vitfixsignal/signalements/[id] (PATCH) et …/[id]/rattaches (GET), et, pour la purge,
+// par app/api/cron/vitfixsignal-purge-cloture (chaque jour) et le filet app/api/cron/vitfixsignal-diffusion-reprise ;
+// jamais par un composant client. Clé service (supabaseAdmin).
 //
 // Ce que fait une clôture (statut « terminee » ou « annulee ») :
 //   1. écriture du statut CONDITIONNÉE par le statut lu (UPDATE … WHERE statut = <lu>) : elle ne réussit qu'une fois.
-//      C'est elle, et elle seule, qui autorise l'e-mail : une demande rejouée ou concurrente ne trouve plus le statut
-//      lu, n'écrit rien et n'envoie rien. L'envoi unique ne dépend donc d'aucune colonne nouvelle ;
+//      C'est elle, et elle seule, qui autorise la suite : une demande rejouée ou concurrente ne trouve plus le statut
+//      lu, n'écrit rien, ne descend à aucun rattaché et n'envoie rien (la route ne vient pas ici). L'envoi unique ne
+//      dépend donc d'aucune colonne nouvelle ;
 //   2. « terminee » seulement (décision du 07/12/2026) : signalements rattachés (signalement_lie_id) encore ouverts, de
 //      proche en proche — même statut, même règle d'écriture, une ligne de journal chacun. La portée du profil est
 //      appliquée À CHAQUE NIVEAU : un rattaché hors portée n'est ni clôturé ni traversé (ce qui lui est rattaché reste
 //      ouvert). « annulee » n'emporte aucun rattaché ;
-//   3. e-mail aux déclarants des signalements clôturés par CETTE demande, si elle le demande : UN message par boîte
-//      (boîte canonique de l'accusé de réception, variantes « + » comprises), qui porte le numéro du signalement
-//      demandé s'il est de cette boîte, sinon du plus ancien, et cite les autres ; puis trace de l'envoi sur chaque
-//      ligne (cloture_email_envoye_le et le commentaire adressé, ou cloture_email_erreur).
+//   3. e-mail aux déclarants des signalements clôturés par CETTE demande, si elle le demande : UN message par adresse
+//      (adresses identiques à la casse et aux espaces près ; une variante « + » ou à points est une AUTRE adresse, à
+//      laquelle on écrit telle quelle : ce n'est pas un alias partout), qui porte le numéro du signalement demandé
+//      s'il est de cette adresse, sinon du plus ancien, et cite les autres ; puis trace de l'envoi sur chaque ligne
+//      (cloture_email_envoye_le et le commentaire adressé, ou cloture_email_erreur), écrite seulement si la ligne
+//      porte encore la date de CETTE clôture.
 // Rien de l'étape 3 ne peut défaire les étapes 1 et 2 : elle ne lève jamais ; un refus du service, une limite d'envoi
 // ou une panne donnent un e-mail « non envoyé », journalisé sans adresse.
 //
@@ -23,33 +27,44 @@
 // adressé au déclarant, rien de plus).
 //
 // Limites d'envoi, consommées juste avant l'envoi (une adresse absente ou une copropriété illisible n'en consomment
-// aucune) : 3 e-mails de clôture par signalement et par 24 heures (clôtures et réouvertures répétées), et 3 par boîte
-// et par heure, comme l'accusé de réception (sans elle, des signalements déposés au nom d'un tiers puis clôturés
-// feraient écrire à sa boîte sans borne). Le budget d'e-mails des dépôts (budget-emails.ts) n'est pas consommé : il
-// protège un formulaire PUBLIC et sa fonction écrit le compteur de l'e-mail du dépôt.
+// aucune), la boîte d'abord : 10 e-mails de clôture par BOÎTE canonique et par heure (celle de l'accusé de réception,
+// variantes « + » comprises : sans elle, des signalements déposés au nom d'un tiers puis clôturés feraient écrire à
+// sa boîte sans borne ; 10 et non 3, car un gardien ou un membre du conseil syndical dont plusieurs signalements sont
+// clos un par un doit tous les recevoir, le regroupement par clôture suffisant contre l'abus) ; puis 3 par signalement
+// et par 24 heures (clôtures et réouvertures répétées). Un refus par boîte ne consomme donc rien des signalements.
+// Le budget d'e-mails des dépôts (budget-emails.ts) n'est pas consommé : il protège un formulaire PUBLIC et sa
+// fonction écrit le compteur de l'e-mail du dépôt.
+// Débit du service d'envoi : deux envois de front au plus, et UNE reprise après une courte pause quand il répond
+// « limite de débit » (429, rate_limit_exceeded).
 //
 // Migration 20261207 absente (colonnes cloture_* inconnues, 42703 / PGRST204) — choix : le statut change et L'E-MAIL
 // PART, avec le commentaire ; ni le commentaire ni l'état de l'envoi ne sont enregistrés. Raisons : la finalité est
 // d'informer le déclarant, et l'envoi unique repose sur l'écriture conditionnée du statut, pas sur ces colonnes ; le
 // journal (signalement.statut) garde la demande (prevenirDeclarant, présence d'un commentaire, jamais son texte).
-// Repli journalisé une fois par isolat (journaliserRepliClotureQr).
+// Repli journalisé une fois par isolat (journaliserRepliClotureQr), et retenu dix minutes (migrationClotureAbsenteQr) :
+// pendant ce temps les colonnes de clôture ne sont plus essayées (une écriture au lieu de deux). La migration
+// appliquée entre-temps est vue au plus dix minutes plus tard.
 //
 // Conservation (décision du 07/12/2026) : cloture_commentaire et cloture_email_erreur sont effacés 12 mois après la
-// clôture (cloture_le) par la fonction SQL signalements_qr_cloture_purger, lancée au plus une fois par jour, comme
-// les purges du journal et de la diffusion ; le signalement lui-même reste.
+// clôture (cloture_le) par la fonction SQL signalements_qr_cloture_purger ; le signalement lui-même reste. Elle est
+// lancée CHAQUE JOUR par le calendrier (crons.yml → app/api/cron/vitfixsignal-purge-cloture), et en filet, au plus
+// une fois par 24 heures, après une clôture (hors de la réponse) et par la reprise de la diffusion. Le jeton du jour
+// (qr_purge_cloture) n'est consommé qu'APRÈS une purge réussie : une panne ne la reporte pas au lendemain.
 
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
-import { checkRateLimit } from '@/lib/rate-limit'
+import type { EmailResult } from '@/lib/email'
+import { checkRateLimit, rateLimitDisponible } from '@/lib/rate-limit'
 import {
   ERREURS_EMAIL_CLOTURE_QR, RATTACHES_CLOTURE_MAX_QR, bornerErreurEmailClotureQr, clotureEmporteRattachesQr, type BilanClotureQr,
   type StatutClotureQr,
 } from '@/lib/vitfixsignal/cloture'
-import { boiteCanoniqueConfirmationQr, masquerEmailsQr, type PolitiqueCabinetQr } from '@/lib/vitfixsignal/email'
-import { envoyerClotureQr } from '@/lib/vitfixsignal/email-cloture'
+import { cleLimiteBoiteQr, masquerEmailsQr, type PolitiqueCabinetQr } from '@/lib/vitfixsignal/email'
+import { envoyerClotureQr, type ParametresClotureQr } from '@/lib/vitfixsignal/email-cloture'
 import {
   TABLE_COPROPRIETES_QR, TABLE_SIGNALEMENTS_QR, cabinetDeCoproprieteQr, colonneInconnue, journaliserQr, journaliserRepliClotureQr,
-  journaliserRepliGestionQr, signalementDepuisLigne, structureAbsenteQr, type ErreurBase, type LectureQr, type LigneSignalementQr,
+  journaliserRepliGestionQr, migrationClotureAbsenteQr, retenirMigrationClotureAbsenteQr, signalementDepuisLigne, structureAbsenteQr,
+  type ErreurBase, type LectureQr, type LigneSignalementQr,
 } from '@/lib/vitfixsignal/serveur'
 import { politiqueCabinetDeCoproprieteQr } from '@/lib/vitfixsignal/serveur-information'
 import { lireLogoEmailDeCoproprieteQr } from '@/lib/vitfixsignal/serveur-logo'
@@ -65,11 +80,16 @@ const LECTURE_RATTACHES_PAR_NIVEAU = 4 * RATTACHES_CLOTURE_MAX_QR
 /** E-mails de clôture par signalement et par fenêtre : clôtures et réouvertures répétées ne harcèlent personne. */
 export const LIMITE_EMAILS_CLOTURE_PAR_SIGNALEMENT = 3
 export const FENETRE_EMAILS_CLOTURE_MS = 24 * UNE_HEURE_MS
-/** E-mails de clôture par boîte et par fenêtre : la règle de l'accusé de réception (3 par heure et par boîte). */
-export const LIMITE_EMAILS_CLOTURE_PAR_BOITE = 3
+/** E-mails de clôture par boîte canonique et par fenêtre (décision du 07/12/2026 : 10 par heure). */
+export const LIMITE_EMAILS_CLOTURE_PAR_BOITE = 10
 export const FENETRE_EMAILS_CLOTURE_BOITE_MS = UNE_HEURE_MS
 /** E-mails de clôture envoyés de front (envois unitaires : le logo est une pièce jointe en ligne). */
-const ENVOIS_DE_FRONT = 5
+const ENVOIS_DE_FRONT = 2
+/** Pause avant l'unique reprise d'un envoi refusé pour limite de débit (les limites du service se comptent par seconde). */
+export const PAUSE_APRES_LIMITE_DEBIT_MS = 1100
+/** Purge des clôtures : jeton du jour, consommé après une purge réussie. */
+const CLE_PURGE_CLOTURES = 'qr_purge_cloture'
+const UN_JOUR_MS = 24 * UNE_HEURE_MS
 
 /** Qui clôture : compte, profil, et pour un gestionnaire sa fiche et son cabinet (journal). */
 export interface ActeurClotureQr {
@@ -158,16 +178,17 @@ export function colonneNommeeQr(erreur: Pick<ErreurBase, 'message'> | null): str
  * commentaire n'y entre qu'une fois l'e-mail parti (enregistrerEtatEmailClotureQr).
  * Colonnes absentes : écriture rejouée sans le groupe que l'erreur nomme — colonnes de clôture (migration du
  * 07/12/2026) ou trace du statut (11/11/2026) —, l'autre groupe restant écrit s'il existe ; `colonnesCloture` dit si
- * l'état de l'envoi pourra être enregistré.
+ * l'état de l'envoi pourra être enregistré. Migration du 07/12/2026 retenue absente (dix minutes par isolat) : les
+ * colonnes de clôture ne sont pas essayées.
  */
 export async function ecrireClotureQr(e: EcritureClotureQr): Promise<ResultatEcritureClotureQr> {
   const maintenant = new Date().toISOString()
   let trace: Record<string, unknown> | null = {
     statut_modifie_le: maintenant, statut_modifie_par: e.acteur.userId, statut_modifie_profil: e.acteur.profil,
   }
-  let cloture: Record<string, unknown> | null = {
-    cloture_le: maintenant, cloture_commentaire: null, cloture_email_envoye_le: null, cloture_email_erreur: null,
-  }
+  let cloture: Record<string, unknown> | null = migrationClotureAbsenteQr()
+    ? null
+    : { cloture_le: maintenant, cloture_commentaire: null, cloture_email_envoye_le: null, cloture_email_erreur: null }
   const ecrire = async () => {
     const r = await supabaseAdmin
       .from(TABLE_SIGNALEMENTS_QR)
@@ -185,6 +206,7 @@ export async function ecrireClotureQr(e: EcritureClotureQr): Promise<ResultatEcr
       journaliserRepliGestionQr('trace du statut', r.erreur)
       trace = null
     } else {
+      retenirMigrationClotureAbsenteQr()
       journaliserRepliClotureQr('colonnes de clôture', r.erreur)
       cloture = null
     }
@@ -231,11 +253,7 @@ interface ClotureFaiteQr {
 const adresseDeLaLigne = (ligne: LigneSignalementQr): string => (typeof ligne.email === 'string' ? ligne.email.trim() : '')
 
 /** Clé du limiteur par boîte : empreinte SHA-256 de la boîte canonique (l'adresse n'est jamais écrite en clair). */
-export async function cleLimiteClotureBoiteQr(email: string): Promise<string> {
-  const octets = new TextEncoder().encode(boiteCanoniqueConfirmationQr(email))
-  const empreinte = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', octets))
-  return `qr_cloture_boite_${Array.from(empreinte, (o) => o.toString(16).padStart(2, '0')).join('')}`
-}
+export const cleLimiteClotureBoiteQr = (email: string): Promise<string> => cleLimiteBoiteQr('qr_cloture_boite_', email)
 
 /** Le signalement demandé d'abord, puis du plus ancien au plus récent : le premier donne son numéro à l'objet. */
 function ordonnerClotures(clotures: readonly ClotureFaiteQr[], principalId: string): ClotureFaiteQr[] {
@@ -244,11 +262,34 @@ function ordonnerClotures(clotures: readonly ClotureFaiteQr[], principalId: stri
   return [...clotures].sort((a, b) => rang(a) - rang(b) || cle(a).localeCompare(cle(b)))
 }
 
+/** Envoi, repris UNE fois après une courte pause quand le service répond « limite de débit » (429, rate_limit_exceeded). */
+async function envoyerAvecRepriseQr(p: ParametresClotureQr): Promise<EmailResult> {
+  const premier = await envoyerClotureQr(p)
+  if (premier.success || !premier.limite) return premier
+  await new Promise<void>((resoudre) => { setTimeout(resoudre, PAUSE_APRES_LIMITE_DEBIT_MS) })
+  return envoyerClotureQr(p)
+}
+
+/** Ceux des signalements qui n'ont pas atteint leur limite (3 par 24 heures) ; les autres sortent du message. */
+async function sousLeurLimiteQr(membres: readonly ClotureFaiteQr[], echec: (ids: readonly string[], erreur: string) => void): Promise<ClotureFaiteQr[]> {
+  const retenus: ClotureFaiteQr[] = []
+  for (const membre of membres) {
+    if (await checkRateLimit(`qr_cloture_email_${membre.ligne.id}`, LIMITE_EMAILS_CLOTURE_PAR_SIGNALEMENT, FENETRE_EMAILS_CLOTURE_MS)) {
+      retenus.push(membre)
+      continue
+    }
+    logger.warn(`${CONTEXTE} e-mail de clôture non envoyé : limite par signalement atteinte`, { signalement: membre.ligne.id })
+    echec([membre.ligne.id], ERREURS_EMAIL_CLOTURE_QR.limite)
+  }
+  return retenus
+}
+
 /**
- * UN e-mail de clôture pour une boîte : `membres` sont les signalements de cette boîte clôturés par la demande. Rend
- * l'état de l'envoi de chacun. Ne lève jamais. Ordre des contrôles : copropriété lisible, limite par signalement (un
- * signalement qui l'a atteinte sort du message), limite par boîte, envoi — les limites ne sont donc consommées que
- * pour un envoi réellement tenté, une fois chacune.
+ * UN e-mail de clôture pour une adresse : `membres` sont les signalements de cette adresse clôturés par la demande.
+ * Rend l'état de l'envoi de chacun. Ne lève jamais. Ordre des contrôles : copropriété lisible ; limite par BOÎTE
+ * canonique (refusée : rien d'autre n'est consommé) ; limite par signalement (un signalement qui l'a atteinte sort du
+ * message) ; envoi. Le jeton de la boîte part donc dès qu'un envoi est envisagé, même si tous les signalements sont
+ * ensuite écartés par leur propre limite ; celui d'un signalement, seulement pour un envoi réellement tenté.
  */
 async function prevenirBoiteQr(
   membres: readonly ClotureFaiteQr[], principalId: string, demande: DemandeClotureQr,
@@ -256,34 +297,26 @@ async function prevenirBoiteQr(
 ): Promise<Map<string, EtatEmailClotureQr>> {
   const etats = new Map<string, EtatEmailClotureQr>()
   const echec = (ids: readonly string[], erreur: string) => { for (const id of ids) etats.set(id, { envoye: false, erreur }) }
-  let retenus: ClotureFaiteQr[] = []
   try {
+    const lisibles: ClotureFaiteQr[] = []
     for (const membre of ordonnerClotures(membres, principalId)) {
       if ((await contexteDe(membre.ligne.copropriete_id)).nom === null) echec([membre.ligne.id], ERREURS_EMAIL_CLOTURE_QR.copropriete)
-      else retenus.push(membre)
+      else lisibles.push(membre)
     }
-    const sousLaLimite: ClotureFaiteQr[] = []
-    for (const membre of retenus) {
-      if (await checkRateLimit(`qr_cloture_email_${membre.ligne.id}`, LIMITE_EMAILS_CLOTURE_PAR_SIGNALEMENT, FENETRE_EMAILS_CLOTURE_MS)) {
-        sousLaLimite.push(membre)
-        continue
-      }
-      logger.warn(`${CONTEXTE} e-mail de clôture non envoyé : limite par signalement atteinte`, { signalement: membre.ligne.id })
-      echec([membre.ligne.id], ERREURS_EMAIL_CLOTURE_QR.limite)
+    const premier = lisibles[0]
+    if (!premier) return etats
+    if (!(await checkRateLimit(await cleLimiteClotureBoiteQr(adresseDeLaLigne(premier.ligne)), LIMITE_EMAILS_CLOTURE_PAR_BOITE, FENETRE_EMAILS_CLOTURE_BOITE_MS))) {
+      logger.warn(`${CONTEXTE} e-mail de clôture non envoyé : limite par boîte atteinte`, { signalement: premier.ligne.id })
+      echec(lisibles.map((c) => c.ligne.id), ERREURS_EMAIL_CLOTURE_QR.limite)
+      return etats
     }
-    retenus = sousLaLimite
+    const retenus = await sousLeurLimiteQr(lisibles, echec)
     const tete = retenus[0]
     if (!tete) return etats
     const ids = retenus.map((c) => c.ligne.id)
-    const adresse = adresseDeLaLigne(tete.ligne)
-    if (!(await checkRateLimit(await cleLimiteClotureBoiteQr(adresse), LIMITE_EMAILS_CLOTURE_PAR_BOITE, FENETRE_EMAILS_CLOTURE_BOITE_MS))) {
-      logger.warn(`${CONTEXTE} e-mail de clôture non envoyé : limite par boîte atteinte`, { signalement: tete.ligne.id })
-      echec(ids, ERREURS_EMAIL_CLOTURE_QR.limite)
-      return etats
-    }
     const contexte = await contexteDe(tete.ligne.copropriete_id)
     const nom = contexte.nom ?? ''
-    const envoi = await envoyerClotureQr({
+    const envoi = await envoyerAvecRepriseQr({
       signalement: signalementDepuisLigne(tete.ligne, nom), copropriete: { nom }, statut: demande.statut,
       autresSignalementsIds: ids.slice(1), commentaire: demande.commentaire, politique: contexte.politique, logo: contexte.logo,
     })
@@ -305,31 +338,43 @@ async function prevenirBoiteQr(
 
 /**
  * Trace de l'envoi sur la ligne : e-mail parti → sa date et le commentaire qu'il portait ; non parti → la raison, et
- * le commentaire reste NULL (il n'a été adressé à personne). Ne lève jamais : colonnes absentes → repli journalisé ;
- * autre erreur → code seul.
+ * le commentaire reste NULL (il n'a été adressé à personne). Écriture conditionnée par la date de CETTE clôture
+ * (cloture_le, telle que l'écriture du statut l'a rendue) : un signalement rouvert puis clôturé de nouveau entre-temps
+ * garde l'état de sa dernière clôture. Ne lève jamais : colonnes absentes → repli journalisé ; autre erreur → code seul.
  */
-export async function enregistrerEtatEmailClotureQr(id: string, etat: EtatEmailClotureQr, commentaire: string | null): Promise<void> {
+export async function enregistrerEtatEmailClotureQr(
+  ligne: Pick<LigneSignalementQr, 'id' | 'cloture_le'>, etat: EtatEmailClotureQr, commentaire: string | null,
+): Promise<void> {
   const valeurs = etat.envoye
     ? { cloture_commentaire: commentaire, cloture_email_envoye_le: new Date().toISOString(), cloture_email_erreur: null }
     : { cloture_commentaire: null, cloture_email_envoye_le: null, cloture_email_erreur: bornerErreurEmailClotureQr(etat.erreur) }
   try {
-    const { error } = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).update(valeurs).eq('id', id)
+    if (typeof ligne.cloture_le !== 'string' || !ligne.cloture_le) {
+      logger.warn(`${CONTEXTE} état de l’e-mail de clôture non enregistré : date de la clôture absente`, { signalement: ligne.id })
+      return
+    }
+    const { error } = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).update(valeurs).eq('id', ligne.id).eq('cloture_le', ligne.cloture_le)
     if (!error) return
-    if (colonneInconnue(error)) journaliserRepliClotureQr('état de l’e-mail de clôture', error)
-    else logger.warn(`${CONTEXTE} état de l’e-mail de clôture non enregistré`, { code: error.code, signalement: id })
+    if (colonneInconnue(error)) {
+      retenirMigrationClotureAbsenteQr()
+      journaliserRepliClotureQr('état de l’e-mail de clôture', error)
+    } else logger.warn(`${CONTEXTE} état de l’e-mail de clôture non enregistré`, { code: error.code, signalement: ligne.id })
   } catch (e: unknown) {
-    logger.warn(`${CONTEXTE} état de l’e-mail de clôture non enregistré (exception)`, { exception: e instanceof Error ? e.name : 'inconnue', signalement: id })
+    logger.warn(`${CONTEXTE} état de l’e-mail de clôture non enregistré (exception)`, { exception: e instanceof Error ? e.name : 'inconnue', signalement: ligne.id })
   }
 }
 
+/** Adresse telle qu'on la compare pour regrouper : minuscules, sans espaces. Rien d'autre (ni « + », ni points). */
+const adresseComparee = (adresse: string): string => adresse.replace(/\s+/g, '').toLowerCase()
+
 /**
- * Prévient les déclarants des signalements clôturés par la demande : un e-mail par boîte (les signalements sans
- * adresse n'en reçoivent aucun), ENVOIS_DE_FRONT boîtes à la fois ; enregistre l'état de chacun. Rend les
+ * Prévient les déclarants des signalements clôturés par la demande : un e-mail par adresse (les signalements sans
+ * adresse n'en reçoivent aucun), ENVOIS_DE_FRONT adresses à la fois ; enregistre l'état de chacun. Rend les
  * identifiants des signalements dont le déclarant a été prévenu.
  */
 async function prevenirDeclarantsQr(clotures: readonly ClotureFaiteQr[], principalId: string, demande: DemandeClotureQr): Promise<Set<string>> {
   const etats = new Map<string, EtatEmailClotureQr>()
-  const boites = new Map<string, ClotureFaiteQr[]>()
+  const adresses = new Map<string, ClotureFaiteQr[]>()
   for (const cloture of clotures) {
     const adresse = adresseDeLaLigne(cloture.ligne)
     if (!adresse) {
@@ -337,8 +382,8 @@ async function prevenirDeclarantsQr(clotures: readonly ClotureFaiteQr[], princip
       etats.set(cloture.ligne.id, { envoye: false, erreur: ERREURS_EMAIL_CLOTURE_QR.adresse })
       continue
     }
-    const boite = boiteCanoniqueConfirmationQr(adresse)
-    boites.set(boite, [...(boites.get(boite) ?? []), cloture])
+    const cle = adresseComparee(adresse)
+    adresses.set(cle, [...(adresses.get(cle) ?? []), cloture])
   }
   const contextes = new Map<string, Promise<ContexteEmailClotureQr>>()
   const contexteDe = (coproprieteId: string): Promise<ContexteEmailClotureQr> => {
@@ -349,14 +394,14 @@ async function prevenirDeclarantsQr(clotures: readonly ClotureFaiteQr[], princip
     }
     return contexte
   }
-  const groupes = [...boites.values()]
+  const groupes = [...adresses.values()]
   for (let debut = 0; debut < groupes.length; debut += ENVOIS_DE_FRONT) {
     const lot = await Promise.all(groupes.slice(debut, debut + ENVOIS_DE_FRONT).map((membres) => prevenirBoiteQr(membres, principalId, demande, contexteDe)))
     for (const resultat of lot) for (const [id, etat] of resultat) etats.set(id, etat)
   }
   await Promise.all(clotures.filter((c) => c.colonnesCloture).map(async (c) => {
     const etat = etats.get(c.ligne.id) ?? { envoye: false as const, erreur: ERREURS_EMAIL_CLOTURE_QR.interne }
-    await enregistrerEtatEmailClotureQr(c.ligne.id, etat, demande.commentaire)
+    await enregistrerEtatEmailClotureQr(c.ligne, etat, demande.commentaire)
   }))
   return new Set([...etats].filter(([, etat]) => etat.envoye).map(([id]) => id))
 }
@@ -410,52 +455,73 @@ async function cloturerRattachesQr(
 }
 
 /**
- * Suite de l'écriture du statut du signalement demandé (déjà faite et journalisée par la route) : pour « terminee »,
- * clôture des rattachés ouverts ; puis e-mails. `principal` : sa ligne écrite si CETTE demande l'a clôturé, null si
- * elle a été rejouée sur un signalement déjà à ce statut — son déclarant n'est alors pas prévenu de nouveau ; les
- * rattachés restés ouverts sont clôturés (et leurs déclarants prévenus) : chacun ne peut l'être qu'une fois.
- * Ne lève jamais ; rend des nombres et un booléen.
+ * Suite de l'écriture du statut du signalement demandé (faite et journalisée par la route, qui ne vient ici que si
+ * CETTE demande l'a clôturé — jamais pour une demande rejouée) : pour « terminee », clôture des rattachés ouverts ;
+ * puis e-mails. Ne lève jamais ; rend des nombres et un booléen.
  */
 export async function suiteClotureQr(p: {
-  principalId: string
-  principal: ClotureFaiteQr | null
+  principal: ClotureFaiteQr
   demande: DemandeClotureQr
   acteur: ActeurClotureQr
   peutChanger: (coproprieteId: string) => boolean
 }): Promise<BilanClotureQr> {
+  const principalId = p.principal.ligne.id
   const rattaches = clotureEmporteRattachesQr(p.demande.statut)
-    ? await cloturerRattachesQr(p.principalId, p.demande, p.acteur, p.peutChanger)
+    ? await cloturerRattachesQr(principalId, p.demande, p.acteur, p.peutChanger)
     : []
   const bilan: BilanClotureQr = { declarantPrevenu: false, rattaches: rattaches.length, rattachesPrevenus: 0 }
   if (!p.demande.prevenirDeclarant) return bilan
   try {
-    const prevenus = await prevenirDeclarantsQr([...(p.principal ? [p.principal] : []), ...rattaches], p.principalId, p.demande)
-    bilan.declarantPrevenu = p.principal !== null && prevenus.has(p.principal.ligne.id)
+    const prevenus = await prevenirDeclarantsQr([p.principal, ...rattaches], principalId, p.demande)
+    bilan.declarantPrevenu = prevenus.has(principalId)
     bilan.rattachesPrevenus = rattaches.filter((r) => prevenus.has(r.ligne.id)).length
   } catch (e: unknown) {
-    logger.error(`${CONTEXTE} e-mails de clôture`, { message: e instanceof Error ? e.name : 'inconnue', signalement: p.principalId })
+    logger.error(`${CONTEXTE} e-mails de clôture`, { message: e instanceof Error ? e.name : 'inconnue', signalement: principalId })
   }
   return bilan
 }
 
 // ── Conservation ─────────────────────────────────────────────────────────────
 
+export type ResultatPurgeCloturesQr = { ok: true; lignes: number } | { ok: false; raison: 'migration_absente' | 'erreur' }
+
 /**
  * Conservation (décision du 07/12/2026) : le commentaire adressé au déclarant et la raison d'un e-mail non envoyé sont
- * effacés 12 mois après la clôture ; le signalement reste. Fonction SQL de la migration 20261207, lancée au plus une
- * fois par jour (clé qr_purge_cloture) par le filet de reprise et par une clôture, comme les purges du journal et de
- * la diffusion. Ne lève jamais et ne bloque rien : migration absente → repli journalisé une fois ; autre erreur → code.
+ * effacés 12 mois après la clôture ; le signalement reste. Lance la fonction SQL de la migration 20261207, sans
+ * condition (appel du calendrier). Le jeton du jour est consommé APRÈS la réussite : une panne laisse le prochain
+ * appel réessayer. Ne lève jamais : migration absente → repli journalisé une fois et retenu ; autre erreur → code.
+ */
+export async function purgerCloturesQr(): Promise<ResultatPurgeCloturesQr> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('signalements_qr_cloture_purger')
+    if (error) {
+      if (structureAbsenteQr(error)) {
+        retenirMigrationClotureAbsenteQr()
+        journaliserRepliClotureQr('purge des clôtures', error)
+        return { ok: false, raison: 'migration_absente' }
+      }
+      logger.warn(`${CONTEXTE} purge des clôtures non faite`, { code: error.code })
+      return { ok: false, raison: 'erreur' }
+    }
+    await checkRateLimit(CLE_PURGE_CLOTURES, 1, UN_JOUR_MS)
+    const lignes = typeof data === 'number' ? data : 0
+    if (lignes > 0) logger.info(`${CONTEXTE} purge des clôtures`, { lignes })
+    return { ok: true, lignes }
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} purge des clôtures non faite (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
+    return { ok: false, raison: 'erreur' }
+  }
+}
+
+/**
+ * Filet de la purge (après une clôture, reprise de la diffusion) : seulement si aucune purge n'a réussi depuis 24
+ * heures (jeton lu SANS être consommé) et si la migration n'est pas retenue absente. Ne lève jamais et ne bloque rien.
  */
 export async function purgerCloturesSiBesoinQr(): Promise<void> {
   try {
-    if (!(await checkRateLimit('qr_purge_cloture', 1, 24 * UNE_HEURE_MS))) return
-    const { data, error } = await supabaseAdmin.rpc('signalements_qr_cloture_purger')
-    if (!error) {
-      if (typeof data === 'number' && data > 0) logger.info(`${CONTEXTE} purge des clôtures`, { lignes: data })
-      return
-    }
-    if (structureAbsenteQr(error)) journaliserRepliClotureQr('purge des clôtures', error)
-    else logger.warn(`${CONTEXTE} purge des clôtures non faite`, { code: error.code })
+    if (migrationClotureAbsenteQr()) return
+    if (!(await rateLimitDisponible(CLE_PURGE_CLOTURES, 1, UN_JOUR_MS))) return
+    await purgerCloturesQr()
   } catch (e: unknown) {
     logger.warn(`${CONTEXTE} purge des clôtures non faite (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
   }

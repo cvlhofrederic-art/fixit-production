@@ -61,6 +61,8 @@ export const CODES_METIER_QR = [
   'doublon', 'hors_domaine', 'existe_deja', 'identifiant_pris', 'identifiant_fige', 'domaine_pris', 'sans_cabinet', 'cabinet_fige',
   'a_reverifier', 'deja_confirmee', 'adresse_contestee', 'adresse_reservee', 'domaines_a_renseigner', 'fiche_active', 'fiche_effacee',
   'signalements_presents', 'conflit_statut', 'expire', 'domaine_autre_cabinet',
+  // Clôture (07/12/2026) : passer d'une clôture à l'autre (traité ↔ classé sans suite) sans rouvrir le signalement.
+  'deja_cloture',
   // PR 2 (accès des gestionnaires) : accès déjà ouvert, adresse d'un compte d'un autre espace (jamais converti).
   'deja_ouvert', 'compte_autre_espace',
   // PR 3 (diffusion aux déclarants) : copropriété qui ne peut pas diffuser, personne dans le périmètre, nombre changé

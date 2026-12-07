@@ -20,17 +20,21 @@
 --   le journal (action signalement.statut, existante : la liste fermée des actions n'est pas touchée).
 -- 2. Conservation (décision du 07/12/2026) : fonction signalements_qr_cloture_purger(), qui efface cloture_commentaire
 --   et cloture_email_erreur 12 mois après la clôture (cloture_le) et rend le nombre de lignes touchées. Le signalement,
---   son statut, la date de la clôture et celle de l'e-mail restent. Lancée par le serveur au plus une fois par jour
---   (une clôture, ou le filet de reprise), comme les purges du journal (20261111) et de la diffusion (20261113).
---   Relancée, elle ne trouve plus rien. Elle n'écrit pas de ligne au journal : la liste fermée des actions du journal
---   est portée par une contrainte que cette migration ne touche pas ; le serveur note le nombre dans ses journaux.
---   Le trigger updated_at de la table avance cette date sur les lignes purgées (aucun écran ne l'affiche).
+--   son statut, la date de la clôture et celle de l'e-mail restent. Lancée par le serveur chaque jour (calendrier :
+--   route app/api/cron/vitfixsignal-purge-cloture), et en filet au plus une fois par jour après une clôture ou par la
+--   reprise de la diffusion. Relancée, elle ne trouve plus rien. Elle n'écrit pas de ligne au journal : la liste
+--   fermée des actions du journal est portée par une contrainte que cette migration ne touche pas ; le serveur note le
+--   nombre dans ses journaux. Le trigger updated_at de la table avance cette date sur les lignes purgées (aucun écran
+--   ne l'affiche).
+--   Index partiel idx_signalements_qr_cloture_le (cloture_le, lignes clôturées au moins une fois) : la purge ne
+--   relit pas toute la table.
 --
 -- Aucun double envoi : la route n'envoie l'e-mail qu'après une écriture du statut conditionnée par le statut attendu
 -- (UPDATE … WHERE statut = <statut attendu>), qui ne peut réussir qu'une fois ; ces colonnes n'en sont que la trace.
 --
 -- Migration additive et rejouable : ADD COLUMN IF NOT EXISTS, contraintes nommées créées seulement si elles manquent,
--- en NOT VALID puis VALIDATE (les lignes existantes ont ces colonnes à NULL : la validation passe), CREATE OR REPLACE
+-- en NOT VALID puis VALIDATE (les lignes existantes ont ces colonnes à NULL : la validation passe), CREATE INDEX IF
+-- NOT EXISTS (la colonne vient d'être créée : l'index est vide, sa création est immédiate), CREATE OR REPLACE
 -- FUNCTION ; ni DROP, ni trigger, ni écriture de données. Le fichier n'ouvre ni ne ferme de transaction : l'outil qui
 -- l'applique s'en charge (comme pour la 20261204) ; délai de verrou borné : si la table est occupée, la migration
 -- échoue sans rien changer et se rejoue.
@@ -111,6 +115,11 @@ COMMENT ON COLUMN signalements_qr.cloture_le IS 'Date de la dernière clôture d
 COMMENT ON COLUMN signalements_qr.cloture_commentaire IS 'Commentaire du gestionnaire adressé au déclarant dans l''e-mail de la dernière clôture (texte simple, 1 000 caractères au plus) ; NULL sans commentaire ou sans e-mail parti ; effacé 12 mois après la clôture.';
 COMMENT ON COLUMN signalements_qr.cloture_email_envoye_le IS 'Horodatage de l''e-mail de clôture accepté pour le déclarant (dernière clôture) ; NULL s''il n''a pas été demandé ou n''est pas parti.';
 COMMENT ON COLUMN signalements_qr.cloture_email_erreur IS 'Raison de l''absence de l''e-mail de clôture quand il était demandé (refus du service, limite d''envoi), sans adresse ; NULL sinon ; effacée 12 mois après la clôture.';
+
+-- Les clôtures par date : lu par la purge ci-dessous. Partiel : un signalement jamais clôturé n'y est pas.
+CREATE INDEX IF NOT EXISTS idx_signalements_qr_cloture_le
+  ON signalements_qr (cloture_le)
+  WHERE cloture_le IS NOT NULL;
 
 -- ── 2. Conservation : 12 mois après la clôture ──
 -- Le commentaire adressé au déclarant et la raison d'un e-mail non envoyé sont effacés ; le signalement reste.

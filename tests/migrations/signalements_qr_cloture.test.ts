@@ -68,6 +68,13 @@ describe(`migration ${FICHIER} : forme`, () => {
     expect(code.indexOf(`ADD CONSTRAINT ${nom}`)).toBeLessThan(code.indexOf(`VALIDATE CONSTRAINT ${nom}`))
   })
 
+  it('index partiel de la purge sur cloture_le, créé seulement s’il manque', () => {
+    expect(code.replace(/\s+/g, ' ')).toContain(
+      'CREATE INDEX IF NOT EXISTS idx_signalements_qr_cloture_le ON signalements_qr (cloture_le) WHERE cloture_le IS NOT NULL;')
+    expect(code.match(/\bINDEX\b/gi)).toHaveLength(1)
+    expect(code).not.toMatch(/CONCURRENTLY/i)
+  })
+
   it('borne du commentaire : celle du code', () => {
     expect(COMMENTAIRE_CLOTURE_MAX_QR).toBe(1000)
     expect(code).toContain(`BETWEEN 1 AND ${COMMENTAIRE_CLOTURE_MAX_QR})`)

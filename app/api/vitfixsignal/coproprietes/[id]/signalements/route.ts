@@ -17,7 +17,7 @@ import { logger } from '@/lib/logger'
 import { signalementVuGestionnaireQr } from '@/lib/vitfixsignal/minimisation'
 import { STATUTS_OUVERTS_QR, type SuitePageQr } from '@/lib/vitfixsignal/types'
 import {
-  COLONNES_SIGNALEMENT_GESTIONNAIRE_QR, COLONNES_SIGNALEMENT_QR, TABLE_SIGNALEMENTS_QR, colonneInconnue, controlerAccesQr, estUuid,
+  TABLE_SIGNALEMENTS_QR, colonneInconnue, colonnesSignalementALireQr, controlerAccesQr, estUuid,
   journaliserRepliLectureSignalementsQr,
   journaliserRepliColonnesSignalementQr, lireLigneCoproprieteQr, parametresQr, porteeDuProfilQr, reponseErreur, reponseErreurSqlQr,
   reponseInvalide, reponseLectureGestionnaireQr, reponsePriveeQr, signalementDepuisLigne, traceStatutDepuisLigneQr, type LigneSignalementQr,
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       // Une ligne de plus que la page : il y a une suite.
       return q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(f.limite + 1)
     }
-    let r = await lire(profil.type === 'gestionnaire' ? COLONNES_SIGNALEMENT_GESTIONNAIRE_QR : COLONNES_SIGNALEMENT_QR)
+    let r = await lire(colonnesSignalementALireQr(profil.type === 'gestionnaire'))
     // Colonnes du 06/11/2026, trace du statut du 11/11/2026 ou colonnes de clôture du 07/12/2026 absentes : relecture
     // complète, repli journalisé une fois.
     if (colonneInconnue(r.error)) {

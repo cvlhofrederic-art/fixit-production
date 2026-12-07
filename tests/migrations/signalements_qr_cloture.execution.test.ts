@@ -58,6 +58,8 @@ describe('ordres d’application, chacun joué deux fois', () => {
         expect(definition, contrainte).toBeDefined()
         expect(definition, contrainte).not.toContain('NON VALIDÉE')
       }
+      // L'index partiel de la purge.
+      expect(premiere.get('index idx_signalements_qr_cloture_le')).toMatch(/USING btree \(cloture_le\) WHERE \(cloture_le IS NOT NULL\)/)
       // La purge : présente, avec ses droits (service_role seul), identique après la seconde passe.
       const purge = premiere.get('fonction signalements_qr_cloture_purger()')
       expect(purge).toBeDefined()
@@ -89,6 +91,21 @@ beforeEach(async () => {
   signalement = cree.rows[0].id
 })
 afterEach(async () => { await db.exec('ROLLBACK') })
+
+/** Lecture dans un point de sauvegarde, sous un rôle : les lignes lues, ou l'erreur de PostgreSQL (jamais avalée). */
+async function lire(sql: string, role: 'anon' | 'authenticated'): Promise<{ lignes: number; erreur: ErreurPg | null }> {
+  await db.exec('SAVEPOINT lecture')
+  try {
+    await db.exec(`SET LOCAL ROLE ${role}`)
+    const r = await db.query(sql)
+    return { lignes: r.rows.length, erreur: null }
+  } catch (e) {
+    return { lignes: 0, erreur: erreurPg(e) }
+  } finally {
+    await db.exec('ROLLBACK TO SAVEPOINT lecture')
+    await db.exec('RELEASE SAVEPOINT lecture')
+  }
+}
 
 /** Écriture dans un point de sauvegarde : l'erreur est rendue et la transaction du test continue. */
 async function ecrire(sql: string, params: unknown[] = [], role?: 'service_role' | 'anon' | 'authenticated'): Promise<{ lignes: number; erreur: ErreurPg | null }> {
@@ -207,13 +224,15 @@ describe('conservation : purge 12 mois après la clôture', () => {
 })
 
 describe('droits inchangés : clé service seulement', () => {
+  // RLS activée sans politique (20261104) : la lecture d'anon ou d'authenticated réussit et ne rend AUCUNE ligne.
+  // Toute erreur (colonne inconnue, table absente…) ferait donc échouer le test au lieu de passer pour « rien lu ».
+  const LECTURE_REFUSEE = { lignes: 0, erreur: null }
+
   it.each(['anon', 'authenticated'] as const)('%s : ne lit aucune ligne et n’écrit rien dans les colonnes de clôture', async (role) => {
-    await db.exec('SAVEPOINT lecture')
-    await db.exec(`SET LOCAL ROLE ${role}`)
-    const lues = await db.query(`SELECT cloture_commentaire FROM signalements_qr`).then((r) => r.rows.length, () => 0)
-    await db.exec('ROLLBACK TO SAVEPOINT lecture')
-    await db.exec('RELEASE SAVEPOINT lecture')
-    expect(lues).toBe(0)
+    // La ligne existe bien (lue ici sans changer de rôle) : « aucune ligne » ci-dessous n'est pas une table vide.
+    expect((await db.query(`SELECT id FROM signalements_qr WHERE id = $1`, [signalement])).rows).toHaveLength(1)
+    const lues = await lire(`SELECT cloture_commentaire FROM signalements_qr`, role)
+    expect(lues).toEqual(LECTURE_REFUSEE)
     const ecrit = await ecrire(`UPDATE signalements_qr SET cloture_le = now(), cloture_commentaire = 'x' WHERE id = $1`, [signalement], role)
     expect(ecrit.lignes).toBe(0)
     const { rows } = await db.query(`SELECT cloture_commentaire FROM signalements_qr WHERE id = $1`, [signalement])

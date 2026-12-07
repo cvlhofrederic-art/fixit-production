@@ -5,7 +5,9 @@
 //     déclarant, ou raison SIMPLE de son absence (limite, adresse, échec) ; jamais le texte enregistré de l'erreur,
 //     ni pour le super admin ni pour un gestionnaire ; champ absent tant qu'aucun e-mail de clôture n'a été demandé ;
 //   - colonnes de la migration 20261207 absentes (42703) : relecture par select('*'), 200, champ absent, repli
-//     journalisé une fois au nom de CETTE migration (et non de celles du 06/11/2026) ;
+//     journalisé une fois au nom de CETTE migration (et non de celles du 06/11/2026) ; absence retenue dix minutes
+//     par isolat : les lectures suivantes ne nomment plus ces colonnes (une requête au lieu de deux), puis les
+//     redemandent ; migration appliquée entre-temps : vue dès que la mémoire expire ;
 //   - GET …/signalements/[id]/rattaches : en plus du nombre, la liste des rattachés ouverts dans la portée, de proche
 //     en proche (chaque niveau du plus ancien au plus récent) — identifiant, prénom, nom, bâtiment, étage, lot, et
 //     rien d'autre ;
@@ -28,7 +30,7 @@ const A = await import('../helpers/vitfixsignal-acces')
 const { GET: TABLEAU } = await import('@/app/api/vitfixsignal/tableau/route')
 const { GET: SIGNALEMENTS_COPRO } = await import('@/app/api/vitfixsignal/coproprietes/[id]/signalements/route')
 const { GET: RATTACHES } = await import('@/app/api/vitfixsignal/signalements/[id]/rattaches/route')
-const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
+const { MEMOIRE_MIGRATION_CLOTURE_ABSENTE_MS, reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { compterRattachesOuvertsQr } = await import('@/lib/vitfixsignal/api')
 const { ERREURS_EMAIL_CLOTURE_QR } = await import('@/lib/vitfixsignal/cloture')
 
@@ -112,6 +114,51 @@ describe.each(PROFILS)('état de l’e-mail de clôture lu par le %s', (_profil,
     expect(replis.filter((m) => m.includes('07/12/2026'))).toHaveLength(1)
     expect(replis.filter((m) => m.includes('06/11/2026'))).toEqual([])
     expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+
+  it.each(LECTURES)('%s : absence retenue dix minutes — une seule requête, sans les colonnes de clôture ; puis elles sont redemandées, et la migration arrivée entre-temps est vue', async (_nom, lire) => {
+    baseQr.etat.colonnesAbsentes = { signalements_qr: ['cloture_le', 'cloture_commentaire', 'cloture_email_envoye_le', 'cloture_email_erreur'] }
+    // Colonnes demandées à chaque SELECT sur signalements_qr, refusés compris (etat.lectures ne garde que les aboutis).
+    const demandes: string[] = []
+    const from = baseQr.client.from
+    const espion = vi.spyOn(baseQr.client, 'from').mockImplementation((table: string, rappel?: () => void) => {
+      const q = from(table, rappel)
+      if (table !== 'signalements_qr') return q
+      const select = q.select as (colonnes?: string) => unknown
+      q.select = (colonnes?: string) => { demandes.push(colonnes ?? '*'); return select(colonnes) }
+      return q
+    })
+    const depart = Date.now()
+    let decalage = 0
+    const temps = vi.spyOn(Date, 'now').mockImplementation(() => depart + decalage)
+    try {
+      await lire(S)
+      expect(demandes).toHaveLength(2)
+      expect(demandes[0]).toContain('cloture_email_envoye_le')
+      expect(demandes[1]).toBe('*')
+      // Pendant dix minutes : la lecture réussit du premier coup, sans nommer ces colonnes.
+      demandes.length = 0
+      decalage = 9 * 60 * 1000
+      const lu = await lire(S)
+      expect(lu).toMatchObject({ id: S, prenom: 'Prénom', statut: 'en_attente' })
+      expect('cloture' in lu).toBe(false)
+      expect(demandes).toHaveLength(1)
+      expect(demandes[0]).not.toContain('cloture_')
+      expect(demandes[0]).toContain('statut')
+      // La migration est appliquée pendant ce temps : rien de faux n'est rendu, le champ reste absent…
+      baseQr.etat.colonnesAbsentes = {}
+      Object.assign(ligne(S), { statut: 'terminee', cloture_le: '2026-12-07T09:00:00+00:00', cloture_email_envoye_le: '2026-12-07T09:00:02+00:00' })
+      expect('cloture' in (await lire(S))).toBe(false)
+      // … et dès que la mémoire expire, les colonnes sont redemandées : l'état de l'e-mail apparaît.
+      demandes.length = 0
+      decalage = MEMOIRE_MIGRATION_CLOTURE_ABSENTE_MS + 1
+      expect((await lire(S)).cloture).toEqual({ emailEnvoyeLe: '2026-12-07T09:00:02+00:00', emailNonEnvoye: null, commentaire: null })
+      expect(demandes).toHaveLength(1)
+      expect(demandes[0]).toContain('cloture_email_envoye_le')
+    } finally {
+      espion.mockRestore()
+      temps.mockRestore()
+    }
   })
 })
 

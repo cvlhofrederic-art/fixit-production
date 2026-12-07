@@ -105,6 +105,8 @@ describe('corps', () => {
     expect(t).toContain('Si le problème revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.')
     expect(t).toContain('Message automatique : ne répondez pas à cet e-mail.')
     expect(t).not.toMatch(/sans intervention|sans suite/)
+    // « persiste » ne vaut que pour un signalement clôturé sans intervention.
+    expect(t).not.toMatch(/persiste/)
   })
 
   it('annulee : clôturé sans intervention, sans reproche (doublon ou erreur cités comme exemples, remerciement)', () => {
@@ -118,7 +120,9 @@ describe('corps', () => {
     expect(t).toMatch(/Merci/)
     expect(t).not.toMatch(/abus|injustifié|infondé|à tort|votre erreur|vous avez/i)
     expect(t).not.toMatch(/a été traité/)
-    expect(t).toContain('Si le problème revient, vous pouvez déposer un nouveau signalement')
+    // Rien n'a été fait : le problème peut être encore là.
+    expect(t).toContain('Si le problème persiste ou revient, vous pouvez déposer un nouveau signalement en scannant le QR code affiché dans l’immeuble.')
+    expect(t).not.toContain('Si le problème revient')
   })
 
   it('PT : corps en portugais, « n.º »', () => {
@@ -127,11 +131,13 @@ describe('corps', () => {
     expect(fini.html).toContain('<html lang="pt">')
     expect(texte(fini.html)).toContain('A sua ocorrência n.º 5F2C9A1E relativa ao condomínio Parc Bois Fictif foi tratada')
     expect(texte(fini.html)).toContain('Se o problema voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.')
+    expect(texte(fini.html)).not.toMatch(/persistir/)
     expect(texte(fini.html)).not.toMatch(/Votre signalement|Copropriété/)
     const classe = texte(gabarit({ signalement: s, statut: 'annulee' }).html)
     expect(classe).toContain('A sua ocorrência foi encerrada sem intervenção')
     expect(classe).toContain('relativa ao condomínio Parc Bois Fictif foi encerrada sem intervenção')
     expect(classe).not.toMatch(/arquivada|sem seguimento/)
+    expect(classe).toContain('Se o problema persistir ou voltar, pode registar uma nova ocorrência lendo o código QR afixado no prédio.')
     expect(classe).toMatch(/Obrigad/)
   })
 

@@ -27,6 +27,8 @@ export const simulQr = {
   user: null as UtilisateurSimule | null,
   cleCookie: null as UtilisateurSimule | null,
   limites: [] as string[],
+  /** Clés LUES sans être consommées (rateLimitDisponible) ; `limites` ne garde que les jetons réellement pris. */
+  limitesLues: [] as string[],
   refuser: [] as string[],
   lots: [] as MessageSimule[][],
   emailsSimples: [] as MessageSimule[],
@@ -43,6 +45,7 @@ export function reinitialiserSimulQr(): void {
   simulQr.user = ADMIN_QR
   simulQr.cleCookie = null
   simulQr.limites = []
+  simulQr.limitesLues = []
   simulQr.refuser = []
   simulQr.lots = []
   simulQr.emailsSimples = []
@@ -65,6 +68,11 @@ export const mockCookies = () => ({
 export const mockLimites = () => ({
   checkRateLimit: vi.fn(async (cle: string) => {
     simulQr.limites.push(cle)
+    return !simulQr.refuser.some((p) => cle.startsWith(p))
+  }),
+  // Lecture d'un jeton sans le prendre : même réponse que checkRateLimit, rien n'entre dans simulQr.limites.
+  rateLimitDisponible: vi.fn(async (cle: string) => {
+    simulQr.limitesLues.push(cle)
     return !simulQr.refuser.some((p) => cle.startsWith(p))
   }),
   getClientIP: vi.fn(() => '203.0.113.7'),
