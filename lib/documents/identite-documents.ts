@@ -39,3 +39,21 @@ export function estSousCompteSociete(artisan: PorteurIdentite): boolean {
   const fiche = artisan?.fiche_societe_id
   return typeof fiche === 'string' && fiche !== '' && fiche !== artisan?.id
 }
+
+/**
+ * Colonnes de la fiche de sa société qu'un compte sans droit sur les devis et les factures reçoit du serveur
+ * (ficheEnTeteSeulement, lib/btp/titulaire-documents.ts) : de quoi afficher son entreprise, rien de son identité légale.
+ */
+export const CHAMPS_EN_TETE = ['id', 'user_id', 'company_name', 'logo_url', 'language', 'legal_form'] as const
+
+/**
+ * Vrai pour la fiche d'en-tête d'un salarié sans droit sur les documents (ouvrier, chef de chantier…) : le serveur ne
+ * lui a envoyé ni coordonnées, ni mentions légales, ni assurance, ni réglages. Un écran ne doit pas montrer ces valeurs
+ * absentes comme des champs vides de la société. Reconnue à ce qu'elle ne porte que les colonnes de l'en-tête et la
+ * fiche de la société (`fiche_societe_id`, posée par le tableau de bord).
+ */
+export function estFicheEnTeteSeulement(artisan: Artisan | null | undefined): boolean {
+  if (!artisan || !estSousCompteSociete(artisan)) return false
+  const recues = new Set<string>([...CHAMPS_EN_TETE, 'fiche_societe_id'])
+  return Object.keys(artisan).every((colonne) => recues.has(colonne))
+}

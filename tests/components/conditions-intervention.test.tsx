@@ -185,8 +185,17 @@ describe('carte « Visite et démarrage des travaux » de Mon profil', () => {
     h.lecture = { data: null, error: { code: 'PGRST116', message: 'aucune ligne' } }
     await afficherCarte('fr')
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Impossible de lire vos conditions actuelles')
+    expect(screen.getByRole('alert').textContent).toBe('Impossible de lire vos conditions actuelles. Rechargez la page avant de les modifier.')
     expect(screen.getByRole('button', { name: FR })).toBeDisabled()
+  })
+
+  it('fiche illisible en lecture seule (compte invité sans droit sur la fiche) : le constat seul, rien « à modifier »', async () => {
+    h.lecture = { data: null, error: { code: 'PGRST116', message: 'aucune ligne' } }
+    await act(async () => {
+      render(<LanguageProvider initialLocale="pt"><ConditionsInterventionCard isV5 lectureSeule ficheId={`fiche-${++numeroFiche}`} /></LanguageProvider>)
+    })
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Não foi possível ler as suas condições atuais.'))
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('colonne pas encore créée en base : formulaire vide, utilisable', async () => {

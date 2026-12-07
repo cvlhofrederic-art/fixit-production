@@ -444,6 +444,12 @@
 .set-layout .v5-fi { padding: 7px 10px; border-radius: 5px; font-size: 12px; background: #fff; color: #333; transition: border-color .15s; }
 .set-layout .v5-fi:focus { border-color: var(--v5-primary-yellow); box-shadow: 0 0 0 2px rgba(255,193,7,.12); }
 .set-layout .v5-fi::placeholder { color: #CCC; }
+/* Mon profil en lecture seule (compte invité BTP sans droit sur la fiche de sa société, 07/12/2026) : champs grisés.
+   Champs texte en readOnly (texte sélectionnable, IBAN copiable) ; listes désactivées, sans l'estompage de Safari iOS. */
+.set-lecture-seule .v5-fi:disabled, .set-lecture-seule .set-reponse-ta:disabled, .set-lecture-seule .v5-fi[readonly], .set-lecture-seule .set-reponse-ta[readonly] { background: #F5F5F5; color: #616161; }
+.set-lecture-seule .v5-fi:disabled, .set-lecture-seule .set-reponse-ta:disabled { cursor: not-allowed; opacity: 1; -webkit-text-fill-color: currentColor; }
+.set-lecture-seule .set-pay-item, .set-lecture-seule .set-zone-cb, .set-layout.set-lecture-seule input:disabled { cursor: not-allowed; }
+.set-lecture-seule .v5-tgl input:disabled + .sl { opacity: .38; cursor: not-allowed; }
 .set-layout .v5-fl { font-size: 12px; font-weight: 600; color: #444; margin-bottom: 3px; display: block; }
 .set-layout .v5-fg { margin-bottom: .75rem; }
 /* Primary yellow buttons — match HTML .set-btn-primary */

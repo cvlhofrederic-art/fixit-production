@@ -244,16 +244,19 @@ export function canWrite(permissions: Record<string, AccessLevel>, moduleId: str
 }
 
 /**
- * « Validation automatique des RDV » de Mon profil. Un compte invité d'une société BTP, sans fiche à lui, la change sur
- * la fiche de SA société, et le serveur ne l'y écrit qu'avec le module `settings` en FULL (peutModifierFicheSociete,
- * lib/btp/fiche-societe.ts, via /api/artisan-settings) : par défaut un co-gérant et la secrétaire, pas le comptable ni
- * les salariés de terrain. Jusqu'au 07/12/2026, l'interrupteur leur était proposé et chaque clic finissait en refus.
+ * Fiche affichée dans Mon profil : présentation, mentions légales, assurance, photo et logo, modes de paiement,
+ * réglages de l'agenda (« Validation automatique des RDV », réponse automatique), conditions et zones d'intervention.
+ * Un compte invité d'une société BTP, sans fiche à lui, y voit la fiche de SA société, et le serveur ne l'y écrit
+ * qu'avec le module `settings` en FULL (peutModifierFicheSociete, lib/btp/fiche-societe.ts : /api/artisan-settings,
+ * /api/save-logo, /api/artisan-payment-info) : par défaut un co-gérant et la secrétaire, pas le comptable ni les
+ * salariés de terrain. Sans ce droit, Mon profil s'affiche en lecture seule (07/12/2026) ; avant, chaque champ se
+ * modifiait et chaque enregistrement finissait en refus. Son mot de passe et son design restent à lui.
  * Les droits sont ceux du tableau de bord (usePermissions) : ceux du rôle d'abord, puis les dérogations du gérant à leur
  * arrivée (derniers droits connus sur ce navigateur, puis serveur). Une secrétaire à qui le gérant a fermé `settings`
- * peut donc voir l'interrupteur pendant cette lecture ; le serveur refuse toujours ce qui n'est pas permis. Tout autre
- * compte (artisan, gérant titulaire, invité qui a sa propre fiche) écrit sa propre fiche : toujours.
+ * peut donc voir la fiche modifiable pendant cette lecture ; le serveur refuse toujours ce qui n'est pas permis. Tout
+ * autre compte (artisan, gérant titulaire, invité qui a sa propre fiche) écrit sa propre fiche : toujours.
  */
-export function peutChangerValidationAuto(sousCompteSociete: boolean, permissions: Record<string, AccessLevel>): boolean {
+export function peutModifierFicheDeMonProfil(sousCompteSociete: boolean, permissions: Record<string, AccessLevel>): boolean {
   return !sousCompteSociete || canWrite(permissions, 'settings')
 }
 

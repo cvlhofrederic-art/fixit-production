@@ -699,10 +699,11 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
   })
 })
 
-// « Validation automatique des RDV » de Mon profil (07/12/2026) : un compte invité sans fiche à lui la change sur la
-// fiche de sa société, que le serveur n'écrit qu'avec le module `settings` en FULL. La page passe la règle
-// (peutChangerValidationAuto, lib/permissions.ts) à Mon profil, qui ne propose plus l'interrupteur sans ce droit.
-describe('tableau de bord — « Validation automatique des RDV » de Mon profil', () => {
+// Mon profil d'un compte invité sans fiche à lui (07/12/2026) : il y voit la fiche de sa société, que le serveur n'écrit
+// qu'avec le module `settings` en FULL. La page passe la règle (peutModifierFicheDeMonProfil, lib/permissions.ts) à Mon
+// profil, qui s'affiche en lecture seule sans ce droit : ni l'interrupteur « Validation automatique des RDV », ni champ
+// modifiable, ni bouton d'enregistrement (tests/components/mon-profil-lecture-seule.test.tsx).
+describe('tableau de bord — Mon profil modifiable ou en lecture seule', () => {
   /** Droits par défaut du rôle, ceux que usePermissions donne avant les dérogations du gérant. */
   const droitsDuRole = (role: ProTeamRole) => {
     const droits = getDefaultPermissionsForRole(role)
@@ -711,7 +712,7 @@ describe('tableau de bord — « Validation automatique des RDV » de Mon profil
       canAccess: (id: string) => canAccess(droits, id), canWrite: (id: string) => canWrite(droits, id),
     })
   }
-  const proposee = () => proprietesRecues(mocks.etat, 'SettingsSection')?.validationAutoModifiable
+  const modifiable = () => proprietesRecues(mocks.etat, 'SettingsSection')?.ficheModifiable
 
   it.each([
     ['OUVRIER', false],
@@ -720,21 +721,21 @@ describe('tableau de bord — « Validation automatique des RDV » de Mon profil
     ['COMPTABLE', false],
     ['SECRETAIRE', true],
     ['GERANT', true],
-  ] as const)('invité %s sans fiche à lui, ?p=settings : interrupteur proposé → %s', async (role, attendu) => {
+  ] as const)('invité %s sans fiche à lui, ?p=settings : Mon profil modifiable → %s', async (role, attendu) => {
     mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
     droitsDuRole(role)
     await ouvrir(utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' }), { adresse: 'p=settings' })
-    await waitFor(() => expect(proposee()).toBe(attendu))
+    await waitFor(() => expect(modifiable()).toBe(attendu))
   })
 
-  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui fait proposer l'interrupteur.
+  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui rend Mon profil modifiable.
   it.each([
     ['gérant titulaire', utilisateur('pro_societe')],
     ['invité qui a sa propre fiche', utilisateur('pro_societe', SALARIE_INVITE)],
     ['artisan', utilisateur('artisan')],
-  ])('%s, ?p=settings : interrupteur proposé', async (_cas, compte) => {
+  ])('%s, ?p=settings : Mon profil modifiable', async (_cas, compte) => {
     await ouvrir(compte, { adresse: 'p=settings' })
-    await waitFor(() => expect(proposee()).toBe(true))
+    await waitFor(() => expect(modifiable()).toBe(true))
   })
 })
 

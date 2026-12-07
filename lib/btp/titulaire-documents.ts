@@ -43,6 +43,7 @@ import { lirePerimetreBtp, niveauSur, type PerimetreBtp } from '@/lib/btp/perime
 import { logger } from '@/lib/logger'
 import type { AccessLevel } from '@/lib/permissions'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
+import { CHAMPS_EN_TETE } from '@/lib/documents/identite-documents'
 
 /** Les deux familles de documents, telles que les tables et les modules de permission les nomment. */
 export type FamilleDocument = 'devis' | 'factures'
@@ -128,12 +129,10 @@ export function ficheSansSecrets(fiche: Record<string, unknown>): Record<string,
 }
 
 /**
- * Ce qu'un compte sans droit sur les documents reçoit de la fiche : de quoi afficher son entreprise dans
- * l'application, et rien de l'identité légale qu'il n'imprimera jamais.
+ * La fiche réduite à l'en-tête d'écran (CHAMPS_EN_TETE, lib/documents/identite-documents.ts, où « Mon profil » la
+ * reconnaît) : ce qu'un compte sans droit sur les documents reçoit, de quoi afficher son entreprise dans l'application,
+ * et rien de l'identité légale qu'il n'imprimera jamais.
  */
-const CHAMPS_EN_TETE = ['id', 'user_id', 'company_name', 'logo_url', 'language', 'legal_form'] as const
-
-/** La fiche réduite à l'en-tête d'écran. */
 export function ficheEnTeteSeulement(fiche: Record<string, unknown>): Record<string, unknown> {
   const gardes = new Set<string>(CHAMPS_EN_TETE)
   return Object.fromEntries(Object.entries(fiche).filter(([nom]) => gardes.has(nom)))

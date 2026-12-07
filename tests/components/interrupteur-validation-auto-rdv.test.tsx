@@ -7,9 +7,10 @@
 // aucun style et le bouton n'avait pas de nom accessible. Pour l'artisan, c'est la seule commande web de ce réglage
 // (Horaires n'en a une que pour la société BTP). jsdom ne calcule pas la mise en page : le test vérifie le balisage que
 // la feuille dessine.
-// Compte invité d'une société BTP sans droit sur la fiche de sa société (`validationAutoModifiable` faux, règle dans
-// lib/permissions.ts) : ni l'interrupteur ni ses options, le serveur refusait chaque clic (07/12/2026). Ce que le
-// tableau de bord passe à Mon profil, compte par compte : tests/pro-dashboard/coquille-btp.test.tsx.
+// Compte invité d'une société BTP sans droit sur la fiche de sa société (`ficheModifiable` faux, règle dans
+// lib/permissions.ts) : ni l'interrupteur ni ses options, le serveur refusait chaque clic (07/12/2026) ; le reste de Mon
+// profil en lecture seule : tests/components/mon-profil-lecture-seule.test.tsx. Ce que le tableau de bord passe à Mon
+// profil, compte par compte : tests/pro-dashboard/coquille-btp.test.tsx.
 // Données fictives.
 import React from 'react'
 import fs from 'node:fs'
@@ -60,7 +61,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function afficherMonProfil(orgRole: string, langue: Langue, autoAccept: boolean, validationAutoModifiable?: boolean) {
+async function afficherMonProfil(orgRole: string, langue: Langue, autoAccept: boolean, ficheModifiable?: boolean) {
   const toggleAutoAccept = vi.fn()
   const proprietes: Proprietes = {
     artisan: ARTISAN, initials: 'ER', orgRole, settingsForm: FORMULAIRE, setSettingsForm: vi.fn(), savingSettings: false,
@@ -68,7 +69,7 @@ async function afficherMonProfil(orgRole: string, langue: Langue, autoAccept: bo
     profilePhotoFile: null, setProfilePhotoFile: vi.fn(), profilePhotoUploading: false, uploadDocument: vi.fn(),
     setProfilePhotoUploading: vi.fn(), uploadMsg: null, setUploadMsg: vi.fn(),
     // Absente des autres cas, comme chez l'appelant qui ne la passe pas : interrupteur proposé.
-    ...(validationAutoModifiable === undefined ? {} : { validationAutoModifiable }),
+    ...(ficheModifiable === undefined ? {} : { ficheModifiable }),
   }
   let rendu: ReturnType<typeof render> | undefined
   await act(async () => {
