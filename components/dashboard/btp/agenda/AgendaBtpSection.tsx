@@ -505,7 +505,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
   return (
     <div className="v5-fade agenda-btp">
-      <style>{`.agenda-btp button:focus-visible { outline: 2px solid #F57C00; outline-offset: 1px; }`}</style>
+      <style>{`.agenda-btp button:focus-visible { outline: 2px solid var(--tv-primary, #F57C00); outline-offset: 1px; }`}</style>
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h1>Agenda</h1>

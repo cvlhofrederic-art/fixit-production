@@ -60,3 +60,12 @@ node scripts/seo/pt-tests.mjs --mode controle --base http://localhost:3000 --tes
 La référence (`data/seo/reference-seo-pt.json`) est écrite par `--mode reference` : empreintes des sitemaps FR, mesures des 30 URL FR, règles robots hors PT. Elle ne doit être régénérée que si un changement FR voulu a eu lieu. Ses valeurs viennent du site audité : elle n'est écrite que si chacune a la forme et la taille attendues (`pt-audit/lib/reference.mjs` : clés connues, statut HTTP entier, textes d'au plus 2 048 caractères sans caractère de contrôle, empreintes SHA-256) ; sinon le script s'arrête sans rien écrire, en nommant la valeur fautive.
 
 Précaution : le CDN garde les pages SEO en cache 1 h (`Cache-Control: public, s-maxage=3600`) ; après une mise en production, attendre l'expiration ou purger avant de lancer `--mode controle`.
+
+## Base géographique d’Águeda : `agueda-localidades.mjs`
+
+```bash
+node scripts/seo/agueda-localidades.mjs             # régénère data/seo/agueda-localidades.json et affiche les points à vérifier
+node scripts/seo/agueda-localidades.mjs --verifier  # échoue si le fichier versionné ne correspond plus aux sources (test Vitest)
+```
+
+Fusionne les instantanés de `docs/seo/agueda-localidades/fontes/` (Câmara, CTT, OpenStreetMap, Wikipédia, liste du propriétaire) en une base des localités du concelho d’Águeda : freguesias actuelles et historiques, codes postaux, coordonnées, sources, état de vérification. Aucune page par localité ; méthode, comptes et mise à jour dans `docs/seo/agueda-localidades/README.md`.

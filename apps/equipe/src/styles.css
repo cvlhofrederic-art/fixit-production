@@ -1,0 +1,609 @@
+/* Présentation de l'application des salariés, au design de la maquette « Vitfix Pro Painel » (demande du
+   06/12/2026 : le tableau de bord pro a pris ce design, l'appli des salariés le prend aussi). Les jetons sont ceux
+   du thème du site (app/(commun)/pro/dashboard/design-nouveau.css) : fond gris clair, cartes blanches de 20 px
+   d'arrondi sans bordure, boutons en pilule, jaune #FFD200 en accent, noir #0D0D0D pour la marque.
+
+   Ce qui NE vient PAS de la maquette, et pourquoi — l'appli est tenue d'une main sur un chantier, avec des gants :
+     • corps à 17 px (la maquette, faite pour un écran d'ordinateur, descend à 14) ;
+     • boutons de 56 px et cibles de 44 px au moins (recommandation d'Apple), pas les 38 px du bureau ;
+     • le menu noir à pleine hauteur devient une barre de marque : un téléphone n'a pas de menu latéral ;
+     • mode sombre gardé (la maquette n'en a pas) : un salarié qui pointe à la nuit tombée ne doit pas recevoir un
+       écran blanc en pleine figure. Il reprend les noirs de la maquette plutôt que d'inventer les siens.
+
+   Les marges de sécurité (env(safe-area-inset-*)) tiennent compte de l'encoche et de la barre du bas de l'iPhone :
+   index.html déclare viewport-fit=cover. La barre de marque ne passe JAMAIS sous l'encoche : la barre d'état suit
+   l'apparence du téléphone (StatusBar style DEFAULT) et son heure, sombre en mode clair, serait illisible sur noir. */
+
+/* ── Polices ──────────────────────────────────────────────────────────────
+   Les mêmes fichiers que le site (public/fonts/design-nouveau), recopiés ici parce que ce sous-projet est bâti par
+   Vite, qui ne sert pas le public/ du site. Licence SIL Open Font License 1.1 : les textes vivent dans
+   apps/equipe/public/LICENCES/, que Vite recopie dans dist/ — l'OFL demande que la licence accompagne la police
+   partout où elle est redistribuée, donc aussi dans le binaire envoyé à l'App Store.
+   Elles sont DANS le binaire : aucun appel réseau au lancement, donc rien à attendre sur un chantier sans réseau.
+   Police de secours ajustée sur Arial (mêmes valeurs que next/font) : le texte ne saute pas à l'arrivée de la
+   vraie — sur iOS 16.4 et au-delà, qui gère ces descripteurs. En dessous Safari les ignore ; le saut reste de
+   toute façon imperceptible, les polices étant dans le binaire, sans attente de réseau. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./polices/plus-jakarta-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./polices/plus-jakarta-sans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  src: local('Arial');
+  ascent-override: 98.88%;
+  descent-override: 21.15%;
+  line-gap-override: 0%;
+  size-adjust: 104.98%;
+}
+@font-face {
+  font-family: Archivo;
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  src: url('./polices/archivo-italic-900-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ── Jetons de la maquette ────────────────────────────────────────────────── */
+
+:root {
+  --jaune: #ffd200;
+  --jaune-doux: #fff5c4;
+  --encre: #0d0d0d;
+  --encre-douce: #4d4d4a;
+  /* La maquette pose son gris le plus pâle à #8A8A85 : 3,2:1 sur le fond, sous le minimum de 4,5:1 exigé pour du
+     texte courant. Sur un écran d'ordinateur à l'abri, cela passe ; sur un téléphone en plein soleil, non.
+     #6b6b66 garde les trois niveaux de gris de la maquette et atteint 5,1:1 sur le fond, 5,4:1 sur une carte. */
+  --encre-tres-douce: #6b6b66;
+  --fond: #f7f7f5;
+  --carte: #ffffff;
+  --bord: #e4e4df;
+  /* Limite des cartes : rien en mode clair (l'ombre suffit sur le fond gris), un filet en mode sombre, où
+     l'ombre ne se voit pas. Un jeton plutôt qu'une règle, pour que le vert « sur place » et le jaune
+     « en cours » continuent de l'emporter (.carte-sur-place / .carte-en-cours, même spécificité, plus bas). */
+  --carte-bord: transparent;
+  --noir: #0d0d0d;
+  --noir-encre: #ffffff;
+  --vert: #19793c;
+  --rouge: #c0262d;
+  --rayon: 20px;
+  --rayon-petit: 14px;
+  /* Ombre des cartes de la maquette : à peine une épaisseur, pas un relief. */
+  --ombre-carte: 0 1px 2px rgba(13, 13, 13, 0.03);
+  /* Texte posé sur le jaune : toujours sombre, même en mode sombre (où --encre devient presque blanc). */
+  --encre-sur-jaune: #0d0d0d;
+  /* Anneau de mise au point de la maquette : à l'encre sur les fonds clairs, jaune sur la marque noire. */
+  --focus: #0d0d0d;
+  --police: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  --police-marque: Archivo, 'Arial Black', Impact, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--fond);
+  color: var(--encre);
+  font-family: var(--police);
+  /* 17 px : la maquette descend à 14, mais elle est faite pour un écran d'ordinateur tenu à 60 cm. */
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  /* Pas de sélection ni de loupe sur un écran que l'on touche avec des gants. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Les feuilles de style des navigateurs posent `font` — donc `font-family` — sur les contrôles de formulaire :
+   sans `inherit` ici, boutons, onglets et liens-boutons retombent sur la police du système. Mesuré le 06/12/2026
+   dans un navigateur WebKit : « Arial » sur .bouton et .lien, Plus Jakarta Sans partout ailleurs. Le site échappe
+   au défaut par le preflight de Tailwind (`font: inherit`), que ce sous-projet bâti par Vite n'a pas. */
+input,
+button {
+  font-family: inherit;
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ecran {
+  min-height: 100vh;
+  padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 20px);
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.ecran-attente {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--encre-douce);
+}
+
+/* ── Marque ──────────────────────────────────────────────────────────────
+   Le menu noir de la maquette, réduit à ce qu'un téléphone peut en porter : le bloc noir et le logo VIT/FIX.
+   Arrondi comme une carte, et non collé aux bords, pour laisser la barre d'état sur le fond clair. */
+
+.marque {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* `flex: none` : la barre garde ses 76 px quoi qu'il arrive. Mesuré le 06/12/2026 : rien ne la comprimerait
+     aujourd'hui, car `.ecran` porte `min-height: 100vh` et jamais `height`, donc le conteneur grandit avec son
+     contenu et aucun enfant n'est rogné. C'est une garde pour le jour où un écran contraindrait sa hauteur. */
+  flex: none;
+  height: 76px;
+  border-radius: var(--rayon);
+  background: var(--noir);
+}
+
+.ecran-attente .marque,
+.ecran-connexion .marque {
+  align-self: stretch;
+}
+
+.marque-logo {
+  font-family: var(--police-marque);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  color: var(--noir-encre);
+  white-space: nowrap;
+}
+
+.marque-logo b {
+  font-weight: inherit;
+  color: var(--jaune);
+}
+
+/* ── Connexion ───────────────────────────────────────────────────────────── */
+
+.ecran-connexion {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+}
+
+.connexion-entete h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.connexion-sous-titre {
+  margin: 6px 0 0;
+  font-size: 15.5px;
+  color: var(--encre-tres-douce);
+}
+
+.connexion-formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Le petit libellé en capitales de la maquette (titres de groupe du menu, en-têtes de la recherche rapide). */
+.champ-libelle {
+  /* 13,5 px et non les 12,5 de la maquette : en capitales très espacées, sur un écran tenu à bout de bras. */
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--encre-tres-douce);
+}
+
+.champ input {
+  /* 17 px minimum : en dessous, iOS agrandit la page à la mise au point du champ. */
+  font-size: 17px;
+  padding: 15px 16px;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon-petit);
+  background: var(--carte);
+  color: var(--encre);
+}
+
+/* Mise au point de la maquette : le bord passe à l'encre, entouré du jaune pâle. */
+.champ input:focus {
+  outline: none;
+  border-color: var(--encre);
+  /* Ce qui signale la mise au point, c'est le bord passé à l'encre : #0d0d0d sur le blanc du champ, 19,4:1. Le
+     halo jaune est l'ornement de la maquette et ne porte rien à lui seul (1,45:1) ; jaune franc tout de même, le
+     jaune pâle #fff5c4 ne se voyant pas du tout (1,03:1). */
+  box-shadow: 0 0 0 3px var(--jaune);
+}
+
+.champ input:focus-visible {
+  outline: none;
+}
+
+.connexion-aide {
+  margin: 0;
+  font-size: 15px;
+  color: var(--encre-tres-douce);
+}
+
+.connexion-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+/* ── Boutons et liens ────────────────────────────────────────────────────── */
+
+.bouton {
+  font-size: 18px;
+  font-weight: 700;
+  padding: 16px 22px;
+  border: none;
+  /* Pilule : la forme des boutons de la maquette. */
+  border-radius: 999px;
+  /* 44 px : taille de cible recommandée par Apple ; 56 ici, le doigt porte un gant. */
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.bouton-principal {
+  background: var(--jaune);
+  color: var(--encre-sur-jaune);
+}
+
+.bouton-principal:disabled {
+  opacity: 0.6;
+}
+
+.bouton-principal:not(:disabled):active {
+  background: #f0c400;
+}
+
+.bouton-depart {
+  background: var(--encre);
+  color: #ffffff;
+}
+
+.bouton-depart:not(:disabled):active {
+  background: #2d2d2b;
+}
+
+/* Lien de la maquette : le texte lui-même souligné de jaune, et une cible de 44 points autour. */
+.lien {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0;
+  /* Cible d'au moins 44 x 44 points (recommandation d'Apple) : la hauteur seule laissait « Sair » trop étroit. */
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--encre);
+  text-decoration: underline;
+  text-decoration-color: var(--jaune);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.lien:disabled {
+  opacity: 0.6;
+}
+
+/* ── Onglets ─────────────────────────────────────────────────────────────── */
+
+/* Deux pilules dans une pilule : la forme des onglets de la maquette. */
+.onglets {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0 18px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--carte);
+  box-shadow: var(--ombre-carte);
+}
+
+.onglet {
+  flex: 1;
+  padding: 12px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 700;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+.onglet-actif {
+  background: var(--jaune);
+  color: var(--encre-sur-jaune);
+}
+
+/* ── Cartes et listes ────────────────────────────────────────────────────── */
+
+.entete {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.entete h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.carte {
+  background: var(--carte);
+  /* Bordure toujours là plutôt qu'absente : une carte qui change d'état garde exactement la même taille. */
+  border: 2px solid var(--carte-bord);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre-carte);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.carte-sur-place {
+  border-color: var(--vert);
+}
+
+.carte-en-cours {
+  border-color: var(--jaune);
+}
+
+.carte-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.carte-detail {
+  margin: 0;
+  color: var(--encre-douce);
+  font-size: 15.5px;
+  /* L'adresse d'une obra se copie (pour la coller dans un GPS). */
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Distance et « sur place » : la pastille verte de la maquette. */
+.carte-distance {
+  margin: 0;
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #e4f3e9;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--vert);
+}
+
+.bloc {
+  margin-top: 26px;
+}
+
+.bloc-titre {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--encre-tres-douce);
+}
+
+.pointages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Une ligne d'historique tient sur deux rangs : le jour et le chantier, puis les heures en dessous. Sur 375 px,
+   tout sur un rang écrasait le nom du chantier à deux ou trois caractères par ligne. */
+.pointage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 14px 16px;
+  background: var(--carte);
+  border: none;
+  border-radius: var(--rayon-petit);
+  box-shadow: var(--ombre-carte);
+  font-size: 15px;
+}
+
+.pointage-date {
+  font-weight: 800;
+}
+
+.pointage-chantier {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--encre-douce);
+}
+
+.pointage-heures {
+  /* `flex: 1 0 100%` : toujours son propre rang, pour que les heures restent alignées d'une ligne à l'autre. */
+  flex: 1 0 100%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Messages ────────────────────────────────────────────────────────────── */
+
+.message {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: var(--rayon-petit);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.message-erreur {
+  background: #fdecec;
+  color: var(--rouge);
+}
+
+.message-attention {
+  background: var(--jaune-doux);
+  color: #7a5900;
+}
+
+.message-info {
+  background: var(--carte);
+  box-shadow: var(--ombre-carte);
+  color: var(--encre-douce);
+}
+
+.message-discret {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 500;
+  color: var(--encre-tres-douce);
+  font-size: 15px;
+}
+
+/* ── Pied ────────────────────────────────────────────────────────────────── */
+
+.pied {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--bord);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+/* ── Mode sombre ─────────────────────────────────────────────────────────── */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --encre: #f2f2f0;
+    --encre-douce: #b4b4ae;
+    --encre-tres-douce: #8f8f8a;
+    --fond: #141413;
+    --carte: #1f1f1e;
+    --bord: #34342f;
+    /* Le noir de la marque reste celui de la maquette. Sur le fond sombre il ne s'en détache plus (1,06:1) :
+       c'est le filet ci-dessous qui en marque la limite, et le logo blanc et jaune y reste parfaitement lisible. */
+    --noir: #0d0d0d;
+    /* Vert lisible sur fond sombre (contraste ≥ 4,5:1 sur --carte ; #19793c n'atteint que 2,0:1). */
+    --vert: #6fdc8c;
+    --ombre-carte: none;
+    --focus: #ffd200;
+    /* Sans ombre, une carte #1f1f1e sur un fond #141413 ne se distingue plus (1,12:1) : elle prend un filet.
+       Pas `--bord` : il ne ferait que 1,32:1 contre l'intérieur de la carte et 1,47:1 contre le fond, quand une
+       limite qui porte du sens demande 3:1 (WCAG 1.4.11). Ce gris-ci donne 3,08:1 sur la carte et 3,44:1 sur le
+       fond. Mesuré le 06/12/2026. */
+    --carte-bord: #6b6b66;
+  }
+
+  .champ input:focus {
+    border-color: var(--jaune);
+    box-shadow: 0 0 0 3px rgba(255, 210, 0, 0.22);
+  }
+
+  .bouton-depart {
+    background: #3a3a37;
+  }
+
+  .bouton-depart:not(:disabled):active {
+    background: #4a4a46;
+  }
+
+  /* Ce qui n'a que l'ombre pour se détacher reçoit le même filet que les cartes, et pour la même raison. Les
+     cartes passent par --carte-bord, pour que le vert « sur place » et le jaune « en cours » l'emportent encore
+     (même spécificité, bloc plus bas). */
+  .pointage,
+  .message-info,
+  .onglets,
+  .marque {
+    border: 1px solid var(--carte-bord);
+  }
+
+  .message-erreur {
+    background: #3a1a17;
+    color: #ff9b92;
+  }
+
+  .message-attention {
+    background: #3a2e12;
+    color: #ffd27a;
+  }
+
+  .carte-distance {
+    background: rgba(111, 220, 140, 0.16);
+  }
+}
+
+/* ── Mouvements réduits ──────────────────────────────────────────────────── */
+
+/* Aucune règle de cette feuille n'anime ni ne fait transiter quoi que ce soit : ce bloc ne change donc rien à
+   l'écran aujourd'hui. Il est gardé comme garde-fou pour le jour où une transition sera ajoutée. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
