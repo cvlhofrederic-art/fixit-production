@@ -81,6 +81,6 @@ export function controlerSaisieArrete(valeurs: ValeursArrete, aujourdhui: string
   if (refusDate) return { erreur: refusDate }
   const soldeBanqueCentimes = soldeSaisiVersCentimes(valeurs.soldeBanque)
   if (soldeBanqueCentimes === null)
-    return { erreur: 'Solde banque illisible : montant en euros attendu (ex. 1 234,56 ; négatif pour un découvert).' }
+    return { erreur: 'Solde banque illisible : montant en euros attendu (ex. 1\u00A0234,56 ; négatif pour un découvert).' }
   return { saisie: { dateArrete: valeurs.date, soldeBanqueCentimes } }
 }

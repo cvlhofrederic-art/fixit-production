@@ -332,7 +332,7 @@ export function OrdonnancesMissionsModule() {
                             h: 'Motifs',
                           },
                           {
-                            li: 'Redressement en cours, dette ramenée à 34 800 €',
+                            li: 'Redressement en cours, dette ramenée à 34\u00A0800 €',
                           },
                           {
                             li: 'Travaux non achevés',

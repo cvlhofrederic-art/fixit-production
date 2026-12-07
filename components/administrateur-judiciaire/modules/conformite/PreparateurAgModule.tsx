@@ -22,7 +22,7 @@ interface CoproDossierAg {
 const DOSSIER_AG_DEMO: CoproDossierAg = {
   nom: 'Résidence Le Méridien',
   rg: '26/00892',
-  budget: '142 000 €',
+  budget: '142\u00A0000 €',
 }
 
 /** Étape de préparation d'une AG : [identifiant, libellé, ton] (rust = critique, gold = clé, sage = standard). */

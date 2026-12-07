@@ -51,9 +51,9 @@ interface SyntheseRapportMensuel {
 /** Sans copropriété choisie : cumul des quatre copropriétés de démonstration, comme dans la maquette. */
 const SYNTHESE_CUMULEE: SyntheseRapportMensuel = {
   perimetre: '4 copropriétés',
-  budget: '490 000 €',
-  depenses: '307 600 €',
-  impayes: '65 010 €',
+  budget: '490\u00A0000 €',
+  depenses: '307\u00A0600 €',
+  impayes: '65\u00A0010 €',
   faits: FAITS_MARQUANTS_RAPPORT.map(([, texte]) => texte),
 }
 
