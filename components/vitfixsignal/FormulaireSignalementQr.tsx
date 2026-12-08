@@ -30,7 +30,7 @@
 
 import { useId, useRef, useState, type InputHTMLAttributes } from 'react'
 import { TYPES_PROBLEME, ZONES_COMMUNES, remplir, type TextesCopro } from '@/lib/coproprietaire/textes'
-import { proposerConstatDdeQr } from '@/lib/vitfixsignal/constat-dde'
+import { propositionSinistreQr, type PropositionSinistreQr } from '@/lib/vitfixsignal/constat-dde'
 import type { LangueSignalementQr, PrioriteSignalementQr, SignalementSemblableQr } from '@/lib/vitfixsignal/types'
 import { mentionInformationQr, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { envoyerSignalementQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
@@ -55,11 +55,18 @@ export interface ConfirmationSignalementQr {
   priorite: PrioriteSignalementQr
   /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
   dejaSignale?: SignalementSemblableQr | null
-  /** Vrai si le signalement parle d'un dégât des eaux (fuite, infiltration…) : la confirmation propose le constat amiable. */
-  constatDde?: boolean
-  /** Prénom et nom du déclarant, repris dans le constat amiable proposé. */
+  /**
+   * Document proposé sur la confirmation : constat amiable (dégât des eaux) ou déclaration de sinistre (incendie…) ;
+   * null : aucun.
+   */
+  sinistre?: PropositionSinistreQr | null
+  /** Saisie du déclarant reprise dans le document proposé (sur son appareil seulement). */
   prenom?: string
   nom?: string
+  batiment?: string
+  etage?: string
+  numLot?: string
+  description?: string
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -212,9 +219,13 @@ export default function FormulaireSignalementQr({
       email: saisie.email,
       priorite: saisie.priorite,
       dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
-      constatDde: proposerConstatDdeQr({ type: valeurs.type, description: valeurs.description }),
+      sinistre: propositionSinistreQr({ type: valeurs.type, description: valeurs.description }),
       prenom: saisie.prenom,
       nom: saisie.nom,
+      batiment: saisie.batiment,
+      etage: saisie.etage,
+      numLot: saisie.numLot,
+      description: saisie.description,
     })
   }
 

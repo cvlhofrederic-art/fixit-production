@@ -30,7 +30,8 @@ import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsig
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { Bouton, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
 import {
-  ADRESSE_CONSTAT_DDE, CLE_PREREMPLISSAGE_CONSTAT_DDE, LIEN_APPLI_CONSTAT_DDE, TEXTES_CONSTAT_DDE, preremplissageConstatDde,
+  ADRESSE_CONSTAT_DDE, ADRESSE_DECLARATION_SINISTRE, CLE_PREREMPLISSAGE_CONSTAT_DDE, LIEN_APPLI_CONSTAT_DDE, TEXTES_CONSTAT_DDE,
+  TEXTES_DECLARATION_SINISTRE, preremplissageConstatDde,
 } from '@/lib/vitfixsignal/constat-dde'
 import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
@@ -78,14 +79,17 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
   const enHaut = () => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
   }
-  // Constat amiable proposé après un dégât des eaux : la page du constat (même origine) reprend le signalement.
+  // Constat amiable (dégât des eaux) ou déclaration de sinistre proposés : la page (même origine) reprend le signalement.
   const ouvrirConstat = () => {
-    if (!confirmation) return
+    if (!confirmation?.sinistre) return
     try {
       const donnees = preremplissageConstatDde({
+        proposition: confirmation.sinistre,
         adresse: adresse.etat === 'proposee' ? adresse.adresse : copropriete.adresse,
         dateIso: confirmation.date, prenom: confirmation.prenom ?? '', nom: confirmation.nom ?? '',
-        telephone: confirmation.telephone, numero: confirmation.numero, logo,
+        telephone: confirmation.telephone, numero: confirmation.numero, email: confirmation.email,
+        batiment: confirmation.batiment, etage: confirmation.etage, numLot: confirmation.numLot,
+        description: confirmation.description, logo,
       })
       window.localStorage.setItem(CLE_PREREMPLISSAGE_CONSTAT_DDE, JSON.stringify(donnees))
     } catch (e) {
@@ -127,7 +131,7 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
               )}
             </div>
             {confirmation.priorite === 'urgente' && <ConsigneSecoursUrgenteQr tq={tq} className="mt-4" />}
-            {confirmation.constatDde && langue === 'fr' && (
+            {confirmation.sinistre?.document === 'constat-dde' && langue === 'fr' && (
               <Encadre ton="info" className="mt-4">
                 <p className="font-semibold text-[#0D0D0D]">{TEXTES_CONSTAT_DDE.titre}</p>
                 <p className="mt-1 text-[#333333]">{TEXTES_CONSTAT_DDE.texte}</p>
@@ -144,6 +148,16 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
                     <span className="block text-sm">{TEXTES_CONSTAT_DDE.appliNote}</span>
                   </p>
                 )}
+              </Encadre>
+            )}
+            {confirmation.sinistre?.document === 'declaration' && langue === 'fr' && (
+              <Encadre ton="info" className="mt-4">
+                <p className="font-semibold text-[#0D0D0D]">{TEXTES_DECLARATION_SINISTRE.titre}</p>
+                <p className="mt-1 text-[#333333]">{TEXTES_DECLARATION_SINISTRE.texte}</p>
+                <a href={ADRESSE_DECLARATION_SINISTRE} target="_blank" rel="noopener" onClick={ouvrirConstat}
+                  className="mt-3 inline-block font-semibold text-[#0D0D0D] underline underline-offset-4">
+                  {TEXTES_DECLARATION_SINISTRE.bouton}
+                </a>
               </Encadre>
             )}
             <div className="mt-5">

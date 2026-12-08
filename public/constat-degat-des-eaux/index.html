@@ -1028,7 +1028,7 @@ SCREENS.home = function () {
   } else {
     h += '<div class="card soft" style="margin-top:16px"><h3>Créez votre compte gratuit</h3><p class="small">Facultatif : retrouvez vos constats sur n’importe quel téléphone et faites remplir l’autre partie par un lien.</p><div class="row2"><button class="btn primary" data-act="login" data-arg="create">Créer mon compte</button><button class="btn ghost" data-act="login" data-arg="login">Me connecter</button></div></div>';
   }
-  var pf = getPrefill();
+  var pf = getPrefill(); if (pf && pf.doc === 'decl') pf = null;
   if (pf) h += '<div class="card acc" style="margin-top:12px"><b>Suite de votre signalement' + (pf.ref ? ' ' + esc(pf.ref) : '') + '</b><p class="small" style="margin:6px 0 0">L’adresse' + (pf.nom ? ', vos coordonnées' : '') + (pf.photo ? ' et la photo' : '') + ' seront reprises dans le constat. Choisissez plus bas d’où vient l’eau.</p></div>';
   if (filled('constat')) {
     var dd = ST.constat.d.s_date ? fr(ST.constat.d.s_date) : frTs(ST.constat.created);
@@ -1100,7 +1100,7 @@ function startConstat(k) {
 /* Données reprises d'un signalement Vitfix Signal (même appareil) */
 function getPrefill() { var p = LS.get('cdde.prefill', null); return p && p.from === 'signal' && Date.now() - (p.ts || 0) < 7 * 864e5 ? p : null; }
 function applyPrefill(d) {
-  var p = getPrefill(); if (!p) return;
+  var p = getPrefill(); if (!p || p.doc === 'decl') return;
   var me = (d.me || 'A').toLowerCase();
   if (p.s_adr) d.s_adr = p.s_adr;
   if (p.s_date) d.s_date = p.s_date;
@@ -1111,6 +1111,24 @@ function applyPrefill(d) {
   if (p.ref) d.signalRef = p.ref;
   if (p.logo) LS.set('cdde.cabinet', { logo: p.logo, alt: p.logoAlt || '' });
   LS.del('cdde.prefill');
+}
+/* Déclaration de sinistre reprise d'un signalement Vitfix Signal (incendie et autres sinistres) */
+function applyPrefillDecl() {
+  var p = getPrefill(); if (!p || p.doc !== 'decl') return;
+  if (filled('decl')) ST.decl = blank();
+  var d = ST.decl.d;
+  if (p.d_type) d.d_type = p.d_type;
+  if (p.s_date) d.d_date = p.s_date;
+  if (p.nom) d.d_nom = p.nom;
+  if (p.s_adr) d.d_adr = p.s_adr + (p.complement ? '\n' + p.complement : '');
+  if (p.tel) d.d_tel = p.tel;
+  if (p.mail) d.d_mail = p.mail;
+  if (p.recit) d.d_recit = p.recit;
+  if (p.ref) d.signalRef = p.ref;
+  if (!d.sig_date) d.sig_date = today();
+  if (p.logo) LS.set('cdde.cabinet', { logo: p.logo, alt: p.logoAlt || '' });
+  LS.del('cdde.prefill');
+  ST.decl.step = 0; save('decl', true);
 }
 
 /* ---------- Formulaire (moteur commun) ---------- */
@@ -1862,6 +1880,7 @@ function track(screen, doc) {
   if (q.get('lien')) { recvLoad(q.get('lien')); return; }
   var m = q.get('mode'), map = { constat: 'constat', decl: 'decl', contest: 'contest' };
   if (map[m]) {
+    if (m === 'decl') applyPrefillDecl();
     S.doc = map[m]; S.screen = 'form';
     if (m === 'constat' && !ST.constat.d.sig_date) ST.constat.d.sig_date = today();
     if (m !== 'constat' && !ST[m].d.sig_date) ST[m].d.sig_date = today();
