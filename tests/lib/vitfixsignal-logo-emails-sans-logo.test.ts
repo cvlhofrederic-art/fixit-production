@@ -128,19 +128,19 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
           "destinataire": "administrateur",
           "html": "e183d1d2ea71d413bb13a534d014a5270e0b4b1e6c4aa4094902d4b8a93db574",
           "longueur": 5651,
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
         {
           "destinataire": "gestionnaire",
           "html": "376dfa0c204ae9b1e52509fee1374e39e7a147ce127c91459b56e49fd1a8235d",
           "longueur": 5638,
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
         {
           "destinataire": "saisi",
           "html": "9327c2fb12884b4fc6881feb1ab484c51599a3fbd550b884a22ccb28500f88ad",
           "longueur": 5348,
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
         },
       ]
     `)
@@ -160,7 +160,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
         {
           "html": "e306e8ebc78ff02b7adfc5d33d1bac4b9857709f6d894f6de1fb5800193f7c68",
           "replyTo": "declarant@exemple.test",
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [
             {
               "name": "type",
@@ -172,7 +172,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
         {
           "html": "87cde1468218804f680487740ce747a1c9ee3da00975fa05a467e225c8aaf6e2",
           "replyTo": "declarant@exemple.test",
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [
             {
               "name": "type",
@@ -184,7 +184,7 @@ describe('e-mails de signalement aux destinataires : HTML d’avant le logo (un 
         {
           "html": "00ad914c7bab498d3ecc72399c650e6722cf3f86765f9e63e030350c2fae991d",
           "replyTo": "declarant@exemple.test",
-          "subject": "[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
+          "subject": "[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Résidence Exemple — lot 12",
           "tags": [
             {
               "name": "type",

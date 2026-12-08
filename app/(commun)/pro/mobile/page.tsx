@@ -10,6 +10,7 @@ import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
+import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -833,6 +834,7 @@ export default function MobileDashboard() {
   const [savingMotif, setSavingMotif] = useState(false)
   const [serviceRanges, setServiceRanges] = useState<Record<string, { priceMin: number; priceMax: number; durationEstimate?: string; pricingUnit?: string }>>({})
   const [autoAccept, setAutoAccept] = useState(false)
+  const ecritureValidationAuto = useRef(false)
   const [dayServices, setDayServices] = useState<Record<string, string[]>>({})
   const [artisanNotifs, setArtisanNotifs] = useState<{ id: string; title: string; body: string; type: string; read: boolean; created_at: string; data_json?: Record<string, unknown> }[]>([])
   const [notifToast, setNotifToast] = useState<{ title: string; body: string; type?: string; data_json?: Record<string, unknown> } | null>(null)
@@ -1409,11 +1411,20 @@ export default function MobileDashboard() {
     setMsgSending(false)
   }
 
+  // « Validation automatique des RDV » : jusqu'au 06/12/2026, l'interrupteur basculait avant l'écriture, dont le
+  // résultat n'était pas lu (un refus ou une coupure du réseau le laissaient basculé, rien d'enregistré, sans un mot).
+  // Il ne bascule plus qu'une fois la valeur enregistrée ; un échec se dit dans la langue de l'écran. Écriture commune
+  // avec le tableau de bord (lib/agenda/validation-automatique.ts). Pendant l'écriture, un toucher de plus est ignoré :
+  // des touchers rapprochés sur une réponse lente pouvaient laisser l'écran sur une autre valeur que la dernière
+  // enregistrée.
   const toggleAutoAccept = async () => {
-    const v = !autoAccept
-    setAutoAccept(v)
-    if (artisan) {
-      await supabase.from('profiles_artisan').update({ auto_accept: v }).eq('id', artisan.id)
+    if (!artisan || ecritureValidationAuto.current) return
+    ecritureValidationAuto.current = true
+    try {
+      const v = !autoAccept
+      if (await enregistrerValidationAuto(artisan.id, v, locale === 'pt')) setAutoAccept(v)
+    } finally {
+      ecritureValidationAuto.current = false
     }
   }
 

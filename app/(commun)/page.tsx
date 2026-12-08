@@ -31,9 +31,11 @@ const hrefServicePt = (slug: string, searchPath: string, isPt: boolean) =>
 interface HomePageProps {
   /** Villes PT couvertes (passées par app/pt/page.tsx depuis lib/data/seo-pages-data.ts). */
   cidadesPt?: { name: string; slug: string; population: number }[]
+  /** Phrase de zone de la grille PT (lib/seo/pt-meta.ts, concelhosDaGrelha), calculée côté serveur. */
+  zonaPt?: string
 }
 
-export default function HomePage({ cidadesPt = [] }: HomePageProps) {
+export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps) {
   const router = useRouter()
   const { t } = useTranslation()
   const locale = useLocale()
@@ -719,7 +721,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
               Disponível nestas cidades
             </h2>
             <p style={{ color: '#6b7280', textAlign: 'center', marginBottom: '2rem' }}>
-              Profissionais verificados em {cidadesPt.length} concelhos dos distritos do Porto, Braga e Aveiro
+              {zonaPt}
             </p>
             {/* Phase 1 SEO PT (point 1.8) : les 22 villes couvertes viennent de lib/data/seo-pages-data.ts
                 (plus 12 villes codées en dur) et l'accueil lie le hub /pt/cidade/. */}

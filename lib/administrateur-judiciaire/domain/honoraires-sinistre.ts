@@ -56,13 +56,18 @@ export { SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE }
  *   acte rémunéré hors droits fixes et proportionnels (arrêté du 8 octobre 2015, art. 14, qui ne donne aucune liste de
  *   diligences). Ceci corrige la tranche 42 et la ligne 66 du bilan (« aucune base ») : il y a une base, mais le juge fixe
  *   les acomptes et arrête la rémunération (D. 1967 art. 61-1-5, II et III). 🔵 Donc AUCUN élément « A facturer » au
- *   syndicat : un signalement « à soumettre au juge ». La désignation de l'AP met fin au contrat de syndic (annexe 1,
+ *   syndicat : un signalement « à soumettre au juge » (et, depuis la décision du 30/11/2026, F7, un élément « Contrôle
+ *   coûts », jamais facturé). La désignation de l'AP met fin au contrat de syndic (annexe 1,
  *   point 10 ; L. 1965 art. 29-1, I, al. 2) : ni son coût horaire, ni son forfait (7.1.1), ni l'annexe 2 ne s'appliquent.
  * - 🟢 Copropriété de 500 lots et plus : « par dérogation aux articles 4 à 15 », l'entière rémunération de l'AP est
  *   fixée par le juge en fonction des frais engagés et des diligences accomplies (arrêté du 8 octobre 2015, art. 3) :
  *   l'art. 14 et son exclusion de la déclaration ne s'appliquent pas. Cadre « rémunération fixée par le juge ». 🔵 Aucun
- *   élément, aucune diligence refusée ; les frais aussi sont signalés, puisque le juge en tient compte. 🔵 Le seuil se
- *   compare au nombre de lots de la copropriété passé par l'appelant (l'article ne distingue pas les lots).
+ *   élément facturable (F7 : un élément « Contrôle coûts »), aucune diligence refusée ; les frais aussi sont signalés,
+ *   puisque le juge en tient compte. 🟢 Le seuil se compare au nombre de lots de la copropriété passé par l'appelant :
+ *   les lots « définis au règlement de copropriété ou à l'état descriptif de division, quelle que soit leur
+ *   consistance » (Cass. 3e civ., 4 décembre 2025, n° 23-21.525, publié au Bulletin, lu sur Légifrance le 02/12/2026 :
+ *   659 lots au règlement, 282 gérés selon l'administrateur provisoire, la rémunération est fixée par le juge ;
+ *   décision du 30/11/2026, questions produit, F7).
  * - 🟢 Syndic désigné par le juge (D. 1967 art. 46), AP désigné faute de syndic (art. 47), administrateur ad hoc (art. 49) :
  *   la rémunération est fixée, sur justification de l'accomplissement de la mission, par le président de la juridiction
  *   qui a désigné le cabinet (C. com. R. 814-27, lu le 17/11/2026 ; recours : CPC art. 714 à 718) ; il peut fixer une
@@ -101,7 +106,9 @@ export { SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE }
  * Point 67 — 🟢 tranche 43 § 13 : « une diligence comprise dans le forfait se trace en offert ou contrôle coûts ».
  * 🔵 Un élément offert ou en contrôle des coûts n'est ni facturé ni présenté comme dû : le contrôle n'y signale que
  * l'absence de fiche (ni diligence au forfait, ni acte hors tarif, ni rémunération à soumettre au juge), et le solde
- * l'ignore (hors base, hors frais, hors écartés). L'élément créé à l'ouverture reste « Facturable » (🟢 tranche 42).
+ * l'ignore (hors base, hors frais, hors écartés) ; à 500 lots et plus, l'élément en contrôle des coûts y est en outre
+ * listé comme justificatif (F7, ci-dessous). L'élément créé à l'ouverture au contrat type reste « Facturable » (🟢
+ * tranche 42).
  *
  * Décisions du 03/11/2026 (registre des décisions juridiques, J38 ; question 30 de la liste) :
  * - J38 : l'élément d'honoraires créé à l'ouverture d'un sinistre compte 1 heure, comme Gestéam
@@ -127,9 +134,10 @@ export { SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE }
  *   s'applique pas (art. 3) : la déduction est calculée et présentée au juge, sans être imposée (règle professionnelle
  *   810.2 : appliquer le tarif « avec transparence et loyauté à l'égard de la juridiction »).
  * - J67, R14 : sans objet pour le cabinet (C. com. L. 811-10 : un administrateur judiciaire ne peut être syndic désigné
- *   par l'assemblée). Si le cadre du contrat type sert un jour (question F6, Frédéric) : les copies afférentes à l'une
- *   des quatre diligences hors forfait sont comprises dans la rémunération de la prestation particulière, et seul
- *   l'envoi est remboursé à part (7.2.1) ; anomalieDeReprographie devra alors les signaler et le solde les écarter.
+ *   par l'assemblée). Si le cadre du contrat type sert un jour (décision du 30/11/2026, F6, ci-dessous) : les copies
+ *   afférentes à l'une des quatre diligences hors forfait sont comprises dans la rémunération de la prestation
+ *   particulière, et seul l'envoi est remboursé à part (7.2.1) ; anomalieDeReprographie devra alors les signaler et le
+ *   solde les écarter.
  *   Hors contrat type, une copie est un frais (J72, b, ci-dessous).
  *
  * Décision du 18/11/2026 (registre des décisions juridiques, J72 ; question Q5, conflit R5 / R6) :
@@ -160,16 +168,33 @@ export { SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE }
  *   professionnelles 810.2 et 820.3).
  *
  * Questions ouvertes :
- * - 🔴 (Frédéric) Le cabinet gère-t-il dans VitFix des mandats de syndic conventionnels (seul cas où l'élément est créé) ?
- *   Question F6 ; pour le cabinet, C. com. L. 811-10 (J67, R14 et R15).
+ * - Décision du 30/11/2026 (questions produit, F6) : pour le cabinet, non, pas de mandat de syndic ordinaire. Le cadre
+ *   « contrat type de syndic » est gardé tel quel (le logiciel n'y entre que si l'appelant le choisit expressément) et
+ *   rien de plus n'est développé : R14 (L1-20) et R15 (L1-24) restent sans objet. Si VitFix sert un jour des syndics
+ *   professionnels, on les rouvre. Fondement : C. com. art. L. 811-10 (version en vigueur depuis le 01/09/2024, relu
+ *   sur Légifrance le 02/12/2026) : la qualité d'administrateur judiciaire inscrit est incompatible avec toute autre
+ *   profession, sauf celle d'avocat, et avec les activités commerciales ; les mandats qu'elle n'empêche pas sont
+ *   listés, dont ceux de mandataire ad hoc et d'administrateur provisoire de la loi de 1965, pas celui de syndic
+ *   désigné par l'assemblée (lecture du texte, pas un avis d'avocat).
  * - 🔴 (Frédéric ou le référent métier) Quel arrondi pour taux horaire × durée ? Choix actuel : durée en minutes exactes, heures au
  *   centième (comme le « Nbre d'heure » Gestéam), montant arrondi au centime par totalElement.
  * - 🔴 (Frédéric) Taux horaire et taux de TVA par défaut : réglages du cabinet, non relevés (passés par l'appelant).
- * - 🔴 (Frédéric) Administration provisoire de 500 lots et plus : le juge fixe la rémunération « en fonction des frais
- *   engagés et des diligences accomplies » (arrêté du 8 octobre 2015, art. 3). Un élément en contrôle des coûts doit-il
- *   alors être signalé « à soumettre au juge » comme justificatif ? Choix actuel : non (seule l'absence de fiche), il
- *   figure au tableau des honoraires (honoraires-tableau.ts). Et en AP de moins de 500 lots, faut-il créer à l'ouverture
- *   un élément « Contrôle coûts » plutôt que le seul signalement ? Choix actuel : inchangé (signalement).
+ * - Décision du 30/11/2026 (questions produit, F7) : oui aux deux. (1) À 500 lots et plus, le juge fixe la
+ *   rémunération « en fonction des frais engagés et des diligences accomplies » (arrêté du 8 octobre 2015, art. 3, en
+ *   vigueur depuis le 12/10/2015, relu sur Légifrance le 02/12/2026) : un élément en contrôle des coûts est une
+ *   diligence accomplie, il figure dans la liste « à soumettre au juge (justificatif) », comme une pièce et non une
+ *   anomalie (controlerHonorairesSinistre, nature justificatif_a_soumettre_au_juge ; estJustificatifPourLeJuge). (2) À
+ *   l'ouverture d'un sinistre en administration provisoire de l'art. 29-1, au tarif (moins de 500 lots) comme quand le
+ *   juge fixe toute la rémunération (500 lots et plus), le logiciel crée, en plus du signalement, un élément
+ *   « Contrôle coûts » d'une heure, comme l'élément d'ouverture de J38, à corriger ensuite (corrigerHeures), jamais
+ *   facturé (elementAOuvertureSinistre, elementControleCouts) : le temps est noté et pourra justifier la demande
+ *   (acomptes « sur justification des diligences accomplies », D. 1967 art. 61-1-5, II, version en vigueur depuis le
+ *   01/01/2020, relu le 02/12/2026). J67, R2 reste : aucun élément facturable sans ordonnance. Non visés : les cadres
+ *   « fixée par le président » (art. 46, 47, 49) et « régime inconnu », signalement seul. 🔵 Sous 500 lots, la
+ *   déclaration reste exclue (art. 14) : ni signalement ni élément. 🔵 Tarif de l'élément : celui de l'appelant, sinon
+ *   celui du catalogue pour la diligence ; pour la déclaration et le règlement des indemnités (500 lots et plus), le
+ *   libellé de la diligence. Le seuil de 500 lots se compte d'après le règlement de copropriété ou l'état descriptif de
+ *   division (ci-dessus).
  */
 
 export const CADRES_REMUNERATION_SINISTRE = [
@@ -335,7 +360,9 @@ function verifierCadre(cadre: CadreRemunerationSinistre): void {
  * et plus, où le juge fixe toute la rémunération (arrêté art. 3). Syndic judiciaire et AP de l'art. 47 : rémunération
  * fixée par le président qui a désigné (C. com. R. 814-27 ; J67, R1). Régime null (ad hoc, fondement vide ou non
  * reconnu) : « regime_inconnu », même comportement, message à vérifier (🔵). Le nombre de lots n'est lu que pour l'AP de
- * l'art. 29-1.
+ * l'art. 29-1. Décision du 30/11/2026 (questions produit, F7) : `nbLots` est le nombre de lots définis au règlement de
+ * copropriété ou à l'état descriptif de division, « quelle que soit leur consistance » (Cass. 3e civ., 4 décembre 2025,
+ * n° 23-21.525), jamais le nombre de lots réellement gérés ou appelés ; à l'appelant de passer ce nombre-là.
  */
 export function cadreRemunerationDuRegime(regime: Regime | null, nbLots: number): CadreRemunerationSinistre {
   if (regime === null) return 'regime_inconnu'
@@ -463,9 +490,20 @@ export type ResultatOuvertureSinistre =
       fiche: Rattachement
       diligence: DiligenceSinistre
       fondements: readonly string[]
+      /**
+       * Décision du 30/11/2026 (questions produit, F7) : élément « Contrôle coûts » d'une heure, créé en plus du
+       * signalement en administration provisoire de l'art. 29-1 (au tarif ou fixée par le juge), à corriger ensuite,
+       * jamais facturé ; null dans les autres cadres.
+       */
+      elementControleCouts: ElementAFacturer | null
     }
 
 const AUCUN_ELEMENT = "aucun élément « A facturer » n'est créé"
+
+/** F7 : ce que le signalement dit de l'élément créé en plus, en administration provisoire de l'art. 29-1. */
+const ELEMENT_CONTROLE_COUTS =
+  "aucun élément facturable n'est créé ; un élément « Contrôle coûts » d'une heure note le temps passé, à corriger " +
+  'ensuite, jamais facturé (décision du 30/11/2026, F7)'
 
 /** Décision du 20/11/2026 (partie C, F5) : comment chiffrer un acte hors tarif de l'AP (état : actes-hors-tarif.ts). */
 const CHIFFRAGE_ACTE_HORS_TARIF =
@@ -477,12 +515,12 @@ const SANS_ELEMENT: Readonly<Record<CadreSansElement, { motif: MotifSansElement;
     motif: 'a_soumettre_au_juge',
     signalement:
       `Administration provisoire (art. 29-1) : la gestion du sinistre est un acte hors tarif (${SOURCE_TARIF_AP}), à justifier ` +
-      `auprès du juge (acompte annuel ou ordonnance de fin de mission, D. 1967 art. 61-1-5, II et III) ; ${AUCUN_ELEMENT}. ` +
+      `auprès du juge (acompte annuel ou ordonnance de fin de mission, D. 1967 art. 61-1-5, II et III) ; ${ELEMENT_CONTROLE_COUTS}. ` +
       `${CHIFFRAGE_ACTE_HORS_TARIF}.`,
   },
   remuneration_fixee_par_le_juge: {
     motif: 'a_soumettre_au_juge',
-    signalement: `${AP_PAR_LE_JUGE} (${SOURCE_REMUNERATION_PAR_LE_JUGE} ; D. 1967 art. 61-1-5, II et III) ; ${AUCUN_ELEMENT}.`,
+    signalement: `${AP_PAR_LE_JUGE} (${SOURCE_REMUNERATION_PAR_LE_JUGE} ; D. 1967 art. 61-1-5, II et III) ; ${ELEMENT_CONTROLE_COUTS}.`,
   },
   remuneration_fixee_par_le_president: {
     motif: 'a_soumettre_au_juge',
@@ -494,27 +532,9 @@ const SANS_ELEMENT: Readonly<Record<CadreSansElement, { motif: MotifSansElement;
   },
 }
 
-/**
- * Élément d'honoraires créé à l'ouverture d'un sinistre. Contrat type de syndic : élément « A facturer » du dossier
- * Sinistre, rattaché à la fiche, au coût horaire ; diligence au forfait (7.1.1) ou hors de l'annexe 2 refusée. Autre
- * cadre : pas d'élément, un signalement, selon les seules règles du cadre (verifierHorsContratType).
- */
-export function elementAOuvertureSinistre(ouverture: OuvertureSinistre, cadre: CadreRemunerationSinistre): ResultatOuvertureSinistre {
-  verifierCadre(cadre)
-  const code = ouverture.diligence ?? 'suivi_assureur'
-  if (cadre !== 'contrat_type_syndic') {
-    verifierHorsContratType(code, ouverture.tarif, cadre)
-    return {
-      genere: false,
-      ...SANS_ELEMENT[cadre],
-      fiche: creerRattachement('Sinistre', ouverture.sinistreId),
-      diligence: code,
-      fondements: FONDEMENTS_HONORAIRES_SINISTRE[cadre],
-    }
-  }
-  const diligence = diligenceHorsForfait(code)
-  const tarif = tarifDeLaDiligence(diligence, ouverture.tarif)
-  const saisie: SaisieElement = {
+/** Saisie de l'élément créé à l'ouverture : dossier Sinistre, fiche du sinistre, au coût horaire, 1 heure par défaut (J38). */
+function saisieAOuverture(ouverture: OuvertureSinistre, tarif: string): SaisieElement {
+  return {
     id: ouverture.elementId,
     coproprieteId: ouverture.coproprieteId,
     mandatId: ouverture.mandatId,
@@ -530,8 +550,55 @@ export function elementAOuvertureSinistre(ouverture: OuvertureSinistre, cadre: C
     tauxTvaPct: ouverture.tauxTvaPct,
     destinataire: ouverture.destinataire ?? 'Syndicat des copropriétaires',
   }
-  // Seul cadre qui crée l'élément : le contrat type de syndic (J67, R9 : la mission est passée à creerElement).
-  const element = creerElement(saisie, 'contrat_type_syndic')
+}
+
+/** Décision du 30/11/2026 (questions produit, F7) : cadres de l'administration provisoire de l'art. 29-1, au tarif ou fixée par le juge. */
+const CADRES_AVEC_CONTROLE_COUTS: ReadonlySet<CadreSansElement> = new Set(['tarif_administrateur_provisoire', 'remuneration_fixee_par_le_juge'])
+
+/** 🔵 Tarif de l'élément « Contrôle coûts » (F7) : celui de l'appelant, sinon celui du catalogue, sinon le libellé de la diligence. */
+function tarifDuControleCouts(code: DiligenceSinistre, tarif: string | undefined): string {
+  if (tarif !== undefined) return tarif
+  const horsForfait = DILIGENCES_SINISTRE_HORS_FORFAIT.find((d) => d.code === code)
+  return `Sinistre - ${horsForfait ? horsForfait.tarifGesteam : ficheDiligence(code).libelle}`
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F7) : élément « Contrôle coûts » d'une heure créé à l'ouverture d'un
+ * sinistre en administration provisoire de l'art. 29-1 (au tarif, ou rémunération fixée par le juge), en plus du
+ * signalement ; jamais facturé (seul un élément « Facturable » entre dans une facture), à corriger ensuite
+ * (corrigerHeures). Null dans les autres cadres. Mêmes contrôles que creerElement, en mission judiciaire.
+ */
+function elementControleCoutsAOuverture(ouverture: OuvertureSinistre, code: DiligenceSinistre, cadre: CadreSansElement): ElementAFacturer | null {
+  if (!CADRES_AVEC_CONTROLE_COUTS.has(cadre)) return null
+  const saisie = saisieAOuverture(ouverture, tarifDuControleCouts(code, ouverture.tarif))
+  return creerElement({ ...saisie, qualification: 'Contrôle coûts' }, 'judiciaire')
+}
+
+/**
+ * Élément d'honoraires créé à l'ouverture d'un sinistre. Contrat type de syndic : élément « A facturer » du dossier
+ * Sinistre, rattaché à la fiche, au coût horaire ; diligence au forfait (7.1.1) ou hors de l'annexe 2 refusée. Autre
+ * cadre : pas d'élément facturable, un signalement, selon les seules règles du cadre (verifierHorsContratType) ; en
+ * administration provisoire de l'art. 29-1, s'y ajoute un élément « Contrôle coûts » d'une heure (décision du
+ * 30/11/2026, F7 : elementControleCouts).
+ */
+export function elementAOuvertureSinistre(ouverture: OuvertureSinistre, cadre: CadreRemunerationSinistre): ResultatOuvertureSinistre {
+  verifierCadre(cadre)
+  const code = ouverture.diligence ?? 'suivi_assureur'
+  if (cadre !== 'contrat_type_syndic') {
+    verifierHorsContratType(code, ouverture.tarif, cadre)
+    return {
+      genere: false,
+      ...SANS_ELEMENT[cadre],
+      fiche: creerRattachement('Sinistre', ouverture.sinistreId),
+      diligence: code,
+      fondements: FONDEMENTS_HONORAIRES_SINISTRE[cadre],
+      elementControleCouts: elementControleCoutsAOuverture(ouverture, code, cadre),
+    }
+  }
+  const diligence = diligenceHorsForfait(code)
+  const tarif = tarifDeLaDiligence(diligence, ouverture.tarif)
+  // Seul cadre qui crée l'élément facturable : le contrat type de syndic (J67, R9 : la mission est passée à creerElement).
+  const element = creerElement(saisieAOuverture(ouverture, tarif), 'contrat_type_syndic')
   return { genere: true, element }
 }
 
@@ -570,12 +637,20 @@ export type NatureAnomalieHonorairesSinistre =
   | 'remuneration_fixee_par_le_president'
   | 'regime_inconnu'
   | 'frais_a_presenter_au_juge'
+  | 'justificatif_a_soumettre_au_juge'
 
 export interface AnomalieHonorairesSinistre {
   elementId: string
   nature: NatureAnomalieHonorairesSinistre
   message: string
 }
+
+/**
+ * Décision du 30/11/2026 (questions produit, F7) : une ligne du contrôle qui est une pièce à joindre, pas une anomalie
+ * (élément en contrôle des coûts, à 500 lots et plus).
+ */
+export const estJustificatifPourLeJuge = (ligne: Pick<AnomalieHonorairesSinistre, 'nature'>): boolean =>
+  ligne.nature === 'justificatif_a_soumettre_au_juge'
 
 /**
  * Diligence non due selon le cadre : contrat type, déclaration et règlement des indemnités (7.1.1), et tarif hors de la
@@ -677,13 +752,31 @@ function anomalieDeFrais(element: ElementAFacturer, cadre: CadreRemunerationSini
 }
 
 /**
- * Anomalies d'un élément. Offert ou contrôle des coûts (point 67) : la fiche seule, c'est la trace voulue. Rémunération :
+ * Décision du 30/11/2026 (questions produit, F7) : à 500 lots et plus, le juge fixe toute la rémunération « en fonction
+ * des frais engagés et des diligences accomplies » (arrêté du 8 octobre 2015, art. 3) ; un élément en contrôle des coûts
+ * est une diligence accomplie : il figure dans la liste « à soumettre au juge (justificatif) », comme une pièce. Les
+ * autres cadres, et un élément « Offert » : rien.
+ */
+function justificatifPourLeJuge(element: ElementAFacturer, cadre: CadreRemunerationSinistre): AnomalieHonorairesSinistre | null {
+  if (cadre !== 'remuneration_fixee_par_le_juge' || element.qualification !== 'Contrôle coûts') return null
+  return {
+    elementId: element.id,
+    nature: 'justificatif_a_soumettre_au_juge',
+    message:
+      `Tarif « ${element.tarif} » : élément en contrôle des coûts, diligence accomplie ; à joindre à la liste « à soumettre au juge ` +
+      `(justificatif) » : une pièce, pas une anomalie ; jamais facturé (${SOURCE_REMUNERATION_PAR_LE_JUGE} ; décision du 30/11/2026, F7).`,
+  }
+}
+
+/**
+ * Anomalies d'un élément. Offert ou contrôle des coûts (point 67) : la fiche seule, c'est la trace voulue ; à 500 lots et
+ * plus, l'élément en contrôle des coûts est en outre listé comme justificatif (F7 : justificatifPourLeJuge). Rémunération :
  * fiche, diligence, puis cadre, sauf pour une diligence non due (elle n'est pas un acte hors tarif). Frais : la fiche,
  * puis, hors contrat type, la présentation au juge (J72, b), au contrat type la reprographie d'une diligence au forfait
  * (7.1.1, al. 2).
  */
 function anomaliesDeLElement(element: ElementAFacturer, cadre: CadreRemunerationSinistre): (AnomalieHonorairesSinistre | null)[] {
-  if (!estFacturable(element)) return [anomalieSansFiche(element)]
+  if (!estFacturable(element)) return [anomalieSansFiche(element), justificatifPourLeJuge(element, cadre)]
   if (!estRemuneration(element))
     return [anomalieSansFiche(element), cadre === 'contrat_type_syndic' ? anomalieDeReprographie(element, cadre) : anomalieDeFrais(element, cadre)]
   const diligence = anomalieDeDiligence(element, cadre)
@@ -698,7 +791,11 @@ function anomaliesDeLElement(element: ElementAFacturer, cadre: CadreRemuneration
 const estNonDu = (element: ElementAFacturer, cadre: CadreRemunerationSinistre): boolean =>
   anomaliesDeLElement(element, cadre).some((anomalie) => anomalie?.nature === 'diligence_au_forfait')
 
-/** Contrôle des éléments du dossier Sinistre : signale, ne refuse pas. Les autres dossiers sont ignorés. */
+/**
+ * Contrôle des éléments du dossier Sinistre : signale, ne refuse pas. Les autres dossiers sont ignorés. À 500 lots et
+ * plus, la liste porte aussi les éléments en contrôle des coûts, comme justificatifs à soumettre au juge (F7) : des
+ * pièces, à distinguer des anomalies par estJustificatifPourLeJuge.
+ */
 export function controlerHonorairesSinistre(elements: readonly ElementAFacturer[], cadre: CadreRemunerationSinistre): AnomalieHonorairesSinistre[] {
   verifierCadre(cadre)
   return elements

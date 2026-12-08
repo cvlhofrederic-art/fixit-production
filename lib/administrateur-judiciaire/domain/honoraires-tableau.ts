@@ -25,14 +25,23 @@ import {
   type TotauxElement,
 } from '@/lib/administrateur-judiciaire/domain/honoraires-facturation'
 import {
+  CADRES_REMUNERATION_SINISTRE,
+  type CadreRemunerationSinistre,
+  type SoldeHonorairesSinistre,
+} from '@/lib/administrateur-judiciaire/domain/honoraires-sinistre'
+import {
+  SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE,
   droitsTaxes,
   montantsFixesPar,
+  verifierNombreDeLots,
   type MandatRemunere,
   type MontantsFixes,
   type OrdonnanceRemuneration,
   type TypeOrdonnanceRemuneration,
 } from '@/lib/administrateur-judiciaire/domain/ordonnances-remuneration'
+import { lireStatutMandat } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { portefeuille, ROLES_MANDAT, type AffectationMandat } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
+import type { StatutMandat } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Tableau des honoraires (point 67 du bilan 2) : état des éléments d'honoraires d'une période, regroupés par mandat ou
@@ -138,15 +147,56 @@ import { portefeuille, ROLES_MANDAT, type AffectationMandat } from '@/lib/admini
  *   au juge (L. 1965 art. 29-1, I, al. 2) ? Faut-il y séparer syndic et administration provisoire ?
  * - 🔴 (Frédéric) Sens de « Pas de mandat exclu », « Liste de contrôle », « Produire une liste de … », Source, Cabinet
  *   et Libellé : non modélisés.
- * - 🔴 (Frédéric) Statut du mandat (point 55, statut-mandat.ts) : le tableau garde-t-il les éléments des mandats
- *   Prospect et Archivé ? Choix actuel : oui, avec ou sans filtre Collaborateur (portefeuille en portée « tous ») : les
- *   honoraires d'un mandat archivé datés de la période restent à contrôler (🔵). « Pas de mandat exclu » pourrait être ce
- *   réglage ; son sens n'est pas établi (question précédente).
- * - 🔴 (Frédéric) Le contrôle des coûts doit-il être valorisé au prix de l'élément ? Choix actuel : oui.
+ * - Décision du 30/11/2026 (questions produit, F1) : statut du mandat (point 55, statut-mandat.ts). Le tableau garde
+ *   tous les mandats, comme avant, avec ou sans filtre Collaborateur (portefeuille en portée « tous »), et le statut du
+ *   mandat figure sur chaque ligne du regroupement Mandat (statutMandat, lu par statut-mandat.lireStatutMandat dans les
+ *   affectations ; null : statut non transmis ou hors référentiel, ou regroupement Responsable). Un mandat « Archivé »
+ *   reste sans alerte : ses honoraires datés de la période restent à contrôler, et en administration provisoire la
+ *   rémunération est arrêtée « à l'issue de la mission » (D. 1967 art. 61-1-5, III). Un élément sur un mandat
+ *   « Prospect » est signalé « à vérifier », sans blocage (signalements), avec le message : « Élément sur un mandat
+ *   Prospect : vérifier que la désignation est reçue, puis passer le mandat En gestion. » Ce n'est pas forcément une
+ *   erreur : l'administrateur provisoire perçoit le droit fixe « dès que la décision le désignant est portée à sa
+ *   connaissance » (art. 61-1-5, I ; version en vigueur depuis le 01/01/2020, relu sur Légifrance le 02/12/2026).
+ *   Aucun texte ne définit ces statuts (règle de gestion). Le sens de « Pas de mandat exclu » reste à relever
+ *   (question précédente).
+ * - Décision du 30/11/2026 (questions produit, F2) : le contrôle des coûts reste chiffré au prix de l'élément, dans un
+ *   cumul à part (parQualification), jamais ajouté aux montants facturables. À l'écran, ce cumul porte le libellé
+ *   « valeur indicative, non facturée » (LIBELLE_CUMUL_CONTROLE_COUTS ; aucun écran ne lit ce module à ce jour).
  * - 🔴 (Frédéric) Les échéances du scénario de gestion courante (echeancesScenario) entrent-elles dans le tableau ?
  *   Choix actuel : non, seuls les éléments.
- * - 🔴 (Frédéric ou le référent métier) Les déductions (réduction de 25 % après un mandat ad hoc, arrêté du 8 octobre 2015, art. 2 ;
- *   sommes de l'assureur et pénalités du contrat type, 6.1, 6.2, 7.2.4) doivent-elles figurer au tableau ? Non modélisé.
+ * - Décision du 30/11/2026 (questions produit, F4) : les déductions figurent au tableau dans des colonnes à part (brut,
+ *   déductions par type, net : deductions), jamais en baissant un montant sans le dire, et seulement quand le fait qui
+ *   fonde la déduction est enregistré ; les montants bruts ne changent pas. (a) Réduction de 25 % : arrêté du 8 octobre
+ *   2015, art. 2 (version en vigueur depuis le 01/01/2020, relu sur Légifrance le 02/12/2026) : « en cas de succession de
+ *   missions par le même professionnel », la rémunération HT du mandat ad hoc est réduite de 25 % ; si elle a déjà été
+ *   arrêtée par ordonnance, la réduction « viendra en déduction de la rémunération à percevoir au titre de la mission
+ *   d'administration provisoire ». D'où, sur le mandat, la donnée « mandat ad hoc précédent : oui / non » et son montant
+ *   HT arrêté (MandatAdHocPrecedent, passée par l'appelant ; enregistrement : à brancher) : oui avec un montant arrêté,
+ *   25 % de ce montant sont déduits ; oui sans montant arrêté, rien n'est déduit ici (la réduction porte alors sur la
+ *   rémunération du mandat ad hoc elle-même) et le cas est signalé. 🔴 À confirmer par le référent métier : l'art. 2 vise
+ *   la rémunération due « en application des dispositions de l'article 1er » (forfait de 2 à 499 lots) ; à 500 lots et
+ *   plus, où l'ordonnance de désignation fixe les conditions de la rémunération du mandataire ad hoc (D. 1967
+ *   art. 61-1-4, al. 2), la réduction est calculée comme la décision le dit et signalée « à confirmer ». (b) Sommes de
+ *   l'assureur : déjà calculées par sinistre (honoraires-sinistre.soldeHonorairesSinistre : deductionCentimes sur le TTC,
+ *   deductionHtEquivalentCentimes ; J67, R8), reportées par mandat ; sans équivalent HT (plusieurs taux de TVA), le net
+ *   HT n'est pas calculé. Les soldes viennent avec le cadre dans lequel ils ont été calculés (cadreSinistres) : à 500
+ *   lots et plus (cadre « rémunération fixée par le juge »), l'art. 14 de l'arrêté ne s'applique pas (art. 3) et la
+ *   déduction est calculée et présentée au juge, sans être imposée (deduction_assureur_presentee_au_juge ; J67, R8) :
+ *   elle reste retirée du net HT, à titre indicatif, et elle est signalée. (c) Les pénalités du contrat type (points
+ *   6.1 et 6.2) : sans objet en administration provisoire (le contrat a pris fin, point 10) et pour le cabinet (F6 :
+ *   pas de mandat de syndic ordinaire). (d) Signalée, jamais
+ *   déduite : la mise à la charge du syndic, par ordonnance, de tout ou partie des frais de l'administration provisoire
+ *   (L. 1965 art. 29-1, II, al. 2, version en vigueur depuis le 11/04/2024, relu le 02/12/2026). 🔵 Choix de codage, à
+ *   valider : les déductions sont des faits du mandat, non datés ; elles sont reportées telles quelles sur la ligne du
+ *   mandat quelle que soit la période (un net peut donc être négatif sur une période courte), et un mandat sans élément
+ *   dans la période n'a pas de ligne ; brut = rémunération facturable de la ligne (les frais n'en sont pas) ; 25 %
+ *   arrondis au centime, demi au-dessus. Conséquence (relecture du 02/12/2026) : le brut ne couvre que la période, la
+ *   déduction vaut pour toute la mission ; le net d'un tableau ne se cumule pas avec celui d'une autre période (la même
+ *   déduction y serait comptée de nouveau, et elle disparaît des périodes où le mandat n'a pas d'élément). Tant que
+ *   la question n'est pas tranchée (dater chaque fait et ne le reporter que dans sa période, ou ne calculer les
+ *   déductions que sur toute la mission), chaque mandat qui porte une déduction chiffrée reçoit le signalement
+ *   « deductions_non_datees », sauf si l'appelant donne la période de la mission (periodeMission), que la mission est
+ *   terminée et que la période du tableau la couvre en entier.
  *
  * Branchements à faire plus tard (fichiers hors de ce point) : etats-comptables.ts, « Tableau des honoraires » passe à
  * calcule: true (et son test) ; db/schema.ts, champ qualification de la future table des éléments ; écrans des
@@ -173,8 +223,123 @@ export interface CumulDestinataire {
   cumul: CumulHonoraires
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F2) : libellé du cumul « Contrôle coûts » à l'écran (parQualification) :
+ * la valeur du travail fait sans être facturé, chiffrée au prix de l'élément, jamais ajoutée aux montants facturables.
+ */
+export const LIBELLE_CUMUL_CONTROLE_COUTS = 'valeur indicative, non facturée'
+
+/** Décision du 30/11/2026 (questions produit, F1) : message du signalement d'un élément sur un mandat « Prospect ». */
+export const MESSAGE_ELEMENT_SUR_MANDAT_PROSPECT =
+  'Élément sur un mandat Prospect : vérifier que la désignation est reçue, puis passer le mandat En gestion.'
+
+/**
+ * F4, relecture du 02/12/2026 : message du signalement « deductions_non_datees ». Les faits qui fondent une déduction
+ * ne sont pas datés : le tableau les reporte en entier, quelle que soit sa période.
+ */
+export const MESSAGE_DEDUCTIONS_NON_DATEES =
+  "Déductions du mandat non datées : elles sont reportées en entier sur ce tableau, dont la période ne couvre pas toute la mission (ou dont la mission n'est pas précisée). " +
+  "Ne pas cumuler ce net avec celui d'une autre période : la même déduction y serait comptée de nouveau."
+
+/** Décision du 30/11/2026 (questions produit, F4) : types de déduction montrés au tableau, chacun dans sa colonne. */
+export const TYPES_DEDUCTION_HONORAIRES = ['mandat_ad_hoc_precedent', 'assureur'] as const
+export type TypeDeductionHonoraires = (typeof TYPES_DEDUCTION_HONORAIRES)[number]
+
+/** Réduction en cas de succession de missions par le même professionnel (arrêté du 8 octobre 2015, art. 2). */
+export const TAUX_REDUCTION_MANDAT_AD_HOC_PCT = 25
+
+export const LIBELLES_DEDUCTIONS_HONORAIRES: Readonly<Record<TypeDeductionHonoraires, string>> = {
+  mandat_ad_hoc_precedent: `Réduction de ${TAUX_REDUCTION_MANDAT_AD_HOC_PCT} % après un mandat ad hoc (arrêté du 8 octobre 2015, art. 2)`,
+  assureur: "Sommes versées par l'assureur au titre des diligences d'un sinistre",
+}
+
+/**
+ * Champ du mandat « mandat ad hoc précédent : oui / non » et son montant HT arrêté (F4). « Oui » : le même professionnel
+ * a été mandataire ad hoc puis administrateur provisoire de la même copropriété. Donnée passée par l'appelant :
+ * aucune table ne l'enregistre à ce jour.
+ */
+export type MandatAdHocPrecedent =
+  | { precedent: false }
+  | {
+      precedent: true
+      /** Rémunération HT du mandat ad hoc arrêtée par ordonnance du président, en centimes ; null : pas encore arrêtée. */
+      montantHtArreteCentimes: number | null
+      /** Lots définis au règlement de copropriété ou à l'état descriptif de division (comme le seuil de l'art. 3). */
+      nbLots: number
+    }
+
+/** Faits enregistrés qui fondent les déductions d'un mandat (F4) ; sans fait, aucune déduction. */
+export interface FaitsDeductionsMandat {
+  mandatId: string
+  mandatAdHocPrecedent?: MandatAdHocPrecedent
+  /** Soldes des sinistres du mandat (honoraires-sinistre.soldeHonorairesSinistre) : la déduction de l'assureur y est déjà calculée. */
+  soldesSinistres?: readonly Pick<SoldeHonorairesSinistre, 'deductionCentimes' | 'deductionHtEquivalentCentimes'>[]
+  /**
+   * Cadre de rémunération dans lequel ces soldes ont été calculés (celui passé à soldeHonorairesSinistre), attendu dès
+   * qu'un solde est donné. « Rémunération fixée par le juge » (500 lots et plus) : la déduction de l'assureur est
+   * calculée et présentée au juge, sans être imposée (J67, R8) ; elle est signalée.
+   */
+  cadreSinistres?: CadreRemunerationSinistre
+  /**
+   * Période de la mission : du jour de la désignation à la fin de la mission (null : mission en cours). Sert au seul
+   * signalement « deductions_non_datees » : absente, ou mission que la période du tableau ne couvre pas en entier, le
+   * signalement est fait.
+   */
+  periodeMission?: { du: string; au: string | null }
+  /**
+   * Ordonnance qui met à la charge du syndic tout ou partie des frais de l'administration provisoire (L. 1965
+   * art. 29-1, II, al. 2) : signalée, jamais déduite. `montantCentimes` null : montant non précisé.
+   */
+  fraisImputesAuSyndic?: { ordonnance: string; montantCentimes: number | null } | null
+}
+
+/** Montant d'une déduction ; null : non calculé dans cette unité. */
+export interface MontantDeduction {
+  /** HT ; null pour l'assureur quand l'équivalent HT n'est pas calculable (plusieurs taux de TVA, J67, R8). */
+  htCentimes: number | null
+  /** TTC ; null pour la réduction de 25 %, que l'arrêté exprime hors taxe. */
+  ttcCentimes: number | null
+}
+
+/** Décision du 30/11/2026 (questions produit, F4) : brut, déductions par type, net, dans des colonnes à part. */
+export interface DeductionsHonoraires {
+  /** Rémunération facturable de la ligne (facturablesParCategorie, « Rémunération »), inchangée ; les frais n'en sont pas. */
+  brut: { htCentimes: number; ttcCentimes: number }
+  parType: Record<TypeDeductionHonoraires, MontantDeduction>
+  /** Somme HT des déductions ; null si l'une d'elles n'a pas d'équivalent HT. */
+  totalHtCentimes: number | null
+  /**
+   * Brut HT moins les déductions HT ; null avec le total ; peut être négatif sur une période courte (faits du mandat,
+   * non datés). Ne se cumule pas d'une période à l'autre : voir le signalement « deductions_non_datees ».
+   */
+  netHtCentimes: number | null
+}
+
+export const NATURES_SIGNALEMENT_TABLEAU_HONORAIRES = [
+  'element_sur_mandat_prospect',
+  'mandat_ad_hoc_sans_montant_arrete',
+  'reduction_mandat_ad_hoc_a_confirmer',
+  'deduction_assureur_presentee_au_juge',
+  'frais_imputes_au_syndic',
+  'deductions_non_datees',
+] as const
+export type NatureSignalementTableauHonoraires = (typeof NATURES_SIGNALEMENT_TABLEAU_HONORAIRES)[number]
+
+/** Signalement du tableau : jamais bloquant (F1, F4). */
+export interface SignalementTableauHonoraires {
+  nature: NatureSignalementTableauHonoraires
+  niveau: 'a_verifier' | 'a_confirmer' | 'a_signaler'
+  mandatId: string
+  /** L'élément visé (F1) ; null pour un signalement qui porte sur le mandat (F4). */
+  elementId: string | null
+  message: string
+}
+
 export interface CumulsHonoraires {
-  /** Tous les éléments, par qualification : les offerts et le contrôle des coûts sont valorisés à part. */
+  /**
+   * Tous les éléments, par qualification : les offerts et le contrôle des coûts sont valorisés à part (F2 : au prix de
+   * l'élément, jamais ajoutés aux facturables ; libellé du cumul « Contrôle coûts » : LIBELLE_CUMUL_CONTROLE_COUTS).
+   */
   parQualification: Record<QualificationElement, CumulHonoraires>
   /** Éléments facturables seulement, par étape du cycle. */
   facturablesParEtape: Record<EtapeCycleElement, CumulHonoraires>
@@ -182,12 +347,21 @@ export interface CumulsHonoraires {
   facturablesParCategorie: Record<CategorieElement, CumulHonoraires>
   /** Éléments facturables seulement, par destinataire (L. 1965 art. 10-1, b), dans l'ordre alphabétique. */
   facturablesParDestinataire: CumulDestinataire[]
+  /** F4 : brut, déductions par type et net, à part ; les cumuls ci-dessus ne sont jamais diminués. */
+  deductions: DeductionsHonoraires
 }
 
 export interface LigneTableauHonoraires extends CumulsHonoraires {
   /** Le mandat, ou le responsable du mandat ; null : mandat sans responsable ou sans affectation. */
   cle: string | null
   mandatIds: string[]
+  /**
+   * F1 : statut du mandat de la ligne (regroupement Mandat), lu dans les affectations ; null : statut non transmis ou
+   * hors référentiel, ou regroupement Responsable (la ligne réunit plusieurs mandats).
+   */
+  statutMandat: StatutMandat | null
+  /** Signalements non bloquants de la ligne (F1 : élément sur un mandat « Prospect » ; F4 : déductions). */
+  signalements: SignalementTableauHonoraires[]
 }
 
 export interface ParametresTableauHonoraires {
@@ -199,6 +373,12 @@ export interface ParametresTableauHonoraires {
   collaborateurId?: string
 }
 
+/** Compléments facultatifs du tableau (décision du 30/11/2026, F4). */
+export interface ComplementsTableauHonoraires {
+  /** Faits enregistrés qui fondent des déductions, un par mandat au plus. */
+  deductions?: readonly FaitsDeductionsMandat[]
+}
+
 export interface TableauHonoraires {
   du: string
   au: string
@@ -207,6 +387,8 @@ export interface TableauHonoraires {
   lignes: LigneTableauHonoraires[]
   /** Somme des lignes. */
   total: CumulsHonoraires
+  /** Tous les signalements des lignes, dans leur ordre : à afficher, jamais bloquants. */
+  signalements: SignalementTableauHonoraires[]
 }
 
 /** 🟢 Période par défaut du tableau : le mois précédent, du premier au dernier jour. */
@@ -284,6 +466,8 @@ const cumulsVides = <C extends string>(cles: readonly C[]): Record<C, CumulHonor
 /** Cumuls d'une ligne ou du total, propres au calcul (jamais rendus tels quels). */
 interface Accumulateur {
   mandatIds: Set<string>
+  /** Éléments accumulés, dans l'ordre reçu (F1 : signalement par élément). */
+  elements: { id: string; mandatId: string }[]
   parQualification: Record<QualificationElement, CumulHonoraires>
   facturablesParEtape: Record<EtapeCycleElement, CumulHonoraires>
   facturablesParCategorie: Record<CategorieElement, CumulHonoraires>
@@ -292,6 +476,7 @@ interface Accumulateur {
 
 const accumulateurVide = (): Accumulateur => ({
   mandatIds: new Set(),
+  elements: [],
   parQualification: cumulsVides(QUALIFICATIONS_ELEMENT),
   facturablesParEtape: cumulsVides(ETAPES_CYCLE_ELEMENT),
   facturablesParCategorie: cumulsVides(CATEGORIES_ELEMENT),
@@ -302,6 +487,7 @@ function accumuler(accumulateur: Accumulateur, element: ElementAFacturer, impute
   const totaux = totalElement(element)
   const qualification = qualificationDe(element)
   accumulateur.mandatIds.add(element.mandatId)
+  accumulateur.elements.push({ id: element.id, mandatId: element.mandatId })
   accumulateur.parQualification[qualification] = ajouterAuCumul(accumulateur.parQualification[qualification], totaux)
   if (!estFacturable(element)) return
   const etape = etapeCycleElement(element, imputes)
@@ -322,7 +508,7 @@ function comparerCles(a: string | null, b: string | null): number {
   return comparerTextes(a, b)
 }
 
-function cumulsDe(accumulateur: Accumulateur): CumulsHonoraires {
+function cumulsDe(accumulateur: Accumulateur, faits: ReadonlyMap<string, FaitsControles>): CumulsHonoraires {
   return {
     parQualification: accumulateur.parQualification,
     facturablesParEtape: accumulateur.facturablesParEtape,
@@ -330,7 +516,242 @@ function cumulsDe(accumulateur: Accumulateur): CumulsHonoraires {
     facturablesParDestinataire: [...accumulateur.parDestinataire.entries()]
       .sort(([a], [b]) => comparerTextes(a, b))
       .map(([destinataire, cumul]) => ({ destinataire, cumul })),
+    deductions: deductionsDe(accumulateur, faits),
   }
+}
+
+// ─── Déductions (décision du 30/11/2026, questions produit, F4) ─────────────────────────────
+
+/** Faits d'un mandat, contrôlés et chiffrés : ce que le tableau reporte, et ce qu'il signale. */
+interface FaitsControles {
+  /** 25 % du montant HT arrêté du mandat ad hoc ; 0 sans fait enregistré. */
+  reductionAdHocHtCentimes: number
+  assureurTtcCentimes: number
+  /** null : l'un des soldes n'a pas d'équivalent HT. */
+  assureurHtCentimes: number | null
+  signalements: SignalementTableauHonoraires[]
+}
+
+const FONDEMENT_REDUCTION_AD_HOC = 'arrêté du 8 octobre 2015, art. 2'
+
+function verifierCentimes(valeur: number, quoi: string): void {
+  if (!Number.isSafeInteger(valeur) || valeur < 0) throw new Error(`${quoi} invalide (${valeur}) : centimes entiers positifs ou nuls attendus.`)
+}
+
+/** Réduction de 25 % et ses signalements, pour un mandat dont le champ « mandat ad hoc précédent » est renseigné. */
+function reductionApresMandatAdHoc(mandatId: string, fait: MandatAdHocPrecedent | undefined): Pick<FaitsControles, 'reductionAdHocHtCentimes' | 'signalements'> {
+  if (fait === undefined) return { reductionAdHocHtCentimes: 0, signalements: [] }
+  if (!fait.precedent) {
+    if ('montantHtArreteCentimes' in fait && fait.montantHtArreteCentimes != null)
+      throw new Error(`Mandat ${mandatId} : mandat ad hoc précédent « non », mais un montant arrêté est donné ; corriger l'un ou l'autre.`)
+    return { reductionAdHocHtCentimes: 0, signalements: [] }
+  }
+  verifierNombreDeLots(fait.nbLots)
+  const signalement = (nature: NatureSignalementTableauHonoraires, niveau: SignalementTableauHonoraires['niveau'], message: string) => ({
+    nature,
+    niveau,
+    mandatId,
+    elementId: null,
+    message,
+  })
+  if (fait.montantHtArreteCentimes === null)
+    return {
+      reductionAdHocHtCentimes: 0,
+      signalements: [
+        signalement(
+          'mandat_ad_hoc_sans_montant_arrete',
+          'a_verifier',
+          'Mandat ad hoc précédent sans montant HT arrêté : aucune déduction calculée. Tant que la rémunération du mandat ad hoc ' +
+            `n'est pas arrêtée par ordonnance, la réduction de ${TAUX_REDUCTION_MANDAT_AD_HOC_PCT} % porte sur cette rémunération elle-même ; une fois ` +
+            `arrêtée, saisir son montant HT : la réduction se déduit alors de la rémunération d'administration provisoire (${FONDEMENT_REDUCTION_AD_HOC}).`,
+        ),
+      ],
+    }
+  verifierCentimes(fait.montantHtArreteCentimes, `Mandat ${mandatId} : montant HT arrêté du mandat ad hoc`)
+  const reductionAdHocHtCentimes = Math.round((fait.montantHtArreteCentimes * TAUX_REDUCTION_MANDAT_AD_HOC_PCT) / 100)
+  if (fait.nbLots < SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE) return { reductionAdHocHtCentimes, signalements: [] }
+  return {
+    reductionAdHocHtCentimes,
+    signalements: [
+      signalement(
+        'reduction_mandat_ad_hoc_a_confirmer',
+        'a_confirmer',
+        `Réduction de ${TAUX_REDUCTION_MANDAT_AD_HOC_PCT} % après un mandat ad hoc, copropriété de ${SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE} lots et plus : à confirmer. ` +
+          `Le texte vise la rémunération du mandat ad hoc due « en application des dispositions de l'article 1er » (forfait de 2 à 499 lots, ` +
+          `${FONDEMENT_REDUCTION_AD_HOC}) ; au-delà, l'ordonnance de désignation en fixe les conditions (D. 1967 art. 61-1-4, al. 2).`,
+      ),
+    ],
+  }
+}
+
+/** Cadre des soldes de sinistres du mandat, contrôlé ; null sans solde. Refus : soldes sans cadre, cadre inconnu. */
+function cadreDesSoldes(mandatId: string, fait: FaitsDeductionsMandat): CadreRemunerationSinistre | null {
+  const cadre = fait.cadreSinistres
+  if (cadre !== undefined && !(CADRES_REMUNERATION_SINISTRE as readonly string[]).includes(cadre))
+    throw new Error(`Mandat ${mandatId} : cadre de rémunération des sinistres inconnu : « ${cadre} ».`)
+  if ((fait.soldesSinistres ?? []).length === 0) return null
+  if (cadre === undefined)
+    throw new Error(
+      `Mandat ${mandatId} : cadre de rémunération des sinistres attendu avec les soldes (celui passé à soldeHonorairesSinistre) : ` +
+        "à 500 lots et plus, la déduction de l'assureur est présentée au juge, sans être imposée (J67, R8).",
+    )
+  return cadre
+}
+
+/** F4 (b), J67, R8 : à 500 lots et plus, la déduction de l'assureur est calculée et présentée au juge, sans être imposée. */
+function signalementAssureurPresenteAuJuge(mandatId: string): SignalementTableauHonoraires {
+  return {
+    nature: 'deduction_assureur_presentee_au_juge',
+    niveau: 'a_signaler',
+    mandatId,
+    elementId: null,
+    message:
+      `Sommes de l'assureur, copropriété de ${SEUIL_LOTS_REMUNERATION_PAR_LE_JUGE} lots et plus : la déduction est calculée et présentée au juge, sans être imposée ` +
+      "(arrêté du 8 octobre 2015, art. 3 : l'art. 14 ne s'applique pas ; J67, R8). Le net HT de ce tableau la retire à titre indicatif.",
+  }
+}
+
+/** La période du tableau couvre-t-elle toute la mission ? Non sans période de mission, ou si la mission est en cours. */
+function couvreTouteLaMission(mandatId: string, mission: FaitsDeductionsMandat['periodeMission'], periode: { du: string; au: string }): boolean {
+  if (mission === undefined) return false
+  if (!estDateIsoValide(mission.du)) throw new Error(`Mandat ${mandatId} : début de la mission invalide (${mission.du}) : AAAA-MM-JJ attendu.`)
+  if (mission.au === null) return false
+  if (!estDateIsoValide(mission.au)) throw new Error(`Mandat ${mandatId} : fin de la mission invalide (${mission.au}) : AAAA-MM-JJ attendu.`)
+  if (mission.au < mission.du) throw new Error(`Mandat ${mandatId} : période de la mission invalide : du ${mission.du} au ${mission.au}.`)
+  return periode.du <= mission.du && periode.au >= mission.au
+}
+
+/** Refus : montant de déduction de l'assureur ou équivalent HT invalide. */
+function verifierSoldesSinistres(mandatId: string, soldes: NonNullable<FaitsDeductionsMandat['soldesSinistres']>): void {
+  for (const solde of soldes) {
+    verifierCentimes(solde.deductionCentimes, `Mandat ${mandatId} : déduction de l'assureur`)
+    if (solde.deductionHtEquivalentCentimes !== null)
+      verifierCentimes(solde.deductionHtEquivalentCentimes, `Mandat ${mandatId} : équivalent HT de la déduction de l'assureur`)
+  }
+}
+
+/** Refus : ordonnance qui impute les frais au syndic sans référence, ou montant invalide. */
+function verifierFraisImputes(mandatId: string, frais: { ordonnance: string; montantCentimes: number | null }): void {
+  if (!frais.ordonnance.trim()) throw new Error(`Mandat ${mandatId} : référence de l'ordonnance qui impute les frais au syndic attendue.`)
+  if (frais.montantCentimes !== null) verifierCentimes(frais.montantCentimes, `Mandat ${mandatId} : frais imputés au syndic`)
+}
+
+/** Total TTC des déductions de l'assureur, et total HT (null dès qu'un solde n'a pas d'équivalent HT). */
+function totauxAssureur(soldes: NonNullable<FaitsDeductionsMandat['soldesSinistres']>): { assureurTtcCentimes: number; assureurHtCentimes: number | null } {
+  const equivalents = soldes.map((solde) => solde.deductionHtEquivalentCentimes)
+  return {
+    assureurTtcCentimes: soldes.reduce((s, solde) => s + solde.deductionCentimes, 0),
+    assureurHtCentimes: equivalents.every((ht): ht is number => ht !== null) ? equivalents.reduce((s, ht) => s + ht, 0) : null,
+  }
+}
+
+/**
+ * Faits contrôlés, par mandat, pour un tableau de la période donnée. Refus : mandat vide ou cité deux fois, montant ou
+ * nombre de lots invalides, soldes de sinistres sans leur cadre, période de mission invalide. Signalements, dans
+ * l'ordre : réduction après un mandat ad hoc, assureur à 500 lots et plus, frais imputés au syndic, déductions non datées.
+ */
+function faitsParMandat(faits: readonly FaitsDeductionsMandat[], periode: { du: string; au: string }): Map<string, FaitsControles> {
+  const parMandat = new Map<string, FaitsControles>()
+  for (const fait of faits) {
+    const mandatId = fait.mandatId.trim()
+    if (!mandatId) throw new Error('Déductions : identifiant du mandat attendu.')
+    if (parMandat.has(mandatId)) throw new Error(`Déductions : mandat ${mandatId} cité deux fois.`)
+    const { reductionAdHocHtCentimes, signalements } = reductionApresMandatAdHoc(mandatId, fait.mandatAdHocPrecedent)
+    const soldes = fait.soldesSinistres ?? []
+    verifierSoldesSinistres(mandatId, soldes)
+    const cadre = cadreDesSoldes(mandatId, fait)
+    const { assureurTtcCentimes, assureurHtCentimes } = totauxAssureur(soldes)
+    const frais = fait.fraisImputesAuSyndic ?? null
+    if (frais !== null) verifierFraisImputes(mandatId, frais)
+    const couverte = couvreTouteLaMission(mandatId, fait.periodeMission, periode)
+    const deductionChiffree = reductionAdHocHtCentimes > 0 || assureurTtcCentimes > 0
+    parMandat.set(mandatId, {
+      reductionAdHocHtCentimes,
+      assureurTtcCentimes,
+      assureurHtCentimes,
+      signalements: [
+        ...signalements,
+        ...(cadre === 'remuneration_fixee_par_le_juge' && assureurTtcCentimes > 0 ? [signalementAssureurPresenteAuJuge(mandatId)] : []),
+        ...(frais === null ? [] : [signalementFraisImputesAuSyndic(mandatId, frais)]),
+        ...(deductionChiffree && !couverte ? [signalementDeductionsNonDatees(mandatId)] : []),
+      ],
+    })
+  }
+  return parMandat
+}
+
+/**
+ * F4, relecture du 02/12/2026 : les déductions d'un mandat ne sont pas datées ; reportées en entier sur un tableau qui
+ * ne couvre pas toute la mission, elles seraient comptées de nouveau en cumulant les nets de plusieurs périodes.
+ */
+function signalementDeductionsNonDatees(mandatId: string): SignalementTableauHonoraires {
+  return { nature: 'deductions_non_datees', niveau: 'a_verifier', mandatId, elementId: null, message: MESSAGE_DEDUCTIONS_NON_DATEES }
+}
+
+/** F4 (d) : imputation de frais au syndic par ordonnance : signalée, jamais déduite de la rémunération du cabinet. */
+function signalementFraisImputesAuSyndic(mandatId: string, frais: { ordonnance: string; montantCentimes: number | null }): SignalementTableauHonoraires {
+  const montant = frais.montantCentimes === null ? 'montant non précisé' : euros(frais.montantCentimes)
+  return {
+    nature: 'frais_imputes_au_syndic',
+    niveau: 'a_signaler',
+    mandatId,
+    elementId: null,
+    message:
+      `${frais.ordonnance.trim()} : tout ou partie des frais de l'administration provisoire mis à la charge du syndic (${montant} ; ` +
+      'L. 1965 art. 29-1, II, al. 2). À signaler ; rien n’est déduit de la rémunération dans ce tableau.',
+  }
+}
+
+/** Brut, déductions par type et net des mandats de la ligne (ou du total) : seuls les faits enregistrés comptent. */
+function deductionsDe(accumulateur: Accumulateur, faits: ReadonlyMap<string, FaitsControles>): DeductionsHonoraires {
+  const remuneration = accumulateur.facturablesParCategorie['Rémunération']
+  const duMandat = [...accumulateur.mandatIds].flatMap((mandatId) => faits.get(mandatId) ?? [])
+  const reduction = duMandat.reduce((s, f) => s + f.reductionAdHocHtCentimes, 0)
+  const assureurTtc = duMandat.reduce((s, f) => s + f.assureurTtcCentimes, 0)
+  const assureurHt = duMandat.reduce<number | null>((s, f) => (s === null || f.assureurHtCentimes === null ? null : s + f.assureurHtCentimes), 0)
+  const totalHtCentimes = assureurHt === null ? null : reduction + assureurHt
+  return {
+    brut: { htCentimes: remuneration.htCentimes, ttcCentimes: remuneration.ttcCentimes },
+    parType: {
+      mandat_ad_hoc_precedent: { htCentimes: reduction, ttcCentimes: null },
+      assureur: { htCentimes: assureurHt, ttcCentimes: assureurTtc },
+    },
+    totalHtCentimes,
+    netHtCentimes: totalHtCentimes === null ? null : remuneration.htCentimes - totalHtCentimes,
+  }
+}
+
+// ─── Statut du mandat (décision du 30/11/2026, questions produit, F1) ───────────────────────
+
+/** Statut de chaque mandat affecté, lu par statut-mandat.ts ; absent ou hors référentiel : pas d'entrée. */
+function statutsParMandat(affectations: readonly AffectationMandat[]): Map<string, StatutMandat> {
+  const statuts = new Map<string, StatutMandat>()
+  for (const { mandatId, statut } of affectations) {
+    const lecture = lireStatutMandat(statut)
+    if (lecture.etat === 'connu') statuts.set(mandatId, lecture.statut)
+  }
+  return statuts
+}
+
+/** Signalements d'une ligne : éléments sur un mandat « Prospect » (F1), puis déductions de ses mandats (F4). */
+function signalementsDe(
+  accumulateur: Accumulateur,
+  statuts: ReadonlyMap<string, StatutMandat>,
+  faits: ReadonlyMap<string, FaitsControles>,
+): SignalementTableauHonoraires[] {
+  const prospects = accumulateur.elements
+    .filter((element) => statuts.get(element.mandatId) === 'Prospect')
+    .map(
+      (element): SignalementTableauHonoraires => ({
+        nature: 'element_sur_mandat_prospect',
+        niveau: 'a_verifier',
+        mandatId: element.mandatId,
+        elementId: element.id,
+        message: MESSAGE_ELEMENT_SUR_MANDAT_PROSPECT,
+      }),
+    )
+  const deductions = [...accumulateur.mandatIds].sort(comparerTextes).flatMap((mandatId) => faits.get(mandatId)?.signalements ?? [])
+  return [...prospects, ...deductions]
 }
 
 function verifierParametres({ du, au, regroupement, collaborateurId }: ParametresTableauHonoraires): void {
@@ -353,7 +774,8 @@ function responsablesParMandat(affectations: readonly AffectationMandat[]): Map<
 /**
  * Mandats retenus : le portefeuille du collaborateur (les trois rôles), ou tous s'il n'est pas donné. Quel que soit le
  * statut du mandat (portée « tous », point 55) : les honoraires d'un mandat archivé, datés de la période, restent à
- * contrôler (🔵 ; 🔴 à confirmer par Frédéric, question « Statut du mandat » de l'en-tête).
+ * contrôler. Décision du 30/11/2026 (questions produit, F1) : tous les mandats sont gardés ; un mandat « Archivé »
+ * reste sans alerte, un élément sur un mandat « Prospect » est signalé sans être écarté (signalementsDe).
  */
 function filtreDesMandats(collaborateurId: string | null, affectations: readonly AffectationMandat[]): (mandatId: string) => boolean {
   if (collaborateurId === null) return () => true
@@ -364,18 +786,25 @@ function filtreDesMandats(collaborateurId: string | null, affectations: readonly
 /**
  * Tableau des honoraires de la période : éléments datés du `du` au `au` inclus (et du portefeuille du collaborateur
  * s'il est donné), une ligne par mandat ou par responsable du mandat. `factures` sert à reconnaître les éléments
- * imputés ; sans elle, un élément facturé est « Facturé, non imputé ».
+ * imputés ; sans elle, un élément facturé est « Facturé, non imputé ». Décisions du 30/11/2026 : chaque ligne du
+ * regroupement Mandat porte le statut de son mandat, et un élément sur un mandat « Prospect » est signalé sans être
+ * écarté (F1) ; `complements.deductions` donne les faits enregistrés qui fondent des déductions, montrées à part, sans
+ * changer les montants bruts (F4). Ces faits ne sont pas datés : le net d'un tableau ne se cumule pas avec celui d'une
+ * autre période (signalement « deductions_non_datees »).
  */
 export function tableauDesHonoraires(
   elements: readonly ElementAFacturer[],
   affectations: readonly AffectationMandat[],
   parametres: ParametresTableauHonoraires,
   factures: readonly FactureHonoraires[] = [],
+  complements: ComplementsTableauHonoraires = {},
 ): TableauHonoraires {
   verifierParametres(parametres)
   const { du, au, regroupement } = parametres
   const collaborateurId = parametres.collaborateurId ?? null
   const responsables = responsablesParMandat(affectations)
+  const statuts = statutsParMandat(affectations)
+  const faits = faitsParMandat(complements.deductions ?? [], { du, au })
   const mandatRetenu = filtreDesMandats(collaborateurId, affectations)
   const cleDe = (mandatId: string): string | null => (regroupement === 'Mandat' ? mandatId : (responsables.get(mandatId) ?? null))
   const imputes = elementsImputes(factures)
@@ -388,15 +817,25 @@ export function tableauDesHonoraires(
     accumuler(ligne, element, imputes)
     accumuler(total, element, imputes)
   }
+  const lignesTriees = [...lignes.entries()]
+    .sort(([a], [b]) => comparerCles(a, b))
+    .map(
+      ([cle, accumulateur]): LigneTableauHonoraires => ({
+        cle,
+        mandatIds: [...accumulateur.mandatIds].sort(comparerTextes),
+        statutMandat: regroupement === 'Mandat' && cle !== null ? (statuts.get(cle) ?? null) : null,
+        signalements: signalementsDe(accumulateur, statuts, faits),
+        ...cumulsDe(accumulateur, faits),
+      }),
+    )
   return {
     du,
     au,
     regroupement,
     collaborateurId,
-    lignes: [...lignes.entries()]
-      .sort(([a], [b]) => comparerCles(a, b))
-      .map(([cle, accumulateur]) => ({ cle, mandatIds: [...accumulateur.mandatIds].sort(comparerTextes), ...cumulsDe(accumulateur) })),
-    total: cumulsDe(total),
+    lignes: lignesTriees,
+    total: cumulsDe(total, faits),
+    signalements: lignesTriees.flatMap((ligne) => ligne.signalements),
   }
 }
 

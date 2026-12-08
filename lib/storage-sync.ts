@@ -1,4 +1,5 @@
 import { isStorageReadable } from '@/lib/safe-storage'
+import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 
 // Synchronisation localStorage <-> table Supabase user_storage.
 //
@@ -1674,6 +1675,9 @@ async function hydraterDepuisLeServeur(): Promise<ResultatHydratation> {
   for (const identifiant of [compte, ...donnes]) {
     if (typeof identifiant === 'string' && identifiant !== '') identifiantsDuCompte.add(identifiant.toLowerCase())
   }
+  // Valeurs du serveur posées dans le navigateur sans setItem intercepté ni événement « storage » : la page relit ses
+  // réglages affichés (design du tableau de bord pro, choisi sur un autre appareil).
+  if (count > 0) globalThis.dispatchEvent?.(new Event(EVENEMENT_STOCKAGE_RESTAURE))
   return { count, ok: true, vide: serveurVide, autreCompte }
 }
 

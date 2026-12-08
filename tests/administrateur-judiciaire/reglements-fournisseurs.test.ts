@@ -114,6 +114,8 @@ describe('objet ReglementFournisseur', () => {
   it('naît « Demandé », non imputé, hors de tout ordre, traitement et arrêté ; liens absents à null', () => {
     expect(creer()).toEqual({
       ...saisie(),
+      // Décision du 30/11/2026 (questions produit, F86) : le champ « objet » est écrit à la création
+      objet: 'facture_fournisseur',
       bic: null,
       numeroPiece: null,
       contratId: null,

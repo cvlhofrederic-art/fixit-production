@@ -190,11 +190,13 @@ describe('J67, R19 — origine de l’adresse (D. 1967 art. 65, al. 1 et 2 ; art
     expect(controlerAdresseDeNotification(identite(), '2026-04-01').map((a) => a.code)).toEqual(['sans_adresse'])
   })
 
-  it('en-tête : la portée de « à cet effet » est tranchée (J67, R19), retirée du 🔴 ; les autres questions restent', () => {
+  it('en-tête : la portée de « à cet effet » est tranchée (J67, R19), retirée du 🔴 ; le jeu de coordonnées est décidé (30/11/2026, F13)', () => {
     const { texte } = enTeteDuModule('identites-positions')
     const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
     expect(nonEtabli).not.toMatch(/portée de « à cet effet »/)
-    expect(nonEtabli).toMatch(/jeu de coordonnées par compte ou par syndicat/)
+    expect(nonEtabli).not.toMatch(/jeu de coordonnées par compte ou par syndicat/)
+    expect(nonEtabli).toMatch(/l'usage de l'adresse reste libre/)
+    expect(nonEtabli).toMatch(/Décision du 30\/11\/2026 \(questions produit, F13\) : une adresse est rattachée au syndicat/)
     expect(texte).toMatch(/J67, R19 \(décision du 17\/11\/2026\) : seule vaut pour notifier l'adresse communiquée par le copropriétaire/)
   })
 })

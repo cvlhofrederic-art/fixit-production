@@ -3,7 +3,7 @@
 // ── Signalements déjà faits au même endroit : liste et choix « même problème / autre problème » ──
 //
 // Demande du 06/11/2026. Montré sous la zone des parties communes quand le serveur en a trouvé (au plus 5,
-// du plus récent au plus ancien) : numéro, type, zone, date, statut, rien d'autre. Sur chaque ligne, « C'est le
+// du plus récent au plus ancien) : numéro, type, zone, jour et heure (décision du 07/12/2026), statut, rien d'autre. Sur chaque ligne, « C'est le
 // même problème » (bouton à bascule, aria-pressed) ; sous la liste, « C'est un autre problème ». Le choix est résumé
 // dans une région annoncée aux lecteurs d'écran et n'empêche jamais l'envoi. Composants du socle UI seulement.
 // L'apparition de la liste est annoncée par une région vivante invisible à l'écran, rendue en permanence, même sans
@@ -11,7 +11,8 @@
 // et le réseau, souvent quand le focus est déjà sur le champ suivant.
 
 import { useId } from 'react'
-import { dateLongue, remplir } from '@/lib/coproprietaire/textes'
+import { remplir } from '@/lib/coproprietaire/textes'
+import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
 import type { LangueSignalementQr, SignalementSemblableQr } from '@/lib/vitfixsignal/types'
 import type { TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { Bouton, Carte } from '@/components/coproprietaire-dashboard/ui'
@@ -26,8 +27,13 @@ export interface PropsSignalementsSemblablesQr {
   tq: TextesSignalementQr
 }
 
-function resumeChoix(choix: ChoixSemblableQr, tq: TextesSignalementQr): string {
-  if (choix?.type === 'meme') return remplir(tq.rattacheA, { numero: choix.numero })
+function resumeChoix(
+  choix: ChoixSemblableQr, semblables: readonly SignalementSemblableQr[], langue: LangueSignalementQr, tq: TextesSignalementQr,
+): string {
+  if (choix?.type === 'meme') {
+    const s = semblables.find((x) => x.numero === choix.numero)
+    return s ? remplir(tq.rattacheA, { quand: quandSemblableQr(s, langue, tq), numero: choix.numero }) : ''
+  }
   if (choix?.type === 'autre') return tq.nouveauProbleme
   return ''
 }
@@ -60,7 +66,7 @@ export default function SignalementsSemblablesQr({ semblables, choix, onChoisir,
                       {s.typeIntervention}
                     </p>
                     <p className="text-sm text-[#555555]">
-                      {s.zone} · {dateLongue(s.creeLe, langue)} · {tq.statutsSemblables[s.statut]}
+                      {s.zone} · {remplir(tq.semblableSignale, { quand: quandSemblableQr(s, langue, tq) })} · {tq.statutsSemblables[s.statut]}
                     </p>
                   </div>
                   <Bouton
@@ -81,7 +87,7 @@ export default function SignalementsSemblablesQr({ semblables, choix, onChoisir,
               {tq.autreProbleme}
             </Bouton>
           </div>
-          <p aria-live="polite" className="mt-3 text-sm text-[#0D0D0D]">{resumeChoix(choix, tq)}</p>
+          <p aria-live="polite" className="mt-3 text-sm text-[#0D0D0D]">{resumeChoix(choix, semblables, langue, tq)}</p>
         </Carte>
       )}
     </>
