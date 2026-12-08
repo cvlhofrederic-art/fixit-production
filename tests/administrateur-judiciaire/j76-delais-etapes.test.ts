@@ -189,14 +189,15 @@ describe('J76 — aucun délai par défaut entre les étapes (réponse de Fréd�
     )
   })
 
-  it('en-tête de modeles-etapes.ts : J76 cité, question n° 1 fermée, n° 2 fermée en partie (base du délai et replanification ouvertes)', () => {
+  it('en-tête de modeles-etapes.ts : J76 cité, question n° 1 fermée, n° 2 fermée par la décision du 30/11/2026 (F25 : choix actuels gardés, aucun recalcul automatique)', () => {
     const { texte, item } = enTeteDuModule('modeles-etapes')
     const j76 = item('- J76 (réponse de Frédéric du 17/11/2026')
     expect(j76).toMatch(/aucun délai par défaut/)
     expect(j76).toMatch(/jamais présenté comme légal/)
     expect(texte).toContain('1. Fermée par J76')
-    expect(texte).toContain('2. En partie fermée par J76')
-    expect(texte).toMatch(/limite de l'étape précédente.*réalisation.*replanifier/)
+    expect(texte).not.toContain('2. En partie fermée par J76')
+    expect(texte).toMatch(/2\. Décision du 30\/11\/2026 \(questions produit, F25\), après J76/)
+    expect(texte).toMatch(/de limite à limite.*depuis la réalisation de l'étape d'avant.*aucun recalcul automatique.*replanifier/)
     expect(texte).not.toContain('délais du référentiel : 0 jour')
     expect(texte).not.toContain('délais de gestion par défaut des processus Sinistre et Contentieux')
   })

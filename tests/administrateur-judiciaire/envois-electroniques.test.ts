@@ -675,12 +675,14 @@ describe('en-tête du module', () => {
     expect(item('- J58 (décision du 17/11/2026 (J58))')).toMatch(/créer un nouveau courrier/)
   })
 
-  it('valeur probante tranchée par J67, R16 ; seul le lien avec « PV signé » reste ouvert', () => {
+  it('valeur probante tranchée par J67, R16 ; le lien avec « PV signé » est décidé (décision du 30/11/2026, F8)', () => {
     expect(item('- J67, R16 (décision du 17/11/2026')).toMatch(/qualifiée, présumée fiable ; simple, avancée ou inconnue, recevable mais à prouver/)
     expect(item('- J67, R16 (décision du 17/11/2026')).toMatch(/SignatureElectroniqueModule\.tsx, non modifié.*Frédéric/)
-    const ouvert = item('🔴 Signature électronique')
-    expect(ouvert).toMatch(/PV signé/)
-    expect(ouvert).not.toMatch(/valeur probante/)
+    expect(texte).not.toContain('🔴 Signature électronique')
+    const decide = item('- Décision du 30/11/2026 (questions produit, F8)')
+    expect(decide).toMatch(/PV signé/)
+    expect(decide).toMatch(/Pas de lien automatique/)
+    expect(decide).not.toMatch(/valeur probante/)
   })
 
   it('rappelle que le statut de l’envoi ne se fond pas dans celui du courrier (06_PIEGES § 4)', () => {

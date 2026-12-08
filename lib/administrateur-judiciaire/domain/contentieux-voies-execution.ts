@@ -171,6 +171,69 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   sans contrôle de date ; contentieux-assurance-impayes.controlerSouscriptionAssuranceImpayes en fait une alerte, jamais
  *   un refus.
  *
+ * Décisions du 30/11/2026 (questions produit, C.7 ; textes relus sur Légifrance le 02/12/2026, versions en vigueur à
+ * cette date) :
+ * - F46 : la recevabilité du dossier de surendettement du débiteur (fait daté du dossier : contentieux.ts) suspend et
+ *   interdit les procédures d'exécution diligentées contre ses biens. suspensionSurendettement en donne la durée ;
+ *   controlerExecutionSousSurendettement signale toute saisie en cours (commandement daté, saisie cochée, saisie
+ *   immobilière engagée) : avertissement non bloquant, comme J43, et pour les mêmes raisons (la suspension est l'effet de
+ *   la recevabilité, non d'un contrôle de VitFix ; une mesure engagée avant elle est un fait exact). Le message dit deux
+ *   limites : la vente forcée déjà ordonnée, l'expulsion. Textes : C. consom. art. L. 722-2 (en vigueur depuis le
+ *   01/07/2016) : la recevabilité de la demande emporte suspension et interdiction des procédures d'exécution
+ *   diligentées à l'encontre des biens du débiteur ainsi que des cessions de rémunération, pour les dettes autres
+ *   qu'alimentaires ; L. 722-3 (en vigueur depuis le 01/01/2018) : jusqu'à l'approbation du plan conventionnel de
+ *   redressement, la décision imposant les mesures, le jugement prononçant un rétablissement personnel sans liquidation
+ *   judiciaire ou le jugement d'ouverture d'un rétablissement personnel avec liquidation judiciaire, sans excéder deux
+ *   ans ; L. 722-4 (en vigueur depuis le 01/07/2016) : en cas de saisie immobilière, lorsque la vente forcée a été
+ *   ordonnée, le report de la date d'adjudication ne peut résulter que d'une décision du juge chargé de la saisie
+ *   immobilière, saisi à cette fin par la commission, pour causes graves et dûment justifiées ; L. 722-5 (version en
+ *   vigueur depuis le 20/11/2026, ordonnance n° 2025-1154, art. 3) : interdiction pour le débiteur de payer, en tout ou
+ *   partie, une créance autre qu'alimentaire née avant, sauf autorisation du juge des contentieux de la protection
+ *   (al. 2) ; cette ordonnance n'y change que le renvoi aux découverts de l'art. L. 311-1 (12° et 13° au lieu de 10° et
+ *   11°), déjà visés par la version précédente, en vigueur du 01/01/2020 au 20/11/2026, relue le même jour ; L. 722-6 à
+ *   L. 722-9 : la suspension des mesures d'expulsion du logement est prononcée par le juge des
+ *   contentieux de la protection, saisi par la commission, hors celles fondées sur un jugement d'adjudication. Ces
+ *   textes ont été relus sur Légifrance le 02/12/2026. 🔵 l'expulsion n'est pas nommée parmi les mesures (L. 722-2 ne la
+ *   vise pas) ; le dernier jour des deux ans est compté dans la suspension (lecture prudente : ne pas relancer un jour
+ *   trop tôt) ; le jour de la fin saisie, la suspension a pris fin. Limites : la vente forcée ordonnée n'est pas un
+ *   champ du dossier (le message rappelle toujours la limite) ; L. 722-2 vise les procédures d'exécution, il ne dit rien
+ *   de l'action au fond (point non lu). 🔴 À confirmer par le référent métier : L. 722-5, al. 1, se termine par « elles
+ *   emportent aussi interdiction de prendre toute garantie ou sûreté » ; la décision notait que l'effet de la
+ *   recevabilité sur l'inscription de l'hypothèque légale du syndicat n'avait pas été lu. VitFix ne tranche pas :
+ *   controlerHypothequeSousSurendettement signale, sans bloquer et « à confirmer », une hypothèque inscrite pendant la
+ *   suspension.
+ * - F48 (question 6 fermée) : 0 € est accepté pour les sommes estimées définitivement perdues, sans alerte : c'est le
+ *   cas normal quand la vente doit couvrir la dette. 0 € est accepté aussi pour la mise à prix, avec une alerte non
+ *   bloquante (controlerMontantsVenteLot) : « mise à prix nulle : sans enchère, le syndicat serait déclaré adjudicataire
+ *   d'office à ce montant (CPCE art. L. 322-6, al. 1) et deviendrait propriétaire du lot ; vérifier ».
+ *   creerVoiesExecution est inchangé (montant ≥ 0 accepté). CPCE art. L. 322-6 (en vigueur depuis le 01/06/2012) : le
+ *   montant de la mise à prix est fixé par le créancier poursuivant ; à défaut d'enchère, celui-ci est déclaré
+ *   adjudicataire d'office à ce montant (al. 1) ; le texte ne fixe aucun minimum ; le débiteur peut seulement, en cas
+ *   d'insuffisance manifeste, saisir le juge (al. 2). Un refus bloquerait une donnée possible : une alerte suffit.
+ * - F49 (question 7 fermée) : champ facultatif « mise à prix fixée par le juge », montant et date de la décision
+ *   (`venteLot.miseAPrixJugeCentimes`, `venteLot.miseAPrixJugeLe` ; absents quand rien n'est saisi). La mise à prix votée
+ *   reste celle de l'autorisation (D. 1967 art. 11, I, 11°, en vigueur depuis le 25/12/2025) : les contrôles de la
+ *   décision liée ne lisent qu'elle. CPCE art. L. 322-6, al. 2 : le débiteur peut, en cas d'insuffisance manifeste du
+ *   montant de la mise à prix, saisir le juge afin de voir fixer une mise à prix en rapport avec la valeur vénale de
+ *   l'immeuble et les conditions du marché ; toutefois, à défaut d'enchère, le poursuivant ne peut être déclaré
+ *   adjudicataire que pour la mise à prix initiale. Les deux montants ont donc chacun un effet : celui du juge pour la
+ *   vente, celui qui est voté pour l'adjudication d'office (l'alerte de F48 porte sur la mise à prix votée).
+ *   miseAPrixDeLaVente rend celle du juge si elle existe, sinon celle qui est votée ; garantieEnchereDeLaVente calcule
+ *   sur elle la garantie de l'enchérisseur (CPCE R. 322-41, relu sur Légifrance le 02/12/2026 : en vigueur depuis le
+ *   01/06/2012, « 10 % du montant de la mise à prix », 3 000 € au moins ; le texte ne dit pas laquelle quand le juge en
+ *   a fixé une autre) : 🔴 lecture à confirmer par le
+ *   référent métier (`aConfirmer` quand la mise à prix du juge sert de base). L'affichage des deux montants relève de
+ *   l'écran (non codé).
+ * - F50 (question 8 fermée) : les libellés de Gestéam restent à l'écran, avec la désignation du code à côté, comme
+ *   aujourd'hui (« Saisie arrêt salaire », « Saisie arrêt loyer » : ce que le cabinet voit tous les jours ; les alertes
+ *   de ce module, lues à l'écran, les emploient). Dans les courriers et les actes produits par VitFix, la désignation du
+ *   code est employée (designationSaisie) : saisie-vente, saisie-attribution, saisie des rémunérations. Le code des
+ *   procédures civiles d'exécution n'emploie plus « saisie-arrêt » ; intitulés lus dans son sommaire sur Légifrance le
+ *   02/12/2026 : « La saisie-attribution » (art. L. 211-1 à L. 211-5), « La saisie et la cession des rémunérations »
+ *   (art. L. 212-1 à L. 212-16), « La saisie-vente » (art. L. 221-1 à L. 221-6) ; les articles eux-mêmes n'ont pas été
+ *   relus ce jour-là. SAISIES_EXECUTION est inchangé. Constat du 02/12/2026 : aucun gabarit de courrier ni acte ne nomme
+ *   une saisie (gabarits-courrier.ts, domain/actes/) ; un test le garde, la règle vaut pour ceux qui viendront.
+ *
  * 🔵 Déduit :
  * - la saisie immobilière est ENGAGÉE dès qu'une de ses dates (Engagée le, Audience éventuelle, Adjudication) est saisie ;
  *   cochée sans date, elle se prépare (projet de résolution) et n'exige encore rien ; son PREMIER ACTE est la date la
@@ -206,13 +269,11 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  *   al. 3), pas celles du syndicat contre un copropriétaire : elle ne bloque pas la saisie ;
  * - garantie de l'enchérisseur arrondie au centime supérieur (le texte ne dit rien de l'arrondi).
  *
- * 🔴 Non établi — questions exactes (les n° 3 et 5, tranchées par J35 et J36, et les n° 1, 2, 4 et 9, tranchées par J67,
- * ci-dessus, sont retirées ; les numéros restent ceux que le code cite) :
- * 6. (Frédéric) Une mise à prix ou des sommes perdues égales à 0 € sont-elles admises ? VitFix accepte un montant ≥ 0.
- * 7. (Frédéric) Faut-il un second champ pour la mise à prix fixée par le juge (CPCE L. 322-6, al. 2), distincte de la
- *    mise à prix initiale votée ? VitFix n'en garde qu'une.
- * 8. (Frédéric) Libellés : ceux de Gestéam (« Saisie arrêt salaire », « Saisie arrêt loyer ») ou ceux du code (saisie des
- *    rémunérations, saisie-attribution) ? VitFix garde ceux de Gestéam et donne la désignation du code.
+ * 🔴 Non établi — questions exactes : toutes les questions numérotées sont fermées (les n° 3 et 5 par J35 et J36, les
+ * n° 1, 2, 4 et 9 par J67, les n° 6, 7 et 8 par les décisions du 30/11/2026, F48 à F50, ci-dessus ; les numéros restent
+ * ceux que le code cite). Restent les deux points « à confirmer » des décisions du 30/11/2026 : l'hypothèque inscrite
+ * pendant la suspension du surendettement (F46) et la garantie de l'enchérisseur calculée sur la mise à prix du juge
+ * (F49).
  *
  * Branchements à faire plus tard (fichiers d'autres PR, écran) : suivi « à faire » (audience d'adjudication à venir,
  * saisie en vue de la vente non autorisée ; NATURES_SUIVI.contentieux est figé) ; alerte de
@@ -224,7 +285,11 @@ import type { TypeContentieux } from '@/lib/data/referentiels-gesteam-judiciaire
  * avis du conseil syndical (art. 62-7) ; table des contentieux et onglet Règlements (Frédéric) ; contrat d'assurance
  * impayés relié à sa décision de souscription (J67, R47) : aucun champ du contrat ne la porte, enregistrement à brancher,
  * alerte à produire sur la fiche du contrat (écran : Frédéric) ; hypothèque spéciale de C. civ. art. 2402, 3° (J67, R46),
- * à modéliser dans le module des ventes de lots (opposition sur le prix).
+ * à modéliser dans le module des ventes de lots (opposition sur le prix). Décisions du 30/11/2026 : aucun flux
+ * n'appelle encore controlerExecutionSousSurendettement ni controlerHypothequeSousSurendettement (F46),
+ * controlerMontantsVenteLot (F48), garantieEnchereDeLaVente (F49) ni designationSaisie (F50) : à produire dans le suivi
+ * « à faire », la fiche du contentieux et les gabarits (écran et gabarits : hors de ce module) ; champs de saisie de la
+ * mise à prix du juge et affichage des deux montants (F49) : écran.
  */
 
 // ─── Référentiel des saisies (tenu à part du point 29) ─────────────────────────────────────────────────────────────
@@ -250,6 +315,22 @@ export type SaisieExecution = (typeof SAISIES_EXECUTION)[number]['cle']
 
 const CLES_SAISIES: ReadonlySet<string> = new Set(SAISIES_EXECUTION.map((s) => s.cle))
 
+/** Où la saisie est nommée : à l'écran, ou dans un courrier ou un acte produit par VitFix. */
+export type UsageDesignationSaisie = 'ecran' | 'courrier_ou_acte'
+
+/**
+ * Décision du 30/11/2026 (F50) : nom d'une saisie selon l'usage. À l'écran, le libellé de Gestéam (la désignation du
+ * code s'affiche à côté) ; dans un courrier ou un acte, la désignation du code. Lève une erreur pour une saisie ou un
+ * usage inconnus.
+ */
+export function designationSaisie(cle: SaisieExecution, usage: UsageDesignationSaisie): string {
+  const saisie = SAISIES_EXECUTION.find((s) => s.cle === cle)
+  if (saisie === undefined) throw new Error(`Saisie inconnue : « ${String(cle)} ».`)
+  if (usage === 'ecran') return saisie.libelle
+  if (usage === 'courrier_ou_acte') return saisie.designationCode
+  throw new Error(`Usage inconnu pour nommer une saisie : « ${String(usage)} ».`)
+}
+
 // ─── Types ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface SaisieImmobiliere {
@@ -274,6 +355,16 @@ export interface VenteLot {
   miseAPrixCentimes: number | null
   /** Sommes estimées définitivement perdues : absentes de Gestéam. */
   sommesEstimeesPerduesCentimes: number | null
+  /** « Mise à prix fixée par le juge » (F49 ; CPCE L. 322-6, al. 2) : montant ; absent : aucune. */
+  miseAPrixJugeCentimes?: number
+  /** Date de la décision du juge qui fixe cette mise à prix (F49) ; absente : non renseignée. */
+  miseAPrixJugeLe?: string
+}
+
+/** Saisie de la vente du lot : les champs du juge acceptent null (aucune saisie). */
+export type SaisieVenteLot = Partial<Omit<VenteLot, 'miseAPrixJugeCentimes' | 'miseAPrixJugeLe'>> & {
+  miseAPrixJugeCentimes?: number | null
+  miseAPrixJugeLe?: string | null
 }
 
 export interface VoiesExecutionContentieux {
@@ -294,7 +385,7 @@ export interface SaisieVoiesExecution {
   caseEcheancier?: boolean
   expulsionLe?: string | null
   hypotheque?: Partial<HypothequeContentieux> | null
-  venteLot?: Partial<VenteLot> | null
+  venteLot?: SaisieVenteLot | null
 }
 
 export const SANS_VOIES_EXECUTION: Readonly<VoiesExecutionContentieux> = Object.freeze({
@@ -356,12 +447,24 @@ const hypothequeNormalisee = (saisie: Partial<HypothequeContentieux> | null | un
         montantCentimes: centimesOuNull('Hypothèque (montant)', saisie.montantCentimes),
       }
 
-const venteLotNormalisee = (saisie: Partial<VenteLot> | null | undefined): VenteLot | null =>
+/** Mise à prix fixée par le juge (F49) : champs présents seulement s'ils sont saisis ; la date seule est refusée. */
+function miseAPrixDuJugeNormalisee(saisie: SaisieVenteLot): Pick<VenteLot, 'miseAPrixJugeCentimes' | 'miseAPrixJugeLe'> {
+  const montant = centimesOuNull('Mise à prix fixée par le juge', saisie.miseAPrixJugeCentimes)
+  const decideLe = dateOuNull('Mise à prix fixée par le juge (date de la décision)', saisie.miseAPrixJugeLe)
+  if (montant === null) {
+    if (decideLe !== null) throw new Error('Mise à prix fixée par le juge : montant attendu avec la date de la décision.')
+    return {}
+  }
+  return decideLe === null ? { miseAPrixJugeCentimes: montant } : { miseAPrixJugeCentimes: montant, miseAPrixJugeLe: decideLe }
+}
+
+const venteLotNormalisee = (saisie: SaisieVenteLot | null | undefined): VenteLot | null =>
   estAbsent(saisie)
     ? null
     : {
         miseAPrixCentimes: centimesOuNull('Mise à prix', saisie.miseAPrixCentimes),
         sommesEstimeesPerduesCentimes: centimesOuNull('Sommes estimées définitivement perdues', saisie.sommesEstimeesPerduesCentimes),
+        ...miseAPrixDuJugeNormalisee(saisie),
       }
 
 /**
@@ -413,7 +516,7 @@ export function creerDecisionContentieux(saisie: SourceDecisionContentieux): Sou
 
 // ─── Engagement et refus structurel ──────────────────────────────────────────────────────────────────────────────
 
-export type ChampDateVoieExecution = 'engageeLe' | 'audienceLe' | 'adjudicationLe' | 'expulsionLe' | 'inscriteLe'
+export type ChampDateVoieExecution = 'engageeLe' | 'audienceLe' | 'adjudicationLe' | 'expulsionLe' | 'inscriteLe' | 'miseAPrixJugeLe'
 
 /** Libellé accordé et date fixée à l'avance (future admise) ou constat (J36). */
 const DATES_VOIES: Record<ChampDateVoieExecution, { datee: string; futurAdmis: boolean }> = {
@@ -422,6 +525,7 @@ const DATES_VOIES: Record<ChampDateVoieExecution, { datee: string; futurAdmis: b
   adjudicationLe: { datee: 'Adjudication datée', futurAdmis: true },
   expulsionLe: { datee: 'Expulsion datée', futurAdmis: false },
   inscriteLe: { datee: "Inscription de l'hypothèque datée", futurAdmis: false },
+  miseAPrixJugeLe: { datee: 'Mise à prix fixée par le juge datée', futurAdmis: false },
 }
 
 /** Acte daté de la saisie immobilière : champ de la fiche et date. */
@@ -464,11 +568,17 @@ export const FONDEMENT_SUSPENSION_EXECUTION = 'C. civ. art. 1343-5, al. 4'
 /** C. civ. art. 1343-5, al. 4, première phrase (relue sur Légifrance le 06/11/2026, puis le 17/11/2026). */
 const SUSPENSION_PAR_LE_JUGE = "« La décision du juge suspend les procédures d'exécution qui auraient été engagées par le créancier. »"
 
-/** Mesures engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière, expulsion datée. */
-function mesuresEngagees(voies: VoiesExecutionContentieux): string[] {
+/** Saisies engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière. */
+function saisiesEngagees(voies: VoiesExecutionContentieux): string[] {
   const mesures: string[] = SAISIES_EXECUTION.filter((s) => voies.saisies.includes(s.cle)).map((s) => s.libelle)
   const premier = premierActeSaisie(voies.saisieImmobiliere)
   if (premier !== null) mesures.push(libelleActe(premier))
+  return mesures
+}
+
+/** Mesures engagées, dans l'ordre de la fiche : saisies cochées, premier acte de la saisie immobilière, expulsion datée. */
+function mesuresEngagees(voies: VoiesExecutionContentieux): string[] {
+  const mesures = saisiesEngagees(voies)
   if (voies.expulsionLe !== null) mesures.push(`${DATES_VOIES.expulsionLe.datee} du ${dateIsoVersFr(voies.expulsionLe)}`)
   return mesures
 }
@@ -516,6 +626,149 @@ export function controlerExecutionSousEcheancierDuJuge(dossier: DossierSousEchea
     mesures,
     message: `Case « Échéancier » cochée (échéancier fixé par décision du juge) et exécution engagée sur le même dossier : ${mesures.join(' ; ')}. ${SUSPENSION_PAR_LE_JUGE} (${FONDEMENT_SUSPENSION_EXECUTION}) : vérifier sur la décision, dont le dossier ne porte ni la date ni les délais, l'état de ces mesures.`,
     fondement: FONDEMENT_SUSPENSION_EXECUTION,
+  }
+}
+
+// ─── Saisie en cours sous la recevabilité du surendettement (décision du 30/11/2026, F46) ────────────────────────
+
+/** « Cette suspension et cette interdiction ne peuvent excéder deux ans. » (C. consom. art. L. 722-3, al. 2). */
+export const DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS = 24
+
+export const FONDEMENT_SUSPENSION_SURENDETTEMENT = 'C. consom. art. L. 722-2 à L. 722-5'
+
+/** Autorisation du juge des contentieux de la protection d'accomplir un acte interdit (C. consom. art. L. 722-5, al. 2). */
+export interface AutorisationJugeSurendettement {
+  /** Date de la décision du juge. */
+  decideLe: string
+  /** Ce que la décision autorise (texte libre) ; absent ou null : non renseigné. */
+  objet?: string | null
+}
+
+/** Faits du surendettement portés par le dossier, typés par leur structure (contentieux.DossierContentieux y répond). */
+export interface FaitsSurendettement {
+  /** « Recevabilité du dossier de surendettement » : date de la décision ; absente ou null : aucune. */
+  surendettementRecevableLe?: string | null
+  /** Fin de la suspension : plan approuvé, mesures imposées, jugement de rétablissement personnel (L. 722-3) ; null : pas encore. */
+  surendettementFinSuspensionLe?: string | null
+  /** « Autorisation du juge » (L. 722-5, al. 2) ; absente ou null : aucune. */
+  surendettementAutorisationDuJuge?: AutorisationJugeSurendettement | null
+}
+
+export interface SuspensionSurendettement {
+  recevableLe: string
+  /** Fin saisie (plan, mesures imposées, jugement) ; null : pas encore. */
+  finLe: string | null
+  /** Terme légal : deux ans après la recevabilité (L. 722-3, al. 2). */
+  finAuPlusTardLe: string
+  /** La suspension court au jour donné ; sans jour donné, tant qu'aucune fin n'est saisie. */
+  enCours: boolean
+  /** Pourquoi elle ne court pas ; null quand elle court. */
+  cause: 'pas_encore_recevable' | 'fin_saisie' | 'deux_ans_ecoules' | null
+}
+
+/**
+ * Suspension des procédures d'exécution née de la recevabilité du surendettement (F46 ; C. consom. art. L. 722-2 et
+ * L. 722-3) : de la date de recevabilité à la fin saisie (ce jour-là, elle a pris fin), deux ans au plus (🔵 dernier
+ * jour compris). null sans recevabilité datée. Sans `aujourdhui`, les faits sont lus tels quels (en cours tant qu'aucune
+ * fin n'est saisie ; le terme des deux ans n'est pas contrôlé) : une recevabilité datée est tenue pour acquise, même
+ * datée dans le futur, comme tout fait daté du dossier. Pour la relance, passer la date du jour.
+ */
+export function suspensionSurendettement(dossier: FaitsSurendettement, aujourdhui?: string): SuspensionSurendettement | null {
+  if (aujourdhui !== undefined) verifierAujourdhui(aujourdhui)
+  const recevableLe = dossier.surendettementRecevableLe ?? null
+  if (recevableLe === null) return null
+  const finLe = dossier.surendettementFinSuspensionLe ?? null
+  const finAuPlusTardLe = ajouterMois(recevableLe, DUREE_MAX_SUSPENSION_SURENDETTEMENT_MOIS)
+  let cause: SuspensionSurendettement['cause'] = null
+  if (aujourdhui !== undefined && aujourdhui < recevableLe) cause = 'pas_encore_recevable'
+  else if (finLe !== null && (aujourdhui === undefined || finLe <= aujourdhui)) cause = 'fin_saisie'
+  else if (aujourdhui !== undefined && aujourdhui > finAuPlusTardLe) cause = 'deux_ans_ecoules'
+  return { recevableLe, finLe, finAuPlusTardLe, enCours: cause === null, cause }
+}
+
+export interface AlerteExecutionSousSurendettement {
+  code: 'execution_engagee_sous_surendettement'
+  /** Avertissement, non bloquant, comme J43 (décision du 30/11/2026, F46). */
+  gravite: 'avertissement'
+  bloquant: false
+  /** Commandement daté, puis saisies engagées, dans l'ordre de la fiche ; l'expulsion n'y figure pas. */
+  mesures: string[]
+  message: string
+  fondement: string
+}
+
+/** Dossier lu sous la recevabilité du surendettement, typé par sa structure (contentieux.DossierContentieux y répond). */
+export interface DossierSousSurendettement extends FaitsSurendettement {
+  voiesExecution?: VoiesExecutionContentieux
+  /** Jalons du dossier : seul le commandement est lu (il engage la procédure d'exécution : J67, R43). */
+  jalons?: Partial<Record<'commandement', string>>
+}
+
+/** Limites dites par le message (F46) : vente forcée déjà ordonnée (L. 722-4) ; expulsion (L. 722-6 et suivants). */
+const LIMITES_SUSPENSION_SURENDETTEMENT =
+  "Deux limites : si la vente forcée d'une saisie immobilière est déjà ordonnée, seul le juge chargé de la saisie immobilière peut reporter l'adjudication, saisi par la commission (art. L. 722-4) ; l'expulsion n'est pas visée : sa suspension relève du juge (art. L. 722-6 et suivants)."
+
+function rappelAutorisationDuJuge(autorisation: AutorisationJugeSurendettement | null | undefined): string {
+  if (estAbsent(autorisation)) return ''
+  const objet = autorisation.objet ? ` : ${autorisation.objet}` : ''
+  return ` Autorisation du juge des contentieux de la protection du ${dateIsoVersFr(autorisation.decideLe)} (art. L. 722-5, al. 2)${objet} ; elle porte sur les actes du débiteur : vérifier sa portée sur la décision.`
+}
+
+/**
+ * Décision du 30/11/2026 (F46) : dossier de surendettement déclaré recevable et saisie en cours sur le même dossier
+ * (commandement daté, saisie cochée, saisie immobilière engagée), tant que la suspension court à `aujourdhui` :
+ * avertissement non bloquant, qui nomme chaque mesure et dit les deux limites ; null sinon. Signale, ne refuse pas.
+ */
+export function controlerExecutionSousSurendettement(
+  dossier: DossierSousSurendettement,
+  aujourdhui: string,
+): AlerteExecutionSousSurendettement | null {
+  const suspension = suspensionSurendettement(dossier, aujourdhui)
+  if (suspension === null || !suspension.enCours) return null
+  const commandement = dossier.jalons?.commandement
+  const mesures = [
+    ...(commandement ? [`Commandement daté du ${dateIsoVersFr(commandement)} : procédure d'exécution engagée`] : []),
+    ...(dossier.voiesExecution === undefined ? [] : saisiesEngagees(dossier.voiesExecution)),
+  ]
+  if (mesures.length === 0) return null
+  return {
+    code: 'execution_engagee_sous_surendettement',
+    gravite: 'avertissement',
+    bloquant: false,
+    mesures,
+    message: `Dossier de surendettement déclaré recevable le ${dateIsoVersFr(suspension.recevableLe)} et saisie en cours sur le même dossier : ${mesures.join(' ; ')}. La recevabilité emporte suspension et interdiction des procédures d'exécution diligentées à l'encontre des biens du débiteur (C. consom. art. L. 722-2), jusqu'au plan, aux mesures imposées ou au jugement de rétablissement personnel, deux ans au plus (art. L. 722-3 : au plus tard le ${dateIsoVersFr(suspension.finAuPlusTardLe)}) : vérifier l'état de ces mesures. ${LIMITES_SUSPENSION_SURENDETTEMENT}${rappelAutorisationDuJuge(dossier.surendettementAutorisationDuJuge)}`,
+    fondement: FONDEMENT_SUSPENSION_SURENDETTEMENT,
+  }
+}
+
+export interface AlerteHypothequeSousSurendettement {
+  code: 'hypotheque_inscrite_sous_surendettement'
+  gravite: 'avertissement'
+  bloquant: false
+  /** Lecture du texte non tranchée : à confirmer par le référent métier. */
+  aConfirmer: true
+  message: string
+  fondement: string
+}
+
+/**
+ * 🔴 À confirmer (en-tête, F46) : hypothèque inscrite pendant la suspension née de la recevabilité du surendettement.
+ * C. consom. art. L. 722-5, al. 1, in fine : la suspension et l'interdiction « emportent aussi interdiction de prendre
+ * toute garantie ou sûreté ». Sa portée sur l'hypothèque légale du syndicat n'est pas tranchée : avertissement non
+ * bloquant, « à confirmer » ; null hors de la suspension ou sans date d'inscription.
+ */
+export function controlerHypothequeSousSurendettement(dossier: DossierSousSurendettement): AlerteHypothequeSousSurendettement | null {
+  const inscriteLe = dossier.voiesExecution?.hypotheque?.inscriteLe ?? null
+  if (inscriteLe === null) return null
+  const suspension = suspensionSurendettement(dossier, inscriteLe)
+  if (suspension === null || !suspension.enCours) return null
+  return {
+    code: 'hypotheque_inscrite_sous_surendettement',
+    gravite: 'avertissement',
+    bloquant: false,
+    aConfirmer: true,
+    message: `Hypothèque inscrite le ${dateIsoVersFr(inscriteLe)}, après la recevabilité du dossier de surendettement (${dateIsoVersFr(suspension.recevableLe)}) : la suspension et l'interdiction des procédures d'exécution « emportent aussi interdiction de prendre toute garantie ou sûreté » (C. consom. art. L. 722-5, al. 1) ; portée sur l'hypothèque légale du syndicat à confirmer avant de s'en prévaloir.`,
+    fondement: 'C. consom. art. L. 722-5, al. 1',
   }
 }
 
@@ -1112,6 +1365,7 @@ function datesSaisies(voies: VoiesExecutionContentieux): [ChampDateVoieExecution
     ['adjudicationLe', saisie?.adjudicationLe ?? null],
     ['expulsionLe', voies.expulsionLe],
     ['inscriteLe', voies.hypotheque?.inscriteLe ?? null],
+    ['miseAPrixJugeLe', voies.venteLot?.miseAPrixJugeLe ?? null],
   ]
 }
 
@@ -1238,14 +1492,83 @@ export function controlerDatesVoiesExecution(dossier: DossierDatesVoiesExecution
 
 // ─── Mise à prix et hypothèque ───────────────────────────────────────────────────────────────────────────────────
 
+export const FONDEMENT_ADJUDICATION_D_OFFICE = 'CPCE art. L. 322-6, al. 1'
+
+export interface AlerteVenteLot {
+  code: 'mise_a_prix_nulle'
+  /** Avertissement, non bloquant (décision du 30/11/2026, F48). */
+  gravite: 'avertissement'
+  bloquant: false
+  message: string
+  fondement: string
+}
+
+/**
+ * Décision du 30/11/2026 (F48) : montants de la vente du lot. Une mise à prix à 0 € est acceptée et signalée, sans
+ * blocage : à défaut d'enchère, le créancier poursuivant est déclaré adjudicataire d'office à ce montant (CPCE art.
+ * L. 322-6, al. 1). Des sommes estimées définitivement perdues à 0 € ne donnent aucune alerte.
+ */
+export function controlerMontantsVenteLot(voies: VoiesExecutionContentieux | null | undefined): AlerteVenteLot[] {
+  if (voies?.venteLot?.miseAPrixCentimes !== 0) return []
+  return [
+    {
+      code: 'mise_a_prix_nulle',
+      gravite: 'avertissement',
+      bloquant: false,
+      message: `Mise à prix nulle : sans enchère, le syndicat serait déclaré adjudicataire d'office à ce montant (${FONDEMENT_ADJUDICATION_D_OFFICE}) et deviendrait propriétaire du lot ; vérifier.`,
+      fondement: FONDEMENT_ADJUDICATION_D_OFFICE,
+    },
+  ]
+}
+
 /** Plancher de la garantie de l'enchérisseur : 3 000 € (CPCE R. 322-41, al. 1). */
 export const GARANTIE_ENCHERE_MINIMUM_CENTIMES = 300_000
 
-/** Garantie de l'enchérisseur : 10 % de la mise à prix (centime supérieur, 🔵), au moins 3 000 € (CPCE R. 322-41). */
+/**
+ * Garantie de l'enchérisseur : 10 % de la mise à prix (centime supérieur, 🔵), au moins 3 000 € (CPCE R. 322-41). Elle
+ * reçoit la mise à prix de la vente (F49 : miseAPrixDeLaVente, garantieEnchereDeLaVente).
+ */
 export function garantieEnchereCentimes(miseAPrixCentimes: number): number {
   const miseAPrix = centimesOuNull('Mise à prix', miseAPrixCentimes)
   if (miseAPrix === null) throw new Error('Mise à prix attendue.')
   return Math.max(Math.ceil(miseAPrix / 10), GARANTIE_ENCHERE_MINIMUM_CENTIMES)
+}
+
+/** Mise à prix de la vente et d'où elle vient : le juge (CPCE L. 322-6, al. 2), ou la décision qui autorise la saisie. */
+export interface MiseAPrixDeLaVente {
+  centimes: number
+  source: 'juge' | 'votee'
+}
+
+/**
+ * Décision du 30/11/2026 (F49) : mise à prix de la vente, celle que le juge a fixée si elle existe, sinon celle qui est
+ * votée ; null si aucune n'est saisie. La mise à prix votée reste celle de l'autorisation et de l'adjudication d'office.
+ */
+export function miseAPrixDeLaVente(venteLot: VenteLot | null | undefined): MiseAPrixDeLaVente | null {
+  if (estAbsent(venteLot)) return null
+  if (venteLot.miseAPrixJugeCentimes !== undefined) return { centimes: venteLot.miseAPrixJugeCentimes, source: 'juge' }
+  return venteLot.miseAPrixCentimes === null ? null : { centimes: venteLot.miseAPrixCentimes, source: 'votee' }
+}
+
+export interface GarantieEnchereDeLaVente {
+  garantieCentimes: number
+  /** Mise à prix qui sert de base au calcul. */
+  miseAPrixCentimes: number
+  source: MiseAPrixDeLaVente['source']
+  /** 🔴 Calcul sur la mise à prix fixée par le juge : lecture à confirmer par le référent métier (F49). */
+  aConfirmer: boolean
+}
+
+/** Garantie de l'enchérisseur calculée sur la mise à prix de la vente (F49) ; null sans mise à prix. */
+export function garantieEnchereDeLaVente(venteLot: VenteLot | null | undefined): GarantieEnchereDeLaVente | null {
+  const miseAPrix = miseAPrixDeLaVente(venteLot)
+  if (miseAPrix === null) return null
+  return {
+    garantieCentimes: garantieEnchereCentimes(miseAPrix.centimes),
+    miseAPrixCentimes: miseAPrix.centimes,
+    source: miseAPrix.source,
+    aConfirmer: miseAPrix.source === 'juge',
+  }
 }
 
 /** Au-delà, une créance exigible ne peut plus être inscrite (L. 1965 art. 19, al. 4). */
