@@ -5,7 +5,9 @@
 // officiel, application web vitfix.fr/app). Français seulement : le constat amiable dégât des eaux est un document
 // français (convention IRSI), sans équivalent repris pour le Portugal.
 // Détection volontairement simple : type « Plomberie », ou un mot de la liste dans la description (casse et accents
-// ignorés). Rien n'est envoyé ni enregistré : c'est un lien proposé, que le déclarant suit ou non.
+// ignorés). Le type seul ne suffit pas pour « Sinistre (dégât des eaux, incendie) » ni « Gros œuvre (…, infiltration) » :
+// le constat amiable ne vaut que pour un dégât des eaux (un incendie se déclare à part, décision de Hugo du 08/12/2026),
+// donc seule la description compte pour ces types. Rien n'est envoyé ni enregistré : c'est un lien proposé.
 
 /** Adresse de l'application web du constat amiable dégât des eaux. */
 export const ADRESSE_CONSTAT_DDE = 'https://vitfix.fr/app/'
@@ -19,7 +21,8 @@ export const TEXTES_CONSTAT_DDE = {
 } as const
 
 // Mots recherchés, sans accents ni majuscules ; « fuite » couvre « fuites », « degat » couvre « dégât(s) ».
-const MOTS_DDE = ['fuite', 'degat des eaux', 'degats des eaux', "degat d'eau", "degats d'eau", 'sinistre', 'infiltration', 'inondation', 'inonde', "venue d'eau", 'goutte']
+// « sinistre » n'y est pas : un sinistre peut être un incendie.
+const MOTS_DDE = ['fuite', 'degat des eaux', 'degats des eaux', "degat d'eau", "degats d'eau", 'infiltration', 'inondation', 'inonde', "venue d'eau", 'goutte']
 
 function normaliser(texte: string): string {
   return texte
@@ -34,6 +37,6 @@ function normaliser(texte: string): string {
 export function proposerConstatDdeQr({ type, description }: { type?: string | null; description?: string | null }): boolean {
   const typeNormalise = normaliser(type ?? '')
   if (typeNormalise.startsWith('plomberie')) return true
-  const texte = normaliser(`${type ?? ''} ${description ?? ''}`)
+  const texte = normaliser(description ?? '')
   return MOTS_DDE.some((mot) => texte.includes(mot))
 }
