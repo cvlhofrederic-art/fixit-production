@@ -200,7 +200,7 @@ export function importCsvGarde(contexte: ContexteImportCsv, lignes: readonly Pic
     nomFichier,
     rang: 1,
     dateOuverture: dates[0],
-    dateCloture: dates[dates.length - 1],
+    dateCloture: dates.at(-1) ?? dates[0],
     nombreMouvements: lignes.length,
     nombreMouvementsRepris: lignes.length,
   }

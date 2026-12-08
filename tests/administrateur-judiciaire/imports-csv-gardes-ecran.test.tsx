@@ -1,23 +1,30 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import {
   lignesRelevesImportes,
   textesAnnulationReleve,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
+import type { ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { importCsvGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
-import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
+import {
+  boutonsAnnuler,
+  cellules,
+  cliquerPuisPatienter,
+  dansImport,
+  fenetre,
+  lignes,
+  preparerBaseEtCompte,
+  rendreTresorerie,
+  textes,
+  titreLignes,
+} from './ecran-import-commun'
 
 /**
  * Écran « Banque et recouvrement », panneau « Importer un relevé » : trace de chaque import CSV (décision du 02/12/2026 du
@@ -28,7 +35,6 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * (Le Clos des Vignes, C2 ; jour figé au 04/06/2026), données fictives.
  */
 
-const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const AUJOURDHUI_FR = AUJOURDHUI_ISO.split('-').reverse().join('/')
 const CSV_MAI = 'Date;Libellé;Montant\n12/05/2026;PRLV FOURNISSEUR EAU;-45,50\n20/05/2026;VIR DIVERS RECU;120,00'
 const PHRASE_AVANT =
@@ -39,58 +45,22 @@ const PHRASE_APRES =
 const REFUS_IMPUTE =
   '1 encaissement de ce relevé est imputé à un copropriétaire (contrepartie 450). Cet écran ne défait pas encore une imputation : le relevé ne peut pas être annulé pour l’instant.'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
 let banqueId: string
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = await preparerBaseEtCompte()
 })
 
 afterEach(() => cleanup())
 
 async function rendre() {
   pushCourant = vi.fn<ToastApi['push']>(() => pushCourant.mock.calls.length)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  await rendreTresorerie(pushCourant)
 }
 
-const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement
-const dansImport = () => within(panneauImport())
-const tableau = () => dansImport().getByRole('table', { name: 'Relevés importés' })
-const lignes = () => within(tableau()).getAllByRole('row').slice(1)
-const cellules = (ligne: HTMLElement) => within(ligne).getAllByRole('cell')
-const textes = (ligne: HTMLElement) => cellules(ligne).map((cellule) => (cellule.textContent ?? '').replaceAll('⁠', ''))
-const boutonsAnnuler = () => dansImport().queryAllByRole('button', { name: /^Annuler le relevé du / }) as HTMLButtonElement[]
-const fenetre = () => screen.getByRole('dialog', { name: 'Annuler le relevé' })
-const titreLignes = () => screen.getByRole('heading', { level: 3, name: /^Lignes de relevé/ }).textContent
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
-
-async function cliquer(element: HTMLElement, attendreMessage = false) {
-  const avant = pushCourant.mock.calls.length
-  await act(async () => {
-    fireEvent.click(element)
-  })
-  if (attendreMessage) await waitFor(() => expect(pushCourant.mock.calls.length).toBeGreaterThan(avant), { timeout: 5000 })
-  await patienter()
-}
+const cliquer = (element: HTMLElement, attendreMessage = false) => cliquerPuisPatienter(pushCourant, element, attendreMessage)
 
 /** Colle le texte, analyse, puis importe : attend le message de l'import et la liste relue. */
 async function collerEtImporter(texte: string) {
