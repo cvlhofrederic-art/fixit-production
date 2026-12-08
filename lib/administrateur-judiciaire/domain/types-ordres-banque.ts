@@ -1,5 +1,6 @@
 import { validerIban } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import type { EntreeBanque, PieceEncaissement } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
 import {
   verifierEmission,
   type OrdreBanque,
@@ -62,8 +63,12 @@ import type { ModeReglement } from '@/lib/data/referentiels-gesteam-judiciaire'
  *   emettreOrdreConstate l'accepte, sans l'exiger ;
  * - Frédéric : Gestéam tient une série de chèques par compte (« Émission de chèques : N° prochain / N° dernier »,
  *   tranche 29) : un chèque émis peut-il s'enregistrer avant d'avoir son n° ? VitFix l'exige à la saisie du constat ;
- * - état imputé d'une remise de chèques : il dépend de l'imputation de ses encaissements (axe non encore modélisé) ;
- *   l'appelant le fournit.
+ * - Décision du 30/11/2026 (questions produit, F102) : l'état imputé d'une remise de chèques se calcule à partir de ses
+ *   encaissements, dès qu'ils indiquent leur remise (PieceEncaissement.remiseId, posé par
+ *   encaissements-pieces.rattacherRemise) : la remise est « imputée » quand tous ses chèques sont des encaissements
+ *   imputés (etatImputeRemiseCheques) ; sans ses encaissements, elle est « non imputée » par défaut, et l'appelant ne
+ *   peut pas la dire « imputée » à la main (ordresDuLot, imputerOrdre). « Imputé » veut dire passé en comptabilité, pas
+ *   réparti sur les sommes dues (le « reste à imputer » est un autre chiffre).
  */
 
 export type SensOrdre = 'sortie' | 'entree'
@@ -195,30 +200,79 @@ export function etatImputeOrdreVirement(lot: OrdreVirement, reglements: Reglemen
   return true
 }
 
-/** État imputé d'un lot : déduit des règlements pour un ordre de virement, fourni pour une remise de chèques (🔴). */
-export type EtatImputeDuLot = { reglements: ReglementDeLOrdre[] } | { impute: boolean }
+/** Ce que l'état imputé d'une remise lit de chaque encaissement : sa remise (pièce), son état imputé et son traitement. */
+export type EncaissementDeLaRemise = Pick<EntreeBanque, 'id' | 'impute' | 'traitementId'> & { piece: Pick<PieceEncaissement, 'remiseId'> }
 
-function etatImputeDuLot(lot: OrdreBanque, etat: EtatImputeDuLot): boolean {
-  if (lot.type === 'Ordre de virement') {
-    if ('reglements' in etat) return etatImputeOrdreVirement(lot, etat.reglements)
-    throw new Error(
-      `Ordre ${lot.numero} : l'état imputé d'un ordre de virement se déduit de ses règlements (etatImputeOrdreVirement) ; passer ses règlements, pas un état.`,
-    )
+/** Encaissements qui indiquent la remise (piece.remiseId), chacun une fois, tous parmi ses chèques. */
+function encaissementsLies(remise: RemiseCheques, encaissements: readonly EncaissementDeLaRemise[]): Map<string, EncaissementDeLaRemise> {
+  const cheques = new Set(remise.lignes.map((l) => l.encaissementId))
+  const lies = new Map<string, EncaissementDeLaRemise>()
+  for (const e of encaissements) {
+    if (e.piece.remiseId !== remise.id) continue
+    if (!cheques.has(e.id)) throw new Error(`Encaissement ${e.id} : il indique la remise ${remise.numero} sans être l'un de ses chèques.`)
+    if (lies.has(e.id)) throw new Error(`Encaissement ${e.id} fourni deux fois.`)
+    lies.set(e.id, e)
   }
-  if ('impute' in etat) return etat.impute
-  throw new Error(`Remise ${lot.numero} : état imputé attendu (celui de ses encaissements).`)
+  return lies
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F102) : état imputé d'une remise de chèques, calculé à partir de ses
+ * encaissements, sur le modèle d'etatImputeOrdreVirement. La remise est « imputée » quand CHAQUE chèque est lié à un
+ * encaissement imputé : l'encaissement de la ligne, qui indique cette remise (piece.remiseId, posé par
+ * encaissements-pieces.rattacherRemise). Un chèque sans encaissement fourni, non rattaché ou non imputé suffit à la
+ * laisser « non imputée » ; sans aucun encaissement, elle l'est par défaut. Les encaissements des autres remises sont
+ * ignorés : l'appelant peut passer ceux du journal. Refuse un encaissement fourni deux fois, un encaissement qui indique
+ * cette remise sans en être un chèque, et un chèque imputé sous un autre traitement que celui de la remise.
+ */
+export function etatImputeRemiseCheques(remise: RemiseCheques, encaissements: readonly EncaissementDeLaRemise[]): boolean {
+  const lies = encaissementsLies(remise, encaissements)
+  const ailleurs = [...lies.values()].find((e) => e.impute && e.traitementId !== remise.traitementId)
+  if (ailleurs)
+    throw new Error(
+      `Encaissement ${ailleurs.id} imputé sous le traitement ${ailleurs.traitementId}, pas sous celui de la remise ${remise.numero} (${remise.traitementId}).`,
+    )
+  return remise.lignes.length > 0 && remise.lignes.every((l) => lies.get(l.encaissementId)?.impute === true)
+}
+
+/**
+ * État imputé d'un lot : déduit des règlements pour un ordre de virement, des encaissements pour une remise de chèques
+ * (décision du 30/11/2026, questions produit, F102) ; pour une remise, absent ou `{ impute: false }` : « non imputée »,
+ * la valeur par défaut. Jamais « imputé » sur la seule parole de l'appelant.
+ */
+export type EtatImputeDuLot = { reglements: ReglementDeLOrdre[] } | { encaissements: readonly EncaissementDeLaRemise[] } | { impute: false }
+
+function etatImputeDeLaRemise(remise: RemiseCheques, etat: EtatImputeDuLot | undefined): boolean {
+  if (etat === undefined) return false
+  if ('encaissements' in etat) return etatImputeRemiseCheques(remise, etat.encaissements)
+  if (!('impute' in etat)) throw new Error(`Remise ${remise.numero} : encaissements attendus (l'état imputé de la remise s'en déduit).`)
+  const { impute }: { impute: boolean } = etat
+  if (impute)
+    throw new Error(
+      `Remise ${remise.numero} : l'état imputé d'une remise de chèques se déduit de ses encaissements (etatImputeRemiseCheques) ; passer ses encaissements, pas un état.`,
+    )
+  return false
+}
+
+function etatImputeDuLot(lot: OrdreBanque, etat: EtatImputeDuLot | undefined): boolean {
+  if (lot.type === 'Remise de chèques') return etatImputeDeLaRemise(lot, etat)
+  if (etat !== undefined && 'reglements' in etat) return etatImputeOrdreVirement(lot, etat.reglements)
+  throw new Error(
+    `Ordre ${lot.numero} : l'état imputé d'un ordre de virement se déduit de ses règlements (etatImputeOrdreVirement) ; passer ses règlements, pas un état.`,
+  )
 }
 
 /**
  * Ordres d'un lot d'ordres-banque.ts. Ordre de virement : un ordre par ligne, rang 1 à n dans l'ordre des lignes, tiers =
  * bénéficiaire et IBAN, n° de pièce = identifiant de bout en bout, pièces = règlements de la ligne ; état imputé déduit de
  * ses règlements (etatImputeOrdreVirement : refus d'une imputation avant l'émission ou partielle). Remise de chèques : un
- * seul ordre, rang 1, sans tiers, pièces = chèques du bordereau ; état imputé fourni (celui de ses encaissements). Statut
- * et date d'émission sont ceux du lot : ces ordres ne s'émettent pas seuls.
+ * seul ordre, rang 1, sans tiers, pièces = chèques du bordereau ; état imputé déduit de ses encaissements
+ * (etatImputeRemiseCheques ; décision du 30/11/2026, questions produit, F102), « non imputé » sans eux. Statut et date
+ * d'émission sont ceux du lot : ces ordres ne s'émettent pas seuls.
  */
 export function ordresDuLot(lot: OrdreVirement, etat: { reglements: ReglementDeLOrdre[] }): OrdreDuLot[]
-export function ordresDuLot(lot: RemiseCheques, etat: { impute: boolean }): OrdreDuLot[]
-export function ordresDuLot(lot: OrdreBanque, etat: EtatImputeDuLot): OrdreDuLot[] {
+export function ordresDuLot(lot: RemiseCheques, etat?: { encaissements: readonly EncaissementDeLaRemise[] } | { impute: false }): OrdreDuLot[]
+export function ordresDuLot(lot: OrdreBanque, etat?: EtatImputeDuLot): OrdreDuLot[] {
   const commun = {
     sourceId: lot.id,
     traitementId: lot.traitementId,
@@ -357,12 +411,14 @@ export function creerOrdreConstate(saisie: SaisieOrdreConstate): OrdreDuLot {
 /** Types dont l'état imputé se déduit de l'écriture de leur propre traitement, jamais posé à la main. */
 const IMPUTATION_DEDUITE: ReadonlyMap<TypeOrdreDuLot, string> = new Map([
   ['Ordre de virement', 'etatImputeOrdreVirement (règlements écrits par traitementReglements)'],
+  ['Remise de chèques', 'etatImputeRemiseCheques (encaissements de la remise, écrits par traitementEncaissements)'],
   [TYPE_VIREMENT_INTERNE, 'traitementVirementsInternes (virement-interne.ts)'],
 ])
 
 /**
- * Imputation d'un ordre constaté ou d'une remise de chèques : l'écriture du traitement de l'ordre est passée. Refuse un
- * ordre déjà imputé, un autre traitement, et un ordre de virement ou un virement interne (état déduit, voir ci-dessus).
+ * Imputation d'un ordre constaté : l'écriture du traitement de l'ordre est passée. Refuse un ordre déjà imputé, un autre
+ * traitement, et un ordre de virement, une remise de chèques (décision du 30/11/2026, questions produit, F102) ou un
+ * virement interne (état déduit, voir ci-dessus).
  */
 export function imputerOrdre(ordre: OrdreDuLot, traitement: { id: string }): OrdreDuLot {
   const deduit = IMPUTATION_DEDUITE.get(ordre.type)
