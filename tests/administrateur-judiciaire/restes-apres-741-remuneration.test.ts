@@ -43,9 +43,9 @@ describe('J67, R1 — requête au juge : texte qui fixe la rémunération, selon
     expect(acte.texte).not.toMatch(/taxation|art\. 704/)
   })
 
-  it('art. 29-1 : inchangé (loi du 10 juillet 1965, art. 29-1, II ; arrêté du 8 octobre 2015)', () => {
+  it('art. 29-1 : loi du 10 juillet 1965, art. 29-1, II ; D. 1967 art. 61-1-5 (décision du 08/12/2026) ; arrêté du 8 octobre 2015', () => {
     expect(demande(requeteRemuneration('art. 29-1 — copropriété en difficulté'))).toBe(
-      "- fixer la rémunération et les frais du Cabinet Delaunay conformément à l'article 29-1 II de la loi du 10 juillet 1965 et à l'arrêté du 8 octobre 2015, selon l'état joint [À COMPLÉTER : état de frais et d'honoraires] ;",
+      "- fixer la rémunération et les frais du Cabinet Delaunay conformément à l'article 29-1, II de la loi du 10 juillet 1965, à l'article 61-1-5 du décret du 17 mars 1967 et à l'arrêté du 8 octobre 2015, selon l'état joint [À COMPLÉTER : état de frais et d'honoraires] ;",
     )
   })
 
@@ -63,7 +63,7 @@ describe('J67, R1 — requête au juge : texte qui fixe la rémunération, selon
       expect(acte.aCompleter).toBe(marqueurs(acte))
       expect(reconnu.aCompleter).toBe(marqueurs(reconnu))
       expect(acte.signalements).toContain(
-        "Rémunération : régime du mandat non reconnu, texte à compléter. Administrateur ad hoc (D. 1967 art. 49) : C. com. R. 814-27 ; mandataire ad hoc (L. 1965 art. 29-1 A à 29-1 C) : D. 1967 art. 61-1-4 ; dans les deux cas, recours des art. 714 à 718 du code de procédure civile.",
+        "Rémunération : régime du mandat non reconnu, texte à compléter. Administrateur ad hoc (D. 1967 art. 49) : C. com. R. 814-27 si la personne désignée est administrateur judiciaire ; mandataire ad hoc (L. 1965 art. 29-1 A à 29-1 C) : D. 1967 art. 61-1-4 ; dans les deux cas, recours des art. 714 à 718 du code de procédure civile.",
       )
       expect(reconnu.signalements.join(' ')).not.toMatch(/régime du mandat non reconnu/)
     },
@@ -88,10 +88,10 @@ describe('J67, R1 — plan du mandat : base de la tâche « état de frais »', 
     })
   })
 
-  it('art. 29-1 : inchangé', () => {
+  it('art. 29-1 : D. 1967 art. 61-1-5 et recours cités (décision du 08/12/2026, vérification de droit)', () => {
     expect(tacheEtatDeFrais('art. 29-1 loi du 10 juillet 1965 (copropriété en difficulté)')).toMatchObject({
       label: "Soumettre l'état de frais et de rémunération au juge",
-      basis: 'art. 29-1 II L. 1965 · arrêté du 8 octobre 2015',
+      basis: 'L. 1965 art. 29-1 II · D. 1967 art. 61-1-5 · arrêté du 8 octobre 2015 · recours : CPC art. 714 à 718',
     })
   })
 })

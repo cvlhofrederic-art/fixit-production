@@ -59757,7 +59757,7 @@
     {
      "label": "Soumettre l'état de frais et de rémunération au juge",
      "date": "05/05/2026",
-     "basis": "art. 29-1 II L. 1965 · arrêté du 8 octobre 2015",
+     "basis": "L. 1965 art. 29-1 II · D. 1967 art. 61-1-5 · arrêté du 8 octobre 2015 · recours : CPC art. 714 à 718",
      "role": "Comptabilité"
     }
    ],
@@ -59976,7 +59976,7 @@
     {
      "label": "Soumettre l'état de frais et de rémunération au juge",
      "date": "15/07/2026",
-     "basis": "art. 29-1 II L. 1965 · arrêté du 8 octobre 2015",
+     "basis": "L. 1965 art. 29-1 II · D. 1967 art. 61-1-5 · arrêté du 8 octobre 2015 · recours : CPC art. 714 à 718",
      "role": "Comptabilité"
     }
    ],
@@ -61012,7 +61012,7 @@
     {
      "label": "Soumettre l'état de frais et de rémunération au juge",
      "date": "01/02/2028",
-     "basis": "art. 29-1 II L. 1965 · arrêté du 8 octobre 2015",
+     "basis": "L. 1965 art. 29-1 II · D. 1967 art. 61-1-5 · arrêté du 8 octobre 2015 · recours : CPC art. 714 à 718",
      "role": "Comptabilité"
     }
    ],
@@ -61603,7 +61603,7 @@
    {
     "id": 1,
     "label": "Notifier l'ordonnance à tous les copropriétaires",
-    "art": "art. 59 décret 1967 · 1 mois après le prononcé",
+    "art": "à compléter selon le fondement du mandat",
     "role": "Secrétariat",
     "statut": "En cours"
    },
@@ -61744,7 +61744,7 @@
    {
     "id": 1,
     "label": "Notifier l'ordonnance à tous les copropriétaires",
-    "art": "art. 59 décret 1967 · 1 mois après le prononcé",
+    "art": "à compléter selon le fondement du mandat",
     "role": "Secrétariat",
     "statut": "En cours"
    },

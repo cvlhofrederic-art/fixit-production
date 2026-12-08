@@ -106,12 +106,12 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   réalisé) ; terminée quand toutes sont validées ou sans validation ; prochaine = la première encore à faire dans
  *   l'ordre du modèle ;
  * - prise de fonction (premier modèle) : les 8 diligences de construireChecklistPriseFonction, appelée telle quelle (le
- *   régime de l'art. 29-1 choisit les fondements) ; libellé en titre, champ « art » en instructions, sans délai ni statut
- *   de départ (les statuts de la check-list d'origine se déduisent de données de démonstration) ; le service (role) n'a
- *   pas de champ dans l'étape et n'est pas repris. Reprise (second modèle) : les 12 pièces de PIECES_REPRISE, libellé en
- *   titre, base et délai LÉGAL cités en instructions (« pratique » : sans délai légal ; « à confirmer » quand la règle du
- *   moteur de délais n'a pas la certitude TEXTE), sans délai de gestion. Les deux sous « Liste de contrôle - Mandat »,
- *   dossier « Mandat de syndic ».
+ *   régime lu par fondements.regimeDepuisFondement choisit les fondements) ; libellé en titre, champ « art » en
+ *   instructions, sans délai ni statut de départ (les statuts de la check-list d'origine se déduisent de données de
+ *   démonstration) ; le service (role) n'a pas de champ dans l'étape et n'est pas repris. Reprise (second modèle) : les
+ *   12 pièces de PIECES_REPRISE, libellé en titre, base et délai LÉGAL cités en instructions (« pratique » : sans délai
+ *   légal ; « à confirmer » quand la règle du moteur de délais n'a pas la certitude TEXTE), sans délai de gestion. Les
+ *   deux sous « Liste de contrôle - Mandat », dossier « Mandat de syndic ».
  *
  * 🔴 Non établi — questions :
  * 1. Fermée par J76 (ci-dessus) : aucun délai de gestion par défaut ; le cabinet saisit les siens.
@@ -128,7 +128,10 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *    quinze jours de D. 1967 art. 59, départ à la cessation des fonctions de l'ancien syndic, délai de trois mois du
  *    compte séparé pour le syndic de l'art. 46, deux mois de l'état des comptes) ; ils restent recopiés tels quels en
  *    instructions. Restent « à confirmer » : la sanction de l'art. 18, II pour une mission conférée par ordonnance, et
- *    la lecture « cessation + 3 mois » de l'état des comptes.
+ *    la lecture « cessation + 3 mois » de l'état des comptes. Décision du 08/12/2026, vérification de droit, corrigée à
+ *    la source de la même façon : administrateur de l'art. 47, « pas de nullité du mandat » (Cass. 3e civ., 14 janv.
+ *    2016, n° 14-23.898) ; régime non reconnu, notification « à compléter selon le fondement du mandat » (l'art. 59 ne
+ *    vise que les cas des art. 46 à 48) ; mandat ad hoc des art. 29-1 A à 29-1 C, plus lu comme l'art. 29-1.
  * 5. Décision du 30/11/2026 (questions produit, F26) : un seul usage par modèle, choisi à sa création : « liste »
  *    (toutes les étapes d'un coup) ou « processus » (chaque étape créée à la réalisation de la précédente) : champ
  *    `usage` du modèle (USAGES_MODELE_ETAPES) ; absent, le comportement d'avant est gardé (les modèles déjà créés ne

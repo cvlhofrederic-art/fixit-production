@@ -34,12 +34,16 @@ const art = (fondement: string | null | undefined, id: number): string => {
 
 const NOTIFICATION_ART_59 =
   'art. 59 décret 1967 · 1 mois après le prononcé ; les copropriétaires peuvent en référer au président du tribunal judiciaire dans les 15 jours de la notification'
-const NOTIFICATION_ART_59_SANS_RECOURS = 'art. 59 décret 1967 · 1 mois après le prononcé'
+// Décision du 08/12/2026, vérification de droit : régime non reconnu, l'art. 59 (cas des art. 46 à 48) n'est plus cité
+const NOTIFICATION_A_COMPLETER = 'à compléter selon le fondement du mandat'
 const REMISE_ART_18_2 =
   "art. 18-2 L. 1965 · à compter de la cessation des fonctions de l'ancien syndic : trésorerie et références bancaires sous 15 jours, archives sous 1 mois ; après mise en demeure restée infructueuse, référé sous astreinte"
 const COMPTE_SEPARE_ART_46 =
   'art. 18 II L. 1965 · compte séparé sous 3 mois après la désignation ; nullité du mandat : effet pour un syndic désigné par le juge à confirmer'
 const COMPTE_SEPARE_A_CONFIRMER = 'art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)'
+// Décision du 08/12/2026, vérification de droit : Cass. 3e civ., 14 janv. 2016, n° 14-23.898
+const COMPTE_SEPARE_AP47 =
+  "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898)"
 
 describe('J67, R29 — prise de fonction : libellés de délais selon le régime', () => {
   it('notification de l’ordonnance, régimes des art. 46 et 47 : le recours de quinze jours de l’art. 59 est cité', () => {
@@ -47,10 +51,11 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
       expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59)
   })
 
-  it('notification, régime non reconnu (fondement vide, administrateur ad hoc de l’art. 49, mandat ad hoc) : libellé d’avant gardé, sans le recours', () => {
-    // D. 1967 art. 59 ne vise que « les cas prévus aux articles 46 à 48 » : le recours de quinze jours n'est pas affirmé ailleurs
+  it('notification, régime non reconnu (fondement vide, administrateur ad hoc de l’art. 49, mandat ad hoc) : libellé neutre, sans l’art. 59', () => {
+    // D. 1967 art. 59 ne vise que « les cas prévus aux articles 46 à 48 » : ni son délai ni son recours ne sont affirmés
+    // ailleurs (décision du 08/12/2026, vérification de droit)
     for (const fondement of [null, undefined, '', 'Administrateur ad hoc (art. 49)', 'Mandat ad hoc', 'Mandat conventionnel'])
-      expect(art(fondement, 1)).toBe(NOTIFICATION_ART_59_SANS_RECOURS)
+      expect(art(fondement, 1)).toBe(NOTIFICATION_A_COMPLETER)
   })
 
   it('notification sous l’art. 29-1 : art. 62-5, inchangé (le recours de quinze jours de l’art. 59 n’y figure pas)', () => {
@@ -66,8 +71,12 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
     expect(art('Syndic judiciaire (art. 46)', 3)).toBe(COMPTE_SEPARE_ART_46)
   })
 
-  it('compte séparé, administrateur de l’art. 47 ou régime non reconnu : « à confirmer » gardé sur le tout', () => {
-    for (const fondement of ['D. 1967 art. 47', 'Administrateur provisoire (art. 47)', null, undefined, 'Mandat ad hoc']) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_A_CONFIRMER)
+  it('compte séparé, administrateur de l’art. 47 : pas de nullité du mandat (décision du 08/12/2026, vérification de droit)', () => {
+    for (const fondement of ['D. 1967 art. 47', 'Administrateur provisoire (art. 47)']) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_AP47)
+  })
+
+  it('compte séparé, régime non reconnu : « à confirmer » gardé sur le tout', () => {
+    for (const fondement of [null, undefined, 'Mandat ad hoc']) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_A_CONFIRMER)
   })
 
   it('compte séparé sous l’art. 29-1 : inchangé (J37)', () => {
@@ -85,8 +94,9 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
   it('le modèle « Prise de fonction » recopie ces libellés en instructions', () => {
     const etapes = modelePriseDeFonction({ fondement: 'art. 46 — carence' }).etapes
     expect(etapes.slice(0, 3).map((e) => e.instructions)).toEqual([NOTIFICATION_ART_59, REMISE_ART_18_2, COMPTE_SEPARE_ART_46])
-    // sans fondement (modèle par défaut) : régime non reconnu, le recours de l'art. 59 n'est pas affirmé
-    expect(modelePriseDeFonction().etapes[0].instructions).toBe(NOTIFICATION_ART_59_SANS_RECOURS)
+    // sans fondement (modèle par défaut) : régime non reconnu, l'art. 59 n'est pas affirmé
+    expect(modelePriseDeFonction().etapes[0].instructions).toBe(NOTIFICATION_A_COMPLETER)
+    expect(modelePriseDeFonction({ fondement: 'D. 1967 art. 47' }).etapes[2].instructions).toBe(COMPTE_SEPARE_AP47)
   })
 })
 
