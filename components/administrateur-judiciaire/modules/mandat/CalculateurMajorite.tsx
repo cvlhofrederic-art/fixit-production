@@ -22,7 +22,10 @@ export type SaisieVoteCalculateur = Record<ChampVoteCalculateur, string>
 export interface CalculateurMajoriteProps {
   /** Tantièmes totaux de la copropriété (10 000 par défaut). */
   voixTotales?: number
-  /** Nombre de copropriétaires enregistrés, peut-être moins que le syndicat (0 par défaut, affiché « ? »). */
+  /**
+   * Nombre de fiches de copropriétaires enregistrés (0 par défaut, affiché « ? ») ; une fiche ne vaut pas un membre, le
+   * syndicat peut compter plus ou moins de membres que de fiches (décision du 08/12/2026).
+   */
   membresTotaux?: number
   /** Origine des chiffres, ajoutée au sous-titre. */
   source?: string
@@ -70,9 +73,10 @@ function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: stri
  * l'art. 25 » (L. 1965 art. 25-1, al. 2) ; en art. 26, le nombre total de copropriétaires (membres du syndicat, base de
  * la majorité en nombre de l'art. 26) et celui des présents, représentés ou votants par correspondance (base de la moitié
  * de l'art. 26-1). Avec eux, le calculateur conclut (règles dans majorites-ag.ts). Champs vides et case non cochée par
- * défaut : comportement de F20, sauf le résultat de l'art. 26. Le total n'est pas pré-rempli avec les copropriétaires
- * enregistrés (`membresTotaux`), qui peuvent être moins nombreux que les membres du syndicat. Nombres incohérents
- * (membresSaisisCoherents) : le total et les présents sont ignorés, et un message le dit.
+ * défaut : comportement de F20, sauf le résultat de l'art. 26. Le total n'est pas pré-rempli avec le nombre de fiches des
+ * copropriétaires enregistrés (`membresTotaux`), plus ou moins nombreuses que les membres du syndicat (une fiche ne vaut
+ * pas un membre : décision du 08/12/2026). Nombres incohérents (membresSaisisCoherents) : le total et les présents sont
+ * ignorés, et un message le dit.
  *
  * Contrôle juridique de la branche (L. 1965 art. 26, al. 1) : sans total, la majorité des seuls copropriétaires
  * enregistrés ne vaut pas celle des membres du syndicat ; l'art. 26 n'affiche plus « Adoptée » sur eux, mais « À

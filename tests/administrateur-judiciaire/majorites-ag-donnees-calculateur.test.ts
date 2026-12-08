@@ -145,9 +145,10 @@ describe('art. 26-1 — nombre de membres présents, représentés ou ayant vot�
 
 /**
  * Contrôle juridique de la branche (L. 1965 art. 26, al. 1 : « majorité des membres du syndicat ») : sans le nombre
- * total, l'écran ne connaît que les copropriétaires enregistrés (membresEnregistres), peut-être moins nombreux que les
- * membres du syndicat. La décision gardait #927 dans ce cas (« Adoptée » compté sur eux) ; la règle la plus prudente est
- * retenue, et soumise au référent métier : « Rejetée » quand c'est sûr, sinon pas de conclusion (aVerifier).
+ * total, l'écran ne connaît que les fiches des copropriétaires enregistrés (membresEnregistres), plus ou moins nombreuses
+ * que les membres du syndicat (une fiche ne vaut pas un membre : décision du 08/12/2026). La décision gardait #927 dans
+ * ce cas (« Adoptée » compté sur eux) ; la règle la plus prudente est retenue, et soumise au référent métier : « Rejetée »
+ * quand c'est sûr, sinon pas de conclusion (aVerifier).
  */
 describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : jamais « Adoptée »', () => {
   const enregistres = (surcharge: Partial<VoteAssemblee>) => vote({ membresEnregistres: true, ...surcharge })
@@ -242,6 +243,29 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     expect(r.aVerifier).toBeUndefined()
     // Sous le tiers des voix : conditions de l'art. 26-1 non réunies.
     expect(calculerMajoriteAG(enregistres({ pour: 3_000, contre: 2_000, membresTotaux: 10, membresPour: 4 }), 'art26').passerelle).toEqual({
+      article: 'art26-1',
+      possible: false,
+      detail: NON_REUNIES,
+    })
+  })
+
+  it('présents saisis, sans total : « À vérifier » dès les deux tiers, sans passerelle ; sous les deux tiers, l’art. 26-1 conclut', () => {
+    // Deux tiers des voix : ni passerelle acquise (6 ou 8 présents), ni « non réunies » (20 présents). L'art. 26-1
+    // suppose le rejet, qui n'est pas établi sans le total.
+    const deuxTiers = enregistres({ pour: 7_000, contre: 1_000, membresTotaux: 10, membresPour: 4 })
+    for (const membresVotants of [6, 8, 20]) {
+      const r = calculerMajoriteAG(deuxTiers, 'art26', { membresVotants })
+      expect(r, `${membresVotants} présents`).toMatchObject({ adopte: false, aVerifier: true })
+      expect(r.passerelle, `${membresVotants} présents`).toBeUndefined()
+    }
+    // Sous les deux tiers des voix : rejet sûr, et les présents saisis font conclure l'art. 26-1, comme avant.
+    const sousLesDeuxTiers = enregistres({ pour: 4_000, contre: 2_000, membresTotaux: 10, membresPour: 4 })
+    expect(calculerMajoriteAG(sousLesDeuxTiers, 'art26', { membresVotants: 6 }).passerelle).toEqual({
+      article: 'art26-1',
+      possible: true,
+      detail: TEXTE_ACQUIS,
+    })
+    expect(calculerMajoriteAG(sousLesDeuxTiers, 'art26', { membresVotants: 20 }).passerelle).toEqual({
       article: 'art26-1',
       possible: false,
       detail: NON_REUNIES,
@@ -368,5 +392,8 @@ describe('en-tête de majorites-ag.ts', () => {
     // Faux dès qu'une personne a plusieurs fiches (plusieurs lots, indivision).
     expect(texte).not.toMatch(/compte au moins les copropriétaires enregistrés/)
     expect(texte).not.toMatch(/sans leur majorité, la majorité en nombre reste « non atteinte »/)
+    // La liste n'est pas seulement « incomplète » : le syndicat peut compter plus ou moins de membres que de fiches.
+    expect(texte).not.toMatch(/liste peut-être incomplète/)
+    expect(texte).toMatch(/plus ou moins de membres que de fiches/)
   })
 })

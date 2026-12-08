@@ -50,8 +50,9 @@
  *   de TOUS les membres (nombre connu, non nul), car ils le sont alors de tout sous-ensemble de votants ; sinon, avec au
  *   moins un copropriétaire pour, `possible` faux et le texte énonce la condition, à vérifier sur la feuille de présence
  *   (le module des résolutions exige ce nombre dans le même cas) ; aucun copropriétaire pour, ou tiers non atteint :
- *   conditions non réunies. L'écran ne connaît que les copropriétaires enregistrés (liste peut-être incomplète,
- *   membresEnregistres) : la moitié de tous les membres n'y est alors jamais tenue pour acquise.
+ *   conditions non réunies. L'écran ne connaît que les fiches des copropriétaires enregistrés (membresEnregistres), et
+ *   le syndicat peut compter plus ou moins de membres que de fiches (décision du 08/12/2026, plus bas) : la moitié de
+ *   tous les membres n'y est alors jamais tenue pour acquise.
  * Résultat du vote, majorité en nombre de l'art. 26 (L. 1965 art. 26, al. 1 : « majorité des membres du syndicat ») :
  * comptée sur membresTotaux quand c'est le nombre des membres du syndicat (total saisi à l'écran). Copropriétaires
  * enregistrés seulement (membresEnregistres, total non saisi) : la décision du 02/12/2026 gardait ici le calcul de la
@@ -244,7 +245,8 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
       tiersDesVoix = vote.pour >= vote.voixTotales / 3,
       // Art. 26-1 : la moitié se compte sur les membres présents, représentés ou ayant voté par correspondance. Nombre
       // saisi (#927 · 2 A) : le calculateur conclut. Sinon, la moitié de tous les membres (nombre connu) vaut pour tout
-      // sous-ensemble de votants ; un nombre de copropriétaires enregistrés ne la donne pas, le syndicat peut en compter plus.
+      // sous-ensemble de votants ; un nombre de fiches de copropriétaires enregistrés ne la donne pas, le syndicat pouvant
+      // compter plus ou moins de membres que de fiches (décision du 08/12/2026).
       votants = votantsRetenus(vote, membresPour, donnees.membresVotants),
       moitieDeTousLesMembres = !vote.membresEnregistres && vote.membresTotaux > 0 && membresPour >= vote.membresTotaux / 2,
       secondVoteAcquis =
