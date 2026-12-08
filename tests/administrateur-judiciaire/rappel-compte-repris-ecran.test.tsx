@@ -13,6 +13,7 @@ import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-dem
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Écran « Banque et recouvrement », panneau « Comptes bancaires du mandat » : rappel « solder puis clôturer » d'un compte
@@ -40,8 +41,11 @@ const patienter = () =>
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 
-const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+/** Compte créé dans une milliseconde à lui : le tableau des comptes suit l'ordre de création (milliseconde-suivante.ts). */
+const ajouter = async (saisie: Partial<SaisieCompteBancaire> = {}) => {
+  await millisecondeSuivante()
+  return enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+}
 const ajouterRepris = (montant: string | null, saisie: Partial<SaisieCompteBancaire> = {}) =>
   ajouter({
     nature: 'repris_ancien_gestionnaire',

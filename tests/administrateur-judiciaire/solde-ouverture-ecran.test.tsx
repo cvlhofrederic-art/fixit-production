@@ -14,6 +14,7 @@ import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-dem
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Écran « Banque et recouvrement » : solde d'ouverture des comptes bancaires (PR 799, point 2, choix A validé par le
@@ -51,8 +52,14 @@ const patienter = () =>
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 
-const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+/**
+ * Compte créé dans une milliseconde à lui : le tableau des comptes et les bandeaux qui en nomment plusieurs suivent
+ * l'ordre de création (milliseconde-suivante.ts).
+ */
+const ajouter = async (saisie: Partial<SaisieCompteBancaire> = {}) => {
+  await millisecondeSuivante()
+  return enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+}
 
 beforeEach(async () => {
   localStorage.removeItem(CLE_STOCKAGE_MODE)

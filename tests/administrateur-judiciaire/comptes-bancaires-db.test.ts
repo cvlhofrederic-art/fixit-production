@@ -20,6 +20,7 @@ import {
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { estCompteDuFondsTravaux, resoudreModeComptes } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Comptes bancaires d'une copropriété (D-BANQUE) écrits hors du store, dans la table locale « banques » existante, et
@@ -217,6 +218,8 @@ describe('Comptes bancaires — création, modification, clôture', () => {
     })
     await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Premier' }))
     await enregistrerCompteBancaire(autre.id, saisie({ libelle: 'Autre copropriété' }))
+    // Ordre de création à la milliseconde (createdAt) : « Second » créé dans une milliseconde à lui (milliseconde-suivante.ts).
+    await millisecondeSuivante()
     await enregistrerCompteBancaire(coproprieteId, saisie({ nature: 'fonds_travaux', libelle: 'Second', iban: IBAN_B }))
     expect((await listerComptesBancaires(coproprieteId)).map((compte) => compte.libelle)).toEqual(['Premier', 'Second'])
   })
@@ -240,6 +243,8 @@ describe('Comptes bancaires — seconde fiche active du même IBAN refusée (ré
   it('fiche clôturée puis recréée sous le même IBAN : acceptée', async () => {
     const premier = await enregistrerCompteBancaire(coproprieteId, saisie())
     await cloturerCompteBancaire(premier.id)
+    // La fiche recréée vient après l'autre dans la liste (ordre de création, milliseconde-suivante.ts).
+    await millisecondeSuivante()
     const recree = await enregistrerCompteBancaire(coproprieteId, saisie({ libelle: 'Compte recréé' }))
     expect(recree.id).not.toBe(premier.id)
     expect((await listerComptesBancaires(coproprieteId)).map((compte) => [compte.libelle, compte.actif])).toEqual([
