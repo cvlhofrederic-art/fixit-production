@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   PRIORITES_REGLEMENT,
   STATUTS_REGLEMENT_FACTURE,
+  anomaliesHorsPaieDeLaFacture,
+  avecControleHorsPaie,
   STATUTS_SAISIE_FACTURE,
   changerStatutReglement,
   lireCodeStatutGesteam,
@@ -131,6 +133,67 @@ describe('statuts — transitions du statut de règlement', () => {
     const f = facture('a', { statutReglement: 'En attente' })
     changerStatutReglement(f, 'Bon à payer')
     expect(f.statutReglement).toBe('En attente')
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F38) — une facture ne porte pas la paie', () => {
+  const salaire = { controleHorsPaie: { lignes: [{ comptePlan: '64100' }], typeTiers: 'Fournisseur' as const } }
+  const tiersSalarie = { controleHorsPaie: { lignes: [{ comptePlan: '61500' }], typeTiers: 'Salarié' as const } }
+  const ordinaire = { controleHorsPaie: { lignes: [{ comptePlan: '61500' }, { comptePlan: '64400' }], typeTiers: 'Fournisseur' as const } }
+
+  it('lit les anomalies de la facture : 641, 642, 643 ou tiers « Salarié » ; rien sans les données du contrôle', () => {
+    expect(anomaliesHorsPaieDeLaFacture(facture('a', salaire)).map((a) => a.code)).toEqual(['salaire_en_facture'])
+    expect(anomaliesHorsPaieDeLaFacture(facture('a', tiersSalarie)).map((a) => a.code)).toEqual(['tiers_salarie_en_fournisseur'])
+    expect(anomaliesHorsPaieDeLaFacture(facture('a', ordinaire))).toEqual([])
+    expect(anomaliesHorsPaieDeLaFacture(facture('a'))).toEqual([])
+    expect(anomaliesHorsPaieDeLaFacture(facture('a', { controleHorsPaie: null }))).toEqual([])
+  })
+
+  it('bon à payer, acompte à régler et entrée dans un ordre refusés ; le retrait du bon à payer reste possible', () => {
+    for (const champs of [salaire, tiersSalarie]) {
+      const enAttente = facture('a', { statutReglement: 'En attente', ...champs })
+      expect(() => changerStatutReglement(enAttente, 'Bon à payer')).toThrow(/Bon à payer refusé : facture a : .* — Décision du 30\/11\/2026 \(questions produit, F38\)/)
+      expect(() => changerStatutReglement(enAttente, 'Acompte à régler')).toThrow(/^Acompte à régler refusé : facture a : .* — Décision du 30\/11\/2026 \(questions produit, F38\)/)
+      expect(() => changerStatutReglement(facture('a', champs), 'En règlement')).toThrow(/Ordre de virement refusé : facture a : /)
+      expect(changerStatutReglement(facture('a', champs), 'En attente').statutReglement).toBe('En attente')
+    }
+    expect(() => changerStatutReglement(facture('a', { statutReglement: 'En attente', ...salaire }), 'Bon à payer')).toThrow(
+      /Compte 64100 \(frais de personnel\) : salaire, charges sociales et taxe sur les salaires ne passent pas par une facture/,
+    )
+    expect(changerStatutReglement(facture('a', { statutReglement: 'En attente', ...ordinaire }), 'Bon à payer').statutReglement).toBe('Bon à payer')
+  })
+
+  it('avecControleHorsPaie donne au contrôle ses données, depuis les lignes de la facture ventilée et le type du tiers', () => {
+    const nue = facture('a', { statutReglement: 'En attente' })
+    const lignes = [
+      { comptePlan: '61500', montantTtcCentimes: 12_000 },
+      { comptePlan: '64100', montantTtcCentimes: 150_000 },
+    ]
+    const portee = avecControleHorsPaie(nue, { lignes, typeTiers: 'Fournisseur' })
+    expect(portee.controleHorsPaie).toEqual({ lignes: [{ comptePlan: '61500' }, { comptePlan: '64100' }], typeTiers: 'Fournisseur' })
+    expect(nue.controleHorsPaie).toBeUndefined()
+    expect(() => changerStatutReglement(portee, 'Bon à payer')).toThrow(/Bon à payer refusé : facture a : Compte 64100/)
+    // Type du tiers non connu : seules les lignes sont contrôlées ; tiers « Salarié » : refus même sans ligne de paie.
+    expect(anomaliesHorsPaieDeLaFacture(avecControleHorsPaie(nue, { lignes: [lignes[0]], typeTiers: null }))).toEqual([])
+    expect(anomaliesHorsPaieDeLaFacture(avecControleHorsPaie(nue, { lignes: [lignes[0]], typeTiers: 'Salarié' })).map((a) => a.code)).toEqual([
+      'tiers_salarie_en_fournisseur',
+    ])
+    // Sans ce passage, la facture n'est pas contrôlée : c'est le reste à brancher chez les appelants.
+    expect(changerStatutReglement(nue, 'Bon à payer').statutReglement).toBe('Bon à payer')
+  })
+
+  it('une facture déjà dans un ordre non émis en sort encore ; déjà « Bon à payer », elle n’entre dans aucun ordre (motif « salaire_en_facture »)', () => {
+    const enReglement = facture('a', { statutReglement: 'En règlement', ...salaire })
+    expect(changerStatutReglement(enReglement, 'Bon à payer', { ordre: 'Enregistré' }).statutReglement).toBe('Bon à payer')
+    const selection = selectionnerFacturesAPayer([facture('a', salaire), facture('b', tiersSalarie), facture('c', ordinaire), facture('d')], {
+      date: '2026-10-25',
+      soldeDisponibleCentimes: 100_000,
+    })
+    expect(selection.retenues.map((f) => f.id)).toEqual(['c', 'd'])
+    expect(selection.ecartees).toEqual([
+      { factureId: 'a', motif: 'salaire_en_facture' },
+      { factureId: 'b', motif: 'salaire_en_facture' },
+    ])
   })
 })
 

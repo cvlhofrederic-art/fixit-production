@@ -96,8 +96,8 @@ Avant de publier une photo, vérifier : chantier fait par l'équipe (pas une pho
 pas un rendu 3D), accord écrit du propriétaire si la maison est reconnaissable, aucun visage reconnaissable sans accord
 écrit de la personne, aucune plaque d'immatriculation ni numéro de porte lisible, pas de travail en hauteur sans
 équipement de protection visible. Garde : `tests/seo/pt-fotos-obras-dados.test.ts` (fichiers présents dans toutes leurs
-largeurs et en JPEG de partage, 4:3, sans couche alpha ni métadonnées, aucun fichier orphelin, description et date de
-mise en production ; pour `fotos_equipa`, aucun lieu dans les textes, une à trois pages, des hubs qui existent).
+largeurs et en JPEG de partage, 4:3, sans couche alpha ni métadonnées, aucun fichier orphelin, aucune photo du manifeste
+qui ne serve ni à un chantier ni à une entrée `fotos_equipa`, description et date de mise en production ; pour `fotos_equipa`, aucun lieu dans les textes, une à trois pages, des hubs qui existent).
 
 ### Photos des travaux de l'équipe sans lieu confirmé (`fotos_equipa`, ajout du 06/12/2026)
 
@@ -114,7 +114,8 @@ dans `chantiers` : elle va dans `fotos_equipa`, une ligne par photo, et ne s'aff
   l'og:image (JPEG de partage) et l'image du `Service` du hub ; la date du hub dans le sitemap suit `publicado` (jour de
   la mise en production) ; une modification visible plus tard (photo, légende, texte alternatif) se note dans
   `atualizado`.
-- `mes` : mois de la photo (à défaut, celui de l'envoi WhatsApp) ; `foto_alt` (10 à 150 caractères) et `legenda` (10 à
+- `mes` : mois de la photo (à défaut, celui de l'envoi WhatsApp ; une capture d'écran ne porte que la date de la
+  capture : demander au propriétaire celle de la photo) ; `foto_alt` (10 à 150 caractères) et `legenda` (10 à
   90) en portugais, **sans aucun lieu** (ni ville, ni distrito, concelho ou freguesia) ; une à trois pages par photo,
   celles du métier que la photo montre.
 - Une entrée incomplète est ignorée sans bruit (rien ne s'affiche) : la garde le signale.

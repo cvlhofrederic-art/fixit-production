@@ -6,7 +6,7 @@ import {
   type EtatNotificationCourrier,
   type ModeNotification,
 } from '@/lib/administrateur-judiciaire/domain/courriers'
-import { dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { ajouterJours, dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { normaliserEspaces } from '@/lib/administrateur-judiciaire/domain/texte'
 import {
   retourPasEncoreEnVigueur,
@@ -110,21 +110,45 @@ import {
  *   eIDAS » de la démonstration (SignatureElectroniqueModule.tsx, non modifié) ne doit jamais s'afficher sans ce niveau :
  *   écran de Frédéric ; enregistrement du niveau : à brancher.
  *
+ * Décisions du 30/11/2026 (questions produit, section C.2) :
+ * - Décision du 30/11/2026 (questions produit, F8) : signature électronique et procès-verbal. Pas de lien automatique :
+ *   « Signé » ou « Stocké, signé » ne pose jamais seul le statut d'AG « PV signé » (J2, statut-assemblee.ts).
+ *   proposerPvSigne rend une PROPOSITION, à confirmer par un collaborateur, sans écrire de statut, seulement si le
+ *   document signé est rattaché au procès-verbal de cette assemblée et si tous les signataires prévus ont signé :
+ *   président de séance, secrétaire et scrutateurs (D. 1967 art. 17, al. 1, lu sur Légifrance le 02/12/2026 : procès-verbal
+ *   signé à la fin de la séance, ou dans les huit jours suivant la tenue de l'assemblée, par le président, par le
+ *   secrétaire et par le ou les scrutateurs). Date proposée : le jour, à Paris, de la dernière signature lue dans
+ *   l'historique. Relecture : chaque signature se vérifie dans l'historique de la demande, entre la création de la
+ *   demande et son premier passage à « Signé » ou « Stocké, signé », et pas après l'instant du contrôle quand
+ *   l'appelant le donne ; hors de ces bornes, aucune proposition (signature_hors_historique) : une signature déclarée
+ *   après coup ne déplace pas la date proposée, qui sert de borne aux courriers de notification (F18,
+ *   statut-assemblee.ts). Une date avant la tenue de l'assemblée est refusée ; une date après le huitième jour suivant
+ *   l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas (sens non établi) ; le niveau de
+ *   signature (J67, R16) est rendu avec la proposition, pour s'afficher à côté. 🔵 Choix de rédaction : chaque
+ *   signataire prévu porte l'horodatage de sa signature, à lire dans l'historique du prestataire ; sans lui, aucune
+ *   proposition (le collaborateur pose « PV signé » lui-même, comme aujourd'hui). Écran de la proposition : non fait.
+ * - Décision du 30/11/2026 (questions produit, F9) : un envoi jamais parti se clôt par une sortie propre à VitFix,
+ *   « Abandonné » (abandonnerEnvoi), possible seulement depuis « Préparation » ou « Attente d'envoi », avec un motif écrit
+ *   obligatoire, l'auteur et la date. Ce n'est pas un statut de la liste Gestéam (les sept statuts de la console ne
+ *   changent pas : l'abandon est un champ à part de l'envoi, 06_PIEGES § 4) et ce n'est pas un « Échec » : rien n'est
+ *   parti, J58 ne joue pas. Le même courrier peut alors repartir s'il n'a aucune date de dépôt ; sinon, il faut un
+ *   nouveau courrier (date de dépôt non fournie par l'appelant : refus, défaut prudent). Un envoi abandonné ne change
+ *   plus de statut. Une demande de signature ne s'abandonne pas : la console eSignature a son statut « Annulé ».
+ * - Décision du 30/11/2026 (questions produit, F10) : écrans (console des envois, demande de signature) et tables : ne
+ *   rien construire (ni écran, ni table) tant qu'aucun prestataire n'est choisi ; ce module reste sans écran, sans table
+ *   et sans effet. Ensuite, proposer d'abord au référent métier un écran en lecture seule (liste des envois d'un
+ *   courrier : statut, historique horodaté, alertes de lireNotificationElectronique ; sans bouton d'envoi), puis l'envoi ;
+ *   même ordre pour la signature, avec le niveau de signature affiché (J67, R16).
+ *
  * Non établi :
  * - 🔴 Sens de chaque statut de la console Notifications : aucun n'est rattaché par 07_DECISIONS_JURIDIQUES.md à un
  *   événement précis de l'envoi : « Envoyé OK » peut être le dépôt ou la transmission, « Reçu » la réception ou le
  *   téléchargement (qui ne compte pas), « Reçu en erreur » un refus ou un rejet. Pour l'établir : la documentation du
  *   prestataire branché (correspondance entre ses statuts et la preuve de dépôt, l'avis, le téléchargement), puis une
  *   décision du référent métier.
- * - 🔴 Signature électronique et procès-verbal : « Signé » ne pose pas le statut d'AG « PV signé » (J2,
- *   statut-assemblee.ts) : lien à décider (relevé du 17/11/2026, partie C, F8).
  * - 🔴 Questions au référent métier : les transitions et les finaux déduits (« Reçu en erreur » final, « Échec » jamais
  *   après « Envoyé OK », « Expiré » sans prolongation, « À relever » avant « Signé » et non l'inverse) sont-ils ceux du
- *   prestataire retenu ? Un envoi abandonné en « Préparation » ne se clôt qu'en passant par « Attente d'envoi » puis
- *   « Échec », sans motif (Gestéam n'a pas d'« Annulé » dans la console Notifications ; depuis J58, cet « Échec » impose
- *   un nouveau courrier) : faut-il un motif, ou un abandon propre à VitFix ?
- * - 🔴 Frédéric : écrans (console des envois, demande de signature) et tables : rien n'est fait, son accord est
- *   nécessaire (règle UX du CLAUDE.md).
+ *   prestataire retenu ?
  */
 
 // ─── Référentiels (Gestéam, tranche 40) ──────────────────────────────────────────────────────
@@ -331,6 +355,21 @@ export interface EvenementEnvoiElectronique<S extends string> {
 /** Mode de notification d'un envoi électronique (J50) : LRE ou procédé d'un prestataire qualifié. */
 export type ModeNotificationElectronique = Exclude<ModeNotification, 'lrar'>
 
+/**
+ * Décision du 30/11/2026 (questions produit, F9) — sortie « Abandonné », propre à VitFix : envoi jamais parti, clos avec
+ * un motif écrit, son auteur et sa date. Ni un statut de la liste Gestéam, ni un « Échec ».
+ */
+export interface AbandonEnvoi {
+  motif: string
+  /** Collaborateur qui abandonne l'envoi. */
+  auteur: string
+  /** ISO 8601 avec fuseau, comme les changements de statut. */
+  horodatage: string
+}
+
+/** Libellé de la sortie propre à VitFix (F9) : hors de STATUTS_NOTIFICATION_ELECTRONIQUE, liste reprise de Gestéam. */
+export const LIBELLE_ENVOI_ABANDONNE = 'Abandonné'
+
 export interface EnvoiNotificationElectronique {
   type: 'notification'
   id: string
@@ -339,6 +378,8 @@ export interface EnvoiNotificationElectronique {
   modeNotification: ModeNotificationElectronique | null
   statut: StatutNotificationElectronique
   historique: EvenementEnvoiElectronique<StatutNotificationElectronique>[]
+  /** Abandon (F9) ; absent ou null : envoi non abandonné. Le statut Gestéam reste celui d'avant l'abandon. */
+  abandon?: AbandonEnvoi | null
 }
 
 /** Niveau de la signature électronique, donné par le prestataire (J67, R16 ; eIDAS, art. 3, 25 à 29). */
@@ -521,6 +562,71 @@ function verifierEnvoi<S extends string>(machine: MachineEnvoi<S>, envoi: { id: 
     throw new Error(`${prefixe} : historique incohérent : dernier statut « ${String(dernier)} », statut de l'envoi « ${envoi.statut} ».`)
 }
 
+// ─── Abandon d'un envoi jamais parti (décision du 30/11/2026, questions produit, F9) ─────────
+
+/** Statuts d'où un envoi peut être abandonné : rien n'est parti (F9). */
+export const STATUTS_ABANDON_POSSIBLE: readonly StatutNotificationElectronique[] = ['Préparation', "Attente d'envoi"]
+
+const STATUTS_ABANDON_CITES = STATUTS_ABANDON_POSSIBLE.map((s) => `« ${s} »`).join(' ou ')
+
+/** Abandon d'un envoi reçu ; null : non abandonné. Abandon incohérent (statut parti, motif, auteur, date) : erreur. */
+function abandonDe(envoi: EnvoiNotificationElectronique): AbandonEnvoi | null {
+  const abandon = envoi.abandon ?? null
+  if (abandon === null) return null
+  const prefixe = `Envoi électronique ${envoi.id} : abandon incohérent`
+  if (!STATUTS_ABANDON_POSSIBLE.includes(envoi.statut))
+    throw new Error(`${prefixe} : statut « ${envoi.statut} », alors qu'un envoi ne s'abandonne que depuis ${STATUTS_ABANDON_CITES}.`)
+  if (texteFacultatif(abandon.motif) === null) throw new Error(`${prefixe} : motif écrit attendu.`)
+  if (texteFacultatif(abandon.auteur) === null) throw new Error(`${prefixe} : auteur attendu.`)
+  const dernier = envoi.historique.at(-1)
+  if (dernier && instant(abandon.horodatage) < instant(dernier.horodatage))
+    throw new Error(`${prefixe} : horodatage ${abandon.horodatage} antérieur au dernier changement de statut (${dernier.horodatage}).`)
+  return abandon
+}
+
+/** L'envoi est-il abandonné (F9) ? Toujours faux pour une demande de signature, qui s'annule (« Annulé »). */
+export function estEnvoiAbandonne(envoi: EnvoiElectronique): boolean {
+  return envoi.type === 'notification' && (envoi.abandon ?? null) !== null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F9) : clôt un envoi jamais parti par la sortie « Abandonné », propre à
+ * VitFix, seulement depuis « Préparation » ou « Attente d'envoi », avec un motif écrit obligatoire, l'auteur et la date.
+ * Le statut Gestéam de l'envoi et son historique ne changent pas : « Abandonné » n'est ni un statut de la liste Gestéam,
+ * ni un « Échec ». Renvoie un nouvel envoi ; l'envoi reçu n'est pas modifié.
+ */
+export function abandonnerEnvoi(envoi: EnvoiNotificationElectronique, saisie: AbandonEnvoi): EnvoiNotificationElectronique {
+  if (envoi.type !== 'notification')
+    throw new Error(
+      `Abandon refusé : l'envoi ${String((envoi as { id?: unknown }).id)} n'est pas une notification électronique (une demande de signature s'annule : statut « Annulé »).`,
+    )
+  verifierEnvoi(MACHINE_NOTIFICATION, envoi)
+  if (abandonDe(envoi) !== null) throw new Error(`Abandon refusé : l'envoi ${envoi.id} est déjà abandonné.`)
+  if (!STATUTS_ABANDON_POSSIBLE.includes(envoi.statut))
+    throw new Error(
+      `Abandon refusé : l'envoi ${envoi.id} est au statut « ${envoi.statut} » ; un envoi s'abandonne seulement depuis ${STATUTS_ABANDON_CITES}, tant que rien n'est parti (décision du 30/11/2026, F9).`,
+    )
+  const motif = texteFacultatif(saisie.motif)
+  if (motif === null) throw new Error(`Abandon de l'envoi ${envoi.id} : motif écrit obligatoire.`)
+  const auteur = texteFacultatif(saisie.auteur)
+  if (auteur === null) throw new Error(`Abandon de l'envoi ${envoi.id} : auteur attendu (collaborateur qui abandonne l'envoi).`)
+  const quand = instant(saisie.horodatage)
+  const dernier = envoi.historique.at(-1)
+  if (dernier && quand < instant(dernier.horodatage))
+    throw new Error(`Abandon de l'envoi ${envoi.id} : horodatage ${saisie.horodatage} antérieur au dernier changement de statut (${dernier.horodatage}).`)
+  return { ...envoi, abandon: { motif, auteur, horodatage: saisie.horodatage } }
+}
+
+/** Un envoi abandonné ne change plus de statut (F9). */
+function refuserChangementApresAbandon(envoi: EnvoiNotificationElectronique): void {
+  verifierEnvoi(MACHINE_NOTIFICATION, envoi)
+  const abandon = abandonDe(envoi)
+  if (abandon !== null)
+    throw new Error(
+      `Envoi électronique ${envoi.id} : abandonné le ${abandon.horodatage} (motif : ${abandon.motif}), plus aucun changement (créer un nouvel envoi si besoin : le même courrier repart s'il n'a aucune date de dépôt).`,
+    )
+}
+
 // ─── Machine d'états ─────────────────────────────────────────────────────────────────────────
 
 function permisesDepuis<S extends string>(
@@ -620,6 +726,8 @@ export function transitionsPermises(
 ): TransitionsPermises<StatutNotificationElectronique> | TransitionsPermises<StatutSignatureElectronique> {
   if (envoi.type === 'notification') {
     verifierEnvoi(MACHINE_NOTIFICATION, envoi)
+    // F9 : un envoi abandonné n'ouvre plus aucune transition
+    if (abandonDe(envoi) !== null) return { sansMotif: [], avecMotif: [] }
     return permisesDepuis(MACHINE_NOTIFICATION, envoi.statut, envoi.historique)
   }
   if (envoi.type === 'signature') {
@@ -633,12 +741,15 @@ export function transitionsPermises(
  * Changement de statut : refuse un envoi incohérent (type, statut ou historique), un statut inconnu de la console, un
  * état final, le même statut, un horodatage antérieur au changement précédent, une transition interdite (retour en
  * arrière, branche hors d'atteinte) et un saut en avant sans motif. Le rejeu exact du dernier changement rend l'envoi
- * inchangé. Renvoie un nouvel envoi ; l'envoi reçu n'est pas modifié.
+ * inchangé. Un envoi abandonné (F9) ne change plus de statut. Renvoie un nouvel envoi ; l'envoi reçu n'est pas modifié.
  */
 export function changerStatutEnvoi(envoi: EnvoiNotificationElectronique, saisie: SaisieChangementStatutEnvoi): EnvoiNotificationElectronique
 export function changerStatutEnvoi(envoi: EnvoiSignatureElectronique, saisie: SaisieChangementStatutEnvoi): EnvoiSignatureElectronique
 export function changerStatutEnvoi(envoi: EnvoiElectronique, saisie: SaisieChangementStatutEnvoi): EnvoiElectronique {
-  if (envoi.type === 'notification') return { ...envoi, ...appliquer(MACHINE_NOTIFICATION, envoi, saisie) }
+  if (envoi.type === 'notification') {
+    refuserChangementApresAbandon(envoi)
+    return { ...envoi, ...appliquer(MACHINE_NOTIFICATION, envoi, saisie) }
+  }
   if (envoi.type === 'signature') return { ...envoi, ...appliquer(MACHINE_SIGNATURE, envoi, saisie) }
   return typeInconnu(envoi)
 }
@@ -674,18 +785,50 @@ function ouvrir<S extends string>(machine: MachineEnvoi<S>, saisie: SaisieCreati
   return { statut: machine.initial, historique: [evenement] }
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F9) : après un abandon, le même courrier repart s'il n'a aucune date de
+ * dépôt ; sinon, nouveau courrier. Date de dépôt non fournie par l'appelant (undefined) : refus, défaut prudent. La
+ * nouvelle tentative ne remonte pas avant l'abandon.
+ */
+function controlerRepriseApresAbandon(
+  envoi: EnvoiNotificationElectronique,
+  abandon: AbandonEnvoi,
+  horodatage: string,
+  dateDepotCourrier: string | null | undefined,
+): void {
+  const prefixe = `Nouvel envoi refusé : l'envoi ${envoi.id} du courrier ${envoi.courrierId} est abandonné`
+  if (dateDepotCourrier === undefined)
+    throw new Error(
+      `${prefixe} ; date de dépôt du courrier ${envoi.courrierId} non fournie : le même courrier ne repart que s'il n'a aucune date de dépôt (décision du 30/11/2026, F9).`,
+    )
+  if (dateDepotCourrier !== null) {
+    const depot = estDateIsoValide(dateDepotCourrier) ? dateIsoVersFr(dateDepotCourrier) : String(dateDepotCourrier)
+    throw new Error(`${prefixe} et le courrier a une date de dépôt (${depot}) : pour un nouvel envoi, créer un nouveau courrier (décision du 30/11/2026, F9).`)
+  }
+  if (instant(horodatage) < instant(abandon.horodatage))
+    throw new Error(
+      `Nouvel envoi refusé : horodatage ${horodatage} antérieur à l'abandon de l'envoi ${envoi.id} du courrier ${envoi.courrierId} (${abandon.horodatage}).`,
+    )
+}
+
 function controlerNouvelleTentative(
   type: TypeEnvoiElectronique,
   id: string,
   courrierId: string,
   horodatage: string,
   envoisExistants: readonly EnvoiElectronique[] = [],
+  dateDepotCourrier?: string | null,
 ): void {
   const quand = instant(horodatage)
   if (envoisExistants.some((e) => e.id === id)) throw new Error(`Nouvel envoi refusé : identifiant ${id} déjà pris.`)
   const { abouti, echec, erreurApresEnvoi } = type === 'notification' ? MACHINE_NOTIFICATION : MACHINE_SIGNATURE
   for (const e of envoisExistants) {
     if (e.type !== type || e.courrierId !== courrierId) continue
+    const abandon = e.type === 'notification' ? abandonDe(e) : null
+    if (e.type === 'notification' && abandon !== null) {
+      controlerRepriseApresAbandon(e, abandon, horodatage, dateDepotCourrier)
+      continue
+    }
     if (!estStatutFinal(type, e.statut))
       throw new Error(
         `Nouvel envoi refusé : l'envoi ${e.id} du courrier ${courrierId} est encore au statut « ${e.statut} » ; une seule tentative en cours par courrier.`,
@@ -750,10 +893,12 @@ function controlerDestinataire(
  * destinataire (voieDeNotification, à la date prévue de l'envoi) et les anomalies d'avant envoi
  * (controlerAvantEnvoiElectronique), quand l'appelant les donne, doivent permettre l'envoi électronique. Après un envoi
  * du même courrier en « Reçu » ou en « Échec » (J58 : un envoi en échec n'a rien notifié), refus : nouveau courrier.
+ * Après un envoi abandonné (F9), le même courrier repart s'il n'a aucune date de dépôt (courrier.dateDepot : null) ;
+ * avec une date de dépôt, ou si elle n'est pas fournie, refus.
  */
 export function creerEnvoiNotificationElectronique(
   saisie: SaisieCreationEnvoi & {
-    courrier: { id: string; formeEnvoi: string; modeNotification?: ModeNotification | null }
+    courrier: { id: string; formeEnvoi: string; modeNotification?: ModeNotification | null; dateDepot?: string | null }
     voieDestinataire?: VoieDestinataire | null
     anomaliesAvantEnvoi?: readonly Pick<AnomalieEnvoiElectronique, 'gravite' | 'message'>[]
   },
@@ -762,7 +907,7 @@ export function creerEnvoiNotificationElectronique(
   const courrierId = identifiant(saisie.courrier.id, 'du courrier')
   const modeNotification = modeElectroniqueDuCourrier({ ...saisie.courrier, id: courrierId })
   if (modeNotification !== null) controlerDestinataire(saisie.voieDestinataire, saisie.anomaliesAvantEnvoi)
-  controlerNouvelleTentative('notification', id, courrierId, saisie.horodatage, saisie.envoisExistants)
+  controlerNouvelleTentative('notification', id, courrierId, saisie.horodatage, saisie.envoisExistants, saisie.courrier.dateDepot)
   return { type: 'notification', id, courrierId, modeNotification, ...ouvrir(MACHINE_NOTIFICATION, saisie) }
 }
 
@@ -957,5 +1102,244 @@ export function lireSignatureElectronique(envoi: EnvoiSignatureElectronique): Le
     signatureConstateeLe: envoi.historique.find((e) => STATUTS_SIGNATURE_OBTENUE.has(e.statut))?.horodatage ?? null,
     niveauSignature,
     valeurProbante: signatureObtenue ? valeurProbanteSignature(niveauSignature) : null,
+  }
+}
+
+// ─── Proposition « PV signé » (décision du 30/11/2026, questions produit, F8) ────────────────────────────────────
+
+/** Signataires du procès-verbal (D. 1967 art. 17, al. 1) : le président, le secrétaire et le ou les scrutateurs. */
+export const ROLES_SIGNATAIRE_PV = ['president_de_seance', 'secretaire', 'scrutateur'] as const
+export type RoleSignatairePv = (typeof ROLES_SIGNATAIRE_PV)[number]
+
+const LIBELLES_ROLES_SIGNATAIRE_PV: Record<RoleSignatairePv, string> = {
+  president_de_seance: 'président de séance',
+  secretaire: 'secrétaire',
+  scrutateur: 'scrutateur',
+}
+
+/** Rôles sans lesquels aucun procès-verbal n'est signé ; les scrutateurs ne sont prévus que si l'assemblée en a désigné. */
+const ROLES_SIGNATAIRE_PV_REQUIS: readonly RoleSignatairePv[] = ['president_de_seance', 'secretaire']
+
+/** Signataire prévu du procès-verbal : une identité (D2), jamais un nom. */
+export interface SignatairePv {
+  role: RoleSignatairePv
+  identiteId: string
+  /** Horodatage de sa signature, lu dans l'historique du prestataire (ISO 8601 avec fuseau) ; null : n'a pas signé. */
+  signeLe: string | null
+}
+
+/** Assemblée dont le procès-verbal est signé : jour de sa tenue et courrier (document) de son procès-verbal. */
+export interface AssembleePourPvSigne {
+  id: string
+  /** Jour de la tenue de l'assemblée (AAAA-MM-JJ). */
+  date: string
+  /** Courrier du procès-verbal de cette assemblée ; null : aucun rattaché. */
+  pvCourrierId: string | null
+}
+
+export const CODES_SANS_PROPOSITION_PV_SIGNE = [
+  'signature_non_terminee',
+  'document_non_rattache',
+  'signataire_non_prevu',
+  'signature_manquante',
+  // relecture : signature datée hors de l'historique de la demande (avant sa création, après « Signé », dans le futur)
+  'signature_hors_historique',
+  'date_avant_assemblee',
+] as const
+export type CodeSansPropositionPvSigne = (typeof CODES_SANS_PROPOSITION_PV_SIGNE)[number]
+
+export interface MotifSansPropositionPvSigne {
+  code: CodeSansPropositionPvSigne
+  message: string
+}
+
+/**
+ * Proposition de passer l'assemblée à « PV signé » : jamais un statut écrit. Le collaborateur la confirme, puis le
+ * changement passe par le seul point d'écriture du statut (changerStatutAg, db/statut-assemblee.ts).
+ */
+export type PropositionPvSigne =
+  | {
+      etat: 'proposee'
+      agId: string
+      statut: 'PV signé'
+      /** Jour, à Paris, de la dernière signature lue dans l'historique. */
+      dateEffet: string
+      aConfirmer: true
+      /** Affiché à côté de la proposition (J67, R16). */
+      niveauSignature: NiveauSignatureElectronique
+      valeurProbante: ValeurProbanteSignature
+      /** Sans blocage : date au-delà du huitième jour suivant l'assemblée. */
+      avertissements: string[]
+      justification: string
+    }
+  | { etat: 'aucune'; agId: string; niveauSignature: NiveauSignatureElectronique; motifs: MotifSansPropositionPvSigne[] }
+
+/** Statuts où le document signé est relevé : « À relever » n'en est pas (sens non établi ; décision F8). */
+const STATUTS_SIGNATURE_TERMINEE: ReadonlySet<StatutSignatureElectronique> = new Set<StatutSignatureElectronique>(['Signé', 'Stocké, signé'])
+
+/** Huit jours suivant la tenue de l'assemblée (D. 1967 art. 17, al. 1). */
+export const JOURS_SIGNATURE_PV_APRES_AG = 8
+
+const JOUR_A_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** Jour (AAAA-MM-JJ), au fuseau de Paris, d'un horodatage ISO 8601 avec fuseau. */
+function jourAParis(horodatage: string): string {
+  const parties = JOUR_A_PARIS.formatToParts(new Date(instant(horodatage)))
+  const lire = (type: 'year' | 'month' | 'day'): string => parties.find((p) => p.type === type)?.value ?? ''
+  return `${lire('year')}-${lire('month')}-${lire('day')}`
+}
+
+function verifierSignatairesPv(signataires: readonly SignatairePv[]): void {
+  const vus = new Set<string>()
+  for (const s of signataires) {
+    if (!(ROLES_SIGNATAIRE_PV as readonly string[]).includes(s.role))
+      throw new Error(`Rôle « ${String(s.role)} » inconnu pour un signataire du procès-verbal (${ROLES_SIGNATAIRE_PV.join(', ')} attendu).`)
+    const identiteId = identifiant(s.identiteId, 'du signataire du procès-verbal')
+    if (vus.has(identiteId)) throw new Error(`Signataire du procès-verbal en double : identité ${identiteId}.`)
+    vus.add(identiteId)
+    if (s.signeLe !== null) instant(s.signeLe)
+  }
+}
+
+const nommerSignataire = (s: SignatairePv): string => `${LIBELLES_ROLES_SIGNATAIRE_PV[s.role]} (identité ${s.identiteId.trim()})`
+
+/** Motifs qui empêchent toute proposition, avant de lire la date : statut, rattachement, signataires. */
+function motifsSansProposition(
+  signature: EnvoiSignatureElectronique,
+  ag: AssembleePourPvSigne,
+  signataires: readonly SignatairePv[],
+): MotifSansPropositionPvSigne[] {
+  const motifs: MotifSansPropositionPvSigne[] = []
+  if (!STATUTS_SIGNATURE_TERMINEE.has(signature.statut))
+    motifs.push({
+      code: 'signature_non_terminee',
+      message:
+        signature.statut === 'À relever'
+          ? 'Demande de signature au statut « À relever » : « À relever » ne suffit pas, le document signé doit être relevé (« Signé » ou « Stocké, signé »).'
+          : `Demande de signature au statut « ${signature.statut} » : aucune proposition avant « Signé » ou « Stocké, signé ».`,
+    })
+  if (ag.pvCourrierId === null || ag.pvCourrierId !== signature.courrierId)
+    motifs.push({
+      code: 'document_non_rattache',
+      message: `Le document signé (courrier ${signature.courrierId}) n'est pas rattaché au procès-verbal de l'assemblée ${ag.id}.`,
+    })
+  const rolesManquants = ROLES_SIGNATAIRE_PV_REQUIS.filter((role) => !signataires.some((s) => s.role === role))
+  if (rolesManquants.length > 0)
+    motifs.push({
+      code: 'signataire_non_prevu',
+      message: `Signataire du procès-verbal non renseigné : ${rolesManquants.map((role) => LIBELLES_ROLES_SIGNATAIRE_PV[role]).join(', ')} (D. 1967 art. 17, al. 1 : le président, le secrétaire et le ou les scrutateurs).`,
+    })
+  const sansSignature = signataires.filter((s) => s.signeLe === null)
+  if (sansSignature.length > 0)
+    motifs.push({
+      code: 'signature_manquante',
+      message: `Signature manquante : ${sansSignature.map(nommerSignataire).join(', ')} ; tous les signataires prévus signent le procès-verbal (D. 1967 art. 17, al. 1).`,
+    })
+  return motifs
+}
+
+/** Options de proposerPvSigne. */
+export interface OptionsPropositionPvSigne {
+  /**
+   * Instant du contrôle (ISO 8601 avec fuseau), donné par l'appelant (fonction pure, sans horloge) : une signature datée
+   * après lui est dans le futur, refusée. Absent : seule la cohérence avec l'historique de la demande est contrôlée.
+   */
+  controleLe?: string | null
+}
+
+/**
+ * Relecture de F8 — la date de chaque signature se vérifie dans l'historique de la demande : pas avant sa création, pas
+ * après son premier passage à « Signé » ou « Stocké, signé » (tous ont alors signé ; « À relever », de sens non établi,
+ * ne sert pas de borne), pas après l'instant du contrôle quand il est donné. Un motif par signature incohérente : sans
+ * cela, une signature déclarée après coup déplacerait la date proposée, qui devient la borne des courriers de
+ * notification (statut-assemblee.ts, courrier_anterieur_au_pv).
+ */
+function motifsSignaturesHorsHistorique(
+  signature: EnvoiSignatureElectronique,
+  signataires: readonly SignatairePv[],
+  controleLe: string | null,
+): MotifSansPropositionPvSigne[] {
+  const creation = signature.historique[0]
+  const terminee = signature.historique.find((e) => STATUTS_SIGNATURE_TERMINEE.has(e.statut))
+  const leJour = (horodatage: string): string => dateIsoVersFr(jourAParis(horodatage))
+  const ecart = (signeLe: string): string | null => {
+    const le = instant(signeLe)
+    if (creation !== undefined && le < instant(creation.horodatage)) return `avant la création de la demande de signature (${leJour(creation.horodatage)})`
+    if (terminee !== undefined && le > instant(terminee.horodatage))
+      return `après le passage de la demande à « ${terminee.statut} » (${leJour(terminee.horodatage)})`
+    if (controleLe !== null && le > instant(controleLe)) return `après l'instant du contrôle (${leJour(controleLe)})`
+    return null
+  }
+  return signataires.flatMap((s) => {
+    const constat = s.signeLe === null ? null : ecart(s.signeLe)
+    if (s.signeLe === null || constat === null) return []
+    return [
+      {
+        code: 'signature_hors_historique' as const,
+        message: `Signature du ${nommerSignataire(s)} datée du ${leJour(s.signeLe)}, ${constat} : elle ne se lit pas dans l'historique de la demande, aucune date n'est proposée ; vérifier l'horodatage de cette signature sur le document signé.`,
+      },
+    ]
+  })
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F8) : « Signé » ou « Stocké, signé » ne pose jamais seul le statut d'AG
+ * « PV signé ». La fonction PROPOSE « PV signé », à confirmer par un collaborateur, sans rien écrire, seulement si le
+ * document signé est rattaché au procès-verbal de cette assemblée et si tous les signataires prévus ont signé (président
+ * de séance, secrétaire, scrutateurs : D. 1967 art. 17, al. 1), à la date de la dernière signature lue dans l'historique
+ * (jour à Paris). Chaque signature est vérifiée dans l'historique de la demande : datée avant sa création, après son
+ * premier passage à « Signé » ou « Stocké, signé », ou après l'instant du contrôle (`controleLe`, quand il est donné),
+ * elle empêche la proposition (signature_hors_historique). Une date avant la tenue de l'assemblée est refusée ; une date
+ * après le huitième jour suivant l'assemblée donne un avertissement, sans blocage ; « À relever » ne suffit pas ; le
+ * niveau de signature est rendu avec la proposition, comme avec le refus. Données invalides (date de l'assemblée,
+ * horodatage, rôle, identité en double) : erreur.
+ */
+export function proposerPvSigne(
+  signature: EnvoiSignatureElectronique,
+  ag: AssembleePourPvSigne,
+  signataires: readonly SignatairePv[],
+  { controleLe = null }: OptionsPropositionPvSigne = {},
+): PropositionPvSigne {
+  const { niveauSignature } = lireSignatureElectronique(signature)
+  const agId = identifiant(ag.id, "de l'assemblée")
+  if (!estDateIsoValide(ag.date)) throw new Error(`Date de l'assemblée invalide : « ${String(ag.date)} » (attendu AAAA-MM-JJ).`)
+  verifierSignatairesPv(signataires)
+  if (controleLe !== null) instant(controleLe)
+  const motifs = motifsSansProposition(signature, { ...ag, id: agId }, signataires)
+  if (motifs.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs }
+  const horsHistorique = motifsSignaturesHorsHistorique(signature, signataires, controleLe)
+  if (horsHistorique.length > 0) return { etat: 'aucune', agId, niveauSignature, motifs: horsHistorique }
+  const signatures = signataires.flatMap((s) => (s.signeLe === null ? [] : [s.signeLe]))
+  const dateEffet = jourAParis(signatures.reduce((a, b) => (instant(b) > instant(a) ? b : a), signatures[0]))
+  if (dateEffet < ag.date)
+    return {
+      etat: 'aucune',
+      agId,
+      niveauSignature,
+      motifs: [
+        {
+          code: 'date_avant_assemblee',
+          message: `Dernière signature le ${dateIsoVersFr(dateEffet)}, avant la tenue de l'assemblée (${dateIsoVersFr(ag.date)}) : un procès-verbal ne se signe pas avant la séance (D. 1967 art. 17, al. 1) ; vérifier la date de l'assemblée et le document signé.`,
+        },
+      ],
+    }
+  const limite = ajouterJours(ag.date, JOURS_SIGNATURE_PV_APRES_AG)
+  const valeurProbante = valeurProbanteSignature(niveauSignature)
+  const horsDelai =
+    dateEffet > limite
+      ? [
+          `Dernière signature le ${dateIsoVersFr(dateEffet)}, au-delà des huit jours suivant la tenue de l'assemblée (jusqu'au ${dateIsoVersFr(limite)}) : le procès-verbal est signé à la fin de la séance ou dans ces huit jours (D. 1967 art. 17, al. 1).`,
+        ]
+      : []
+  return {
+    etat: 'proposee',
+    agId,
+    statut: 'PV signé',
+    dateEffet,
+    aConfirmer: true,
+    niveauSignature,
+    valeurProbante,
+    avertissements: horsDelai,
+    justification: `« PV signé » proposé au ${dateIsoVersFr(dateEffet)}, jour de la dernière signature lue dans l'historique, à confirmer par un collaborateur : le document signé est rattaché au procès-verbal de l'assemblée et ses ${signataires.length} signataires prévus ont signé (D. 1967 art. 17, al. 1). ${valeurProbante.message}`,
   }
 }

@@ -207,10 +207,10 @@ describe('santé au travail', () => {
     expect(de(echeances({ adhesionSanteTravailLe: null, salaries: [sorti], suivisMedicaux: [] }), 'adhesion_sante_travail')).toEqual([])
   })
 
-  it('visite d’information et de prévention : au plus tard trois mois après l’entrée, plafond du seul suivi simple : à confirmer (🔴 9)', () => {
+  it('visite d’information et de prévention : au plus tard trois mois après l’entrée, plafond du seul suivi simple : à confirmer sans catégorie saisie (F37)', () => {
     // Travailleur de nuit ou de moins de dix-huit ans : visite « préalablement à son affectation sur le poste » (R4624-18) ;
-    // suivi individuel renforcé : examen médical d'aptitude, lui aussi préalable (R4624-24). Ni la catégorie de suivi ni
-    // l'âge ne sont modélisés : la date à trois mois de l'entrée (R4624-10) n'est donc pas certaine.
+    // suivi individuel renforcé : examen médical d'aptitude, lui aussi préalable (R4624-24). Sans catégorie de suivi saisie
+    // (« inconnue ») ni case « nuit ou moins de 18 ans », la date à trois mois de l'entrée (R4624-10) n'est pas certaine.
     const [visite] = de(echeances({ suivisMedicaux: [] }), 'medecine_travail')
     expect(visite).toMatchObject({ date: '2024-06-01', salarieId: 'sal-1', fondement: 'C. trav. art. R4624-10', aConfirmer: true })
     expect(visite.libelle).toBe(
@@ -253,9 +253,9 @@ describe('santé au travail', () => {
     ])
   })
 
-  it('J26 : sans prochaine visite saisie, les 5 ans ne sont que le plafond du suivi simple (R4624-16) : à confirmer (🔴 9)', () => {
+  it('J26 : sans prochaine visite saisie, les 5 ans ne sont que le plafond du suivi simple (R4624-16) : à confirmer sans catégorie saisie (F37)', () => {
     // Gardien en suivi adapté (travailleur handicapé, pension d'invalidité, travail de nuit) : R4624-17, trois ans au plus,
-    // soit le 01/05/2028 ; la catégorie de suivi n'est pas modélisée, la date du 01/05/2030 n'est donc pas certaine.
+    // soit le 01/05/2028 ; sans catégorie de suivi saisie (« inconnue »), la date du 01/05/2030 n'est donc pas certaine.
     const [visite] = de(echeancesEmployeur(etat(), AUJ), 'medecine_travail')
     expect(visite).toMatchObject({ date: '2030-05-01', aConfirmer: true, fondement: 'C. trav. art. R4624-16' })
     expect(visite.libelle).toMatch(/suivi simple/)
@@ -766,6 +766,272 @@ describe('J67, R37 — DUERP : rappel de dépôt sur le portail, ou de conservat
   })
 })
 
+describe('décision du 30/11/2026 (questions produit, F36) — salarié logé : logement après la rupture (3 mois) et remplaçant des congés (8 jours)', () => {
+  const loge = creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true })
+  const logeSorti = creerSalarieSyndicat({ ...loge, sortieLe: '2026-09-01' })
+
+  it('rupture à l’initiative de l’employeur : aucun départ imposé avant la date de la rupture + 3 mois, point de départ à confirmer', () => {
+    const [logement] = de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le: '2026-08-31' }] }), 'logement_salarie_loge')
+    expect(logement).toMatchObject({
+      cle: 'logement_salarie_loge:sal-1',
+      date: '2026-11-30',
+      salarieId: 'sal-1',
+      nature: 'legale',
+      aConfirmer: true,
+      fondement: 'C. trav. art. L7212-1 et R7212-1 ; point de départ à confirmer (décision du 30/11/2026, F36)',
+    })
+    expect(logement.libelle).toBe(
+      "Logement du salarié logé : aucun départ imposé avant le 30/11/2026 (3 mois après la rupture du 31/08/2026 à l'initiative de l'employeur), sauf paiement d'une indemnité égale au prix de la location trimestrielle d'un logement équivalent et des avantages en nature",
+    )
+  })
+
+  it('bornes des trois mois : même quantième, ramené à la fin du mois d’arrivée', () => {
+    const date = (le: string) =>
+      de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le }] }), 'logement_salarie_loge')[0].date
+    expect(date('2026-09-15')).toBe('2026-12-15')
+    expect(date('2026-11-30')).toBe('2027-02-28')
+    expect(date('2027-11-30')).toBe('2028-02-29')
+    expect(date('2026-10-31')).toBe('2027-01-31')
+  })
+
+  it('logement libéré, ou indemnité payée : échéance soldée', () => {
+    const rupture = { salarieId: 'sal-1', le: '2026-08-31', logementRegleLe: '2026-10-15' }
+    expect(de(echeances({ salaries: [logeSorti], suivisMedicaux: [], rupturesEmployeur: [rupture] }), 'logement_salarie_loge')).toEqual([])
+  })
+
+  it('remplaçant proposé pour le congé annuel : réponse de l’employeur au plus tard 8 jours après la réception, point de départ à confirmer', () => {
+    const proposition = { id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26' }
+    const [reponse] = de(echeances({ salaries: [loge], propositionsRemplacant: [proposition] }), 'remplacant_conges')
+    expect(reponse).toMatchObject({
+      cle: 'remplacant_conges:rempl-1',
+      date: '2026-11-03',
+      salarieId: 'sal-1',
+      nature: 'legale',
+      aConfirmer: true,
+      fondement: 'C. trav. art. L7213-2, L7213-6 et R7213-8 ; point de départ à confirmer (décision du 30/11/2026, F36)',
+    })
+    expect(reponse.libelle).toBe(
+      "Remplaçant proposé par le salarié logé pour son congé annuel (proposition reçue le 26/10/2026) : réponse de l'employeur, accord ou refus, au plus tard le 03/11/2026",
+    )
+    // Bornes : huit jours comptés un par un, d'un mois et d'une année à l'autre.
+    const date = (recueLe: string) => de(echeances({ salaries: [loge], propositionsRemplacant: [{ ...proposition, recueLe }] }), 'remplacant_conges')[0].date
+    expect(date('2026-10-01')).toBe('2026-10-09')
+    expect(date('2026-12-24')).toBe('2027-01-01')
+    // Réponse donnée : échéance soldée.
+    expect(de(echeances({ salaries: [loge], propositionsRemplacant: [{ ...proposition, reponseLe: '2026-10-30' }] }), 'remplacant_conges')).toEqual([])
+  })
+
+  it('salarié non logé, ou case non saisie : aucune échéance ; case non saisie : alerte non bloquante', () => {
+    const nonLoge = creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false, sortieLe: '2026-09-01' })
+    const nonSaisi = creerSalarieSyndicat({ ...gardien, sortieLe: '2026-09-01' })
+    const saisies = { suivisMedicaux: [], rupturesEmployeur: [{ salarieId: 'sal-1', le: '2026-08-31' }] }
+    for (const salarie of [nonLoge, nonSaisi]) expect(de(echeances({ salaries: [salarie], ...saisies }), 'logement_salarie_loge')).toEqual([])
+    expect(alertesEmployeur(etat({ salaries: [nonLoge], ...saisies }), AUJ)).toEqual([])
+    expect(alertesEmployeur(etat({ salaries: [nonSaisi], ...saisies }), AUJ)).toEqual([
+      {
+        code: 'salarie_loge_non_saisi',
+        message:
+          "Salarié sal-1 : rupture à l'initiative de l'employeur ou proposition de remplaçant saisie, mais la case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : ni le délai de trois mois du logement ni celui de huit jours du remplaçant ne sont suivis.",
+        fondement: 'C. trav. art. L7211-2 ; décision du 30/11/2026, F36',
+        aConfirmer: false,
+      },
+    ])
+    const propositionsRemplacant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26' }]
+    expect(de(echeances({ propositionsRemplacant }), 'remplacant_conges')).toEqual([])
+    expect(alertesEmployeur(etat({ propositionsRemplacant }), AUJ).map((a) => a.code)).toEqual(['salarie_loge_non_saisi'])
+  })
+
+  it('salarié logé sorti : plus de remplaçant à accepter ; le délai du logement, lui, court après la sortie', () => {
+    const propositionsRemplacant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-08-10' }]
+    expect(de(echeances({ salaries: [logeSorti], suivisMedicaux: [], propositionsRemplacant }), 'remplacant_conges')).toEqual([])
+  })
+
+  it('saisies refusées : salarié inconnu, date invalide, deux ruptures pour un salarié, réponse antérieure à la proposition, case qui n’est pas oui ou non', () => {
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: [{ salarieId: 'sal-9', le: '2026-08-31' }] })).toThrow(/Salarié sal-9 inconnu/)
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: [{ salarieId: 'sal-1', le: '31/08/2026' }] })).toThrow(/Date invalide/)
+    const deux = [
+      { salarieId: 'sal-1', le: '2026-08-31' },
+      { salarieId: 'sal-1', le: '2026-09-15' },
+    ]
+    expect(() => echeances({ salaries: [loge], rupturesEmployeur: deux })).toThrow(/Salarié sal-1 : une seule rupture à l'initiative de l'employeur attendue/)
+    const avant = [{ id: 'rempl-1', salarieId: 'sal-1', recueLe: '2026-10-26', reponseLe: '2026-10-25' }]
+    expect(() => echeances({ salaries: [loge], propositionsRemplacant: avant })).toThrow(/Proposition de remplaçant rempl-1 : réponse antérieure à la réception/)
+    expect(() => creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: 'oui' as unknown as boolean })).toThrow(/« logé dans l'immeuble \(accessoire du contrat\) » : oui ou non attendu/)
+  })
+
+  it('en-tête : textes relus le 02/12/2026, décision citée, plus de « hors champ »', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'echeances-employeur.ts'), 'utf8')
+    const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
+    expect(entete).toMatch(/C\. trav\. L7211-2, L7212-1, R7212-1, L7213-2, L7213-6 et R7213-8, relus sur Légifrance le 02\/12\/2026 \(bandeau « En vigueur au 02\/12\/2026 »/)
+    expect(entete).toMatch(/« logeant dans l'immeuble au titre d'accessoire au contrat de travail »/)
+    expect(entete).toMatch(
+      /R7212-1 : « Le délai minimum avant lequel, en application de l'article L\. 7212-1, le salarié dont le contrat de travail est rompu à l'initiative de l'employeur ne peut être obligé à quitter son logement est de trois mois\. »/,
+    )
+    expect(entete).toMatch(/« est de huit jours »/)
+    expect(entete).toMatch(/Décision du 30\/11\/2026 \(questions produit, F36\) : une case oui \/ non « logé dans l'immeuble \(accessoire du contrat\) » sur la fiche du salarié, sans la catégorie A ou B de la convention collective/)
+    const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toMatch(/Hors champ/)
+    expect(nonEtabli).not.toMatch(/catégorie B\) et employé non logé \(A\)/)
+    expect(nonEtabli).toMatch(/Décision du 30\/11\/2026 \(questions produit, F36\) : logement du salarié logé licencié/)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F37) — catégorie de suivi médical et case « travail de nuit ou moins de 18 ans »', () => {
+  type Saisie = Partial<EtatEmployeur['suivisMedicaux'][number]>
+  const suivi = (champs: Saisie = {}) => [{ salarieId: 'sal-1', derniereVisiteLe: '2025-05-01', prochaineLe: null, ...champs }]
+  const medecine = (champs: Saisie = {}, reglages: Partial<ReglagesSuiviEmployeur> = {}) =>
+    de(echeances({ suivisMedicaux: suivi(champs) }, reglages), 'medecine_travail')
+  const base = { obligation: 'medecine_travail', salarieId: 'sal-1', nature: 'legale' }
+
+  it('suivi simple : « au plus tard » 5 ans après la dernière visite (R4624-16), plus de « à confirmer »', () => {
+    expect(medecine({ categorie: 'simple' })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle: "Renouvellement de la visite d'information et de prévention (suivi simple) : au plus tard 5 ans après la dernière visite",
+        date: '2030-05-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-16',
+      },
+    ])
+  })
+
+  it('suivi adapté : « au plus tard » 3 ans après la dernière visite (R4624-17)', () => {
+    expect(medecine({ categorie: 'adapte' })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle: "Renouvellement de la visite d'information et de prévention (suivi adapté) : au plus tard 3 ans après la dernière visite",
+        date: '2028-05-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-17',
+      },
+    ])
+  })
+
+  it('suivi renforcé : prochaine visite au plus tard à 2 ans, renouvellement de l’examen à 4 ans si la dernière visite est celle du médecin du travail (R4624-28)', () => {
+    expect(medecine({ categorie: 'renforce' })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1:intermediaire',
+        libelle:
+          'Suivi individuel renforcé : prochaine visite au plus tard 2 ans après la dernière (visite intermédiaire après une visite avec le médecin du travail ; renouvellement de l’examen après une visite intermédiaire)',
+        date: '2027-05-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-28',
+      },
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle:
+          'Suivi individuel renforcé : renouvellement de l’examen médical d’aptitude au plus tard 4 ans après la visite avec le médecin du travail (si la dernière visite saisie est la sienne)',
+        date: '2029-05-01',
+        aConfirmer: true,
+        fondement: 'C. trav. art. R4624-28',
+      },
+    ])
+  })
+
+  it('catégorie « inconnue », nulle ou absente : calcul actuel, « à confirmer »', () => {
+    for (const categorie of ['inconnue', null, undefined] as const)
+      expect(medecine({ categorie })).toMatchObject([
+        {
+          date: '2030-05-01',
+          aConfirmer: true,
+          libelle: 'Renouvellement de la visite (suivi simple : au plus tard 5 ans ; suivi adapté ou renforcé : saisir la prochaine visite)',
+          fondement: 'C. trav. art. R4624-16',
+        },
+      ])
+    // La case seule ne change pas la visite périodique : elle ne vaut que pour la visite initiale.
+    expect(medecine({ nuitOuMoinsDe18Ans: true })).toMatchObject([{ date: '2030-05-01', aConfirmer: true }])
+  })
+
+  it('bornes : 29 février ramené à la fin du mois d’arrivée, pour chaque plafond', () => {
+    const dates = (categorie: 'simple' | 'adapte' | 'renforce') => medecine({ categorie, derniereVisiteLe: '2024-02-29' }).map((e) => e.date)
+    expect(dates('simple')).toEqual(['2029-02-28'])
+    expect(dates('adapte')).toEqual(['2027-02-28'])
+    expect(dates('renforce')).toEqual(['2026-02-28', '2028-02-29'])
+  })
+
+  it('la date de la prochaine visite donnée par la pièce prime, quelle que soit la catégorie', () => {
+    for (const categorie of ['simple', 'adapte', 'renforce', 'inconnue'] as const)
+      expect(medecine({ categorie, prochaineLe: '2026-12-01' })).toMatchObject([
+        { cle: 'medecine_travail:sal-1', date: '2026-12-01', aConfirmer: false, libelle: 'Visite médicale fixée par le service de santé au travail' },
+      ])
+  })
+
+  it('visite initiale : travail de nuit, moins de 18 ans ou suivi renforcé : due à la date d’entrée, pas à trois mois', () => {
+    const initiale = (champs: Saisie) => medecine({ derniereVisiteLe: null, ...champs })
+    expect(initiale({ nuitOuMoinsDe18Ans: true })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle: "Visite d'information et de prévention (travail de nuit ou moins de 18 ans) : avant l'affectation au poste, au plus tard à la date d'entrée",
+        date: '2024-03-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-18',
+      },
+    ])
+    expect(initiale({ categorie: 'renforce' })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle: "Examen médical d'aptitude (suivi individuel renforcé) : avant l'affectation au poste, au plus tard à la date d'entrée",
+        date: '2024-03-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-24',
+      },
+    ])
+    // Renforcé et case cochée : l'examen d'aptitude remplace la visite d'information et de prévention (R4624-24).
+    expect(initiale({ categorie: 'renforce', nuitOuMoinsDe18Ans: true })).toMatchObject([{ date: '2024-03-01', fondement: 'C. trav. art. R4624-24' }])
+    // Case cochée, catégorie connue ou non : la date d'entrée.
+    for (const categorie of ['simple', 'adapte', 'inconnue'] as const)
+      expect(initiale({ categorie, nuitOuMoinsDe18Ans: true })).toMatchObject([{ date: '2024-03-01', aConfirmer: false, fondement: 'C. trav. art. R4624-18' }])
+  })
+
+  it('visite initiale : suivi simple ou adapté, trois mois après l’entrée sans « à confirmer » ; « inconnue » : à confirmer, comme avant', () => {
+    const initiale = (champs: Saisie) => medecine({ derniereVisiteLe: null, ...champs })
+    expect(initiale({ categorie: 'simple' })).toEqual([
+      {
+        ...base,
+        cle: 'medecine_travail:sal-1',
+        libelle: "Visite d'information et de prévention (suivi simple) : au plus tard 3 mois après l'entrée",
+        date: '2024-06-01',
+        aConfirmer: false,
+        fondement: 'C. trav. art. R4624-10',
+      },
+    ])
+    expect(initiale({ categorie: 'adapte', nuitOuMoinsDe18Ans: false })).toMatchObject([
+      { date: '2024-06-01', aConfirmer: false, libelle: "Visite d'information et de prévention (suivi adapté) : au plus tard 3 mois après l'entrée" },
+    ])
+    expect(initiale({ categorie: 'inconnue' })).toMatchObject([{ date: '2024-06-01', aConfirmer: true, fondement: 'C. trav. art. R4624-10' }])
+    expect(initiale({})).toMatchObject([{ date: '2024-06-01', aConfirmer: true }])
+  })
+
+  it('réglage « ccn_1043 » : inchangé, la décision n’en dit rien (examen tous les 2 ans, à confirmer)', () => {
+    for (const categorie of ['simple', 'adapte', 'renforce', 'inconnue'] as const)
+      expect(medecine({ categorie }, { referenceMedicale: 'ccn_1043' })).toMatchObject([{ date: '2027-05-01', aConfirmer: true, fondement: 'CCN IDCC 1043, art. 13' }])
+  })
+
+  it('saisies refusées : catégorie hors de la liste, case qui n’est pas oui ou non', () => {
+    expect(() => medecine({ categorie: 'allege' as unknown as 'simple' })).toThrow(/Suivi médical du salarié sal-1 : catégorie « allege » ; simple, adapte, renforce ou inconnue attendu/)
+    expect(() => medecine({ nuitOuMoinsDe18Ans: 'oui' as unknown as boolean })).toThrow(/case « travail de nuit ou moins de 18 ans » : oui ou non attendu/)
+  })
+
+  it('en-tête : décision citée avec la pièce de référence, textes relus le 02/12/2026, écart de numéro d’article dit', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'echeances-employeur.ts'), 'utf8')
+    const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
+    const bloc = entete.slice(entete.indexOf('Décisions du 30/11/2026'), entete.indexOf('🔵 Déduit'))
+    expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F37\) : pièce de référence : la dernière pièce remise par le service de santé au travail après une visite/)
+    expect(bloc).toMatch(/R4624-14 : délivrée « à l'issue de toute visite d'information et de prévention »/)
+    expect(bloc).toMatch(/« au plus tard » à 5 ans \(simple, R4624-16\), 3 ans \(adapté, R4624-17\), ou 4 ans avec une visite intermédiaire à 2 ans \(renforcé, R4624-28\)/)
+    expect(bloc).toMatch(/R4624-10 à R4624-28, bandeau « En vigueur au 02\/12\/2026 »/)
+    expect(bloc).toMatch(/R4624-23 \(postes à risque du suivi renforcé\) en vigueur depuis le 10\/04\/2026/)
+    expect(bloc).toMatch(/la décision rattache l'avis d'aptitude à R4624-24 ; le texte qui le prévoit est R4624-25/)
+    expect(entete).toMatch(/le n° 9 par la décision du 30\/11\/2026, F37\)/)
+  })
+})
+
 describe('assemblage et adaptateur vers le suivi « à faire »', () => {
   it('échéances triées par date ; contrôles d’entrée', () => {
     const toutes = echeances({ derniereDsn: { annee: 2026, mois: 7 }, adhesionSanteTravailLe: null })
@@ -835,26 +1101,31 @@ describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
     expect(decisions).toMatch(/J27/)
   })
 
-  it('J26 : R4624-17 cité exactement (suivi adapté, 3 ans) ; les 5 ans, plafond du seul suivi simple ; catégorie de suivi en 🔴', () => {
+  it('J26 : R4624-17 cité exactement (suivi adapté, 3 ans) ; les 5 ans, plafond du seul suivi simple ; catégorie de suivi : décision F37', () => {
     expect(entete).toMatch(
       /R4624-17 \(même version\) : .*les travailleurs handicapés, les travailleurs qui déclarent être titulaires d'une pension d'invalidité et les travailleurs de nuit mentionnés à l'article L\. 3122-5.* selon une périodicité qui n'excède pas une durée de trois ans\. »/,
     )
     expect(deduit).toMatch(/R4624-17 : « selon une périodicité qui n'excède pas une durée de trois ans »/)
     expect(decisions).toMatch(/plafond du seul suivi individuel simple \(R4624-16\)/)
-    expect(nonEtabli).toMatch(/9\. Frédéric ou le référent métier : la catégorie de suivi du salarié/)
+    expect(nonEtabli).toMatch(/9\. Décision du 30\/11\/2026 \(questions produit, F37\) : la catégorie de suivi du salarié se saisit/)
+    expect(nonEtabli).not.toMatch(/n'est pas modélisée/)
   })
 
-  it('visite initiale : R4624-18 et R4624-24 cités exactement ; les trois mois, plafond du seul suivi simple, à confirmer (🔴 9)', () => {
+  it('visite initiale : R4624-18 et R4624-24 cités exactement ; les trois mois, plafond du seul suivi simple, à confirmer sans catégorie saisie (F37)', () => {
     expect(entete).toMatch(
       /R4624-18 \(même version\) : « Tout travailleur de nuit mentionné à l'article L\. 3122-5 et tout travailleur âgé de moins de dix-huit ans bénéficie d'une visite d'information et de prévention réalisée par un professionnel de santé mentionné au premier alinéa de l'article L\. 4624-1 préalablement à son affectation sur le poste\. »/,
     )
     expect(entete).toMatch(
       /R4624-24 \(même version\) : « Le suivi individuel renforcé comprend un examen médical d'aptitude, qui se substitue à la visite d'information et de prévention prévue à l'article R\. 4624-10\. Il est effectué par le médecin du travail préalablement à l'affectation sur le poste\. »/,
     )
-    expect(deduit).toMatch(/sans visite connue : visite d'information et de prévention au plus tard trois mois après l'entrée, « à confirmer » \(🔴 9\)/)
-    expect(nonEtabli).toMatch(/la date à trois mois de l'entrée reste « à confirmer », elle aussi/)
-    // Une déduction, pas une décision du référent métier : la rubrique J26 à J28 n'en dit rien.
-    expect(decisions).not.toMatch(/R4624-24|trois mois de l'entrée/)
+    expect(deduit).toMatch(
+      /sans visite connue : visite d'information et de prévention au plus tard trois mois après l'entrée \(R4624-10\), « à confirmer » tant que la catégorie de suivi est « inconnue » \(décision du 30\/11\/2026, F37\)/,
+    )
+    expect(nonEtabli).toMatch(/la date à trois mois de l'entrée ne restent « à confirmer » que pour une catégorie « inconnue »/)
+    // La rubrique J26 à J28 n'en dit rien : la visite initiale est tranchée par la décision du 30/11/2026 (F37).
+    const j26a28 = entete.slice(entete.indexOf('Décisions du 03/11/2026'), entete.indexOf('Décisions du 17/11/2026'))
+    expect(j26a28).not.toMatch(/R4624-24|trois mois de l'entrée/)
+    expect(source).not.toContain('🔴 9')
   })
 
   it('R4624-31 : dérogation du 3e alinéa citée exactement, reliée à la dispense constatée (visiteRepriseLe)', () => {
@@ -871,7 +1142,7 @@ describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
     for (const marqueur of ['🟢', '🔵', '🔴']) expect(entete).toContain(marqueur)
   })
 
-  it('🔴 restants : pratique du cabinet pour la taxe, ouverture du portail du DUERP, CCN non lue, catégorie de suivi ; plus les questions tranchées', () => {
+  it('🔴 restants : pratique du cabinet pour la taxe, ouverture du portail du DUERP, CCN non lue ; plus les questions tranchées (catégorie de suivi : F37)', () => {
     expect(nonEtabli).not.toMatch(/bénéficie-t-il de l'exonération de taxe sur les salaires/)
     expect(nonEtabli).not.toMatch(/faut-il retenir la CCN IDCC 1043, art\. 13/)
     expect(nonEtabli).not.toMatch(/rappel de gestion de 12 mois/)
