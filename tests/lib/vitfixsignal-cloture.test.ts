@@ -42,7 +42,7 @@ describe('nettoyerCommentaireClotureQr : texte simple', () => {
   })
 
   it('retire les caractères de contrôle et les invisibles (ni tabulation, ni zéro de largeur, ni sens d’écriture forcé)', () => {
-    expect(nettoyerCommentaireClotureQr('Ré​pa‮ré\tce\u0007 matin')).toBe('Réparé ce matin')
+    expect(nettoyerCommentaireClotureQr('Ré\u200bpa\u202eré\tce\u0007 matin')).toBe('Réparé ce matin')
   })
 
   it('ne touche pas au texte : chevrons, esperluette et guillemets restent (échappés plus tard, dans l’e-mail)', () => {

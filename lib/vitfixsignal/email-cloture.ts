@@ -173,9 +173,10 @@ export function templateClotureQr({
           ${paragraphe(e(remplir(t.rattache, { numero: numeroSignalementQr(s.signalementLieId) })), '12px 0 0')}`
     : ''
   const autresNumeros = [...new Set(autresSignalementsIds.map((id) => numeroSignalementQr(id)))].filter((n) => n !== numero)
+  const modeleAutres = autresNumeros.length === 1 ? t.autreSignalement : t.autresSignalements
   const autres = autresNumeros.length > 0
     ? `
-          ${paragraphe(e(remplir(autresNumeros.length === 1 ? t.autreSignalement : t.autresSignalements, { numeros: listeNumeros(autresNumeros, t) })), '12px 0 0')}`
+          ${paragraphe(e(remplir(modeleAutres, { numeros: listeNumeros(autresNumeros, t) })), '12px 0 0')}`
     : ''
   const message = commentaire
     ? `

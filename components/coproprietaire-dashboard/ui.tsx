@@ -306,7 +306,7 @@ export type TonEncadre = 'info' | 'succes' | 'erreur' | 'avertissement'
  * Message persistant (jamais une simple notification qui s'efface). `role="none"` : l'encadré est déjà dans une zone
  * d'annonce tenue par l'appelant (une seule zone, dont le texte change), il n'en ouvre pas une seconde.
  */
-export function Encadre({ ton, children, role, className = '' }: { ton: TonEncadre; children: ReactNode; role?: 'alert' | 'status' | 'none'; className?: string }) {
+export function Encadre({ ton, children, role, className = '' }: Readonly<{ ton: TonEncadre; children: ReactNode; role?: 'alert' | 'status' | 'none'; className?: string }>) {
   const t = useThemeUi().encadre
   const s = t.tons[ton]
   return (

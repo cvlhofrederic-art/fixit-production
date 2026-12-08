@@ -47,7 +47,15 @@ const gabarit = (sur: Partial<Parameters<typeof templateClotureQr>[0]> = {}) =>
   templateClotureQr({ signalement: signalement(), copropriete, statut: 'terminee', ...sur })
 
 /** Texte visible du corps, sans balises (les entités restent). */
-const texte = (html: string): string => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+const texte = (html: string): string => {
+  let courant = html
+  let precedent: string
+  do {
+    precedent = courant
+    courant = courant.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
+  } while (courant !== precedent)
+  return courant.replace(/\s+/g, ' ')
+}
 
 beforeEach(() => {
   h.sendEmail.mockClear()

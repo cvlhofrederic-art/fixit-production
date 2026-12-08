@@ -102,8 +102,8 @@ export default function PanneauClotureQr({ signalementId, statut, jeton, occupe,
   const liste = phraseRattaches ? rattaches?.liste ?? [] : []
 
   return (
-    <div role="group" aria-labelledby={idTitre} className="space-y-3 border-t border-[#EFEFEF] pt-4">
-      <p id={idTitre} className="text-base font-semibold text-[#0D0D0D]">{P.titres[statut]}</p>
+    <fieldset aria-labelledby={idTitre} className="m-0 min-w-0 space-y-3 border-t border-[#EFEFEF] pt-4">
+      <legend id={idTitre} className="w-full p-0 text-base font-semibold text-[#0D0D0D]">{P.titres[statut]}</legend>
 
       <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-[#0D0D0D]">
         <input
@@ -144,6 +144,6 @@ export default function PanneauClotureQr({ signalementId, statut, jeton, occupe,
         </Bouton>
         <Bouton variante="discret" petit disabled={occupe} onClick={onRetour}>{P.retour}</Bouton>
       </div>
-    </div>
+    </fieldset>
   )
 }

@@ -66,6 +66,8 @@ function signalerEmailsNonEnvoyesQr(bilan: BilanClotureQr): void {
   if (manquants > 0) toast.warning(remplir(TC.emailsRattachesNonEnvoyes, { n: manquants }))
 }
 
+type EchecChangementStatutQr = Extract<Awaited<ReturnType<typeof changerStatutSignalementQr>>, { ok: false }>
+
 /** Lien tel: sans espaces ni ponctuation. */
 const lienTelephone = (telephone: string): string => `tel:${telephone.replace(/[\s.()-]/g, '')}`
 
@@ -99,6 +101,19 @@ export default function DetailSignalementQr({
     setCloture(null)
   }
 
+  const traiterEchecStatut = (resultat: EchecChangementStatutQr) => {
+    if (resultat.code === 'conflit_statut') {
+      // La liste va être relue et les boutons de statut vont changer : le focus va sur la ligne du statut.
+      if (cloture !== null) fermerPanneau('statut')
+      setErreur(d.conflitStatut)
+      onConflit?.()
+      return
+    }
+    const message = vueGestionnaire ? messageErreurGestionnaireQr(resultat.code) : d.erreurStatut
+    if (vueGestionnaire && resultat.code === 'reseau') toast.error(message)
+    setErreur(message)
+  }
+
   const changer = async (statut: StatutSignalementQr, choix?: OptionsClotureQr) => {
     if (occupe) return
     setErreur(null)
@@ -106,16 +121,7 @@ export default function DetailSignalementQr({
     const resultat = await changerStatutSignalementQr(s.id, statut, jeton, undefined, s.statut, choix)
     setOccupe(null)
     if (!resultat.ok) {
-      if (resultat.code === 'conflit_statut') {
-        // La liste va être relue et les boutons de statut vont changer : le focus va sur la ligne du statut.
-        if (cloture !== null) fermerPanneau('statut')
-        setErreur(d.conflitStatut)
-        onConflit?.()
-        return
-      }
-      const message = vueGestionnaire ? messageErreurGestionnaireQr(resultat.code) : d.erreurStatut
-      if (vueGestionnaire && resultat.code === 'reseau') toast.error(message)
-      setErreur(message)
+      traiterEchecStatut(resultat)
       return
     }
     if (cloture !== null) fermerPanneau()

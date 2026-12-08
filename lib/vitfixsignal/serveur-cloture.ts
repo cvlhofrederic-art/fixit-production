@@ -163,12 +163,16 @@ export type ResultatEcritureClotureQr =
 // PostgREST (cache de schéma) : « Could not find the 'x' column of 'y' in the schema cache ». PostgreSQL, en lecture :
 // « column y.x does not exist » ; sur un UPDATE (cache de PostgREST pas encore rechargé) : « column "x" of relation
 // "y" does not exist ».
-const COLONNE_DU_MESSAGE = /'(\w+)' column|column (?:\w+\.)?"?(\w+)"?(?: of relation "?\w+"?)? does not exist/
+const COLONNE_POSTGREST = /'(\w+)' column/
+const COLONNE_POSTGRESQL = /column (?:\w+\.)?"?(\w+)"? does not exist/
+const RELATION_NOMMEE = / of relation "?\w+"?(?= does not exist)/
 
 /** Colonne nommée par une erreur « colonne inconnue » (PGRST204 ou 42703), si le message la donne. */
 export function colonneNommeeQr(erreur: Pick<ErreurBase, 'message'> | null): string {
-  const m = COLONNE_DU_MESSAGE.exec(erreur?.message ?? '')
-  return m?.[1] ?? m?.[2] ?? ''
+  const message = erreur?.message ?? ''
+  const postgrest = COLONNE_POSTGREST.exec(message)
+  if (postgrest) return postgrest[1]
+  return COLONNE_POSTGRESQL.exec(message.replace(RELATION_NOMMEE, ''))?.[1] ?? ''
 }
 
 /**
@@ -416,6 +420,31 @@ export function detailsJournalClotureQr(de: string, demande: DemandeClotureQr, c
   }
 }
 
+/** Clôt UN rattaché et journalise ; null si l'écriture a échoué ou si son statut a changé entre-temps. */
+async function cloturerUnRattacheQr(
+  rattache: LigneSignalementQr, principalId: string, demande: DemandeClotureQr, acteur: ActeurClotureQr,
+  cabinets: Map<string, string | null>,
+): Promise<ClotureFaiteQr | null> {
+  const de = typeof rattache.statut === 'string' ? rattache.statut : 'en_attente'
+  const ecrit = await ecrireClotureQr({ id: rattache.id, coproprieteId: rattache.copropriete_id, statutLu: de, statut: demande.statut, acteur })
+  if (!ecrit.ok) {
+    logger.error(`${CONTEXTE} clôture : signalement rattaché non clôturé`, { code: ecrit.erreur.code, signalement: rattache.id })
+    return null
+  }
+  // Statut changé entre la lecture et l'écriture (un collègue l'a traité) : ni clôture, ni journal, ni e-mail.
+  if (!ecrit.ligne) return null
+  if (acteur.profil !== 'gestionnaire' && !cabinets.has(rattache.copropriete_id)) {
+    cabinets.set(rattache.copropriete_id, await cabinetDeCoproprieteQr(rattache.copropriete_id))
+  }
+  await journaliserQr({
+    action: 'signalement.statut',
+    cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : cabinets.get(rattache.copropriete_id) ?? null,
+    acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
+    coproprieteId: rattache.copropriete_id, signalementId: rattache.id, details: detailsJournalClotureQr(de, demande, principalId),
+  })
+  return { ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture }
+}
+
 /** Clôt les rattachés ouverts dans la portée ; chaque écriture réussie a sa ligne de journal. Ne lève jamais. */
 async function cloturerRattachesQr(
   principalId: string, demande: DemandeClotureQr, acteur: ActeurClotureQr, peutChanger: (coproprieteId: string) => boolean,
@@ -429,24 +458,8 @@ async function cloturerRattachesQr(
     }
     const cabinets = new Map<string, string | null>()
     for (const rattache of rattaches.valeur) {
-      const de = typeof rattache.statut === 'string' ? rattache.statut : 'en_attente'
-      const ecrit = await ecrireClotureQr({ id: rattache.id, coproprieteId: rattache.copropriete_id, statutLu: de, statut: demande.statut, acteur })
-      if (!ecrit.ok) {
-        logger.error(`${CONTEXTE} clôture : signalement rattaché non clôturé`, { code: ecrit.erreur.code, signalement: rattache.id })
-        continue
-      }
-      // Statut changé entre la lecture et l'écriture (un collègue l'a traité) : ni clôture, ni journal, ni e-mail.
-      if (!ecrit.ligne) continue
-      if (acteur.profil !== 'gestionnaire' && !cabinets.has(rattache.copropriete_id)) {
-        cabinets.set(rattache.copropriete_id, await cabinetDeCoproprieteQr(rattache.copropriete_id))
-      }
-      await journaliserQr({
-        action: 'signalement.statut',
-        cabinetId: acteur.profil === 'gestionnaire' ? acteur.cabinetId : cabinets.get(rattache.copropriete_id) ?? null,
-        acteurId: acteur.userId, profil: acteur.profil, acteurGestionnaireId: acteur.gestionnaireId,
-        coproprieteId: rattache.copropriete_id, signalementId: rattache.id, details: detailsJournalClotureQr(de, demande, principalId),
-      })
-      faites.push({ ligne: ecrit.ligne, colonnesCloture: ecrit.colonnesCloture })
+      const faite = await cloturerUnRattacheQr(rattache, principalId, demande, acteur, cabinets)
+      if (faite) faites.push(faite)
     }
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} clôture des signalements rattachés`, { message: e instanceof Error ? e.name : 'inconnue', signalement: principalId })

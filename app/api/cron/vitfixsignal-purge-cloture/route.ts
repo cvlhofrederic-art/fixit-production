@@ -15,7 +15,7 @@
 // Journal serveur : nombres et codes seulement.
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { createHash, timingSafeEqual } from 'crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { logger } from '@/lib/logger'
 import { reponseErreur } from '@/lib/vitfixsignal/serveur'
 import { purgerCloturesQr } from '@/lib/vitfixsignal/serveur-cloture'

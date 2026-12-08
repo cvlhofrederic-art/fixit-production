@@ -71,9 +71,9 @@ export const mockLimites = () => ({
     return !simulQr.refuser.some((p) => cle.startsWith(p))
   }),
   // Lecture d'un jeton sans le prendre : même réponse que checkRateLimit, rien n'entre dans simulQr.limites.
-  rateLimitDisponible: vi.fn(async (cle: string) => {
+  rateLimitDisponible: vi.fn((cle: string) => {
     simulQr.limitesLues.push(cle)
-    return !simulQr.refuser.some((p) => cle.startsWith(p))
+    return Promise.resolve(!simulQr.refuser.some((p) => cle.startsWith(p)))
   }),
   getClientIP: vi.fn(() => '203.0.113.7'),
   rateLimitResponse: vi.fn(() => Response.json({ error: 'trop_de_demandes' }, { status: 429 })),
