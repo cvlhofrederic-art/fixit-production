@@ -30,6 +30,7 @@
 
 import { useId, useRef, useState, type InputHTMLAttributes } from 'react'
 import { TYPES_PROBLEME, ZONES_COMMUNES, remplir, type TextesCopro } from '@/lib/coproprietaire/textes'
+import { proposerConstatDdeQr } from '@/lib/vitfixsignal/constat-dde'
 import type { LangueSignalementQr, PrioriteSignalementQr, SignalementSemblableQr } from '@/lib/vitfixsignal/types'
 import { mentionInformationQr, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { envoyerSignalementQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
@@ -54,6 +55,8 @@ export interface ConfirmationSignalementQr {
   priorite: PrioriteSignalementQr
   /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
   dejaSignale?: SignalementSemblableQr | null
+  /** Vrai si le signalement parle d'un dégât des eaux (fuite, sinistre…) : la confirmation propose le constat amiable. */
+  constatDde?: boolean
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -206,6 +209,7 @@ export default function FormulaireSignalementQr({
       email: saisie.email,
       priorite: saisie.priorite,
       dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
+      constatDde: proposerConstatDdeQr({ type: valeurs.type, description: valeurs.description }),
     })
   }
 

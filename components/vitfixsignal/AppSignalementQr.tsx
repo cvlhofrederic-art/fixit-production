@@ -28,7 +28,8 @@ import { useState } from 'react'
 import { dateLongue, remplir, textesCopro } from '@/lib/coproprietaire/textes'
 import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
-import { Bouton, Carte } from '@/components/coproprietaire-dashboard/ui'
+import { Bouton, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
+import { ADRESSE_CONSTAT_DDE, TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde'
 import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
 import { useAdresseProposeeQr, type AdresseProposeeEtat } from '@/components/vitfixsignal/useAdresseProposeeQr'
@@ -109,6 +110,16 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
               )}
             </div>
             {confirmation.priorite === 'urgente' && <ConsigneSecoursUrgenteQr tq={tq} className="mt-4" />}
+            {confirmation.constatDde && langue === 'fr' && (
+              <Encadre ton="info" className="mt-4">
+                <p className="font-semibold text-[#0D0D0D]">{TEXTES_CONSTAT_DDE.titre}</p>
+                <p className="mt-1 text-[#333333]">{TEXTES_CONSTAT_DDE.texte}</p>
+                <a href={ADRESSE_CONSTAT_DDE} target="_blank" rel="noopener noreferrer"
+                  className="mt-3 inline-block font-semibold text-[#0D0D0D] underline underline-offset-4">
+                  {TEXTES_CONSTAT_DDE.bouton}
+                </a>
+              </Encadre>
+            )}
             <div className="mt-5">
               <Bouton variante="secondaire" icone="demandes" onClick={recommencer}>{tq.autreSignalement}</Bouton>
             </div>
