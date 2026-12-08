@@ -54,7 +54,8 @@ const texte = (html: string): string => {
     precedent = courant
     courant = courant.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
   } while (courant !== precedent)
-  return courant.replace(/\s+/g, ' ')
+  // Aucun chevron ne peut rester (CodeQL, js/incomplete-multi-character-sanitization) : le texte visible n'en a pas.
+  return courant.replace(/[<>]/g, ' ').replace(/\s+/g, ' ')
 }
 
 beforeEach(() => {
