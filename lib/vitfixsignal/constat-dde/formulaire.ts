@@ -44,11 +44,18 @@ export interface ChampTexteConstatDde extends ChampBase {
   /** Remplissage automatique du navigateur (partie A seulement : c'est la personne qui tient le téléphone). */
   auto?: 'name' | 'email' | 'tel'
 }
-export interface ChampChoixConstatDde extends ChampBase {
-  type: 'choix' | 'cases'
+interface ChampOptionsConstatDde extends ChampBase {
   options: readonly OptionConstatDde[]
 }
-export type ChampConstatDde = ChampTexteConstatDde | ChampChoixConstatDde
+/** Une seule réponse parmi les options (aucune par défaut). */
+export interface ChampChoixConstatDde extends ChampOptionsConstatDde {
+  type: 'choix'
+}
+/** Plusieurs réponses possibles. */
+export interface ChampCasesConstatDde extends ChampOptionsConstatDde {
+  type: 'cases'
+}
+export type ChampConstatDde = ChampTexteConstatDde | ChampChoixConstatDde | ChampCasesConstatDde
 
 export interface EtapeConstatDde {
   id: string

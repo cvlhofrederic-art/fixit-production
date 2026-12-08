@@ -54,6 +54,12 @@ export interface ConfirmationSignalementQr {
   priorite: PrioriteSignalementQr
   /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
   dejaSignale?: SignalementSemblableQr | null
+  /**
+   * Lieu et type choisis dans le formulaire (décision du 07/12/2026) : ils décident, dans le navigateur, si la
+   * confirmation propose le constat amiable dégât des eaux. Rien d'autre du signalement n'est transmis à cet outil.
+   */
+  lieu?: LieuQr
+  type?: string
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -205,6 +211,8 @@ export default function FormulaireSignalementQr({
       telephone: saisie.telephone,
       email: saisie.email,
       priorite: saisie.priorite,
+      lieu: valeurs.lieu,
+      type: valeurs.type,
       dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
     })
   }
