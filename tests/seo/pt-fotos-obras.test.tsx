@@ -47,14 +47,14 @@ vi.mock('@/data/seo/local-proof.json', () => ({
       {
         foto: '/images/obras/telhado-teste-1440.webp', foto_alt: 'Telhado com telha cerâmica nova e cumeeira',
         legenda: 'Telhado renovado com telha cerâmica nova', mes: '2026-11',
-        paginas: ['/pt/perto-de-mim/telhador/', '/pt/perto-de-mim/impermeabilizacao/'], publicado: '2026-12-01',
+        paginas: ['/pt/perto-de-mim/telhador/', '/pt/perto-de-mim/impermeabilizacao/'], publicado: '2027-01-01',
       },
       {
         foto: '/images/obras/cumeeira-teste-960.webp', foto_alt: 'Pormenor da cumeeira de um telhado',
-        legenda: 'Cumeeira assente com telhas novas', mes: '2026-12', paginas: ['/pt/perto-de-mim/telhador/'], publicado: '2026-12-02',
+        legenda: 'Cumeeira assente com telhas novas', mes: '2026-12', paginas: ['/pt/perto-de-mim/telhador/'], publicado: '2027-01-02',
       },
       // Entrée incomplète (sans légende) : ignorée, le hub reste sans photo et garde sa date.
-      { foto: '/images/obras/telhado-teste-1440.webp', foto_alt: 'Telhado', legenda: '', mes: '2026-11', paginas: ['/pt/perto-de-mim/pintor/'], publicado: '2026-12-03' },
+      { foto: '/images/obras/telhado-teste-1440.webp', foto_alt: 'Telhado', legenda: '', mes: '2026-11', paginas: ['/pt/perto-de-mim/pintor/'], publicado: '2027-01-03' },
     ],
     precos: [],
     prazos: [],
@@ -217,11 +217,13 @@ describe('hub métier avec des photos des travaux de l’équipe (fotos_equipa, 
   })
 
   it('la date du hub dans le sitemap suit la publication de ses photos ; une entrée incomplète ne compte pas', () => {
+    // Dates de publication fictives postérieures à toutes les dates de contenu des hubs (dont l'ajout de Ponte de Lima,
+    // 06/12/2026) : seule la photo peut porter le hub à ces dates.
     const { hubs } = sitemapsPt(BASE)
     const data = (slug: string) => hubs.find((u) => u.url === `${BASE}/pt/perto-de-mim/${slug}/`)?.lastModified
-    expect(data('telhador')).toBe('2026-12-02')
-    expect(data('impermeabilizacao')).toBe('2026-12-01')
-    expect(data('pintor')).not.toBe('2026-12-03')
-    expect(data('eletricista')! < '2026-12-01').toBe(true)
+    expect(data('telhador')).toBe('2027-01-02')
+    expect(data('impermeabilizacao')).toBe('2027-01-01')
+    expect(data('pintor')).not.toBe('2027-01-03')
+    expect(data('eletricista')! < '2027-01-01').toBe(true)
   })
 })

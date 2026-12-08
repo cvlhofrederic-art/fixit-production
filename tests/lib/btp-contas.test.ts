@@ -22,7 +22,7 @@ function conta(champs: Partial<ContaEcran> = {}): ContaEcran {
   rang += 1
   return {
     id: `c${rang}`, date: '2026-12-03', categorie: 'peage', valeur: 10, fournisseur: null, description: null, chantierId: null,
-    chantierTitre: null, payePar: 'societe', rembourseLe: null, nomEmploye: 'João Silva', membreId: FICHE, propre: true,
+    chantierTitre: null, payePar: 'societe', rembourseLe: null, nifEmpresa: true, nomEmploye: 'João Silva', membreId: FICHE, propre: true,
     modifiable: true, retirable: true, fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 1000 }],
     creeLe: `2026-12-03T10:00:${String(rang % 60).padStart(2, '0')}Z`, ...champs,
   }
@@ -54,8 +54,17 @@ describe('saisie d’une conta', () => {
     ['moins d’un centime', { valeur: '0,004' }], ['milliers ambigus', { valeur: '1.234' }],
     ['catégorie inconnue', { categorie: 'bebidas' }], ['payeur inconnu', { payePar: 'cliente' }],
     ['obra qui n’est pas un uuid', { chantierId: '../x' }], ['fournisseur trop long', { fournisseur: 'x'.repeat(121) }],
-    ['trop élevée', { valeur: '100000000' }],
+    ['trop élevée', { valeur: '100000000' }], ['case NIF illisible', { nifEmpresa: 'oui' }],
   ])('refuse : %s', (_, champs) => expect(contaSchema.safeParse({ ...base, ...champs }).success).toBe(false))
+
+  it('case « Fatura com o NIF da empresa » : absente, vide ou « true » → avec NIF ; « false » → sans', () => {
+    expect(contaSchema.parse(base).nifEmpresa).toBe(true)
+    expect(contaSchema.parse({ ...base, nifEmpresa: '' }).nifEmpresa).toBe(true)
+    expect(contaSchema.parse({ ...base, nifEmpresa: 'true' }).nifEmpresa).toBe(true)
+    expect(contaSchema.parse({ ...base, nifEmpresa: true }).nifEmpresa).toBe(true)
+    expect(contaSchema.parse({ ...base, nifEmpresa: 'false' }).nifEmpresa).toBe(false)
+    expect(contaSchema.parse({ ...base, nifEmpresa: false }).nifEmpresa).toBe(false)
+  })
 })
 
 describe('dates et mois', () => {
@@ -114,6 +123,11 @@ describe('stockage', () => {
     })
     expect(ecran).toMatchObject({ categorie: 'autre', valeur: 12.4 })
     expect(JSON.stringify(ecran)).not.toContain(SOCIETE)
+    // Ligne d'avant la migration 20261206c (sans la colonne) : avec NIF ; false seulement s'il est dit.
+    expect(ecran.nifEmpresa).toBe(true)
+    const options = { fichiers: [], chantierTitre: null, propre: true, modifiable: true, retirable: true }
+    expect(contaPourEcran({ ...ligne, nif_empresa: null }, options).nifEmpresa).toBe(true)
+    expect(contaPourEcran({ ...ligne, nif_empresa: false }, options).nifEmpresa).toBe(false)
   })
 })
 
@@ -153,7 +167,9 @@ describe('résumé du mois', () => {
       conta({ valeur: 7, categorie: 'repas', membreId: null, nomEmploye: ' gerência ', payePar: 'employe' }),
     ]
     const r = resumeDesContas(contas)
-    expect(r).toMatchObject({ total: 42.3, nombre: 5, aRembourser: 7.2, sansJustificatif: 1 })
+    expect(r).toMatchObject({ total: 42.3, nombre: 5, aRembourser: 7.2, sansJustificatif: 1, sansNif: 0 })
+    expect(resumeDesContas([...contas, conta({ nifEmpresa: false }), conta({ nifEmpresa: false, fichiers: [] })]))
+      .toMatchObject({ nombre: 7, sansJustificatif: 2, sansNif: 2 })
     expect(r.parCategorie).toEqual([
       { categorie: 'carburant', total: 30.2, nombre: 2 }, { categorie: 'repas', total: 12, nombre: 2 }, { categorie: 'peage', total: 0.1, nombre: 1 },
     ])
@@ -177,6 +193,9 @@ describe('résumé du mois', () => {
     expect(filtrerContas(toutes, { ...FILTRES_VIDES, categorie: 'carburant' })).toEqual([a, b])
     expect(filtrerContas(toutes, { ...FILTRES_VIDES, employe: cleEmploye(c) })).toEqual([c])
     expect(filtrerContas(toutes, { ...FILTRES_VIDES, aRembourserSeulement: true, sansJustificatifSeulement: true })).toEqual([c])
+    const d = conta({ categorie: 'carburant', nifEmpresa: false })
+    expect(filtrerContas([...toutes, d], { ...FILTRES_VIDES, sansNifSeulement: true })).toEqual([d])
+    expect(filtrerContas([...toutes, d], { ...FILTRES_VIDES, sansNifSeulement: true, sansJustificatifSeulement: true })).toEqual([])
   })
 
   it('par jour : du plus récent au plus ancien, total de chaque jour', () => {
@@ -194,9 +213,16 @@ describe('export pour le comptable', () => {
     expect(csv.startsWith('\ufeffData;Categoria;Valor (EUR);')).toBe(true)
     const lignes = csv.split('\r\n')
     expect(lignes).toHaveLength(4)
-    expect(lignes[1]).toBe('"2026-12-01";"Combustível";"60,00";"";"";"João Silva";"Colaborador";"2026-12-04";"";"1"')
-    expect(lignes[2]).toBe('"2026-12-03";"Portagens";"12,40";"Brisa; A1";"Moradia ""Gaia""";"João Silva";"Empresa";"";"";"1"')
+    expect(lignes[1]).toBe('"2026-12-01";"Combustível";"60,00";"";"";"João Silva";"Colaborador";"2026-12-04";"";"1";"Sim"')
+    expect(lignes[2]).toBe('"2026-12-03";"Portagens";"12,40";"Brisa; A1";"Moradia ""Gaia""";"João Silva";"Empresa";"";"";"1";"Sim"')
     expect(lignes[3]).toBe('')
+  })
+
+  it('CSV : dernière colonne, la fatura porte-t-elle le NIF (ou le nom) de la société', () => {
+    expect(csvDesContas([conta()], true).split('\r\n')[0].endsWith(';Fatura com NIF da empresa')).toBe(true)
+    expect(csvDesContas([conta({ nifEmpresa: false })], true).split('\r\n')[1].endsWith(';"Não"')).toBe(true)
+    expect(csvDesContas([conta({ nifEmpresa: false })], false).split('\r\n')[0].endsWith(';Facture au nom de la société')).toBe(true)
+    expect(csvDesContas([conta({ nifEmpresa: false })], false).split('\r\n')[1].endsWith(';"Non"')).toBe(true)
   })
 
   it('une saisie qui commence par =, +, - ou @ ne devient pas une formule dans le tableur', () => {

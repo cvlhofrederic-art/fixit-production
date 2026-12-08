@@ -22,6 +22,9 @@
 // lui fermerait toute l'application. Sa fiche est donc réduite à l'en-tête d'écran (`ficheEnTeteSeulement`) : ni
 // SIRET ou NIPC, ni adresse, ni assurance, ni médiateur, ni RCS. L'identité légale complète ne part qu'aux rôles
 // qui voient les documents, parce qu'eux seuls en impriment un.
+// Exception voulue (06/12/2026) : le module Contas rappelle le NIF d'une société portugaise à qui saisit une conta
+// (lireNifSociete, lib/btp/contas-serveur.ts), pour qu'il le donne en caisse et obtienne une fatura dont l'IVA se
+// déduit. Ce numéro figure de toute façon sur chaque fatura de la société ; ne pas le « corriger ».
 //
 // DEUX REFUS, et pourquoi ils valent mieux qu'un repli
 //   - `societe_non_resolue` : le compte porte un rattachement (`app_metadata.company_id`, posé par le serveur à

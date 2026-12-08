@@ -44,8 +44,16 @@ import type {
  * (D. 1967 art. 64, dernier al., relu sur Légifrance le 17/11/2026 ; même logique que la LRAR non retirée, Cass. 3e civ.,
  * 16/04/2026, n° 24-18.842). Seule dateAvisElectronique compte (etatNotificationCourrier, inchangé) ; un défaut de
  * transmission de l'avis, lui, ne fait pas courir le délai : aucune date d'avis n'est saisie sans justificatif.
- * 🔴 Écrans (choix du mode, saisie de l'avis) et écriture en base (enregistrement de l'avis, mode figé par le
- * repository) : à faire, accord de Frédéric pour les écrans.
+ * Décision du 30/11/2026 (questions produit, F12) : (1) à la création du courrier, un choix entre trois modes (LRAR, LRE,
+ * prestataire qualifié), proposé d'après la voie du destinataire (proposerModeNotification : voie postale demandée,
+ * LRAR ; sinon électronique ; relecture : date antérieure au 25/12/2025 (voie nulle) : LRAR, à confirmer, sauf accord
+ * exprès à la voie électronique, comme le dit voie-notification.ts ; voie non calculée par l'appelant : électronique,
+ * avec la vérification à faire), puis figé : la couche d'enregistrement refuse de le changer (repoCourriers) ; (2) la date
+ * de transmission de l'avis électronique s'enregistre avec sa pièce justificative obligatoire (justificatif du
+ * prestataire qualifié, D. 1967 art. 64-5 ; pour une LRE, l'information du destinataire, CPCE art. R. 53-3, I),
+ * seulement après le contrôle de cette date (controlerAvisElectronique, puis enregistrerAvisElectronique,
+ * db/courriers.ts, seul à l'écrire). D. 1967 art. 64, 64-1 et 64-5 relus sur Légifrance le 02/12/2026. Écrans (choix du
+ * mode, saisie de l'avis) : non faits, après une maquette validée par le référent métier.
  */
 
 /** Mode de notification d'un courrier (J50) : liste propre à VitFix, pas une forme d'envoi Gestéam. */
@@ -54,6 +62,71 @@ export type ModeNotification = (typeof MODES_NOTIFICATION)[number]
 
 /** LRE (D. 1967 art. 64, 1°) ou procédé d'un prestataire de services de confiance qualifié (art. 64, 2°). */
 export const estModeElectronique = (mode: ModeNotification | null): boolean => mode === 'lre' || mode === 'prestataire_qualifie'
+
+/** Proposition du mode de notification à la création d'un courrier (décision du 30/11/2026, questions produit, F12). */
+export interface PropositionModeNotification {
+  /** Voie du destinataire retenue pour la proposition. */
+  famille: 'postale' | 'electronique'
+  /** Modes proposés d'abord : LRAR pour la voie postale ; LRE ou prestataire qualifié pour la voie électronique. */
+  modesProposes: readonly ModeNotification[]
+  /** Les trois modes restent au choix du collaborateur ; le mode choisi est ensuite figé. */
+  modes: readonly ModeNotification[]
+  motif: string
+  /** Ce qui reste à vérifier avant de retenir le mode proposé ; null : rien. */
+  aConfirmer: string | null
+}
+
+const MODES_ELECTRONIQUES: readonly ModeNotification[] = ['lre', 'prestataire_qualifie']
+
+/** Voie du destinataire, telle que voieDeNotification la rend (voie-notification.ts), lue sans dépendance. */
+export interface VoiePourModeNotification {
+  /** null : date antérieure au 25/12/2025, voie non calculée (régime antérieur). */
+  voie: 'electronique' | 'postale' | null
+  aConfirmer?: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F12) : à la création du courrier, le mode est proposé d'après la voie du
+ * destinataire (résultat de voieDeNotification, voie-notification.ts, lu sans dépendance) : voie postale demandée, LRAR
+ * (D. 1967 art. 64-1) ; sinon, voie électronique (art. 64 : LRE ou procédé d'un prestataire qualifié). Relecture : une
+ * voie nulle est une date antérieure au 25/12/2025, où la règle était la lettre recommandée avec avis de réception, sauf
+ * accord exprès à la voie électronique (voie-notification.ts) : la LRAR est proposée, avec son « à confirmer » ; la voie
+ * électronique n'y est jamais proposée par défaut. Voie non calculée par l'appelant (rien de fourni) : électronique, voie
+ * de principe, avec la vérification à faire. Ce n'est qu'une proposition : le choix reste entre les trois modes, cohérent
+ * avec la forme d'envoi du modèle (preparerCourrier), puis il est figé.
+ */
+export function proposerModeNotification(voie: VoiePourModeNotification | null | undefined): PropositionModeNotification {
+  if (voie?.voie === 'postale')
+    return {
+      famille: 'postale',
+      modesProposes: ['lrar'],
+      modes: MODES_NOTIFICATION,
+      motif: 'Voie postale demandée par le destinataire : lettre recommandée avec avis de réception proposée (D. 1967 art. 64-1).',
+      aConfirmer: null,
+    }
+  if (voie?.voie === null)
+    return {
+      famille: 'postale',
+      modesProposes: ['lrar'],
+      modes: MODES_NOTIFICATION,
+      motif:
+        'Date antérieure au 25/12/2025 : lettre recommandée avec avis de réception proposée, sauf accord exprès du destinataire à la voie électronique (D. 1967 art. 64 à 64-4, rédaction antérieure au décret du 22/12/2025).',
+      aConfirmer:
+        voie.aConfirmer?.trim() ||
+        "Avant le 25/12/2025 : lettre recommandée avec avis de réception, sauf accord exprès du destinataire à la voie électronique ; vérifier si cet accord exprès est enregistré avant de retenir un mode électronique.",
+    }
+  return {
+    famille: 'electronique',
+    modesProposes: MODES_ELECTRONIQUES,
+    modes: MODES_NOTIFICATION,
+    motif:
+      'Aucune demande de voie postale en vigueur : voie électronique proposée, par lettre recommandée électronique ou par le procédé d’un prestataire de services de confiance qualifié (D. 1967 art. 64).',
+    aConfirmer:
+      voie == null
+        ? "Voie du destinataire non calculée : vérifier qu'aucune demande de voie postale n'est en vigueur à la date de l'envoi (D. 1967 art. 64-1) avant de retenir un mode électronique."
+        : null,
+  }
+}
 
 export interface CourrierSuivi {
   formeEnvoi: FormeEnvoiCourrier

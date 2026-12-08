@@ -317,11 +317,11 @@ describe('API cliente : adresse proposée et signalements semblables', () => {
   })
 
   it('semblables : GET avec jeton, bâtiment, zone et langue ; fiches mal formées écartées', async () => {
-    const fiche = { numero: '1A2B3C4D', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: '2026-11-05', statut: 'acceptee' }
+    const fiche = { numero: '1A2B3C4D', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: '2026-11-05', heure: '14:32', statut: 'acceptee' }
     const { appels, fetchImpl } = simuler({
       semblables: [
         fiche, { ...fiche, numero: 'pas-un-numero' }, { ...fiche, statut: 'terminee' }, { ...fiche, zone: 3 }, null,
-        // La date est un jour (AAAA-MM-JJ) : une fiche qui porterait l'heure du dépôt est écartée.
+        // La date est un jour (AAAA-MM-JJ) : une fiche qui porterait l'horodatage complet du dépôt est écartée.
         { ...fiche, numero: '5E6F7A8B', creeLe: '2026-11-05T13:32:07.123456+00:00' },
       ],
     })
@@ -333,5 +333,20 @@ describe('API cliente : adresse proposée et signalements semblables', () => {
     expect(await chargerSemblablesQr({ jeton: JETON, batiment: 'B', zone: 'Escalier', langue: 'pt' }, simuler({}).fetchImpl)).toEqual({ ok: true, semblables: [] })
     expect(await chargerSemblablesQr({ jeton: JETON, batiment: 'B', zone: 'Escalier', langue: 'fr' }, simuler({ error: 'introuvable' }, 404).fetchImpl))
       .toEqual({ ok: false, code: 'introuvable' })
+  })
+
+  it('semblables : heure mal formée ou absente (serveur d’avant le 07/12/2026) écartée, la fiche est gardée avec une heure vide', async () => {
+    const fiche = { numero: '1A2B3C4D', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: '2026-11-05', heure: '14:32', statut: 'acceptee' }
+    const { heure: _heure, ...sansHeure } = fiche
+    const { fetchImpl } = simuler({
+      semblables: [
+        { ...fiche, numero: '11111111', heure: '25:99' }, { ...fiche, numero: '22222222', heure: '2026-11-05T13:32:07Z' },
+        { ...fiche, numero: '33333333', heure: 1432 }, { ...sansHeure, numero: '44444444' }, { ...fiche, numero: '55555555', heure: '09:05' },
+      ],
+    })
+    const r = await chargerSemblablesQr({ jeton: JETON, batiment: 'B', zone: 'Escalier', langue: 'fr' }, fetchImpl)
+    expect(r.ok && r.semblables.map((s) => [s.numero, s.heure])).toEqual([
+      ['11111111', ''], ['22222222', ''], ['33333333', ''], ['44444444', ''], ['55555555', '09:05'],
+    ])
   })
 })

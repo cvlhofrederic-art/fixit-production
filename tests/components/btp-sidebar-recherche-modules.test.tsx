@@ -6,6 +6,8 @@
 // Règle n° 1 (artisan vs BTP) : la barre latérale artisan ne reçoit pas ce champ.
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 
@@ -422,14 +424,21 @@ describe('Barre latérale BTP — recherche de modules', () => {
     expect(champ).not.toHaveFocus()
   })
 
-  it('passage au menu réduit (≤ 768 px) pendant une saisie : la recherche est refermée', async () => {
+  it('passage au menu réduit (sous 48rem) pendant une saisie : la recherche est refermée', async () => {
     let surChangement: ((evenement: { matches: boolean }) => void) | undefined
-    vi.stubGlobal('matchMedia', vi.fn(() => ({
+    const matchMedia = vi.fn((_requete: string) => ({
       matches: false,
       addEventListener: (_type: string, ecouteur: typeof surChangement) => { surChangement = ecouteur },
       removeEventListener: vi.fn(),
-    })))
+    }))
+    vi.stubGlobal('matchMedia', matchMedia)
     const { champ } = await monter()
+    // Même requête que le bloc de la feuille qui masque le champ : sinon, à la limite (768 px), le champ se masquerait
+    // sans que la recherche soit refermée, ou l'inverse.
+    const css = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/dashboard-v5.css'), 'utf8')
+    const debut = css.indexOf(`@media ${matchMedia.mock.calls[0][0]} {`)
+    expect(debut).toBeGreaterThan(0)
+    expect(css.slice(debut, css.indexOf('\n}', debut))).toContain('.v5-sb:not(.v5-sb-ouvert) .v5-sb-rech { display: none; }')
     saisir(champ, 'fact')
     expect(modulesAffiches()).toEqual(['Factures'])
     act(() => { surChangement?.({ matches: false }) }) // retour au grand écran : rien à faire

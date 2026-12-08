@@ -1,5 +1,7 @@
 import { composerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { controlerFactureHorsPaie, type AnomaliePaie } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
 import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import type { TypeEntreprise } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Facture fournisseur d'une copropriété : lecture du texte, contrôles, codification et écriture au journal des achats.
@@ -11,6 +13,12 @@ import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciair
  * Rubrique analytique : seulement pour les comptes dont le couple compte ↔ rubrique a été observé (tranche 27) ;
  * sinon null, à choisir par le gestionnaire.
  * Le syndicat n'étant pas assujetti à la TVA, la charge est comptabilisée TTC.
+ *
+ * Décision du 30/11/2026 (questions produit, F38) : une facture ne porte ni salaire (641), ni charges sociales (642), ni
+ * taxe sur les salaires (643), et un salarié n'est pas un fournisseur : controlerImputationHorsPaie (le contrôle de
+ * personnel-syndicat.ts, controlerFactureHorsPaie) est appelé par ecritureFacture, qui refuse l'écriture. Le 644 (service
+ * de santé au travail, mutuelle) reste admis. Aucune règle de mots-clés ne propose un compte de paie : rien ne change pour
+ * une facture codifiée par proposition.
  */
 
 export interface FactureLue {
@@ -179,19 +187,34 @@ export function codeFournisseur(nom: string): string {
 }
 
 /**
+ * Décision du 30/11/2026 (questions produit, F38) — contrôle « hors paie » de l'imputation retenue : compte de charge 641,
+ * 642 ou 643, ou tiers « Salarié » (controlerFactureHorsPaie, personnel-syndicat.ts) ; vide si tout va bien. `typeTiers` :
+ * type du fournisseur (TYPE_ENTREPRISE), null s'il n'est pas connu.
+ */
+export function controlerImputationHorsPaie(imputation: Pick<ImputationProposee, 'comptePlan'>, typeTiers: TypeEntreprise | null = null): AnomaliePaie[] {
+  return controlerFactureHorsPaie(imputation.comptePlan ? [{ comptePlan: imputation.comptePlan }] : [], typeTiers)
+}
+
+/**
  * Écriture de la facture au journal des achats (famille « Saisie de factures ») : débit du compte de charge, crédit du
- * compte fournisseur (401), montant TTC. Refuse une facture sans compte de charge choisi, sans TTC ou sans date.
+ * compte fournisseur (401), montant TTC. Refuse une facture sans compte de charge choisi, sans TTC ou sans date, et,
+ * depuis la décision du 30/11/2026 (F38), une facture qui porte la paie (641, 642, 643) ou dont le tiers est un salarié.
  */
 export function ecritureFacture({
   id,
   facture,
   imputation,
+  typeTiers = null,
 }: {
   id: string
   facture: FactureLue
   imputation: ImputationProposee
+  /** Type du fournisseur (TYPE_ENTREPRISE) ; absent ou null : non connu, seul le compte de charge est contrôlé (F38). */
+  typeTiers?: TypeEntreprise | null
 }): { traitement: Traitement; cleRepartition: string | null; familleAnalytique: string | null } {
   if (!imputation.comptePlan) throw new Error('Écriture refusée : choisir le compte de charge.')
+  const horsPaie = controlerImputationHorsPaie(imputation, typeTiers)
+  if (horsPaie.length > 0) throw new Error(`Écriture refusée : ${horsPaie.map((a) => a.message).join(' ')}`)
   if (facture.ttcCentimes === null) throw new Error('Écriture refusée : montant TTC introuvable.')
   if (!facture.date) throw new Error('Écriture refusée : date de facture introuvable.')
   const fournisseur = `____.40100.${codeFournisseur(facture.fournisseur ?? 'FOURN')}.0`

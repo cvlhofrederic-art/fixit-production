@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
@@ -289,7 +289,17 @@ const EMPTY_MFORM = {
   _lastEdited: '' as '' | 'brut' | 'net' | 'horaire', // tracks which field the user changed last
 }
 
-export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/lib/types').Artisan; orgRole?: string }) {
+export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = false, creationServie }: {
+  artisan: import('@/lib/types').Artisan
+  orgRole?: string
+  /**
+   * « Nova equipa » de la recherche rapide (nouveau design, 06/12/2026) : onglet Équipes et fiche vierge, comme le
+   * bouton « + Équipe » (une fenêtre de l'écran déjà ouverte reste telle quelle). creationServie prévient le tableau de
+   * bord que la demande est prise (ou sans objet : fenêtre déjà ouverte).
+   */
+  creationDemandee?: boolean
+  creationServie?: () => void
+}) {
   const locale = useLocale()
   const isPt = locale === 'pt'
   const isV5 = orgRole === 'pro_societe'
@@ -329,6 +339,33 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
   const defaultHeuresHebdo = isPt ? 40 : 35
   const [mForm, setMForm] = useState({ ...EMPTY_MFORM, charges_salariales_pct: defaultChargesSalariales, charges_patronales_pct: defaultChargesPatronales, chargesPct: defaultChargesPatronales, heures_hebdo: defaultHeuresHebdo })
   const [eForm, setEForm] = useState({ nom: '', metier: '', chantierId: '', membreIds: [] as string[] })
+
+  /** Fiche vierge « Nouvelle équipe » (bouton de l'onglet Équipes et « Nova equipa » de la recherche rapide). */
+  const ouvrirNouvelleEquipe = () => {
+    setEditingEquipe(null)
+    setEForm({ nom: '', metier: '', chantierId: '', membreIds: [] })
+    setShowEquipeModal(true)
+  }
+  // Ctrl K marche par-dessus les fenêtres de l'écran : une fenêtre ouverte reste telle quelle, onglet compris (vider une
+  // fiche perdrait ce qui n'est pas enregistré ; la fiche d'équipe resterait cachée sous Documents ou une confirmation,
+  // qui viennent après dans la page).
+  // La demande est servie pendant le rendu où elle arrive (état ajusté sur changement de prop, sans effet qui rendrait
+  // l'écran deux fois) ; le tableau de bord est prévenu ensuite que la demande est prise.
+  const [creationVue, setCreationVue] = useState(false)
+  if (creationDemandee !== creationVue) {
+    setCreationVue(creationDemandee)
+    const fenetreOuverte = showEquipeModal || showMembreModal || documentsDe !== null || documentsEntreprise || confirmDelete !== null
+    if (creationDemandee && !fenetreOuverte) {
+      setTab('equipes')
+      ouvrirNouvelleEquipe()
+    }
+  }
+  useEffect(() => {
+    if (creationDemandee) creationServie?.()
+  }, [creationDemandee, creationServie])
+  // Écran ouvert par « Nova equipa » : pas de fondu d'entrée. Son décalage (transform) ferait de l'écran le repère de la
+  // fiche (position fixed), affichée 0,3 s dans le cadre de l'écran puis recentrée d'un saut sur la fenêtre.
+  const [fondu] = useState(() => !creationDemandee)
 
   // Computed: real cost per member using payroll engine
   const membresWithCost = useMemo(() => {
@@ -468,7 +505,7 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
   }
 
   return (
-    <div className={isV5 ? 'v5-fade' : ''}>
+    <div className={isV5 && fondu ? 'v5-fade' : ''}>
       {/* Header */}
       <div className={isV5 ? 'v5-pg-t' : 'v22-page-header'} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
@@ -488,7 +525,7 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
             </button>
           )}
           {tab === 'equipes' && (
-            <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} onClick={() => { setEditingEquipe(null); setEForm({ nom: '', metier: '', chantierId: '', membreIds: [] }); setShowEquipeModal(true) }}>
+            <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} onClick={ouvrirNouvelleEquipe}>
               + {isPt ? 'Equipa' : 'Équipe'}
             </button>
           )}
@@ -1226,7 +1263,7 @@ export default function EquipesBTPV2({ artisan, orgRole }: { artisan: import('@/
                         <input type="checkbox"
                           checked={eForm.membreIds.includes(m.id)}
                           onChange={e => setEForm({ ...eForm, membreIds: e.target.checked ? [...eForm.membreIds, m.id] : eForm.membreIds.filter(id => id !== m.id) })}
-                          style={{ accentColor: '#FFC107', width: 14, height: 14 }}
+                          style={{ accentColor: 'var(--tv-primary, #FFC107)', width: 14, height: 14 }}
                         />
                         <span>{m.prenom} {m.nom}</span>
                         <span className={TYPE_COLORS[m.typeCompte]} style={{ fontSize: 10 }}>{TYPE_LABELS[m.typeCompte]}</span>

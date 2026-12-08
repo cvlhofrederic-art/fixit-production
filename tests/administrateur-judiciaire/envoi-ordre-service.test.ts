@@ -187,7 +187,8 @@ const evenement = (collaborateurId: string, role: RoleCabinet, heure: string, mo
 })
 
 const DEMANDE_GESTION = evenement('col-gestion', 'Gestion', '09:00')
-const VISA_DIRECTION = evenement('col-direction', 'Direction', '10:00')
+/** Le viseur n'est ni le rédacteur ni le signataire de l'OS (PRETE : col-direction) — Décision du 30/11/2026 (questions produit, F78). */
+const VISA_DIRECTION = evenement('col-direction-2', 'Direction', '10:00')
 
 const ENVOI: SaisieDiffusion = {
   date: '2026-10-03',
@@ -385,7 +386,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     expect(s.visa).toBe('Visa donné')
     expect(s.historiqueVisa.map((e) => [e.action, e.role, e.collaborateurId])).toEqual([
       ['demande', 'Gestion', 'col-gestion'],
-      ['donne', 'Direction', 'col-direction'],
+      ['donne', 'Direction', 'col-direction-2'],
     ])
   })
 
@@ -395,7 +396,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     expect(() => donnerVisa(demandee, d, evenement('col-gestion-2', 'Gestion', '10:00'))).toThrow(/non habilité/)
     const juridique: ReglesVisaOs = { ...SEUIL_100, rolesViseurs: new Set<RoleCabinet>(['Juridique']) }
     expect(donnerVisa(demandee, d, evenement('col-juriste', 'Juridique', '10:00'), juridique).visa).toBe('Visa donné')
-    const parDirection = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, evenement('col-direction', 'Direction', '09:00'))
+    const parDirection = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, evenement('col-direction-2', 'Direction', '09:00'))
     expect(() => donnerVisa(parDirection, d, VISA_DIRECTION)).toThrow(/autre collaborateur/)
   })
 
@@ -403,7 +404,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     const d = demande()
     const demandee = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, DEMANDE_GESTION)
     expect(() => refuserVisa(demandee, d, VISA_DIRECTION)).toThrow(/motif/)
-    const refuse = refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier'))
+    const refuse = refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier'))
     expect(refuse.visa).toBe('Visa refusé')
     expect(refuse.historiqueVisa.at(-1)?.motif).toBe('Prix à renégocier')
     expect(demanderVisa(refuse, d, evenement('col-gestion', 'Gestion', '11:00')).visa).toBe('Demande de visa')
@@ -558,7 +559,7 @@ describe('contrôle avant l’envoi', () => {
     expect(message(necessaire)).toMatch(/non demandé/)
     const demandee = demanderVisa(necessaire, d, DEMANDE_GESTION)
     expect(message(demandee)).toMatch(/attente/)
-    expect(message(refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier')))).toMatch(/refusé.*Prix à renégocier/)
+    expect(message(refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier')))).toMatch(/refusé.*Prix à renégocier/)
     expect(controlerAvantEnvoiOs(d, viseeParDirection(), contexte)).toEqual([])
   })
 
@@ -1051,7 +1052,7 @@ describe('retours de relecture du point 44 (tour 2)', () => {
     expect(() => envoyerOs(apres, libre, envoiEnt2, pourEnt2)).toThrow(/redire si la convention/)
     // revue du visa puis nouveau visa : la réponse reste périmée
     const revue = revoirVisa(viseeParDirection(avant), apres, evenement('col-gestion', 'Gestion', '11:00'), { regles: SEUIL_100 })
-    const revisee = donnerVisa(demanderVisa(revue, apres, evenement('col-gestion', 'Gestion', '12:00')), apres, evenement('col-direction', 'Direction', '13:00'))
+    const revisee = donnerVisa(demanderVisa(revue, apres, evenement('col-gestion', 'Gestion', '12:00')), apres, evenement('col-direction-2', 'Direction', '13:00'))
     expect(revisee.visa).toBe('Visa donné')
     expect(bloquants(controlerAvantEnvoiOs(apres, revisee, { ...pourEnt2, regles: SEUIL_100 }))).toEqual(['lien_entreprise_perime'])
     // redite pour ent-2 : l'envoi repart
@@ -1547,7 +1548,7 @@ describe('retours de relecture des décisions du 03/11/2026 (tour 1)', () => {
     expect(manquant(necessaire)).toBe("Visa nécessaire non demandé : demander le visa avant l'envoi.")
     const demandee = demanderVisa(necessaire, d, DEMANDE_GESTION)
     expect(manquant(demandee)).toBe('Visa demandé, en attente du viseur : envoi impossible.')
-    const refuse = refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier'))
+    const refuse = refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier'))
     expect(manquant(refuse)).toBe('Visa refusé : revoir la demande, puis demander de nouveau le visa. Motif du refus : Prix à renégocier')
   })
 })
@@ -3346,7 +3347,9 @@ describe('J67 — en-tête du module (R67 à R75)', () => {
       expect(questions).not.toContain(fermee)
     expect(questions).toContain('J67, R72')
     expect(questions).toContain("avis d'un juriste")
-    expect(questions).toContain('Frédéric : quand un visa de gestion')
+    // fermée par la décision du 30/11/2026 (questions produit, F78) ; la question des courriers reste
+    expect(questions).not.toContain('quand un visa de gestion')
+    expect(questions).toContain('Question produit, courriers (même circuit, décision 4)')
     // fermées depuis par les décisions du 20/11/2026 (partie C, F77 et F82)
     for (const fermee of ["l'auteur du constat d'urgence doit-il être un signataire habilité", '(suite de J51) : deux contournements']) expect(questions).not.toContain(fermee)
     // 🔵 : le critère de l'avis n'est plus une proposition ; préposés, délégation, réception et vigilance renvoient à J67
