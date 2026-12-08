@@ -16,6 +16,12 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useCoproprietesAffichees, type CoproprieteAffichee } from '@/lib/administrateur-judiciaire/db/hooks'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  etiquetteTuileMissionsExpirees,
+  situationProrogation,
+  texteAlerteMissionsExpirees,
+  ventilationMissionsExpirees,
+} from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
@@ -52,7 +58,12 @@ const estEcheanceProche = (copro: CoproprieteAffichee): boolean => {
   return jours != null && jours >= 0 && jours <= 90
 }
 
-/** Échéance dépassée : la mission a pris fin sans prorogation. */
+/**
+ * Échéance dépassée : la mission a pris fin sans prorogation. Décision du 08/12/2026, vérification de droit (option C+) :
+ * sans ordonnance de prorogation enregistrée, elle reste expirée même si une requête a été déposée à temps. Jour même de
+ * l'échéance : non tranché (formule du juge, « au » ou « jusqu'au ») ; la règle actuelle est gardée, la mission est expirée
+ * à partir du lendemain.
+ */
 const estMissionExpiree = (copro: CoproprieteAffichee): boolean => {
   const jours = joursAvantDateFr(copro.echeance)
   return jours != null && jours < 0
@@ -136,6 +147,11 @@ export function OrdonnancesMissionsModule() {
   const compterRegime = (regime: Regime) =>
     copros.filter((copro) => regimeDepuisFondement(copro.fondement) === regime).length
   const missionsExpirees = copros.filter(estMissionExpiree)
+  // Décision du 08/12/2026, vérification de droit (option C+) : où en est la requête en prorogation de chaque mission
+  // expirée (déposée au greffe avant ou après le terme, ou aucune), pour la tuile et l'alerte.
+  const situationsExpirees = missionsExpirees.map((copro) => ({ nom: copro.nom, situation: situationProrogation(copro) }))
+  const etiquetteExpirees = etiquetteTuileMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const ventilationExpirees = ventilationMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
   const echeanceLaPlusProche: CoproprieteAffichee | undefined = copros
     .filter((copro) => {
       const jours = joursAvantDateFr(copro.echeance)
@@ -219,13 +235,13 @@ export function OrdonnancesMissionsModule() {
             num: missionsExpirees.length,
             lbl: `Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''}`,
             sub: missionsExpirees.length
-              ? missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
+              ? `${missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')}${ventilationExpirees ? ` · ${ventilationExpirees}` : ''}`
               : 'aucune',
             accent: 'rust',
-            trend: missionsExpirees.length
+            trend: etiquetteExpirees
               ? {
                   kind: 'bad',
-                  label: 'prorogation à demander',
+                  label: etiquetteExpirees,
                 }
               : undefined,
           },
@@ -237,9 +253,7 @@ export function OrdonnancesMissionsModule() {
           icon="scale"
           title={`Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''} : ${missionsExpirees.map((copro) => copro.nom).join(', ')}`}
         >
-          {
-            "La mission cesse à la date fixée par l'ordonnance sans prorogation (Cass. 3e civ., 14 janv. 2016) : déposer sans délai une requête en prorogation, accompagnée du rapport au juge."
-          }
+          {texteAlerteMissionsExpirees(situationsExpirees)}
         </Alert>
       )}
       {/* Base vide : aucune mission, donc aucune mission expirée (les deux alertes ne coexistent pas). */}

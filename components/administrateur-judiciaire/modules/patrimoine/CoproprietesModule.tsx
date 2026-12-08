@@ -100,15 +100,17 @@ function ficheSaisie(base: FicheCopropriete, valeurs: ValeursFormulaireToast): F
 /**
  * Champs du suivi du mandat, en modification d'une copropriété qui a un mandat (décision du 02/12/2026, #927 · 5 A) : date
  * de la demande de prorogation (vide : aucune demande) et état de la notification de l'ordonnance.
+ * Décision du 08/12/2026, vérification de droit : la date saisie est celle du dépôt de la requête au greffe (même donnée,
+ * Mandat.prorogationDemandeeLe) ; le libellé et le texte d'aide le disent.
  */
 function champsSuiviMandat(copro: CoproprieteVue): ChampFormulaireToast[] {
   if (!copro.mandatId) return []
   return [
     {
-      label: 'Prorogation demandée le',
+      label: 'Requête en prorogation déposée au greffe le',
       name: 'prorogationDemandeeLe',
-      // Texte d'aide court : entier dans le champ dès 320 px de large.
-      placeholder: 'JJ/MM/AAAA ou vide',
+      // Texte d'aide court : entier dans le champ dès 320 px de large (Chrome, Manrope : 180 px pour 184 px de champ).
+      placeholder: 'JJ/MM/AAAA du greffe ou vide',
       full: true,
       value: dateDemandeProrogationFr(copro) ?? '',
     },

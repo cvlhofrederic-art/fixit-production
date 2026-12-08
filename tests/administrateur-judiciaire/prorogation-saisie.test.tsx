@@ -183,7 +183,12 @@ function ouvrirModification(nom: string): HTMLElement {
   return screen.getByRole('dialog', { name: `Modifier ${nom}` })
 }
 
-const champDate = (formulaire: HTMLElement) => within(formulaire).getByLabelText('Prorogation demandée le') as HTMLInputElement
+/**
+ * Décision du 08/12/2026, vérification de droit : la date saisie est celle du dépôt de la requête au greffe ; le libellé et
+ * le texte d'aide du champ le disent (même donnée, Mandat.prorogationDemandeeLe).
+ */
+const LIBELLE_CHAMP_DATE = 'Requête en prorogation déposée au greffe le'
+const champDate = (formulaire: HTMLElement) => within(formulaire).getByLabelText(LIBELLE_CHAMP_DATE) as HTMLInputElement
 const champNotification = (formulaire: HTMLElement) =>
   within(formulaire).getByLabelText("Notification de l'ordonnance") as HTMLSelectElement
 
@@ -200,8 +205,9 @@ describe('écran Copropriétés, « Modifier »', () => {
     await monterCoproprietes()
     const formulaire = ouvrirModification('Copropriété Les Tilleuls')
     expect(champDate(formulaire).value).toBe('20/04/2026')
-    // Texte d'aide entier dans le champ dès 320 px de large (mesuré dans Chrome).
-    expect(champDate(formulaire).placeholder).toBe('JJ/MM/AAAA ou vide')
+    // Texte d'aide entier dans le champ dès 320 px de large (mesuré dans Chrome, police Manrope : 180 px de texte pour
+    // 184 px de champ).
+    expect(champDate(formulaire).placeholder).toBe('JJ/MM/AAAA du greffe ou vide')
     expect(champNotification(formulaire).value).toBe('Effectuée')
     expect(Array.from(champNotification(formulaire).options).map((option) => option.value)).toEqual([
       'À notifier',
@@ -259,7 +265,7 @@ describe('écran Copropriétés, « Modifier »', () => {
     await monterCoproprietes()
     fireEvent.click(screen.getByRole('button', { name: /Ajouter/ }))
     const formulaire = screen.getByRole('dialog', { name: 'Nouvelle copropriété' })
-    expect(within(formulaire).queryByLabelText('Prorogation demandée le')).toBeNull()
+    expect(within(formulaire).queryByLabelText(LIBELLE_CHAMP_DATE)).toBeNull()
     expect(within(formulaire).queryByLabelText("Notification de l'ordonnance")).toBeNull()
   })
 })

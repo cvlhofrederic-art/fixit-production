@@ -9,6 +9,7 @@ import type { EcheanceCalculee } from '@/lib/administrateur-judiciaire/domain/de
 import type { Fiche360Copropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { LIBELLES_REGIMES, regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { ARRET_FIN_DE_MISSION } from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 import { analyserRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 
 /**
@@ -43,7 +44,8 @@ export const TYPES_ACTES_JUGE = {
   requete_prorogation: {
     libelle: 'Requête en prorogation de mission',
     base: 'D. 1967 art. 46 et 47 · L. 1965 art. 29-1',
-    quand: "avant la date fixée par l'ordonnance : la mission cesse à cette date (Cass. 3e civ., 14 janv. 2016)",
+    // Décision du 08/12/2026, vérification de droit : référence complète (un autre arrêt publié du même jour existe).
+    quand: `avant la date fixée par l'ordonnance : la mission cesse à cette date sans prorogation ou renouvellement par le juge (${ARRET_FIN_DE_MISSION})`,
   },
 } satisfies Record<string, DefinitionActeJuge>
 
@@ -287,7 +289,9 @@ export function genererActeJuge(
     pointsAttention.push(
       `la date fixée pour la fin de la mission, le ${dateActeOuACompleter(vue.echeance)}, est dépassée${params.objectifs.includes('prorogation') ? ' ; une prorogation est sollicitée ci-après' : ''}`,
     )
-    signalements.push('Mission expirée : la mission cesse à la date fixée sans prorogation (Cass. 3e civ., 14 janv. 2016).')
+    signalements.push(
+      `Mission expirée : la mission cesse à la date fixée sans prorogation ou renouvellement par le juge (${ARRET_FIN_DE_MISSION}).`,
+    )
   } else if (joursAvantFin != null && joursAvantFin <= 60) {
     pointsAttention.push(`la mission expire le ${dateActeOuACompleter(vue.echeance)}, dans ${joursAvantFin} jours`)
     if (!params.objectifs.includes('prorogation'))

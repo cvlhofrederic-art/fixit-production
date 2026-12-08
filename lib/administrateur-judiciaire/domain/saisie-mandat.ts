@@ -21,6 +21,10 @@ import {
  * improbable (faute de frappe). Une date vide retire la demande.
  * Conséquence directe : une demande datée (date lisible, quel que soit le statut du mandat) masque le bouton « Demander la
  * prorogation » de l'écran Ordonnances & missions, pour tous les mandats (dateDemandeProrogationFr).
+ * Décision du 08/12/2026, vérification de droit (option C+) : la date saisie est celle du DÉPÔT AU GREFFE de la requête en
+ * prorogation (c'est elle qui compte, pas la date de rédaction : Cass. 3e civ., 21 janv. 2021, n° 19-20.801) ; même donnée,
+ * libellé « Requête en prorogation déposée au greffe le ». Elle est vidée quand la date de fin de mission enregistrée
+ * change (viderDepotSiEcheanceChange). Lecture de la situation : domain/prorogation-mission.ts.
  */
 
 /** États de la notification de l'ordonnance écrits par l'application : création « À notifier », puis « En cours », « Effectuée ». */
@@ -58,6 +62,26 @@ export function lireDateDemandeProrogation(saisie: string, aujourdhui: string): 
   if (anomalie) throw new Error(messagePlausibilite('Demande de prorogation datée', iso, anomalie))
   const { a, m, j } = decomposerDateIso(iso)
   return new Date(a, m - 1, j)
+}
+
+/** Champs du mandat lus et écrits par viderDepotSiEcheanceChange. */
+interface EcheanceEtDepotRequete {
+  echeance?: Date | null
+  prorogationDemandeeLe?: Date | null
+}
+
+/**
+ * Décision du 08/12/2026, vérification de droit : la date de dépôt au greffe vaut pour la requête qui visait l'échéance
+ * enregistrée. Quand une modification du mandat change la date de fin de mission (nouvelle échéance, après une ordonnance),
+ * la date de dépôt est vidée (null), même si la modification en porte une : la requête suivante se saisit à part. Même
+ * jour, échéance absente de la modification, ou aucune date de dépôt en jeu : modification inchangée. Appliquée à chaque
+ * modification du mandat (db/repositories.ts, repoMandats), là où la fin de mission serait modifiée.
+ */
+export function viderDepotSiEcheanceChange<M extends EcheanceEtDepotRequete>(avant: EcheanceEtDepotRequete, modification: M): M {
+  if (modification.echeance === undefined) return modification
+  if (dateVersIso(modification.echeance) === dateVersIso(avant.echeance ?? null)) return modification
+  if (!avant.prorogationDemandeeLe && !modification.prorogationDemandeeLe) return modification
+  return { ...modification, prorogationDemandeeLe: null }
 }
 
 /**
