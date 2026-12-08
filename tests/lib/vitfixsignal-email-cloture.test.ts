@@ -46,16 +46,36 @@ const logo: LogoEmailCabinetQr = { nom: 'Cabinet Exemple', png: new Uint8Array([
 const gabarit = (sur: Partial<Parameters<typeof templateClotureQr>[0]> = {}) =>
   templateClotureQr({ signalement: signalement(), copropriete, statut: 'terminee', ...sur })
 
-/** Texte visible du corps, sans balises (les entités restent). */
+/** Le HTML sans ses blocs <style> (recherche de texte, sans expression régulière à plusieurs caractères : CodeQL). */
+const sansStyle = (html: string): string => {
+  let sortie = ''
+  let i = 0
+  for (;;) {
+    const debut = html.indexOf('<style', i)
+    if (debut === -1) return sortie + html.slice(i)
+    sortie += html.slice(i, debut)
+    const fin = html.indexOf('</style>', debut)
+    if (fin === -1) return sortie
+    i = fin + '</style>'.length
+  }
+}
+
+/** Texte visible du corps, sans balises (les entités restent) : chaque balise devient une espace, aucun chevron ne reste. */
 const texte = (html: string): string => {
-  let courant = html
-  let precedent: string
-  do {
-    precedent = courant
-    courant = courant.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
-  } while (courant !== precedent)
-  // Aucun chevron ne peut rester (CodeQL, js/incomplete-multi-character-sanitization) : le texte visible n'en a pas.
-  return courant.replace(/[<>]/g, ' ').replace(/\s+/g, ' ')
+  let sortie = ''
+  let dansBalise = false
+  for (const c of sansStyle(html)) {
+    if (c === '<') {
+      dansBalise = true
+      sortie += ' '
+    } else if (c === '>') {
+      if (!dansBalise) sortie += ' '
+      dansBalise = false
+    } else if (!dansBalise) {
+      sortie += c
+    }
+  }
+  return sortie.replace(/\s+/g, ' ')
 }
 
 beforeEach(() => {
