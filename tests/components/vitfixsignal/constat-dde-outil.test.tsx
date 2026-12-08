@@ -129,6 +129,8 @@ describe('signatures et document', () => {
     fireEvent.click(screen.getByRole('button', { name: T.etapes.versDocument }))
     await screen.findByRole('link', { name: T.document.telecharger })
     expect(screen.getByRole('alert')).toHaveTextContent('Certaines réponses sont trop longues pour leur case et sont coupées dans le document : « Partie A — assurance : Assureur », « Cause du dégât des eaux : Par qui ? ». Raccourcissez-les, ou complétez à la main après impression.')
+    // Guillemets tenus à leur libellé par des espaces insécables : jamais un « seul en fin de ligne.
+    expect(screen.getByRole('alert').textContent).toContain('« Partie A — assurance : Assureur », « Cause du dégât des eaux : Par qui ? »')
     // Document suivant sans réponse coupée : plus d'avertissement.
     fireEvent.click(screen.getByRole('button', { name: T.document.modifier }))
     fireEvent.click(screen.getByRole('button', { name: T.etapes.versDocument }))

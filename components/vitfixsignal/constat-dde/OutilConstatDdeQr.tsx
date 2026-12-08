@@ -317,7 +317,7 @@ export default function OutilConstatDdeQr({
                 <Encadre ton="succes" role="status">{T.document.pret}</Encadre>
                 {doc.coupes.length > 0 && (
                   <Encadre ton="avertissement" role="alert">
-                    {remplir(T.document.coupes, { liste: doc.coupes.map((cle) => `« ${libelleQuestionConstatDde(cle)} »`).join(', ') })}
+                    {remplir(T.document.coupes, { liste: doc.coupes.map((cle) => `« ${libelleQuestionConstatDde(cle)} »`).join(', ') })}
                   </Encadre>
                 )}
                 <Bouton variante="principal" icone="documents" href={doc.url} download={NOM_FICHIER_CONSTAT_DDE}>{T.document.telecharger}</Bouton>
