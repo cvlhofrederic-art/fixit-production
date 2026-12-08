@@ -51,6 +51,16 @@ describe('part récupérable de l’IVA d’une conta (pays de la société, cat
     expect(depenseDeLaConta(ligne(), { pays: 'PT', recupereIva: false })!.amount).toBe(123)
     expect(depenseDeLaConta(ligne({ categorie: 'carburant', valeur: 120 }), { pays: 'FR', recupereIva: false })!.amount).toBe(120)
   })
+
+  it('talão sans le NIF de la société (case décochée) : aucune IVA récupérée, la valeur payée', () => {
+    expect(depenseDeLaConta(ligne({ nif_empresa: false }), PT)!.amount).toBe(123)
+    expect(depenseDeLaConta(ligne({ categorie: 'carburant', nif_empresa: false }), PT)!.amount).toBe(123)
+    expect(depenseDeLaConta(ligne({ categorie: 'carburant', valeur: 120, nif_empresa: false }), FR)!.amount).toBe(120)
+    // Avec NIF, ou ligne d'avant la migration 20261206c (colonne absente) : la règle du pays.
+    expect(depenseDeLaConta(ligne({ nif_empresa: true }), PT)!.amount).toBe(100)
+    expect(depenseDeLaConta(ligne({ nif_empresa: null }), PT)!.amount).toBe(100)
+    expect(depenseDeLaConta(ligne(), PT)!.amount).toBe(100)
+  })
 })
 
 describe('une conta en dépense d’obra', () => {

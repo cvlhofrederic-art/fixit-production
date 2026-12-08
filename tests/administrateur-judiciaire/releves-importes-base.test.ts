@@ -55,10 +55,11 @@ beforeEach(async () => {
   banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
-describe('base locale en version 5 : table des relevés importés', () => {
-  it('table « relevesImportes », dernière du schéma, lue par copropriété (D1) et par compte bancaire', () => {
-    expect(ajDb.verno).toBe(5)
-    const table = ajDb.tables.at(-1)
+describe('base locale en version 6 : table des relevés importés (ajoutée en version 5)', () => {
+  it('table « relevesImportes », avant-dernière du schéma (suivie de la table « demandes », version 6), lue par copropriété (D1) et par compte bancaire', () => {
+    expect(ajDb.verno).toBe(6)
+    expect(ajDb.tables.at(-1)?.name).toBe('demandes')
+    const table = ajDb.tables.at(-2)
     expect(table?.name).toBe('relevesImportes')
     expect(table?.schema.primKey.src).toBe('id')
     expect(table?.schema.indexes.map((index) => index.src)).toEqual(['coproprieteId', 'banqueId'])

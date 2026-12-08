@@ -948,7 +948,7 @@ function DevisSectionV5({
               <button
                 type="button"
                 onClick={() => { setAcompteParentDevis(factureChoiceDevis); setFactureChoiceDevis(null) }}
-                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--primary-yellow, #FFC107)', background: 'rgba(255,193,7,0.08)', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
+                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--tv-primary-border, var(--primary-yellow, #FFC107))', background: 'var(--tv-primary-bg, rgba(255,193,7,0.08))', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
               >
                 {tx("Facture d'acompte")}
                 <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>{tx("Émet un acompte au % choisi (reprend l'échéancier du devis).")}</div>

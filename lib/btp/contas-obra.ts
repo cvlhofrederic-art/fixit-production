@@ -23,8 +23,15 @@
 //       France (CGI art. 298-4, annexe II art. 206) : matériaux et outillage à 20 %, récupérable ; carburant à 20 %,
 //       récupérable à 80 % (véhicule de tourisme ; 100 % pour un utilitaire, d'où la prudence) ; hébergement et
 //       transport de personnes : non récupérable ; le reste selon le véhicule ou la facture, donc valeur payée.
-//     Une conta dont l'IVA réelle diffère (gasolina, pesado, talão sans le NIF de la société…) se corrige en saisissant
-//     la dépense dans la fiche de l'obra et en détachant la conta de l'obra.
+//     Une conta dont l'IVA réelle diffère (gasolina, pesado…) se corrige en saisissant la dépense dans la fiche de l'obra
+//     et en détachant la conta de l'obra.
+//   - Talão sans le NIF de la société (décision du 06/12/2026, « méthode pro ») : la conta le dit (case « Fatura com o
+//     NIF da empresa », colonne nif_empresa, migration 20261206c) ; sans NIF, aucune IVA n'est récupérée (CIVA art. 19.º
+//     n.º 2 : seule l'IVA d'une fatura au nom et au NIF de l'acquéreur se déduit ; en France, facture au nom de la société).
+//   - Décidé le même jour, sans changement : « Combustível » reste compté comme du gasóleo (50 % au Portugal) : les
+//     carrinhas de la société roulent au gasóleo, et une conta de gasolina se corrige comme ci-dessus ; Açores et Madère
+//     (IVA de 16 % et 22 %) restent comptées à 23 %, comme les devis et les faturas de l'application (taux du continent
+//     par défaut partout) : à revoir le jour où une société des îles s'inscrit.
 //   - Poste de la dépense : Portagens, Gasolina et Materiais comme la fiche de l'obra ; transports en « transport » ;
 //     tout le reste (ferramentas, refeições, alojamento, estacionamento, manutenção, outros) dans les autres dépenses.
 //     Matériaux des contas et estimation de 15 % du budget : tant qu'aucun achat n'est saisi dans la fiche, le plus
@@ -104,10 +111,13 @@ export interface DepenseDeConta extends DepenseObra {
 }
 
 /** Ligne de contas_btp lue pour les dépenses (colonnes de LigneConta utiles ici). */
-export type LigneContaObra = Pick<LigneConta, 'id' | 'categorie' | 'valeur' | 'date_depense' | 'fournisseur' | 'description' | 'nom_employe' | 'chantier_id'>
+export type LigneContaObra = Pick<LigneConta, 'id' | 'categorie' | 'valeur' | 'date_depense' | 'fournisseur' | 'description' | 'nom_employe' | 'chantier_id' | 'nif_empresa'>
 
-/** Colonnes de contas_btp lues pour les dépenses d'obra. */
-export const COLONNES_CONTA_OBRA = 'id, categorie, valeur, date_depense, fournisseur, description, nom_employe, chantier_id, created_at'
+/**
+ * Colonnes de contas_btp lues pour les dépenses d'obra : toutes. nif_empresa n'existe qu'après la migration 20261206c ;
+ * nommée dans une liste, elle ferait échouer la lecture des dépenses tant que la migration n'est pas appliquée.
+ */
+export const COLONNES_CONTA_OBRA = '*'
 
 /** Société dont les contas sont lues : pays de sa fiche, IVA récupérable ou non, détail montré ou non. */
 export interface LectureContasObra {
@@ -135,7 +145,8 @@ export function depenseDeLaConta(ligne: LigneContaObra, lecture: LectureContasOb
     id: `${PREFIXE_DEPENSE_CONTA}${ligne.id}`,
     chantier_id: ligne.chantier_id,
     category: categorieDepenseDeLaConta(categorie),
-    amount: coutHorsIvaRecuperable(valeurPaga, regleIvaConta(categorie, pays, recupereIva)),
+    // Talão sans le NIF de la société : aucune IVA à récupérer, la valeur payée compte en entier.
+    amount: coutHorsIvaRecuperable(valeurPaga, regleIvaConta(categorie, pays, recupereIva && ligne.nif_empresa !== false)),
     label: (detail && (ligne.fournisseur?.trim() || ligne.description?.trim())) || libelleCategorie,
     date: String(ligne.date_depense).slice(0, 10),
     notes: null,

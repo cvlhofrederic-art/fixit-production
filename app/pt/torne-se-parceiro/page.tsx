@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 // Phase 1 SEO PT : marque une fois (template du layout), description à 155 caractères.
 export const metadata: Metadata = {
   title: 'Torne-se parceiro: mais clientes para o seu negócio',
-  description: 'Registe o seu perfil na VITFIX e receba pedidos de clientes em 22 concelhos do Porto, Braga e Aveiro. Grátis para começar, sem comissões.',
+  description: `Registe o seu perfil na VITFIX e receba pedidos de clientes em ${concelhosDaGrelha('curta')}. Grátis, sem comissões.`,
   openGraph: {
     title: 'Torne-se Parceiro VITFIX : Mais clientes para o seu negócio',
     description: 'Registe o seu perfil de profissional no VITFIX e receba pedidos de clientes verificados na sua zona. Grátis para começar.',
