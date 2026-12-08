@@ -68,6 +68,10 @@ describe('réglage du constat dégât des eaux d’un cabinet', () => {
     fireEvent.change(champAdresse(), { target: { value: 'Paris' } })
     fireEvent.click(screen.getByRole('button', { name: t.activer }))
     expect(await screen.findByText(t.adresseInvalide)).toBeInTheDocument()
+    // Séparateur de ligne Unicode (collé depuis un document) : refusé comme un saut de ligne, la base le refuserait.
+    fireEvent.change(champAdresse(), { target: { value: '1 place Fictive\u2028 75000 Paris' } })
+    fireEvent.click(screen.getByRole('button', { name: t.activer }))
+    expect(await screen.findByText(t.adresseInvalide)).toBeInTheDocument()
     fireEvent.change(champAdresse(), { target: { value: ADRESSE } })
     fireEvent.click(screen.getByRole('button', { name: t.activer }))
     expect(await screen.findByText(t.accordRequis)).toBeInTheDocument()

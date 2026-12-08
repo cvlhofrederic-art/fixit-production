@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHAMPS_CONSTAT_DDE, ETAPES_CONSTAT_DDE, champVisibleConstatDde, dateFrConstatDde, nettoyerValeursConstatDde,
-  valeursInitialesConstatDde,
+  CHAMPS_CONSTAT_DDE, ETAPES_CONSTAT_DDE, champVisibleConstatDde, dateFrConstatDde, libelleQuestionConstatDde,
+  nettoyerValeursConstatDde, valeursInitialesConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/formulaire'
 
 // Neutralité (relecture juridique du 07/12/2026) : rien n'est pré-rempli ni pré-coché sur la cause, l'origine, la nature
@@ -93,5 +93,12 @@ describe('constat dégât des eaux : affichage conditionnel et relecture', () =>
   it('date en jj/mm/aaaa', () => {
     expect(dateFrConstatDde('2026-12-07')).toBe('07/12/2026')
     expect(dateFrConstatDde('7/12/2026')).toBe('')
+  })
+
+  it('nom d’une question pour l’écran : son étape et son libellé (les parties A et B ont les mêmes libellés)', () => {
+    expect(libelleQuestionConstatDde('A_assureur')).toBe('Partie A — assurance : Assureur')
+    expect(libelleQuestionConstatDde('B_assureur')).toBe('Partie B — assurance : Assureur')
+    expect(libelleQuestionConstatDde('rechqui')).toBe('Cause du dégât des eaux : Par qui ?')
+    expect(libelleQuestionConstatDde('inconnue')).toBe('')
   })
 })

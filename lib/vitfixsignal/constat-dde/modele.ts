@@ -29,7 +29,10 @@ export function chargerModeleConstatDde(): Promise<ArrayBuffer> {
   return memoire
 }
 
-/** Oublie le modèle gardé en mémoire (bouton « Effacer mes réponses » : tout cache de l'outil ; tests). */
+/**
+ * Oublie le modèle gardé en mémoire. Pour les tests seulement : « Effacer mes réponses » ne l'appelle PAS. Le modèle est
+ * un fichier public, sans aucune donnée de la personne, et le garder évite toute requête après l'effacement.
+ */
 export function oublierModeleConstatDde(): void {
   memoire = null
 }

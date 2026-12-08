@@ -26,8 +26,9 @@
 // Constat amiable dégât des eaux (décision du 07/12/2026, brouillon soumis pour accord) : quand le cabinet l'a activé
 // (réglage lu par la page serveur, inactif par défaut), la confirmation d'un signalement sur un logement, de type
 // plomberie ou sinistre, propose de préparer un constat (pages en français). L'outil s'ouvre DANS la page (aucune
-// adresse nouvelle), n'envoie rien, et garde les réponses sur l'appareil : la page du QR code propose de les reprendre
-// ou de les effacer, et efface d'elle-même celles qui ont plus de 30 jours. Le logo du cabinet ne reste affiché
+// adresse nouvelle), n'envoie rien, et garde les réponses sur l'appareil (un constat par QR code) : la page du QR code
+// propose de les reprendre ou de les effacer. C'est à l'ouverture de cette page, et seulement là, que les constats
+// gardés depuis plus de 30 jours sans modification sont retirés de l'appareil. Le logo du cabinet ne reste affiché
 // au-dessus de l'outil que si le cabinet l'a accordé (réglage distinct) ; il n'est jamais dans le document.
 // Pendant l'outil, le formulaire du signalement reste monté, masqué (attribut hidden) : une saisie en cours n'est pas
 // perdue. Ce conteneur n'existe que sur les pages d'un cabinet qui a activé la proposition : ailleurs, le DOM est
@@ -100,8 +101,9 @@ export default function AppSignalementQr({
   const [constatOuvert, setConstatOuvert] = useState(false)
   const [constatEnCours, setConstatEnCours] = useState(false)
   const constatPropose = constatDde !== null && langue === 'fr'
-  // À l'ouverture de la page, dans le navigateur : les réponses de plus de 30 jours sont effacées, même si le cabinet a
-  // désactivé la proposition depuis ; s'il en reste pour ce QR code, la page propose de les reprendre.
+  // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
+  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il en reste un
+  // pour ce QR code, la page propose de le reprendre. Aucune autre page du site ne fait cette purge.
   useEffect(() => {
     purgerConstatDdePerime()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture du stockage de l'appareil, absent au rendu serveur
@@ -182,7 +184,7 @@ export default function AppSignalementQr({
                 onReprendre={ouvrirConstat}
                 onEffacer={() => {
                   // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
-                  const complet = effacerConstatDde()
+                  const complet = effacerConstatDde(jeton)
                   if (complet) setConstatEnCours(false)
                   return complet
                 }}

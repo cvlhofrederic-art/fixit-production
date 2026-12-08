@@ -6,6 +6,9 @@
 // (pas de copie d'une zone vers l'autre), et la zone peut rester vide — le document s'imprime alors pour être signé à
 // la main, à égalité (décision c-04, relecture juridique du 07/12/2026, condition 15).
 // L'image (PNG rogné au tracé) reste dans la page ouverte : elle n'est ni envoyée ni enregistrée sur l'appareil.
+// Corrections du 08/12/2026 : la zone redessine l'image déjà tracée quand elle est remontée (« Précédent » puis
+// « Suivant », « Modifier mes réponses ») — sans cela la zone paraissait vide alors que la signature partait dans le
+// document — et reprend sa taille affichée quand la fenêtre change ou que le téléphone tourne, sans perdre le tracé.
 // Tracé repris de l'outil public existant (événements pointer, trait rond de 2,4 px).
 
 import { useEffect, useRef } from 'react'
@@ -55,24 +58,57 @@ export interface PropsSignatureConstatDdeQr {
   partie: PartieConstatDde
   /** Une signature est tracée pour cette partie. */
   signee: boolean
+  /** Image déjà tracée (celle rendue par onChange), à redessiner quand la zone est remontée ou change de taille. */
+  image?: string | null
   /** Nouveau tracé (image PNG) ou effacement (null). */
   onChange: (image: string | null) => void
 }
 
-export default function SignatureConstatDdeQr({ partie, signee, onChange }: Readonly<PropsSignatureConstatDdeQr>) {
+export default function SignatureConstatDdeQr({ partie, signee, image = null, onChange }: Readonly<PropsSignatureConstatDdeQr>) {
   const zone = useRef<HTMLCanvasElement | null>(null)
   const trace = useRef<{ x: number; y: number } | null>(null)
-
-  // La zone prend la taille affichée (et la densité de l'écran) à son premier affichage : le trait reste net.
+  // Dernière image connue : ce que la zone doit montrer après un remontage ou un changement de taille.
+  const derniere = useRef<string | null>(image)
   useEffect(() => {
-    const c = zone.current
-    const contexte = c?.getContext('2d')
-    if (!c || !contexte) return
-    const cadre = c.getBoundingClientRect()
-    const densite = window.devicePixelRatio || 1
-    c.width = Math.max(1, Math.round(cadre.width * densite))
-    c.height = Math.max(1, Math.round(cadre.height * densite))
-    contexte.scale(densite, densite)
+    derniere.current = image
+  }, [image])
+
+  // La zone prend la taille affichée (et la densité de l'écran) : le trait reste net. Changer la taille d'un canvas le
+  // vide : l'image connue est alors redessinée, entière et centrée, réduite si la zone est devenue plus petite qu'elle.
+  useEffect(() => {
+    let tour = 0
+    const ajuster = () => {
+      const c = zone.current
+      const contexte = c?.getContext('2d')
+      if (!c || !contexte) return
+      const cadre = c.getBoundingClientRect()
+      const densite = window.devicePixelRatio || 1
+      const largeur = Math.max(1, Math.round(cadre.width * densite))
+      const hauteur = Math.max(1, Math.round(cadre.height * densite))
+      // Même taille (défilement sur téléphone : la barre d'adresse se replie) : rien à refaire, le tracé est intact.
+      if (c.width === largeur && c.height === hauteur) return
+      c.width = largeur
+      c.height = hauteur
+      contexte.scale(densite, densite)
+      const source = derniere.current
+      if (!source) return
+      const ceTour = ++tour
+      const dessin = new Image()
+      dessin.onload = () => {
+        // Un autre changement de taille est arrivé entre-temps : c'est lui qui redessine.
+        if (ceTour !== tour) return
+        const l0 = dessin.width / densite
+        const h0 = dessin.height / densite
+        const echelle = Math.min(1, cadre.width / l0, cadre.height / h0)
+        const l = l0 * echelle
+        const h = h0 * echelle
+        contexte.drawImage(dessin, (cadre.width - l) / 2, (cadre.height - h) / 2, l, h)
+      }
+      dessin.src = source
+    }
+    ajuster()
+    window.addEventListener('resize', ajuster)
+    return () => window.removeEventListener('resize', ajuster)
   }, [])
 
   const position = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {

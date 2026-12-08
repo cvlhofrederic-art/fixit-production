@@ -11,14 +11,16 @@
 
 import { TYPES_PROBLEME } from '@/lib/coproprietaire/textes'
 
-const libelleFr = (debut: string): string => {
-  const trouve = TYPES_PROBLEME.fr.find((t) => t.startsWith(debut))
-  if (!trouve) throw new Error(`type de problème introuvable : ${debut}`)
-  return trouve
-}
+// Ce module est importé par la page publique du QR code : il ne lève JAMAIS d'erreur à son chargement (correction du
+// 08/12/2026). Un libellé qui ne se trouve plus dans la liste ne déclenche simplement plus rien — au pire, aucune
+// proposition — et c'est le test de garde (libellés exacts attendus) qui signale le changement, pas une page cassée.
+const DEBUTS_CONSTAT_DDE = ['Plomberie (', 'Sinistre ('] as const
 
-/** Types de problème du formulaire (liste française) qui déclenchent la proposition. */
-export const TYPES_CONSTAT_DDE: readonly string[] = [libelleFr('Plomberie ('), libelleFr('Sinistre (')]
+/** Types de problème du formulaire (liste française) qui déclenchent la proposition ; vide si aucun n'est trouvé. */
+export const TYPES_CONSTAT_DDE: readonly string[] = DEBUTS_CONSTAT_DDE.flatMap((debut) => {
+  const trouve = TYPES_PROBLEME.fr.find((t) => t.startsWith(debut))
+  return trouve ? [trouve] : []
+})
 
 export interface ContexteConstatDde {
   /** Langue de la page du QR code (celle du cabinet). */

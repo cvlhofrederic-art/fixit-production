@@ -7,6 +7,7 @@ import { lirePdf, type Texte } from '../helpers/lecture-pdf'
 import { CHAMPS_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/formulaire'
 import {
   CASES_CONSTAT_DDE, NOM_FICHIER_CONSTAT_DDE, ZONES_CONSTAT_DDE, planConstatDde, positionChampConstatDde, remplirConstatDde,
+  texteEcrivableConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/pdf'
 
 // Décision du 07/12/2026 : le document est le modèle d'origine rempli (trois exemplaires), sans logo, sans page de
@@ -52,11 +53,11 @@ describe('constat dégât des eaux : plan du document', () => {
 
   it('textes, cases, dates ; la partie B est décalée', () => {
     const plan = planConstatDde(VALEURS)
-    expect(plan).toContainEqual({ genre: 'texte', zone: 'adresse', texte: VALEURS.adresse, dx: 0 })
+    expect(plan).toContainEqual({ genre: 'texte', cle: 'adresse', zone: 'adresse', texte: VALEURS.adresse, dx: 0 })
     expect(plan).toContainEqual({ genre: 'date-sinistre', jour: '01', mois: '12', annee: '2026' })
     expect(plan).toContainEqual({ genre: 'case', groupe: 'type', valeur: 'copro', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'texte', zone: 'nom', texte: 'Camille Exemple', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'texte', zone: 'nom', texte: 'Voisin Fictif', dx: 270.5 })
+    expect(plan).toContainEqual({ genre: 'texte', cle: 'A_nom', zone: 'nom', texte: 'Camille Exemple', dx: 0 })
+    expect(plan).toContainEqual({ genre: 'texte', cle: 'B_nom', zone: 'nom', texte: 'Voisin Fictif', dx: 270.5 })
     expect(plan).toContainEqual({ genre: 'case', groupe: 'qual', valeur: 'prop', dx: 270.6 })
     expect(plan).toContainEqual({ genre: 'case', groupe: 'occ', valeur: 'occ', dx: 270.6 })
     expect(plan).toContainEqual({ genre: 'case', groupe: 'nat', valeur: 'canal', dx: 0 })
@@ -79,7 +80,8 @@ describe('constat dégât des eaux : plan du document', () => {
 
 describe('constat dégât des eaux : document produit', () => {
   it('le modèle rempli garde ses trois exemplaires et porte les réponses sur chacun, aux positions du modèle', async () => {
-    const octets = await remplirConstatDde(MODELE, VALEURS, { A: PNG })
+    const { octets, coupes } = await remplirConstatDde(MODELE, VALEURS, { A: PNG })
+    expect(coupes).toEqual([])
     const pages = await lirePdf(octets)
     const vierges = await lirePdf(new Uint8Array(MODELE))
     expect(pages).toHaveLength(3)
@@ -104,12 +106,12 @@ describe('constat dégât des eaux : document produit', () => {
       return doc.context.enumerateIndirectObjects().filter(([, objet]) => String(objet).includes('/Subtype /Image')).length
     }
     const base = await nbImages(new Uint8Array(MODELE))
-    expect(await nbImages(await remplirConstatDde(MODELE, VALEURS))).toBe(base)
-    expect(await nbImages(await remplirConstatDde(MODELE, VALEURS, { A: PNG, B: null }))).toBeGreaterThan(base)
+    expect(await nbImages((await remplirConstatDde(MODELE, VALEURS)).octets)).toBe(base)
+    expect(await nbImages((await remplirConstatDde(MODELE, VALEURS, { A: PNG, B: null })).octets)).toBeGreaterThan(base)
   })
 
   it('métadonnées neutres : ni jeton, ni numéro, ni cabinet, ni nom ; sujet et bloc XMP du modèle retirés', async () => {
-    const doc = await PDFDocument.load(await remplirConstatDde(MODELE, VALEURS), { updateMetadata: false })
+    const doc = await PDFDocument.load((await remplirConstatDde(MODELE, VALEURS)).octets, { updateMetadata: false })
     expect(doc.getTitle()).toBe('Constat amiable dégât des eaux')
     expect(doc.getAuthor() ?? '').toBe('')
     expect(doc.getSubject() ?? '').toBe('')
@@ -121,10 +123,40 @@ describe('constat dégât des eaux : document produit', () => {
   })
 
   it('texte trop long ou caractères inconnus de la police : le document est créé quand même', async () => {
-    const octets = await remplirConstatDde(MODELE, { adresse: `${'Résidence très longue '.repeat(30)} 😀 œuvre`, A_nom: 'Имя 名前 Exemple', syndic: 'x'.repeat(300) })
+    const { octets } = await remplirConstatDde(MODELE, { adresse: `${'Résidence très longue '.repeat(30)} 😀 œuvre`, A_nom: 'Имя 名前 Exemple', syndic: 'x'.repeat(300) })
     const [page] = await lirePdf(octets)
     expect(trouver(page, 'Exemple')).toBeDefined()
     expect(trouver(page, 'Résidence très longue')).toBeDefined()
+  }, 60_000)
+
+  it('lettres que la police du modèle ne connaît pas : écrites sans leur signe, jamais retirées en silence', async () => {
+    // Noms fictifs, avec des lettres turques, roumaines, polonaises, vietnamiennes, croates.
+    const { octets } = await remplirConstatDde(MODELE, {
+      A_nom: 'Şahin Yağız Işık', A_assureur: 'Țăranu Ștefan', B_nom: 'Łukasz Wałęsa', B_assureur: 'Nguyễn Đặng', faita: 'Đakovo',
+    })
+    const [page] = await lirePdf(octets)
+    const ecrit = page.map((m) => m.str).join(' | ')
+    for (const attendu of ['Sahin Yagiz Isik', 'Taranu Stefan', 'Lukasz Walesa', 'Nguyen Dang', 'Dakovo']) expect(ecrit).toContain(attendu)
+  }, 60_000)
+
+  it('la police écrit déjà œ, les tirets longs, l’apostrophe courbe et les points de suspension : ils restent tels quels', () => {
+    const sait = (c: string) => c !== 'ş' && c !== 'ı' && c !== '😀' && c !== '名'
+    expect(texteEcrivableConstatDde('Cœur – l’été… à  Noël', sait)).toBe('Cœur – l’été… à Noël')
+    // Repli : signe retiré, puis petite table ; en dernier recours seulement, le caractère est retiré.
+    expect(texteEcrivableConstatDde('ışık 😀 名 fin', sait)).toBe('isik fin')
+  })
+
+  it('réponse trop longue pour sa case : le document est créé, et les champs coupés sont rendus', async () => {
+    const long = 'Compagnie Fictive d’Assurances Mutuelles du Grand Ouest et du Centre'
+    const { octets, coupes } = await remplirConstatDde(MODELE, {
+      A_nom: 'Camille Exemple', A_assureur: long, A_agent: 'Cabinet de courtage fictif Exemple et Associés', B_contrat: 'CONTRAT-0000-1111-2222-3333-4444-5555', rech: 'oui', rechqui: 'x'.repeat(100),
+      // Zone de plusieurs lignes, texte court : rien n'est coupé.
+      adresse: '12 rue Fictive, 75000 Paris',
+    })
+    expect(coupes).toEqual(['A_assureur', 'A_agent', 'B_contrat', 'rechqui'])
+    const [page] = await lirePdf(octets)
+    expect(trouver(page, 'Compagnie Fictive')).toBeDefined()
+    expect(trouver(page, long)).toBeUndefined()
   }, 60_000)
 
   it('modèle illisible ou signature illisible : un code, jamais la valeur saisie', async () => {

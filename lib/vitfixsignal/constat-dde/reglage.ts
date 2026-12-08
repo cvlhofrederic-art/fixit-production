@@ -8,8 +8,11 @@
 
 export const ADRESSE_CONSTAT_DDE_MIN = 10
 export const ADRESSE_CONSTAT_DDE_MAX = 200
-/** Aucun caractère de contrôle : l'adresse tient sur une ligne (même règle que la contrainte de la base). */
-const SANS_CONTROLE = /^[^\u0000-\u001f\u007f-\u009f]*$/
+/**
+ * Aucun caractère de contrôle ni séparateur de ligne ou de paragraphe Unicode (U+2028, U+2029 : correction du
+ * 08/12/2026) : l'adresse tient sur une ligne, dans le navigateur, dans la route et dans la base.
+ */
+const SANS_CONTROLE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/
 
 /** Colonnes du réglage sur signalements_qr_cabinets ; absentes tant que la migration 20261207d manque. */
 export const COLONNES_CONSTAT_DDE_QR = 'constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'

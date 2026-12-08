@@ -59,7 +59,7 @@ const CELLULES_DATE: readonly Point[] = [[93.2, 105.7], [105.7, 118.2], [118.2, 
 const SIGNATURES_X: Readonly<Record<PartieConstatDde, number>> = { A: 272, B: 418 }
 
 export type OperationConstatDde =
-  | { genre: 'texte'; zone: string; texte: string; dx: number }
+  | { genre: 'texte'; cle: string; zone: string; texte: string; dx: number }
   | { genre: 'case'; groupe: string; valeur: string; dx: number }
   | { genre: 'date-sinistre'; jour: string; mois: string; annee: string }
   | { genre: 'date-signature'; texte: string }
@@ -98,7 +98,7 @@ export function planConstatDde(valeurs: ValeursConstatDde): OperationConstatDde[
       const date = dateFrConstatDde(texte)
       if (date) plan.push({ genre: 'date-signature', texte: date })
     } else if (ZONES_CONSTAT_DDE[nom]) {
-      plan.push({ genre: 'texte', zone: nom, texte, dx: partie === 'B' ? DECALAGE_B.texte : 0 })
+      plan.push({ genre: 'texte', cle: champ.cle, zone: nom, texte, dx: partie === 'B' ? DECALAGE_B.texte : 0 })
     }
   }
   return plan
@@ -107,32 +107,63 @@ export function planConstatDde(valeurs: ValeursConstatDde): OperationConstatDde[
 /** Signatures tracées à l'écran : image PNG (« data:image/png;base64,… ») par partie ; absente : la case reste vide. */
 export type SignaturesConstatDde = Partial<Record<PartieConstatDde, string | null>>
 
-/** Écriture de secours d'un caractère que la police du modèle ne saurait pas écrire ; les autres sont retirés. */
-const REMPLACEMENTS: Readonly<Record<string, string>> = { 'œ': 'oe', 'Œ': 'OE', '–': '-', '—': '-', '’': '\'', '‘': '\'', '…': '...' }
+/**
+ * Lettres sans décomposition Unicode que la police du modèle (Helvetica standard, jeu WinAnsi) ne sait pas écrire : leur
+ * lettre de base. Les lettres accentuées, elles, se décomposent (« Ş » = « S » + cédille) et n'ont pas besoin d'y figurer.
+ */
+const LETTRES_DE_BASE: Readonly<Record<string, string>> = {
+  'ı': 'i', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ŧ': 't', 'Ŧ': 'T', 'ŋ': 'n', 'Ŋ': 'N', 'ĸ': 'k',
+  'ĳ': 'ij', 'Ĳ': 'IJ', 'ŉ': '\'n', 'ſ': 's', 'ə': 'e', 'Ə': 'E',
+  // Tirets et apostrophes hors du jeu de la police.
+  '‐': '-', '‑': '-', '‒': '-', '―': '-', '−': '-', 'ʼ': '\'', '′': '\'',
+}
+const SIGNES_COMBINANTS = /\p{M}/gu
+
+/**
+ * Texte réduit à ce que la police du modèle sait écrire, sur une ligne. Un caractère refusé n'est jamais retiré en
+ * silence s'il a une écriture proche : il perd son signe (« Ş » devient « S », « ễ » devient « e »), ou prend sa lettre de
+ * base (« ı », « Ł », « đ »). Seul ce qui n'a aucune écriture latine (émoji, autre alphabet) est retiré, en dernier recours.
+ * `sait` dit si la police écrit ce caractère.
+ */
+export function texteEcrivableConstatDde(texte: string, sait: (caractere: string) => boolean): string {
+  const proche = (c: string): string => Array.from(c.normalize('NFD').replace(SIGNES_COMBINANTS, ''))
+    .map((b) => (sait(b) ? b : Array.from(LETTRES_DE_BASE[b] ?? '').filter(sait).join('')))
+    .join('')
+  return Array.from(texte.replace(/\s+/g, ' ')).map((c) => (sait(c) ? c : proche(c))).join('').replace(/\s+/g, ' ').trim()
+}
+
+/** Document produit : ses octets, et les questions dont la réponse n'a pas tenu dans sa case. */
+export interface DocumentConstatDde {
+  octets: Uint8Array
+  /** Clés des champs dont le texte est coupé dans le document (ordre des questions) ; vide : tout est écrit. */
+  coupes: string[]
+}
 
 /**
  * Remplit le modèle (ses trois exemplaires) avec les réponses et les signatures, dans le navigateur. Rend les octets du
- * PDF. Lève « constat_non_cree » (code seul) si le modèle ou une signature est illisible.
+ * PDF et la liste des réponses coupées (la case du modèle est plus courte que la saisie autorisée : l'écran le dit, pour
+ * que la personne raccourcisse ou complète à la main). Lève « constat_non_cree » (code seul) si le modèle ou une
+ * signature est illisible.
  */
 export async function remplirConstatDde(
   modele: ArrayBuffer | Uint8Array, valeurs: ValeursConstatDde, signatures: Readonly<SignaturesConstatDde> = {},
-): Promise<Uint8Array> {
+): Promise<DocumentConstatDde> {
   try {
     const { PDFDocument, PDFName, StandardFonts, rgb } = await import('pdf-lib')
     const doc = await PDFDocument.load(modele, { updateMetadata: false })
     const police = await doc.embedFont(StandardFonts.Helvetica)
     const encre = rgb(0.04, 0.16, 0.45)
 
-    /** Texte réduit à ce que la police du modèle sait écrire, sur une ligne. */
-    const propre = (texte: string): string => Array.from(texte.replace(/\s+/g, ' ')).map((c) => {
+    /** La police du modèle sait-elle écrire ce caractère ? (pdf-lib lève une erreur sinon : jamais d'échec du document.) */
+    const sait = (c: string): boolean => {
       try {
         police.encodeText(c)
-        return c
+        return true
       } catch {
-        // Caractère absent de la police (émoji, alphabet non latin) : remplacé ou retiré, jamais d'échec du document.
-        return REMPLACEMENTS[c] ?? ''
+        return false
       }
-    }).join('').replace(/\s+/g, ' ').trim()
+    }
+    const propre = (texte: string): string => texteEcrivableConstatDde(texte, sait)
     const largeur = (texte: string, taille: number): number => police.widthOfTextAtSize(texte, taille)
 
     const images: Partial<Record<PartieConstatDde, Awaited<ReturnType<typeof doc.embedPng>>>> = {}
@@ -141,9 +172,11 @@ export async function remplirConstatDde(
       if (image) images[partie] = await doc.embedPng(image)
     }
     const plan = planConstatDde(valeurs)
+    const coupes = new Set<string>()
 
     for (const page of doc.getPages()) {
-      const ecrire = (lignes: readonly Ligne[], brut: string, dx: number): void => {
+      /** Écrit le texte dans sa zone ; rend vrai s'il n'a pas tenu en entier (dernière ligne coupée). */
+      const ecrire = (lignes: readonly Ligne[], brut: string, dx: number): boolean => {
         let reste = propre(brut)
         for (let i = 0; i < lignes.length && reste; i++) {
           const [x1, x2, haut] = lignes[i]
@@ -169,10 +202,11 @@ export async function remplirConstatDde(
               }
             }
           }
-          if (!morceau) return
+          if (!morceau) return true
           page.drawText(morceau, { x: x1 + dx + 2, y: HAUTEUR - haut + 2, size: taille, font: police, color: encre })
           reste = reste.slice(morceau.length).trim()
         }
+        return reste !== ''
       }
       const cocher = ([cx, haut]: Point, dx: number): void => {
         const x = cx + dx
@@ -183,7 +217,7 @@ export async function remplirConstatDde(
 
       for (const operation of plan) {
         if (operation.genre === 'texte') {
-          ecrire(ZONES_CONSTAT_DDE[operation.zone], operation.texte, operation.dx)
+          if (ecrire(ZONES_CONSTAT_DDE[operation.zone], operation.texte, operation.dx)) coupes.add(operation.cle)
         } else if (operation.genre === 'case') {
           cocher(CASES_CONSTAT_DDE[operation.groupe][operation.valeur], operation.dx)
         } else if (operation.genre === 'date-sinistre') {
@@ -217,7 +251,7 @@ export async function remplirConstatDde(
     doc.setCreator(OUTIL)
     doc.setProducer(OUTIL)
     doc.catalog.delete(PDFName.of('Metadata'))
-    return await doc.save()
+    return { octets: await doc.save(), coupes: [...coupes] }
   } catch {
     // Jamais l'erreur d'origine : son message peut citer une valeur saisie (caractère refusé, image illisible).
     throw new Error('constat_non_cree')

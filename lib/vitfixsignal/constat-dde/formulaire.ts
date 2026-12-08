@@ -240,6 +240,15 @@ export const CHAMPS_CONSTAT_DDE: readonly ChampConstatDde[] = ETAPES_CONSTAT_DDE
 
 const CHAMP_PAR_CLE: ReadonlyMap<string, ChampConstatDde> = new Map(CHAMPS_CONSTAT_DDE.map((c) => [c.cle, c]))
 
+const ETAPE_PAR_CLE: ReadonlyMap<string, EtapeConstatDde> = new Map(ETAPES_CONSTAT_DDE.flatMap((e) => e.champs.map((c) => [c.cle, e] as const)))
+
+/** Nom d'une question pour l'écran : « étape : libellé » (les parties A et B ont les mêmes libellés) ; '' : clé inconnue. */
+export function libelleQuestionConstatDde(cle: string): string {
+  const champ = CHAMP_PAR_CLE.get(cle)
+  const etape = ETAPE_PAR_CLE.get(cle)
+  return champ && etape ? `${etape.titre} : ${champ.libelle}` : ''
+}
+
 /** Texte d'une réponse ('' : sans réponse, ou réponse d'un autre genre). */
 export const texteConstatDde = (valeurs: ValeursConstatDde, cle: string): string => {
   const v = valeurs[cle]
@@ -262,7 +271,7 @@ export function champVisibleConstatDde(champ: ChampConstatDde, valeurs: ValeursC
 export interface PreRemplissageConstatDde {
   /** Adresse de l'immeuble ('' : la copropriété n'en a pas). */
   adresseImmeuble: string
-  /** Nom du cabinet (syndic de l'immeuble). */
+  /** Nom du cabinet qui gère l'immeuble (syndic, ou administrateur provisoire). */
   cabinetNom: string
   /** Adresse du cabinet, saisie dans son réglage ('' : absente). */
   cabinetAdresse: string

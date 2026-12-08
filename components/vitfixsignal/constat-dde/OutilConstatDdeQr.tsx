@@ -10,9 +10,15 @@
 //   - RIEN n'est envoyé : ce composant n'appelle jamais le serveur ; le modèle et le code sont chargés avant, dès que la
 //     proposition s'affiche (chargementConstatDde.ts) ; si ce chargement avait échoué, le seul appel possible ici est le
 //     même fichier statique, sans donnée ;
-//   - les réponses sont enregistrées sur l'appareil seulement (stockage.ts), effacées automatiquement après 30 jours ;
-//     « Effacer mes réponses » est présent à chaque étape et après la création du document ; les signatures restent
-//     dans la page ouverte ;
+//   - les réponses sont enregistrées sur l'appareil seulement (stockage.ts), un constat par QR code, gardées 30 jours
+//     au plus après la dernière MODIFICATION d'une réponse (changer d'étape ou reprendre ne repousse rien) ;
+//     « Effacer mes réponses » (le constat de ce QR code) est présent à chaque étape et après la création du
+//     document ; les signatures restent dans la page ouverte ; le modèle du constat, qui n'est pas une donnée de la
+//     personne, reste en mémoire après l'effacement : créer un nouveau document n'émet toujours aucune requête ;
+//   - une réponse plus longue que sa case du modèle est coupée dans le document : l'écran du document nomme ces
+//     questions, pour que la personne raccourcisse ou complète à la main ;
+//   - le titre de l'écran reçoit le focus à l'ouverture de l'outil et à chaque changement d'étape (lecteurs d'écran,
+//     clavier) ; après « Retirer ma réponse », le focus va au premier choix de la question ;
 //   - rien n'est pré-coché ; une réponse à choix peut être retirée (« Retirer ma réponse ») ;
 //   - aucune valeur saisie ne passe dans la console, un message d'erreur, un attribut ou un nom de fichier : les
 //     erreurs sont attrapées et montrées à l'écran par un texte fixe ;
@@ -27,12 +33,14 @@ import { Bouton, Carte, Champ, ChoixCartes, Encadre } from '@/components/copropr
 import { CLASSES_LIEN_QR, CLASSES_SAISIE_QR, POLICE_TITRE_QR } from '@/components/vitfixsignal/apparence'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
 import {
-  ETAPES_CONSTAT_DDE, PARTIES_CONSTAT_DDE, casesConstatDde, champVisibleConstatDde, texteConstatDde, valeursInitialesConstatDde,
-  type ChampConstatDde, type ValeurConstatDde, type ValeursConstatDde,
+  ETAPES_CONSTAT_DDE, PARTIES_CONSTAT_DDE, casesConstatDde, champVisibleConstatDde, libelleQuestionConstatDde, texteConstatDde,
+  valeursInitialesConstatDde, type ChampConstatDde, type ValeurConstatDde, type ValeursConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/formulaire'
 import { chargerModeleConstatDde } from '@/lib/vitfixsignal/constat-dde/modele'
 import { NOM_FICHIER_CONSTAT_DDE, remplirConstatDde, type SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
-import { effacerConstatDde, enregistrerBrouillonConstatDde, lireBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
+import {
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, lireBrouillonConstatDde,
+} from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as T } from '@/lib/vitfixsignal/constat-dde/textes'
 
 export interface PropsOutilConstatDdeQr {
@@ -54,10 +62,11 @@ export interface PropsOutilConstatDdeQr {
 
 type Phase = 'aide' | 'questions' | 'document'
 type EtatDocument =
-  | { etat: 'attente' } | { etat: 'creation' } | { etat: 'pret'; url: string }
+  | { etat: 'attente' } | { etat: 'creation' } | { etat: 'pret'; url: string; coupes: readonly string[] }
   | { etat: 'erreur'; cause: 'modele' | 'creation' }
 
-const CLASSES_TITRE = `${POLICE_TITRE_QR} font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl`
+// « outline-none » : le titre reçoit le focus par programme (jamais par la touche Tab), comme le titre de l'espace.
+const CLASSES_TITRE = `${POLICE_TITRE_QR} font-black tracking-[-0.03em] text-xl text-[#0D0D0D] outline-none md:text-2xl`
 const DERNIERE_ETAPE = ETAPES_CONSTAT_DDE.length - 1
 
 /** Type de saisie et clavier du téléphone d'un champ de texte. */
@@ -79,6 +88,11 @@ interface PropsChampOutil {
 function ChampOutil({ champ, id, valeurs, onChange }: Readonly<PropsChampOutil>) {
   if (champ.type === 'choix') {
     const valeur = texteConstatDde(valeurs, champ.cle)
+    // Le lien disparaît avec la réponse : le focus va d'abord au premier choix de la question, pour ne pas se perdre.
+    const retirer = (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+      onChange(champ.cle, '')
+    }
     return (
       <div>
         <ChoixCartes
@@ -89,7 +103,7 @@ function ChampOutil({ champ, id, valeurs, onChange }: Readonly<PropsChampOutil>)
           onChange={(v) => onChange(champ.cle, v)}
         />
         {valeur !== '' && (
-          <button type="button" className={CLASSES_LIEN_QR} aria-label={`${T.etapes.retirerReponse} : ${champ.libelle}`} onClick={() => onChange(champ.cle, '')}>
+          <button type="button" className={CLASSES_LIEN_QR} aria-label={`${T.etapes.retirerReponse} : ${champ.libelle}`} onClick={retirer}>
             {T.etapes.retirerReponse}
           </button>
         )}
@@ -150,6 +164,13 @@ export default function OutilConstatDdeQr({
   const [effacement, setEffacement] = useState<'repos' | 'question' | 'fait' | 'incomplet'>('repos')
   const [doc, setDocument] = useState<EtatDocument>({ etat: 'attente' })
   const urlDocument = useRef<string | null>(null)
+  const titre = useRef<HTMLHeadingElement | null>(null)
+
+  // Le titre de l'écran reçoit le focus à l'ouverture de l'outil (proposition, « Reprendre ») et à chaque changement
+  // d'écran ou d'étape : un lecteur d'écran l'annonce, et le clavier repart du haut de l'écran.
+  useEffect(() => {
+    titre.current?.focus()
+  }, [phase, etape])
 
   const libererDocument = () => {
     if (urlDocument.current) URL.revokeObjectURL(urlDocument.current)
@@ -159,6 +180,7 @@ export default function OutilConstatDdeQr({
   useEffect(() => libererDocument, [])
 
   const enHaut = () => window.scrollTo({ top: 0 })
+  // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle).
   const garder = (v: ValeursConstatDde, e: number) => {
     setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v }))
     setEnCours(true)
@@ -175,12 +197,14 @@ export default function OutilConstatDdeQr({
     setEtape(e)
     setPhase('questions')
     setEffacement('repos')
-    garder(valeurs, e)
+    // L'étape est gardée sans toucher à la date de modification ; sans réponse modifiée, rien n'est enregistré.
+    setStockageRefuse(!enregistrerEtapeConstatDde(jeton, e))
     enHaut()
   }
 
   const effacer = () => {
-    const complet = effacerConstatDde()
+    // Le constat de ce QR code seulement ; le modèle, qui n'est pas une donnée de la personne, reste en mémoire.
+    const complet = effacerConstatDde(jeton)
     libererDocument()
     setValeurs(initiales())
     setSignatures({})
@@ -207,10 +231,10 @@ export default function OutilConstatDdeQr({
       return setDocument({ etat: 'erreur', cause: 'modele' })
     }
     try {
-      const octets = await remplirConstatDde(modele, valeurs, signatures)
+      const { octets, coupes } = await remplirConstatDde(modele, valeurs, signatures)
       const url = URL.createObjectURL(new Blob([octets as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }))
       urlDocument.current = url
-      setDocument({ etat: 'pret', url })
+      setDocument({ etat: 'pret', url, coupes })
     } catch {
       // Même règle : aucune valeur saisie ne sort de la page par un message d'erreur.
       setDocument({ etat: 'erreur', cause: 'creation' })
@@ -249,7 +273,7 @@ export default function OutilConstatDdeQr({
     return (
       <div>
         <Bouton variante="discret" icone="retour" onClick={onRetour}>{retour === 'confirmation' ? T.aide.retour : T.aide.retourSignalement}</Bouton>
-        <h2 className={`${CLASSES_TITRE} mb-4 mt-3`}>{T.aide.titre}</h2>
+        <h2 ref={titre} tabIndex={-1} className={`${CLASSES_TITRE} mb-4 mt-3`}>{T.aide.titre}</h2>
         {mentionLogo('mb-4')}
         {annonces}
         <Carte>
@@ -276,7 +300,7 @@ export default function OutilConstatDdeQr({
   if (phase === 'document') {
     return (
       <div>
-        <h2 className={`${CLASSES_TITRE} mb-4`}>{T.document.titre}</h2>
+        <h2 ref={titre} tabIndex={-1} className={`${CLASSES_TITRE} mb-4`}>{T.document.titre}</h2>
         {annonces}
         <Carte>
           <p className="text-base text-[#333333]">{T.document.intro}</p>
@@ -291,6 +315,11 @@ export default function OutilConstatDdeQr({
             {doc.etat === 'pret' && (
               <>
                 <Encadre ton="succes" role="status">{T.document.pret}</Encadre>
+                {doc.coupes.length > 0 && (
+                  <Encadre ton="avertissement" role="alert">
+                    {remplir(T.document.coupes, { liste: doc.coupes.map((cle) => `« ${libelleQuestionConstatDde(cle)} »`).join(', ') })}
+                  </Encadre>
+                )}
                 <Bouton variante="principal" icone="documents" href={doc.url} download={NOM_FICHIER_CONSTAT_DDE}>{T.document.telecharger}</Bouton>
                 <p className="text-base text-[#333333]">{remplir(T.document.transmettre, jetons)}</p>
                 <p className="text-base font-semibold text-[#0D0D0D]">{T.document.apresTransmission}</p>
@@ -313,7 +342,7 @@ export default function OutilConstatDdeQr({
   return (
     <div>
       <p className="text-sm text-[#555555]">{remplir(T.etapes.progression, { n: etape + 1, total: ETAPES_CONSTAT_DDE.length })}</p>
-      <h2 className={`${CLASSES_TITRE} mb-4 mt-1`}>{courante.titre}</h2>
+      <h2 ref={titre} tabIndex={-1} className={`${CLASSES_TITRE} mb-4 mt-1`}>{courante.titre}</h2>
       {annonces}
       <Carte>
         {courante.intro && <p className="mb-4 text-base text-[#333333]">{courante.intro}</p>}
@@ -327,7 +356,7 @@ export default function OutilConstatDdeQr({
               <p className="text-sm text-[#555555]">{T.signature.aide}</p>
               {PARTIES_CONSTAT_DDE.map((partie) => (
                 <SignatureConstatDdeQr
-                  key={partie} partie={partie} signee={Boolean(signatures[partie])}
+                  key={partie} partie={partie} signee={Boolean(signatures[partie])} image={signatures[partie] ?? null}
                   onChange={(image) => setSignatures((s) => ({ ...s, [partie]: image }))}
                 />
               ))}

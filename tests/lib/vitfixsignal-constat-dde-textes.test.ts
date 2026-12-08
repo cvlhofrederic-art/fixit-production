@@ -48,10 +48,32 @@ describe('constat dégât des eaux : textes', () => {
     expect(T.proposition.autreSinistre).toContain('ne convient pas')
   })
 
-  it('l’effacement automatique annoncé est celui que le stockage applique', () => {
+  it('la durée annoncée est celle que le stockage applique, et le texte dit ce qui se passe vraiment', () => {
     expect(JOURS_ANNONCES_CONSTAT_DDE).toBe(DUREE_CONSTAT_DDE_JOURS)
-    expect(T.reprise.texte).toContain('{jours} jours sans modification')
-    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('effacées automatiquement après {jours} jours sans modification')
+    // Corrections du 08/12/2026 : la purge n'a lieu qu'à l'ouverture d'une page de signalement, et le navigateur peut
+    // effacer plus tôt ; aucun texte ne promet un effacement « automatique après 30 jours ».
+    const exact = 'Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt.'
+    expect(T.reprise.texte).toContain(exact)
+    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain(exact)
+    for (const t of TOUS) expect(t).not.toMatch(/effacées? automatiquement|sans modification/)
+  })
+
+  it('le cabinet « gère l’immeuble » : jamais « syndic de l’immeuble » (il peut être administrateur provisoire)', () => {
+    expect(T.aide.mentionLogo.startsWith('Outil mis à disposition par {cabinet}, qui gère l’immeuble. ')).toBe(true)
+    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('et {cabinet}, qui gère l’immeuble, si les parties communes sont concernées.')
+    // « syndic » ne reste que là où c'est la rubrique du modèle : « syndic ou gérant », rubrique « syndic ».
+    for (const t of TOUS) expect(t).not.toMatch(/syndic de l[’']immeuble/i)
+    for (const t of feuilles(T)) {
+      for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant|rubrique « syndic »/i)
+    }
+  })
+
+  it('après l’effacement : le PDF déjà téléchargé reste sur le téléphone, à supprimer soi-même', () => {
+    expect(T.effacement.fait).toBe('Vos réponses ont été effacées de ce téléphone. Si vous avez téléchargé le constat, le fichier PDF reste dans les téléchargements de votre téléphone : supprimez-le vous-même.')
+  })
+
+  it('réponses coupées dans le document : l’avertissement nomme les questions', () => {
+    expect(T.document.coupes).toBe('Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.')
   })
 
   it('le cabinet peut être concerné et ne voit rien ; son logo ne vaut pas avis', () => {
@@ -66,6 +88,6 @@ describe('constat dégât des eaux : textes', () => {
 
   it('les seuls jetons à remplir sont connus', () => {
     const jetons = new Set(TOUS.flatMap((t) => t.match(/\{[a-zA-Z]+\}/g) ?? []))
-    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{n}', '{partie}', '{preRempli}', '{total}'])
+    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{total}'])
   })
 })

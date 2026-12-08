@@ -3,7 +3,11 @@
 // TOUS LES TEXTES DE CE FICHIER SONT DES PROPOSITIONS (relecture juridique du 07/12/2026, décision R8) : ils restent à
 // valider par le référent métier puis par le cabinet avant la mise en ligne, et l'écran qui les porte est un brouillon
 // soumis pour accord. Ils reprennent la section 3 de la relecture (carte de confirmation, page d'aide), adaptés au cas
-// de l'incendie (texte unique, R2) et à l'effacement automatique à 30 jours (R5).
+// de l'incendie (texte unique, R2) et à la durée de garde de 30 jours (R5). Corrections du 08/12/2026 après relecture
+// indépendante, elles aussi des propositions : durée de garde dite telle qu'elle s'applique (purge à l'ouverture d'une
+// page de signalement, navigateur qui peut effacer plus tôt), cabinet « qui gère l'immeuble » (il peut être
+// administrateur provisoire et non syndic ; « syndic ou gérant » ne reste que là où c'est la rubrique du modèle),
+// avertissement des réponses coupées dans le document, rappel du PDF téléchargé après l'effacement.
 // Règles de fond tenues par tests/lib/vitfixsignal-constat-dde-textes.test.ts :
 //   - le nom de la convention entre assureurs n'apparaît nulle part, ni aucun seuil : son édition en vigueur n'a pas
 //     été lue (relecture, section 7) ;
@@ -27,7 +31,7 @@ export const TEXTES_CONSTAT_DDE = {
   /** Carte de la page du QR code quand un constat est resté en cours sur l'appareil. */
   reprise: {
     titre: 'Un constat amiable est en cours sur ce téléphone',
-    texte: 'Vos réponses sont enregistrées sur ce téléphone seulement. Elles sont effacées automatiquement après {jours} jours sans modification.',
+    texte: 'Vos réponses sont enregistrées sur ce téléphone seulement. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt.',
     reprendre: 'Reprendre le constat',
     effacer: 'Effacer mes réponses',
   },
@@ -37,7 +41,7 @@ export const TEXTES_CONSTAT_DDE = {
     retourSignalement: 'Retour au signalement',
     titre: 'Préparer le constat amiable dégât des eaux',
     // Écrite pour le document dans la relecture (section 2) ; le logo ne paraît que sur la page : elle l'accompagne ici.
-    mentionLogo: 'Outil mis à disposition par {cabinet}, syndic de l’immeuble. {cabinet} ne remplit pas le constat, ne le vérifie pas, ne le signe pas et n’en reçoit pas copie. Son logo ne vaut ni accord ni avis sur les causes du sinistre.',
+    mentionLogo: 'Outil mis à disposition par {cabinet}, qui gère l’immeuble. {cabinet} ne remplit pas le constat, ne le vérifie pas, ne le signe pas et n’en reçoit pas copie. Son logo ne vaut ni accord ni avis sur les causes du sinistre.',
     sections: [
       {
         titre: 'Quand déclarer ?',
@@ -48,7 +52,7 @@ export const TEXTES_CONSTAT_DDE = {
       {
         titre: 'Le constat amiable',
         paragraphes: [
-          'C’est un document facultatif qui décrit le dégât des eaux. Chaque personne concernée le remplit et le signe : vous, votre voisin, votre propriétaire si vous êtes locataire, et le syndic de l’immeuble ({cabinet}) si les parties communes sont concernées. Il n’existe pas de modèle officiel : votre assureur peut demander le sien.',
+          'C’est un document facultatif qui décrit le dégât des eaux. Chaque personne concernée le remplit et le signe : vous, votre voisin, votre propriétaire si vous êtes locataire, et {cabinet}, qui gère l’immeuble, si les parties communes sont concernées. Il n’existe pas de modèle officiel : votre assureur peut demander le sien.',
           'Locataire, prévenez aussi votre propriétaire.',
         ],
       },
@@ -71,7 +75,7 @@ export const TEXTES_CONSTAT_DDE = {
         paragraphes: [
           'L’outil prépare un document sur votre téléphone. Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix. C’est vous qui transmettez le document. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
           '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
-          'Vos réponses restent enregistrées sur ce téléphone, sauf les signatures. Elles sont effacées automatiquement après {jours} jours sans modification, ou tout de suite avec le bouton « Effacer mes réponses ». Elles peuvent contenir les coordonnées de votre voisin : effacez-les une fois le constat transmis.',
+          'Vos réponses restent enregistrées sur ce téléphone, sauf les signatures. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Vous pouvez les effacer tout de suite avec le bouton « Effacer mes réponses ». Elles peuvent contenir les coordonnées de votre voisin : effacez-les une fois le constat transmis.',
           '{preRempli}',
         ],
       },
@@ -106,10 +110,10 @@ export const TEXTES_CONSTAT_DDE = {
   },
   effacement: {
     bouton: 'Effacer mes réponses',
-    question: 'Effacer toutes vos réponses et les signatures de ce téléphone ? Cette action ne peut pas être annulée.',
+    question: 'Effacer de ce téléphone toutes vos réponses à ce constat et les signatures ? Cette action ne peut pas être annulée.',
     confirmer: 'Oui, effacer',
     annuler: 'Non, garder mes réponses',
-    fait: 'Vos réponses ont été effacées de ce téléphone.',
+    fait: 'Vos réponses ont été effacées de ce téléphone. Si vous avez téléchargé le constat, le fichier PDF reste dans les téléchargements de votre téléphone : supprimez-le vous-même.',
     incomplet: 'Vos réponses n’ont pas pu être effacées de ce téléphone. Effacez les données du site dans les réglages de votre navigateur.',
   },
   document: {
@@ -120,7 +124,9 @@ export const TEXTES_CONSTAT_DDE = {
     pret: 'Le document est prêt. Il est sur votre téléphone seulement : rien n’a été envoyé.',
     telecharger: 'Télécharger le constat (PDF)',
     recreer: 'Créer de nouveau le document',
-    transmettre: 'C’est vous qui le transmettez : à votre assureur, à l’autre partie, et à {cabinet} pour l’exemplaire du syndic. Vous pouvez l’imprimer pour le signer à la main.',
+    /** Avertissement quand une réponse ne tient pas dans sa case du modèle ; {liste} : les questions concernées. */
+    coupes: 'Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.',
+    transmettre: 'C’est vous qui le transmettez : à votre assureur, à l’autre partie, et à {cabinet} pour l’exemplaire destiné au syndic ou au gérant de l’immeuble. Vous pouvez l’imprimer pour le signer à la main.',
     apresTransmission: 'Une fois le constat transmis, effacez vos réponses de ce téléphone.',
     modifier: 'Modifier mes réponses',
   },
