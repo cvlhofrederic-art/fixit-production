@@ -1,0 +1,902 @@
+{
+  "_": "Base géographique du concelho de Ponte de Lima, relevée le 06/12/2026. Non lue à l'exécution : référence des données de la grille (CITIES['ponte-de-lima'] dans lib/data/seo-pages-data.ts, dont les 41 freguesias) et des contrôles (tests/seo/pt-ponte-de-lima.test.tsx). Aucune page par freguesia ni par lugar (doorway, bourrage) ; ces noms servent à vérifier qu'un lieu est bien dans le concelho. Les 1403 lugares relevés (CTT par codigo-postal.pt et antoniocampos, OpenStreetMap) restent hors du dépôt public, la base des codes postaux étant propriété des CTT : ici leurs comptes, leurs sources et les points à vérifier.",
+  "concelho": "Ponte de Lima",
+  "slug": "ponte-de-lima",
+  "distrito": "Viana do Castelo",
+  "nuts_iii": "Alto Minho",
+  "data_verificacao": "2026-12-06",
+  "populacao_2021": 41164,
+  "area_km2": 320.25,
+  "fontes": [
+    "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip",
+    "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf",
+    "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/ponte-de-lima/",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=1607&lang=PT",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=160701,160703,160704,160707,160708,160709,160710,160713,160714,160716,160717,160718,160719,160721,160724,160726,160727,160728,160729,160734,160737,160739,160740,160742,160743,160744,160745,160746,160747,160750,160752,160753,160754,160755,160756,160757,160758,160759,160760&Dim3=T&Dim4=T&lang=PT",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2011&Dim2=160701,160702,160703,160704,160705,160706,160707,160708,160709,160710,160711,160712,160713,160714,160715,160716,160717,160718,160719,160720,160721,160722,160723,160724,160725,160726,160727,160728,160729,160730,160731,160732,160733,160734,160735,160736,160737,160738,160739,160740,160741,160742,160743,160744,160745,160746,160747,160748,160749,160750,160751&Dim3=T&lang=PT"
+  ],
+  "notas": [
+    "41 freguesias atuais (CAOP2025, DGT 31-12-2025; Portal Autárquico DGAL). 39 entre 2013 e 2025; 51 antes de 2013.",
+    "Lei n.º 25-A/2025: única linha de Ponte de Lima = Associação de Freguesias do Vale do Neiva -> Gaifar, Sandiães, Vilar das Almas repostas.",
+    "populacao_2021: INE Censos 2021 (geografia de 2021). Gaifar, Sandiães e Vilar das Almas não têm valor próprio em 2021: a Associação de freguesias do Vale do Neiva (160754) tinha 903 habitantes.",
+    "Nomes das uniões tal como na CAOP2025; a designação jurídica completa ('União das Freguesias de ...') não foi verificada no anexo da Lei n.º 11-A/2013.",
+    "População do concelho: 41164 (INE 2021). Superfície: 320,25 km² (CAOP2025)."
+  ],
+  "fontes_factos": {
+    "clima": "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_PONTE_DE_LIMA_ESCOLA_AGRARIA.pdf (normal 1991-2020, estação 615, série híbrida, versão 1.0 de 2024)",
+    "historia": "https://www.cm-pontedelima.pt/visitar/ponte-de-lima (foral de 4 de março de 1125, muralhas e nove torres, das quais restam duas, ponte, casas senhoriais)",
+    "turihab": "https://solaresdeportugal.pt/en/about-us (TURIHAB, fundada em 1983, sede em Ponte de Lima, marca Solares de Portugal)",
+    "lagoas": [
+      "https://lagoas.cm-pontedelima.pt/area-protegida/figuras-e-estatutos-de-protecao",
+      "https://lagoas.cm-pontedelima.pt/area-protegida/caracteristicas-biogeograficas",
+      "https://vlex.pt/vid/regulamento-n-274-2025-1072440311 (Regulamento n.º 274/2025, DR n.º 39, 2.ª série, 25/02/2025)"
+    ],
+    "serra_d_arga": "https://www.agroportal.pt/?p=729084 (Lusa, 17/11/2021: cerca de 8 % da serra em Ponte de Lima)",
+    "coordenadas": "https://www.openstreetmap.org/node/25278432"
+  },
+  "freguesias_atuais": [
+    {
+      "nome": "Anais",
+      "dicofre": "160701",
+      "antigas": [
+        "Anais"
+      ],
+      "populacao_2021": 1027,
+      "area_km2": 8.06,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Arca e Ponte de Lima",
+      "dicofre": "160752",
+      "antigas": [
+        "Arca",
+        "Ponte de Lima"
+      ],
+      "populacao_2021": 3925,
+      "area_km2": 4.01,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Arcozelo",
+      "dicofre": "160704",
+      "antigas": [
+        "Arcozelo"
+      ],
+      "populacao_2021": 3562,
+      "area_km2": 12.08,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Ardegão, Freixo e Mato",
+      "dicofre": "160753",
+      "antigas": [
+        "Ardegão",
+        "Freixo",
+        "Mato"
+      ],
+      "populacao_2021": 1551,
+      "area_km2": 10.72,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Bárrio e Cepões",
+      "dicofre": "160755",
+      "antigas": [
+        "Bárrio",
+        "Cepões"
+      ],
+      "populacao_2021": 786,
+      "area_km2": 9.71,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Beiral do Lima",
+      "dicofre": "160707",
+      "antigas": [
+        "Beiral do Lima"
+      ],
+      "populacao_2021": 500,
+      "area_km2": 8,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Bertiandos",
+      "dicofre": "160708",
+      "antigas": [
+        "Bertiandos"
+      ],
+      "populacao_2021": 360,
+      "area_km2": 2.27,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Boalhosa",
+      "dicofre": "160709",
+      "antigas": [
+        "Boalhosa"
+      ],
+      "populacao_2021": 117,
+      "area_km2": 2.19,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Brandara",
+      "dicofre": "160710",
+      "antigas": [
+        "Brandara"
+      ],
+      "populacao_2021": 420,
+      "area_km2": 2.58,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Cabaços e Fojo Lobal",
+      "dicofre": "160756",
+      "antigas": [
+        "Cabaços",
+        "Fojo Lobal"
+      ],
+      "populacao_2021": 818,
+      "area_km2": 9.27,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Cabração e Moreira do Lima",
+      "dicofre": "160757",
+      "antigas": [
+        "Cabração",
+        "Moreira do Lima"
+      ],
+      "populacao_2021": 899,
+      "area_km2": 27.34,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Calheiros",
+      "dicofre": "160713",
+      "antigas": [
+        "Calheiros"
+      ],
+      "populacao_2021": 930,
+      "area_km2": 8.5,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Calvelo",
+      "dicofre": "160714",
+      "antigas": [
+        "Calvelo"
+      ],
+      "populacao_2021": 617,
+      "area_km2": 5.26,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Correlhã",
+      "dicofre": "160716",
+      "antigas": [
+        "Correlhã"
+      ],
+      "populacao_2021": 2787,
+      "area_km2": 8.66,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Estorãos",
+      "dicofre": "160717",
+      "antigas": [
+        "Estorãos"
+      ],
+      "populacao_2021": 408,
+      "area_km2": 16.21,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Facha",
+      "dicofre": "160718",
+      "antigas": [
+        "Facha"
+      ],
+      "populacao_2021": 1390,
+      "area_km2": 15.31,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Feitosa",
+      "dicofre": "160719",
+      "antigas": [
+        "Feitosa"
+      ],
+      "populacao_2021": 1865,
+      "area_km2": 2.69,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Fontão",
+      "dicofre": "160721",
+      "antigas": [
+        "Fontão"
+      ],
+      "populacao_2021": 1090,
+      "area_km2": 4.83,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Fornelos e Queijada",
+      "dicofre": "160758",
+      "antigas": [
+        "Fornelos",
+        "Queijada"
+      ],
+      "populacao_2021": 1869,
+      "area_km2": 13.01,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Friastelas",
+      "dicofre": "160724",
+      "antigas": [
+        "Friastelas"
+      ],
+      "populacao_2021": 430,
+      "area_km2": 3.92,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Gaifar",
+      "dicofre": "160761",
+      "antigas": [
+        "Gaifar"
+      ],
+      "populacao_2021": null,
+      "area_km2": 2.29,
+      "reposta_2025": true,
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Gandra",
+      "dicofre": "160726",
+      "antigas": [
+        "Gandra"
+      ],
+      "populacao_2021": 1065,
+      "area_km2": 3.48,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Gemieira",
+      "dicofre": "160727",
+      "antigas": [
+        "Gemieira"
+      ],
+      "populacao_2021": 602,
+      "area_km2": 4.19,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Gondufe",
+      "dicofre": "160728",
+      "antigas": [
+        "Gondufe"
+      ],
+      "populacao_2021": 421,
+      "area_km2": 5.46,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Labruja",
+      "dicofre": "160729",
+      "antigas": [
+        "Labruja"
+      ],
+      "populacao_2021": 383,
+      "area_km2": 14.03,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Labrujó, Rendufe e Vilar do Monte",
+      "dicofre": "160759",
+      "antigas": [
+        "Labrujó",
+        "Rendufe",
+        "Vilar do Monte"
+      ],
+      "populacao_2021": 315,
+      "area_km2": 11.79,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Navió e Vitorino dos Piães",
+      "dicofre": "160760",
+      "antigas": [
+        "Navió",
+        "Vitorino dos Piães"
+      ],
+      "populacao_2021": 1544,
+      "area_km2": 13.6,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Poiares",
+      "dicofre": "160734",
+      "antigas": [
+        "Poiares"
+      ],
+      "populacao_2021": 737,
+      "area_km2": 7.44,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Rebordões (Santa Maria)",
+      "dicofre": "160744",
+      "antigas": [
+        "Rebordões (Santa Maria)"
+      ],
+      "populacao_2021": 969,
+      "area_km2": 7.07,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Rebordões (Souto)",
+      "dicofre": "160747",
+      "antigas": [
+        "Rebordões (Souto)"
+      ],
+      "populacao_2021": 1011,
+      "area_km2": 7.41,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Refóios do Lima",
+      "dicofre": "160737",
+      "antigas": [
+        "Refóios do Lima"
+      ],
+      "populacao_2021": 1978,
+      "area_km2": 16.45,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Ribeira",
+      "dicofre": "160739",
+      "antigas": [
+        "Ribeira"
+      ],
+      "populacao_2021": 1846,
+      "area_km2": 8.83,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Sá",
+      "dicofre": "160740",
+      "antigas": [
+        "Sá"
+      ],
+      "populacao_2021": 343,
+      "area_km2": 2.8,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Sandiães",
+      "dicofre": "160762",
+      "antigas": [
+        "Sandiães"
+      ],
+      "populacao_2021": null,
+      "area_km2": 3.31,
+      "reposta_2025": true,
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Santa Comba",
+      "dicofre": "160742",
+      "antigas": [
+        "Santa Comba"
+      ],
+      "populacao_2021": 591,
+      "area_km2": 1.5,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Santa Cruz do Lima",
+      "dicofre": "160743",
+      "antigas": [
+        "Santa Cruz do Lima"
+      ],
+      "populacao_2021": 401,
+      "area_km2": 2.23,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "São Pedro d'Arcos",
+      "dicofre": "160703",
+      "antigas": [
+        "São Pedro d'Arcos"
+      ],
+      "populacao_2021": 602,
+      "area_km2": 15.05,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Seara",
+      "dicofre": "160745",
+      "antigas": [
+        "Seara"
+      ],
+      "populacao_2021": 694,
+      "area_km2": 3.63,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Serdedelo",
+      "dicofre": "160746",
+      "antigas": [
+        "Serdedelo"
+      ],
+      "populacao_2021": 429,
+      "area_km2": 5.95,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Vilar das Almas",
+      "dicofre": "160763",
+      "antigas": [
+        "Vilar das Almas"
+      ],
+      "populacao_2021": null,
+      "area_km2": 4.67,
+      "reposta_2025": true,
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Vitorino das Donas",
+      "dicofre": "160750",
+      "antigas": [
+        "Vitorino das Donas"
+      ],
+      "populacao_2021": 979,
+      "area_km2": 4.47,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    }
+  ],
+  "antigas_freguesias": [
+    {
+      "nome": "Anais",
+      "freguesia_atual": "Anais",
+      "dicofre_2011": "160701",
+      "populacao_2011": 1073
+    },
+    {
+      "nome": "Arca",
+      "freguesia_atual": "Arca e Ponte de Lima",
+      "dicofre_2011": "160702",
+      "populacao_2011": 885
+    },
+    {
+      "nome": "São Pedro d'Arcos",
+      "freguesia_atual": "São Pedro d'Arcos",
+      "dicofre_2011": "160703",
+      "populacao_2011": 640,
+      "nota": "designada 'Arcos' nos dados INE dos Censos 2011"
+    },
+    {
+      "nome": "Arcozelo",
+      "freguesia_atual": "Arcozelo",
+      "dicofre_2011": "160704",
+      "populacao_2011": 3734
+    },
+    {
+      "nome": "Ardegão",
+      "freguesia_atual": "Ardegão, Freixo e Mato",
+      "dicofre_2011": "160705",
+      "populacao_2011": 233
+    },
+    {
+      "nome": "Bárrio",
+      "freguesia_atual": "Bárrio e Cepões",
+      "dicofre_2011": "160706",
+      "populacao_2011": 359
+    },
+    {
+      "nome": "Beiral do Lima",
+      "freguesia_atual": "Beiral do Lima",
+      "dicofre_2011": "160707",
+      "populacao_2011": 558
+    },
+    {
+      "nome": "Bertiandos",
+      "freguesia_atual": "Bertiandos",
+      "dicofre_2011": "160708",
+      "populacao_2011": 414
+    },
+    {
+      "nome": "Boalhosa",
+      "freguesia_atual": "Boalhosa",
+      "dicofre_2011": "160709",
+      "populacao_2011": 163
+    },
+    {
+      "nome": "Brandara",
+      "freguesia_atual": "Brandara",
+      "dicofre_2011": "160710",
+      "populacao_2011": 442
+    },
+    {
+      "nome": "Cabaços",
+      "freguesia_atual": "Cabaços e Fojo Lobal",
+      "dicofre_2011": "160711",
+      "populacao_2011": 671
+    },
+    {
+      "nome": "Cabração",
+      "freguesia_atual": "Cabração e Moreira do Lima",
+      "dicofre_2011": "160712",
+      "populacao_2011": 118
+    },
+    {
+      "nome": "Calheiros",
+      "freguesia_atual": "Calheiros",
+      "dicofre_2011": "160713",
+      "populacao_2011": 991
+    },
+    {
+      "nome": "Calvelo",
+      "freguesia_atual": "Calvelo",
+      "dicofre_2011": "160714",
+      "populacao_2011": 685
+    },
+    {
+      "nome": "Cepões",
+      "freguesia_atual": "Bárrio e Cepões",
+      "dicofre_2011": "160715",
+      "populacao_2011": 562
+    },
+    {
+      "nome": "Correlhã",
+      "freguesia_atual": "Correlhã",
+      "dicofre_2011": "160716",
+      "populacao_2011": 2936
+    },
+    {
+      "nome": "Estorãos",
+      "freguesia_atual": "Estorãos",
+      "dicofre_2011": "160717",
+      "populacao_2011": 464
+    },
+    {
+      "nome": "Facha",
+      "freguesia_atual": "Facha",
+      "dicofre_2011": "160718",
+      "populacao_2011": 1529
+    },
+    {
+      "nome": "Feitosa",
+      "freguesia_atual": "Feitosa",
+      "dicofre_2011": "160719",
+      "populacao_2011": 1363
+    },
+    {
+      "nome": "Fojo Lobal",
+      "freguesia_atual": "Cabaços e Fojo Lobal",
+      "dicofre_2011": "160720",
+      "populacao_2011": 280
+    },
+    {
+      "nome": "Fontão",
+      "freguesia_atual": "Fontão",
+      "dicofre_2011": "160721",
+      "populacao_2011": 1101
+    },
+    {
+      "nome": "Fornelos",
+      "freguesia_atual": "Fornelos e Queijada",
+      "dicofre_2011": "160722",
+      "populacao_2011": 1638
+    },
+    {
+      "nome": "Freixo",
+      "freguesia_atual": "Ardegão, Freixo e Mato",
+      "dicofre_2011": "160723",
+      "populacao_2011": 1209
+    },
+    {
+      "nome": "Friastelas",
+      "freguesia_atual": "Friastelas",
+      "dicofre_2011": "160724",
+      "populacao_2011": 450
+    },
+    {
+      "nome": "Gaifar",
+      "freguesia_atual": "Gaifar",
+      "dicofre_2011": "160725",
+      "populacao_2011": 266,
+      "nota": "2013-2025: Associação de Freguesias do Vale do Neiva; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Gandra",
+      "freguesia_atual": "Gandra",
+      "dicofre_2011": "160726",
+      "populacao_2011": 1108
+    },
+    {
+      "nome": "Gemieira",
+      "freguesia_atual": "Gemieira",
+      "dicofre_2011": "160727",
+      "populacao_2011": 598
+    },
+    {
+      "nome": "Gondufe",
+      "freguesia_atual": "Gondufe",
+      "dicofre_2011": "160728",
+      "populacao_2011": 450
+    },
+    {
+      "nome": "Labruja",
+      "freguesia_atual": "Labruja",
+      "dicofre_2011": "160729",
+      "populacao_2011": 439
+    },
+    {
+      "nome": "Labrujó",
+      "freguesia_atual": "Labrujó, Rendufe e Vilar do Monte",
+      "dicofre_2011": "160730",
+      "populacao_2011": 127
+    },
+    {
+      "nome": "Mato",
+      "freguesia_atual": "Ardegão, Freixo e Mato",
+      "dicofre_2011": "160731",
+      "populacao_2011": 312
+    },
+    {
+      "nome": "Moreira do Lima",
+      "freguesia_atual": "Cabração e Moreira do Lima",
+      "dicofre_2011": "160732",
+      "populacao_2011": 869
+    },
+    {
+      "nome": "Navió",
+      "freguesia_atual": "Navió e Vitorino dos Piães",
+      "dicofre_2011": "160733",
+      "populacao_2011": 231
+    },
+    {
+      "nome": "Poiares",
+      "freguesia_atual": "Poiares",
+      "dicofre_2011": "160734",
+      "populacao_2011": 775
+    },
+    {
+      "nome": "Ponte de Lima",
+      "freguesia_atual": "Arca e Ponte de Lima",
+      "dicofre_2011": "160735",
+      "populacao_2011": 2871
+    },
+    {
+      "nome": "Queijada",
+      "freguesia_atual": "Fornelos e Queijada",
+      "dicofre_2011": "160736",
+      "populacao_2011": 274
+    },
+    {
+      "nome": "Refóios do Lima",
+      "freguesia_atual": "Refóios do Lima",
+      "dicofre_2011": "160737",
+      "populacao_2011": 2169
+    },
+    {
+      "nome": "Rendufe",
+      "freguesia_atual": "Labrujó, Rendufe e Vilar do Monte",
+      "dicofre_2011": "160738",
+      "populacao_2011": 184
+    },
+    {
+      "nome": "Ribeira",
+      "freguesia_atual": "Ribeira",
+      "dicofre_2011": "160739",
+      "populacao_2011": 1902
+    },
+    {
+      "nome": "Sá",
+      "freguesia_atual": "Sá",
+      "dicofre_2011": "160740",
+      "populacao_2011": 423
+    },
+    {
+      "nome": "Sandiães",
+      "freguesia_atual": "Sandiães",
+      "dicofre_2011": "160741",
+      "populacao_2011": 435,
+      "nota": "2013-2025: Associação de Freguesias do Vale do Neiva; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Santa Comba",
+      "freguesia_atual": "Santa Comba",
+      "dicofre_2011": "160742",
+      "populacao_2011": 658
+    },
+    {
+      "nome": "Santa Cruz do Lima",
+      "freguesia_atual": "Santa Cruz do Lima",
+      "dicofre_2011": "160743",
+      "populacao_2011": 480
+    },
+    {
+      "nome": "Rebordões (Santa Maria)",
+      "freguesia_atual": "Rebordões (Santa Maria)",
+      "dicofre_2011": "160744",
+      "populacao_2011": 1056
+    },
+    {
+      "nome": "Seara",
+      "freguesia_atual": "Seara",
+      "dicofre_2011": "160745",
+      "populacao_2011": 714
+    },
+    {
+      "nome": "Serdedelo",
+      "freguesia_atual": "Serdedelo",
+      "dicofre_2011": "160746",
+      "populacao_2011": 464
+    },
+    {
+      "nome": "Rebordões (Souto)",
+      "freguesia_atual": "Rebordões (Souto)",
+      "dicofre_2011": "160747",
+      "populacao_2011": 1127
+    },
+    {
+      "nome": "Vilar das Almas",
+      "freguesia_atual": "Vilar das Almas",
+      "dicofre_2011": "160748",
+      "populacao_2011": 374,
+      "nota": "2013-2025: Associação de Freguesias do Vale do Neiva; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Vilar do Monte",
+      "freguesia_atual": "Labrujó, Rendufe e Vilar do Monte",
+      "dicofre_2011": "160749",
+      "populacao_2011": 106
+    },
+    {
+      "nome": "Vitorino das Donas",
+      "freguesia_atual": "Vitorino das Donas",
+      "dicofre_2011": "160750",
+      "populacao_2011": 1051
+    },
+    {
+      "nome": "Vitorino dos Piães",
+      "freguesia_atual": "Navió e Vitorino dos Piães",
+      "dicofre_2011": "160751",
+      "populacao_2011": 1537
+    }
+  ],
+  "variantes_avaliadas": [
+    {
+      "nome": "Arcos",
+      "estatuto": "nome INE 2011 da atual São Pedro d'Arcos (160703)"
+    },
+    {
+      "nome": "São Pedro de Arcos",
+      "estatuto": "grafia usada no Regulamento n.º 274/2025 da paisagem protegida; nome oficial CAOP2025: São Pedro d'Arcos"
+    },
+    {
+      "nome": "Santa Cruz de Lima",
+      "estatuto": "grafia não oficial; oficial: Santa Cruz do Lima"
+    },
+    {
+      "nome": "Santa Maria de Rebordões",
+      "estatuto": "forma de uso (Wikipedia PT); oficial: Rebordões (Santa Maria)"
+    },
+    {
+      "nome": "Santa Maria Rebordões",
+      "estatuto": "forma de uso; oficial: Rebordões (Santa Maria)"
+    },
+    {
+      "nome": "Souto Rebordões",
+      "estatuto": "forma de uso; oficial: Rebordões (Souto)"
+    },
+    {
+      "nome": "Rebordões Souto",
+      "estatuto": "forma de uso; oficial: Rebordões (Souto)"
+    },
+    {
+      "nome": "Refóios",
+      "estatuto": "forma abreviada; oficial: Refóios do Lima"
+    },
+    {
+      "nome": "Alto Minho",
+      "estatuto": "NUTS III (código 111) a que pertence o concelho, não é freguesia"
+    },
+    {
+      "nome": "Viana do Castelo",
+      "estatuto": "distrito do concelho e concelho vizinho, não é freguesia de Ponte de Lima"
+    },
+    {
+      "nome": "Minho",
+      "estatuto": "não verificado"
+    }
+  ],
+  "lugares": {
+    "total": 1403,
+    "por_tipo": {
+      "lugar (CTT)": 1322,
+      "village": 50,
+      "town": 2,
+      "hamlet": 23,
+      "bairro (CTT)": 6
+    },
+    "com_coordenadas_osm": 75,
+    "sem_freguesia": 8,
+    "nomes_com_homonimos": 193,
+    "fontes": [
+      "https://www.codigo-postal.pt/ponte-de-lima/ (dados CTT, 281 páginas lidas)",
+      "https://utils.antoniocampos.net/codigopostal/lista/ponte-de-lima/ (dados CTT, 49 páginas)",
+      "https://contribuinte.pt/codigo-postal/distrito-viana-do-castelo/concelho-ponte-de-lima (nomes das localidades)",
+      "OpenStreetMap, API Overpass, relação 3808753 (ref:ine 1607) e 41 freguesias admin_level 8 — © contribuidores do OpenStreetMap, ODbL"
+    ],
+    "fonte_afastada": "https://codigospostaispt.com/viana-do-castelo/ponte-de-lima : moradas geocodificadas automaticamente e incoerentes (um código postal de São Pedro d'Arcos ligado a Geraz do Lima, outro concelho)",
+    "lista_do_pedido": {
+      "nomes": 90,
+      "confirmados": 46,
+      "com_homonimos": 32,
+      "nao_encontrados": [
+        {
+          "nome": "Alto do Cavalinho",
+          "nota": "só no nome alternativo OSM de uma atração (Estorãos), não é lugar"
+        },
+        {
+          "nome": "Cobos",
+          "nota": "forma próxima: Cubos (Mato)"
+        },
+        {
+          "nome": "Fonte da Mó",
+          "nota": "formas próximas: Fonte Dama (Gemieira), Monte da Nó (Rebordões (Santa Maria))"
+        },
+        {
+          "nome": "Fundo do Cavalinho",
+          "nota": "«Cavalinho» só no nome alternativo OSM de uma atração (Estorãos)"
+        },
+        {
+          "nome": "Mãos",
+          "nota": "nenhuma fonte"
+        },
+        {
+          "nome": "Penhas",
+          "nota": "formas próximas: Penas (Estorãos, Refóios do Lima), Zenhas (Fornelos)"
+        },
+        {
+          "nome": "Sena",
+          "nota": "só num nome de rua (Moreira do Lima); formas próximas: Pena (Ribeira, Serdedelo), Senra (Freixo, Poiares, Rebordões (Souto))"
+        },
+        {
+          "nome": "Telheira",
+          "nota": "formas próximas: Abelheira (Seara), Telheiro (Gandra)"
+        },
+        {
+          "nome": "Vale da Bouça",
+          "nota": "nenhuma fonte"
+        },
+        {
+          "nome": "Vale Viador",
+          "nota": "nenhuma fonte"
+        },
+        {
+          "nome": "Veiga de Baixo",
+          "nota": "forma próxima: Eira de Baixo (Bárrio)"
+        },
+        {
+          "nome": "Veiga de Cima",
+          "nota": "nenhuma fonte"
+        }
+      ]
+    },
+    "a_verificar": [
+      "Foio (lugarejo OSM) e Fojo (lugar CTT), ambos em São Pedro d'Arcos: provavelmente o mesmo lugar, mantidos separados sem prova",
+      "Morão (Facha, CTT) escrito Mourão em contribuinte.pt: grafia não acrescentada às variantes",
+      "Santa Cruz do Lima (aldeia OSM, sede) e Santa Cruz (lugar CTT da mesma freguesia): mantidos separados",
+      "Bairros e urbanizações da vila sem freguesia na fonte (Arca e Ponte de Lima, Correlhã, Feitosa ou Ribeira): freguesia deixada vazia",
+      "Gaifar, Sandiães e Vilar das Almas sem população própria em 2021 (Associação de Freguesias do Vale do Neiva, 903 habitantes)"
+    ]
+  }
+}

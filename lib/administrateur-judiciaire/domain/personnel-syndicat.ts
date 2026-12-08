@@ -15,6 +15,7 @@ import {
   type AttributsMouvement,
   type FamilleTraitement,
   type LigneMouvement,
+  type OptionsTraitement,
   type SensMouvement,
   type Traitement,
 } from '@/lib/administrateur-judiciaire/domain/traitements'
@@ -138,6 +139,40 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *   le règlement, ni le suivi employeur (anomaliesBloquantesPaie). Lien : J67, R35 (signalement en DSN de la fin du
  *   contrat, echeances-employeur.ts).
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.6) :
+ * - Décision du 30/11/2026 (questions produit, F36) : la fiche du salarié porte une case oui / non « logé dans
+ *   l'immeuble (accessoire du contrat) » (C. trav. L7211-2, relu sur Légifrance le 02/12/2026), sans la catégorie A ou B
+ *   de la convention collective : logeDansLImmeuble ; elle ouvre les deux échéances du salarié logé (logement à trois
+ *   mois après la rupture, réponse sur le remplaçant des congés à huit jours : echeances-employeur.ts).
+ * - Décision du 30/11/2026 (questions produit, F38) : signaler, ne pas reclasser automatiquement. (1) La reprise liste
+ *   chaque solde 401 ouvert au nom d'un salarié (tiers « Salarié », ou contrat « Prestation » lié à un salarié), avec son
+ *   montant, comme anomalie « salaire tenu en compte fournisseur » (anomaliesRepriseSalairesEnCompteFournisseur). (2) Le
+ *   comptable du cabinet peut ensuite valider un reclassement : une écriture datée dans l'exercice ouvert, débit du 401
+ *   du salarié, crédit du 421 du salarié, avec la référence de la pièce (arrêté du 14 mars 2005, art. 4), jamais dans un
+ *   exercice clos (proposerReclassementSalaire rend une proposition « à valider », jamais une écriture ;
+ *   traitementReclassementSalaire ne l'écrit qu'avec la validation du comptable, et relit l'exercice et le verrou de
+ *   saisie au jour de cette validation : un exercice clos entre la proposition et la validation refuse l'écriture). (3)
+ *   Pour les nouvelles paies, le
+ *   contrôle qui refuse une facture portant des salaires (641), des charges sociales (642) ou la taxe sur les salaires
+ *   (643), et un salarié enregistré comme fournisseur, est branché (controlerFactureHorsPaie, ci-dessous). Pourquoi : le
+ *   401 enregistre « les factures et mémoires d'achats de biens et services » (art. 10), pas un salaire ; un
+ *   reclassement automatique changerait des soldes repris sans contrôle humain, et des comptes approuvés ne se
+ *   réécrivent pas. 🔵 Lecture faite en codant : un solde débiteur est signalé avec son sens, sans reclassement proposé
+ *   (la décision ne donne que le sens débit du 401, crédit du 421) ; le reclassement porte sur tout le solde ouvert ;
+ *   un tiers « Salarié » sans salarié rattaché : la proposition avertit « salarié non rattaché au compte : à vérifier »
+ *   (elle n'exige pas de rattachement : à soumettre).
+ * - Décision du 30/11/2026 (questions produit, F40) : pas de nouvelle famille pour l'instant : la paie reste en « Saisie
+ *   de mouvements », sans annulation possible (correction par écriture contraire, comme aujourd'hui). Seul ajout : un
+ *   repère sur le traitement (origine « paie », plus la période et la référence du bulletin dans le libellé), qui permet
+ *   d'afficher un « journal de paie » filtré (TraitementDePaie.reperePaie, posé par traitementConstatationPaie ;
+ *   journalDePaie, filtré par période et par salarié). Pourquoi : les familles de traitement viennent de l'ancien
+ *   logiciel, une famille propre à VitFix créerait un écart de plus à la reprise ; une paie déjà déclarée en DSN ne
+ *   doit pas disparaître, l'écriture contraire est la bonne correction (arrêté du 14 mars 2005, art. 4 : le libellé
+ *   identifie la pièce ; art. 5 : écriture contraire). 🔵 Lecture faite en codant : le repère est porté par l'objet
+ *   traitement rendu, sans champ ajouté au type Traitement de traitements.ts ; le journal montre aussi l'écriture
+ *   contraire d'une paie (traitement qui la désigne par `annule`), sous la période et le salarié de cette paie ; les
+ *   règlements de paie, écritures de banque, n'y sont pas.
+ *
  * 🔵 Déduit :
  * - confirmé par la décision du 20/11/2026 (partie C, F39), marque à retirer après la validation du comptable du cabinet :
  *   un salaire n'est ni une facture ni un achat (art. 3 et 10) : le net à payer est crédité au 421 du salarié (sous-compte
@@ -183,13 +218,15 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *
  * 🔴 Non établi (questions exactes pour Frédéric ou le référent métier ; les n° 7 et 10 sont tranchés : J25 et J40, et les n° 6 et 8 :
  *   J67, R38 et R39, ci-dessus ; les n° 4, 5 et 9, et la seconde question du n° 1 : décisions du 20/11/2026, partie C,
- *   F41, F42, F43 et F39, ci-dessus) :
- * 1. Frédéric : la pratique Gestéam (salaire réglé comme une facture, 401 au nom du salarié, contrat « Prestation »)
- *    contredit l'arrêté. À la reprise d'un dossier, faut-il reclasser les soldes 401 « salarié » en 421, ou seulement les
- *    signaler ?
- * 2. Constatation de la paie passée en « Saisie de mouvements » : FAMILLE_TRAITEMENT n'a pas de famille « Paie », et
- *    annulerTraitement refuse « Saisie de mouvements » (correction par écriture contraire). Faut-il une famille « Paie »
- *    dédiée ?
+ *   F41, F42, F43 et F39, ci-dessus ; la première question du n° 1 : décision du 30/11/2026, F38, et le n° 2 : décision
+ *   du 30/11/2026, F40, ci-dessus) :
+ * 1. Décision du 30/11/2026 (questions produit, F38) : signaler, ne pas reclasser automatiquement : la pratique Gestéam
+ *    (salaire réglé comme une facture, 401 au nom du salarié, contrat « Prestation ») contredit l'arrêté ; à la reprise
+ *    d'un dossier, les soldes 401 « salarié » sont listés en anomalie, et leur reclassement en 421 se valide à la main,
+ *    dans l'exercice ouvert.
+ * 2. Décision du 30/11/2026 (questions produit, F40) : pas de nouvelle famille pour l'instant : la constatation de la
+ *    paie reste en « Saisie de mouvements » (FAMILLE_TRAITEMENT n'a pas de famille « Paie »), qu'annulerTraitement
+ *    refuse (correction par écriture contraire) ; un repère « origine paie » sur le traitement suffit au journal de paie.
  * 3. Quels sont, dans Gestéam, les codes à 5 caractères des comptes 421, 431, 432, 442, 642, 643 et 644 ? Et sous quel
  *    code est l'entrée « prévoyance » des 64xxx (642xx ou 644xx ; relevé L3-12) ? Un 644xx voudrait dire que le cabinet
  *    suit l'autre lecture que J67, R39 : le référent métier choisira.
@@ -203,10 +240,18 @@ import { MODE_REGLEMENT, QUALITE_IDENTITE, type ModeReglement, type TypeEntrepri
  *    que pour les baux de la loi du 6 juillet 1989 ; il faudrait le lire, avec la loi n° 89-462, art. 23, avant de
  *    l'étendre.
  *
- * Branchements à faire plus tard (fichiers sous PR, non modifiés ici) : facture-ventilee.ts (controlerVentilation),
- * statuts-facture.ts et imputation-facture.ts : appeler controlerFactureHorsPaie ; reglements-fournisseurs.ts : refuser un
+ * Branchement fait : statuts-facture.ts et imputation-facture.ts appellent controlerFactureHorsPaie depuis la décision du
+ * 30/11/2026 (F38) : écriture au journal des achats refusée (ecritureFacture), bon à payer et ordre de virement refusés
+ * (changerStatutReglement, selectionnerFacturesAPayer : motif « salaire_en_facture ») quand la facture porte ses lignes
+ * et le type de son tiers (FactureAPayer.controleHorsPaie, à remplir par l'appelant).
+ * Reste à faire : aucun appelant ne remplit encore FactureAPayer.controleHorsPaie (avecControleHorsPaie,
+ * statuts-facture.ts) ni le typeTiers d'ecritureFacture : paiement-fournisseurs.ts et le futur enregistrement des
+ * factures ne contrôlent donc rien tant qu'ils ne les donnent pas.
+ * Branchements à faire plus tard (fichiers non modifiés ici) : facture-ventilee.ts (controlerVentilation) : appeler
+ * controlerFactureHorsPaie ; reglements-fournisseurs.ts : refuser un
  * fournisseur de type « Salarié » ; ordres-banque.ts et rapprochement-pieces.ts : accepter un ReglementPaie dans un ordre
- * de virement et propager « Rapproché » ; traitements.ts et référentiels : famille « Paie » si elle est décidée (🔴 2).
+ * de virement et propager « Rapproché » ; traitements.ts et référentiels : une famille « Paie » pourra venir plus tard, avec la même règle (pas d'annulation),
+ * si un écran « journal de paie » à part entière est voulu (décision du 30/11/2026, F40).
  * Tables (Frédéric) : conserver chaque bulletin constaté avec le traitementId de sa constatation (BulletinPaieConstate),
  * relu avec le grand livre par controlerReglementPaie, et chaque règlement écrit avec son traitementId
  * (ReglementPaieEcrit), relu avec le grand livre par controlerReglementPaie et par le suivi employeur. Enregistrement à
@@ -292,6 +337,10 @@ export const OBLIGATIONS_EMPLOYEUR = [
   'duerp',
   'salaire',
   'taxe_salaires',
+  /** Décision du 30/11/2026 (questions produit, F36) : logement du salarié logé après la rupture (C. trav. L7212-1, R7212-1). */
+  'logement_salarie_loge',
+  /** Décision du 30/11/2026 (questions produit, F36) : réponse sur le remplaçant des congés (C. trav. L7213-6, R7213-8). */
+  'remplacant_conges',
 ] as const
 export type ObligationEmployeur = (typeof OBLIGATIONS_EMPLOYEUR)[number]
 
@@ -405,6 +454,7 @@ export type CodeAnomaliePaie =
   | 'reglement_superieur_au_du'
   | 'salaire_en_facture'
   | 'tiers_salarie_en_fournisseur'
+  | 'salaire_en_compte_fournisseur'
   | 'identifiant_employeur_absent'
   | 'recuperable_ecart'
   | 'recuperable_a_confirmer'
@@ -452,6 +502,12 @@ export interface SalarieSyndicat {
    * absentes ou null : non saisies (le taux repris de l'analytique reste « à confirmer »).
    */
   tachesContrat?: TacheContrat | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F36) — case « logé dans l'immeuble (accessoire du contrat) » (C. trav.
+   * L7211-2), oui ou non, sans la catégorie A ou B de la convention collective ; absente ou null : non saisie (aucun des
+   * deux délais du salarié logé n'est suivi : echeances-employeur.ts).
+   */
+  logeDansLImmeuble?: boolean | null
 }
 
 export function creerSalarieSyndicat(saisie: SalarieSyndicat): SalarieSyndicat {
@@ -467,6 +523,9 @@ export function creerSalarieSyndicat(saisie: SalarieSyndicat): SalarieSyndicat {
   const taches = saisie.tachesContrat ?? null
   if (taches !== null && !TACHES_ADMISES.has(taches))
     throw new Error(`Tâches du contrat « ${String(taches)} » : ${TACHES_CONTRAT.join(', ')} attendu (décret n° 87-713, art. 2).`)
+  const loge = saisie.logeDansLImmeuble ?? null
+  if (loge !== null && typeof loge !== 'boolean')
+    throw new Error(`Salarié ${saisie.id}, case « logé dans l'immeuble (accessoire du contrat) » : oui ou non attendu (décision du 30/11/2026, F36).`)
   return { ...saisie }
 }
 
@@ -872,7 +931,10 @@ export function ecrituresConstatationPaie(b: BulletinPaie, salarie: SalarieSyndi
   return lignes.filter((l) => l.montantCentimes > 0)
 }
 
-/** 🔴 2 — aucune famille « Paie » dans FAMILLE_TRAITEMENT. */
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — pas de famille « Paie » : la constatation reste en « Saisie de
+ * mouvements », sans annulation possible (correction par écriture contraire).
+ */
 export const FAMILLE_CONSTATATION_PAIE: FamilleTraitement = 'Saisie de mouvements'
 /** 🔵 — comme le remboursement d'un solde de copropriétaire ; annulable (« Annulation de règlements »). */
 export const FAMILLE_REGLEMENT_PAIE: FamilleTraitement = 'Règlement de soldes de compte'
@@ -882,18 +944,90 @@ export interface BulletinPaieConstate extends BulletinPaie {
   traitementId: string
 }
 
+/** Décision du 30/11/2026 (questions produit, F40) — origine d'un traitement de paie. */
+export const ORIGINE_PAIE = 'paie'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — repère d'un traitement de paie : son origine, la période et la
+ * référence du bulletin (reprises dans le libellé de la pièce : arrêté du 14 mars 2005, art. 4), et le salarié
+ * (identifiant seulement).
+ */
+export interface ReperePaie {
+  origine: typeof ORIGINE_PAIE
+  annee: number
+  mois: number
+  bulletinId: string
+  salarieId: string
+  /** « Paie <mois>/<année>, bulletin <référence> ». */
+  libelle: string
+}
+
+/** Traitement « Saisie de mouvements » qui porte le repère de la paie (F40) : aucune famille nouvelle. */
+export type TraitementDePaie = Traitement & { reperePaie: ReperePaie }
+
+export const estTraitementDePaie = (traitement: Traitement): traitement is TraitementDePaie =>
+  (traitement as Partial<TraitementDePaie>).reperePaie?.origine === ORIGINE_PAIE
+
 /**
  * Traitement de la paie d'un bulletin, avec le libellé de sa pièce (art. 4), et le bulletin constaté, relié à ce
  * traitement (à conserver : c'est lui que lit le contrôle du règlement du net, rien n'étant dû avant la constatation).
+ * Le traitement porte le repère « origine paie » (décision du 30/11/2026, questions produit, F40), à conserver avec lui.
  */
 export function traitementConstatationPaie(
   { id, date }: { id: string; date: string },
   b: BulletinPaie,
   salarie: SalarieSyndicat,
   ctx: ContextePaie,
-): { traitement: Traitement; libelle: string; bulletin: BulletinPaieConstate } {
-  const traitement = creerTraitement({ id, famille: FAMILLE_CONSTATATION_PAIE, date, mouvements: ecrituresConstatationPaie(b, salarie, ctx) })
-  return { traitement, libelle: `Paie ${libellePeriode(b.annee, b.mois)}, bulletin ${b.id}`, bulletin: { ...b, traitementId: traitement.id } }
+): { traitement: TraitementDePaie; libelle: string; bulletin: BulletinPaieConstate } {
+  const ecrit = creerTraitement({ id, famille: FAMILLE_CONSTATATION_PAIE, date, mouvements: ecrituresConstatationPaie(b, salarie, ctx) })
+  const libelle = `Paie ${libellePeriode(b.annee, b.mois)}, bulletin ${b.id}`
+  const traitement: TraitementDePaie = { ...ecrit, reperePaie: { origine: ORIGINE_PAIE, annee: b.annee, mois: b.mois, bulletinId: b.id, salarieId: salarie.id, libelle } }
+  return { traitement, libelle, bulletin: { ...b, traitementId: traitement.id } }
+}
+
+/** Ligne du journal de paie : le traitement, son libellé, son repère, et l'écriture contraire qui le corrige ou qu'il est. */
+export interface LigneJournalDePaie {
+  traitement: Traitement
+  libelle: string
+  /** Repère de la paie ; pour une écriture contraire, celui de la paie qu'elle corrige. */
+  repere: ReperePaie
+  /** Identifiant de la paie que cette écriture contraire corrige ; null pour une paie. */
+  corrige: string | null
+  /** Identifiant de l'écriture contraire qui corrige cette paie ; null : aucune. */
+  corrigePar: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F40) — « journal de paie » filtré : les traitements qui portent le repère
+ * « origine paie » et les écritures contraires qui les corrigent (traitement qui désigne une paie par `annule`), par
+ * date puis identifiant ; filtre facultatif par année, par mois (avec son année) et par salarié. Aucune famille
+ * « Paie » : les traitements restent des « Saisie de mouvements ». Les règlements de paie n'y sont pas.
+ */
+export function journalDePaie(
+  traitements: readonly Traitement[],
+  filtre: { annee?: number; mois?: number; salarieId?: string } = {},
+): LigneJournalDePaie[] {
+  if (filtre.mois !== undefined) {
+    if (filtre.annee === undefined) throw new Error('Journal de paie : un mois se filtre avec son année.')
+    if (!estPeriodeValide(filtre.annee, filtre.mois)) throw new Error(`Période ${filtre.mois}/${filtre.annee} : mois de 1 à 12 et année sur 4 chiffres attendus.`)
+  }
+  const paies = new Map(traitements.filter(estTraitementDePaie).map((t) => [t.id, t]))
+  const corrigePar = new Map(traitements.flatMap((t) => (t.annule !== undefined && paies.has(t.annule) ? [[t.annule, t.id] as const] : [])))
+  const lignes = traitements.flatMap((traitement): LigneJournalDePaie[] => {
+    if (estTraitementDePaie(traitement))
+      return [{ traitement, libelle: traitement.reperePaie.libelle, repere: traitement.reperePaie, corrige: null, corrigePar: corrigePar.get(traitement.id) ?? null }]
+    const corrigee = traitement.annule === undefined ? undefined : paies.get(traitement.annule)
+    if (corrigee === undefined) return []
+    return [{ traitement, libelle: `Écriture contraire de : ${corrigee.reperePaie.libelle}`, repere: corrigee.reperePaie, corrige: corrigee.id, corrigePar: null }]
+  })
+  return lignes
+    .filter(
+      ({ repere }) =>
+        (filtre.annee === undefined || repere.annee === filtre.annee) &&
+        (filtre.mois === undefined || repere.mois === filtre.mois) &&
+        (filtre.salarieId === undefined || repere.salarieId === filtre.salarieId),
+    )
+    .sort((a, b) => a.traitement.date.localeCompare(b.traitement.date) || a.traitement.id.localeCompare(b.traitement.id))
 }
 
 /** Taxe sur les salaires constatée (montant fourni, jamais calculé ici) : débit 643 / crédit 442. */
@@ -1328,6 +1462,200 @@ export function controlerFactureHorsPaie(lignes: readonly Pick<LigneFacture, 'co
       anomalie('tiers_salarie_en_fournisseur', 'Tiers « Salarié » : un salarié du syndicat n’est pas un fournisseur ; son salaire se règle au 421.', 'Arrêté du 14 mars 2005, art. 10'),
     )
   return anomalies
+}
+
+// ─── Reprise : salaires tenus en compte fournisseur (décision du 30/11/2026, questions produit, F38) ───
+
+/** Libellé décidé de l'anomalie de reprise (F38). */
+export const LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR = 'salaire tenu en compte fournisseur'
+
+const F38 = 'décision du 30/11/2026, F38'
+const FONDEMENT_SALAIRE_EN_COMPTE_FOURNISSEUR = `Arrêté du 14 mars 2005, art. 3, 7 et 10 ; ${F38}`
+
+/** Compte fournisseur complet : <syndicat>.401xx.<auxiliaire>.<repère> (arrêté, art. 7 : 40 « Fournisseurs », 401). */
+const COMPTE_FOURNISSEUR = /^([^.]{4})\.401[0-9A-Z]{2}\.[0-9A-Z]{5}\.[0-9A-Z]$/
+
+/** Solde 401 ouvert repris de l'ancien logiciel, avec ce qui le rattache à un salarié. */
+export interface Solde401Repris {
+  /** Compte fournisseur complet, au segment du syndicat (D1). */
+  compte: string
+  /** Solde ouvert en centimes : positif, créditeur (dû au tiers) ; négatif, débiteur. */
+  soldeCrediteurCentimes: number
+  /** Type du tiers (TYPE_ENTREPRISE) ; null : inconnu. */
+  typeTiers: TypeEntreprise | null
+  /** Un contrat « Prestation » porte ce compte (tranche 43 § 10) ; absent ou null : non. */
+  contratPrestation?: boolean | null
+  /** Salarié du syndicat à qui le tiers ou son contrat « Prestation » est lié ; absent ou null : aucun lien connu. */
+  salarieId?: string | null
+}
+
+export type MotifSalaireEnCompteFournisseur = 'tiers_salarie' | 'contrat_prestation'
+
+/** Anomalie de reprise « salaire tenu en compte fournisseur » : le compte, son solde et ce qui le rattache à un salarié. */
+export interface AnomalieRepriseSalaire extends AnomaliePaie {
+  code: 'salaire_en_compte_fournisseur'
+  compte: string
+  soldeCrediteurCentimes: number
+  motif: MotifSalaireEnCompteFournisseur
+  salarieId: string | null
+}
+
+function motifSalaireEnCompteFournisseur(s: Solde401Repris): MotifSalaireEnCompteFournisseur | null {
+  if (s.typeTiers === 'Salarié') return 'tiers_salarie'
+  return s.contratPrestation === true && texteRenseigne(s.salarieId) ? 'contrat_prestation' : null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F38) — la reprise liste chaque solde 401 ouvert au nom d'un salarié (tiers
+ * « Salarié », ou contrat « Prestation » lié à un salarié), avec son montant, comme anomalie « salaire tenu en compte
+ * fournisseur » : signalé, jamais reclassé d'office. Un solde nul n'est pas ouvert ; un solde débiteur est signalé avec
+ * son sens. Lève une erreur sur un compte qui n'est pas un 401 complet ou un solde qui n'est pas en centimes entiers.
+ */
+export function anomaliesRepriseSalairesEnCompteFournisseur(soldes: readonly Solde401Repris[]): AnomalieRepriseSalaire[] {
+  return soldes.flatMap((s): AnomalieRepriseSalaire[] => {
+    if (!COMPTE_FOURNISSEUR.test(s.compte))
+      throw new Error(`Compte « ${s.compte} » : compte fournisseur 401 attendu, au format <syndicat>.401xx.<auxiliaire>.<repère>.`)
+    if (!Number.isInteger(s.soldeCrediteurCentimes)) throw new Error(`Compte ${s.compte} : solde de ${s.soldeCrediteurCentimes} ; centimes entiers attendus.`)
+    const motif = motifSalaireEnCompteFournisseur(s)
+    if (motif === null || s.soldeCrediteurCentimes === 0) return []
+    const salarieId = texteRenseigne(s.salarieId) ? (s.salarieId as string) : null
+    const lien = motif === 'tiers_salarie' ? 'tiers « Salarié »' : `contrat « Prestation » lié au salarié ${salarieId}`
+    const solde = s.soldeCrediteurCentimes > 0 ? `solde créditeur de ${s.soldeCrediteurCentimes} centimes` : `solde débiteur de ${-s.soldeCrediteurCentimes} centimes`
+    return [
+      {
+        code: 'salaire_en_compte_fournisseur',
+        message: `Reprise : ${LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR} : compte ${s.compte}, ${lien}, ${solde} ; signalé, jamais reclassé d’office : le reclassement au 421 du salarié se valide à la main, dans l’exercice ouvert.`,
+        fondement: FONDEMENT_SALAIRE_EN_COMPTE_FOURNISSEUR,
+        compte: s.compte,
+        soldeCrediteurCentimes: s.soldeCrediteurCentimes,
+        motif,
+        salarieId,
+      },
+    ]
+  })
+}
+
+/**
+ * Exercice où le reclassement est daté : ses bornes et s'il est clos (comptes arrêtés ou approuvés). Il se donne deux
+ * fois, dans son état du jour : à la proposition, puis à la validation.
+ */
+export interface ExerciceDuReclassement {
+  debut: string
+  fin: string
+  clos: boolean
+}
+
+/** Reclassement proposé au comptable du cabinet : jamais une écriture tant qu'il ne l'a pas validé. */
+export interface PropositionReclassementSalaire {
+  compte401: string
+  compte421: string
+  montantCentimes: number
+  date: string
+  pieceReference: string
+  libelle: string
+  mouvements: LigneMouvement[]
+  /** Points à vérifier avant de valider, jamais bloquants (salarié non rattaché au compte) ; vide : aucun. */
+  avertissements: string[]
+  /** Toujours vrai : la proposition n'est jamais passée d'office (F38). */
+  aValider: true
+}
+
+/**
+ * F38 : « jamais dans un exercice clos ». Refus si l'exercice est clos ou si la date du reclassement n'y tombe pas ;
+ * sert à la proposition et, de nouveau, à sa validation (l'exercice a pu être clos entre les deux).
+ */
+function verifierExerciceDuReclassement(
+  date: string,
+  exercice: ExerciceDuReclassement,
+  { sujet, refus, clos, suite }: { sujet: string; refus: string; clos: string; suite: string },
+): void {
+  if (![date, exercice.debut, exercice.fin].every(estDateIsoValide)) throw new Error(`${sujet} : dates AAAA-MM-JJ attendues.`)
+  if (exercice.clos)
+    throw new Error(`${sujet} ${refus} : ${clos} : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas (${F38})${suite}.`)
+  if (date < exercice.debut || date > exercice.fin)
+    throw new Error(
+      `${sujet} ${refus} : date du ${dateIsoVersFr(date)} hors de l'exercice ouvert (du ${dateIsoVersFr(exercice.debut)} au ${dateIsoVersFr(exercice.fin)})${suite}.`,
+    )
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F38) — reclassement d'un salaire tenu en compte fournisseur, PROPOSÉ au
+ * comptable du cabinet : débit du 401 du salarié, crédit de son 421, pour tout le solde ouvert, daté dans l'exercice
+ * ouvert, avec la référence de la pièce (arrêté du 14 mars 2005, art. 4). Refus : exercice clos, date hors de l'exercice,
+ * pièce sans référence, solde débiteur ou nul, compte d'un autre syndicat (D1), salarié qui n'est pas celui du compte.
+ * Compte d'un tiers « Salarié » sans salarié rattaché : toute fiche est admise, et la proposition en avertit.
+ */
+export function proposerReclassementSalaire(
+  anomalie: Pick<AnomalieRepriseSalaire, 'compte' | 'soldeCrediteurCentimes' | 'salarieId'>,
+  {
+    salarie,
+    contexte,
+    date,
+    exercice,
+    pieceReference,
+  }: { salarie: SalarieSyndicat; contexte: ContextePaie; date: string; exercice: ExerciceDuReclassement; pieceReference: string },
+): PropositionReclassementSalaire {
+  verifierPlanPaie(contexte.plan)
+  const { compte: compte401, soldeCrediteurCentimes: montantCentimes } = anomalie
+  const lu = COMPTE_FOURNISSEUR.exec(compte401)
+  if (!lu) throw new Error(`Compte « ${compte401} » : compte fournisseur 401 attendu.`)
+  if (lu[1] !== contexte.segmentSyndicat)
+    throw new Error(`Compte ${compte401} : compte d'un autre syndicat (segment « ${contexte.segmentSyndicat} » attendu, D1).`)
+  if (anomalie.salarieId !== null && anomalie.salarieId !== salarie.id)
+    throw new Error(`Compte ${compte401} : compte lié au salarié ${anomalie.salarieId}, fiche fournie : ${salarie.id}.`)
+  if (!Number.isInteger(montantCentimes) || montantCentimes <= 0)
+    throw new Error(
+      `Compte ${compte401} : solde débiteur : aucun reclassement proposé (la ${F38} ne prévoit que le débit du 401 et le crédit du 421) ; à traiter par le comptable du cabinet.`,
+    )
+  verifierExerciceDuReclassement(date, exercice, { sujet: `Reclassement du compte ${compte401}`, refus: 'refusé', clos: 'exercice clos', suite: '' })
+  if (!texteRenseigne(pieceReference))
+    throw new Error(`Reclassement du compte ${compte401} refusé : référence de la pièce attendue (arrêté du 14 mars 2005, art. 4).`)
+  const compte421 = compte(contexte, 'remunerations', salarie.auxiliaire421)
+  const reference = pieceReference.trim()
+  return {
+    compte401,
+    compte421,
+    montantCentimes,
+    date,
+    pieceReference: reference,
+    libelle: `Reclassement du salaire tenu en compte fournisseur (${compte401} vers ${compte421}), pièce ${reference}`,
+    mouvements: [ligne(compte401, 'debit', montantCentimes), ligne(compte421, 'credit', montantCentimes)],
+    avertissements:
+      anomalie.salarieId === null
+        ? [`Salarié non rattaché au compte ${compte401} : à vérifier, avant de valider, que la fiche ${salarie.id} est bien celle du salarié de ce compte.`]
+        : [],
+    aValider: true,
+  }
+}
+
+/**
+ * Écriture du reclassement proposé, une fois validé par le comptable du cabinet (F38 : validé à la main, jamais passé
+ * d'office) : « Saisie de mouvements », à la date de la proposition ; le libellé garde la pièce, le comptable (identifiant)
+ * et la date de sa validation. Lève une erreur sans validation.
+ * « Jamais dans un exercice clos » se relit ici : `validation.exercice` est l'exercice dans son état au jour de la
+ * validation ; s'il a été clos depuis la proposition, ou si la date proposée n'y tombe plus, l'écriture est refusée et la
+ * proposition est à refaire. Le verrou de saisie du syndicat (point 27 : arrêté des comptes, édition figée) joue aussi.
+ */
+export function traitementReclassementSalaire(
+  id: string,
+  proposition: PropositionReclassementSalaire,
+  validation: { comptableId: string; le: string; exercice: ExerciceDuReclassement },
+  { verrou }: OptionsTraitement = {},
+): { traitement: Traitement; libelle: string } {
+  if (!texteRenseigne(validation.comptableId))
+    throw new Error(`Reclassement du compte ${proposition.compte401} : validation du comptable du cabinet attendue ; il n'est jamais passé d'office (${F38}).`)
+  if (!estDateIsoValide(validation.le)) throw new Error(`Reclassement du compte ${proposition.compte401} : date de validation invalide (${validation.le}), AAAA-MM-JJ attendu.`)
+  verifierExerciceDuReclassement(proposition.date, validation.exercice, {
+    sujet: `Validation du reclassement du compte ${proposition.compte401}`,
+    refus: 'refusée',
+    clos: 'exercice clos depuis la proposition',
+    suite: " ; refaire la proposition, datée dans l'exercice ouvert",
+  })
+  const traitement = creerTraitement(
+    { id, famille: 'Saisie de mouvements', date: proposition.date, mouvements: proposition.mouvements.map((m) => ({ ...m })) },
+    { verrou },
+  )
+  return { traitement, libelle: `${proposition.libelle} ; validé par ${validation.comptableId.trim()} le ${dateIsoVersFr(validation.le)}` }
 }
 
 // ─── Identifiants du syndicat employeur ─────────────────────────────────────────────────────

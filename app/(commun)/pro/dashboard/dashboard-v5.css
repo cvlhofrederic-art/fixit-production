@@ -406,18 +406,28 @@
   .v5-msg-l { grid-template-columns: 200px 1fr; }
   .v5-msg-chat { grid-template-columns: 220px 1fr; }
 }
+/* Téléphone : sous 48rem (768 px), à l'inverse du « md:hidden » du ☰ de l'en-tête (Tailwind : width >= 48rem), et même
+   requête que la recherche du menu BTP (V5Sidebar.tsx). Menu fermé : barre d'icônes. Ouvert par le ☰ (classe
+   v5-sb-ouvert, 06/12/2026) : menu complet par-dessus le voile de la page (z-30) ; la page garde la place de la barre
+   d'icônes au lieu de glisser dessous. La forme classique (max-width) sert Safari et iOS antérieurs à 16.4, qui ignorent
+   la syntaxe d'intervalle : Next 16 vise Safari 16.4 et plus, rien n'assure donc que la construction la convertisse. */
+@media (width < 48rem), (max-width: 47.99rem) {
+  .v5-sb:not(.v5-sb-ouvert) { width: 60px; }
+  .v5-sb:not(.v5-sb-ouvert) .v5-sb-label, .v5-sb:not(.v5-sb-ouvert) .v5-sb-sec-t, .v5-sb:not(.v5-sb-ouvert) .v5-sb-logo-badge, .v5-sb:not(.v5-sb-ouvert) .v5-sb-rech { display: none; }
+  .v5-sb:not(.v5-sb-ouvert) .v5-sb-i { padding: .5rem; justify-content: center; }
+  .v5-sb:not(.v5-sb-ouvert) .v5-sb-icon { width: auto; }
+  .v5-sb:not(.v5-sb-ouvert) .v5-sb-logo-name { font-size: 11px; text-align: center; }
+  .v5-sb.v5-sb-ouvert { position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; }
+  .v5-sb.v5-sb-ouvert ~ .v5-main { margin-left: 60px; }
+}
 @media (max-width: 768px) {
-  .v5-sb { width: 60px; }
-  .v5-sb-label, .v5-sb-sec-t, .v5-sb-logo-badge, .v5-sb-rech { display: none; }
-  .v5-sb-i { padding: .5rem; justify-content: center; }
-  .v5-sb-icon { width: auto; }
-  .v5-sb-logo-name { font-size: 11px; text-align: center; }
   .v5-kpi-g { grid-template-columns: 1fr; }
   .v5-sg3, .v5-sc3, .v5-sg2 { grid-template-columns: 1fr; }
   .v5-sc4 { grid-template-columns: 1fr 1fr; }
   .v5-kanban { grid-template-columns: 1fr; }
   .v5-ct { padding: 1rem; }
-  .v5-hdr { padding: .6rem .75rem; }
+  /* En-tête positionné : le ☰ (position absolue) se place dans l'en-tête, et non sous le logo du menu. */
+  .v5-hdr { padding: .6rem .75rem; position: relative; }
   .v5-msg-l { grid-template-columns: 1fr; height: 350px; }
   .v5-msg-chat { grid-template-columns: 1fr; }
   .v5-msg-list.v22-msg-left-hidden { display: none; }

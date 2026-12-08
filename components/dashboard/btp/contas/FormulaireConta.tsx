@@ -37,6 +37,8 @@ interface Props {
   chantiers: readonly OptionNommee[]
   /** Date proposée pour une nouvelle conta (dateParDefautConta : le mois affiché) ; sans elle, aujourd'hui. */
   dateParDefaut?: string
+  /** NIF (NIPC) de la société, rappelé sous la case « Fatura com o NIF da empresa » ; null s'il n'est pas connu. */
+  nifSociete?: string | null
   onFermer: () => void
   onEnregistree: (conta: ContaEcran) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
@@ -50,7 +52,16 @@ const ACCEPTES = 'image/jpeg,image/png,image/webp,application/pdf'
 
 const montantSaisi = (n: number) => n.toFixed(2).replace('.', ',')
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
+/** « 501 234 567 » : lu d'un coup d'œil à la caisse. */
+const nifLisible = (nif: string) => nif.replace(/(\d{3})(?=\d)/g, '$1 ')
+
+/**
+ * Rappel sous la catégorie (décision du 06/12/2026) : une conta est une dépense réelle, avec fatura ; le subsídio de
+ * refeição et la deslocação journaliers se règlent dans la fiche du salarié (Equipas), jamais en conta.
+ */
+const AIDE_CATEGORIE: Partial<Record<CategorieConta, 'aideRepas' | 'aideTransport'>> = { repas: 'aideRepas', transport: 'aideTransport' }
+
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
@@ -58,6 +69,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
   const [categorie, setCategorie] = useState<CategorieConta>(conta?.categorie ?? 'peage')
   const [valeur, setValeur] = useState(conta ? montantSaisi(conta.valeur) : '')
   const [payePar, setPayePar] = useState<PayeurConta>(conta?.payePar ?? 'societe')
+  const [nifEmpresa, setNifEmpresa] = useState(conta?.nifEmpresa ?? true)
   const [chantierId, setChantierId] = useState(conta?.chantierId ?? '')
   const [membreId, setMembreId] = useState(conta?.membreId ?? '')
   const [fournisseur, setFournisseur] = useState(conta?.fournisseur ?? '')
@@ -149,7 +161,10 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
     if (!dateValide(date)) { toast.error(T.dateInvalide); return }
     const montant = lireMontant(valeur)
     if (montant === null || montant <= 0) { toast.error(T.valeurInvalide); return }
-    const saisie: SaisieConta = { date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar, membreId: gestion ? membreId : (conta?.membreId ?? '') }
+    const saisie: SaisieConta = {
+      date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar,
+      membreId: gestion ? membreId : (conta?.membreId ?? ''), nifEmpresa: nifEmpresa ? 'true' : 'false',
+    }
     setEnvoi(true)
     const reponse: ReponseContas<{ conta: ContaEcran; nonEnvoyes?: number }> = conta
       ? await modifierConta(conta.id, saisie)
@@ -162,6 +177,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
   }
 
   const titreId = `${id}-titre`
+  const cleAide = AIDE_CATEGORIE[categorie]
   return (
     // Pas de fermeture au clic à côté : des photos choisies seraient perdues. ✕, « Cancelar » ou Échap.
     <div className="v5-modal-ov show">
@@ -229,11 +245,12 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               {CATEGORIES_CONTA.map(c => (
                 <button key={c} type="button" role="radio" aria-checked={categorie === c} onClick={() => setCategorie(c)}
                   className="v5-btn" style={{ justifyContent: 'flex-start', fontSize: 12, padding: '8px 10px',
-                    ...(categorie === c ? { background: '#FFF8E1', borderColor: '#FFC107', fontWeight: 600 } : {}) }}>
+                    ...(categorie === c ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)', fontWeight: 600 } : {}) }}>
                   <span aria-hidden="true">{LIBELLES_CATEGORIE_CONTA[c].icone}</span> {LIBELLES_CATEGORIE_CONTA[c][langue]}
                 </button>
               ))}
             </div>
+            {cleAide && <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T[cleAide]}</p>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
@@ -252,13 +269,23 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
             <legend className="v5-fl">{T.payePar}</legend>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PAYEURS_CONTA.map(p => (
-                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: '#FFC107', background: '#FFF8E1' } : {}) }}>
+                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: 'var(--tv-primary, #FFC107)', background: 'var(--tv-primary-bg, #FFF8E1)' } : {}) }}>
                   <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} onChange={() => setPayePar(p)} />
                   {LIBELLES_PAYEUR_CONTA[p][langue]}
                 </label>
               ))}
             </div>
           </fieldset>
+
+          {/* Talão sans le NIF de la société : IVA non récupérée (décision du 06/12/2026). */}
+          <div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={nifEmpresa} onChange={e => setNifEmpresa(e.target.checked)} />
+              {T.nifEmpresa}
+            </label>
+            {nifSociete && <p style={{ fontSize: 11, color: '#888', margin: '4px 0 0' }}>{T.nifAPresenter(nifLisible(nifSociete))}</p>}
+            {!nifEmpresa && <p style={{ fontSize: 11, color: '#B45309', margin: '4px 0 0' }}>{T.aideSansNif}</p>}
+          </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
             {gestion && (

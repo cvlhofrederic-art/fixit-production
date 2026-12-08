@@ -186,7 +186,8 @@ describe('verrou de saisie — limite inférieure de saisie du plan', () => {
 
 describe('verrou de saisie — arrêté des comptes de l’exercice', () => {
   /** Champs de l'Exercice du domaine (exercices-budgets.ts) que lit la borne : un Exercice complet s'y passe tel quel. */
-  const exercice2025: Pick<Exercice, 'nom' | 'cloture'> = { nom: '2025', cloture: '2025-12-31' }
+  /** Décision du 30/11/2026 (questions produit, F129) : la borne ne se compose que pour un exercice « Réparti » dont la clôture est tracée. */
+  const exercice2025: Pick<Exercice, 'nom' | 'cloture' | 'statut' | 'clotureTracee'> = { nom: '2025', cloture: '2025-12-31', statut: 'Réparti', clotureTracee: { par: 'comptable-1', le: '2026-02-10', heure: '09:30' } }
 
   it('la borne court jusqu’à la date de clôture incluse ; elle prend l’Exercice du domaine et le désigne par son nom', () => {
     const borne = borneArreteDesComptes(exercice2025)
@@ -196,8 +197,8 @@ describe('verrou de saisie — arrêté des comptes de l’exercice', () => {
   })
 
   it('refuse un exercice sans nom ou à date de clôture invalide', () => {
-    expect(() => borneArreteDesComptes({ nom: '2025', cloture: '2025-13-31' })).toThrow(/clôture invalide.*« 2025 »/i)
-    expect(() => borneArreteDesComptes({ nom: ' ', cloture: '2025-12-31' })).toThrow(/exercice sans nom/i)
+    expect(() => borneArreteDesComptes({ ...exercice2025, cloture: '2025-13-31' })).toThrow(/clôture invalide.*« 2025 »/i)
+    expect(() => borneArreteDesComptes({ ...exercice2025, nom: ' ' })).toThrow(/exercice sans nom/i)
   })
 
   it('messageVerrou dit quelle limite s’applique', () => {
@@ -293,7 +294,7 @@ describe('verrou de saisie — en-tête (sources et marqueurs)', () => {
 
 describe('verrou de saisie — date d’une opération d’une période close (J67, R123)', () => {
   const rejet = { famille: 'Encaissement', comptes: [banque, copro], reference: 'relevé 12, rejet n° 4' } as const
-  const arrete = borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31' })
+  const arrete = borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31', statut: 'Réparti', clotureTracee: { par: 'comptable-1', le: '2026-02-10', heure: '09:30' } })
 
   it('date du fait ouverte : l’opération garde sa date ; le libellé porte la pièce et sa date', () => {
     expect(dateHorsVerrou([arrete], { ...rejet, dateDuFait: '2026-01-15' })).toEqual({

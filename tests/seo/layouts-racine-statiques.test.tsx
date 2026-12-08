@@ -266,13 +266,13 @@ describe('coquille commune (components/common/CoquilleRacine.tsx)', () => {
     expect(rendre(locale)).toMatch(new RegExp('^<html lang="' + lang + '"'))
   })
 
-  it('PT : une seule entité #business, adresse réelle, 22 concelhos, téléphone PT, pas de SearchAction ni de priceRange', () => {
+  it('PT : une seule entité #business, adresse réelle, 23 concelhos (Ponte de Lima depuis le 06/12/2026), téléphone PT, pas de SearchAction ni de priceRange', () => {
     const noeuds = graphe(rendre('pt'))
     expect(noeuds).toHaveLength(2)
     const entreprises = noeuds.filter((n) => n['@id'] === 'https://vitfix.io/#business')
     expect(entreprises).toHaveLength(1)
     expect(entreprises[0]).toMatchObject({ address: ENTITE_PT.adresse, telephone: PHONE_PT, email: CONTACT_EMAIL, taxID: 'PT276873297' })
-    expect(entreprises[0].areaServed).toHaveLength(22)
+    expect(entreprises[0].areaServed).toHaveLength(23)
     expect(entreprises[0]).not.toHaveProperty('priceRange')
     const site = noeuds.find((n) => n['@type'] === 'WebSite')!
     expect(site.inLanguage).toBe('pt-PT')

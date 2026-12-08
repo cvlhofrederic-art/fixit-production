@@ -10,25 +10,32 @@
 // quoi sert la position, puis montre l'adresse proposée d'après elle (copropriété « à moitié identifiée ») ; refus
 // ou échec n'empêchent rien. Adresse connue : elle est affichée et aucune position n'est demandée.
 // PR 3, lot 7 : l'information à la collecte (politique du cabinet), lue par la page serveur, est passée au formulaire.
-// Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : lu par la page serveur, posé dans un
-// bandeau BLANC au-dessus de l'en-tête noir (un logo sombre y reste lisible), aligné sur la colonne de la page ;
+// Logo du cabinet (demande du 13/11/2026, brouillon soumis pour accord) : lu par la page serveur, posé dans un
+// bandeau BLANC en tête de page (un logo sombre y reste lisible ; il n'y a plus d'en-tête noir depuis le 07/12/2026),
+// aligné sur la colonne de la page ;
 // sans logo, la page est celle d'avant.
 // R70 du dossier téléphonie (14/11/2026, brouillon : textes du référent métier, présentation Frédéric, portugais H4) : la confirmation
 // d'un signalement envoyé comme urgent répète la consigne renforcée d'appel aux secours (ConsigneSecoursQr.tsx).
 // Bâtiments saisis par le cabinet (demande du 17/11/2026) : lus par la page serveur avec la copropriété, passés
 // au formulaire (liste à choix du champ « Bâtiment ») ; sans bâtiment, le formulaire est celui d'avant.
+// Décision du 07/12/2026 : plus de bandeau noir « Vitfix Signal » + nom de la copropriété en tête de page (le nom y était
+// répété trois fois). La carte « Copropriété » est toujours affichée : nom, puis l'adresse connue, ou la position
+// demandée quand la copropriété n'a pas d'adresse. Le nom de la copropriété reste le titre de niveau 1 de la page, pour
+// les lecteurs d'écran seulement, et la confirmation le rappelle. La confirmation d'un signalement rattaché à un signalement déjà fait rappelle le jour et
+// l'heure de celui-ci et dit que le nouveau est quand même pris en compte (demande du même jour).
 
 import { useState } from 'react'
 import { dateLongue, remplir, textesCopro } from '@/lib/coproprietaire/textes'
 import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { Bouton, Carte } from '@/components/coproprietaire-dashboard/ui'
-import { EnveloppeApparenceQr, LogoVitfixSignal } from '@/components/vitfixsignal/apparence'
+import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
 import { useAdresseProposeeQr, type AdresseProposeeEtat } from '@/components/vitfixsignal/useAdresseProposeeQr'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
 import { ConsigneSecoursUrgenteQr } from '@/components/vitfixsignal/ConsigneSecoursQr'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
+import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
 
 /** Message de la carte « Copropriété » selon l'état de la géolocalisation ; '' pendant la demande au navigateur. */
 function messageAdresse(a: AdresseProposeeEtat, tq: TextesSignalementQr): string {
@@ -83,22 +90,23 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
           </div>
         </div>
       )}
-      <header className="bg-[#0D0D0D] px-4 py-5 text-white md:py-7">
-        <div className="mx-auto w-full max-w-2xl">
-          <p><LogoVitfixSignal className="text-[22px] md:text-[27px]" /></p>
-          <h1 className="mt-3 font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15] tracking-[-0.03em] text-white md:text-[32px]">{copropriete.nom}</h1>
-          {copropriete.adresse && <p className="mt-1.5 text-base text-[#ECECE8]">{copropriete.adresse}</p>}
-        </div>
-      </header>
-
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 md:py-8">
+        <h1 className="sr-only">{copropriete.nom}</h1>
         {confirmation ? (
           <Carte ton="vert" titre={remplir(tq.confirmationTitre, { date: dateLongue(confirmation.date, langue) })}>
             <div className="space-y-2">
+              <p className="text-base text-[#333333]">{remplir(tq.confirmationCopropriete, { nom: copropriete.nom })}</p>
               <p className="text-base font-semibold text-[#0D0D0D]">{remplir(tq.confirmationNumero, { numero: confirmation.numero })}</p>
               <p className="text-base text-[#333333]">
                 {remplir(tq.confirmationSuite, { telephone: confirmation.telephone, email: confirmation.email })}
               </p>
+              {confirmation.dejaSignale && (
+                <p className="text-base text-[#333333]">
+                  {remplir(tq.confirmationDejaSignale, {
+                    quand: quandSemblableQr(confirmation.dejaSignale, langue, tq), numero: confirmation.dejaSignale.numero,
+                  })}
+                </p>
+              )}
             </div>
             {confirmation.priorite === 'urgente' && <ConsigneSecoursUrgenteQr tq={tq} className="mt-4" />}
             <div className="mt-5">
@@ -109,13 +117,17 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
           <>
             <h2 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl">{tq.titre}</h2>
             <p className="mb-5 mt-2 text-base">{remplir(tq.accroche, { copropriete: copropriete.nom })}</p>
-            {adresse.etat !== 'inutile' && (
-              <Carte titre={tq.copropriete} className="mb-6">
-                <p className="text-base font-semibold text-[#0D0D0D]">{copropriete.nom}</p>
-                <p className="mt-1 text-sm text-[#555555]">{tq.geolocalisationExplication}</p>
-                <p aria-live="polite" className="mt-2 text-base text-[#333333]">{messageAdresse(adresse, tq)}</p>
-              </Carte>
-            )}
+            <Carte titre={tq.copropriete} className="mb-6">
+              <p className="text-base font-semibold text-[#0D0D0D]">{copropriete.nom}</p>
+              {adresse.etat === 'inutile' ? (
+                <p className="mt-1 text-base text-[#333333]">{copropriete.adresse}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-[#555555]">{tq.geolocalisationExplication}</p>
+                  <p aria-live="polite" className="mt-2 text-base text-[#333333]">{messageAdresse(adresse, tq)}</p>
+                </>
+              )}
+            </Carte>
             <FormulaireSignalementQr
               key={cle}
               jeton={jeton}
