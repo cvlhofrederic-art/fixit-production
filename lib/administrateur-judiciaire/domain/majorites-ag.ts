@@ -56,12 +56,16 @@
  * comptée sur membresTotaux quand c'est le nombre des membres du syndicat (total saisi à l'écran). Copropriétaires
  * enregistrés seulement (membresEnregistres, total non saisi) : la décision du 02/12/2026 gardait ici le calcul de la
  * maquette, où « Adoptée » pouvait être faux sur une liste incomplète. Le contrôle juridique de la branche le juge non
- * conforme à l'art. 26, al. 1 ; la règle la plus prudente est retenue, et soumise au référent métier. Le syndicat compte
- * au moins les copropriétaires enregistrés : sans leur majorité, la majorité en nombre reste « non atteinte » (rejet
- * sûr). Avec leur majorité, rien n'est établi : le texte énonce la condition (majorité atteinte si le syndicat compte au
- * plus ⌈2 × copropriétaires pour⌉ − 1 membres), `adopte` est faux ; si les deux tiers des voix sont atteints, aVerifier
- * est vrai (« À vérifier » à l'écran) et il n'y a pas de passerelle, l'art. 26-1 supposant le rejet ; sinon, rejet sûr et
- * passerelle comme avant. Avec le nombre total, le calculateur conclut, comme le module des résolutions.
+ * conforme à l'art. 26, al. 1 ; la règle la plus prudente est retenue, et soumise au référent métier.
+ * Décision du 08/12/2026 (vérification de droit) : une fiche ne vaut pas un membre. La liste compte une fiche par
+ * personne et par lot, sans regroupement : une personne qui a plusieurs lots, ou les membres d'une indivision, ont
+ * plusieurs fiches, et le syndicat peut compter plus ou moins de membres que de fiches. Le nombre de fiches ne dit donc
+ * rien de la majorité en nombre, et le texte ne l'affiche plus comme un nombre de membres (« sur N »). Sans le total,
+ * deux tiers des voix atteints : « À vérifier » (aVerifier vrai, `adopte` faux), avec au moins un copropriétaire pour,
+ * qu'ils aient ou non la majorité des fiches ; le texte énonce la condition (majorité atteinte si le syndicat compte au
+ * plus ⌈2 × copropriétaires pour⌉ − 1 membres) et il n'y a pas de passerelle, l'art. 26-1 supposant le rejet. Sous les
+ * deux tiers des voix, ou sans aucun copropriétaire pour : rejet sûr, passerelle comme avant. Avec le nombre total, le
+ * calculateur conclut, comme le module des résolutions.
  */
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
@@ -70,7 +74,10 @@ export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
 export interface VoteAssemblee {
   voixTotales: number
   membresTotaux: number
-  /** Vrai : membresTotaux ne compte que les copropriétaires enregistrés, peut-être moins que le syndicat ; faux par défaut. */
+  /**
+   * Vrai : membresTotaux est le nombre de fiches de copropriétaires enregistrés, pas celui des membres du syndicat (une
+   * fiche ne vaut pas un membre : décision du 08/12/2026) ; faux par défaut.
+   */
   membresEnregistres?: boolean
   pour: number
   contre: number
@@ -106,9 +113,10 @@ export interface ResultatMajorite {
   adopte: boolean
   /**
    * Art. 26 seulement, vrai ou absent : résultat non établi, faute du nombre total de membres du syndicat (copropriétaires
-   * enregistrés seulement, majorité de ceux-ci et deux tiers des voix atteints) ; `adopte` est alors faux, `detail` énonce
-   * la condition et il n'y a pas de passerelle. L. 1965 art. 26, al. 1 ; contrôle juridique de la branche de la décision
-   * du 02/12/2026 (#927 · 2).
+   * enregistrés seulement, au moins un copropriétaire pour et deux tiers des voix atteints) ; `adopte` est alors faux,
+   * `detail` énonce la condition et il n'y a pas de passerelle. L. 1965 art. 26, al. 1 ; contrôle juridique de la branche
+   * de la décision du 02/12/2026 (#927 · 2) ; décision du 08/12/2026 (vérification de droit : une fiche ne vaut pas un
+   * membre).
    */
   aVerifier?: true
   seuil: number
@@ -176,15 +184,18 @@ const SANS_SECOND_VOTE_25_1 = "sans nouveau second vote de l'art. 25-1 (D. 1967 
 
 /**
  * Art. 26, début du texte « detail » : majorité en nombre (L. 1965 art. 26, al. 1 : majorité des membres du syndicat).
- * `inconnue` (copropriétaires enregistrés seulement, dont les pour ont la majorité) : condition énoncée ; membresPour >
- * total / 2 revient à total < 2 × membresPour, soit au plus ⌈2 × membresPour⌉ − 1 membres. Sinon, texte de la maquette.
+ * `inconnue` (copropriétaires enregistrés seulement, au moins un copropriétaire pour) : condition énoncée ; membresPour >
+ * total / 2 revient à total < 2 × membresPour, soit au plus ⌈2 × membresPour⌉ − 1 membres. Total connu : texte de la
+ * maquette. `membresTotaux` null (copropriétaires enregistrés seulement, aucun pour) : sans « sur N », un nombre de fiches
+ * n'étant pas un nombre de membres (décision du 08/12/2026).
  */
-function texteMembresArt26(membresPour: number, membresTotaux: number, majoriteEnNombre: boolean, inconnue: boolean): string {
+function texteMembresArt26(membresPour: number, membresTotaux: number | null, majoriteEnNombre: boolean, inconnue: boolean): string {
   if (inconnue) {
     const auPlus = Math.ceil(2 * membresPour) - 1
     return `Membres pour ${membresPour} : majorité en nombre atteinte si le syndicat compte ${auPlus} copropriétaire${auPlus > 1 ? 's' : ''} au plus (nombre total à saisir)`
   }
-  return `Membres pour ${membresPour} sur ${membresTotaux} (${majoriteEnNombre ? 'majorité en nombre atteinte' : 'majorité en nombre non atteinte'})`
+  const surLeTotal = membresTotaux === null ? '' : ` sur ${membresTotaux}`
+  return `Membres pour ${membresPour}${surLeTotal} (${majoriteEnNombre ? 'majorité en nombre atteinte' : 'majorité en nombre non atteinte'})`
 }
 
 export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, donnees: DonneesDuVote = {}): ResultatMajorite {
@@ -222,9 +233,11 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
   if (majorite === 'art26') {
     const membresPour = vote.membresPour ?? 0,
       majoriteEnNombre = membresPour > vote.membresTotaux / 2,
-      // L. 1965 art. 26, al. 1 : majorité des membres du syndicat. Copropriétaires enregistrés seulement : le syndicat en
-      // compte au moins autant ; leur majorité ne dit pas celle des membres (non atteinte, elle reste sûre). Voir l'en-tête.
-      majoriteEnNombreInconnue = vote.membresEnregistres === true && majoriteEnNombre,
+      // L. 1965 art. 26, al. 1 : majorité des membres du syndicat. Copropriétaires enregistrés seulement : membresTotaux
+      // compte des fiches, et une fiche ne vaut pas un membre (décision du 08/12/2026) ; avec au moins un copropriétaire
+      // pour, la majorité en nombre est inconnue, qu'ils aient ou non la majorité des fiches : sans le total, deux tiers
+      // des voix atteints = « À vérifier ». Voir l'en-tête.
+      majoriteEnNombreInconnue = vote.membresEnregistres === true && membresPour > 0,
       deuxTiersVoix = vote.pour >= (2 * vote.voixTotales) / 3,
       adopte = majoriteEnNombre && deuxTiersVoix && !majoriteEnNombreInconnue,
       aVerifier = majoriteEnNombreInconnue && deuxTiersVoix,
@@ -243,7 +256,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
       ...(aVerifier ? { aVerifier: true as const } : {}),
       seuil: (2 * vote.voixTotales) / 3,
       voixExprimees,
-      detail: `${texteMembresArt26(membresPour, vote.membresTotaux, majoriteEnNombre, majoriteEnNombreInconnue)} · voix pour ${vote.pour} sur ${vote.voixTotales} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
+      detail: `${texteMembresArt26(membresPour, vote.membresEnregistres === true ? null : vote.membresTotaux, majoriteEnNombre, majoriteEnNombreInconnue)} · voix pour ${vote.pour} sur ${vote.voixTotales} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
       // Pas de passerelle tant que le rejet n'est pas établi : l'art. 26-1 suppose le rejet.
       passerelle: adopte || aVerifier
         ? undefined

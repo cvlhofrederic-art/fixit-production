@@ -45,9 +45,10 @@ export const TEXTE_MEMBRES_INCOHERENTS =
   'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total\u00A0; le total compte au moins un copropriétaire et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
 
 /**
- * Pastille du résultat. « À vérifier » (ambre) : art. 26 sans nombre total, quand la majorité des seuls copropriétaires
- * enregistrés et les deux tiers des voix sont atteints (aVerifier ; L. 1965 art. 26, al. 1 : majorité des membres du
- * syndicat ; contrôle juridique de la branche, voir majorites-ag.ts).
+ * Pastille du résultat. « À vérifier » (ambre) : art. 26 sans nombre total, quand les deux tiers des voix sont atteints
+ * avec au moins un copropriétaire pour, qu'ils aient ou non la majorité des fiches enregistrées (aVerifier ; L. 1965
+ * art. 26, al. 1 : majorité des membres du syndicat ; une fiche ne vaut pas un membre, décision du 08/12/2026 ; voir
+ * majorites-ag.ts).
  */
 function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: string; texte: string } {
   if (adopte) return { kind: 'sage', texte: 'Adoptée' }
@@ -76,6 +77,9 @@ function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: stri
  * Contrôle juridique de la branche (L. 1965 art. 26, al. 1) : sans total, la majorité des seuls copropriétaires
  * enregistrés ne vaut pas celle des membres du syndicat ; l'art. 26 n'affiche plus « Adoptée » sur eux, mais « À
  * vérifier » et la condition, jusqu'à la saisie du total (règle la plus prudente, soumise au référent métier).
+ * Décision du 08/12/2026 (vérification de droit) : une fiche ne vaut pas un membre (une personne à plusieurs lots, une
+ * indivision ont plusieurs fiches) ; sans total, « Rejetée » seulement sous les deux tiers des voix ou sans copropriétaire
+ * pour, « À vérifier » dès les deux tiers, et le résultat n'affiche plus le nombre de fiches comme un nombre de membres.
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),

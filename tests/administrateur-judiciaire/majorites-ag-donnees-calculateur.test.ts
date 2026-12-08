@@ -176,12 +176,21 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     )
   })
 
-  it('« Rejetée » reste conclu quand il est sûr : deux tiers des voix manqués, ou pas de majorité des enregistrés', () => {
-    // Le syndicat compte au moins les copropriétaires enregistrés : sans leur majorité, pas de majorité des membres.
-    for (const v of [enregistres({ pour: 7_000, membresTotaux: 40, membresPour: 20 }), enregistres({ pour: 7_000, membresTotaux: 40, membresPour: 0 })]) {
-      const r = calculerMajoriteAG(v, 'art26')
-      expect(r).toMatchObject({ adopte: false, detail: expect.stringMatching(/^Membres pour \d+ sur 40 \(majorité en nombre non atteinte\) · /) })
-      expect(r.aVerifier).toBeUndefined()
+  it('« Rejetée » reste conclu quand il est sûr : deux tiers des voix manqués, ou aucun copropriétaire pour', () => {
+    // Décision du 08/12/2026 (vérification de droit) : une fiche ne vaut pas un membre. Sans la majorité des fiches, avec
+    // les deux tiers des voix, le résultat n'est plus « Rejetée » mais « À vérifier » (tests suivants).
+    const pourDesDeuxTiers = calculerMajoriteAG(enregistres({ pour: 7_000, membresTotaux: 40, membresPour: 20 }), 'art26')
+    expect(pourDesDeuxTiers).toMatchObject({ adopte: false, aVerifier: true })
+    // Aucun copropriétaire pour : pas de majorité des membres, quel que soit leur nombre ; « sur 40 » n'est plus affiché
+    // (40 fiches ne sont pas 40 membres).
+    for (const membresPour of [0, null]) {
+      const r = calculerMajoriteAG(enregistres({ pour: 7_000, membresTotaux: 40, membresPour }), 'art26')
+      expect(r).toMatchObject({
+        adopte: false,
+        detail: 'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+        passerelle: { article: 'art26-1', possible: false, detail: NON_REUNIES },
+      })
+      expect(r.aVerifier, String(membresPour)).toBeUndefined()
     }
     // Deux tiers des voix manqués : rejet sûr, passerelle comme avant ; la majorité des seuls enregistrés n'est pas
     // présentée comme celle des membres du syndicat.
@@ -193,6 +202,86 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
       passerelle: { article: 'art26-1' },
     })
     expect(r.aVerifier).toBeUndefined()
+  })
+
+  /**
+   * Décision du 08/12/2026 (vérification de droit, Q9 et Q10) : une fiche ne vaut pas un membre. La liste compte une
+   * fiche par personne et par lot, sans regroupement : une personne à plusieurs lots, ou les membres d'une indivision,
+   * ont plusieurs fiches. Sans le total, « Rejetée » n'est sûr que sous les deux tiers des voix ; dès les deux tiers,
+   * « À vérifier », que les copropriétaires pour aient ou non la majorité des fiches.
+   */
+  it('10 fiches, 4 pour, deux tiers des voix, sans total : à vérifier, sans passerelle ni « sur 10 »', () => {
+    const r = calculerMajoriteAG(enregistres({ pour: 7_000, contre: 1_000, membresTotaux: 10, membresPour: 4 }), 'art26')
+    expect(r).toMatchObject({
+      majorite: 'art26',
+      adopte: false,
+      aVerifier: true,
+      detail:
+        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    })
+    // Aucune passerelle de l'art. 26-1 affirmée : elle suppose un rejet établi.
+    expect(r.passerelle).toBeUndefined()
+    expect(r.detail).not.toMatch(/sur 10 /)
+    // Les 10 fiches sont celles de 6 membres (une personne à plusieurs lots, une indivision) : 4 pour sur 6, adoptée.
+    expect(calculerMajoriteAG(vote({ pour: 7_000, contre: 1_000, membresTotaux: 6, membresPour: 4 }), 'art26').adopte).toBe(true)
+  })
+
+  it('sans total, sous les deux tiers des voix : « Rejetée », passerelle de l’art. 26-1 gardée', () => {
+    const r = calculerMajoriteAG(enregistres({ pour: 4_000, contre: 2_000, membresTotaux: 10, membresPour: 4 }), 'art26')
+    expect(r).toMatchObject({
+      adopte: false,
+      detail:
+        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 4000 sur 10000 : 40.0 % (deux tiers requis).',
+      passerelle: {
+        article: 'art26-1',
+        possible: false,
+        detail:
+          "Tiers des voix de tous les copropriétaires atteint. Second vote immédiat à la majorité de l'art. 25, sans nouveau second vote de l'art. 25-1 (D. 1967 art. 19-1), si le nombre de copropriétaires pour (4) atteint la moitié des membres présents, représentés ou ayant voté par correspondance (8 au plus) : à vérifier sur la feuille de présence.",
+      },
+    })
+    expect(r.aVerifier).toBeUndefined()
+    // Sous le tiers des voix : conditions de l'art. 26-1 non réunies.
+    expect(calculerMajoriteAG(enregistres({ pour: 3_000, contre: 2_000, membresTotaux: 10, membresPour: 4 }), 'art26').passerelle).toEqual({
+      article: 'art26-1',
+      possible: false,
+      detail: NON_REUNIES,
+    })
+  })
+
+  it('sans total, quelle que soit la liste des fiches : « Rejetée » sous les deux tiers, « À vérifier » dès les deux tiers, jamais « Adoptée »', () => {
+    for (const membresTotaux of [0, 1, 3, 10, 40])
+      for (const membresPour of [0, 1, 4, 5, 6, 20, 40])
+        for (const pour of [0, 3_333, 3_334, 6_666, 6_667, 10_000]) {
+          const r = calculerMajoriteAG(enregistres({ pour, contre: 10_000 - pour, membresTotaux, membresPour }), 'art26')
+          const repere = `fiches ${membresTotaux}, membres pour ${membresPour}, pour ${pour}`
+          const aVerifier = membresPour > 0 && pour >= 6_667
+          expect(r.adopte, repere).toBe(false)
+          expect(r.aVerifier ?? false, repere).toBe(aVerifier)
+          expect(r.passerelle === undefined, repere).toBe(aVerifier)
+          // Le nombre de fiches n'est jamais présenté comme un nombre de membres.
+          expect(r.detail, repere).not.toMatch(/^Membres pour \S+ sur /)
+        }
+  })
+
+  it('total saisi : deux tiers des voix tout juste atteints, adoptée si la majorité en nombre est atteinte', () => {
+    // 6 000 voix sur 9 000 : exactement les deux tiers (« au moins » les deux tiers : l'égalité suffit).
+    const r = calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 6_000, contre: 3_000, membresTotaux: 10, membresPour: 6 }), 'art26')
+    expect(r).toMatchObject({
+      adopte: true,
+      detail: 'Membres pour 6 sur 10 (majorité en nombre atteinte) · voix pour 6000 sur 9000 : 66.7 % (deux tiers requis).',
+    })
+    expect(r.aVerifier).toBeUndefined()
+    expect(calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 5_999, contre: 3_001, membresTotaux: 10, membresPour: 6 }), 'art26').adopte).toBe(false)
+  })
+
+  it('total saisi : la moitié pile des membres n’est pas la majorité en nombre (non adoptée)', () => {
+    const r = calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 9_000, membresTotaux: 10, membresPour: 5 }), 'art26')
+    expect(r).toMatchObject({
+      adopte: false,
+      detail: 'Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 9000 sur 9000 : 100.0 % (deux tiers requis).',
+    })
+    expect(r.aVerifier).toBeUndefined()
+    expect(calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 9_000, membresTotaux: 10, membresPour: 6 }), 'art26').adopte).toBe(true)
   })
 
   it('nombre total connu : le calculateur conclut, jamais « à vérifier » (module des résolutions inchangé)', () => {
@@ -270,5 +359,14 @@ describe('en-tête de majorites-ag.ts', () => {
     expect(texte).toMatch(/sans nouveau second vote de l'art\. 25-1/)
     // Le défaut « Adoptée peut être faux » de #927 n'est plus décrit comme présent.
     expect(texte).not.toMatch(/« Adoptée » peut être faux ;/)
+  })
+
+  it('porte la décision du 08/12/2026 (vérification de droit) : une fiche ne vaut pas un membre', () => {
+    expect(texte).toMatch(/Décision du 08\/12\/2026 \(vérification de droit\)/)
+    expect(texte).toMatch(/une fiche ne vaut pas un membre/i)
+    expect(texte).toMatch(/sans le total, deux tiers des voix atteints : « À vérifier »/i)
+    // Faux dès qu'une personne a plusieurs fiches (plusieurs lots, indivision).
+    expect(texte).not.toMatch(/compte au moins les copropriétaires enregistrés/)
+    expect(texte).not.toMatch(/sans leur majorité, la majorité en nombre reste « non atteinte »/)
   })
 })

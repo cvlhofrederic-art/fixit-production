@@ -165,9 +165,54 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     saisir('Copropriétaires pour (nombre)', '3')
     saisir(TOTAL, '0')
     expect(screen.getByText(/^Nombres de copropriétaires incohérents/).textContent).toBe(MESSAGE_INCOHERENTS)
+    // Calcul sans total (décision du 08/12/2026) : deux tiers des voix atteints, à vérifier ; les 40 fiches ne sont pas
+    // présentées comme 40 membres.
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 3 sur 40 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
     )
+    expect(resultat()).toBe('À vérifier')
+  })
+})
+
+/**
+ * Décision du 08/12/2026 (vérification de droit, Q9 et Q10) : une fiche ne vaut pas un membre (une personne à plusieurs
+ * lots, une indivision ont plusieurs fiches). Sans le total, « Rejetée » n'est sûr que sous les deux tiers des voix ; dès
+ * les deux tiers, « À vérifier », et le nombre de fiches n'est plus affiché comme un nombre de membres.
+ */
+describe('décision du 08/12/2026 — art. 26 sans total : une fiche ne vaut pas un membre', () => {
+  it('10 fiches, 4 pour, deux tiers des voix, total vide : « À vérifier », sans « sur 10 » ni passerelle ; total 6 saisi : « Adoptée »', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir('Copropriétaires pour (nombre)', '4')
+    expect(resultat()).toBe('À vérifier')
+    expect(screen.getByText(/^Membres pour/).textContent).toBe(
+      'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    )
+    expect(screen.queryByText('Art. 26-1')).toBeNull()
+    saisir(TOTAL, '6')
+    expect(resultat()).toBe('Adoptée')
+    saisir(TOTAL, '8')
     expect(resultat()).toBe('Rejetée')
+    expect(screen.getByText(/^Membres pour/).textContent).toBe(
+      'Membres pour 4 sur 8 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    )
+  })
+
+  it('total vide, sous les deux tiers : « Rejetée », passerelle gardée ; aucun copropriétaire pour : « Rejetée », sans « sur 10 »', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    saisir('Voix pour', '4000')
+    saisir('Voix contre', '2000')
+    saisir('Copropriétaires pour (nombre)', '4')
+    expect(resultat()).toBe('Rejetée')
+    expect(passerelle('Art. 26-1')).toMatch(/\(8 au plus\) : à vérifier sur la feuille de présence\.$/)
+    saisir('Voix pour', '7000')
+    saisir('Copropriétaires pour (nombre)', '')
+    expect(resultat()).toBe('Rejetée')
+    expect(screen.getByText(/^Membres pour/).textContent).toBe(
+      'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+    )
   })
 })
