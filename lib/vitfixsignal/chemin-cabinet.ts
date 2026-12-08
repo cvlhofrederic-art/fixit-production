@@ -126,8 +126,8 @@ export const IDENTIFIANTS_RESERVES_QR: readonly string[] = [
   'reformas-apartamento-oporto', 'fontanero-oporto', 'electricista-oporto', 'mantenimiento-apartamento-oporto',
   // Sources de next.config.ts absentes de app/ (premier segment, ou segment qui suit la langue).
   'mois', 'contacto', 'reservar', 'search', 'reviews',
-  // public/
-  'fonts', 'images',
+  // public/ (constat-degat-des-eaux : page du constat amiable proposée après un signalement de dégât des eaux)
+  'fonts', 'images', 'constat-degat-des-eaux',
   // Mots gardés pour l'avenir (services techniques, marque, espace des cabinets, PR 2).
   'www', 'app', 'static', 'assets', 'cdn', 'mail', 'email', 'support', 'aide', 'help', 'status', 'docs', 'legal',
   'vitfix', 'fixit', 'cabinets', 'clients', 'gestionnaire', 'gestionnaires', 'signalements', 'suivi', 'invitation',

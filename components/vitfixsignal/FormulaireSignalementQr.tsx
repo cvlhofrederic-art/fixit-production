@@ -55,8 +55,11 @@ export interface ConfirmationSignalementQr {
   priorite: PrioriteSignalementQr
   /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
   dejaSignale?: SignalementSemblableQr | null
-  /** Vrai si le signalement parle d'un dégât des eaux (fuite, sinistre…) : la confirmation propose le constat amiable. */
+  /** Vrai si le signalement parle d'un dégât des eaux (fuite, infiltration…) : la confirmation propose le constat amiable. */
   constatDde?: boolean
+  /** Prénom et nom du déclarant, repris dans le constat amiable proposé. */
+  prenom?: string
+  nom?: string
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -210,6 +213,8 @@ export default function FormulaireSignalementQr({
       priorite: saisie.priorite,
       dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
       constatDde: proposerConstatDdeQr({ type: valeurs.type, description: valeurs.description }),
+      prenom: saisie.prenom,
+      nom: saisie.nom,
     })
   }
 

@@ -29,7 +29,9 @@ import { dateLongue, remplir, textesCopro } from '@/lib/coproprietaire/textes'
 import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { Bouton, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
-import { ADRESSE_CONSTAT_DDE, TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde'
+import {
+  ADRESSE_CONSTAT_DDE, CLE_PREREMPLISSAGE_CONSTAT_DDE, LIEN_APPLI_CONSTAT_DDE, TEXTES_CONSTAT_DDE, preremplissageConstatDde,
+} from '@/lib/vitfixsignal/constat-dde'
 import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
 import { useAdresseProposeeQr, type AdresseProposeeEtat } from '@/components/vitfixsignal/useAdresseProposeeQr'
@@ -76,6 +78,21 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
   const enHaut = () => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
   }
+  // Constat amiable proposé après un dégât des eaux : la page du constat (même origine) reprend le signalement.
+  const ouvrirConstat = () => {
+    if (!confirmation) return
+    try {
+      const donnees = preremplissageConstatDde({
+        adresse: adresse.etat === 'proposee' ? adresse.adresse : copropriete.adresse,
+        dateIso: confirmation.date, prenom: confirmation.prenom ?? '', nom: confirmation.nom ?? '',
+        telephone: confirmation.telephone, numero: confirmation.numero, logo,
+      })
+      window.localStorage.setItem(CLE_PREREMPLISSAGE_CONSTAT_DDE, JSON.stringify(donnees))
+    } catch (e) {
+      // Stockage local refusé (navigation privée…) : le constat s'ouvre vide, rien d'autre ne change.
+      console.warn('[vitfixsignal] préremplissage du constat impossible', e)
+    }
+  }
   const recommencer = () => {
     setConfirmation(null)
     setCle((c) => c + 1)
@@ -114,10 +131,19 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
               <Encadre ton="info" className="mt-4">
                 <p className="font-semibold text-[#0D0D0D]">{TEXTES_CONSTAT_DDE.titre}</p>
                 <p className="mt-1 text-[#333333]">{TEXTES_CONSTAT_DDE.texte}</p>
-                <a href={ADRESSE_CONSTAT_DDE} target="_blank" rel="noopener noreferrer"
+                <a href={ADRESSE_CONSTAT_DDE} target="_blank" rel="noopener" onClick={ouvrirConstat}
                   className="mt-3 inline-block font-semibold text-[#0D0D0D] underline underline-offset-4">
                   {TEXTES_CONSTAT_DDE.bouton}
                 </a>
+                {LIEN_APPLI_CONSTAT_DDE && (
+                  <p className="mt-3 text-[#333333]">
+                    <a href={LIEN_APPLI_CONSTAT_DDE} target="_blank" rel="noopener noreferrer"
+                      className="font-semibold text-[#0D0D0D] underline underline-offset-4">
+                      {TEXTES_CONSTAT_DDE.appli}
+                    </a>
+                    <span className="block text-sm">{TEXTES_CONSTAT_DDE.appliNote}</span>
+                  </p>
+                )}
               </Encadre>
             )}
             <div className="mt-5">
