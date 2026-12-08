@@ -636,7 +636,8 @@ export const config = {
      * - favicon.ico (favicon file)
      * - public files (images, etc.)
      * - robots.txt, sitemap.xml, manifest, .well-known (static metadata)
+     * - constat-degat-des-eaux/ (page statique du constat amiable, public/, proposée par Vitfix Signal)
      */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
+    '/((?!_next/static|_next/image|constat-degat-des-eaux/|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
   ],
 }
