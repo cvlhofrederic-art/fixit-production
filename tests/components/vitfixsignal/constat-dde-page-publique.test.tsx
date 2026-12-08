@@ -141,14 +141,75 @@ describe('proposition : conditions d’affichage (seize combinaisons)', () => {
     if (!attendu) expect(appelsModele()).toEqual([])
   }, 60_000)
 
-  it('le type « sinistre » déclenche aussi : texte unique, juste pour un incendie', async () => {
+  it('plomberie : pas de question, le bouton directement (carte inchangée)', async () => {
     rendre()
-    await signaler({ type: SINISTRE })
+    await signaler({ type: PLOMBERIE })
     const carte = (proposition() as HTMLElement).closest('section') as HTMLElement
+    expect(within(carte).queryByRole('group', { name: T.proposition.sinistre.legende })).toBeNull()
     expect(within(carte).getByText(T.proposition.texte)).toBeInTheDocument()
     expect(within(carte).getByText(T.proposition.autreSinistre)).toBeInTheDocument()
+    expect(within(carte).getByRole('button', { name: T.proposition.bouton })).toBeInTheDocument()
+  }, 60_000)
+})
+
+// Demande du 08/12/2026 : le type « sinistre » couvre aussi l'incendie, le bris de glace… ; le constat amiable dégât des
+// eaux n'est proposé qu'une fois « Dégât des eaux » choisi. La réponse n'est ni envoyée ni gardée.
+describe('type « sinistre » : la carte demande d’abord quel sinistre', () => {
+  const carteSinistre = () => screen.getByRole('heading', { name: T.proposition.sinistre.titre }).closest('section') as HTMLElement
+  const choisir = (cle: keyof typeof T.proposition.sinistre.options) =>
+    fireEvent.click(screen.getByRole('radio', { name: T.proposition.sinistre.options[cle] }))
+
+  it('sans réponse : la question, ni bouton ni chargement du modèle ; le rappel du délai reste', async () => {
+    rendre()
+    await signaler({ type: SINISTRE })
+    expect(proposition()).toBeNull()
+    const carte = carteSinistre()
+    const groupe = within(carte).getByRole('group', { name: T.proposition.sinistre.legende })
+    expect(within(groupe).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false, false])
+    expect(within(carte).queryByRole('button', { name: T.proposition.bouton })).toBeNull()
     expect(within(carte).getByText(/Ce signalement prévient Cabinet Exemple\. Il ne remplace pas la déclaration à votre propre assureur/)).toBeInTheDocument()
     expect(carte.textContent).not.toMatch(/IRSI|vous avez 5 jours/i)
+    expect(appelsModele()).toEqual([])
+  }, 60_000)
+
+  it.each(['incendie', 'brisDeGlace', 'autre'] as const)('« %s » : le constat ne convient pas ; aucun bouton, rien de chargé', async (cle) => {
+    rendre()
+    await signaler({ type: SINISTRE })
+    choisir(cle)
+    const message = within(carteSinistre()).getByText(T.proposition.sinistre.sansConstat)
+    expect(message.closest('[role="status"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: T.proposition.bouton })).toBeNull()
+    expect(appelsModele()).toEqual([])
+  }, 60_000)
+
+  it('« dégât des eaux » : le texte et le bouton, le modèle est chargé, l’outil s’ouvre', async () => {
+    rendre()
+    await signaler({ type: SINISTRE })
+    choisir('degatDesEaux')
+    expect(within(carteSinistre()).getByText(T.proposition.texte)).toBeInTheDocument()
+    expect(screen.queryByText(T.proposition.sinistre.sansConstat)).toBeNull()
+    await waitFor(() => expect(appelsModele()).toHaveLength(1))
+    await ouvrirOutil()
+  }, 60_000)
+
+  it('changer de réponse : « incendie » après « dégât des eaux » retire le bouton', async () => {
+    rendre()
+    await signaler({ type: SINISTRE })
+    choisir('degatDesEaux')
+    expect(screen.getByRole('button', { name: T.proposition.bouton })).toBeInTheDocument()
+    choisir('incendie')
+    expect(screen.queryByRole('button', { name: T.proposition.bouton })).toBeNull()
+    expect(screen.getByText(T.proposition.sinistre.sansConstat)).toBeInTheDocument()
+  }, 60_000)
+
+  it('un nouveau signalement repart sans réponse', async () => {
+    rendre()
+    await signaler({ type: SINISTRE })
+    choisir('incendie')
+    fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
+    await signaler({ type: SINISTRE })
+    expect(within(carteSinistre()).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false, false])
+    expect(screen.queryByText(T.proposition.sinistre.sansConstat)).toBeNull()
   }, 60_000)
 })
 

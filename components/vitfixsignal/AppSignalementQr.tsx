@@ -46,7 +46,7 @@ import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsign
 import { ConsigneSecoursUrgenteQr } from '@/components/vitfixsignal/ConsigneSecoursQr'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
-import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
+import { estTypeSinistreConstatDde, proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
@@ -173,7 +173,9 @@ export default function AppSignalementQr({
             </div>
           </Carte>
           {constatDde !== null && proposerConstatDde({ langue, lieu: confirmation.lieu ?? '', type: confirmation.type ?? '', active: true }) && (
-            <PropositionConstatDdeQr cabinetNom={constatDde.cabinetNom} onPreparer={ouvrirConstat} className="mt-6" />
+            <PropositionConstatDdeQr
+              cabinetNom={constatDde.cabinetNom} onPreparer={ouvrirConstat} sinistre={estTypeSinistreConstatDde(confirmation.type ?? '')} className="mt-6"
+            />
           )}
           </>
         ) : (

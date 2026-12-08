@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TYPES_PROBLEME } from '@/lib/coproprietaire/textes'
-import { TYPES_CONSTAT_DDE, proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
+import { TYPES_CONSTAT_DDE, estTypeSinistreConstatDde, proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 
 // Décision du 07/12/2026 : la confirmation propose le constat amiable dégât des eaux quand les QUATRE conditions sont
 // réunies — page en français, signalement sur le logement, type « plomberie » ou « sinistre », réglage du cabinet actif.
@@ -44,5 +44,20 @@ describe('proposition du constat dégât des eaux : conditions d’affichage', (
     expect(proposerConstatDde({ ...base, lieu: '' })).toBe(false)
     expect(proposerConstatDde({ ...base, type: '' })).toBe(false)
     expect(proposerConstatDde({ ...base, type: TYPES_PROBLEME.pt[0] })).toBe(false)
+  })
+})
+
+// Demande du 08/12/2026 : le type « sinistre » couvre aussi l'incendie, le bris de glace… La carte demande d'abord de quel
+// sinistre il s'agit ; le constat n'est proposé que pour un dégât des eaux. Cette fonction dit quand poser la question.
+describe('type « sinistre » : la carte demande d’abord quel sinistre', () => {
+  it('vrai pour le seul libellé « Sinistre (… » de la liste française', () => {
+    expect(estTypeSinistreConstatDde(SINISTRE)).toBe(true)
+    expect(TYPES_PROBLEME.fr.filter((t) => estTypeSinistreConstatDde(t))).toEqual([SINISTRE])
+  })
+
+  it('faux pour la plomberie, un type vide ou le libellé portugais', () => {
+    expect(estTypeSinistreConstatDde(PLOMBERIE)).toBe(false)
+    expect(estTypeSinistreConstatDde('')).toBe(false)
+    expect(estTypeSinistreConstatDde(TYPES_PROBLEME.pt[TYPES_PROBLEME.fr.indexOf(SINISTRE)])).toBe(false)
   })
 })
