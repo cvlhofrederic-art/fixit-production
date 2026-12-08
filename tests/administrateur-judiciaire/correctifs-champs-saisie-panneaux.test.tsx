@@ -27,8 +27,11 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * liste. Le champ d'une ligne prend donc 11 px en haut et en bas : 42 px, libellés alignés. Les zones de texte (plusieurs
  * lignes, sans liste à côté) gardent le remplissage de la liste. « Signataire » est dans une grille dont la ligne est
  * plus haute (sous « Document », une phrase d'aide) : son libellé ne s'étire plus, sinon le champ ferait 52 px.
- * « Texte rédigé », la grande zone affichée après la rédaction, n'est pas citée par le constat : elle garde son aspect.
- * Ces tests comparent le style calculé de chaque champ à celui de la liste du même panneau.
+ * « Texte rédigé », la grande zone affichée après la rédaction, est habillée aussi, comme la zone des observations
+ * (réponses du référent métier du 07/12/2026, #961 · c1, réponse A). Les quatre effets de l'habillage soumis le 07/12/2026
+ * sont validés tels quels (même relevé, #961 · c2, réponse A) : « Copropriétaires pour (nombre) » et « Durée de
+ * prorogation » habillés, observations dans la police de l'écran, « Signataire » calé en haut, 11 px pour un champ d'une
+ * ligne. Ces tests comparent le style calculé de chaque champ à celui de la liste du même panneau.
  */
 
 // Rédaction rendue sans moteur : seul le champ « Texte rédigé » qui s'affiche après la rédaction est regardé ici.
@@ -127,21 +130,24 @@ describe('rédaction du dossier du juge : champs de saisie à l’aspect de la l
     expect((champ('Signataire').closest('label') as HTMLLabelElement).style.alignContent).toBe('start')
   })
 
-  // « Texte rédigé » (la grande zone affichée après « Rédiger le texte ») n'est pas citée par le constat et ne touche à
-  // l'alignement d'aucun libellé : son habillage n'est pas tranché (soumis au référent métier), elle garde son aspect.
-  it('« Texte rédigé », affiché après « Rédiger le texte », garde son aspect d’avant la décision (sa police Manrope reste écrite dans le composant)', async () => {
-    feuillesALargeur(1440)
-    await rendre(<RedactionAutomatiqueJuge fiche={FICHE_FICTIVE} impayes={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Rédiger le texte' }))
-    const proprietes = [...ASPECT, 'width', 'line-height']
-    const avecCorrectifs = aspect(champ('Texte rédigé'), proprietes)
-    retirerFeuilles()
-    feuillesALargeur(1440, ['aj.css', 'aj-selecteur-copro.css'])
-    expect(champ('Texte rédigé').classList.contains(CLASSE)).toBe(false)
-    expect(avecCorrectifs).toEqual(aspect(champ('Texte rédigé'), proprietes))
-    expect(avecCorrectifs['border-radius']).not.toBe('8px')
-    expect(champ('Texte rédigé').style.fontFamily).toMatch(/^Manrope\b/)
-  })
+  // « Texte rédigé » (la grande zone affichée après « Rédiger le texte ») est habillée elle aussi, comme la zone des
+  // observations (réponses du référent métier du 07/12/2026, #961 · c1, réponse A) : même cadre, mêmes angles, même
+  // remplissage que la liste « Document ». Sa police et son interligne restent ceux écrits dans le composant.
+  for (const largeur of [1440, 375])
+    it(`à ${largeur} px : « Texte rédigé », affiché après « Rédiger le texte », a le cadre, les angles et le remplissage de « Document », comme les observations (police Manrope et interligne écrits dans le composant)`, async () => {
+      feuillesALargeur(largeur)
+      await rendre(<RedactionAutomatiqueJuge fiche={FICHE_FICTIVE} impayes={[]} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Rédiger le texte' }))
+      const sansPolice = ASPECT.filter((propriete) => propriete !== 'font-family')
+      const texteRedige = aspect(champ('Texte rédigé'), sansPolice)
+      expect(champ('Texte rédigé').classList.contains(CLASSE)).toBe(true)
+      expect(texteRedige['border-radius']).toBe('8px')
+      expect(texteRedige).toEqual(aspect(liste('Type de document'), sansPolice))
+      expect(texteRedige).toEqual(aspect(champ('Observations complémentaires'), sansPolice))
+      expect(getComputedStyle(champ('Texte rédigé')).padding).toBe(REMPLISSAGE_LISTE)
+      expect(champ('Texte rédigé').style.fontFamily).toMatch(/^Manrope\b/)
+      expect(champ('Texte rédigé').style.lineHeight).toBe('1.55')
+    })
 })
 
 describe('les autres champs du module ne changent pas', () => {

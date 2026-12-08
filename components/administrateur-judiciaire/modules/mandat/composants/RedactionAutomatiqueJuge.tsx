@@ -325,6 +325,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
           )}
           <textarea
             aria-label="Texte rédigé"
+            className="vfx-champ-comme-liste"
             value={texte}
             onChange={(evenement) => setTexte(evenement.target.value)}
             rows={28}

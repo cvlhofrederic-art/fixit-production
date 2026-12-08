@@ -350,7 +350,9 @@
  * correctifs-champs-saisie-panneaux.test.tsx) : la même règle habille les champs qui portent la classe
  * vfx-champ-comme-liste. Elle n'est posée que dans le calculateur de majorité de l'AG élective et la rédaction du dossier
  * du juge (« Voix pour », « Signataire », « Observations complémentaires »…), où ces champs gardaient l'aspect du
- * navigateur à côté d'une liste habillée. Les autres champs du module ne changent pas.
+ * navigateur à côté d'une liste habillée. La grande zone du texte rédigé, affichée après « Rédiger le texte », la porte
+ * aussi, comme la zone des observations (réponses du référent métier du 07/12/2026, #961 · c1, réponse A). Les autres
+ * champs du module ne changent pas.
  */
 #aj-root :where(.vfx-champ-comme-liste),#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
 
