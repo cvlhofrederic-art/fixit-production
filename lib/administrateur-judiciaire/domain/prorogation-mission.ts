@@ -12,18 +12,19 @@ import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judicia
  * - Sans ordonnance de prorogation enregistrée, une mission dont la date de fin est passée reste « expirée », même si une
  *   requête a été déposée à temps : elle prend fin à la date fixée par l'ordonnance, sans prorogation ou renouvellement
  *   par le juge (Cass. 3e civ., 14 janv. 2016, n° 14-24.989 ; un autre arrêt publié du même jour existe, d'où le numéro).
- * - Requête déposée au greffe avant le terme : régulière, ordonnance attendue. Requête déposée après le terme :
- *   irrégulière, sanctionnée si un recours est exercé, d'où « prorogation contestable » (Cass. 3e civ., 21 janv. 2021,
- *   n° 19-20.801 : la qualité du requérant s'apprécie au dépôt de la requête au greffe). C'est la date de dépôt qui compte,
- *   pas la date de rédaction.
+ * - Requête déposée au greffe avant le terme : probablement régulière (lecture a contrario de Cass. 3e civ., 21 janv.
+ *   2021, n° 19-20.801 ; incertain), ordonnance attendue. Requête déposée après le terme : irrégulière, sanctionnée si un
+ *   recours est exercé, d'où « prorogation contestable » (même arrêt : la qualité du requérant s'apprécie au dépôt de la
+ *   requête au greffe). C'est la date de dépôt qui compte, pas la date de rédaction.
  * - Sans requête datée, l'administrateur dont la mission est expirée ne peut plus demander lui-même la prorogation sans
  *   risque (même arrêt de 2021). Suite selon le régime (lecture) : art. 47, nouvelle désignation par le juge à la demande
  *   de tout intéressé ; art. 29-1, saisine du juge par une autre personne habilitée, ou d'office (L. 1965 art. 29-1, I,
  *   al. 3 ; D. 1967 art. 62-11, IV) ; art. 46 ou régime non reconnu : suite à faire confirmer (le texte ne dit pas qui
  *   peut demander la prorogation).
- * - Jour même de l'échéance : non tranché (cela dépend de la formule du juge, « au » ou « jusqu'au »). La règle de
- *   l'application est gardée : la mission est expirée à partir du lendemain de l'échéance (joursAvantDateFr < 0), et une
- *   requête déposée le jour de l'échéance compte comme déposée avant le terme.
+ * - Jour même de l'échéance : non tranché (cela dépend de la formule du juge, « au » ou « jusqu'au »). Règle provisoire
+ *   de l'application, gardée telle quelle et à revoir après l'avis d'un avocat ou du greffe : la mission est expirée à
+ *   partir du lendemain de l'échéance (joursAvantDateFr < 0), et une requête déposée le jour de l'échéance est classée
+ *   avec les requêtes déposées avant le terme. Ce classement n'est pas une lecture du droit.
  * - Non traités ici (à faire confirmer avant tout code) : effet rétroactif d'une prorogation rendue après le terme
  *   (incertain), saisie de l'ordonnance de prorogation, fin de la mission par l'acceptation du syndic élu.
  */
@@ -46,7 +47,10 @@ export interface VueProrogation {
 }
 
 export type SituationProrogation =
-  /** Requête déposée au greffe au plus tard le jour de l'échéance ; date « JJ/MM/AAAA ». */
+  /**
+   * Requête déposée au greffe au plus tard le jour de l'échéance (jour même : règle provisoire, voir l'en-tête) ; date
+   * « JJ/MM/AAAA ».
+   */
   | { cas: 'requete_avant_terme'; deposeeLe: string }
   /** Requête déposée au greffe après l'échéance ; date « JJ/MM/AAAA ». */
   | { cas: 'requete_apres_terme'; deposeeLe: string }
@@ -57,9 +61,9 @@ const versIso = (valeur: Date | string | null | undefined): string | null =>
   typeof valeur === 'string' ? dateFrVersIso(valeur) : dateVersIso(valeur ?? null)
 
 /**
- * Situation de la requête en prorogation. Requête datée le jour de l'échéance : avant le terme (règle de l'application,
- * voir l'en-tête). Échéance illisible : la requête datée ne peut pas être comparée, elle est tenue pour déposée avant le
- * terme.
+ * Situation de la requête en prorogation. Requête datée le jour de l'échéance : avant le terme (règle provisoire de
+ * l'application, point non tranché : voir l'en-tête). Échéance illisible : la requête datée ne peut pas être comparée,
+ * elle est tenue pour déposée avant le terme.
  */
 export function situationProrogation(vue: VueProrogation): SituationProrogation {
   const deposeeLe = versIso(vue.prorogationDemandeeLe)

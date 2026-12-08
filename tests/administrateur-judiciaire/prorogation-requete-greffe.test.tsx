@@ -79,7 +79,10 @@ describe('situation de la requête en prorogation (domaine)', () => {
     })
   })
 
-  it('requête déposée le jour même de l’échéance : avant le terme (la mission est expirée à partir du lendemain)', () => {
+  // Jour même de l'échéance : point non tranché (formule du juge, « au » ou « jusqu'au »). Ce test fixe la règle provisoire
+  // de l'application, pour qu'un changement soit voulu ; il ne vaut pas lecture du droit. À revoir après l'avis d'un avocat
+  // ou du greffe.
+  it('règle provisoire, jour de l’échéance non tranché : requête déposée ce jour-là classée avant le terme', () => {
     expect(situationProrogation(vue('05/05/2026', '05/05/2026'))).toEqual({ cas: 'requete_avant_terme', deposeeLe: '05/05/2026' })
   })
 
@@ -284,11 +287,12 @@ describe('dossier du juge : proposition du document', () => {
     vues = copros.map((copro) => fusionnerCoproMandat(copro, mandats.find((mandat) => mandat.coproprieteId === copro.id)))
   })
 
-  it('requête datée (Les Tilleuls) : plus de nouvelle requête en prorogation, ni rémunération pour la période écoulée', () => {
+  // La rémunération « pour la période écoulée » est hors du périmètre de la décision du 08/12/2026 : elle n'est pas testée
+  // ici, son sort quand une requête est datée reste à valider avec ce point.
+  it('requête datée (Les Tilleuls) : plus de nouvelle requête en prorogation', () => {
     const proposition = proposer(vue('TL'))
     expect(proposition.type).not.toBe('requete_prorogation')
     expect(proposition.objectifs).not.toContain('prorogation')
-    expect(proposition.objectifs).not.toContain('remuneration')
     expect(proposition.dureeProrogation).toBeNull()
     expect(proposition.motifs).toContain(
       `Mission expirée depuis 30 j : sans prorogation ou renouvellement par le juge, elle a cessé à la date fixée (${ARRET_FIN_MISSION}) ; requête en prorogation déposée au greffe le 20/04/2026, ordonnance attendue.`,
