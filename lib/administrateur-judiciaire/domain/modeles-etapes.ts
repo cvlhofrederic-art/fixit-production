@@ -130,8 +130,9 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *    instructions. Restent « à confirmer » : la sanction de l'art. 18, II pour une mission conférée par ordonnance, et
  *    la lecture « cessation + 3 mois » de l'état des comptes. Décision du 08/12/2026, vérification de droit, corrigée à
  *    la source de la même façon : administrateur de l'art. 47, « pas de nullité du mandat » (Cass. 3e civ., 14 janv.
- *    2016, n° 14-23.898) ; régime non reconnu, notification « à compléter selon le fondement du mandat » (l'art. 59 ne
- *    vise que les cas des art. 46 à 48) ; mandat ad hoc des art. 29-1 A à 29-1 C, plus lu comme l'art. 29-1.
+ *    2016, n° 14-23.898, arrêt rendu sous l'ancienne rédaction de l'art. 18) ; régime non reconnu, notification « à
+ *    compléter selon le fondement du mandat » (l'art. 59 ne vise que les cas des art. 46 à 48) et compte séparé « (à
+ *    confirmer) » sans nullité affirmée ; mandat ad hoc des art. 29-1 A à 29-1 C, plus lu comme l'art. 29-1.
  * 5. Décision du 30/11/2026 (questions produit, F26) : un seul usage par modèle, choisi à sa création : « liste »
  *    (toutes les étapes d'un coup) ou « processus » (chaque étape créée à la réalisation de la précédente) : champ
  *    `usage` du modèle (USAGES_MODELE_ETAPES) ; absent, le comportement d'avant est gardé (les modèles déjà créés ne

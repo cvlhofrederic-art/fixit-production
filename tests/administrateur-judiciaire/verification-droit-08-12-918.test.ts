@@ -46,19 +46,25 @@ const art = (fondement: string | null | undefined, id: number): string => {
 }
 
 const NOTIFICATION_A_COMPLETER = 'à compléter selon le fondement du mandat'
+// Formulation de la vérification de droit (g918-delais, Q4) : la réserve sur l'ancienne rédaction de l'art. 18 est affichée
 const COMPTE_SEPARE_AP47 =
-  "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898)"
-const COMPTE_SEPARE_A_CONFIRMER = 'art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)'
+  "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898, rendu sous l'ancienne rédaction de l'art. 18)"
+// Régime non reconnu : « (à confirmer) » gardé, aucune nullité affirmée (un mandataire ad hoc ne gère pas les fonds)
+const COMPTE_SEPARE_A_CONFIRMER =
+  'art. 18 II L. 1965 · 3 mois après la désignation (à confirmer) ; sans objet si la mission ne comprend pas la gestion des fonds'
 const NON_RECONNUS = [null, undefined, '', 'Administrateur ad hoc (art. 49)', 'Mandat ad hoc', 'Mandataire ad hoc (art. 29-1 A)', 'art. 29-1 C']
 
 describe('Décision du 08/12/2026 — prise de fonction : art. 47 et régime non reconnu séparés', () => {
-  it('compte séparé, administrateur de l’art. 47 : références bancaires dans le délai de l’ordonnance, pas de nullité du mandat', () => {
+  it('compte séparé, administrateur de l’art. 47 : références bancaires dans le délai de l’ordonnance, pas de nullité du mandat, arrêt rendu sous l’ancienne rédaction de l’art. 18', () => {
     for (const fondement of ['D. 1967 art. 47', 'Administrateur provisoire (art. 47)', 'art. 47 — administration provisoire'])
       expect(art(fondement, 3)).toBe(COMPTE_SEPARE_AP47)
   })
 
-  it('compte séparé, régime non reconnu (fondement vide, art. 49, mandat ad hoc, art. 29-1 A à 29-1 C) : « à confirmer » gardé', () => {
-    for (const fondement of NON_RECONNUS) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_A_CONFIRMER)
+  it('compte séparé, régime non reconnu (fondement vide, art. 49, mandat ad hoc, art. 29-1 A à 29-1 C) : « (à confirmer) » gardé, aucune nullité affirmée', () => {
+    for (const fondement of NON_RECONNUS) {
+      expect(art(fondement, 3)).toBe(COMPTE_SEPARE_A_CONFIRMER)
+      expect(art(fondement, 3)).not.toMatch(/nullité/)
+    }
   })
 
   it('notification de l’ordonnance, régime non reconnu : libellé neutre, l’art. 59 (cas des art. 46 à 48) n’est plus cité', () => {

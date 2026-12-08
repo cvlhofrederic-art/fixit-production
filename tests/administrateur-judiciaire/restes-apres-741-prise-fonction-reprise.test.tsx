@@ -40,10 +40,12 @@ const REMISE_ART_18_2 =
   "art. 18-2 L. 1965 · à compter de la cessation des fonctions de l'ancien syndic : trésorerie et références bancaires sous 15 jours, archives sous 1 mois ; après mise en demeure restée infructueuse, référé sous astreinte"
 const COMPTE_SEPARE_ART_46 =
   'art. 18 II L. 1965 · compte séparé sous 3 mois après la désignation ; nullité du mandat : effet pour un syndic désigné par le juge à confirmer'
-const COMPTE_SEPARE_A_CONFIRMER = 'art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)'
-// Décision du 08/12/2026, vérification de droit : Cass. 3e civ., 14 janv. 2016, n° 14-23.898
+// Décision du 08/12/2026, vérification de droit : régime non reconnu, « (à confirmer) » gardé, aucune nullité affirmée
+const COMPTE_SEPARE_A_CONFIRMER =
+  'art. 18 II L. 1965 · 3 mois après la désignation (à confirmer) ; sans objet si la mission ne comprend pas la gestion des fonds'
+// Décision du 08/12/2026, vérification de droit : Cass. 3e civ., 14 janv. 2016, n° 14-23.898 (ancienne rédaction de l'art. 18)
 const COMPTE_SEPARE_AP47 =
-  "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898)"
+  "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898, rendu sous l'ancienne rédaction de l'art. 18)"
 
 describe('J67, R29 — prise de fonction : libellés de délais selon le régime', () => {
   it('notification de l’ordonnance, régimes des art. 46 et 47 : le recours de quinze jours de l’art. 59 est cité', () => {
@@ -75,7 +77,7 @@ describe('J67, R29 — prise de fonction : libellés de délais selon le régime
     for (const fondement of ['D. 1967 art. 47', 'Administrateur provisoire (art. 47)']) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_AP47)
   })
 
-  it('compte séparé, régime non reconnu : « à confirmer » gardé sur le tout', () => {
+  it('compte séparé, régime non reconnu : « (à confirmer) » gardé, sans nullité affirmée', () => {
     for (const fondement of [null, undefined, 'Mandat ad hoc']) expect(art(fondement, 3)).toBe(COMPTE_SEPARE_A_CONFIRMER)
   })
 

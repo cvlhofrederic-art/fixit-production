@@ -61617,7 +61617,7 @@
    {
     "id": 3,
     "label": "Ouvrir le compte bancaire séparé au nom du syndicat",
-    "art": "art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)",
+    "art": "art. 18 II L. 1965 · 3 mois après la désignation (à confirmer) ; sans objet si la mission ne comprend pas la gestion des fonds",
     "role": "Comptabilité",
     "statut": "À faire"
    },
@@ -61758,7 +61758,7 @@
    {
     "id": 3,
     "label": "Ouvrir le compte bancaire séparé au nom du syndicat",
-    "art": "art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)",
+    "art": "art. 18 II L. 1965 · 3 mois après la désignation (à confirmer) ; sans objet si la mission ne comprend pas la gestion des fonds",
     "role": "Comptabilité",
     "statut": "Fait"
    },

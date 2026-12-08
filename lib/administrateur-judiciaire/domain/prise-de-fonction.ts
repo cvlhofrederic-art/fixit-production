@@ -50,9 +50,11 @@ export interface CoproPriseFonction {
  *   références bancaires sont à se faire remettre « dans les délais fixés par l'ordonnance » ; 🔵 pas de nullité du
  *   mandat faute de compte séparé : Cass. 3e civ., 14 janv. 2016, n° 14-23.898 (publié), qui écarte cette nullité pour
  *   l'administrateur provisoire « mandaté judiciairement » (lecture : l'arrêt applique l'ancienne rédaction de l'art. 18
- *   et ne cite pas l'art. 47) ;
- * - régime non reconnu : « à confirmer » gardé sur le tout pour le compte séparé (aucune nullité n'y est affirmée ;
- *   🔵 lecture : un mandataire ad hoc ne gère pas les fonds du syndicat).
+ *   et ne cite pas l'art. 47) ; la réserve « rendu sous l'ancienne rédaction de l'art. 18 » est affichée avec l'arrêt
+ *   (formulation de la vérification de droit) ;
+ * - régime non reconnu (fondement vide, art. 49, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C) : compte séparé
+ *   « 3 mois après la désignation (à confirmer) », sans nullité affirmée, « sans objet si la mission ne comprend pas la
+ *   gestion des fonds » (🔵 lecture : un mandataire ad hoc ne gère pas les fonds du syndicat).
  * Ces libellés sont affichés par l'écran « Prise de fonction » et recopiés par modeles-etapes.modelePriseDeFonction.
  * Ce n'est pas un avis juridique.
  */
@@ -142,9 +144,11 @@ function libelleCompteSepare(regime: Regime | null): string {
       // J67, R29 : seul le syndic désigné par le juge (art. 46) est visé par le renvoi aux art. 18 à 18-2 de la loi
       return 'art. 18 II L. 1965 · compte séparé sous 3 mois après la désignation ; nullité du mandat : effet pour un syndic désigné par le juge à confirmer'
     case 'ap47':
-      // Décision du 08/12/2026, vérification de droit : D. 1967 art. 47 ; Cass. 3e civ., 14 janv. 2016, n° 14-23.898
-      return "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898)"
+      // Décision du 08/12/2026, vérification de droit : D. 1967 art. 47 ; Cass. 3e civ., 14 janv. 2016, n° 14-23.898,
+      // formulation de la vérification (g918-delais, Q4), réserve de lecture comprise
+      return "art. 47 D. 1967 · références bancaires à se faire remettre dans le délai de l'ordonnance ; pas de nullité du mandat (Cass. 3e civ., 14 janv. 2016, n° 14-23.898, rendu sous l'ancienne rédaction de l'art. 18)"
     default:
-      return 'art. 18 II L. 1965 · 3 mois après la désignation, sous peine de nullité du mandat (à confirmer)'
+      // Décision du 08/12/2026, vérification de droit : « (à confirmer) » gardé, aucune nullité affirmée (mandat ad hoc)
+      return 'art. 18 II L. 1965 · 3 mois après la désignation (à confirmer) ; sans objet si la mission ne comprend pas la gestion des fonds'
   }
 }
