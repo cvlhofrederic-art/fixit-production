@@ -35,10 +35,15 @@ describe('Confirmation « Clôturer le compte » : consigne d’un compte repris
     )
   })
 
-  it('découvert : rien à virer, le régulariser avant de clôturer ; pour un compte qui tenait le fonds, le texte de #912 b1', () => {
+  it('découvert : rien à virer, le régulariser avant de clôturer', () => {
     expect(repris(-12_050)).toBe('Régulariser le découvert avant de clôturer.')
+  })
+
+  // Réponses du référent métier du 07/12/2026, #959 · c2, choix B : même fin que les trois autres phrases, sans
+  // « sinon, le clôturer » ; le rappel du panneau garde le texte de #912 b1 (rappel-compte-repris-vue.test.ts).
+  it('découvert d’un compte qui tenait le fonds de travaux : régulariser, puis vérifier le compte séparé du fonds, avant de clôturer (#959 · c2)', () => {
     expect(repris(-12_050, true)).toBe(
-      "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.",
+      'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux avant de clôturer.',
     )
   })
 

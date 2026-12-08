@@ -419,11 +419,19 @@ function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
 }
 
 /**
- * Consignes propres à un compte repris qui tenait le fonds de travaux (#912 point 3, et b1 pour le découvert), les mêmes
- * au rappel (etatEtConsigne) et à la confirmation « Clôturer le compte » (consigneClotureCompteRepris).
+ * Consigne propre à un compte repris qui tenait le fonds de travaux (#912 point 3), la même au rappel (etatEtConsigne)
+ * et à la confirmation « Clôturer le compte » (consigneClotureCompteRepris), sauf pour le découvert (constantes suivantes).
  */
 const VERIFIER_FONDS_TENU = "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon,"
+/** Rappel d'un compte repris à découvert qui tenait le fonds de travaux : texte de #912 b1, accepté le 03/12/2026. */
 const DECOUVERT_FONDS_TENU = "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer."
+/**
+ * Même cas, confirmation « Clôturer le compte » : réponses du référent métier du 07/12/2026, #959 · c2, choix B. Même fin
+ * « avant de clôturer » que les autres consignes de la confirmation, sans redire « le clôturer » ; le rappel garde le
+ * texte de #912 b1. Phrase arrêtée mot pour mot.
+ */
+const DECOUVERT_FONDS_TENU_CLOTURE =
+  'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux avant de clôturer.'
 
 /** État du compte repris et ce qui reste à faire, selon son solde et selon qu'il tenait le fonds de travaux. */
 function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boolean): string {
@@ -447,7 +455,9 @@ function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boo
  * un solde ; la confirmation rappelle donc de virer le solde avant de clôturer, sans bloquer la clôture, au lieu de
  * « Vérifier qu'aucun relevé ne manque » (#857 · 5), qui reste pour les autres comptes. Mêmes consignes que le rappel
  * (etatEtConsigne), « avant de clôturer » au lieu de « puis le clôturer » : compte qui tenait le fonds de travaux,
- * vérification d'abord (#912 point 3) ; découvert, rien à virer, à régulariser dans tous les cas (#912 points 9 et b1).
+ * vérification d'abord (#912 point 3) ; découvert, rien à virer, à régulariser dans tous les cas (#912 points 9 et b1) ;
+ * découvert d'un compte qui tenait le fonds, « avant de clôturer » aussi, au lieu de « sinon, le clôturer » du rappel
+ * (réponses du référent métier du 07/12/2026, #959 · c2, choix B).
  * Le solde lu est le solde connu, celui même que lit le rappel (CompteBancaireMandat.soldeCentimes) : la vue le passe
  * pour un compte repris actif au solde d'ouverture saisi et lisible, null sinon (comptes-bancaires-vue.ts,
  * consigneClotureCompte). Relecture du 06/12/2026 : sans solde d'ouverture, le solde affiché ne reprend que les lignes de
@@ -459,7 +469,7 @@ export function consigneClotureCompteRepris(
   const { nature, soldeCentimes } = compte
   if (nature !== 'repris_ancien_gestionnaire' || soldeCentimes === null || soldeCentimes === 0) return null
   const tenaitFonds = compte.tenaitFondsTravaux === true
-  if (soldeCentimes < 0) return tenaitFonds ? DECOUVERT_FONDS_TENU : 'Régulariser le découvert avant de clôturer.'
+  if (soldeCentimes < 0) return tenaitFonds ? DECOUVERT_FONDS_TENU_CLOTURE : 'Régulariser le découvert avant de clôturer.'
   return tenaitFonds
     ? `${VERIFIER_FONDS_TENU} virer son solde sur le nouveau compte séparé du fonds avant de clôturer.`
     : 'Virer le solde sur le compte du mandat avant de clôturer.'

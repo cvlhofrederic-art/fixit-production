@@ -23,7 +23,8 @@ const VIRER = 'Virer le solde sur le compte du mandat avant de clôturer.'
 const VIRER_FONDS =
   "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer."
 const DECOUVERT = 'Régulariser le découvert avant de clôturer.'
-const DECOUVERT_FONDS = "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer."
+// Réponses du référent métier du 07/12/2026, #959 · c2, choix B.
+const DECOUVERT_FONDS = 'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux avant de clôturer.'
 
 beforeEach(preparerBase)
 
@@ -84,12 +85,17 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     expect(avertissement()?.textContent).not.toContain(RELEVES)
   })
 
-  it('compte repris à découvert qui tenait le fonds de travaux : le texte de #912 point b1', async () => {
+  it('compte repris à découvert qui tenait le fonds de travaux : même fin « avant de clôturer » que les autres phrases (#959 · c2, choix B)', async () => {
     await ajouter()
     await ajouterRepris('-120,50', { tenaitFondsTravaux: true })
     await rendre()
+    // Le rappel du panneau garde le texte de #912 point b1, accepté le 03/12/2026.
+    expect(panneauComptes().textContent).toContain(
+      "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.",
+    )
     await demanderCloture('Ancien compte')
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${DECOUVERT_FONDS}`)
+    expect(avertissement()?.textContent).not.toContain('sinon, le clôturer')
   })
 
   it('compte repris au solde d’ouverture saisi puis des lignes importées après son jour : le solde du tableau, à virer', async () => {
