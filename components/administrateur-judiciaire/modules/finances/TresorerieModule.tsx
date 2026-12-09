@@ -212,7 +212,7 @@ export function TresorerieModule() {
           },
         ]}
       />
-      <ComptesBancairesPanel copro={copro} lus={lus} ecrituresBanque={lignesBanque} />
+      <ComptesBancairesPanel copro={copro} lus={lus} ecrituresBanque={lignesBanque} relevesImportes={relevesLus.releves} />
       <RapprochementPanel comptes={comptes} etatComptes={etatComptes} ecrituresBanque={lignesBanque} relevesImportes={relevesLus.releves} />
       <ImportRelevePanel
         copro={copro}

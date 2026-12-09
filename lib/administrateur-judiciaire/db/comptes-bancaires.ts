@@ -21,8 +21,10 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import {
   lireSaisieSoldeOuverture,
-  memeSoldeOuverture,
+  retraitSoldeOuvertureIllisible,
+  soldeOuvertureChange,
   soldeOuvertureEnregistre,
+  soldeOuvertureIllisible,
   verifierChangementSoldeOuverture,
   type SaisieSoldeOuverture,
   type SoldeOuverture,
@@ -123,15 +125,21 @@ const champsOuverture = (ouverture: SoldeOuverture | null): Pick<Banque, 'soldeO
 /**
  * Champs à écrire pour le solde d'ouverture saisi d'un compte existant : aucun s'il n'a pas changé. Lève le refus du
  * domaine si son changement n'est pas permis. À appeler dans la transaction qui écrit le compte.
+ * Solde d'ouverture illisible enregistré (décision du 28/11/2026, #848 · 9, choix B) : les deux champs vides le retirent
+ * (champs à null), comme un solde d'ouverture lisible, sous les règles du domaine (soldeOuvertureChange). Les arrêtés ne
+ * sont pas lus pour ce retrait (retraitSoldeOuvertureIllisible) : aucune règle ne les y lit, et un arrêté illisible ne
+ * bloque donc pas l'enregistrement, ce retrait ni les autres champs, comme avant ce choix (retour de relecture).
  */
 async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null): Promise<Partial<Banque>> {
   // Compte disparu : l'erreur « introuvable » est celle du repository, à l'écriture.
   const existant = await repoBanques.get(id)
-  const avant = existant ? soldeOuvertureEnregistre(existant) : null
-  if (!existant || memeSoldeOuverture(avant, apres)) return {}
+  if (!existant) return {}
+  const avantApres = { avant: soldeOuvertureEnregistre(existant), avantIllisible: soldeOuvertureIllisible(existant), apres }
+  if (!soldeOuvertureChange(avantApres)) return {}
   const compteActif = existant.actif !== false
-  // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés.
-  verifierChangementSoldeOuverture({ avant, apres, compteActif, arretes: compteActif ? await arretesSurs(id) : [] })
+  // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés. Retrait d'un solde illisible : aucun arrêté à lire.
+  const lireArretes = compteActif && !retraitSoldeOuvertureIllisible(avantApres)
+  verifierChangementSoldeOuverture({ ...avantApres, compteActif, arretes: lireArretes ? await arretesSurs(id) : [] })
   return champsOuverture(apres)
 }
 
@@ -144,7 +152,9 @@ async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null
  * ni invalide ni après aujourd'hui). À la création, il n'est écrit que s'il est saisi. À la modification, son changement
  * est refusé, sans aucune écriture du compte, sur un compte clôturé, daté après un arrêté du compte (réponse du référent
  * métier du 28/11/2026, PR 848, point 4), sous un arrêté clôturé qui couvre sa date (déclôturer d'abord) ou tant qu'un
- * arrêté illisible pourrait en cacher un ; inchangé, il n'est pas réécrit.
+ * arrêté illisible pourrait en cacher un ; inchangé, il n'est pas réécrit. Montant et date vides retirent aussi un solde
+ * d'ouverture illisible (décision du 28/11/2026, #848 · 9, choix B), refusé alors sur un compte clôturé seulement : aucun
+ * arrêté n'en dépend, un arrêté illisible sur le compte ne bloque pas ce retrait.
  * Les deux contrôles (IBAN, puis solde d'ouverture) et l'écriture sont dans une seule transaction.
  */
 export async function enregistrerCompteBancaire(
