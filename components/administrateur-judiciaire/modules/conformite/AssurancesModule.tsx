@@ -75,7 +75,7 @@ export function AssurancesModule() {
                   },
                   {
                     label: 'Montant annuel',
-                    placeholder: 'ex. 2 400 € HT',
+                    placeholder: 'ex. 2\u00A0400 € HT',
                     full: true,
                   },
                 ],

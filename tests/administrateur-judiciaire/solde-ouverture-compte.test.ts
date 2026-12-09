@@ -73,7 +73,7 @@ describe('saisie du solde d’ouverture (lireSaisieSoldeOuverture)', () => {
   it('montant illisible ou à plus de deux décimales : refusé', () => {
     for (const montant of ['abc', '12,345', '1,2,3'])
       expect(() => lireSaisieSoldeOuverture({ montant, au: '2026-05-01' }, AUJOURDHUI)).toThrow(
-        'Solde d’ouverture illisible : montant en euros attendu (ex. 1 234,56 ; négatif pour un découvert).',
+        'Solde d’ouverture illisible : montant en euros attendu (ex. 1\u00a0234,56 ; négatif pour un découvert).',
       )
   })
 

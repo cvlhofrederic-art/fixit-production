@@ -2,7 +2,11 @@
 
 import { useState } from 'react'
 import type { AvertissementCompteRecree, EntreeCompteRecree } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/compte-recree'
-import { ibanGroupe, type CompteAffiche } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import {
+  consigneClotureCompte,
+  ibanGroupe,
+  type CompteAffiche,
+} from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import type {
   EntreePropositionSoldeOuverture,
   PropositionSoldeOuverture,
@@ -286,6 +290,13 @@ export interface ClotureCompteModalProps {
  * (null : aucune ligne de relevé importée) : pas d'avertissement. Un arrêté en cours sur le compte (point 1, choix A)
  * est refusé avant cette confirmation, dès le clic sur « Clôturer » (ComptesBancairesPanel.tsx), puis encore par
  * l'écriture.
+ * Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du référent métier) : pour un compte repris de
+ * l'ancien syndic ou administrateur, l'avertissement rappelle de virer le solde avant de clôturer (consigne du domaine,
+ * lue par la vue : consigneClotureCompte), toujours sans blocage ; les autres comptes gardent « Vérifier qu’aucun relevé
+ * ne manque ». Relecture du 06/12/2026 : comme le rappel de #912, la consigne de virer ou de régulariser ne vaut que pour
+ * un compte repris au solde d'ouverture saisi et lisible ; sans lui, l'avertissement dit que le solde d'ouverture est
+ * absent ou illisible et que le solde affiché ne reprend que les relevés importés (réponses du référent métier du
+ * 07/12/2026, #959 · c3, choix C).
  */
 export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<ClotureCompteModalProps>) {
   const [enCours, setEnCours] = useState(false)
@@ -296,6 +307,7 @@ export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<Cl
   }
   // Solde du tableau des comptes ; null : inconnu (aucune ligne importée), distinct d'un solde nul.
   const solde = compte.soldeCentimes
+  const consigne = consigneClotureCompte(compte) ?? 'Vérifier qu’aucun relevé ne manque.'
   return (
     <Modal open onClose={onClose} labelledBy="cloture-compte-titre">
       <ModalHeader id="cloture-compte-titre" icon="archive" title="Clôturer le compte" onClose={onClose} />
@@ -311,7 +323,7 @@ export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<Cl
         {solde !== null && solde !== 0 && (
           <div style={{ marginTop: 12 }}>
             <Alert kind="warn" icon="alert" title={`Solde du compte non nul : ${formatEurosCentimes(solde / 100)}`}>
-              Avertissement, sans blocage : la clôture reste possible. Vérifier qu’aucun relevé ne manque.
+              Avertissement, sans blocage : la clôture reste possible. {consigne}
             </Alert>
           </div>
         )}

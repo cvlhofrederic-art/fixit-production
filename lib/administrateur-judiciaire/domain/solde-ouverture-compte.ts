@@ -124,7 +124,7 @@ export function lireSaisieSoldeOuverture(saisie: SaisieSoldeOuverture | null, au
   if (au === '') throw new Error('Solde d’ouverture : date à saisir (champ « au »), ou vider le montant.')
   const centimes = centimesSaisis(montant)
   if (centimes === null)
-    throw new Error('Solde d’ouverture illisible : montant en euros attendu (ex. 1 234,56 ; négatif pour un découvert).')
+    throw new Error('Solde d’ouverture illisible : montant en euros attendu (ex. 1\u00A0234,56 ; négatif pour un découvert).')
   if (!estDateIsoValide(au)) throw new Error('Date du solde d’ouverture invalide : JJ/MM/AAAA attendu.')
   const anomalie = plausibiliteDate(au, aujourdhui, { futurAdmis: false })
   if (anomalie) throw new Error(messagePlausibilite('Solde d’ouverture daté', au, anomalie))

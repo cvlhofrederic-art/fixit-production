@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
@@ -10,7 +9,8 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * - sur ordinateur, la barre du haut collante glisse sous le bandeau du mode au défilement : elle se colle au bas du
  *   bandeau, comme la barre latérale (aj.css : `top: var(--vfx-banner-h)`) ;
  * - sur téléphone, l'écran « Dossier du juge » : le troisième bouton de l'en-tête est coupé au bord droit à 360 px, la
- *   zone d'actions ne passait pas à la ligne.
+ *   zone d'actions ne passait pas à la ligne. Ce correctif, propre à cet écran, est devenu la règle commune à tous les
+ *   en-têtes d'écran (décision du 02/12/2026, #917 · 2) : tests dans correctifs-boutons-entete-a-la-ligne.test.tsx.
  *
  * Feuilles chargées « à une largeur donnée » (regles-a-largeur.ts) : jsdom ne calcule pas la mise en page, ces tests
  * vérifient les déclarations qui s'appliquent à chaque largeur ; la mise en page est mesurée dans Chrome (captures de la PR).
@@ -58,40 +58,11 @@ describe('barre du haut collante sous le bandeau du mode (ordinateur)', () => {
     })
 })
 
-describe('« Dossier du juge » : actions de l’en-tête sous 641 px', () => {
-  it('constat : sans le correctif, la zone d’actions ne passe jamais à la ligne', () => {
-    feuillesALargeur(360, CORRECTIFS_ABSENTS)
-    expect(derniereDeclaration('#aj-root .page-head .actions', 'display')).toBe('flex')
-    expect(derniereDeclaration('#aj-root .page-head .actions', 'flex-wrap')).toBe('')
-  })
-
-  for (const largeur of [320, 360, 375, 480, 640])
-    it(`${largeur} px : la zone d’actions de l’en-tête marqué passe à la ligne, pas celle des autres écrans`, () => {
-      feuillesALargeur(largeur)
-      expect(derniereDeclaration('#aj-root .page-head.page-head-actions-a-la-ligne .actions', 'flex-wrap')).toBe('wrap')
-      expect(derniereDeclaration('#aj-root .page-head .actions', 'flex-wrap')).toBe('')
-    })
-
-  for (const largeur of [641, 768, 1024, 1440])
-    it(`${largeur} px : rien ne change`, () => {
-      feuillesALargeur(largeur)
-      expect(derniereDeclaration('#aj-root .page-head.page-head-actions-a-la-ligne .actions', 'flex-wrap')).toBe('')
-      expect(derniereDeclaration('#aj-root .page-head .actions', 'flex-wrap')).toBe('')
-    })
-})
-
 describe('PageHead : classe facultative', () => {
   it('sans classe : en-tête inchangé ; avec classe : ajoutée à « page-head »', () => {
     const { container, rerender } = render(<PageHead title="Titre" actions={<button>Action</button>} />)
     expect(container.firstElementChild?.className).toBe('page-head')
-    rerender(<PageHead title="Titre" actions={<button>Action</button>} className="page-head-actions-a-la-ligne" />)
-    expect(container.firstElementChild?.className).toBe('page-head page-head-actions-a-la-ligne')
-  })
-})
-
-describe('« Dossier du juge » porte la classe', () => {
-  it('l’en-tête de l’écran est marqué, et lui seul dans ce correctif', () => {
-    const source = readFileSync('components/administrateur-judiciaire/modules/mandat/DossierJugeModule.tsx', 'utf8')
-    expect(source).toContain('className="page-head-actions-a-la-ligne"')
+    rerender(<PageHead title="Titre" actions={<button>Action</button>} className="vfx-entete-essai" />)
+    expect(container.firstElementChild?.className).toBe('page-head vfx-entete-essai')
   })
 })
