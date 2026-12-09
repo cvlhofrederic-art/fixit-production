@@ -28,7 +28,7 @@ import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexio
 import FilAriane from '@/components/dashboard/nouveau/FilAriane'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
-import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
+import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase, renvoyerAvoirsHorsBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
@@ -579,7 +579,12 @@ function DashboardPage() {
       // aid = artisanData.id) → le fallback de numérotation voit les docs DB-only (anti-collision cross-device).
       // Brouillons exclus (drafts_*). Société BTP : deux documents distincts au même numéro restent tous les
       // deux, dans la liste et dans le cache (optionsFusionPourRole) ; artisan inchangé.
+      // Société BTP : avoirs émis restés dans ce navigateur, refusés par la base faute de lien vers leur facture
+      // (jusqu'au 09/12/2026). Relevés AVANT la fusion, qui réécrit le cache du navigateur, puis renvoyés en
+      // « création seulement ». Côté artisan, aucun avoir de ce type : rien n'est fait.
+      const avoirsARenvoyer = role === 'pro_societe' ? avoirsEmisHorsBase(aid, sbDocs) : []
       setSavedDocuments(prev => fusionnerDocumentsDeLaBase(aid, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
+      if (avoirsARenvoyer.length > 0) void renvoyerAvoirsHorsBase(avoirsARenvoyer, idFicheDocuments(artisanData) || aid)
     }).catch(() => {})
 
     setLoading(false)
