@@ -91,4 +91,32 @@ describe('FacturesSection — « → Avoir » négative tout le document', () =>
     expect(computeDocumentTotalHT(prefilled)).toBeCloseTo(-45687, 1)
     expect(computeDocumentTotalHT(prefilled)).not.toBeCloseTo(35187, 0)
   })
+
+  it('adresse du siège : celle du profil au jour de l\'avoir, pas celle figée dans la facture (siège transféré)', async () => {
+    const openFactureForm = vi.fn()
+    render(
+      <FacturesSection
+        artisan={{ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN}
+        services={[]}
+        bookings={[]}
+        savedDocuments={[{ ...FACTURE_STD, docNumber: 'FACT-2026-901', companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }] as unknown as Parameters<typeof FacturesSection>[0]['savedDocuments']}
+        setSavedDocuments={vi.fn()}
+        showFactureForm={false}
+        setShowFactureForm={vi.fn()}
+        convertingDevis={null}
+        setConvertingDevis={vi.fn()}
+        openFactureForm={openFactureForm}
+      />
+    )
+    await waitFor(() => expect(screen.getByText('FACT-2026-901')).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('proDash.factures.toAvoirTitle'))
+    fireEvent.change(screen.getByPlaceholderText(/erreur de facturation/i), {
+      target: { value: 'Annulation totale de la facture, erreur de facturation.' },
+    })
+    fireEvent.click(screen.getByText("Préparer l'avoir"))
+    expect(openFactureForm.mock.calls[0][0]).toMatchObject({
+      parentInvoiceNumber: 'FACT-2026-901',
+      companyAddress: '12 Rue Exemple 00000 Villefictive',
+    })
+  })
 })
