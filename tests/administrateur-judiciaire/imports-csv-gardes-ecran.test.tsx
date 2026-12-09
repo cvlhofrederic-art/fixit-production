@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  DATE_DEBUT_CONSERVATION_CSV,
   lignesRelevesImportes,
   textesAnnulationReleve,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
@@ -36,12 +37,14 @@ import {
  */
 
 const AUJOURDHUI_FR = AUJOURDHUI_ISO.split('-').reverse().join('/')
+/** Jour depuis lequel un CSV importé est gardé, en JJ/MM/AAAA (lu dans la constante de l'écran, jamais recopié). */
+const DEBUT_CONSERVATION_CSV_FR = DATE_DEBUT_CONSERVATION_CSV.split('-').reverse().join('/')
 const CSV_MAI = 'Date;Libellé;Montant\n12/05/2026;PRLV FOURNISSEUR EAU;-45,50\n20/05/2026;VIR DIVERS RECU;120,00'
 const PHRASE_AVANT =
   'Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas gardé : il n’apparaît pas ici.'
 const PHRASE_APRES =
   'Relevés CFONB 120, camt.053 et CSV gardés pour cette copropriété, du dernier importé au premier. ' +
-  'Un CSV importé avant la mise à jour de cet écran n’est pas gardé : il n’apparaît pas ici.'
+  `Un CSV importé avant le ${DEBUT_CONSERVATION_CSV_FR} n’a pas été gardé : il n’apparaît pas ici.`
 const REFUS_IMPUTE =
   '1 encaissement de ce relevé est imputé à un copropriétaire (contrepartie 450). Cet écran ne défait pas encore une imputation : le relevé ne peut pas être annulé pour l’instant.'
 
@@ -89,6 +92,10 @@ describe('un import CSV fait depuis l’écran laisse une trace dans « Relevés
     const phrase = dansImport().getByText(PHRASE_APRES.replaceAll(' ', ' '))
     expect(phrase.textContent?.replaceAll(/\s+/g, (blanc) => (blanc === ' ' ? blanc : ' '))).toBe(PHRASE_APRES)
     expect(dansImport().queryByText(PHRASE_AVANT.replaceAll(' ', ' '))).toBeNull()
+    // Réponse du 09/12/2026 du référent métier (point #985 · c1, choix B) : la phrase dit le jour de la mise en ligne de
+    // #985, tenu dans une seule constante au format ISO et affiché en JJ/MM/AAAA.
+    expect(DATE_DEBUT_CONSERVATION_CSV).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(phrase.textContent).not.toContain('mise à jour de cet écran')
     const [ligne] = lignes()
     expect(textes(ligne)).toEqual([
       'Compte principal · …7849',

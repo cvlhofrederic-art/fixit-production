@@ -33,6 +33,13 @@ import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ImportGarde } from '@/l
 /** Nombre de relevés montrés avant « Voir les N relevés ». */
 export const RELEVES_MONTRES = 10
 
+/**
+ * Jour depuis lequel un import CSV fait depuis l'écran est gardé, au format ISO : la phrase sous le titre de la liste
+ * le dit en JJ/MM/AAAA (réponse du 09/12/2026 du référent métier, point #985 · c1, choix B).
+ * Date de mise en ligne de #985, à ajuster le jour de la fusion.
+ */
+export const DATE_DEBUT_CONSERVATION_CSV = '2026-12-10'
+
 /** Relevé ou import CSV gardé tel que l'écran le reçoit : avec l'instant de son enregistrement quand il vient de la base. */
 export type ReleveListe = ImportGarde & { createdAt?: string }
 

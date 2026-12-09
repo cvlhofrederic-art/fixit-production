@@ -4,10 +4,12 @@ import { useState, type RefObject } from 'react'
 import { STYLE_INACTIF } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
 import { textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import {
+  DATE_DEBUT_CONSERVATION_CSV,
   RELEVES_MONTRES,
   type LigneReleveImporte,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 
 /**
  * Liste « Relevés importés », en bas du panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point
@@ -25,7 +27,9 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
  * peut porter un relevé par jour).
  * Décision du 02/12/2026 (point #913 · 5, choix A) : un import CSV fait depuis l'écran est gardé et listé ici comme un
  * relevé, avec le même bouton ; le nom de son fichier est dit sous « CSV », sur sa propre ligne, et peut se couper (nom
- * long, fiche du téléphone). La phrase sous le titre le dit ; les CSV importés avant n'ont pas de trace.
+ * long, fiche du téléphone). La phrase sous le titre le dit ; les CSV importés avant n'ont pas de trace. Réponse du
+ * 09/12/2026 du référent métier (point #985 · c1, choix B) : la phrase dit le jour depuis lequel ils sont gardés
+ * (DATE_DEBUT_CONSERVATION_CSV, date de mise en ligne de #985).
  */
 
 const STYLE_TITRE = { fontSize: 12, fontWeight: 700, color: 'var(--navy-300)', margin: '0 0 6px', textTransform: 'uppercase' } as const
@@ -99,7 +103,7 @@ export function RelevesImportesListe({ lignes, occupe, enPause, refTitre, onAnnu
       <h4 ref={refTitre} tabIndex={-1} style={STYLE_TITRE}>{`Relevés importés (${lignes.length})`}</h4>
       <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>
         Relevés CFONB 120, camt.053 et CSV gardés pour cette copropriété, du dernier importé au premier. Un CSV importé avant
-        la mise à jour de cet écran n’est pas gardé : il n’apparaît pas ici.
+        le {dateIsoVersFr(DATE_DEBUT_CONSERVATION_CSV)} n’a pas été gardé : il n’apparaît pas ici.
       </p>
       <div className="tbl-wrap">
         <table className="tbl vfx-fiches" aria-label="Relevés importés" role="table">
