@@ -3,7 +3,7 @@ import { avertissementCompteRecree } from '@/components/administrateur-judiciair
 import type { CompteAffiche, EcritureSolde } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
 import { periodeDuReleve } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { dateIsoVersFr, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
-import { ancienSoldePremierReleve, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { ancienSoldePremierReleve, type ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import {
   couvertureSoldeOuverture,
@@ -56,8 +56,8 @@ export interface EntreePropositionSoldeOuverture {
   comptes: readonly CompteAffiche[]
   /** Écritures du journal de banque de la copropriété. */
   ecritures: readonly EcritureSolde[]
-  /** Relevés importés gardés de la copropriété, annulés compris. */
-  releves: readonly ReleveImporte[]
+  /** Relevés et imports CSV gardés de la copropriété, annulés compris (un import CSV n'a pas d'ancien solde : écarté). */
+  releves: readonly ImportGarde[]
   /** Arrêtés du compte qui comptent (db/use-arretes.ts, arretesConnus) ; null : non connus. */
   arretes: readonly ArreteDuCompte[] | null
   /** Jour courant (AAAA-MM-JJ). */

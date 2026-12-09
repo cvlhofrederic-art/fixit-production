@@ -43,7 +43,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import type { ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { refusDeclotureUnParUn } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -488,8 +488,8 @@ export interface ComptesBancairesPanelProps {
   lus: ComptesBancairesLus
   /** Écritures du journal de banque de la copropriété : solde de chaque compte. */
   ecrituresBanque: readonly EcritureSolde[]
-  /** Relevés importés gardés de la copropriété : solde d'ouverture proposé dans « Modifier » (#858 · 8 A). */
-  relevesImportes: readonly ReleveImporte[]
+  /** Relevés et imports CSV gardés de la copropriété : solde d'ouverture proposé dans « Modifier » (#858 · 8 A). */
+  relevesImportes: readonly ImportGarde[]
 }
 
 export function ComptesBancairesPanel({ copro, lus, ecrituresBanque, relevesImportes }: Readonly<ComptesBancairesPanelProps>) {

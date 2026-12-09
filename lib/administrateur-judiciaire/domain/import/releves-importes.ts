@@ -342,13 +342,17 @@ const ancienSoldeLisible = (releve: ReleveImporte): boolean =>
  * solde d'ouverture du compte se propose à partir de lui) : montant et date tels que lus sur le relevé (#848 · 2, choix
  * B : le solde d'ouverture est un solde de fin de journée, recopié tel quel). Le premier relevé est celui dont l'ancien
  * solde est le plus ancien, quel que soit l'ordre des imports : c'est l'ancien solde qui manque au solde du compte, fait
- * des seules lignes importées. Un relevé annulé ne compte pas. Null, rien à proposer : aucun relevé en place sur le
- * compte ; une date d'ancien solde illisible sur l'un d'eux (le premier ne se reconnaît plus) ; premier relevé sans
- * ancien solde lisible (autre devise, autres décimales, montant illisible), sans passer au relevé suivant ; deux premiers
- * relevés du même jour aux anciens soldes différents. À anciens soldes égaux, le premier enregistré est rendu.
+ * des seules lignes importées. Un relevé annulé ne compte pas, ni un import CSV gardé (#913 · 5 A : il n'a pas d'ancien
+ * solde, comme pour dernierReleveAu). Null, rien à proposer : aucun relevé en place sur le compte ; une date d'ancien
+ * solde illisible sur l'un d'eux (le premier ne se reconnaît plus) ; premier relevé sans ancien solde lisible (autre
+ * devise, autres décimales, montant illisible), sans passer au relevé suivant ; deux premiers relevés du même jour aux
+ * anciens soldes différents. À anciens soldes égaux, le premier enregistré est rendu.
  */
-export function ancienSoldePremierReleve<R extends ReleveImporte>(releves: readonly R[], banqueId: string): AncienSoldePremierReleve<R> | null {
-  const duCompte = releves.filter((releve) => releve.banqueId === banqueId && !estReleveAnnule(releve))
+export function ancienSoldePremierReleve<R extends ImportGarde>(
+  releves: readonly R[],
+  banqueId: string,
+): AncienSoldePremierReleve<Extract<R, ReleveImporte>> | null {
+  const duCompte = relevesStructures(releves).filter((releve) => releve.banqueId === banqueId && !estReleveAnnule(releve))
   if (duCompte.length === 0 || duCompte.some((releve) => !estDateIsoValide(releve.dateOuverture))) return null
   const jour = duCompte.reduce((min, releve) => (releve.dateOuverture < min ? releve.dateOuverture : min), duCompte[0].dateOuverture)
   const premiers = duCompte.filter((releve) => releve.dateOuverture === jour)

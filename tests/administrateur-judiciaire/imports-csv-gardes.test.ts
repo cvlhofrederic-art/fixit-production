@@ -19,6 +19,7 @@ import { examinerAnnulation, lignesVivantes } from '@/lib/administrateur-judicia
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
 import {
+  ancienSoldePremierReleve,
   dejaImporteSurCompte,
   dernierReleveAu,
   estImportCsv,
@@ -132,6 +133,17 @@ describe('ce qui est gardé d’un import CSV (fonctions pures)', () => {
     expect(dernierReleveAu(gardes, 'B1', '2026-10-31')).toBe(structure)
     expect(dernierReleveAu([csv], 'B1', '2026-10-31')).toBeNull()
     expect(soldeBanquePropose([csv], 'B1', '2026-10-31')).toBeNull()
+  })
+
+  it('un CSV n’a pas d’ancien solde : jamais le premier relevé du compte dont vient le solde d’ouverture proposé (#858 · 8 A)', () => {
+    const [releve] = lireReleve(CAMT_UN_RELEVE).releves,
+      structure = releveImporte({ releve, repris: releve.mouvements }, { id: 'R1', coproprieteId: 'C2', banqueId: 'B1', dateImport: '2026-11-20' }),
+      // Première ligne du CSV datée avant l'ancien solde du relevé : le CSV n'en est pas pour autant le premier relevé.
+      csv = importCsvGarde({ ...contexte, nomFichier: null }, [{ date: '2026-09-01' }]),
+      gardes: ImportGarde[] = [csv, structure]
+    expect(csv.dateOuverture < structure.dateOuverture).toBe(true)
+    expect(ancienSoldePremierReleve(gardes, 'B1')).toEqual({ centimes: structure.soldeOuvertureMineur, au: structure.dateOuverture, releve: structure })
+    expect(ancienSoldePremierReleve([csv], 'B1')).toBeNull()
   })
 
   it('origine d’une ligne d’un import CSV : l’import gardé seul, sans information de mouvement', () => {
