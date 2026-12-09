@@ -17,10 +17,13 @@ import {
  * Les autres comptes gardent l'avertissement de #857 · 5 (aucune consigne propre ici).
  * Relecture du 06/12/2026 : la consigne ne vaut que là où le rappel de #912 est lancé, pour un compte repris au solde
  * d'ouverture saisi et lisible (solde connu). Sans lui, le solde affiché ne reprend que les lignes de relevé importées :
- * la confirmation garde « Vérifier qu’aucun relevé ne manque » (cas soumis au référent métier).
+ * réponses du référent métier du 07/12/2026 (#959 · c3, choix C), la confirmation le dit, et dit comment l'avoir.
  */
 
-const repris = (soldeCentimes: number | null, tenaitFondsTravaux = false) =>
+const SANS_SOLDE_OUVERTURE =
+  'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
+
+const repris =(soldeCentimes: number | null, tenaitFondsTravaux = false) =>
   consigneClotureCompteRepris({ nature: 'repris_ancien_gestionnaire', soldeCentimes, tenaitFondsTravaux })
 
 describe('Confirmation « Clôturer le compte » : consigne d’un compte repris (#912 · 6, choix A)', () => {
@@ -99,18 +102,31 @@ describe('Confirmation « Clôturer le compte » : la consigne lit le solde conn
     )
   })
 
-  it('sans solde d’ouverture : solde des seules lignes importées, non connu, aucune consigne propre (rappel non lancé)', () => {
-    expect(confirmation({}, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
-    expect(confirmation({}, [ecriture(120.5, 'credit')])).toEqual({ solde: -12_050, consigne: null })
-    expect(confirmation({ tenaitFondsTravaux: true }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+  // Réponses du référent métier du 07/12/2026, #959 · c3, choix C : le solde affiché n'est pas le vrai solde du compte ;
+  // la phrase le dit et dit comment l'avoir, sans consigne de virer ni de régulariser (le rappel n'est pas lancé).
+  it('sans solde d’ouverture : solde des seules lignes importées, la consigne dit que le solde d’ouverture manque (#959 · c3)', () => {
+    expect(confirmation({}, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: SANS_SOLDE_OUVERTURE })
+    // Lignes au débit : aucun découvert annoncé, le vrai solde n'est pas connu.
+    expect(confirmation({}, [ecriture(120.5, 'credit')])).toEqual({ solde: -12_050, consigne: SANS_SOLDE_OUVERTURE })
+    expect(confirmation({ tenaitFondsTravaux: true }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: SANS_SOLDE_OUVERTURE })
   })
 
-  it('solde d’ouverture illisible (sans date ou mal formé) : même chose, aucune consigne propre', () => {
+  it('solde d’ouverture illisible (sans date ou mal formé) : même phrase (#959 · c3)', () => {
     for (const illisible of [{ soldeOuvertureCentimes: 100_000 }, { soldeOuvertureCentimes: 100_000, soldeOuvertureAu: '01/05/2026' }])
-      expect(confirmation(illisible, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+      expect(confirmation(illisible, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: SANS_SOLDE_OUVERTURE })
   })
 
-  it('autre compte au solde d’ouverture saisi : aucune consigne propre', () => {
+  it('sans solde d’ouverture, sans ligne importée ou avec des lignes qui font 0 € : aucune consigne (aucun avertissement de solde)', () => {
+    expect(confirmation({})).toEqual({ solde: null, consigne: null })
+    expect(confirmation({}, [ecriture(450, 'debit'), ecriture(450, 'credit')])).toEqual({ solde: 0, consigne: null })
+  })
+
+  it('autre compte, avec ou sans solde d’ouverture : aucune consigne propre', () => {
     expect(confirmation({ nature: 'courant', ...ouverture(150_000) })).toEqual({ solde: 150_000, consigne: null })
+    expect(confirmation({ nature: 'courant' }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+  })
+
+  it('compte repris clôturé, sans solde d’ouverture : aucune consigne', () => {
+    expect(confirmation({ actif: false }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
   })
 })

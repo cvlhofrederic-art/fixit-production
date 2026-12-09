@@ -260,8 +260,10 @@ export interface ClotureCompteModalProps {
  * Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du référent métier) : pour un compte repris de
  * l'ancien syndic ou administrateur, l'avertissement rappelle de virer le solde avant de clôturer (consigne du domaine,
  * lue par la vue : consigneClotureCompte), toujours sans blocage ; les autres comptes gardent « Vérifier qu’aucun relevé
- * ne manque ». Relecture du 06/12/2026 : comme le rappel de #912, la consigne ne vaut que pour un compte repris au solde
- * d'ouverture saisi et lisible ; sans lui, l'avertissement de #857 · 5 reste (cas soumis au référent métier).
+ * ne manque ». Relecture du 06/12/2026 : comme le rappel de #912, la consigne de virer ou de régulariser ne vaut que pour
+ * un compte repris au solde d'ouverture saisi et lisible ; sans lui, l'avertissement dit que le solde d'ouverture est
+ * absent ou illisible et que le solde affiché ne reprend que les relevés importés (réponses du référent métier du
+ * 07/12/2026, #959 · c3, choix C).
  */
 export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<ClotureCompteModalProps>) {
   const [enCours, setEnCours] = useState(false)

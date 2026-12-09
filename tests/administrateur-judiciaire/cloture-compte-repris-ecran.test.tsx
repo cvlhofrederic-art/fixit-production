@@ -113,10 +113,14 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
 /**
  * Relecture du 06/12/2026 : sans solde d'ouverture saisi, le solde affiché ne reprend que les lignes de relevé importées,
  * pas le solde du compte avant le premier relevé ; le rappel de #912 n'est pas lancé pour ce compte (le panneau le dit :
- * « solde inconnu ici »). La confirmation garde donc l'avertissement de #857 · 5 ; cas soumis au référent métier.
+ * « solde inconnu ici »). Réponses du référent métier du 07/12/2026, #959 · c3, choix C : la confirmation le dit, pour un
+ * solde d'ouverture absent ou illisible, et dit comment avoir le vrai solde ; aucune consigne de virer ni de régulariser.
  */
-describe('Confirmation « Clôturer le compte » d’un compte repris sans solde d’ouverture : avertissement de #857 · 5 inchangé', () => {
-  it('lignes importées au crédit : « Vérifier qu’aucun relevé ne manque », pas de consigne de virer le solde', async () => {
+const SANS_SOLDE_OUVERTURE =
+  'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
+
+describe('Confirmation « Clôturer le compte » d’un compte repris sans solde d’ouverture : le solde affiché n’est pas connu (#959 · c3, choix C)', () => {
+  it('lignes importées au crédit : la phrase du solde d’ouverture absent, pas de consigne de virer le solde', async () => {
     await ajouter()
     const repris = await ajouterRepris(null)
     await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])
@@ -124,11 +128,12 @@ describe('Confirmation « Clôturer le compte » d’un compte repris sans solde
     await rendre()
     await demanderCloture('Ancien compte')
     expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
-    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
+    expect(avertissement()?.textContent).not.toContain(RELEVES)
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
   })
 
-  it('lignes importées au débit, compte qui tenait le fonds de travaux : même avertissement, aucun découvert annoncé', async () => {
+  it('lignes importées au débit, compte qui tenait le fonds de travaux : même phrase, aucun découvert annoncé', async () => {
     await ajouter()
     const repris = await ajouterRepris(null, { tenaitFondsTravaux: true })
     await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'PRLV ASSURANCE', montant: -120.5 }])
@@ -136,9 +141,32 @@ describe('Confirmation « Clôturer le compte » d’un compte repris sans solde
     await rendre()
     await demanderCloture('Ancien compte')
     expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(-120.5)}`)
-    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
     expect(avertissement()?.textContent).not.toContain('Régulariser le découvert')
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
+  })
+
+  it('solde d’ouverture illisible (montant enregistré sans date) : même phrase', async () => {
+    await ajouter()
+    const repris = await ajouterRepris('1000')
+    // Écriture hors de l'écran : montant sans date, solde d'ouverture illisible (le panneau demande de le saisir de nouveau).
+    await ajDb.banques.update(repris.id, { soldeOuvertureAu: null })
+    await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])
+    await chargerStore()
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
+    expect(avertissement()?.textContent).not.toContain('avant de clôturer')
+  })
+
+  it('sans ligne importée : aucun avertissement de solde, comme avant (limite connue, #959 · c5)', async () => {
+    await ajouter()
+    await ajouterRepris(null)
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(dialogue().textContent).toContain('Sans retour depuis cet écran.')
+    expect(dialogue().querySelector('.alert')).toBeNull()
   })
 })
 

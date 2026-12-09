@@ -461,7 +461,8 @@ function etatEtConsigne(soldeCentimes: number, montant: string, tenaitFonds: boo
  * Le solde lu est le solde connu, celui même que lit le rappel (CompteBancaireMandat.soldeCentimes) : la vue le passe
  * pour un compte repris actif au solde d'ouverture saisi et lisible, null sinon (comptes-bancaires-vue.ts,
  * consigneClotureCompte). Relecture du 06/12/2026 : sans solde d'ouverture, le solde affiché ne reprend que les lignes de
- * relevé importées et le rappel n'est pas lancé ; aucune consigne n'est donnée (cas soumis au référent métier).
+ * relevé importées et le rappel n'est pas lancé ; aucune consigne de virer ni de régulariser n'est donnée ici. La vue
+ * affiche alors sa propre phrase (réponses du référent métier du 07/12/2026, #959 · c3, choix C).
  */
 export function consigneClotureCompteRepris(
   compte: Pick<CompteBancaireMandat, 'nature' | 'soldeCentimes' | 'tenaitFondsTravaux'>,
