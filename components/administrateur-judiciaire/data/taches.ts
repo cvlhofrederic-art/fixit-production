@@ -69,7 +69,7 @@ export const DEMO_TACHES: TacheDemo[] = [
     role: 'Comptabilité',
     code: 'TL',
     title: 'Signifier la mise en demeure — SCI Belvédère',
-    basis: 'art. 19-2 L. 1965 · 9 200 €',
+    basis: 'art. 19-2 L. 1965 · 9\u00A0200 €',
     due: '02/06/2026',
     kind: 'doc',
     tpl: 'misedemeure',

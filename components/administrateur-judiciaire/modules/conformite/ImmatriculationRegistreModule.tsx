@@ -33,7 +33,7 @@ const TELEDECLARATION_DEMO: DonneesTeledeclaration = {
   meta: "Agence nationale de l'habitat · télédéclaration",
   numero: 'AAA000-123-456',
   lots: '36',
-  budget: '142 000 €',
+  budget: '142\u00A0000 €',
 }
 
 /** Document « Télédéclaration » (simulé) des données déclarées. */

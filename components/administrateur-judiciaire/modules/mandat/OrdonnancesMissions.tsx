@@ -24,7 +24,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
-import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { indicateursSansStatutDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
@@ -71,10 +71,11 @@ const estMissionExpiree = (copro: CoproprieteAffichee): boolean => {
 
 /**
  * Prorogation demandée : indicateur calculé depuis la demande datée du mandat, et non plus lu dans le statut (décision du
- * 30/11/2026, questions produit, F30).
+ * 30/11/2026, questions produit, F30). Le filtre ne lit pas le statut : un mandat « Archivé » y reste retenu, comme avant
+ * (la décision du 03/12/2026, #927 · c2 A, ne porte que sur les pastilles ; cas non tranché).
  */
 const estProrogationDemandee = (copro: CoproprieteAffichee): boolean =>
-  indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('prorogation_demandee')
+  indicateursSansStatutDeLaVue(copro, DATE_DU_JOUR_ISO).includes('prorogation_demandee')
 
 /** Fiche détail d'une mission (le libellé de la notification dépend du régime : art. 62-5 si 29-1, sinon art. 59). */
 const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
@@ -350,7 +351,7 @@ export function OrdonnancesMissionsModule() {
                             h: 'Motifs',
                           },
                           {
-                            li: 'Redressement en cours, dette ramenée à 34 800 €',
+                            li: 'Redressement en cours, dette ramenée à 34\u00A0800 €',
                           },
                           {
                             li: 'Travaux non achevés',

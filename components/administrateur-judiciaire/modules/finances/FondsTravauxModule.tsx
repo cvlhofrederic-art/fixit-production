@@ -61,7 +61,7 @@ export function FondsTravauxModule() {
                   },
                   {
                     k: 'Quote-part trimestrielle',
-                    v: '3 944 € / 4',
+                    v: '3\u00A0944 € / 4',
                   },
                   {
                     k: "Date d'exigibilité",

@@ -64,6 +64,10 @@ export interface TextesSignalementQr {
   semblablesAnnonceUn: string
   semblablesAnnonce: string
   semblableNumero: string
+  /** « signalé {quand} » : quand = semblableLe ou semblableLeA (quandSemblableQr). */
+  semblableSignale: string
+  semblableLe: string
+  semblableLeA: string
   statutsSemblables: Record<StatutOuvertQr, string>
   memeProbleme: string
   autreProbleme: string
@@ -74,7 +78,11 @@ export interface TextesSignalementQr {
   transmis: string
   confirmationTitre: string
   confirmationNumero: string
+  /** Nom de la copropriété dans la confirmation : la page n'a plus d'en-tête qui le donne (décision du 07/12/2026). */
+  confirmationCopropriete: string
   confirmationSuite: string
+  /** Confirmation d'un signalement rattaché à un signalement déjà fait (décision du 07/12/2026). */
+  confirmationDejaSignale: string
   autreSignalement: string
   champObligatoire: string
   emailInvalide: string
@@ -147,8 +155,8 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
   },
   semblablesTitre: { fr: 'Signalements déjà faits à cet endroit', pt: 'Ocorrências já reportadas neste local' },
   semblablesAide: {
-    fr: 'D’autres personnes ont déjà signalé un problème ici. Est-ce le même ? Votre choix n’empêche pas l’envoi.',
-    pt: 'Outras pessoas já reportaram um problema aqui. É o mesmo? A sua escolha não impede o envio.',
+    fr: 'D’autres personnes ont déjà signalé un problème à cet endroit. Est-ce le même\u00a0? Dans tous les cas, votre signalement sera pris en compte.',
+    pt: 'Outras pessoas já reportaram um problema neste local. É o mesmo? Em qualquer caso, a sua ocorrência será tida em conta.',
   },
   semblablesAnnonceUn: {
     fr: '1 signalement a déjà été fait à cet endroit ; il est listé sous la zone. Est-ce le même problème ?',
@@ -159,6 +167,9 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
     pt: 'Já foram reportadas {n} ocorrências neste local; estão listadas abaixo da zona. É o mesmo problema?',
   },
   semblableNumero: { fr: 'N° {numero}', pt: 'N.º {numero}' },
+  semblableSignale: { fr: 'signalé {quand}', pt: 'reportada {quand}' },
+  semblableLe: { fr: 'le {date}', pt: 'em {date}' },
+  semblableLeA: { fr: 'le {date} à {heure}', pt: 'em {date} às {heure}' },
   statutsSemblables: parLangue({
     en_attente: { fr: 'Reçu', pt: 'Recebida' },
     acceptee: { fr: 'Pris en charge', pt: 'Em tratamento' },
@@ -166,7 +177,10 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
   }),
   memeProbleme: { fr: 'C’est le même problème', pt: 'É o mesmo problema' },
   autreProbleme: { fr: 'C’est un autre problème', pt: 'É outro problema' },
-  rattacheA: { fr: 'Votre signalement sera rattaché au n° {numero}.', pt: 'A sua ocorrência ficará associada à n.º {numero}.' },
+  rattacheA: {
+    fr: 'Ce problème a déjà été signalé {quand} (n°\u00a0{numero}). Votre signalement y sera rattaché et pris en compte.',
+    pt: 'Este problema já foi reportado {quand} (n.º\u00a0{numero}). A sua ocorrência ficará associada à anterior e será tida em conta.',
+  },
   nouveauProbleme: {
     fr: 'Votre signalement sera enregistré comme un nouveau problème.',
     pt: 'A sua ocorrência será registada como um novo problema.',
@@ -179,9 +193,14 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
   },
   confirmationTitre: { fr: 'Votre signalement a bien été envoyé le {date}.', pt: 'A sua ocorrência foi enviada em {date}.' },
   confirmationNumero: { fr: 'Numéro : {numero}', pt: 'Número: {numero}' },
+  confirmationCopropriete: { fr: 'Copropriété\u00a0: {nom}', pt: 'Condomínio: {nom}' },
   confirmationSuite: {
     fr: 'L’administrateur pourra vous recontacter au {telephone} ou à l’adresse {email}.',
     pt: 'O administrador poderá contactá-lo pelo {telephone} ou pelo e-mail {email}.',
+  },
+  confirmationDejaSignale: {
+    fr: 'Ce problème avait déjà été signalé {quand} (n°\u00a0{numero}). Votre signalement est quand même pris en compte\u00a0: il est enregistré et transmis à l’administrateur.',
+    pt: 'Este problema já tinha sido reportado {quand} (n.º\u00a0{numero}). A sua ocorrência é tida em conta na mesma: foi registada e transmitida ao administrador.',
   },
   autreSignalement: { fr: 'Faire un autre signalement', pt: 'Reportar outro problema' },
   champObligatoire: { fr: 'Ce champ est obligatoire.', pt: 'Este campo é obrigatório.' },
