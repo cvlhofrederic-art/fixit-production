@@ -358,6 +358,16 @@ function codePostalDeLaLigne(texte: string): { valeur: string; position: number 
   return null
 }
 
+/**
+ * Pays qu'indique le format du code postal, parmi ceux du sélecteur : « 4700-123 », Portugal ; cinq chiffres, France
+ * (seul pays du sélecteur à cinq chiffres). Sans pays écrit, celui de la société était ajouté : « 12 rue de la Paix,
+ * 69002 Lyon » devenait « …, Lyon, Portugal » sur le devis d'une société portugaise (09/12/2026).
+ */
+function paysDuCodePostal(code: string): string {
+  if (/^\d{4}-\d{3}$/.test(code)) return 'Portugal'
+  return /^\d{5}$/.test(code) ? 'France' : ''
+}
+
 /** Texte sans les espaces, virgules, points-virgules et tirets qui le terminent. */
 function sansSeparateurFinal(texte: string): string {
   let fin = texte.length
@@ -367,36 +377,40 @@ function sansSeparateurFinal(texte: string): string {
 
 /**
  * Toute la ligne dans la rue. Un pays du sélecteur qui la termine (« Rua das Flores 12, Braga, Portugal ») va au champ
- * Pays : laissé dans la rue, il était recomposé deux fois (« …, Portugal, Portugal »).
+ * Pays : laissé dans la rue, il était recomposé deux fois (« …, Portugal, Portugal »). Sinon, le pays du code postal de
+ * la ligne (paysDuCode), s'il y en a un.
  */
-function enUneLigne(texte: string): AdresseDecoupee {
+function enUneLigne(texte: string, paysDuCode: string): AdresseDecoupee {
   const virgule = texte.lastIndexOf(',')
   const pays = virgule >= 0 ? paysDuFormulaire(texte.slice(virgule + 1)) : ''
   return pays
     ? { rue: sansSeparateurFinal(texte.slice(0, virgule)), codePostal: '', ville: '', pays }
-    : { rue: texte, codePostal: '', ville: '', pays: '' }
+    : { rue: texte, codePostal: '', ville: '', pays: paysDuCode }
 }
 
 /**
- * Adresse saisie sur une seule ligne (rendez-vous de l'agenda, Fixy, ancienne fiche client) découpée pour les champs
- * détaillés du formulaire BTP. Code postal (codePostalDeLaLigne) : avant lui la rue, après lui la ville, puis, le cas
- * échéant, un pays du sélecteur. Sans code postal, ou si ce qui suit la ville n'est pas un tel pays (étage,
- * « Escalier B », « CS 12345 », pays qui ne s'y choisit pas) : toute la ligne dans la rue (enUneLigne). Le nom d'un pays
- * seul n'est pas une adresse : rue vide (brouillon d'une société portugaise enregistré à l'adresse « Portugal »). Rien
- * n'est inventé.
+ * Adresse saisie sur une seule ligne (rendez-vous de l'agenda, Fixy, fiche client sans champs détaillés) découpée pour
+ * les champs détaillés du formulaire BTP. Code postal (codePostalDeLaLigne) : avant lui la rue, après lui la ville, puis,
+ * le cas échéant, un pays du sélecteur ; un tel pays juste après le code postal (« 4700-123, Portugal ») n'est pas la
+ * ville. Sans pays écrit, celui du code postal (paysDuCodePostal). Sans code postal, ou si ce qui suit la ville n'est pas
+ * un pays du sélecteur (étage, « Escalier B », « CS 12345 », pays qui ne s'y choisit pas) : toute la ligne dans la rue
+ * (enUneLigne). Le nom d'un pays seul n'est pas une adresse : rue vide (brouillon d'une société portugaise enregistré à
+ * l'adresse « Portugal »). Rien d'autre n'est déduit.
  */
 export function decouperAdresse(adresse: string): AdresseDecoupee {
   const texte = adresse.replaceAll(/\s+/g, ' ').trim()
   const seulementUnPays = paysDuFormulaire(texte)
   if (seulementUnPays) return { rue: '', codePostal: '', ville: '', pays: seulementUnPays }
   const code = codePostalDeLaLigne(texte)
-  if (code) {
-    const [ville = '', ...suite] = texte.slice(code.position + code.valeur.length).split(',')
-      .map((partie) => partie.trim()).filter(Boolean)
-    const pays = suite.length === 1 ? paysDuFormulaire(suite[0]) : ''
-    if (suite.length === 0 || pays) {
-      return { rue: sansSeparateurFinal(texte.slice(0, code.position)), codePostal: code.valeur, ville, pays }
-    }
-  }
-  return enUneLigne(texte)
+  if (!code) return enUneLigne(texte, '')
+  const paysDuCode = paysDuCodePostal(code.valeur)
+  const rue = sansSeparateurFinal(texte.slice(0, code.position))
+  const [ville = '', ...suite] = texte.slice(code.position + code.valeur.length).split(',')
+    .map((partie) => partie.trim()).filter(Boolean)
+  // Pays juste après le code postal, sans ville : il partait dans le champ Ville (« Rua X 12, 4700-123, Portugal »).
+  const paysSansVille = suite.length === 0 ? paysDuFormulaire(ville) : ''
+  if (paysSansVille) return { rue, codePostal: code.valeur, ville: '', pays: paysSansVille }
+  const pays = suite.length === 1 ? paysDuFormulaire(suite[0]) : ''
+  if (suite.length === 0 || pays) return { rue, codePostal: code.valeur, ville, pays: pays || paysDuCode }
+  return enUneLigne(texte, paysDuCode)
 }

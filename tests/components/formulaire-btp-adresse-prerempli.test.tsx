@@ -107,3 +107,69 @@ describe('formulaire BTP — adresse sur une ligne, cas relevés à la relecture
     await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(''), { timeout: 5000 })
   })
 })
+
+// Seconde relecture du 09/12/2026 : client importé de la base dont la fiche n'a que l'adresse sur une ligne (client d'un
+// rendez-vous, ancienne fiche), adresse d'un autre pays que celui de la société.
+describe('formulaire BTP — client importé de la base, pays de l’adresse', () => {
+  /** Clients saisis à la main dans la base clients, seuls proposés ici (l'appel des clients enregistrés rend une liste vide). */
+  const clientsManuels = (artisan: ArtisanBasic, clients: unknown[]) =>
+    localStorage.setItem(`fixit_manual_clients_${artisan.id}`, JSON.stringify(clients))
+  /** « + Importer depuis la base client », puis le client `nom` dans la liste. */
+  const importer = async (nom: string) => {
+    fireEvent.click(screen.getByRole('button', { name: '+ Importer depuis la base client' }))
+    fireEvent.click(await screen.findByText(nom))
+  }
+  const ADRESSE_SAISIE = 'Rua das Flores 12, 4700-123 Braga, Portugal'
+
+  it('adresse détaillée remplie, client importé sans champs détaillés : son adresse découpée et gardée (elle était vidée)', async () => {
+    clientsManuels(SOCIETE_PT, [{ id: 'client-manuel-1', name: 'Rui Costa', mainAddress: 'Avenida da Liberdade 200, 4710-251 Braga' }])
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, 4700-123 Braga' })
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(ADRESSE_SAISIE), { timeout: 5000 })
+
+    await importer('Rui Costa')
+
+    expect(champRue().value).toBe('Avenida da Liberdade 200')
+    expect(screen.getByDisplayValue('4710-251')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('Avenida da Liberdade 200, 4710-251 Braga, Portugal'), { timeout: 5000 })
+  })
+
+  it('fiche réduite au pays : l’adresse reçue reste (le formulaire ne vide que celle qu’il a composée)', async () => {
+    clientsManuels(SOCIETE_PT, [{ id: 'client-manuel-2', name: 'Rui Costa', mainAddress: 'Portugal' }])
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, 4700-123 Braga' })
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(ADRESSE_SAISIE), { timeout: 5000 })
+
+    await importer('Rui Costa')
+
+    expect(champRue().value).toBe('')
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('Portugal'), { timeout: 5000 })
+  })
+
+  it('société portugaise, client français importé (fiche sans champs détaillés) : France, « Portugal » n’est pas ajouté', async () => {
+    clientsManuels(SOCIETE_PT, [{ id: 'client-manuel-3', name: 'Jean Dupont', mainAddress: '12 rue de la Paix, 69002 Lyon' }])
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva' })
+
+    await importer('Jean Dupont')
+
+    expect(screen.getByDisplayValue('Lyon')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('12 rue de la Paix, 69002 Lyon'), { timeout: 5000 })
+  })
+
+  it('fiche détaillée : ses champs tels quels, son adresse sur une ligne n’y est pas mêlée', async () => {
+    clientsManuels(SOCIETE_PT, [{
+      id: 'client-manuel-4', name: 'Rui Costa', street: 'Rua Nova 5', city: 'Braga', mainAddress: 'Avenida da Liberdade 200, 4710-251 Braga',
+    }])
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva' })
+
+    await importer('Rui Costa')
+
+    expect(champRue().value).toBe('Rua Nova 5')
+    expect(screen.queryByDisplayValue('4710-251')).toBeNull()
+  })
+
+  it('société portugaise, adresse française sans pays : France, « Portugal » n’est plus ajouté', async () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Jean Dupont', clientAddress: '12 rue de la Paix, 69002 Lyon' })
+
+    expect(screen.getByDisplayValue('Lyon')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('12 rue de la Paix, 69002 Lyon'), { timeout: 5000 })
+  })
+})

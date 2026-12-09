@@ -501,9 +501,10 @@ export default function DevisFactureFormBTP({
   }, [clientFirstName, clientLastName, clientType])
 
   // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
-  // Adresse détaillée remplie au moins une fois : la vider entièrement vide aussi l'adresse du document (l'ancienne
-  // restait sur le PDF, 09/12/2026). Une adresse reçue sans champ détaillé (le pays seul) reste telle quelle.
-  const adresseDetailleeRemplie = React.useRef(false)
+  // Champs détaillés vidés : l'adresse que cet effet avait composée est vidée aussi (elle restait sur le PDF,
+  // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
+  // par le client importé de la base (selectClient).
+  const adresseComposee = React.useRef<string | null>(null)
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -521,10 +522,13 @@ export default function DevisFactureFormBTP({
     // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
     const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
     if (adresseDetaillee) {
-      adresseDetailleeRemplie.current = true
-      setClientAddress(parts.join(', '))
-    } else if (adresseDetailleeRemplie.current) {
-      setClientAddress('')
+      const composee = parts.join(', ')
+      adresseComposee.current = composee
+      setClientAddress(composee)
+    } else if (adresseComposee.current !== null) {
+      const derniere = adresseComposee.current
+      adresseComposee.current = null
+      setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
     }
   }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
 
@@ -1371,17 +1375,24 @@ export default function DevisFactureFormBTP({
     setClientAddress(c.mainAddress || c.address || '')
     // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
     const cAny = c as Record<string, unknown>
+    // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
+    // comme celle d'un document prérempli (adresseDecoupee). Ces champs, obligatoires, restaient vides à l'import, et
+    // l'effet de composition vidait l'adresse du document s'ils avaient été remplis avant (09/12/2026).
+    const ficheDetaillee = ['street', 'floor', 'apartmentNumber', 'postalCode', 'city']
+      .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
+    const adresseFiche = (c.mainAddress || c.address || '').trim()
+    const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
     // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
     // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
     setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
     setClientFirstName((cAny.firstName as string) || '')
     setClientLastName((cAny.lastName as string) || '')
-    setClientStreet((cAny.street as string) || '')
+    setClientStreet((cAny.street as string) || decoupee?.rue || '')
     setClientFloor((cAny.floor as string) || '')
     setClientApartmentNumber((cAny.apartmentNumber as string) || '')
-    setClientPostalCode((cAny.postalCode as string) || '')
-    setClientCity((cAny.city as string) || '')
-    setClientCountry((cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+    setClientPostalCode((cAny.postalCode as string) || decoupee?.codePostal || '')
+    setClientCity((cAny.city as string) || decoupee?.ville || '')
+    setClientCountry((cAny.country as string) || decoupee?.pays || (langueDoc === 'pt' ? 'Portugal' : 'France'))
     // Charger la liste des lieux d'intervention enregistrés pour ce client
     setSelectedClientInterventionAddresses(c.interventionAddresses || [])
     // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)
