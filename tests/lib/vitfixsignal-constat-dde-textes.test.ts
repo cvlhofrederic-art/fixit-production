@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { ETAPES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/formulaire'
+import { DUREE_CONSTAT_DDE_JOURS } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as T } from '@/lib/vitfixsignal/constat-dde/textes'
+
+// Règles de fond des textes (relecture juridique du 07/12/2026) : voir l'en-tête de textes.ts.
+
+const feuilles = (v: unknown): string[] => {
+  if (typeof v === 'string') return [v]
+  if (Array.isArray(v)) return v.flatMap(feuilles)
+  if (v && typeof v === 'object') return Object.values(v).flatMap(feuilles)
+  return []
+}
+const TOUS = [...feuilles(T), ...feuilles(ETAPES_CONSTAT_DDE)]
+const phrases = TOUS.flatMap((t) => t.split(/(?<=[.?!])\s+/))
+
+describe('constat dégât des eaux : textes', () => {
+  it('ni le nom de la convention entre assureurs, ni seuil en euros', () => {
+    for (const t of TOUS) {
+      expect(t).not.toMatch(/irsi/i)
+      expect(t).not.toMatch(/convention/i)
+      expect(t).not.toMatch(/€|euros?/i)
+    }
+  })
+
+  it('« 5 jours ouvrés » n’est jamais donné comme le délai : seulement comme le minimum que la loi impose au contrat', () => {
+    const avec = phrases.filter((p) => /5\s+jours/.test(p))
+    expect(avec).toHaveLength(2)
+    for (const p of avec) {
+      expect(p).toMatch(/minimum|ne peut pas être inférieur/)
+      expect(p).toMatch(/contrat/)
+      expect(p).not.toMatch(/vous (avez|disposez)|sous 5 jours|dans les 5 jours/i)
+    }
+  })
+
+  it('aucune promesse d’envoi, aucun devis, aucun partenaire, aucune statistique', () => {
+    for (const t of TOUS) {
+      expect(t).not.toMatch(/devis|partenaire|artisan recommandé|statisti/i)
+      expect(t).not.toMatch(/nous (envoyons|transmettons)|sera (envoyé|transmis)/i)
+    }
+    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix.')
+  })
+
+  it('carte de proposition : un seul texte, sans question ni phrase sur l’incendie (liste séparée le 09/12/2026)', () => {
+    expect(T.proposition.titre).toBe('Dégât des eaux dans votre logement ?')
+    expect(T.proposition.texte).toContain('facultatif')
+    expect(Object.keys(T.proposition)).toEqual(['titre', 'texte', 'bouton', 'delai'])
+  })
+
+  it('la durée annoncée est celle que le stockage applique, et le texte dit ce qui se passe vraiment', () => {
+    expect(JOURS_ANNONCES_CONSTAT_DDE).toBe(DUREE_CONSTAT_DDE_JOURS)
+    // Corrections du 08/12/2026 : la purge n'a lieu qu'à l'ouverture d'une page de signalement, et le navigateur peut
+    // effacer plus tôt ; aucun texte ne promet un effacement « automatique après 30 jours ».
+    const exact = 'Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt.'
+    expect(T.reprise.texte).toContain(exact)
+    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain(exact)
+    for (const t of TOUS) expect(t).not.toMatch(/effacées? automatiquement|sans modification/)
+  })
+
+  it('le cabinet « gère l’immeuble » : jamais « syndic de l’immeuble » (il peut être administrateur provisoire)', () => {
+    expect(T.aide.mentionLogo.startsWith('Outil mis à disposition par {cabinet}, qui gère l’immeuble. ')).toBe(true)
+    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('et {cabinet}, qui gère l’immeuble, si les parties communes sont concernées.')
+    // « syndic » ne reste que là où c'est la rubrique du modèle : « syndic ou gérant », rubrique « syndic ».
+    for (const t of TOUS) expect(t).not.toMatch(/syndic de l[’']immeuble/i)
+    for (const t of feuilles(T)) {
+      for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant|rubrique « syndic »/i)
+    }
+  })
+
+  it('après l’effacement : le PDF déjà téléchargé reste sur le téléphone, à supprimer soi-même', () => {
+    expect(T.effacement.fait).toBe('Vos réponses ont été effacées de ce téléphone. Si vous avez téléchargé le constat, le fichier PDF reste dans les téléchargements de votre téléphone : supprimez-le vous-même.')
+  })
+
+  it('réponses coupées dans le document : l’avertissement nomme les questions', () => {
+    expect(T.document.coupes).toBe('Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.')
+  })
+
+  it('le cabinet peut être concerné et ne voit rien ; son logo ne vaut pas avis', () => {
+    const aide = T.aide.sections.flatMap((s) => s.paragraphes).join(' ')
+    expect(aide).toContain('la copropriété peut être concernée par le sinistre')
+    expect(aide).toContain('{cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas')
+    expect(aide).toContain('laissez la question sans réponse')
+    expect(aide).toContain('Locataire, prévenez aussi votre propriétaire.')
+    expect(T.aide.mentionLogo).toContain('Son logo ne vaut ni accord ni avis sur les causes du sinistre.')
+    expect(T.aide.mentionFinale).toContain('ni édité ni validé par un assureur ou par l’administration')
+  })
+
+  it('les seuls jetons à remplir sont connus', () => {
+    const jetons = new Set(TOUS.flatMap((t) => t.match(/\{[a-zA-Z]+\}/g) ?? []))
+    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{total}'])
+  })
+})
