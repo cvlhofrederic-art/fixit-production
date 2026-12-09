@@ -169,7 +169,7 @@ describe('Impayés & recouvrement', () => {
     expect(lignes('Comptes débiteurs')).toHaveLength(4)
     expect(valeurKpi('Total des impayés')).toBe(formatEuros(DEMO_TOTAL_IMPAYES))
     expect(sousTitreKpi('Total des impayés')).toBe('sur 4 copropriétés')
-    expect(sousTitreKpi('Procédure contentieuse')).toBe('SCI Belvédère · 9 200 €')
+    expect(sousTitreKpi('Procédure contentieuse')).toBe('SCI Belvédère · 9\u00a0200 €')
     expect(valeurKpi("Taux d'impayés moyen")).toBe('18%')
   })
 
@@ -236,7 +236,7 @@ describe('Remboursements', () => {
     const push = await rendre(<RemboursementsModule />)
     expect(lignes('Remboursements')).toHaveLength(4)
     expect(valeurKpi('Remboursements (année)')).toBe('12')
-    expect(valeurKpi('Total remboursé (année)')).toBe('3 480 €')
+    expect(valeurKpi('Total remboursé (année)')).toBe('3\u00a0480 €')
     expect(valeurKpi('À traiter')).toBe('2')
     fireEvent.click(screen.getByRole('button', { name: /Nouveau remboursement/ }))
     expect(champsFormulaire(push)[0]).toBe(CHAMP_COPROPRIETE)

@@ -34,9 +34,9 @@ describe('relevés structurés — devises et montants', () => {
   })
 
   it('formate en groupes de trois chiffres avec la devise', () => {
-    expect(formaterMontantMineur(123_456_789, 2, 'EUR')).toBe('1 234 567,89 EUR')
+    expect(formaterMontantMineur(123_456_789, 2, 'EUR')).toBe('1\u00a0234\u00a0567,89 EUR')
     expect(formaterMontantMineur(-5, 2, 'EUR')).toBe('-0,05 EUR')
-    expect(formaterMontantMineur(175_000, 0, 'XPF')).toBe('175 000 XPF')
+    expect(formaterMontantMineur(175_000, 0, 'XPF')).toBe('175\u00a0000 XPF')
     expect(formaterMontantMineur(750_375, 3, 'TND')).toBe('750,375 TND')
     expect(formaterMontantMineur(0, 2, 'EUR')).toBe('0,00 EUR')
   })

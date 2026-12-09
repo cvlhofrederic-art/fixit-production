@@ -21,6 +21,7 @@ import { buildAcompteParTauxPrefill, dateDuJourLocale, formaterMontantCents } fr
 import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, borneBasseFinTravaux, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
+import { adresseSiegeProfil, appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
@@ -559,10 +560,13 @@ function DevisSectionV5({
     emissionEnCours.current = true
     const tid = toast.loading(isPt ? 'A emitir a fatura…' : 'Émission de la facture…')
     try {
-      // RIB et forme juridique du profil au jour de l'émission (comme le formulaire), pas ceux figés dans le devis.
+      // RIB, forme juridique et adresse du siège du profil au jour de l'émission, pas ceux figés dans le devis.
       const rib = await chargerRibProfil()
       const emitted = await emitDocument({
-        payload: appliquerFormeProfil(appliquerRibCourant(resultat.payload, rib), (artisan as { legal_form?: string } | null)?.legal_form),
+        payload: appliquerAdresseSiegeCourante(
+          appliquerFormeProfil(appliquerRibCourant(resultat.payload, rib), (artisan as { legal_form?: string } | null)?.legal_form),
+          artisan,
+        ),
         artisanId: artisan.id,
         // `artisanId` reste SON compte (clés de son navigateur) ; la base, elle, enregistre le document sous la
         // fiche de la société pour un salarié invité.
@@ -804,7 +808,10 @@ function DevisSectionV5({
                           // BTP : identifiant UUID, sinon l'enregistrement automatique du duplicata (sans
                           // numéro) est refusé par la synchronisation. Artisan : identifiant historique.
                           const idDuplicata = orgRole === 'pro_societe' ? stableDocId() : Date.now().toString()
-                          setConvertingDevis({ ...rest, id: idDuplicata, docType: 'devis', isDuplicate: true })
+                          const duplicata = { ...rest, id: idDuplicata, docType: 'devis' as const, isDuplicate: true }
+                          // BTP : le nouveau devis porte l'adresse du siège du jour (profil), pas celle du devis copié.
+                          const adresseSiege = orgRole === 'pro_societe' ? adresseSiegeProfil(artisan) : ''
+                          setConvertingDevis(adresseSiege ? { ...duplicata, companyAddress: adresseSiege } : duplicata)
                           setShowDevisForm(true)
                         }}
                       >
@@ -995,17 +1002,21 @@ function DevisSectionV5({
               // (acomptes déjà facturés pris en compte). Artisan : lignes du devis au pourcentage, inchangé.
               const parentDoc = parent as unknown as Record<string, unknown>
               const prefilled = estBtp
-                ? appliquerFormeProfil(
-                    appliquerRibCourant(
-                      buildAcompteParTauxPrefill(parentDoc, params, {
-                        locale: langueDocuments,
-                        dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
-                      }),
-                      // RIB du profil au jour de l'émission, pas celui figé dans le devis.
-                      await chargerRibProfil(),
+                ? appliquerAdresseSiegeCourante(
+                    appliquerFormeProfil(
+                      appliquerRibCourant(
+                        buildAcompteParTauxPrefill(parentDoc, params, {
+                          locale: langueDocuments,
+                          dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
+                        }),
+                        // RIB du profil au jour de l'émission, pas celui figé dans le devis.
+                        await chargerRibProfil(),
+                      ),
+                      // Forme juridique du profil, de même (le champ du formulaire BTP est verrouillé).
+                      (artisan as { legal_form?: string } | null)?.legal_form,
                     ),
-                    // Forme juridique du profil, de même (le champ du formulaire BTP est verrouillé).
-                    (artisan as { legal_form?: string } | null)?.legal_form,
+                    // Adresse du siège du profil, de même (siège transféré depuis le devis).
+                    artisan,
                   )
                 : buildAcomptePrefill(parentDoc, params)
               if (estBtp && (prefilled.lines as unknown[]).length === 0) {

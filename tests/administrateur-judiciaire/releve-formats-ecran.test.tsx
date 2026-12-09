@@ -87,7 +87,7 @@ describe('Import des relevés CFONB 120 et camt.053', () => {
     const releves = within(dansImport().getByRole('table', { name: 'Relevés lus' })).getAllByRole('row').slice(1)
     expect(releves).toHaveLength(2)
     expect(releves[0].textContent).toContain('Relevé 1 (RIB 12345 00010 00012345678 clé 49, du 30/09/2026 au 05/10/2026)')
-    expect(releves[0].textContent).toContain('1 250,00 €')
+    expect(releves[0].textContent).toContain('1\u00a0250,00 €')
     expect(releves[0].textContent).toContain('472,94 €')
     // rb-c08 A (décision du 26/11/2026) : le symbole de l'euro, comme partout dans le module.
     expect(releves[0].textContent).not.toContain('EUR')
