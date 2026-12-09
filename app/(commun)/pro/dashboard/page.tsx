@@ -28,10 +28,10 @@ import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexio
 import FilAriane from '@/components/dashboard/nouveau/FilAriane'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
-import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
+import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase, renvoyerAvoirsHorsBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -47,7 +47,7 @@ import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP }
 import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
-import { ALL_PRO_MODULES, estRoleDeTerrain, peutChangerValidationAuto } from '@/lib/permissions'
+import { ALL_PRO_MODULES, estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
@@ -213,6 +213,10 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true)
   // Société BTP dont la fiche n'a pas pu être lue au chargement : écran « réessayer » au lieu d'une société de secours
   const [ficheSocieteIllisible, setFicheSocieteIllisible] = useState(false)
+  // Fiche de la société réduite à l'en-tête par le serveur (salarié sans droit sur les documents ni sur la fiche) :
+  // décidé une fois, à la lecture. Horaires remet ensuite la présentation dans `artisan` ; Mon profil ne doit pas pour
+  // autant réafficher, vides, les champs que le serveur ne transmet pas à ce compte.
+  const [ficheEnTeteSeulement, setFicheEnTeteSeulement] = useState(false)
   /** Refus du serveur sur l'identité de la société d'un salarié invité : son message, à afficher en plein écran. */
   const [societeIndisponible, setSocieteIndisponible] = useState<string | null>(null)
   const [showAdminBtn, setShowAdminBtn] = useState(false)
@@ -328,6 +332,15 @@ function DashboardPage() {
     startDashVoiceRecording, stopDashVoiceRecording,
     handleBlockAgendaFromDevis, uploadDashAttachment, getDashAuthToken,
   } = messaging
+
+  // Échap ferme la visionneuse des photos de la messagerie où que soit le focus : la vignette qui l'ouvre ne le prend
+  // pas, et la visionneuse ne le reçoit pas (son onKeyDown n'agit que si son ✕ a le focus).
+  useEffect(() => {
+    if (!dashMsgFullscreenImg) return
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }
+    globalThis.addEventListener('keydown', surTouche)
+    return () => globalThis.removeEventListener('keydown', surTouche)
+  }, [dashMsgFullscreenImg, setDashMsgFullscreenImg])
 
   // ── Notifications ── (refs to break circular dependency with navigateTo)
   const navigateRef = useRef<(page: string) => void>(() => {})
@@ -466,12 +479,14 @@ function DashboardPage() {
       }
       // La fiche arrive du serveur en lignes de base brutes ; `id` et `user_id` sont posés juste après.
       const ficheSociete = titulaire.valeur.fiche as unknown as Artisan
-      setArtisan({
+      const identiteSociete: Artisan = {
         ...ficheSociete,
         id: user.id,
         user_id: titulaire.valeur.societeId,
         fiche_societe_id: titulaire.valeur.ficheId,
-      })
+      }
+      setArtisan(identiteSociete)
+      setFicheEnTeteSeulement(estFicheEnTeteSeulement(identiteSociete))
       // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
       // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
       // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
@@ -564,7 +579,12 @@ function DashboardPage() {
       // aid = artisanData.id) → le fallback de numérotation voit les docs DB-only (anti-collision cross-device).
       // Brouillons exclus (drafts_*). Société BTP : deux documents distincts au même numéro restent tous les
       // deux, dans la liste et dans le cache (optionsFusionPourRole) ; artisan inchangé.
+      // Société BTP : avoirs émis restés dans ce navigateur, refusés par la base faute de lien vers leur facture
+      // (jusqu'au 09/12/2026). Relevés AVANT la fusion, qui réécrit le cache du navigateur, puis renvoyés en
+      // « création seulement ». Côté artisan, aucun avoir de ce type : rien n'est fait.
+      const avoirsARenvoyer = role === 'pro_societe' ? avoirsEmisHorsBase(aid, sbDocs) : []
       setSavedDocuments(prev => fusionnerDocumentsDeLaBase(aid, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
+      if (avoirsARenvoyer.length > 0) void renvoyerAvoirsHorsBase(avoirsARenvoyer, idFicheDocuments(artisanData) || aid)
     }).catch(() => {})
 
     setLoading(false)
@@ -1372,7 +1392,8 @@ function DashboardPage() {
               saveSettings={saveSettings}
               autoAccept={autoAccept}
               toggleAutoAccept={toggleAutoAccept}
-              validationAutoModifiable={peutChangerValidationAuto(estSousCompteSociete(artisan), proPermissions)}
+              ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)}
+              ficheEnTeteSeulement={ficheEnTeteSeulement}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}
@@ -1927,9 +1948,11 @@ function DashboardPage() {
         />
       )}
 
-      {/* ── Fullscreen Image Viewer (artisan) ── */}
+      {/* ── Visionneuse plein écran des photos de la messagerie (artisan et société BTP). Elle s'ouvre depuis la fenêtre
+          de messagerie et passe au-dessus de son voile (.v22-modal-overlay : z-index 1000 sous #artisan-dashboard-v5,
+          200 sous #artisan-dashboard-v22), sous les fenêtres du nouveau design (1050) et sa palette (1100). ── */}
       {dashMsgFullscreenImg && (
-        <div className="dn-sombre fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
+        <div className="dn-sombre fixed inset-0 bg-black/90 z-[1010] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>

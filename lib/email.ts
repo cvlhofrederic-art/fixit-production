@@ -54,7 +54,16 @@ export interface EmailResult {
   success: boolean
   id?: string
   error?: string
+  /**
+   * Refus pour limite de débit de Resend (`rate_limit_exceeded`, 429) : le même envoi peut être retenté après une
+   * courte pause (07/12/2026, e-mail de clôture de Vitfix Signal). Absent dans tous les autres cas.
+   */
+  limite?: true
 }
+
+/** Limite de débit de Resend : nom d'erreur `rate_limit_exceeded`, ou statut 429 (le message n'est pas lu). */
+const estLimiteDeDebit = (erreur: { name?: unknown; statusCode?: unknown }): boolean =>
+  erreur.name === 'rate_limit_exceeded' || erreur.statusCode === 429
 
 // ── Config ───────────────────────────────────────────────────────────────────
 const DEFAULT_FROM = process.env.RESEND_FROM_EMAIL || `VITFIX <${NOREPLY_EMAIL}>`
@@ -106,7 +115,7 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailResult> {
 
     if (error) {
       console.error('[email] Resend error:', error)
-      return { success: false, error: error.message }
+      return { success: false, error: error.message, ...(estLimiteDeDebit(error) ? { limite: true as const } : {}) }
     }
 
     return { success: true, id: data?.id }

@@ -19,9 +19,11 @@
  *   centrale : l'assistant Fixy n'en a pas (l'affichage de sa panne reste à choisir).
  * - Organisation du menu (coquille-10) : la page donne à useModuleCategories l'identifiant de la fiche pour une société
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
+ * - Visionneuse des photos de la messagerie (07/12/2026, artisan et société BTP) : Échap la ferme où que soit le focus,
+ *   et elle passe au-dessus de la fenêtre de messagerie d'où elle s'ouvre.
  */
 import React from 'react'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -40,7 +42,9 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   prefetchBTPTables: vi.fn(),
   seedDemoLocalStorage: vi.fn(),
-  fetchDocumentsFromSupabase: vi.fn(async () => []),
+  fetchDocumentsFromSupabase: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
+  avoirsEmisHorsBase: vi.fn((): Array<Record<string, unknown>> => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   useModuleCategories: vi.fn(),
   lireTitulaireSociete: vi.fn(),
   lireDocumentsSociete: vi.fn(),
@@ -79,6 +83,8 @@ vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn(async () => ({ 
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: mocks.fetchDocumentsFromSupabase,
+  avoirsEmisHorsBase: mocks.avoirsEmisHorsBase,
+  renvoyerAvoirsHorsBase: mocks.renvoyerAvoirsHorsBase,
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))
@@ -97,11 +103,13 @@ vi.mock('@/lib/service-utils', () => ({ getPriceRangeLabel: vi.fn(), getPricingU
 vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() }))
 
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
-import { droitsSimules, proprietesRecues, remettreDroitsSimules } from '../helpers/tableau-de-bord-pro-simule'
+import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
+import type { Artisan } from '@/lib/types'
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const ECHEC_RESEAU = { code: '', message: 'TypeError: Failed to fetch', details: '', hint: '' }
@@ -162,7 +170,8 @@ async function ouvrir(compte: ReturnType<typeof utilisateur>, options: { adresse
     if (!options.sectionQuiPlante) throw erreur
     panneRemontee = erreur
   }
-  return { container: (rendu as ReturnType<typeof render>).container, panneRemontee }
+  const { container, rerender } = rendu as ReturnType<typeof render>
+  return { container, rerender, panneRemontee }
 }
 
 /** Composants dynamiques rendus dans la zone centrale (repères `data-dynamique` du module next/dynamic simulé). */
@@ -214,11 +223,14 @@ function deconnexionDuDesign(design: DesignPro): () => Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks()
   remettreDroitsSimules()
+  remettreMessagerieSimulee()
   // clearAllMocks n'efface que les appels, pas les implémentations : les deux simulations du client de la société
   // sont reposées à chaque cas, sinon un mockResolvedValue d'un cas précédent fuirait sur le suivant.
   mocks.lireTitulaireSociete.mockResolvedValue(TITULAIRE_SOCIETE)
   mocks.lireDocumentsSociete.mockResolvedValue({ ok: true, valeur: [] })
   mocks.dedupeDocsByIdentity.mockImplementation((prealables: unknown[], ajoutes: unknown[] = []) => [...prealables, ...ajoutes])
+  mocks.fetchDocumentsFromSupabase.mockResolvedValue([])
+  mocks.avoirsEmisHorsBase.mockReturnValue([])
   localStorage.clear()
   oublierChoixDeLaPage()
   mocks.rappels.length = 0
@@ -654,6 +666,48 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
   })
 })
 
+// Avoirs restés dans le navigateur (09/12/2026) : chaque avoir BTP était refusé par la base faute de lien vers sa
+// facture. Une société BTP les relève dans SON cache AVANT la fusion avec la base (qui réécrit ce cache), puis les
+// renvoie sous sa fiche ; l'artisan n'émet pas d'avoirs de ce type : rien n'est relevé ni renvoyé (règle n° 1).
+describe('tableau de bord — avoirs restés dans le navigateur', () => {
+  const DOCUMENTS_BASE = [{ id: 'f1', docNumber: 'FACT-2026-101', docType: 'facture', status: 'pending' }]
+  const AVOIR = { id: 'a1', docType: 'facture', factureSubType: 'avoir', docNumber: 'AV-2026-101', status: 'envoye' }
+
+  it('société BTP : relevés avant la fusion avec la base (qui réécrit le cache), puis renvoyés sous la fiche de la société', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    const { useBookings } = await import('@/hooks/dashboard')
+    const setSavedDocuments = vi.mocked(useBookings(null as never, [], false).setSavedDocuments)
+    const { fusionnerDocumentsDeLaBase } = await import('@/lib/document-sync')
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.renvoyerAvoirsHorsBase).toHaveBeenCalledWith([AVOIR], 'fiche-1'))
+    expect(mocks.avoirsEmisHorsBase).toHaveBeenCalledWith('fiche-1', DOCUMENTS_BASE)
+    // La fusion est la fonction passée à setSavedDocuments : le relevé la précède.
+    const appelFusion = setSavedDocuments.mock.calls.findIndex(([arg]) => typeof arg === 'function')
+    expect(appelFusion).toBeGreaterThanOrEqual(0)
+    expect(mocks.avoirsEmisHorsBase.mock.invocationCallOrder[0]).toBeLessThan(setSavedDocuments.mock.invocationCallOrder[appelFusion])
+    ;(setSavedDocuments.mock.calls[appelFusion][0] as (prev: unknown[]) => unknown[])([])
+    expect(fusionnerDocumentsDeLaBase).toHaveBeenCalledWith('fiche-1', [], DOCUMENTS_BASE, undefined)
+  })
+
+  it('société BTP sans avoir hors base : aucun renvoi', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.avoirsEmisHorsBase).toHaveBeenCalled())
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
+  })
+
+  it('artisan : rien n’est relevé ni renvoyé', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    await ouvrir(utilisateur('artisan'))
+    await waitFor(() => expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalled())
+    await act(async () => { await attendre(20) })
+    expect(mocks.avoirsEmisHorsBase).not.toHaveBeenCalled()
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
+  })
+})
+
 describe('tableau de bord — identifiant donné à l’organisation du menu', () => {
   /** Identifiant de compte donné au dernier appel de useModuleCategories. */
   const dernierIdentifiant = () => mocks.useModuleCategories.mock.calls.at(-1)?.[1]
@@ -699,10 +753,12 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
   })
 })
 
-// « Validation automatique des RDV » de Mon profil (07/12/2026) : un compte invité sans fiche à lui la change sur la
-// fiche de sa société, que le serveur n'écrit qu'avec le module `settings` en FULL. La page passe la règle
-// (peutChangerValidationAuto, lib/permissions.ts) à Mon profil, qui ne propose plus l'interrupteur sans ce droit.
-describe('tableau de bord — « Validation automatique des RDV » de Mon profil', () => {
+// Mon profil d'un compte invité sans fiche à lui (07/12/2026) : il y voit la fiche de sa société, que le serveur n'écrit
+// qu'avec le module `settings` en FULL. La page passe la règle (peutModifierFicheDeMonProfil, lib/permissions.ts) à Mon
+// profil, qui s'affiche en lecture seule sans ce droit : ni l'interrupteur « Validation automatique des RDV », ni champ
+// modifiable, ni bouton d'enregistrement (tests/components/mon-profil-lecture-seule.test.tsx). Elle lui dit aussi, une
+// fois pour toutes à la lecture, si le serveur n'a envoyé que l'en-tête de la fiche : Mon profil cache alors le reste.
+describe('tableau de bord — Mon profil modifiable ou en lecture seule', () => {
   /** Droits par défaut du rôle, ceux que usePermissions donne avant les dérogations du gérant. */
   const droitsDuRole = (role: ProTeamRole) => {
     const droits = getDefaultPermissionsForRole(role)
@@ -711,30 +767,66 @@ describe('tableau de bord — « Validation automatique des RDV » de Mon profil
       canAccess: (id: string) => canAccess(droits, id), canWrite: (id: string) => canWrite(droits, id),
     })
   }
-  const proposee = () => proprietesRecues(mocks.etat, 'SettingsSection')?.validationAutoModifiable
+  /** Fiche entière, secrets retirés : toutes les colonnes de la ligne (`select('*')`), `null` compris. */
+  const FICHE_SOCIETE_ENTIERE = { ...TITULAIRE_SOCIETE.valeur.fiche, slug: 'societe-du-gerant', email: 'contact@exemple.test', phone: null, bio: 'Présentation.' }
+  /**
+   * Réponse de /api/pro/titulaire au rôle, selon la règle du serveur (lib/btp/titulaire-documents.ts) : la fiche entière
+   * au compte qui lit des devis ou des factures, ou qui peut modifier la fiche ; l'en-tête seul (TITULAIRE_SOCIETE) sinon.
+   */
+  const reponseDuServeur = (role: ProTeamRole) => {
+    const droits = getDefaultPermissionsForRole(role)
+    const lisibles = (['devis', 'factures'] as const).filter((famille) => canAccess(droits, famille))
+    const entiere = lisibles.length > 0 || canWrite(droits, 'settings')
+    const fiche = entiere ? FICHE_SOCIETE_ENTIERE : TITULAIRE_SOCIETE.valeur.fiche
+    return { ok: true as const, valeur: { ...TITULAIRE_SOCIETE.valeur, roleEquipe: role, lisibles, fiche } }
+  }
+  const recu = () => proprietesRecues(mocks.etat, 'SettingsSection')
 
   it.each([
-    ['OUVRIER', false],
-    ['CHEF_CHANTIER', false],
-    ['CONDUCTEUR_TRAVAUX', false],
-    ['COMPTABLE', false],
-    ['SECRETAIRE', true],
-    ['GERANT', true],
-  ] as const)('invité %s sans fiche à lui, ?p=settings : interrupteur proposé → %s', async (role, attendu) => {
+    ['OUVRIER', false, true],
+    ['CHEF_CHANTIER', false, true],
+    ['CONDUCTEUR_TRAVAUX', false, true],
+    ['COMPTABLE', false, false],
+    ['SECRETAIRE', true, false],
+    ['GERANT', true, false],
+  ] as const)('invité %s sans fiche à lui, ?p=settings : modifiable → %s, fiche réduite à l’en-tête → %s', async (role, modifiable, enTete) => {
     mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue(reponseDuServeur(role))
     droitsDuRole(role)
     await ouvrir(utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' }), { adresse: 'p=settings' })
-    await waitFor(() => expect(proposee()).toBe(attendu))
+    await waitFor(() => expect(recu()?.ficheModifiable).toBe(modifiable))
+    expect(recu()?.ficheEnTeteSeulement).toBe(enTete)
+    // La fiche reçue du serveur et l'identité du compte, sans autre colonne : sa forme reste celle que le serveur a choisie.
+    const artisan = recu()?.artisan as Artisan
+    expect(artisan).toMatchObject({ id: 'compte-1', user_id: 'compte-gerant', fiche_societe_id: 'fiche-gerant', company_name: 'Société du Gérant' })
+    expect(estFicheEnTeteSeulement(artisan)).toBe(enTete)
   })
 
-  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui fait proposer l'interrupteur.
+  // Horaires (ouvert par dérogation du gérant) remet la présentation de la société dans `artisan` après un
+  // enregistrement (useAvailability). La décision prise à la lecture tient : Mon profil ne rouvre pas, vides, les
+  // coordonnées et les réglages que le serveur ne transmet pas à ce compte.
+  it('salarié de terrain : la fiche que Horaires complète ensuite reste, pour Mon profil, réduite à l’en-tête', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue(reponseDuServeur('OUVRIER'))
+    droitsDuRole('OUVRIER')
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }), { adresse: 'p=settings' })
+    await waitFor(() => expect(recu()?.ficheEnTeteSeulement).toBe(true))
+    const { useAvailability } = await import('@/hooks/dashboard')
+    const [artisan, setArtisan] = vi.mocked(useAvailability).mock.lastCall as unknown as [Artisan, (a: Artisan) => void]
+    act(() => { setArtisan({ ...artisan, bio: 'Présentation de la société.' }) })
+    await waitFor(() => expect(recu()?.artisan).toMatchObject({ bio: 'Présentation de la société.' }))
+    expect(recu()?.ficheEnTeteSeulement).toBe(true)
+  })
+
+  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui rend Mon profil modifiable.
   it.each([
     ['gérant titulaire', utilisateur('pro_societe')],
     ['invité qui a sa propre fiche', utilisateur('pro_societe', SALARIE_INVITE)],
     ['artisan', utilisateur('artisan')],
-  ])('%s, ?p=settings : interrupteur proposé', async (_cas, compte) => {
+  ])('%s, ?p=settings : Mon profil modifiable', async (_cas, compte) => {
     await ouvrir(compte, { adresse: 'p=settings' })
-    await waitFor(() => expect(proposee()).toBe(true))
+    await waitFor(() => expect(recu()?.ficheModifiable).toBe(true))
+    expect(recu()?.ficheEnTeteSeulement).toBe(false)
   })
 })
 
@@ -1125,3 +1217,88 @@ describe('notes d\'un devis BTP prérempli : langue des documents de la sociét�
     expect(devis.prestationDate).toBe('')
   })
 })
+
+describe('tableau de bord — visionneuse des photos de la messagerie (artisan et société BTP)', () => {
+  const PHOTO = '/photo-essai.jpg'
+  /** Fond plein écran de la visionneuse : parent de sa photo. */
+  const visionneuse = (container: HTMLElement) => container.querySelector('img[alt="Photo"]')?.parentElement ?? null
+
+  it.each([
+    ['société BTP', 'pro_societe'],
+    ['artisan', 'artisan'],
+  ] as const)('%s : Échap la ferme alors que le focus est resté sur la page ; une autre touche ne fait rien', async (_cas, role) => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur(role))
+    expect(visionneuse(container)).not.toBeNull()
+    // Le clic sur la vignette ne donne le focus à rien : il reste sur la page, hors de la visionneuse.
+    expect(visionneuse(container)?.contains(document.activeElement)).toBe(false)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(fermer).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledWith(null)
+  })
+
+  it('ouverte puis refermée en cours de session : Échap ne la ferme que pendant qu’elle est ouverte', async () => {
+    const fermer = vi.fn()
+    const poser = (photo: string | null) => { messagerieSimulee.valeur = { dashMsgFullscreenImg: photo, setDashMsgFullscreenImg: fermer } }
+    poser(null)
+    const { container, rerender } = await ouvrir(utilisateur('artisan'))
+    // Clic sur la vignette : la photo arrive à un rendu suivant, l'écouteur se pose à ce moment-là.
+    poser(PHOTO)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+    // Refermée : l'écouteur est retiré, Échap ne la touche plus.
+    poser(null)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+  })
+
+  it('visionneuse fermée : Échap ne la touche pas', async () => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: null, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).not.toHaveBeenCalled()
+  })
+
+  it('elle passe au-dessus de la fenêtre de messagerie d’où elle s’ouvre, quelle que soit la feuille qui la règle', async () => {
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: vi.fn() }
+    const { container } = await ouvrir(utilisateur('artisan'))
+    const classes = visionneuse(container)?.className.split(' ') ?? []
+    const niveaux = classes.filter((c) => c.startsWith('z-[') && c.endsWith(']')).map((c) => Number(c.slice(3, -1)))
+    expect(niveaux).toHaveLength(1)
+    // jsdom ne calcule pas l'empilement : le z-index du voile de la messagerie est lu dans les feuilles de la page.
+    const dossier = 'app/(commun)/pro/dashboard'
+    const feuilles = ['app/globals.css', ...readdirSync(join(process.cwd(), dossier)).filter((f) => f.endsWith('.css')).map((f) => `${dossier}/${f}`)]
+    const voiles = feuilles.flatMap((chemin) => zIndexDesRegles(chemin, '.v22-modal-overlay'))
+    expect(voiles).toEqual(expect.arrayContaining([1000, 200]))
+    expect(niveaux[0]).toBeGreaterThan(Math.max(...voiles))
+  })
+})
+
+/** z-index des règles d'une feuille dont un sélecteur se termine par `fin` (commentaires retirés, sans expression régulière). */
+function zIndexDesRegles(chemin: string, fin: string): number[] {
+  let css = readFileSync(join(process.cwd(), chemin), 'utf8')
+  for (let debut = css.indexOf('/*'); debut >= 0; debut = css.indexOf('/*')) {
+    const finCommentaire = css.indexOf('*/', debut + 2)
+    css = css.slice(0, debut) + (finCommentaire < 0 ? '' : css.slice(finCommentaire + 2))
+  }
+  const valeurs: number[] = []
+  for (const bloc of css.split('}')) {
+    const ouverture = bloc.lastIndexOf('{')
+    if (ouverture < 0) continue
+    const selecteurs = bloc.slice(0, ouverture).split('{').pop() ?? ''
+    if (!selecteurs.split(',').some((s) => s.trim().endsWith(fin))) continue
+    for (const declaration of bloc.slice(ouverture + 1).split(';')) {
+      const [propriete, valeur] = declaration.split(':').map((x) => x.trim())
+      if (propriete === 'z-index') valeurs.push(Number(valeur))
+    }
+  }
+  return valeurs
+}

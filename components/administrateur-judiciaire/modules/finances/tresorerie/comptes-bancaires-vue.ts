@@ -3,6 +3,7 @@ import { lignesAvantOuverture, soldeCompteBancaireCentimes } from '@/lib/adminis
 import {
   MODE_COMPTES_ADMINISTRATEUR_PROVISOIRE,
   NATURES_COMPTE_BANCAIRE,
+  consigneClotureCompteRepris,
   controlerComptesMandat,
   creerReglagesComptesCabinet,
   estCompteDuFondsTravaux,
@@ -148,6 +149,36 @@ const estReprisActif = (compte: CompteAffiche): boolean => compte.actif && compt
  */
 const soldePourControle = (compte: CompteAffiche): number | null =>
   estReprisActif(compte) && compte.soldeOuverture !== null ? compte.soldeCentimes : null
+
+/**
+ * Consigne de la confirmation « Clôturer le compte » d'un compte repris actif sans solde d'ouverture saisi et lisible
+ * (absent, ou illisible : CompteAffiche.soldeOuverture null). Réponses du référent métier du 07/12/2026, #959 · c3,
+ * choix C : le solde affiché ne reprend que les lignes de relevé importées, pas le vrai solde du compte ; la phrase le dit
+ * et dit comment l'avoir, sans consigne de virer ni de régulariser (un ordre qui pourrait être faux). Phrase arrêtée mot
+ * pour mot.
+ */
+const CONSIGNE_SANS_SOLDE_OUVERTURE =
+  'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
+
+/**
+ * Consigne de l'avertissement de solde de la confirmation « Clôturer le compte » ; null : l'avertissement de #857 · 5
+ * reste. Décision du 02/12/2026 (page « Suites du 01/12 », #912 · 6, réponse A du référent métier) : clôturer un compte
+ * repris fait disparaître son rappel « à solder ou à clôturer ». Le domaine (consigneClotureCompteRepris) reçoit donc le
+ * solde même du rappel (soldePourControle) : sa consigne de virer ou de régulariser ne vaut que pour un compte repris actif
+ * au solde d'ouverture saisi et lisible. Sans lui (relecture du 06/12/2026), le solde du tableau ne reprend que les lignes
+ * de relevé importées, pas le solde du compte avant le premier relevé, et le rappel n'est pas lancé : la confirmation le
+ * dit (CONSIGNE_SANS_SOLDE_OUVERTURE, réponses du référent métier du 07/12/2026, #959 · c3, choix C) quand ce solde
+ * affiché n'est pas nul ; solde nul ou inconnu (aucune ligne) : aucune consigne, l'écran n'affiche aucun avertissement.
+ */
+export const consigneClotureCompte = (compte: CompteAffiche): string | null => {
+  if (estReprisActif(compte) && compte.soldeOuverture === null)
+    return compte.soldeCentimes === null || compte.soldeCentimes === 0 ? null : CONSIGNE_SANS_SOLDE_OUVERTURE
+  return consigneClotureCompteRepris({
+    nature: compte.nature,
+    soldeCentimes: soldePourControle(compte),
+    tenaitFondsTravaux: compte.tenaitFondsTravaux,
+  })
+}
 
 const estNatureConnue = (nature: unknown): nature is NatureCompteBancaire =>
   typeof nature === 'string' && Object.hasOwn(NATURES_COMPTE_BANCAIRE, nature)

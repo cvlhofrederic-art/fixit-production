@@ -2,28 +2,25 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import {
   aideSoldeBanque,
   saisieDuSolde,
   soldeSaisiVersCentimes,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { cloturerArreteCompte, listerArretes, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import { estImportCsv, relevesStructures } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
-import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », relevés importés gardés (décision du 26/11/2026 du référent métier, PR 799) :
@@ -63,21 +60,10 @@ const CAMT_MAI = CAMT_UN_RELEVE.replaceAll('2026-10-', '2026-05-').replaceAll('2
 const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const IBAN_AUTRE = 'FR76 3000 6000 0112 3456 7890 189'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = await preparerBaseEtCompte(IBAN_FIXTURE)
 })
 
 afterEach(() => cleanup())
@@ -85,28 +71,11 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
 }
 
 /** Importe un relevé structuré hors de l'écran, en entier, comme le ferait « Importer N lignes ». */
-async function importerHorsEcran(texte: string, compteId = banqueId) {
-  const releves = lireReleve(texte).releves.map((releve) => ({ releve, repris: releve.mouvements }))
-  await importerReleveSurCompte(
-    'C2',
-    compteId,
-    releves.flatMap((releve) => releve.repris),
-    releves,
-  )
-}
+const importerHorsEcran = (texte: string, compteId = banqueId) => importerReleveEntier(compteId, texte)
 
 const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement
 const dansImport = () => within(panneauImport())
@@ -443,7 +412,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     analyser(deuxReleves)
     // « 1 avertissement » : celui de la lecture (les soldes fictifs des deux relevés ne s'enchaînent pas), sans rapport.
     expect(titresAlertes()).toEqual(['Relevé déjà importé', 'Relevé non repris, à vérifier', '1 avertissement'])
-    expect(alerte('1 avertissement')?.textContent).toContain('ancien solde 5 000,00 EUR différent du nouveau solde')
+    expect(alerte('1 avertissement')?.textContent).toContain('ancien solde 5\u00a0000,00 EUR différent du nouveau solde')
     expect(alerte('1 avertissement')?.textContent).not.toContain('même identifiant')
     expect(etatsRelevesLus()).toEqual(['Déjà importé', 'Non repris, à vérifier'])
     expect(alerte('Relevé déjà importé')?.textContent).not.toContain('Rien à importer')

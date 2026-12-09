@@ -10,25 +10,46 @@
 // quoi sert la position, puis montre l'adresse proposée d'après elle (copropriété « à moitié identifiée ») ; refus
 // ou échec n'empêchent rien. Adresse connue : elle est affichée et aucune position n'est demandée.
 // PR 3, lot 7 : l'information à la collecte (politique du cabinet), lue par la page serveur, est passée au formulaire.
-// Logo du cabinet (demande du 13/11/2026, brouillon soumis à Frédéric) : lu par la page serveur, posé dans un
-// bandeau BLANC au-dessus de l'en-tête noir (un logo sombre y reste lisible), aligné sur la colonne de la page ;
+// Logo du cabinet (demande du 13/11/2026, brouillon soumis pour accord) : lu par la page serveur, posé dans un
+// bandeau BLANC en tête de page (un logo sombre y reste lisible ; il n'y a plus d'en-tête noir depuis le 07/12/2026),
+// aligné sur la colonne de la page ;
 // sans logo, la page est celle d'avant.
 // R70 du dossier téléphonie (14/11/2026, brouillon : textes du référent métier, présentation Frédéric, portugais H4) : la confirmation
 // d'un signalement envoyé comme urgent répète la consigne renforcée d'appel aux secours (ConsigneSecoursQr.tsx).
 // Bâtiments saisis par le cabinet (demande du 17/11/2026) : lus par la page serveur avec la copropriété, passés
 // au formulaire (liste à choix du champ « Bâtiment ») ; sans bâtiment, le formulaire est celui d'avant.
+// Décision du 07/12/2026 : plus de bandeau noir « Vitfix Signal » + nom de la copropriété en tête de page (le nom y était
+// répété trois fois). La carte « Copropriété » est toujours affichée : nom, puis l'adresse connue, ou la position
+// demandée quand la copropriété n'a pas d'adresse. Le nom de la copropriété reste le titre de niveau 1 de la page, pour
+// les lecteurs d'écran seulement, et la confirmation le rappelle. La confirmation d'un signalement rattaché à un signalement déjà fait rappelle le jour et
+// l'heure de celui-ci et dit que le nouveau est quand même pris en compte (demande du même jour).
+// Constat amiable dégât des eaux (décision du 07/12/2026, brouillon soumis pour accord) : quand le cabinet l'a activé
+// (réglage lu par la page serveur, inactif par défaut), la confirmation d'un signalement sur un logement, de type
+// plomberie ou dégât des eaux, propose de préparer un constat (pages en français). L'outil s'ouvre DANS la page (aucune
+// adresse nouvelle), n'envoie rien, et garde les réponses sur l'appareil (un constat par QR code) : la page du QR code
+// propose de les reprendre ou de les effacer. C'est à l'ouverture de cette page, et seulement là, que les constats
+// gardés depuis plus de 30 jours sans modification sont retirés de l'appareil. Le logo du cabinet ne reste affiché
+// au-dessus de l'outil que si le cabinet l'a accordé (réglage distinct) ; il n'est jamais dans le document.
+// Pendant l'outil, le formulaire du signalement reste monté, masqué (attribut hidden) : une saisie en cours n'est pas
+// perdue. Ce conteneur n'existe que sur les pages d'un cabinet qui a activé la proposition : ailleurs, le DOM est
+// celui d'avant.
 
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { dateLongue, remplir, textesCopro } from '@/lib/coproprietaire/textes'
 import type { CoproprieteQrPublique, LangueSignalementQr } from '@/lib/vitfixsignal/types'
 import { TEXTES_SIGNALEMENT_QR, type InformationFormulaireQr, type TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import { Bouton, Carte } from '@/components/coproprietaire-dashboard/ui'
-import { EnveloppeApparenceQr, LogoVitfixSignal } from '@/components/vitfixsignal/apparence'
+import { EnveloppeApparenceQr } from '@/components/vitfixsignal/apparence'
 import FormulaireSignalementQr, { type ConfirmationSignalementQr } from '@/components/vitfixsignal/FormulaireSignalementQr'
 import { useAdresseProposeeQr, type AdresseProposeeEtat } from '@/components/vitfixsignal/useAdresseProposeeQr'
 import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsignal/ImageLogoCabinetQr'
 import { ConsigneSecoursUrgenteQr } from '@/components/vitfixsignal/ConsigneSecoursQr'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
+import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
+import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
+import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import { effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
 
 /** Message de la carte « Copropriété » selon l'état de la géolocalisation ; '' pendant la demande au navigateur. */
 function messageAdresse(a: AdresseProposeeEtat, tq: TextesSignalementQr): string {
@@ -46,6 +67,11 @@ function messageAdresse(a: AdresseProposeeEtat, tq: TextesSignalementQr): string
   }
 }
 
+/** Bloc masquable autour du formulaire, seulement sur les pages où le constat est proposé ; ailleurs, rien de plus. */
+function BlocMasquableQr({ actif, masque, children }: Readonly<{ actif: boolean; masque: boolean; children: ReactNode }>) {
+  return actif ? <div hidden={masque}>{children}</div> : <>{children}</>
+}
+
 export interface PropsAppSignalementQr {
   jeton: string
   copropriete: CoproprieteQrPublique
@@ -54,9 +80,16 @@ export interface PropsAppSignalementQr {
   information?: InformationFormulaireQr | null
   /** Logo du cabinet de la copropriété ; absent ou null (sans cabinet, sans logo) : page d'avant. */
   logo?: LogoPageQr | null
+  /**
+   * Proposition du constat amiable dégât des eaux : présente seulement si le cabinet l'a activée (page en français) ;
+   * absente ou null : la page est celle d'avant.
+   */
+  constatDde?: ConstatDdePageQr | null
 }
 
-export default function AppSignalementQr({ jeton, copropriete, langue, information = null, logo = null }: Readonly<PropsAppSignalementQr>) {
+export default function AppSignalementQr({
+  jeton, copropriete, langue, information = null, logo = null, constatDde = null,
+}: Readonly<PropsAppSignalementQr>) {
   const t = textesCopro(langue)
   const tq = TEXTES_SIGNALEMENT_QR[langue]
   const [confirmation, setConfirmation] = useState<ConfirmationSignalementQr | null>(null)
@@ -64,6 +97,18 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
   const [cle, setCle] = useState(0)
   // Ici et non dans le formulaire : un nouveau signalement ne redemande pas la position.
   const adresse = useAdresseProposeeQr(jeton, copropriete.adresse)
+  // Constat dégât des eaux : l'outil est-il ouvert ; un constat est-il resté en cours sur cet appareil.
+  const [constatOuvert, setConstatOuvert] = useState(false)
+  const [constatEnCours, setConstatEnCours] = useState(false)
+  const constatPropose = constatDde !== null && langue === 'fr'
+  // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
+  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il en reste un
+  // pour ce QR code, la page propose de le reprendre. Aucune autre page du site ne fait cette purge.
+  useEffect(() => {
+    purgerConstatDdePerime()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture du stockage de l'appareil, absent au rendu serveur
+    setConstatEnCours(constatPropose && lireBrouillonConstatDde(jeton) !== null)
+  }, [constatPropose, jeton])
 
   const enHaut = () => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
@@ -74,48 +119,90 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
     enHaut()
   }
 
+  const ouvrirConstat = () => {
+    setConstatOuvert(true)
+    enHaut()
+  }
+  const outilAffiche = constatOuvert && constatDde !== null
+  // Au-dessus de l'outil, le logo ne reste que si le cabinet l'a accordé (réglage distinct, daté).
+  const logoAffiche = logo !== null && (!outilAffiche || constatDde.logo)
+
   return (
     <EnveloppeApparenceQr variante="public" id="vitfixsignal" className="flex min-h-screen flex-col bg-white text-[#333333]">
-      {logo && (
+      {logo && logoAffiche && (
         <div className="border-b border-[#EFEFEF] bg-white px-4 py-3">
           <div className="mx-auto w-full max-w-2xl">
             <ImageLogoCabinetQr logo={logo} boite={BOITE_LOGO_CARTE_QR} className="block max-w-full" />
           </div>
         </div>
       )}
-      <header className="bg-[#0D0D0D] px-4 py-5 text-white md:py-7">
-        <div className="mx-auto w-full max-w-2xl">
-          <p><LogoVitfixSignal className="text-[22px] md:text-[27px]" /></p>
-          <h1 className="mt-3 font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15] tracking-[-0.03em] text-white md:text-[32px]">{copropriete.nom}</h1>
-          {copropriete.adresse && <p className="mt-1.5 text-base text-[#ECECE8]">{copropriete.adresse}</p>}
-        </div>
-      </header>
-
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 md:py-8">
-        {confirmation ? (
+        <h1 className="sr-only">{copropriete.nom}</h1>
+        {outilAffiche && (
+          <ChargeurOutilConstatDdeQr
+            jeton={jeton}
+            cabinetNom={constatDde.cabinetNom}
+            cabinetAdresse={constatDde.cabinetAdresse}
+            adresseImmeuble={copropriete.adresse}
+            logoAffiche={logoAffiche}
+            retour={confirmation ? 'confirmation' : 'signalement'}
+            onRetour={() => { setConstatOuvert(false); setConstatEnCours(lireBrouillonConstatDde(jeton) !== null); enHaut() }}
+            onEfface={() => setConstatEnCours(false)}
+          />
+        )}
+        {confirmation ? !outilAffiche && (
+          <>
           <Carte ton="vert" titre={remplir(tq.confirmationTitre, { date: dateLongue(confirmation.date, langue) })}>
             <div className="space-y-2">
+              <p className="text-base text-[#333333]">{remplir(tq.confirmationCopropriete, { nom: copropriete.nom })}</p>
               <p className="text-base font-semibold text-[#0D0D0D]">{remplir(tq.confirmationNumero, { numero: confirmation.numero })}</p>
               <p className="text-base text-[#333333]">
                 {remplir(tq.confirmationSuite, { telephone: confirmation.telephone, email: confirmation.email })}
               </p>
+              {confirmation.dejaSignale && (
+                <p className="text-base text-[#333333]">
+                  {remplir(tq.confirmationDejaSignale, {
+                    quand: quandSemblableQr(confirmation.dejaSignale, langue, tq), numero: confirmation.dejaSignale.numero,
+                  })}
+                </p>
+              )}
             </div>
             {confirmation.priorite === 'urgente' && <ConsigneSecoursUrgenteQr tq={tq} className="mt-4" />}
             <div className="mt-5">
               <Bouton variante="secondaire" icone="demandes" onClick={recommencer}>{tq.autreSignalement}</Bouton>
             </div>
           </Carte>
+          {constatDde !== null && proposerConstatDde({ langue, lieu: confirmation.lieu ?? '', type: confirmation.type ?? '', active: true }) && (
+            <PropositionConstatDdeQr cabinetNom={constatDde.cabinetNom} onPreparer={ouvrirConstat} className="mt-6" />
+          )}
+          </>
         ) : (
-          <>
+          <BlocMasquableQr actif={constatPropose} masque={outilAffiche}>
+            {constatPropose && constatEnCours && (
+              <RepriseConstatDdeQr
+                className="mb-6"
+                onReprendre={ouvrirConstat}
+                onEffacer={() => {
+                  // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
+                  const complet = effacerConstatDde(jeton)
+                  if (complet) setConstatEnCours(false)
+                  return complet
+                }}
+              />
+            )}
             <h2 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl">{tq.titre}</h2>
             <p className="mb-5 mt-2 text-base">{remplir(tq.accroche, { copropriete: copropriete.nom })}</p>
-            {adresse.etat !== 'inutile' && (
-              <Carte titre={tq.copropriete} className="mb-6">
-                <p className="text-base font-semibold text-[#0D0D0D]">{copropriete.nom}</p>
-                <p className="mt-1 text-sm text-[#555555]">{tq.geolocalisationExplication}</p>
-                <p aria-live="polite" className="mt-2 text-base text-[#333333]">{messageAdresse(adresse, tq)}</p>
-              </Carte>
-            )}
+            <Carte titre={tq.copropriete} className="mb-6">
+              <p className="text-base font-semibold text-[#0D0D0D]">{copropriete.nom}</p>
+              {adresse.etat === 'inutile' ? (
+                <p className="mt-1 text-base text-[#333333]">{copropriete.adresse}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-[#555555]">{tq.geolocalisationExplication}</p>
+                  <p aria-live="polite" className="mt-2 text-base text-[#333333]">{messageAdresse(adresse, tq)}</p>
+                </>
+              )}
+            </Carte>
             <FormulaireSignalementQr
               key={cle}
               jeton={jeton}
@@ -127,7 +214,7 @@ export default function AppSignalementQr({ jeton, copropriete, langue, informati
               batiments={copropriete.batiments}
               onEnvoye={(c) => { setConfirmation(c); enHaut() }}
             />
-          </>
+          </BlocMasquableQr>
         )}
       </main>
 

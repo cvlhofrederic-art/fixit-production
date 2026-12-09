@@ -197,7 +197,7 @@ describe('liste des relevés importés, dans le panneau « Importer un relevé �
       'du 30/09/2026 au 05/10/2026',
       'CFONB 120',
       '4',
-      '1 250,00 €',
+      '1\u00a0250,00 €',
       '472,94 €',
       AUJOURDHUI_FR,
     ])
@@ -278,7 +278,7 @@ describe('lignes de la liste (fonctions pures)', () => {
     )
     expect([partiel.lignes, vide.lignes]).toEqual(['10 sur 12', 'aucune'])
     expect(partiel.compte).toBe('Compte inconnu')
-    expect([partiel.ancienSolde, partiel.nouveauSolde]).toEqual(['1 000,00 €', '-25,50 €'])
+    expect([partiel.ancienSolde, partiel.nouveauSolde]).toEqual(['1\u00a0000,00 €', '-25,50 €'])
     expect(RELEVES_MONTRES).toBe(10)
   })
 

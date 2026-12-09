@@ -1,6 +1,6 @@
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
-import { indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { indicateursSansStatutDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 
@@ -138,8 +138,10 @@ export const AUTOMATISATIONS_PAR_ROLE: AutomatisationRole[] = [
     run: () =>
       `${Math.max(
         1,
-        // Notification en cours : indicateur calculé, et non plus lu dans le statut (décision du 30/11/2026, F30).
-        DEMO_COPROPRIETES.filter((copro) => indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('notification_en_cours')).length,
+        // Notification en cours : indicateur calculé, et non plus lu dans le statut (décision du 30/11/2026, F30). Le
+        // compte ne lit pas le statut : un mandat « Archivé » y reste, comme avant (décision du 03/12/2026, #927 · c2 A,
+        // limitée aux pastilles ; cas non tranché).
+        DEMO_COPROPRIETES.filter((copro) => indicateursSansStatutDeLaVue(copro, DATE_DU_JOUR_ISO).includes('notification_en_cours')).length,
       )} notification(s) envoyée(s)`,
   },
 ]
