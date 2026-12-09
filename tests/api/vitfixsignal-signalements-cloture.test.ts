@@ -39,6 +39,8 @@ const envoi = vi.hoisted(() => ({
   maxDeFront: 0,
   /** Appelé pendant un envoi (ce qui arrive à la base entre l'écriture du statut et la trace de l'envoi). */
   pendant: null as null | (() => void),
+  /** Durée d'un envoi (null : un tour de boucle). Un test du débit la fixe : le chevauchement ne dépend plus de la machine. */
+  duree: null as null | (() => Promise<void>),
 }))
 
 /** after() de next/server : tâches gardées (en production, lancées après l'envoi de la réponse), exécutées à la demande. */
@@ -71,7 +73,7 @@ vi.mock('@/lib/email', async () => {
       envoi.maxDeFront = Math.max(envoi.maxDeFront, envoi.enCours)
       try {
         // Un envoi prend du temps : deux envois lancés ensemble se chevauchent.
-        await new Promise<void>((resoudre) => { setImmediate(resoudre) })
+        await (envoi.duree ? envoi.duree() : new Promise<void>((resoudre) => { setImmediate(resoudre) }))
         envoi.pendant?.()
         if (envoi.resultat === 'exception') throw new Error('panne du service pour declarant@exemple.test')
         const prevu = envoi.file.shift()
@@ -198,6 +200,7 @@ beforeEach(() => {
   envoi.enCours = 0
   envoi.maxDeFront = 0
   envoi.pendant = null
+  envoi.duree = null
   apres.taches = []
   apres.indisponible = false
   limiteur.mockClear()
@@ -782,6 +785,16 @@ describe('débit du service d’envoi : deux envois de front au plus, une repris
     for (let n = 0; n < 6; n++) {
       const id = `c${n}000000-0000-4000-8000-000000000001`
       baseQr.table('signalements_qr').push(A.ligneSignalementQr(id, A.C1, 40 + n, { signalement_lie_id: S, email: `voisin${n}@exemple.test` }))
+    }
+    // Avant d'écrire, chaque adresse calcule l'empreinte de sa boîte (crypto.subtle, hors de la boucle d'événements) :
+    // sur une machine lente, un envoi d'un tour de boucle finissait avant que le second ne commence (CI du 08/12/2026).
+    // Un envoi dure donc jusqu'à ce qu'un second soit en cours (200 ms au plus : le dernier lot n'a qu'une adresse), puis
+    // 30 ms encore, le temps qu'un troisième commence si le plafond venait à céder.
+    const attendre = (ms: number) => new Promise<void>((resoudre) => { setTimeout(resoudre, ms) })
+    envoi.duree = async () => {
+      const fin = Date.now() + 200
+      while (envoi.enCours < 2 && Date.now() < fin) await attendre(1)
+      await attendre(30)
     }
     const res = await cloturer(S, { statut: 'terminee', statutAttendu: 'en_cours', prevenirDeclarant: true })
     expect((await res.json()).cloture).toEqual({ declarantPrevenu: true, rattaches: 6, rattachesPrevenus: 6 })
