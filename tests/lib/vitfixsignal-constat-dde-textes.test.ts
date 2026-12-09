@@ -41,14 +41,10 @@ describe('constat dégât des eaux : textes', () => {
     expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix.')
   })
 
-  it('carte « plomberie » inchangée ; carte « sinistre » : le constat seulement pour un dégât des eaux (08/12/2026)', () => {
+  it('carte de proposition : un seul texte, sans question ni phrase sur l’incendie (liste séparée le 09/12/2026)', () => {
     expect(T.proposition.titre).toBe('Dégât des eaux dans votre logement ?')
     expect(T.proposition.texte).toContain('facultatif')
-    expect(T.proposition.autreSinistre).toContain('incendie')
-    expect(T.proposition.autreSinistre).toContain('ne convient pas')
-    expect(Object.values(T.proposition.sinistre.options)).toEqual(['Dégât des eaux', 'Incendie', 'Bris de glace', 'Autre sinistre (vol, vandalisme, tempête…)'])
-    expect(T.proposition.sinistre.sansConstat).toContain('ne convient pas')
-    expect(T.proposition.sinistre.sansConstat).toContain('votre assureur')
+    expect(Object.keys(T.proposition)).toEqual(['titre', 'texte', 'bouton', 'delai'])
   })
 
   it('la durée annoncée est celle que le stockage applique, et le texte dit ce qui se passe vraiment', () => {

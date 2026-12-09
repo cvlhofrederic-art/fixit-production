@@ -859,7 +859,12 @@ export function libelleCategorieAnnonce(categorie: CategorieAnnonce, t: TextesCo
 
 // ── Formulaire de signalement ─────────────────────────────────────────────────
 
-/** Types de problème proposés (sans pictogramme : c'est ce que le syndic reçoit). */
+/**
+ * Types de problème proposés (sans pictogramme : c'est ce que le syndic reçoit). Listes française et portugaise de même
+ * longueur, au même rang : Vitfix Signal passe de l'une à l'autre (lib/vitfixsignal/semblables.ts). Demande du
+ * 09/12/2026 : le dégât des eaux est séparé des autres sinistres (incendie, bris de glace…), pour qui le constat amiable
+ * dégât des eaux ne convient pas.
+ */
 export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
   fr: [
     'Plomberie (fuite, colonne, robinetterie)',
@@ -870,7 +875,8 @@ export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
     'Interphone / digicode',
     'Éclairage des parties communes',
     'Gros œuvre (fissure, infiltration)',
-    'Sinistre (dégât des eaux, incendie)',
+    'Dégât des eaux (fuite, inondation)',
+    'Incendie ou autre sinistre (bris de glace, tempête…)',
     'Nettoyage / entretien',
     'Espaces verts',
     'Peinture / revêtement',
@@ -886,13 +892,23 @@ export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
     'Intercomunicador / código',
     'Iluminação das partes comuns',
     'Obra pesada (fissura, infiltração)',
-    'Sinistro (inundação, incêndio)',
+    'Danos por água (fuga, inundação)',
+    'Incêndio ou outro sinistro (quebra de vidros, tempestade…)',
     'Limpeza / manutenção',
     'Espaços verdes',
     'Pintura / revestimento',
     'Urgência de segurança',
     'Outro',
   ],
+}
+
+/**
+ * Types retirés de la liste, encore présents dans les signalements déjà enregistrés : même alignement français /
+ * portugais, pour qu'ils restent affichés tels quels (et non « Autre ») là où la liste sert à traduire.
+ */
+export const TYPES_PROBLEME_RETIRES: Record<LangueCopro, readonly string[]> = {
+  fr: ['Sinistre (dégât des eaux, incendie)'],
+  pt: ['Sinistro (inundação, incêndio)'],
 }
 
 export const ZONES_COMMUNES: Record<LangueCopro, readonly string[]> = {

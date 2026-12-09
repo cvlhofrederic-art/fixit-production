@@ -20,29 +20,15 @@
 import { DUREE_CONSTAT_DDE_JOURS } from '@/lib/vitfixsignal/constat-dde/stockage'
 
 export const TEXTES_CONSTAT_DDE = {
-  /** Carte de l'écran de confirmation du signalement. */
+  /**
+   * Carte de l'écran de confirmation du signalement (types « plomberie » et « dégât des eaux » seulement : depuis le
+   * 09/12/2026, l'incendie et les autres sinistres ont leur propre ligne dans la liste et ne voient pas cette carte).
+   */
   proposition: {
     titre: 'Dégât des eaux dans votre logement ?',
     texte: 'Vous pouvez préparer un constat amiable dégât des eaux à remettre à votre assureur. Il est facultatif et ne remplace pas votre déclaration.',
-    autreSinistre: 'Pour un incendie ou un autre sinistre, ce constat ne convient pas : déclarez-le directement à votre assureur.',
     bouton: 'Préparer le constat',
     delai: 'Ce signalement prévient {cabinet}. Il ne remplace pas la déclaration à votre propre assureur : faites-la dès que vous avez connaissance du sinistre. Le délai est celui de votre contrat ; la loi lui impose un minimum de 5 jours ouvrés.',
-    /**
-     * Type « sinistre » (demande du 08/12/2026) : il couvre aussi l'incendie, le bris de glace… La carte demande d'abord de
-     * quel sinistre il s'agit ; le constat n'est proposé que pour un dégât des eaux. La réponse n'est ni envoyée ni gardée.
-     */
-    sinistre: {
-      titre: 'Sinistre dans votre logement',
-      texte: 'Le constat amiable que prépare cet outil sert au dégât des eaux seulement. De quel sinistre s’agit-il ? Cette réponse n’est pas envoyée.',
-      legende: 'Type de sinistre',
-      options: {
-        degatDesEaux: 'Dégât des eaux',
-        incendie: 'Incendie',
-        brisDeGlace: 'Bris de glace',
-        autre: 'Autre sinistre (vol, vandalisme, tempête…)',
-      },
-      sansConstat: 'Le constat amiable dégât des eaux ne convient pas à ce sinistre : déclarez-le directement à votre assureur, dans le délai prévu par votre contrat.',
-    },
   },
   /** Carte de la page du QR code quand un constat est resté en cours sur l'appareil. */
   reprise: {
@@ -156,7 +142,7 @@ export const TEXTES_CONSTAT_DDE = {
   reglage: {
     bouton: 'Constat dégât des eaux',
     titre: 'Constat amiable dégât des eaux — {cabinet}',
-    intro: 'Après un signalement de plomberie ou de sinistre dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. L’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
+    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. L’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
     chargement: 'Chargement du réglage…',
     indisponible: 'Ce réglage n’est pas encore disponible : la base de données n’a pas reçu sa mise à jour.',
     active: 'Proposition activée le {date}',

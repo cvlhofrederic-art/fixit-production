@@ -25,7 +25,7 @@
 // l'heure de celui-ci et dit que le nouveau est quand même pris en compte (demande du même jour).
 // Constat amiable dégât des eaux (décision du 07/12/2026, brouillon soumis pour accord) : quand le cabinet l'a activé
 // (réglage lu par la page serveur, inactif par défaut), la confirmation d'un signalement sur un logement, de type
-// plomberie ou sinistre, propose de préparer un constat (pages en français). L'outil s'ouvre DANS la page (aucune
+// plomberie ou dégât des eaux, propose de préparer un constat (pages en français). L'outil s'ouvre DANS la page (aucune
 // adresse nouvelle), n'envoie rien, et garde les réponses sur l'appareil (un constat par QR code) : la page du QR code
 // propose de les reprendre ou de les effacer. C'est à l'ouverture de cette page, et seulement là, que les constats
 // gardés depuis plus de 30 jours sans modification sont retirés de l'appareil. Le logo du cabinet ne reste affiché
@@ -46,7 +46,7 @@ import ImageLogoCabinetQr, { BOITE_LOGO_CARTE_QR } from '@/components/vitfixsign
 import { ConsigneSecoursUrgenteQr } from '@/components/vitfixsignal/ConsigneSecoursQr'
 import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
-import { estTypeSinistreConstatDde, proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
+import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
@@ -173,9 +173,7 @@ export default function AppSignalementQr({
             </div>
           </Carte>
           {constatDde !== null && proposerConstatDde({ langue, lieu: confirmation.lieu ?? '', type: confirmation.type ?? '', active: true }) && (
-            <PropositionConstatDdeQr
-              cabinetNom={constatDde.cabinetNom} onPreparer={ouvrirConstat} sinistre={estTypeSinistreConstatDde(confirmation.type ?? '')} className="mt-6"
-            />
+            <PropositionConstatDdeQr cabinetNom={constatDde.cabinetNom} onPreparer={ouvrirConstat} className="mt-6" />
           )}
           </>
         ) : (

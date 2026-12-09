@@ -2,7 +2,7 @@
 //
 // Proposition du constat amiable dégât des eaux sur la page publique du QR code (décision du 07/12/2026 ; conditions
 // de la relecture juridique du même jour, section 5) :
-//   - la carte ne s'affiche que si les quatre conditions sont réunies (français, logement, plomberie ou sinistre,
+//   - la carte ne s'affiche que si les quatre conditions sont réunies (français, logement, plomberie ou dégât des eaux,
 //     cabinet qui l'a activée) ;
 //   - RIEN n'est envoyé : le modèle (fichier statique, sans donnée) est chargé quand la carte s'affiche, puis l'outil
 //     n'émet plus aucune requête, jusqu'au document créé ;
@@ -35,7 +35,8 @@ const t = textesCopro('fr')
 const JETON = '0123456789abcdef0123456789abcdef'
 const CLE_BROUILLON_CONSTAT_DDE = cleBrouillonConstatDde(JETON)
 const PLOMBERIE = 'Plomberie (fuite, colonne, robinetterie)'
-const SINISTRE = 'Sinistre (dégât des eaux, incendie)'
+const DEGAT_DES_EAUX = 'Dégât des eaux (fuite, inondation)'
+const AUTRE_SINISTRE = 'Incendie ou autre sinistre (bris de glace, tempête…)'
 const COPRO = { nom: 'Résidence Les Tilleuls', adresse: '12 rue Fictive, 75000 Paris' }
 const CONSTAT = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: false }
 const LOGO = { src: '/api/vitfixsignal/logo/cabinet-exemple/?v=0123456789abcdef', alt: 'Cabinet Exemple', largeur: 800, hauteur: 296 }
@@ -141,75 +142,45 @@ describe('proposition : conditions d’affichage (seize combinaisons)', () => {
     if (!attendu) expect(appelsModele()).toEqual([])
   }, 60_000)
 
-  it('plomberie : pas de question, le bouton directement (carte inchangée)', async () => {
+  it('plomberie : le texte et le bouton directement, sans question ni phrase sur l’incendie', async () => {
     rendre()
     await signaler({ type: PLOMBERIE })
     const carte = (proposition() as HTMLElement).closest('section') as HTMLElement
-    expect(within(carte).queryByRole('group', { name: T.proposition.sinistre.legende })).toBeNull()
+    expect(within(carte).queryByRole('group')).toBeNull()
     expect(within(carte).getByText(T.proposition.texte)).toBeInTheDocument()
-    expect(within(carte).getByText(T.proposition.autreSinistre)).toBeInTheDocument()
     expect(within(carte).getByRole('button', { name: T.proposition.bouton })).toBeInTheDocument()
+    expect(carte.textContent).not.toMatch(/incendie/i)
   }, 60_000)
 })
 
-// Demande du 08/12/2026 : le type « sinistre » couvre aussi l'incendie, le bris de glace… ; le constat amiable dégât des
-// eaux n'est proposé qu'une fois « Dégât des eaux » choisi. La réponse n'est ni envoyée ni gardée.
-describe('type « sinistre » : la carte demande d’abord quel sinistre', () => {
-  const carteSinistre = () => screen.getByRole('heading', { name: T.proposition.sinistre.titre }).closest('section') as HTMLElement
-  const choisir = (cle: keyof typeof T.proposition.sinistre.options) =>
-    fireEvent.click(screen.getByRole('radio', { name: T.proposition.sinistre.options[cle] }))
-
-  it('sans réponse : la question, ni bouton ni chargement du modèle ; le rappel du délai reste', async () => {
+// Demande du 09/12/2026 : la liste « Quel est le type de problème ? » sépare le dégât des eaux des autres sinistres
+// (incendie, bris de glace…), pour qui le constat amiable dégât des eaux ne convient pas. Plus de question dans la carte.
+describe('liste du formulaire : dégât des eaux séparé des autres sinistres', () => {
+  it('les deux lignes sont proposées, l’ancienne « Sinistre (dégât des eaux, incendie) » ne l’est plus', () => {
     rendre()
-    await signaler({ type: SINISTRE })
-    expect(proposition()).toBeNull()
-    const carte = carteSinistre()
-    const groupe = within(carte).getByRole('group', { name: T.proposition.sinistre.legende })
-    expect(within(groupe).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false, false])
-    expect(within(carte).queryByRole('button', { name: T.proposition.bouton })).toBeNull()
+    const liste = screen.getByLabelText(t.demandes.typeProbleme)
+    expect(within(liste).getByRole('option', { name: DEGAT_DES_EAUX })).toBeInTheDocument()
+    expect(within(liste).getByRole('option', { name: AUTRE_SINISTRE })).toBeInTheDocument()
+    expect(within(liste).queryByRole('option', { name: 'Sinistre (dégât des eaux, incendie)' })).toBeNull()
+  })
+
+  it('« dégât des eaux » : la carte et le bouton directement, le modèle est chargé, l’outil s’ouvre', async () => {
+    rendre()
+    await signaler({ type: DEGAT_DES_EAUX })
+    const carte = (proposition() as HTMLElement).closest('section') as HTMLElement
+    expect(within(carte).queryByRole('group')).toBeNull()
+    expect(within(carte).getByText(T.proposition.texte)).toBeInTheDocument()
     expect(within(carte).getByText(/Ce signalement prévient Cabinet Exemple\. Il ne remplace pas la déclaration à votre propre assureur/)).toBeInTheDocument()
-    expect(carte.textContent).not.toMatch(/IRSI|vous avez 5 jours/i)
-    expect(appelsModele()).toEqual([])
-  }, 60_000)
-
-  it.each(['incendie', 'brisDeGlace', 'autre'] as const)('« %s » : le constat ne convient pas ; aucun bouton, rien de chargé', async (cle) => {
-    rendre()
-    await signaler({ type: SINISTRE })
-    choisir(cle)
-    const message = within(carteSinistre()).getByText(T.proposition.sinistre.sansConstat)
-    expect(message.closest('[role="status"]')).not.toBeNull()
-    expect(screen.queryByRole('button', { name: T.proposition.bouton })).toBeNull()
-    expect(appelsModele()).toEqual([])
-  }, 60_000)
-
-  it('« dégât des eaux » : le texte et le bouton, le modèle est chargé, l’outil s’ouvre', async () => {
-    rendre()
-    await signaler({ type: SINISTRE })
-    choisir('degatDesEaux')
-    expect(within(carteSinistre()).getByText(T.proposition.texte)).toBeInTheDocument()
-    expect(screen.queryByText(T.proposition.sinistre.sansConstat)).toBeNull()
     await waitFor(() => expect(appelsModele()).toHaveLength(1))
     await ouvrirOutil()
   }, 60_000)
 
-  it('changer de réponse : « incendie » après « dégât des eaux » retire le bouton', async () => {
+  it('« incendie ou autre sinistre » : aucune carte, rien de chargé', async () => {
     rendre()
-    await signaler({ type: SINISTRE })
-    choisir('degatDesEaux')
-    expect(screen.getByRole('button', { name: T.proposition.bouton })).toBeInTheDocument()
-    choisir('incendie')
+    await signaler({ type: AUTRE_SINISTRE })
+    expect(proposition()).toBeNull()
     expect(screen.queryByRole('button', { name: T.proposition.bouton })).toBeNull()
-    expect(screen.getByText(T.proposition.sinistre.sansConstat)).toBeInTheDocument()
-  }, 60_000)
-
-  it('un nouveau signalement repart sans réponse', async () => {
-    rendre()
-    await signaler({ type: SINISTRE })
-    choisir('incendie')
-    fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
-    await signaler({ type: SINISTRE })
-    expect(within(carteSinistre()).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false, false])
-    expect(screen.queryByText(T.proposition.sinistre.sansConstat)).toBeNull()
+    expect(appelsModele()).toEqual([])
   }, 60_000)
 })
 
