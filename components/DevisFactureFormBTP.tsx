@@ -474,7 +474,8 @@ export default function DevisFactureFormBTP({
   // BTP — identité et adresse client détaillées (pré-remplies depuis la base clients)
   // Document neuf prérempli d'une adresse sur une seule ligne (agenda, Fixy, ancienne fiche client), sans les champs
   // détaillés : elle y est découpée (rue, code postal, ville, pays ; lib/devis-prerempli.ts). Ces champs, obligatoires,
-  // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte.
+  // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte ; un brouillon enregistré à l'adresse
+  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue.
   const [adresseDecoupee] = useState(() => {
     const init = initialData as Record<string, unknown> | undefined
     const detaillee = ['clientStreet', 'clientFloor', 'clientApartmentNumber', 'clientPostalCode', 'clientCity']
@@ -500,6 +501,9 @@ export default function DevisFactureFormBTP({
   }, [clientFirstName, clientLastName, clientType])
 
   // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
+  // Adresse détaillée remplie au moins une fois : la vider entièrement vide aussi l'adresse du document (l'ancienne
+  // restait sur le PDF, 09/12/2026). Une adresse reçue sans champ détaillé (le pays seul) reste telle quelle.
+  const adresseDetailleeRemplie = React.useRef(false)
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -516,7 +520,12 @@ export default function DevisFactureFormBTP({
     // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
     // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
     const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
-    if (adresseDetaillee) setClientAddress(parts.join(', '))
+    if (adresseDetaillee) {
+      adresseDetailleeRemplie.current = true
+      setClientAddress(parts.join(', '))
+    } else if (adresseDetailleeRemplie.current) {
+      setClientAddress('')
+    }
   }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
 
   const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')

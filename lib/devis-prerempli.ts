@@ -321,11 +321,41 @@ export interface AdresseDecoupee {
   pays: string
 }
 
-/** Dernière occurrence d'un code postal (motif global) dans le texte. */
-function dernierCodePostal(texte: string, motif: RegExp): { valeur: string; position: number } | null {
-  let dernier: { valeur: string; position: number } | null = null
-  for (const trouve of texte.matchAll(motif)) dernier = { valeur: trouve[0], position: trouve.index ?? 0 }
-  return dernier
+/**
+ * Pays du sélecteur du formulaire BTP (valeurs de ses options, components/DevisFactureFormBTP.tsx) et les noms sous
+ * lesquels une adresse peut les écrire. « Autre » n'est jamais déduit.
+ */
+const PAYS_DU_FORMULAIRE_BTP: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['France', ['france', 'franca']],
+  ['Portugal', ['portugal']],
+  ['Belgique', ['belgique', 'belgica', 'belgium']],
+  ['Suisse', ['suisse', 'suica', 'switzerland']],
+  ['Luxembourg', ['luxembourg', 'luxemburgo']],
+]
+
+/** Pays du sélecteur que désigne ce texte (« Portugal », « França », « BELGIQUE ») ; chaîne vide sinon. */
+function paysDuFormulaire(texte: string): string {
+  const nom = texteCompare(texte)
+  return PAYS_DU_FORMULAIRE_BTP.find(([, noms]) => noms.includes(nom))?.[0] ?? ''
+}
+
+/** Ce qui suit un code postal commence par un nom (une lettre), après une virgule éventuelle. */
+function suiviDUneVille(suite: string): boolean {
+  const debut = suite.trimStart()
+  return /^\p{L}/u.test(debut.startsWith(',') ? debut.slice(1).trimStart() : debut)
+}
+
+/**
+ * Code postal de la ligne : portugais (« 4700-123 »), sinon français (cinq chiffres) ; le dernier suivi d'une ville
+ * (« 75008 Paris, CS 12345 » : 75008), à défaut le dernier.
+ */
+function codePostalDeLaLigne(texte: string): { valeur: string; position: number } | null {
+  for (const motif of [/\b\d{4}-\d{3}\b/g, /\b\d{5}\b/g]) {
+    const codes = [...texte.matchAll(motif)].map((trouve) => ({ valeur: trouve[0], position: trouve.index ?? 0 }))
+    const code = codes.filter((c) => suiviDUneVille(texte.slice(c.position + c.valeur.length))).at(-1) ?? codes.at(-1)
+    if (code) return code
+  }
+  return null
 }
 
 /** Texte sans les espaces, virgules, points-virgules et tirets qui le terminent. */
@@ -336,18 +366,37 @@ function sansSeparateurFinal(texte: string): string {
 }
 
 /**
+ * Toute la ligne dans la rue. Un pays du sélecteur qui la termine (« Rua das Flores 12, Braga, Portugal ») va au champ
+ * Pays : laissé dans la rue, il était recomposé deux fois (« …, Portugal, Portugal »).
+ */
+function enUneLigne(texte: string): AdresseDecoupee {
+  const virgule = texte.lastIndexOf(',')
+  const pays = virgule >= 0 ? paysDuFormulaire(texte.slice(virgule + 1)) : ''
+  return pays
+    ? { rue: sansSeparateurFinal(texte.slice(0, virgule)), codePostal: '', ville: '', pays }
+    : { rue: texte, codePostal: '', ville: '', pays: '' }
+}
+
+/**
  * Adresse saisie sur une seule ligne (rendez-vous de l'agenda, Fixy, ancienne fiche client) découpée pour les champs
- * détaillés du formulaire BTP. Code postal portugais (« 4700-123 ») ou français (cinq chiffres), le dernier de la
- * ligne : avant lui la rue, après lui la ville jusqu'à la virgule suivante, puis le pays. Sans code postal, ou si ce
- * qui suit la ville porte des chiffres (étage, appartement) : toute la ligne dans la rue. Rien n'est inventé.
+ * détaillés du formulaire BTP. Code postal (codePostalDeLaLigne) : avant lui la rue, après lui la ville, puis, le cas
+ * échéant, un pays du sélecteur. Sans code postal, ou si ce qui suit la ville n'est pas un tel pays (étage,
+ * « Escalier B », « CS 12345 », pays qui ne s'y choisit pas) : toute la ligne dans la rue (enUneLigne). Le nom d'un pays
+ * seul n'est pas une adresse : rue vide (brouillon d'une société portugaise enregistré à l'adresse « Portugal »). Rien
+ * n'est inventé.
  */
 export function decouperAdresse(adresse: string): AdresseDecoupee {
   const texte = adresse.replaceAll(/\s+/g, ' ').trim()
-  const enUneLigne: AdresseDecoupee = { rue: texte, codePostal: '', ville: '', pays: '' }
-  const code = dernierCodePostal(texte, /\b\d{4}-\d{3}\b/g) ?? dernierCodePostal(texte, /\b\d{5}\b/g)
-  if (!code) return enUneLigne
-  const [ville = '', ...suite] = texte.slice(code.position + code.valeur.length).split(',').map((partie) => partie.trim())
-  const pays = suite.filter(Boolean).join(', ')
-  if (/\d/.test(pays)) return enUneLigne
-  return { rue: sansSeparateurFinal(texte.slice(0, code.position)), codePostal: code.valeur, ville, pays }
+  const seulementUnPays = paysDuFormulaire(texte)
+  if (seulementUnPays) return { rue: '', codePostal: '', ville: '', pays: seulementUnPays }
+  const code = codePostalDeLaLigne(texte)
+  if (code) {
+    const [ville = '', ...suite] = texte.slice(code.position + code.valeur.length).split(',')
+      .map((partie) => partie.trim()).filter(Boolean)
+    const pays = suite.length === 1 ? paysDuFormulaire(suite[0]) : ''
+    if (suite.length === 0 || pays) {
+      return { rue: sansSeparateurFinal(texte.slice(0, code.position)), codePostal: code.valeur, ville, pays }
+    }
+  }
+  return enUneLigne(texte)
 }

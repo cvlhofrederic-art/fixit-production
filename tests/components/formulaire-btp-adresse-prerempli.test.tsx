@@ -3,7 +3,7 @@
 // obligatoires, restaient vides, et pour une société portugaise l'adresse devenait « Portugal » (le pays seul était
 // recomposé en adresse). Elle est désormais découpée dans ces champs ; un document numéroté garde ce qu'il porte.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import type { ArtisanBasic } from '@/lib/devis-types'
 
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
@@ -22,6 +22,8 @@ const SOCIETE_FR = { id: 'btp-adresse-fr', company_name: 'BATIR EXEMPLE SAS', em
 const monter = (artisan: ArtisanBasic, initialData: unknown) => render(
   <DevisFactureFormBTP artisan={artisan} services={[]} bookings={[]} onBack={vi.fn()} initialData={initialData as never} />,
 )
+/** Champ « Numéro et rue » (repéré par son exemple : ses libellés ne sont pas reliés aux champs). */
+const champRue = () => screen.getByPlaceholderText('14 rue Colbert') as HTMLInputElement
 /** Brouillons enregistrés automatiquement par le formulaire (adresse composée comprise). */
 const brouillons = (artisan: ArtisanBasic) => JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]') as Array<Record<string, unknown>>
 
@@ -70,5 +72,38 @@ describe('formulaire BTP — adresse du client sur une seule ligne', () => {
     expect(screen.queryByDisplayValue('4700-123')).toBeNull()
     await waitFor(() => expect(brouillons(SOCIETE_PT)).toHaveLength(1), { timeout: 5000 })
     expect(brouillons(SOCIETE_PT)[0].clientAddress).toBe('Rua das Flores 12, 4700-123 Braga')
+  })
+})
+
+// Relecture du 09/12/2026 : brouillons enregistrés avant la saisie de l'adresse, pays en fin de ligne, champs vidés.
+describe('formulaire BTP — adresse sur une ligne, cas relevés à la relecture', () => {
+  const BROUILLON = {
+    id: '6f1c2a34-0000-4000-8000-00000000d004', docType: 'devis', status: 'brouillon', clientName: 'Ana Silva',
+    savedAt: '2026-12-01T10:00:00.000Z', lines: [{ id: 1, description: 'Pintura', qty: 1, unit: 'u', priceHT: 100, tvaRate: 23, totalHT: 100 }],
+    materialLines: [], fraisLines: [], notes: '',
+  }
+
+  it('brouillon non numéroté enregistré à l’adresse « Portugal » : rue vide, adresse gardée (elle devenait « Portugal, Portugal »)', async () => {
+    monter(SOCIETE_PT, { ...BROUILLON, clientAddress: 'Portugal', clientCountry: 'Portugal' })
+
+    expect(champRue().value).toBe('')
+    await waitFor(() => expect(brouillons(SOCIETE_PT)).toHaveLength(1), { timeout: 5000 })
+    expect(brouillons(SOCIETE_PT)[0].clientAddress).toBe('Portugal')
+  })
+
+  it('ligne terminée par le pays, sans code postal : le pays n’est pas recomposé deux fois', async () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, Braga, Portugal' })
+
+    expect(champRue().value).toBe('Rua das Flores 12, Braga')
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('Rua das Flores 12, Braga, Portugal'), { timeout: 5000 })
+  })
+
+  it('rue, code postal et ville vidés : l’adresse du document aussi (l’ancienne restait sur le PDF)', async () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, 4700-123 Braga' })
+    for (const exemple of ['14 rue Colbert', '13001', 'Marseille']) {
+      fireEvent.change(screen.getByPlaceholderText(exemple), { target: { value: '' } })
+    }
+
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(''), { timeout: 5000 })
   })
 })

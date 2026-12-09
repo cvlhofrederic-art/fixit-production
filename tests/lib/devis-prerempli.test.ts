@@ -274,22 +274,40 @@ describe('prerempliDepuisClient (fiche client → devis)', () => {
 })
 
 describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
-  it.each<[string, { rue: string; codePostal: string; ville: string; pays: string }]>([
-    ['12 rue de la Paix, 69002 Lyon', { rue: '12 rue de la Paix', codePostal: '69002', ville: 'Lyon', pays: '' }],
-    ['12 rue de la Paix 69002 Lyon', { rue: '12 rue de la Paix', codePostal: '69002', ville: 'Lyon', pays: '' }],
-    ['Rua das Flores 12, 4700-123 Braga, Portugal', { rue: 'Rua das Flores 12', codePostal: '4700-123', ville: 'Braga', pays: 'Portugal' }],
-    ['Rua 25 de Abril 12 - 4700-123  Braga', { rue: 'Rua 25 de Abril 12', codePostal: '4700-123', ville: 'Braga', pays: '' }],
-    ['Lot 12345, 13001 Marseille', { rue: 'Lot 12345', codePostal: '13001', ville: 'Marseille', pays: '' }],
-    ['13001 Marseille', { rue: '', codePostal: '13001', ville: 'Marseille', pays: '' }],
-  ])('%s', (adresse, attendu) => {
-    expect(decouperAdresse(adresse)).toEqual(attendu)
+  const adresse = (rue: string, codePostal = '', ville = '', pays = '') => ({ rue, codePostal, ville, pays })
+
+  it.each<[string, ReturnType<typeof adresse>]>([
+    ['12 rue de la Paix, 69002 Lyon', adresse('12 rue de la Paix', '69002', 'Lyon')],
+    ['12 rue de la Paix 69002 Lyon', adresse('12 rue de la Paix', '69002', 'Lyon')],
+    ['Rua das Flores 12, 4700-123 Braga, Portugal', adresse('Rua das Flores 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua 25 de Abril 12 - 4700-123  Braga', adresse('Rua 25 de Abril 12', '4700-123', 'Braga')],
+    ['Lot 12345, 13001 Marseille', adresse('Lot 12345', '13001', 'Marseille')],
+    ['13001 Marseille', adresse('', '13001', 'Marseille')],
+    // Ville après une virgule : elle n'était plus une ville mais le pays, que le sélecteur ne propose pas.
+    ['Rua X 12, 4900-123, Viana do Castelo', adresse('Rua X 12', '4900-123', 'Viana do Castelo')],
+    // Nom du pays dans une autre langue ou en capitales : la valeur du sélecteur.
+    ['12 rue de la Paix, 69002 Lyon, FRANÇA', adresse('12 rue de la Paix', '69002', 'Lyon', 'France')],
+  ])('%s', (ligne, attendu) => {
+    expect(decouperAdresse(ligne)).toEqual(attendu)
   })
 
   it.each([
     'Résidence Les Pins',
     'Rua X, 4700-123 Braga, 2.º andar',
+    '12 rue de la Paix, 69002 Lyon, Escalier B',
+    '8 avenue Foch, 75008 Paris, CS 12345',
+    'Calle Mayor 1, 28013 Madrid, Espanha',
     '',
-  ])('sans code postal, ou suite chiffrée après la ville : toute la ligne dans la rue (%j)', (adresse) => {
-    expect(decouperAdresse(adresse)).toEqual({ rue: adresse, codePostal: '', ville: '', pays: '' })
+  ])('sans code postal, ou après la ville autre chose qu’un pays du sélecteur : toute la ligne dans la rue (%j)', (ligne) => {
+    expect(decouperAdresse(ligne)).toEqual(adresse(ligne))
+  })
+
+  it('ligne terminée par un pays du sélecteur, sans code postal : le pays va au champ Pays (il était recomposé deux fois)', () => {
+    expect(decouperAdresse('Rua das Flores 12, Braga, Portugal')).toEqual(adresse('Rua das Flores 12, Braga', '', '', 'Portugal'))
+    expect(decouperAdresse('Rue de Gand 3, 1000 Bruxelles, Bélgica')).toEqual(adresse('Rue de Gand 3, 1000 Bruxelles', '', '', 'Belgique'))
+  })
+
+  it.each(['Portugal', ' portugal ', 'France'])('le pays seul n’est pas une adresse : rue vide (%j)', (ligne) => {
+    expect(decouperAdresse(ligne)).toEqual(adresse('', '', '', ligne.trim().replace('portugal', 'Portugal')))
   })
 })
