@@ -61,7 +61,7 @@ const ACTIONS_RAPIDES: readonly ActionRapide[] = [
   {
     id: 'fees',
     titre: 'Établir un état de frais',
-    precision: 'Taxation — CPC 704-718',
+    precision: 'Fixation par le juge · recours CPC 714-718',
     toast: {
       kind: 'info',
       title: 'État de frais',

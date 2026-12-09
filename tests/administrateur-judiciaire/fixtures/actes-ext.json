@@ -2535,7 +2535,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -2555,7 +2555,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -2917,14 +2917,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",
@@ -3847,7 +3847,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -3867,7 +3867,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -4229,14 +4229,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",
@@ -4409,7 +4409,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -4429,7 +4429,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -4791,14 +4791,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",
@@ -5254,7 +5254,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -5274,7 +5274,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -5677,14 +5677,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",
@@ -6314,7 +6314,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -6334,7 +6334,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -6696,14 +6696,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",
@@ -8473,7 +8473,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": {
        "$date": [
         2026,
@@ -8493,7 +8493,7 @@
      {
       "id": "t04",
       "title": "Établir l'état de frais et honoraires",
-      "basis": "CPC art. 704 à 718",
+      "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "due": "30/06/2026",
       "role": "Comptabilité"
      },
@@ -8855,14 +8855,14 @@
       "libelle": "État de frais et honoraires (taxation)",
       "source": "suivi",
       "situation": "a_venir",
-      "detail": "art. 704-718 CPC · À préparer"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
      },
      {
       "date": "2026-06-30",
       "libelle": "Établir l'état de frais et honoraires",
       "source": "tache",
       "situation": "a_venir",
-      "detail": "CPC art. 704 à 718 · Comptabilité"
+      "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
      },
      {
       "date": "2027-01-12",

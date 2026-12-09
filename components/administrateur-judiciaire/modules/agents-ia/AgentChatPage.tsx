@@ -117,7 +117,7 @@ export function repondreAgentSimule(domaine: DomaineAgent, question: string, pre
   if (q.includes('notif') || q.includes('ordonnance'))
     return "L'ordonnance de désignation doit être notifiée à tous les copropriétaires dans le mois suivant son prononcé, dans les formes de l'article 64 du décret du 17 mars 1967."
   if (q.includes('honorair') || q.includes('taxation'))
-    return "En qualité d'auxiliaire de justice, vos honoraires suivent les articles 704 à 718 du CPC : un état de frais est soumis au juge taxateur (président du TJ)."
+    return "Le président du tribunal judiciaire qui vous a désigné fixe vos honoraires : pour l'art. 29-1 et le mandat ad hoc, selon le décret de 1967 (art. 61-1-5 et 61-1-4) et le barème de l'arrêté du 8 octobre 2015 sous 500 lots ; pour les autres mandats, sur justification de la mission accomplie (C. com. art. R. 814-27). Recours devant le premier président de la cour d'appel, dans le mois de la notification (CPC art. 714 à 718)."
   if (q.includes('délai') || q.includes('duree') || q.includes('durée') || q.includes('mission'))
     return "La durée de la mission est fixée par l'ordonnance, sans excéder trois ans. Vous devez convoquer l'AG élective au plus tard deux mois avant la fin de votre mission."
   return "Bonne question. En tant qu'assistant " + prenom + ", je m'appuie sur la loi du 10 juillet 1965 et le décret du 17 mars 1967."
