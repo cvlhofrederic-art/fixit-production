@@ -426,7 +426,7 @@ export default function TableauSignalementsQr({
       {detail && (
         <Modale titre={`${detail.typeIntervention} — ${detail.coproprieteNom}`} onFermer={fermer} labelFermer={T.fermerFenetre}>
           <DetailSignalementQr
-            signalement={detail} jeton={jeton} onFermer={fermer} onStatut={changerStatut} onConflit={() => { void charger() }}
+            signalement={detail} jeton={jeton} onFermer={fermer} onStatut={changerStatut} onConflit={() => { void charger() }} onCloture={() => { void charger() }}
             vueGestionnaire={vueGestionnaire}
             onInformer={diffusionDetail
               ? () => ouvrir({ type: 'diffusion', coproprieteId: detail.coproprieteId, contenu: 'message', signalementId: detail.id })
