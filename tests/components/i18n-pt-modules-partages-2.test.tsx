@@ -371,7 +371,7 @@ describe('Materiais (MateriauxSection)', () => {
     })
   }
 
-  it('artisan : résultats et marge en portugais, sans statut ni taux d’IVA affirmé ; export vers l’orçamento inchangé', async () => {
+  it('artisan : résultats et marge en portugais, sans statut ni taux d’IVA affirmé ; export au prix payé par le client', async () => {
     routes.push(url => url === '/api/materiaux-ai'
       ? { corps: { materials: MATERIAIS, totalEstimate: { min: 120, max: 340 }, response: 'Lista de materiais para a substituição.' } }
       : undefined)
@@ -400,14 +400,45 @@ describe('Materiais (MateriauxSection)', () => {
     verifierPortugais('résultats')
 
     await cliquer(bouton('📄 Exportar para orçamento (362 € s/ IVA)'))
-    // Ligne de devis : la même qu'avant (le devis est un sujet à part).
-    expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, tvaRate: 0 })
+    // Ligne de devis : ce que paie le client, IVA comprise (repère prixTtc), et non plus 345 € à 0 % (décision du
+    // 09/12/2026) ; le formulaire en tire le prix s/ IVA ou le garde à 0 %.
+    expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, prixTtc: 345 })
 
     await cliquer(bouton('📋 Histórico (1)'))
     expect(screen.getByText('2 materiais')).toBeInTheDocument()
     expect(screen.getByText('~120 a 340 €')).toBeInTheDocument()
     expect(bouton('📂 Carregar')).toBeInTheDocument()
     verifierPortugais('histórico')
+  })
+
+  // Export vers l'orçamento sur /pt (décision du 09/12/2026, revue après relecture) : le régime d'IVA ne se déduit pas
+  // de la forme juridique (une Lda peut relever de l'isenção de l'artigo 53.º do CIVA). Chaque ligne porte ce que paie le
+  // client, IVA comprise au taux normal (repère prixTtc, lib/devis-prerempli.ts) : le formulaire en tire le prix s/ IVA si
+  // le document a l'IVA, ou le garde à 0 % s'il part sans. L'export partait à 0 % même au regime normal.
+  const materiaisRecebidos = () => routes.push(url => url === '/api/materiaux-ai'
+    ? { corps: { materials: MATERIAIS, totalEstimate: { min: 120, max: 340 }, response: 'Lista de materiais.' } }
+    : undefined)
+  const exportar = () => bouton(/^📄 Exportar para orçamento/)
+
+  it.each<[string, Role, Record<string, unknown>, string]>([
+    ['société BTP aux documents portugais', 'pro_societe', {}, '🏗️ Betão estrutural'],
+    ['société BTP aux documents français', 'pro_societe', { language: 'fr' }, '🏗️ Betão estrutural'],
+    ['artisan en « Sociedade por Quotas (Lda.) »', 'artisan', { legal_form: 'Sociedade por Quotas (Lda.)' }, '🚿 Termoacumulador'],
+    ['artisan ENI', 'artisan', { legal_form: 'Empresário em Nome Individual (ENI)' }, '🚿 Termoacumulador'],
+  ])('%s : régime non déduit, lignes au prix payé par le client', async (_cas, orgRole, fiche, raccourci) => {
+    materiaisRecebidos()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, ...fiche } as unknown as Artisan} onExportDevis={exporter} orgRole={orgRole} />)
+    await cliquer(bouton(raccourci))
+    expect(texteDePage()).toContain('o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é deduzido aqui.')
+    verifierPortugais('regime')
+
+    await cliquer(exportar())
+    // 300 € c/ IVA en loja + 15 % de margem = 345 € (280,49 € s/ IVA à 23 %) ; 15 € + 15 % = 17,25 € l'unité.
+    expect(exporter.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, totalHT: 280.49, prixTtc: 345 }),
+      expect.objectContaining({ description: 'Válvula de segurança — Sanitário', qty: 2, priceHT: 14.02, tvaRate: 23, totalHT: 28.04, prixTtc: 17.25 }),
+    ])
   })
 
   it('artisan : pesquisa de produto en portugais', async () => {
