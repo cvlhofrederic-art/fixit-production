@@ -52,6 +52,8 @@ import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
+import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, type ClientPourDevis } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 // Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
@@ -228,18 +230,6 @@ function DashboardPage() {
   const [creationDemandee, setCreationDemandee] = useState<CreationDemandee | null>(null)
   const creationServie = useCallback(() => setCreationDemandee(null), [])
 
-  // ── Sync URL → state on browser back/forward ──
-  useEffect(() => {
-    const onPopState = () => {
-      const params = new URLSearchParams(window.location.search)
-      setActivePage(params.get('p') || 'home')
-      // Comme navigateTo : une demande de la recherche rapide pas encore servie ne survit pas à Précédent/Suivant.
-      setCreationDemandee(null)
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
-
   // ── Dynamic tab title: show company name (reset on unmount) ──
   useEffect(() => {
     if (artisan?.company_name) {
@@ -272,6 +262,22 @@ function DashboardPage() {
     autoAddClientFromBooking, createRdvManual, updateBookingStatus,
     handleEmptyCellClick, handleBookingClick, transformBookingToDevis, convertDevisToFacture,
   } = bkHook
+
+  // ── Sync URL → state on browser back/forward ──
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search)
+      setActivePage(params.get('p') || 'home')
+      // Comme navigateTo : une demande de la recherche rapide pas encore servie ne survit pas à Précédent/Suivant.
+      setCreationDemandee(null)
+      // Un formulaire de devis ou de facture ouvert se referme aussi. Il restait ouvert, caché sur l'écran quitté, et
+      // Suivant ou le retour sur Devis le remontrait avec son ancien document (décision du 09/12/2026).
+      setShowDevisForm(false)
+      setShowFactureForm(false)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [setShowDevisForm, setShowFactureForm])
 
   /**
    * Callbacks unifiés pour ouvrir les formulaires devis/facture.
@@ -724,14 +730,21 @@ function DashboardPage() {
   // referme vraiment avant le nouveau document. Sinon il resterait monté (sans key côté artisan, même key « …-new »
   // côté BTP pour deux documents neufs) et ses useState(initialData…) garderaient le document précédent. Les appelants
   // sont des gestes de l'utilisateur (clic, réponse à Fixy), jamais un rendu ni un effet, où flushSync ne peut rien.
+  // Société BTP : son formulaire applique toujours la TVA, au taux du pays de ses documents ; une ligne préremplie à prix
+  // TTC (Fixy) y est ramenée (lib/devis-prerempli.ts, 09/12/2026). Artisan : son formulaire décide (TVA ou franchise).
+  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
+  const tauxTvaSociete = tauxTvaParDefaut(localeTva(langueDocumentsSociete))
+  const pourLeFormulaire = useCallback((donnees: Record<string, unknown>) => (
+    orgRole === 'pro_societe' ? preremplissageSociete(donnees, tauxTvaSociete) : donnees
+  ), [orgRole, tauxTvaSociete])
   const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
     flushSync(() => navigateTo('devis'))
-    openDevisForm(prerempli)
-  }, [navigateTo, openDevisForm])
+    openDevisForm(pourLeFormulaire(prerempli))
+  }, [navigateTo, openDevisForm, pourLeFormulaire])
   const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
     flushSync(() => navigateTo('factures'))
-    openFactureForm(preremplie)
-  }, [navigateTo, openFactureForm])
+    openFactureForm(pourLeFormulaire(preremplie))
+  }, [navigateTo, openFactureForm, pourLeFormulaire])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -739,7 +752,6 @@ function DashboardPage() {
   // (celle de son formulaire), par défaut dans le hook. L'écran d'abord, comme ouvrirDevisPrerempli :
   // transformBookingToDevis ouvre ensuite le devis prérempli. Sans rendu à part : l'agenda n'est jamais affiché sur
   // l'écran Devis, dont le formulaire est donc monté à neuf.
-  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
     navigateTo('devis')
     transformBookingToDevis(booking, orgRole === 'pro_societe'
@@ -1268,18 +1280,13 @@ function DashboardPage() {
               onConversationRead={refreshUnreadMsgCount}
               documentsEnregistres={savedDocuments}
               onProposerDevis={(missionData) => {
-                // ── Matching intelligent : motif mission → service catalogue (prix) ──
-                const motif = (missionData.description || missionData.titre || '').toLowerCase()
-                const matchedService = services.find((s: Service) => {
-                  const sName = (s.name || '').toLowerCase()
-                  return motif.includes(sName) || sName.includes(motif) || motif.split(' ').some((w: string) => w.length > 3 && sName.includes(w))
-                })
+                // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
+                // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
+                const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
 
-                // Extraire prix et unité du service trouvé dans le catalogue
-                let linePrice = 0
+                // Unité de la prestation trouvée dans le catalogue
                 let lineUnit = 'forfait'
                 if (matchedService) {
-                  linePrice = matchedService.price_ttc || matchedService.price_ht || 0
                   const unitMatch = (matchedService.description || '').match(/\[unit:([^|]+)\|/)
                   if (unitMatch) {
                     const unitMap: Record<string, string> = { 'm2': 'm²', 'ml': 'ml', 'm3': 'm³', 'heure': 'h', 'forfait': 'forfait', 'unite': 'u', 'arbre': 'u', 'tonne': 'kg', 'kg': 'kg', 'lot': 'lot' }
@@ -1303,23 +1310,25 @@ function DashboardPage() {
                   clientName: missionData.contactName || '',
                   clientEmail,
                   clientPhone,
-                  clientAddress: missionData.contactName || '',
+                  // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
+                  // de la mission est le lieu d'intervention.
                   interventionAddress: missionData.adresse || '',
                   // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
                   // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
                   prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
                   // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
                   notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
-                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`.
-                  lines: [{
+                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix du
+                  // catalogue : HT au taux normal (pays des documents de la société, de l'écran pour l'artisan), TTC
+                  // gardé pour une franchise ; le prix TTC était posé comme prix HT, à 0 % (09/12/2026).
+                  lines: [lignePreremplie({
                     id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
-                    qty: 1,
-                    unit: lineUnit,
-                    priceHT: linePrice,
-                    tvaRate: 0,
-                    totalHT: linePrice,
-                  }],
+                    unite: lineUnit,
+                    tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
+                    prixHt: matchedService?.price_ht,
+                    prixTtc: matchedService?.price_ttc,
+                  })],
                 })
               }}
             />
@@ -1518,8 +1527,9 @@ function DashboardPage() {
                   setShowNewRdv(true)
                   navigateTo('calendar')
                 }}
-                // `clientName` : le champ que lisent les deux formulaires (`client_name` n'était lu par aucun).
-                onNewDevis={(clientName: string) => ouvrirDevisPrerempli({ clientName, docType: 'devis' })}
+                // La fiche entière, comme le choix du même client dans le formulaire : coordonnées, SIRET, type, adresse
+                // (détaillée côté société BTP), et non plus le seul nom (lib/devis-prerempli.ts, 09/12/2026).
+                onNewDevis={(client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' })}
               />
             </SectionErrorBoundary>
           )}
