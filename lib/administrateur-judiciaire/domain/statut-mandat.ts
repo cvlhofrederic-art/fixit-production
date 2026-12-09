@@ -89,16 +89,25 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   de la seule date de fin de mission (etatEcheanceMission) : verte au-delà de 90 jours, orange à 90 jours ou moins (jour
  *   même compris), rouge une fois la date passée ; ni la demande de prorogation, ni la notification, ni le statut ne la
  *   changent (elle prenait la couleur du premier indicateur, sinon celle du statut). Sans date lisible (copropriété sans
- *   mandat), elle garde la couleur du statut.
+ *   mandat), elle garde la couleur du statut. Mandat « Archivé » : sans couleur (décision du 07/12/2026, ci-dessous).
  * - Décision du 03/12/2026 (#927 · c2 A) : un mandat « Archivé » n'affiche aucun indicateur (indicateursMandat), ni « Fin
  *   de mission proche », ni « Prorogation demandée », ni « Notification en cours », sur aucun écran (cartes du
  *   portefeuille, tableau de bord, fiche « Détails », fiche 360, ordonnances et missions, fenêtre de suivi du dossier).
- *   Seule la valeur « Archivé » du référentiel compte (aux espaces près) : les autres statuts ne bornent pas les
- *   indicateurs, une valeur absente ou inconnue non plus. La décision ne porte que sur l'affichage : le filtre
- *   « Échéance / prorogation » (Ordonnances & missions) et l'automatisation « Notifier les ordonnances en attente »
- *   lisent les mêmes faits sans le statut (indicateursSansStatut) et retiennent un mandat archivé comme avant ; leur cas
- *   n'est pas tranché par le référent métier. Aucun écran ne permet encore d'archiver un mandat. La couleur de la
- *   pastille « Échéance » d'un mandat archivé suit la même règle de date (point 4) : non tranchée par le référent métier.
+ *   Seule la valeur « Archivé » du référentiel compte (aux espaces près, estStatutArchive) : les autres statuts ne bornent
+ *   pas les indicateurs, une valeur absente ou inconnue non plus. Aucun écran ne permet encore d'archiver un mandat. Le
+ *   filtre, les chiffres, l'automatisation et la couleur de l'échéance d'un mandat archivé : décision du 07/12/2026,
+ *   ci-dessous.
+ * - Décision du 07/12/2026 (#960 · c1 B, c2 C, c3 A), réponses du référent métier : la pastille « Échéance » de la
+ *   fiche « Détails » d'un mandat « Archivé » est sans couleur (fond crème), quelle que soit la date : il n'y a plus rien
+ *   à traiter, le rouge d'une date passée alerterait à tort (teinteEcheance, ui/IndicateursMandat.tsx). Dans
+ *   Ordonnances & missions, un mandat « Archivé » est terminé, l'écran ne pousse plus à agir dessus : il sort du filtre
+ *   « Échéance / prorogation » et de son nombre, des chiffres « Échéance la plus proche » et « Mission expirée », et de
+ *   l'alerte des missions expirées ; ses boutons « Demander la prorogation » et « Convoquer l'AG » ne s'affichent plus.
+ *   Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article. De même,
+ *   l'automatisation « Notifier les ordonnances en attente » ne le compte plus, comme le filtre (indicateursDeLaVue).
+ *   Seule la valeur « Archivé » compte (estStatutArchive) : un mandat « Prospect » garde ses pastilles, la couleur de son
+ *   échéance et sa place dans le filtre, les chiffres et l'alerte (un « Prospect » dont l'ordonnance est datée est
+ *   suivi, F32).
  * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
  *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
  *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
@@ -471,10 +480,7 @@ export interface FaitsIndicateursMandat {
   prorogationDemandeeLe?: string | null
   /** État enregistré de la notification de l'ordonnance (valeur libre de `Mandat.notifOrdonnance`). */
   notificationOrdonnance?: string | null
-  /**
-   * Statut enregistré du mandat (valeur libre de `Mandat.statut`) ; « Archivé » : aucun indicateur affiché
-   * (indicateursSansStatut ne le lit pas).
-   */
+  /** Statut enregistré du mandat (valeur libre de `Mandat.statut`) ; « Archivé » : aucun indicateur (indicateursMandat). */
   statut?: string | null
 }
 
@@ -494,8 +500,12 @@ export function etatEcheanceMission(echeanceLe: string | null, aujourdhui: strin
   return echeanceLe <= ajouterJours(aujourdhui, JOURS_ECHEANCE_PROCHE) ? 'proche' : 'lointaine'
 }
 
-/** Le statut enregistré est-il « Archivé » (valeur du référentiel, aux espaces près) ? */
-const estStatutArchive = (statut: string | null | undefined): boolean => {
+/**
+ * Le statut enregistré est-il « Archivé » (valeur du référentiel, aux espaces près) ? Une valeur mal saisie (« archivé »,
+ * « Archivée ») ne l'est pas. Borne les indicateurs (indicateursMandat), la couleur de l'échéance et le suivi des
+ * missions d'Ordonnances & missions (décisions du 03/12/2026 et du 07/12/2026).
+ */
+export const estStatutArchive = (statut: string | null | undefined): boolean => {
   const lecture = lireStatutMandat(statut)
   return lecture.etat === 'connu' && lecture.statut === 'Archivé'
 }
@@ -503,9 +513,8 @@ const estStatutArchive = (statut: string | null | undefined): boolean => {
 /**
  * Faits du mandat au jour donné, sans lire son statut : « Fin de mission proche » (échéance du jour à
  * JOURS_ECHEANCE_PROCHE jours ; une échéance dépassée ne l'est plus), « Prorogation demandée » (demande datée, au plus
- * tard du jour), « Notification en cours » (état enregistré « En cours », aux espaces près). Pour les lectures qui ne
- * sont pas l'affichage des pastilles (filtre « Échéance / prorogation », automatisation « Notifier les ordonnances en
- * attente ») : la décision du 03/12/2026 (#927 · c2 A) ne les vise pas, elles retiennent un mandat archivé comme avant.
+ * tard du jour), « Notification en cours » (état enregistré « En cours », aux espaces près). Base d'indicateursMandat,
+ * qui les retire d'un mandat « Archivé ».
  */
 export function indicateursSansStatut(faits: FaitsIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
   verifierDateIso(aujourdhui, 'Date du jour')
@@ -534,7 +543,7 @@ export interface VueIndicateursMandat {
   echeance?: Date | string | null
   prorogationDemandeeLe?: Date | string | null
   notifOrdonnance?: string | null
-  /** Statut du mandat affiché ; « Archivé » : aucun indicateur affiché (indicateursSansStatutDeLaVue ne le lit pas). */
+  /** Statut du mandat affiché ; « Archivé » : aucun indicateur affiché. */
   statut?: string | null
 }
 
@@ -553,11 +562,6 @@ const faitsDeLaVue = (vue: VueIndicateursMandat): FaitsIndicateursMandat => ({
 /** Indicateurs d'une copropriété affichée (indicateursMandat) ; une date illisible ne fonde aucun indicateur. */
 export function indicateursDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
   return indicateursMandat(faitsDeLaVue(vue), aujourdhui)
-}
-
-/** Faits d'une copropriété affichée sans lire son statut (indicateursSansStatut) : filtre et automatisation. */
-export function indicateursSansStatutDeLaVue(vue: VueIndicateursMandat, aujourdhui: string): IndicateurMandat[] {
-  return indicateursSansStatut(faitsDeLaVue(vue), aujourdhui)
 }
 
 /**
