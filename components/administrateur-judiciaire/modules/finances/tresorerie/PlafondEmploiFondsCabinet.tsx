@@ -11,12 +11,14 @@ import { parserMontant } from '@/lib/administrateur-judiciaire/domain/import/csv
 /**
  * Réglage du cabinet du plafond d'emploi du fonds de travaux, par tranche (décision du 02/12/2026, page « Décisions du
  * 30/11 », point #928 · 4, réponse A du référent métier : « Réglage du cabinet en euros ; plafond de l'acte saisi sur
- * l'opération de travaux ; total de la tranche contrôlé au même moment. »). Saisi en euros dans le panneau « Comptes
- * bancaires du mandat » de l'écran « Banque et recouvrement », à côté de l'autre réglage du cabinet (mode par défaut),
- * et enregistré sur la ligne du cabinet (db/comptes-bancaires.ts). Il sert à défaut de plafond fixé par l'acte sur
- * l'opération de travaux, avec une alerte (domain/avis-appel.ts). Le champ lit lui-même le réglage : une valeur
- * enregistrée illisible est dite sous le champ, jamais montrée comme « aucun réglage » ; un montant saisi ou le champ
- * vide la remplace. Chaque écriture est confirmée ou refusée par un toast.
+ * l'opération de travaux ; total de la tranche contrôlé au même moment. »). Saisi en euros et enregistré sur la ligne
+ * du cabinet (db/comptes-bancaires.ts). Il sert à défaut de plafond fixé par l'acte sur l'opération de travaux, avec une
+ * alerte (domain/avis-appel.ts). Le champ lit lui-même le réglage : une valeur enregistrée illisible est dite sous le
+ * champ, jamais montrée comme « aucun réglage » ; un montant saisi ou le champ vide la remplace. Chaque écriture est
+ * confirmée ou refusée par un toast.
+ * Rendu nulle part pour l'instant (décision du 09/12/2026, #988 · c1 A : revient avec l'écran de l'opération de travaux
+ * et le branchement des avis d'appel) : retiré du panneau « Comptes bancaires du mandat » de l'écran « Banque et
+ * recouvrement », il est gardé ici, avec ses essais (rendu seul), pour la PR de suite.
  */
 
 const LIBELLE = 'Réglage du cabinet (plafond d’emploi du fonds de travaux par tranche)'

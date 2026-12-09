@@ -261,8 +261,8 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  * - Décision du 02/12/2026, #928 · 4 A : « Réglage du cabinet en euros ; plafond de l'acte saisi sur l'opération de
  *   travaux ; total de la tranche contrôlé au même moment. » Le réglage du cabinet est un montant en euros par tranche
  *   (ReglagePlafondEmploiFonds.plafondParTrancheCentimes, creerReglagePlafondEmploiFonds), enregistré dans la table
- *   « cabinets » (db/comptes-bancaires.ts) et saisi à l'écran « Banque et recouvrement », à côté de l'autre réglage du
- *   cabinet ; le plafond fixé par l'acte se saisit sur l'opération de travaux, tranche par tranche (travaux-operations.ts,
+ *   « cabinets » (db/comptes-bancaires.ts), saisi à aucun écran pour l'instant (décision du 09/12/2026, #988 · c1 A :
+ *   son champ revient avec l'écran de l'opération de travaux) ; le plafond fixé par l'acte se saisit sur l'opération de travaux, tranche par tranche (travaux-operations.ts,
  *   TrancheAppel.plafondEmploiFondsCentimes, saisirPlafondEmploiFondsTranche), et arrive sur chaque échéance de la tranche
  *   (plafondResolutionCentimes). Au même moment que le contrôle d'avant, à l'établissement de l'avis, le total de la
  *   tranche, toutes ses échéances, toutes clés confondues (EmploiFondsEcheance.tranche), est comparé au plafond, même

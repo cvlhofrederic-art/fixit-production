@@ -36,7 +36,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Comptes bancaires d'une copropriété et modes de tenue (D-BANQUE), écrits par l'écran « Banque et recouvrement » :
  * - comptes : table locale existante « banques » (création, modification, clôture = actif à false) ;
  * - réglage du cabinet : table « cabinets », une seule ligne (la base locale est celle d'un cabinet) ; elle porte aussi
- *   le plafond d'emploi du fonds de travaux par tranche (décision du 02/12/2026, #928 · 4 A), champ non indexé ;
+ *   le plafond d'emploi du fonds de travaux par tranche (décision du 02/12/2026, #928 · 4 A), champ non indexé, qu'aucun
+ *   écran n'écrit pour l'instant (décision du 09/12/2026, #988 · c1 A : revient avec l'écran de l'opération de travaux) ;
  * - choix du mandat : Mandat.modeComptesBancaires (null = comme le cabinet), puis l'état chargé du store est mis à jour.
  * Aucun changement de schéma ni de version : les marques du fonds de travaux (J71) sont des champs non indexés.
  * Solde d'ouverture d'un compte (décision du 26/11/2026, PR 799, point 2, choix A) : deux champs non indexés de plus
