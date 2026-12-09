@@ -20,9 +20,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
  * Décision du 02/12/2026, point #928 · 4, réponse A du référent métier : le réglage du cabinet du plafond d'emploi du
- * fonds de travaux est un montant en euros, par tranche, saisi là où se trouve l'autre réglage du cabinet du module
- * (écran « Banque et recouvrement », panneau « Comptes bancaires du mandat », à côté de « Réglage du cabinet (mode par
- * défaut) »). Il s'enregistre sur la ligne du cabinet (table « cabinets », champ non indexé : aucune version nouvelle de
+ * fonds de travaux est un montant en euros, par tranche. Il était saisi là où se trouve l'autre réglage du cabinet du
+ * module (écran « Banque et recouvrement », panneau « Comptes bancaires du mandat », à côté de « Réglage du cabinet (mode
+ * par défaut) »), jusqu'à la décision du 09/12/2026 ci-dessous. Il s'enregistre sur la ligne du cabinet (table « cabinets », champ non indexé : aucune version nouvelle de
  * la base). Données de démonstration (Le Clos des Vignes), fictives.
  * Décision du 09/12/2026, #988 · c1 A : le champ et son bouton sont retirés de l'écran « Banque et recouvrement » ; ils
  * reviennent avec l'écran de l'opération de travaux. Le composant est donc essayé rendu seul, et l'écran ne le montre plus.
@@ -194,7 +194,8 @@ describe('#928 · 4 A — champ du réglage du cabinet, rendu seul (hors écran 
     expect(await ajDb.cabinets.count()).toBe(1)
   })
 
-  it('désactivé (disabled) : ni saisie ni enregistrement', async () => {
+  it('désactivé (disabled) : ni saisie ni enregistrement, même une fois le réglage lu', async () => {
+    await enregistrerPlafondEmploiFondsCabinet(8_000)
     await act(async () => {
       render(
         <ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>
@@ -202,7 +203,8 @@ describe('#928 · 4 A — champ du réglage du cabinet, rendu seul (hors écran 
         </ToastContext.Provider>,
       )
     })
-    await patienter()
+    // Le réglage enregistré s'affiche : la lecture est finie, seul `disabled` bloque encore le champ et le bouton.
+    await waitFor(() => expect(champ().value).toBe('80,00'))
     expect(champ()).toBeDisabled()
     expect(bouton()).toBeDisabled()
   })
