@@ -18,7 +18,7 @@ import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
-import { lignesDemandeesAFixy, prestationNommee, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
 const REPONSES_OUI: Record<LangueMessage, readonly string[]> = {
@@ -495,14 +495,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             const caData: Record<string, unknown> = { ...(ca.data || {}) }
             // Devis ou facture : la prestation, le montant et la description donnés par l'IA deviennent la ligne du
             // formulaire, qui ne lit que `lines` (ils n'y arrivaient jamais). Même règle que la lecture locale du message.
-            // Seule la prestation nommée est cherchée au catalogue, sous son nom entier (son prix sans montant dicté ;
-            // un mot commun prenait une autre prestation) : une description libre reste l'intitulé de la ligne.
+            // Seule la prestation nommée est cherchée au catalogue, sous son nom exact (son prix sans montant dicté ; un
+            // mot commun prenait une autre prestation, un nom seulement contenu donnait son prix à toute la ligne) : une
+            // description libre reste l'intitulé de la ligne.
             if (docType !== 'rapport' && !Array.isArray(caData.lines)) {
               const prestationDictee = typeof caData.service === 'string' ? caData.service.trim() : ''
               const description = typeof caData.description === 'string' ? caData.description.trim() : ''
               const lignes = lignesDeFixy({
                 montant: caData.amount ?? caData.price,
-                prestation: prestationDictee ? prestationNommee(prestationDictee, services) : null,
+                prestation: prestationDictee ? prestationDeMemeNom(prestationDictee, services) : null,
                 intitule: prestationDictee || description,
               })
               if (lignes) caData.lines = lignes

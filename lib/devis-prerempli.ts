@@ -220,8 +220,8 @@ function motsSignificatifs(texte: string): Set<string> {
 
 /**
  * Prestation du catalogue nommée en entier dans le texte (accents, casse et ponctuation ignorés), la plus longue s'il y
- * en a plusieurs, la première à égalité ; aucune sinon. Règle de Fixy : la prestation qu'il dicte ne prend le prix du
- * catalogue que sous son nom (« Limpeza de caleiras » prenait celui de « Limpeza de telhados », 09/12/2026).
+ * en a plusieurs, la première à égalité ; aucune sinon. Ordre de mission (prestationPourMotif) : le nom entier d'une
+ * prestation dans le motif passe avant les mots en commun.
  */
 export function prestationNommee<T extends PrestationCatalogue>(texte: string, prestations: readonly T[]): T | null {
   const compare = ` ${texteCompare(texte)} `
@@ -235,6 +235,19 @@ export function prestationNommee<T extends PrestationCatalogue>(texte: string, p
     }
   }
   return meilleure
+}
+
+/**
+ * Prestation du catalogue qui porte exactement ce nom (accents, casse et ponctuation ignorés), la première s'il y en a
+ * plusieurs ; aucune sinon. Règle de Fixy : la prestation qu'il dicte ne prend le prix du catalogue que sous son nom.
+ * Un mot commun prenait une autre prestation (« Limpeza de caleiras » celle de « Limpeza de telhados »), un nom
+ * seulement contenu donnait son prix à toute la ligne (« Taille de haies » à « Taille de haies et évacuation des
+ * déchets »), 09/12/2026.
+ */
+export function prestationDeMemeNom<T extends PrestationCatalogue>(texte: string, prestations: readonly T[]): T | null {
+  const nom = texteCompare(texte)
+  if (!nom) return null
+  return prestations.find((prestation) => texteCompare(prestation.name || '') === nom) ?? null
 }
 
 /**

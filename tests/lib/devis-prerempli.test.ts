@@ -11,6 +11,7 @@ import {
   montantPositif,
   prerempliDepuisClient,
   preremplissageSociete,
+  prestationDeMemeNom,
   prestationNommee,
   prestationPourMotif,
   prixUniqueDuCatalogue,
@@ -194,7 +195,30 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
   })
 })
 
-describe('prestationNommee (Fixy : prestation dictée cherchée au catalogue sous son nom entier)', () => {
+describe('prestationDeMemeNom (Fixy : la prestation dictée prend le prix du catalogue sous son nom exact)', () => {
+  const CATALOGUE = [
+    { name: 'Limpeza de telhados', price_ht: 1 },
+    { name: 'Deslocação', price_ht: 2 },
+    { name: 'Limpeza de telhados', price_ht: 3 },
+  ]
+
+  it('même nom, casse, accents et ponctuation ignorés : la prestation, la première de ce nom', () => {
+    expect(prestationDeMemeNom('LIMPEZA DE TELHADOS.', CATALOGUE)?.price_ht).toBe(1)
+    expect(prestationDeMemeNom('deslocacao', CATALOGUE)?.price_ht).toBe(2)
+  })
+
+  it('nom seulement contenu dans la prestation dictée : aucune (son prix allait à toute la ligne)', () => {
+    expect(prestationDeMemeNom('Limpeza de telhados e caleiras', CATALOGUE)).toBeNull()
+    expect(prestationDeMemeNom('Reparação de telhado com deslocação', CATALOGUE)).toBeNull()
+  })
+
+  it('un mot commun, ou texte vide : aucune', () => {
+    expect(prestationDeMemeNom('Limpeza de caleiras', CATALOGUE)).toBeNull()
+    expect(prestationDeMemeNom(' — ', CATALOGUE)).toBeNull()
+  })
+})
+
+describe('prestationNommee (ordre de mission : nom entier d’une prestation dans le motif)', () => {
   const CATALOGUE = [
     { name: 'Limpeza de telhados', price_ht: 1 },
     { name: 'Limpeza de fachadas', price_ht: 2 },

@@ -3,7 +3,8 @@
 // Le formulaire ne lit que `lines` : la prestation et le montant n'y arrivaient jamais, le devis s'ouvrait sans ligne
 // (suite de la PR #976, 09/12/2026). La ligne suit désormais la règle de la lecture locale du message : montant dicté =
 // ce que paie le client, HT au taux normal du pays de l'écran ; sans montant, prix unique de la prestation du catalogue
-// nommée en entier (relecture du 09/12/2026 : le catalogue enregistre une fourchette, un mot commun ne suffit plus).
+// de même nom (relectures du 09/12/2026 : le catalogue enregistre une fourchette ; ni un mot commun ni un nom seulement
+// contenu dans la prestation dictée ne suffisent).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
@@ -110,6 +111,12 @@ describe('Fixy, réponse de l’IA : ligne du devis préparé', () => {
     etat.donnees = { clientName: 'Lefevre', service: 'Taille de rosiers' }
     const devis = await demander('devis lefevre taille de rosiers')
     expect(devis.lines).toEqual([expect.objectContaining({ description: 'Taille de rosiers', priceHT: 0 })])
+  })
+
+  it('nom d’une prestation seulement contenu dans la prestation dictée : l’intitulé dicté, sans son prix', async () => {
+    etat.donnees = { clientName: 'Lefevre', service: 'Taille de haies et évacuation des déchets' }
+    const devis = await demander('devis lefevre taille de haies et évacuation des déchets')
+    expect(devis.lines).toEqual([expect.objectContaining({ description: 'Taille de haies et évacuation des déchets', priceHT: 0 })])
   })
 
   it('lignes déjà données par l’IA : gardées telles quelles', async () => {
