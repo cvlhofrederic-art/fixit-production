@@ -1,14 +1,12 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { etat, mandatDe, monterEcranMissions, utiliserBaseDemoNeuve } from './aide-prorogation'
+import { screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
-import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { repoCoproprietes, repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { TYPES_ACTES_JUGE } from '@/lib/administrateur-judiciaire/domain/actes/actes-juge'
 import { proposerDocumentJuge } from '@/lib/administrateur-judiciaire/domain/actes/dossier-juge'
 import { fusionnerCoproMandat, type CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
@@ -22,8 +20,7 @@ import {
   type SituationProrogation,
 } from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 import { viderDepotSiEcheanceChange } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
-import { CLE_STOCKAGE_MODE, DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Décision du 08/12/2026, vérification de droit (option C+) : sans ordonnance de prorogation enregistrée, une mission
@@ -40,29 +37,7 @@ const ARRET_FIN_MISSION = 'Cass. 3e civ., 14 janv. 2016, n° 14-24.989'
 const ARRET_REQUETE_TARDIVE = 'Cass. 3e civ., 21 janv. 2021, n° 19-20.801'
 const FIN_SANS_PROROGATION = `La mission cesse à la date fixée par l'ordonnance, sans prorogation ou renouvellement par le juge (${ARRET_FIN_MISSION}).`
 
-const etat = () => useDonneesStore.getState()
-
-async function reinitialiser(): Promise<void> {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await etat().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-}
-
-beforeEach(reinitialiser)
-
-afterEach(() => {
-  cleanup()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-})
-
-const mandatDe = async (coproprieteId: string): Promise<Mandat> => {
-  const mandat = (await ajDb.mandats.toArray()).find((m) => m.coproprieteId === coproprieteId)
-  if (!mandat) throw new Error(`mandat de ${coproprieteId} introuvable`)
-  return mandat
-}
+utiliserBaseDemoNeuve()
 
 describe('situation de la requête en prorogation (domaine)', () => {
   const vue = (echeance: Date | string, prorogationDemandeeLe: Date | string | null, fondement = 'art. 29-1 — difficulté') => ({
@@ -193,14 +168,7 @@ describe('date de dépôt vidée quand la date de fin de mission enregistrée ch
 async function rendreMissions(): Promise<void> {
   useDonneesStore.setState({ loaded: false, loading: false })
   await etat().loadAll()
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>
-        <OrdonnancesMissionsModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await waitFor(() => expect(screen.getAllByText('Villa Montaigne').length).toBeGreaterThan(0))
+  await monterEcranMissions(<OrdonnancesMissionsModule />)
 }
 
 /** Carte « Mission(s) expirée(s) » de la rangée d'indicateurs. */

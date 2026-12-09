@@ -209,11 +209,11 @@ describe('démonstration déjà ouverte avant la décision', () => {
   it('une seule fois : le second appel n’écrit plus rien ; une démonstration neuve n’est pas réécrite', async () => {
     const neuve = (await journal()).length
     await mettreAJourProrogationDemo()
-    expect((await journal()).length).toBe(neuve)
+    expect(await journal()).toHaveLength(neuve)
     await remplirAncienneBase()
     await mettreAJourProrogationDemo()
     await mettreAJourProrogationDemo()
-    expect((await journal()).length).toBe(neuve + 2)
+    expect(await journal()).toHaveLength(neuve + 2)
   })
 
   it('ce que l’utilisateur a changé est laissé tel quel', async () => {

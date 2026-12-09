@@ -1,16 +1,14 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
+import { etat, mandatDe, monterEcranMissions, utiliserBaseDemoNeuve } from './aide-prorogation'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
 import { CoproprietesModule } from '@/components/administrateur-judiciaire/modules/patrimoine/CoproprietesModule'
 import { ToastContext, ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
-import { ajDb, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import {
   dateDemandeProrogationFr,
   ETATS_NOTIFICATION_ORDONNANCE,
@@ -18,8 +16,7 @@ import {
   lireEtatNotificationOrdonnance,
   optionsEtatNotificationOrdonnance,
 } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
-import { CLE_STOCKAGE_MODE, DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Décision du 02/12/2026 (#927 · 5, réponse A du référent métier), partie « saisie » : là où le mandat se modifie déjà
@@ -30,29 +27,7 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * Démonstration : jour du 04/06/2026 ; Les Tilleuls (C3) : échéance du 05/05/2026 dépassée, demande du 20/04/2026.
  */
 
-const etat = () => useDonneesStore.getState()
-
-async function reinitialiser(): Promise<void> {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await etat().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-}
-
-beforeEach(reinitialiser)
-
-afterEach(() => {
-  cleanup()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-})
-
-const mandatDe = async (coproprieteId: string): Promise<Mandat> => {
-  const mandat = (await ajDb.mandats.toArray()).find((m) => m.coproprieteId === coproprieteId)
-  if (!mandat) throw new Error(`mandat de ${coproprieteId} introuvable`)
-  return mandat
-}
+utiliserBaseDemoNeuve()
 
 const journalDuMandat = async (mandatId: string) =>
   (await ajDb.activityLog.toArray()).filter((ligne) => ligne.entite === 'mandats' && ligne.entiteId === mandatId)
@@ -173,7 +148,7 @@ async function monterCoproprietes(): Promise<void> {
       </ToastProvider>,
     )
   })
-  await waitFor(() => expect(document.querySelectorAll('.entity-card').length).toBe(4))
+  await waitFor(() => expect(document.querySelectorAll('.entity-card')).toHaveLength(4))
 }
 
 const carte = (nom: string): HTMLElement => screen.getByText(nom, { selector: '.entity-card__title' }).closest('.panel') as HTMLElement
@@ -270,13 +245,6 @@ describe('écran Copropriétés, « Modifier »', () => {
   })
 })
 
-async function rendreMissions(element: ReactElement): Promise<void> {
-  await act(async () => {
-    render(<ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>{element}</ToastContext.Provider>)
-  })
-  await waitFor(() => expect(screen.getAllByText('Villa Montaigne').length).toBeGreaterThan(0))
-}
-
 /** Boutons de la ligne d'une mission (repérée par son RG). */
 const boutonsMission = (rg: string): string[] =>
   Array.from((screen.getByText(`RG ${rg}`).parentElement as HTMLElement).querySelectorAll('button')).map((b) => b.textContent ?? '')
@@ -288,14 +256,14 @@ async function recharger(): Promise<void> {
 
 describe('Ordonnances & missions : « Demander la prorogation » (tous les mandats)', () => {
   it('Les Tilleuls (mission expirée, demande du 20/04/2026) : le bouton ne s’affiche plus', async () => {
-    await rendreMissions(<OrdonnancesMissionsModule />)
+    await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('24/04521')).toEqual(['Ouvrir le dossier'])
   })
 
   it('mission expirée sans demande datée : le bouton s’affiche, comme avant', async () => {
     await repoMandats.update((await mandatDe('C3')).id, { prorogationDemandeeLe: null })
     await recharger()
-    await rendreMissions(<OrdonnancesMissionsModule />)
+    await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('24/04521')).toEqual(['Demander la prorogation', 'Ouvrir le dossier'])
   })
 
@@ -303,12 +271,12 @@ describe('Ordonnances & missions : « Demander la prorogation » (tous les manda
     const meridien = await mandatDe('C1')
     await repoMandats.update(meridien.id, { echeance: new Date(2026, 4, 1) })
     await recharger()
-    await rendreMissions(<OrdonnancesMissionsModule />)
+    await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('26/00892')).toEqual(['Demander la prorogation', 'Ouvrir le dossier'])
     cleanup()
     await repoMandats.update(meridien.id, { prorogationDemandeeLe: new Date(2026, 3, 28) })
     await recharger()
-    await rendreMissions(<OrdonnancesMissionsModule />)
+    await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('26/00892')).toEqual(['Ouvrir le dossier'])
   })
 })

@@ -425,10 +425,15 @@ function repondreCoproOuComptes(intention: IntentionFixy, fiche: Fiche360Copropr
     const echues = compterEcheancesEchues(fiche, reference)
     // Pastilles calculées à côté du statut, comme à l'écran (décision du 02/12/2026, #927 · 5 A).
     const pastilles = textePastillesMandat(vue, reference)
+    const suffixePastilles = pastilles ? ` · ${pastilles}` : ''
+    const suffixeRg = vue.rg ? ` · RG ${vue.rg}` : ''
+    const suffixeTaux = fiche.tauxImpayes == null ? '' : ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)`
+    const pluralDebiteurs = fiche.debiteurs.length > 1 ? 's' : ''
+    const pluralEchues = echues > 1 ? 's' : ''
     lignes = [
-      `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${vue.rg ? ` · RG ${vue.rg}` : ''}.`,
-      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}${pastilles ? ` · ${pastilles}` : ''}.`,
-      `Impayés ${formatEurosReponseFixy(vue.impayes)}${fiche.tauxImpayes != null ? ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)` : ''} · ${fiche.debiteurs.length} débiteur${fiche.debiteurs.length > 1 ? 's' : ''} · ${echues} échéance${echues > 1 ? 's' : ''} échue${echues > 1 ? 's' : ''}.`,
+      `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${suffixeRg}.`,
+      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}${suffixePastilles}.`,
+      `Impayés ${formatEurosReponseFixy(vue.impayes)}${suffixeTaux} · ${fiche.debiteurs.length} débiteur${pluralDebiteurs} · ${echues} échéance${pluralEchues} échue${pluralEchues}.`,
     ]
   }
   return {

@@ -153,6 +153,9 @@ export function OrdonnancesMissionsModule() {
   const situationsExpirees = missionsExpirees.map((copro) => ({ nom: copro.nom, situation: situationProrogation(copro) }))
   const etiquetteExpirees = etiquetteTuileMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
   const ventilationExpirees = ventilationMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const suffixeVentilation = ventilationExpirees ? ` · ${ventilationExpirees}` : ''
+  const nomsExpirees = missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
+  const pluriel = missionsExpirees.length > 1 ? 's' : ''
   const echeanceLaPlusProche: CoproprieteAffichee | undefined = copros
     .filter((copro) => {
       const jours = joursAvantDateFr(copro.echeance)
@@ -234,10 +237,8 @@ export function OrdonnancesMissionsModule() {
           {
             icon: 'alert',
             num: missionsExpirees.length,
-            lbl: `Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''}`,
-            sub: missionsExpirees.length
-              ? `${missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')}${ventilationExpirees ? ` · ${ventilationExpirees}` : ''}`
-              : 'aucune',
+            lbl: `Mission${pluriel} expirée${pluriel}`,
+            sub: missionsExpirees.length ? `${nomsExpirees}${suffixeVentilation}` : 'aucune',
             accent: 'rust',
             trend: etiquetteExpirees
               ? {
