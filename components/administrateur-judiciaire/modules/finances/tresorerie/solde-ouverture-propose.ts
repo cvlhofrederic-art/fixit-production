@@ -19,7 +19,8 @@ import {
  * Sans solde d'ouverture, le premier arrêté du compte ne tombe pas juste : l'écart entre solde banque et solde compta est
  * l'ancien solde du premier relevé importé, que le solde compta, fait des seules lignes importées, ne contient pas.
  * - Ce qui est proposé : l'ancien solde du premier relevé importé sur le compte et sa date, tels quels (#848 · 2, choix B :
- *   solde de fin de journée ; domain/import/releves-importes.ts, ancienSoldePremierReleve, qui écarte les relevés annulés).
+ *   solde de fin de journée ; domain/import/releves-importes.ts, ancienSoldePremierReleve, qui écarte les relevés annulés
+ *   et les imports CSV gardés : un CSV n'a pas d'ancien solde, il n'est jamais le premier relevé).
  * - Une proposition, pas une saisie : la fenêtre la montre sous « Solde d'ouverture » et « au », dont elle ne touche pas
  *   les valeurs ; « Reprendre ce solde » les remplit, et seul « Enregistrer » le garde, sous les règles de
  *   l'enregistrement.

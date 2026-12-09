@@ -8,8 +8,9 @@ import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { annulerReleveImporte } from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { cloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
-import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
+import { enregistrerImportCsv, listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
+import { compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
 /**
@@ -104,6 +105,17 @@ describe('« Modifier » : solde d’ouverture proposé depuis le premier relev�
     // Solde d'ouverture lisible désormais : plus de proposition.
     await ouvrirModifier()
     expect(proposition()).toBeUndefined()
+  })
+
+  it('import CSV gardé daté avant le premier relevé : la proposition reste l’ancien solde du relevé (un CSV n’en a pas)', async () => {
+    await importerHorsEcran(CAMT_MAI)
+    // CSV fictif de mars 2026, gardé sur le même compte (décision du 02/12/2026, #913 · 5 A), daté avant l'ancien solde.
+    const lignesCsv = [{ date: '2026-03-02' }, { date: '2026-03-31' }] as unknown as Parameters<typeof enregistrerImportCsv>[3]
+    await enregistrerImportCsv('C2', compteBanque(banqueId), { format: 'csv', nomFichier: 'mars.csv', banqueId, dateImport: '2026-06-04' }, lignesCsv)
+    expect((await listerRelevesImportes('C2')).map((garde) => garde.format).sort((a, b) => a.localeCompare(b))).toEqual(['camt053', 'csv'])
+    await rendre()
+    await ouvrirModifier()
+    expect(proposition()?.querySelector('b')?.textContent).toBe(TITRE)
   })
 
   it('proposition non reprise : « Enregistrer » ne garde aucun solde d’ouverture ; reprise puis « Annuler » : rien n’est gardé non plus', async () => {
