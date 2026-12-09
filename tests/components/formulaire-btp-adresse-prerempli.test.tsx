@@ -1,0 +1,74 @@
+// Vrai formulaire BTP (components/DevisFactureFormBTP.tsx) : adresse du client reçue sur une seule ligne (rendez-vous
+// de l'agenda, Fixy, ancienne fiche client), décision du 09/12/2026. Les champs détaillés (rue, code postal, ville),
+// obligatoires, restaient vides, et pour une société portugaise l'adresse devenait « Portugal » (le pays seul était
+// recomposé en adresse). Elle est désormais découpée dans ces champs ; un document numéroté garde ce qu'il porte.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import type { ArtisanBasic } from '@/lib/devis-types'
+
+vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
+vi.mock('@/lib/supabase', async () => (await import('../helpers/mocks-formulaires-devis')).supabaseNavigateur())
+vi.mock('@/lib/fetch-authentifie', async () => (await import('../helpers/mocks-formulaires-devis')).fetchAuthentifieVide())
+vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
+vi.mock('@/lib/document-sync', async () => (await import('../helpers/mocks-formulaires-devis')).synchroMuette())
+vi.mock('@/components/dashboard/btp/RentabiliteDevisModal', () => ({ default: () => null }))
+
+import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
+
+// Société portugaise (documents portugais : fiche en langue « pt ») et société française.
+const SOCIETE_PT = { id: 'btp-adresse-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@exemplo.pt', language: 'pt' } as unknown as ArtisanBasic
+const SOCIETE_FR = { id: 'btp-adresse-fr', company_name: 'BATIR EXEMPLE SAS', email: 'contact@batir.test' } as unknown as ArtisanBasic
+
+const monter = (artisan: ArtisanBasic, initialData: unknown) => render(
+  <DevisFactureFormBTP artisan={artisan} services={[]} bookings={[]} onBack={vi.fn()} initialData={initialData as never} />,
+)
+/** Brouillons enregistrés automatiquement par le formulaire (adresse composée comprise). */
+const brouillons = (artisan: ArtisanBasic) => JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]') as Array<Record<string, unknown>>
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('formulaire BTP — adresse du client sur une seule ligne', () => {
+  it('société portugaise, devis prérempli : rue, code postal et ville remplis ; adresse complète, pas « Portugal »', async () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, 4700-123 Braga' })
+
+    expect(screen.getByDisplayValue('Rua das Flores 12')).toBeTruthy()
+    expect(screen.getByDisplayValue('4700-123')).toBeTruthy()
+    expect(screen.getByDisplayValue('Braga')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('Rua das Flores 12, 4700-123 Braga, Portugal'), { timeout: 5000 })
+  })
+
+  it('société française, rendez-vous de l’agenda : découpée, adresse identique', async () => {
+    monter(SOCIETE_FR, { docType: 'devis', clientName: 'Jean Dupont', clientAddress: '12 rue de la Paix, 69002 Lyon' })
+
+    expect(screen.getByDisplayValue('12 rue de la Paix')).toBeTruthy()
+    expect(screen.getByDisplayValue('69002')).toBeTruthy()
+    expect(screen.getByDisplayValue('Lyon')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_FR)[0]?.clientAddress).toBe('12 rue de la Paix, 69002 Lyon'), { timeout: 5000 })
+  })
+
+  it('sans code postal : toute la ligne dans la rue, rien d’inventé', () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Dupont', clientAddress: 'Résidence Les Pins' })
+    expect(screen.getByDisplayValue('Résidence Les Pins')).toBeTruthy()
+  })
+
+  it('brouillon numéroté sans champs détaillés : ni découpé, ni réduit à « Portugal »', async () => {
+    monter(SOCIETE_PT, {
+      id: '6f1c2a34-0000-4000-8000-00000000d003', docType: 'devis', docNumber: 'ORC-2026-007', status: 'brouillon',
+      clientName: 'Ana Silva', clientAddress: 'Rua das Flores 12, 4700-123 Braga', savedAt: '2026-11-13T10:00:00.000Z',
+      lines: [{ id: 1, description: 'Pintura', qty: 1, unit: 'u', priceHT: 100, tvaRate: 23, totalHT: 100 }],
+      materialLines: [], fraisLines: [], notes: '',
+    })
+
+    expect(screen.queryByDisplayValue('4700-123')).toBeNull()
+    await waitFor(() => expect(brouillons(SOCIETE_PT)).toHaveLength(1), { timeout: 5000 })
+    expect(brouillons(SOCIETE_PT)[0].clientAddress).toBe('Rua das Flores 12, 4700-123 Braga')
+  })
+})
