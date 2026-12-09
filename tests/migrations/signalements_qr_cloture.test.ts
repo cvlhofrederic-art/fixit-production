@@ -32,8 +32,9 @@ describe(`migration ${FICHIER} : place`, () => {
     expect(fichiers).toContain(FICHIER)
     expect(FICHIER > '20261126b_vitfixsignal_renommage.sql').toBe(true)
     expect(MIGRATIONS_SIGNALEMENTS_QR as readonly string[]).not.toContain(FICHIER)
-    // Aucune migration du produit ne la suit encore : elle s'applique en dernier.
-    expect(fichiers.filter((f) => /signalements_qr|vitfixsignal/.test(f)).at(-1)).toBe(FICHIER)
+    // Une seule migration du produit la suit : celle du constat dégât des eaux, qui ne touche que la table des cabinets
+    // (signalements_qr_cabinets) et se déclare sans lien avec celle-ci ; les deux s'appliquent dans n'importe quel ordre.
+    expect(fichiers.filter((f) => /signalements_qr|vitfixsignal/.test(f) && f > FICHIER)).toEqual(['20261207d_signalements_qr_constat_dde.sql'])
   })
 })
 
