@@ -376,3 +376,14 @@
  */
 @media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
 @media (max-width: 640px){#aj-root .page-head.page-head-actions-a-la-ligne .actions{flex-wrap:wrap}}
+
+/*
+ * Menu latéral, groupe replié qui contient la page ouverte (décision du 07/12/2026 du référent métier, #955 · c1,
+ * réponse C) : un groupe replié n'affiche que son titre (#955) ; une pastille dorée, posée par Shell.tsx juste après le
+ * libellé, signale que la page ouverte y est. Valeurs de la simulation montrée au référent métier (capture 955-3,
+ * option C) : rond de 7 px en --gold-400, halo de 3 px, 9 px après le libellé. inline-block : le titre est en flex
+ * au-dessus de 1 024 px (la marge droite automatique garde la flèche au bout de la ligne), en bloc en dessous (la
+ * pastille se place juste avant la flèche). Le texte pour les lecteurs d'écran est dans une étiquette .sr-only (aj.css).
+ * Test : menu-groupe-replie.test.tsx.
+ */
+#aj-root .nav-group h6 .nav-pastille-page{display:inline-block;vertical-align:middle;width:7px;height:7px;border-radius:50%;background-color:var(--gold-400);box-shadow:0 0 0 3px rgba(217,188,146,.18);margin:0 auto 0 9px;flex-shrink:0}

@@ -781,6 +781,11 @@ export function Shell() {
           </button>
           {groupesNavigation.map((groupe, indexGroupe) => {
             const replie = !!sectionsRepliees[groupe.title]
+            // Groupe replié qui contient la page ouverte : pastille dorée sur son titre, annoncée aux lecteurs d'écran
+            // (décision du 07/12/2026 du référent métier, #955 · c1, réponse C). « Favoris » et « Récents » repliés
+            // n'avaient déjà que leur titre : ils ne changent pas.
+            const pageOuverteDansGroupeReplie =
+              replie && !groupe.virtual && groupe.items.some((entree) => entree[0] === route)
             return (
               <div
                 className={`nav-group ${replie ? 'collapsed' : ''} ${groupe.virtual ? 'nav-group--virtual' : ''}`}
@@ -794,6 +799,12 @@ export function Shell() {
                   aria-expanded={!replie}
                 >
                   <span>{groupe.title}</span>
+                  {pageOuverteDansGroupeReplie && (
+                    <>
+                      <span className="nav-pastille-page" aria-hidden="true" />
+                      <span className="sr-only">, contient la page ouverte</span>
+                    </>
+                  )}
                   <span className="caret">▼</span>
                 </h6>
                 {/* Groupe replié : seul son titre reste, sans sous-titres, entrées ni étoiles « favoris », que Tab ne
