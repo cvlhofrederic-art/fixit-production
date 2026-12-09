@@ -84,12 +84,12 @@ export function GenerationActeModal({ open, tplKey, initialCode, onClose }: Gene
           </Pill>
         </div>
         {/*
-          Sur téléphone, le texte de l'état de frais se coupe dans un filet ou des pointillés trop longs (aj-correctifs.css,
-          décision du 02/12/2026, #918 · 3). Les cinq autres actes débordent aussi : leur étendre la correction attend
-          l'accord du référent métier.
+          Sur téléphone, le texte de l'acte se coupe dans un filet ou des pointillés trop longs (aj-correctifs.css,
+          décision du 02/12/2026, #918 · 3, pour l'état de frais ; étendue aux cinq autres actes express par les
+          réponses du référent métier du 07/12/2026, #956 · c1).
         */}
         <div
-          className={tplKey === 'etatfrais' ? 'vfx-acte-express-texte' : undefined}
+          className="vfx-acte-express-texte"
           style={{
             background: 'var(--paper)',
             border: '1px solid var(--line)',
