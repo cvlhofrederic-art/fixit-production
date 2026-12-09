@@ -8,6 +8,7 @@ import { avecSoldeComptaCourant } from '@/lib/administrateur-judiciaire/db/rappr
 import { motifPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import {
+  couvertureSoldeOuverture,
   lireSaisieSoldeOuverture,
   memeSoldeOuverture,
   refusArreteAvantOuverture,
@@ -17,6 +18,7 @@ import {
   soldeOuvertureChange,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
+  UN_PAR_UN as UN_PAR_UN_DOMAINE,
   verifierChangementSoldeOuverture,
 } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
@@ -410,6 +412,51 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     expect(() => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant: null, apres: avant, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant, apres: { centimes: 1, au: '2026-05-01' }, compteActif: true, arretes })).not.toThrow()
+  })
+})
+
+describe('arrêtés clôturés qui couvrent seuls la date d’un solde d’ouverture (couvertureSoldeOuverture, réponses du référent métier du 07/12/2026, #958 · c3 B)', () => {
+  const avril = { centimes: 125_000, au: '2026-04-30' }
+  const arrete = (dateArrete: string, statut: 'En cours' | 'Clôturé') => ({ dateArrete, statut })
+
+  it('arrêtés clôturés datés du jour du solde d’ouverture ou d’après, sans arrêté daté avant lui : leurs dates, du plus récent au plus ancien', () => {
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-05', 'Clôturé')])).toEqual({ clotures: ['2026-05-05'], enCours: null })
+    // Le jour même : il couvre la date (solde de fin de journée).
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-30', 'Clôturé')])).toEqual({ clotures: ['2026-04-30'], enCours: null })
+    // Plusieurs, et l'arrêté en cours à abandonner avant toute déclôture.
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-05', 'Clôturé'), arrete('2026-06-02', 'En cours'), arrete('2026-05-31', 'Clôturé')])).toEqual({
+      clotures: ['2026-05-31', '2026-05-05'],
+      enCours: '2026-06-02',
+    })
+  })
+
+  it('aucun arrêté clôturé, ou un arrêté du compte daté avant le solde d’ouverture (sa date même est refusée) : null', () => {
+    expect(couvertureSoldeOuverture(avril, [])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-31', 'En cours')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'Clôturé')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'Clôturé'), arrete('2026-05-31', 'Clôturé')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'En cours')])).toBeNull()
+  })
+
+  it('d’accord avec le refus de l’enregistrement : non null, c’est le refus « Déclôturer d’abord » ; null, aucun refus ou celui de la date', () => {
+    const cas = [
+      [],
+      [arrete('2026-05-05', 'Clôturé')],
+      [arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'En cours')],
+      [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'Clôturé')],
+      [arrete('2026-04-15', 'Clôturé')],
+      [arrete('2026-04-15', 'En cours')],
+      [arrete('2026-05-31', 'En cours')],
+    ]
+    for (const arretes of cas) {
+      const refus = refusChangementSoldeOuverture({ avant: null, apres: avril, compteActif: true, arretes })
+      if (couvertureSoldeOuverture(avril, arretes)) expect(refus).toMatch(/^Solde d’ouverture non modifié : .* couvre(nt)? sa date\. /)
+      else expect(refus === null || refus.startsWith('Solde d’ouverture refusé')).toBe(true)
+    }
+  })
+
+  it('UN_PAR_UN, exporté pour la proposition : la phrase des deux refus, mot pour mot', () => {
+    expect(UN_PAR_UN_DOMAINE).toBe(UN_PAR_UN)
   })
 })
 

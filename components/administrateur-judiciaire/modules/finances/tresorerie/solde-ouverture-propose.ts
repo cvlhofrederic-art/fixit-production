@@ -5,7 +5,13 @@ import { periodeDuReleve } from '@/components/administrateur-judiciaire/modules/
 import { dateIsoVersFr, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
 import { ancienSoldePremierReleve, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
-import { refusChangementSoldeOuverture, type SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
+import {
+  couvertureSoldeOuverture,
+  refusChangementSoldeOuverture,
+  UN_PAR_UN,
+  type ArretesCouvrants,
+  type SoldeOuverture,
+} from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
 /**
  * Solde d'ouverture proposé dans la fenêtre « Modifier » d'un compte (décision du 28/11/2026, #858 · 8, choix A du
@@ -17,17 +23,24 @@ import { refusChangementSoldeOuverture, type SoldeOuverture } from '@/lib/admini
  * - Une proposition, pas une saisie : la fenêtre la montre sous « Solde d'ouverture » et « au », dont elle ne touche pas
  *   les valeurs ; « Reprendre ce solde » les remplit, et seul « Enregistrer » le garde, sous les règles de
  *   l'enregistrement.
- * - Lieu (🔵 choix à soumettre) : la fenêtre « Modifier », où se saisit le solde d'ouverture, tant que le compte n'en a pas
- *   de lisible. Elle suit l'état de l'écran : arrêtés du compte, relevés en place, fiches clôturées du même IBAN.
- * Rien n'est proposé (null) :
+ * - Lieu (réponses du référent métier du 07/12/2026, #958 · c1 A : gardé, avec ses textes) : la fenêtre « Modifier », où se
+ *   saisit le solde d'ouverture, tant que le compte n'en a pas de lisible. Elle suit l'état de l'écran : arrêtés du
+ *   compte, relevés en place, fiches clôturées du même IBAN.
+ * Rien n'est proposé (null), sans message (cas validés tels quels, #958 · c4 A) :
  * - nouveau compte (aucun relevé importé), compte clôturé (son solde d'ouverture ne se modifie plus), compte au solde
  *   d'ouverture lisible ; un solde d'ouverture illisible n'empêche rien, il n'entre dans aucun solde ;
  * - premier relevé sans ancien solde lisible, ou aucun relevé en place (ancienSoldePremierReleve) ;
  * - quand l'enregistrement le refuserait : date après aujourd'hui ou d'une année improbable (saisie), arrêté du compte
- *   daté avant elle (« un solde d'ouverture se date avant le premier arrêté du compte, ou le même jour »), arrêté clôturé
- *   qui couvrirait sa date (refusChangementSoldeOuverture) ; arrêtés du compte pas encore lus, ou illisibles ;
+ *   daté avant elle (« un solde d'ouverture se date avant le premier arrêté du compte, ou le même jour » ;
+ *   refusChangementSoldeOuverture), arrêtés du compte pas encore lus, ou illisibles ; seule exception, l'arrêté clôturé
+ *   qui couvre sa date (voir ci-dessous) ;
  * - quand l'avertissement du compte recréé le dirait aussitôt à remplacer (décision du 03/12/2026, #934 · c2 A) : une
  *   fiche clôturée du même IBAN a un jour connu après sa date (compte-recree.ts, mêmes règles, IBAN de la fenêtre).
+ * Arrêté clôturé daté du jour de l'ancien solde ou d'après, sans arrêté daté avant lui (réponses du référent métier du
+ * 07/12/2026, #958 · c3 B) : il couvre sa date, et « Enregistrer » refuserait ce solde tant qu'il reste clôturé. La
+ * proposition est montrée quand même, sans bouton (reprenable faux), et sa seconde phrase dit de déclôturer d'abord cet
+ * arrêté (domain/solde-ouverture-compte.ts, couvertureSoldeOuverture). Arrêté clôturé daté avant l'ancien solde : la date
+ * elle-même est refusée, rien n'est proposé.
  */
 
 type ArreteDuCompte = Pick<ArreteRapprochement, 'dateArrete' | 'statut'>
@@ -53,6 +66,8 @@ export interface EntreePropositionSoldeOuverture {
 export interface PropositionSoldeOuverture extends SoldeOuverture {
   titre: string
   texte: string
+  /** Vrai : bouton « Reprendre ce solde ». Faux : un arrêté clôturé couvre sa date, le texte dit de le déclôturer d'abord (#958 · c3 B). */
+  reprenable: boolean
 }
 
 /** Solde d'ouverture proposé pour le compte de la fenêtre ; null : rien à proposer (voir l'en-tête). */
@@ -69,13 +84,31 @@ export function propositionSoldeOuverture({
   const premier = ancienSoldePremierReleve(releves, compte.id)
   if (premier === null || plausibiliteDate(premier.au, aujourdhui, { futurAdmis: false }) !== null) return null
   const ouverture: SoldeOuverture = { centimes: premier.centimes, au: premier.au }
-  if (refusChangementSoldeOuverture({ avant: null, apres: ouverture, compteActif: true, arretes })) return null
+  // Arrêtés clôturés qui couvrent sa date, seuls à le faire refuser : proposé sans bouton (#958 · c3 B) ; autre refus : rien.
+  const couverture = couvertureSoldeOuverture(ouverture, arretes)
+  if (couverture === null && refusChangementSoldeOuverture({ avant: null, apres: ouverture, compteActif: true, arretes })) return null
   if (avertissementCompteRecree({ compteId: compte.id, iban, comptes, ecritures, arretes, aujourdhui, ouvertureAu: ouverture.au })) return null
   return {
     ...ouverture,
     titre: `Solde d’ouverture proposé : ${eurosArrete(ouverture.centimes)} au ${dateIsoVersFr(ouverture.au)}`,
     texte:
       `Ancien solde du premier relevé importé sur ce compte (relevé ${periodeDuReleve(premier.releve)}). ` +
-      '« Reprendre ce solde » remplit les deux champs ; il n’est gardé qu’après « Enregistrer ».',
+      (couverture === null ? '« Reprendre ce solde » remplit les deux champs ; il n’est gardé qu’après « Enregistrer ».' : declotureDAbord(couverture)),
+    reprenable: couverture === null,
   }
+}
+
+/**
+ * Seconde phrase de la proposition quand des arrêtés clôturés couvrent sa date, à la place de celle du bouton (réponses du
+ * référent métier du 07/12/2026, #958 · c3 B) : texte de la simulation validée pour un arrêté clôturé, espace insécable
+ * avant le deux-points comme dans le reste du bandeau. Avec un arrêté en cours, elle dit de l'abandonner d'abord ; avec
+ * plusieurs arrêtés clôturés, de les déclôturer un par un : comme le refus d'« Enregistrer »
+ * (domain/solde-ouverture-compte.ts, refusChangementSoldeOuverture).
+ */
+function declotureDAbord({ clotures, enCours }: ArretesCouvrants): string {
+  const apresAbandon = enCours ? ` (après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours)})` : ''
+  const dernier = dateIsoVersFr(clotures[0])
+  return clotures.length === 1
+    ? `L’arrêté clôturé du ${dernier} couvre sa date : pour reprendre ce solde, déclôturer d’abord cet arrêté${apresAbandon}.`
+    : `${clotures.length} arrêtés clôturés couvrent sa date : pour reprendre ce solde, les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`
 }

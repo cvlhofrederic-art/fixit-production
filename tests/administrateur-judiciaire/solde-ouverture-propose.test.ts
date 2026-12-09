@@ -127,9 +127,19 @@ const TITRE = 'Solde d’ouverture proposé : 1 250,00 € au 30/04/2026'
 const TEXTE =
   'Ancien solde du premier relevé importé sur ce compte (relevé du 30/04/2026 au 05/05/2026). « Reprendre ce solde » remplit les deux champs ; il n’est gardé qu’après « Enregistrer ».'
 
+/** Première phrase du texte : d'où vient le solde proposé. */
+const ORIGINE = 'Ancien solde du premier relevé importé sur ce compte (relevé du 30/04/2026 au 05/05/2026).'
+/**
+ * Phrase qui remplace celle du bouton sous un arrêté clôturé qui couvre la date de l'ancien solde : celle de la simulation
+ * validée (réponses du référent métier du 07/12/2026, #958 · c3 B), espace insécable avant le deux-points.
+ */
+const DECLOTURER = (jour: string, suite = '') =>
+  `L’arrêté clôturé du ${jour} couvre sa date : pour reprendre ce solde, déclôturer d’abord cet arrêté${suite}.`
+
 describe('solde d’ouverture proposé dans « Modifier » (propositionSoldeOuverture)', () => {
   it('compte sans solde d’ouverture : l’ancien solde du premier relevé importé, sa date, et les textes affichés', () => {
-    expect(proposer()).toEqual({ centimes: 125_000, au: '2026-04-30', titre: TITRE, texte: TEXTE })
+    expect(proposer()).toEqual({ centimes: 125_000, au: '2026-04-30', titre: TITRE, texte: TEXTE, reprenable: true })
+    expect(TEXTE.startsWith(`${ORIGINE} `)).toBe(true)
   })
 
   it('solde d’ouverture lisible déjà saisi : rien ; illisible (hors de tout solde) : proposé', () => {
@@ -156,8 +166,40 @@ describe('solde d’ouverture proposé dans « Modifier » (propositionSoldeOuve
     expect(proposer({ arretes: [arrete('2026-04-15', 'Clôturé')] })).toBeNull()
   })
 
-  it('arrêté clôturé sur le compte : rien (le solde d’ouverture serait refusé, l’arrêté couvrant sa date)', () => {
-    expect(proposer({ arretes: [arrete('2026-05-31', 'Clôturé')] })).toBeNull()
+  it('arrêté clôturé daté du jour de l’ancien solde ou d’après : proposé quand même, sans bouton, avec la phrase qui dit de le déclôturer d’abord (réponses du référent métier du 07/12/2026, #958 · c3 B)', () => {
+    expect(proposer({ arretes: [arrete('2026-05-05', 'Clôturé')] })).toEqual({
+      centimes: 125_000,
+      au: '2026-04-30',
+      titre: TITRE,
+      texte: `${ORIGINE} ${DECLOTURER('05/05/2026')}`,
+      reprenable: false,
+    })
+    // Le jour même de l'ancien solde : l'arrêté couvre sa date (solde de fin de journée).
+    expect(proposer({ arretes: [arrete('2026-04-30', 'Clôturé')] })).toMatchObject({ texte: `${ORIGINE} ${DECLOTURER('30/04/2026')}`, reprenable: false })
+  })
+
+  it('arrêté clôturé daté avant l’ancien solde : rien (la date même serait refusée), comme avant', () => {
+    expect(proposer({ arretes: [arrete('2026-04-15', 'Clôturé'), arrete('2026-05-05', 'Clôturé')] })).toBeNull()
+  })
+
+  it('arrêté en cours en plus, ou plusieurs arrêtés clôturés : la phrase le dit, comme le refus d’« Enregistrer »', () => {
+    expect(proposer({ arretes: [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'En cours')] })).toMatchObject({
+      texte: `${ORIGINE} ${DECLOTURER('05/05/2026', ' (après avoir abandonné l’arrêté en cours du 31/05/2026)')}`,
+      reprenable: false,
+    })
+    expect(proposer({ arretes: [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'Clôturé')] })).toMatchObject({
+      texte:
+        `${ORIGINE} 2 arrêtés clôturés couvrent sa date : pour reprendre ce solde, les déclôturer d’abord, en commençant par celui du 31/05/2026, ` +
+        'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.',
+      reprenable: false,
+    })
+  })
+
+  it('arrêté clôturé, mais compte clôturé, premier relevé sans ancien solde lisible ou daté après aujourd’hui : rien, comme sans arrêté', () => {
+    const cloture = [arrete('2026-05-05', 'Clôturé')]
+    expect(proposer({ arretes: cloture, banques: [banque('B2', { actif: false })] })).toBeNull()
+    expect(proposer({ arretes: cloture, releves: [MAI, { ...AVRIL, devise: 'USD' }] })).toBeNull()
+    expect(proposer({ arretes: [arrete('2026-10-31', 'Clôturé')], releves: [releve('R-OCT', '2026-09-30', '2026-10-05', 125_000)] })).toBeNull()
   })
 
   it('ancien solde daté après aujourd’hui ou d’une année improbable : rien (la saisie le refuserait)', () => {

@@ -40,6 +40,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * solde du premier relevé importé et sa date (solde-ouverture-propose.ts, qui dit quand), dans un bandeau juste sous
  * « Solde d'ouverture » et « au ». Une proposition, pas une saisie : les deux champs restent tels quels ; le bouton
  * « Reprendre ce solde » les remplit, et rien n'est gardé avant « Enregistrer ».
+ * Réponses du référent métier du 07/12/2026, #958 · c3 B : sous un arrêté clôturé daté du jour de l'ancien solde ou
+ * d'après, le bandeau reste, sans bouton, et dit de déclôturer d'abord cet arrêté.
  */
 
 const NATURES = Object.entries(NATURES_COMPTE_BANCAIRE) as [NatureCompteBancaire, { libelle: string }][]
@@ -230,11 +232,14 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, proposerSolde
         {propose && (
           <Alert kind="" icon="info" title={propose.titre}>
             {propose.texte}
-            <span style={STYLE_BOUTON_PROPOSITION}>
-              <button type="button" className="btn ghost sm" onClick={() => reprendre(propose)}>
-                Reprendre ce solde
-              </button>
-            </span>
+            {/* Sans bouton sous un arrêté clôturé qui couvre sa date : le texte dit de le déclôturer d'abord (#958 · c3 B). */}
+            {propose.reprenable && (
+              <span style={STYLE_BOUTON_PROPOSITION}>
+                <button type="button" className="btn ghost sm" onClick={() => reprendre(propose)}>
+                  Reprendre ce solde
+                </button>
+              </span>
+            )}
           </Alert>
         )}
         {valeurs.nature === 'repris_ancien_gestionnaire' && (

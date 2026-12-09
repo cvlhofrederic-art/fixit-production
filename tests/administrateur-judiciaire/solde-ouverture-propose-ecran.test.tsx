@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { annulerReleveImporte } from '@/lib/administrateur-judiciaire/db/annulation-releve'
 import { enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
-import { ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
+import { cloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
@@ -92,6 +92,8 @@ describe('« Modifier » : solde d’ouverture proposé depuis le premier relev�
     fireEvent.click(dialogue().getByRole('button', { name: 'Reprendre ce solde' }))
     expect(dialogue().getByLabelText('Solde d’ouverture')).toHaveValue('1250,00')
     expect(dialogue().getByLabelText('au')).toHaveValue('2026-04-30')
+    // Le bandeau reste jusqu'à « Enregistrer » (réponses du référent métier du 07/12/2026, #958 · c4 A, point (3)).
+    expect(proposition()).toBe(bandeau)
     // Rien n'est écrit avant « Enregistrer ».
     expect(await ajDb.banques.get(banqueId)).not.toHaveProperty('soldeOuvertureCentimes')
     await enregistrer()
@@ -161,6 +163,36 @@ describe('« Modifier » : solde d’ouverture proposé depuis le premier relev�
   it('arrêté du compte daté avant l’ancien solde : rien n’est proposé (le solde d’ouverture serait refusé)', async () => {
     await importerHorsEcran(CAMT_MAI)
     await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-15', soldeBanqueCentimes: 0 })
+    await rendre()
+    await ouvrirModifier()
+    expect(proposition()).toBeUndefined()
+  })
+
+  it('arrêté clôturé daté du jour de l’ancien solde ou d’après : la proposition, sans bouton, dit de déclôturer d’abord cet arrêté (réponses du référent métier du 07/12/2026, #958 · c3 B)', async () => {
+    await importerHorsEcran(CAMT_MAI)
+    // Arrêté au 05/05 clôturé à l'équilibre : solde banque saisi au solde du compte sans l'ancien solde (− 777,06 €).
+    const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-05', soldeBanqueCentimes: -77_706 })
+    await cloturerArreteCompte(arrete.id)
+    await rendre()
+    await ouvrirModifier()
+    const bandeau = proposition()
+    expect(bandeau).toBeDefined()
+    expect(bandeau?.querySelector('b')?.textContent).toBe(TITRE)
+    expect(bandeau?.querySelector('p')?.textContent).toBe(
+      'Ancien solde du premier relevé importé sur ce compte (relevé du 30/04/2026 au 05/05/2026). L’arrêté clôturé du 05/05/2026 couvre sa date : pour reprendre ce solde, déclôturer d’abord cet arrêté.',
+    )
+    // Sans bouton ; les deux champs restent vides ; même place que la proposition ordinaire.
+    expect(dialogue().queryByRole('button', { name: 'Reprendre ce solde' })).toBeNull()
+    expect(bandeau?.querySelector('button')).toBeNull()
+    expect((dialogue().getByLabelText('au').closest('.field') as HTMLElement).parentElement?.nextElementSibling).toBe(bandeau)
+    expect(dialogue().getByLabelText('Solde d’ouverture')).toHaveValue('')
+    expect(dialogue().getByLabelText('au')).toHaveValue('')
+  })
+
+  it('arrêté clôturé daté avant l’ancien solde : rien n’est proposé, comme avant (#958 · c3 B)', async () => {
+    await importerHorsEcran(CAMT_MAI)
+    const arrete = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-15', soldeBanqueCentimes: 0 })
+    await cloturerArreteCompte(arrete.id)
     await rendre()
     await ouvrirModifier()
     expect(proposition()).toBeUndefined()
