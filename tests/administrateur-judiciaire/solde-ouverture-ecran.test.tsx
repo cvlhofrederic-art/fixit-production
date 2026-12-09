@@ -3,6 +3,8 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
+import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
+import { retirerLeFocusDesBoutonsGrises } from './focus-bouton-grise'
 import { ToastContext, ToastProvider, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
@@ -91,6 +93,23 @@ const titresAlertes = () => Array.from(panneauComptes().querySelectorAll('.alert
 const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 const euros = (montant: number) => formatEurosCentimes(montant)
+
+/** Ouvre « Nouvel arrêté » sur un compte au solde d'ouverture daté (relevé importé) et saisit la date de l'arrêté. */
+async function ouvrirNouvelArrete(ouvertureAu: string, arreteAu: string) {
+  const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: ouvertureAu } })
+  await importerReleveSurCompte('C2', id, RELEVE)
+  await rendre()
+  fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+  fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: arreteAu } })
+}
+
+/** Le formulaire montre le solde compta à la date de l'arrêté et dit d'où il part (solde d'ouverture + lignes importées). */
+function verifierSoldeEtPhraseOuverture(soldeComptaAffiche: string, ouvertureFr: string) {
+  expect(screen.getByRole('dialog').textContent).toContain(soldeComptaAffiche)
+  expect(screen.getByRole('dialog').textContent).toContain(
+    `Solde d’ouverture du ${ouvertureFr} et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté`,
+  )
+}
 
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
 async function cliquerEtAttendre(bouton: HTMLElement) {
@@ -403,15 +422,8 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
 
 describe('Solde d’ouverture : rapprochement', () => {
   it('« Nouvel arrêté » : le solde compta montré reprend le solde d’ouverture, et le formulaire le dit', async () => {
-    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
-    await importerReleveSurCompte('C2', id, RELEVE)
-    await rendre()
-    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
-    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-31' } })
-    expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 31/05/2026 : 1 329,50 €')
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Solde d’ouverture du 01/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
-    )
+    await ouvrirNouvelArrete('2026-05-01', '2026-05-31')
+    verifierSoldeEtPhraseOuverture('Solde compta du compte au 31/05/2026 : 1 329,50 €', '01/05/2026')
   })
 
   it('« Nouvel arrêté » daté avant le solde d’ouverture : « Solde compta : solde inconnu avant le JJ/MM/AAAA » à la place du montant, calendrier borné à ce jour', async () => {
@@ -482,16 +494,9 @@ describe('Solde d’ouverture : rapprochement', () => {
   })
 
   it('« Nouvel arrêté » daté du jour même du solde d’ouverture : il y entre tel quel, les lignes de ce jour y sont déjà, et le formulaire le dit', async () => {
-    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-10' } })
-    await importerReleveSurCompte('C2', id, RELEVE)
-    await rendre()
-    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
-    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-10' } })
+    await ouvrirNouvelArrete('2026-05-10', '2026-05-10')
     // 1 000,00 à la fin du 10/05 : le virement de ce jour y est déjà.
-    expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 10/05/2026 : 1 000,00 €')
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Solde d’ouverture du 10/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
-    )
+    verifierSoldeEtPhraseOuverture('Solde compta du compte au 10/05/2026 : 1 000,00 €', '10/05/2026')
     expect(screen.getByRole('dialog').textContent).not.toContain('sous-compte 512')
     // La veille : solde inconnu (réponse du 01/12/2026, point 6), plus de montant, ni de phrase (q858b-03 A).
     fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-09' } })
@@ -721,6 +726,90 @@ describe('Solde d’ouverture : rapprochement', () => {
         expect(titres()).toEqual([`Enregistrement impossible : Fonds de travaux · ${fin('2606')}`])
         fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
         expect(refusAffiches()).toEqual([])
+      })
+
+      it('fenêtre du compte ouverte, refus affiché : Tab atteint le × du refus puis revient dans la fenêtre ; Échap ferme la fenêtre, le refus reste (décision du 03/12/2026, point #934 · c4 (5))', async () => {
+        await deuxArretesClotures()
+        await rendreApplication()
+        fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+        saisirOuverture('1329,50', '2026-05-01')
+        await cliquerEnregistrer()
+        await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+        const elementsDeLaFenetre = Array.from(screen.getByRole('dialog').querySelectorAll<HTMLElement>(SELECTEUR_FOCUSABLES))
+        const [premier, dernier] = [elementsDeLaFenetre[0], elementsDeLaFenetre.at(-1) as HTMLElement]
+        const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+        dernier.focus()
+        expect(fireEvent.keyDown(dernier, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(premier)
+        expect(fireEvent.keyDown(premier, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(dernier)
+        croix.focus()
+        fireEvent.keyDown(croix, { key: 'Escape' })
+        await patienter()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(titres()).toEqual([TITRE_REFUS])
+      })
+
+      it('fenêtre du compte, « Enregistrer » grisé pendant l’enregistrement puis refus : le focus reste sur « Enregistrer », Tab va au × du refus ; × activé : le focus revient sur « Enregistrer » (réponses du référent métier du 07/12/2026, #957 · c1 A et c3 B)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          await deuxArretesClotures()
+          await rendreApplication()
+          fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+          saisirOuverture('1329,50', '2026-05-01')
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+          await patienter()
+          // Le bouton s'est bien grisé avec le focus (Chrome le lui retire) ; il le retrouve après le refus.
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(croix)
+          fireEvent.click(croix)
+          await patienter()
+          expect(refusAffiches()).toEqual([])
+          expect(document.activeElement).toBe(bouton)
+        } finally {
+          chrome.arreter()
+        }
+      })
+
+      it('autre fenêtre relevée, « Nouvel arrêté » : « Enregistrer » grisé pendant l’écriture, puis « Ouverture refusée » par la base : le focus reste sur « Enregistrer », Tab va au × du refus (réponses du référent métier du 07/12/2026, #957 · c1 A)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
+          await importerReleveSurCompte('C2', id, RELEVE)
+          await rendreApplication()
+          fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+          // Date avant le solde d'ouverture : la saisie passe le contrôle de l'écran, l'écriture dans la base la refuse.
+          fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-04-30' } })
+          fireEvent.change(dialogue().getByLabelText('Solde banque'), { target: { value: '0' } })
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          const refusOuverture = () =>
+            Array.from(document.querySelectorAll<HTMLElement>('.vfx-toast')).filter(
+              (toast) => toast.querySelector('.vfx-toast__title')?.textContent === 'Ouverture refusée',
+            )
+          await waitFor(() => expect(refusOuverture()).toHaveLength(1))
+          await patienter()
+          expect(screen.getByRole('dialog')).toBeInTheDocument()
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(within(refusOuverture()[0]).getByRole('button', { name: 'Fermer' }))
+        } finally {
+          chrome.arreter()
+        }
       })
 
       describe('fermé au clic suivant sur « Enregistrer », dans la fenêtre d’un compte (décision du 03/12/2026, point #934 · c3 A)', () => {

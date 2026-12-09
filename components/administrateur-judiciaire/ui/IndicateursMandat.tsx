@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import {
+  etatEcheanceDeLaVue,
   indicateursDeLaVue,
   LIBELLES_INDICATEURS_MANDAT,
+  type EtatEcheanceMission,
   type IndicateurMandat,
   type VueIndicateursMandat,
 } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
@@ -12,7 +14,8 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Indicateurs du mandat affichés à côté de son statut (décision du 30/11/2026, questions produit, F30) : « Fin de mission
  * proche » (nom choisi par la décision du 02/12/2026, PR 927, point 3), « Prorogation demandée », « Notification en
  * cours ». Calculés à chaque affichage depuis l'échéance, la demande de prorogation datée et l'état de la notification de
- * l'ordonnance (statut-mandat.indicateursDeLaVue) ; jamais écrits dans le statut. Sans indicateur, rien n'est rendu.
+ * l'ordonnance (statut-mandat.indicateursDeLaVue) ; jamais écrits dans le statut. Sans indicateur, rien n'est rendu : c'est
+ * le cas d'un mandat « Archivé » (décision du 03/12/2026, #927 · c2 A).
  */
 
 /** Teintes que la maquette donnait à ces trois états quand ils étaient écrits dans le statut. */
@@ -22,24 +25,29 @@ const TEINTES_INDICATEURS: Readonly<Record<IndicateurMandat, string>> = {
   notification_en_cours: 'gold',
 }
 
+/** Teintes du module pour l'échéance de la mission : verte, orange, rouge (décision du 02/12/2026, PR 927, point 4). */
+const TEINTES_ECHEANCE: Readonly<Record<EtatEcheanceMission, string>> = {
+  lointaine: 'sage',
+  proche: 'amber',
+  depassee: 'rust',
+}
+
 export interface IndicateursMandatProps {
-  /** Copropriété affichée (vue de la base ou démonstration) : échéance, demande de prorogation, notification. */
+  /** Copropriété affichée (vue de la base ou démonstration) : échéance, demande de prorogation, notification, statut. */
   copro: VueIndicateursMandat
   /** Jour du calcul (AAAA-MM-JJ) ; par défaut, le jour courant du mode actif. */
   aujourdhui?: string
 }
 
 /**
- * Teinte de la pastille « Échéance » de la fiche : celle du premier indicateur, sinon celle du statut. La pastille suivait
- * l'état écrit dans le statut : cette règle garde ses couleurs aux quatre mandats de démonstration. Limites : une échéance
- * dépassée sans demande de prorogation datée n'a aucun indicateur et garde la couleur du statut (vert) ; « Notification en
- * cours » colore une échéance avec laquelle elle n'a pas de rapport. Décision du 02/12/2026 (PR 927, point 4) : elles seront
- * levées dans une autre PR, par une couleur d'après la seule date (verte, orange à 90 jours ou moins, rouge une fois
- * dépassée).
+ * Teinte de la pastille « Échéance » de la fiche, d'après la seule date de fin de mission (décision du 02/12/2026, PR 927,
+ * point 4) : verte au-delà de 90 jours, orange à 90 jours ou moins (jour même compris, même règle que « Fin de mission
+ * proche »), rouge une fois la date passée. Ni les indicateurs ni le statut ne la changent, « Archivé » compris (couleur
+ * d'un mandat archivé non tranchée). Sans date lisible (copropriété sans mandat), la couleur du statut, comme avant.
  */
 export function teinteEcheance(copro: VueIndicateursMandat & { pill: string }, aujourdhui: string = DATE_DU_JOUR_ISO): string {
-  const [premier] = indicateursDeLaVue(copro, aujourdhui)
-  return premier ? TEINTES_INDICATEURS[premier] : copro.pill
+  const etat = etatEcheanceDeLaVue(copro, aujourdhui)
+  return etat ? TEINTES_ECHEANCE[etat] : copro.pill
 }
 
 /** Une pastille par indicateur, à placer juste après la pastille du statut. */

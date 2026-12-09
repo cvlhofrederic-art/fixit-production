@@ -27,6 +27,8 @@ const simul = vi.hoisted(() => ({
 vi.mock('@/lib/vitfixsignal/serveur', () => ({ lireCoproprieteEtCabinetParJetonQr: simul.lire }))
 vi.mock('@/lib/vitfixsignal/serveur-information', () => ({ informationFormulaireQr: simul.information }))
 vi.mock('@/lib/vitfixsignal/serveur-logo', () => ({ lireLogoPageCabinetQr: simul.lireLogoPage }))
+// Réglage du constat dégât des eaux (décision du 07/12/2026) : inactif ici ; sa lecture a ses propres tests.
+vi.mock('@/lib/vitfixsignal/constat-dde/serveur', () => ({ lireConstatDdePageQr: async () => null }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-locale': 'fr' }) }))
 vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
