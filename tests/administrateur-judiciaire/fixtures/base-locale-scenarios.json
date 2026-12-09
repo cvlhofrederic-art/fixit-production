@@ -1078,7 +1078,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1091,7 +1091,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1182,7 +1182,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1477,7 +1477,7 @@
       "apres": {
        "kind": "payment",
        "titre": "Mouvement fonds de travaux",
-       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
        "date": "2026-06-02T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -2370,7 +2370,7 @@
       "apres": {
        "kind": "payment",
        "titre": "Honoraires taxés",
-       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
        "date": "2026-06-04T06:20:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -2658,7 +2658,7 @@
       "apres": {
        "kind": "debt",
        "titre": "Impayé en contentieux",
-       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
        "date": "2026-06-04T06:35:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -4994,7 +4994,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -5007,7 +5007,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -5098,7 +5098,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9741,7 +9741,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9754,7 +9754,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9845,7 +9845,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -14244,7 +14244,7 @@
         {
          "id": "t05",
          "title": "Signifier la mise en demeure — SCI Belvédère",
-         "basis": "art. 19-2 L. 1965 · 9 200 €",
+         "basis": "art. 19-2 L. 1965 · 9 200 €",
          "due": "02/06/2026",
          "role": "Comptabilité"
         },
@@ -14713,7 +14713,7 @@
          "libelle": "Signifier la mise en demeure — SCI Belvédère",
          "source": "tache",
          "situation": "passee",
-         "detail": "art. 19-2 L. 1965 · 9 200 € · Comptabilité"
+         "detail": "art. 19-2 L. 1965 · 9 200 € · Comptabilité"
         },
         {
          "date": "2026-06-05",
@@ -16616,7 +16616,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -16652,7 +16652,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -16676,7 +16676,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17395,7 +17395,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17431,7 +17431,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17455,7 +17455,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17479,7 +17479,7 @@
       "id": "personne:VpTae3A8gyJAdz9vBq4wd",
       "type": "personne",
       "label": "Zoé Martin",
-      "sub": "Copropriété Les Tilleuls · Lot 50 · débiteur 1 235 €",
+      "sub": "Copropriété Les Tilleuls · Lot 50 · débiteur 1 235 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -19337,7 +19337,7 @@
       {
        "kind": "debt",
        "titre": "Impayé en contentieux",
-       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
        "date": "2026-06-04T06:35:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19350,7 +19350,7 @@
       {
        "kind": "payment",
        "titre": "Honoraires taxés",
-       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
        "date": "2026-06-04T06:20:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19441,7 +19441,7 @@
       {
        "kind": "payment",
        "titre": "Mouvement fonds de travaux",
-       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
        "date": "2026-06-02T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -23100,7 +23100,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -23136,7 +23136,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -23160,7 +23160,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {

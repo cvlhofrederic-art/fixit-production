@@ -29,6 +29,8 @@ vi.mock('@/lib/vitfixsignal/serveur-information', () => ({ informationFormulaire
 // Logo du cabinet (13/11/2026) : aucun ici (cabinet sans logo), la page rend ce qu'elle rendait avant ; le logo est testé
 // dans tests/components/vitfixsignal/logo-page-publique.test.tsx.
 vi.mock('@/lib/vitfixsignal/serveur-logo', () => ({ lireLogoPageCabinetQr: async () => null }))
+// Réglage du constat dégât des eaux (décision du 07/12/2026) : inactif ici ; sa lecture a ses propres tests.
+vi.mock('@/lib/vitfixsignal/constat-dde/serveur', () => ({ lireConstatDdePageQr: async () => null }))
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(simul.locale ? { 'x-locale': simul.locale } : {}),
 }))

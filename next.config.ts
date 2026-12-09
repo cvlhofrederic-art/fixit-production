@@ -336,6 +336,15 @@ const nextConfig: NextConfig = {
       },
       { source: '/manifest.json', headers: [{ key: 'Content-Security-Policy', value: POLITIQUE_CSP }] },
       { source: '/.well-known/:path*', headers: [{ key: 'Content-Security-Policy', value: POLITIQUE_CSP }] },
+      // Fichiers statiques de public/modeles/ (modèle du constat dégât des eaux), hors du middleware : même
+      // politique, et jamais indexés (en production, public/_headers le dit aussi pour les assets Cloudflare).
+      {
+        source: '/modeles/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: POLITIQUE_CSP },
+          { key: 'X-Robots-Tag', value: 'noindex' },
+        ],
+      },
       // Syndic v54 dev sandbox : jamais indexable. Ceinture en plus du gate
       // hostname (404 hors localhost) et du <meta robots noindex>. Couvre le
       // cas où une URL preview/dev fuiterait à un crawler.

@@ -96,6 +96,13 @@ describe('zones', () => {
     expect(typePublicQr('Appelez Marie au 06 12 34 56 78', 'fr')).toBe('Autre')
     expect(typePublicQr('texte libre', 'pt')).toBe('Outro')
   })
+
+  it('type retiré de la liste le 09/12/2026 (« Sinistre (dégât des eaux, incendie) ») : montré dans la langue de la page, pas « Autre »', () => {
+    expect(typePublicQr('Sinistre (dégât des eaux, incendie)', 'fr')).toBe('Sinistre (dégât des eaux, incendie)')
+    expect(typePublicQr('Sinistre (dégât des eaux, incendie)', 'pt')).toBe('Sinistro (inundação, incêndio)')
+    expect(typePublicQr('Sinistro (inundação, incêndio)', 'fr')).toBe('Sinistre (dégât des eaux, incendie)')
+    expect(typePublicQr('Dégât des eaux (fuite, inondation)', 'pt')).toBe('Danos por água (fuga, inundação)')
+  })
 })
 
 describe('sélection des signalements semblables', () => {
