@@ -43,7 +43,7 @@ export const DEMO_COURRIELS_ALFREDO: CourrielAlfredo[] = [
     ],
     draft: `Madame Dubois,
 
-Je fais suite à votre message. La régularisation de 340 € correspond à l'écart entre les provisions appelées en 2025 et les charges réelles arrêtées lors de la reddition de comptes : pour l'essentiel le surcoût de chauffage collectif (+1 800 € sur l'immeuble) et la remise en état de la VMC. Le décompte individuel par tantièmes est joint au présent courrier.
+Je fais suite à votre message. La régularisation de 340 € correspond à l'écart entre les provisions appelées en 2025 et les charges réelles arrêtées lors de la reddition de comptes : pour l'essentiel le surcoût de chauffage collectif (+1\u00A0800 € sur l'immeuble) et la remise en état de la VMC. Le décompte individuel par tantièmes est joint au présent courrier.
 
 Je reste à votre disposition pour tout complément.
 
@@ -154,7 +154,7 @@ Le syndic judiciaire — Cabinet Delaunay`,
     ],
     draft: `Mesdames, Messieurs les membres du conseil syndical,
 
-À ce jour, la dette fournisseurs a été ramenée de 51 000 € à 34 800 €. Trois mises en demeure ont été adressées aux copropriétaires les plus débiteurs et un plan d'apurement sur 18 mois est proposé. Je présenterai un état détaillé lors de l'assemblée du 8 juillet, accompagné du rapport déposé au tribunal.
+À ce jour, la dette fournisseurs a été ramenée de 51\u00A0000 € à 34\u00A0800 €. Trois mises en demeure ont été adressées aux copropriétaires les plus débiteurs et un plan d'apurement sur 18 mois est proposé. Je présenterai un état détaillé lors de l'assemblée du 8 juillet, accompagné du rapport déposé au tribunal.
 
 Bien à vous,
 Le syndic judiciaire — Cabinet Delaunay`,

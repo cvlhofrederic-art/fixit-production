@@ -1,4 +1,5 @@
 import { composerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { controlerFactureHorsPaie, type AnomaliePaie } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
 import { creerTraitement, type Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import type { TypeEntreprise } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -83,7 +84,8 @@ export interface AnomalieFacture {
 }
 
 const TAUX_TVA_FRANCE = [20, 10, 5.5, 2.1]
-const euros = (centimes: number) => (centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 }) + ' €'
+/** Montant d'une anomalie : séparateur des milliers des montants du module (décision du 02/12/2026, #909 · 5). */
+const euros = (centimes: number) => `${formatNombre(centimes / 100, { minimumFractionDigits: 2 })} €`
 
 export function controlerFacture(facture: FactureLue): AnomalieFacture[] {
   const anomalies: AnomalieFacture[] = []

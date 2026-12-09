@@ -2,11 +2,11 @@ export type AppelComptabilite = [libelle: string, copropriete: string, montant: 
 
 /** Derniers appels de fonds (5 lignes, la dernière sans bordure basse). */
 export const DEMO_DERNIERS_APPELS_COMPTABILITE: AppelComptabilite[] = [
-  ['Appel T2 2026 — charges courantes', 'Le Méridien', '35 500 €'],
-  ['Appel T2 2026 — charges courantes', 'Le Clos des Vignes', '49 500 €'],
-  ['Cotisation fonds travaux', 'Le Méridien', '7 100 €'],
-  ['Appel travaux toiture', 'Les Tilleuls', '18 400 €'],
-  ['Appel T2 2026 — charges courantes', 'Villa Montaigne', '13 500 €'],
+  ['Appel T2 2026 — charges courantes', 'Le Méridien', '35\u00A0500 €'],
+  ['Appel T2 2026 — charges courantes', 'Le Clos des Vignes', '49\u00A0500 €'],
+  ['Cotisation fonds travaux', 'Le Méridien', '7\u00A0100 €'],
+  ['Appel travaux toiture', 'Les Tilleuls', '18\u00A0400 €'],
+  ['Appel T2 2026 — charges courantes', 'Villa Montaigne', '13\u00A0500 €'],
 ]
 
 /** Écriture comptable : montant signé en chaîne, avec un tiret ASCII « - » pour les débits. */
@@ -22,9 +22,9 @@ export type EcritureComptable = [
 export const DEMO_ECRITURES_COMPTABILITE: EcritureComptable[] = [
   ['04/06/2026', '512 — Banque', 'Encaissement charges M. Bernard', 'recette', '+340 €'],
   ['03/06/2026', '615 — Entretien', 'Facture Plomberie Centrale', 'dépense', '-620 €'],
-  ['02/06/2026', '512 — Banque', 'Cotisation fonds travaux', 'recette', '+1 200 €'],
+  ['02/06/2026', '512 — Banque', 'Cotisation fonds travaux', 'recette', '+1\u00A0200 €'],
   ['31/05/2026', '606 — Énergie', 'Facture électricité parties communes', 'dépense', '-410 €'],
-  ['30/05/2026', '622 — Honoraires', 'Honoraires de gestion (mandat)', 'dépense', '-1 100 €'],
+  ['30/05/2026', '622 — Honoraires', 'Honoraires de gestion (mandat)', 'dépense', '-1\u00A0100 €'],
   ['28/05/2026', '512 — Banque', 'Remboursement trop-perçu Mme Olivier', 'dépense', '-142 €'],
 ]
 
@@ -32,10 +32,10 @@ export type ExerciceComptable = [annee: string, copropriete: string, totalPrevu:
 
 /** Montants saisis en dur, sans lien calculé avec DEMO_COPROPRIETES. */
 export const DEMO_EXERCICES_COMPTABLES: ExerciceComptable[] = [
-  ['2025', 'Résidence Le Méridien', '142 000 €', 'clôturé'],
-  ['2025', 'Le Clos des Vignes', '198 000 €', 'en cours'],
-  ['2025', 'Copropriété Les Tilleuls', '96 000 €', 'en cours'],
-  ['2024', 'Villa Montaigne', '54 000 €', 'clôturé'],
+  ['2025', 'Résidence Le Méridien', '142\u00A0000 €', 'clôturé'],
+  ['2025', 'Le Clos des Vignes', '198\u00A0000 €', 'en cours'],
+  ['2025', 'Copropriété Les Tilleuls', '96\u00A0000 €', 'en cours'],
+  ['2024', 'Villa Montaigne', '54\u00A0000 €', 'clôturé'],
 ]
 
 /** Document comptable joint à la convocation d'AG (annexes du décret n° 2005-240). */

@@ -72,6 +72,8 @@ vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn() }))
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: vi.fn(async () => []),
+  avoirsEmisHorsBase: vi.fn(() => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))

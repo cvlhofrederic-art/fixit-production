@@ -1,17 +1,41 @@
 import { dateIsoVersFr, dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
 
 /**
- * Formateurs d'affichage. Intl fr-FR insère U+202F entre les milliers et U+00A0 avant « € » :
- * les textes produits doivent rester ceux d'Intl (ne pas les retaper à la main).
+ * Formateurs d'affichage. Montants : textes d'Intl fr-FR (U+00A0 avant « € »), à ceci près que le séparateur des
+ * milliers est SEPARATEUR_MILLIERS (U+00A0) et non l'espace fine insécable U+202F d'Intl : ne pas les retaper à la main.
  */
 
+/**
+ * Séparateur des milliers de tous les montants du module (décision du 02/12/2026, #909 · 5, choix A) : l'espace
+ * insécable U+00A0, comme les montants des arrêtés (décision du 26/11/2026, rb-c02 A). L'espace fine U+202F d'Intl ne
+ * se voyait presque plus dans la police du module (Manrope 13 px : 1,3 px, contre 2,6 px pour U+00A0 et 0,2 à 1,1 px
+ * entre deux chiffres) : « -1 840,00 € » se lisait « -1840,00 € ». Insécable : un montant ne se coupe jamais en fin de
+ * ligne.
+ */
+export const SEPARATEUR_MILLIERS = '\u00a0'
+
+const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const EUROS_CENTIMES = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
+
+/** Texte d'Intl, séparateur des milliers remplacé par SEPARATEUR_MILLIERS. */
+const avecSeparateurMilliers = (format: Intl.NumberFormat, valeur: number): string =>
+  format
+    .formatToParts(valeur)
+    .map((partie) => (partie.type === 'group' ? SEPARATEUR_MILLIERS : partie.value))
+    .join('')
+
 /** Montant en euros sans décimales (totaux, budgets). */
-export const formatEuros = (montant: number): string =>
-  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(montant)
+export const formatEuros = (montant: number): string => avecSeparateurMilliers(EUROS, montant)
 
 /** Montant en euros avec centimes (soldes des copropriétaires). */
-export const formatEurosCentimes = (montant: number): string =>
-  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(montant)
+export const formatEurosCentimes = (montant: number): string => avecSeparateurMilliers(EUROS_CENTIMES, montant)
+
+/**
+ * Nombre fr-FR d'Intl (options d'Intl.NumberFormat), séparateur des milliers SEPARATEUR_MILLIERS : pour les montants
+ * écrits sans formatEuros, qui gardent leur propre unité (« 520 k€ », anomalies d'une facture lue).
+ */
+export const formatNombre = (valeur: number, options?: Intl.NumberFormatOptions): string =>
+  avecSeparateurMilliers(new Intl.NumberFormat('fr-FR', options), valeur)
 
 /** Date (objet ou chaîne) → « JJ/MM/AAAA » ; chaîne vide si absente ou invalide. */
 export const formatDateFr = (valeur: Date | string | number | null | undefined): string => {

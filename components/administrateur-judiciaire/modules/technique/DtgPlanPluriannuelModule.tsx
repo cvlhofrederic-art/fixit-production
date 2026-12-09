@@ -20,13 +20,17 @@ import {
   useCoproChoisie,
 } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { parserMontant } from '@/lib/administrateur-judiciaire/domain/import/csv'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 
-/** Budget pluriannuel cumulé, en milliers d'euros (« 520 k€ ») ; « — » sans budget estimé. */
-function budgetPluriannuel(lignes: readonly DtgPptCoproprieteDemo[]): string {
+/**
+ * Budget pluriannuel cumulé, en milliers d'euros (« 520 k€ ») ; « — » sans budget estimé. Séparateur des milliers des
+ * montants du module (« 1 250 k€ », décision du 02/12/2026, #909 · 5).
+ */
+export function budgetPluriannuel(lignes: readonly DtgPptCoproprieteDemo[]): string {
   const total = lignes.reduce((somme, ligne) => somme + (parserMontant(ligne[3]) ?? 0), 0)
-  return total > 0 ? `${Math.round(total / 1000)} k€` : '—'
+  return total > 0 ? `${formatNombre(Math.round(total / 1000))} k€` : '—'
 }
 
 /**

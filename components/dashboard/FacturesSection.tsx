@@ -34,6 +34,7 @@ import { buildAcompteParTauxPrefill } from '@/lib/acompte-par-taux'
 import { aNumeroDefinitif } from '@/lib/facture-depuis-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
+import { adresseSiegeProfil, appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
 import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
 import { renduComplet } from '@/lib/version-rendu'
 import { totauxDocumentComplet } from '@/lib/totaux-artisan'
@@ -814,6 +815,7 @@ function FacturesSectionV5({
     const parentAny = parent as unknown as Record<string, unknown>
     // Titre et notes imprimés : langue des documents de la société (seule une société BTP a le bouton « → Avoir »).
     const redaction = redactionAvoir(langueDocumentsBtp(artisan, locale), parent.docNumber, p)
+    const adresseSiege = adresseSiegeProfil(artisan)
     return {
       ...negated,
       id: undefined,
@@ -838,6 +840,8 @@ function FacturesSectionV5({
       acomptesEnabled: false,
       acomptes: [],
       notes: redaction.notes,
+      // Adresse du siège du profil au jour de l'avoir, pas celle figée dans la facture (siège transféré depuis).
+      ...(adresseSiege ? { companyAddress: adresseSiege } : {}),
     } as unknown as PersistedDocument
   }
 
@@ -1126,9 +1130,13 @@ function FacturesSectionV5({
             const tid = toast.loading(tx("Émission de l'acompte…"))
             try {
               const emitted = await emitDocument({
-                // BTP : RIB et forme juridique du profil au jour de l'émission, pas ceux figés dans la facture parente.
+                // BTP : RIB, forme juridique et adresse du siège du profil au jour de l'émission, pas ceux figés dans la
+                // facture parente.
                 payload: estBtp
-                  ? appliquerFormeProfil(appliquerRibCourant(prefilled, await chargerRibProfil()), (artisan as { legal_form?: string } | null)?.legal_form)
+                  ? appliquerAdresseSiegeCourante(
+                      appliquerFormeProfil(appliquerRibCourant(prefilled, await chargerRibProfil()), (artisan as { legal_form?: string } | null)?.legal_form),
+                      artisan,
+                    )
                   : prefilled,
                 artisanId: artisan.id,
                 ficheId: idFicheDocuments(artisan),

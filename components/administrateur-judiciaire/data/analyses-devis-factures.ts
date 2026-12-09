@@ -13,14 +13,14 @@ export type AnalyseDevisFacture = [
 export const DEMO_ANALYSES_DEVIS_FACTURES: AnalyseDevisFacture[] = [
   [
     'Devis toiture — Ent. Toitures Nord',
-    '18 400 € HT',
+    '18\u00A0400 € HT',
     'Conforme',
     'Prix de marché cohérent, mentions légales complètes.',
     'sage',
   ],
   [
     'Devis ascenseur — Kone',
-    '12 900 € HT',
+    '12\u00A0900 € HT',
     'À vérifier',
     'TVA à confirmer (10 % ou 20 % selon nature des travaux).',
     'amber',
@@ -34,7 +34,7 @@ export const DEMO_ANALYSES_DEVIS_FACTURES: AnalyseDevisFacture[] = [
   ],
   [
     'Devis ravalement — Façade Pro',
-    '24 200 € HT',
+    '24\u00A0200 € HT',
     'Conforme',
     'Décomposition détaillée, garantie décennale jointe.',
     'sage',

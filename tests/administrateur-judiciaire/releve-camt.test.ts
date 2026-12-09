@@ -303,7 +303,7 @@ describe('relevé camt.053 — refus', () => {
     const lecture = lireReleveCamt053(NOMINAL.replace('<Amt Ccy="EUR">472.94</Amt>', '<Amt Ccy="EUR">472.84</Amt>'))
     expect(lecture.releves.map((r) => r.rang)).toEqual([2])
     expect(lecture.erreurs).toEqual([
-      'Relevé 1 (IBAN FR7612345000100001234567849, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1 250,00 EUR + mouvements -777,06 EUR = 472,94 EUR, mais nouveau solde annoncé 472,84 EUR (écart 0,10 EUR).',
+      'Relevé 1 (IBAN FR7612345000100001234567849, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00 EUR + mouvements -777,06 EUR = 472,94 EUR, mais nouveau solde annoncé 472,84 EUR (écart 0,10 EUR).',
     ])
   })
 

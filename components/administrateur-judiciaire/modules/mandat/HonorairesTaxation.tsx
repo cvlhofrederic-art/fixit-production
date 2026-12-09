@@ -358,7 +358,7 @@ export function HonorairesTaxationModule() {
                 },
                 {
                   k: 'Honoraires',
-                  v: '7 560 € HT',
+                  v: '7\u00A0560 € HT',
                 },
               ],
             })

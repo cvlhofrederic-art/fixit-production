@@ -2230,7 +2230,13 @@ export const devisSyncSchema = z.object({
       z.literal(''),
       z.null(),
     ]).optional(),
+    // Numéro du document d'origine (avoir : facture annulée ; acompte : devis). La route y cherche la facture d'un
+    // avoir et le cite dans sa réponse : longueur bornée comme docNumber.
+    parentInvoiceNumber: z.union([z.string().max(100), z.null()]).optional(),
   }).passthrough(),
+  // Renvoi d'un document resté dans le navigateur : la route n'écrit que s'il n'est pas déjà enregistré (ou s'il ne
+  // l'est qu'en brouillon). Voir app/api/devis/sync/route.ts.
+  creationSeulement: z.boolean().optional(),
 })
 
 // ── Document cancel POST schema (FR-V1) ─────────────────────────────────────

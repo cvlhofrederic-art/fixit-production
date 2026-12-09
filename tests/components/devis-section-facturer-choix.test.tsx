@@ -28,8 +28,10 @@ vi.mock('@/components/dashboard/useThemeVars', () => ({
     red: '#dc2626', green: '#16a34a',
   }),
 }))
+// Rôle du tableau de bord : société BTP, sauf dans les tests qui le changent (rétabli après chacun).
+const roleEcran = vi.hoisted(() => ({ orgRole: 'pro_societe' }))
 vi.mock('@/lib/hooks/useOrgRoleContext', () => ({
-  useOrgRoleContext: () => ({ orgRole: 'pro_societe', isV5: true, useBtpDesign: true }),
+  useOrgRoleContext: () => ({ orgRole: roleEcran.orgRole, isV5: true, useBtpDesign: roleEcran.orgRole === 'pro_societe' }),
 }))
 vi.mock('@/components/DevisFactureForm', () => ({ default: () => null }))
 vi.mock('@/components/DevisFactureFormBTP', () => ({ default: () => null }))
@@ -194,6 +196,31 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
     expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', companyStatus: 'SAS' })
+  })
+
+  it('adresse du siège : la facture et l\'acompte portent celle du profil, pas celle figée dans le devis (siège transféré)', async () => {
+    const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+    const setSavedDocuments = vi.fn()
+    const artisan = { ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], devis)} artisan={artisan} />)
+    await cliquerFactureTotale()
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(1))
+    expect(emis(setSavedDocuments)).toMatchObject({ companyAddress: '12 Rue Exemple 00000 Villefictive' })
+
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    fireEvent.click(screen.getByRole('button', { name: /Facture d'acompte/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
+    expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', companyAddress: '12 Rue Exemple 00000 Villefictive' })
+  })
+
+  it('adresse du siège : profil sans adresse, la facture garde celle du devis, comme avant', async () => {
+    const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], devis)} artisan={{ ...ARTISAN, company_address: '', address: '' } as typeof ARTISAN} />)
+    await cliquerFactureTotale()
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(1))
+    expect(emis(setSavedDocuments)).toMatchObject({ companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' })
   })
 
   it('forme juridique : sans forme au profil, la facture garde celle du devis, comme avant', async () => {
@@ -396,6 +423,30 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     const duplicata = setConvertingDevis.mock.calls[0][0] as { id: string; docNumber?: string }
     expect(duplicata.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     expect(duplicata.docNumber).toBeUndefined()
+  })
+
+  describe('« Dupliquer » : adresse du siège', () => {
+    afterEach(() => { roleEcran.orgRole = 'pro_societe' })
+
+    async function dupliquer(artisan: typeof ARTISAN) {
+      const setConvertingDevis = vi.fn()
+      const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+      render(<DevisSection {...{ ...props(vi.fn(), vi.fn(), [], devis), setConvertingDevis }} artisan={artisan} />)
+      await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+      fireEvent.click(screen.getByText('proDash.devis.dupliquer'))
+      return setConvertingDevis.mock.calls[0][0] as { companyAddress?: string }
+    }
+
+    it("société BTP : le nouveau devis porte l'adresse du profil, pas celle du devis copié", async () => {
+      const duplicata = await dupliquer({ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN)
+      expect(duplicata.companyAddress).toBe('12 Rue Exemple 00000 Villefictive')
+    })
+
+    it("artisan : le duplicata garde l'adresse du devis copié, comme avant", async () => {
+      roleEcran.orgRole = 'artisan'
+      const duplicata = await dupliquer({ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN)
+      expect(duplicata.companyAddress).toBe('3 Chemin Imaginaire 00000 Ancienneville')
+    })
   })
 
   it('un acompte déjà émis pour le devis est marqué « déjà émis » mais reste ré-émissible', async () => {
