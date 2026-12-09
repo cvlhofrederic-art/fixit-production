@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { FormModal } from '@/components/administrateur-judiciaire/ui/FormModal'
 import { ToastProvider, useToast, type OptionsToast } from '@/components/administrateur-judiciaire/ui/toast'
@@ -65,14 +65,12 @@ const premierDeLaFenetre = () => fenetre().querySelector<HTMLButtonElement>('.mo
 const croixDesMessages = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.vfx-toast .vfx-toast__close'))
 const titresDesMessages = () => Array.from(document.querySelectorAll('.vfx-toast__title')).map((titre) => titre.textContent)
 
-/** Écran fictif : un bouton de la page avant et après, une fenêtre « Modifier le compte » dont « Enregistrer » refuse. */
-function EcranAvecFenetre({ refus = [REFUS] }: { refus?: readonly OptionsToast[] }) {
-  const { push } = useToast()
+/** Fenêtre « Modifier le compte » commune aux écrans fictifs : seul le bouton « Enregistrer » change d'un écran à l'autre. */
+function FenetreCompte({ enregistrer }: { enregistrer: ReactNode }) {
   const [ouvert, setOuvert] = useState(false)
   const fermer = () => setOuvert(false)
   return (
     <>
-      <button type="button">Bouton de la page</button>
       <button type="button" onClick={() => setOuvert(true)}>
         Modifier le compte
       </button>
@@ -85,11 +83,26 @@ function EcranAvecFenetre({ refus = [REFUS] }: { refus?: readonly OptionsToast[]
           <button type="button" onClick={fermer}>
             Annuler
           </button>
+          {enregistrer}
+        </ModalFooter>
+      </Modal>
+    </>
+  )
+}
+
+/** Écran fictif : un bouton de la page avant et après, une fenêtre « Modifier le compte » dont « Enregistrer » refuse. */
+function EcranAvecFenetre({ refus = [REFUS] }: { refus?: readonly OptionsToast[] }) {
+  const { push } = useToast()
+  return (
+    <>
+      <button type="button">Bouton de la page</button>
+      <FenetreCompte
+        enregistrer={
           <button type="button" onClick={() => refus.forEach((options) => push(options))}>
             Enregistrer
           </button>
-        </ModalFooter>
-      </Modal>
+        }
+      />
       <button type="button">Autre bouton de la page</button>
     </>
   )
@@ -303,9 +316,7 @@ function differe() {
  */
 function EcranEnregistrementGrise({ base, refus = [REFUS] }: { base: () => Promise<void>; refus?: readonly OptionsToast[] }) {
   const { push } = useToast()
-  const [ouvert, setOuvert] = useState(false)
   const [enCours, setEnCours] = useState(false)
-  const fermer = () => setOuvert(false)
   const enregistrer = async () => {
     setEnCours(true)
     await base()
@@ -315,23 +326,13 @@ function EcranEnregistrementGrise({ base, refus = [REFUS] }: { base: () => Promi
   return (
     <>
       <button type="button">Bouton de la page</button>
-      <button type="button" onClick={() => setOuvert(true)}>
-        Modifier le compte
-      </button>
-      <Modal open={ouvert} onClose={fermer} labelledBy="compte-t">
-        <ModalHeader id="compte-t" title="Modifier le compte" onClose={fermer} />
-        <ModalBody>
-          <input aria-label="Libellé" />
-        </ModalBody>
-        <ModalFooter>
-          <button type="button" onClick={fermer}>
-            Annuler
-          </button>
+      <FenetreCompte
+        enregistrer={
           <button type="button" onClick={() => void enregistrer()} disabled={enCours}>
             Enregistrer
           </button>
-        </ModalFooter>
-      </Modal>
+        }
+      />
     </>
   )
 }

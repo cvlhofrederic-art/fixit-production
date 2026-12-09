@@ -229,7 +229,7 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
 
 function ToastViewport({ toasts, onDismiss }: { toasts: readonly ToastAffiche[]; onDismiss: (id: number) => void }) {
   return (
-    <div className={CLASSE_ZONE_MESSAGES} role="region" aria-label="Notifications">
+    <section className={CLASSE_ZONE_MESSAGES} aria-label="Notifications">
       {toasts.map((toast) => (
         <div
           className={`vfx-toast vfx-toast--${toast.kind}`}
@@ -251,7 +251,7 @@ function ToastViewport({ toasts, onDismiss }: { toasts: readonly ToastAffiche[];
           </button>
         </div>
       ))}
-    </div>
+    </section>
   )
 }
 

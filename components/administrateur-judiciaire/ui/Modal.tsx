@@ -60,7 +60,7 @@ function cibleDuTab(
   arriere: boolean,
 ): HTMLElement | null {
   const cycle = [...dialogue, ...messages]
-  const index = cycle.findIndex((element) => element === actif)
+  const index = cycle.indexOf(actif as HTMLElement)
   if (index === -1) return null
   const auBord = arriere
     ? index === 0 || index === dialogue.length
