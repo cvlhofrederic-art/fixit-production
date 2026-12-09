@@ -83,15 +83,26 @@ import { FAMILLES_TRAITEMENT_CONNUES, type FamilleTraitement } from '@/lib/admin
  *
  * 🔴 Non établi (question pour le référent métier ou le responsable du projet ; « non trouvé » = cherché sans résultat
  * dans les textes lus ci-dessus, les annexes 1 à 5 du décret n° 2005-240 et le PCG consolidé n'ayant pas été lus) :
- * - non trouvé : aucun texte propre au syndicat ne rattache un verrou à une édition ; le marquage « inclus dans une
- *   édition » est une pratique du logiciel (tranche 37) ;
- * - « Quel acte pose la borne de l'arrêté : le passage de l'exercice au statut « Réparti », l'approbation des comptes par
- *   l'AG, ou une action explicite « Clôturer l'exercice » ? » (borneArreteDesComptes ne se prononce pas : l'appelant ne la
- *   compose que pour un exercice clos) ;
- * - « Quelle édition Gestéam pose « Inclus dans une édition » : définitive seulement, ou aussi provisoire ? Que veulent
- *   dire « Éditable » et « Ne pas éditer » ? » (non repris) ;
- * - verrou du JOURNAL (R2 : dateLimiteSaisie, controlerDateLimite) : Traitement ne porte pas de journal ; à brancher avec
- *   la table des journaux (le responsable du projet, D-BANQUE) par une nouvelle origine.
+ * - Décision du 30/11/2026 (questions produit, F128) : le verrou d'édition est gardé tel qu'il est : il ne naît que d'une
+ *   édition définitive, figée par un geste explicite (etats-comptables.figerEdition), et ne vise que les comptes et les
+ *   familles d'écritures de cette édition ; rien ne le lève. Règle de gestion, sans texte propre (non trouvé : aucun
+ *   texte propre au syndicat ne rattache un verrou à une édition ; le marquage « inclus dans une édition » est une
+ *   pratique du logiciel, tranche 37) ; elle sert l'arrêté du 14 mars 2005, art. 2 et 5 (relus le 02/12/2026) ;
+ * - Décision du 30/11/2026 (questions produit, F129) : la borne de l'arrêté est posée par une action explicite
+ *   « Clôturer l'exercice », tracée (qui, quand), possible seulement quand l'exercice est « Réparti »
+ *   (exercices-budgets.cloturerExercice) ; elle verrouille la saisie jusqu'à la date de clôture de l'exercice, incluse.
+ *   Ni le passage automatique à « Réparti », ni l'approbation des comptes par l'AG ne la posent ; même règle quand
+ *   l'administrateur provisoire approuve lui-même les comptes. borneArreteDesComptes ne se compose que pour un exercice
+ *   dont la clôture est tracée (décret n° 2005-240, art. 5 et 8, et arrêté, art. 5, relus le 02/12/2026).
+ *   Enregistrement de la clôture en base et bouton : à faire ;
+ * - Décision du 30/11/2026 (questions produit, F128) : seule une édition définitive fige ; une édition provisoire (un
+ *   état calculé sans figerEdition) ne verrouille rien, quoi que fasse Gestéam. Le sens de « Éditable » et de « Ne pas
+ *   éditer » reste non observé (relevé Gestéam non fait) : non repris ;
+ * - Décision du 30/11/2026 (questions produit, F130) : verrou du JOURNAL (R2 : dateLimiteSaisie, controlerDateLimite) :
+ *   rien à brancher tant que les journaux ne portent pas leur date limite et qu'un Traitement ne porte pas son journal.
+ *   Quand ces champs existeront : ajouter une origine de verrou « journal », qui refuse les dates antérieures à la date
+ *   limite (la date limite elle-même reste permise), seulement si le contrôle est activé et pour les seules écritures de
+ *   ce journal ; le refus cite le journal et sa date limite (spécification T24, ci-dessus).
  * L'« arrêté » d'un rapprochement bancaire (rapprochement-bancaire.ts) est un homonyme : il ne pose aucune borne ici.
  */
 
@@ -216,15 +227,32 @@ export function bornesDuPlan(entrees: readonly Pick<PlanComptable, 'code' | 'lim
 /**
  * Borne de l'arrêté des comptes d'un exercice (Exercice du domaine, exercices-budgets.ts) : sa date de clôture, incluse.
  * L'exercice est désigné par son nom (l'année chez Gestéam), comme dans les autres refus du domaine (appels-budget.ts).
- * 🔴 À composer seulement pour un exercice dont la procédure de clôture est exécutée (acte qui la pose : voir l'en-tête) ;
- * elle ne se lève pas, un exercice clos ne se rouvre pas (J67, R121).
+ * Décision du 30/11/2026 (questions produit, F129) : elle ne se compose que pour un exercice « Réparti » dont l'action
+ * « Clôturer l'exercice » est tracée (exercices-budgets.cloturerExercice) ; ni le passage à « Réparti », ni l'approbation
+ * des comptes par l'AG ne la posent. Elle ne se lève pas, un exercice clos ne se rouvre pas (J67, R121).
  */
-export function borneArreteDesComptes({ nom, cloture }: Pick<Exercice, 'nom' | 'cloture'>): BorneVerrou {
+export function borneArreteDesComptes({ nom, cloture, statut, clotureTracee }: ExerciceArrete): BorneVerrou {
   const designation = nom.trim()
   if (!designation) throw new Error("Exercice sans nom : borne de l'arrêté des comptes impossible.")
   if (!estDateIsoValide(cloture))
     throw new Error(`Date de clôture invalide pour l'exercice « ${designation} » : « ${cloture} » (AAAA-MM-JJ).`)
+  const tracee = statut === 'Réparti' && Boolean(clotureTracee?.par?.trim()) && estDateIsoValide(clotureTracee?.le)
+  if (!tracee)
+    throw new Error(
+      `Exercice « ${designation} » non clôturé : la borne de l'arrêté des comptes ne se compose qu'après l'action « Clôturer l'exercice », tracée, sur un exercice « Réparti » (décision du 30/11/2026, questions produit, F129).`,
+    )
   return { jusquAu: cloture, origine: 'arrete', reference: designation }
+}
+
+/** Ce que la borne de l'arrêté lit d'un exercice : un Exercice du domaine s'y passe tel quel. */
+export type ExerciceArrete = Pick<Exercice, 'nom' | 'cloture' | 'statut' | 'clotureTracee'>
+
+/**
+ * Décision du 30/11/2026 (questions produit, F129) : bornes de l'arrêté des exercices d'un syndicat : une par exercice
+ * dont la clôture est tracée ; un exercice sans trace (même « Réparti », même approuvé par l'AG) n'en pose aucune.
+ */
+export function bornesDesExercicesClotures(exercices: readonly ExerciceArrete[]): BorneVerrou[] {
+  return exercices.filter((exercice) => exercice.clotureTracee !== undefined).map(borneArreteDesComptes)
 }
 
 /** Opération à dater qui se rapporte peut-être à une période close (rejet de prélèvement, facture tardive). */

@@ -128,6 +128,45 @@ async function contenuAvecJourDePaiement(
   return typeof jour === 'string' && jour ? { ...docRec, paidAt: jour } : docRec
 }
 
+/**
+ * Facture corrigée par un avoir : son identifiant en base, pour la colonne `avoir_de_facture_id`.
+ *
+ * Le lien ne vient jamais tel quel du navigateur. Le formulaire BTP ne transmettait pas `avoirDeFactureId` (la
+ * préparation de l'avoir le posait, le formulaire le perdait) ; sans lien, la base refuse tout avoir de montant
+ * négatif (CHECK factures_montants_non_negatifs_sauf_avoir) : chaque avoir BTP échouait en 500 et restait dans le
+ * navigateur (constat du 09/12/2026 : deux avoirs d'une société absents de la base). Et l'identifiant reçu pouvait être
+ * périmé (refus de la clé étrangère) ou désigner la facture d'un autre compte.
+ *
+ * Recherche, toujours parmi les factures du propriétaire : d'abord le numéro imprimé sur l'avoir (« AVOIR sur facture
+ * … », `parentInvoiceNumber`, modifiable dans le formulaire), sinon l'identifiant reçu s'il est un UUID. La ligne
+ * supprimée compte : son numéro reste pris, et l'avoir la corrige toujours. Une facture d'acompte compte aussi. Ne
+ * compte jamais : un autre avoir (relié à une facture, ou de sous-type avoir), ni l'avoir lui-même — une faute de
+ * frappe dans le champ du formulaire suffirait à les désigner.
+ */
+async function factureAnnuleeParAvoir(
+  docRec: Record<string, unknown>,
+  proprietaire: string,
+  docId: string | null,
+): Promise<{ id: string | null; numeroParent: string | null; erreur: boolean; estUnAvoir: boolean }> {
+  const numeroParent = typeof docRec.parentInvoiceNumber === 'string' ? docRec.parentInvoiceNumber.trim() : ''
+  const idRecu = typeof docRec.avoirDeFactureId === 'string' && isStableDocId(docRec.avoirDeFactureId)
+    ? docRec.avoirDeFactureId
+    : null
+  const sans = { id: null, numeroParent: numeroParent || null, erreur: false, estUnAvoir: false }
+  if (!numeroParent && !idRecu) return sans
+  const requete = supabaseAdmin.from('factures').select('id, avoir_de_facture_id, raw_data').eq('artisan_user_id', proprietaire)
+  const { data, error } = await (numeroParent ? requete.eq('numero', numeroParent) : requete.eq('id', idRecu)).limit(1)
+  if (error) {
+    logger.error('[devis-sync] facture de l\'avoir illisible', { erreur: error.message })
+    Sentry.captureException(error, { tags: { agent_type: 'devis-sync', stage: 'avoir-facture-lookup', table: 'factures' } })
+    return { ...sans, erreur: true }
+  }
+  const ligne = (data as Array<{ id?: unknown; avoir_de_facture_id?: unknown; raw_data?: { factureSubType?: unknown } | null }> | null)?.[0]
+  if (!ligne || typeof ligne.id !== 'string') return sans
+  const estUnAvoir = ligne.id === docId || ligne.avoir_de_facture_id != null || ligne.raw_data?.factureSubType === 'avoir'
+  return estUnAvoir ? { ...sans, estUnAvoir: true } : { ...sans, id: ligne.id }
+}
+
 function reponseNumeroEnDouble(): NextResponse {
   return NextResponse.json({
     error: 'numero_collision',
@@ -163,7 +202,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: v.error }, { status: 400 })
   }
 
-  const { docType, artisanId, doc } = v.data
+  const { docType, artisanId, doc, creationSeulement } = v.data
 
   // ── Propriétaire de la ligne : la société, pas l'auteur ──────────────────────────────────────────────────
   // Jusqu'au 25/11/2026 la ligne était enregistrée sous le compte qui l'écrivait (`artisan_user_id: user.id`),
@@ -395,6 +434,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
+  // Renvoi en « création seulement » (avoirs restés dans le navigateur, lib/document-sync.ts) : la copie du navigateur,
+  // peut-être ancienne, ne réécrit jamais un document déjà enregistré (contenu, totaux, empreinte). Seul un brouillon
+  // passe à son état émis, comme à la validation. Document déjà là : réponse 200, rien d'écrit.
+  if (creationSeulement && existingId && currentStatus !== 'draft') {
+    return NextResponse.json({ id: existingId, numero: numeroIn, inchange: true })
+  }
+
   // Numéro déjà porté par un AUTRE document du compte (sociétés BTP, audit du 11/11/2026, constat api-coeur-11).
   // Le document entrant est cherché par son identifiant : l'autre ligne au même numéro n'était jamais vue, et
   // l'enregistrement échouait sur la contrainte UNIQUE (numero, artisan_user_id) (erreur 500). Désormais le document
@@ -491,9 +537,27 @@ export async function POST(request: NextRequest) {
     raw_data: contenu,
   }
 
-  // Avoir : référence à la facture corrigée (factures uniquement, pas sur devis)
-  if (table === 'factures' && docRec.avoirDeFactureId) {
-    payload.avoir_de_facture_id = docRec.avoirDeFactureId
+  // Avoir : lien vers la facture qu'il corrige (factures uniquement, pas sur devis), cherchée parmi les factures du
+  // propriétaire. Voir `factureAnnuleeParAvoir`.
+  if (table === 'factures' && docRec.factureSubType === 'avoir') {
+    const lien = await factureAnnuleeParAvoir(docRec, proprietaire, docId)
+    if (lien.erreur) {
+      return NextResponse.json({ error: 'Status lookup failed' }, { status: 500 })
+    }
+    if (lien.id) {
+      payload.avoir_de_facture_id = lien.id
+    } else if (totalHtCents < 0 || totalTaxCents < 0 || totalTtcCents < 0) {
+      // Sans lien, la base refuse un montant négatif (contrainte factures_montants_non_negatifs_sauf_avoir) : on le dit
+      // au lieu d'une erreur 500 anonyme. Le document reste dans le navigateur.
+      logger.warn('[devis-sync] avoir sans facture enregistrée : refusé', { numero: numeroIn, parent: lien.numeroParent })
+      let message = 'Renseignez la facture annulée par cet avoir : avoir non enregistré sur le serveur.'
+      if (lien.estUnAvoir) {
+        message = `${lien.numeroParent ?? 'Ce document'} est un avoir, pas une facture : avoir non enregistré sur le serveur.`
+      } else if (lien.numeroParent) {
+        message = `La facture ${lien.numeroParent} annulée par cet avoir n'est pas enregistrée sur le serveur : avoir non enregistré.`
+      }
+      return NextResponse.json({ error: message }, { status: 400 })
+    }
   }
 
   // 4ter. Hash chain (FR-V1.1) — calcul si :

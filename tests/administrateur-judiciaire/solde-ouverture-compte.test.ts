@@ -8,13 +8,17 @@ import { avecSoldeComptaCourant } from '@/lib/administrateur-judiciaire/db/rappr
 import { motifPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import {
+  couvertureSoldeOuverture,
   lireSaisieSoldeOuverture,
   memeSoldeOuverture,
   refusArreteAvantOuverture,
   refusChangementSoldeOuverture,
   refusDeclotureUnParUn,
+  retraitSoldeOuvertureIllisible,
+  soldeOuvertureChange,
   soldeOuvertureEnregistre,
   soldeOuvertureIllisible,
+  UN_PAR_UN as UN_PAR_UN_DOMAINE,
   verifierChangementSoldeOuverture,
 } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 
@@ -28,7 +32,8 @@ import {
  * - point 3, choix A : les lignes datées de ce jour ou d'avant restent importées, hors du solde, et sont signalées ;
  * - point 4, choix A : un solde d'ouverture daté après un arrêté du compte est refusé ;
  * - point 5, choix A : un arrêté daté avant le solde d'ouverture est refusé (« solde inconnu avant le JJ/MM/AAAA ») ;
- * - point 8, choix A : un solde d'ouverture enregistré sans date ou mal formé est reconnu, pour être signalé.
+ * - point 8, choix A : un solde d'ouverture enregistré sans date ou mal formé est reconnu, pour être signalé ;
+ * - point 9, choix B : enregistrer « Modifier » avec les deux champs vides retire aussi un solde d'ouverture illisible.
  * Réponse du référent métier du 01/12/2026 (PR 848, point 5 de la page de validation, choix B) : avec plusieurs arrêtés
  * clôturés, les deux refus du solde d'ouverture reprennent la phrase du refus d'import de la PR 847 (« un par un, du
  * plus récent au plus ancien… Un abandon est définitif : l'arrêté abandonné est à refaire. »).
@@ -68,7 +73,7 @@ describe('saisie du solde d’ouverture (lireSaisieSoldeOuverture)', () => {
   it('montant illisible ou à plus de deux décimales : refusé', () => {
     for (const montant of ['abc', '12,345', '1,2,3'])
       expect(() => lireSaisieSoldeOuverture({ montant, au: '2026-05-01' }, AUJOURDHUI)).toThrow(
-        'Solde d’ouverture illisible : montant en euros attendu (ex. 1 234,56 ; négatif pour un découvert).',
+        'Solde d’ouverture illisible : montant en euros attendu (ex. 1\u00a0234,56 ; négatif pour un découvert).',
       )
   })
 
@@ -407,6 +412,98 @@ describe('changement du solde d’ouverture (verifierChangementSoldeOuverture)',
     expect(() => verifierChangementSoldeOuverture({ avant, apres: null, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant: null, apres: avant, compteActif: true, arretes })).not.toThrow()
     expect(() => verifierChangementSoldeOuverture({ avant, apres: { centimes: 1, au: '2026-05-01' }, compteActif: true, arretes })).not.toThrow()
+  })
+})
+
+describe('arrêtés clôturés qui couvrent seuls la date d’un solde d’ouverture (couvertureSoldeOuverture, réponses du référent métier du 07/12/2026, #958 · c3 B)', () => {
+  const avril = { centimes: 125_000, au: '2026-04-30' }
+  const arrete = (dateArrete: string, statut: 'En cours' | 'Clôturé') => ({ dateArrete, statut })
+
+  it('arrêtés clôturés datés du jour du solde d’ouverture ou d’après, sans arrêté daté avant lui : leurs dates, du plus récent au plus ancien', () => {
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-05', 'Clôturé')])).toEqual({ clotures: ['2026-05-05'], enCours: null })
+    // Le jour même : il couvre la date (solde de fin de journée).
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-30', 'Clôturé')])).toEqual({ clotures: ['2026-04-30'], enCours: null })
+    // Plusieurs, et l'arrêté en cours à abandonner avant toute déclôture.
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-05', 'Clôturé'), arrete('2026-06-02', 'En cours'), arrete('2026-05-31', 'Clôturé')])).toEqual({
+      clotures: ['2026-05-31', '2026-05-05'],
+      enCours: '2026-06-02',
+    })
+  })
+
+  it('aucun arrêté clôturé, ou un arrêté du compte daté avant le solde d’ouverture (sa date même est refusée) : null', () => {
+    expect(couvertureSoldeOuverture(avril, [])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-05-31', 'En cours')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'Clôturé')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'Clôturé'), arrete('2026-05-31', 'Clôturé')])).toBeNull()
+    expect(couvertureSoldeOuverture(avril, [arrete('2026-04-15', 'En cours')])).toBeNull()
+  })
+
+  it('d’accord avec le refus de l’enregistrement : non null, c’est le refus « Déclôturer d’abord » ; null, aucun refus ou celui de la date', () => {
+    const cas = [
+      [],
+      [arrete('2026-05-05', 'Clôturé')],
+      [arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'En cours')],
+      [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'Clôturé')],
+      [arrete('2026-04-15', 'Clôturé')],
+      [arrete('2026-04-15', 'En cours')],
+      [arrete('2026-05-31', 'En cours')],
+    ]
+    for (const arretes of cas) {
+      const refus = refusChangementSoldeOuverture({ avant: null, apres: avril, compteActif: true, arretes })
+      if (couvertureSoldeOuverture(avril, arretes)) expect(refus).toMatch(/^Solde d’ouverture non modifié : .* couvre(nt)? sa date\. /)
+      else expect(refus === null || refus.startsWith('Solde d’ouverture refusé')).toBe(true)
+    }
+  })
+
+  it('UN_PAR_UN, exporté pour la proposition : la phrase des deux refus, mot pour mot', () => {
+    expect(UN_PAR_UN_DOMAINE).toBe(UN_PAR_UN)
+  })
+})
+
+describe('retrait d’un solde d’ouverture illisible (décision du 28/11/2026, #848 · 9, choix B)', () => {
+  const lisible = { centimes: 100_000, au: '2026-05-01' }
+  const arrete = (dateArrete: string, statut: 'En cours' | 'Clôturé') => ({ dateArrete, statut })
+  const REFUS = 'Solde d’ouverture non modifié : l’arrêté clôturé du 31/05/2026 couvre sa date. Déclôturer d’abord cet arrêté.'
+
+  it('soldeOuvertureChange : vider les deux champs d’un solde d’ouverture illisible le change (retrait) ; sans illisible, rien ne change', () => {
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: true, apres: null })).toBe(true)
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: false, apres: null })).toBe(false)
+    expect(soldeOuvertureChange({ avant: null, apres: null })).toBe(false)
+    expect(soldeOuvertureChange({ avant: null, avantIllisible: true, apres: lisible })).toBe(true)
+    expect(soldeOuvertureChange({ avant: lisible, apres: { ...lisible } })).toBe(false)
+    expect(soldeOuvertureChange({ avant: lisible, apres: null })).toBe(true)
+  })
+
+  it('retraitSoldeOuvertureIllisible : vrai pour les deux champs vidés sur un solde d’ouverture illisible seulement (aucun arrêté à lire)', () => {
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: true, apres: null })).toBe(true)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: true, apres: lisible })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, avantIllisible: false, apres: null })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: null, apres: null })).toBe(false)
+    expect(retraitSoldeOuvertureIllisible({ avant: lisible, avantIllisible: false, apres: null })).toBe(false)
+  })
+
+  it('compte actif : retrait admis, même sous un arrêté clôturé ou en cours (il n’entrait dans aucun solde, ni dans un solde compta figé)', () => {
+    for (const arretes of [[], [arrete('2026-05-31', 'Clôturé')], [arrete('2026-04-30', 'Clôturé'), arrete('2026-05-31', 'En cours')]])
+      expect(refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: null, compteActif: true, arretes })).toBeNull()
+  })
+
+  it('compte clôturé : retrait refusé, comme tout changement de son solde d’ouverture', () => {
+    expect(() => verifierChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: null, compteActif: false, arretes: [] })).toThrow(
+      'Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.',
+    )
+  })
+
+  it('remplacé par un solde d’ouverture lisible : les règles d’une première saisie, inchangées', () => {
+    expect(refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: lisible, compteActif: true, arretes: [] })).toBeNull()
+    expect(
+      refusChangementSoldeOuverture({ avant: null, avantIllisible: true, apres: lisible, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé')] }),
+    ).toBe(REFUS)
+  })
+
+  it('solde d’ouverture lisible : le retirer reste refusé sous un arrêté clôturé qui couvre sa date (protection gardée)', () => {
+    expect(refusChangementSoldeOuverture({ avant: lisible, avantIllisible: false, apres: null, compteActif: true, arretes: [arrete('2026-05-31', 'Clôturé')] })).toBe(
+      REFUS,
+    )
   })
 })
 

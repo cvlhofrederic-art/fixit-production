@@ -362,7 +362,7 @@ describe('saisie et vue de l’arrêté (écran)', () => {
       erreur: "Arrêté daté du 05/06/2026, après aujourd'hui.",
     })
     expect(controlerSaisieArrete({ date: '2026-05-31', soldeBanque: 'abc' }, '2026-06-04')).toEqual({
-      erreur: 'Solde banque illisible : montant en euros attendu (ex. 1 234,56 ; négatif pour un découvert).',
+      erreur: 'Solde banque illisible : montant en euros attendu (ex. 1\u00a0234,56 ; négatif pour un découvert).',
     })
   })
 
