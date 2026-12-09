@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
+import { retirerLeFocusDesBoutonsGrises } from './focus-bouton-grise'
 import { ToastContext, ToastProvider, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
@@ -748,6 +749,64 @@ describe('Solde d’ouverture : rapprochement', () => {
         await patienter()
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(titres()).toEqual([TITRE_REFUS])
+      })
+
+      it('fenêtre du compte, « Enregistrer » grisé pendant l’enregistrement puis refus : le focus reste sur « Enregistrer », Tab va au × du refus ; × activé : le focus revient sur « Enregistrer » (réponses du référent métier du 07/12/2026, #957 · c1 A et c3 B)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          await deuxArretesClotures()
+          await rendreApplication()
+          fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+          saisirOuverture('1329,50', '2026-05-01')
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+          await patienter()
+          // Le bouton s'est bien grisé avec le focus (Chrome le lui retire) ; il le retrouve après le refus.
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(croix)
+          fireEvent.click(croix)
+          await patienter()
+          expect(refusAffiches()).toEqual([])
+          expect(document.activeElement).toBe(bouton)
+        } finally {
+          chrome.arreter()
+        }
+      })
+
+      it('autre fenêtre relevée, « Nouvel arrêté » : « Enregistrer » grisé pendant l’écriture, puis « Ouverture refusée » par la base : le focus reste sur « Enregistrer », Tab va au × du refus (réponses du référent métier du 07/12/2026, #957 · c1 A)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
+          await importerReleveSurCompte('C2', id, RELEVE)
+          await rendreApplication()
+          fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+          // Date avant le solde d'ouverture : la saisie passe le contrôle de l'écran, l'écriture dans la base la refuse.
+          fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-04-30' } })
+          fireEvent.change(dialogue().getByLabelText('Solde banque'), { target: { value: '0' } })
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          const refusOuverture = () =>
+            Array.from(document.querySelectorAll<HTMLElement>('.vfx-toast')).filter(
+              (toast) => toast.querySelector('.vfx-toast__title')?.textContent === 'Ouverture refusée',
+            )
+          await waitFor(() => expect(refusOuverture()).toHaveLength(1))
+          await patienter()
+          expect(screen.getByRole('dialog')).toBeInTheDocument()
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(within(refusOuverture()[0]).getByRole('button', { name: 'Fermer' }))
+        } finally {
+          chrome.arreter()
+        }
       })
 
       describe('fermé au clic suivant sur « Enregistrer », dans la fenêtre d’un compte (décision du 03/12/2026, point #934 · c3 A)', () => {
