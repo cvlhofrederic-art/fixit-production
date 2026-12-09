@@ -228,19 +228,23 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
       // Société BTP : la date souhaitée n'est pas le début du chantier (elle reste dans les notes).
       prestationDate: role === 'pro_societe' ? '' : '2026-12-20',
     })
-    // Aucune prestation du catalogue : ligne à 0 au taux normal ; l'artisan la reçoit avec son repère TTC (à 0 % dans
-    // son formulaire s'il est sans TVA), la société au taux de ses documents.
+    // Aucune prestation du catalogue : ligne à 0 au taux normal ; l'artisan la reçoit avec son repère (à 0 % dans son
+    // formulaire s'il est sans TVA), la société au taux de ses documents.
     const ligne = { id: 1, description: 'Fuite en toiture au 3e étage', qty: 1, unit: 'forfait', priceHT: 0, tvaRate: 20, totalHT: 0 }
-    expect((document as { lines: unknown }).lines).toEqual([role === 'pro_societe' ? ligne : { ...ligne, prixTtc: 0 }])
+    expect((document as { lines: unknown }).lines).toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
     // L'adresse du donneur d'ordre est inconnue : le nom du contact n'y est plus recopié.
     expect(document).not.toHaveProperty('clientAddress')
   })
 
-  it('Messagerie, ordre de mission → devis : prestation du catalogue reconnue, prix hors taxe (le TTC était posé en HT, à 0 %)', async () => {
-    ;(await catalogue()).push(
-      { id: 'prestation-1', name: 'Réparation de toiture', price_ht: 150, price_ttc: 180, description: 'Tuiles [unit:forfait|0]' },
-      { id: 'prestation-2', name: 'Fuite', price_ht: 90, price_ttc: 108, description: '' },
-    )
+  // Prestations telles que les écrans du catalogue les enregistrent (hooks/dashboard/useServices.ts) : prix minimum dans
+  // price_ht, maximum dans price_ttc, étiquette [unit|min|max] dans la description.
+  const PRESTATIONS = [
+    { id: 'prestation-1', name: 'Réparation de toiture', price_ht: 150, price_ttc: 600, description: 'Tuiles [unit:forfait|min:150|max:600] [scope:mo]' },
+    { id: 'prestation-2', name: 'Fuite', price_ht: 90, price_ttc: 90, description: '[unit:forfait|min:90|max:90] [scope:mo]' },
+  ]
+
+  it('Messagerie, ordre de mission → devis : prestation du catalogue à prix unique, ce prix (le maximum était posé en HT, à 0 %)', async () => {
+    ;(await catalogue()).push(...PRESTATIONS)
     const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
 
     await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
@@ -248,7 +252,18 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     // « Fuite en toiture au 3e étage » : « Fuite », nom entier, passe avant « toiture », mot seul.
     const ligne = { id: 1, description: 'Fuite', qty: 1, unit: 'forfait', priceHT: 90, tvaRate: 20, totalHT: 90 }
     expect((formulaireDe(container, 'devis').document as { lines: unknown }).lines)
-      .toEqual([role === 'pro_societe' ? ligne : { ...ligne, prixTtc: 108 }])
+      .toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
+  })
+
+  it('Messagerie, ordre de mission → devis : prestation du catalogue à fourchette, prix à fixer', async () => {
+    ;(await catalogue()).push(...PRESTATIONS)
+    const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
+
+    await jouer(COMPOSANT.messagerie, 'onProposerDevis', { ...MISSION, titre: 'Toiture', description: 'Réparation de toiture côté rue' })
+
+    const ligne = { id: 1, description: 'Réparation de toiture', qty: 1, unit: 'forfait', priceHT: 0, tvaRate: 20, totalHT: 0 }
+    expect((formulaireDe(container, 'devis').document as { lines: unknown }).lines)
+      .toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
   })
 
   it('Agenda, « → devis » d’un rendez-vous : le formulaire s’ouvre sur le rendez-vous', async () => {
@@ -318,11 +333,27 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     expect(formulaireDe(container, ecran)).toEqual({ ouvert: false, document: null })
   })
 
+  it.each<[Ecran, string]>([
+    ['devis', 'devis'],
+    ['factures', 'facture'],
+  ])('lien d’évitement « Aller au contenu principal », formulaire « %s » ouvert : il reste ouvert (même écran)', async (ecran, docType) => {
+    const container = await ouvrir(role, 'home', COMPOSANT.fixy)
+    const document = { docType, clientName: 'Marie Martin', lines: [LIGNE] }
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', document)
+
+    // Une ancre de la page (#main-content) déclenche popstate sans changer d'écran (?p=… inchangé).
+    window.location.search = `?p=${ecran}`
+    window.location.hash = '#main-content'
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+
+    expect(formulaireDe(container, ecran)).toEqual({ ouvert: true, document })
+  })
+
   it('Fixy, ligne à prix TTC (montant dicté) : la société BTP la reçoit au taux de ses documents, l’artisan telle quelle', async () => {
     // Société aux documents portugais (IVA 23 %), écran en français : Fixy a préparé la ligne à 20 %.
     banc.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
     const container = await ouvrir(role, 'home', COMPOSANT.fixy)
-    const ligne = lignePreremplie({ id: 1, description: 'Élagage', tauxTva: 20, prixTtc: 850 })
+    const ligne = lignePreremplie({ id: 1, description: 'Élagage', tauxTva: 20, montantTtc: 850 })
 
     await jouer(COMPOSANT.fixy, 'onCreateDevis', { docType: 'devis', clientName: 'Marie Martin', lines: [ligne] })
 

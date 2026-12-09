@@ -18,7 +18,7 @@ import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
-import { lignesDemandeesAFixy, prestationPourMotif, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { lignesDemandeesAFixy, prestationPourMotif, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
 const REPONSES_OUI: Record<LangueMessage, readonly string[]> = {
@@ -642,8 +642,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
 
         if (service) summary += ligne('🔧', pt ? 'Serviço' : 'Service', service.name)
+        // Sans montant dicté : le prix unique de la prestation, celui de la ligne (une fourchette reste à chiffrer). Ce
+        // n'est pas un montant TTC : l'artisan qui facture la TVA l'ajoute à ce prix, comme au choix de la prestation.
+        const prixCatalogue = prixUniqueDuCatalogue(service)
         if (amount) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${amount.toFixed(2)}€`)
-        else if (service?.price_ttc) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${service.price_ttc?.toFixed(2)}€`)
+        else if (prixCatalogue) summary += ligne('💰', pt ? 'Preço do catálogo' : 'Prix du catalogue', `${prixCatalogue.toFixed(2)}€`)
         if (address && !matchedClient?.address) summary += ligne('📍', pt ? 'Morada' : 'Adresse', address)
 
         if (!clientName && !service && !amount) {

@@ -1,8 +1,9 @@
 // Vrai formulaire artisan (components/DevisFactureForm.tsx) ouvert sur un document prérempli (Fixy, agenda, fiche
 // client, Matériaux, ordre de mission), suites de la PR #976 du 09/12/2026 :
 // - il reprend le modèle de l'artisan (IBAN, BIC, TVA…), comme un document vierge : tout document prérempli le perdait ;
-// - une ligne à prix TTC (montant dicté à Fixy, prix du catalogue) garde ce que paie le client : prix HT avec la TVA,
-//   prix TTC à 0 % sans (franchise), y compris quand la lecture de la fiche passe le document en franchise.
+// - une ligne à prix TTC (montant dicté à Fixy, export de Matériaux sur /pt) garde ce que paie le client : prix HT avec
+//   la TVA, prix TTC à 0 % sans (franchise), y compris quand la lecture de la fiche passe le document en franchise ;
+//   une ligne au prix unique du catalogue garde ce prix dans les deux cas.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import type { ArtisanBasic } from '@/lib/devis-types'
@@ -21,7 +22,7 @@ const ARTISAN = { id: 'art-prerempli', company_name: 'Jardins Exemple', email: '
 const CLE_MODELE = `fixit_devis_template_${ARTISAN.id}`
 const MODELE = { tvaEnabled: true, tvaNumber: 'FR 40 123456824', iban: 'FR76 3000 6000 0112 3456 7890 189', bic: 'AGRIFRPP888' }
 const PRIX_LIGNE = 'Prix unitaire HT — jusqu\'à 4 décimales (norme étude de prix)'
-const LIGNE_FIXY = lignePreremplie({ id: 1, description: 'Élagage', tauxTva: 20, prixTtc: 850 })
+const LIGNE_FIXY = lignePreremplie({ id: 1, description: 'Élagage', tauxTva: 20, montantTtc: 850 })
 
 const monter = (initialData: unknown) => render(
   <DevisFactureForm artisan={ARTISAN} services={[]} bookings={[]} onBack={vi.fn()} initialData={initialData as never} />,
@@ -89,5 +90,30 @@ describe('formulaire artisan — ligne préremplie à prix TTC', () => {
     monter({ docType: 'devis', clientName: 'Dupont', lines: [LIGNE_FIXY] })
     expect(prixAffiche()).toBe('708,33')
     await waitFor(() => expect(prixAffiche()).toBe('850'))
+  })
+})
+
+describe('formulaire artisan — prix du catalogue, export de Matériaux', () => {
+  const PRESTATION = { name: 'Débouchage', description: '[unit:forfait|min:120|max:120] [scope:mo]', price_ht: 120, price_ttc: 120 }
+  const LIGNE_CATALOGUE = lignePreremplie({ id: 1, description: 'Débouchage', tauxTva: 20, unite: 'forfait', prestation: PRESTATION })
+
+  it.each([true, false])('prix unique du catalogue, TVA %s : le même prix (120 €)', (tvaEnabled) => {
+    localStorage.setItem(CLE_MODELE, JSON.stringify({ tvaEnabled }))
+    monter({ docType: 'devis', clientName: 'Dupont', lines: [LIGNE_CATALOGUE] })
+    expect(prixAffiche()).toBe('120')
+  })
+
+  // Matériaux sur /pt : 300 € c/ IVA en loja + 15 % de margem = 345 € payés par le client.
+  const LIGNE_MATERIAIS = lignePreremplie({ id: 1, description: 'Termoacumulador 200 L', tauxTva: 23, montantTtc: 300 * 1.15 })
+
+  it('export de Matériaux, artisan sans modèle (TVA désactivée par défaut) : 345 €, comme avant (et non 280,49 € sans IVA)', () => {
+    monter({ docType: 'devis', lines: [LIGNE_MATERIAIS] })
+    expect(prixAffiche()).toBe('345')
+  })
+
+  it('export de Matériaux, modèle avec TVA : 280,49 € s/ IVA, 345 € avec l’IVA', () => {
+    localStorage.setItem(CLE_MODELE, JSON.stringify({ tvaEnabled: true }))
+    monter({ docType: 'devis', lines: [LIGNE_MATERIAIS] })
+    expect(prixAffiche()).toBe('280,49')
   })
 })

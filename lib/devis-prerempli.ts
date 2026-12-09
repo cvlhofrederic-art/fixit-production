@@ -1,76 +1,115 @@
 /**
  * Devis et factures préremplis du tableau de bord pro (artisan et société BTP) : ligne préparée par Fixy, ordre de
- * mission de la Messagerie, fiche client, adresse saisie sur une ligne. Règles communes aux deux formulaires
- * (components/DevisFactureForm.tsx, components/DevisFactureFormBTP.tsx), éprouvées seules dans
+ * mission de la Messagerie, export de Matériaux, fiche client, adresse saisie sur une ligne. Règles communes aux deux
+ * formulaires (components/DevisFactureForm.tsx, components/DevisFactureFormBTP.tsx), éprouvées seules dans
  * tests/lib/devis-prerempli.test.ts.
  */
 import type { ProductLine } from '@/lib/devis-types'
 import { estClientProfessionnel } from '@/lib/devis-btp-affichage'
 import { montantNetLigne } from '@/lib/remise-commerciale'
+import { parseServiceRange } from '@/lib/service-utils'
 
 /**
- * Ligne préremplie. `prixTtc` porte ce que paie le client (montant dicté à Fixy, prix TTC d'une prestation du
- * catalogue) ; `priceHT` est ce prix ramené hors taxe au taux de la ligne. Le formulaire de l'artisan garde le prix HT
- * si le document a la TVA, et prend le prix TTC à 0 % s'il part sans (franchise), comme pour le choix d'une prestation ;
- * la société BTP a toujours la TVA (preremplissageSociete). Repère de passage : aucun formulaire ne l'enregistre.
+ * Ligne préremplie, avec l'un de ses deux repères de passage (aucun formulaire ne les enregistre : preremplissageSociete
+ * et lignesInitialesArtisan les retirent) :
+ * - `prixTtc` : montant donné TVA comprise, ce que paie le client pour une unité (montant dicté à Fixy, prix de revente
+ *   de Matériaux sur /pt) ; `priceHT` en est la part hors taxe au taux de la ligne. Document sans TVA (franchise de
+ *   l'artisan) : la ligne prend ce montant à 0 %. Autre taux (société BTP dont les documents ne sont pas dans la langue
+ *   de l'écran) : elle est recalculée depuis lui.
+ * - `memePrixSansTva` : prix unique d'une prestation du catalogue, ou aucun prix (0). `priceHT` est le prix de la ligne
+ *   avec ou sans TVA, comme quand la prestation est choisie dans le formulaire : seul le taux change.
  */
-export type LignePreremplie = ProductLine & { prixTtc?: number }
+export type LignePreremplie = ProductLine & { prixTtc?: number; memePrixSansTva?: true }
 
 /** Prestation du catalogue (table services), réduite à ce que lit le préremplissage. */
 export interface PrestationCatalogue {
   name?: string | null
+  description?: string | null
   price_ht?: number | null
   price_ttc?: number | null
 }
 
 const arrondiCentimes = (montant: number) => Math.round(montant * 100) / 100
 
-/** Montant positif lu dans une valeur venue de l'IA ou du catalogue (850, « 850 », « 850,50 € ») ; 0 sinon. */
+/** Groupes de milliers : un premier groupe de un à trois chiffres sans zéro en tête, puis des groupes de trois chiffres. */
+const groupesDeMilliers = (morceaux: readonly string[]) =>
+  /^[1-9]\d{0,2}$/.test(morceaux[0]) && morceaux.slice(1).every((groupe) => /^\d{3}$/.test(groupe))
+
+/**
+ * Nombre écrit (« 850 », « 850,50 € », « 1 250,50 », « 1.250 », « 1,250.50 »). Deux séparateurs : le dernier est la
+ * virgule décimale, l'autre sépare les milliers. Un seul : séparateur de milliers s'il découpe des groupes de trois
+ * chiffres (« 1.250 » vaut 1 250, « 1.250.000 » un million), virgule décimale sinon (« 12.50 », « 850,5 », « 0,125 »).
+ */
+function nombreEcrit(texte: string): number {
+  const brut = texte.replaceAll(/[\s€]/g, '')
+  if (!/^\d[\d.,]*$/.test(brut)) return Number.NaN
+  const virgule = brut.lastIndexOf(',')
+  const point = brut.lastIndexOf('.')
+  if (virgule >= 0 && point >= 0) {
+    const [milliers, decimale] = virgule > point ? ['.', ','] : [',', '.']
+    return Number(brut.replaceAll(milliers, '').replace(decimale, '.'))
+  }
+  const separateur = virgule >= 0 ? ',' : '.'
+  const morceaux = brut.split(separateur)
+  if (morceaux.length === 1) return Number(brut)
+  if (groupesDeMilliers(morceaux)) return Number(morceaux.join(''))
+  return morceaux.length === 2 ? Number(morceaux.join('.')) : Number.NaN
+}
+
+/** Montant positif lu dans une valeur venue de l'IA ou du catalogue (850, « 850 », « 1.250,50 € ») ; 0 sinon. */
 export function montantPositif(valeur: unknown): number {
   let montant = Number.NaN
   if (typeof valeur === 'number') montant = valeur
-  else if (typeof valeur === 'string') montant = Number(valeur.replaceAll(/[\s€]/g, '').replace(',', '.'))
+  else if (typeof valeur === 'string') montant = nombreEcrit(valeur)
   return Number.isFinite(montant) && montant > 0 ? montant : 0
 }
 
-const aPrixTtc = (ligne: unknown): ligne is LignePreremplie & { prixTtc: number } =>
-  typeof ligne === 'object' && ligne !== null && typeof (ligne as { prixTtc?: unknown }).prixTtc === 'number'
+/**
+ * Prix d'une prestation du catalogue repris sur une ligne préremplie. Le catalogue n'enregistre pas un prix HT et un
+ * prix TTC mais une fourchette : prix minimum dans price_ht, maximum dans price_ttc, et l'étiquette [unit:…|min:…|max:…]
+ * de la description (hooks/dashboard/useServices.ts, components/dashboard/PrestationsBTPSection.tsx ; lecture :
+ * lib/service-utils.ts). Prix unique (minimum égal au maximum, ou un seul des deux) : ce prix. Vraie fourchette, ou
+ * « sur devis » : 0, le prix reste à fixer. Le minimum était pris avec la TVA, le maximum sans (09/12/2026).
+ */
+export function prixUniqueDuCatalogue(prestation: PrestationCatalogue | null | undefined): number {
+  if (!prestation) return 0
+  const { min, max } = parseServiceRange(prestation)
+  const bas = montantPositif(min)
+  const haut = montantPositif(max)
+  return bas && haut && bas !== haut ? 0 : bas || haut
+}
 
 /**
- * Ligne d'un document prérempli, au taux `tauxTva`, quantité 1. Prix HT : celui du catalogue s'il est connu, sinon le
- * prix TTC ramené hors taxe. Prix TTC (`prixTtc`) : le montant dicté ou celui du catalogue, à défaut son prix HT (règle
- * du choix d'une prestation dans le formulaire de l'artisan : price_ttc, sinon price_ht). Aucun prix : ligne à 0, repère
- * à 0 (l'artisan sans TVA la reçoit à 0 %, comme ses autres lignes ; la société, à son taux).
+ * Ligne d'un document prérempli, au taux `tauxTva`, de quantité `quantite` (1 par défaut). Montant TVA comprise
+ * (`montantTtc`, pour une unité) : prix HT ramené à ce taux, repère `prixTtc`. Sinon, prix unique de la prestation du
+ * catalogue (prixUniqueDuCatalogue), à défaut 0 : repère `memePrixSansTva` (l'artisan sans TVA la reçoit à 0 %, comme
+ * ses autres lignes ; la société, à son taux).
  */
 export function lignePreremplie(options: {
   id: number
   description: string
   tauxTva: number
   unite?: string
-  prixHt?: unknown
-  prixTtc?: unknown
+  quantite?: number
+  montantTtc?: unknown
+  prestation?: PrestationCatalogue | null
 }): LignePreremplie {
-  const prixHt = montantPositif(options.prixHt)
-  const prixTtc = montantPositif(options.prixTtc) || prixHt
-  const priceHT = arrondiCentimes(prixHt || prixTtc / (1 + options.tauxTva / 100))
-  const ligne: LignePreremplie = {
-    id: options.id,
-    description: options.description,
-    qty: 1,
-    unit: options.unite || 'u',
-    priceHT,
-    tvaRate: options.tauxTva,
-    totalHT: priceHT,
+  const qty = options.quantite && options.quantite > 0 ? options.quantite : 1
+  const ligne = { id: options.id, description: options.description, qty, unit: options.unite || 'u', tvaRate: options.tauxTva }
+  const montantTtc = montantPositif(options.montantTtc)
+  if (montantTtc) {
+    const priceHT = arrondiCentimes(montantTtc / (1 + options.tauxTva / 100))
+    return { ...ligne, priceHT, totalHT: montantNetLigne(qty, priceHT), prixTtc: arrondiCentimes(montantTtc) }
   }
-  ligne.prixTtc = arrondiCentimes(prixTtc)
-  return ligne
+  const prix = arrondiCentimes(prixUniqueDuCatalogue(options.prestation))
+  return { ...ligne, priceHT: prix, totalHT: montantNetLigne(qty, prix), memePrixSansTva: true }
 }
 
 /**
  * Ligne du devis ou de la facture que prépare Fixy (réponse de l'IA comme lecture locale du message) : montant dicté,
- * c'est-à-dire ce que paie le client, sinon prix de la prestation du catalogue reconnue. Intitulé : la prestation du
- * catalogue, sinon celle qui est dictée, sinon `intituleParDefaut`. Ni montant, ni prestation, ni intitulé : aucune
- * ligne (le formulaire en ouvre une vide).
+ * c'est-à-dire ce que paie le client, sinon prix unique de la prestation du catalogue reconnue. Intitulé : celui qui est
+ * dicté (le nom du catalogue s'il dit la même chose), sinon la prestation du catalogue, sinon `intituleParDefaut`. Ni
+ * montant, ni prestation, ni intitulé : aucune ligne (le formulaire en ouvre une vide).
  */
 export function lignesDemandeesAFixy(options: {
   id: number
@@ -81,27 +120,46 @@ export function lignesDemandeesAFixy(options: {
   intituleParDefaut: string
 }): LignePreremplie[] | undefined {
   const montant = montantPositif(options.montant)
-  const intitule = (options.prestation?.name || options.intitule || '').trim()
-  if (!montant && !options.prestation && !intitule) return undefined
-  const prix = montant
-    ? { prixTtc: montant }
-    : { prixHt: options.prestation?.price_ht, prixTtc: options.prestation?.price_ttc }
-  return [lignePreremplie({ id: options.id, description: intitule || options.intituleParDefaut, tauxTva: options.tauxTva, ...prix })]
+  const nomCatalogue = (options.prestation?.name || '').trim()
+  const dicte = (options.intitule || '').trim()
+  if (!montant && !options.prestation && !dicte) return undefined
+  const intitule = dicte && texteCompare(dicte) !== texteCompare(nomCatalogue) ? dicte : nomCatalogue || dicte
+  return [lignePreremplie({
+    id: options.id,
+    description: intitule || options.intituleParDefaut,
+    tauxTva: options.tauxTva,
+    montantTtc: montant,
+    prestation: options.prestation,
+  })]
+}
+
+const estPreremplie = (ligne: unknown): ligne is LignePreremplie =>
+  typeof ligne === 'object' && ligne !== null
+  && (typeof (ligne as LignePreremplie).prixTtc === 'number' || (ligne as LignePreremplie).memePrixSansTva === true)
+
+/** Ligne sans ses repères de passage. */
+function sansRepere(ligne: LignePreremplie): ProductLine {
+  const copie: LignePreremplie = { ...ligne }
+  delete copie.prixTtc
+  delete copie.memePrixSansTva
+  return copie
 }
 
 /**
- * Société BTP : son formulaire applique toujours la TVA, au taux du pays de ses documents (`tauxTva`). Une ligne qui
- * porte son prix TTC perd ce repère ; préparée à un autre taux (Fixy calcule au taux de l'écran : société portugaise
- * ouverte sur /fr), elle est recalculée à ce taux depuis son prix TTC. Les autres lignes ne changent pas.
+ * Société BTP : son formulaire applique toujours la TVA, au taux du pays de ses documents (`tauxTva`). Une ligne
+ * préremplie perd son repère ; préparée à un autre taux (Fixy calcule au taux de l'écran : société portugaise ouverte
+ * sur /fr), elle passe à ce taux, recalculée depuis son prix TTC s'il en a un, à prix HT inchangé sinon (prix du
+ * catalogue, ou aucun). Les autres lignes ne changent pas.
  */
 export function preremplissageSociete<T extends Record<string, unknown>>(donnees: T, tauxTva: number): T {
   const lignes = donnees.lines
-  if (!Array.isArray(lignes) || !lignes.some(aPrixTtc)) return donnees
+  if (!Array.isArray(lignes) || !lignes.some(estPreremplie)) return donnees
   const lignesDeLaSociete = lignes.map((ligne: unknown) => {
-    if (!aPrixTtc(ligne)) return ligne
-    const { prixTtc, ...reste } = ligne
+    if (!estPreremplie(ligne)) return ligne
+    const reste = sansRepere(ligne)
     if (reste.tvaRate === tauxTva) return reste
-    const priceHT = arrondiCentimes(prixTtc / (1 + tauxTva / 100))
+    if (typeof ligne.prixTtc !== 'number') return { ...reste, tvaRate: tauxTva }
+    const priceHT = arrondiCentimes(ligne.prixTtc / (1 + tauxTva / 100))
     return { ...reste, priceHT, tvaRate: tauxTva, totalHT: montantNetLigne(reste.qty || 0, priceHT, reste.remise) }
   })
   return { ...donnees, lines: lignesDeLaSociete }
@@ -112,16 +170,18 @@ export type PrixTtcPreremplis = Map<number, { ttc: number; ht: number }>
 
 /**
  * Formulaire de l'artisan, à l'ouverture : lignes préremplies sans leur repère. Document sans TVA (franchise) : une
- * ligne à prix TTC prend ce prix à 0 % (comme une prestation choisie, ou un rendez-vous importé). Avec TVA : elle garde
- * son prix HT, et son prix TTC est rendu à part, pour le cas où la fiche de l'entreprise passe ensuite le document en
- * franchise (ligneSansTva).
+ * ligne à prix TTC prend ce prix à 0 %, une ligne au prix du catalogue garde le sien à 0 % (comme une prestation
+ * choisie, ou un rendez-vous importé). Avec TVA : elle garde son prix HT, et le prix TTC d'une ligne qui en a un est
+ * rendu à part, pour le cas où la fiche de l'entreprise passe ensuite le document en franchise (ligneSansTva).
  */
 export function lignesInitialesArtisan(lignes: unknown, tvaActive: boolean): { lignes: ProductLine[] | undefined; prixTtc: PrixTtcPreremplis } {
   const prixTtc: PrixTtcPreremplis = new Map()
   if (!Array.isArray(lignes)) return { lignes: undefined, prixTtc }
   const resultat = lignes.map((ligne: ProductLine) => {
-    if (!aPrixTtc(ligne)) return ligne
-    const { prixTtc: ttc, ...reste } = ligne
+    if (!estPreremplie(ligne)) return ligne
+    const reste = sansRepere(ligne)
+    const ttc = ligne.prixTtc
+    if (typeof ttc !== 'number') return tvaActive ? reste : { ...reste, tvaRate: 0 }
     if (!tvaActive) return { ...reste, priceHT: ttc, tvaRate: 0, totalHT: montantNetLigne(reste.qty || 0, ttc, reste.remise) }
     prixTtc.set(reste.id, { ttc, ht: reste.priceHT })
     return reste
@@ -159,25 +219,39 @@ function motsSignificatifs(texte: string): Set<string> {
 }
 
 /**
+ * Prestation du catalogue nommée en entier dans le texte (accents, casse et ponctuation ignorés), la plus longue s'il y
+ * en a plusieurs, la première à égalité ; aucune sinon. Règle de Fixy : la prestation qu'il dicte ne prend le prix du
+ * catalogue que sous son nom (« Limpeza de caleiras » prenait celui de « Limpeza de telhados », 09/12/2026).
+ */
+export function prestationNommee<T extends PrestationCatalogue>(texte: string, prestations: readonly T[]): T | null {
+  const compare = ` ${texteCompare(texte)} `
+  let meilleure: T | null = null
+  let longueur = 0
+  for (const prestation of prestations) {
+    const nom = texteCompare(prestation.name || '')
+    if (nom.length >= 3 && nom.length > longueur && compare.includes(` ${nom} `)) {
+      meilleure = prestation
+      longueur = nom.length
+    }
+  }
+  return meilleure
+}
+
+/**
  * Prestation du catalogue qui correspond au motif d'une mission (ordre de mission de la Messagerie). Motif vide :
  * aucune (l'ancienne règle prenait alors la première prestation du catalogue). Nom de la prestation présent en entier
- * dans le motif : la plus longue ainsi trouvée. Sinon, la prestation qui partage le plus de mots significatifs avec le
- * motif, la première à égalité ; un mot doit être identique, pas seulement contenu (« pose » ne désigne plus
- * « composite »).
+ * dans le motif : prestationNommee. Sinon, la prestation qui partage le plus de mots significatifs avec le motif, la
+ * première à égalité ; un mot doit être identique, pas seulement contenu (« pose » ne désigne plus « composite »).
  */
 export function prestationPourMotif<T extends PrestationCatalogue>(motif: string, prestations: readonly T[]): T | null {
-  const texte = texteCompare(motif)
-  if (!texte) return null
+  if (!texteCompare(motif)) return null
+  const nommee = prestationNommee(motif, prestations)
+  if (nommee) return nommee
   const motsDuMotif = motsSignificatifs(motif)
   let meilleure: T | null = null
   let meilleurScore = 0
   for (const prestation of prestations) {
-    const nom = texteCompare(prestation.name || '')
-    if (!nom) continue
-    const nomEntier = nom.length >= 3 && ` ${texte} `.includes(` ${nom} `)
-    const score = nomEntier
-      ? 1000 + nom.length
-      : [...motsSignificatifs(nom)].filter((mot) => motsDuMotif.has(mot)).length
+    const score = [...motsSignificatifs(prestation.name || '')].filter((mot) => motsDuMotif.has(mot)).length
     if (score > meilleurScore) {
       meilleure = prestation
       meilleurScore = score

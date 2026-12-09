@@ -263,17 +263,26 @@ function DashboardPage() {
     handleEmptyCellClick, handleBookingClick, transformBookingToDevis, convertDevisToFacture,
   } = bkHook
 
+  // Écran affiché, lu par le retour du navigateur ci-dessous sans le réabonner à chaque changement d'écran.
+  const ecranAffiche = useRef(activePage)
+  useEffect(() => { ecranAffiche.current = activePage }, [activePage])
+
   // ── Sync URL → state on browser back/forward ──
   useEffect(() => {
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search)
-      setActivePage(params.get('p') || 'home')
+      const ecran = params.get('p') || 'home'
+      setActivePage(ecran)
       // Comme navigateTo : une demande de la recherche rapide pas encore servie ne survit pas à Précédent/Suivant.
       setCreationDemandee(null)
-      // Un formulaire de devis ou de facture ouvert se referme aussi. Il restait ouvert, caché sur l'écran quitté, et
-      // Suivant ou le retour sur Devis le remontrait avec son ancien document (décision du 09/12/2026).
-      setShowDevisForm(false)
-      setShowFactureForm(false)
+      // Un formulaire de devis ou de facture ouvert se referme aussi quand l'écran change. Il restait ouvert, caché sur
+      // l'écran quitté, et Suivant ou le retour sur Devis le remontrait avec son ancien document (décision du
+      // 09/12/2026). Une ancre du même écran (lien d'évitement « Aller au contenu principal », #main-content) déclenche
+      // aussi popstate : le formulaire reste ouvert, et sa saisie pas encore enregistrée avec lui.
+      if (ecran !== ecranAffiche.current) {
+        setShowDevisForm(false)
+        setShowFactureForm(false)
+      }
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -1318,16 +1327,15 @@ function DashboardPage() {
                   prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
                   // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
                   notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
-                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix du
-                  // catalogue : HT au taux normal (pays des documents de la société, de l'écran pour l'artisan), TTC
-                  // gardé pour une franchise ; le prix TTC était posé comme prix HT, à 0 % (09/12/2026).
+                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
+                  // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
+                  // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
                   lines: [lignePreremplie({
                     id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
                     unite: lineUnit,
                     tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
-                    prixHt: matchedService?.price_ht,
-                    prixTtc: matchedService?.price_ttc,
+                    prestation: matchedService,
                   })],
                 })
               }}
