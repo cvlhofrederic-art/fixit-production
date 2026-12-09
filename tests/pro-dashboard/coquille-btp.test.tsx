@@ -40,7 +40,9 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   prefetchBTPTables: vi.fn(),
   seedDemoLocalStorage: vi.fn(),
-  fetchDocumentsFromSupabase: vi.fn(async () => []),
+  fetchDocumentsFromSupabase: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
+  avoirsEmisHorsBase: vi.fn((): Array<Record<string, unknown>> => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   useModuleCategories: vi.fn(),
   lireTitulaireSociete: vi.fn(),
   lireDocumentsSociete: vi.fn(),
@@ -79,6 +81,8 @@ vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn(async () => ({ 
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: mocks.fetchDocumentsFromSupabase,
+  avoirsEmisHorsBase: mocks.avoirsEmisHorsBase,
+  renvoyerAvoirsHorsBase: mocks.renvoyerAvoirsHorsBase,
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))
@@ -221,6 +225,8 @@ beforeEach(() => {
   mocks.lireTitulaireSociete.mockResolvedValue(TITULAIRE_SOCIETE)
   mocks.lireDocumentsSociete.mockResolvedValue({ ok: true, valeur: [] })
   mocks.dedupeDocsByIdentity.mockImplementation((prealables: unknown[], ajoutes: unknown[] = []) => [...prealables, ...ajoutes])
+  mocks.fetchDocumentsFromSupabase.mockResolvedValue([])
+  mocks.avoirsEmisHorsBase.mockReturnValue([])
   localStorage.clear()
   oublierChoixDeLaPage()
   mocks.rappels.length = 0
@@ -653,6 +659,48 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
     expect((panneRemontee as Error | undefined)?.message).toBe('panne simulée de la section')
     expect(screen.queryByText(titre)).toBeNull()
     expect(container.querySelector('#artisan-dashboard-v5')).toBeNull()
+  })
+})
+
+// Avoirs restés dans le navigateur (09/12/2026) : chaque avoir BTP était refusé par la base faute de lien vers sa
+// facture. Une société BTP les relève dans SON cache AVANT la fusion avec la base (qui réécrit ce cache), puis les
+// renvoie sous sa fiche ; l'artisan n'émet pas d'avoirs de ce type : rien n'est relevé ni renvoyé (règle n° 1).
+describe('tableau de bord — avoirs restés dans le navigateur', () => {
+  const DOCUMENTS_BASE = [{ id: 'f1', docNumber: 'FACT-2026-101', docType: 'facture', status: 'pending' }]
+  const AVOIR = { id: 'a1', docType: 'facture', factureSubType: 'avoir', docNumber: 'AV-2026-101', status: 'envoye' }
+
+  it('société BTP : relevés avant la fusion avec la base (qui réécrit le cache), puis renvoyés sous la fiche de la société', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    const { useBookings } = await import('@/hooks/dashboard')
+    const setSavedDocuments = vi.mocked(useBookings(null as never, [], false).setSavedDocuments)
+    const { fusionnerDocumentsDeLaBase } = await import('@/lib/document-sync')
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.renvoyerAvoirsHorsBase).toHaveBeenCalledWith([AVOIR], 'fiche-1'))
+    expect(mocks.avoirsEmisHorsBase).toHaveBeenCalledWith('fiche-1', DOCUMENTS_BASE)
+    // La fusion est la fonction passée à setSavedDocuments : le relevé la précède.
+    const appelFusion = setSavedDocuments.mock.calls.findIndex(([arg]) => typeof arg === 'function')
+    expect(appelFusion).toBeGreaterThanOrEqual(0)
+    expect(mocks.avoirsEmisHorsBase.mock.invocationCallOrder[0]).toBeLessThan(setSavedDocuments.mock.invocationCallOrder[appelFusion])
+    ;(setSavedDocuments.mock.calls[appelFusion][0] as (prev: unknown[]) => unknown[])([])
+    expect(fusionnerDocumentsDeLaBase).toHaveBeenCalledWith('fiche-1', [], DOCUMENTS_BASE, undefined)
+  })
+
+  it('société BTP sans avoir hors base : aucun renvoi', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.avoirsEmisHorsBase).toHaveBeenCalled())
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
+  })
+
+  it('artisan : rien n’est relevé ni renvoyé', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    await ouvrir(utilisateur('artisan'))
+    await waitFor(() => expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalled())
+    await act(async () => { await attendre(20) })
+    expect(mocks.avoirsEmisHorsBase).not.toHaveBeenCalled()
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
   })
 })
 

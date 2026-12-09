@@ -240,6 +240,8 @@ export function simulationsDeLaPage(
     // Aucun document dans la base ; la fusion rend la liste reçue.
     '@/lib/document-sync': () => ({
       fetchDocumentsFromSupabase: vi.fn(async () => []),
+      avoirsEmisHorsBase: vi.fn(() => []),
+      renvoyerAvoirsHorsBase: vi.fn(async () => 0),
       persistEmittedDocsToCache: vi.fn(),
       fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
     }),
