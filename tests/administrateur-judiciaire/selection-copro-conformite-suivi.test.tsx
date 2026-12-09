@@ -178,7 +178,7 @@ describe('Préparateur d’assemblée générale', () => {
     const { push } = await rendre(<PreparateurAgModule />)
     const document = dossier(push)
     expect(document.meta).toBe('Résidence Le Méridien · RG 26/00892 · établi le 19/06/2026')
-    expect(JSON.stringify(document.lines)).toContain('Vote du budget prévisionnel 2026 — 142 000 €')
+    expect(JSON.stringify(document.lines)).toContain('Vote du budget prévisionnel 2026 — 142\u00a0000 €')
   })
 
   it('dossier de la copropriété choisie ; liste de préparation propre à chaque copropriété', async () => {
@@ -187,7 +187,7 @@ describe('Préparateur d’assemblée générale', () => {
     const document = dossier(push)
     expect(document.meta).toMatch(/^Copropriété Les Tilleuls · RG /)
     expect(document.meta).not.toContain('26/00892')
-    expect(JSON.stringify(document.lines)).not.toContain('142 000')
+    expect(JSON.stringify(document.lines)).not.toMatch(/142\s000/)
 
     fireEvent.click(etape("Rédiger l'ordre du jour"))
     expect(screen.getByText('Préparation — 1/7 étapes')).toBeInTheDocument()

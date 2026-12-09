@@ -408,8 +408,8 @@ function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
   const nature = NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle
   const nom = c.nom?.trim()
   const compte = nom ? `${nom} : ${nature.charAt(0).toLowerCase()}${nature.slice(1)}` : nature
-  // Séparateur des milliers visible dans la police du texte, comme les montants des arrêtés (rb-c02 A).
-  const montant = formatEurosCentimes(c.soldeCentimes / 100).replaceAll('\u202f', '\u00a0')
+  // Séparateur des milliers visible dans la police du texte, U+00A0 de formatEurosCentimes (décision du 02/12/2026, #909 · 5).
+  const montant = formatEurosCentimes(c.soldeCentimes / 100)
   return {
     code: c.soldeCentimes === 0 ? 'compte_repris_a_cloturer' : 'compte_repris_a_solder',
     gravite: 'alerte',
