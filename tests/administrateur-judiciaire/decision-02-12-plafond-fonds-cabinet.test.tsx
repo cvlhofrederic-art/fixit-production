@@ -2,7 +2,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lirePlafondSaisi } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/PlafondEmploiFondsCabinet'
+import { lirePlafondSaisi, PlafondEmploiFondsCabinet } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/PlafondEmploiFondsCabinet'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import {
@@ -24,9 +24,12 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * (écran « Banque et recouvrement », panneau « Comptes bancaires du mandat », à côté de « Réglage du cabinet (mode par
  * défaut) »). Il s'enregistre sur la ligne du cabinet (table « cabinets », champ non indexé : aucune version nouvelle de
  * la base). Données de démonstration (Le Clos des Vignes), fictives.
+ * Décision du 09/12/2026, #988 · c1 A : le champ et son bouton sont retirés de l'écran « Banque et recouvrement » ; ils
+ * reviennent avec l'écran de l'opération de travaux. Le composant est donc essayé rendu seul, et l'écran ne le montre plus.
  */
 
 const LIBELLE = 'Réglage du cabinet (plafond d’emploi du fonds de travaux par tranche)'
+const INDICATION = 'Sert à défaut de plafond fixé par l’acte sur l’opération de travaux, avec une alerte. Vide : aucun réglage.'
 
 const patienter = () =>
   act(async () => {
@@ -102,7 +105,7 @@ async function rendre() {
   await act(async () => {
     render(
       <ToastContext.Provider value={{ push, dismiss: vi.fn() }}>
-        <TresorerieModule />
+        <PlafondEmploiFondsCabinet />
       </ToastContext.Provider>,
     )
   })
@@ -111,9 +114,8 @@ async function rendre() {
   return { push }
 }
 
-const panneau = () => within(screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement)
-const champ = () => panneau().getByLabelText(LIBELLE) as HTMLInputElement
-const bouton = () => panneau().getByRole('button', { name: 'Enregistrer le plafond' })
+const champ = () => screen.getByLabelText(LIBELLE) as HTMLInputElement
+const bouton = () => screen.getByRole('button', { name: 'Enregistrer le plafond' })
 
 async function enregistrer(push: ReturnType<typeof vi.fn<ToastApi['push']>>, texte: string) {
   const avant = push.mock.calls.length
@@ -125,17 +127,16 @@ async function enregistrer(push: ReturnType<typeof vi.fn<ToastApi['push']>>, tex
   return push.mock.calls.slice(avant).map(([toast]) => toast)
 }
 
-describe('#928 · 4 A — écran « Banque et recouvrement », à côté de l’autre réglage du cabinet', () => {
-  it('le champ est dans le panneau des réglages du cabinet, en euros, avec ce qu’il fait', async () => {
+describe('#928 · 4 A — champ du réglage du cabinet, rendu seul (hors écran depuis la décision du 09/12/2026, #988 · c1 A)', () => {
+  it('le champ est en euros, avec ce qu’il fait', async () => {
     await rendre()
-    expect(panneau().getByLabelText('Réglage du cabinet (mode par défaut)')).toBeTruthy()
     expect(champ().value).toBe('')
     const bloc = champ().closest('.field') as HTMLElement
     expect(bloc.textContent).toContain('€')
-    expect(bloc.querySelector('.field-hint')?.textContent).toBe('Sert à défaut de plafond fixé par l’acte sur l’opération de travaux, avec une alerte. Vide : aucun réglage.')
+    expect(bloc.querySelector('.field-hint')?.textContent).toBe(INDICATION)
   })
 
-  it('« Enregistrer le plafond » : écrit dans la base, le dit par un toast, et le relit au retour sur l’écran', async () => {
+  it('« Enregistrer le plafond » : écrit dans la base, le dit par un toast, et le relit au rendu suivant', async () => {
     const { push } = await rendre()
     const toasts = await enregistrer(push, '80')
     expect(toasts).toEqual([{ kind: 'success', title: 'Réglage du cabinet enregistré', desc: 'Plafond d’emploi du fonds de travaux par tranche : 80,00 €.' }])
@@ -177,7 +178,7 @@ describe('#928 · 4 A — écran « Banque et recouvrement », à côté de l’
     await act(async () => {
       render(
         <ToastContext.Provider value={{ push, dismiss: vi.fn() }}>
-          <TresorerieModule />
+          <PlafondEmploiFondsCabinet />
         </ToastContext.Provider>,
       )
     })
@@ -191,5 +192,41 @@ describe('#928 · 4 A — écran « Banque et recouvrement », à côté de l’
     expect(await lireReglagePlafondEmploiFonds()).toEqual({ plafondParTrancheCentimes: 8_000 })
     expect(within(champ().closest('.field') as HTMLElement).queryByRole('alert')).toBeNull()
     expect(await ajDb.cabinets.count()).toBe(1)
+  })
+
+  it('désactivé (disabled) : ni saisie ni enregistrement', async () => {
+    await act(async () => {
+      render(
+        <ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>
+          <PlafondEmploiFondsCabinet disabled />
+        </ToastContext.Provider>,
+      )
+    })
+    await patienter()
+    expect(champ()).toBeDisabled()
+    expect(bouton()).toBeDisabled()
+  })
+})
+
+describe('Décision du 09/12/2026, #988 · c1 A — champ retiré de l’écran « Banque et recouvrement »', () => {
+  const panneau = () => within(screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement)
+
+  it('ni le champ, ni « Enregistrer le plafond », ni son indication, même avec un réglage enregistré, qui reste intact', async () => {
+    await enregistrerPlafondEmploiFondsCabinet(8_000)
+    await act(async () => {
+      render(
+        <ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>
+          <TresorerieModule />
+        </ToastContext.Provider>,
+      )
+    })
+    await patienter()
+    // Panneau prêt : l'autre réglage du cabinet, voisin de l'ancien champ, n'est plus désactivé.
+    await waitFor(() => expect(panneau().getByLabelText('Réglage du cabinet (mode par défaut)')).not.toBeDisabled())
+    expect(screen.queryByLabelText(LIBELLE)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enregistrer le plafond' })).toBeNull()
+    expect(screen.queryByText(INDICATION)).toBeNull()
+    expect(document.body.textContent).not.toContain('plafond d’emploi du fonds de travaux par tranche')
+    expect(await lireReglagePlafondEmploiFonds()).toEqual({ plafondParTrancheCentimes: 8_000 })
   })
 })
