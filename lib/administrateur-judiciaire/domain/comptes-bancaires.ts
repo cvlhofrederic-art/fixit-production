@@ -405,7 +405,9 @@ export interface AnomalieComptes {
  */
 function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
   if (c.nature !== 'repris_ancien_gestionnaire' || c.soldeCentimes === null) return null
-  const nature = NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle
+  // Apostrophes courbes dans tout le rappel, nature du compte comprise (réponses du référent métier du 07/12/2026,
+  // #959 · c4 (2)) ; le nom saisi pour le compte (c.nom) reste tel qu'il a été saisi.
+  const nature = apostrophesCourbes(NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle)
   const nom = c.nom?.trim()
   const compte = nom ? `${nom} : ${nature.charAt(0).toLowerCase()}${nature.slice(1)}` : nature
   // Séparateur des milliers visible dans la police du texte, U+00A0 de formatEurosCentimes (décision du 02/12/2026, #909 · 5).
@@ -419,12 +421,24 @@ function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
 }
 
 /**
+ * Apostrophes droites passées en courbes, comme dans les textes de l'écran (« qu’aucun ») : réponses du référent métier
+ * du 07/12/2026, #959 · c4 (2), proposition validée (dans « s'il », l'apostrophe était droite, au rappel comme à la
+ * confirmation « Clôturer le compte » ; tout en courbe). Pour le libellé de la nature cité dans le rappel, écrit ailleurs
+ * (tableau, formulaire, bandeaux) tel quel.
+ */
+const apostrophesCourbes = (texte: string): string => texte.replaceAll("'", '’')
+
+/**
  * Consigne propre à un compte repris qui tenait le fonds de travaux (#912 point 3), la même au rappel (etatEtConsigne)
  * et à la confirmation « Clôturer le compte » (consigneClotureCompteRepris), sauf pour le découvert (constantes suivantes).
+ * Apostrophe courbe (#959 · c4 (2)).
  */
-const VERIFIER_FONDS_TENU = "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon,"
-/** Rappel d'un compte repris à découvert qui tenait le fonds de travaux : texte de #912 b1, accepté le 03/12/2026. */
-const DECOUVERT_FONDS_TENU = "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer."
+const VERIFIER_FONDS_TENU = 'Vérifier s’il reste le compte séparé du fonds de travaux ; sinon,'
+/**
+ * Rappel d'un compte repris à découvert qui tenait le fonds de travaux : texte de #912 b1, accepté le 03/12/2026 ;
+ * apostrophe courbe (#959 · c4 (2)).
+ */
+const DECOUVERT_FONDS_TENU = 'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux ; sinon, le clôturer.'
 /**
  * Même cas, confirmation « Clôturer le compte » : réponses du référent métier du 07/12/2026, #959 · c2, choix B. Même fin
  * « avant de clôturer » que les autres consignes de la confirmation, sans redire « le clôturer » ; le rappel garde le
