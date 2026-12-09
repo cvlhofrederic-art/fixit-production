@@ -240,10 +240,18 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
  * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte validé le
  * 01/12/2026, page de validation, point 3). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les
  * comptes clôturés sont nommés à part.
+ * Réponses du référent métier du 07/12/2026, #958 · c2 B : juste après le conseil des comptes actifs, une phrase dit que
+ * « Enregistrer » dans « Modifier » retire le solde illisible quand les deux champs restent vides (décision du 28/11/2026,
+ * #848 · 9 B) ; texte de la simulation validée, espaces insécables dans les guillemets ; « les retire » quand plusieurs
+ * comptes actifs en portent un. Elle vient avant la phrase des comptes clôturés : elle ne vaut que pour les comptes actifs.
  */
 function conseilSoldesOuvertureIllisibles(illisibles: readonly CompteAffiche[]): string {
   const clotures = illisibles.filter((compte) => !compte.actif)
-  const pourActifs = clotures.length < illisibles.length ? ' À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.' : ''
+  const actifs = illisibles.length - clotures.length
+  const retrait =
+    ` « Enregistrer » dans « Modifier » ${actifs > 1 ? 'les' : 'le'} retire` +
+    ' si « Solde d’ouverture » et « au » restent vides.'
+  const pourActifs = actifs > 0 ? ` À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.${retrait}` : ''
   if (clotures.length === 0) return pourActifs
   const sujet = clotures.length > 1 ? 'Comptes clôturés' : 'Compte clôturé'
   const nommes = pourActifs === '' ? '' : ` (${clotures.map(nomDuCompte).join(', ')})`

@@ -92,6 +92,14 @@ const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 const euros = (montant: number) => formatEurosCentimes(montant)
 
+/**
+ * Phrase ajoutée au bandeau des soldes d'ouverture illisibles, juste après le conseil des comptes actifs (réponses du
+ * référent métier du 07/12/2026, #958 · c2 B) : texte de la simulation, espaces insécables dans les guillemets ; « les
+ * retire » quand plusieurs comptes actifs en portent un.
+ */
+const RETRAIT_PAR_ENREGISTRER = (pronom: 'le' | 'les') =>
+  `« Enregistrer » dans « Modifier » ${pronom} retire si « Solde d’ouverture » et « au » restent vides.`
+
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
 async function cliquerEtAttendre(bouton: HTMLElement) {
   const avant = pushCourant.mock.calls.length
@@ -286,10 +294,11 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
     await rendre()
     expect(titresAlertes()).toContain('1 solde d’ouverture de la base non pris en compte')
-    expect(panneauComptes().textContent).toContain(
-      'Compte principal : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.',
-    )
     const bandeau = Array.from(panneauComptes().querySelectorAll('.alert')).find((alerte) => alerte.textContent?.includes('non pris en compte'))
+    // Texte entier : la phrase de #958 · c2 B suit le conseil, et finit le bandeau.
+    expect(bandeau?.querySelector('p')?.textContent).toBe(
+      `Compte principal : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale. ${RETRAIT_PAR_ENREGISTRER('le')}`,
+    )
     expect(bandeau).toHaveClass('rust')
     // Hors du solde, comme avant : lignes importées seulement, sans ligne « dont ouverture ».
     expect(lignesComptes()[0].textContent).toContain(euros(428.5))
@@ -309,7 +318,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     await rendre()
     expect(titresAlertes()).toContain('2 soldes d’ouverture de la base non pris en compte')
     expect(panneauComptes().textContent).toContain(
-      'Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.',
+      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale. ${RETRAIT_PAR_ENREGISTRER('les')}`,
     )
   })
 
@@ -329,14 +338,16 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
       'Fonds de travaux : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. Compte clôturé : à reprendre dans la base locale.',
     )
     expect(panneauComptes().textContent).not.toContain(CONSEIL_ACTIF)
+    expect(panneauComptes().textContent).not.toContain('Enregistrer » dans')
 
-    // Un compte actif et un compte clôturé : « Modifier » pour le premier, la base locale seule pour le second, nommé.
+    // Un compte actif et un compte clôturé : « Modifier » pour le premier, la base locale seule pour le second, nommé. La
+    // phrase de #958 · c2 B vient juste après le conseil des comptes actifs, avant celle des comptes clôturés.
     cleanup()
     await ajDb.banques.update(id, { soldeOuvertureAu: '2026-05-01' })
     await rendre()
     expect(titresAlertes()).toContain('2 soldes d’ouverture de la base non pris en compte')
     expect(panneauComptes().textContent).toContain(
-      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. ${CONSEIL_ACTIF} Compte clôturé (Fonds de travaux) : à reprendre dans la base locale.`,
+      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. ${CONSEIL_ACTIF} ${RETRAIT_PAR_ENREGISTRER('le')} Compte clôturé (Fonds de travaux) : à reprendre dans la base locale.`,
     )
 
     // Deux comptes clôturés : plus aucun « Modifier » à conseiller.
@@ -347,6 +358,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
       'Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. Comptes clôturés : à reprendre dans la base locale.',
     )
     expect(panneauComptes().textContent).not.toContain(CONSEIL_ACTIF)
+    expect(panneauComptes().textContent).not.toContain('Enregistrer » dans')
   })
 
   it('solde d’ouverture illisible : « Modifier » enregistré avec les deux champs vides le retire, et le bandeau disparaît (décision du 28/11/2026, #848 · 9, choix B)', async () => {
