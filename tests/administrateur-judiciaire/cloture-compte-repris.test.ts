@@ -23,7 +23,7 @@ import {
 const SANS_SOLDE_OUVERTURE =
   'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
 
-const repris =(soldeCentimes: number | null, tenaitFondsTravaux = false) =>
+const repris = (soldeCentimes: number | null, tenaitFondsTravaux = false) =>
   consigneClotureCompteRepris({ nature: 'repris_ancien_gestionnaire', soldeCentimes, tenaitFondsTravaux })
 
 describe('Confirmation « Clôturer le compte » : consigne d’un compte repris (#912 · 6, choix A)', () => {
