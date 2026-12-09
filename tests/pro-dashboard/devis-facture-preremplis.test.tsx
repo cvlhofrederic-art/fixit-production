@@ -349,6 +349,37 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     expect(formulaireDe(container, ecran)).toEqual({ ouvert: true, document })
   })
 
+  it.each<[Ecran, string]>([
+    ['devis', 'devis'],
+    ['factures', 'facture'],
+  ])('Fixy sur l’écran « %s » : pas de seconde entrée de cet écran, Précédent puis Suivant referment le formulaire', async (ecran, docType) => {
+    // Historique du navigateur simulé : l'accueil, puis la liste de l'écran, où Fixy ouvre le document. Une seconde entrée
+    // du même écran faisait de Précédent un retour sur place, formulaire ouvert (seconde relecture du 09/12/2026).
+    const pile = ['', `?p=${ecran}`]
+    let position = 1
+    const rechercheDe = (url?: string | URL | null) => new URL(String(url), 'https://vitfix.io').search
+    pushState.mockImplementation((_etat: unknown, _titre: string, url?: string | URL | null) => {
+      position += 1
+      pile.splice(position, pile.length, rechercheDe(url))
+    })
+    vi.spyOn(window.history, 'replaceState').mockImplementation((_etat, _titre, url) => { pile[position] = rechercheDe(url) })
+    const aller = async (pas: number) => {
+      position += pas
+      window.location.search = pile[position]
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    }
+    window.location.search = `?p=${ecran}`
+    const container = await ouvrir(role, ecran, COMPOSANT.fixy)
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', { docType, clientName: 'Marie Martin', lines: [LIGNE] })
+    expect(formulaireDe(container, ecran).ouvert).toBe(true)
+
+    await aller(-1)
+    await aller(+1)
+
+    expect(pile).toEqual(['', `?p=${ecran}`])
+    expect(formulaireDe(container, ecran)).toEqual({ ouvert: false, document: null })
+  })
+
   it('Fixy, ligne à prix TTC (montant dicté) : la société BTP la reçoit au taux de ses documents, l’artisan telle quelle', async () => {
     // Société aux documents portugais (IVA 23 %), écran en français : Fixy a préparé la ligne à 20 %.
     banc.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }

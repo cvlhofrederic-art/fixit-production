@@ -263,7 +263,8 @@ function DashboardPage() {
     handleEmptyCellClick, handleBookingClick, transformBookingToDevis, convertDevisToFacture,
   } = bkHook
 
-  // Écran affiché, lu par le retour du navigateur ci-dessous sans le réabonner à chaque changement d'écran.
+  // Écran affiché, lu par le retour du navigateur ci-dessous sans le réabonner à chaque changement d'écran, et par
+  // navigateTo (écran déjà affiché : adresse remplacée).
   const ecranAffiche = useRef(activePage)
   useEffect(() => { ecranAffiche.current = activePage }, [activePage])
 
@@ -660,7 +661,10 @@ function DashboardPage() {
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
     const basePath = currentPath.includes('/artisan/dashboard') ? `/${locale}/artisan/dashboard` : `/${locale}/pro/dashboard`
     const url = page === 'home' ? basePath : `${basePath}?p=${page}`
-    if (options?.remplacer) window.history.replaceState({}, '', url)
+    // Écran déjà affiché (Fixy ou « Nouveau devis » depuis la liste des devis, l'entrée du menu de l'écran) : l'adresse
+    // est remplacée. Une seconde entrée du même écran faisait de Précédent un retour sur place, formulaire ouvert, que
+    // le retour du navigateur ne referme qu'en changeant d'écran (09/12/2026).
+    if (options?.remplacer || page === ecranAffiche.current) window.history.replaceState({}, '', url)
     else window.history.pushState({}, '', url)
     // Update tab title with current section name
     const PAGE_TITLES_FR: Record<string, string> = {
