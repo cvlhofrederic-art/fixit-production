@@ -154,6 +154,16 @@ export function remettreDroitsSimules(): void {
 /** Derniers rappels passés à useNotifications par la page : ce qu'elle transmet au hook (société BTP ou non…). */
 export const rappelsNotifications: { derniers: Record<string, unknown> | null } = { derniers: null }
 
+/**
+ * Messagerie du tableau de bord simulée (useDashboardMessaging) : vide par défaut, même objet à chaque rendu. Un cas
+ * peut y poser la visionneuse des photos (dashMsgFullscreenImg et son setter) ; remettreMessagerieSimulee la vide.
+ */
+export const messagerieSimulee: { valeur: Record<string, unknown> } = { valeur: {} }
+
+export function remettreMessagerieSimulee(): void {
+  messagerieSimulee.valeur = {}
+}
+
 /** Hooks de configuration et d'équipe simulés : mêmes objets à chaque rendu. */
 export function hooksConfigurationSimules() {
   const modules = { ALL_MODULES: [], modulesConfig: [], isModuleEnabled: () => true }
@@ -162,7 +172,6 @@ export function hooksConfigurationSimules() {
     notifications: [], setNotifications: vi.fn(), showNotifDropdown: false, setShowNotifDropdown: vi.fn(),
     unreadNotifCount: 0, setUnreadNotifCount: vi.fn(), unreadMsgCount: 0, refreshUnreadMsgCount: vi.fn(),
   }
-  const messagerie = {}
   return {
     useModulesConfig: () => modules,
     usePermissions: () => permissions,
@@ -170,7 +179,7 @@ export function hooksConfigurationSimules() {
       rappelsNotifications.derniers = rappels ?? null
       return notifications
     },
-    useDashboardMessaging: () => messagerie,
+    useDashboardMessaging: () => messagerieSimulee.valeur,
   }
 }
 
@@ -240,6 +249,8 @@ export function simulationsDeLaPage(
     // Aucun document dans la base ; la fusion rend la liste reçue.
     '@/lib/document-sync': () => ({
       fetchDocumentsFromSupabase: vi.fn(async () => []),
+      avoirsEmisHorsBase: vi.fn(() => []),
+      renvoyerAvoirsHorsBase: vi.fn(async () => 0),
       persistEmittedDocsToCache: vi.fn(),
       fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
     }),

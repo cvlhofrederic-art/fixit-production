@@ -24,6 +24,8 @@ import type { FormatReleveStructure, MouvementReleve, ReleveCompte } from '@/lib
  *   perdu à l'enregistrement est gardé tel que lu.
  * - Point 3 C, « reprendre le solde banque du relevé » : le solde de clôture du dernier relevé importé du compte à la
  *   date d'un arrêté est proposé comme solde banque (soldeBanquePropose) ; la saisie à la main reste possible.
+ * - Décision du 28/11/2026, #858 · 8, choix A : l'ancien solde du premier relevé importé du compte, avec sa date, sert
+ *   à proposer le solde d'ouverture du compte (ancienSoldePremierReleve) ; l'écran le propose, l'utilisateur le confirme.
  * Le CSV n'a ni identifiant de relevé, ni solde, ni référence : rien n'en est gardé ici, son dédoublonnage reste celui de
  * releve-bancaire.ts.
  * 🔵 Choix déduits, à valider : « dernier relevé à la date » = le relevé clos au plus tard ce jour-là, à la date de
@@ -204,4 +206,37 @@ export function soldeBanquePropose(releves: readonly ReleveImporte[], banqueId: 
   const releve = dernierReleveAu(releves, banqueId, dateArrete)
   if (!releve) return null
   return { centimes: releve.soldeClotureMineur, dateReleve: releve.dateCloture, anterieur: releve.dateCloture < dateArrete }
+}
+
+/** Ancien solde du premier relevé importé d'un compte, et ce relevé. */
+export interface AncienSoldePremierReleve<R extends ReleveImporte = ReleveImporte> {
+  /** Ancien solde du relevé, en centimes entiers signés (négatif : découvert). */
+  centimes: number
+  /** Date de l'ancien solde (AAAA-MM-JJ), telle que lue sur le relevé. */
+  au: string
+  releve: R
+}
+
+/** Ancien solde lisible en centimes d'euro : relevé en euros à deux décimales, montant entier. */
+const ancienSoldeLisible = (releve: ReleveImporte): boolean =>
+  releve.devise === DEVISE_COMPTABLE && releve.decimales === DECIMALES_COMPTABLES && Number.isSafeInteger(releve.soldeOuvertureMineur)
+
+/**
+ * Ancien solde du premier relevé importé du compte (décision du 28/11/2026 du référent métier, #858 · 8, choix A : le
+ * solde d'ouverture du compte se propose à partir de lui) : montant et date tels que lus sur le relevé (#848 · 2, choix
+ * B : le solde d'ouverture est un solde de fin de journée, recopié tel quel). Le premier relevé est celui dont l'ancien
+ * solde est le plus ancien, quel que soit l'ordre des imports : c'est l'ancien solde qui manque au solde du compte, fait
+ * des seules lignes importées. Un relevé annulé ne compte pas. Null, rien à proposer : aucun relevé en place sur le
+ * compte ; une date d'ancien solde illisible sur l'un d'eux (le premier ne se reconnaît plus) ; premier relevé sans
+ * ancien solde lisible (autre devise, autres décimales, montant illisible), sans passer au relevé suivant ; deux premiers
+ * relevés du même jour aux anciens soldes différents. À anciens soldes égaux, le premier enregistré est rendu.
+ */
+export function ancienSoldePremierReleve<R extends ReleveImporte>(releves: readonly R[], banqueId: string): AncienSoldePremierReleve<R> | null {
+  const duCompte = releves.filter((releve) => releve.banqueId === banqueId && !estReleveAnnule(releve))
+  if (duCompte.length === 0 || duCompte.some((releve) => !estDateIsoValide(releve.dateOuverture))) return null
+  const jour = duCompte.reduce((min, releve) => (releve.dateOuverture < min ? releve.dateOuverture : min), duCompte[0].dateOuverture)
+  const premiers = duCompte.filter((releve) => releve.dateOuverture === jour)
+  const [premier] = premiers
+  if (!premiers.every(ancienSoldeLisible) || premiers.some((releve) => releve.soldeOuvertureMineur !== premier.soldeOuvertureMineur)) return null
+  return { centimes: premier.soldeOuvertureMineur, au: premier.dateOuverture, releve: premier }
 }

@@ -8,22 +8,28 @@ name: Crons quotidiens (ex-wrangler.toml)
 #
 # Correspondance horaires (les crons wrangler.toml étaient déjà exprimés en
 # UTC ; GitHub Actions schedule est aussi en UTC → schedules identiques) :
-#   ┌────────────────────┬─────────────┬──────────────────────────────┬────────────────────────────────┐
-#   │ Job                │ Cron (UTC)  │ Paris (CET/CEST = UTC+1/+2)  │ Route                          │
-#   ├────────────────────┼─────────────┼──────────────────────────────┼────────────────────────────────┤
-#   │ health             │ 0 6 * * *   │ 07:00 / 08:00                │ GET  /api/health               │
-#   │ referral           │ 0 2 * * *   │ 03:00 / 04:00                │ GET  /api/cron/referral        │
-#   │ booking-reminders  │ 0 7 * * *   │ 08:00 / 09:00                │ GET  /api/cron/booking-reminder│
-#   │ devis-reminders    │ 30 7 * * *  │ 08:30 / 09:30                │ GET  /api/cron/devis-reminder  │
-#   │ email-agent-poll   │ 0 8 * * *   │ 09:00 / 10:00                │ POST /api/email-agent/poll     │
-#   └────────────────────┴─────────────┴──────────────────────────────┴────────────────────────────────┘
+#   ┌───────────────────────────┬─────────────┬──────────────────────────────┬──────────────────────────────────────────┐
+#   │ Job                       │ Cron (UTC)  │ Paris (CET/CEST = UTC+1/+2)  │ Route                                    │
+#   ├───────────────────────────┼─────────────┼──────────────────────────────┼──────────────────────────────────────────┤
+#   │ health                    │ 0 6 * * *   │ 07:00 / 08:00                │ GET  /api/health                         │
+#   │ referral                  │ 0 2 * * *   │ 03:00 / 04:00                │ GET  /api/cron/referral                  │
+#   │ vitfixsignal-purge-cloture│ 17 3 * * *  │ 04:17 / 05:17                │ GET  /api/cron/vitfixsignal-purge-cloture│
+#   │ booking-reminders         │ 0 7 * * *   │ 08:00 / 09:00                │ GET  /api/cron/booking-reminder          │
+#   │ devis-reminders           │ 30 7 * * *  │ 08:30 / 09:30                │ GET  /api/cron/devis-reminder            │
+#   │ email-agent-poll          │ 0 8 * * *   │ 09:00 / 10:00                │ POST /api/email-agent/poll               │
+#   └───────────────────────────┴─────────────┴──────────────────────────────┴──────────────────────────────────────────┘
+#
+# vitfixsignal-purge-cloture (07/12/2026) n'était pas un cron de wrangler.toml : c'est la conservation des données de
+# clôture de Vitfix Signal (commentaire adressé au déclarant et raison d'un e-mail non envoyé, effacés 12 mois après
+# la clôture). Minute 17 : hors des heures rondes, où les planifications de GitHub Actions prennent du retard.
 #
 # Secrets requis (GitHub > Settings > Secrets > Actions) :
 #   - CRON_SECRET — doit être identique au secret Worker (`wrangler secret put CRON_SECRET`).
 #     Provisionné le 2026-06-11 (rotation simultanée GitHub + Worker).
 #
 # Retry : uniquement sur les routes idempotentes (health = lecture seule,
-# email-agent-poll = upsert onConflict). PAS de retry HTTP sur referral /
+# email-agent-poll = upsert onConflict, vitfixsignal-purge-cloture = purge
+# rejouable, qui ne trouve plus rien la seconde fois). PAS de retry HTTP sur referral /
 # booking-reminder / devis-reminder : ces routes envoient des emails sans
 # marqueur transactionnel — un retry après échec partiel enverrait des doublons.
 
@@ -31,6 +37,7 @@ on:
   schedule:
     - cron: '0 6 * * *'   # health
     - cron: '0 2 * * *'   # referral
+    - cron: '17 3 * * *'  # vitfixsignal-purge-cloture
     - cron: '0 7 * * *'   # booking-reminders
     - cron: '30 7 * * *'  # devis-reminders
     - cron: '0 8 * * *'   # email-agent-poll
@@ -44,6 +51,7 @@ on:
           - all
           - health
           - referral
+          - vitfixsignal-purge-cloture
           - booking-reminders
           - devis-reminders
           - email-agent-poll
@@ -80,6 +88,24 @@ jobs:
           curl -s https://vitfix.io/api/cron/referral \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             --max-time 120 \
+            --fail-with-body
+
+  vitfixsignal-purge-cloture:
+    name: Vitfix Signal, purge des clôtures de plus de 12 mois (03:17 UTC)
+    if: github.event.schedule == '17 3 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'vitfixsignal-purge-cloture'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger vitfixsignal-purge-cloture cron endpoint
+        # Purge rejouable (aucun e-mail, aucune écriture en double) : nouvelle tentative permise.
+        # Une erreur de la base répond 500 : le job rougit. Migration 20261207 absente : 200, rien à effacer.
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -s https://vitfix.io/api/cron/vitfixsignal-purge-cloture \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            --max-time 120 \
+            --retry 2 --retry-delay 30 \
             --fail-with-body
 
   booking-reminders:
