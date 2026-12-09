@@ -90,6 +90,17 @@
 @media (prefers-reduced-motion: reduce) and (max-width: 1024px){#aj-root aside.sidebar:not(.is-open){transition-delay:0s}}
 
 /*
+ * Flèche des titres de groupe du menu sur téléphone et tablette (décision du 07/12/2026 du référent métier, #955 · c2,
+ * réponse A) : jusqu'à 1024 px, la mise en page tiroir de aj.css passe le titre d'un groupe en bloc (liste « … .nav-group
+ * h6, … {display:block} ») ; sa flèche restait en ligne, collée au libellé, et une flèche en ligne ne tourne pas : ▼ même
+ * replié. Le titre reprend la mise en page de l'ordinateur (flex, flèche au bout de la ligne, déjà déclarée pour toutes les
+ * largeurs dans aj.css) : la flèche est à droite du titre et pointe vers la droite replié, vers le bas déplié. Même
+ * sélecteur, chargé après aj.css : il l'emporte. Rien ne change sur ordinateur (1025 px et plus).
+ * Test : menu-fleche-telephone.test.tsx.
+ */
+@media (max-width: 1024px){#aj-root aside.sidebar .nav-group h6{display:flex}}
+
+/*
  * Bandeau du mode (démonstration / données réelles) au-dessus du voile des fenêtres, à toutes les largeurs : son z-index
  * de 2000 dépassait celui des fenêtres (1000), de la palette ⌘K (--z-cmdk : 600) et du voile du menu
  * (--z-drawer-backdrop : 300). 101 : toujours au-dessus de la barre du haut collante (--z-sticky : 100), sous tous les voiles.
