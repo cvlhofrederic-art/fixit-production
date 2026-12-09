@@ -64,6 +64,29 @@ function messageErreur(erreur: ErreurFormulaireConditions, isPt: boolean): strin
     : 'Choisissez une date à partir d’aujourd’hui et dans les trois ans, ou « Dès maintenant ».'
 }
 
+// En lecture seule, le compte est un invité sans droit sur la fiche de sa société : ce sont les conditions de la
+// société, et il n'a rien à saisir ni à modifier.
+
+/** Aide sous le titre de la carte. */
+function aideConditions(isPt: boolean, lectureSeule: boolean): string {
+  if (lectureSeule) {
+    return isPt
+      ? 'Aparece aos clientes na página pública da sua empresa e nos resultados de pesquisa.'
+      : 'Affiché aux clients sur la fiche de votre société et dans les résultats de recherche.'
+  }
+  return isPt
+    ? 'Aparece aos clientes na sua página pública e nos resultados de pesquisa. O que deixar em branco não é mostrado.'
+    : 'Affiché aux clients sur votre fiche et dans les résultats de recherche. Ce que vous laissez vide n’est pas affiché.'
+}
+
+/** Fiche illisible. */
+function messageLectureImpossible(isPt: boolean, lectureSeule: boolean): string {
+  if (lectureSeule) return isPt ? 'Não foi possível ler as condições da sua empresa.' : 'Impossible de lire les conditions de votre société.'
+  return isPt
+    ? 'Não foi possível ler as suas condições atuais. Recarregue a página antes de as alterar.'
+    : 'Impossible de lire vos conditions actuelles. Rechargez la page avant de les modifier.'
+}
+
 interface ReponseEnregistrement { error?: unknown; code?: unknown; partial?: unknown }
 
 /**
@@ -86,12 +109,17 @@ function messageEchec(statut: number, corps: ReponseEnregistrement, isPt: boolea
   return isPt ? 'Erro ao guardar. Tente novamente.' : 'Erreur lors de la sauvegarde. Réessayez.'
 }
 
-export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDeLaSociete }: {
+export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDeLaSociete, lectureSeule = false }: {
   isV5: boolean
   /** Fiche qui reçoit les conditions (celle de la société pour un compte invité). */
   ficheId?: string
   /** Compte invité dans une société : conditions de la fiche de la société, reçues avec le tableau de bord. */
   conditionsDeLaSociete?: unknown
+  /**
+   * Compte invité sans droit sur la fiche de sa société (Mon profil en lecture seule, SettingsSection) : conditions
+   * affichées, champs grisés, pas de bouton d'enregistrement (le serveur refusait l'envoi).
+   */
+  lectureSeule?: boolean
 }) {
   const isPt = useLocale() === 'pt'
   const langue = isPt ? 'pt' : 'fr'
@@ -184,7 +212,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
   const classeChamp = isV5 ? 'v5-fi' : 'v22-form-input'
   const classeLibelle = isV5 ? 'v5-fl' : 'v22-form-label'
   const dansTroisAns = dateDansTroisAns(aujourdhui)
-  const desactive = !pret || enregistrement || !ficheId
+  const desactive = lectureSeule || !pret || enregistrement || !ficheId
   const libelleEnregistrer = isPt ? '💾 Guardar as condições' : '💾 Enregistrer les conditions'
   const libelleBouton = enregistrement ? `⏳ ${isPt ? 'A guardar…' : 'Enregistrement…'}` : libelleEnregistrer
 
@@ -195,15 +223,11 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <p className="set-toggle-desc" style={{ marginBottom: 12 }}>
-          {isPt
-            ? 'Aparece aos clientes na sua página pública e nos resultados de pesquisa. O que deixar em branco não é mostrado.'
-            : 'Affiché aux clients sur votre fiche et dans les résultats de recherche. Ce que vous laissez vide n’est pas affiché.'}
+          {aideConditions(isPt, lectureSeule)}
         </p>
         {lectureImpossible && (
           <p role="alert" className="set-toggle-desc" style={{ color: '#C62828', marginBottom: 12 }}>
-            {isPt
-              ? 'Não foi possível ler as suas condições atuais. Recarregue a página antes de as alterar.'
-              : 'Impossible de lire vos conditions actuelles. Rechargez la page avant de les modifier.'}
+            {messageLectureImpossible(isPt, lectureSeule)}
           </p>
         )}
 
@@ -346,17 +370,19 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}>
-          <button
-            type="button"
-            onClick={() => { void enregistrer() }}
-            disabled={desactive}
-            className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
-            style={{ opacity: desactive ? 0.5 : 1 }}
-          >
-            {libelleBouton}
-          </button>
-        </div>
+        {!lectureSeule && (
+          <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}>
+            <button
+              type="button"
+              onClick={() => { void enregistrer() }}
+              disabled={desactive}
+              className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
+              style={{ opacity: desactive ? 0.5 : 1 }}
+            >
+              {libelleBouton}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

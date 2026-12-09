@@ -94,10 +94,29 @@ import { GROUPE_IDENTITE, QUALITE_IDENTITE, type GroupeIdentite } from '@/lib/da
  *   code » ; CPCE art. L. 100 ne définit pas « professionnel » et n'y renvoie pas : les reprendre ici est une lecture
  *   par analogie, à vérifier.
  *
- * 🔴 Non établi : l'usage de l'adresse reste libre, valeurs Gestéam du champ « Usage » non relevées ; choix du jeu de
- * coordonnées par compte ou par syndicat (dans Gestéam, la fiche client désigne son jeu de coordonnées ; ici, l'adresse
- * vaut pour l'identité entière) ; parts sociales d'un associé de SCI qui n'est pas lui-même titulaire d'une position
- * (hors champ).
+ * 🔴 Non établi : l'usage de l'adresse reste libre, valeurs Gestéam du champ « Usage » non relevées.
+ * Décision du 30/11/2026 (questions produit, F13) : une adresse est rattachée au syndicat pour lequel le copropriétaire
+ * l'a donnée (AdresseDatee.syndicats ; à la saisie, par défaut celui du dossier en cours, « tous les syndicats »
+ * seulement à sa demande : syndicatsDUneAdresseSaisie), et une notification n'utilise que les adresses données pour ce
+ * syndicat ou pour « tous » (adresseDeNotification, controlerAdresses et controlerAdresseDeNotification, quand
+ * l'appelant donne le syndicat ; sans lui, rien ne change). Fondement : D. 1967 art. 65, relu sur Légifrance le
+ * 02/12/2026 : le copropriétaire notifie son domicile « au syndic », donc au syndic d'un syndicat donné, et la
+ * notification vaut au dernier domicile communiqué « à cet effet ». Les adresses déjà enregistrées sans syndicat
+ * gardent leur effet actuel (personne entière), pour ne bloquer aucun envoi, avec l'alerte « syndicat de communication
+ * à vérifier » avant une notification qui fait courir un délai. À la reprise de Gestéam, on suit le jeu de coordonnées
+ * que la fiche client désigne pour ce syndicat. Tout nouveau chemin de saisie d'une adresse donne le syndicat du
+ * dossier à creerAdresseDatee, ou passe par syndicatsDUneAdresseSaisie : sans l'un ni l'autre, l'adresse serait lue
+ * comme une adresse d'avant la décision, valable pour tout syndicat avec l'alerte (relecture). Champ imbriqué dans
+ * l'identité : aucune version de la base ; écran de saisie : non fait. L'adresse d'un courrier simple (adressePourCourrierSimple) et l'adresse électronique de
+ * notification (voie-notification.ts) ne changent pas.
+ * Décision du 30/11/2026 (questions produit, F14) : les parts sociales d'un associé de SCI restent hors champ : pas de
+ * suivi des parts sociales. L'associé d'une société ordinaire n'est pas copropriétaire : c'est la société qui l'est,
+ * représentée par son représentant légal (representantsLegauxA). Un seul cas compte en copropriété, celui de L. 1965
+ * art. 23, al. 1 (relu sur Légifrance le 02/12/2026) : quand plusieurs lots sont attribués à des personnes qui ont
+ * constitué une société propriétaire de ces lots, « chaque associé participe néanmoins à l'assemblée du syndicat »,
+ * avec les voix du lot dont il a la jouissance. Ce cas est couvert par la position « Associé(e) », rangée en pleine
+ * propriété et comptée dans les participations : si une telle société apparaît, vérifier que chaque associé a sa
+ * position « Associé(e) » sur le lot dont il a la jouissance. Aucun code.
  */
 
 const QUALITES_COPROPRIETE = QUALITE_IDENTITE.copropriete
@@ -126,6 +145,15 @@ export const ORIGINES_ADRESSE = ['coproprietaire', 'transfert_art_6', 'autre'] a
 export type OrigineAdresse = (typeof ORIGINES_ADRESSE)[number]
 const ORIGINES_ADMISES: ReadonlySet<string> = new Set(ORIGINES_ADRESSE)
 
+/**
+ * Décision du 30/11/2026 (questions produit, F13) — « tous les syndicats » : l'adresse vaut pour chaque syndicat où le
+ * copropriétaire a des lots, seulement à sa demande.
+ */
+export const TOUS_LES_SYNDICATS = 'tous'
+
+/** F13 — syndicats (D1) pour lesquels le copropriétaire a donné l'adresse, ou « tous ». */
+export type SyndicatsAdresse = readonly string[] | typeof TOUS_LES_SYNDICATS
+
 /** Adresse postale datée : valable du `du` au `au` INCLUS (au null : sans fin). */
 export interface AdresseDatee {
   id: string
@@ -141,6 +169,12 @@ export interface AdresseDatee {
   communiqueeLe: string | null
   /** J67, R19 — origine de l'adresse ; absente ou null : inconnue (reprise de Gestéam), admise avec une alerte. */
   origine?: OrigineAdresse | null
+  /**
+   * F13 — syndicats pour lesquels l'adresse a été donnée, ou « tous » ; absent ou null : inconnu (adresse enregistrée
+   * avant la décision du 30/11/2026), l'adresse garde son effet pour tout syndicat, avec l'alerte « syndicat de
+   * communication à vérifier » avant une notification.
+   */
+  syndicats?: SyndicatsAdresse | null
 }
 
 /** Représentant légal ou statutaire d'une personne morale, du `du` au `au` INCLUS. */
@@ -196,7 +230,13 @@ function paysDeLAdresse(saisie: string): string {
   return !pays || normaliserTexte(pays) === 'FRANCE' ? 'France' : pays
 }
 
-export function creerAdresseDatee(saisie: AdresseDatee): AdresseDatee {
+/**
+ * Adresse contrôlée et nettoyée. `syndicatDuDossierId` (F13, relecture) : à donner par tout nouveau chemin de saisie ;
+ * une adresse saisie sans rattachement reçoit alors le syndicat du dossier en cours (syndicatsDUneAdresseSaisie). Sans
+ * lui, rien n'est ajouté : une adresse déjà enregistrée sans syndicat garde son effet. Un rattachement saisi, ou null
+ * (inconnu, reprise), n'est jamais remplacé.
+ */
+export function creerAdresseDatee(saisie: AdresseDatee, options: { syndicatDuDossierId?: string } = {}): AdresseDatee {
   const lignes = saisie.lignes.map(nettoyer).filter(Boolean)
   if (lignes.length === 0) throw new Error('Adresse sans ligne (numéro et voie attendus).')
   const ville = nettoyer(saisie.ville)
@@ -210,7 +250,38 @@ export function creerAdresseDatee(saisie: AdresseDatee): AdresseDatee {
   const origine = saisie.origine ?? null
   if (origine !== null && !ORIGINES_ADMISES.has(origine))
     throw new Error(`Origine « ${String(origine)} » de l'adresse « ${saisie.id} » inconnue (${ORIGINES_ADRESSE.join(', ')}).`)
-  return { ...saisie, lignes, codePostal, ville, pays, usage: saisie.usage?.trim() || null }
+  const syndicats =
+    saisie.syndicats === undefined && options.syndicatDuDossierId !== undefined
+      ? syndicatsDUneAdresseSaisie(options.syndicatDuDossierId)
+      : syndicatsDeLAdresse(saisie)
+  return { ...saisie, lignes, codePostal, ville, pays, usage: saisie.usage?.trim() || null, ...(syndicats === undefined ? {} : { syndicats }) }
+}
+
+/** F13 — syndicats contrôlés et nettoyés ; undefined : champ absent (adresse d'avant la décision), laissé absent. */
+function syndicatsDeLAdresse(saisie: Pick<AdresseDatee, 'id' | 'syndicats'>): SyndicatsAdresse | null | undefined {
+  const { syndicats } = saisie
+  if (syndicats === undefined || syndicats === null || syndicats === TOUS_LES_SYNDICATS) return syndicats
+  const prefixe = `Syndicats de l'adresse « ${saisie.id} »`
+  if (!Array.isArray(syndicats)) throw new Error(`${prefixe} : liste de syndicats ou « ${TOUS_LES_SYNDICATS} » attendu (reçu « ${valeurRecue(syndicats)} »).`)
+  if (syndicats.length === 0) throw new Error(`${prefixe} : au moins un syndicat attendu, ou « ${TOUS_LES_SYNDICATS} » à la demande du copropriétaire.`)
+  const ids = syndicats.map((id) => (typeof id === 'string' ? id.trim() : ''))
+  if (ids.some((id) => !id)) throw new Error(`${prefixe} : identifiant de syndicat vide.`)
+  if (ids.includes(TOUS_LES_SYNDICATS))
+    throw new Error(`${prefixe} : « ${TOUS_LES_SYNDICATS} » ne se mêle pas à une liste de syndicats ; le donner seul.`)
+  const doublon = ids.find((id, i) => ids.indexOf(id) !== i)
+  if (doublon !== undefined) throw new Error(`${prefixe} : syndicat « ${doublon} » en double.`)
+  return ids
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F13) — rattachement d'une adresse à sa saisie : par défaut, le syndicat du
+ * dossier en cours ; « tous les syndicats » seulement si le copropriétaire l'a demandé (par exemple un courrier qui vise
+ * tous ses lots).
+ */
+export function syndicatsDUneAdresseSaisie(syndicatDuDossierId: string, options: { tousLesSyndicats?: boolean } = {}): SyndicatsAdresse {
+  const syndicatId = typeof syndicatDuDossierId === 'string' ? syndicatDuDossierId.trim() : ''
+  if (!syndicatId) throw new Error("Rattachement de l'adresse : syndicat du dossier en cours attendu.")
+  return options.tousLesSyndicats === true ? TOUS_LES_SYNDICATS : [syndicatId]
 }
 
 function verifierGroupes(groupes: GroupeIdentite[]): void {
@@ -258,7 +329,7 @@ function caseProfessionnel(valeur: unknown, nom: string): Pick<Identite, 'profes
 export function creerIdentite(saisie: SaisieIdentite): Identite {
   const nom = nettoyer(saisie.nom)
   if (!nom) throw new Error("Nom de l'identité manquant.")
-  const adresses = (saisie.adresses ?? []).map(creerAdresseDatee)
+  const adresses = (saisie.adresses ?? []).map((adresse) => creerAdresseDatee(adresse))
   const ids = adresses.map((a) => a.id)
   const doublon = ids.find((id, i) => ids.indexOf(id) !== i)
   if (doublon !== undefined) throw new Error(`Adresse « ${doublon} » en double.`)
@@ -335,13 +406,39 @@ const comparerCandidates = (a: AdresseDatee, b: AdresseDatee): number =>
 /** J67, R19 : une adresse d'origine « autre » ne sert jamais à notifier (origine inconnue : admise, avec une alerte). */
 const sertANotifier = (a: AdresseDatee): boolean => a.origine !== 'autre'
 
+/** F13 — syndicat de la notification donné par l'appelant ; absent ou null : aucun (comportement d'avant la décision). */
+function syndicatDeLaNotification(syndicatId: string | null | undefined): string | null {
+  if (syndicatId === undefined || syndicatId === null) return null
+  const id = typeof syndicatId === 'string' ? syndicatId.trim() : ''
+  if (!id) throw new Error('Syndicat attendu pour choisir l’adresse de notification (identifiant vide).')
+  return id
+}
+
+/** F13 — syndicats de l'adresse inconnus : adresse enregistrée avant la décision du 30/11/2026. */
+const sansSyndicatConnu = (a: AdresseDatee): boolean => (a.syndicats ?? null) === null
+
+/**
+ * F13 — l'adresse vaut-elle pour la notification de ce syndicat ? Oui si elle a été donnée pour lui ou pour « tous » ;
+ * sans syndicat connu, elle garde son effet actuel (avec une alerte : controlerAdresseDeNotification). Sans syndicat
+ * demandé (null), toute adresse vaut, comme avant la décision.
+ */
+function vautPourLeSyndicat(a: AdresseDatee, syndicatId: string | null): boolean {
+  const syndicats = a.syndicats ?? null
+  return syndicatId === null || syndicats === null || syndicats === TOUS_LES_SYNDICATS || syndicats.includes(syndicatId)
+}
+
 /**
  * Adresses candidates à la notification, la dernière à prendre effet en tête (bornée d'abord à égalité) : celles en
- * cours à la date, ou à défaut les adresses communiquées et déjà closes (`echue`). Jamais une adresse « autre ».
+ * cours à la date, ou à défaut les adresses communiquées et déjà closes (`echue`). Jamais une adresse « autre » ; avec
+ * un syndicat (F13), jamais une adresse donnée pour un autre syndicat seulement.
  */
-function candidatesNotification(identite: Pick<Identite, 'adresses'>, date: string): { candidates: AdresseDatee[]; echue: boolean } {
+function candidatesNotification(
+  identite: Pick<Identite, 'adresses'>,
+  date: string,
+  syndicatId: string | null = null,
+): { candidates: AdresseDatee[]; echue: boolean } {
   verifierDate(date)
-  const communiquees = identite.adresses.filter((a) => sertANotifier(a) && priseDEffet(a) <= date)
+  const communiquees = identite.adresses.filter((a) => sertANotifier(a) && vautPourLeSyndicat(a, syndicatId) && priseDEffet(a) <= date)
   const enCours = communiquees.filter((a) => a.au === null || date <= a.au)
   if (enCours.length > 0) return { candidates: enCours.sort(comparerCandidates), echue: false }
   return { candidates: communiquees.sort(comparerCandidates), echue: communiquees.length > 0 }
@@ -352,10 +449,11 @@ const indiscernables = (a: AdresseDatee, b: AdresseDatee): boolean => priseDEffe
 /**
  * D. 1967 art. 65 al. 2 — adresse postale de notification à la date : la dernière communiquée qui vaut à cette date,
  * à défaut la dernière communiquée, même close ; jamais une adresse d'origine « autre » (J67, R19) ; null si aucune, ou
- * si deux se valent.
+ * si deux se valent. `syndicatId` (décision du 30/11/2026, questions produit, F13) : seules comptent les adresses
+ * données pour ce syndicat ou pour « tous », et celles enregistrées sans syndicat ; absent, toutes les adresses comptent.
  */
-export function adresseDeNotification(identite: Pick<Identite, 'adresses'>, date: string): AdresseDatee | null {
-  return premiereRetenue(candidatesNotification(identite, date).candidates)
+export function adresseDeNotification(identite: Pick<Identite, 'adresses'>, date: string, syndicatId?: string | null): AdresseDatee | null {
+  return premiereRetenue(candidatesNotification(identite, date, syndicatDeLaNotification(syndicatId)).candidates)
 }
 
 /** Première de candidates triées ; null si aucune, ou si les deux premières se valent. */
@@ -380,21 +478,39 @@ export function adressePourCourrierSimple(identite: Pick<Identite, 'adresses'>, 
 }
 
 export interface AnomalieAdresse {
-  code: 'sans_adresse' | 'adresses_concurrentes' | 'adresse_echue' | 'origine_a_verifier' | 'adresse_autre'
+  code: 'sans_adresse' | 'adresses_concurrentes' | 'adresse_echue' | 'origine_a_verifier' | 'adresse_autre' | 'syndicat_a_verifier'
   message: string
 }
 
-/** Sans adresse de notification : les adresses « autre » déjà reçues, écartées (J67, R19), sont nommées. */
-function messageSansAdresse(identite: Pick<Identite, 'adresses'>, date: string): string {
-  const autres = identite.adresses.filter((a) => !sertANotifier(a) && priseDEffet(a) <= date).map((a) => `« ${a.id} »`)
-  if (autres.length === 0) return `Aucune adresse postale communiquée au ${date}.`
-  return `Aucune adresse postale communiquée au ${date} : ${autres.join(', ')} (origine « autre ») ne vaut pas pour notifier (D. 1967 art. 65, al. 2 ; J67, R19).`
+/**
+ * Sans adresse de notification : les adresses « autre » déjà reçues, écartées (J67, R19), sont nommées ; avec un
+ * syndicat (F13), celles données pour un autre syndicat le sont aussi.
+ */
+function messageSansAdresse(identite: Pick<Identite, 'adresses'>, date: string, syndicatId: string | null = null): string {
+  const recues = identite.adresses.filter((a) => priseDEffet(a) <= date)
+  const autres = recues.filter((a) => !sertANotifier(a)).map((a) => `« ${a.id} »`)
+  const ecartees = autres.length === 0 ? [] : [`${autres.join(', ')} (origine « autre ») ne vaut pas pour notifier (D. 1967 art. 65, al. 2 ; J67, R19)`]
+  if (syndicatId !== null) {
+    const ailleurs = recues.filter((a) => sertANotifier(a) && !vautPourLeSyndicat(a, syndicatId)).map((a) => `« ${a.id} »`)
+    if (ailleurs.length > 0)
+      ecartees.push(
+        `${ailleurs.join(', ')} (données pour un autre syndicat) ne valent pas pour notifier au nom de celui-ci (D. 1967 art. 65 ; décision du 30/11/2026, F13)`,
+      )
+  }
+  const pourSyndicat = syndicatId === null ? '' : ` pour le syndicat ${syndicatId}`
+  const debut = `Aucune adresse postale communiquée au ${date}${pourSyndicat}`
+  return ecartees.length === 0 ? `${debut}.` : `${debut} : ${ecartees.join(' ; ')}.`
 }
 
-export function controlerAdresses(identite: Pick<Identite, 'adresses'>, date: string): AnomalieAdresse[] {
-  const { candidates, echue } = candidatesNotification(identite, date)
+/**
+ * Anomalies de l'adresse de notification à la date : aucune adresse, adresses concurrentes, adresse échue. `syndicatId`
+ * (F13) : jugées parmi les adresses qui valent pour ce syndicat ; absent, parmi toutes.
+ */
+export function controlerAdresses(identite: Pick<Identite, 'adresses'>, date: string, syndicatId?: string | null): AnomalieAdresse[] {
+  const syndicat = syndicatDeLaNotification(syndicatId)
+  const { candidates, echue } = candidatesNotification(identite, date, syndicat)
   const [premiere, seconde] = candidates
-  if (!premiere) return [{ code: 'sans_adresse', message: messageSansAdresse(identite, date) }]
+  if (!premiere) return [{ code: 'sans_adresse', message: messageSansAdresse(identite, date, syndicat) }]
   if (seconde && indiscernables(premiere, seconde))
     return [{ code: 'adresses_concurrentes', message: `Adresses « ${premiere.id} » et « ${seconde.id} » concurrentes : préciser laquelle a été communiquée en dernier.` }]
   if (echue)
@@ -409,19 +525,27 @@ export function controlerAdresses(identite: Pick<Identite, 'adresses'>, date: st
 
 /**
  * Contrôle avant une notification : celui de controlerAdresses, et l'alerte « origine à vérifier » quand l'adresse
- * retenue a une origine inconnue (reprise de Gestéam ; J67, R19). Un courrier simple n'en a pas besoin.
+ * retenue a une origine inconnue (reprise de Gestéam ; J67, R19). Un courrier simple n'en a pas besoin. `syndicatId`
+ * (décision du 30/11/2026, questions produit, F13) : le contrôle porte sur les adresses qui valent pour ce syndicat, et
+ * une adresse retenue sans syndicat connu donne l'alerte « syndicat de communication à vérifier » ; absent, ni filtre ni
+ * alerte.
  */
-export function controlerAdresseDeNotification(identite: Pick<Identite, 'adresses'>, date: string): AnomalieAdresse[] {
-  const anomalies = controlerAdresses(identite, date)
-  const retenue = adresseDeNotification(identite, date)
-  if (retenue === null || (retenue.origine ?? null) !== null) return anomalies
-  return [
-    ...anomalies,
-    {
+export function controlerAdresseDeNotification(identite: Pick<Identite, 'adresses'>, date: string, syndicatId?: string | null): AnomalieAdresse[] {
+  const syndicat = syndicatDeLaNotification(syndicatId)
+  const anomalies = controlerAdresses(identite, date, syndicat)
+  const retenue = adresseDeNotification(identite, date, syndicat)
+  if (retenue === null) return anomalies
+  if ((retenue.origine ?? null) === null)
+    anomalies.push({
       code: 'origine_a_verifier',
       message: `Adresse « ${retenue.id} » : origine à vérifier (reprise) ; elle ne vaut pour notifier que si le copropriétaire l'a communiquée à cet effet, ou si elle vient de la notification du transfert de propriété (D. 1967 art. 65, al. 2, et art. 6, al. 2 ; J67, R19).`,
-    },
-  ]
+    })
+  if (syndicat !== null && sansSyndicatConnu(retenue))
+    anomalies.push({
+      code: 'syndicat_a_verifier',
+      message: `Adresse « ${retenue.id} » : syndicat de communication à vérifier ; enregistrée sans syndicat, elle garde son effet, mais elle ne vaut pour notifier au nom du syndicat ${syndicat} que si le copropriétaire l'a communiquée à son syndic à cet effet (D. 1967 art. 65 ; décision du 30/11/2026, F13).`,
+    })
+  return anomalies
 }
 
 /**
@@ -465,11 +589,35 @@ export interface CompteCoproprietaire {
    */
   mandataireCommunId?: string | null
   /**
+   * Décision du 30/11/2026 (questions produit, F85) — liste datée des mandataires communs du compte : pour chacun, la date
+   * de début (accord des indivisaires ou ordonnance du juge), la date de fin et la pièce. Facultatif et non indexé ; absent,
+   * null ou vide : seul l'ancien champ unique mandataireCommunId est lu, comme un mandataire sans dates. Le contrôle d'un
+   * règlement lit le mandataire en place à la date du règlement, et non à la date du contrôle (reglements-fournisseurs.ts,
+   * mandataireCommunA, dont l'en-tête porte la décision). Enregistrement : à brancher.
+   */
+  mandatairesCommuns?: readonly MandataireCommunDate[] | null
+  /**
    * J67, R80 (17/11/2026) — compte démembré (usufruit, nue-propriété) : accord écrit des deux qui désigne la personne à
    * payer (C. civ. art. 1342-2) ; absent ou null : aucun, le remboursement va aux deux ensemble ou il est refusé
    * (reglements-fournisseurs.ts, controlerBeneficiaireCompte). Enregistrement : à brancher.
    */
   accordPaiementDemembrement?: AccordPaiementDemembrement | null
+}
+
+/**
+ * Mandataire commun des indivisaires d'un compte, sur une période (Décision du 30/11/2026, questions produit, F85 ;
+ * L. 1965 art. 23, al. 2 : désigné d'accord entre eux ou, à défaut, par le président du tribunal judiciaire).
+ */
+export interface MandataireCommunDate {
+  identiteId: string
+  /** Ce qui date le début : l'accord des indivisaires, ou l'ordonnance du juge ; null : inconnu (mandataire repris de l'ancien champ unique). */
+  origine: 'accord_indivisaires' | 'ordonnance_juge' | null
+  /** Date de début : celle de l'accord ou de l'ordonnance ; null : inconnue (mandataire repris de l'ancien champ unique). */
+  debut: string | null
+  /** Date de fin, dernier jour compris ; null : en place. */
+  fin: string | null
+  /** Pièce de la désignation (document de la GED) ; null : non rattachée. */
+  documentId: string | null
 }
 
 /** Accord écrit de l'usufruitier et du nu-propriétaire sur la personne qui reçoit les paiements du compte (J67, R80). */

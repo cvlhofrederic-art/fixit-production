@@ -17,6 +17,7 @@ import { retourFactureApresRejet, type FactureAPayer } from '@/lib/administrateu
 import { depuisRetenuesGarantie, reglageParDefaut, selectionnerAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import { creerOperationTravaux, retenueGarantie } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 import {
+  alertesDeductionAuDelaDesLignesDeductibles,
   baseRetourApresRejet,
   creerMarcheTravaux,
   echeancesLiberationGarantie,
@@ -28,15 +29,20 @@ import {
   partsDeductiblesBailleurs,
   partsDeductiblesDeLExercice,
   suiviRetenueMarche,
+  usageFiscalDuLot,
+  USAGES_LOT_FISCAL,
+  usagesDepuisLesLots,
   type ChargesCoproprietaireOperation,
   type ConsignationRetenue,
   type FactureDeLOperation,
   type FactureDuMarche,
+  type LigneDeFactureDuMarche,
   type MarcheTravaux,
   type RestitutionRetenue,
   type SaisieMarcheTravaux,
   type SuiviRetenueMarche,
 } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
+import type { Lot } from '@/lib/administrateur-judiciaire/db/schema'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -599,6 +605,176 @@ describe('part déductible à communiquer aux bailleurs', () => {
     expect(vue.lignes[0].mention).toBe(MENTION_PART_DEDUCTIBLE)
     expect(() => partsDeductiblesDeLExercice({ coproprieteId: COPRO, exerciceId: 'ex-2027', approbation: { date: '', reference: 'R3' } }, [])).toThrow(/exercice approuvé/)
     expect(() => partsDeductiblesDeLExercice({ coproprieteId: 'copro-autre', exerciceId: 'ex-2027', approbation }, [{ marches: [entretien], charges }])).toThrow(/D1/)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F63) — usage du lot selon l’état descriptif : cinq valeurs, saisies par le cabinet', () => {
+  const amelioration = marche({ id: 'm-isolation', deductionFiscaleCentimes: 1_000_000, qualificationFiscale: 'amelioration', tauxRetenuePct: 3 })
+  const entretien = marche({ deductionFiscaleCentimes: 1_000_000, qualificationFiscale: 'reparation_entretien' })
+  const part = (usage: ChargesCoproprietaireOperation['usage']) =>
+    partsDeductiblesBailleurs([amelioration], [{ compteId: 'cp-1', chargesCentimes: 1_000_000, bailleur: true, usage }]).lignes[0]
+
+  it('cinq usages : habitation, professionnel, commercial, mixte, inconnu', () => {
+    expect([...USAGES_LOT_FISCAL]).toEqual(['habitation', 'professionnel', 'commercial', 'mixte', 'inconnu'])
+  })
+
+  it('comportement inchangé : amélioration comptée pour l’habitation, écartée et « à vérifier » pour un lot professionnel (b bis)', () => {
+    expect(part('habitation')).toMatchObject({ partDeductibleCentimes: 1_000_000, partNonDeductibleCentimes: 0, aVerifier: [], mention: MENTION_PART_DEDUCTIBLE })
+    const professionnel = part('professionnel')
+    expect(professionnel).toMatchObject({ partDeductibleCentimes: 0, partNonDeductibleCentimes: 1_000_000 })
+    expect(professionnel.aVerifier).toHaveLength(1)
+    expect(professionnel.aVerifier[0]).toMatch(/Marché m-isolation \(amélioration\) : lot professionnel ou commercial, déductible seulement contre l'amiante ou pour l'accueil des handicapés \(CGI art\. 31, I, 1°, b bis\) ; 10\s000,00\s€ écartés\./)
+  })
+
+  it('lot commercial : même traitement que le lot professionnel, que le b bis vise avec lui', () => {
+    const commercial = part('commercial')
+    expect(commercial).toMatchObject({ partDeductibleCentimes: 0, partNonDeductibleCentimes: 1_000_000 })
+    expect(commercial.aVerifier).toEqual(part('professionnel').aVerifier)
+  })
+
+  it('usage inconnu, ou non renseigné : amélioration comptée et signalée', () => {
+    const inconnu = part('inconnu')
+    expect(inconnu).toMatchObject({ partDeductibleCentimes: 1_000_000, partNonDeductibleCentimes: 0 })
+    expect(inconnu.aVerifier).toEqual([
+      "Marché m-isolation (amélioration) : usage du lot inconnu d'après l'état descriptif de division ou le règlement de copropriété ; le b vise les locaux d'habitation (CGI art. 31, I, 1°, b).",
+    ])
+    for (const usage of [null, undefined]) {
+      expect(part(usage).partDeductibleCentimes).toBe(1_000_000)
+      expect(part(usage).aVerifier).toEqual(["Marché m-isolation (amélioration) : usage du lot non renseigné ; le b vise les locaux d'habitation (CGI art. 31, I, 1°, b)."])
+    }
+  })
+
+  it('lot mixte : non tranché par la décision : amélioration comptée et signalée « à vérifier »', () => {
+    const mixte = part('mixte')
+    expect(mixte).toMatchObject({ partDeductibleCentimes: 1_000_000, partNonDeductibleCentimes: 0 })
+    expect(mixte.aVerifier).toEqual([
+      "Marché m-isolation (amélioration) : lot à usage mixte, à vérifier : le b ne vise que les locaux d'habitation, le b bis n'admet pour la part professionnelle ou commerciale que l'amiante et l'accueil des handicapés (CGI art. 31, I, 1°, b et b bis).",
+    ])
+  })
+
+  it('hors amélioration, l’usage ne change rien ; la mention « à apprécier par le copropriétaire » est gardée', () => {
+    for (const usage of USAGES_LOT_FISCAL) {
+      const [ligne] = partsDeductiblesBailleurs([entretien], [{ compteId: 'cp-1', chargesCentimes: 1_000_000, bailleur: true, usage }]).lignes
+      expect(ligne).toMatchObject({ partDeductibleCentimes: 1_000_000, aVerifier: [] })
+      expect(ligne.mention).toContain("à apprécier par le copropriétaire selon son régime d'imposition")
+    }
+  })
+
+  it('usage hors de la liste : refusé', () => {
+    expect(() => part('bureau' as unknown as 'habitation')).toThrow(/Compte cp-1 : usage du lot « bureau » ; habitation, professionnel, commercial, mixte ou inconnu attendu/)
+  })
+
+  it('le lot porte son usage selon l’état descriptif (champ facultatif, non indexé) : la répartition le lit ; lot sans usage : « inconnu »', () => {
+    const lots: Pick<Lot, 'id' | 'usageEtatDescriptif'>[] = [
+      { id: 'lot-1', usageEtatDescriptif: 'habitation' },
+      { id: 'lot-2', usageEtatDescriptif: 'commercial' },
+      { id: 'lot-3' },
+    ]
+    expect(usageFiscalDuLot(lots[0])).toBe('habitation')
+    expect(usageFiscalDuLot(lots[2])).toBe('inconnu')
+    expect(usageFiscalDuLot({ usageEtatDescriptif: null })).toBe('inconnu')
+    const charges: ChargesCoproprietaireOperation[] = [
+      { compteId: 'cp-1', lotId: 'lot-1', chargesCentimes: 500_000, bailleur: true },
+      { compteId: 'cp-2', lotId: 'lot-2', chargesCentimes: 300_000, bailleur: true },
+      { compteId: 'cp-3', lotId: 'lot-3', chargesCentimes: 200_000, bailleur: true },
+      // Charges du compte, tous lots : aucun lot à lire, l'usage reste celui que l'appelant donne.
+      { compteId: 'cp-4', chargesCentimes: 0, bailleur: true, usage: 'professionnel' },
+      // Lot absent de la liste fournie : rien n'est inventé.
+      { compteId: 'cp-5', lotId: 'lot-9', chargesCentimes: 0, bailleur: true },
+    ]
+    const avecUsages = usagesDepuisLesLots(charges, lots)
+    expect(avecUsages.map((c) => c.usage ?? null)).toEqual(['habitation', 'commercial', 'inconnu', 'professionnel', null])
+    expect(charges[0].usage).toBeUndefined()
+    const { lignes } = partsDeductiblesBailleurs([amelioration], avecUsages)
+    expect(lignes.map((l) => [l.compteId, l.partDeductibleCentimes, l.aVerifier.length])).toEqual([
+      ['cp-1', 500_000, 0],
+      ['cp-2', 0, 1],
+      ['cp-3', 200_000, 1],
+      ['cp-4', 0, 0],
+      ['cp-5', 0, 0],
+    ])
+  })
+
+  it('en-tête : la question devient la décision ; CGI art. 31 relu le 02/12/2026', () => {
+    const { texte } = enTeteDuModule('travaux-retenue-garantie')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toContain("« Qui qualifie l'usage du lot (habitation, professionnel)")
+    expect(nonEtabli).toContain(
+      "Décision du 30/11/2026 (questions produit, F63) : le cabinet saisit sur le lot son usage tel qu'il ressort de l'état descriptif de division ou du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu)",
+    )
+    const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+    expect(bloc).toContain('la mention « à apprécier par le copropriétaire » est gardée')
+    expect(bloc).toContain('CGI art. 31 relu sur Légifrance le 02/12/2026 (bandeau « En vigueur au 02/12/2026 » ; version en vigueur depuis le 21/02/2026')
+    expect(bloc).toContain('« locaux professionnels et commerciaux »')
+    expect(texte).toContain('lot mixte : comptée et signalée « à vérifier »')
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F64) — déduction du marché comparée aux lignes de facture non marquées « Non déductible »', () => {
+  const avecDeduction = (deductionFiscaleCentimes: number) => marche({ deductionFiscaleCentimes, qualificationFiscale: 'reparation_entretien' })
+  const ligne = (montantTtcCentimes: number, nonDeductible?: boolean, marcheId = 'm1'): LigneDeFactureDuMarche => ({
+    coproprieteId: COPRO,
+    marcheId,
+    montantTtcCentimes,
+    ...(nonDeductible === undefined ? {} : { nonDeductible }),
+  })
+  // 6 000 000 centimes de lignes déductibles (dont une sans marque), 4 000 000 marqués « Non déductible ».
+  const LIGNES = [ligne(3_500_000, false), ligne(2_500_000), ligne(4_000_000, true)]
+
+  it('à l’égalité : aucune alerte', () => {
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_000)], LIGNES)).toEqual([])
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(5_999_999)], LIGNES)).toEqual([])
+  })
+
+  it('un centime au-delà : alerte « déduction du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage', () => {
+    const alertes = alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_001)], LIGNES)
+    expect(alertes).toHaveLength(1)
+    expect(alertes[0]).toMatchObject({
+      code: 'deduction_au_dela_des_lignes_deductibles',
+      gravite: 'avertissement',
+      objetId: 'm1',
+      fondement: null,
+      aConfirmer: true,
+    })
+    expect(alertes[0].message).toMatch(
+      /^Marché m1 : déduction du marché supérieure aux lignes déductibles : à vérifier \(déduction saisie : 60\s000,01\s€ ; lignes de facture non marquées « Non déductible » : 60\s000,00\s€, sur 100\s000,00\s€ facturés\)\.$/,
+    )
+    // Jamais bloquante : ni la création du marché, ni la répartition de la part déductible ne la lisent.
+    expect(alertes.every((a) => a.gravite !== 'bloquant')).toBe(true)
+  })
+
+  it('toutes les lignes marquées « Non déductible » : toute déduction saisie est signalée', () => {
+    const [alerte] = alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(4_000_000, true)])
+    expect(alerte.message).toMatch(/lignes de facture non marquées « Non déductible » : 0,00\s€, sur 40\s000,00\s€ facturés/)
+  })
+
+  it('marché sans déduction, ou sans aucune ligne de facture : rien à comparer', () => {
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(0)], LIGNES)).toEqual([])
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_001)], [])).toEqual([])
+  })
+
+  it('chaque marché se compare à ses seules lignes (même syndicat, D1)', () => {
+    const autre = marche({ id: 'm2', deductionFiscaleCentimes: 1_000_000, qualificationFiscale: 'reparation_entretien' })
+    const lignes = [...LIGNES, ligne(900_000, false, 'm2'), { ...ligne(500_000, false, 'm2'), coproprieteId: 'copro-autre' }]
+    expect(alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(6_000_000), autre], lignes).map((a) => a.objetId)).toEqual(['m2'])
+  })
+
+  it('saisie refusée : montant d’une ligne qui n’est pas en centimes entiers positifs ou nuls', () => {
+    expect(() => alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(12.5)])).toThrow(/Marché m1 : ligne de facture de 12.5 ; centimes entiers positifs ou nuls attendus/)
+    expect(() => alertesDeductionAuDelaDesLignesDeductibles([avecDeduction(1)], [ligne(-1)])).toThrow(/centimes entiers positifs ou nuls/)
+  })
+
+  it('en-tête : la question devient la décision ; le sens de la marque reste à relever', () => {
+    const { texte } = enTeteDuModule('travaux-retenue-garantie')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toContain('doit-elle se rapprocher de la déduction du marché ? »')
+    expect(nonEtabli).not.toContain('(VitFix : non rapprochées)')
+    expect(nonEtabli).toContain(
+      'Décision du 30/11/2026 (questions produit, F64) : pour un marché, la part déductible saisie ne doit pas dépasser le total des lignes de ses factures qui ne sont pas marquées « Non déductible »',
+    )
+    const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+    expect(bloc).toContain('« déduction du marché supérieure aux lignes déductibles : à vérifier », sans aucun blocage')
+    expect(bloc).toContain('le sens de la marque « Non déductible » n\'est pas établi')
   })
 })
 

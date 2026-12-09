@@ -57,9 +57,9 @@ beforeEach(() => {
 })
 
 describe('objet et contenu', () => {
-  it('objet : URGENT en tête quand le déclarant indique une urgence, puis type, copropriété, lot', () => {
-    expect(sujetSignalementQr(signalement(), 'Parc Bois Fictif')).toBe('[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
-    expect(sujetSignalementQr(signalement({ priorite: 'normale' }), 'Parc Bois Fictif')).toBe('[Vitfix Signal] Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
+  it('objet : URGENT en tête si urgence, puis « n° » et le numéro (décision du 07/12/2026), type, copropriété, lot', () => {
+    expect(sujetSignalementQr(signalement(), 'Parc Bois Fictif')).toBe('[Vitfix Signal] URGENT — n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
+    expect(sujetSignalementQr(signalement({ priorite: 'normale' }), 'Parc Bois Fictif')).toBe('[Vitfix Signal] n° 5F2C9A1E — Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
   })
 
   it('le HTML porte les coordonnées, le lieu, la description échappée et le lien du tableau de bord', () => {

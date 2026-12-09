@@ -345,8 +345,24 @@
  * sienne. Écrite avec :where, à la priorité de la remise à zéro (placée après elle, elle l'emporte) : les règles de champ,
  * du sélecteur de contexte des agents et du rôle, comme tout style écrit dans la page, passent devant. Les listes en
  * bouton (select.btn) gardent leur aspect de bouton.
+ *
+ * Champs de saisie voisins (décision du 02/12/2026, page « Suites du 01/12 », point #909 · 4, réponse A ; test :
+ * correctifs-champs-saisie-panneaux.test.tsx) : la même règle habille les champs qui portent la classe
+ * vfx-champ-comme-liste. Elle n'est posée que dans le calculateur de majorité de l'AG élective et la rédaction du dossier
+ * du juge (« Voix pour », « Signataire », « Observations complémentaires »…), où ces champs gardaient l'aspect du
+ * navigateur à côté d'une liste habillée. La grande zone du texte rédigé, affichée après « Rédiger le texte », la porte
+ * aussi, comme la zone des observations (réponses du référent métier du 07/12/2026, #961 · c1, réponse A). Les autres
+ * champs du module ne changent pas.
  */
-#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+#aj-root :where(.vfx-champ-comme-liste),#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+
+/*
+ * Même hauteur que la liste voisine (même décision) : Chrome ajoute 1 px au-dessus et au-dessous du texte d'une liste. Avec
+ * les réglages ci-dessus, un champ d'une ligne fait 40 px et la liste 42 px : les libellés, alignés par le bas dans le
+ * calculateur, seraient décalés de 2 px. Le champ d'une ligne prend 11 px en haut et en bas (42 px, mesuré dans Chrome).
+ * Les zones de texte (plusieurs lignes, sans liste à côté) gardent le remplissage de la liste.
+ */
+#aj-root :where(input.vfx-champ-comme-liste){padding-top:11px;padding-bottom:11px}
 
 /*
  * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation

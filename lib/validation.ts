@@ -7,8 +7,12 @@ import {
   FORMAT_IDENTIFIANT_CABINET_QR, LONGUEUR_MAX_IDENTIFIANT_CABINET_QR, LONGUEUR_MIN_IDENTIFIANT_CABINET_QR, validerIdentifiantCabinetQr,
 } from './vitfixsignal/chemin-cabinet'
 import { batimentDeLaListeQr } from './vitfixsignal/batiments'
+import {
+  COMMENTAIRE_CLOTURE_MAX_QR, estStatutClotureQr, longueurCommentaireClotureQr, nettoyerCommentaireClotureQr,
+} from './vitfixsignal/cloture'
 import { validerDomaineCabinetQr } from './vitfixsignal/gestionnaires'
 import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './vitfixsignal/logo'
+import { ADRESSE_CONSTAT_DDE_MAX, adresseConstatDdeValideQr } from './vitfixsignal/constat-dde/reglage'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
@@ -593,10 +597,27 @@ export const attributionsCoproprieteQrSchema = z.strictObject({
 })
 
 // P1-R7 : { statut } seul (appel actuel) ; statutAttendu facultatif (contrôle de concurrence, 409 conflit_statut).
+// Clôture (décision du 07/12/2026) : prevenirDeclarant (e-mail au déclarant ; absent = faux, les appels d'avant
+// n'envoient rien) et commentaire (texte simple nettoyé, 1 000 caractères au plus, jamais coupé).
+// Les deux ne valent qu'à la clôture (terminee, annulee) ; un commentaire n'existe que pour être envoyé : sans
+// prevenirDeclarant vrai, il est refusé (ce qui est enregistré est toujours ce qui a été adressé au déclarant).
 export const statutSignalementQrSchema = z.strictObject({
   statut: z.enum(STATUTS_SIGNALEMENT_QR_ZOD),
   statutAttendu: z.enum(STATUTS_SIGNALEMENT_QR_ZOD).optional(),
-})
+  prevenirDeclarant: z.boolean().optional(),
+  commentaire: z.string().max(4 * COMMENTAIRE_CLOTURE_MAX_QR).transform(nettoyerCommentaireClotureQr)
+    .refine((c) => longueurCommentaireClotureQr(c) <= COMMENTAIRE_CLOTURE_MAX_QR, `${COMMENTAIRE_CLOTURE_MAX_QR} caractères au plus`)
+    .optional(),
+}).superRefine((corps, ctx) => {
+  if (!estStatutClotureQr(corps.statut)) {
+    if (corps.prevenirDeclarant !== undefined) ctx.addIssue({ code: 'custom', path: ['prevenirDeclarant'], message: 'Réservé à la clôture' })
+    if (corps.commentaire !== undefined) ctx.addIssue({ code: 'custom', path: ['commentaire'], message: 'Réservé à la clôture' })
+    return
+  }
+  if (corps.commentaire && corps.prevenirDeclarant !== true) {
+    ctx.addIssue({ code: 'custom', path: ['commentaire'], message: 'Commentaire sans e-mail au déclarant' })
+  }
+}).transform(({ commentaire, ...reste }) => (commentaire ? { ...reste, commentaire } : reste))
 
 // P1-R9 : ni id ni jeton — l'identifiant de la fiche est tiré par la route et signé dans le lien.
 export const gestionnaireQrSchema = z.strictObject({
@@ -681,6 +702,19 @@ export const logoCabinetQrSchema = z.strictObject({
     .min(Math.ceil(LOGO_OCTETS_MIN_QR / 3) * 4, 'PNG trop court')
     .max(LOGO_BASE64_MAX_QR, 'PNG trop lourd (200 Kio au plus)')
     .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'PNG en base64 attendu'),
+})
+
+// Constat amiable dégât des eaux (décision du 07/12/2026), super admin : réglage complet d'un cabinet. Activer exige
+// l'adresse du cabinet et la déclaration de son accord écrit ; l'adresse tient sur une ligne (10 à 200 caractères).
+export const constatDdeCabinetQrSchema = z.strictObject({
+  active: z.boolean(),
+  logo: z.boolean(),
+  adresse: z.string().max(ADRESSE_CONSTAT_DDE_MAX + 20).transform((v) => v.trim()),
+  accordEcrit: z.boolean().optional().default(false),
+}).superRefine((v, ctx) => {
+  if (!adresseConstatDdeValideQr(v.adresse)) ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse sur une ligne, de 10 à 200 caractères' })
+  if (v.active && v.adresse === '') ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse requise pour activer' })
+  if (v.active && !v.accordEcrit) ctx.addIssue({ code: 'custom', path: ['accordEcrit'], message: 'accord écrit du cabinet requis pour activer' })
 })
 
 // P1-R23 : rattachement définitif ; doublon avec le cabinet (RG-08) refusé sauf confirmation (probable) ou « Ce n'est
