@@ -172,4 +172,34 @@ describe('formulaire BTP — client importé de la base, pays de l’adresse', (
     expect(screen.getByDisplayValue('Lyon')).toBeTruthy()
     await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe('12 rue de la Paix, 69002 Lyon'), { timeout: 5000 })
   })
+
+  // Troisième relecture du 09/12/2026 : la base clients enregistre le pays « France » par défaut
+  // (components/dashboard/ClientsSection.tsx), même sur une fiche sans champs détaillés. Ce pays passait devant celui de
+  // son adresse : « Portugal » disparaissait du document.
+  it('fiche sans champs détaillés au pays « France » par défaut : le pays de son adresse est gardé', async () => {
+    clientsManuels(SOCIETE_PT, [{ id: 'client-manuel-5', name: 'Rui Costa', mainAddress: ADRESSE_SAISIE, country: 'France' }])
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Ana Silva' })
+
+    await importer('Rui Costa')
+
+    expect(champRue().value).toBe('Rua das Flores 12')
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(ADRESSE_SAISIE), { timeout: 5000 })
+  })
+
+  it('bouton « Devis » d’une telle fiche (document prérempli) : le pays de son adresse est gardé', async () => {
+    monter(SOCIETE_PT, { docType: 'devis', clientName: 'Rui Costa', clientAddress: ADRESSE_SAISIE, clientCountry: 'France' })
+
+    expect(champRue().value).toBe('Rua das Flores 12')
+    await waitFor(() => expect(brouillons(SOCIETE_PT)[0]?.clientAddress).toBe(ADRESSE_SAISIE), { timeout: 5000 })
+  })
+
+  it('société française, pays écrit après la ville sans virgule : il n’est écrit qu’une fois', async () => {
+    clientsManuels(SOCIETE_FR, [{ id: 'client-manuel-6', name: 'Rui Costa', mainAddress: 'Rua das Flores 12, 4700-123 Braga - Portugal' }])
+    monter(SOCIETE_FR, { docType: 'devis', clientName: 'Ana Silva' })
+
+    await importer('Rui Costa')
+
+    expect(screen.getByDisplayValue('Braga')).toBeTruthy()
+    await waitFor(() => expect(brouillons(SOCIETE_FR)[0]?.clientAddress).toBe(ADRESSE_SAISIE), { timeout: 5000 })
+  })
 })

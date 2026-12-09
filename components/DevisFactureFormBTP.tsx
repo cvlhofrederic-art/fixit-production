@@ -475,7 +475,9 @@ export default function DevisFactureFormBTP({
   // Document neuf prérempli d'une adresse sur une seule ligne (agenda, Fixy, ancienne fiche client), sans les champs
   // détaillés : elle y est découpée (rue, code postal, ville, pays ; lib/devis-prerempli.ts). Ces champs, obligatoires,
   // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte ; un brouillon enregistré à l'adresse
-  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue.
+  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue. Le pays de cette adresse passe devant celui reçu avec
+  // elle (bouton « Devis » d'une fiche client), que la base clients met à « France » par défaut : il en retirait
+  // « Portugal ».
   const [adresseDecoupee] = useState(() => {
     const init = initialData as Record<string, unknown> | undefined
     const detaillee = ['clientStreet', 'clientFloor', 'clientApartmentNumber', 'clientPostalCode', 'clientCity']
@@ -490,7 +492,7 @@ export default function DevisFactureFormBTP({
   const [clientApartmentNumber, setClientApartmentNumber] = useState((initialData as Record<string, unknown>)?.clientApartmentNumber as string || '')
   const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || adresseDecoupee?.codePostal || '')
   const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || adresseDecoupee?.ville || '')
-  const [clientCountry, setClientCountry] = useState((initialData as Record<string, unknown>)?.clientCountry as string || adresseDecoupee?.pays || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+  const [clientCountry, setClientCountry] = useState(adresseDecoupee?.pays || ((initialData as Record<string, unknown>)?.clientCountry as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
 
   // BTP — composer clientName à partir de prénom+nom (B2C uniquement)
   // Le PDF V3 utilise clientName ; les champs détaillés sont aussi persistés à part pour la base clients
@@ -1392,7 +1394,9 @@ export default function DevisFactureFormBTP({
     setClientApartmentNumber((cAny.apartmentNumber as string) || '')
     setClientPostalCode((cAny.postalCode as string) || decoupee?.codePostal || '')
     setClientCity((cAny.city as string) || decoupee?.ville || '')
-    setClientCountry((cAny.country as string) || decoupee?.pays || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+    // Fiche sans champs détaillés : le pays de son adresse passe devant le sien, que la base clients met à « France »
+    // par défaut (components/dashboard/ClientsSection.tsx) ; il retirait « Portugal » de l'adresse (09/12/2026).
+    setClientCountry(decoupee?.pays || (cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
     // Charger la liste des lieux d'intervention enregistrés pour ce client
     setSelectedClientInterventionAddresses(c.interventionAddresses || [])
     // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)

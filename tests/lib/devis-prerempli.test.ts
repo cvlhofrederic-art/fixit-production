@@ -341,4 +341,30 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
   it.each(['Portugal', ' portugal ', 'France'])('le pays seul n’est pas une adresse : rue vide (%j)', (ligne) => {
     expect(decouperAdresse(ligne)).toEqual(adresse('', '', '', ligne.trim().replace('portugal', 'Portugal')))
   })
+
+  // Troisième relecture du 09/12/2026. Juste après le code postal, seul le pays de ce code est un pays : un autre nom de
+  // pays y est une localité (França, freguesia de Bragança ; Suisse, commune de Moselle), qui disparaissait du document.
+  it.each<[string, ReturnType<typeof adresse>]>([
+    ['Rua do Castelo 3, 5300-591 França', adresse('Rua do Castelo 3', '5300-591', 'França', 'Portugal')],
+    ['1 rue de l’Église, 57340 Suisse', adresse('1 rue de l’Église', '57340', 'Suisse', 'France')],
+    ['Rua X 12, 4700-123 Portugal', adresse('Rua X 12', '4700-123', '', 'Portugal')],
+  ])('nom de pays juste après le code postal : la ville, sauf le pays du code (%s)', (ligne, attendu) => {
+    expect(decouperAdresse(ligne)).toEqual(attendu)
+  })
+
+  // Pays du code postal écrit après la ville sans virgule : retiré de la ville, il y était recomposé une seconde fois
+  // (« …Braga - Portugal, Portugal »). La France, que l'adresse composée n'écrit pas, reste dans la ville.
+  it.each<[string, ReturnType<typeof adresse>]>([
+    ['Rua X 12, 4700-123 Braga - Portugal', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4700-123 Braga – Portugal', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4700-123 Braga — Portugal', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4700-123 Braga-Portugal', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4700-123 Braga Portugal', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4700-123 Braga (Portugal)', adresse('Rua X 12', '4700-123', 'Braga', 'Portugal')],
+    ['Rua X 12, 4400-123 Vila Nova de Gaia', adresse('Rua X 12', '4400-123', 'Vila Nova de Gaia', 'Portugal')],
+    ['2 rue de la Gare, 95700 Roissy en France', adresse('2 rue de la Gare', '95700', 'Roissy en France', 'France')],
+    ['2 rue de la Gare, 95700 Roissy-en-France', adresse('2 rue de la Gare', '95700', 'Roissy-en-France', 'France')],
+  ])('pays du code postal après la ville, sans virgule (%s)', (ligne, attendu) => {
+    expect(decouperAdresse(ligne)).toEqual(attendu)
+  })
 })
