@@ -268,6 +268,24 @@
 @media (max-width: 768px){#aj-root .list-row.vfx-ligne-etat-mandat{grid-template-columns:auto 1fr}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(3){display:none}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(4){grid-column:2;justify-content:flex-start!important}}
 
 /*
+ * Lignes de liste (.list-row) : une pastille de statut n'est plus jamais coupée (décision du 02/12/2026, page « Suites du
+ * 01/12 », #908 · 3 A ; test : lignes-liste-pastilles.test.tsx). Mesuré dans Chrome sur la démonstration (chaque copropriété
+ * choisie, deux demandes du portail fictives), deux sortes de lignes perdaient une pastille au bord droit du panneau :
+ * 1. « Échéances prioritaires » (tableau de bord) : pastille de droite coupée de 320 à 349 px (jusqu'à 30 px), plus à partir
+ *    de 350 px. Laissée à droite, elle ne laissait que 58 à 80 px au texte à 320 px. Sous 350 px, les lignes dont la colonne
+ *    de droite est une pastille passent donc à deux colonnes, comme « État des mandats » ci-dessus : la case vide disparaît,
+ *    la pastille passe sous le texte, alignée sur lui. Mêmes lignes : écrans génériques (aucun déclaré aujourd'hui).
+ * 2. « Doléances », demandes du portail (classe vfx-ligne-demande-portail, posée par DoleancesModule) : leurs détails
+ *    (« Portail · nom », « Nouveau », priorité, statut, copropriété) restaient sur une ligne ; le statut était coupé jusqu'à
+ *    414 px, la date jusqu'à 520 px, et plus loin encore avec un nom plus long. Les détails passent à la ligne, à toutes les
+ *    largeurs : rien ne bouge tant qu'ils tiennent sur une ligne (identique à partir de 800 px avec ces données).
+ * Rien d'autre ne change : « Planning » (rien de coupé), doléances de démonstration (pastilles entières), cockpit (flèche à
+ * droite), « État des mandats » (règle ci-dessus).
+ */
+#aj-root .list-row.vfx-ligne-demande-portail>.info .meta{flex-wrap:wrap}
+@media (max-width: 349px){#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill){grid-template-columns:auto 1fr}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
+
+/*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
  * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
