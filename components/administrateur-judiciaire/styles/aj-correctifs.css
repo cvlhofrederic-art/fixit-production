@@ -383,6 +383,22 @@
 #aj-root :where(input.vfx-champ-comme-liste){padding-top:11px;padding-bottom:11px}
 
 /*
+ * Dossier du juge, rédaction automatique : « Signataire (facultatif) » sous la liste « Document » sur téléphone
+ * (réponses du référent métier du 07/12/2026, #961 · c3, réponse A ; test : redaction-juge-signataire-telephone.test.tsx).
+ * La liste et le champ restaient côte à côte à toutes les largeurs, dans une grille écrite en ligne dans
+ * RedactionAutomatiqueJuge.tsx (deux colonnes d'au moins 220 px). Sur téléphone, le champ du signataire ne se voyait que
+ * sur 29, 84 et 123 px de ses 220 px (320, 375 et 414 px d'écran, mesuré dans Chrome le 07/12/2026) et il cachait la
+ * flèche de la liste, large de 480 px (sa plus longue option), dont 230 visibles à 375 px. La grille passe ici
+ * (classe vfx-grille-document-signataire), identique à partir de 769 px. Sous 769 px, comme dans la simulation montrée
+ * au référent métier (capture 961-2, option A) : une colonne à la largeur du panneau, le champ sous la liste ; chaque
+ * libellé (une grille lui aussi) prend la même colonne, pour que la liste se réduise à la largeur du panneau au lieu de
+ * garder ses 480 px. Les deux tiennent en entier ; le panneau s'allonge d'environ 75 px (375 et 414 px), de 93 px à
+ * 320 px ; aucune page ne défile de côté (mesures de la simulation).
+ */
+#aj-root .vfx-grille-document-signataire{display:grid;gap:10px;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr)}
+@media (max-width: 768px){#aj-root .vfx-grille-document-signataire,#aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}}
+
+/*
  * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
  * proposée d'un relevé analysé…) : 11 px en --navy-300, 5,48:1 sur blanc. Le seuil AA (4,5:1) était déjà tenu, mais la
  * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
