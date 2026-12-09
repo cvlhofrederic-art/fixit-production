@@ -149,6 +149,11 @@ describe('Décision du 08/12/2026 — textes de la rémunération', () => {
     expect(texte).toMatch(/cabinet inscrit sur la liste des administrateurs judiciaires/)
     expect(texte).toMatch(/Cass\. 2e civ\., 12 janv\. 2017, n° 16-12\.536/)
     expect(texte).toMatch(/Cass\. 2e civ\., 28 mars 2019, n° 18-14\.364/)
+    // Vérification de droit du 10/12/2026 : l'arrêt de 2019 écarte un barème indicatif pour un mandat sans tarif, pas le
+    // barème réglementaire de l'arrêté du 8 octobre 2015 (art. 29-1 et mandat ad hoc).
+    expect(texte).not.toMatch(/la rémunération ne se fixe pas par un barème ;/)
+    expect(texte).toMatch(/barème indicatif/)
+    expect(texte).toMatch(/barème de l'arrêté du 8 octobre 2015 reste/)
     expect(texte).toMatch(/ne prouvent pas l'application de R\. 814-27 aux art\. 46 et 47/)
     expect(texte).not.toMatch(/L\. 811-10/)
     expect(texte).toMatch(/Ce n'est pas un avis juridique/)

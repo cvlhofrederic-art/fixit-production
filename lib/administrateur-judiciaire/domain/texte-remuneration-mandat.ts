@@ -27,7 +27,10 @@ import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
  *   civile confié à un administrateur judiciaire, le président n'est pas tenu de procéder selon la procédure de taxe ;
  *   il statue selon les art. 720 et 721 du CPC et seul le premier président connaît du recours. C'est l'appui principal
  *   de la citation « R. 814-27, recours des art. 714 à 718 », et non des art. 704 et suivants ;
- * - 🟢 Cass. 2e civ., 28 mars 2019, n° 18-14.364 (publié au Bulletin) : la rémunération ne se fixe pas par un barème ;
+ * - 🟢 Cass. 2e civ., 28 mars 2019, n° 18-14.364 (publié au Bulletin ; administrateur provisoire d'une indivision) :
+ *   pour un mandat sans tarif (CPC art. 720), le juge statue sur les seuls critères de l'art. 721, pas d'après un
+ *   barème indicatif ; le barème de l'arrêté du 8 octobre 2015 reste celui de l'art. 29-1 et du mandataire ad hoc
+ *   (précision de la vérification de droit du 10/12/2026, arrêt relu sur Légifrance) ;
  * - 🟢 L. 1965 art. 29-1, II (en vigueur depuis le 11/04/2024) : « Les modalités de rémunération de l'administrateur
  *   provisoire sont fixées par décret. » ; D. 1967 art. 61-1-5 (en vigueur depuis le 01/01/2020) : tarif par arrêté
  *   (arrêté du 8 octobre 2015), acomptes annuels fixés par le président, rémunération arrêtée par lui à l'issue de la
