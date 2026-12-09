@@ -14,7 +14,7 @@
 //     (« déjà signalé le … à … »), le risque étant jugé faible pour un problème des parties communes ; un logement
 //     n'est jamais cherché. Le tri reste fait sur created_at.
 
-import { TYPES_PROBLEME, ZONES_COMMUNES, dateLongue } from '@/lib/coproprietaire/textes'
+import { TYPES_PROBLEME, TYPES_PROBLEME_RETIRES, ZONES_COMMUNES, dateLongue } from '@/lib/coproprietaire/textes'
 import type { TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import {
   estStatutOuvertQr, numeroSignalementQr, type LangueSignalementQr, type SignalementSemblableQr,
@@ -111,12 +111,18 @@ export function zonePubliqueQr(zone: string, langue: LangueSignalementQr): strin
   return i >= 0 ? ZONES_COMMUNES[langue][i] : AUTRE_ZONE[langue]
 }
 
-/** Type montré au public : celui de la liste fixe, dans la langue de la page ; le dernier (« Autre ») pour tout le reste. */
+/**
+ * Type montré au public : celui de la liste fixe, dans la langue de la page ; un type retiré de la liste (signalement
+ * plus ancien) de même ; le dernier de la liste (« Autre ») pour tout le reste.
+ */
 export function typePublicQr(type: string, langue: LangueSignalementQr): string {
   const i = indiceDans(TYPES_PROBLEME, type)
   const liste = TYPES_PROBLEME[langue]
+  if (i >= 0) return liste[i]
+  const retire = indiceDans(TYPES_PROBLEME_RETIRES, type)
+  if (retire >= 0) return TYPES_PROBLEME_RETIRES[langue][retire]
   // La liste fixe n'est jamais vide : la chaîne vide n'est qu'une garde de typage.
-  return i >= 0 ? liste[i] : (liste.at(-1) ?? '')
+  return liste.at(-1) ?? ''
 }
 
 /** Colonnes lues pour la recherche : toutes de la migration 20261104 (aucun repli sur une colonne absente à prévoir). */
