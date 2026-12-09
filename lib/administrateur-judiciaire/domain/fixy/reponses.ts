@@ -428,12 +428,12 @@ function repondreCoproOuComptes(intention: IntentionFixy, fiche: Fiche360Copropr
     const suffixePastilles = pastilles ? ` · ${pastilles}` : ''
     const suffixeRg = vue.rg ? ` · RG ${vue.rg}` : ''
     const suffixeTaux = fiche.tauxImpayes == null ? '' : ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)`
-    const pluralDebiteurs = fiche.debiteurs.length > 1 ? 's' : ''
-    const pluralEchues = echues > 1 ? 's' : ''
+    const plurielDebiteurs = fiche.debiteurs.length > 1 ? 's' : ''
+    const plurielEchues = echues > 1 ? 's' : ''
     lignes = [
       `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${suffixeRg}.`,
       `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}${suffixePastilles}.`,
-      `Impayés ${formatEurosReponseFixy(vue.impayes)}${suffixeTaux} · ${fiche.debiteurs.length} débiteur${pluralDebiteurs} · ${echues} échéance${pluralEchues} échue${pluralEchues}.`,
+      `Impayés ${formatEurosReponseFixy(vue.impayes)}${suffixeTaux} · ${fiche.debiteurs.length} débiteur${plurielDebiteurs} · ${echues} échéance${plurielEchues} échue${plurielEchues}.`,
     ]
   }
   return {
