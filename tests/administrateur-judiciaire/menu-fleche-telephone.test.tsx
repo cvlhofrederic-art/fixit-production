@@ -14,7 +14,8 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  *
  * Le vrai Shell est monté sur l'écran « Banque & recouvrement » (#tresorerie), feuilles chargées « à une largeur donnée »
  * (regles-a-largeur.ts). jsdom ne calcule pas la mise en page ni la rotation : ces tests vérifient les déclarations qui
- * s'appliquent au titre et à sa flèche ; l'aspect se vérifie dans un navigateur (captures de la PR).
+ * s'appliquent au titre et à sa flèche, et si un navigateur appliquerait la rotation (rotationAppliquee) ; l'aspect se
+ * vérifie dans un navigateur (captures de la PR).
  */
 
 vi.mock('next/dynamic', () => ({
@@ -111,11 +112,27 @@ function titreCommeSurOrdinateur(titre: HTMLElement): void {
 const ROTATION_REPLIE = /^rotate\(-90deg\)$/
 const ROTATION_DEPLIE = /^rotate\(0(deg)?\)$/
 
+/**
+ * Rotation qu'un navigateur applique à la flèche. Une boîte en ligne (non remplacée) ne se transforme pas : la flèche,
+ * un span sans display déclaré, ne tourne que mise en bloc, ce que fait un titre en flex ou en grille pour ses enfants.
+ * jsdom calcule transform dans tous les cas, même pour une flèche en ligne : « none » quand un navigateur ne l'appliquerait
+ * pas.
+ */
+function rotationAppliquee(fleche: HTMLElement): string {
+  const miseEnBlocParLeTitre = /^(inline-)?(flex|grid)$/.test(getComputedStyle(fleche.parentElement as HTMLElement).display)
+  const enLigne = getComputedStyle(fleche).display === 'inline'
+  return enLigne && !miseEnBlocParLeTitre ? 'none' : getComputedStyle(fleche).transform
+}
+
 describe('menu latéral, flèche des titres de groupe sur téléphone et tablette (#955 · c2)', () => {
   it('sans le correctif, à 375 px : le titre est en bloc, sa flèche reste en ligne et ne tourne pas (constat du 07/12/2026)', async () => {
     feuillesDegroupees(375, SANS_CORRECTIF)
     await monterAvecAgentsReplies()
     for (const titre of titresDeGroupe()) expect(getComputedStyle(titre).display).toBe('block')
+    const flecheReplie = flecheDe(titreDeGroupe('Agents IA'))
+    // La rotation est déclarée (aj.css, sans condition de largeur), mais une flèche en ligne ne tourne pas : ▼ même replié.
+    expect(getComputedStyle(flecheReplie).transform).toMatch(ROTATION_REPLIE)
+    expect(rotationAppliquee(flecheReplie)).toBe('none')
   })
 
   for (const largeur of LARGEURS_TIROIR)
@@ -123,9 +140,9 @@ describe('menu latéral, flèche des titres de groupe sur téléphone et tablett
       feuillesDegroupees(largeur)
       await monterAvecAgentsReplies()
       expect(titresDeGroupe().length).toBeGreaterThan(1)
+      expect(rotationAppliquee(flecheDe(titreDeGroupe('Agents IA')))).toMatch(ROTATION_REPLIE)
+      expect(rotationAppliquee(flecheDe(titreDeGroupe('Mandat judiciaire')))).toMatch(ROTATION_DEPLIE)
       for (const titre of titresDeGroupe()) titreCommeSurOrdinateur(titre)
-      expect(getComputedStyle(flecheDe(titreDeGroupe('Agents IA'))).transform).toMatch(ROTATION_REPLIE)
-      expect(getComputedStyle(flecheDe(titreDeGroupe('Mandat judiciaire'))).transform).toMatch(ROTATION_DEPLIE)
     })
 
   for (const largeur of LARGEURS_ORDINATEUR)
@@ -134,8 +151,8 @@ describe('menu latéral, flèche des titres de groupe sur téléphone et tablett
         feuillesDegroupees(largeur, noms)
         await monterAvecAgentsReplies()
         for (const titre of titresDeGroupe()) titreCommeSurOrdinateur(titre)
-        expect(getComputedStyle(flecheDe(titreDeGroupe('Agents IA'))).transform).toMatch(ROTATION_REPLIE)
-        expect(getComputedStyle(flecheDe(titreDeGroupe('Mandat judiciaire'))).transform).toMatch(ROTATION_DEPLIE)
+        expect(rotationAppliquee(flecheDe(titreDeGroupe('Agents IA')))).toMatch(ROTATION_REPLIE)
+        expect(rotationAppliquee(flecheDe(titreDeGroupe('Mandat judiciaire')))).toMatch(ROTATION_DEPLIE)
         retirerFeuilles()
         cleanup()
       }
