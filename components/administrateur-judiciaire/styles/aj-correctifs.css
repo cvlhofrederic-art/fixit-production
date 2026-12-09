@@ -394,6 +394,11 @@
  * libellé (une grille lui aussi) prend la même colonne, pour que la liste se réduise à la largeur du panneau au lieu de
  * garder ses 480 px. Les deux tiennent en entier ; le panneau s'allonge d'environ 75 px (375 et 414 px), de 93 px à
  * 320 px ; aucune page ne défile de côté (mesures de la simulation).
+ * Limite connue, hors du choix A (téléphone seulement), non traitée ici : à partir de 769 px, chaque libellé garde sa
+ * colonne implicite, que la liste ne laisse pas descendre sous ses 480 px. Quand la colonne de la grille est plus étroite
+ * (de 769 à environ 1 340 px d'écran, environ 460 px à 1 024 px : calcul fait sur les marges des feuilles, non mesuré),
+ * la liste passe sous le champ du signataire, qui peut cacher sa flèche. Signalé au référent métier pour information,
+ * capture à 1 024 px à l'appui (PR #1000).
  */
 #aj-root .vfx-grille-document-signataire{display:grid;gap:10px;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr)}
 @media (max-width: 768px){#aj-root .vfx-grille-document-signataire,#aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}}
