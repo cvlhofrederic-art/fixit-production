@@ -333,6 +333,15 @@ function DashboardPage() {
     handleBlockAgendaFromDevis, uploadDashAttachment, getDashAuthToken,
   } = messaging
 
+  // Échap ferme la visionneuse des photos de la messagerie où que soit le focus : la vignette qui l'ouvre ne le prend
+  // pas, et la visionneuse ne le reçoit pas (son onKeyDown n'agit que si son ✕ a le focus).
+  useEffect(() => {
+    if (!dashMsgFullscreenImg) return
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }
+    globalThis.addEventListener('keydown', surTouche)
+    return () => globalThis.removeEventListener('keydown', surTouche)
+  }, [dashMsgFullscreenImg, setDashMsgFullscreenImg])
+
   // ── Notifications ── (refs to break circular dependency with navigateTo)
   const navigateRef = useRef<(page: string) => void>(() => {})
   const notifCallbacks = useMemo(() => ({
@@ -1939,9 +1948,11 @@ function DashboardPage() {
         />
       )}
 
-      {/* ── Fullscreen Image Viewer (artisan) ── */}
+      {/* ── Visionneuse plein écran des photos de la messagerie (artisan et société BTP). Elle s'ouvre depuis la fenêtre
+          de messagerie et passe au-dessus de son voile (.v22-modal-overlay : z-index 1000 sous #artisan-dashboard-v5,
+          200 sous #artisan-dashboard-v22), sous les fenêtres du nouveau design (1050) et sa palette (1100). ── */}
       {dashMsgFullscreenImg && (
-        <div className="dn-sombre fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
+        <div className="dn-sombre fixed inset-0 bg-black/90 z-[1010] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>
