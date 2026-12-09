@@ -55,6 +55,8 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({ prefetchBTPTables: vi.fn() }))
 vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn(async () => ({ data: [] })) }))
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: vi.fn(async () => []),
+  avoirsEmisHorsBase: vi.fn(() => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))

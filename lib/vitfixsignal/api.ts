@@ -44,13 +44,16 @@ import {
   type DoublonRenduGestionnaireQr, type DoublonRenduQr, type EtatLigneImportQr, type EvenementJournalQr, type FicheGestionnaireDetailQr,
   type FiltreJournalQr, type GestionnaireInconnuImportQr, type GestionnaireQr, type GestionnaireResumeQr, type LangueSignalementQr,
   type LogoCabinetQr, type MessageImportQr, type ResultatImportQr, type SaisieCabinetQr, type SaisieImportQr,
+  type RattacheOuvertQr,
   type SaisieCoproprieteQr, type SaisieGestionCoproprieteQr, type SaisieGestionnaireQr, type SaisieSignalementQr, type SignalementQr,
   type SignalementSemblableQr,
   type StatutSignalementQr, type SuccessionDepartQr, type SuitePageQr, type TableauQr, type VerificationImportQr,
 } from '@/lib/vitfixsignal/types'
 import type { BureauQr, BureauResumeQr } from '@/lib/vitfixsignal/bureaux'
+import type { BilanClotureQr } from '@/lib/vitfixsignal/cloture'
 import { analyserPngQr, base64DepuisOctetsQr, cheminLogoCabinetQr, metaLogoDepuisLigneQr } from '@/lib/vitfixsignal/logo'
 import type { LogoAfficheQr } from '@/lib/vitfixsignal/qr'
+import { HEURE_QR } from '@/lib/vitfixsignal/semblables'
 
 export const URL_API_QR = '/api/vitfixsignal'
 
@@ -59,6 +62,8 @@ export const CODES_METIER_QR = [
   'doublon', 'hors_domaine', 'existe_deja', 'identifiant_pris', 'identifiant_fige', 'domaine_pris', 'sans_cabinet', 'cabinet_fige',
   'a_reverifier', 'deja_confirmee', 'adresse_contestee', 'adresse_reservee', 'domaines_a_renseigner', 'fiche_active', 'fiche_effacee',
   'signalements_presents', 'conflit_statut', 'expire', 'domaine_autre_cabinet',
+  // Clôture (07/12/2026) : passer d'une clôture à l'autre (traité ↔ classé sans suite) sans rouvrir le signalement.
+  'deja_cloture',
   // PR 2 (accès des gestionnaires) : accès déjà ouvert, adresse d'un compte d'un autre espace (jamais converti).
   'deja_ouvert', 'compte_autre_espace',
   // PR 3 (diffusion aux déclarants) : copropriété qui ne peut pas diffuser, personne dans le périmètre, nombre changé
@@ -127,7 +132,10 @@ export type ResultatEnvoiQr =
   | EchecQr
 export type ResultatTableauQr = { ok: true; tableau: TableauQr } | EchecQr
 export type ResultatCoproprieteQr = { ok: true; copropriete: CoproprieteQr } | EchecQr
-export type ResultatStatutQr = { ok: true; statut: StatutSignalementQr; misAJourLe: string } | EchecQr
+/** `cloture` : bilan rendu par une clôture (terminee, annulee) ; absent pour les autres statuts. */
+export type ResultatStatutQr = { ok: true; statut: StatutSignalementQr; misAJourLe: string; cloture?: BilanClotureQr } | EchecQr
+/** `rattaches` : null quand le serveur ne rend pas la liste (serveur ancien) ou qu'elle n'a pas la forme attendue. */
+export type ResultatRattachesQr = { ok: true; ouverts: number; rattaches: RattacheOuvertQr[] | null } | EchecQr
 export type ResultatAdresseQr = { ok: true; adresse: string | null } | EchecQr
 export type ResultatSemblablesQr = { ok: true; semblables: SignalementSemblableQr[] } | EchecQr
 export type ResultatSimpleQr = { ok: true } | EchecQr
@@ -313,16 +321,18 @@ export async function proposerAdresseQr(jeton: string, latitude: number, longitu
   return { ok: true, adresse: typeof adresse === 'string' && adresse.trim() ? adresse.trim() : null }
 }
 
-/** Jour d'une fiche semblable : AAAA-MM-JJ, jamais l'heure du dépôt. */
+/** Jour d'une fiche semblable : AAAA-MM-JJ. */
 const JOUR_QR = /^\d{4}-\d{2}-\d{2}$/
 
-/** Fiche reçue du serveur, gardée seulement si elle a la forme attendue (date = jour seul). */
+/** Fiche reçue du serveur, gardée seulement si elle a la forme attendue (jour AAAA-MM-JJ ; heure HH:MM ou rien). */
 function semblableDepuisCorps(valeur: unknown): SignalementSemblableQr | null {
   if (!valeur || typeof valeur !== 'object') return null
   const v = valeur as Record<string, unknown>
   if (typeof v.numero !== 'string' || !NUMERO_QR.test(v.numero) || !estStatutOuvertQr(v.statut)) return null
   if (typeof v.typeIntervention !== 'string' || typeof v.zone !== 'string' || typeof v.creeLe !== 'string' || !JOUR_QR.test(v.creeLe)) return null
-  return { numero: v.numero, typeIntervention: v.typeIntervention, zone: v.zone, creeLe: v.creeLe, statut: v.statut }
+  // Heure absente ou mal formée (serveur d'avant le 07/12/2026 pendant un déploiement) : le jour seul est montré.
+  const heure = typeof v.heure === 'string' && HEURE_QR.test(v.heure) ? v.heure : ''
+  return { numero: v.numero, typeIntervention: v.typeIntervention, zone: v.zone, creeLe: v.creeLe, heure, statut: v.statut }
 }
 
 /** Signalements déjà faits au même endroit (même copropriété, bâtiment et zone des parties communes). */
@@ -474,19 +484,76 @@ export async function chargerSignalementsCoproprieteQr(
   return { ok: true, signalements: Array.isArray(c.signalements) ? (c.signalements as SignalementQr[]) : [], suite: suiteDepuisCorps(c.suite) }
 }
 
+/** Choix du panneau de clôture (décision du 07/12/2026) : prévenir le déclarant, commentaire facultatif. */
+export interface OptionsClotureQr {
+  prevenirDeclarant: boolean
+  commentaire?: string
+}
+
+function bilanClotureDepuisCorps(v: unknown): BilanClotureQr | null {
+  if (!estObjet(v)) return null
+  return { declarantPrevenu: v.declarantPrevenu === true, rattaches: entier(v.rattaches), rattachesPrevenus: entier(v.rattachesPrevenus) }
+}
+
 /**
  * Statut d'un signalement. `statutAttendu` (PR 2) : le statut affiché à l'écran ; changé entre-temps → 409
  * conflit_statut (exigé pour un gestionnaire, facultatif pour le super admin) ; absent : le corps d'avant.
+ * `cloture` (statuts terminee et annulee seulement) : choix du panneau de clôture. Le commentaire n'est envoyé que
+ * si le déclarant est prévenu (la route refuse un commentaire sans e-mail) ; le bilan de la réponse est rendu.
  */
 export async function changerStatutSignalementQr(
   id: string, statut: StatutSignalementQr, jeton: string | null, fetchImpl: Fetch = fetch, statutAttendu?: StatutSignalementQr,
+  cloture?: OptionsClotureQr,
 ): Promise<ResultatStatutQr> {
+  const commentaire = cloture?.prevenirDeclarant ? (cloture.commentaire ?? '').trim() : ''
+  const corps = {
+    statut,
+    ...(statutAttendu ? { statutAttendu } : {}),
+    ...(cloture ? { prevenirDeclarant: cloture.prevenirDeclarant } : {}),
+    ...(commentaire ? { commentaire } : {}),
+  }
   const r = await appeler(fetchImpl, `${URL_API_QR}/signalements/${segment(id)}`, {
-    method: 'PATCH', headers: entetes(jeton, true), body: JSON.stringify(statutAttendu ? { statut, statutAttendu } : { statut }),
+    method: 'PATCH', headers: entetes(jeton, true), body: JSON.stringify(corps),
   })
   if (!r.ok) return r
-  const s = (r.corps as { signalement?: { statut?: unknown; misAJourLe?: unknown } } | null)?.signalement
-  return { ok: true, statut: (chaine(s?.statut) || statut) as StatutSignalementQr, misAJourLe: chaine(s?.misAJourLe) }
+  const reponse = estObjet(r.corps) ? r.corps : {}
+  const s = reponse.signalement as { statut?: unknown; misAJourLe?: unknown } | undefined
+  const bilan = bilanClotureDepuisCorps(reponse.cloture)
+  return {
+    ok: true, statut: (chaine(s?.statut) || statut) as StatutSignalementQr, misAJourLe: chaine(s?.misAJourLe),
+    ...(bilan ? { cloture: bilan } : {}),
+  }
+}
+
+const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Un rattaché de la liste : identifiant bien formé et cinq textes ; tout autre champ reçu est écarté. Sinon null. */
+function rattacheDepuisCorps(v: unknown): RattacheOuvertQr | null {
+  if (!estObjet(v) || typeof v.id !== 'string' || !FORME_UUID.test(v.id)) return null
+  const { prenom, nom, batiment, etage, numLot } = v
+  if (typeof prenom !== 'string' || typeof nom !== 'string' || typeof batiment !== 'string' || typeof etage !== 'string' || typeof numLot !== 'string') return null
+  return { id: v.id, prenom, nom, batiment, etage, numLot }
+}
+
+/** La liste entière ou rien : un élément inattendu, ou un nombre d'éléments différent de `ouverts`, la rend « non lue ». */
+function rattachesDepuisCorps(v: unknown, ouverts: number): RattacheOuvertQr[] | null {
+  if (!Array.isArray(v) || v.length !== ouverts) return null
+  const liste = v.map(rattacheDepuisCorps)
+  return liste.every((r): r is RattacheOuvertQr => r !== null) ? liste : null
+}
+
+/**
+ * Signalements rattachés à celui-ci et encore ouverts : leur nombre, et la liste de quoi les reconnaître. Réponse sans
+ * nombre : échec (le panneau affiche alors la phrase générale, jamais un « 0 » inventé). Liste absente (serveur
+ * ancien) ou inattendue : `rattaches` null, le nombre reste (le panneau montre la phrase, sans liste).
+ */
+export async function compterRattachesOuvertsQr(id: string, jeton: string | null, fetchImpl: Fetch = fetch): Promise<ResultatRattachesQr> {
+  const r = await appeler(fetchImpl, `${URL_API_QR}/signalements/${segment(id)}/rattaches`, { method: 'GET', headers: entetes(jeton, false) })
+  if (!r.ok) return r
+  const corps = estObjet(r.corps) ? r.corps : {}
+  const ouverts = corps.ouverts
+  if (typeof ouverts !== 'number' || !Number.isInteger(ouverts) || ouverts < 0) return { ok: false, code: 'serveur' }
+  return { ok: true, ouverts, rattaches: rattachesDepuisCorps(corps.rattaches, ouverts) }
 }
 
 // ── Espace d'un cabinet : gestionnaire connecté (PR 2, lot 5) ─────────────────

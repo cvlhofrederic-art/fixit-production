@@ -397,56 +397,18 @@ describe('sans logo : structure identique à celle d’avant le logo (apparence 
     `)
   })
 
-  it('page publique du QR code : enfants de la page et en-tête bleu nuit', () => {
+  it('page publique du QR code : enfants de la page (corps, pied) et titre de niveau 1 lu par les lecteurs d’écran seulement', () => {
     const { container } = render(
       <AppSignalementQr jeton={JETON_QR} copropriete={{ nom: 'Résidence Exemple', adresse: '1 rue Exemple, 13001 Marseille' }} langue="fr" />,
     )
     const page = container.firstChild as HTMLElement
-    expect([...page.children].map((e) => e.tagName)).toEqual(['HEADER', 'MAIN', 'FOOTER'])
-    expect(page.querySelector('header')).toMatchInlineSnapshot(`
-      <header
-        class="bg-[#0D0D0D] px-4 py-5 text-white md:py-7"
+    expect([...page.children].map((e) => e.tagName)).toEqual(['MAIN', 'FOOTER'])
+    expect(page.querySelector('h1')).toMatchInlineSnapshot(`
+      <h1
+        class="sr-only"
       >
-        <div
-          class="mx-auto w-full max-w-2xl"
-        >
-          <p>
-            <span
-              aria-label="Vitfix Signal"
-              class="inline-flex items-baseline gap-[0.3em] whitespace-nowrap leading-none font-[family-name:var(--font-montserrat)] text-[22px] md:text-[27px]"
-              role="img"
-            >
-              <span
-                aria-hidden="true"
-                class="font-black leading-[1]! tracking-[-0.03em] text-white"
-              >
-                <b
-                  class="font-black leading-[1]! text-[#FFD600]"
-                >
-                  VIT
-                </b>
-                FIX
-              </span>
-              <span
-                aria-hidden="true"
-                class="font-extrabold leading-[1]! tracking-[-0.02em] text-white"
-              >
-                Signal
-              </span>
-            </span>
-          </p>
-          <h1
-            class="mt-3 font-[family-name:var(--font-montserrat)] text-2xl font-black leading-[1.15] tracking-[-0.03em] text-white md:text-[32px]"
-          >
-            Résidence Exemple
-          </h1>
-          <p
-            class="mt-1.5 text-base text-[#ECECE8]"
-          >
-            1 rue Exemple, 13001 Marseille
-          </p>
-        </div>
-      </header>
+        Résidence Exemple
+      </h1>
     `)
     expect(screen.getAllByRole('heading', { level: 2, name: TEXTES_SIGNALEMENT_QR.fr.titre }).length).toBeGreaterThan(0)
   })

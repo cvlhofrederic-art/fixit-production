@@ -18,6 +18,7 @@ import {
   type EcritureSolde,
   type VueComptesBancaires,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/comptes-bancaires-vue'
+import { propositionSoldeOuverture } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/solde-ouverture-propose'
 import { PlafondEmploiFondsCabinet } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/PlafondEmploiFondsCabinet'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Field } from '@/components/administrateur-judiciaire/ui/Field'
@@ -43,6 +44,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { refusDeclotureUnParUn } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -65,6 +67,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * Relecture du 02/12/2026 : un seul de ces refus est affiché à la fois ; il nomme le compte, et il est fermé quand on quitte
  * l'écran ou quand on change de copropriété. Décision du 03/12/2026, point #934 · c3 A : il est aussi fermé au clic suivant
  * sur « Enregistrer », dans la fenêtre d'un compte.
+ * Décision du 28/11/2026, #858 · 8, choix A : « Modifier » propose le solde d'ouverture depuis l'ancien solde du premier
+ * relevé importé du compte (solde-ouverture-propose.ts) ; le panneau reçoit pour cela les relevés importés de l'écran.
  */
 
 const MODES = Object.entries(MODES_TENUE_COMPTES) as [ModeTenueComptes, (typeof MODES_TENUE_COMPTES)[ModeTenueComptes]][]
@@ -237,10 +241,18 @@ function AlerteLignesAvantOuverture({ compte, au }: Readonly<{ compte: CompteAff
  * pour un compte clôturé, seule la base locale permet de corriger (retour de relecture du 28/11/2026, texte validé le
  * 01/12/2026, page de validation, point 3). Comptes tous clôturés : déjà nommés en tête du bandeau ; sinon, les
  * comptes clôturés sont nommés à part.
+ * Réponses du référent métier du 07/12/2026, #958 · c2 B : juste après le conseil des comptes actifs, une phrase dit que
+ * « Enregistrer » dans « Modifier » retire le solde illisible quand les deux champs restent vides (décision du 28/11/2026,
+ * #848 · 9 B) ; texte de la simulation validée, espaces insécables dans les guillemets ; « les retire » quand plusieurs
+ * comptes actifs en portent un. Elle vient avant la phrase des comptes clôturés : elle ne vaut que pour les comptes actifs.
  */
 function conseilSoldesOuvertureIllisibles(illisibles: readonly CompteAffiche[]): string {
   const clotures = illisibles.filter((compte) => !compte.actif)
-  const pourActifs = clotures.length < illisibles.length ? ' À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.' : ''
+  const actifs = illisibles.length - clotures.length
+  const retrait =
+    ` « Enregistrer » dans « Modifier » ${actifs > 1 ? 'les' : 'le'} retire` +
+    ' si « Solde d’ouverture » et « au » restent vides.'
+  const pourActifs = actifs > 0 ? ` À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.${retrait}` : ''
   if (clotures.length === 0) return pourActifs
   const sujet = clotures.length > 1 ? 'Comptes clôturés' : 'Compte clôturé'
   const nommes = pourActifs === '' ? '' : ` (${clotures.map(nomDuCompte).join(', ')})`
@@ -477,9 +489,11 @@ export interface ComptesBancairesPanelProps {
   lus: ComptesBancairesLus
   /** Écritures du journal de banque de la copropriété : solde de chaque compte. */
   ecrituresBanque: readonly EcritureSolde[]
+  /** Relevés importés gardés de la copropriété : solde d'ouverture proposé dans « Modifier » (#858 · 8 A). */
+  relevesImportes: readonly ReleveImporte[]
 }
 
-export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<ComptesBancairesPanelProps>) {
+export function ComptesBancairesPanel({ copro, lus, ecrituresBanque, relevesImportes }: Readonly<ComptesBancairesPanelProps>) {
   const [edition, setEdition] = useState<Edition>(null)
   const mandat = useDonneesStore((etat) => etat.mandats.find((candidat) => candidat.id === copro?.mandatId))
   const ecritures = useEcrituresComptes(copro, lus.relire, () => setEdition(null))
@@ -498,6 +512,8 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
   })
   const avertirCompteRecree: CompteBancaireModalProps['avertirCompteRecree'] = (saisie) =>
     avertissementCompteRecree({ ...saisie, comptes: vue.comptes, ecritures: ecrituresBanque, aujourdhui: AUJOURDHUI_ISO })
+  const proposerSoldeOuverture: CompteBancaireModalProps['proposerSoldeOuverture'] = (saisie) =>
+    propositionSoldeOuverture({ ...saisie, comptes: vue.comptes, ecritures: ecrituresBanque, releves: relevesImportes, aujourdhui: AUJOURDHUI_ISO })
   const pret = !!copro && !lus.chargement && !lus.erreur
   const choixMandat: string = mandat?.modeComptesBancaires ?? ''
   const choixInconnu = choixMandat !== '' && !Object.hasOwn(MODES_TENUE_COMPTES, choixMandat)
@@ -625,6 +641,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
           key="nouveau"
           compte={null}
           avertirCompteRecree={avertirCompteRecree}
+          proposerSoldeOuverture={proposerSoldeOuverture}
           onClose={() => setEdition(null)}
           onEnregistrer={(saisie) => ecritures.enregistrer(saisie, null)}
         />
@@ -634,6 +651,7 @@ export function ComptesBancairesPanel({ copro, lus, ecrituresBanque }: Readonly<
           key={edition.compte.id}
           compte={edition.compte}
           avertirCompteRecree={avertirCompteRecree}
+          proposerSoldeOuverture={proposerSoldeOuverture}
           onClose={() => setEdition(null)}
           onEnregistrer={(saisie) => ecritures.enregistrer(saisie, edition.compte)}
         />

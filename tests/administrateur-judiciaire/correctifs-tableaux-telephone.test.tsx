@@ -70,7 +70,7 @@ async function monterComptes(actif = true) {
     ] as unknown as Banque[],
   }
   await act(async () => {
-    render(toast(<ComptesBancairesPanel copro={COPRO} lus={lus} ecrituresBanque={[]} />), { container: racine() })
+    render(toast(<ComptesBancairesPanel copro={COPRO} lus={lus} ecrituresBanque={[]} relevesImportes={[]} />), { container: racine() })
   })
   return screen.getByRole('table', { name: 'Comptes bancaires du mandat' })
 }
