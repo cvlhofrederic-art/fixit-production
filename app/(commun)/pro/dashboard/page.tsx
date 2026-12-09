@@ -31,7 +31,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -47,7 +47,7 @@ import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP }
 import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
-import { ALL_PRO_MODULES, estRoleDeTerrain, peutChangerValidationAuto } from '@/lib/permissions'
+import { ALL_PRO_MODULES, estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
@@ -213,6 +213,10 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true)
   // Société BTP dont la fiche n'a pas pu être lue au chargement : écran « réessayer » au lieu d'une société de secours
   const [ficheSocieteIllisible, setFicheSocieteIllisible] = useState(false)
+  // Fiche de la société réduite à l'en-tête par le serveur (salarié sans droit sur les documents ni sur la fiche) :
+  // décidé une fois, à la lecture. Horaires remet ensuite la présentation dans `artisan` ; Mon profil ne doit pas pour
+  // autant réafficher, vides, les champs que le serveur ne transmet pas à ce compte.
+  const [ficheEnTeteSeulement, setFicheEnTeteSeulement] = useState(false)
   /** Refus du serveur sur l'identité de la société d'un salarié invité : son message, à afficher en plein écran. */
   const [societeIndisponible, setSocieteIndisponible] = useState<string | null>(null)
   const [showAdminBtn, setShowAdminBtn] = useState(false)
@@ -466,12 +470,14 @@ function DashboardPage() {
       }
       // La fiche arrive du serveur en lignes de base brutes ; `id` et `user_id` sont posés juste après.
       const ficheSociete = titulaire.valeur.fiche as unknown as Artisan
-      setArtisan({
+      const identiteSociete: Artisan = {
         ...ficheSociete,
         id: user.id,
         user_id: titulaire.valeur.societeId,
         fiche_societe_id: titulaire.valeur.ficheId,
-      })
+      }
+      setArtisan(identiteSociete)
+      setFicheEnTeteSeulement(estFicheEnTeteSeulement(identiteSociete))
       // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
       // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
       // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
@@ -1372,7 +1378,8 @@ function DashboardPage() {
               saveSettings={saveSettings}
               autoAccept={autoAccept}
               toggleAutoAccept={toggleAutoAccept}
-              validationAutoModifiable={peutChangerValidationAuto(estSousCompteSociete(artisan), proPermissions)}
+              ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)}
+              ficheEnTeteSeulement={ficheEnTeteSeulement}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}
