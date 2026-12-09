@@ -215,4 +215,36 @@ describe('solde d’ouverture proposé dans « Modifier » (propositionSoldeOuve
     // Dernier jour connu du compte clôturé : 02/05/2026, après lui : l'avertissement #934 · c2 le dirait à remplacer.
     expect(proposer({ banques: [cloture, banque('B2')], ecritures: [ecriture('B1', '2026-05-02', 500)] })).toBeNull()
   })
+
+  /**
+   * Arrêté clôturé qui couvre l'ancien solde, sur un compte recréé au même IBAN (#958 · c3 B croisé avec #934 · c2 A et
+   * #958 · c4 A) : sous l'arrêté clôturé, l'avertissement du compte recréé se tait, mais la phrase dit de déclôturer pour
+   * reprendre ce solde. Elle n'est dite que si, l'arrêté déclôturé (il repasse « En cours »), le solde est bien proposé
+   * avec son bouton ; sinon, rien, comme sans arrêté clôturé.
+   */
+  it('compte recréé au même IBAN et arrêté clôturé qui couvre l’ancien solde : rien si, l’arrêté déclôturé, l’avertissement le dirait à remplacer', () => {
+    const banques = [banque('B1', { actif: false }), banque('B2')]
+    const ligneApres = [ecriture('B1', '2026-05-02', 500)]
+    // Un arrêté clôturé au 05/05/2026 : déclôturé, il est en cours au 05/05/2026, et l'avertissement dit de remplacer ce solde.
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-05', 'En cours')] })).toBeNull()
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-05', 'Clôturé')] })).toBeNull()
+    // Arrêté en cours en plus (à abandonner d'abord), ou plusieurs arrêtés clôturés (déclôturés un par un) : de même.
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'En cours')] })).toBeNull()
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-05', 'Clôturé'), arrete('2026-05-31', 'Clôturé')] })).toBeNull()
+  })
+
+  it('compte recréé au même IBAN et arrêté clôturé qui couvre l’ancien solde : proposé sans bouton si, l’arrêté déclôturé, il le serait avec', () => {
+    const banques = [banque('B1', { actif: false }), banque('B2')]
+    const sansBouton = { au: '2026-04-30', texte: `${ORIGINE} ${DECLOTURER('05/05/2026')}`, reprenable: false }
+    // Dernier jour connu du compte clôturé avant l'ancien solde : rien à remplacer.
+    expect(proposer({ banques, ecritures: [ecriture('B1', '2026-04-20', 500)], arretes: [arrete('2026-05-05', 'Clôturé')] })).toMatchObject(sansBouton)
+    // Arrêté au 01/05/2026, avant le dernier jour connu du compte clôturé (02/05/2026) : en cours, l'avertissement se tait
+    // (son conseil serait refusé) et le solde est proposé avec son bouton ; clôturé, il l'est donc sans bouton.
+    const ligneApres = [ecriture('B1', '2026-05-02', 500)]
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-01', 'En cours')] })).toMatchObject({ reprenable: true })
+    expect(proposer({ banques, ecritures: ligneApres, arretes: [arrete('2026-05-01', 'Clôturé')] })).toMatchObject({
+      texte: `${ORIGINE} ${DECLOTURER('01/05/2026')}`,
+      reprenable: false,
+    })
+  })
 })

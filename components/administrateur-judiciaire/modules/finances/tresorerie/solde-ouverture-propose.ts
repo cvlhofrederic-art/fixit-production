@@ -40,7 +40,9 @@ import {
  * 07/12/2026, #958 · c3 B) : il couvre sa date, et « Enregistrer » refuserait ce solde tant qu'il reste clôturé. La
  * proposition est montrée quand même, sans bouton (reprenable faux), et sa seconde phrase dit de déclôturer d'abord cet
  * arrêté (domain/solde-ouverture-compte.ts, couvertureSoldeOuverture). Arrêté clôturé daté avant l'ancien solde : la date
- * elle-même est refusée, rien n'est proposé.
+ * elle-même est refusée, rien n'est proposé. Compte recréé au même IBAN : l'avertissement du compte recréé, muet sous un
+ * arrêté clôturé, est lu sur les arrêtés d'après la déclôture (arretesApresDecloture) ; s'il dirait alors ce solde à
+ * remplacer, rien n'est proposé, comme sans arrêté clôturé (relecture du 09/12/2026).
  */
 
 type ArreteDuCompte = Pick<ArreteRapprochement, 'dateArrete' | 'statut'>
@@ -87,7 +89,10 @@ export function propositionSoldeOuverture({
   // Arrêtés clôturés qui couvrent sa date, seuls à le faire refuser : proposé sans bouton (#958 · c3 B) ; autre refus : rien.
   const couverture = couvertureSoldeOuverture(ouverture, arretes)
   if (couverture === null && refusChangementSoldeOuverture({ avant: null, apres: ouverture, compteActif: true, arretes })) return null
-  if (avertissementCompteRecree({ compteId: compte.id, iban, comptes, ecritures, arretes, aujourdhui, ouvertureAu: ouverture.au })) return null
+  // Compte recréé : lu sur les arrêtés tels qu'ils seront quand ce solde pourra se reprendre (arretesApresDecloture).
+  const arretesALaReprise = couverture === null ? arretes : arretesApresDecloture(couverture)
+  if (avertissementCompteRecree({ compteId: compte.id, iban, comptes, ecritures, arretes: arretesALaReprise, aujourdhui, ouvertureAu: ouverture.au }))
+    return null
   return {
     ...ouverture,
     titre: `Solde d’ouverture proposé : ${eurosArrete(ouverture.centimes)} au ${dateIsoVersFr(ouverture.au)}`,
@@ -96,6 +101,20 @@ export function propositionSoldeOuverture({
       (couverture === null ? '« Reprendre ce solde » remplit les deux champs ; il n’est gardé qu’après « Enregistrer ».' : declotureDAbord(couverture)),
     reprenable: couverture === null,
   }
+}
+
+/**
+ * Arrêtés du compte une fois faite la marche que dit la proposition sans bouton (declotureDAbord) : l'arrêté en cours
+ * abandonné, les arrêtés clôturés qui couvrent sa date déclôturés un par un, chacun abandonné avant de déclôturer le
+ * précédent ; reste le plus ancien d'entre eux, repassé « En cours » (domain/rapprochement-bancaire.ts,
+ * decloturerArrete). Aucun autre arrêté : un arrêté daté avant l'ancien solde ferait refuser sa date
+ * (couvertureSoldeOuverture). L'avertissement du compte recréé est lu sur cet état (relecture du 09/12/2026) : sous un
+ * arrêté clôturé, il se tait toujours, et la phrase pousserait à déclôturer, voire à des abandons définitifs, pour un
+ * solde que l'écran ne proposerait plus (#958 · c4 A : rien quand cet avertissement le dirait aussitôt à remplacer).
+ */
+function arretesApresDecloture({ clotures }: ArretesCouvrants): ArreteDuCompte[] {
+  const plusAncien = clotures.at(-1)
+  return plusAncien === undefined ? [] : [{ dateArrete: plusAncien, statut: 'En cours' }]
 }
 
 /**
