@@ -1,11 +1,13 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ROUTE_SOUS_TITRE, SECTIONS_NAVIGATION } from '@/components/administrateur-judiciaire/shell/nav-config'
 import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
 import { monterShellJudiciaire as monterShell, preparerShellJudiciaire } from '../helpers/shell-judiciaire'
-import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
+import { STYLES, feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 
 /**
  * Groupe replié du menu latéral : il ne montre plus que son titre (ni sous-titres, ni étoiles « favoris », ni entrées),
@@ -229,6 +231,27 @@ describe('menu latéral : aspect de la pastille de la page ouverte (aj-correctif
       expect(style.marginRight).toBe('auto')
       expect(style.flexShrink).toBe('0')
     })
+
+  // Contraste élevé de Windows (forced-colors) : le navigateur remplace le fond par la couleur du système et retire le
+  // halo ; sans règle propre, la pastille se confondrait avec le fond du menu. Elle prend la couleur du texte du système.
+  // jsdom n'évalue pas cette requête : la règle est lue dans la feuille ; l'aspect normal (essais ci-dessus) ne change pas.
+  it('contraste élevé (forced-colors) : la pastille garde un fond visible, couleur du texte du système', () => {
+    const brute = document.createElement('style')
+    brute.textContent = readFileSync(join(STYLES, 'aj-correctifs.css'), 'utf8')
+    document.head.appendChild(brute)
+    const regles = Array.from((brute.sheet as CSSStyleSheet).cssRules)
+      .filter((regle): regle is CSSMediaRule => regle instanceof CSSMediaRule)
+      .filter((regle) => /^\(\s*forced-colors\s*:\s*active\s*\)$/.test(regle.media.mediaText.trim()))
+      .flatMap((regle) => Array.from(regle.cssRules))
+      .filter((regle): regle is CSSStyleRule => regle instanceof CSSStyleRule)
+    brute.remove()
+
+    const pastille = regles.find((regle) => regle.selectorText === '#aj-root .nav-group h6 .nav-pastille-page')
+    expect(pastille, 'règle forced-colors de la pastille').toBeDefined()
+    const style = (pastille as CSSStyleRule).style
+    expect(style.getPropertyValue('forced-color-adjust')).toBe('none')
+    expect(style.getPropertyValue('background-color')).toMatch(/^canvastext$/i)
+  })
 })
 
 describe('menu latéral : rien d’autre ne change', () => {
