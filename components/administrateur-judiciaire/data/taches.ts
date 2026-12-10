@@ -46,7 +46,9 @@ export const DEMO_TACHES: TacheDemo[] = [
     id: 't03',
     role: 'Juridique',
     code: 'TL',
-    title: 'Déposer la requête en prorogation de mission',
+    // Décision du 02/12/2026 (#927 · 5 A) : la requête est déposée depuis le 20/04/2026 (avant : « Déposer la requête en
+    // prorogation de mission »).
+    title: 'Relancer le greffe sur la requête en prorogation',
     basis: 'art. 29-1 L. 1965',
     due: '05/06/2026',
     kind: 'doc',
