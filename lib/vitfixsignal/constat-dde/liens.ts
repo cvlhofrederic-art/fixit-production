@@ -12,8 +12,8 @@
 // Module pur, partagé par le navigateur et le serveur : bornes, schémas des corps, instantané, mesure de taille.
 
 import { z } from 'zod'
-import { contientControleQr } from '@/lib/vitfixsignal/bureaux'
 import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+import { UNE_LIGNE_SANS_CONTROLE_QR } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { partieAutre, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Qui peut être invité à remplir l'autre partie. */
@@ -88,9 +88,12 @@ export function instantanePourLien(valeurs: ValeursSignalEau, partieInvitee: Par
   return Object.fromEntries(Object.entries(valeurs).filter(([cle, valeur]) => !cle.startsWith(prefixe) && !reponseSignatureOuPhoto(cle, valeur)))
 }
 
-/** Le voisin peut toujours être invité ; le syndic seulement quand la fuite vient des parties communes. */
+/**
+ * Le voisin peut toujours être invité ; le syndic seulement quand la fuite vient des parties communes, où il est la
+ * partie B (au nom du syndicat des copropriétaires) : un résident qui se déclare partie B ne peut pas l'inviter.
+ */
 export function roleLienAutorise(role: RoleLienConstatQr, valeurs: ValeursSignalEau): boolean {
-  if (role === 'syndic') return valeurs.origin === 'communes'
+  if (role === 'syndic') return valeurs.origin === 'communes' && partieAutre(valeurs) === 'B'
   return role === 'voisin'
 }
 
@@ -136,7 +139,7 @@ export const creationLienSchema = z.strictObject({
   role: z.enum(ROLES_LIEN_CONSTAT),
   partie: z.enum(PARTIES_SIGNALEAU),
   createurNom: z.string().trim().min(1).max(CREATEUR_NOM_MAX)
-    .refine((v) => !contientControleQr(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }),
+    .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }),
   instantane: valeursSignalEauSchema,
 }).superRefine((v, ctx) => {
   if (v.partie !== partieAutre(v.instantane)) {

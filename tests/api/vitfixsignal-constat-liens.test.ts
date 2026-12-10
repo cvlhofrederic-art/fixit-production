@@ -8,6 +8,9 @@
 //     expire_le = création + 30 jours (cree_le laissé à la base) ; syndic (parties communes) : ligne écrite, jeton non rendu ;
 //   - 403 preuve_invalide | lien_inactif ; 400 invalide | role_refuse ; 409 trop_de_liens ; 413 trop_lourd ; 429 ;
 //   - colonnes ou table du 09/12/2026 absentes : lien_inactif, repli journalisé une fois ; autre erreur : 500, code seul.
+// Correction du 10/12/2026 (relecture, tour 1) : limite des trois liens sûre en cas de créations simultanées (compte
+// relu après l'insertion, ligne retirée au-delà) ; 23514 distingué par le nom de la contrainte (taille → 413, durée →
+// 500) ; expire_le comparé à l'heure de la requête.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -67,23 +70,40 @@ const lienExistant = (signalementId: string, n: number) => ({
   createur_nom: 'Autre', instantane: {}, expire_le: DATE,
 })
 
-/** L'insertion dans la table des liens rend `erreur` (la base refuse la ligne) ; rend la fonction qui rétablit le client. */
-function refuserInsertion(erreur: { code: string; message: string }): () => void {
-  const client = baseQr.client as unknown as { from: (table: string) => Record<string, unknown> }
+/** Requêtes d'une création sur la table des liens, dans l'ordre : compte (0), insertion, compte relu, retrait éventuel. */
+const INSERTION = 1
+const COMPTE_RELU = 2
+const RETRAIT = 3
+
+/**
+ * Appelle `avant(n)` juste avant la n-ième requête sur la table des liens (0 = la première), le temps de poser une
+ * erreur (consommée par cette requête) ou d'ajouter la ligne d'une création concurrente ; rend la fonction qui rétablit
+ * le client.
+ */
+function surLiens(avant: (n: number) => void): () => void {
+  const client = baseQr.client as unknown as { from: (table: string) => unknown }
   const origine = client.from
+  let n = 0
   client.from = (table: string) => {
-    const requete = origine(table)
-    if (table !== TABLE) return requete
-    const inserer = requete.insert as (v: unknown) => unknown
-    requete.insert = (v: unknown) => {
-      inserer(v)
-      baseQr.etat.erreursPonctuelles[TABLE] = erreur
-      return requete
+    if (table === TABLE) {
+      avant(n)
+      n += 1
     }
-    return requete
+    return origine(table)
   }
   return () => { client.from = origine }
 }
+
+/** L'insertion dans la table des liens rend `erreur` (la base refuse la ligne). */
+const refuserInsertion = (erreur: { code: string; message: string; details?: string }) =>
+  surLiens((n) => { if (n === INSERTION) baseQr.etat.erreursPonctuelles[TABLE] = erreur })
+
+/** Message de PostgreSQL pour une contrainte CHECK violée (le détail porte la ligne : jamais au journal). */
+const violation = (contrainte: string) => ({
+  code: '23514',
+  message: `new row for relation "signalements_qr_constat_liens" violates check constraint "${contrainte}"`,
+  details: `Failing row contains (${NOM}, 0600000000).`,
+})
 
 let retablir: (() => void) | null = null
 
@@ -143,11 +163,12 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     expect(Object.keys(ecriture.valeurs as Record<string, unknown>).sort((a, b) => a.localeCompare(b))).toEqual([
       'copropriete_id', 'createur_nom', 'expire_le', 'instantane', 'jeton_empreinte', 'partie', 'role', 'signalement_id', 'suivi_empreinte',
     ])
-    // expire_le = création + 30 jours, un peu en deçà : la contrainte expire_le <= cree_le + 30 jours tient.
+    // expire_le = heure de la requête + 30 jours - 1 minute ; cree_le, posé par la base, ne précède pas l'envoi de la
+    // requête : la contrainte expire_le <= cree_le + 30 jours tient.
     const expire = Date.parse(String(ligne.expire_le))
-    expect(expire).toBeLessThanOrEqual(Date.parse(String(ligne.created_at)) + 30 * JOUR)
-    expect(expire).toBeGreaterThan(avant + 30 * JOUR - 5 * 60_000)
-    expect(expire).toBeLessThanOrEqual(apres + 30 * JOUR)
+    expect(expire).toBeGreaterThanOrEqual(avant + 30 * JOUR - 60_000)
+    expect(expire).toBeLessThanOrEqual(apres + 30 * JOUR - 60_000)
+    expect(expire).toBeLessThanOrEqual(avant + 30 * JOUR)
   })
 
   it('limite de débit par adresse IP, avant toute lecture ; refus → 429, rien lu ni écrit', async () => {
@@ -232,8 +253,65 @@ describe('POST …/constat/liens : refus', () => {
     expect(lignes().filter((l) => l.signalement_id === SIG)).toHaveLength(3)
   })
 
+  it('créations simultanées : compte relu à 4 après l’insertion → 409 trop_de_liens, sa propre ligne retirée', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2))
+    // Une autre création (autre adresse IP) insère sa ligne entre le premier compte (2) et le compte relu.
+    retablir = surLiens((n) => { if (n === COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 3)) })
+    const res = await creer()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'trop_de_liens' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    // Retrait de SA ligne seulement, désignée par son identifiant.
+    const retraits = baseQr.ecrituresDe(TABLE, 'delete')
+    expect(retraits).toHaveLength(1)
+    expect(retraits[0].filtres).toEqual([expect.stringMatching(/^id=eq\.[0-9a-f-]{36}$/)])
+    expect(lignes().map((l) => l.id).sort((a, b) => String(a).localeCompare(String(b)))).toEqual(
+      [lienExistant(SIG, 1).id, lienExistant(SIG, 2).id, lienExistant(SIG, 3).id],
+    )
+    expect(lignes().some((l) => l.createur_nom === NOM)).toBe(false)
+  })
+
+  it('compte relu à 3 (limite atteinte, pas dépassée) → 201, la ligne reste', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1))
+    retablir = surLiens((n) => { if (n === COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 2)) })
+    expect((await creer()).status).toBe(201)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toEqual([])
+    expect(lignes().filter((l) => l.createur_nom === NOM)).toHaveLength(1)
+  })
+
+  it('retrait de sa ligne en trop impossible → 500 serveur, code seul au journal', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2))
+    retablir = surLiens((n) => {
+      if (n === COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 3))
+      if (n === RETRAIT) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée : declarant@exemple.test' }
+    })
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|declarant@exemple/)
+  })
+
+  it('compte relu illisible → 500 serveur ; sa ligne est retirée (jamais un lien au-delà de la limite)', async () => {
+    retablir = surLiens((n) => {
+      if (n === COMPTE_RELU) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée' }
+    })
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toHaveLength(1)
+    expect(lignes()).toEqual([])
+  })
+
   it('syndic alors que la fuite vient de chez le voisin → 400 role_refuse, rien écrit', async () => {
     const res = await creer(corps({ role: 'syndic' }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'role_refuse' })
+    expect(lignes()).toEqual([])
+  })
+
+  it('syndic, parties communes, mais résident en partie B (le syndic serait la partie A) → 400 role_refuse', async () => {
+    const res = await creer(corps({ role: 'syndic', partie: 'A', instantane: { origin: 'communes', me: 'B', b_nom: NOM } }))
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'role_refuse' })
     expect(lignes()).toEqual([])
@@ -258,12 +336,36 @@ describe('POST …/constat/liens : refus', () => {
     expect((await creer(corps({ instantane: instantaneDeTaille(20_000) }))).status).toBe(201)
   })
 
-  it('taille refusée par la base (23514) → 413 trop_lourd, jamais 500 ; code seul au journal', async () => {
-    retablir = refuserInsertion({ code: '23514', message: 'violates check constraint "signalements_qr_constat_liens_instantane_taille" Résident Exemple' })
+  it('taille refusée par la base (23514, contrainte de taille) → 413 trop_lourd, jamais 500 ; rien de la ligne au journal', async () => {
+    retablir = refuserInsertion(violation('signalements_qr_constat_liens_instantane_taille'))
     const res = await creer()
     expect(res.status).toBe(413)
     expect(await res.json()).toEqual({ error: 'trop_lourd' })
     expect(lignes()).toEqual([])
+    expect(texteJournalServeurQr()).not.toMatch(/Résident Exemple|0600000000|Failing row|new row/)
+  })
+
+  it.each([
+    ['durée (expire_le au-delà de cree_le + 30 jours)', 'signalements_qr_constat_liens_duree'],
+    ['autre contrainte', 'signalements_qr_constat_liens_role_valeurs'],
+  ])('23514 sur la contrainte %s → 500 serveur, journalisé avec son nom, rien de la ligne', async (_cas, contrainte) => {
+    retablir = refuserInsertion(violation(contrainte))
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(lignes()).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => {
+      const contexte = c[1] as { code?: string; contrainte?: string } | undefined
+      return contexte?.code === '23514' && contexte.contrainte === contrainte
+    })).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/Résident Exemple|0600000000|Failing row|new row/)
+  })
+
+  it('23514 sans nom de contrainte reconnu → 500 serveur, contrainte « inconnue » au journal', async () => {
+    retablir = refuserInsertion({ code: '23514', message: 'violation inattendue Résident Exemple' })
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { contrainte?: string } | undefined)?.contrainte === 'inconnue')).toBe(true)
     expect(texteJournalServeurQr()).not.toContain(NOM)
   })
 

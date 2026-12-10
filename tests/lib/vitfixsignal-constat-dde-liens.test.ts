@@ -94,6 +94,13 @@ describe('roleLienAutorise : qui peut être invité', () => {
     expect(roleLienAutorise('syndic', { origin: 'inconnu' })).toBe(false)
     expect(roleLienAutorise('syndic', {})).toBe(false)
     expect(roleLienAutorise('syndic', { origin: 'communes' })).toBe(true)
+    expect(roleLienAutorise('syndic', { origin: 'communes', me: 'A' })).toBe(true)
+  })
+
+  it('le syndic est la partie B des parties communes : résident en partie B → refusé', () => {
+    expect(roleLienAutorise('syndic', { origin: 'communes', me: 'B' })).toBe(false)
+    const communes = choisirOrigineSignalEau(valeursInitialesSignalEau({ adresseImmeuble: '12 rue Fictive', cabinetNom: 'Cabinet Exemple', cabinetAdresse: '' }), 'communes', '2026-12-09')
+    expect(roleLienAutorise('syndic', communes)).toBe(true)
   })
 
   it('le voisin, quelle que soit l’origine', () => {
@@ -134,6 +141,8 @@ describe('creationLienSchema : corps de la création d’un lien', () => {
     ['nom de 121 caractères', { createurNom: 'x'.repeat(121) }],
     ['nom vide', { createurNom: '   ' }],
     ['nom sur deux lignes', { createurNom: 'Résident\nExemple' }],
+    ['nom avec séparateur de ligne Unicode', { createurNom: 'Résident\u2028Exemple' }],
+    ['nom avec séparateur de paragraphe Unicode', { createurNom: 'Résident\u2029Exemple' }],
     ['rôle inconnu', { role: 'gardien' }],
     ['partie inconnue', { partie: 'C' }],
     ['preuve absente', { preuve: undefined }],
