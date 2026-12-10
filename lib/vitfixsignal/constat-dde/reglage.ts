@@ -57,8 +57,13 @@ export interface ConstatDdePageQr extends HabillageSignalEauQr {
 }
 
 const dateOuNull = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
-/** Couleur lue : « #rrggbb » seulement, sinon null (rien d'autre n'atteint le style de la page). */
-const couleurOuNull = (v: unknown): string | null => (typeof v === 'string' && FORMAT_COULEUR_SIGNALEAU.test(v) ? v : null)
+/**
+ * Couleur de l'outil : « #rrggbb » ou null (couleur par défaut) ; rien d'autre n'atteint le style de la page. Seule
+ * copie de la règle : ligne lue en base, réponse de la fonction SQL (route du réglage), corps reçu par l'écran.
+ */
+export const couleurOuNullQr = (v: unknown): v is string | null => v === null || (typeof v === 'string' && FORMAT_COULEUR_SIGNALEAU.test(v))
+/** Couleur lue en base : toute autre valeur vaut la couleur par défaut. */
+const couleurLue = (v: unknown): string | null => (couleurOuNullQr(v) ? v : null)
 
 /**
  * Réglage d'après une ligne de signalements_qr_cabinets (colonnes du réglage) ; colonnes Signal'Eau absentes de la
@@ -71,8 +76,8 @@ export function reglageConstatDdeDepuisLigneQr(ligne: Readonly<Record<string, un
   return {
     active: activeLe !== null, activeLe, logo: logoLe !== null, logoLe,
     adresse: typeof ligne.constat_dde_adresse === 'string' ? ligne.constat_dde_adresse : '',
-    couleurPrincipale: couleurOuNull(ligne.constat_dde_couleur_principale),
-    couleurAccent: couleurOuNull(ligne.constat_dde_couleur_accent),
+    couleurPrincipale: couleurLue(ligne.constat_dde_couleur_principale),
+    couleurAccent: couleurLue(ligne.constat_dde_couleur_accent),
     lien: lienLe !== null, lienLe,
   }
 }

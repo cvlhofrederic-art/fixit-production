@@ -21,9 +21,8 @@
 //     dans la console.
 
 import {
-  FORMAT_JETON_LIEN_CONSTAT, ROLES_LIEN_CONSTAT, type RoleLienConstatQr,
-} from '@/lib/vitfixsignal/constat-dde/liens'
-import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+  FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/formes'
 import type { ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Préfixe de toutes les clés de l'outil. */
@@ -68,18 +67,13 @@ export interface BrouillonConstatDde {
   lien: LienBrouillonConstatDde | null
 }
 
-const estSignature = (cle: string, valeur: unknown): boolean =>
-  cle === 'sig' || cle === 'signature' || (typeof valeur === 'string' && valeur.startsWith('data:image/'))
-
-/** Réponses sans aucune signature (clés « sig » et « signature », images « data:image/ ») ; ne modifie pas l'original. */
-function sansSignatures(valeurs: ValeursSignalEau): ValeursSignalEau {
-  const sortie: Record<string, string | boolean | readonly string[]> = {}
-  for (const [cle, valeur] of Object.entries(valeurs)) {
-    if (estSignature(cle, valeur)) continue
-    sortie[cle] = Array.isArray(valeur) ? valeur.filter((v: string) => !estSignature('', v)) : valeur
-  }
-  return sortie
-}
+/**
+ * Réponses sans aucune signature ni photo : règle de l'instantané d'un lien (reponseSignatureOuPhoto, formes.ts) ; une
+ * liste qui porte un fichier embarqué n'est pas gardée. Ne modifie pas l'original ; Object.fromEntries pose chaque clé
+ * comme une propriété propre (une clé « __proto__ » ne change pas le prototype de l'objet rendu).
+ */
+const sansSignatures = (valeurs: ValeursSignalEau): ValeursSignalEau =>
+  Object.fromEntries(Object.entries(valeurs).filter(([cle, valeur]) => !reponseSignatureOuPhoto(cle, valeur)))
 
 /** Réponses lues : valeurs de forme string, boolean ou liste de strings seulement ; null sinon. */
 function lireValeurs(brut: unknown): ValeursSignalEau | null {

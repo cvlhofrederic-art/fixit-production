@@ -17,10 +17,13 @@
 // code, ni le cabinet. Vérification par crypto.subtle.verify (comparaison à temps constant) ; une forme fausse est
 // refusée par une regex sans retour arrière (classes de longueur fixe) AVANT tout calcul.
 //
-// Module sans dépendance serveur (Web Crypto seulement) : route de dépôt, routes à venir (lien, devis), tests ; le
-// navigateur n'en importe que FORMAT_PREUVE_CONSTAT_QR (lib/vitfixsignal/api.ts).
+// Module sans dépendance serveur (Web Crypto seulement) : route de dépôt, routes du lien et du devis, tests. Le
+// navigateur ne l'importe pas : la forme d'une preuve vit dans lib/vitfixsignal/constat-dde/formes.ts (sans import),
+// rendue ici sous le même nom.
 
 import { cleHmacHkdfQr, secretCourantLiensQr } from '@/lib/vitfixsignal/cle-hkdf'
+import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/formes'
+import { FORMAT_UUID_QR, depuisHexQr, enHexQr } from '@/lib/vitfixsignal/hex'
 import type { EnvVitfixSignalQr } from '@/lib/vitfixsignal/variables'
 
 /** Durée de validité d'une preuve, depuis le dépôt du signalement. */
@@ -29,17 +32,11 @@ export const VALIDITE_PREUVE_CONSTAT_JOURS = 30
 /** Contexte HKDF de la clé des preuves (distinct de celui des liens de désinscription). */
 const INFO_HKDF_PREUVE_CONSTAT = 'vitfixsignal-constat-preuve-v1'
 
-/**
- * Forme d'une preuve : deux UUID en minuscules, l'expiration (10 chiffres) et le HMAC (64 hex), séparés par des points.
- * Classes de longueur fixe, aucun quantificateur imbriqué : aucun retour arrière possible.
- */
-export const FORMAT_PREUVE_CONSTAT_QR =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d{10}\.[0-9a-f]{64}$/
+export { FORMAT_PREUVE_CONSTAT_QR }
 
 /** Longueur exacte d'une preuve : 36 + 1 + 36 + 1 + 10 + 1 + 64. */
 const LONGUEUR_PREUVE_CONSTAT = 149
 
-const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EXPIRATION_10_CHIFFRES = /^\d{10}$/
 const JOUR_S = 86_400
 const encodeur = new TextEncoder()
@@ -48,18 +45,10 @@ const encodeur = new TextEncoder()
 const message = (signalementId: string, coproprieteId: string, expiration: string) =>
   encodeur.encode(JSON.stringify(['v1', signalementId, coproprieteId, expiration]))
 
-const enHex = (octets: ArrayBuffer) => Array.from(new Uint8Array(octets), (o) => o.toString(16).padStart(2, '0')).join('')
-
-function depuisHex(hex: string) {
-  const octets = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < octets.length; i++) octets[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  return octets
-}
-
 /** Identifiant de la base en minuscules ; TypeError s'il n'a pas la forme d'un UUID (rien d'autre n'entre dans la preuve). */
 function uuidExige(id: string): string {
   const minuscules = id.toLowerCase()
-  if (!FORMAT_UUID.test(minuscules)) throw new TypeError('[preuve-constat] identifiant hors format')
+  if (!FORMAT_UUID_QR.test(minuscules)) throw new TypeError('[preuve-constat] identifiant hors format')
   return minuscules
 }
 
@@ -81,7 +70,7 @@ export async function signerPreuveConstatQr(
   if (!EXPIRATION_10_CHIFFRES.test(expiration)) throw new RangeError('[preuve-constat] instant hors limites')
   const cle = await cleHmacHkdfQr(secret, INFO_HKDF_PREUVE_CONSTAT)
   const hmac = await crypto.subtle.sign('HMAC', cle, message(signalementId, coproprieteId, expiration))
-  return `${signalementId}.${coproprieteId}.${expiration}.${enHex(hmac)}`
+  return `${signalementId}.${coproprieteId}.${expiration}.${enHexQr(hmac)}`
 }
 
 /** Preuve dont la signature est bonne et qui n'a pas expiré. */
@@ -111,6 +100,6 @@ export async function verifierPreuveConstatQr(
   // Instant illisible (NaN, infini) : refusé, jamais tenu pour « pas encore expiré ».
   if (!Number.isFinite(maintenant) || maintenant > expireLe) return null
   const cle = await cleHmacHkdfQr(secret, INFO_HKDF_PREUVE_CONSTAT)
-  const valide = await crypto.subtle.verify('HMAC', cle, depuisHex(hmac), message(signalementId, coproprieteId, expiration))
+  const valide = await crypto.subtle.verify('HMAC', cle, depuisHexQr(hmac), message(signalementId, coproprieteId, expiration))
   return valide ? { signalementId, coproprieteId, expireLe } : null
 }

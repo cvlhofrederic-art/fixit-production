@@ -13,7 +13,7 @@
 //   les trois ensemble (couleur null : celle de l'outil). Couleurs normalisées en « #rrggbb » minuscules par le schéma,
 //   contraste revérifié ici (principale ≥ 4,5 et accent ≥ 3 contre le blanc, sinon 400 couleur_illisible), puis écrites
 //   par signalements_qr_regler_constat_signaleau_cabinet (migration 20261209) AVANT le réglage du 07/12/2026 : sans
-//   cette fonction (42883, PGRST202), couleurs ou lien demandés → 409 migration_requise sans rien écrire ; couleurs par
+//   cette fonction (inconnue de PostgreSQL ou de PostgREST), couleurs ou lien demandés → 409 migration_requise sans rien écrire ; couleurs par
 //   défaut et lien éteint → le réglage du 07/12/2026 passe seul. Sans ces trois champs : réglage du 07/12/2026 seul.
 //   La réponse rend ce que la base a enregistré : couleurs et lien rendus par la fonction du 09/12/2026, sinon lus
 //   avant l'écriture (le réglage du 07/12/2026 n'y touche pas). GET et lecture avant écriture : essai complet, jamais la
@@ -30,8 +30,10 @@ import {
   controlerAccesQr, estUuid, lireCabinetQr, reponseErreur, reponseErreurSqlQr, reponseInvalide, reponsePriveeQr, structureAbsenteQr,
   type ControleAccesQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
-import { journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
-import { FORMAT_COULEUR_SIGNALEAU, reglageConstatDdeDepuisLigneQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import {
+  fonctionSignalEauAbsenteQr, journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr,
+} from '@/lib/vitfixsignal/constat-dde/serveur'
+import { couleurOuNullQr, reglageConstatDdeDepuisLigneQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { couleurAccentAcceptableQr, couleurPrincipaleAcceptableQr } from '@/lib/vitfixsignal/constat-dde/couleurs'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
@@ -72,11 +74,6 @@ const habillageLisible = (h: HabillageDemande): boolean =>
   (h.couleurPrincipale === null || couleurPrincipaleAcceptableQr(h.couleurPrincipale))
   && (h.couleurAccent === null || couleurAccentAcceptableQr(h.couleurAccent))
 
-/** Fonction du 09/12/2026 absente (migration 20261209 non appliquée) : inconnue de PostgreSQL (42883) ou de PostgREST. */
-const fonctionSignalEauAbsente = (erreur: ErreurBase): boolean => erreur.code === '42883' || structureAbsenteQr(erreur)
-
-const couleurRendue = (v: unknown): v is string | null => v === null || (typeof v === 'string' && FORMAT_COULEUR_SIGNALEAU.test(v))
-
 /**
  * Couleurs et lien écrits par signalements_qr_regler_constat_signaleau_cabinet (journal cabinet.modifie, jamais une
  * couleur). ligne : ce que la base a enregistré ; null : fonction absente et rien demandé (le réglage du 07/12/2026
@@ -90,7 +87,7 @@ async function ecrireHabillage(
     p_cabinet: cabinet, p_couleur_principale: h.couleurPrincipale, p_couleur_accent: h.couleurAccent, p_lien: h.lien, p_acteur: acteur,
   })
   if (error) {
-    if (fonctionSignalEauAbsente(error)) {
+    if (fonctionSignalEauAbsenteQr(error)) {
       journaliserRepliSignalEauQr(operation, error)
       const demande = h.couleurPrincipale !== null || h.couleurAccent !== null || h.lien
       return demande ? { ok: false, reponse: reponseErreur('migration_requise', 409) } : { ok: true, ligne: null }
@@ -103,7 +100,7 @@ async function ecrireHabillage(
     return { ok: false, reponse: reponseErreurSqlQr(error, operation, { cabinet }) }
   }
   const r = (data ?? null) as Record<string, unknown> | null
-  if (!r || !couleurRendue(r.couleur_principale) || !couleurRendue(r.couleur_accent) || !(r.lien_le === null || typeof r.lien_le === 'string')) {
+  if (!r || !couleurOuNullQr(r.couleur_principale) || !couleurOuNullQr(r.couleur_accent) || !(r.lien_le === null || typeof r.lien_le === 'string')) {
     logger.error(`${CONTEXTE} ${operation} : réponse de la base inattendue`, { cabinet })
     return { ok: false, reponse: reponseErreur('serveur', 500) }
   }

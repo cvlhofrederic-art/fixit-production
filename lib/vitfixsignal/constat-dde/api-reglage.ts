@@ -9,7 +9,7 @@
 // fonction du 09/12/2026 absente alors que des couleurs ou le lien sont demandés).
 
 import { URL_API_QR, codeDepuisReponseQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
-import { FORMAT_COULEUR_SIGNALEAU, type ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import { couleurOuNullQr, type ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 
 /** Codes d'échec : ceux de toutes les routes, et les deux refus propres au réglage des couleurs et du lien. */
 export type CodeReglageConstatDdeQr = CodeErreurQr | 'couleur_illisible' | 'migration_requise'
@@ -41,15 +41,13 @@ function codeEchec(status: number, corps: unknown): CodeReglageConstatDdeQr {
 }
 
 const dateOuNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
-/** Couleur de l'outil : « #rrggbb » ou null (couleur par défaut) ; rien d'autre n'atteint le style de l'écran. */
-const couleurOuNull = (v: unknown): v is string | null => v === null || (typeof v === 'string' && FORMAT_COULEUR_SIGNALEAU.test(v))
 
 function reglageDepuisCorps(v: unknown): ReglageConstatDdeQr | null {
   if (!v || typeof v !== 'object') return null
   const r = v as Record<string, unknown>
   if (typeof r.active !== 'boolean' || typeof r.logo !== 'boolean' || typeof r.adresse !== 'string' || !dateOuNull(r.activeLe) || !dateOuNull(r.logoLe)) return null
   // Couleurs de l'outil et lien d'invitation (plan Signal'Eau du 09/12/2026, tâche 3).
-  if (!couleurOuNull(r.couleurPrincipale) || !couleurOuNull(r.couleurAccent) || typeof r.lien !== 'boolean' || !dateOuNull(r.lienLe)) return null
+  if (!couleurOuNullQr(r.couleurPrincipale) || !couleurOuNullQr(r.couleurAccent) || typeof r.lien !== 'boolean' || !dateOuNull(r.lienLe)) return null
   return {
     active: r.active, activeLe: r.activeLe, logo: r.logo, logoLe: r.logoLe, adresse: r.adresse,
     couleurPrincipale: r.couleurPrincipale, couleurAccent: r.couleurAccent, lien: r.lien, lienLe: r.lienLe,

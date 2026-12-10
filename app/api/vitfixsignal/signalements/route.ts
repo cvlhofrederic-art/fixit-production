@@ -259,7 +259,8 @@ async function preuveConstatDuDepotQr(
   try {
     const cabinetId = await cabinetDeCoproprieteQr(coproprieteId)
     if (!cabinetId) return null
-    const lecture = await lireReglageConstatDdeQr(cabinetId)
+    // Seul « active » compte ici : l'absence des colonnes du 09/12/2026, une fois constatée, n'est pas redemandée.
+    const lecture = await lireReglageConstatDdeQr(cabinetId, { memoire: true })
     if (!lecture.ok) {
       if (structureAbsenteQr(lecture.erreur)) journaliserRepliConstatDdeQr(operation, lecture.erreur)
       else logger.error(`${CONTEXTE} ${operation} : réglage du cabinet non lu`, { code: lecture.erreur.code, signalement: signalementId })

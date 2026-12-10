@@ -142,7 +142,7 @@ export const TEXTES_CONSTAT_DDE = {
   reglage: {
     bouton: 'Constat dégât des eaux',
     titre: 'Constat amiable dégât des eaux — {cabinet}',
-    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. Sans le lien, l’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
+    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. Sans le lien, rien n’est envoyé au cabinet. Seule une demande de devis, si le résident la fait, part à Vitfix. La proposition n’existe que sur les pages en français.',
     chargement: 'Chargement du réglage…',
     indisponible: 'Ce réglage n’est pas encore disponible : la base de données n’a pas reçu sa mise à jour.',
     active: 'Proposition activée le {date}',

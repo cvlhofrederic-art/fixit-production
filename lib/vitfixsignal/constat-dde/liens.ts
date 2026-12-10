@@ -12,18 +12,19 @@
 // Module pur, partagé par le navigateur et le serveur : bornes, schémas des corps, instantané, mesure de taille.
 
 import { z } from 'zod'
-import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+import {
+  FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, PREUVE_LONGUEUR_MAX, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto,
+  type RoleLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/formes'
 import { UNE_LIGNE_SANS_CONTROLE_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 import { partieAutre, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
-/** Qui peut être invité à remplir l'autre partie. */
-export const ROLES_LIEN_CONSTAT = ['voisin', 'syndic'] as const
-export type RoleLienConstatQr = (typeof ROLES_LIEN_CONSTAT)[number]
+// Formes communes (rôles, jeton, signature ou photo) : lib/vitfixsignal/constat-dde/formes.ts, sans dépendance, pour la
+// page publique ; rendues ici sous les mêmes noms.
+export { FORMAT_JETON_LIEN_CONSTAT, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConstatQr }
 
 /** Validité d'un lien, depuis sa création (contrainte expire_le <= cree_le + 30 jours de la base). */
 export const DUREE_LIEN_CONSTAT_JOURS = 30
-/** Jeton d'un lien et clé de suivi : 32 octets aléatoires en hexadécimal minuscule. */
-export const FORMAT_JETON_LIEN_CONSTAT = /^[0-9a-f]{64}$/
 /** Instantané montré à l'invité : octets du texte du jsonb, au plus (contrainte de la base). */
 export const TAILLE_MAX_INSTANTANE = 20_000
 /** Réponse de l'invité, signature comprise : octets du texte du jsonb, au plus (contrainte de la base). */
@@ -59,8 +60,6 @@ const REPONSES_MAX = 200
 const TEXTE_REPONSE_MAX = 2_000
 const CHOIX_MAX = 20
 const CHOIX_LONGUEUR_MAX = 100
-/** Preuve de signalement : bornée ici ; sa forme et sa signature sont vérifiées par le serveur (403, jamais 400). */
-const PREUVE_LONGUEUR_MAX = 200
 
 /**
  * Moitié isolée d'un caractère hors du plan de base : moitié haute sans moitié basse après elle, ou moitié basse sans
@@ -73,26 +72,6 @@ const DEMI_CARACTERE_ISOLE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\
  * caractère hors du plan de base (JSON invalide pour lui). Sinon la base refuserait la ligne : une erreur 500.
  */
 export const texteStockableQr = (texte: string): boolean => !texte.includes('\u0000') && !DEMI_CARACTERE_ISOLE.test(texte)
-
-/** Champs de l'étape « Signatures » du modèle (« Fait à », « Le ») : du texte, pas une signature. */
-const CHAMPS_ETAPE_SIGNATURES: ReadonlySet<string> = new Set(['sig_lieu', 'sig_date'])
-/**
- * Fichier embarqué (data URL : « data: », un type MIME, puis « ; » ou « , »), quelle que soit la casse ; espaces de
- * tête ignorés. Un texte libre qui commence par « Data : » n'en est pas un.
- */
-const IMAGE_EMBARQUEE = /^\s*data:[a-z-]+\/[a-z0-9.+-]+[;,]/i
-
-/**
- * Réponse qui ressemble à une signature ou à une photo : clé qui la nomme (sig, sigs, sigA, sig_a, signature, photo,
- * photos…, hors des champs « Fait à » et « Le ») ou image embarquée (data URL), seule ou dans une liste.
- */
-export function reponseSignatureOuPhoto(cle: string, valeur: unknown): boolean {
-  const nom = cle.toLowerCase()
-  const nomme = (nom.startsWith('sig') && !CHAMPS_ETAPE_SIGNATURES.has(nom)) || nom.includes('signature') || nom.includes('photo')
-  if (nomme) return true
-  if (typeof valeur === 'string') return IMAGE_EMBARQUEE.test(valeur)
-  return Array.isArray(valeur) && valeur.some((v) => typeof v === 'string' && IMAGE_EMBARQUEE.test(v))
-}
 
 /**
  * Instantané montré à l'invité : toutes les réponses du résident SAUF celles de la partie invitée (clés `a_` ou `b_`)

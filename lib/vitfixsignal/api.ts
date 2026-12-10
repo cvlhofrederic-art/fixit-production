@@ -50,7 +50,7 @@ import {
   type StatutSignalementQr, type SuccessionDepartQr, type SuitePageQr, type TableauQr, type VerificationImportQr,
 } from '@/lib/vitfixsignal/types'
 import type { BureauQr, BureauResumeQr } from '@/lib/vitfixsignal/bureaux'
-import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/formes'
 import type { BilanClotureQr } from '@/lib/vitfixsignal/cloture'
 import { analyserPngQr, base64DepuisOctetsQr, cheminLogoCabinetQr, metaLogoDepuisLigneQr } from '@/lib/vitfixsignal/logo'
 import type { LogoAfficheQr } from '@/lib/vitfixsignal/qr'

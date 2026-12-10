@@ -11,6 +11,7 @@
 
 import { z } from 'zod'
 import { UNE_LIGNE_SANS_CONTROLE_QR, plusieursLignesSansControleQr, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
+import { PREUVE_LONGUEUR_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
 import { texteSansInvisiblesQr, texteStockableQr } from '@/lib/vitfixsignal/constat-dde/liens'
 
 export const DEVIS_NOM_MAX = 120
@@ -22,7 +23,6 @@ export const DEVIS_DOMMAGES_MAX = 1000
 export const DEVIS_ASSUREUR_MAX = 120
 export const DEVIS_CONTRAT_MAX = 60
 /** Preuve de signalement : bornée ici ; sa forme et sa signature sont vérifiées par le serveur (403, jamais 400). */
-const PREUVE_LONGUEUR_MAX = 200
 
 /**
  * Adresse e-mail du résident (schéma Zod `email` : ni espace ni saut de ligne). Seule une adresse qu'il accepte devient

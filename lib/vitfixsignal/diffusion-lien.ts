@@ -43,6 +43,7 @@
 import { ANCIENNE_INFO_HKDF_LIENS_QR, ANCIENS_USAGES_SIGNES_QR } from '@/lib/vitfixsignal/ancien-nom'
 import { FORMAT_IDENTIFIANT_CABINET_QR } from '@/lib/vitfixsignal/chemin-cabinet'
 import { cleHmacHkdfQr, secretCourantLiensQr, secretUtilisableQr } from '@/lib/vitfixsignal/cle-hkdf'
+import { FORMAT_UUID_QR, depuisHexQr, enHexQr } from '@/lib/vitfixsignal/hex'
 import { lireAncienneVariableQr, lireVariableQr, type EnvVitfixSignalQr } from '@/lib/vitfixsignal/variables'
 
 /** Longueur minimale du secret (lib/vitfixsignal/cle-hkdf.ts) : en dessous, il est traité comme absent. */
@@ -81,7 +82,6 @@ const FORMES_VERIFIEES: readonly FormeLienSigne[] = [
   { info: ANCIENNE_INFO_HKDF_LIENS_QR, usages: ANCIENS_USAGES_SIGNES_QR },
 ]
 
-const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const JOUR_MS = 24 * 60 * 60 * 1000
 const encodeur = new TextEncoder()
 
@@ -111,14 +111,6 @@ export function cleLiensDiffusionConfigureeQr(env: EnvLiensDiffusionQr = process
 const message = (forme: FormeLienSigne, usage: UsageLienDiffusionQr, destinataireId: string) =>
   encodeur.encode(JSON.stringify(['v1', forme.usages[usage], destinataireId]))
 
-const enHex = (octets: ArrayBuffer) => Array.from(new Uint8Array(octets), (o) => o.toString(16).padStart(2, '0')).join('')
-
-function depuisHex(hex: string) {
-  const octets = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < octets.length; i++) octets[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  return octets
-}
-
 /** « 3f2b8c1d4e5a… » (32 hex) → « 3f2b8c1d-4e5a-… » (UUID, forme de la base). */
 const uuidDepuisHex = (hex: string) => `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 
@@ -135,14 +127,14 @@ export async function signerLiensDiffusionQr(destinataireId: string, env: EnvLie
   const secret = secretCourantLiensQr(env)
   if (!secret) return { ok: false, code: 'configuration_incomplete' }
   const id = destinataireId.toLowerCase()
-  if (!FORMAT_UUID.test(id)) return { ok: false, code: 'identifiant_invalide' }
+  if (!FORMAT_UUID_QR.test(id)) return { ok: false, code: 'identifiant_invalide' }
   const cle = await cleHmacHkdfQr(secret, FORME_ACTUELLE.info)
   const hex = id.replaceAll('-', '')
   const [page, unClic] = await Promise.all([
     crypto.subtle.sign('HMAC', cle, message(FORME_ACTUELLE, 'page', id)),
     crypto.subtle.sign('HMAC', cle, message(FORME_ACTUELLE, 'un_clic', id)),
   ])
-  return { ok: true, page: `${hex}.${enHex(page)}`, unClic: `${hex}.${enHex(unClic)}` }
+  return { ok: true, page: `${hex}.${enHexQr(page)}`, unClic: `${hex}.${enHexQr(unClic)}` }
 }
 
 // ── Vérification ──
@@ -172,7 +164,7 @@ export async function verifierJetonDiffusionQr(
   if (!courante) return { statut: 'configuration_incomplete' }
   if (!FORMAT_JETON_DIFFUSION_QR.test(jeton)) return { statut: 'inconnu' }
   const destinataireId = uuidDepuisHex(jeton.slice(0, 32))
-  const signature = depuisHex(jeton.slice(33))
+  const signature = depuisHexQr(jeton.slice(33))
   const cles: Array<[JetonSigneDiffusionQr['cle'], string]> = [['courante', courante]]
   for (const precedente of clesPrecedentes(env, courante)) cles.push(['precedente', precedente])
   for (const [nom, secret] of cles) {

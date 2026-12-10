@@ -200,8 +200,9 @@ describe('couleurs de l’outil et lien d’invitation (plan du 09/12/2026, tâc
     expect(t.lienAide).toBe('Les réponses de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes) sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.')
     expect(t.couleursDefaut).toBe('Couleurs par défaut')
     // Avec le lien, les réponses de l'autre partie passent par le service du cabinet : l'introduction le dit.
-    expect(t.intro).toContain('Sans le lien, l’outil n’envoie rien : ni au cabinet, ni à Vitfix.')
-    expect(t.intro).not.toMatch(/(^|\. )L’outil n’envoie rien/)
+    // Décision du 10/12/2026 : la demande de devis, elle, part à Vitfix ; l'introduction ne dit plus « ni à Vitfix ».
+    expect(t.intro).toBe('Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. Sans le lien, rien n’est envoyé au cabinet. Seule une demande de devis, si le résident la fait, part à Vitfix. La proposition n’existe que sur les pages en français.')
+    expect(t.intro).not.toMatch(/n’envoie rien|ni à Vitfix/)
   })
 
   it('cocher le lien puis enregistrer envoie lien: true', async () => {

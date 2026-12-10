@@ -232,3 +232,21 @@ describe('dépôt : la preuve ne fait jamais échouer le dépôt', () => {
     expect(texteJournalServeurQr()).not.toMatch(/lecture impossible|declarant@exemple/)
   })
 })
+
+// Vague de correction du lot 1 (10/12/2026) : seul « active » compte pour la preuve ; l'absence des colonnes du
+// 09/12/2026, une fois constatée, n'est pas redemandée à la base à chaque dépôt.
+describe('dépôt : réglage lu avec la mémoire des colonnes absentes', () => {
+  it('colonnes du 09/12/2026 absentes : preuve rendue ; le dépôt suivant ne refait pas l’essai complet', async () => {
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = ['constat_dde_couleur_principale', 'constat_dde_couleur_accent', 'constat_dde_lien_active_le']
+    const premier = await deposer()
+    expect(premier.status).toBe(200)
+    expect((await premier.json()).constatDde).toEqual({ preuve: expect.any(String) })
+    // Le simulateur n'inscrit que les lectures réussies : colonnes arrivées entre-temps, un essai complet se verrait.
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = []
+    baseQr.etat.lectures = []
+    const second = await deposer()
+    expect(second.status).toBe(200)
+    expect((await second.json()).constatDde).toEqual({ preuve: expect.any(String) })
+    expect(lecturesReglage().map((l) => l.colonnes)).toEqual(['id, constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'])
+  })
+})

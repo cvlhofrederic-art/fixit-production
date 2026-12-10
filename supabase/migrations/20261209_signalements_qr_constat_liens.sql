@@ -47,8 +47,9 @@
 -- NON APPLIQUÉE. À appliquer en production SEULEMENT sur demande explicite, APRÈS 20261111_signalements_qr_gestionnaires.sql
 -- (cabinets, journal) ; sans lien avec 20261113, 20261114, 20261119, 20261207 (clôture) ni 20261207d (constat) : ordre
 -- indifférent avec elles. Tant qu'elle manque, le code qui s'en sert doit se replier : colonnes absentes (42703,
--- PGRST204) → couleurs par défaut et pas de lien ; table absente (42P01, PGRST205) ou fonction absente (PGRST202) → pas
--- de lien, réglage 503 base_absente ; replis journalisés.
+-- PGRST204) → couleurs par défaut et pas de lien ; table absente (42P01, PGRST205) → pas de lien ; fonction absente
+-- (42883 pour PostgreSQL, PGRST202 pour PostgREST) → réglage des couleurs ou du lien refusé par 409 migration_requise
+-- sans rien écrire (le réglage du 07/12/2026 seul reste servi), purge des liens : rien à faire ; replis journalisés.
 -- Contrôle : tests/migrations/signalements_qr_constat_liens.test.ts (texte) et
 -- tests/migrations/signalements_qr_constat_liens.execution.test.ts (exécution sur PostgreSQL).
 -- ══════════════════════════════════════════════════════════════════════════════

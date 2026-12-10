@@ -73,7 +73,9 @@ import {
   LIENS_SYNDIC_MAX_PAR_CABINET_HEURE, LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE, LIENS_SYNDIC_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE, TAILLE_MAX_REPONSE, instantanePourLien, roleLienAutorise,
   reponseLienSchema, suiviLienSchema, tailleJsonEnBaseQr, type CreationLienQr, type ReponseLienQr, type RoleLienConstatQr, type SuiviLienQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
-import { journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
+import {
+  fonctionSignalEauAbsenteQr, journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr,
+} from '@/lib/vitfixsignal/constat-dde/serveur'
 import {
   COLONNES_CONSTAT_DDE_QR, COLONNES_SIGNALEAU_QR, reglageConstatDdeDepuisLigneQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/reglage'
@@ -921,7 +923,7 @@ export async function purgerLiensConstatQr(): Promise<number> {
   const operation = 'purge des liens du constat'
   const { data, error } = await supabaseAdmin.rpc('signalements_qr_constat_liens_purger')
   if (error) {
-    if (structureAbsenteQr(error)) {
+    if (fonctionSignalEauAbsenteQr(error)) {
       journaliserRepliSignalEauQr(operation, error)
       return 0
     }

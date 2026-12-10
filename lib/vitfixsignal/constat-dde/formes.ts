@@ -1,0 +1,48 @@
+// ── Vitfix Signal — constat Signal'Eau : formes communes, sans aucune dépendance ────────────────────────────────────
+//
+// Vague de correction du lot 1 (10/12/2026). Ce que la page publique du QR code doit connaître du constat sans charger
+// ni zod (schémas de lib/vitfixsignal/constat-dde/liens.ts), ni le modèle Signal'Eau, ni la dérivation de clé
+// (lib/vitfixsignal/constat-dde/preuve.ts) : la forme d'une preuve, celle d'un jeton de lien, les rôles d'un lien et la
+// règle « signature ou photo ». Module sans aucun import (garde : tests/lib/vitfixsignal-constat-dde-formes.test.ts) ;
+// liens.ts et preuve.ts rendent les mêmes objets sous leurs noms d'origine.
+
+/** Qui peut être invité à remplir l'autre partie. */
+export const ROLES_LIEN_CONSTAT = ['voisin', 'syndic'] as const
+export type RoleLienConstatQr = (typeof ROLES_LIEN_CONSTAT)[number]
+
+/** Jeton d'un lien et clé de suivi : 32 octets aléatoires en hexadécimal minuscule. */
+export const FORMAT_JETON_LIEN_CONSTAT = /^[0-9a-f]{64}$/
+
+/**
+ * Forme d'une preuve : deux UUID en minuscules, l'expiration (10 chiffres) et le HMAC (64 hex), séparés par des points.
+ * Classes de longueur fixe, aucun quantificateur imbriqué : aucun retour arrière possible.
+ */
+export const FORMAT_PREUVE_CONSTAT_QR =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d{10}\.[0-9a-f]{64}$/
+
+/**
+ * Preuve (ou jeton) dans un corps reçu : bornée ici, au-dessus de sa longueur exacte ; sa forme et sa signature sont
+ * vérifiées par le serveur (403, jamais 400).
+ */
+export const PREUVE_LONGUEUR_MAX = 200
+
+/** Champs de l'étape « Signatures » du modèle (« Fait à », « Le ») : du texte, pas une signature. */
+const CHAMPS_ETAPE_SIGNATURES: ReadonlySet<string> = new Set(['sig_lieu', 'sig_date'])
+/**
+ * Fichier embarqué (data URL : « data: », un type MIME, puis « ; » ou « , »), quelle que soit la casse ; espaces de
+ * tête ignorés. Un texte libre qui commence par « Data : » n'en est pas un.
+ */
+const IMAGE_EMBARQUEE = /^\s*data:[a-z-]+\/[a-z0-9.+-]+[;,]/i
+
+/**
+ * Réponse qui ressemble à une signature ou à une photo : clé qui la nomme (sig, sigs, sigA, sig_a, signature, photo,
+ * photos…, hors des champs « Fait à » et « Le ») ou image embarquée (data URL), seule ou dans une liste. Même règle pour
+ * l'instantané d'un lien (serveur) et pour les réponses gardées sur l'appareil (stockage.ts).
+ */
+export function reponseSignatureOuPhoto(cle: string, valeur: unknown): boolean {
+  const nom = cle.toLowerCase()
+  const nomme = (nom.startsWith('sig') && !CHAMPS_ETAPE_SIGNATURES.has(nom)) || nom.includes('signature') || nom.includes('photo')
+  if (nomme) return true
+  if (typeof valeur === 'string') return IMAGE_EMBARQUEE.test(valeur)
+  return Array.isArray(valeur) && valeur.some((v) => typeof v === 'string' && IMAGE_EMBARQUEE.test(v))
+}

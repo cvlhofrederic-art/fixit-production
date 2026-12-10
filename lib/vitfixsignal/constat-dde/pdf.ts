@@ -136,7 +136,11 @@ export function texteEcrivableConstatDde(texte: string, sait: (caractere: string
 /** Document produit : ses octets, et les questions dont la réponse n'a pas tenu dans sa case. */
 export interface DocumentConstatDde {
   octets: Uint8Array
-  /** Clés des champs dont le texte est coupé dans le document (ordre des questions) ; vide : tout est écrit. */
+  /**
+   * Clés (`cle`) des opérations de texte du plan dont le texte est coupé dans le document, sans doublon, dans l'ordre du
+   * plan : la clé du champ pour planConstatDde, celle de la première réponse écrite dans la zone pour planSignalEau.
+   * Vide : tout est écrit.
+   */
   coupes: string[]
 }
 

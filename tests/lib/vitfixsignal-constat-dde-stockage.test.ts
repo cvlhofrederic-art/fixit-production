@@ -186,7 +186,28 @@ describe('constat dégât des eaux : enregistrement local', () => {
     expect(texte).not.toContain('data:image/')
     expect(texte).not.toContain('"sig"')
     expect(texte).not.toContain('"signature"')
-    expect(lireBrouillonConstatDde(JETON, T0)?.valeurs).toEqual({ ...VALEURS, liste: ['ok'] })
+    // Une liste qui porte un fichier embarqué n'est pas gardée du tout (règle de l'instantané d'un lien).
+    expect(lireBrouillonConstatDde(JETON, T0)?.valeurs).toEqual(VALEURS)
+  })
+
+  // Vague de correction du lot 1 (10/12/2026) : une seule règle « signature ou photo », celle des liens.
+  it('règle de l’instantané d’un lien : clés sig…, signature, photo, fichier embarqué quelle que soit la casse ; « Fait à » et « Le » gardés', () => {
+    const valeurs = {
+      ...VALEURS, sig_lieu: 'Ville Exemple', sig_date: '2026-12-07', sigA: 'x', b_signature: 'x', photo_1: 'x',
+      piece: '  DATA:application/pdf;base64,AAAA',
+    }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs }, T0)
+    expect(lireBrouillonConstatDde(JETON, T0)?.valeurs).toEqual({ ...VALEURS, sig_lieu: 'Ville Exemple', sig_date: '2026-12-07' })
+  })
+
+  it('clé « __proto__ » dans un brouillon stocké : le prototype des réponses lues ne change pas', () => {
+    const brut = JSON.stringify(complet(JETON, 0, T0, VALEURS)).replace('"valeurs":{', '"valeurs":{"__proto__":["x"],')
+    expect(brut).toContain('__proto__')
+    localStorage.setItem(cleBrouillonConstatDde(JETON), brut)
+    const lues = lireBrouillonConstatDde(JETON, T0)?.valeurs
+    expect(lues).toMatchObject(VALEURS)
+    expect(Object.getPrototypeOf(lues)).toBe(Object.prototype)
+    expect(Array.isArray(Object.getPrototypeOf(lues))).toBe(false)
   })
 
   it('une signature glissée dans un brouillon déjà stocké est retirée à la lecture', () => {

@@ -8,7 +8,8 @@
 // Ce que l'e-mail contient, et rien d'autre (décision du 10/12/2026) : nom du cabinet, nom de la copropriété, numéro du
 // signalement, nom déclaré par le résident (personne ne l'a vérifié : l'e-mail le dit, vague de correction du lot 1),
 // lien, date d'expiration (jj/mm/aaaa, heure de Paris), et la phrase qui dit que la fuite
-// vient des parties communes et que le syndic remplit la partie B au nom du syndicat des copropriétaires et signe.
+// vient des parties communes et que le destinataire (le cabinet qui gère l'immeuble) est invité à remplir la partie B
+// au nom du syndicat des copropriétaires et à signer.
 // Aucune réponse du constat (ni adresse, ni téléphone, ni assureur, ni dommages). Français seul (le constat n'existe
 // qu'en français). Tout ce qui vient de la base ou du résident est échappé. Vouvoiement, formule d'appel « Madame,
 // Monsieur, » et formule de politesse finale (relecture du 10/12/2026), sans remerciement. Le cabinet « gère

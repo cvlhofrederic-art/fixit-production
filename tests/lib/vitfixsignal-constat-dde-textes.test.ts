@@ -34,8 +34,12 @@ describe('constat dégât des eaux : textes', () => {
   })
 
   it('aucune promesse d’envoi, aucun devis, aucun partenaire, aucune statistique', () => {
+    // Seule exception (décision du 10/12/2026) : l'introduction du réglage, lue par le super admin, dit qu'une demande
+    // de devis part à Vitfix. Aucun texte montré au résident ne nomme un devis ici.
+    for (const t of TOUS.filter((texte) => texte !== T.reglage.intro)) expect(t).not.toMatch(/devis/i)
+    expect(T.reglage.intro.match(/devis/gi)).toHaveLength(1)
     for (const t of TOUS) {
-      expect(t).not.toMatch(/devis|partenaire|artisan recommandé|statisti/i)
+      expect(t).not.toMatch(/partenaire|artisan recommandé|statisti/i)
       expect(t).not.toMatch(/nous (envoyons|transmettons)|sera (envoyé|transmis)/i)
     }
     expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix.')

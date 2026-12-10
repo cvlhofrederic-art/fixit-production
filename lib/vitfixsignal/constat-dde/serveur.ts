@@ -51,6 +51,14 @@ export function journaliserRepliSignalEauQr(operation: string, erreur: ErreurBas
   logger.warn(`${CONTEXTE} migration du 09/12/2026 absente : repli (${operation})`, { migration: MIGRATION_LIENS_CONSTAT_QR, code: erreur?.code })
 }
 
+/**
+ * Fonction SQL du 09/12/2026 absente (migration 20261209 non appliquée) : inconnue de PostgreSQL (42883, quand le
+ * cache de PostgREST la connaît encore) ou de PostgREST (PGRST202), ou toute autre structure absente. Seule copie de la
+ * règle : réglage des couleurs et du lien, purge des liens.
+ */
+export const fonctionSignalEauAbsenteQr = (erreur: ErreurBase | null | undefined): boolean =>
+  erreur?.code === '42883' || structureAbsenteQr(erreur)
+
 /** Tests : chaque cas repart d'un isolat « neuf ». */
 export const reinitialiserReplisConstatDdeQr = (): void => {
   replisJournalises.clear()

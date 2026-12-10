@@ -238,6 +238,19 @@ describe('GET /api/cron/vitfixsignal-purge-cloture : purge des liens du constat 
     expect(simulQr.logger.error).not.toHaveBeenCalled()
   })
 
+  // Vague de correction du lot 1 (10/12/2026) : PostgreSQL dit 42883 quand PostgREST connaît encore la fonction.
+  it('fonction de purge inconnue de PostgreSQL (42883) : même repli, 200 { lignes, liens: 0 }, aucune erreur', async () => {
+    baseQr.etat.fonctions.signalements_qr_cloture_purger = () => ({ data: 7 })
+    baseQr.etat.fonctions[PURGE_LIENS] = () => ({ error: { code: '42883', message: 'fonction inconnue' } })
+    const res = await appeler()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lignes: 7, liens: 0 })
+    const replis = simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('09/12/2026'))
+    expect(replis).toHaveLength(1)
+    expect(replis[0][1]).toMatchObject({ code: '42883' })
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+
   it('purgerLiensConstatQr : nombre rendu par la fonction SQL ; panne → exception, code seul au journal', async () => {
     baseQr.etat.fonctions[PURGE_LIENS] = () => ({ data: 4 })
     expect(await purgerLiensConstatQr()).toBe(4)
