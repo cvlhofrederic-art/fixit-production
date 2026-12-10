@@ -17,11 +17,14 @@ import { monterTresorerie, patienter } from './ecran-rapprochement-commun'
  * figé au 04/06/2026), comptes fictifs.
  */
 
-const SANS_BLOCAGE = 'Avertissement, sans blocage : la clôture reste possible.'
+// Signes doubles collés au mot voisin, apostrophes courbes : réponses du référent métier du 07/12/2026, #959 · c4 (2) et (3).
+const SANS_BLOCAGE = 'Avertissement, sans blocage\u00a0: la clôture reste possible.'
+/** Titre de l'avertissement : « : » collé au mot d'avant ; montant de formatEurosCentimes. */
+const TITRE = (montant: number) => `Solde du compte non nul\u00a0: ${formatEurosCentimes(montant)}`
 const RELEVES = 'Vérifier qu’aucun relevé ne manque.'
 const VIRER = 'Virer le solde sur le compte du mandat avant de clôturer.'
 const VIRER_FONDS =
-  "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer."
+  'Vérifier s’il reste le compte séparé du fonds de travaux\u00a0; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer.'
 const DECOUVERT = 'Régulariser le découvert avant de clôturer.'
 // Réponses du référent métier du 07/12/2026, #959 · c2, choix B.
 const DECOUVERT_FONDS = 'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux avant de clôturer.'
@@ -50,7 +53,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     const repris = await ajouterRepris('1500')
     const { push } = await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(1500)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(1500))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER}`)
     expect(avertissement()?.textContent).not.toContain(RELEVES)
     // Texte de la confirmation inchangé, bouton actif : la clôture se fait comme avant.
@@ -80,7 +83,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     await ajouterRepris('-120,50')
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul : -120,50 €')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul\u00a0: -120,50\u00a0€')
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${DECOUVERT}`)
     expect(avertissement()?.textContent).not.toContain(RELEVES)
   })
@@ -89,9 +92,9 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     await ajouter()
     await ajouterRepris('-120,50', { tenaitFondsTravaux: true })
     await rendre()
-    // Le rappel du panneau garde le texte de #912 point b1, accepté le 03/12/2026.
+    // Le rappel du panneau garde le texte de #912 point b1, accepté le 03/12/2026 ; apostrophe courbe (#959 · c4 (2)).
     expect(panneauComptes().textContent).toContain(
-      "Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.",
+      'Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux ; sinon, le clôturer.',
     )
     await demanderCloture('Ancien compte')
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${DECOUVERT_FONDS}`)
@@ -105,7 +108,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
     await chargerStore()
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(450))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER}`)
   })
 })
@@ -117,7 +120,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris : virer le
  * solde d'ouverture absent ou illisible, et dit comment avoir le vrai solde ; aucune consigne de virer ni de régulariser.
  */
 const SANS_SOLDE_OUVERTURE =
-  'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
+  'Solde d’ouverture absent ou illisible\u00a0: le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
 
 describe('Confirmation « Clôturer le compte » d’un compte repris sans solde d’ouverture : le solde affiché n’est pas connu (#959 · c3, choix C)', () => {
   it('lignes importées au crédit : la phrase du solde d’ouverture absent, pas de consigne de virer le solde', async () => {
@@ -127,7 +130,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris sans solde
     await chargerStore()
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(450))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
     expect(avertissement()?.textContent).not.toContain(RELEVES)
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
@@ -140,7 +143,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris sans solde
     await chargerStore()
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(-120.5)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(-120.5))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
     expect(avertissement()?.textContent).not.toContain('Régulariser le découvert')
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
@@ -155,7 +158,7 @@ describe('Confirmation « Clôturer le compte » d’un compte repris sans solde
     await chargerStore()
     await rendre()
     await demanderCloture('Ancien compte')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(450)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(450))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
   })
@@ -190,8 +193,96 @@ describe('Confirmation « Clôturer le compte » : ce qui ne change pas', () => 
     await ajouter({ soldeOuverture: { montant: '1500', au: '2026-05-01' } })
     await rendre()
     await demanderCloture('Compte principal')
-    expect(avertissement()?.querySelector('b')?.textContent).toBe(`Solde du compte non nul : ${formatEurosCentimes(1500)}`)
+    expect(avertissement()?.querySelector('b')?.textContent).toBe(TITRE(1500))
     expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
     expect(avertissement()?.textContent).not.toContain('avant de clôturer')
+  })
+})
+
+/** Espace sécable avant « : ; ! ? » » ou après « « » : un signe qui peut rester seul en bout de ligne. */
+const SIGNE_SEUL = /[ \t\r\n][:;!?»]|«[ \t\r\n]/g
+const signesSeuls = (texte: string | null | undefined) => (texte ?? '').match(SIGNE_SEUL) ?? []
+
+/** Typographie de la confirmation ouverte : aucun signe seul possible, aucune apostrophe droite, aucune espace fine. */
+function verifierTypographie() {
+  const texte = dialogue().textContent
+  expect(signesSeuls(texte)).toEqual([])
+  expect(texte).not.toContain("'")
+  expect(texte).not.toContain('\u202f')
+}
+
+/**
+ * Réponses du référent métier du 07/12/2026, #959 · c4, propositions (2) et (3), validées :
+ * (2) l'apostrophe de « s'il » était droite, celle de « qu’aucun » courbe : tout est mis en courbe ;
+ * (3) sur un petit téléphone (320 px), un signe restait seul en bout de ligne (le « : » de « sans blocage : » commençait
+ * une ligne, le guillemet ouvrant avant « Clôturé » finissait la ligne d'avant) : les signes doubles sont collés au mot
+ * voisin par une espace insécable (U+00A0) ; et l'espace des milliers du titre « Solde du compte non nul » est bien
+ * visible (U+00A0, et non l'espace fine U+202F), comme dans le rappel et les arrêtés.
+ */
+describe('Confirmation « Clôturer le compte » : apostrophes et signes (#959 · c4 (2) et (3))', () => {
+  it('titre : espace des milliers bien visible, « : » collé au mot d’avant', async () => {
+    await ajouter()
+    await ajouterRepris('1500')
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul\u00a0: 1\u00a0500,00\u00a0€')
+  })
+
+  it('« Clôturé » : guillemets collés au mot ; « sans blocage : » : signe collé au mot d’avant', async () => {
+    await ajouter()
+    await ajouterRepris('1500')
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(dialogue().textContent).toContain('Le compte reste dans la liste, marqué «\u00a0Clôturé\u00a0». Il ne compte plus dans les contrôles du mandat.')
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER}`)
+    verifierTypographie()
+  })
+
+  it('compte qui tenait le fonds de travaux : apostrophe courbe dans « s’il », « ; » collé au mot d’avant', async () => {
+    await ajouter()
+    await ajouterRepris('8000', { tenaitFondsTravaux: true })
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul\u00a0: 8\u00a0000,00\u00a0€')
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${VIRER_FONDS}`)
+    verifierTypographie()
+  })
+
+  it('compte à découvert qui tenait le fonds de travaux : même typographie', async () => {
+    await ajouter()
+    await ajouterRepris('-120,50', { tenaitFondsTravaux: true })
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${DECOUVERT_FONDS}`)
+    verifierTypographie()
+  })
+
+  it('compte repris sans solde d’ouverture : « : » de la phrase collé au mot d’avant', async () => {
+    await ajouter()
+    const repris = await ajouterRepris(null)
+    await importerReleveSurCompte('C2', repris.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 1450 }])
+    await chargerStore()
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(avertissement()?.querySelector('b')?.textContent).toBe('Solde du compte non nul\u00a0: 1\u00a0450,00\u00a0€')
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${SANS_SOLDE_OUVERTURE}`)
+    verifierTypographie()
+  })
+
+  it('autre compte au solde non nul : même typographie, avec « Vérifier qu’aucun relevé ne manque »', async () => {
+    await ajouter({ soldeOuverture: { montant: '1500', au: '2026-05-01' } })
+    await rendre()
+    await demanderCloture('Compte principal')
+    expect(avertissement()?.textContent).toContain(`${SANS_BLOCAGE} ${RELEVES}`)
+    verifierTypographie()
+  })
+
+  it('compte sans avertissement de solde : « Clôturé » entre guillemets collés, aucun signe seul', async () => {
+    await ajouter()
+    await ajouterRepris('0')
+    await rendre()
+    await demanderCloture('Ancien compte')
+    expect(dialogue().querySelector('.alert')).toBeNull()
+    verifierTypographie()
   })
 })
