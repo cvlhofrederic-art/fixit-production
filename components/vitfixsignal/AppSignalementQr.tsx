@@ -100,6 +100,9 @@ export default function AppSignalementQr({
   // Constat dégât des eaux : l'outil est-il ouvert ; un constat est-il resté en cours sur cet appareil.
   const [constatOuvert, setConstatOuvert] = useState(false)
   const [constatEnCours, setConstatEnCours] = useState(false)
+  // Preuve du dernier signalement déposé sur cette page (constat Signal'Eau : lien de l'autre partie, devis). Gardée
+  // après « Faire un autre signalement » ; l'outil l'enregistre avec le constat dès qu'il s'ouvre.
+  const [preuveConstat, setPreuveConstat] = useState<string | null>(null)
   const constatPropose = constatDde !== null && langue === 'fr'
   // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
   // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il en reste un
@@ -145,6 +148,9 @@ export default function AppSignalementQr({
             cabinetAdresse={constatDde.cabinetAdresse}
             adresseImmeuble={copropriete.adresse}
             logoAffiche={logoAffiche}
+            preuve={preuveConstat}
+            habillage={{ couleurPrincipale: constatDde.couleurPrincipale, couleurAccent: constatDde.couleurAccent }}
+            lienActif={constatDde.lien}
             retour={confirmation ? 'confirmation' : 'signalement'}
             onRetour={() => { setConstatOuvert(false); setConstatEnCours(lireBrouillonConstatDde(jeton) !== null); enHaut() }}
             onEfface={() => setConstatEnCours(false)}
@@ -212,7 +218,11 @@ export default function AppSignalementQr({
               adresseProposee={adresse.etat === 'proposee' ? adresse.adresse : ''}
               information={information}
               batiments={copropriete.batiments}
-              onEnvoye={(c) => { setConfirmation(c); enHaut() }}
+              onEnvoye={(c) => {
+                setConfirmation(c)
+                if (c.preuve) setPreuveConstat(c.preuve)
+                enHaut()
+              }}
             />
           </BlocMasquableQr>
         )}

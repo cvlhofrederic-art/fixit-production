@@ -1,0 +1,652 @@
+/* ── Vitfix Signal — constat Signal'Eau : apparence des écrans du résident ──────────────────────────────────────────
+ *
+ * Plan Signal'Eau du 09/12/2026, tâche 12. Port du CSS de l'outil Signal'Eau (v2), sous la racine .app, plus les règles
+ * de l'habillage aux couleurs d'un cabinet : bordure d'en-tête de 3 px à l'accent, titres à la principale foncée, puces
+ * cochées et liens à l'accent. Couleurs du cabinet : seulement les variables --se-* posées sur la racine par
+ * habillage.ts (aucune ici). Mêmes noms de classes que la v2, en un mot quand elle en avait deux (app-id → appId).
+ * Écarts voulus avec la v2 :
+ *   - barre du bas collée en bas de l'outil (sticky) au lieu d'être fixe : l'outil est dans la page du QR code ;
+ *   - cibles de 44 px au moins (pastilles d'étapes, puces, liens) ; contour des champs et des puces à 3:1 au moins
+ *     (#858585, celui de Vitfix Signal) ; texte discret, rouge et pastille B assez foncés pour 4,5:1 ;
+ *   - focus visible à l'accent ; titres en h2 et h3 (la page a déjà son h1) ; aucune police chargée d'un tiers. */
+
+.app {
+  --ink: #15202b;
+  --muted: #5d6b79;
+  --line: #e3e9ef;
+  --contour: #858585;
+  --red: #c62828;
+  --red-soft: #fdecec;
+  --green-soft: #e6f6ef;
+  --amber-soft: #fdf3e1;
+  --radius: 14px;
+  box-sizing: border-box;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+.app *,
+.app *::before,
+.app *::after {
+  box-sizing: border-box;
+}
+.app p,
+.app li,
+.app span {
+  line-height: inherit;
+}
+.app p {
+  margin: 0 0 10px;
+}
+
+/* En-tête */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 3px solid var(--se-accent);
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 5;
+}
+.appId {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.appId svg {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--se-principale);
+}
+.name {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.2px;
+  color: var(--se-principale-fonce);
+  line-height: 1.15;
+}
+.name span {
+  color: var(--se-accent-texte);
+  display: block;
+  font-size: 13px;
+}
+
+.main {
+  flex: 1;
+  padding: 18px 18px 24px;
+}
+
+.app h2 {
+  font-size: 21px;
+  margin: 0 0 4px;
+  letter-spacing: -0.3px;
+  line-height: 1.25;
+  color: var(--se-principale-fonce);
+}
+/* Titres qui reçoivent le focus par programme (changement d'écran), jamais par la touche Tab. */
+.app h2:focus,
+.app h3:focus {
+  outline: none;
+}
+.app h3 {
+  font-size: 17px;
+  margin: 22px 0 10px;
+  color: var(--se-principale-fonce);
+}
+.sub {
+  color: var(--muted);
+  margin: 0 0 18px;
+  font-size: 15px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 13.5px;
+}
+
+.hero {
+  text-align: center;
+  padding: 14px 0 4px;
+}
+.hero svg {
+  width: 70px;
+  height: 70px;
+  color: var(--se-principale);
+}
+.app .heroTitre {
+  font-size: 25px;
+  line-height: 1.2;
+  margin: 12px 0 6px;
+  letter-spacing: -0.4px;
+}
+.heroTitre em {
+  font-style: normal;
+  color: var(--se-accent);
+}
+.hero p {
+  margin: 0 auto;
+  color: var(--muted);
+  max-width: 330px;
+}
+
+/* Boutons */
+.btn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 12px;
+  padding: 14px 18px;
+  width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.15s, transform 0.05s;
+  text-align: center;
+  text-decoration: none;
+  line-height: 1.25;
+}
+.btn:active {
+  transform: scale(0.985);
+}
+.primary {
+  background: var(--se-principale);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--se-principale-fonce);
+}
+.ghost {
+  background: #fff;
+  color: var(--se-principale-fonce);
+  border: 1.5px solid var(--line);
+}
+.ghost:hover {
+  border-color: var(--se-accent);
+}
+.danger {
+  background: var(--red);
+  color: #fff;
+}
+.btn.petit {
+  width: auto;
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+.btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.link {
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--se-accent-texte);
+  cursor: pointer;
+  text-decoration: none;
+}
+.link.del {
+  color: var(--red);
+}
+.back {
+  margin: -6px 0 6px;
+  padding-left: 0;
+}
+.btn:focus-visible,
+.link:focus-visible,
+.origin button:focus-visible,
+.dots button:focus-visible {
+  outline: 3px solid var(--se-accent);
+  outline-offset: 2px;
+}
+
+/* Cartes et encadrés */
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 0 0 12px;
+  background: #fff;
+}
+.card.soft {
+  background: var(--se-principale-doux);
+  border-color: transparent;
+}
+.card.acc {
+  background: var(--se-accent-doux);
+  border-color: transparent;
+}
+.app .card h3 {
+  margin: 0 0 6px;
+}
+.box {
+  background: var(--se-principale-doux);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 14.5px;
+  margin-bottom: 14px;
+}
+.warn {
+  background: var(--amber-soft);
+  border-color: transparent;
+  color: #6b4306;
+}
+.ok {
+  background: var(--green-soft);
+  border-color: transparent;
+  color: #14684a;
+}
+.box.red {
+  background: var(--red-soft);
+  color: #8f2525;
+}
+.box b {
+  display: block;
+  margin-bottom: 3px;
+}
+
+/* Étapes numérotées */
+.num {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: n;
+}
+.num li {
+  counter-increment: n;
+  position: relative;
+  padding: 2px 0 12px 42px;
+  font-size: 15px;
+}
+.num li::before {
+  content: counter(n);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--se-principale-doux);
+  color: var(--se-principale-fonce);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.num li b {
+  display: block;
+}
+
+/* « D'où vient l'eau ? » */
+.origin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.origin button {
+  appearance: none;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  border-radius: 14px;
+  padding: 16px 10px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--se-principale-fonce);
+  cursor: pointer;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.origin button:hover,
+.origin button:active {
+  border-color: var(--se-accent);
+  background: var(--se-accent-doux);
+}
+.origin svg {
+  width: 30px;
+  height: 30px;
+  color: var(--se-accent);
+}
+
+.pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--se-principale);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 0 7px;
+  flex: none;
+}
+.pill.b {
+  background: var(--se-accent-texte);
+}
+
+/* Barre d'étapes */
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 4px -10px 8px;
+  padding: 0;
+  list-style: none;
+}
+.dots button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.dots button span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--contour);
+  background: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.dots .done span {
+  background: var(--se-principale-doux);
+  border-color: var(--se-principale-doux);
+  color: var(--se-principale-fonce);
+}
+.dots .cur span {
+  background: var(--se-accent-texte);
+  border-color: var(--se-accent-texte);
+  color: #fff;
+}
+.progress {
+  height: 5px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--se-accent);
+  transition: width 0.25s;
+}
+.stephead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* Questions */
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.field {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.field.half {
+  flex: 1 1 calc(50% - 6px);
+}
+.field.indent {
+  padding-left: 14px;
+  border-left: 3px solid var(--se-accent-doux);
+  margin-left: 2px;
+}
+.lbl,
+.field > label {
+  display: block;
+  font-weight: 600;
+  font-size: 14.5px;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.help {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.help.erreur {
+  color: #8f2525;
+  font-weight: 600;
+}
+.app input[type="text"],
+.app input[type="tel"],
+.app input[type="email"],
+.app input[type="date"],
+.app textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid var(--contour);
+  border-radius: 12px;
+  padding: 12px 13px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  appearance: none;
+  min-height: 48px;
+}
+.app textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.app input:focus,
+.app textarea:focus {
+  border-color: var(--se-accent);
+  box-shadow: 0 0 0 4px var(--se-accent-doux);
+}
+.app input:focus-visible,
+.app textarea:focus-visible {
+  outline: 2px solid var(--se-accent);
+  outline-offset: 2px;
+}
+.app [aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  position: relative;
+  display: inline-flex;
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 1.5px solid var(--contour);
+  border-radius: 999px;
+  font-size: 14.5px;
+  background: #fff;
+  transition: all 0.15s;
+}
+.chip input:checked + span {
+  background: var(--se-accent-doux);
+  border-color: var(--se-accent);
+  color: var(--se-principale-fonce);
+  font-weight: 600;
+}
+.chip input:focus-visible + span {
+  box-shadow: 0 0 0 4px var(--se-accent-doux);
+  outline: 2px solid var(--se-accent);
+  outline-offset: 2px;
+}
+.chips.col {
+  flex-direction: column;
+}
+.chips.col .chip span {
+  display: flex;
+  width: 100%;
+  border-radius: 12px;
+}
+.tick {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 4px 0;
+  min-height: 44px;
+}
+.tick input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--se-accent);
+  margin: 0;
+  flex: none;
+}
+
+/* Signatures */
+.sigbox {
+  user-select: none;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.sigbox small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Récapitulatif */
+.recap {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.rh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.recap dl {
+  margin: 0;
+  font-size: 14px;
+}
+.recap dt {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 6px;
+}
+.recap dd {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Barre du bas */
+.bar {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  z-index: 6;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+}
+.barIn {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+}
+.barIn.seul {
+  grid-template-columns: 1fr;
+}
+.bar .btn {
+  padding: 13px 10px;
+}
+
+.foot {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 26px;
+}
+.mention {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .app * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

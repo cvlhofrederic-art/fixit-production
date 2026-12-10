@@ -57,7 +57,8 @@ export const ACTIONS_SUIVI_LIEN_CONSTAT = ['lire', 'reprise', 'annuler'] as cons
 /** Clé d'une réponse : celles du modèle (s_adr, a_nom, n_infil_t, origin…), minuscules, chiffres et « _ ». */
 const FORMAT_CLE_REPONSE = /^[a-z][a-z0-9_]{0,39}$/
 const REPONSES_MAX = 200
-const TEXTE_REPONSE_MAX = 2_000
+/** Réponse en texte, au plus (caractères) : l'écran du constat borne ses champs à cette longueur (tâche 12). */
+export const TEXTE_REPONSE_MAX = 2_000
 const CHOIX_MAX = 20
 const CHOIX_LONGUEUR_MAX = 100
 

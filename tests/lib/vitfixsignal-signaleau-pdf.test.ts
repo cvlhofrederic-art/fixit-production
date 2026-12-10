@@ -180,6 +180,21 @@ describe('constat Signal’Eau : adresse du sinistre (addrSinistre)', () => {
     expect(adresse({ s_adr: ` ${entiere}  `, s_cp: '  ', s_ville: ' ' })).toEqual(texte('s_adr', 'adresse', entiere))
   })
 
+  it('adresse entière dans s_adr ET code postal et ville remplis : ils ne sont pas répétés (casse et espaces ignorés)', () => {
+    const entiere = '12 rue Fictive, 75000 Paris'
+    expect(adresse({ s_adr: entiere, s_cp: '75000', s_ville: 'Paris' })).toEqual(texte('s_adr', 'adresse', entiere))
+    expect(adresse({ s_adr: entiere, s_cp: ' 75000 ', s_ville: 'PARIS' })).toEqual(texte('s_adr', 'adresse', entiere))
+    expect(adresse({ s_adr: entiere, s_cp: '75000' })).toEqual(texte('s_adr', 'adresse', entiere))
+    const plan = planSignalEau({ s_adr: entiere, s_cp: '75000', s_ville: 'Paris', a_meme: true })
+    expect(plan).toContainEqual(texte('s_adr', 'adr', entiere))
+  })
+
+  it('code postal absent de s_adr : code postal et ville ajoutés, même si la ville paraît dans le nom de la rue', () => {
+    expect(adresse({ s_adr: '12 rue de Paris', s_cp: '75001', s_ville: 'Paris' })).toEqual(texte('s_adr', 'adresse', '12 rue de Paris, 75001 Paris'))
+    expect(adresse({ s_adr: '12 rue Fictive, 75000 Paris', s_cp: '69000', s_ville: 'Lyon' }))
+      .toEqual(texte('s_adr', 'adresse', '12 rue Fictive, 75000 Paris, 69000 Lyon'))
+  })
+
   it('« même adresse que le sinistre » : l’adresse d’une partie est celle du sinistre ; sinon la sienne', () => {
     const v: ValeursSignalEau = { s_adr: '12 rue Fictive, 75000 Paris', a_meme: true, a_adr: 'non retenue', b_adr: '7 rue Fictive' }
     const plan = planSignalEau(v)

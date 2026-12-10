@@ -18,7 +18,7 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Bouton, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
 import { chargerOutilConstatDde, prechargerConstatDde } from '@/components/vitfixsignal/constat-dde/chargementConstatDde'
-import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
+import type { PropsOutilSignalEauQr } from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
 import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as T } from '@/lib/vitfixsignal/constat-dde/textes'
 
 /** Carte de l'écran de confirmation : « Dégât des eaux dans votre logement ? ». */
@@ -69,10 +69,10 @@ export function RepriseConstatDdeQr({ onReprendre, onEffacer, className = '' }: 
   )
 }
 
-type EtatOutil = { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'pret'; Outil: ComponentType<PropsOutilConstatDdeQr> }
+type EtatOutil = { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'pret'; Outil: ComponentType<PropsOutilSignalEauQr> }
 
 /** L'outil, ouvert dans la page : son code est déjà chargé (proposition) ; sinon il l'est ici. */
-export function ChargeurOutilConstatDdeQr(props: Readonly<PropsOutilConstatDdeQr>) {
+export function ChargeurOutilConstatDdeQr(props: Readonly<PropsOutilSignalEauQr>) {
   const [outil, setOutil] = useState<EtatOutil>({ etat: 'chargement' })
   const charger = useCallback(() => {
     chargerOutilConstatDde().then(

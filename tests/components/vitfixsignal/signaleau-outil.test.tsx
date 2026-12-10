@@ -1,0 +1,343 @@
+// tests/components/vitfixsignal/signaleau-outil.test.tsx
+//
+// Constat Signal'Eau, écrans du résident (plan Signal'Eau du 09/12/2026, tâche 12), hors de la page :
+//   - ouverture : seules l'adresse de l'immeuble, « immeuble en copropriété » et la rubrique du syndic sont remplies ;
+//   - parcours jusqu'au récapitulatif, puis « Créer le PDF » : le document est fait avec les réponses, dans le navigateur ;
+//   - « Effacer mes réponses » ne laisse aucune clé de l'outil sur l'appareil ;
+//   - couleurs du cabinet posées en variables sur la racine de l'outil ;
+//   - sans preuve de signalement valable, ni lien ni devis : une phrase l'explique ;
+//   - aucune requête réseau à l'ouverture (relecture juridique du 07/12/2026, condition 14) ;
+//   - à l'écran, le libellé des questions, jamais leur identifiant.
+// Remplissage du PDF simulé ici (il a ses propres tests) ; données fictives.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+
+const simul = vi.hoisted(() => ({ remplir: vi.fn() }))
+vi.mock('@/lib/vitfixsignal/signaleau/pdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vitfixsignal/signaleau/pdf')>()), remplirSignalEau: simul.remplir,
+}))
+
+import OutilSignalEauQr from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
+import { styleHabillageSignalEau } from '@/components/vitfixsignal/signaleau/habillage'
+import { contrasteCouleursQr } from '@/lib/vitfixsignal/constat-dde/couleurs'
+import { NOM_FICHIER_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/pdf'
+import {
+  PREFIXE_CLES_CONSTAT_DDE, enregistrerBrouillonConstatDde, lireBrouillonConstatDde,
+} from '@/lib/vitfixsignal/constat-dde/stockage'
+import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
+import { ORIGINES_SIGNALEAU, etapesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
+
+const JETON = '0123456789abcdef0123456789abcdef'
+const ADRESSE = '12 rue Fictive, 75000 Paris'
+const CABINET = 'Cabinet Exemple'
+const ADRESSE_CABINET = '1 place Fictive, 75000 Paris'
+/** Preuve de signalement de forme valable (sa signature n'est vérifiée que par le serveur) ; expiration en secondes. */
+const preuveJusquA = (secondes: number) =>
+  `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaaaaaaaaaaa.${secondes}.${'a'.repeat(64)}`
+const PREUVE = preuveJusquA(4_102_444_800)
+const PREUVE_EXPIREE = preuveJusquA(1_700_000_000)
+const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A' }
+const ETAPES = etapesSignalEau(VOISIN)
+const RECAP = ETAPES.length - 1
+const SIGNATURE = 'data:image/png;base64,AAAA'
+const onRetour = vi.fn()
+const onEfface = vi.fn()
+let journal: unknown[][] = []
+
+type Props = Parameters<typeof OutilSignalEauQr>[0]
+function rendre(sur: Partial<Props> = {}) {
+  return render(
+    <OutilSignalEauQr
+      jeton={JETON} cabinetNom={CABINET} cabinetAdresse={ADRESSE_CABINET} adresseImmeuble={ADRESSE}
+      logoAffiche={false} retour="confirmation" onRetour={onRetour} onEfface={onEfface}
+      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif={false} {...sur}
+    />,
+  )
+}
+
+const clesOutil = (): string[] =>
+  [localStorage, sessionStorage].flatMap((s) => Array.from({ length: s.length }, (_, i) => s.key(i) ?? '')).filter((c) => c.startsWith(PREFIXE_CLES_CONSTAT_DDE))
+const titre = (n: number) => screen.getByRole('heading', { name: ETAPES[n].titre })
+const recapitulatif = () => document.querySelector<HTMLElement>('[data-recap]') as HTMLElement
+const suivant = () => fireEvent.click(screen.getByRole('button', { name: TC.etapes.suivant }))
+const choisirOrigine = (cle: keyof typeof ORIGINES_SIGNALEAU) => fireEvent.click(screen.getByRole('button', { name: ORIGINES_SIGNALEAU[cle].titre }))
+
+/** Constat resté au récapitulatif, repris depuis l'accueil de l'outil. */
+function reprendreAuRecap(valeurs: ValeursSignalEau, preuve: string | null, sur: Partial<Props> = {}) {
+  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, s_adr: ADRESSE, ...valeurs }, preuve })
+  const rendu = rendre(sur)
+  fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+  expect(titre(RECAP)).toBeInTheDocument()
+  return rendu
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  journal = []
+  localStorage.clear()
+  sessionStorage.clear()
+  simul.remplir.mockResolvedValue({ octets: new Uint8Array([37, 80, 68, 70]), coupes: [] })
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')))
+  URL.createObjectURL = vi.fn(() => 'blob:constat-exemple')
+  URL.revokeObjectURL = vi.fn()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+  // jsdom ne dessine pas : un contexte 2D dont un pixel est tracé (zones de signature).
+  const data = new Uint8ClampedArray(4 * 4 * 4)
+  data[3] = 255
+  const contexte = new Proxy({ getImageData: () => ({ data }) } as Record<string, unknown>, { get: (cible, cle) => (cle in cible ? cible[cle as string] : () => undefined), set: () => true })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => contexte) as unknown as HTMLCanvasElement['getContext'])
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(SIGNATURE)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 4, height: 4 } as DOMRect)
+  for (const niveau of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, niveau).mockImplementation((...args: unknown[]) => { journal.push(args) })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('ouverture et parcours', () => {
+  it('aucune requête réseau à l’ouverture ; le titre de l’accueil reçoit le focus', () => {
+    rendre({ preuve: PREUVE, lienActif: true })
+    expect(fetch).not.toHaveBeenCalled()
+    const accueil = screen.getByRole('heading', { name: `${T.accueil.titre} ${T.accueil.titreAccent}` })
+    expect(accueil).toHaveFocus()
+    expect(screen.getByRole('heading', { name: T.accueil.origineTitre })).toBeInTheDocument()
+  })
+
+  it('adresse de l’immeuble et rubrique du syndic remplies ; « Créer le PDF » au récapitulatif fait le document avec les réponses', async () => {
+    rendre()
+    choisirOrigine('voisin')
+    expect(titre(0)).toHaveFocus()
+    expect(screen.getByLabelText('Adresse (numéro et rue)')).toHaveValue(ADRESSE)
+    expect(screen.getByLabelText('Immeuble en copropriété')).toBeChecked()
+    expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
+    suivant()
+    expect(titre(1)).toHaveFocus()
+    expect(screen.getByLabelText('Nom')).toHaveValue(CABINET)
+    expect(screen.getByLabelText('Adresse')).toHaveValue(ADRESSE_CABINET)
+    expect(screen.getByLabelText('Téléphone')).toHaveValue('')
+    suivant()
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Camille Exemple' } })
+    for (let n = 3; n <= RECAP; n++) {
+      suivant()
+      expect(titre(n)).toHaveFocus()
+    }
+    expect(screen.queryByRole('button', { name: TC.etapes.suivant })).toBeNull()
+    const recap = recapitulatif()
+    expect(within(recap).getByText('Nom et prénom')).toBeInTheDocument()
+    expect(within(recap).getByText('Camille Exemple')).toBeInTheDocument()
+    // Jamais l'identifiant d'une question à l'écran.
+    expect(recap.textContent).not.toMatch(/\b(s|syn|a|b|c|n|t|sig)_[a-z0-9_]+/)
+
+    fireEvent.click(screen.getByRole('button', { name: T.fin.creer }))
+    const lien = await screen.findByRole('link', { name: TC.document.telecharger })
+    expect(lien).toHaveAttribute('href', 'blob:constat-exemple')
+    expect(lien).toHaveAttribute('download', NOM_FICHIER_CONSTAT_DDE)
+    expect(simul.remplir).toHaveBeenCalledTimes(1)
+    expect(simul.remplir).toHaveBeenCalledWith(
+      expect.objectContaining({ origin: 'voisin', me: 'A', s_adr: ADRESSE, s_type: 'copro', syn_nom: CABINET, syn_adr: ADRESSE_CABINET, a_nom: 'Camille Exemple' }),
+      {},
+    )
+    expect(fetch).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: TC.effacement.bouton })).toBeInTheDocument()
+    expect(JSON.stringify(journal)).not.toContain('Camille Exemple')
+  })
+
+  it('« Imprimer pour signer à la main » : le document sans aucune signature, même tracée', async () => {
+    reprendreAuRecap({}, null)
+    fireEvent.click(screen.getByRole('button', { name: `${T.recap.modifier} : ${ETAPES[RECAP - 1].titre}` }))
+    const zone = screen.getByRole('img', { name: 'Zone de signature de la partie A' })
+    fireEvent.pointerDown(zone, { clientX: 1, clientY: 1, pointerId: 1 })
+    fireEvent.pointerUp(zone, { pointerId: 1 })
+    suivant()
+    fireEvent.click(screen.getByRole('button', { name: T.fin.imprimer }))
+    await screen.findByRole('link', { name: TC.document.telecharger })
+    expect(simul.remplir).toHaveBeenLastCalledWith(expect.objectContaining({ origin: 'voisin' }), {})
+    expect(screen.getByText(T.fin.pretSansSignature)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: T.fin.creer }))
+    await screen.findByRole('link', { name: TC.document.telecharger })
+    expect(simul.remplir).toHaveBeenLastCalledWith(expect.objectContaining({ origin: 'voisin' }), { A: SIGNATURE })
+    expect(clesOutil()).toHaveLength(1)
+    expect(localStorage.getItem(clesOutil()[0])).not.toContain('AAAA')
+  })
+
+  it('réponses coupées dans le document : nommées par le libellé de la question, jamais par son identifiant', async () => {
+    simul.remplir.mockResolvedValue({ octets: new Uint8Array([37, 80, 68, 70]), coupes: ['s_adr', 'a_nom'] })
+    reprendreAuRecap({ a_nom: 'Camille Exemple' }, null)
+    fireEvent.click(screen.getByRole('button', { name: T.fin.creer }))
+    await screen.findByRole('link', { name: TC.document.telecharger })
+    const alerte = screen.getByText(/sont coupées dans le document/)
+    expect(alerte.textContent).toContain('« Le sinistre : Adresse (numéro et rue) »')
+    expect(alerte.textContent).toContain(`« ${ETAPES[2].titre} : Nom et prénom »`)
+    expect(alerte.textContent).not.toMatch(/s_adr|a_nom/)
+  })
+
+  it('création impossible : texte fixe à l’écran, rien dans la console', async () => {
+    simul.remplir.mockRejectedValue(new Error('modele_indisponible'))
+    reprendreAuRecap({ a_nom: 'Camille Exemple' }, null)
+    fireEvent.click(screen.getByRole('button', { name: T.fin.creer }))
+    expect(await screen.findByText(TC.erreurs.modele)).toBeInTheDocument()
+    expect(journal).toEqual([])
+  })
+
+  it('image collée dans un champ de texte : refusée et expliquée sous le champ, rien d’enregistré', () => {
+    rendre()
+    choisirOrigine('voisin')
+    const champ = screen.getByLabelText('Adresse (numéro et rue)')
+    fireEvent.change(champ, { target: { value: SIGNATURE } })
+    const erreur = screen.getByText(T.champ.imageRefusee)
+    expect(champ.getAttribute('aria-describedby')?.split(' ')).toContain(erreur.id)
+    expect(champ).toHaveValue(ADRESSE)
+    expect(JSON.stringify(lireBrouillonConstatDde(JETON))).not.toContain('base64')
+    fireEvent.change(champ, { target: { value: '14 rue Fictive' } })
+    expect(screen.queryByText(T.champ.imageRefusee)).toBeNull()
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.s_adr).toBe('14 rue Fictive')
+  })
+
+  it('une réponse à choix peut être retirée ; le focus va au premier choix de la question', () => {
+    rendre()
+    choisirOrigine('voisin')
+    fireEvent.click(screen.getByRole('button', { name: `${TC.etapes.retirerReponse} : Type d’immeuble` }))
+    expect(screen.getByLabelText('Maison particulière')).toHaveFocus()
+    expect(screen.getByLabelText('Immeuble en copropriété')).not.toBeChecked()
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.s_type).toBeUndefined()
+  })
+
+  it('réponses incohérentes de la partie B (même adresse cochée, adresse remplie) : le récapitulatif s’affiche sans l’adresse masquée', () => {
+    reprendreAuRecap({ b_meme: true, b_adr: '7 rue Fictive' }, null)
+    const recap = recapitulatif()
+    expect(within(recap).getByText('Même adresse que le sinistre')).toBeInTheDocument()
+    expect(recap.textContent).not.toContain('7 rue Fictive')
+  })
+})
+
+describe('constat en cours', () => {
+  it('la preuve est enregistrée dans le brouillon dès l’ouverture', () => {
+    rendre({ preuve: PREUVE })
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
+  })
+
+  it('autre origine choisie avec un constat en cours : confirmation ; un nouveau constat repart des réponses de départ et garde la preuve', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN, s_adr: ADRESSE, s_type: 'copro', a_nom: 'Camille Exemple' }, preuve: PREUVE })
+    rendre()
+    choisirOrigine('communes')
+    const question = screen.getByRole('heading', { name: T.nouveau.titre })
+    expect(question).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: T.nouveau.commencer }))
+    const etapes = etapesSignalEau({ origin: 'communes', me: 'A' })
+    expect(screen.getByRole('heading', { name: etapes[0].titre })).toHaveFocus()
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.valeurs).toMatchObject({ origin: 'communes', s_adr: ADRESSE, syn_nom: CABINET, b_qual: 'syndic' })
+    expect(brouillon?.valeurs.a_nom).toBeUndefined()
+    expect(brouillon?.preuve).toBe(PREUVE)
+  })
+
+  it('« Continuer le constat en cours » : retour à l’étape gardée, réponses intactes', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN, a_nom: 'Camille Exemple' } })
+    rendre()
+    choisirOrigine('chezmoi')
+    fireEvent.click(screen.getByRole('button', { name: T.nouveau.continuer }))
+    expect(titre(2)).toHaveFocus()
+    expect(screen.getByLabelText('Nom et prénom')).toHaveValue('Camille Exemple')
+  })
+
+  it('« Effacer mes réponses » ne laisse aucune clé de l’outil sur l’appareil', () => {
+    localStorage.setItem('fixit_devis', 'conserve')
+    rendre({ preuve: PREUVE })
+    choisirOrigine('voisin')
+    fireEvent.change(screen.getByLabelText('Date du sinistre'), { target: { value: '2026-12-01' } })
+    expect(clesOutil()).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: TC.effacement.bouton }))
+    fireEvent.click(screen.getByRole('button', { name: TC.effacement.confirmer }))
+    expect(clesOutil()).toEqual([])
+    expect(localStorage.getItem('fixit_devis')).toBe('conserve')
+    expect(screen.getByText(TC.effacement.fait)).toBeInTheDocument()
+    expect(onEfface).toHaveBeenCalledTimes(1)
+    // Retour à l'accueil, dont le titre reprend le focus (le bouton cliqué a disparu) ; rien de gardé : l'origine se
+    // choisit de nouveau.
+    expect(screen.getByRole('heading', { name: `${T.accueil.titre} ${T.accueil.titreAccent}` })).toHaveFocus()
+    choisirOrigine('voisin')
+    expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
+  })
+})
+
+describe('preuve de signalement : lien et devis', () => {
+  const sansOffre = () => {
+    expect(screen.queryByRole('button', { name: /Faire remplir l’autre partie/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Demander un devis/ })).toBeNull()
+  }
+
+  it('sans preuve : ni lien ni devis, la phrase l’explique', () => {
+    reprendreAuRecap({ a_dom: 'oui' }, null, { lienActif: true })
+    sansOffre()
+    expect(screen.getByText(T.sansPreuve)).toBeInTheDocument()
+    expect(T.sansPreuve).toBe('Pour faire remplir l’autre partie ou demander un devis, déposez d’abord votre signalement sur cette page.')
+  })
+
+  it('preuve expirée : même chose, sans erreur', () => {
+    reprendreAuRecap({ a_dom: 'oui' }, PREUVE_EXPIREE, { lienActif: true })
+    sansOffre()
+    expect(screen.getByText(T.sansPreuve)).toBeInTheDocument()
+    expect(journal).toEqual([])
+  })
+
+  it('preuve valable gardée dans le brouillon (constat repris sans nouveau signalement) : pas de phrase d’explication', () => {
+    reprendreAuRecap({ a_dom: 'oui' }, PREUVE, { lienActif: true })
+    expect(screen.queryByText(T.sansPreuve)).toBeNull()
+  })
+})
+
+describe('couleurs du cabinet', () => {
+  it('couleur principale du cabinet posée sur la racine de l’outil ; accent = principale', () => {
+    const { container } = rendre({ habillage: { couleurPrincipale: '#123456', couleurAccent: null } })
+    const racine = container.querySelector<HTMLElement>('[data-signaleau]')
+    expect(racine?.style.getPropertyValue('--se-principale')).toBe('#123456')
+    expect(racine?.style.getPropertyValue('--se-accent')).toBe('#123456')
+  })
+
+  it('sans couleur : le bleu Signal’Eau ; couleur illisible ou mal formée : ignorée', () => {
+    expect(styleHabillageSignalEau({ couleurPrincipale: null, couleurAccent: null })).toMatchObject({ '--se-principale': '#1565c0', '--se-accent': '#1565c0' })
+    expect(styleHabillageSignalEau({ couleurPrincipale: '#ffff00', couleurAccent: 'rouge' })).toMatchObject({ '--se-principale': '#1565c0', '--se-accent': '#1565c0' })
+  })
+
+  it('variantes calculées : foncée, douce ; accent en texte lisible sur blanc (4,5 au moins)', () => {
+    const style = styleHabillageSignalEau({ couleurPrincipale: '#1565c0', couleurAccent: '#2e9e5b' }) as Record<string, string>
+    for (const cle of ['--se-principale-fonce', '--se-principale-doux', '--se-accent-texte', '--se-accent-doux']) expect(style[cle]).toMatch(/^#[0-9a-f]{6}$/)
+    expect(contrasteCouleursQr(style['--se-principale-fonce'], '#ffffff')).toBeGreaterThan(contrasteCouleursQr('#1565c0', '#ffffff'))
+    expect(contrasteCouleursQr(style['--se-principale-doux'], '#ffffff')).toBeLessThan(1.3)
+    expect(contrasteCouleursQr(style['--se-accent-texte'], '#ffffff')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('textes', () => {
+  const feuilles = (v: unknown): string[] => {
+    if (typeof v === 'string') return [v]
+    if (Array.isArray(v)) return v.flatMap(feuilles)
+    if (v && typeof v === 'object') return Object.values(v).flatMap(feuilles)
+    return []
+  }
+  const TOUS = feuilles(T)
+
+  it('« 5 jours ouvrés » seulement comme le minimum que la loi impose au contrat ; ni convention ni seuil', () => {
+    for (const t of TOUS) {
+      expect(t).not.toMatch(/irsi|convention|€/i)
+      if (/5\s+jours/.test(t)) {
+        expect(t).toMatch(/minimum|ne peut pas être inférieur/)
+        expect(t).toMatch(/contrat/)
+      }
+      expect(t).not.toMatch(/sous 5 jours|dans les 5 jours/)
+    }
+  })
+
+  it('le cabinet « gère l’immeuble » : « syndic » ne reste que dans « syndic ou gérant »', () => {
+    for (const t of TOUS) for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant/i)
+  })
+
+  it('« {cabinet} ne voit pas ce que vous écrivez » : reformulé, vrai aussi quand il est invité par un lien', () => {
+    const outil = TOUS.join(' ')
+    expect(outil).not.toContain('{cabinet} ne voit pas ce que vous écrivez')
+    expect(outil).toContain('{cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie.')
+  })
+})

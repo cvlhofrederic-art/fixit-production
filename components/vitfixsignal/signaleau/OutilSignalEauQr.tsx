@@ -1,0 +1,394 @@
+'use client'
+
+// ── Vitfix Signal — constat Signal'Eau : les écrans du résident ────────────────────────────────────────────────────
+//
+// Plan Signal'Eau du 09/12/2026, tâche 12. Port des écrans de l'outil Signal'Eau (v2) : accueil « D'où vient l'eau ? »,
+// puis les étapes du modèle de questions (lib/vitfixsignal/signaleau/modele.ts), le récapitulatif et le document.
+// Ouvert DANS la page du QR code (chargementConstatDde.ts), comme l'ancien outil, dont il garde les conditions de la
+// relecture juridique du 07/12/2026 :
+//   - aucune requête : ni à l'ouverture, ni pendant la saisie, ni à la création du document (code, pdf-lib et modèle
+//     préchargés par la page) ; le lien de l'autre partie et le devis (tâche 13) sont les seuls envois, au choix du
+//     résident ;
+//   - réponses gardées sur l'appareil seulement (stockage.ts), un constat par QR code, 30 jours au plus après la
+//     dernière MODIFICATION d'une réponse ; la preuve de signalement y est enregistrée dès l'ouverture, sans changer
+//     cette date ; « Effacer mes réponses » à chaque étape ; les signatures restent dans la page ouverte ;
+//   - réponses de départ limitées à l'adresse de l'immeuble, « immeuble en copropriété », nom et adresse du cabinet ;
+//     changer d'origine repart de ces réponses (choisirOrigineSignalEau) ;
+//   - titres, libellés et options rappelés depuis etapesSignalEau(valeurs) à chaque changement de réponse ;
+//   - focus sur le titre de l'écran à l'ouverture et à chaque changement d'étape ; une étiquette par champ ;
+//   - aucune valeur saisie dans la console, un message d'erreur ou un attribut ; la mention sur le rôle du cabinet
+//     accompagne son logo (affiché par la page) en tête de chaque écran.
+// Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts). Textes : textes.ts (tâche 12)
+// et ceux de l'ancien outil (constat-dde/textes.ts), propositions à relire.
+
+import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { remplir } from '@/lib/coproprietaire/textes'
+import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
+import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
+import ChampSignalEauQr, { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import FinSignalEauQr from '@/components/vitfixsignal/signaleau/FinSignalEauQr'
+import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
+import { styleHabillageSignalEau } from '@/components/vitfixsignal/signaleau/habillage'
+import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
+import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
+import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
+import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import {
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, lireBrouillonConstatDde,
+  type LienBrouillonConstatDde,
+} from '@/lib/vitfixsignal/constat-dde/stockage'
+import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
+import {
+  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesSignalEau, partieAutre, valeursInitialesSignalEau,
+  type OrigineSignalEau, type PartieSignalEau, type ValeursSignalEau,
+} from '@/lib/vitfixsignal/signaleau/modele'
+import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
+
+export type PropsOutilSignalEauQr = PropsOutilConstatDdeQr & {
+  /** Preuve du signalement qui vient d'être déposé sur cette page ; null : aucun (la preuve gardée avec le constat sert). */
+  preuve: string | null
+  /** Couleurs du cabinet ; null : celles de l'outil. */
+  habillage: HabillageSignalEauQr
+  /** Le cabinet a ouvert le lien d'invitation de l'autre partie. */
+  lienActif: boolean
+}
+
+type Effacement = 'repos' | 'question' | 'fait' | 'incomplet'
+
+/** Index du récapitulatif : le nombre d'étapes ne dépend pas des réponses. */
+const DERNIERE = etapesSignalEau({}).length - 1
+const ORDRE_ORIGINES: readonly OrigineSignalEau[] = ['voisin', 'communes', 'chezmoi', 'inconnu']
+
+/** Goutte de l'en-tête et de l'accueil (v2, symbole « drop »), à la couleur principale. */
+const GOUTTE = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M12 2.5C12 2.5 5 10.2 5 14.8a7 7 0 0 0 14 0C19 10.2 12 2.5 12 2.5z" fill="currentColor" />
+    <path d="M8.6 14.6a3.5 3.5 0 0 0 2.6 3.4" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+)
+
+/** Icônes des origines (v2 ICON). */
+const TRAIT = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
+  voisin: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...TRAIT}>
+      <path d="M3 11l5-4 5 4v9H3z" /><path d="M13 11l4-3 4 3v9h-8" /><path d="M7 20v-4h2v4" />
+    </svg>
+  ),
+  communes: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...TRAIT}>
+      <rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2" /><path d="M11 21v-3h2v3" />
+    </svg>
+  ),
+  chezmoi: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...TRAIT}>
+      <path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /><path d="M12 13c0 0-2 2.3-2 3.6a2 2 0 0 0 4 0c0-1.3-2-3.6-2-3.6z" />
+    </svg>
+  ),
+  inconnu: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...TRAIT}>
+      <circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7" /><circle cx="12" cy="17" r=".6" fill="currentColor" />
+    </svg>
+  ),
+}
+
+const estOrigine = (v: unknown): v is OrigineSignalEau => typeof v === 'string' && ORDRE_ORIGINES.some((o) => o === v)
+/** Réponse vide : retirée des réponses gardées. */
+const vide = (valeur: ValeurSignalEau): boolean => valeur === '' || valeur === false || (Array.isArray(valeur) && valeur.length === 0)
+
+export default function OutilSignalEauQr({
+  jeton, cabinetNom, cabinetAdresse, adresseImmeuble, logoAffiche, retour, onRetour, onEfface, preuve: preuveRecue, habillage, lienActif,
+}: Readonly<PropsOutilSignalEauQr>) {
+  const idBase = useId()
+  const jetons = { cabinet: cabinetNom, jours: JOURS_ANNONCES_CONSTAT_DDE }
+  // Lu une fois, à l'ouverture : l'outil n'est rendu que dans le navigateur (jamais par le serveur).
+  const [brouillon] = useState(() => lireBrouillonConstatDde(jeton))
+  const initiales = () => valeursInitialesSignalEau({ adresseImmeuble, cabinetNom, cabinetAdresse })
+  const [valeurs, setValeurs] = useState<ValeursSignalEau>(() => brouillon?.valeurs ?? initiales())
+  const [etape, setEtape] = useState(() => Math.min(Math.max(brouillon?.etape ?? 0, 0), DERNIERE))
+  const [ecran, setEcran] = useState<'accueil' | 'etapes'>('accueil')
+  const [signatures, setSignatures] = useState<SignaturesConstatDde>({})
+  const [refus, setRefus] = useState<Readonly<Record<string, boolean>>>({})
+  const [nouveau, setNouveau] = useState<OrigineSignalEau | null>(null)
+  const [stockageRefuse, setStockageRefuse] = useState(false)
+  const [effacement, setEffacement] = useState<Effacement>('repos')
+  // Compteur des effacements : le titre de l'accueil reprend le focus après chacun (le bouton cliqué a disparu).
+  const [effacements, setEffacements] = useState(0)
+  // Lien d'invitation de l'autre partie (tâche 13) : gardé tel quel à chaque enregistrement, oublié avec le constat.
+  const lien = useRef<LienBrouillonConstatDde | null>(brouillon?.lien ?? null)
+  const titre = useRef<HTMLHeadingElement | null>(null)
+  const titreNouveau = useRef<HTMLHeadingElement | null>(null)
+  const etapes = useMemo(() => etapesSignalEau(valeurs), [valeurs])
+  // Preuve du dépôt qui vient d'être fait ; sinon celle gardée avec le constat (repris sans nouveau signalement).
+  const preuve = preuveRecue ?? brouillon?.preuve ?? null
+  const origine = estOrigine(valeurs.origin) ? valeurs.origin : null
+
+  // La preuve reçue est gardée avec le constat dès l'ouverture (la reprise en aura besoin), sans changer la date de
+  // dernière modification d'un constat déjà commencé : seule une réponse modifiée la repousse.
+  useEffect(() => {
+    if (preuveRecue === null) return
+    const garde = lireBrouillonConstatDde(jeton)
+    if (garde?.preuve === preuveRecue) return
+    enregistrerBrouillonConstatDde(
+      {
+        jeton, etape: garde?.etape ?? 0, preuve: preuveRecue, lien: garde?.lien ?? null,
+        valeurs: garde?.valeurs ?? valeursInitialesSignalEau({ adresseImmeuble, cabinetNom, cabinetAdresse }),
+      },
+      garde?.modifieLe ?? Date.now(),
+    )
+  }, [jeton, preuveRecue, adresseImmeuble, cabinetNom, cabinetAdresse])
+
+  // Le titre de l'écran reçoit le focus à l'ouverture et à chaque changement d'écran ou d'étape (lecteurs d'écran,
+  // clavier) et après un effacement ; la question « constat déjà en cours » aussi, quand elle paraît.
+  useEffect(() => {
+    titre.current?.focus()
+  }, [ecran, etape, effacements])
+  useEffect(() => {
+    if (nouveau) titreNouveau.current?.focus()
+  }, [nouveau])
+
+  const enHaut = () => window.scrollTo({ top: 0 })
+  // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle).
+  const garder = (v: ValeursSignalEau, e: number) =>
+    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, preuve, lien: lien.current }))
+
+  const changer = (id: string, valeur: ValeurSignalEau) => {
+    // Image collée dans un texte (data URL) : refusée ici, comme le feraient les routes du lien ; rien n'est gardé.
+    if (typeof valeur === 'string' && reponseSignatureOuPhoto(id, valeur)) {
+      setRefus((r) => ({ ...r, [id]: true }))
+      return
+    }
+    setRefus((r) => (r[id] ? { ...r, [id]: false } : r))
+    const suivantes: Record<string, ValeurSignalEau> = { ...valeurs }
+    if (vide(valeur)) delete suivantes[id]
+    else suivantes[id] = valeur
+    setValeurs(suivantes)
+    setEffacement('repos')
+    garder(suivantes, etape)
+  }
+
+  const allerEtape = (e: number) => {
+    setEtape(e)
+    setEcran('etapes')
+    setNouveau(null)
+    setEffacement('repos')
+    // L'étape est gardée sans toucher à la date de modification ; sans constat enregistré, rien n'est créé.
+    setStockageRefuse(!enregistrerEtapeConstatDde(jeton, e))
+    enHaut()
+  }
+  const allerAccueil = () => {
+    setEcran('accueil')
+    setEffacement('repos')
+    enHaut()
+  }
+
+  // Nouveau constat pour cette origine : des réponses de départ, sans lien ni signature ; la preuve reste.
+  const demarrer = (k: OrigineSignalEau) => {
+    const v = choisirOrigineSignalEau(initiales(), k)
+    lien.current = null
+    setValeurs(v)
+    setSignatures({})
+    setRefus({})
+    setEtape(0)
+    setEcran('etapes')
+    setNouveau(null)
+    setEffacement('repos')
+    garder(v, 0)
+    enHaut()
+  }
+  const choisirOrigine = (k: OrigineSignalEau) => {
+    if (origine) setNouveau(k)
+    else demarrer(k)
+  }
+
+  const effacer = () => {
+    // Le constat de ce QR code seulement ; le modèle, qui n'est pas une donnée de la personne, reste en mémoire.
+    const complet = effacerConstatDde(jeton)
+    lien.current = null
+    setValeurs(initiales())
+    setSignatures({})
+    setRefus({})
+    setEtape(0)
+    setEcran('accueil')
+    setNouveau(null)
+    setStockageRefuse(false)
+    setEffacement(complet ? 'fait' : 'incomplet')
+    setEffacements((n) => n + 1)
+    onEfface()
+    enHaut()
+  }
+
+  const bouton = (variante: string) => parEspaces(styles.btn, variante)
+  const blocEffacement = effacement === 'question' ? (
+    <div role="alert" className={parEspaces(styles.box, styles.warn)}>
+      <p>{TC.effacement.question}</p>
+      <div className={styles.row2}>
+        <button type="button" className={bouton(styles.danger)} onClick={effacer}>{TC.effacement.confirmer}</button>
+        <button type="button" className={bouton(styles.ghost)} onClick={() => setEffacement('repos')}>{TC.effacement.annuler}</button>
+      </div>
+    </div>
+  ) : (
+    <button type="button" className={parEspaces(styles.link, styles.del)} onClick={() => setEffacement('question')}>{TC.effacement.bouton}</button>
+  )
+
+  const enTete = (
+    <header className={styles.top}>
+      <div className={styles.appId}>
+        {GOUTTE}
+        <div className={styles.name}>{T.entete.nom}<span>{T.entete.complement}</span></div>
+      </div>
+    </header>
+  )
+  // Le logo du cabinet est au-dessus de l'outil (page) : la mention sur son rôle l'accompagne sur chaque écran.
+  const annonces = (
+    <>
+      {logoAffiche && <p data-mention-logo className={styles.mention}>{remplir(TC.aide.mentionLogo, jetons)}</p>}
+      {effacement === 'fait' && <p role="status" className={parEspaces(styles.box, styles.ok)}>{TC.effacement.fait}</p>}
+      {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{TC.effacement.incomplet}</p>}
+      {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{TC.erreurs.enregistrement}</p>}
+    </>
+  )
+
+  const racine = (contenu: ReactNode, barre: ReactNode = null) => (
+    <div className={styles.app} style={styleHabillageSignalEau(habillage)} data-signaleau="">
+      {enTete}
+      <div className={styles.main}>
+        {annonces}
+        {contenu}
+      </div>
+      {barre}
+    </div>
+  )
+
+  if (ecran === 'accueil') {
+    const preRempli = remplir(adresseImmeuble.trim() ? TC.aide.preRempli.immeubleEtCabinet : TC.aide.preRempli.cabinetSeul, jetons)
+    const dateSinistre = typeof valeurs.s_date === 'string' && valeurs.s_date ? dateFrSignalEau(valeurs.s_date) : ''
+    return racine(
+      <>
+        <button type="button" className={parEspaces(styles.link, styles.back)} onClick={onRetour}>
+          <span aria-hidden="true">‹ </span>{retour === 'confirmation' ? TC.aide.retour : TC.aide.retourSignalement}
+        </button>
+        <div className={styles.hero}>
+          {GOUTTE}
+          <h2 ref={titre} tabIndex={-1} className={styles.heroTitre}>{T.accueil.titre} <em>{T.accueil.titreAccent}</em></h2>
+          <p>{T.accueil.intro}</p>
+        </div>
+        {origine && (
+          <div className={parEspaces(styles.card, styles.acc)}>
+            <p><b>{dateSinistre ? remplir(T.accueil.enCoursDate, { date: dateSinistre }) : T.accueil.enCours}</b></p>
+            <div className={styles.stack}>
+              <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape)}>{T.accueil.reprendre}</button>
+              {blocEffacement}
+            </div>
+          </div>
+        )}
+        <h3>{T.accueil.etapesTitre}</h3>
+        <ol className={styles.num}>
+          {T.accueil.etapes.map((e) => <li key={e.titre}><b>{e.titre}</b>{remplir(e.texte, jetons)}</li>)}
+        </ol>
+        <h3>{T.accueil.origineTitre}</h3>
+        <div className={styles.origin}>
+          {ORDRE_ORIGINES.map((k) => (
+            <button key={k} type="button" onClick={() => choisirOrigine(k)}>{ICONES[k]}{ORIGINES_SIGNALEAU[k].titre}</button>
+          ))}
+        </div>
+        {nouveau && (
+          <div className={parEspaces(styles.card, styles.acc)} role="group" aria-labelledby={`${idBase}-nouveau`}>
+            <h3 ref={titreNouveau} tabIndex={-1} id={`${idBase}-nouveau`}>{T.nouveau.titre}</h3>
+            <p className={styles.sub}>{T.nouveau.question}</p>
+            <div className={styles.stack}>
+              <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape)}>{T.nouveau.continuer}</button>
+              <button type="button" className={bouton(styles.ghost)} onClick={() => demarrer(nouveau)}>{T.nouveau.commencer}</button>
+              <p className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
+              <button type="button" className={bouton(styles.ghost)} onClick={() => setNouveau(null)}>{T.nouveau.annuler}</button>
+            </div>
+          </div>
+        )}
+        {T.sections.map((section) => (
+          <div key={section.titre} className={styles.card}>
+            <h3>{section.titre}</h3>
+            {section.paragraphes.map((p) => <p key={p}>{remplir(p, { ...jetons, preRempli })}</p>)}
+          </div>
+        ))}
+        <p className={styles.foot}>{remplir(TC.aide.mentionFinale, jetons)}</p>
+      </>,
+    )
+  }
+
+  const courante = etapes[etape]
+  const autre: PartieSignalEau = partieAutre(valeurs)
+  const premiereAutre = etapes.findIndex((e) => e.partie === autre)
+  const apresAutre = premiereAutre + etapes.filter((e) => e.partie === autre).length
+  const qui = origine === 'communes' ? remplir(T.etapes.cabinet, jetons) : T.etapes.autrePersonne
+  const notes = origine && origine !== 'inconnu' ? T.signatures[origine] : null
+  const derniere = etape === DERNIERE
+
+  const barre = (
+    <div className={styles.bar}>
+      <div className={parEspaces(styles.barIn, derniere && styles.seul)}>
+        <button type="button" className={bouton(styles.ghost)} onClick={() => (etape === 0 ? allerAccueil() : allerEtape(etape - 1))}>{TC.etapes.precedent}</button>
+        {!derniere && <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape + 1)}>{TC.etapes.suivant}</button>}
+      </div>
+    </div>
+  )
+
+  return racine(
+    <>
+      <nav aria-label={T.etapes.navigation}>
+        <ol className={styles.dots}>
+          {etapes.map((e, j) => (
+            <li key={e.cle}>
+              <button
+                type="button" className={parEspaces(j === etape && styles.cur, j < etape && styles.done)}
+                aria-label={remplir(T.etapes.aller, { n: j + 1, titre: e.titre })} aria-current={j === etape ? 'step' : undefined}
+                onClick={() => allerEtape(j)}
+              >
+                <span aria-hidden="true">{j + 1}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div className={styles.progress} aria-hidden="true"><i style={{ width: `${Math.round(((etape + 1) / etapes.length) * 100)}%` }} /></div>
+      <div className={styles.stephead}>
+        <span>{remplir(TC.etapes.progression, { n: etape + 1, total: etapes.length })}</span>
+        {courante.partie && <span className={parEspaces(styles.pill, courante.partie === 'B' && styles.b)} aria-hidden="true">{courante.partie}</span>}
+      </div>
+      <h2 ref={titre} tabIndex={-1}>{courante.titre}</h2>
+      {(courante.sousTitre || etape === 0) && <p className={styles.sub}>{courante.sousTitre ?? TC.etapes.facultatif}</p>}
+      {etape === premiereAutre && (
+        <div className={parEspaces(styles.card, styles.acc)}>
+          <p className={styles.small}>{remplir(T.etapes.autrePartie, { qui })}</p>
+          <button type="button" className={bouton(styles.ghost)} onClick={() => allerEtape(apresAutre)}>{remplir(T.etapes.passer, { n: apresAutre + 1 })}</button>
+        </div>
+      )}
+      <div className={styles.fields}>
+        {courante.champs.filter((c) => champVisibleSignalEau(c, valeurs)).map((champ) => (
+          <ChampSignalEauQr key={champ.id} champ={champ} idBase={idBase} valeurs={valeurs} imageRefusee={refus[champ.id] === true} onChange={changer} />
+        ))}
+      </div>
+      {courante.cle === 'sign' && (
+        <>
+          <p className={parEspaces(styles.small, styles.muted)}>{TC.signature.aide}</p>
+          {(['A', 'B'] as const).map((partie) => (
+            <div key={partie} className={styles.sigbox}>
+              <SignatureConstatDdeQr
+                partie={partie} signee={Boolean(signatures[partie])} image={signatures[partie] ?? null}
+                onChange={(image) => setSignatures((s) => ({ ...s, [partie]: image }))}
+              />
+              {notes && <small>{remplir(notes[partie], jetons)}</small>}
+            </div>
+          ))}
+        </>
+      )}
+      {courante.cle === 'recap' && (
+        <>
+          <RecapSignalEauQr etapes={etapes} valeurs={valeurs} signatures={signatures} onModifier={allerEtape} />
+          <FinSignalEauQr etapes={etapes} valeurs={valeurs} signatures={signatures} cabinetNom={cabinetNom} preuve={preuve} lienActif={lienActif} />
+        </>
+      )}
+      {blocEffacement}
+    </>,
+    barre,
+  )
+}
