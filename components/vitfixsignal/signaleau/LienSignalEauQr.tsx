@@ -16,7 +16,9 @@
 //     d'un PDF signé (pdfSignes) qui les porte. Bouton désactivé pendant la création d'un PDF (correction du tour 1).
 //     Le repère de la copie (copie) est gardé par l'outil, en mémoire : revenu au récapitulatif après « Modifier »,
 //     l'écran dit la copie faite, ne relit plus le suivi et ne repropose pas la réponse (elle écraserait les
-//     corrections). Signature retirée par l'outil (réponse de la partie changée après la copie) : plus de reprise.
+//     corrections). Signature retirée par l'outil (réponse vue ou donnée par l'invité changée après la copie), ou non
+//     importée (réponse signée sur une version antérieure : tâche 14, tour 2, arbitrages 42 et 44) : plus de reprise.
+//     L'empreinte de ce que l'invité voit (empreintePourLien) est posée avec le lien quand sa création réussit ;
 //     Le lien est oublié après la reprise, son annulation, son expiration, ou s'il est introuvable ;
 //   - chaque bouton qui envoie est désactivé pendant l'envoi ; échecs : phrases fixes (T.erreursEnvoi), jamais le texte
 //     du serveur.
@@ -31,8 +33,8 @@ import {
   adresseLienConstat, creerLienConstat, echeanceLienConstat, suivreLienConstat, type CodeLienConstatQr, type EtatSuiviLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import {
-  TAILLE_MAX_INSTANTANE, creationLienSchema, instantanePourLien, reponseSignatureOuPhoto, roleLienAutorise, tailleJsonEnBaseQr,
-  type RoleLienConstatQr,
+  TAILLE_MAX_INSTANTANE, creationLienSchema, empreintePourLien, instantanePourLien, reponseSignatureOuPhoto, roleLienAutorise,
+  tailleJsonEnBaseQr, type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { partieAutre, partieResident, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -64,10 +66,11 @@ type Fin = 'ferme' | 'annule' | 'expire' | 'introuvable' | 'repris'
 type Occupation = 'creation' | 'suivi' | 'lecture' | 'reprise' | 'annulation'
 type Cible = 'ouvrir' | 'choix' | 'envoi' | 'suivi' | 'fin' | 'question' | 'annuler' | 'confirmation' | 'copiee'
 /**
- * Réponse de l'invité copiée dans le constat (repère gardé par l'outil) : avec sa signature, ou signature retirée
- * (réponse de sa partie changée ensuite) ; null : aucune copie pour ce lien.
+ * Réponse de l'invité copiée dans le constat (repère gardé par l'outil) : avec sa signature, signature retirée (réponse
+ * vue ou donnée changée ensuite), ou non importée (signée sur une version antérieure du constat) ; null : aucune copie
+ * pour ce lien.
  */
-export type CopieReponseLienQr = 'signee' | 'retiree' | null
+export type CopieReponseLienQr = 'signee' | 'retiree' | 'anterieure' | null
 
 export interface PropsLienSignalEauQr {
   valeurs: ValeursSignalEau
@@ -228,7 +231,11 @@ export default function LienSignalEauQr({
     setConfirmation(role === 'syndic')
     setCopie('repos')
     aFocaliser.current = role === 'voisin' ? 'envoi' : 'confirmation'
-    onLien({ id: r.id, suivi: r.suivi, role, partie, jeton: r.jeton, creeLe: new Date(maintenant).toISOString(), expireLe: echeanceLienConstat(maintenant) })
+    // Empreinte de ce que l'invité verra, calculée ici sur les réponses envoyées à la création (jamais relue du serveur).
+    onLien({
+      id: r.id, suivi: r.suivi, role, partie, jeton: r.jeton, creeLe: new Date(maintenant).toISOString(), expireLe: echeanceLienConstat(maintenant),
+      empreinte: empreintePourLien(valeurs, partie),
+    })
   }
 
   const reprendre = async (l: LienBrouillonConstatDde) => {
@@ -397,6 +404,11 @@ export default function LienSignalEauQr({
       {copieReponse === 'signee' && (
         <p id={cible('copiee')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.ok)}>
           {remplir(T.lien.copiee, { partie: lien.partie })}
+        </p>
+      )}
+      {copieReponse === 'anterieure' && (
+        <p id={cible('copiee')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.warn)}>
+          {remplir(T.lien.signatureAnterieure, { partie: lien.partie })}
         </p>
       )}
       {copieReponse === null && etat === 'repondu' && (

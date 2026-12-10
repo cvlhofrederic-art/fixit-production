@@ -27,9 +27,11 @@
 //     « Commencer un nouveau constat » le disent dans leur question, puis annulent le lien au serveur AVANT d'effacer ;
 //     un échec (réseau) n'empêche pas l'effacement, l'écran le dit avec l'échéance du lien. Repère de la copie de la
 //     réponse (arbitrage 38) : gardé ici en mémoire, comme la dernière lecture du suivi (il survit aux changements
-//     d'écran, pas à un rechargement) ; TOUTE réponse changée ensuite (arbitrage 40 : la personne invitée a signé le
-//     constat entier tel qu'elle l'a lu) retire sa signature importée, et une note le dit sur chaque écran (un constat
-//     signé ne porte pas de réponse modifiée après la signature).
+//     d'écran, pas à un rechargement). La signature de l'invité couvre ce qu'il a lu et donné (contenuSigneChange,
+//     liens.ts) : une telle réponse changée ensuite (arbitrages 40 et 43) retire sa signature importée, et une note le
+//     dit sur chaque écran ; « Fait à », « Le » et une réponse masquée qui le reste ne la retirent pas. À la reprise,
+//     sa signature n'est importée que si ce qu'il a lu (empreinte posée à la création du lien) est encore ce que dit le
+//     constat (arbitrages 42 et 44) ; sinon, ou sans empreinte (brouillon d'avant), ses réponses sont copiées sans elle.
 // Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts) ; cadre, navigation et questions
 // d'une étape dans EtapeSignalEauQr.tsx, communs avec la page de la personne invitée (tâche 14). Textes : textes.ts
 // seulement (tâche 12, ceux de l'ancien outil compris), propositions à relire.
@@ -39,13 +41,13 @@ import { dateHeureLienSignalEau, type CopieReponseLienQr } from '@/components/vi
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
-import { parEspaces, reponseVideSignalEau, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import EtapeSignalEauQr, { CadreSignalEauQr, GOUTTE_SIGNALEAU } from '@/components/vitfixsignal/signaleau/EtapeSignalEauQr'
 import FinSignalEauQr from '@/components/vitfixsignal/signaleau/FinSignalEauQr'
 import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { suivreLienConstat } from '@/lib/vitfixsignal/constat-dde/api-liens'
-import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
+import { contenuSigneChange, empreintePourLien, reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
 import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import {
@@ -54,7 +56,7 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
-  ORIGINES_SIGNALEAU, choisirOrigineSignalEau, estOrigineSignalEau, etapesSignalEau, partieAutre,
+  ORIGINES_SIGNALEAU, choisirOrigineSignalEau, estOrigineSignalEau, etapesSignalEau, partieAutre, reponseVideSignalEau,
   valeursInitialesSignalEau,
   type OrigineSignalEau, type PartieSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
@@ -100,11 +102,18 @@ const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
   ),
 }
 
-/** Même réponse (texte, case, liste de choix) ; absente = vide. */
-const memeReponse = (a: ValeurSignalEau | undefined, b: ValeurSignalEau | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/**
+ * Réponse de l'invité copiée dans le constat : lien d'origine, partie, et sa signature : importée (encore là), retirée
+ * (réponse vue ou donnée changée ensuite), ou non importée (signée sur une version antérieure du constat).
+ */
+interface CopieReponse { id: string; partie: PartieSignalEau; signature: 'importee' | 'retiree' | 'anterieure' }
 
-/** Réponse de l'invité copiée dans le constat : lien d'origine, partie, signature importée encore là ou retirée. */
-interface CopieReponse { id: string; partie: PartieSignalEau; signature: 'importee' | 'retiree' }
+/** État de la copie montré par l'écran du lien en cours ; null : aucune copie de ce lien. */
+function copiePourLien(copie: CopieReponse | null, lien: LienBrouillonConstatDde | null, signatures: Readonly<SignaturesConstatDde>): CopieReponseLienQr {
+  if (!copie || !lien || copie.id !== lien.id) return null
+  if (copie.signature === 'anterieure') return 'anterieure'
+  return copie.signature === 'importee' && signatures[copie.partie] ? 'signee' : 'retiree'
+}
 
 export default function OutilSignalEauQr({
   jeton, cabinetNom, cabinetAdresse, adresseImmeuble, logoAffiche, retour, onRetour, onEfface, preuve: preuveRecue, habillage, lienActif,
@@ -189,13 +198,17 @@ export default function OutilSignalEauQr({
     poserLien(l)
     setStockageRefuse(!enregistrerLienConstatDde(jeton, l))
   }
-  // Réponse de l'invité : elle remplace les réponses de sa partie ; sa signature reste dans la page, jamais gardée.
+  // Réponse de l'invité : elle remplace les réponses de sa partie ; sa signature reste dans la page, jamais gardée. Elle
+  // n'est importée que si ce qu'il a lu (empreinte du lien, posée à sa création) est encore ce que dit le constat
+  // (arbitrages 42 et 44) ; sinon, ou sans empreinte, ses réponses sont copiées sans elle, et aucun PDF ne fermera le lien.
   const reprendrePartie = (partie: PartieSignalEau, reponses: ValeursSignalEau, signature: string) => {
     const prefixe = `${partie.toLowerCase()}_`
     const suivantes = { ...Object.fromEntries(Object.entries(valeurs).filter(([cle]) => !cle.startsWith(prefixe))), ...reponses }
+    const l = lienRef.current
+    const aJour = l?.empreinte !== undefined && l.empreinte === empreintePourLien(suivantes, partie)
     setValeurs(suivantes)
-    setSignatures((s) => ({ ...s, [partie]: signature }))
-    setCopie(lienRef.current ? { id: lienRef.current.id, partie, signature: 'importee' } : null)
+    setSignatures((s) => ({ ...s, [partie]: aJour ? signature : null }))
+    setCopie(l ? { id: l.id, partie, signature: aJour ? 'importee' : 'anterieure' } : null)
     garder(suivantes, etape)
   }
   /** Annule au serveur le lien en cours (s'il y en a un), puis `suite` ; un échec n'empêche pas `suite`, il est annoncé. */
@@ -225,9 +238,9 @@ export default function OutilSignalEauQr({
     else suivantes[id] = valeur
     setValeurs(suivantes)
     setEffacement('repos')
-    // Une réponse du constat changée après la copie, quelle qu'elle soit (arbitrage 40) : la partie copiée a signé le
-    // constat entier, sa signature importée est retirée (elle signera à nouveau).
-    if (copie?.signature === 'importee' && !memeReponse(valeurs[id], suivantes[id])) {
+    // Une réponse que la partie copiée a lue ou donnée, changée après la copie (arbitrages 40 et 43) : sa signature
+    // importée est retirée (elle signera à nouveau). « Fait à », « Le », une réponse masquée qui le reste : rien.
+    if (copie?.signature === 'importee' && contenuSigneChange(copie.partie, valeurs, suivantes)) {
       setSignatures((s) => ({ ...s, [copie.partie]: null }))
       setCopie({ ...copie, signature: 'retiree' })
     }
@@ -423,11 +436,9 @@ export default function OutilSignalEauQr({
   const qui = origine === 'communes' ? remplir(T.etapes.cabinet, jetons) : T.etapes.autrePersonne
   const notes = origine && origine !== 'inconnu' ? T.signatures[origine] : null
   const derniere = etape === DERNIERE
-  // Copie de la réponse du lien en cours, pour son écran : signature importée encore là, ou retirée (ou effacée à l'écran
-  // des signatures) ; aucune copie de ce lien.
-  const copieDuLien: CopieReponseLienQr = copie && lien && copie.id === lien.id
-    ? (copie.signature === 'importee' && signatures[copie.partie] ? 'signee' : 'retiree')
-    : null
+  // Copie de la réponse du lien en cours, pour son écran : signature importée encore là, retirée (ou effacée à l'écran
+  // des signatures), ou non importée (version antérieure) ; aucune copie de ce lien.
+  const copieDuLien = copiePourLien(copie, lien, signatures)
 
   const barre = (
     <div className={styles.bar}>

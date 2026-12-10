@@ -14,9 +14,12 @@
 //   - le nom du résident est celui qu'il a indiqué, jamais vérifié, et ses réponses ses déclarations : présentés comme
 //     tels (« Une personne qui indique s’appeler {nom} déclare… », « d’après {nom} »), jamais comme des faits ;
 //   - avant de signer (correction du tour 1, arbitrage 41) : bloc ouvert « Ce que {nom} a indiqué », tout l'instantané
-//     étape par étape (etapesSignalEau, regard neutre : ni « chez moi » ni « Vous êtes »), sans la partie invitée, les
-//     signatures ni le récapitulatif ; réponses rendues par RecapSignalEauQr en lecture seule (libellés de question et
-//     d'option, jamais un identifiant, aucune réponse d'une question masquée) ;
+//     étape par étape (etapesDeclareesSignalEau, regard neutre : ni « chez moi » ni « Vous êtes »), sans la partie
+//     invitée, les signatures (« Fait à », « Le ») ni le récapitulatif ; réponses rendues par RecapSignalEauQr en lecture
+//     seule (libellés de question et d'option, jamais un identifiant, aucune réponse d'une question masquée). Ses réponses
+//     sont la projection du lien (projectionPourLien, tour 2, arbitrage 43) : même périmètre que l'empreinte posée à la
+//     création du lien et que le retrait de la signature importée chez le résident. Sous le bloc, l'aide à la signature
+//     dit comment signer à la main (selon le rôle du lien) ;
 //   - questions : celles de la partie invitée seulement (etapesPartieInvitee), puis sa signature ; cabinet invité (rôle
 //     « syndic ») : qualité « Syndic ou gérant » cochée d'office, modifiable ; envoi : les réponses des questions affichées
 //     de cette partie, et la signature (obligatoire) ; taille mesurée comme le serveur avant l'envoi (trop lourde : même
@@ -29,17 +32,20 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
-import { parEspaces, reponseVideSignalEau, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import EtapeSignalEauQr, { CadreSignalEauQr } from '@/components/vitfixsignal/signaleau/EtapeSignalEauQr'
 import { ERREURS_ENVOI_SIGNALEAU, adresseSinistreSignalEau, dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { envoyerReponseLienConstat, lireLienConstat, type LienConstatLuQr, type ResultatLectureLien } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import { FORMAT_JETON_LIEN_CONSTAT } from '@/lib/vitfixsignal/constat-dde/formes'
-import { TAILLE_MAX_REPONSE, reponseLienSchema, reponseSignatureOuPhoto, tailleJsonEnBaseQr } from '@/lib/vitfixsignal/constat-dde/liens'
+import {
+  TAILLE_MAX_REPONSE, projectionPourLien, reponseLienSchema, reponseSignatureOuPhoto, tailleJsonEnBaseQr,
+} from '@/lib/vitfixsignal/constat-dde/liens'
 import { CHEMIN_API_LOGO_QR } from '@/lib/vitfixsignal/logo'
 import {
-  champVisibleSignalEau, etapesPartieInvitee, etapesSignalEau, type EtapeSignalEau, type PartieSignalEau, type ValeursSignalEau,
+  etapesDeclareesSignalEau, etapesPartieInvitee, reponseVideSignalEau, reponsesVisiblesSignalEau, type EtapeSignalEau, type PartieSignalEau,
+  type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
@@ -69,21 +75,16 @@ function vueLectureEchouee(code: Extract<ResultatLectureLien, { ok: false }>['co
 }
 
 /** Réponses de cette partie à envoyer : celles des questions affichées, non vides ; rien d'autre. */
-function reponsesEnvoyees(partie: PartieSignalEau, valeurs: ValeursSignalEau): ValeursSignalEau {
-  const champs = etapesPartieInvitee(partie, valeurs).flatMap((e) => e.champs).filter((c) => champVisibleSignalEau(c, valeurs))
-  return Object.fromEntries(champs.flatMap((c): Array<[string, ValeurSignalEau]> => {
-    const valeur = valeurs[c.id]
-    return valeur === undefined || reponseVideSignalEau(valeur) ? [] : [[c.id, valeur]]
-  }))
-}
+const reponsesEnvoyees = (partie: PartieSignalEau, valeurs: ValeursSignalEau): ValeursSignalEau =>
+  Object.fromEntries(reponsesVisiblesSignalEau(etapesPartieInvitee(partie, valeurs), valeurs))
 
 /**
- * Étapes des déclarations du résident montrées avant la signature (arbitrage 41) : tout le constat en regard neutre,
- * sans les étapes de la partie invitée, les signatures ni le récapitulatif.
+ * Déclarations du résident montrées avant la signature (arbitrage 41) : les étapes déclarées, et les seules réponses de
+ * la projection du lien (arbitrage 43 : même périmètre que l'empreinte et que le retrait de la signature importée).
  */
-function etapesDeclarees(partie: PartieSignalEau, instantane: ValeursSignalEau): EtapeSignalEau[] {
-  return etapesSignalEau(instantane, 'neutre').filter((e) => e.partie !== partie && e.cle !== 'sign' && e.cle !== 'recap')
-}
+const declarationsDuLien = (partie: PartieSignalEau, instantane: ValeursSignalEau): { etapes: EtapeSignalEau[]; valeurs: ValeursSignalEau } => ({
+  etapes: etapesDeclareesSignalEau(partie, instantane), valeurs: Object.fromEntries(projectionPourLien(instantane, partie)),
+})
 
 /** Lignes de la carte de l'autre partie : [question, réponse affichée], sans les réponses absentes. */
 function resumeAutrePartie(autre: PartieSignalEau, v: ValeursSignalEau): Array<[string, string]> {
@@ -120,7 +121,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
   const aFocaliser = useRef<string | null>(null)
   const valeurs = useMemo<ValeursSignalEau>(() => ({ ...lien?.instantane, ...reponses }), [lien, reponses])
   const etapes = useMemo(() => (lien ? etapesPartieInvitee(lien.partie, valeurs) : []), [lien, valeurs])
-  const declarees = useMemo(() => (lien ? etapesDeclarees(lien.partie, lien.instantane) : []), [lien])
+  const declarees = useMemo(() => (lien ? declarationsDuLien(lien.partie, lien.instantane) : null), [lien])
 
   useLayoutEffect(() => {
     const id = aFocaliser.current
@@ -340,9 +341,9 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
         <>
           <details open className={parEspaces(styles.card, styles.declarations)}>
             <summary>{remplir(TI.etapes.declarations, { nom: l.createurNom })}</summary>
-            <RecapSignalEauQr etapes={declarees} valeurs={l.instantane} signatures={SANS_SIGNATURE} />
+            <RecapSignalEauQr etapes={declarees?.etapes ?? []} valeurs={declarees?.valeurs ?? {}} signatures={SANS_SIGNATURE} />
           </details>
-          <p className={parEspaces(styles.small, styles.muted)}>{TI.etapes.aideSignature}</p>
+          <p className={parEspaces(styles.small, styles.muted)}>{remplir(TI.etapes.aideSignature[l.role], { nom: l.createurNom })}</p>
           <div role="group" aria-label={remplir(T.signature.titre, { partie: l.partie })} aria-describedby={decritEnvoi} className={styles.sigbox}>
             <SignatureConstatDdeQr
               partie={l.partie} signee={signature !== null} image={signature}

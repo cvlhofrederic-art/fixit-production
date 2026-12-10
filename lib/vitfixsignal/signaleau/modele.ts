@@ -83,6 +83,25 @@ export function champVisibleSignalEau(champ: ChampSignalEau, v: ValeursSignalEau
   return !champ.visible || champ.visible(v)
 }
 
+/** Une réponse : texte ou choix, case cochée, ou liste des réponses d'un champ `checks`. */
+type ReponseSignalEau = ValeursSignalEau[string]
+
+/** Réponse vide (texte vide, case décochée, aucun choix) : retirée des réponses gardées ou envoyées. */
+export const reponseVideSignalEau = (valeur: ReponseSignalEau): boolean =>
+  valeur === '' || valeur === false || (Array.isArray(valeur) && valeur.length === 0)
+
+/**
+ * Réponses affichées d'une liste d'étapes : [clé, réponse] des champs dont la condition d'affichage est remplie, sans les
+ * réponses vides (règle de la saisie), dans l'ordre des étapes. Sert à la réponse envoyée par la personne invitée (sa
+ * partie) et à ce qu'elle voit des déclarations du résident (projection d'un lien, constat-dde/liens.ts).
+ */
+export function reponsesVisiblesSignalEau(etapes: readonly EtapeSignalEau[], v: ValeursSignalEau): Array<[string, ReponseSignalEau]> {
+  return etapes.flatMap((e) => e.champs).filter((c) => champVisibleSignalEau(c, v)).flatMap((c): Array<[string, ReponseSignalEau]> => {
+    const valeur = v[c.id]
+    return valeur === undefined || reponseVideSignalEau(valeur) ? [] : [[c.id, valeur]]
+  })
+}
+
 const OUI_NON: readonly OptionSignalEau[] = [['oui', 'Oui'], ['non', 'Non']]
 
 type PrecisionsChamp = Omit<ChampSignalEau, 'id' | 'type' | 'libelle'>
@@ -254,6 +273,15 @@ export function etapesSignalEau(v: ValeursSignalEau, regard: 'resident' | 'neutr
  */
 export function etapesPartieInvitee(partie: PartieSignalEau, v: ValeursSignalEau): EtapeSignalEau[] {
   return [...etapesPartie(partie, v, 'invitee'), { cle: 'recvsign', titre: 'Signature', champs: [] }]
+}
+
+/**
+ * Étapes des déclarations du résident montrées à la personne invitée avant sa signature (arbitrage 41) : tout le constat
+ * en regard neutre, sans les étapes de sa partie, ni les signatures (« Fait à » et « Le », que le résident remplit au
+ * moment du PDF : arbitrage 43), ni le récapitulatif.
+ */
+export function etapesDeclareesSignalEau(partieInvitee: PartieSignalEau, v: ValeursSignalEau): EtapeSignalEau[] {
+  return etapesSignalEau(v, 'neutre').filter((e) => e.partie !== partieInvitee && e.cle !== 'sign' && e.cle !== 'recap')
 }
 
 /**

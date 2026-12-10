@@ -13,8 +13,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE,
-  TAILLE_MAX_REPONSE, creationLienSchema, instantanePourLien, preuveConstatEncoreValide, reponseLienSchema, roleLienAutorise,
-  suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr, texteUneLigneQr,
+  TAILLE_MAX_REPONSE, contenuSigneChange, creationLienSchema, empreintePourLien, instantanePourLien, preuveConstatEncoreValide,
+  projectionPourLien, reponseLienSchema, roleLienAutorise, suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr, texteUneLigneQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { signerPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import { choisirOrigineSignalEau, valeursInitialesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -84,6 +84,62 @@ describe('instantanePourLien : ce que l’invité voit', () => {
     const valeurs = { ...A_ET_B, n_autre_p: 'Data : voir avec le gardien', c_rech_par: 'data:non' }
     expect(instantanePourLien(valeurs, 'B')).toMatchObject({ n_autre_p: 'Data : voir avec le gardien', c_rech_par: 'data:non' })
     expect(creationLienSchema.safeParse(corps({ instantane: instantanePourLien(valeurs, 'B') })).success).toBe(true)
+  })
+})
+
+// Tâche 14, correction du tour 2 (arbitrages 42 à 44) : ce que la partie invitée voit avant de signer. Le bloc des
+// déclarations de sa page, le retrait de sa signature importée et l'empreinte du lien couvrent ce seul périmètre.
+describe('projectionPourLien : ce que l’invité voit avant de signer, et son empreinte', () => {
+  const PROJECTION_B = [
+    ['a_meme', true], ['a_nom', 'Résident Exemple'], ['a_tel', '0600000000'], ['c_orig', 'B'], ['n_infil', true],
+    ['n_infil_t', ['toiture', 'facade']], ['s_adr', '12 rue Fictive'], ['s_type', 'copro'],
+  ]
+
+  it('champs affichés des étapes déclarées, lus dans l’instantané, triés par clé : ni « Fait à », ni « Le », ni la partie invitée, ni origin', () => {
+    expect(projectionPourLien(A_ET_B, 'B')).toEqual(PROJECTION_B)
+    expect(projectionPourLien(A_ET_B, 'A').map(([cle]) => cle)).toEqual(['b_adr', 'b_nom', 'b_qual', 'c_orig', 'n_infil', 'n_infil_t', 's_adr', 's_type'])
+    expect(projectionPourLien(A_ET_B, 'A')).toContainEqual(['b_adr', '3 rue Fictive'])
+  })
+
+  it('empreinte : la projection en texte canonique, indépendante de l’ordre des clés', () => {
+    expect(empreintePourLien(A_ET_B, 'B')).toBe(JSON.stringify(PROJECTION_B))
+    const inverse = Object.fromEntries(Object.entries(A_ET_B).reverse())
+    expect(empreintePourLien(inverse, 'B')).toBe(empreintePourLien(A_ET_B, 'B'))
+  })
+
+  it.each<[string, ValeursSignalEau]>([
+    ['« Fait à » et « Le »', { sig_lieu: 'Autre lieu', sig_date: '2026-12-31' }],
+    ['réponses de la partie invitée', { b_nom: 'Autre nom', b_tel: '0611111111' }],
+    ['réponse masquée qui le reste', { a_adr: 'Adresse masquée', c_rech_par: 'Réponse masquée', n_autre_p: 'Réponse masquée' }],
+    ['réponses vides comme à la saisie', { c_rech: '', n_gel: false, a_mail: '' }],
+    ['signature ou photo', { sig_a: 'data:image/png;base64,QUFB', a_croquis: PNG }],
+  ])('rien de visible ne change (%s) : même empreinte', (_cas, ajout) => {
+    expect(empreintePourLien({ ...A_ET_B, ...ajout }, 'B')).toBe(empreintePourLien(A_ET_B, 'B'))
+  })
+
+  it.each<[string, ValeursSignalEau]>([
+    ['origine de la fuite', { c_orig: 'A' }],
+    ['téléphone du résident', { a_tel: '0699999999' }],
+    ['champ affiché par une autre réponse', { a_meme: false, a_adr: 'Adresse montrée' }],
+    ['case décochée', { n_infil: false }],
+    ['réponse ajoutée', { c_rech: 'non' }],
+  ])('une réponse vue change (%s) : autre empreinte', (_cas, changement) => {
+    expect(empreintePourLien({ ...A_ET_B, ...changement }, 'B')).not.toBe(empreintePourLien(A_ET_B, 'B'))
+  })
+})
+
+describe('contenuSigneChange : retrait de la signature importée (arbitrages 40 et 43)', () => {
+  it('« Fait à », « Le », réponse masquée qui le reste : rien ne change', () => {
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, sig_lieu: 'Autre lieu', sig_date: '2026-12-31' })).toBe(false)
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, c_rech_par: 'Réponse masquée', a_adr: 'Adresse masquée' })).toBe(false)
+    expect(contenuSigneChange('B', { ...A_ET_B, b_meme: true }, { ...A_ET_B, b_meme: true, b_adr: 'Autre adresse masquée' })).toBe(false)
+  })
+
+  it('une réponse vue par l’invité, ou une des siennes telles qu’il les a envoyées : changement', () => {
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, c_orig: 'A' })).toBe(true)
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, a_tel: '0699999999' })).toBe(true)
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, b_nom: 'Voisin Exemple-Corrigé' })).toBe(true)
+    expect(contenuSigneChange('B', A_ET_B, { ...A_ET_B, b_meme: true })).toBe(true)
   })
 })
 

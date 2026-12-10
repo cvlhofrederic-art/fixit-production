@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesPartieInvitee, etapesSignalEau,
-  partieAutre, partieResident, valeursInitialesSignalEau,
+  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesDeclareesSignalEau, etapesPartieInvitee, etapesSignalEau,
+  partieAutre, partieResident, reponseVideSignalEau, reponsesVisiblesSignalEau, valeursInitialesSignalEau,
   type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 
@@ -343,5 +343,39 @@ describe('Signal’Eau : origine du dégât', () => {
     expect(choisirOrigineSignalEau({}, 'voisin').sig_date).toBe('2026-12-09')
     vi.setSystemTime(new Date(2027, 0, 3, 0, 5))
     expect(choisirOrigineSignalEau({}, 'voisin').sig_date).toBe('2027-01-03')
+  })
+})
+
+// Tâche 14, correction du tour 2 (arbitrage 43) : un seul périmètre pour le bloc des déclarations de la page de
+// l'invité, le retrait de sa signature importée et l'empreinte du lien. Le modèle en donne les deux briques : les étapes
+// déclarées, et les réponses affichées d'une liste d'étapes.
+describe('Signal’Eau : déclarations montrées à la partie invitée (arbitrages 41 et 43)', () => {
+  it('etapesDeclareesSignalEau : tout le constat en regard neutre, sans les étapes de la partie invitée, ni signatures (« Fait à », « Le »), ni récapitulatif', () => {
+    expect(etapesDeclareesSignalEau('B', { origin: 'voisin', me: 'A' }).map((e) => e.cle)).toEqual(
+      ['sinistre', 'syndic', 'a_identite', 'a_assurance', 'a_situation', 'cause', 'nature', 'tiers'],
+    )
+    expect(etapesDeclareesSignalEau('A', { origin: 'chezmoi', me: 'B' }).map((e) => e.cle)).toEqual(
+      ['sinistre', 'syndic', 'b_identite', 'b_assurance', 'b_situation', 'cause', 'nature', 'tiers'],
+    )
+    const declarees = etapesDeclareesSignalEau('B', { origin: 'voisin', me: 'A' })
+    expect(champ(declarees, 'a_qual').libelle).toBe('Qualité')
+    expect(champs(declarees).map((c) => c.id)).not.toContain('sig_lieu')
+    expect(champs(declarees).map((c) => c.id)).not.toContain('sig_date')
+  })
+
+  it('reponseVideSignalEau : texte vide, case décochée, aucun choix (règle de la saisie)', () => {
+    for (const vide of ['', false, []]) expect(reponseVideSignalEau(vide), JSON.stringify(vide)).toBe(true)
+    for (const pleine of [' ', 'non', true, ['toiture']]) expect(reponseVideSignalEau(pleine), JSON.stringify(pleine)).toBe(false)
+  })
+
+  it('reponsesVisiblesSignalEau : champs affichés seulement, réponses vides retirées comme à la saisie, dans l’ordre des étapes', () => {
+    const v: ValeursSignalEau = {
+      c_rech: 'non', c_rech_par: 'Réponse masquée', c_ident: 'oui', c_rep: '', n_canal: true, n_canal_t: 'commune',
+      n_infil: false, n_infil_t: ['toiture'], n_autre_p: 'Réponse masquée', t_oui: 'non', sig_lieu: 'Lieu de signature',
+    }
+    const etapes = etapesSignalEau(v, 'neutre').filter((e) => e.cle === 'cause' || e.cle === 'nature' || e.cle === 'tiers')
+    expect(reponsesVisiblesSignalEau(etapes, v)).toEqual([
+      ['c_rech', 'non'], ['c_ident', 'oui'], ['n_canal', true], ['n_canal_t', 'commune'], ['t_oui', 'non'],
+    ])
   })
 })

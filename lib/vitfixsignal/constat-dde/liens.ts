@@ -17,7 +17,9 @@ import {
   type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/formes'
 import { UNE_LIGNE_SANS_CONTROLE_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
-import { partieAutre, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import {
+  etapesDeclareesSignalEau, etapesPartieInvitee, partieAutre, reponsesVisiblesSignalEau, type PartieSignalEau, type ValeursSignalEau,
+} from '@/lib/vitfixsignal/signaleau/modele'
 
 // Formes communes (rôles, jeton, signature ou photo) : lib/vitfixsignal/constat-dde/formes.ts, sans dépendance, pour la
 // page publique ; rendues ici sous les mêmes noms.
@@ -81,6 +83,40 @@ export const texteStockableQr = (texte: string): boolean => !texte.includes('\u0
 export function instantanePourLien(valeurs: ValeursSignalEau, partieInvitee: PartieSignalEau): ValeursSignalEau {
   const prefixe = `${partieInvitee.toLowerCase()}_`
   return Object.fromEntries(Object.entries(valeurs).filter(([cle, valeur]) => !cle.startsWith(prefixe) && !reponseSignatureOuPhoto(cle, valeur)))
+}
+
+/** Ordre des clés, code par code, sans réglage de langue : même empreinte sur tout appareil. */
+const parCle = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number => Number(a > b) - Number(a < b)
+
+/**
+ * Projection de ce que la personne invitée voit du constat avant de signer (arbitrages 41 à 44) : [clé, réponse] des
+ * champs affichés des étapes déclarées (etapesDeclareesSignalEau), lus dans l'instantané du lien, sans les réponses
+ * vides (règle de la saisie), triés par clé. Seul périmètre du bloc des déclarations de sa page, du retrait de sa
+ * signature importée et de l'empreinte du lien : « Fait à », « Le », une réponse masquée, une signature ou une photo
+ * n'en font pas partie ; une réponse qui montre ou masque un champ la change.
+ */
+export function projectionPourLien(valeurs: ValeursSignalEau, partieInvitee: PartieSignalEau): Array<[string, ValeursSignalEau[string]]> {
+  const instantane = instantanePourLien(valeurs, partieInvitee)
+  return reponsesVisiblesSignalEau(etapesDeclareesSignalEau(partieInvitee, instantane), instantane).sort(parCle)
+}
+
+/**
+ * Empreinte de la projection, posée par le navigateur du résident quand la création du lien réussit et comparée à la
+ * reprise de la réponse (arbitrages 42 et 44) : le texte canonique lui-même (JSON des paires triées, au plus de l'ordre
+ * de l'instantané : TAILLE_MAX_INSTANTANE), calculé sur les réponses du résident, jamais sur l'instantané relu en base.
+ */
+export const empreintePourLien = (valeurs: ValeursSignalEau, partieInvitee: PartieSignalEau): string =>
+  JSON.stringify(projectionPourLien(valeurs, partieInvitee))
+
+/**
+ * Ce que couvre la signature importée de la personne invitée a changé entre deux états du constat (arbitrages 40 et
+ * 43) : la projection (ce qu'elle a lu), ou les réponses de sa partie telles qu'elle les a envoyées (champs affichés de
+ * ses étapes, non vides). « Fait à », « Le » et une réponse masquée qui le reste n'y changent rien.
+ */
+export function contenuSigneChange(partieInvitee: PartieSignalEau, avant: ValeursSignalEau, apres: ValeursSignalEau): boolean {
+  const contenu = (v: ValeursSignalEau): string =>
+    JSON.stringify([projectionPourLien(v, partieInvitee), reponsesVisiblesSignalEau(etapesPartieInvitee(partieInvitee, v), v)])
+  return contenu(avant) !== contenu(apres)
 }
 
 /**

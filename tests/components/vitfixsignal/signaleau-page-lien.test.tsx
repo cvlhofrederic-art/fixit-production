@@ -21,6 +21,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import PageLienSignalEauQr from '@/components/vitfixsignal/signaleau/PageLienSignalEauQr'
 import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
+import { projectionPourLien } from '@/lib/vitfixsignal/constat-dde/liens'
 import { etapesPartieInvitee, etapesSignalEau, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
@@ -281,8 +282,23 @@ describe('déclarations du résident avant la signature (correction du tour 1, a
     ]))
     // Lu seulement : aucun bouton « Modifier ».
     expect(within(bloc).queryByRole('button')).toBeNull()
-    // Aide à la signature : elle porte sur tout le constat.
-    expect(screen.getByText(TI.etapes.aideSignature)).toBeInTheDocument()
+    // Aide à la signature : elle porte sur tout le constat ; signer à la main reste possible (tour 2).
+    expect(screen.getByText(TI.etapes.aideSignature.voisin)).toBeInTheDocument()
+  })
+
+  it('le bloc montre la projection du lien, une ligne par réponse : même périmètre que l’empreinte et le retrait de la signature (tour 2, arbitrage 43)', async () => {
+    await commencer({ ...LIEN_VOISIN, instantane: INSTANTANE_COMPLET })
+    jusquALaSignature('B', INSTANTANE_COMPLET)
+    const projection = projectionPourLien(INSTANTANE_COMPLET, 'B')
+    expect(paires(blocDeclarations())).toHaveLength(projection.length)
+    expect(projection.map(([cle]) => cle)).toEqual(expect.not.arrayContaining(['sig_lieu', 'sig_date', 'a_adr', 'c_rech_par', 'origin', 'me']))
+  })
+
+  it('cabinet invité (rôle syndic) : l’aide à la signature nomme la personne qui a commencé le constat, jamais « la personne qui vous a envoyé ce lien »', async () => {
+    await commencer(LIEN_CABINET)
+    jusquALaSignature('B', LIEN_CABINET.instantane)
+    expect(screen.getByText(remplir(TI.etapes.aideSignature.syndic, { nom: NOM }))).toBeInTheDocument()
+    expect(screen.queryByText(TI.etapes.aideSignature.voisin)).toBeNull()
   })
 
   it('aucune réponse masquée, aucun identifiant, aucune formule vue de chez le résident ; ni sa signature ni « Fait à »', async () => {
@@ -527,7 +543,13 @@ describe('textes et sources', () => {
     expect(TI.intro.demande).toMatch(/^Une personne qui indique s’appeler \{nom\} déclare un dégât des eaux\{date\}\{adresse\} et vous invite à /)
     expect(TI.intro.partieResident).toBe('Partie {partie}, d’après {nom}')
     expect(TI.etapes.declarations).toBe('Ce que {nom} a indiqué')
-    expect(TI.etapes.aideSignature).toBe('Votre signature figurera sur l’ensemble du constat, avec ces déclarations.')
+    // Phrase de l'arbitrage 41, puis la signature à la main (tour 2) : le cabinet n'a pas reçu le lien d'une personne.
+    expect(TI.etapes.aideSignature.voisin).toBe(
+      'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à la personne qui vous a envoyé ce lien d’imprimer le constat.',
+    )
+    expect(TI.etapes.aideSignature.syndic).toBe(
+      'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à {nom}, qui a commencé ce constat, de l’imprimer.',
+    )
   })
 
   it('information de la personne invitée : neutre et exacte (durée, effacement, usage), sans qualifier le traitement', () => {

@@ -339,4 +339,29 @@ describe('constat Signal’Eau : lien d’invitation gardé sans dater le consta
     ecrire.mockRestore()
     expect(lireBrouillonConstatDde(JETON, T0)?.lien).toBeNull()
   })
+
+  // Tâche 14, correction du tour 2 (arbitrages 42 et 44) : l'empreinte des déclarations vues par l'invité, posée à la
+  // création du lien, se garde avec lui. Un brouillon d'avant n'en a pas : il se lit quand même (la signature de
+  // l'invité ne sera pas importée).
+  it('empreinte du lien : gardée et relue telle quelle, sans dater le constat', () => {
+    const avec = { ...LIEN, empreinte: '[["c_orig","B"],["s_adr","12 rue Fictive"]]' }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0)
+    expect(enregistrerLienConstatDde(JETON, avec, T0 + JOUR)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, avec))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 4, valeurs: COMMENCE, preuve: PREUVE, lien: avec }, T0)
+    expect(lireBrouillonConstatDde(JETON, T0)?.lien).toEqual(avec)
+  })
+
+  it('brouillon d’avant l’empreinte : lien relu sans elle ; empreinte d’une autre forme : oubliée, le lien et le constat restent', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
+    const lu = lireBrouillonConstatDde(JETON, T0)?.lien
+    expect(lu).toEqual(LIEN)
+    expect(lu).not.toHaveProperty('empreinte')
+    for (const empreinte of [5, null, ['c_orig'], { c_orig: 'B' }, '']) {
+      localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify(complet(JETON, 3, T0, COMMENCE, PREUVE, { ...LIEN, empreinte })))
+      const relu = lireBrouillonConstatDde(JETON, T0)
+      expect(relu, JSON.stringify(empreinte)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN))
+      expect(relu?.lien, JSON.stringify(empreinte)).not.toHaveProperty('empreinte')
+    }
+  })
 })

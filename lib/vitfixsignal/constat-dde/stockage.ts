@@ -59,6 +59,12 @@ export interface LienBrouillonConstatDde {
   jeton: string | null
   creeLe: string
   expireLe: string
+  /**
+   * Empreinte de ce que la personne invitée voit (empreintePourLien, liens.ts), posée à la création du lien (tâche 14,
+   * tour 2) : sa signature n'est importée que si le constat en est encore là. Absente d'un brouillon d'avant : la
+   * signature n'est pas importée.
+   */
+  empreinte?: string
 }
 
 export interface BrouillonConstatDde {
@@ -109,7 +115,9 @@ function lireLien(brut: unknown): LienBrouillonConstatDde | null | undefined {
     typeof l.id !== 'string' || l.id === '' || typeof l.suivi !== 'string' || !FORMAT_JETON_LIEN_CONSTAT.test(l.suivi) ||
     !role || !partie || !jetonBon || !dateLisible(l.creeLe) || !dateLisible(l.expireLe)
   ) return undefined
-  return { id: l.id, suivi: l.suivi, role, partie, jeton: l.jeton as string | null, creeLe: l.creeLe, expireLe: l.expireLe }
+  const lien: LienBrouillonConstatDde = { id: l.id, suivi: l.suivi, role, partie, jeton: l.jeton as string | null, creeLe: l.creeLe, expireLe: l.expireLe }
+  // Empreinte d'une autre forme (ou absente) : oubliée sans perdre le constat ; la signature de l'invité ne sera pas importée.
+  return typeof l.empreinte === 'string' && l.empreinte !== '' ? { ...lien, empreinte: l.empreinte } : lien
 }
 
 function stockages(): Storage[] {

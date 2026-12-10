@@ -190,11 +190,15 @@ export const TEXTES_SIGNALEAU = {
     avantEcheance: 'Reprenez-la avant le {echeance} : passé cette date, le lien ne s’ouvre plus et la réponse ne peut plus être lue.',
     reprendre: 'Reprendre la partie {partie}',
     lecture: 'Lecture de la réponse…',
-    // Correction du tour 1 (arbitrage 38), étendue par l'arbitrage 40 (tâche 14, tour 1) : la personne invitée a signé
-    // le constat entier tel qu'elle l'a lu ; TOUTE réponse changée après la copie (la sienne, la vôtre ou une réponse
-    // commune) retire sa signature importée ; signatureRetiree, affichée par l'outil sur chaque écran, le dit.
-    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans rien changer : le lien sera fermé ensuite. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse du constat, la sienne comme la vôtre, sa signature sera retirée.',
+    // Correction du tour 1 (arbitrage 38), étendue par l'arbitrage 40 (tâche 14, tour 1), bornée par l'arbitrage 43
+    // (tour 2) : la personne invitée a signé le constat tel qu'elle l'a lu ; une réponse changée après la copie, parmi
+    // celles qu'elle a lues ou données (projectionPourLien, liens.ts), retire sa signature importée ; « Fait à » et « Le »
+    // ne lui sont pas montrés et peuvent changer. signatureRetiree, affichée par l'outil sur chaque écran, le dit.
+    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans changer ses réponses ni les vôtres : le lien sera fermé ensuite. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse qu’elle a lue ou donnée, sa signature sera retirée. « Fait à » et « Le » peuvent changer.',
     signatureRetiree: 'Une réponse du constat a changé après la signature de la partie {partie} : sa signature est retirée du constat. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
+    // Arbitrages 42 et 44 (tâche 14, tour 2) : réponse signée sur des déclarations qui ont changé depuis la création du
+    // lien (ou lien d'un brouillon d'avant l'empreinte) ; ses réponses sont copiées, pas sa signature.
+    signatureAnterieure: 'La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien. Elle doit signer à nouveau, sur papier ou par un nouveau lien.',
     ferme: 'Le PDF est créé avec la partie {partie}. Le lien est fermé : la réponse n’est plus gardée en ligne.',
     fermetureEchouee: 'Le lien n’a pas pu être fermé. Réessayez ; sinon, il se fermera seul le {echeance}.',
     fermer: 'Fermer le lien',
@@ -251,8 +255,15 @@ export const TEXTES_SIGNALEAU = {
        * étape par étape, en libellés neutres.
        */
       declarations: 'Ce que {nom} a indiqué',
-      /** À la place de signature.aide (« laisser cette case vide ») ; texte de l'arbitrage 41. */
-      aideSignature: 'Votre signature figurera sur l’ensemble du constat, avec ces déclarations.',
+      /**
+       * À la place de signature.aide (« laisser cette case vide ») : texte de l'arbitrage 41, puis la signature à la main
+       * (tâche 14, tour 2). Selon le rôle du lien : le cabinet a reçu l'invitation par e-mail, pas d'une personne ; {nom}
+       * est le nom indiqué par le résident.
+       */
+      aideSignature: {
+        voisin: 'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à la personne qui vous a envoyé ce lien d’imprimer le constat.',
+        syndic: 'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à {nom}, qui a commencé ce constat, de l’imprimer.',
+      },
       signatureRequise: 'Signez avant d’envoyer votre partie.',
       tropLourd: 'Votre partie est trop lourde pour être envoyée, le plus souvent à cause de la signature. Effacez-la, tracez-la de nouveau plus simplement et raccourcissez les textes les plus longs, puis renvoyez : vos réponses sont gardées.',
     },
