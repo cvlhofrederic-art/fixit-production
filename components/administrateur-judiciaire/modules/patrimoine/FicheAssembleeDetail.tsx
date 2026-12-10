@@ -13,13 +13,14 @@ import {
   resultatsResolutions,
   type FicheAssemblee,
 } from '@/lib/administrateur-judiciaire/domain/fiche-assemblee'
-import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEuros, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { MAJORITES_AG } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import { controlerConvocation, controlerPouvoirs } from '@/lib/administrateur-judiciaire/domain/votes-ag'
 import { useLiaisonCoproAj } from '@/lib/liaison-copro-aj/hooks'
 import { dateHeure } from '@/lib/liaison-copro-aj/vues-aj'
 
-const nombre = (valeur: number) => valeur.toLocaleString('fr-FR')
+/** Voix et tantièmes : séparateur des milliers des montants (réponses du référent métier du 09/12/2026, #990 · c4). */
+const nombre = (valeur: number) => formatNombre(valeur)
 const date = (valeur: string | null) => (valeur ? dateIsoVersFr(valeur) : '')
 const ouiNon = (valeur: boolean) => (valeur ? 'Oui' : 'Non')
 const LIBELLES_VOTE = { pour: 'Pour', contre: 'Contre', abstention: 'Abstention' } as const

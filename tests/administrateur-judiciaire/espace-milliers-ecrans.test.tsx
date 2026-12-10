@@ -104,7 +104,7 @@ describe('écran « Banque et recouvrement »', () => {
     const titre = await screen.findByRole('heading', { level: 3, name: /^Recouvrement \(/ })
     const panneau = titre.closest('.panel') as HTMLElement
     const ligne = within(panneau).getByRole('button', { name: 'Sophie Garnier' }).parentElement as HTMLElement
-    expect(espaces(ligne.textContent)).toBe('Sophie GarnierLot 27 — Apt 4G · 308/10000 · -1⍽840,00⍽€')
+    expect(espaces(ligne.textContent)).toBe('Sophie GarnierLot 27 — Apt 4G · 308/10⍽000 · -1⍽840,00⍽€')
     expect(espacesFines(conteneur)).toEqual([])
   })
 })

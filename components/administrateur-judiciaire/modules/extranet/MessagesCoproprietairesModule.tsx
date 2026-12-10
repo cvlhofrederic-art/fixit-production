@@ -18,6 +18,7 @@ import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { Tabs } from '@/components/administrateur-judiciaire/ui/Tabs'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useNomsCoproprietesSelonMode } from '@/lib/administrateur-judiciaire/db/hooks'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 
 /** Canal d'envoi des messages aux copropriétaires. */
@@ -174,7 +175,7 @@ export function MessagesCoproprietairesModule() {
                 color: 'var(--navy-300)',
               }}
             >
-              {message.length}
+              {formatNombre(message.length)}
               {' caractères'}
             </span>
             <button

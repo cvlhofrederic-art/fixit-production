@@ -25954,7 +25954,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 31 — Apt C2",
-    "tantiemes": "350/10000",
+    "tantiemes": "350/10 000",
     "quotePart": 0.035
    },
    {
@@ -25970,7 +25970,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 12 — Apt B3",
-    "tantiemes": "412/10000",
+    "tantiemes": "412/10 000",
     "quotePart": 0.0412
    },
    {
@@ -25986,7 +25986,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 7 — Apt A1",
-    "tantiemes": "288/10000",
+    "tantiemes": "288/10 000",
     "quotePart": 0.0288
    }
   ]
@@ -26265,7 +26265,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 5 — Apt 1B",
-    "tantiemes": "276/10000",
+    "tantiemes": "276/10 000",
     "quotePart": 0.0276
    },
    {
@@ -26281,7 +26281,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 27 — Apt 4G",
-    "tantiemes": "308/10000",
+    "tantiemes": "308/10 000",
     "quotePart": 0.0308
    }
   ]
@@ -26560,7 +26560,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 14 — Apt 3C",
-    "tantiemes": "395/10000",
+    "tantiemes": "395/10 000",
     "quotePart": 0.0395
    },
    {
@@ -26576,7 +26576,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lots 8-9 — Local",
-    "tantiemes": "640/10000",
+    "tantiemes": "640/10 000",
     "quotePart": 0.064
    }
   ]
@@ -26855,7 +26855,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 4 — Apt 2A",
-    "tantiemes": "820/10000",
+    "tantiemes": "820/10 000",
     "quotePart": 0.082
    }
   ]
@@ -27192,7 +27192,7 @@
     "createdBy": null,
     "updatedBy": null,
     "lot": "Lot 4 — Apt 2A",
-    "tantiemes": "820/10000",
+    "tantiemes": "820/10 000",
     "quotePart": 0.082
    }
   ]
@@ -28121,7 +28121,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 31 — Apt C2",
-     "tantiemes": "350/10000",
+     "tantiemes": "350/10 000",
      "quotePart": 0.035
     },
     {
@@ -28137,7 +28137,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 12 — Apt B3",
-     "tantiemes": "412/10000",
+     "tantiemes": "412/10 000",
      "quotePart": 0.0412
     },
     {
@@ -28153,7 +28153,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 7 — Apt A1",
-     "tantiemes": "288/10000",
+     "tantiemes": "288/10 000",
      "quotePart": 0.0288
     }
    ],
@@ -29235,7 +29235,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     },
     {
@@ -29251,7 +29251,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     }
    ],
@@ -29269,7 +29269,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     },
     {
@@ -29285,7 +29285,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     }
    ],
@@ -30332,7 +30332,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     },
     {
@@ -30348,7 +30348,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     }
    ],
@@ -30366,7 +30366,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     },
     {
@@ -30382,7 +30382,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     }
    ],
@@ -31621,7 +31621,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 4 — Apt 2A",
-     "tantiemes": "820/10000",
+     "tantiemes": "820/10 000",
      "quotePart": 0.082
     }
    ],
@@ -32628,7 +32628,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     },
     {
@@ -32644,7 +32644,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     }
    ],
@@ -32662,7 +32662,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     },
     {
@@ -32678,7 +32678,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     }
    ],
@@ -33805,7 +33805,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 31 — Apt C2",
-     "tantiemes": "350/10000",
+     "tantiemes": "350/10 000",
      "quotePart": 0.035
     },
     {
@@ -33821,7 +33821,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 12 — Apt B3",
-     "tantiemes": "412/10000",
+     "tantiemes": "412/10 000",
      "quotePart": 0.0412
     },
     {
@@ -33837,7 +33837,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 7 — Apt A1",
-     "tantiemes": "288/10000",
+     "tantiemes": "288/10 000",
      "quotePart": 0.0288
     }
    ],
@@ -35040,7 +35040,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     },
     {
@@ -35056,7 +35056,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     }
    ],
@@ -35074,7 +35074,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 27 — Apt 4G",
-     "tantiemes": "308/10000",
+     "tantiemes": "308/10 000",
      "quotePart": 0.0308
     },
     {
@@ -35090,7 +35090,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 5 — Apt 1B",
-     "tantiemes": "276/10000",
+     "tantiemes": "276/10 000",
      "quotePart": 0.0276
     }
    ],
@@ -36227,7 +36227,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     },
     {
@@ -36243,7 +36243,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     }
    ],
@@ -36261,7 +36261,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     },
     {
@@ -36277,7 +36277,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     }
    ],
@@ -37624,7 +37624,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 4 — Apt 2A",
-     "tantiemes": "820/10000",
+     "tantiemes": "820/10 000",
      "quotePart": 0.082
     }
    ],
@@ -38710,7 +38710,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     },
     {
@@ -38726,7 +38726,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     }
    ],
@@ -38744,7 +38744,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lots 8-9 — Local",
-     "tantiemes": "640/10000",
+     "tantiemes": "640/10 000",
      "quotePart": 0.064
     },
     {
@@ -38760,7 +38760,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 14 — Apt 3C",
-     "tantiemes": "395/10000",
+     "tantiemes": "395/10 000",
      "quotePart": 0.0395
     }
    ],
@@ -40010,7 +40010,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 31 — Apt C2",
-     "tantiemes": "350/10000",
+     "tantiemes": "350/10 000",
      "quotePart": 0.035
     },
     {
@@ -40026,7 +40026,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 12 — Apt B3",
-     "tantiemes": "412/10000",
+     "tantiemes": "412/10 000",
      "quotePart": 0.0412
     },
     {
@@ -40042,7 +40042,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 7 — Apt A1",
-     "tantiemes": "288/10000",
+     "tantiemes": "288/10 000",
      "quotePart": 0.0288
     }
    ],
@@ -40670,7 +40670,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 4 — Apt 2A",
-     "tantiemes": "820/10000",
+     "tantiemes": "820/10 000",
      "quotePart": 0.082
     }
    ],
@@ -41434,7 +41434,7 @@
      "createdBy": null,
      "updatedBy": null,
      "lot": "Lot 4 — Apt 2A",
-     "tantiemes": "820/10000",
+     "tantiemes": "820/10 000",
      "quotePart": 0.082
     }
    ],
@@ -42223,7 +42223,7 @@
     "pill": "sage",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "412/10000",
+   "tantiemes": "412/10 000",
    "quotePart": 0.0412,
    "debiteur": false,
    "parcours": [],
@@ -42754,7 +42754,7 @@
     "pill": "amber",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "308/10000",
+   "tantiemes": "308/10 000",
    "quotePart": 0.0308,
    "debiteur": true,
    "parcours": [
@@ -43295,7 +43295,7 @@
     "pill": "amber",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "276/10000",
+   "tantiemes": "276/10 000",
    "quotePart": 0.0276,
    "debiteur": true,
    "parcours": [
@@ -43836,7 +43836,7 @@
     "pill": "sage",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "350/10000",
+   "tantiemes": "350/10 000",
    "quotePart": 0.035,
    "debiteur": false,
    "parcours": [],
@@ -44367,7 +44367,7 @@
     "pill": "rust",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "640/10000",
+   "tantiemes": "640/10 000",
    "quotePart": 0.064,
    "debiteur": true,
    "parcours": [
@@ -44908,7 +44908,7 @@
     "pill": "gold",
     "notifOrdonnance": "En cours"
    },
-   "tantiemes": "820/10000",
+   "tantiemes": "820/10 000",
    "quotePart": 0.082,
    "debiteur": false,
    "parcours": [],
@@ -45428,7 +45428,7 @@
     "pill": "rust",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "395/10000",
+   "tantiemes": "395/10 000",
    "quotePart": 0.0395,
    "debiteur": true,
    "parcours": [
@@ -45969,7 +45969,7 @@
     "pill": "sage",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "288/10000",
+   "tantiemes": "288/10 000",
    "quotePart": 0.0288,
    "debiteur": false,
    "parcours": [],
@@ -47987,7 +47987,7 @@
     "pill": "amber",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "308/10000",
+   "tantiemes": "308/10 000",
    "quotePart": 0.0308,
    "debiteur": true,
    "parcours": [
@@ -48578,7 +48578,7 @@
     "pill": "amber",
     "notifOrdonnance": "Effectuée"
    },
-   "tantiemes": "308/10000",
+   "tantiemes": "308/10 000",
    "quotePart": 0.0308,
    "debiteur": false,
    "parcours": [],
@@ -52384,7 +52384,7 @@
    "adopte": true,
    "seuil": 4100,
    "voixExprimees": 8200,
-   "detail": "Pour 5200, contre 3000 : 63.4 % des voix exprimées (abstentions 1800 non comptées)."
+   "detail": "Pour 5 200, contre 3 000 : 63.4 % des voix exprimées (abstentions 1 800 non comptées)."
   }
  },
  {
@@ -52407,7 +52407,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 8200,
-   "detail": "Pour 5200 sur 10000 voix de tous les copropriétaires : 52.0 % (majorité absolue requise).",
+   "detail": "Pour 5 200 sur 10 000 voix de tous les copropriétaires : 52.0 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -52431,7 +52431,7 @@
    "adopte": false,
    "seuil": 6666.666666666667,
    "voixExprimees": 8200,
-   "detail": "Membres pour 22 sur 40 (majorité en nombre atteinte) · voix pour 5200 sur 10000 : 52.0 % (deux tiers requis).",
+   "detail": "Membres pour 22 sur 40 (majorité en nombre atteinte) · voix pour 5 200 sur 10 000 : 52.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": true,
@@ -52459,7 +52459,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 8200,
-   "detail": "Unanimité de tous les copropriétaires : pour 5200 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 5 200 sur 10 000."
   }
  },
  {
@@ -52482,7 +52482,7 @@
    "adopte": false,
    "seuil": 4000,
    "voixExprimees": 8000,
-   "detail": "Pour 4000, contre 4000 : 50.0 % des voix exprimées (abstentions 2000 non comptées)."
+   "detail": "Pour 4 000, contre 4 000 : 50.0 % des voix exprimées (abstentions 2 000 non comptées)."
   }
  },
  {
@@ -52505,7 +52505,7 @@
    "adopte": false,
    "seuil": 5000,
    "voixExprimees": 8000,
-   "detail": "Pour 4000 sur 10000 voix de tous les copropriétaires : 40.0 % (majorité absolue requise).",
+   "detail": "Pour 4 000 sur 10 000 voix de tous les copropriétaires : 40.0 % (majorité absolue requise).",
    "passerelle": {
     "article": "art25-1",
     "possible": true,
@@ -52533,7 +52533,7 @@
    "adopte": false,
    "seuil": 6666.666666666667,
    "voixExprimees": 8000,
-   "detail": "Membres pour 20 sur 40 (majorité en nombre non atteinte) · voix pour 4000 sur 10000 : 40.0 % (deux tiers requis).",
+   "detail": "Membres pour 20 sur 40 (majorité en nombre non atteinte) · voix pour 4 000 sur 10 000 : 40.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": true,
@@ -52561,7 +52561,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 8000,
-   "detail": "Unanimité de tous les copropriétaires : pour 4000 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 4 000 sur 10 000."
   }
  },
  {
@@ -52584,7 +52584,7 @@
    "adopte": true,
    "seuil": 2700,
    "voixExprimees": 5400,
-   "detail": "Pour 3400, contre 2000 : 63.0 % des voix exprimées (abstentions 4600 non comptées)."
+   "detail": "Pour 3 400, contre 2 000 : 63.0 % des voix exprimées (abstentions 4 600 non comptées)."
   }
  },
  {
@@ -52607,7 +52607,7 @@
    "adopte": false,
    "seuil": 5000,
    "voixExprimees": 5400,
-   "detail": "Pour 3400 sur 10000 voix de tous les copropriétaires : 34.0 % (majorité absolue requise).",
+   "detail": "Pour 3 400 sur 10 000 voix de tous les copropriétaires : 34.0 % (majorité absolue requise).",
    "passerelle": {
     "article": "art25-1",
     "possible": true,
@@ -52635,7 +52635,7 @@
    "adopte": false,
    "seuil": 6666.666666666667,
    "voixExprimees": 5400,
-   "detail": "Membres pour 19 sur 40 (majorité en nombre non atteinte) · voix pour 3400 sur 10000 : 34.0 % (deux tiers requis).",
+   "detail": "Membres pour 19 sur 40 (majorité en nombre non atteinte) · voix pour 3 400 sur 10 000 : 34.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": false,
@@ -52663,7 +52663,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 5400,
-   "detail": "Unanimité de tous les copropriétaires : pour 3400 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 3 400 sur 10 000."
   }
  },
  {
@@ -52686,7 +52686,7 @@
    "adopte": true,
    "seuil": 2000,
    "voixExprimees": 4000,
-   "detail": "Pour 3000, contre 1000 : 75.0 % des voix exprimées (abstentions 0 non comptées)."
+   "detail": "Pour 3 000, contre 1 000 : 75.0 % des voix exprimées (abstentions 0 non comptées)."
   }
  },
  {
@@ -52709,7 +52709,7 @@
    "adopte": false,
    "seuil": 5000,
    "voixExprimees": 4000,
-   "detail": "Pour 3000 sur 10000 voix de tous les copropriétaires : 30.0 % (majorité absolue requise).",
+   "detail": "Pour 3 000 sur 10 000 voix de tous les copropriétaires : 30.0 % (majorité absolue requise).",
    "passerelle": {
     "article": "art25-1",
     "possible": false,
@@ -52737,7 +52737,7 @@
    "adopte": false,
    "seuil": 6666.666666666667,
    "voixExprimees": 4000,
-   "detail": "Membres pour 21 sur 40 (majorité en nombre atteinte) · voix pour 3000 sur 10000 : 30.0 % (deux tiers requis).",
+   "detail": "Membres pour 21 sur 40 (majorité en nombre atteinte) · voix pour 3 000 sur 10 000 : 30.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": false,
@@ -52765,7 +52765,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 4000,
-   "detail": "Unanimité de tous les copropriétaires : pour 3000 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 3 000 sur 10 000."
   }
  },
  {
@@ -52788,7 +52788,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 6700, contre 3300 : 67.0 % des voix exprimées (abstentions 0 non comptées)."
+   "detail": "Pour 6 700, contre 3 300 : 67.0 % des voix exprimées (abstentions 0 non comptées)."
   }
  },
  {
@@ -52811,7 +52811,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 6700 sur 10000 voix de tous les copropriétaires : 67.0 % (majorité absolue requise).",
+   "detail": "Pour 6 700 sur 10 000 voix de tous les copropriétaires : 67.0 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -52835,7 +52835,7 @@
    "adopte": true,
    "seuil": 6666.666666666667,
    "voixExprimees": 10000,
-   "detail": "Membres pour 21 sur 40 (majorité en nombre atteinte) · voix pour 6700 sur 10000 : 67.0 % (deux tiers requis).",
+   "detail": "Membres pour 21 sur 40 (majorité en nombre atteinte) · voix pour 6 700 sur 10 000 : 67.0 % (deux tiers requis).",
    "passerelle": null
   }
  },
@@ -52859,7 +52859,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 10000,
-   "detail": "Unanimité de tous les copropriétaires : pour 6700 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 6 700 sur 10 000."
   }
  },
  {
@@ -52882,7 +52882,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 6666, contre 3334 : 66.7 % des voix exprimées (abstentions 0 non comptées)."
+   "detail": "Pour 6 666, contre 3 334 : 66.7 % des voix exprimées (abstentions 0 non comptées)."
   }
  },
  {
@@ -52905,7 +52905,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 6666 sur 10000 voix de tous les copropriétaires : 66.7 % (majorité absolue requise).",
+   "detail": "Pour 6 666 sur 10 000 voix de tous les copropriétaires : 66.7 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -52929,7 +52929,7 @@
    "adopte": false,
    "seuil": 6666.666666666667,
    "voixExprimees": 10000,
-   "detail": "Membres pour 25 sur 40 (majorité en nombre atteinte) · voix pour 6666 sur 10000 : 66.7 % (deux tiers requis).",
+   "detail": "Membres pour 25 sur 40 (majorité en nombre atteinte) · voix pour 6 666 sur 10 000 : 66.7 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": true,
@@ -52957,7 +52957,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 10000,
-   "detail": "Unanimité de tous les copropriétaires : pour 6666 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 6 666 sur 10 000."
   }
  },
  {
@@ -52980,7 +52980,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 10000, contre 0 : 100.0 % des voix exprimées (abstentions 0 non comptées)."
+   "detail": "Pour 10 000, contre 0 : 100.0 % des voix exprimées (abstentions 0 non comptées)."
   }
  },
  {
@@ -53003,7 +53003,7 @@
    "adopte": true,
    "seuil": 5000,
    "voixExprimees": 10000,
-   "detail": "Pour 10000 sur 10000 voix de tous les copropriétaires : 100.0 % (majorité absolue requise).",
+   "detail": "Pour 10 000 sur 10 000 voix de tous les copropriétaires : 100.0 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -53027,7 +53027,7 @@
    "adopte": true,
    "seuil": 6666.666666666667,
    "voixExprimees": 10000,
-   "detail": "Membres pour 40 sur 40 (majorité en nombre atteinte) · voix pour 10000 sur 10000 : 100.0 % (deux tiers requis).",
+   "detail": "Membres pour 40 sur 40 (majorité en nombre atteinte) · voix pour 10 000 sur 10 000 : 100.0 % (deux tiers requis).",
    "passerelle": null
   }
  },
@@ -53051,7 +53051,7 @@
    "adopte": true,
    "seuil": 10000,
    "voixExprimees": 10000,
-   "detail": "Unanimité de tous les copropriétaires : pour 10000 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 10 000 sur 10 000."
   }
  },
  {
@@ -53295,7 +53295,7 @@
    "adopte": true,
    "seuil": 500,
    "voixExprimees": 1000,
-   "detail": "Pour 501 sur 1000 voix de tous les copropriétaires : 50.1 % (majorité absolue requise).",
+   "detail": "Pour 501 sur 1 000 voix de tous les copropriétaires : 50.1 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -53318,7 +53318,7 @@
    "adopte": false,
    "seuil": 666.6666666666666,
    "voixExprimees": 1000,
-   "detail": "Membres pour 0 sur 10 (majorité en nombre non atteinte) · voix pour 501 sur 1000 : 50.1 % (deux tiers requis).",
+   "detail": "Membres pour 0 sur 10 (majorité en nombre non atteinte) · voix pour 501 sur 1 000 : 50.1 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": false,
@@ -53345,7 +53345,7 @@
    "adopte": false,
    "seuil": 1000,
    "voixExprimees": 1000,
-   "detail": "Unanimité de tous les copropriétaires : pour 501 sur 1000."
+   "detail": "Unanimité de tous les copropriétaires : pour 501 sur 1 000."
   }
  },
  {
@@ -53368,7 +53368,7 @@
    "adopte": true,
    "seuil": 500,
    "voixExprimees": 1000,
-   "detail": "Pour 1000, contre 0 : 100.0 % des voix exprimées (abstentions 0 non comptées)."
+   "detail": "Pour 1 000, contre 0 : 100.0 % des voix exprimées (abstentions 0 non comptées)."
   }
  },
  {
@@ -53391,7 +53391,7 @@
    "adopte": true,
    "seuil": 500,
    "voixExprimees": 1000,
-   "detail": "Pour 1000 sur 1000 voix de tous les copropriétaires : 100.0 % (majorité absolue requise).",
+   "detail": "Pour 1 000 sur 1 000 voix de tous les copropriétaires : 100.0 % (majorité absolue requise).",
    "passerelle": null
   }
  },
@@ -53415,7 +53415,7 @@
    "adopte": false,
    "seuil": 666.6666666666666,
    "voixExprimees": 1000,
-   "detail": "Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 1000 sur 1000 : 100.0 % (deux tiers requis).",
+   "detail": "Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 1 000 sur 1 000 : 100.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": true,
@@ -53443,7 +53443,7 @@
    "adopte": true,
    "seuil": 1000,
    "voixExprimees": 1000,
-   "detail": "Unanimité de tous les copropriétaires : pour 1000 sur 1000."
+   "detail": "Unanimité de tous les copropriétaires : pour 1 000 sur 1 000."
   }
  },
  {
@@ -53489,7 +53489,7 @@
    "adopte": false,
    "seuil": 500,
    "voixExprimees": 1000,
-   "detail": "Pour 500 sur 1000 voix de tous les copropriétaires : 50.0 % (majorité absolue requise).",
+   "detail": "Pour 500 sur 1 000 voix de tous les copropriétaires : 50.0 % (majorité absolue requise).",
    "passerelle": {
     "article": "art25-1",
     "possible": true,
@@ -53517,7 +53517,7 @@
    "adopte": false,
    "seuil": 666.6666666666666,
    "voixExprimees": 1000,
-   "detail": "Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 500 sur 1000 : 50.0 % (deux tiers requis).",
+   "detail": "Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 500 sur 1 000 : 50.0 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": true,
@@ -53545,7 +53545,7 @@
    "adopte": false,
    "seuil": 1000,
    "voixExprimees": 1000,
-   "detail": "Unanimité de tous les copropriétaires : pour 500 sur 1000."
+   "detail": "Unanimité de tous les copropriétaires : pour 500 sur 1 000."
   }
  },
  {
@@ -53591,7 +53591,7 @@
    "adopte": false,
    "seuil": 500,
    "voixExprimees": 333,
-   "detail": "Pour 333 sur 1000 voix de tous les copropriétaires : 33.3 % (majorité absolue requise).",
+   "detail": "Pour 333 sur 1 000 voix de tous les copropriétaires : 33.3 % (majorité absolue requise).",
    "passerelle": {
     "article": "art25-1",
     "possible": false,
@@ -53619,7 +53619,7 @@
    "adopte": false,
    "seuil": 666.6666666666666,
    "voixExprimees": 333,
-   "detail": "Membres pour 6 sur 10 (majorité en nombre atteinte) · voix pour 333 sur 1000 : 33.3 % (deux tiers requis).",
+   "detail": "Membres pour 6 sur 10 (majorité en nombre atteinte) · voix pour 333 sur 1 000 : 33.3 % (deux tiers requis).",
    "passerelle": {
     "article": "art26-1",
     "possible": false,
@@ -53647,7 +53647,7 @@
    "adopte": false,
    "seuil": 1000,
    "voixExprimees": 333,
-   "detail": "Unanimité de tous les copropriétaires : pour 333 sur 1000."
+   "detail": "Unanimité de tous les copropriétaires : pour 333 sur 1 000."
   }
  },
  {
@@ -53772,7 +53772,7 @@
    "adopte": false,
    "seuil": 10000,
    "voixExprimees": 8200,
-   "detail": "Unanimité de tous les copropriétaires : pour 5200 sur 10000."
+   "detail": "Unanimité de tous les copropriétaires : pour 5 200 sur 10 000."
   }
  },
  {
@@ -62480,7 +62480,7 @@
     "id": "lot:KiBqHHAnnDJBz1GHOKxom",
     "type": "lot",
     "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-    "sub": "308/10000 tantièmes · Sophie Garnier",
+    "sub": "308/10 000 tantièmes · Sophie Garnier",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62491,7 +62491,7 @@
     "id": "lot:TszOSw2cUzh2yDloulTsX",
     "type": "lot",
     "label": "Lot 4 — Apt 2A · Villa Montaigne",
-    "sub": "820/10000 tantièmes · Hélène Dubois",
+    "sub": "820/10 000 tantièmes · Hélène Dubois",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62502,7 +62502,7 @@
     "id": "lot:XhQTWGdDA3R5EtjPA6umw",
     "type": "lot",
     "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-    "sub": "640/10000 tantièmes · SCI Belvédère",
+    "sub": "640/10 000 tantièmes · SCI Belvédère",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62513,7 +62513,7 @@
     "id": "lot:ag_UKz9WM-WDUtuXDpAXJ",
     "type": "lot",
     "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-    "sub": "350/10000 tantièmes · Inès Lefèvre",
+    "sub": "350/10 000 tantièmes · Inès Lefèvre",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62524,7 +62524,7 @@
     "id": "lot:cPkSQXIzxubPO8al2vVVI",
     "type": "lot",
     "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-    "sub": "288/10000 tantièmes · Mathilde Faure",
+    "sub": "288/10 000 tantièmes · Mathilde Faure",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62535,7 +62535,7 @@
     "id": "lot:gPDyvcgDOmpjONkVUTWmO",
     "type": "lot",
     "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-    "sub": "276/10000 tantièmes · Karim Benali",
+    "sub": "276/10 000 tantièmes · Karim Benali",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62546,7 +62546,7 @@
     "id": "lot:i-es7rKZ3H8sJUVriOF4W",
     "type": "lot",
     "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-    "sub": "395/10000 tantièmes · Antoine Rousseau",
+    "sub": "395/10 000 tantièmes · Antoine Rousseau",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -62557,7 +62557,7 @@
     "id": "lot:nL32vhtI6Dq6-JvsUiQSC",
     "type": "lot",
     "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-    "sub": "412/10000 tantièmes · Laurent Mercier",
+    "sub": "412/10 000 tantièmes · Laurent Mercier",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63683,7 +63683,7 @@
     "id": "lot:KiBqHHAnnDJBz1GHOKxom",
     "type": "lot",
     "label": "Lot 27 — Apt 4G · ·",
-    "sub": "308/10000 tantièmes · Sophie Garnier",
+    "sub": "308/10 000 tantièmes · Sophie Garnier",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63694,7 +63694,7 @@
     "id": "lot:TszOSw2cUzh2yDloulTsX",
     "type": "lot",
     "label": "Lot 4 — Apt 2A · Villa Montaigne",
-    "sub": "820/10000 tantièmes · Hélène Dubois",
+    "sub": "820/10 000 tantièmes · Hélène Dubois",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63705,7 +63705,7 @@
     "id": "lot:XhQTWGdDA3R5EtjPA6umw",
     "type": "lot",
     "label": "Lots 8-9 — Local · ·",
-    "sub": "640/10000 tantièmes · SCI Belvédère",
+    "sub": "640/10 000 tantièmes · SCI Belvédère",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63716,7 +63716,7 @@
     "id": "lot:ag_UKz9WM-WDUtuXDpAXJ",
     "type": "lot",
     "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-    "sub": "350/10000 tantièmes · Inès Lefèvre",
+    "sub": "350/10 000 tantièmes · Inès Lefèvre",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63727,7 +63727,7 @@
     "id": "lot:cPkSQXIzxubPO8al2vVVI",
     "type": "lot",
     "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-    "sub": "288/10000 tantièmes · Mathilde Faure",
+    "sub": "288/10 000 tantièmes · Mathilde Faure",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63738,7 +63738,7 @@
     "id": "lot:gPDyvcgDOmpjONkVUTWmO",
     "type": "lot",
     "label": "Lot 5 — Apt 1B · ·",
-    "sub": "276/10000 tantièmes · Karim Benali",
+    "sub": "276/10 000 tantièmes · Karim Benali",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63749,7 +63749,7 @@
     "id": "lot:i-es7rKZ3H8sJUVriOF4W",
     "type": "lot",
     "label": "Lot 14 — Apt 3C · ·",
-    "sub": "395/10000 tantièmes · Antoine Rousseau",
+    "sub": "395/10 000 tantièmes · Antoine Rousseau",
     "icon": "home",
     "route": "fiche360",
     "selection": {
@@ -63760,7 +63760,7 @@
     "id": "lot:nL32vhtI6Dq6-JvsUiQSC",
     "type": "lot",
     "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-    "sub": "412/10000 tantièmes · Laurent Mercier",
+    "sub": "412/10 000 tantièmes · Laurent Mercier",
     "icon": "home",
     "route": "fiche360",
     "selection": {

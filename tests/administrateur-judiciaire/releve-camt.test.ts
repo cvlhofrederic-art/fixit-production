@@ -190,7 +190,7 @@ describe('relevé camt.053 — fichier hostile', () => {
     const [ecriture] = lecture.releves[0].mouvements
     expect(ecriture.libelle).toMatch(/^APPEL 0 APPEL 1 .* DURAND CLAIRE$/)
     expect(ecriture.libelle.length).toBeLessThanOrEqual(1_000 + ' DURAND CLAIRE'.length)
-    expect(lecture.avertissements).toEqual(['Relevé 1, écriture 1 : libellé limité à 1 000 caractères, textes suivants omis.'])
+    expect(lecture.avertissements).toEqual(['Relevé 1, écriture 1 : libellé limité à 1\u00a0000 caractères, textes suivants omis.'])
   })
 
   it('20 000 soldes OPBD répétés : relevé refusé en moins d’une seconde et demie', () => {

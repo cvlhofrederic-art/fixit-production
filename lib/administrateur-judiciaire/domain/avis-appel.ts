@@ -11,7 +11,7 @@ import {
   type ReglagesFondsTravaux,
 } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { controlerContexteFusion, type CleGabaritCourrier } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
 import {
   adressePourCourrierSimple,
@@ -1785,7 +1785,7 @@ const texteAdresse = (a: AdresseDatee): string => [...a.lignes, `${a.codePostal}
 const texteLignes = (lignes: LigneContenuAvis[]): string =>
   lignes
     .map((l) => {
-      const taux = l.tantiemes ? ` (${l.tantiemes.lot}/${l.tantiemes.total})` : ''
+      const taux = l.tantiemes ? ` (${formatNombre(l.tantiemes.lot)}/${formatNombre(l.tantiemes.total)})` : ''
       const base = l.baseCentimes === null ? '' : ` — base ${eur(l.baseCentimes)}`
       return `${l.typeAppel ?? l.nature} — ${l.libelle}${base} — clé ${l.cle ?? '·'}${taux} — quote-part ${eur(l.quotePartCentimes)}`
     })

@@ -160,7 +160,7 @@ PROCÈS-VERBAL DE L'ASSEMBLÉE GÉNÉRALE
 
 L'an 2026, le [DATE], les copropriétaires se sont réunis en assemblée générale, sur convocation du syndic judiciaire (Cabinet Delaunay).
 
-Présents / représentés : [   ] copropriétaires · [   ] / 10 000 tantièmes.
+Présents / représentés : [   ] copropriétaires · [   ] / 10\u00a0000 tantièmes.
 Président de séance : [   ]    Scrutateurs : [   ]    Secrétaire : le syndic.
 
 RÉSOLUTIONS

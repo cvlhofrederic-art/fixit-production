@@ -1,5 +1,5 @@
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
-import { SEPARATEUR_MILLIERS } from '@/lib/administrateur-judiciaire/domain/format'
+import { SEPARATEUR_MILLIERS, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { normaliserTexte } from '@/lib/administrateur-judiciaire/domain/texte'
 
@@ -256,7 +256,7 @@ export function composerLibelle(morceaux: readonly (string | null | undefined)[]
 
 /** « <désignation> : libellé limité à 1 000 caractères, textes suivants omis. » */
 export const avertissementLibelleTronque = (designation: string): string =>
-  `${designation} : libellé limité à ${String(LONGUEUR_MAX_LIBELLE).replaceAll(/\B(?=(\d{3})+$)/g, ' ')} caractères, textes suivants omis.`
+  `${designation} : libellé limité à ${formatNombre(LONGUEUR_MAX_LIBELLE)} caractères, textes suivants omis.`
 
 /** Clé de compte pour la continuité : IBAN, sinon RIB, sinon autre identifiant, plus la devise. */
 const cleCompte = (releve: ReleveCompte): string => `${designationCompte(releve.compte)}|${releve.devise}`

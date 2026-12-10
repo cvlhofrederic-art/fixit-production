@@ -13166,7 +13166,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 31 — Apt C2",
-         "tantiemes": "350/10000",
+         "tantiemes": "350/10 000",
          "quotePart": 0.035
         },
         {
@@ -13182,7 +13182,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 12 — Apt B3",
-         "tantiemes": "412/10000",
+         "tantiemes": "412/10 000",
          "quotePart": 0.0412
         },
         {
@@ -13198,7 +13198,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 7 — Apt A1",
-         "tantiemes": "288/10000",
+         "tantiemes": "288/10 000",
          "quotePart": 0.0288
         }
        ],
@@ -13660,7 +13660,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 5 — Apt 1B",
-         "tantiemes": "276/10000",
+         "tantiemes": "276/10 000",
          "quotePart": 0.0276
         },
         {
@@ -13676,7 +13676,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 27 — Apt 4G",
-         "tantiemes": "308/10000",
+         "tantiemes": "308/10 000",
          "quotePart": 0.0308
         }
        ],
@@ -13694,7 +13694,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 27 — Apt 4G",
-         "tantiemes": "308/10000",
+         "tantiemes": "308/10 000",
          "quotePart": 0.0308
         },
         {
@@ -13710,7 +13710,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 5 — Apt 1B",
-         "tantiemes": "276/10000",
+         "tantiemes": "276/10 000",
          "quotePart": 0.0276
         }
        ],
@@ -14138,7 +14138,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 14 — Apt 3C",
-         "tantiemes": "395/10000",
+         "tantiemes": "395/10 000",
          "quotePart": 0.0395
         },
         {
@@ -14154,7 +14154,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lots 8-9 — Local",
-         "tantiemes": "640/10000",
+         "tantiemes": "640/10 000",
          "quotePart": 0.064
         }
        ],
@@ -14172,7 +14172,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lots 8-9 — Local",
-         "tantiemes": "640/10000",
+         "tantiemes": "640/10 000",
          "quotePart": 0.064
         },
         {
@@ -14188,7 +14188,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 14 — Apt 3C",
-         "tantiemes": "395/10000",
+         "tantiemes": "395/10 000",
          "quotePart": 0.0395
         }
        ],
@@ -14808,7 +14808,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 4 — Apt 2A",
-         "tantiemes": "820/10000",
+         "tantiemes": "820/10 000",
          "quotePart": 0.082
         }
        ],
@@ -15187,7 +15187,7 @@
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -15419,7 +15419,7 @@
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "308/10000",
+       "tantiemes": "308/10 000",
        "quotePart": 0.0308,
        "debiteur": true,
        "parcours": [
@@ -15662,7 +15662,7 @@
         "notifOrdonnance": "Effectuée",
         "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
-       "tantiemes": "640/10000",
+       "tantiemes": "640/10 000",
        "quotePart": 0.064,
        "debiteur": true,
        "parcours": [
@@ -15904,7 +15904,7 @@
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "288/10000",
+       "tantiemes": "288/10 000",
        "quotePart": 0.0288,
        "debiteur": false,
        "parcours": [],
@@ -16136,7 +16136,7 @@
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -16368,7 +16368,7 @@
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -16700,7 +16700,7 @@
       "id": "lot:5HefqSH0VCoM1chR1S4AN",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16711,7 +16711,7 @@
       "id": "lot:HCZmdjBTbI11F5fPN7XdK",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16722,7 +16722,7 @@
       "id": "lot:LEL72obK-nJcLdHiTJBfa",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16733,7 +16733,7 @@
       "id": "lot:PLF4lnnU7_rmV_YOF2pZu",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16744,7 +16744,7 @@
       "id": "lot:SDiF2Ai-WS0wEROi0wZpb",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16755,7 +16755,7 @@
       "id": "lot:VEc85xARe0idin3cEENPp",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16766,7 +16766,7 @@
       "id": "lot:b3GIqyB4t9xmuhUuv5wZi",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16777,7 +16777,7 @@
       "id": "lot:zj8nMiALLMxLoTthI1mxL",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17491,7 +17491,7 @@
       "id": "lot:5HefqSH0VCoM1chR1S4AN",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17502,7 +17502,7 @@
       "id": "lot:HCZmdjBTbI11F5fPN7XdK",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17513,7 +17513,7 @@
       "id": "lot:LEL72obK-nJcLdHiTJBfa",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17524,7 +17524,7 @@
       "id": "lot:PLF4lnnU7_rmV_YOF2pZu",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17535,7 +17535,7 @@
       "id": "lot:SDiF2Ai-WS0wEROi0wZpb",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17546,7 +17546,7 @@
       "id": "lot:VEc85xARe0idin3cEENPp",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17557,7 +17557,7 @@
       "id": "lot:b3GIqyB4t9xmuhUuv5wZi",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17568,7 +17568,7 @@
       "id": "lot:zj8nMiALLMxLoTthI1mxL",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17579,7 +17579,7 @@
       "id": "lot:kYKdHDxMmv2_J832GkTap",
       "type": "lot",
       "label": "Lot 50 · Copropriété Les Tilleuls",
-      "sub": "50/10000 tantièmes · Zoé Martin",
+      "sub": "50/10 000 tantièmes · Zoé Martin",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -19805,7 +19805,7 @@
         "createdBy": null,
         "updatedBy": null,
         "lot": "Lot 4 — Apt 2A",
-        "tantiemes": "820/10000",
+        "tantiemes": "820/10 000",
         "quotePart": 0.082
        }
       ],
@@ -20177,7 +20177,7 @@
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
-      "tantiemes": "350/10000",
+      "tantiemes": "350/10 000",
       "quotePart": 0.035,
       "debiteur": false,
       "parcours": [],
@@ -23220,7 +23220,7 @@
       "id": "lot:2V4nCQwv0KvFGprQyqksJ",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23231,7 +23231,7 @@
       "id": "lot:6Htobf-f9pC8aFNGP-WuS",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23242,7 +23242,7 @@
       "id": "lot:AwAMIJXZ0q3MlJdpS2IRR",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23253,7 +23253,7 @@
       "id": "lot:CBXFHI83LuRUc0Avi9NlS",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23264,7 +23264,7 @@
       "id": "lot:Gkqr8PkdX3HiplFUdQxZp",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23275,7 +23275,7 @@
       "id": "lot:IaFrm7UBBPtNpx4U8r6pn",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23308,7 +23308,7 @@
       "id": "lot:MYfX7Wg75toPfS9wbiHjg",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23319,7 +23319,7 @@
       "id": "lot:OLHs5gf2IelDTL9d9nqTd",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {

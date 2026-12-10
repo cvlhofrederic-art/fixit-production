@@ -28,7 +28,12 @@
  *   membresEnregistres) : la moitié de tous les membres n'y est alors jamais tenue pour acquise.
  * Le résultat du vote lui-même (majorité en nombre de l'art. 26) se calcule toujours sur membresTotaux, comme dans la
  * maquette : sur une liste incomplète, « Adoptée » peut être faux. Hors de la décision F20, soumis au référent produit.
+ *
+ * Voix (tantièmes) des textes « detail » avec le séparateur des milliers des montants : « Pour 5 200 sur 10 000 voix »
+ * (réponses du référent métier du 09/12/2026, #990 · c4).
  */
+
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
 
@@ -73,7 +78,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       adopte,
       seuil: voixExprimees / 2,
       voixExprimees,
-      detail: `Pour ${vote.pour}, contre ${vote.contre} : ${formaterPourcentageVoix(vote.pour, voixExprimees)} des voix exprimées (abstentions ${vote.abstention} non comptées).`,
+      detail: `Pour ${formatNombre(vote.pour)}, contre ${formatNombre(vote.contre)} : ${formaterPourcentageVoix(vote.pour, voixExprimees)} des voix exprimées (abstentions ${formatNombre(vote.abstention)} non comptées).`,
     }
   }
   if (majorite === 'art25') {
@@ -84,7 +89,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       adopte,
       seuil: vote.voixTotales / 2,
       voixExprimees,
-      detail: `Pour ${vote.pour} sur ${vote.voixTotales} voix de tous les copropriétaires : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (majorité absolue requise).`,
+      detail: `Pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)} voix de tous les copropriétaires : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (majorité absolue requise).`,
       passerelle: adopte
         ? undefined
         : {
@@ -113,7 +118,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
       adopte,
       seuil: (2 * vote.voixTotales) / 3,
       voixExprimees,
-      detail: `Membres pour ${membresPour} sur ${vote.membresTotaux} (${majoriteEnNombre ? 'majorité en nombre atteinte' : 'majorité en nombre non atteinte'}) · voix pour ${vote.pour} sur ${vote.voixTotales} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
+      detail: `Membres pour ${membresPour} sur ${vote.membresTotaux} (${majoriteEnNombre ? 'majorité en nombre atteinte' : 'majorité en nombre non atteinte'}) · voix pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
       passerelle: adopte
         ? undefined
         : {
@@ -133,7 +138,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite):
     adopte,
     seuil: vote.voixTotales,
     voixExprimees,
-    detail: `Unanimité de tous les copropriétaires : pour ${vote.pour} sur ${vote.voixTotales}.`,
+    detail: `Unanimité de tous les copropriétaires : pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)}.`,
   }
 }
 

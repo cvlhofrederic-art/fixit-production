@@ -1,4 +1,5 @@
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   avertissementLibelleTronque,
   avertissementsContinuite,
@@ -317,7 +318,7 @@ const LECTEURS: ReadonlyMap<string, LecteurEnregistrement> = new Map([
 
 /** Un enregistrement : refusé s'il est trop long ou de code inconnu (un 05 qui le suit n'a plus de mouvement), sinon lu. */
 function lireEnregistrement(lecture: Lecture, numero: number, contenu: string): void {
-  if (contenu.length > LONGUEUR_ENREGISTREMENT) return signaler(lecture, numero, `${contenu.length} caractères au lieu de 120.`)
+  if (contenu.length > LONGUEUR_ENREGISTREMENT) return signaler(lecture, numero, `${formatNombre(contenu.length)} caractères au lieu de 120.`)
   const code = contenu.slice(0, 2),
     lecteur = LECTEURS.get(code)
   if (lecteur) return lecteur(lecture, numero, contenu.padEnd(LONGUEUR_ENREGISTREMENT, ' '), contenu.length)
@@ -332,7 +333,7 @@ function decouper(texte: string): { enregistrements: { numero: number; contenu: 
     if (propre.length % LONGUEUR_ENREGISTREMENT !== 0)
       return {
         enregistrements: [],
-        erreur: `Fichier sans séparateur de ligne de ${propre.length} caractères : pas un multiple de 120, fichier tronqué ?`,
+        erreur: `Fichier sans séparateur de ligne de ${formatNombre(propre.length)} caractères : pas un multiple de 120, fichier tronqué ?`,
       }
     return {
       enregistrements: Array.from({ length: propre.length / LONGUEUR_ENREGISTREMENT }, (_, index) => ({

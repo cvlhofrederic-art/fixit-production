@@ -169,7 +169,7 @@ describe('relevé CFONB 120 — fichier hostile', () => {
     const [virement] = lecture.releves[0].mouvements
     expect(virement.libelle).toMatch(/^VIR SEPA RECU LIGNE 0 LIGNE 1 .* DURAND CLAIRE$/)
     expect(virement.libelle.length).toBeLessThanOrEqual(1_000 + ' DURAND CLAIRE'.length)
-    expect(lecture.avertissements).toEqual(['Relevé 1, ligne 2 : libellé limité à 1 000 caractères, textes suivants omis.'])
+    expect(lecture.avertissements).toEqual(['Relevé 1, ligne 2 : libellé limité à 1\u00a0000 caractères, textes suivants omis.'])
   })
 })
 
@@ -248,7 +248,7 @@ describe('relevé CFONB 120 — refus', () => {
   it('enregistrement tronqué, flux sans séparateur de longueur non multiple de 120, fichier vide', () => {
     expect(lireReleveCfonb120(modifierLigne(NOMINAL, 1, (ligne) => ligne.slice(0, 95))).erreurs.join(' ')).toMatch(/ligne 2 : enregistrement tronqué/)
     expect(lireReleveCfonb120(lignesDe(NOMINAL).join('').slice(0, -7)).erreurs).toEqual([
-      'Fichier sans séparateur de ligne de 2153 caractères : pas un multiple de 120, fichier tronqué ?',
+      'Fichier sans séparateur de ligne de 2\u00a0153 caractères : pas un multiple de 120, fichier tronqué ?',
     ])
     expect(lireReleveCfonb120(' \r\n').erreurs).toEqual(['Relevé vide.'])
   })
