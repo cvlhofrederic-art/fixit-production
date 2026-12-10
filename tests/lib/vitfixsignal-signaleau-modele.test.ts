@@ -1,0 +1,301 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesPartieInvitee, etapesSignalEau,
+  optionsChampSignalEau, partieAutre, partieResident, texteSignalEau, valeursInitialesSignalEau,
+  type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
+} from '@/lib/vitfixsignal/signaleau/modele'
+
+// Référence : outil Signal'Eau (v2), app/v2/index.html — buildConstatSteps, partySteps, ORIG et startConstat. Les clés,
+// les libellés et les conditions d'affichage sont relevés à la main dans ce fichier et écrits ici en clair.
+
+const champs = (etapes: readonly EtapeSignalEau[]): ChampSignalEau[] => etapes.flatMap((e) => e.champs)
+const champ = (etapes: readonly EtapeSignalEau[], id: string): ChampSignalEau => {
+  const trouve = champs(etapes).find((c) => c.id === id)
+  if (!trouve) throw new Error(`champ absent : ${id}`)
+  return trouve
+}
+const etape = (etapes: readonly EtapeSignalEau[], cle: string): EtapeSignalEau => {
+  const trouvee = etapes.find((e) => e.cle === cle)
+  if (!trouvee) throw new Error(`étape absente : ${cle}`)
+  return trouvee
+}
+
+/** Clés de champs de la v2, dans l'ordre de ses étapes (photos et récapitulatif n'en ont pas). */
+const CLES_V2 = [
+  's_adr', 's_cp', 's_ville', 's_date', 's_type', 's_moins10',
+  'syn_nom', 'syn_adr', 'syn_tel',
+  'a_nom', 'a_meme', 'a_adr', 'a_bat', 'a_etage', 'a_mail', 'a_tel',
+  'a_ass', 'a_contrat', 'a_numsin', 'a_ag_nom', 'a_ag_tel', 'a_ag_adr',
+  'a_habit', 'a_resil', 'a_meuble', 'a_qual', 'a_pr_nom', 'a_pr_adr', 'a_pr_tel', 'a_occ', 'a_dom', 'a_dom_nat',
+  'b_nom', 'b_meme', 'b_adr', 'b_bat', 'b_etage', 'b_mail', 'b_tel',
+  'b_ass', 'b_contrat', 'b_numsin', 'b_ag_nom', 'b_ag_tel', 'b_ag_adr',
+  'b_habit', 'b_resil', 'b_meuble', 'b_qual', 'b_pr_nom', 'b_pr_adr', 'b_pr_tel', 'b_occ', 'b_dom', 'b_dom_nat',
+  'c_rech', 'c_rech_par', 'c_ident', 'c_rep', 'c_orig', 'c_orig_prec',
+  'n_canal', 'n_canal_t', 'n_canal_f', 'n_canal_a', 'n_app', 'n_chen', 'n_infil', 'n_infil_t', 'n_gel', 'n_autre', 'n_autre_p',
+  't_oui', 't_pq', 't_nom', 't_adr',
+  'sig_lieu', 'sig_date',
+]
+
+/** Type et libellé de chaque champ de la v2 (parcours du résident, partie A ; la partie B a les mêmes). */
+const LIBELLES_V2: ReadonlyArray<readonly [string, ChampSignalEau['type'], string]> = [
+  ['s_adr', 'text', 'Adresse (numéro et rue)'], ['s_cp', 'text', 'Code postal'], ['s_ville', 'text', 'Ville'],
+  ['s_date', 'date', 'Date du sinistre'], ['s_type', 'radio', 'Type d’immeuble'], ['s_moins10', 'radio', 'Immeuble de moins de 10 ans ?'],
+  ['syn_nom', 'text', 'Nom'], ['syn_adr', 'textarea', 'Adresse'], ['syn_tel', 'tel', 'Téléphone'],
+  ['a_nom', 'text', 'Nom et prénom'], ['a_meme', 'check', 'Même adresse que le sinistre'], ['a_adr', 'textarea', 'Adresse'],
+  ['a_bat', 'text', 'Bâtiment'], ['a_etage', 'text', 'Étage'], ['a_mail', 'email', 'Adresse e-mail'], ['a_tel', 'tel', 'Téléphone'],
+  ['a_ass', 'text', 'Assureur'], ['a_contrat', 'text', 'N° de contrat'], ['a_numsin', 'text', 'N° de sinistre (s’il existe)'],
+  ['a_ag_nom', 'text', 'Agent ou courtier : nom'], ['a_ag_tel', 'tel', 'Agent ou courtier : téléphone'],
+  ['a_ag_adr', 'textarea', 'Agent ou courtier : adresse'],
+  ['a_habit', 'radio', 'Le local est-il un local d’habitation ?'], ['a_resil', 'radio', 'Une résiliation du bail a-t-elle été demandée ?'],
+  ['a_meuble', 'radio', 'Location meublée ou saisonnière ?'], ['a_qual', 'radio', 'Vous êtes'],
+  ['a_pr_nom', 'text', 'Propriétaire : nom'], ['a_pr_adr', 'textarea', 'Propriétaire : adresse'], ['a_pr_tel', 'tel', 'Propriétaire : téléphone'],
+  ['a_occ', 'radio', 'Le propriétaire est'], ['a_dom', 'radio', 'Dommages subis ?'], ['a_dom_nat', 'textarea', 'Nature des dommages'],
+  ['c_rech', 'radio', 'Une recherche de fuite a-t-elle été faite ?'], ['c_rech_par', 'text', 'Par qui ?'],
+  ['c_ident', 'radio', 'La cause est-elle identifiée ?'], ['c_rep', 'radio', 'La fuite est-elle réparée ?'],
+  ['c_orig', 'radio', 'Origine de la fuite'], ['c_orig_prec', 'text', 'Préciser'],
+  ['n_canal', 'check', 'Canalisation'], ['n_canal_t', 'radio', 'Canalisation'], ['n_canal_f', 'radio', 'Usage'], ['n_canal_a', 'radio', 'Accès'],
+  ['n_app', 'check', 'Appareil à effet d’eau'], ['n_chen', 'check', 'Chéneaux ou gouttières'], ['n_infil', 'check', 'Infiltrations'],
+  ['n_infil_t', 'checks', 'Infiltrations par'], ['n_gel', 'check', 'Gel'], ['n_autre', 'check', 'Autre cause'], ['n_autre_p', 'text', 'Préciser'],
+  ['t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur est-il en cause ?'], ['t_pq', 'textarea', 'Pourquoi ?'],
+  ['t_nom', 'text', 'Nom'], ['t_adr', 'textarea', 'Adresse'],
+  ['sig_lieu', 'text', 'Fait à'], ['sig_date', 'date', 'Le'],
+]
+
+const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A' }
+
+describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
+  it('les clés de champs sont exactement celles de la v2, dans son ordre, sans doublon', () => {
+    const cles = champs(etapesSignalEau(VOISIN)).map((c) => c.id)
+    expect(cles).toEqual(CLES_V2)
+    expect(new Set(cles).size).toBe(cles.length)
+  })
+
+  it('les étapes de la v2, sans celle des photos', () => {
+    const etapes = etapesSignalEau(VOISIN)
+    expect(etapes.map((e) => e.cle)).toEqual([
+      'sinistre', 'syndic', 'a_identite', 'a_assurance', 'a_situation', 'b_identite', 'b_assurance', 'b_situation',
+      'cause', 'nature', 'tiers', 'sign', 'recap',
+    ])
+    expect(etapes.map((e) => texteSignalEau(e.titre, VOISIN))).toEqual([
+      'Le sinistre', 'Syndic ou gérant',
+      'Partie A : chez moi — identité', 'Partie A : chez moi — assurance', 'Partie A : chez moi — situation',
+      'Partie B : chez le voisin — identité', 'Partie B : chez le voisin — assurance', 'Partie B : chez le voisin — situation',
+      'Cause du sinistre', 'Nature de la fuite', 'Responsabilité d’un tiers', 'Signatures', 'Récapitulatif et envoi',
+    ])
+    expect(etapes.map((e) => e.partie ?? null)).toEqual([null, null, 'A', 'A', 'A', 'B', 'B', 'B', null, null, null, null, null])
+    expect(etape(etapes, 'nature').sousTitre).toBe('Plusieurs réponses possibles.')
+    expect(etape(etapes, 'recap').champs).toHaveLength(0)
+    expect(JSON.stringify(etapes).toLowerCase()).not.toContain('photo')
+  })
+
+  it('types et libellés repris de la v2', () => {
+    const etapes = etapesSignalEau(VOISIN)
+    for (const [id, type, libelle] of LIBELLES_V2) {
+      const c = champ(etapes, id)
+      expect([c.type, texteSignalEau(c.libelle, VOISIN)], id).toEqual([type, libelle])
+      if (id.startsWith('a_')) {
+        const b = champ(etapes, `b_${id.slice(2)}`)
+        expect(b.type, b.id).toBe(type)
+        if (id !== 'a_qual') expect(texteSignalEau(b.libelle, VOISIN), b.id).toBe(libelle)
+      }
+    }
+    expect(LIBELLES_V2.filter(([id]) => !id.startsWith('a_')).length + 2 * LIBELLES_V2.filter(([id]) => id.startsWith('a_')).length)
+      .toBe(CLES_V2.length)
+  })
+
+  it('présentation : demi-largeur, colonne, clavier, remplissage automatique, exemple', () => {
+    const etapes = etapesSignalEau(VOISIN)
+    const demi = champs(etapes).filter((c) => c.demi).map((c) => c.id)
+    expect(demi).toEqual(['s_cp', 's_ville', 'a_bat', 'a_etage', 'b_bat', 'b_etage', 'sig_lieu', 'sig_date'])
+    expect(champs(etapes).filter((c) => c.colonne).map((c) => c.id)).toEqual(['s_type', 'c_orig'])
+    expect(champs(etapes).filter((c) => c.clavier).map((c) => [c.id, c.clavier])).toEqual([['s_cp', 'numeric']])
+    expect(champs(etapes).filter((c) => c.autocomplete).map((c) => [c.id, c.autocomplete])).toEqual([['a_nom', 'name'], ['b_nom', 'name']])
+    expect(champs(etapes).filter((c) => c.exemple).map((c) => [c.id, c.exemple])).toEqual([
+      ['a_dom_nat', 'Exemple : plafond de la salle de bains taché, peinture qui cloque, parquet gonflé'],
+      ['b_dom_nat', 'Exemple : plafond de la salle de bains taché, peinture qui cloque, parquet gonflé'],
+    ])
+    expect(champs(etapes).filter((c) => c.aide)).toHaveLength(0)
+  })
+
+  it('options des questions à choix', () => {
+    const etapes = etapesSignalEau(VOISIN)
+    const options = (id: string) => optionsChampSignalEau(champ(etapes, id), VOISIN)
+    const ouiNon = [['oui', 'Oui'], ['non', 'Non']]
+    for (const id of ['s_moins10', 'a_habit', 'a_resil', 'a_meuble', 'a_dom', 'b_dom', 'c_rech', 'c_ident', 'c_rep', 't_oui']) {
+      expect(options(id), id).toEqual(ouiNon)
+    }
+    expect(options('s_type')).toEqual([['maison', 'Maison particulière'], ['copro', 'Immeuble en copropriété'], ['locatif', 'Immeuble locatif']])
+    expect(options('b_qual')).toEqual([['locataire', 'Locataire'], ['proprietaire', 'Propriétaire'], ['syndic', 'Syndic ou gérant']])
+    expect(options('a_occ')).toEqual([['occupant', 'Occupant'], ['non_occupant', 'Non occupant']])
+    expect(options('n_canal_t')).toEqual([['commune', 'Commune'], ['privative', 'Privative']])
+    expect(options('n_canal_f')).toEqual([['alimentation', 'Alimentation'], ['evacuation', 'Évacuation']])
+    expect(options('n_canal_a')).toEqual([['accessible', 'Accessible'], ['non_accessible', 'Non accessible']])
+    expect(options('n_infil_t')).toEqual([['toiture', 'Toiture'], ['terrasse', 'Terrasse'], ['facade', 'Façade'], ['fenetre', 'Fenêtre'], ['joint', 'Joint']])
+    expect(options('s_adr')).toEqual([])
+  })
+
+  it('origine de la fuite : le lieu de chaque partie suit l’origine choisie', () => {
+    const c = champ(etapesSignalEau({}), 'c_orig')
+    expect(optionsChampSignalEau(c, VOISIN)).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (chez le voisin)'], ['ailleurs', 'Ailleurs']])
+    expect(optionsChampSignalEau(c, { origin: 'communes' })).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (parties communes)'], ['ailleurs', 'Ailleurs']])
+    expect(optionsChampSignalEau(c, { origin: 'inconnu' })).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
+    expect(optionsChampSignalEau(c, {})).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
+  })
+
+  it('titres des parties : lieu selon l’origine, rien sans origine connue', () => {
+    const titre = (cle: string, v: ValeursSignalEau) => texteSignalEau(etape(etapesSignalEau(v), cle).titre, v)
+    expect(titre('a_identite', { origin: 'chezmoi', me: 'B' })).toBe('Partie A : chez le voisin — identité')
+    expect(titre('b_situation', { origin: 'chezmoi', me: 'B' })).toBe('Partie B : chez moi — situation')
+    expect(titre('b_identite', { origin: 'communes' })).toBe('Partie B : parties communes — identité')
+    expect(titre('a_assurance', { origin: 'inconnu' })).toBe('Partie A — assurance')
+    expect(titre('b_assurance', {})).toBe('Partie B — assurance')
+    expect(titre('a_identite', { origin: 'constructor' })).toBe('Partie A — identité')
+  })
+
+  it('« Vous êtes » pour la partie du résident, « Qualité » pour l’autre', () => {
+    const qualite = (id: string, v: ValeursSignalEau) => texteSignalEau(champ(etapesSignalEau(v), id).libelle, v)
+    expect([qualite('a_qual', VOISIN), qualite('b_qual', VOISIN)]).toEqual(['Vous êtes', 'Qualité'])
+    expect([qualite('a_qual', { origin: 'chezmoi', me: 'B' }), qualite('b_qual', { origin: 'chezmoi', me: 'B' })]).toEqual(['Qualité', 'Vous êtes'])
+    expect([qualite('a_qual', {}), qualite('b_qual', {})]).toEqual(['Vous êtes', 'Qualité'])
+  })
+})
+
+describe('Signal’Eau : conditions d’affichage', () => {
+  const etapes = etapesSignalEau(VOISIN)
+  const visible = (id: string, v: ValeursSignalEau) => champVisibleSignalEau(champ(etapes, id), v)
+
+  it('b_pr_nom (et le reste du propriétaire) seulement si B est locataire', () => {
+    for (const id of ['b_pr_nom', 'b_pr_adr', 'b_pr_tel']) {
+      expect(visible(id, { b_qual: 'locataire' }), id).toBe(true)
+      expect(visible(id, { b_qual: 'proprietaire' }), id).toBe(false)
+      expect(visible(id, { b_qual: 'syndic' }), id).toBe(false)
+      expect(visible(id, { a_qual: 'locataire' }), id).toBe(false)
+      expect(visible(id, {}), id).toBe(false)
+    }
+  })
+
+  it('les autres conditions de la v2', () => {
+    const cas: ReadonlyArray<readonly [string, ValeursSignalEau, ValeursSignalEau]> = [
+      ['a_adr', { a_meme: false }, { a_meme: true }], ['b_adr', {}, { b_meme: true }],
+      ['a_pr_nom', { a_qual: 'locataire' }, { a_qual: 'syndic' }],
+      ['a_occ', { a_qual: 'proprietaire' }, { a_qual: 'locataire' }], ['b_occ', { b_qual: 'proprietaire' }, {}],
+      ['a_dom_nat', { a_dom: 'oui' }, { a_dom: 'non' }], ['b_dom_nat', { b_dom: 'oui' }, { a_dom: 'oui' }],
+      ['c_rech_par', { c_rech: 'oui' }, { c_rech: 'non' }], ['c_rep', { c_ident: 'oui' }, { c_ident: 'non' }],
+      ['c_orig_prec', { c_orig: 'ailleurs' }, { c_orig: 'A' }],
+      ['n_canal_t', { n_canal: true }, { n_canal: false }], ['n_canal_f', { n_canal: true }, {}], ['n_canal_a', { n_canal: true }, {}],
+      ['n_infil_t', { n_infil: true }, { n_infil: false }], ['n_autre_p', { n_autre: true }, {}],
+      ['t_pq', { t_oui: 'oui' }, { t_oui: 'non' }], ['t_nom', { t_oui: 'oui' }, {}], ['t_adr', { t_oui: 'oui' }, {}],
+    ]
+    for (const [id, oui, non] of cas) {
+      expect(visible(id, oui), `${id} visible`).toBe(true)
+      expect(visible(id, non), `${id} caché`).toBe(false)
+    }
+    const conditionnels = champs(etapes).filter((c) => c.visible).map((c) => c.id)
+    expect([...conditionnels].sort((x, y) => x.localeCompare(y))).toEqual(
+      ['a_adr', 'a_pr_nom', 'a_pr_adr', 'a_pr_tel', 'a_occ', 'a_dom_nat', 'b_adr', 'b_pr_nom', 'b_pr_adr', 'b_pr_tel', 'b_occ', 'b_dom_nat',
+        'c_rech_par', 'c_rep', 'c_orig_prec', 'n_canal_t', 'n_canal_f', 'n_canal_a', 'n_infil_t', 'n_autre_p', 't_pq', 't_nom', 't_adr']
+        .sort((x, y) => x.localeCompare(y)),
+    )
+  })
+})
+
+describe('Signal’Eau : partie remplie par la personne invitée', () => {
+  it('etapesPartieInvitee(B) : les trois étapes de B puis la signature, rien que des champs b_', () => {
+    const etapes = etapesPartieInvitee('B', VOISIN)
+    expect(etapes.map((e) => e.cle)).toEqual(['b_identite', 'b_assurance', 'b_situation', 'recvsign'])
+    const ids = champs(etapes).map((c) => c.id)
+    expect(ids).toEqual(CLES_V2.filter((id) => id.startsWith('b_')))
+    expect(ids.every((id) => id.startsWith('b_'))).toBe(true)
+    expect(texteSignalEau(etape(etapes, 'recvsign').titre, VOISIN)).toBe('Signature')
+    expect(etape(etapes, 'recvsign').champs).toHaveLength(0)
+    expect(texteSignalEau(etape(etapes, 'b_identite').titre, VOISIN)).toBe('Partie B : chez le voisin — identité')
+  })
+
+  it('la personne invitée lit « Vous êtes », quelle que soit la partie du résident', () => {
+    const b = champ(etapesPartieInvitee('B', VOISIN), 'b_qual')
+    expect(texteSignalEau(b.libelle, VOISIN)).toBe('Vous êtes')
+    const a = champ(etapesPartieInvitee('A', { origin: 'chezmoi', me: 'B' }), 'a_qual')
+    expect(texteSignalEau(a.libelle, { origin: 'chezmoi', me: 'B' })).toBe('Vous êtes')
+  })
+
+  it('etapesPartieInvitee(A) : rien que des champs a_', () => {
+    const ids = champs(etapesPartieInvitee('A', { origin: 'chezmoi', me: 'B' })).map((c) => c.id)
+    expect(ids).toEqual(CLES_V2.filter((id) => id.startsWith('a_')))
+  })
+})
+
+describe('Signal’Eau : réponses de départ', () => {
+  const PRE = { adresseImmeuble: ' 12 rue des Tilleuls ', cabinetNom: ' Cabinet Exemple ', cabinetAdresse: '1 place Fictive, 75000 Paris' }
+
+  it('adresse de l’immeuble, immeuble en copropriété, nom et adresse du cabinet : rien d’autre', () => {
+    expect(valeursInitialesSignalEau(PRE)).toEqual({
+      s_adr: '12 rue des Tilleuls', s_type: 'copro', syn_nom: 'Cabinet Exemple', syn_adr: '1 place Fictive, 75000 Paris',
+    })
+  })
+
+  it('adresse de l’immeuble vide : s_adr n’est pas posé', () => {
+    const valeurs = valeursInitialesSignalEau({ ...PRE, adresseImmeuble: '  ' })
+    expect('s_adr' in valeurs).toBe(false)
+    expect(valeursInitialesSignalEau({ adresseImmeuble: '', cabinetNom: '', cabinetAdresse: '' })).toEqual({ s_type: 'copro' })
+  })
+
+  it('aucune clé hors des quatre permises', () => {
+    const permises = ['s_adr', 's_type', 'syn_nom', 'syn_adr']
+    for (const pre of [PRE, { adresseImmeuble: 'x', cabinetNom: '', cabinetAdresse: 'y' }]) {
+      expect(Object.keys(valeursInitialesSignalEau(pre)).filter((cle) => !permises.includes(cle))).toEqual([])
+    }
+  })
+})
+
+describe('Signal’Eau : origine du dégât', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('les quatre origines de la v2, dans son ordre, avec la partie du résident', () => {
+    expect(Object.keys(ORIGINES_SIGNALEAU)).toEqual(['voisin', 'communes', 'chezmoi', 'inconnu'])
+    expect(Object.values(ORIGINES_SIGNALEAU).map((o) => [o.titre, o.A, o.B, o.resident])).toEqual([
+      ['De chez un voisin', 'chez moi', 'chez le voisin', 'A'],
+      ['Des parties communes', 'chez moi', 'parties communes', 'A'],
+      ['De chez moi', 'chez le voisin', 'chez moi', 'B'],
+      ['Je ne sais pas', '', '', 'A'],
+    ])
+  })
+
+  it('partie du résident et autre partie', () => {
+    expect([partieResident({}), partieAutre({})]).toEqual(['A', 'B'])
+    expect([partieResident({ me: 'A' }), partieAutre({ me: 'A' })]).toEqual(['A', 'B'])
+    expect([partieResident({ me: 'B' }), partieAutre({ me: 'B' })]).toEqual(['B', 'A'])
+  })
+
+  it('choisir l’origine pose origin, me, sig_date et ce que la v2 en déduit', () => {
+    const depart = valeursInitialesSignalEau({ adresseImmeuble: '12 rue des Tilleuls', cabinetNom: 'Cabinet Exemple', cabinetAdresse: '' })
+    const le = '2026-12-09'
+    const sans = (v: ValeursSignalEau) => Object.fromEntries(Object.entries(v).filter(([cle]) => !(cle in depart)))
+    expect(sans(choisirOrigineSignalEau(depart, 'voisin', le))).toEqual({ origin: 'voisin', me: 'A', sig_date: le, c_orig: 'B' })
+    expect(sans(choisirOrigineSignalEau(depart, 'communes', le))).toEqual({ origin: 'communes', me: 'A', sig_date: le, b_qual: 'syndic', c_orig: 'B' })
+    expect(sans(choisirOrigineSignalEau(depart, 'chezmoi', le))).toEqual({ origin: 'chezmoi', me: 'B', sig_date: le, c_orig: 'B' })
+    expect(sans(choisirOrigineSignalEau(depart, 'inconnu', le))).toEqual({ origin: 'inconnu', me: 'A', sig_date: le, c_ident: 'non' })
+    // La v2 pose aussi « immeuble en copropriété » pour les parties communes, même si la réponse de départ était autre.
+    expect(choisirOrigineSignalEau({ s_type: 'maison' }, 'communes', le).s_type).toBe('copro')
+    expect(choisirOrigineSignalEau({ s_type: 'maison' }, 'voisin', le).s_type).toBe('maison')
+    // Les réponses de départ restent.
+    expect(choisirOrigineSignalEau(depart, 'voisin', le)).toMatchObject(depart)
+  })
+
+  it('ne modifie pas les réponses reçues ; origine inconnue : réponses inchangées', () => {
+    const depart: ValeursSignalEau = Object.freeze({ s_type: 'copro' })
+    expect(() => choisirOrigineSignalEau(depart, 'communes', '2026-12-09')).not.toThrow()
+    expect(depart).toEqual({ s_type: 'copro' })
+    expect(choisirOrigineSignalEau(depart, 'constructor', '2026-12-09')).toEqual({ s_type: 'copro' })
+    expect(choisirOrigineSignalEau(depart, '', '2026-12-09')).toEqual({ s_type: 'copro' })
+  })
+
+  it('sans date donnée : la date du jour, heure locale', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 9, 23, 45))
+    expect(choisirOrigineSignalEau({}, 'voisin').sig_date).toBe('2026-12-09')
+    vi.setSystemTime(new Date(2027, 0, 3, 0, 5))
+    expect(choisirOrigineSignalEau({}, 'voisin').sig_date).toBe('2027-01-03')
+  })
+})
