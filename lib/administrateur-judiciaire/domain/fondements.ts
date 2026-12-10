@@ -194,12 +194,18 @@ export function choixFondementFormulaire(fondement: string | null | undefined): 
  * premier choix, « Syndic judiciaire (art. 46) », pour tout fondement écrit autrement que ses choix).
  */
 export const valeurListeRegime = (fondement: string | null | undefined): string =>
-  choixFondementFormulaire(fondement) ?? fondement ?? ''
+  choixFondementFormulaire(fondement) ?? texteDeLigneListe(fondement)
+
+/**
+ * Texte d'une ligne de liste sans attribut value : le navigateur en fait la valeur de la ligne après avoir retiré les
+ * espaces au bord et réduit les espaces doublés. Écrit ainsi, un fondement non reconnu garde sa ligne sélectionnée.
+ */
+const texteDeLigneListe = (texte: string | null | undefined): string => (texte ?? '').trim().replace(/\s+/g, ' ')
 
 /** Options de la liste « Régime » en modification : les quatre choix, puis le fondement enregistré si aucun ne lui correspond (vide compris). */
 export function optionsListeRegime(fondement: string | null | undefined): string[] {
   return choixFondementFormulaire(fondement) === null
-    ? [...FONDEMENTS_FORMULAIRE_COPROPRIETE, fondement ?? '']
+    ? [...FONDEMENTS_FORMULAIRE_COPROPRIETE, texteDeLigneListe(fondement)]
     : [...FONDEMENTS_FORMULAIRE_COPROPRIETE]
 }
 

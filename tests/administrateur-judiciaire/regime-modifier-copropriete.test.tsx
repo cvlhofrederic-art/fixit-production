@@ -65,10 +65,20 @@ describe('liste « Régime » en modification : valeur, options et fondement enr
     expect(optionsListeRegime('')).toEqual([...FONDEMENTS_FORMULAIRE_COPROPRIETE, ''])
   })
 
+  it('fondement non reconnu avec des espaces au bord ou doublés : la valeur de départ est celle que le navigateur donne à l’option', () => {
+    // Une <option> sans attribut value a pour valeur son texte, espaces retirés au bord et réduits au milieu.
+    expect(valeurListeRegime('  Désignation  à préciser ')).toBe('Désignation à préciser')
+    expect(optionsListeRegime('  Désignation  à préciser ')).toEqual([...FONDEMENTS_FORMULAIRE_COPROPRIETE, 'Désignation à préciser'])
+    expect(valeurListeRegime('   ')).toBe('')
+    expect(optionsListeRegime('   ')).toEqual([...FONDEMENTS_FORMULAIRE_COPROPRIETE, ''])
+  })
+
   it('liste laissée sur sa valeur de départ : le fondement enregistré est gardé tel quel', () => {
     expect(fondementApresListeRegime(ART_29_1, 'art. 29-1 — difficulté')).toBe('art. 29-1 — difficulté')
     expect(fondementApresListeRegime('Désignation à préciser', 'Désignation à préciser')).toBe('Désignation à préciser')
     expect(fondementApresListeRegime('', '')).toBe('')
+    expect(fondementApresListeRegime('Désignation à préciser', '  Désignation  à préciser ')).toBe('  Désignation  à préciser ')
+    expect(fondementApresListeRegime('', '   ')).toBe('   ')
   })
 
   it('autre choix : c’est lui qui est enregistré', () => {
@@ -144,6 +154,24 @@ describe('fenêtre « Modifier » d’une copropriété (écran « Copropriété
     fireEvent.change(regime, { target: { value: ART_47 } })
     await enregistrer(fenetre)
     expect(fondementDe('TL')).toBe(ART_47)
+  })
+
+  it('fondement non reconnu avec des espaces : la liste ne retombe pas sur son premier choix, et « Enregistrer » le garde', async () => {
+    const tilleuls = etat().coproprietes.find((copro) => copro.code === 'TL')
+    await act(async () => {
+      await etat().updateCopropriete(tilleuls?.id ?? '', {
+        nom: 'Copropriété Les Tilleuls',
+        adresse: '3 rue des Lilas, 92100 Boulogne-Billancourt',
+        nbLots: 24,
+        rg: '24/04521',
+        fondement: ' Désignation  à préciser ',
+      })
+    })
+    const { fenetre, regime } = ouvrirModifier('Copropriété Les Tilleuls')
+    expect(regime).toHaveValue('Désignation à préciser')
+    expect(regime.selectedOptions[0]?.textContent).toBe(' Désignation  à préciser '.trim().replace(/\s+/g, ' '))
+    await enregistrer(fenetre)
+    expect(fondementDe('TL')).toBe(' Désignation  à préciser ')
   })
 
   it('fondement non reconnu : la liste le montre tel quel, après les quatre choix, et « Enregistrer » le garde', async () => {
