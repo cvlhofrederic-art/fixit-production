@@ -136,6 +136,36 @@ const violation = (contrainte: string) => ({
   details: `Failing row contains (${NOM}, 0600000000).`,
 })
 
+/**
+ * Requête POST dont le corps part par morceaux de 16 Kio, SANS Content-Length (envoi « chunked ») ; morceauxTires compte
+ * les morceaux que la route a demandés au flux (un lecteur borné s'arrête peu après la limite).
+ */
+function requeteParMorceaux(chemin: string, texte: string): { requete: NextRequest; morceauxTires: () => number } {
+  const octets = new TextEncoder().encode(texte)
+  const MORCEAU = 16 * 1024
+  let position = 0
+  let tires = 0
+  const flux = new ReadableStream<Uint8Array>({
+    pull(controleur) {
+      if (position >= octets.byteLength) {
+        controleur.close()
+        return
+      }
+      controleur.enqueue(octets.slice(position, position + MORCEAU))
+      position += MORCEAU
+      tires += 1
+    },
+  })
+  // duplex : exigé par Request (undici) pour un corps en flux ; absent du type RequestInit de TypeScript.
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: flux, duplex: 'half' }
+  const requete = new NextRequest(`https://vitfix.io${chemin}`, init as ConstructorParameters<typeof NextRequest>[1])
+  expect(requete.headers.get('content-length')).toBeNull()
+  return { requete, morceauxTires: () => tires }
+}
+
+/** Un Mio de texte dans un champ : bien au-delà de toute limite de corps des routes du lien. */
+const UN_MIO = 'x'.repeat(1024 * 1024)
+
 let retablir: (() => void) | null = null
 
 beforeEach(async () => {
@@ -744,6 +774,24 @@ describe('POST …/constat/liens : refus', () => {
     expect(baseQr.etat.lectures).toEqual([])
   })
 
+  it('corps envoyé par morceaux, sans Content-Length, au-delà de 64 Kio → 413 trop_lourd sans lecture en base ; lecture arrêtée', async () => {
+    const { requete, morceauxTires } = requeteParMorceaux('/api/vitfixsignal/constat/liens', JSON.stringify(corps({ createurNom: UN_MIO })))
+    const res = await POST(requete)
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(lignes()).toEqual([])
+    // 64 morceaux de 16 Kio envoyés : la lecture s'arrête au cinquième (64 Kio dépassés), à un morceau d'avance près.
+    expect(morceauxTires()).toBeLessThanOrEqual(7)
+  })
+
+  it('corps valable envoyé par morceaux, sans Content-Length → 201, la ligne est écrite', async () => {
+    const { requete } = requeteParMorceaux('/api/vitfixsignal/constat/liens', JSON.stringify(corps()))
+    const res = await POST(requete)
+    expect(res.status).toBe(201)
+    expect(lignes()).toHaveLength(1)
+  })
+
   it.each([
     ['corps non JSON', 'pas du json'],
     ['partie invitée = celle du résident', corps({ partie: 'A' })],
@@ -941,9 +989,10 @@ describe('GET /api/vitfixsignal/constat/liens/<jeton>/ : lecture par l’invité
     expect(baseQr.etat.appelsRpc).toEqual([])
   })
 
-  it('jeton bien formé mais inconnu → 404 introuvable, une lecture', async () => {
+  it('jeton bien formé mais inconnu → 404 introuvable, une lecture, mêmes en-têtes', async () => {
     const res = await lireLien('c'.repeat(64))
     expect(res.status).toBe(404)
+    expectEntetesInvite(res)
     expect(await res.json()).toEqual({ error: 'introuvable' })
     expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(1)
   })
@@ -1049,6 +1098,36 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
     expect(ligneLien().reponse).not.toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })
     expect(baseQr.ecrituresDe(TABLE, 'update')).toHaveLength(1)
     expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(2)
+  })
+
+  it('rien d’écrit alors que la ligne relue est encore valable → 500 serveur, mêmes en-têtes ; journal sans jeton ni réponse', async () => {
+    const jeton = await creerLien()
+    const id = ligneLien().id
+    // La mise à jour (requête 1) ne trouve pas la ligne (identifiant changé le temps de cette requête) ; la relecture (2),
+    // par l'empreinte, la trouve toujours valable : ni répondue, ni annulée, ni expirée.
+    retablir = surLiens((n) => {
+      if (n === 1) ligneLien().id = 'e0000000-0000-4000-8000-000000000099'
+      if (n === 2) ligneLien().id = id
+    })
+    const res = await repondre(jeton)
+    expect(res.status).toBe(500)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(ligneLien().repondu_le ?? null).toBeNull()
+    expect(ligneLien().reponse ?? null).toBeNull()
+    expect(simulQr.logger.error.mock.calls.some((c) => String(c[0]).includes('rien d’écrit'))).toBe(true)
+    const journal = texteJournalServeurQr()
+    expect(journal).not.toContain(jeton)
+    expect(journal).not.toContain(await empreinte(jeton))
+    expect(journal).not.toContain(VALEURS_B.b_nom)
+  })
+
+  it('jeton bien formé mais inconnu → 404 introuvable, mêmes en-têtes, rien écrit', async () => {
+    const res = await repondre('c'.repeat(64))
+    expect(res.status).toBe(404)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
   })
 
   it.each(ETATS_FINIS)('lien %s → statut rendu, rien écrit', async (_cas, poser, statut) => {
@@ -1178,7 +1257,32 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
     })
     const res = await REPONDRE(requete, contexteJeton(jeton))
     expect(res.status).toBe(413)
+    expectEntetesInvite(res)
     expect(await res.json()).toEqual({ error: 'trop_lourd' })
     expect(baseQr.etat.lectures).toEqual([])
+  })
+
+  it('corps envoyé par morceaux, sans Content-Length, au-delà de 96 Kio → 413 trop_lourd sans lecture en base ; lecture arrêtée', async () => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    const texte = JSON.stringify(reponseB({ valeurs: { ...VALEURS_B, b_obs: UN_MIO } }))
+    const { requete, morceauxTires } = requeteParMorceaux(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, texte)
+    const res = await REPONDRE(requete, contexteJeton(jeton))
+    expect(res.status).toBe(413)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+    // 64 morceaux de 16 Kio envoyés : la lecture s'arrête au septième (96 Kio dépassés), à un morceau d'avance près.
+    expect(morceauxTires()).toBeLessThanOrEqual(9)
+  })
+
+  it('réponse valable envoyée par morceaux, sans Content-Length → 201, réponse gardée', async () => {
+    const jeton = await creerLien()
+    const { requete } = requeteParMorceaux(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, JSON.stringify(reponseB()))
+    const res = await REPONDRE(requete, contexteJeton(jeton))
+    expect(res.status).toBe(201)
+    expectEntetesInvite(res)
+    expect(ligneLien().reponse).toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })
   })
 })

@@ -36,7 +36,7 @@ import { estPostUnClicDesinscriptionQr } from '@/lib/vitfixsignal/chemin-desinsc
 import {
   cleLiensDiffusionConfigureeQr, signerLiensDiffusionQr, urlUnClicDesinscriptionQr, verifierJetonDiffusionQr,
 } from '@/lib/vitfixsignal/diffusion-lien'
-import { effacerJetonsUnClicQr, effacerJetonsUnClicSentryQr } from '@/lib/vitfixsignal/sentry-desinscription'
+import { effacerJetonsUnClicQr, effacerJetonsServeurSentryQr } from '@/lib/vitfixsignal/sentry-desinscription'
 import { VARIABLES_VITFIXSIGNAL_QR, lireVariableQr } from '@/lib/vitfixsignal/variables'
 import { jetonDuLien, lireJetonDuLien, signatureValide, type InvitationSignee } from '@/lib/equipe/lien-invitation'
 import { signatureAncienEspace } from '../helpers/lien-invitation-ancien-espace'
@@ -153,7 +153,7 @@ describe('B. ancienne adresse « un clic » (en-tête List-Unsubscribe des messa
     for (const prefixe of ['/api/aj-signalement', '/api/vitfixsignal']) {
       const adresse = `https://vitfix.io${prefixe}/desinscription/un-clic/${JETON_QUELCONQUE}`
       expect(effacerJetonsUnClicQr(`POST ${adresse} 503`)).toBe(`POST https://vitfix.io${prefixe}/desinscription/un-clic/[jeton] 503`)
-      const evenement = effacerJetonsUnClicSentryQr({ request: { url: adresse }, transaction: `POST ${prefixe}/desinscription/un-clic/${JETON_QUELCONQUE}` })
+      const evenement = effacerJetonsServeurSentryQr({ request: { url: adresse }, transaction: `POST ${prefixe}/desinscription/un-clic/${JETON_QUELCONQUE}` })
       expect(JSON.stringify(evenement)).not.toContain(JETON_QUELCONQUE)
     }
   })

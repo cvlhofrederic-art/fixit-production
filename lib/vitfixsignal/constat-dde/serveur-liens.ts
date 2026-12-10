@@ -118,6 +118,19 @@ type OuRefusQr<T> = { refus: CreationLienResultatQr } | T
 /** Ce que l'invitation du syndic lit de la copropriété, avec l'état du lien (une seule lecture). */
 interface CoproprieteLueQr { nom?: unknown; emails_destinataires?: unknown }
 
+// Règle commune à la création d'un lien et à sa lecture ou sa réponse par l'invité : le lien n'est proposé que pour une
+// copropriété active rattachée à un cabinet, dont le réglage a le constat ET le lien actifs (ses deux accords datés).
+
+/** Cabinet (uuid) de la copropriété lue si elle est active et rattachée, sinon null. */
+function cabinetDeCoproprieteServie(ligne: unknown): string | null {
+  const copro = ligne as { cabinet_id?: unknown; actif?: unknown } | null
+  return copro?.actif === true && typeof copro.cabinet_id === 'string' ? copro.cabinet_id : null
+}
+
+/** Le réglage du cabinet propose-t-il le lien : constat ET lien actifs. */
+const reglageProposeLien = (reglage: ReglageConstatDdeQr | null | undefined): reglage is ReglageConstatDdeQr =>
+  reglage?.active === true && reglage.lien
+
 /**
  * Le cabinet de la copropriété propose-t-il le lien ? Copropriété désactivée ou sans cabinet : non. Rend l'identifiant
  * (uuid) du cabinet, et le nom et les adresses de réception de la copropriété, lus en même temps.
@@ -130,17 +143,18 @@ async function lienActifPourCopropriete(coproprieteId: string): Promise<OuRefusQ
     journaliserRepliGestionQr('lien du constat', copro.error)
     return { refus: refus('lien_inactif') }
   }
-  const ligne = copro.data as ({ cabinet_id?: unknown; actif?: unknown } & CoproprieteLueQr) | null
-  if (ligne?.actif !== true || typeof ligne.cabinet_id !== 'string') return { refus: refus('lien_inactif') }
+  const ligne = copro.data as CoproprieteLueQr | null
+  const cabinetId = cabinetDeCoproprieteServie(ligne)
+  if (!ligne || !cabinetId) return { refus: refus('lien_inactif') }
 
-  const lecture = await lireReglageConstatDdeQr(ligne.cabinet_id)
+  const lecture = await lireReglageConstatDdeQr(cabinetId)
   if (!lecture.ok) {
     if (!structureAbsenteQr(lecture.erreur)) return { refus: panne('lecture du réglage', lecture.erreur) }
     journaliserRepliConstatDdeQr('lien du constat', lecture.erreur)
     return { refus: refus('lien_inactif') }
   }
-  if (!lecture.reglage?.active || !lecture.reglage.lien) return { refus: refus('lien_inactif') }
-  return { cabinetId: ligne.cabinet_id, copro: { nom: ligne.nom, emails_destinataires: ligne.emails_destinataires } }
+  if (!reglageProposeLien(lecture.reglage)) return { refus: refus('lien_inactif') }
+  return { cabinetId, copro: { nom: ligne.nom, emails_destinataires: ligne.emails_destinataires } }
 }
 
 // ── Invitation du syndic (tâche 4) ───────────────────────────────────────────
@@ -543,17 +557,17 @@ interface CabinetDuLienQr { cabinetId: string; cabinetNom: string; reglage: Regl
 async function cabinetDuLien(coproprieteId: string, operation: string): Promise<CabinetDuLienQr | { statut: LienIndisponibleQr }> {
   const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('cabinet_id, actif').eq('id', coproprieteId).maybeSingle()
   if (copro.error) return { statut: erreurBaseInvite(operation, 'lecture de la copropriété', copro.error, journaliserRepliGestionQr) }
-  const ligneCopro = copro.data as { cabinet_id?: unknown; actif?: unknown } | null
-  if (ligneCopro?.actif !== true || typeof ligneCopro.cabinet_id !== 'string') return { statut: 'introuvable' }
+  const cabinetId = cabinetDeCoproprieteServie(copro.data)
+  if (!cabinetId) return { statut: 'introuvable' }
 
   const cabinet = await supabaseAdmin.from(TABLE_CABINETS_QR).select(`nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
-    .eq('id', ligneCopro.cabinet_id).maybeSingle()
+    .eq('id', cabinetId).maybeSingle()
   if (cabinet.error) return { statut: erreurBaseInvite(operation, 'lecture du cabinet', cabinet.error, journaliserRepliConstatDdeQr) }
   const ligneCabinet = cabinet.data as Record<string, unknown> | null
   const reglage = ligneCabinet ? reglageConstatDdeDepuisLigneQr(ligneCabinet) : null
   const cabinetNom = typeof ligneCabinet?.nom === 'string' ? ligneCabinet.nom.trim() : ''
-  if (!reglage?.active || !reglage.lien || !cabinetNom) return { statut: 'introuvable' }
-  return { cabinetId: ligneCopro.cabinet_id, cabinetNom, reglage }
+  if (!reglageProposeLien(reglage) || !cabinetNom) return { statut: 'introuvable' }
+  return { cabinetId, cabinetNom, reglage }
 }
 
 /**

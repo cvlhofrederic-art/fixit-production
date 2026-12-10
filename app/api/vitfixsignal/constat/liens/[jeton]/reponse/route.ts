@@ -15,14 +15,17 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
-import { reponseErreur, reponseInvalide } from '@/lib/vitfixsignal/serveur'
+import { lireJsonBorneQr, reponseErreur, reponseInvalide } from '@/lib/vitfixsignal/serveur'
 import { FORMAT_JETON_LIEN_CONSTAT, reponseLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { entetesInviteLienQr, repondreLienConstatQr, type ReponseLienResultatQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
 const REPONSES_PAR_IP = 5
 const FENETRE_REPONSES_MS = 10 * 60_000
-/** Corps annoncé au-delà : refusé sans lecture (la réponse gardée tient en 80 000 octets). */
+/**
+ * Corps refusé au-delà (413) : sans lecture s'il est annoncé plus lourd, sinon lecture arrêtée à la limite (envoi par
+ * morceaux) ; la réponse gardée tient en 80 000 octets.
+ */
 const CORPS_MAX_OCTETS = 96 * 1024
 
 const STATUT_ERREUR: Readonly<Record<Exclude<ReponseLienResultatQr, 'ok'>, number>> = {
@@ -44,10 +47,9 @@ export async function POST(request: NextRequest, { params }: Contexte) {
     const { jeton } = await params
     if (!FORMAT_JETON_LIEN_CONSTAT.test(jeton)) return entetesInviteLienQr(reponseErreur('introuvable', 404))
 
-    const annonce = Number(request.headers.get('content-length') ?? '0')
-    if (Number.isFinite(annonce) && annonce > CORPS_MAX_OCTETS) return entetesInviteLienQr(reponseErreur('trop_lourd', 413))
-    const body: unknown = await request.json().catch(() => null)
-    const validation = validateBody(reponseLienSchema, body)
+    const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)
+    if (corps.trop) return entetesInviteLienQr(reponseErreur('trop_lourd', 413))
+    const validation = validateBody(reponseLienSchema, corps.corps)
     if (!validation.success) return entetesInviteLienQr(reponseInvalide(validation.error))
 
     const resultat = await repondreLienConstatQr(jeton, validation.data)

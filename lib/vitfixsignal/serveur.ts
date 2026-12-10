@@ -244,6 +244,38 @@ export const reponseInvalide = (details: string): NextResponse => NextResponse.j
 /** Paramètres de requête d'un GET, pour un schéma strict (un paramètre inconnu donne 400). */
 export const parametresQr = (request: NextRequest): Record<string, string> => Object.fromEntries(request.nextUrl.searchParams)
 
+/** Corps JSON lu sous une limite d'octets : trop lourd (413 à rendre), ou la valeur lue (null : vide ou illisible). */
+export type CorpsJsonBorneQr = { trop: true } | { trop: false; corps: unknown }
+
+/**
+ * Corps JSON d'une route publique, jamais lu au-delà de `max` octets. Content-Length annoncé au-delà : refus sans
+ * lecture. Sinon le flux est lu morceau par morceau, octets comptés : un envoi par morceaux (sans Content-Length) qui
+ * dépasse la limite est arrêté au morceau qui la franchit, flux annulé, sans être chargé en entier. Corps vide, flux
+ * interrompu ou JSON invalide : corps null, que la validation refuse (400), comme request.json().catch(() => null).
+ */
+export async function lireJsonBorneQr(request: Request, max: number): Promise<CorpsJsonBorneQr> {
+  const annonce = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(annonce) && annonce > max) return { trop: true }
+  if (!request.body) return { trop: false, corps: null }
+  const lecteur = request.body.getReader()
+  const decodeur = new TextDecoder()
+  let texte = ''
+  let octets = 0
+  try {
+    for (let morceau = await lecteur.read(); !morceau.done; morceau = await lecteur.read()) {
+      octets += morceau.value.byteLength
+      if (octets > max) {
+        await lecteur.cancel()
+        return { trop: true }
+      }
+      texte += decodeur.decode(morceau.value, { stream: true })
+    }
+    return { trop: false, corps: JSON.parse(texte + decodeur.decode()) }
+  } catch {
+    return { trop: false, corps: null }
+  }
+}
+
 // ── Erreurs de la base → codes publics ───────────────────────────────────────
 
 /** Contraintes uniques nommées de la migration du 11/11/2026 → code public (409). */

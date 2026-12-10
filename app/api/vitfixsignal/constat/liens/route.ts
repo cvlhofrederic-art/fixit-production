@@ -16,14 +16,17 @@ import { type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
-import { reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
+import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
 import { creationLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { creerLienConstatQr, type ErreurCreationLienQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
 const CREATIONS_PAR_IP = 5
 const FENETRE_CREATIONS_MS = 10 * 60_000
-/** Corps annoncé au-delà : refusé sans lecture (l'instantané gardé tient en 20 000 octets). */
+/**
+ * Corps refusé au-delà (413) : sans lecture s'il est annoncé plus lourd, sinon lecture arrêtée à la limite (envoi par
+ * morceaux) ; l'instantané gardé tient en 20 000 octets.
+ */
 const CORPS_MAX_OCTETS = 64 * 1024
 
 const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
@@ -44,10 +47,9 @@ export async function POST(request: NextRequest) {
     const ip = getClientIP(request)
     if (!(await checkRateLimit(`qr_constat_lien_${ip}`, CREATIONS_PAR_IP, FENETRE_CREATIONS_MS))) return rateLimitResponse()
 
-    const annonce = Number(request.headers.get('content-length') ?? '0')
-    if (Number.isFinite(annonce) && annonce > CORPS_MAX_OCTETS) return reponseErreur('trop_lourd', 413)
-    const body: unknown = await request.json().catch(() => null)
-    const validation = validateBody(creationLienSchema, body)
+    const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)
+    if (corps.trop) return reponseErreur('trop_lourd', 413)
+    const validation = validateBody(creationLienSchema, corps.corps)
     if (!validation.success) return reponseInvalide(validation.error)
 
     const resultat = await creerLienConstatQr(validation.data)
