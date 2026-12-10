@@ -137,6 +137,25 @@ describe('lien de l’autre partie : création', () => {
     }))).toBeInTheDocument()
   })
 
+  it('copie du message : presse-papiers absent ou refusé, la phrase propose de copier soi-même ; sinon « Message copié. »', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    auRecap()
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    fireEvent.click(bouton(T.lien.copier))
+    expect(screen.getByText(T.lien.copieImpossible)).toBeInTheDocument()
+    const ecrire = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: ecrire }, configurable: true })
+    fireEvent.click(bouton(T.lien.copier))
+    expect(await screen.findByText(T.lien.copie)).toBeInTheDocument()
+    expect(ecrire).toHaveBeenCalledWith((screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement).value)
+    ecrire.mockRejectedValueOnce(new DOMException('refus', 'NotAllowedError'))
+    fireEvent.click(bouton(T.lien.copier))
+    expect(await screen.findByText(T.lien.copieImpossible)).toBeInTheDocument()
+  })
+
   it('fuite chez moi : le lien invite la partie A', async () => {
     reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
     auRecap({ origin: 'chezmoi', me: 'B', s_adr: ADRESSE, b_nom: 'Camille Exemple' })

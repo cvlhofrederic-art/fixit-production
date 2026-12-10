@@ -334,10 +334,15 @@ export default function LienSignalEauQr({
     const corps = encodeURIComponent(message)
     const idMessage = `${idBase}-message`
     const copier = () => {
-      navigator.clipboard.writeText(message).then(() => setCopie('ok'), () => setCopie('copie_echec'))
+      // Presse-papiers absent (page sans HTTPS, navigateur ancien) ou refusé : la phrase propose de copier soi-même.
+      if (!navigator.clipboard) {
+        setCopie('copie_echec')
+        return
+      }
+      void navigator.clipboard.writeText(message).then(() => setCopie('ok'), () => setCopie('copie_echec'))
     }
     const partager = () => {
-      navigator.share({ text: message }).catch((e: unknown) => {
+      void navigator.share({ text: message }).catch((e: unknown) => {
         // Partage abandonné par la personne : rien à dire ; autre échec : la phrase propose les autres moyens.
         if (!(e instanceof DOMException && e.name === 'AbortError')) setCopie('partage_echec')
       })
