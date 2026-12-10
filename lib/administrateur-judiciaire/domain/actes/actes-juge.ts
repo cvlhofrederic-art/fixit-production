@@ -10,6 +10,11 @@ import type { Fiche360Copropriete } from '@/lib/administrateur-judiciaire/domain
 import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { LIBELLES_REGIMES, regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { analyserRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
+import {
+  SIGNALEMENT_REMUNERATION_REGIME_NON_RECONNU,
+  TEXTE_REMUNERATION_A_COMPLETER,
+  texteRemunerationDansLaDemande,
+} from '@/lib/administrateur-judiciaire/domain/texte-remuneration-mandat'
 
 /**
  * Rédaction automatique des actes adressés au juge (rapports, requête en prorogation) à partir de la fiche 360
@@ -338,10 +343,13 @@ export function genererActeJuge(
     demandes.push(
       `autoriser les travaux urgents suivants : ${marqueurACompleter('nature, montant et devis des travaux, urgence caractérisée')}`,
     )
-  if (params.objectifs.includes('remuneration'))
+  if (params.objectifs.includes('remuneration')) {
+    // J67, R1 : C. com. R. 814-27 hors art. 29-1 ; régime non reconnu : aucun texte affirmé (texte-remuneration-mandat.ts)
     demandes.push(
-      `fixer la rémunération et les frais du ${cabinet} conformément à ${regime === 'ap291' ? "l'article 29-1 II de la loi du 10 juillet 1965 et à l'arrêté du 8 octobre 2015" : 'la procédure de taxation (CPC art. 704 et s.)'}, selon l'état joint ${marqueurACompleter("état de frais et d'honoraires")}`,
+      `fixer la rémunération et les frais du ${cabinet} conformément à ${texteRemunerationDansLaDemande(regime) ?? marqueurACompleter(TEXTE_REMUNERATION_A_COMPLETER)}, selon l'état joint ${marqueurACompleter("état de frais et d'honoraires")}`,
     )
+    if (regime === null) signalements.push(SIGNALEMENT_REMUNERATION_REGIME_NON_RECONNU)
+  }
   if (params.objectifs.includes('designation_syndic'))
     demandes.push(
       `prendre acte de la désignation d'un syndic par l'assemblée générale du ${marqueurACompleter("date de l'assemblée")}, à l'acceptation duquel la mission prendra fin de plein droit (décret du 17 mars 1967, art. 46)`,

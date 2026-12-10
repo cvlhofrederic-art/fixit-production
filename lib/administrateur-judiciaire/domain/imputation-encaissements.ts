@@ -64,7 +64,8 @@ export interface PosteDette {
   tantiemes?: { lot: number; total: number } | null
   /**
    * Motif qui exclut le poste de la procédure de l'art. 19-2 (J3) : provision de l'art. 43, al. 2 (J67, R98) ; absent :
-   * rien ne l'exclut ici. Lecture par le contentieux (recouvrement.ts) : à brancher après la PR #741.
+   * rien ne l'exclut ici. Lu par le contentieux depuis le 01/12/2026 : recouvrement.partagerPostesArt19_2 sépare ces postes,
+   * postes-creance.controlerMiseEnDemeure19_2 alerte quand une mise en demeure de l'art. 19-2 les vise.
    */
   horsArt19_2?: string
   /**

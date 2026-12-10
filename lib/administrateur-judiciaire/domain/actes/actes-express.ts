@@ -6,6 +6,7 @@ import {
   type MandatEnteteActe,
 } from '@/lib/administrateur-judiciaire/domain/actes/entete-cabinet'
 import { regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { TEXTE_REMUNERATION_A_COMPLETER, texteRemunerationDeLEtatDeFrais } from '@/lib/administrateur-judiciaire/domain/texte-remuneration-mandat'
 
 /**
  * Actes express du cockpit (génération d'actes pré-remplis à partir du mandat) : gabarits textuels repris
@@ -120,13 +121,17 @@ Sous toutes réserves.
 ${signatureCabinet(mandat)}`,
 })
 
-/** État de frais et honoraires soumis à taxation (lignes pointillées à conserver caractère pour caractère). */
+/**
+ * État de frais et honoraires soumis au juge (lignes pointillées à conserver caractère pour caractère). La ligne sous le
+ * titre cite le texte qui fixe la rémunération selon le régime (J67, R1 : texte-remuneration-mandat.ts), et non plus les
+ * art. 704 à 718 du code de procédure civile ; régime non reconnu : marqueur à compléter.
+ */
 export const acteExpressEtatFrais = (mandat: MandatActeExpress): ActeRedige => ({
   title: `État de frais & honoraires — ${mandat.nom}`,
   body: `${enteteActe(mandat)}
 
 ÉTAT DE FRAIS ET HONORAIRES · SOUMIS À TAXATION
-(Code de procédure civile, art. 704 à 718 · juge taxateur : président du tribunal judiciaire)
+(${texteRemunerationDeLEtatDeFrais(regimeDepuisFondement(mandat.fondement)) ?? `[À COMPLÉTER : ${TEXTE_REMUNERATION_A_COMPLETER}]`})
 
 Mission : ${qualiteMandataire(mandat).toLowerCase()}, ${articleFondementDesignation(mandat) || mandat.fondement}
 Période : [DU] au [AU]

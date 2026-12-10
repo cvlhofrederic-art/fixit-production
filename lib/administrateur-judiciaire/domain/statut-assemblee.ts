@@ -109,7 +109,8 @@ import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-
  * Décisions du 17/11/2026 (numéros de registre proposés : J52 et J53, suites de J50 ; notes
  * du 17/11/2026 sur les questions juridiques ouvertes, recommandations suivies) :
  * - J52 : demande de voie postale, refus ou retrait de la voie électronique reçu AVANT le 25/12/2025 : effet dès sa
- *   réception (ancienne règle ; effetDemandeVoiePostale, voie-notification.ts), même quand l'envoi électronique est fait
+ *   réception (choix prudent, plus strict que le texte, qui donnait déjà effet au retrait de l'accord le lendemain du
+ *   huitième jour : J67, R17 ; effetDemandeVoiePostale, voie-notification.ts), même quand l'envoi électronique est fait
  *   depuis le 25/12/2025 : cet envoi ne vaut pas notification, le délai de contestation ne court pas pour ce
  *   copropriétaire (refus voie_postale_demandee, motif qui cite la date de réception et J52 : motifVoiePostaleDemandee).
  *   Fondement cité : décret du 22/12/2025 sans règle transitoire pour les notifications ; C. civ. art. 2 ; L. 1965
@@ -135,6 +136,8 @@ import { STATUT_ASSEMBLEE, type StatutAssemblee } from '@/lib/data/referentiels-
  * Depuis le 17/11/2026 (relecture des marques périmées), le contrôle de la voie décrit ci-dessus (J50, J52, J53 :
  * controlerVoieNotification, motifVoiePostaleDemandee, dateEnvoiNotification) est dans controle-voie-notification.ts,
  * sans changement de règle ni de message : il sert aussi aux trente jours de L. 1965 art. 19-2 (recouvrement.ts).
+ * Depuis le 01/12/2026, ce contrôle lit aussi le retour à la voie électronique de J74 (renonciations à la voie postale du
+ * contexte, accord donné après un refus) et son motif suit J67, R17 : voir l'en-tête de controle-voie-notification.ts.
  *
  * Décision du 20/11/2026 (partie C, F82), recommandation acceptée, suite de J51 :
  * - une demande d'aide juridictionnelle connue (NotificationDestinataire.demandeAideJuridictionnelleLe), déposée avant la

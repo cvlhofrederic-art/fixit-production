@@ -214,7 +214,9 @@ describe('mention et marqueurs', () => {
     expect(j74).toMatch(/lendemain du huitième jour suivant leur réception/)
     expect(j74).toMatch(/JOURS_AVANT_EFFET_RETOUR_VOIE_ELECTRONIQUE/)
     expect(j74).toMatch(/ne vaut pas notification/)
-    expect(j74).toMatch(/à faire après #741/)
+    // reste « après la PR #741 » levé le 01/12/2026 : le calcul des délais lit les renonciations
+    expect(j74).not.toMatch(/à faire après #741/)
+    expect(j74).toMatch(/Le calcul des délais \(controle-voie-notification\.ts\) lit les renonciations/)
   })
 
   it('l’en-tête date la vérification du texte et garde ses choix 🔵 ; la dernière question 🔴 est close (F17, décision du 30/11/2026)', () => {

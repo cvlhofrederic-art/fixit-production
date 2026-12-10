@@ -110,10 +110,10 @@ import type { Identite } from '@/lib/administrateur-judiciaire/domain/identites-
  * notification électronique envoyée pendant ces huit jours, même avant le 25/12/2025, ne fait courir aucun délai
  * (statut-assemblee.ts, cause accord_electronique_absent) ; sinon le même accord vaudrait notification pour un envoi du
  * 22/12/2025 et non pour un envoi du 27/12/2025. Choix prudent, à confirmer par le référent métier. Enregistrement des renonciations :
- * à brancher (table et écran : Frédéric) ; à faire après #741 : statut-assemblee.ts, passer les renonciations à
- * voieDeNotification et citer le retour en attente dans le motif du refus (motifNotificationAvantRetour ; avant le
- * 25/12/2025, l'accord en attente : accordElectroniqueEnAttente) ; jusque-là, le calcul du délai ne lit pas les
- * renonciations, et la voie postale y demeure (lecture prudente). avis-appel.ts lit les renonciations (J69).
+ * à brancher (table et écran à valider par le responsable du projet). Le calcul des délais (controle-voie-notification.ts) lit les renonciations
+ * depuis le 01/12/2026 : il les passe à voieDeNotification et cite le retour en attente dans le motif du refus
+ * (motifNotificationAvantRetour ; avant le 25/12/2025, l'accord en attente : accordElectroniqueEnAttente) ; sans
+ * renonciation enregistrée, la voie postale demeure. avis-appel.ts lit aussi les renonciations (J69).
  *
  * 🔵 Déduit : « le lendemain du huitième jour suivant la réception » = réception + 9 jours ; plusieurs demandes : la plus
  * ancienne en vigueur fait foi ; une adresse électronique vaut dès sa réception, la dernière reçue l'emporte (à même date,
