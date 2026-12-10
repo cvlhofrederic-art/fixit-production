@@ -8,8 +8,9 @@
 // être actif à son cabinet : sinon la même réponse qu'une preuve fausse (l'état du cabinet n'est pas révélé).
 // Corps (demandeDevisSchema, lib/vitfixsignal/constat-dde/devis.ts) : { preuve, nom, telephone, email?, adresse,
 // dommages, assureur?, contrat? } ; tout autre champ est écarté et n'atteint jamais l'e-mail.
-// Réponses : 201 { ok: true } · 400 invalide · 403 preuve_invalide · 413 trop_lourd · 429 (limite par adresse IP) |
-// plafond_devis (limite du signalement) · 500 serveur · 502 envoi_impossible.
+// Réponses : 201 { ok: true } · 400 invalide · 403 preuve_invalide · 413 trop_lourd (corps de plus de 16 Kio, annoncé
+// ou lu par morceaux : lireJsonBorneQr) · 429 (limite par adresse IP) | plafond_devis (limite du signalement) · 500
+// serveur · 502 envoi_impossible.
 // Limites, toutes deux avant l'envoi : 3 demandes par adresse IP et par heure, contrôlées avant toute lecture du corps ;
 // 2 par signalement et par jour, contrôlées une fois la preuve reconnue (une preuve refusée n'en consomme aucune).
 // Rien n'est écrit en base. Journal : jamais le nom, le téléphone, l'adresse ni l'e-mail du résident.
@@ -18,7 +19,7 @@ import { type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
-import { reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
+import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
 import { demandeDevisSchema } from '@/lib/vitfixsignal/constat-dde/devis'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
@@ -30,7 +31,10 @@ const DEMANDES_PAR_IP = 3
 const FENETRE_IP_MS = 60 * 60_000
 const DEMANDES_PAR_SIGNALEMENT = 2
 const FENETRE_SIGNALEMENT_MS = 24 * 60 * 60_000
-/** Corps annoncé au-delà : refusé sans lecture (un corps valable tient en moins de 4 Kio). */
+/**
+ * Corps refusé au-delà (413) : sans lecture s'il est annoncé plus lourd, sinon lecture arrêtée à la limite (envoi par
+ * morceaux) ; un corps valable tient en moins de 4 Kio.
+ */
 const CORPS_MAX_OCTETS = 16 * 1024
 
 export async function POST(request: NextRequest) {
@@ -38,10 +42,9 @@ export async function POST(request: NextRequest) {
     const ip = getClientIP(request)
     if (!(await checkRateLimit(`qr_constat_devis_ip_${ip}`, DEMANDES_PAR_IP, FENETRE_IP_MS))) return rateLimitResponse()
 
-    const annonce = Number(request.headers.get('content-length') ?? '0')
-    if (Number.isFinite(annonce) && annonce > CORPS_MAX_OCTETS) return reponseErreur('trop_lourd', 413)
-    const body: unknown = await request.json().catch(() => null)
-    const validation = validateBody(demandeDevisSchema, body)
+    const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)
+    if (corps.trop) return reponseErreur('trop_lourd', 413)
+    const validation = validateBody(demandeDevisSchema, corps.corps)
     if (!validation.success) return reponseInvalide(validation.error)
     const { preuve: preuveSaisie, ...demande } = validation.data
 

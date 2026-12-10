@@ -212,6 +212,16 @@ describe('lieuDemandeDevisQr : ville ou adresse de l’objet', () => {
     expect(subject).not.toMatch(/[\r\n]/)
   })
 
+  it('caractères de format (catégorie Unicode Cf) retirés : inversion bidirectionnelle, espace et liant sans chasse, BOM, isolats', () => {
+    expect(lieuDemandeDevisQr('12 rue Fictive, 75000 Pa‮ris​')).toBe('Paris')
+    expect(lieuDemandeDevisQr('﻿Résidence⁦ Les‍ Pins⁩­')).toBe('Résidence Les Pins')
+    const { subject } = templateDemandeDevisQr(devis({ adresse: '12 rue Fictive, 75000 ‮sira‬P' }))
+    expect(subject).toBe('Demande de devis – dégât des eaux – siraP')
+    expect(subject).not.toMatch(/\p{Cf}/u)
+    // Adresse faite de ces seuls caractères (le schéma l'accepte : trim ne les retire pas) : objet sans lieu.
+    expect(templateDemandeDevisQr(devis({ adresse: '​‮' })).subject).toBe('Demande de devis – dégât des eaux')
+  })
+
   it('adresse longue : coupée à la fin d’un mot, « … » ajouté, 80 caractères au plus', () => {
     const adresse = `Résidence Exemple, ${'bâtiment des Tilleuls '.repeat(12)}escalier C`
     const lieu = lieuDemandeDevisQr(adresse)
@@ -255,7 +265,7 @@ describe('templateDemandeDevisQr', () => {
     ].join(' ')
     const fin = [
       'Peinture qui cloque.',
-      'Répondre à cet e-mail écrit directement au résident.',
+      'Une réponse à cet e-mail est adressée directement au résident.',
       'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.',
     ].join(' ')
     expect(texte).toContain(debut)
@@ -273,8 +283,8 @@ describe('templateDemandeDevisQr', () => {
     expect(texte).not.toMatch(/\bE-mail\b/)
     expect(texte).not.toContain('Assureur')
     expect(texte).not.toContain('N° de contrat')
-    expect(texte).not.toContain('Répondre à cet e-mail')
-    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.')
+    expect(texte).not.toContain('Une réponse à cet e-mail')
+    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : pour lui répondre, utilisez son numéro de téléphone.')
   })
 
   it('adresse sur plusieurs lignes : chaque ligne gardée dans le corps', () => {
@@ -296,7 +306,7 @@ describe('templateDemandeDevisQr', () => {
   it('adresse e-mail invalide : traitée comme absente (ni ligne, ni phrase de réponse)', () => {
     const texte = texteVisible(templateDemandeDevisQr(devis({ email: 'pas-une-adresse' })).html)
     expect(texte).not.toContain('pas-une-adresse')
-    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.')
+    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : pour lui répondre, utilisez son numéro de téléphone.')
   })
 
   it('seulement les champs du formulaire et le numéro : ni la preuve, ni une réponse de l’autre partie, ni cabinet, ni copropriété, ni lien, ni image', () => {

@@ -82,6 +82,33 @@ const demander = (c: unknown = corps()) => POST(requeteQr(CHEMIN, 'POST', c))
 const cabinet = () => baseQr.table('signalements_qr_cabinets')[0]
 const appelsDe = (prefixe: string) => limiteur.appels.filter((a) => a.cle.startsWith(prefixe))
 
+/**
+ * Requête POST dont le corps part par morceaux de 16 Kio, SANS Content-Length (envoi « chunked ») ; morceauxTires compte
+ * les morceaux que la route a demandés au flux (un lecteur borné s'arrête peu après la limite).
+ */
+function requeteParMorceaux(texte: string): { requete: NextRequest; morceauxTires: () => number } {
+  const octets = new TextEncoder().encode(texte)
+  const MORCEAU = 16 * 1024
+  let position = 0
+  let tires = 0
+  const flux = new ReadableStream<Uint8Array>({
+    pull(controleur) {
+      if (position >= octets.byteLength) {
+        controleur.close()
+        return
+      }
+      controleur.enqueue(octets.slice(position, position + MORCEAU))
+      position += MORCEAU
+      tires += 1
+    },
+  })
+  // duplex : exigé par Request (undici) pour un corps en flux ; absent du type RequestInit de TypeScript.
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: flux, duplex: 'half' }
+  const requete = new NextRequest(`https://vitfix.io${CHEMIN}`, init as ConstructorParameters<typeof NextRequest>[1])
+  expect(requete.headers.get('content-length')).toBeNull()
+  return { requete, morceauxTires: () => tires }
+}
+
 beforeEach(async () => {
   reinitialiserSimulQr()
   simulQr.user = null
@@ -273,6 +300,25 @@ describe('POST …/constat/devis : refus', () => {
     expect(await res.json()).toEqual({ error: 'trop_lourd' })
     expect(baseQr.etat.lectures).toEqual([])
     expect(simulQr.lots).toEqual([])
+  })
+
+  it('corps envoyé par morceaux, sans Content-Length, au-delà de 16 Kio → 413 trop_lourd sans lecture ni envoi ; lecture arrêtée', async () => {
+    const { requete, morceauxTires } = requeteParMorceaux(JSON.stringify(corps({ dommages: 'x'.repeat(1024 * 1024) })))
+    const res = await POST(requete)
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(appelsDe(CLE_SIGNALEMENT)).toEqual([])
+    // 65 morceaux de 16 Kio envoyés : la lecture s'arrête au deuxième (16 Kio dépassés), à un morceau d'avance près.
+    expect(morceauxTires()).toBeLessThanOrEqual(4)
+  })
+
+  it('corps valable envoyé par morceaux, sans Content-Length → 201, un envoi', async () => {
+    const { requete } = requeteParMorceaux(JSON.stringify(corps()))
+    const res = await POST(requete)
+    expect(res.status).toBe(201)
+    expect(messagesEnvoyesQr()).toHaveLength(1)
   })
 })
 

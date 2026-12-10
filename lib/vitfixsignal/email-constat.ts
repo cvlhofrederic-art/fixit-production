@@ -111,6 +111,12 @@ const OBJET_DEVIS = 'Demande de devis – dégât des eaux'
 const LIEU_OBJET_DEVIS_MAX = 80
 const CODE_POSTAL = /^\d{5}$/
 const PONCTUATION_FINALE = new Set([',', ';', ':'])
+/**
+ * Caractères de format (catégorie Unicode Cf : inversion ou isolat bidirectionnel, espace ou liant sans chasse, BOM,
+ * trait d'union conditionnel…) : invisibles, ils peuvent retourner ou masquer le texte de l'objet. Un caractère à la
+ * fois, sans quantificateur : aucun retour arrière.
+ */
+const CARACTERE_DE_FORMAT = /\p{Cf}/gu
 
 /**
  * Ville d'une adresse tenue sur une ligne, quand c'est simple et fiable : après la dernière virgule, les mots qui
@@ -140,11 +146,11 @@ function couperProprement(texte: string, max: number): string {
 
 /**
  * Lieu de l'objet : la ville si l'adresse saisie la donne simplement, sinon l'adresse entière ; toujours sur une ligne
- * (sauts de ligne, tabulations et caractères de contrôle deviennent une espace : aucune injection d'en-tête), espaces
- * resserrées, 80 caractères au plus.
+ * (sauts de ligne, tabulations et caractères de contrôle deviennent une espace : aucune injection d'en-tête), sans
+ * caractère de format (retirés), espaces resserrées, 80 caractères au plus.
  */
 export function lieuDemandeDevisQr(adresse: string): string {
-  const ligneUnique = texteSurUneLigne(adresse).split(/\s+/).filter(Boolean).join(' ')
+  const ligneUnique = texteSurUneLigne(adresse).replace(CARACTERE_DE_FORMAT, '').split(/\s+/).filter(Boolean).join(' ')
   return couperProprement(villeDeLAdresse(ligneUnique) ?? ligneUnique, LIEU_OBJET_DEVIS_MAX)
 }
 
@@ -172,8 +178,8 @@ export function templateDemandeDevisQr(p: ParametresDemandeDevisQr): { subject: 
     p.contrat ? ligne('N° de contrat', e(p.contrat)) : '',
   ].join('')
   const reponse = email
-    ? 'Répondre à cet e-mail écrit directement au résident.'
-    : 'Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.'
+    ? 'Une réponse à cet e-mail est adressée directement au résident.'
+    : 'Le résident n’a pas donné d’adresse e-mail : pour lui répondre, utilisez son numéro de téléphone.'
   const corps = `${paragraphe('Madame, Monsieur,')}
           ${paragraphe(`Un résident demande un devis pour réparer les dommages qu’un dégât des eaux a causés chez lui. Il a fait cette demande depuis le constat amiable de Vitfix Signal (signalement n° ${e(p.numeroSignalement)}).`)}
           <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${lignes}</table>
