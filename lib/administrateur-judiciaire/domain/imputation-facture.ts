@@ -84,8 +84,11 @@ export interface AnomalieFacture {
 }
 
 const TAUX_TVA_FRANCE = [20, 10, 5.5, 2.1]
-/** Montant d'une anomalie : séparateur des milliers des montants du module (décision du 02/12/2026, #909 · 5). */
-const euros = (centimes: number) => `${formatNombre(centimes / 100, { minimumFractionDigits: 2 })} €`
+/**
+ * Montant d'une anomalie : séparateur des milliers des montants du module (décision du 02/12/2026, #909 · 5), espace
+ * insécable avant « € » (réponses du référent métier du 09/12/2026, #990 · c3).
+ */
+const euros = (centimes: number) => `${formatNombre(centimes / 100, { minimumFractionDigits: 2 })}\u00a0€`
 
 export function controlerFacture(facture: FactureLue): AnomalieFacture[] {
   const anomalies: AnomalieFacture[] = []

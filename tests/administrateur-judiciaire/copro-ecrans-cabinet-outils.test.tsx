@@ -207,7 +207,7 @@ describe('Rapport mensuel (route « ppt ») — selon la copropriété choisie',
     expect(useSelectionDossier.getState().code).toBeNull()
     const document = generer(push)
     expect(document.meta).toBe('Période : mai 2026 · 4 copropriétés')
-    expect(document.lines).toContainEqual({ k: 'Budget voté', v: '490\u00a0000 €' })
+    expect(document.lines).toContainEqual({ k: 'Budget voté', v: '490\u00a0000\u00a0€' })
   })
 
   it('copropriété choisie : aperçu et rapport de cette seule copropriété ; le sélecteur choisit partout', () => {

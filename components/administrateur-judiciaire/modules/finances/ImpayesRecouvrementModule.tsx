@@ -55,7 +55,7 @@ function indicateursTousMandats(nombreDebiteurs: number): KpiProps[] {
       icon: 'scale',
       num: 1,
       lbl: 'Procédure contentieuse',
-      sub: 'SCI Belvédère · 9\u00A0200 €',
+      sub: 'SCI Belvédère · 9\u00A0200\u00A0€',
       accent: 'rust',
     },
     {

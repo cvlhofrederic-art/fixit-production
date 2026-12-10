@@ -346,7 +346,7 @@ export const textePourEcran = (texte: string): string =>
 
 /** Montant d'un relevé lu pour « Relevés lus » : le symbole de l'euro à la place du code « EUR » (rb-c08 A) ; autre devise : son code. */
 const montantLu = (montantMineur: number, decimales: number, devise: string): string =>
-  formaterMontantMineur(montantMineur, decimales, devise).replace(/ EUR$/, ' €')
+  formaterMontantMineur(montantMineur, decimales, devise).replace(/\u00a0EUR$/, '\u00a0€')
 
 /** Motif du blocage sans son préambule « Import bloqué : » (le bandeau le porte en titre), première lettre en majuscule. */
 export function texteBlocage(blocage: string): string {

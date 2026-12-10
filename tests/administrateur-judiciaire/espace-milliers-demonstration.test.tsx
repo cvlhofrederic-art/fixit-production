@@ -21,7 +21,8 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * ligne) » dans tous les montants affichés. Ces montants gardaient une espace ordinaire (U+0020), sécable : « 185 000 € »
  * du plan pluriannuel du DTG passait sur deux lignes à 320, 375 et 768 px, « +1 800 € » du courriel de démonstration
  * d'Alfredo même à 1 440 px (mesures dans Chrome). Séparateur attendu : U+00A0, celui de formatEuros. L'espace avant
- * l'unité n'est pas visée par la décision : elle reste telle quelle.
+ * l'unité, d'abord laissée telle quelle, est insécable elle aussi depuis les réponses du référent métier du 09/12/2026
+ * (#990 · c3, choix B : espace-avant-unite.test.tsx).
  */
 
 const RACINE = resolve(__dirname, '../..')
@@ -37,7 +38,7 @@ const espaces = (texte: string | null | undefined) =>
  * SIRET, IBAN, n° d'immatriculation) ne sont pas des montants.
  */
 const MONTANT_SECABLE =
-  /(?<!\d)[-+]?\d{1,3}(?: \d{3})+(?:,\d+)?(?= ?(?:€|k€|EUR\b|euros?\b))|(?<=\bex\. )-?\d{1,3}(?: \d{3})+(?:,\d+)?/g
+  /(?<!\d)[-+]?\d{1,3}(?: \d{3})+(?:,\d+)?(?=[ \u00a0]?(?:€|k€|EUR\b|euros?\b))|(?<=\bex\. )-?\d{1,3}(?: \d{3})+(?:,\d+)?/g
 /** Espace fine insécable U+202F entre deux chiffres : séparateur d'Intl d'avant la décision. */
 const FINE_ENTRE_CHIFFRES = /\d\u202f\d/g
 
@@ -139,7 +140,7 @@ describe('écrans de la démonstration', () => {
   it('plan pluriannuel du DTG : « 185 000 € », « 240 000 € », « 95 000 € » au séparateur U+00A0', () => {
     rendre(<DtgPlanPluriannuelModule />)
     const budgets = Array.from(document.querySelectorAll('td .mono'), (cellule) => espaces(cellule.textContent))
-    expect(budgets).toEqual(['185⍽000·€', '240⍽000·€', '—', '95⍽000·€'])
+    expect(budgets).toEqual(['185⍽000⍽€', '240⍽000⍽€', '—', '95⍽000⍽€'])
   })
 
   it('courriel de démonstration d’Alfredo : « +1 800 € sur l’immeuble » au séparateur U+00A0', async () => {
@@ -147,6 +148,6 @@ describe('écrans de la démonstration', () => {
       rendre(<AlfredoCourriersModule />)
     })
     const brouillon = screen.getByText((_, element) => element?.className === 'alf-draft')
-    expect(espaces(brouillon.textContent)).toContain('(+1⍽800·€·sur·l')
+    expect(espaces(brouillon.textContent)).toContain('(+1⍽800⍽€·sur·l')
   })
 })

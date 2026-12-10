@@ -139,7 +139,7 @@ describe('relevé camt.053 — version 001.08, éléments préfixés, plusieurs 
     expect(suite.releves.map((r) => r.identifiant)).toEqual(['RELEVE-2026-10-05-A', 'RELEVE-2026-10-05-B', 'RELEVE-2026-10-06-A'])
     const rompue = lireReleveCamt053(`${NOMINAL}\n${V08.replace("<doc:Amt Ccy='EUR'>472.94</doc:Amt>", "<doc:Amt Ccy='EUR'>472.95</doc:Amt>").replace('>47.06<', '>47.05<')}`)
     expect(rompue.avertissements).toEqual([
-      'Relevé 3 (IBAN FR7612345000100001234567849, du 05/10/2026 au 06/10/2026) : ancien solde 472,95 EUR différent du nouveau solde 472,94 EUR du relevé 1 du même compte.',
+      'Relevé 3 (IBAN FR7612345000100001234567849, du 05/10/2026 au 06/10/2026) : ancien solde 472,95\u00a0EUR différent du nouveau solde 472,94\u00a0EUR du relevé 1 du même compte.',
     ])
   })
 })
@@ -303,7 +303,7 @@ describe('relevé camt.053 — refus', () => {
     const lecture = lireReleveCamt053(NOMINAL.replace('<Amt Ccy="EUR">472.94</Amt>', '<Amt Ccy="EUR">472.84</Amt>'))
     expect(lecture.releves.map((r) => r.rang)).toEqual([2])
     expect(lecture.erreurs).toEqual([
-      'Relevé 1 (IBAN FR7612345000100001234567849, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00 EUR + mouvements -777,06 EUR = 472,94 EUR, mais nouveau solde annoncé 472,84 EUR (écart 0,10 EUR).',
+      'Relevé 1 (IBAN FR7612345000100001234567849, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00\u00a0EUR + mouvements -777,06\u00a0EUR = 472,94\u00a0EUR, mais nouveau solde annoncé 472,84\u00a0EUR (écart 0,10\u00a0EUR).',
     ])
   })
 
@@ -360,6 +360,6 @@ describe('relevé camt.053 — refus', () => {
     expect(refus([['FR7612345000100001234567849', 'FR7612345000100001234567848']])).toMatch(/Relevé 1 : IBAN invalide « FR7612345000100001234567848 »/)
     expect(refus([['<IBAN>FR7612345000100001234567849</IBAN>', '']])).toMatch(/Relevé 1 : compte non identifié/)
     expect(refus([['<NbOfNtries>4</NbOfNtries>', '<NbOfNtries>5</NbOfNtries>']])).toMatch(/Relevé 1 : totaux annoncés incohérents : 5 écritures annoncées, 4 lues/)
-    expect(refus([['<Sum>470</Sum>', '<Sum>471</Sum>']])).toMatch(/Relevé 1 : totaux annoncés incohérents : crédits annoncés 471,00 EUR, lus 470,00 EUR/)
+    expect(refus([['<Sum>470</Sum>', '<Sum>471</Sum>']])).toMatch(/Relevé 1 : totaux annoncés incohérents : crédits annoncés 471,00\u00a0EUR, lus 470,00\u00a0EUR/)
   })
 })

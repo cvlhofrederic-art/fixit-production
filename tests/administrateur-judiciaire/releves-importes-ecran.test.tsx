@@ -403,7 +403,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     analyser(deuxReleves)
     // « 1 avertissement » : celui de la lecture (les soldes fictifs des deux relevés ne s'enchaînent pas), sans rapport.
     expect(titresAlertes()).toEqual(['Relevé déjà importé', 'Relevé non repris, à vérifier', '1 avertissement'])
-    expect(alerte('1 avertissement')?.textContent).toContain('ancien solde 5\u00a0000,00 EUR différent du nouveau solde')
+    expect(alerte('1 avertissement')?.textContent).toContain('ancien solde 5\u00a0000,00\u00a0EUR différent du nouveau solde')
     expect(alerte('1 avertissement')?.textContent).not.toContain('même identifiant')
     expect(etatsRelevesLus()).toEqual(['Déjà importé', 'Non repris, à vérifier'])
     expect(alerte('Relevé déjà importé')?.textContent).not.toContain('Rien à importer')

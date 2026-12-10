@@ -25,7 +25,7 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     icon: 'alert',
     time: 'il y a 25 min',
     title: 'Impayé en contentieux',
-    desc: 'SCI Belvédère · Les Tilleuls · 9\u00A0200 € · mise en demeure à signifier',
+    desc: 'SCI Belvédère · Les Tilleuls · 9\u00A0200\u00A0€ · mise en demeure à signifier',
   },
   {
     id: 'n03',
@@ -33,7 +33,7 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     icon: 'coin',
     time: 'il y a 40 min',
     title: 'Honoraires taxés',
-    desc: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400 €)',
+    desc: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400\u00A0€)',
   },
   {
     id: 'n04',
@@ -89,7 +89,7 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     icon: 'bank',
     time: 'il y a 2 j',
     title: 'Mouvement fonds de travaux',
-    desc: '+1\u00A0800 € · fonds de travaux du Méridien (loi ALUR)',
+    desc: '+1\u00A0800\u00A0€ · fonds de travaux du Méridien (loi ALUR)',
   },
   {
     id: 'n11',

@@ -87,21 +87,23 @@ describe('nombre fr-FR au séparateur des milliers du module (formatNombre), pou
     for (const montant of MONTANTS) expect(formatNombre(montant)).not.toContain(FINE)
   })
 
+  // Espace avant « k€ » insécable depuis les réponses du référent métier du 09/12/2026 (#990 · c3, choix B).
   it('budget pluriannuel du DTG (« k€ ») : séparateur U+00A0 dès 1 000 k€ ; « 520 k€ » de la démonstration inchangé', () => {
     const ligne = (budget: string): DtgPptCoproprieteDemo => ['Copro', 'Réalisé (2024)', '10 ans', budget, 'approuvé']
-    expect(espaces(budgetPluriannuel([ligne('185 000 €'), ligne('240 000 €'), ligne('—'), ligne('95 000 €')]))).toBe('520·k€')
-    expect(espaces(budgetPluriannuel([ligne('900 000 €'), ligne('349 600 €')]))).toBe('1⍽250·k€')
+    expect(espaces(budgetPluriannuel([ligne('185 000 €'), ligne('240 000 €'), ligne('—'), ligne('95 000 €')]))).toBe('520⍽k€')
+    expect(espaces(budgetPluriannuel([ligne('900 000 €'), ligne('349 600 €')]))).toBe('1⍽250⍽k€')
     expect(budgetPluriannuel([ligne('—')])).toBe('—')
   })
 })
 
 describe('montants des relevés lus (formaterMontantMineur) : même règle', () => {
-  it('groupes de trois chiffres séparés par U+00A0 ; espace avant la devise inchangée', () => {
-    expect(espaces(formaterMontantMineur(123_456_789, 2, 'EUR'))).toBe('1⍽234⍽567,89·EUR')
-    expect(espaces(formaterMontantMineur(-184_000, 2, 'EUR'))).toBe('-1⍽840,00·EUR')
-    expect(espaces(formaterMontantMineur(175_000, 0, 'XPF'))).toBe('175⍽000·XPF')
-    expect(espaces(formaterMontantMineur(750_375, 3, 'TND'))).toBe('750,375·TND')
-    expect(espaces(formaterMontantMineur(-5, 2, 'EUR'))).toBe('-0,05·EUR')
+  // Espace avant la devise insécable depuis les réponses du référent métier du 09/12/2026 (#990 · c3, choix B).
+  it('groupes de trois chiffres séparés par U+00A0 ; espace insécable avant la devise', () => {
+    expect(espaces(formaterMontantMineur(123_456_789, 2, 'EUR'))).toBe('1⍽234⍽567,89⍽EUR')
+    expect(espaces(formaterMontantMineur(-184_000, 2, 'EUR'))).toBe('-1⍽840,00⍽EUR')
+    expect(espaces(formaterMontantMineur(175_000, 0, 'XPF'))).toBe('175⍽000⍽XPF')
+    expect(espaces(formaterMontantMineur(750_375, 3, 'TND'))).toBe('750,375⍽TND')
+    expect(espaces(formaterMontantMineur(-5, 2, 'EUR'))).toBe('-0,05⍽EUR')
   })
 
   it('motif d’un relevé refusé (soldes incohérents) : séparateur des milliers U+00A0', () => {
@@ -113,13 +115,14 @@ describe('montants des relevés lus (formaterMontantMineur) : même règle', () 
       mouvements: [{ montantMineur: 184_000 }],
     })
     expect(espaces(motif ?? '')).toBe(
-      'ancien·solde·1⍽500,00·EUR·+·mouvements·1⍽840,00·EUR·=·3⍽340,00·EUR,·mais·nouveau·solde·annoncé·4⍽000,00·EUR·(écart·660,00·EUR).',
+      'ancien·solde·1⍽500,00⍽EUR·+·mouvements·1⍽840,00⍽EUR·=·3⍽340,00⍽EUR,·mais·nouveau·solde·annoncé·4⍽000,00⍽EUR·(écart·660,00⍽EUR).',
     )
   })
 })
 
 describe('anomalies d’une facture lue (saisie des factures) : même règle', () => {
-  it('« HT 1 840,00 € + TVA 184,00 € ≠ TTC 2 100,00 €. » et « TVA … ≠ 20 % de … » : séparateur U+00A0 ; espace avant € inchangée', () => {
+  // Espace avant « € » insécable depuis les réponses du référent métier du 09/12/2026 (#990 · c3, choix B).
+  it('« HT 1 840,00 € + TVA 184,00 € ≠ TTC 2 100,00 €. » et « TVA … ≠ 20 % de … » : séparateur U+00A0 ; espace insécable avant €', () => {
     const lue = {
       ...lireFacture('Facture n° F-1 du 14/09/2026\nSIRET 123 456 789 00012'),
       htCentimes: 184_000,
@@ -128,7 +131,7 @@ describe('anomalies d’une facture lue (saisie des factures) : même règle', (
       ttcCentimes: 210_000,
     }
     const messages = controlerFacture(lue).map((anomalie) => espaces(anomalie.message))
-    expect(messages).toContain('HT·1⍽840,00·€·+·TVA·184,00·€·≠·TTC·2⍽100,00·€.')
-    expect(messages).toContain('TVA·184,00·€·≠·20·%·de·1⍽840,00·€.')
+    expect(messages).toContain('HT·1⍽840,00⍽€·+·TVA·184,00⍽€·≠·TTC·2⍽100,00⍽€.')
+    expect(messages).toContain('TVA·184,00⍽€·≠·20·%·de·1⍽840,00⍽€.')
   })
 })

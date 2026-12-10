@@ -57,7 +57,7 @@ export interface LigneReleveImporte {
 
 /** Symbole de l'euro à la place du code « EUR », comme « Relevés lus » ; autre devise : son code. */
 const montant = (montantMineur: number, decimales: number, devise: string): string =>
-  formaterMontantMineur(montantMineur, decimales, devise).replace(/ EUR$/, ' €')
+  formaterMontantMineur(montantMineur, decimales, devise).replace(/\u00a0EUR$/, '\u00a0€')
 
 function nombreDeLignes(releve: ReleveImporte): string {
   if (releve.nombreMouvementsRepris < releve.nombreMouvements) return `${releve.nombreMouvementsRepris} sur ${releve.nombreMouvements}`

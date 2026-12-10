@@ -34,11 +34,11 @@ describe('relevés structurés — devises et montants', () => {
   })
 
   it('formate en groupes de trois chiffres avec la devise', () => {
-    expect(formaterMontantMineur(123_456_789, 2, 'EUR')).toBe('1\u00a0234\u00a0567,89 EUR')
-    expect(formaterMontantMineur(-5, 2, 'EUR')).toBe('-0,05 EUR')
-    expect(formaterMontantMineur(175_000, 0, 'XPF')).toBe('175\u00a0000 XPF')
-    expect(formaterMontantMineur(750_375, 3, 'TND')).toBe('750,375 TND')
-    expect(formaterMontantMineur(0, 2, 'EUR')).toBe('0,00 EUR')
+    expect(formaterMontantMineur(123_456_789, 2, 'EUR')).toBe('1\u00a0234\u00a0567,89\u00a0EUR')
+    expect(formaterMontantMineur(-5, 2, 'EUR')).toBe('-0,05\u00a0EUR')
+    expect(formaterMontantMineur(175_000, 0, 'XPF')).toBe('175\u00a0000\u00a0XPF')
+    expect(formaterMontantMineur(750_375, 3, 'TND')).toBe('750,375\u00a0TND')
+    expect(formaterMontantMineur(0, 2, 'EUR')).toBe('0,00\u00a0EUR')
   })
 })
 
@@ -54,7 +54,7 @@ describe('relevés structurés — contrôle des soldes', () => {
   it('ancien solde + mouvements = nouveau solde, sinon le motif chiffré du refus', () => {
     expect(controlerSoldes(releve(11_500))).toBeNull()
     expect(controlerSoldes(releve(11_400))).toBe(
-      'ancien solde 100,00 EUR + mouvements 15,00 EUR = 115,00 EUR, mais nouveau solde annoncé 114,00 EUR (écart 1,00 EUR).',
+      'ancien solde 100,00\u00a0EUR + mouvements 15,00\u00a0EUR = 115,00\u00a0EUR, mais nouveau solde annoncé 114,00\u00a0EUR (écart 1,00\u00a0EUR).',
     )
   })
 

@@ -200,7 +200,7 @@ describe('relevé CFONB 120 — refus', () => {
     const lecture = lireReleveCfonb120(modifierLigne(NOMINAL, 12, (ligne) => surcharger(ligne, 91, '0000000004728D')))
     expect(lecture.releves.map((r) => r.rang)).toEqual([2, 3])
     expect(lecture.erreurs).toEqual([
-      'Relevé 1 (RIB 12345 00010 00012345678 clé 49, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00 EUR + mouvements -777,06 EUR = 472,94 EUR, mais nouveau solde annoncé 472,84 EUR (écart 0,10 EUR).',
+      'Relevé 1 (RIB 12345 00010 00012345678 clé 49, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00\u00a0EUR + mouvements -777,06\u00a0EUR = 472,94\u00a0EUR, mais nouveau solde annoncé 472,84\u00a0EUR (écart 0,10\u00a0EUR).',
     ])
   })
 
@@ -260,7 +260,7 @@ describe('relevé CFONB 120 — refus', () => {
     const lecture = lireReleveCfonb120(avecLignes(lignes))
     expect(lecture.erreurs).toEqual([])
     expect(lecture.avertissements).toEqual([
-      'Relevé 3 (RIB 12345 00010 00012345678 clé 49, du 05/10/2026 au 06/10/2026) : ancien solde 472,95 EUR différent du nouveau solde 472,94 EUR du relevé 1 du même compte.',
+      'Relevé 3 (RIB 12345 00010 00012345678 clé 49, du 05/10/2026 au 06/10/2026) : ancien solde 472,95\u00a0EUR différent du nouveau solde 472,94\u00a0EUR du relevé 1 du même compte.',
     ])
   })
 })
