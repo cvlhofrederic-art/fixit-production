@@ -262,6 +262,15 @@ export function urlSignalementCabinetQr(identifiant: string, jeton: string, orig
 }
 
 /**
+ * Lien qui invite l'autre partie d'un constat amiable dégât des eaux (plan Signal'Eau du 09/12/2026 : e-mail au syndic ;
+ * la page et sa réécriture viennent avec la page de la partie invitée). Comme pour le QR code, le jeton (64 hex) est DANS
+ * le chemin. Origine obligatoire (origineLiensQr côté serveur).
+ */
+export function urlConstatCabinetQr(identifiant: string, jeton: string, origine: string): string {
+  return `${sansBarreFinale(origine)}/${identifiant}/constat/${jeton}/`
+}
+
+/**
  * Lien de confirmation d'adresse d'un gestionnaire : le jeton du lien est APRÈS le « # », jamais envoyé au serveur,
  * à Cloudflare ni dans l'en-tête Referer. Origine obligatoire (NEXT_PUBLIC_APP_URL côté route).
  */

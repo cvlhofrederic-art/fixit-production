@@ -5,8 +5,10 @@
 // code ne suffit jamais) ; règles et écriture dans lib/vitfixsignal/constat-dde/serveur-liens.ts.
 // Corps (creationLienSchema) : { preuve, role: 'voisin' | 'syndic', partie (la partie invitée, l'autre que celle du
 // résident), createurNom, instantane (réponses du résident, ni signature ni photo) }.
-// Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic, invité par e-mail) · 400 invalide | role_refuse ·
-// 403 preuve_invalide | lien_inactif · 409 trop_de_liens | syndic_injoignable · 413 trop_lourd · 429 · 500 serveur.
+// Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
+// copropriété, jamais au navigateur ; tâche 4) · 400 invalide | role_refuse · 403 preuve_invalide | lien_inactif ·
+// 409 trop_de_liens | syndic_injoignable · 413 trop_lourd · 429 · 500 serveur · 502 envoi_impossible (e-mail au syndic
+// refusé par le service : le lien est retiré).
 // Limite : 5 créations par adresse IP et par 10 minutes, contrôlée avant toute lecture du corps.
 
 import { type NextRequest } from 'next/server'
@@ -31,6 +33,7 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
   syndic_injoignable: 409,
   trop_lourd: 413,
   serveur: 500,
+  envoi_impossible: 502,
 }
 
 export async function POST(request: NextRequest) {

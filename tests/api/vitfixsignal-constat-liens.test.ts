@@ -11,6 +11,11 @@
 // Correction du 10/12/2026 (relecture, tour 1) : limite des trois liens sûre en cas de créations simultanées (compte
 // relu après l'insertion, ligne retirée au-delà) ; 23514 distingué par le nom de la contrainte (taille → 413, durée →
 // 500) ; expire_le comparé à l'heure de la requête.
+// Tâche 4 (invitation du syndic par e-mail) : adresses lues AVANT toute écriture (adresses de la copropriété, valides et
+// dédoublonnées, sans celles des fiches inactives ou contestées ; à défaut, l'adresse de contact du cabinet, comme pour
+// un signalement) ; aucune → 409 syndic_injoignable sans ligne ; insertion et recompte inchangés ; puis un message par
+// adresse avec le lien /<identifiant>/constat/<jeton>/ ; envoi refusé → ligne retirée, 502 envoi_impossible. Ni le
+// jeton ni le lien ne reviennent au navigateur ; ni le lien, ni le jeton, ni une adresse au journal.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -24,7 +29,7 @@ vi.mock('@/lib/email', async () => (await import('../helpers/vitfixsignal-routes
 vi.mock('@/lib/logger', async () => (await import('../helpers/vitfixsignal-routes')).mockLogger())
 
 const { baseQr } = await import('../helpers/vitfixsignal-base')
-const { reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
+const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
 const { POST } = await import('@/app/api/vitfixsignal/constat/liens/route')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { MIGRATION_LIENS_CONSTAT_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
@@ -45,6 +50,9 @@ const JOUR = 86_400_000
 const HEX_64 = /^[0-9a-f]{64}$/
 const NOM = 'Résident Exemple'
 const COLONNES_SIGNALEAU = ['constat_dde_couleur_principale', 'constat_dde_couleur_accent', 'constat_dde_lien_active_le']
+/** Adresses de réception de la copropriété fictive (signalements_qr_coproprietes.emails_destinataires). */
+const ADRESSES_SYNDIC = ['syndic.un@exemple.test', 'syndic.deux@exemple.test']
+const CONTACT_CABINET = 'contact@cabinet-exemple.test'
 
 /** Réponses du résident (partie A, fuite venue de chez le voisin), avec une réponse de B que le serveur doit retirer. */
 const INSTANTANE = {
@@ -76,16 +84,16 @@ const COMPTE_RELU = 2
 const RETRAIT = 3
 
 /**
- * Appelle `avant(n)` juste avant la n-ième requête sur la table des liens (0 = la première), le temps de poser une
- * erreur (consommée par cette requête) ou d'ajouter la ligne d'une création concurrente ; rend la fonction qui rétablit
- * le client.
+ * Appelle `avant(n)` juste avant la n-ième requête sur la table `nom` (0 = la première), le temps de poser une erreur
+ * (consommée par cette requête) ou d'ajouter la ligne d'une création concurrente ; rend la fonction qui rétablit le
+ * client.
  */
-function surLiens(avant: (n: number) => void): () => void {
+function surTable(nom: string, avant: (n: number) => void): () => void {
   const client = baseQr.client as unknown as { from: (table: string) => unknown }
   const origine = client.from
   let n = 0
   client.from = (table: string) => {
-    if (table === TABLE) {
+    if (table === nom) {
       avant(n)
       n += 1
     }
@@ -93,6 +101,9 @@ function surLiens(avant: (n: number) => void): () => void {
   }
   return () => { client.from = origine }
 }
+
+/** surTable sur la table des liens. */
+const surLiens = (avant: (n: number) => void): (() => void) => surTable(TABLE, avant)
 
 /** L'insertion dans la table des liens rend `erreur` (la base refuse la ligne). */
 const refuserInsertion = (erreur: { code: string; message: string; details?: string }) =>
@@ -116,6 +127,9 @@ beforeEach(async () => {
   vi.unstubAllEnvs()
   vi.stubEnv('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', CLE)
   vi.stubEnv(ANCIENS_NOMS_VARIABLES_QR.VITFIXSIGNAL_CLE_LIENS_DIFFUSION, '')
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://vitfix.io')
+  // Aucune fiche de gestionnaire pour ces copropriétés (ni destinataire, ni saisie à écarter).
+  baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({ data: [] })
   const t = baseQr.etat.tables
   t.signalements_qr_cabinets = [{
     id: CAB, nom: 'Cabinet Exemple', identifiant: 'cabinet-exemple', langue: 'fr',
@@ -123,7 +137,7 @@ beforeEach(async () => {
     constat_dde_couleur_principale: null, constat_dde_couleur_accent: null, constat_dde_lien_active_le: DATE,
   }]
   t.signalements_qr_coproprietes = [
-    { id: COPRO, nom: 'Résidence Test', adresse: '12 rue Fictive', jeton: JETON_QR, actif: true, cabinet_id: CAB, emails_destinataires: ['cs@externe.test'] },
+    { id: COPRO, nom: 'Résidence Test', adresse: '12 rue Fictive', jeton: JETON_QR, actif: true, cabinet_id: CAB, emails_destinataires: [...ADRESSES_SYNDIC] },
     { id: COPRO_AUTRE, nom: 'Résidence Deux', adresse: '3 rue Fictive', jeton: 'f'.repeat(32), actif: true, cabinet_id: CAB, emails_destinataires: [] },
   ]
   t.signalements_qr = [{ id: SIG, copropriete_id: COPRO }, { id: SIG_AUTRE, copropriete_id: COPRO_AUTRE }]
@@ -211,6 +225,193 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     await creer(corps({ preuve: 'x' }))
     const texte = texteJournalServeurQr()
     for (const secret of [NOM, '0600000000', rendu.jeton, rendu.suivi, preuve]) expect(texte).not.toContain(secret)
+  })
+})
+
+describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', () => {
+  const syndic = () => corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } })
+  const copro = () => baseQr.table('signalements_qr_coproprietes')[0]
+  const LIEN_CONSTAT = /href="https:\/\/vitfix\.io\/cabinet-exemple\/constat\/([0-9a-f]{64})\/"/
+  const destinatairesEnvoyes = () => messagesEnvoyesQr().map((m) => m.to)
+  const REFUS_ENVOI = { sent: 0, failed: 1, errors: ['refus du service pour syndic.un@exemple.test'] }
+  /** Le service refuse tout : le lot, puis chaque renvoi un par un. */
+  const refuserTousLesEnvois = () => { simulQr.resultatsLots = Array.from({ length: 5 }, () => ({ ...REFUS_ENVOI })) }
+
+  it('201 sans jeton ni lien dans la réponse ; un message à chacune des deux adresses de la copropriété, lien /<identifiant>/constat/<64 hex>/ qui ouvre la ligne', async () => {
+    const res = await creer(syndic())
+    expect(res.status).toBe(201)
+    const texte = await res.text()
+    const rendu = JSON.parse(texte)
+    expect(rendu).toEqual({ id: expect.any(String), jeton: null, suivi: expect.stringMatching(HEX_64) })
+
+    // Un appel du service, un message par adresse (personne ne voit l'autre adresse) ; jamais sendEmail.
+    expect(simulQr.lots).toHaveLength(1)
+    expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
+    expect(simulQr.emailsSimples).toEqual([])
+    const [premier, second] = messagesEnvoyesQr()
+    expect(second.html).toBe(premier.html)
+    expect(premier.subject).toBe('Constat amiable dégât des eaux à compléter – signalement 5F000000')
+    expect(premier.replyTo).toBeUndefined()
+
+    // Le lien porte le jeton de la ligne écrite (son empreinte), et ce jeton ne revient jamais au navigateur.
+    const jeton = LIEN_CONSTAT.exec(premier.html)?.[1] ?? ''
+    expect(jeton).toMatch(HEX_64)
+    expect(lignes()).toHaveLength(1)
+    expect(lignes()[0]).toMatchObject({ id: rendu.id, role: 'syndic', partie: 'B', jeton_empreinte: await empreinte(jeton) })
+    expect(texte).not.toContain(jeton)
+    expect(texte).not.toContain('/constat/')
+  })
+
+  it('e-mail : cabinet, copropriété, numéro, résident, expiration (jj/mm/aaaa) ; aucune réponse du constat', async () => {
+    await creer(syndic())
+    const [{ html }] = messagesEnvoyesQr()
+    for (const attendu of ['Cabinet Exemple', 'Résidence Test', 'n° 5F000000', NOM, 'au nom du syndicat des copropriétaires']) expect(html).toContain(attendu)
+    const [jour, mois, annee] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' })
+      .formatToParts(new Date(String(lignes()[0].expire_le))).filter((p) => p.type !== 'literal').map((p) => p.value)
+    expect(html).toContain(`Ce lien expire le ${jour}/${mois}/${annee}.`)
+    for (const reponse of ['0600000000', '12 rue Fictive', 'toiture', 'facade', 'Voisin Exemple', '2026-12-09']) expect(html).not.toContain(reponse)
+  })
+
+  it('journal : ni lien, ni jeton, ni adresse, ni nom, réussite comme échec', async () => {
+    await creer(syndic())
+    const [{ html }] = messagesEnvoyesQr()
+    const jeton = LIEN_CONSTAT.exec(html)?.[1] ?? 'jeton-absent'
+    refuserTousLesEnvois()
+    await creer(syndic())
+    const texte = texteJournalServeurQr()
+    for (const secret of [jeton, '/constat/', ...ADRESSES_SYNDIC, NOM]) expect(texte).not.toContain(secret)
+  })
+
+  it('voisin : aucun e-mail', async () => {
+    expect((await creer()).status).toBe(201)
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.emailsSimples).toEqual([])
+  })
+
+  it('copropriété sans adresse, cabinet sans adresse de contact → 409 syndic_injoignable ; ni compte, ni ligne, ni envoi', async () => {
+    copro().emails_destinataires = []
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_injoignable' })
+    expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toEqual([])
+    expect(baseQr.etat.ecritures.filter((e) => e.table === TABLE)).toEqual([])
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('adresses nettoyées : invalides écartées, doublons (casse, blancs) envoyés une fois ; aucune valide → 409', async () => {
+    copro().emails_destinataires = ['pas-une-adresse', ' Syndic.Un@Exemple.test ', 'syndic.un@exemple.test', 'a@b.test, c@d.test', ADRESSES_SYNDIC[1]]
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
+
+    simulQr.lots = []
+    copro().emails_destinataires = ['pas-une-adresse', 'a@b.test, c@d.test']
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_injoignable' })
+    expect(simulQr.lots).toEqual([])
+    expect(lignes()).toHaveLength(1)
+  })
+
+  it('adresse d’une fiche inactive ou contestée restée dans les saisies (comme pour un signalement) : jamais invitée ; seule → 409', async () => {
+    baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
+      data: [{ gestionnaire_id: 'a1000000-0000-4000-8000-000000000001', email: ADRESSES_SYNDIC[0], acces_ouvert: false, exclu: true }],
+    })
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual([ADRESSES_SYNDIC[1]])
+
+    copro().emails_destinataires = [ADRESSES_SYNDIC[0]]
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_injoignable' })
+    expect(lignes()).toHaveLength(1)
+  })
+
+  it('gestionnaire actif de la copropriété absent des saisies : pas invité (adresses de la copropriété seulement)', async () => {
+    baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
+      data: [{ gestionnaire_id: 'a1000000-0000-4000-8000-000000000002', email: 'gestionnaire@exemple.test', acces_ouvert: true, exclu: false }],
+    })
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
+  })
+
+  it('copropriété sans adresse, cabinet avec une adresse de contact (repli des signalements) → invitation à cette adresse seule', async () => {
+    copro().emails_destinataires = []
+    cabinet().diffusion_contact_email = CONTACT_CABINET
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual([CONTACT_CABINET])
+  })
+
+  it('copropriété avec adresses : l’adresse de contact du cabinet n’est pas ajoutée', async () => {
+    cabinet().diffusion_contact_email = CONTACT_CABINET
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
+    expect(baseQr.etat.lectures.some((l) => l.colonnes.includes('diffusion_contact_email'))).toBe(false)
+  })
+
+  it.each([
+    ['adresses de la copropriété', 'signalements_qr_coproprietes', 1],
+    ['nom et identifiant du cabinet', 'signalements_qr_cabinets', 1],
+    ['adresse de contact du cabinet (copropriété sans adresse)', 'signalements_qr_cabinets', 2],
+  ])('lecture impossible (%s) → 500 serveur, code seul au journal ; ni ligne ni envoi', async (_cas, table, rang) => {
+    copro().emails_destinataires = rang === 2 ? [] : copro().emails_destinataires
+    retablir = surTable(table, (n) => {
+      if (n === rang) baseQr.etat.erreursPonctuelles[table] = { code: 'XX000', message: 'panne simulée : syndic.un@exemple.test' }
+    })
+    const res = await creer(syndic())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|syndic\.un@exemple/)
+  })
+
+  it('cabinet sans identifiant lisible → 500 serveur, ni ligne ni envoi', async () => {
+    cabinet().identifiant = 'Pas Un Identifiant'
+    const res = await creer(syndic())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('limite dépassée au recompte → 409 trop_de_liens, aucun e-mail (l’envoi suit le recompte)', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2))
+    retablir = surLiens((n) => { if (n === COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 3)) })
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'trop_de_liens' })
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('envoi refusé → 502 envoi_impossible ; sa ligne est retirée (par son identifiant), aucune ne reste', async () => {
+    refuserTousLesEnvois()
+    const res = await creer(syndic())
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'envoi_impossible' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    const retraits = baseQr.ecrituresDe(TABLE, 'delete')
+    expect(retraits).toHaveLength(1)
+    expect(retraits[0].filtres).toEqual([expect.stringMatching(/^id=eq\.[0-9a-f-]{36}$/)])
+    expect(lignes()).toEqual([])
+    expect(texteJournalServeurQr()).not.toMatch(/refus du service|syndic\.un@exemple/)
+  })
+
+  it('envoi refusé puis retrait impossible → 502 envoi_impossible ; code et identifiant de la ligne au journal', async () => {
+    refuserTousLesEnvois()
+    retablir = surLiens((n) => {
+      if (n === RETRAIT) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée' }
+    })
+    const res = await creer(syndic())
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'envoi_impossible' })
+    expect(lignes()).toHaveLength(1)
+    const id = lignes()[0].id
+    expect(simulQr.logger.error.mock.calls.some((c) => {
+      const contexte = c[1] as { code?: string; id?: string } | undefined
+      return contexte?.code === 'XX000' && contexte.id === id
+    })).toBe(true)
   })
 })
 
