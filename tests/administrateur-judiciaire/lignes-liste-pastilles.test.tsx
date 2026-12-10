@@ -38,8 +38,10 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  *   portail ; la date reste à droite. « Planning » ne change pas.
  * - #989 · c5 B : de 1 025 à 1 028 px, le menu de gauche apparaît et les deux panneaux du tableau de bord sont côte à côte ;
  *   « À préparer » (« Échéances prioritaires ») perdait 1 à 2 px au bord droit, car la règle sous 350 px suit la largeur de
- *   l'écran, pas celle du panneau. Sur ces quatre largeurs, la pastille passe aussi sous le texte. Rien d'autre : à partir
- *   de 1 029 px, les pastilles entières serrées sur deux lignes restent ainsi (option A non retenue).
+ *   l'écran, pas celle du panneau. La règle suit maintenant la largeur du panneau (requête de conteneur, jusqu'à 309,3 px :
+ *   le panneau mesure 307,8 px à 1 025 px de fenêtre, 309,1 px à 1 028, 309,5 px à 1 029) : la pastille passe sous le texte
+ *   quand le panneau est aussi étroit, quelle que soit la largeur de fenêtre (barre de défilement comprise). Rien d'autre : au-dessus,
+ *   les pastilles entières serrées sur deux lignes restent ainsi (option A non retenue).
  * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur.
  */
 
@@ -50,9 +52,27 @@ const TOUTES = [...SOUS_350, ...A_PARTIR_DE_350]
 const SOUS_340 = [320, 339]
 /** Largeurs des lignes à date ou heure à droite (« Doléances », « Planning ») : celles de #989, plus les bords de 340 px. */
 const LARGEURS_LIGNES_A_DATE = [...SOUS_340, 340, ...TOUTES.filter((largeur) => largeur !== 320)]
-/** Menu de gauche affiché, panneaux du tableau de bord côte à côte : « À préparer » coupée (#989 · c5 B). */
-const MENU_ET_PANNEAUX_ETROITS = [1025, 1026, 1027, 1028]
-const AUTOUR_DU_MENU = [1024, 1029, 1036, 1100]
+/**
+ * Menu de gauche affiché, panneaux du tableau de bord côte à côte : « À préparer » coupée (#989 · c5 B). Couples
+ * [largeur de fenêtre, largeur du panneau « Échéances prioritaires »] mesurés dans Chrome le 08/12/2026 (1 025 à 1 028 px :
+ * pastille coupée de 1 à 2 px ; 1 029 px : entière). La règle suit la largeur du panneau, pas celle de la fenêtre.
+ */
+const MENU_ET_PANNEAUX_ETROITS: ReadonlyArray<readonly [number, number]> = [
+  [1025, 307.8],
+  [1026, 308.2],
+  [1027, 308.6],
+  [1028, 309.1],
+  // Même panneau étroit avec une barre de défilement classique : la fenêtre paraît plus large, pas le panneau.
+  [1036, 305],
+  [1043, 309],
+]
+const AUTOUR_DU_MENU: ReadonlyArray<readonly [number, number]> = [
+  [1024, 384.2],
+  [1029, 309.5],
+  [1036, 312.6],
+  [1100, 340.7],
+  [1440, 610],
+]
 
 /** Demandes déposées sur le portail copropriétaire (données fictives) : l'une non vue (« Nouveau »), l'autre vue. */
 const DEMANDES_PORTAIL: DemandeLiaison[] = [
@@ -223,7 +243,7 @@ describe('« Échéances prioritaires » (tableau de bord) : pastille sous le te
   })
 })
 
-describe('« Échéances prioritaires » de 1 025 à 1 028 px, menu de gauche affiché : pastille sous le texte (#989 · c5 B)', () => {
+describe('« Échéances prioritaires », panneau de 309,3 px ou moins (menu de gauche affiché, de 1 025 à 1 028 px sans barre de défilement) : pastille sous le texte (#989 · c5 B)', () => {
   /** Disposition d'une ligne d'« Échéances prioritaires » sous 350 px (#908 · 3 A), reprise sur ces quatre largeurs. */
   const PASTILLE_SOUS_LE_TEXTE = {
     colonnes: 'auto 1fr',
@@ -243,9 +263,9 @@ describe('« Échéances prioritaires » de 1 025 à 1 028 px, menu de gauche af
     details: 'nowrap',
   }
 
-  for (const largeur of MENU_ET_PANNEAUX_ETROITS)
-    it(`à ${largeur} px : deux colonnes, case vide masquée, pastille sous le texte, alignée sur lui`, async () => {
-      feuillesALargeur(largeur)
+  for (const [largeur, panneau] of MENU_ET_PANNEAUX_ETROITS)
+    it(`à ${largeur} px (panneau de ${panneau} px) : deux colonnes, case vide masquée, pastille sous le texte, alignée sur lui`, async () => {
+      feuillesALargeur(largeur, undefined, panneau)
       await rendre(<TableauDeBordModule />)
       for (const ligne of lignes('Échéances prioritaires')) {
         expect(ligne.children[3].classList.contains('pill')).toBe(true)
@@ -253,16 +273,16 @@ describe('« Échéances prioritaires » de 1 025 à 1 028 px, menu de gauche af
       }
     })
 
-  for (const largeur of AUTOUR_DU_MENU)
-    it(`à ${largeur} px : rien ne change (quatre colonnes, pastille à droite)`, async () => {
-      feuillesALargeur(largeur)
+  for (const [largeur, panneau] of AUTOUR_DU_MENU)
+    it(`à ${largeur} px (panneau de ${panneau} px) : rien ne change (quatre colonnes, pastille à droite)`, async () => {
+      feuillesALargeur(largeur, undefined, panneau)
       await rendre(<TableauDeBordModule />)
       for (const ligne of lignes('Échéances prioritaires')) expect(disposition(ligne)).toEqual(PASTILLE_A_DROITE)
     })
 
   for (const largeur of [1025, 1028])
-    it(`à ${largeur} px : « État des mandats » ne change pas (pastilles à droite)`, async () => {
-      feuillesALargeur(largeur)
+    it(`à ${largeur} px (panneau de 307,8 px) : « État des mandats » ne change pas (pastilles à droite)`, async () => {
+      feuillesALargeur(largeur, undefined, 307.8)
       await rendre(<TableauDeBordModule />)
       for (const ligne of lignes('État des mandats')) {
         const { colonnes, apresLeTexte, details } = disposition(ligne)
@@ -273,7 +293,7 @@ describe('« Échéances prioritaires » de 1 025 à 1 028 px, menu de gauche af
       }
     })
 
-  it('à 1 025 px, hors du tableau de bord, une liste à pastille ne change pas (écran générique, panneau pleine largeur)', async () => {
+  it('à 1 025 px, hors du tableau de bord, une liste à pastille ne change pas (écran générique, même panneau étroit)', async () => {
     const Ecran = creerModuleGenerique({
       panels: [
         {
@@ -283,7 +303,7 @@ describe('« Échéances prioritaires » de 1 025 à 1 028 px, menu de gauche af
         },
       ],
     })
-    feuillesALargeur(1025)
+    feuillesALargeur(1025, undefined, 300)
     await rendre(<Ecran />)
     const [ligne] = lignes('Contrats')
     expect(disposition(ligne)).toEqual(PASTILLE_A_DROITE)

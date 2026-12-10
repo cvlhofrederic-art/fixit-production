@@ -295,12 +295,17 @@
  * 2. Tableau de bord, « Échéances prioritaires », #989 · c5 B : à partir de 1025 px, le menu de gauche apparaît et les deux
  *    panneaux sont côte à côte ; le premier est alors presque aussi étroit qu'un petit téléphone. La règle sous 350 px suit
  *    la largeur de l'écran, pas celle du panneau : « À préparer » perdait 2 px au bord droit à 1025 px, 1 px de 1026 à
- *    1028 px (rien à 1024 ni à 1029 px). Sur ces quatre largeurs, les lignes de ce panneau (premier de sa grille) prennent
- *    la disposition de sous 350 px : la pastille passe sous le texte. À partir de 1029 px, rien ne change : les pastilles
- *    entières serrées sur deux lignes restent ainsi (option A non retenue). « État des mandats » n'est pas touché.
+ *    1028 px (rien à 1024 ni à 1029 px, mesures sans barre de défilement). La règle suit donc la largeur du panneau
+ *    (requête de conteneur ; le panneau est déjà en overflow:hidden, sa largeur ne change pas) : tant qu'il mesure
+ *    309,3 px ou moins (307,8 px à 1025 px de fenêtre, 309,1 px à 1028, 309,5 px à 1029), les lignes de ce panneau
+ *    (premier de sa grille) prennent la disposition de sous 350 px : la pastille passe sous le texte. Une barre de
+ *    défilement classique, qui rétrécit le panneau sans changer la largeur lue par @media, est ainsi prise en compte.
+ *    Au-dessus de ce seuil, rien ne change : les pastilles entières serrées sur deux lignes restent ainsi (option A non
+ *    retenue). « État des mandats » n'est pas touché.
  */
 @media (max-width: 339px){#aj-root .list-row.vfx-ligne-doleance-demo>.info .meta{flex-wrap:wrap}}
-@media (min-width: 1025px) and (max-width: 1028px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill){grid-template-columns:auto 1fr}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
+#aj-root .vfx-grille-echeances-mandats>.panel:first-child{container-type:inline-size}
+@container (max-width: 309.3px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill){grid-template-columns:auto 1fr}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
 
 /*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
