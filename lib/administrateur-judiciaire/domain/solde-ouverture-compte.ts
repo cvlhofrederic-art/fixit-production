@@ -1,5 +1,5 @@
 import { dateIsoVersFr, estDateIsoValide, messagePlausibilite, plausibiliteDate } from '@/lib/administrateur-judiciaire/domain/dates'
-import { parserMontant } from '@/lib/administrateur-judiciaire/domain/import/csv'
+import { parserMontantSaisi } from '@/lib/administrateur-judiciaire/domain/montant-saisi'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 
 /**
@@ -103,9 +103,13 @@ export interface SaisieSoldeOuverture {
   au: string | null
 }
 
-/** Montant saisi en euros → centimes entiers signés ; illisible ou plus de deux décimales : null. */
+/**
+ * Montant saisi en euros → centimes entiers signés ; illisible ou plus de deux décimales : null ; point suivi de trois
+ * chiffres sans virgule (« 1.500 ») : null, comme dans les autres champs de montant tapés à la main
+ * (domain/montant-saisi.ts, réponses du référent métier du 09/12/2026, #988 · c5 A).
+ */
 function centimesSaisis(texte: string): number | null {
-  const euros = parserMontant(texte)
+  const euros = parserMontantSaisi(texte)
   if (euros === null) return null
   const centimes = Math.round(euros * 100)
   return Math.abs(euros * 100 - centimes) < 1e-6 ? centimes : null

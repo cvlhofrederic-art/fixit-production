@@ -7,7 +7,7 @@ import {
   messagePlausibilite,
   plausibiliteDate,
 } from '@/lib/administrateur-judiciaire/domain/dates'
-import { parserMontant } from '@/lib/administrateur-judiciaire/domain/import/csv'
+import { parserMontantSaisi } from '@/lib/administrateur-judiciaire/domain/montant-saisi'
 import {
   controlerChronologieSinistre,
   controlerPlausibiliteDatesSinistre,
@@ -273,11 +273,12 @@ export function controlerFicheSinistre(fiche: FicheSinistre, contexte: ContexteC
 
 /**
  * Montant saisi en euros (« 1 240,50 », « 1240.5 », « 1 234,56 € ») → centimes entiers ; vide → 0 ; négatif, plus de
- * deux décimales ou illisible → null.
+ * deux décimales ou illisible → null ; point suivi de trois chiffres sans virgule (« 1.500 ») → null, comme dans les
+ * autres champs de montant tapés à la main (domain/montant-saisi.ts, réponses du référent métier du 09/12/2026, #988 · c5 A).
  */
 export function saisieEurosVersCentimes(texte: string): number | null {
   if (!texte.trim()) return 0
-  const euros = parserMontant(texte)
+  const euros = parserMontantSaisi(texte)
   if (euros === null || euros < 0) return null
   const centimes = Math.round(euros * 100)
   return Math.abs(euros * 100 - centimes) < 1e-6 ? centimes : null
