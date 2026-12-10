@@ -156,7 +156,9 @@ export const TEXTES_SIGNALEAU = {
     voisin: 'Le voisin, ou l’autre personne concernée',
     cabinet: '{cabinet}, qui gère l’immeuble',
     unique: 'Le lien est unique, valable 30 jours, pour une seule personne. Il n’ouvre que ce constat.',
-    partage: 'La personne invitée voit vos réponses, sans votre signature, puis remplit et signe sa partie sur son téléphone.',
+    // Correction du tour 1 de la tâche 14 (arbitrage 41) : avant de signer, la personne invitée relit vos déclarations
+    // (page de l'invité, bloc « Ce que {nom} a indiqué ») ; sa signature porte sur tout le constat.
+    partage: 'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature portera sur l’ensemble du constat.',
     appareil: 'Gardez ce téléphone et ce navigateur : la réponse ne pourra être reprise dans votre constat que depuis eux.',
     nomRequis: 'Indiquez d’abord votre nom dans votre partie : il est montré à la personne invitée.',
     creer: 'Créer le lien',
@@ -188,10 +190,11 @@ export const TEXTES_SIGNALEAU = {
     avantEcheance: 'Reprenez-la avant le {echeance} : passé cette date, le lien ne s’ouvre plus et la réponse ne peut plus être lue.',
     reprendre: 'Reprendre la partie {partie}',
     lecture: 'Lecture de la réponse…',
-    // Correction du tour 1 (arbitrage 38) : une réponse de cette partie changée après la copie retire la signature
-    // importée ; signatureRetiree, affichée par l'outil sur chaque écran, le dit.
-    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans changer ses réponses : le lien sera fermé ensuite. Si vous changez une de ses réponses, sa signature sera retirée.',
-    signatureRetiree: 'Une réponse de la partie {partie} a changé après sa signature : sa signature est retirée du constat. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
+    // Correction du tour 1 (arbitrage 38), étendue par l'arbitrage 40 (tâche 14, tour 1) : la personne invitée a signé
+    // le constat entier tel qu'elle l'a lu ; TOUTE réponse changée après la copie (la sienne, la vôtre ou une réponse
+    // commune) retire sa signature importée ; signatureRetiree, affichée par l'outil sur chaque écran, le dit.
+    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans rien changer : le lien sera fermé ensuite. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse du constat, la sienne comme la vôtre, sa signature sera retirée.',
+    signatureRetiree: 'Une réponse du constat a changé après la signature de la partie {partie} : sa signature est retirée du constat. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
     ferme: 'Le PDF est créé avec la partie {partie}. Le lien est fermé : la réponse n’est plus gardée en ligne.',
     fermetureEchouee: 'Le lien n’a pas pu être fermé. Réessayez ; sinon, il se fermera seul le {echeance}.',
     fermer: 'Fermer le lien',
@@ -214,20 +217,28 @@ export const TEXTES_SIGNALEAU = {
   },
   /**
    * Page de la personne invitée par un lien (tâche 14, v2 écrans « recv ») : le voisin, ou le cabinet qui gère l'immeuble
-   * (parties communes). {nom} : le nom que le résident a indiqué en créant le lien, jamais vérifié, donc présenté comme
-   * le sien (« {nom}, qui déclare… ») ; {partie} : une lettre ; {date} et {adresse} : lien.messageDate et
-   * lien.messageAdresse remplis, ou vides. Liens finis (expiré, annulé, utilisé) et coupure : textes de la v2 (recvErr).
+   * (parties communes). {nom} : le nom que le résident a indiqué en créant le lien, jamais vérifié : ce qu'il a rempli
+   * est présenté comme indiqué par lui, jamais comme un fait (« Une personne qui indique s’appeler {nom} déclare… »,
+   * « d’après {nom} », « Ce que {nom} a indiqué » ; correction du tour 1 de la tâche 14) ; {partie} : une lettre ;
+   * {date} et {adresse} : lien.messageDate et lien.messageAdresse remplis, ou vides. Liens finis (expiré, annulé,
+   * utilisé) et coupure : textes de la v2 (recvErr).
    */
   invite: {
     lecture: 'Ouverture du constat…',
     intro: {
       titre: 'Votre partie du constat amiable',
-      demande: '{nom}, qui déclare un dégât des eaux{date}{adresse}, vous invite à remplir et à signer la partie {partie} du constat amiable.',
+      demande: 'Une personne qui indique s’appeler {nom} déclare un dégât des eaux{date}{adresse} et vous invite à remplir et à signer la partie {partie} du constat amiable.',
       /** Carte des informations de l'autre partie utiles à la personne invitée (v2 recvIntro). */
-      partieResident: 'Partie {partie} : {nom}',
+      partieResident: 'Partie {partie}, d’après {nom}',
       resume: { qual: 'Qualité', etage: 'Étage', ass: 'Assureur', contrat: 'N° de contrat' },
-      /** Information de la personne invitée (RGPD, art. 13), à relire (tâche 16). */
-      information: 'Vos réponses et votre signature sont enregistrées par Vitfix pour la personne qui vous a envoyé ce lien, seulement pour établir ce constat amiable, sur lequel elles figureront. Elles sont effacées de Vitfix dès qu’elle les reprend dans son constat ou annule le lien, sinon après l’échéance du lien, le {echeance}. Cette page ne garde rien sur votre appareil.',
+      /**
+       * Information de la personne invitée : l'information complète (RGPD, art. 13) est pour la tâche 16. Exacte au
+       * 10/12/2026 (serveur-liens.ts) : la réponse n'est lue que par le suivi du résident ; la reprise, envoyée après la
+       * création du PDF signé avec elle, et l'annulation (« Effacer mes réponses » et « nouveau constat » comprises)
+       * l'effacent ; sinon le lien expire (au plus 30 jours après sa création : DUREE_LIEN_CONSTAT_JOURS, contrainte de la
+       * base), plus rien n'en est lu, puis la purge quotidienne des liens expirés le supprime (route du cron des purges).
+       */
+      information: 'Vos réponses et votre signature ne servent qu’à ce constat. Elles sont effacées quand la personne qui vous a envoyé ce lien crée le constat signé avec elles ou annule le lien. Sinon, le lien expire le {echeance} : elles ne sont plus lisibles, puis sont supprimées lors du nettoyage quotidien. Cette page ne garde rien sur votre appareil.',
       commencer: 'Voir et remplir ma partie',
     },
     etapes: {
@@ -235,8 +246,13 @@ export const TEXTES_SIGNALEAU = {
       retour: 'Retour',
       envoyer: 'Envoyer ma partie',
       envoi: 'Envoi en cours…',
-      /** À la place de signature.aide (« laisser cette case vide ») : la partie ne s'envoie pas sans signature. */
-      aideSignature: 'Tracez votre signature avec le doigt ou la souris : elle est nécessaire pour envoyer votre partie. Pour signer plutôt à la main, demandez à la personne qui vous a envoyé ce lien d’imprimer le constat.',
+      /**
+       * Bloc ouvert au-dessus de la signature (arbitrage 41) : tout ce que le résident a rempli hors la partie invitée,
+       * étape par étape, en libellés neutres.
+       */
+      declarations: 'Ce que {nom} a indiqué',
+      /** À la place de signature.aide (« laisser cette case vide ») ; texte de l'arbitrage 41. */
+      aideSignature: 'Votre signature figurera sur l’ensemble du constat, avec ces déclarations.',
       signatureRequise: 'Signez avant d’envoyer votre partie.',
       tropLourd: 'Votre partie est trop lourde pour être envoyée, le plus souvent à cause de la signature. Effacez-la, tracez-la de nouveau plus simplement et raccourcissez les textes les plus longs, puis renvoyez : vos réponses sont gardées.',
     },

@@ -5,6 +5,8 @@
 //   - jeton lu dans le fragment, effacé de l'adresse AVANT tout appel ; lecture et réponse en POST, jeton dans le corps ;
 //   - introduction : nom du résident présenté comme déclaré, date, adresse, informations utiles de sa partie ;
 //   - étapes de la partie invitée (A ou B, celle du lien) ; cabinet : qualité « Syndic ou gérant » cochée d'office ;
+//   - correction du tour 1 (arbitrage 41) : avant de signer, tout ce que le résident a indiqué, étape par étape, en
+//     libellés neutres, sans identifiant ni réponse masquée ; lecture et réponse portent l'identifiant du chemin ;
 //   - envoi : seules les clés de cette partie (questions affichées) et la signature ; sans signature, refusé à l'écran ;
 //   - états du lien (expiré, annulé, déjà utilisé, introuvable) avec les textes de la v2 ; échecs d'envoi en phrases
 //     fixes, réponses gardées ; rien n'est gardé sur l'appareil ;
@@ -19,7 +21,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import PageLienSignalEauQr from '@/components/vitfixsignal/signaleau/PageLienSignalEauQr'
 import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { etapesPartieInvitee, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { etapesPartieInvitee, etapesSignalEau, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
 const ID = 'cabinet-exemple'
@@ -137,7 +139,7 @@ describe('ouverture du lien', () => {
     expect(adressesAuxAppels).toHaveLength(1)
     expect(adressesAuxAppels[0]).not.toContain(JETON)
     expect(reseau.mock.calls.map(([url]) => url)).toEqual(['/api/vitfixsignal/constat/liens/lire'])
-    expect(envois('liens/lire')).toEqual([{ jeton: JETON }])
+    expect(envois('liens/lire')).toEqual([{ jeton: JETON, identifiant: ID }])
   })
 
   it('introduction : nom présenté comme déclaré, date, adresse, informations utiles de la partie A, information de la personne invitée ; focus sur le titre', async () => {
@@ -210,7 +212,7 @@ describe('ouverture du lien', () => {
     expect(screen.getByText(attendu.texte)).toBeInTheDocument()
     fireEvent.click(bouton(TI.reessayer))
     expect(await screen.findByRole('heading', { name: TI.intro.titre })).toBeInTheDocument()
-    expect(envois('liens/lire')).toEqual([{ jeton: JETON }, { jeton: JETON }])
+    expect(envois('liens/lire')).toEqual([{ jeton: JETON, identifiant: ID }, { jeton: JETON, identifiant: ID }])
   })
 
   it.each([
@@ -237,6 +239,73 @@ describe('ouverture du lien', () => {
     reseau.mockImplementationOnce(() => new Promise<Response>(() => undefined))
     ouvrir()
     expect(screen.getByRole('status')).toHaveTextContent(TI.lecture)
+  })
+})
+
+/** Paires [question, réponse] d'un bloc rendu par RecapSignalEauQr. */
+const paires = (bloc: HTMLElement): Array<[string, string]> =>
+  Array.from(bloc.querySelectorAll('dt')).map((dt) => [dt.textContent ?? '', dt.nextElementSibling?.textContent ?? ''])
+/** Bloc « Ce que {nom} a indiqué » de l'étape de signature. */
+const blocDeclarations = (): HTMLDetailsElement => {
+  const bloc = screen.getByText(remplir(TI.etapes.declarations, { nom: NOM })).closest('details')
+  if (!bloc) throw new Error('bloc des déclarations absent')
+  return bloc
+}
+
+describe('déclarations du résident avant la signature (correction du tour 1, arbitrage 41)', () => {
+  /** Constat du résident : réponses communes, ses coordonnées, deux réponses masquées (gardées, jamais montrées), « Fait à ». */
+  const INSTANTANE_COMPLET: ValeursSignalEau = {
+    ...INSTANTANE_VOISIN, a_tel: '0600000000', a_mail: 'camille@exemple.test', a_meme: true, a_adr: 'Adresse masquée',
+    syn_nom: CABINET, c_rech: 'non', c_rech_par: 'Recherche masquée', c_ident: 'oui', c_rep: 'non', n_infil: true,
+    n_infil_t: ['toiture', 'facade'], t_oui: 'non', sig_lieu: 'Lieu de signature', sig_date: '2026-12-09',
+  }
+
+  it('au-dessus de la signature, bloc ouvert « Ce que {nom} a indiqué » : tout le constat hors la partie invitée, dont l’origine de la fuite', async () => {
+    await commencer({ ...LIEN_VOISIN, instantane: INSTANTANE_COMPLET })
+    jusquALaSignature('B', INSTANTANE_COMPLET)
+    const bloc = blocDeclarations()
+    expect(bloc).toHaveAttribute('open')
+    const zone = screen.getByRole('img', { name: 'Zone de signature de la partie B' })
+    expect(bloc.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Étapes du constat, sans la partie invitée, ni signatures, ni récapitulatif ; titres neutres.
+    const attendues = etapesSignalEau(INSTANTANE_COMPLET, 'neutre').filter((e) => e.partie !== 'B' && e.cle !== 'sign' && e.cle !== 'recap')
+    expect(attendues.map((e) => e.cle)).toEqual(['sinistre', 'syndic', 'a_identite', 'a_assurance', 'a_situation', 'cause', 'nature', 'tiers'])
+    for (const [i, e] of attendues.entries()) expect(within(bloc).getByText(`${i + 1}. ${e.titre}`)).toBeInTheDocument()
+    expect(within(bloc).getByText('3. Partie A — identité')).toBeInTheDocument()
+    expect(paires(bloc)).toEqual(expect.arrayContaining([
+      ['Origine de la fuite', 'Chez B'], ['La cause est-elle identifiée ?', 'Oui'], ['La fuite est-elle réparée ?', 'Non'],
+      ['Adresse (numéro et rue)', '12 rue Fictive'], ['Type d’immeuble', 'Immeuble en copropriété'], ['Date du sinistre', '08/12/2026'],
+      ['Nom', CABINET], ['Nom et prénom', NOM], ['Téléphone', '0600000000'], ['Adresse e-mail', 'camille@exemple.test'],
+      ['Même adresse que le sinistre', 'Oui'], ['Qualité', 'Locataire'], ['Assureur', 'Assureur Fictif'],
+      ['Infiltrations', 'Oui'], ['Infiltrations par', 'Toiture, Façade'],
+    ]))
+    // Lu seulement : aucun bouton « Modifier ».
+    expect(within(bloc).queryByRole('button')).toBeNull()
+    // Aide à la signature : elle porte sur tout le constat.
+    expect(screen.getByText(TI.etapes.aideSignature)).toBeInTheDocument()
+  })
+
+  it('aucune réponse masquée, aucun identifiant, aucune formule vue de chez le résident ; ni sa signature ni « Fait à »', async () => {
+    await commencer({ ...LIEN_VOISIN, instantane: INSTANTANE_COMPLET })
+    jusquALaSignature('B', INSTANTANE_COMPLET)
+    const texte = blocDeclarations().textContent ?? ''
+    for (const absent of ['Adresse masquée', 'Recherche masquée', 'Lieu de signature', 'Fait à', 'Signatures', 'Récapitulatif', 'Partie B']) {
+      expect(texte, absent).not.toContain(absent)
+    }
+    // Identifiants de champ ou d'option (c_orig, s_type, copro, locataire, voisin), jamais affichés.
+    expect(texte).not.toMatch(/\b[a-z]+_[a-z_]+\b|\bcopro\b|\blocataire\b|\bvoisin\b|\bfacade\b/)
+    expect(texte).not.toMatch(/chez moi|chez le voisin|Vous êtes/)
+  })
+
+  it('partie invitée A (fuite venue de chez le résident) : le bloc montre la partie B du résident, jamais la A', async () => {
+    reponses['liens/lire'] = ok(LIEN_PARTIE_A)
+    ouvrir()
+    fireEvent.click(await screen.findByRole('button', { name: TI.intro.commencer }))
+    jusquALaSignature('A', INSTANTANE_CHEZ_MOI)
+    const bloc = blocDeclarations()
+    expect(within(bloc).getByText('3. Partie B — identité')).toBeInTheDocument()
+    expect(bloc.textContent).not.toContain('Partie A')
+    expect(paires(bloc)).toEqual(expect.arrayContaining([['Origine de la fuite', 'Chez B'], ['Nom et prénom', NOM], ['Qualité', 'Propriétaire']]))
   })
 })
 
@@ -275,7 +344,7 @@ describe('envoi de la partie', () => {
     await waitFor(() => expect(fin).toHaveFocus())
     expect(screen.getByText(TI.envoyee.texte)).toBeInTheDocument()
     expect(envois('liens/reponse')).toEqual([{
-      jeton: JETON,
+      jeton: JETON, identifiant: ID,
       reponse: { valeurs: { b_nom: 'Dominique Exemple', b_meme: true, b_qual: 'proprietaire' }, signature: SIGNATURE },
     }])
     expect(adressesAuxAppels.every((adresse) => !adresse.includes(JETON))).toBe(true)
@@ -292,7 +361,7 @@ describe('envoi de la partie', () => {
     signer('B')
     fireEvent.click(bouton(TI.etapes.envoyer))
     await screen.findByRole('heading', { name: TI.envoyee.titre })
-    expect(envois('liens/reponse')[0]).toEqual({ jeton: JETON, reponse: { valeurs: { b_qual: 'syndic' }, signature: SIGNATURE } })
+    expect(envois('liens/reponse')[0]).toEqual({ jeton: JETON, identifiant: ID, reponse: { valeurs: { b_qual: 'syndic' }, signature: SIGNATURE } })
   })
 
   it('voisin invité : aucune qualité cochée d’office', async () => {
@@ -318,7 +387,7 @@ describe('envoi de la partie', () => {
     signer('A')
     fireEvent.click(bouton(TI.etapes.envoyer))
     await screen.findByRole('heading', { name: TI.envoyee.titre })
-    expect(envois('liens/reponse')[0]).toEqual({ jeton: JETON, reponse: { valeurs: { a_nom: 'Dominique Exemple' }, signature: SIGNATURE } })
+    expect(envois('liens/reponse')[0]).toEqual({ jeton: JETON, identifiant: ID, reponse: { valeurs: { a_nom: 'Dominique Exemple' }, signature: SIGNATURE } })
   })
 
   it('réponse « utilise » (deuxième envoi, autre onglet) : écran « déjà envoyée »', async () => {
@@ -452,6 +521,25 @@ describe('textes et sources', () => {
     for (const chemin of [PAGE, COMPOSANT]) {
       expect(lire(chemin), chemin).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|next\/script|gtag|googletagmanager|cloudflareinsights/)
     }
+  })
+
+  it('déclarations du résident présentées comme indiquées par lui, jamais comme des faits (correction du tour 1)', () => {
+    expect(TI.intro.demande).toMatch(/^Une personne qui indique s’appeler \{nom\} déclare un dégât des eaux\{date\}\{adresse\} et vous invite à /)
+    expect(TI.intro.partieResident).toBe('Partie {partie}, d’après {nom}')
+    expect(TI.etapes.declarations).toBe('Ce que {nom} a indiqué')
+    expect(TI.etapes.aideSignature).toBe('Votre signature figurera sur l’ensemble du constat, avec ces déclarations.')
+  })
+
+  it('information de la personne invitée : neutre et exacte (durée, effacement, usage), sans qualifier le traitement', () => {
+    const info = TI.intro.information
+    expect(info).not.toMatch(/enregistrées par Vitfix|pour la personne qui vous a envoyé ce lien/)
+    expect(info).toMatch(/ne servent qu’à ce constat/)
+    // Effacement à la reprise (après le PDF signé) ou à l'annulation ; sinon échéance du lien (30 jours au plus après sa
+    // création), puis purge quotidienne des liens expirés.
+    expect(info).toMatch(/crée le constat signé avec elles ou annule le lien/)
+    expect(info).toContain('le lien expire le {echeance}')
+    expect(info).toMatch(/supprimées lors du nettoyage quotidien/)
+    expect(info).toMatch(/Cette page ne garde rien sur votre appareil/)
   })
 
   it('fin : la personne qui invite crée le constat signé ; une copie est à lui demander, sans promesse d’envoi', () => {

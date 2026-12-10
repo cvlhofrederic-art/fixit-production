@@ -6,11 +6,17 @@
 // le cabinet qui gère l'immeuble quand l'eau vient des parties communes, remplit et signe SA partie du constat (A ou B,
 // celle du lien), sans compte ni installation. Conditions (audit de sécurité du lot 1, I-3) :
 //   - le jeton est APRÈS le « # » : lu une fois dans le fragment, effacé de l'adresse avant tout appel, puis envoyé dans
-//     le corps des deux routes (lireLienConstat, envoyerReponseLienConstat), jamais dans une adresse ; oublié après l'envoi ;
+//     le corps des deux routes (lireLienConstat, envoyerReponseLienConstat), jamais dans une adresse ; oublié après l'envoi.
+//     L'identifiant du chemin l'accompagne : le serveur ne sert le lien qu'à la page de son cabinet (correction du tour 1) ;
 //   - aucune donnée au rendu du serveur (le fragment ne lui parvient jamais) : « Ouverture du constat… » jusqu'à la
 //     lecture, dans le navigateur ;
 //   - rien n'est gardé sur l'appareil (ni réponse, ni jeton, ni signature) : tout reste dans la page ouverte ;
-//   - le nom du résident est celui qu'il a indiqué, jamais vérifié : présenté comme le sien (« {nom}, qui déclare… ») ;
+//   - le nom du résident est celui qu'il a indiqué, jamais vérifié, et ses réponses ses déclarations : présentés comme
+//     tels (« Une personne qui indique s’appeler {nom} déclare… », « d’après {nom} »), jamais comme des faits ;
+//   - avant de signer (correction du tour 1, arbitrage 41) : bloc ouvert « Ce que {nom} a indiqué », tout l'instantané
+//     étape par étape (etapesSignalEau, regard neutre : ni « chez moi » ni « Vous êtes »), sans la partie invitée, les
+//     signatures ni le récapitulatif ; réponses rendues par RecapSignalEauQr en lecture seule (libellés de question et
+//     d'option, jamais un identifiant, aucune réponse d'une question masquée) ;
 //   - questions : celles de la partie invitée seulement (etapesPartieInvitee), puis sa signature ; cabinet invité (rôle
 //     « syndic ») : qualité « Syndic ou gérant » cochée d'office, modifiable ; envoi : les réponses des questions affichées
 //     de cette partie, et la signature (obligatoire) ; taille mesurée comme le serveur avant l'envoi (trop lourde : même
@@ -26,14 +32,14 @@ import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/Signatu
 import { parEspaces, reponseVideSignalEau, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import EtapeSignalEauQr, { CadreSignalEauQr } from '@/components/vitfixsignal/signaleau/EtapeSignalEauQr'
 import { ERREURS_ENVOI_SIGNALEAU, adresseSinistreSignalEau, dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
-import { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
+import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { envoyerReponseLienConstat, lireLienConstat, type LienConstatLuQr, type ResultatLectureLien } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import { FORMAT_JETON_LIEN_CONSTAT } from '@/lib/vitfixsignal/constat-dde/formes'
 import { TAILLE_MAX_REPONSE, reponseLienSchema, reponseSignatureOuPhoto, tailleJsonEnBaseQr } from '@/lib/vitfixsignal/constat-dde/liens'
 import { CHEMIN_API_LOGO_QR } from '@/lib/vitfixsignal/logo'
 import {
-  champVisibleSignalEau, etapesPartieInvitee, type PartieSignalEau, type ValeursSignalEau,
+  champVisibleSignalEau, etapesPartieInvitee, etapesSignalEau, type EtapeSignalEau, type PartieSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
@@ -47,6 +53,8 @@ const A_REESSAYER: readonly ErreurLien[] = ['debit', 'reseau', 'serveur']
 /** Réponses de l'autre partie montrées à la personne invitée (v2 recvIntro), dans cet ordre. */
 const RESUME = ['qual', 'etage', 'ass', 'contrat'] as const
 const COULEURS_OUTIL = { couleurPrincipale: null, couleurAccent: null } as const
+/** Bloc des déclarations : sans l'étape des signatures, aucune signature n'y est lue. */
+const SANS_SIGNATURE = {} as const
 
 /** Jeton du fragment de l'adresse, s'il a la forme d'un jeton de lien (lu sans l'effacer). Navigateur seulement. */
 const jetonDuFragment = (): string | null => {
@@ -67,6 +75,14 @@ function reponsesEnvoyees(partie: PartieSignalEau, valeurs: ValeursSignalEau): V
     const valeur = valeurs[c.id]
     return valeur === undefined || reponseVideSignalEau(valeur) ? [] : [[c.id, valeur]]
   }))
+}
+
+/**
+ * Étapes des déclarations du résident montrées avant la signature (arbitrage 41) : tout le constat en regard neutre,
+ * sans les étapes de la partie invitée, les signatures ni le récapitulatif.
+ */
+function etapesDeclarees(partie: PartieSignalEau, instantane: ValeursSignalEau): EtapeSignalEau[] {
+  return etapesSignalEau(instantane, 'neutre').filter((e) => e.partie !== partie && e.cle !== 'sign' && e.cle !== 'recap')
 }
 
 /** Lignes de la carte de l'autre partie : [question, réponse affichée], sans les réponses absentes. */
@@ -104,6 +120,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
   const aFocaliser = useRef<string | null>(null)
   const valeurs = useMemo<ValeursSignalEau>(() => ({ ...lien?.instantane, ...reponses }), [lien, reponses])
   const etapes = useMemo(() => (lien ? etapesPartieInvitee(lien.partie, valeurs) : []), [lien, valeurs])
+  const declarees = useMemo(() => (lien ? etapesDeclarees(lien.partie, lien.instantane) : []), [lien])
 
   useLayoutEffect(() => {
     const id = aFocaliser.current
@@ -128,7 +145,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     const j = jeton.current
     let actif = true
     void (async () => {
-      const r = await (j ? lireLienConstat(j) : Promise.resolve(null))
+      const r = await (j && identifiant !== null ? lireLienConstat(j, identifiant) : Promise.resolve(null))
       if (!actif) return
       if (r === null) {
         montrer('non_valable')
@@ -173,7 +190,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
 
   const envoyer = async () => {
     const j = jeton.current
-    if (envoiEnCours.current || !lien || !j) return
+    if (envoiEnCours.current || !lien || !j || identifiant === null) return
     if (!signature) {
       echecEnvoi(TI.etapes.signatureRequise)
       return
@@ -194,7 +211,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     envoiEnCours.current = true
     setEnvoi(true)
     setErreurEnvoi(null)
-    const r = await envoyerReponseLienConstat(j, reponse)
+    const r = await envoyerReponseLienConstat(j, identifiant, reponse)
     envoiEnCours.current = false
     setEnvoi(false)
     if (r.ok) {
@@ -321,6 +338,10 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
       <EtapeSignalEauQr etapes={etapes} etape={etape} valeurs={valeurs} idBase={idBase} refus={refus} onChange={changer} onAller={allerEtape} />
       {derniere && (
         <>
+          <details open className={parEspaces(styles.card, styles.declarations)}>
+            <summary>{remplir(TI.etapes.declarations, { nom: l.createurNom })}</summary>
+            <RecapSignalEauQr etapes={declarees} valeurs={l.instantane} signatures={SANS_SIGNATURE} />
+          </details>
           <p className={parEspaces(styles.small, styles.muted)}>{TI.etapes.aideSignature}</p>
           <div role="group" aria-label={remplir(T.signature.titre, { partie: l.partie })} aria-describedby={decritEnvoi} className={styles.sigbox}>
             <SignatureConstatDdeQr

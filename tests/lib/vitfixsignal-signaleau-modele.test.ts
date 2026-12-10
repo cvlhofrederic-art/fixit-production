@@ -250,6 +250,24 @@ describe('Signal’Eau : partie remplie par la personne invitée', () => {
       expect(champ(etapesPartieInvitee('A', v), 'a_qual').libelle).toBe('Vous êtes')
     }
   })
+
+  it('regard neutre (déclarations du résident montrées à la personne invitée, arbitrage 41) : mêmes étapes et champs, ni lieu ni « Vous êtes »', () => {
+    for (const v of [VOISIN, CHEZ_MOI, { origin: 'communes', me: 'A' }, {}]) {
+      const neutres = etapesSignalEau(v, 'neutre')
+      attendreTextesResolus(neutres)
+      expect(neutres.map((e) => e.cle)).toEqual(etapesSignalEau(v).map((e) => e.cle))
+      expect(champs(neutres).map((c) => c.id)).toEqual(CLES_V2)
+      const textes = JSON.stringify(neutres.map((e) => [e.titre, e.champs.map((c) => [c.libelle, c.options ?? []])]))
+      expect(textes).not.toMatch(/chez moi|chez le voisin|parties communes|Vous êtes/)
+      expect(neutres.filter((e) => e.partie).map((e) => e.titre)).toEqual([
+        'Partie A — identité', 'Partie A — assurance', 'Partie A — situation', 'Partie B — identité', 'Partie B — assurance', 'Partie B — situation',
+      ])
+      expect(champ(neutres, 'c_orig').options).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
+      expect([champ(neutres, 'a_qual').libelle, champ(neutres, 'b_qual').libelle]).toEqual(['Qualité', 'Qualité'])
+    }
+    // Le regard du résident, par défaut, ne change pas.
+    expect(champ(etapesSignalEau(VOISIN), 'a_qual').libelle).toBe('Vous êtes')
+  })
 })
 
 describe('Signal’Eau : réponses de départ', () => {

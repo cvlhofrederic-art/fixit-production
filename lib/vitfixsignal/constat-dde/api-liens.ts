@@ -10,7 +10,8 @@
 //     « introuvable », pas un échec ;
 //   - demanderDevisConstat : POST /api/vitfixsignal/constat/devis ;
 //   - lireLienConstat, envoyerReponseLienConstat : page de l'invité (tâche 14), le jeton dans le CORPS, jamais dans une
-//     adresse.
+//     adresse, avec l'identifiant du cabinet lu dans le chemin de la page (le serveur ne sert le lien qu'à la page de son
+//     cabinet : correction du tour 1).
 // Aucune fonction ne lève : un échec rend un code (CodeLienConstatQr) que l'écran traduit par une phrase fixe, jamais le
 // texte du serveur ; réponse d'une forme inattendue : « serveur ». Un texte qui porte une image embarquée (data URL)
 // est refusé ici, sans requête (code image_refusee) : la limite par adresse IP n'est pas entamée par un envoi que le
@@ -170,9 +171,9 @@ export async function demanderDevisConstat(demande: Readonly<DemandeDevisEnvoyee
   return r.status === 201 ? { ok: true } : echec(codeEchec(r))
 }
 
-/** Lecture d'un lien par l'invité ; réponse d'une autre forme : serveur. */
-export async function lireLienConstat(jeton: string, fetchImpl: Fetch = fetch): Promise<ResultatLectureLien> {
-  const r = await poster('liens/lire', { jeton }, fetchImpl)
+/** Lecture d'un lien par l'invité, depuis la page de `identifiant` (son chemin) ; réponse d'une autre forme : serveur. */
+export async function lireLienConstat(jeton: string, identifiant: string, fetchImpl: Fetch = fetch): Promise<ResultatLectureLien> {
+  const r = await poster('liens/lire', { jeton, identifiant }, fetchImpl)
   if (!r) return echec('reseau')
   if (r.status !== 200) return echec(codeEchec(r))
   const c = estObjet(r.corps) ? r.corps : {}
@@ -192,10 +193,12 @@ export async function lireLienConstat(jeton: string, fetchImpl: Fetch = fetch): 
   }
 }
 
-/** Réponse de l'invité (sa partie et sa signature), une seule fois ; 201 → ok. */
-export async function envoyerReponseLienConstat(jeton: string, reponse: Readonly<ReponseLienQr>, fetchImpl: Fetch = fetch): Promise<ResultatEnvoiConstat> {
+/** Réponse de l'invité (sa partie et sa signature), une seule fois, depuis la page de `identifiant` ; 201 → ok. */
+export async function envoyerReponseLienConstat(
+  jeton: string, identifiant: string, reponse: Readonly<ReponseLienQr>, fetchImpl: Fetch = fetch,
+): Promise<ResultatEnvoiConstat> {
   if (porteImage(reponse.valeurs)) return echec('image_refusee')
-  const r = await poster('liens/reponse', { jeton, reponse }, fetchImpl)
+  const r = await poster('liens/reponse', { jeton, identifiant, reponse }, fetchImpl)
   if (!r) return echec('reseau')
   return r.status === 201 ? { ok: true } : echec(codeEchec(r))
 }

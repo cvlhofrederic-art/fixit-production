@@ -31,8 +31,10 @@
 // 400 ; plafond de la copropriété ou du service atteint : avertissement à Sentry, le nom du plafond seul ; en
 // production sans stockage partagé des débits, l'invitation du syndic → 503 indisponible (le lien du voisin reste servi).
 // Tâche 5 (lecture et réponse de l'invité, sans compte), adresses de la vague de correction du lot 1 (10/12/2026) : le
-// jeton n'est plus dans aucun chemin — POST /api/vitfixsignal/constat/liens/lire, corps { jeton }, et POST
-// …/constat/liens/reponse, corps { jeton, reponse }. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
+// jeton n'est plus dans aucun chemin — POST /api/vitfixsignal/constat/liens/lire, corps { jeton, identifiant }, et POST
+// …/constat/liens/reponse, corps { jeton, identifiant, reponse } (identifiant : celui du chemin de la page ; un lien n'est
+// servi qu'à la page de son cabinet, sinon 404 introuvable, avec la même suite de lectures qu'un jeton inconnu :
+// correction du tour 1 de la tâche 14). Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
 // instantané sans clé de la partie invitée) ; 404 introuvable (jeton hors forme : sans requête ; cabinet qui a éteint le
 // constat ou le lien, copropriété désactivée) ; 410 expire | annule | utilise, sans donnée. Réponse : une seule
 // (mise à jour conditionnelle, ligne relue si rien n'est écrit) ; seules les clés des champs de la partie invitée sont
@@ -975,8 +977,8 @@ describe('routes publiques du constat : clé de débit par adresse IP (IPv6 rame
   const jetonQuelconque = 'c'.repeat(64)
   const APPELS: ReadonlyArray<readonly [string, string, () => Promise<Response>]> = [
     ['création du lien', 'qr_constat_lien_', () => creer()],
-    ['lecture par l’invité', 'qr_constat_lecture_', () => LIRE(requeteQr('/api/vitfixsignal/constat/liens/lire', 'POST', { jeton: jetonQuelconque }))],
-    ['réponse de l’invité', 'qr_constat_reponse_', () => REPONDRE(requeteQr('/api/vitfixsignal/constat/liens/reponse', 'POST', { jeton: jetonQuelconque, reponse: {} }))],
+    ['lecture par l’invité', 'qr_constat_lecture_', () => LIRE(requeteQr('/api/vitfixsignal/constat/liens/lire', 'POST', { jeton: jetonQuelconque, identifiant: 'cabinet-exemple' }))],
+    ['réponse de l’invité', 'qr_constat_reponse_', () => REPONDRE(requeteQr('/api/vitfixsignal/constat/liens/reponse', 'POST', { jeton: jetonQuelconque, identifiant: 'cabinet-exemple', reponse: {} }))],
     ['suivi par le résident', 'qr_constat_suivi_', () => SUIVRE(requeteQr('/api/vitfixsignal/constat/suivi', 'POST', {}))],
   ]
 
@@ -1272,9 +1274,25 @@ const VALEURS_B = { b_nom: 'Voisin Exemple', b_meme: true, b_tel: '0611111111', 
 const DIX_MINUTES = 600_000
 const CHEMIN_LIRE = '/api/vitfixsignal/constat/liens/lire'
 const CHEMIN_REPONDRE = '/api/vitfixsignal/constat/liens/reponse'
-const lireLien = (jeton: string) => LIRE(requeteQr(CHEMIN_LIRE, 'POST', { jeton }))
+/** Identifiant public du cabinet fictif : celui du chemin de la page de l'invité (/<identifiant>/constat/#<jeton>). */
+const IDENTIFIANT = 'cabinet-exemple'
+const lireLien = (jeton: string, identifiant = IDENTIFIANT) => LIRE(requeteQr(CHEMIN_LIRE, 'POST', { jeton, identifiant }))
 const reponseB = (sur: Record<string, unknown> = {}) => ({ valeurs: VALEURS_B, signature: SIGNATURE, ...sur })
-const repondre = (jeton: string, c: unknown = reponseB()) => REPONDRE(requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, reponse: c }))
+const repondre = (jeton: string, c: unknown = reponseB(), identifiant = IDENTIFIANT) =>
+  REPONDRE(requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, identifiant, reponse: c }))
+/** Un second cabinet, constat et lien actifs : un lien du premier ne s'ouvre pas sur sa page. */
+const AUTRE_IDENTIFIANT = 'autre-cabinet'
+function ajouterAutreCabinet(): void {
+  baseQr.table('signalements_qr_cabinets').push({ ...cabinet(), id: 'ca000000-0000-4000-8000-000000000002', nom: 'Autre Cabinet', identifiant: AUTRE_IDENTIFIANT })
+}
+/** Pages d'où un lien du cabinet fictif ne s'ouvre pas : celle d'un autre cabinet, celle d'un identifiant que nul ne porte. */
+const AUTRES_PAGES: ReadonlyArray<readonly [string, string]> = [['d’un autre cabinet', AUTRE_IDENTIFIANT], ['d’un identifiant que nul cabinet ne porte', 'cabinet-inconnu']]
+/** Statut, corps et tables lues (dans l'ordre) d'un appel : ce qui pourrait distinguer deux réponses, durée comprise. */
+async function traceAppel(appel: () => Promise<Response>): Promise<[number, unknown, string[]]> {
+  baseQr.etat.lectures = []
+  const res = await appel()
+  return [res.status, await res.json(), baseQr.etat.lectures.map((l) => l.table)]
+}
 /** Lien du voisin créé par la route de création (une ligne de plus) : ce que la route rend (identifiant, jeton, clé de suivi). */
 const creerLienRendu = async (c: unknown = corps()): Promise<{ id: string; jeton: string; suivi: string }> => {
   const res = await creer(c)
@@ -1331,8 +1349,8 @@ describe('routes de l’invité : le jeton n’est dans aucun chemin (vague de c
 
   it('le jeton d’un lien valable n’apparaît dans l’adresse d’aucune requête de l’invité', async () => {
     const jeton = await creerLien()
-    const lecture = requeteQr(CHEMIN_LIRE, 'POST', { jeton })
-    const reponse = requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, reponse: reponseB() })
+    const lecture = requeteQr(CHEMIN_LIRE, 'POST', { jeton, identifiant: IDENTIFIANT })
+    const reponse = requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, identifiant: IDENTIFIANT, reponse: reponseB() })
     for (const requete of [lecture, reponse]) expect(requete.url).not.toContain(jeton)
     expect((await LIRE(lecture)).status).toBe(200)
     expect((await REPONDRE(reponse)).status).toBe(201)
@@ -1420,13 +1438,54 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
     expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(1)
   })
 
+  it.each(AUTRES_PAGES)('jeton valable lu depuis la page %s → 404 introuvable, aucune donnée ; depuis la page de son cabinet → 200', async (_cas, identifiant) => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    const res = await lireLien(jeton, identifiant)
+    expect(res.status).toBe(404)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect((await lireLien(jeton)).status).toBe(200)
+  })
+
+  it.each(ETATS_FINIS)('lien %s lu depuis la page d’un autre cabinet → 404 introuvable, jamais son statut', async (_cas, poser) => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    poser()
+    const res = await lireLien(jeton, AUTRE_IDENTIFIANT)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+  })
+
+  it.each(AUTRES_PAGES)('jeton valable depuis la page %s, et jeton inconnu : même statut, même corps, mêmes lectures en base, dans le même ordre', async (_cas, identifiant) => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    const ecart = await traceAppel(() => lireLien(jeton, identifiant))
+    expect(ecart).toEqual(await traceAppel(() => lireLien('c'.repeat(64), identifiant)))
+    expect(ecart).toEqual(await traceAppel(() => lireLien('c'.repeat(64))))
+    expect(ecart[0]).toBe(404)
+  })
+
+  it.each(['Pas_Valable', 'ab', 'vitfixsignal', 'a'.repeat(41)])('identifiant hors forme ou réservé (%s) → 404 introuvable, aucune requête à la base', async (identifiant) => {
+    const jeton = await creerLien()
+    const tables: string[] = []
+    retablir = suivreRequetes(tables)
+    const res = await lireLien(jeton, identifiant)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(tables).toEqual([])
+  })
+
   it.each([
     ['corps non JSON', 'pas du json'],
     ['corps vide', ''],
-    ['jeton absent', {}],
-    ['jeton qui n’est pas un texte', { jeton: 12 }],
-    ['jeton de 201 caractères', { jeton: 'a'.repeat(201) }],
-    ['clé inconnue', { jeton: 'c'.repeat(64), autre: 1 }],
+    ['jeton absent', { identifiant: 'cabinet-exemple' }],
+    ['jeton qui n’est pas un texte', { jeton: 12, identifiant: 'cabinet-exemple' }],
+    ['jeton de 201 caractères', { jeton: 'a'.repeat(201), identifiant: 'cabinet-exemple' }],
+    ['identifiant absent (corps d’avant le 10/12/2026)', { jeton: 'c'.repeat(64) }],
+    ['identifiant qui n’est pas un texte', { jeton: 'c'.repeat(64), identifiant: 12 }],
+    ['identifiant de 101 caractères', { jeton: 'c'.repeat(64), identifiant: 'a'.repeat(101) }],
+    ['clé inconnue', { jeton: 'c'.repeat(64), identifiant: 'cabinet-exemple', autre: 1 }],
     ['liste', ['c'.repeat(64)]],
   ])('%s → 400 invalide, aucune requête à la base, mêmes en-têtes', async (_cas, c) => {
     const tables: string[] = []
@@ -1607,6 +1666,36 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
     expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
   })
 
+  it.each(AUTRES_PAGES)('réponse envoyée depuis la page %s → 404 introuvable, rien écrit ; depuis la page de son cabinet → 201', async (_cas, identifiant) => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    const res = await repondre(jeton, reponseB(), identifiant)
+    expect(res.status).toBe(404)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+    expect(ligneLien().reponse ?? null).toBeNull()
+    expect((await repondre(jeton)).status).toBe(201)
+  })
+
+  it('lien déjà répondu, réponse depuis la page d’un autre cabinet → 404 introuvable, jamais « utilise »', async () => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    expect((await repondre(jeton)).status).toBe(201)
+    const res = await repondre(jeton, reponseB(), AUTRE_IDENTIFIANT)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+  })
+
+  it.each(AUTRES_PAGES)('réponse depuis la page %s, et jeton inconnu : même statut, même corps, mêmes lectures en base, dans le même ordre', async (_cas, identifiant) => {
+    ajouterAutreCabinet()
+    const jeton = await creerLien()
+    const ecart = await traceAppel(() => repondre(jeton, reponseB(), identifiant))
+    expect(ecart).toEqual(await traceAppel(() => repondre('c'.repeat(64), reponseB(), identifiant)))
+    expect(ecart).toEqual(await traceAppel(() => repondre('c'.repeat(64))))
+    expect(ecart[0]).toBe(404)
+  })
+
   /** Réponse dont le texte du jsonb gardé fait exactement `taille` octets, écrit ici sans le module testé. */
   function reponseDeTaille(taille: number) {
     const prefixe = 'data:image/png;base64,'
@@ -1691,15 +1780,17 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
 
   it.each([
     ['corps non JSON', () => 'pas du json'],
-    ['signature absente', (jeton: string) => ({ jeton, reponse: { valeurs: VALEURS_B } })],
-    ['signature JPEG', (jeton: string) => ({ jeton, reponse: reponseB({ signature: 'data:image/jpeg;base64,AAAA' }) })],
-    ['signature dans les réponses', (jeton: string) => ({ jeton, reponse: reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } }) })],
-    ['clé inconnue dans la réponse', (jeton: string) => ({ jeton, reponse: reponseB({ partie: 'B' }) })],
-    ['clé inconnue à côté du jeton', (jeton: string) => ({ jeton, reponse: reponseB(), partie: 'B' })],
+    ['signature absente', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: { valeurs: VALEURS_B } })],
+    ['signature JPEG', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ signature: 'data:image/jpeg;base64,AAAA' }) })],
+    ['signature dans les réponses', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } }) })],
+    ['clé inconnue dans la réponse', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ partie: 'B' }) })],
+    ['clé inconnue à côté du jeton', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB(), partie: 'B' })],
     ['jeton absent (réponse seule, comme avant le 10/12/2026)', () => reponseB()],
-    ['réponse absente', (jeton: string) => ({ jeton })],
-    ['jeton qui n’est pas un texte', () => ({ jeton: 12, reponse: reponseB() })],
-    ['jeton de 201 caractères', () => ({ jeton: 'a'.repeat(201), reponse: reponseB() })],
+    ['réponse absente', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT })],
+    ['identifiant absent (corps d’avant le 10/12/2026)', (jeton: string) => ({ jeton, reponse: reponseB() })],
+    ['identifiant qui n’est pas un texte', (jeton: string) => ({ jeton, identifiant: ['cabinet-exemple'], reponse: reponseB() })],
+    ['jeton qui n’est pas un texte', () => ({ jeton: 12, identifiant: IDENTIFIANT, reponse: reponseB() })],
+    ['jeton de 201 caractères', () => ({ jeton: 'a'.repeat(201), identifiant: IDENTIFIANT, reponse: reponseB() })],
   ])('%s → 400 invalide, rien lu ni écrit', async (_cas, fabriquer) => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
@@ -1743,7 +1834,7 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
 
   it('réponse valable envoyée par morceaux, sans Content-Length → 201, réponse gardée', async () => {
     const jeton = await creerLien()
-    const { requete } = requeteParMorceaux(CHEMIN_REPONDRE, JSON.stringify({ jeton, reponse: reponseB() }))
+    const { requete } = requeteParMorceaux(CHEMIN_REPONDRE, JSON.stringify({ jeton, identifiant: IDENTIFIANT, reponse: reponseB() }))
     const res = await REPONDRE(requete)
     expect(res.status).toBe(201)
     expectEntetesInvite(res)

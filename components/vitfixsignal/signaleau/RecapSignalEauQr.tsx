@@ -5,7 +5,8 @@
 // Plan Signal'Eau du 09/12/2026, tâche 12. Port de recapHTML et dispVal de la v2 : une carte par étape, « n. titre » et
 // « Modifier », puis les réponses des questions affichées (libellé de la question, jamais son identifiant ; réponse
 // d'une question masquée non montrée, même gardée — ex. adresse d'une partie qui a coché « même adresse »).
-// Étape des signatures : tracée ou non, jamais l'image.
+// Étape des signatures : tracée ou non, jamais l'image. Sans onModifier : lecture seule, sans « Modifier » (déclarations
+// du résident montrées à la personne invitée avant sa signature, tâche 14, arbitrage 41).
 
 import { Fragment } from 'react'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
@@ -56,7 +57,8 @@ export interface PropsRecapSignalEauQr {
   etapes: readonly EtapeSignalEau[]
   valeurs: ValeursSignalEau
   signatures: Readonly<SignaturesConstatDde>
-  onModifier: (index: number) => void
+  /** Absent : lecture seule, aucun bouton « Modifier ». */
+  onModifier?: (index: number) => void
 }
 
 export default function RecapSignalEauQr({ etapes, valeurs, signatures, onModifier }: Readonly<PropsRecapSignalEauQr>) {
@@ -69,9 +71,11 @@ export default function RecapSignalEauQr({ etapes, valeurs, signatures, onModifi
           <div key={etape.cle} className={styles.recap}>
             <div className={styles.rh}>
               <span>{`${index + 1}. ${etape.titre}`}</span>
-              <button type="button" className={styles.link} aria-label={`${T.recap.modifier} : ${etape.titre}`} onClick={() => onModifier(index)}>
-                {T.recap.modifier}
-              </button>
+              {onModifier && (
+                <button type="button" className={styles.link} aria-label={`${T.recap.modifier} : ${etape.titre}`} onClick={() => onModifier(index)}>
+                  {T.recap.modifier}
+                </button>
+              )}
             </div>
             {reponses.length > 0 ? (
               <dl>

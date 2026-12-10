@@ -3,12 +3,16 @@
 // POST — réponse de l'invité à un lien du constat amiable dégât des eaux Signal'Eau (plan du 09/12/2026, tâche 5) :
 // sa partie et sa signature, une seule fois. Route publique, sans compte : le jeton du lien suffit ; règles dans
 // lib/vitfixsignal/constat-dde/serveur-liens.ts (repondreLienConstatQr).
-// Corps (reponseInviteLienSchema) : { jeton, reponse: { valeurs (réponses, ni signature ni photo), signature (PNG en
-// data URL) } } ; seules les clés des champs de la partie invitée sont gardées, les autres sont écartées sans erreur.
-// Le jeton est dans le corps, jamais dans l'adresse (vague de correction du lot 1, 10/12/2026).
-// Réponses : 201 { statut: 'ok' } · 400 invalide (dont un jeton qui n'est pas un texte ou qui passe 200 caractères) ·
-// 404 introuvable (jeton d'au plus 200 caractères mais hors forme, soit autre chose que 64 hexadécimaux : sans requête
-// à la base ; jeton inconnu ; cabinet qui ne propose plus le lien) · 409 utilise (réponse déjà reçue) ·
+// Corps (reponseInviteLienSchema) : { jeton, identifiant, reponse: { valeurs (réponses, ni signature ni photo), signature
+// (PNG en data URL) } } ; seules les clés des champs de la partie invitée sont gardées, les autres sont écartées sans
+// erreur. Le jeton est dans le corps, jamais dans l'adresse (vague de correction du lot 1, 10/12/2026) ; l'identifiant
+// est celui du chemin de la page : la réponse n'est reçue que de la page du cabinet du lien (correction du tour 1 de la
+// tâche 14).
+// Réponses : 201 { statut: 'ok' } · 400 invalide (dont un jeton ou un identifiant absent ou qui n'est pas un texte, un
+// jeton de plus de 200 caractères, un identifiant de plus de 100) · 404 introuvable (jeton hors forme, soit autre chose
+// que 64 hexadécimaux, ou identifiant hors forme ou réservé : sans requête à la base ; jeton inconnu ; lien d'un autre
+// cabinet, avec les mêmes lectures qu'un jeton inconnu ; cabinet qui ne propose plus le lien) · 409 utilise (réponse
+// déjà reçue) ·
 // 410 expire | annule ·
 // 413 trop_lourd (plus de 80 000 octets gardés : la signature peut être retracée) · 429 · 500 serveur. Toute réponse,
 // erreurs comprises : Cache-Control private, no-store et Referrer-Policy no-referrer.
@@ -51,8 +55,8 @@ export async function POST(request: NextRequest) {
     const validation = validateBody(reponseInviteLienSchema, corps.corps)
     if (!validation.success) return entetesInviteLienQr(reponseInvalide(validation.error))
 
-    // Jeton hors forme : repondreLienConstatQr répond « introuvable » sans requête à la base.
-    const resultat = await repondreLienConstatQr(validation.data.jeton, validation.data.reponse)
+    // Jeton ou identifiant hors forme : repondreLienConstatQr répond « introuvable » sans requête à la base.
+    const resultat = await repondreLienConstatQr(validation.data.jeton, validation.data.identifiant, validation.data.reponse)
     if (resultat !== 'ok') return entetesInviteLienQr(reponseErreur(resultat, STATUT_ERREUR[resultat]))
     return entetesInviteLienQr(NextResponse.json({ statut: 'ok' }, { status: 201 }))
   } catch (e: unknown) {

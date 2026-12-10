@@ -38,6 +38,9 @@
 // champs de la partie invitée sont gardées (les autres écartées en silence), taille mesurée comme la base, mise à jour
 // conditionnelle ; rien d'écrit → ligne relue pour rendre son statut. Journal : jamais le jeton, son empreinte, une
 // réponse, un nom ni une signature.
+// Correction du tour 1 de la tâche 14 (10/12/2026) : un lien ne s'ouvre que sur la page de son cabinet. Les deux routes
+// de l'invité reçoivent l'identifiant du chemin de la page ; lien d'un autre cabinet → introuvable, avec la même suite de
+// lectures qu'un jeton inconnu (lienDuCabinetQr), pour que ni la réponse ni sa durée ne disent que le jeton existe.
 // Tâche 6 (suivi par le résident et purge, décisions du 10/12/2026) : le résident qui a créé le lien le suit avec son
 // identifiant et sa clé de suivi — UNE lecture par l'identifiant, empreinte de la clé comparée à temps constant
 // (identifiant inconnu ou mauvaise clé : la même réponse, introuvable) ; il lit l'état et la réponse de l'invité, la fait
@@ -66,7 +69,7 @@ import {
 } from '@/lib/vitfixsignal/serveur'
 import { empreinteJetonQr } from '@/lib/vitfixsignal/serveur-acces'
 import { origineLiensQr } from '@/lib/vitfixsignal/serveur-gestion'
-import { urlConstatCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
+import { urlConstatCabinetQr, validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 import { identifiantCabinetLienValideQr } from '@/lib/vitfixsignal/diffusion-lien'
 import { adresseDestinataireDiffusionValideQr } from '@/lib/vitfixsignal/email'
 import { envoyerInvitationSyndicConstatQr } from '@/lib/vitfixsignal/email-constat'
@@ -703,48 +706,82 @@ async function lireLigneLien(empreinte: string, operation: string): Promise<{ li
   return { statut: 'serveur' }
 }
 
-/** Ce que l'invité peut lire du cabinet qui propose encore le lien. */
+/** Ce que l'invité peut lire du cabinet de la page : son id, son nom (rogné) et son réglage du constat. */
 interface CabinetDuLienQr { cabinetId: string; cabinetNom: string; reglage: ReglageConstatDdeQr }
 
 /**
- * Le cabinet propose-t-il encore le lien ? Copropriété active et rattachée, constat ET lien actifs au cabinet (ses deux
- * accords datés), nom du cabinet lisible : sinon introuvable — le cabinet qui retire son accord arrête aussi la lecture
- * et la réponse des liens en cours. Une lecture de la copropriété, une du cabinet (nom et réglage ensemble).
+ * Copropriété lue pour un jeton inconnu : un uuid qu'aucune ligne ne porte. La lecture est faite quand même, pour qu'un
+ * jeton inconnu et le jeton d'un autre cabinet demandent les mêmes lectures (lienDuCabinetQr).
  */
-async function cabinetDuLien(coproprieteId: string, operation: string): Promise<CabinetDuLienQr | { statut: LienIndisponibleQr }> {
-  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('cabinet_id, actif').eq('id', coproprieteId).maybeSingle()
-  if (copro.error) return { statut: erreurBaseInvite(operation, 'lecture de la copropriété', copro.error, journaliserRepliGestionQr) }
-  const cabinetId = cabinetDeCoproprieteServie(copro.data)
-  if (!cabinetId) return { statut: 'introuvable' }
+const COPROPRIETE_ABSENTE = '00000000-0000-0000-0000-000000000000'
 
-  const cabinet = await supabaseAdmin.from(TABLE_CABINETS_QR).select(`nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
-    .eq('id', cabinetId).maybeSingle()
-  if (cabinet.error) return { statut: erreurBaseInvite(operation, 'lecture du cabinet', cabinet.error, journaliserRepliConstatDdeQr) }
-  const ligneCabinet = cabinet.data as Record<string, unknown> | null
-  const reglage = ligneCabinet ? reglageConstatDdeDepuisLigneQr(ligneCabinet) : null
-  const cabinetNom = typeof ligneCabinet?.nom === 'string' ? ligneCabinet.nom.trim() : ''
-  if (!reglageProposeLien(reglage) || !cabinetNom) return { statut: 'introuvable' }
-  return { cabinetId, cabinetNom, reglage }
+/** Le cabinet de l'identifiant du chemin de la page (une lecture : id, nom et réglage ensemble) ; aucun : null. */
+async function cabinetDuChemin(identifiant: string, operation: string): Promise<{ cabinet: CabinetDuLienQr | null } | { statut: LienIndisponibleQr }> {
+  const { data, error } = await supabaseAdmin.from(TABLE_CABINETS_QR).select(`id, nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
+    .eq('identifiant', identifiant).maybeSingle()
+  if (error) return { statut: erreurBaseInvite(operation, 'lecture du cabinet', error, journaliserRepliConstatDdeQr) }
+  const ligne = data as Record<string, unknown> | null
+  if (typeof ligne?.id !== 'string') return { cabinet: null }
+  const cabinetNom = typeof ligne.nom === 'string' ? ligne.nom.trim() : ''
+  return { cabinet: { cabinetId: ligne.id, cabinetNom, reglage: reglageConstatDdeDepuisLigneQr(ligne) } }
 }
 
 /**
- * Lien ouvert par l'invité (POST …/constat/liens/lire, jeton dans le corps) : ce que son écran affiche, rien d'autre — aucun identifiant
- * interne, instantané relu sans clé de la partie invitée ni signature (instantanePourLien). Lien expiré, annulé ou déjà
- * répondu : son statut seul. Introuvable : jeton hors forme (sans requête), inconnu, ou cabinet qui ne propose plus le
- * lien. Une lecture de la table des liens (par l'empreinte), puis la copropriété, le cabinet et, si le cabinet a accordé
- * son logo pour la page du constat, les métadonnées du logo. Ne lève pas sur une erreur de la base (serveur).
+ * Le lien du jeton et le cabinet de la page, si ce lien est celui de ce cabinet (correction du tour 1 de la tâche 14 :
+ * un lien ne s'ouvre que sur la page de son cabinet, avec son nom, ses couleurs et son logo). Sinon introuvable : jeton
+ * inconnu, identifiant qu'aucun cabinet ne porte, copropriété du lien désactivée, détachée ou rattachée à un autre
+ * cabinet. Toujours la même suite de lectures, pour que rien ne distingue ces cas, ni la réponse ni sa durée : la ligne
+ * du lien (par l'empreinte) et le cabinet (par l'identifiant) ensemble, puis la copropriété du lien, lue aussi pour un
+ * jeton inconnu (COPROPRIETE_ABSENTE). Erreur de la base : serveur, rendu sans attendre.
  */
-export async function lireLienConstatQr(jeton: string): Promise<LectureLienConstatQr> {
-  const operation = 'lien du constat lu par l’invité'
+async function lienDuCabinetQr(
+  empreinte: string, identifiant: string, operation: string,
+): Promise<{ ligne: LigneLienInviteQr; cabinet: CabinetDuLienQr } | { statut: LienIndisponibleQr }> {
+  const [lecture, chemin] = await Promise.all([lireLigneLien(empreinte, operation), cabinetDuChemin(identifiant, operation)])
+  if ('statut' in lecture && lecture.statut === 'serveur') return lecture
+  if ('statut' in chemin && chemin.statut === 'serveur') return chemin
+  const ligne = 'ligne' in lecture ? lecture.ligne : null
+  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('cabinet_id, actif')
+    .eq('id', ligne?.coproprieteId ?? COPROPRIETE_ABSENTE).maybeSingle()
+  if (copro.error) return { statut: erreurBaseInvite(operation, 'lecture de la copropriété', copro.error, journaliserRepliGestionQr) }
+  const cabinet = 'cabinet' in chemin ? chemin.cabinet : null
+  if (!ligne || !cabinet || cabinetDeCoproprieteServie(copro.data) !== cabinet.cabinetId) return { statut: 'introuvable' }
+  return { ligne, cabinet }
+}
+
+/**
+ * Lien lisible par l'invité depuis la page de `identifiant` : jeton et identifiant en forme (sinon introuvable, sans
+ * requête), lien de ce cabinet (lienDuCabinetQr), encore valable (sinon son statut), proposé par le cabinet — constat ET
+ * lien actifs (ses deux accords datés), nom lisible : sinon introuvable ; le cabinet qui retire son accord arrête aussi
+ * la lecture et la réponse des liens en cours.
+ */
+async function lienValableDuCabinetQr(
+  jeton: string, identifiant: string, operation: string,
+): Promise<{ ligne: LigneLienInviteQr; cabinet: CabinetDuLienQr; empreinte: string } | { statut: LienFiniQr | LienIndisponibleQr }> {
+  if (!validerIdentifiantCabinetQr(identifiant).ok) return { statut: 'introuvable' }
   const empreinte = await empreinteLienQr(jeton)
   if (!empreinte) return { statut: 'introuvable' }
-  const lecture = await lireLigneLien(empreinte, operation)
-  if ('statut' in lecture) return lecture
-  const { ligne } = lecture
-  const statut = statutLigneLien(ligne)
+  const lu = await lienDuCabinetQr(empreinte, identifiant, operation)
+  if ('statut' in lu) return lu
+  const statut = statutLigneLien(lu.ligne)
   if (statut !== 'ok') return { statut }
-  const cabinet = await cabinetDuLien(ligne.coproprieteId, operation)
-  if ('statut' in cabinet) return cabinet
+  if (!reglageProposeLien(lu.cabinet.reglage) || !lu.cabinet.cabinetNom) return { statut: 'introuvable' }
+  return { ...lu, empreinte }
+}
+
+/**
+ * Lien ouvert par l'invité (POST …/constat/liens/lire, jeton et identifiant du chemin de sa page dans le corps) : ce que
+ * son écran affiche, rien d'autre — aucun identifiant interne, instantané relu sans clé de la partie invitée ni
+ * signature (instantanePourLien). Lien expiré, annulé ou déjà répondu : son statut seul. Introuvable : jeton ou
+ * identifiant hors forme (sans requête), jeton inconnu, lien d'un autre cabinet, ou cabinet qui ne propose plus le lien
+ * (lienValableDuCabinetQr). Lectures : la ligne du lien (par l'empreinte) et le cabinet (par l'identifiant), la
+ * copropriété, puis, si le cabinet a accordé son logo pour la page du constat, les métadonnées du logo. Ne lève pas sur
+ * une erreur de la base (serveur).
+ */
+export async function lireLienConstatQr(jeton: string, identifiant: string): Promise<LectureLienConstatQr> {
+  const lu = await lienValableDuCabinetQr(jeton, identifiant, 'lien du constat lu par l’invité')
+  if ('statut' in lu) return lu
+  const { ligne, cabinet } = lu
   const { reglage } = cabinet
   return {
     statut: 'ok', partie: ligne.partie, role: ligne.role, createurNom: ligne.createurNom,
@@ -775,25 +812,19 @@ async function statutApresEcritureVaine(empreinte: string, operation: string): P
 }
 
 /**
- * Réponse de l'invité (POST …/constat/liens/reponse, jeton dans le corps), une seule fois. Dans cet ordre : jeton (hors forme :
- * introuvable, sans requête) ; ligne lue par l'empreinte ; lien encore valable (sinon son statut) ; cabinet qui propose
- * encore le lien ; réponses réduites aux champs de la partie invitée ; taille de ce qui serait gardé mesurée comme la
- * base (au-delà de 80 000 octets : trop_lourd, rien d'écrit) ; mise à jour conditionnelle de reponse et repondu_le
- * ensemble (repondu_le et annule_le nuls, expire_le à venir). Rien d'écrit (réponse simultanée, annulation ou
- * expiration entre la lecture et l'écriture) : ligne relue pour rendre son statut. Contrainte de taille de la base →
- * trop_lourd. Ne lève pas sur une erreur de la base (serveur).
+ * Réponse de l'invité (POST …/constat/liens/reponse, jeton et identifiant du chemin de sa page dans le corps), une seule
+ * fois. Dans cet ordre : lien valable de ce cabinet (lienValableDuCabinetQr : introuvable, ou le statut d'un lien fini) ;
+ * réponses réduites aux champs de la partie invitée ; taille de ce qui serait gardé mesurée comme la base (au-delà de
+ * 80 000 octets : trop_lourd, rien d'écrit) ; mise à jour conditionnelle de reponse et repondu_le ensemble (repondu_le
+ * et annule_le nuls, expire_le à venir). Rien d'écrit (réponse simultanée, annulation ou expiration entre la lecture et
+ * l'écriture) : ligne relue pour rendre son statut. Contrainte de taille de la base → trop_lourd. Ne lève pas sur une
+ * erreur de la base (serveur).
  */
-export async function repondreLienConstatQr(jeton: string, reponse: ReponseLienQr): Promise<ReponseLienResultatQr> {
+export async function repondreLienConstatQr(jeton: string, identifiant: string, reponse: ReponseLienQr): Promise<ReponseLienResultatQr> {
   const operation = 'réponse de l’invité au lien du constat'
-  const empreinte = await empreinteLienQr(jeton)
-  if (!empreinte) return 'introuvable'
-  const lecture = await lireLigneLien(empreinte, operation)
-  if ('statut' in lecture) return lecture.statut
-  const { ligne } = lecture
-  const statut = statutLigneLien(ligne)
-  if (statut !== 'ok') return statut
-  const cabinet = await cabinetDuLien(ligne.coproprieteId, operation)
-  if ('statut' in cabinet) return cabinet.statut
+  const lu = await lienValableDuCabinetQr(jeton, identifiant, operation)
+  if ('statut' in lu) return lu.statut
+  const { ligne, empreinte } = lu
 
   const gardee = reponseGardee(reponse, ligne)
   if (tailleJsonEnBaseQr(gardee) > TAILLE_MAX_REPONSE) return 'trop_lourd'

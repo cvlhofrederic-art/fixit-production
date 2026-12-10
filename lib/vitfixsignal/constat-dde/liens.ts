@@ -190,13 +190,20 @@ export type ReponseLienQr = z.infer<typeof reponseLienSchema>
 const jetonRecuSchema = z.string().max(PREUVE_LONGUEUR_MAX)
 
 /**
- * Lecture d'un lien par l'invité (POST /api/vitfixsignal/constat/liens/lire) : son jeton, lu dans le fragment de
- * l'adresse de sa page, envoyé dans le corps et jamais dans une adresse.
+ * Identifiant du cabinet lu dans le chemin de la page de l'invité (/<identifiant>/constat/) : un texte borné. Comme pour
+ * le jeton, sa forme est contrôlée par les règles du serveur (hors forme : 404, sans requête) ; le serveur ne sert un
+ * lien qu'à la page de son cabinet (correction du tour 1 de la tâche 14).
  */
-export const lectureLienSchema = z.strictObject({ jeton: jetonRecuSchema })
+const identifiantRecuSchema = z.string().max(100)
 
-/** Réponse de l'invité (POST /api/vitfixsignal/constat/liens/reponse) : son jeton et sa réponse. */
-export const reponseInviteLienSchema = z.strictObject({ jeton: jetonRecuSchema, reponse: reponseLienSchema })
+/**
+ * Lecture d'un lien par l'invité (POST /api/vitfixsignal/constat/liens/lire) : son jeton, lu dans le fragment de
+ * l'adresse de sa page, envoyé dans le corps et jamais dans une adresse, et l'identifiant du chemin de cette page.
+ */
+export const lectureLienSchema = z.strictObject({ jeton: jetonRecuSchema, identifiant: identifiantRecuSchema })
+
+/** Réponse de l'invité (POST /api/vitfixsignal/constat/liens/reponse) : son jeton, l'identifiant du chemin, sa réponse. */
+export const reponseInviteLienSchema = z.strictObject({ jeton: jetonRecuSchema, identifiant: identifiantRecuSchema, reponse: reponseLienSchema })
 
 /** Suivi d'un lien par le résident : identifiant de la ligne, clé de suivi, action. */
 export const suiviLienSchema = z.strictObject({

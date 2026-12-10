@@ -27,8 +27,9 @@
 //     « Commencer un nouveau constat » le disent dans leur question, puis annulent le lien au serveur AVANT d'effacer ;
 //     un échec (réseau) n'empêche pas l'effacement, l'écran le dit avec l'échéance du lien. Repère de la copie de la
 //     réponse (arbitrage 38) : gardé ici en mémoire, comme la dernière lecture du suivi (il survit aux changements
-//     d'écran, pas à un rechargement) ; une réponse de la partie copiée changée ensuite retire sa signature importée,
-//     et une note le dit sur chaque écran (un constat signé ne porte pas de réponse modifiée après la signature).
+//     d'écran, pas à un rechargement) ; TOUTE réponse changée ensuite (arbitrage 40 : la personne invitée a signé le
+//     constat entier tel qu'elle l'a lu) retire sa signature importée, et une note le dit sur chaque écran (un constat
+//     signé ne porte pas de réponse modifiée après la signature).
 // Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts) ; cadre, navigation et questions
 // d'une étape dans EtapeSignalEauQr.tsx, communs avec la page de la personne invitée (tâche 14). Textes : textes.ts
 // seulement (tâche 12, ceux de l'ancien outil compris), propositions à relire.
@@ -224,8 +225,9 @@ export default function OutilSignalEauQr({
     else suivantes[id] = valeur
     setValeurs(suivantes)
     setEffacement('repos')
-    // Réponse de la partie copiée changée : sa signature importée est retirée (elle signera à nouveau).
-    if (copie?.signature === 'importee' && id.startsWith(`${copie.partie.toLowerCase()}_`) && !memeReponse(valeurs[id], suivantes[id])) {
+    // Une réponse du constat changée après la copie, quelle qu'elle soit (arbitrage 40) : la partie copiée a signé le
+    // constat entier, sa signature importée est retirée (elle signera à nouveau).
+    if (copie?.signature === 'importee' && !memeReponse(valeurs[id], suivantes[id])) {
       setSignatures((s) => ({ ...s, [copie.partie]: null }))
       setCopie({ ...copie, signature: 'retiree' })
     }

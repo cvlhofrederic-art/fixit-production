@@ -14,6 +14,7 @@ import { DUREE_LIEN_CONSTAT_JOURS } from '@/lib/vitfixsignal/constat-dde/liens'
 const PREUVE = `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaaaaaaaaaaa.4102444800.${'a'.repeat(64)}`
 const ID = '11111111-2222-4333-8444-555555555555'
 const JETON = 'e'.repeat(64)
+const CABINET = 'cabinet-exemple'
 const SUIVI = 'd'.repeat(64)
 const SIGNATURE = 'data:image/png;base64,AAAA'
 const INSTANTANE = { origin: 'voisin', me: 'A', a_nom: 'Camille Exemple', s_adr: '12 rue Fictive' }
@@ -152,12 +153,12 @@ describe('page de l’invité (tâche 14)', () => {
     habillage: { couleurPrincipale: '#1565c0', couleurAccent: null }, cabinetNom: 'Cabinet Exemple', logo: false,
   }
 
-  it('lecture : le jeton dans le corps, jamais dans l’adresse ; ce que l’écran affiche, rien d’autre', async () => {
+  it('lecture : le jeton et l’identifiant du chemin dans le corps, jamais dans l’adresse ; ce que l’écran affiche, rien d’autre', async () => {
     const f = reponseDe({ ...LU, interne: 'jamais rendu' })
-    expect(await lireLienConstat(JETON, f)).toEqual({ ok: true, lien: LU })
+    expect(await lireLienConstat(JETON, CABINET, f)).toEqual({ ok: true, lien: LU })
     expect(f.mock.calls[0][0]).toBe('/api/vitfixsignal/constat/liens/lire')
     expect(String(f.mock.calls[0][0])).not.toContain(JETON)
-    expect(corpsEnvoye(f)).toEqual({ jeton: JETON })
+    expect(corpsEnvoye(f)).toEqual({ jeton: JETON, identifiant: CABINET })
   })
 
   it.each([
@@ -166,24 +167,24 @@ describe('page de l’invité (tâche 14)', () => {
     [410, { error: 'annule' }, 'annule'],
     [410, { error: 'utilise' }, 'utilise'],
   ])('lecture, réponse %i %j : code %s', async (status, corps, code) => {
-    expect(await lireLienConstat(JETON, reponseDe(corps, status))).toEqual({ ok: false, code })
+    expect(await lireLienConstat(JETON, CABINET, reponseDe(corps, status))).toEqual({ ok: false, code })
   })
 
   it('lecture d’une autre forme : serveur', async () => {
     for (const autre of [{ ...LU, partie: 'C' }, { ...LU, instantane: { a: 3 } }, { ...LU, habillage: { couleurPrincipale: 'red', couleurAccent: null } }, { ...LU, logo: 'oui' }]) {
-      expect(await lireLienConstat(JETON, reponseDe(autre))).toEqual({ ok: false, code: 'serveur' })
+      expect(await lireLienConstat(JETON, CABINET, reponseDe(autre))).toEqual({ ok: false, code: 'serveur' })
     }
   })
 
-  it('réponse de l’invité : jeton et réponse dans le corps ; 201 → ok ; 409 utilise ; image collée refusée sans requête', async () => {
+  it('réponse de l’invité : jeton, identifiant du chemin et réponse dans le corps ; 201 → ok ; 409 utilise ; image collée refusée sans requête', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE }
     const f = reponseDe({ statut: 'ok' }, 201)
-    expect(await envoyerReponseLienConstat(JETON, reponse, f)).toEqual({ ok: true })
+    expect(await envoyerReponseLienConstat(JETON, CABINET, reponse, f)).toEqual({ ok: true })
     expect(f.mock.calls[0][0]).toBe('/api/vitfixsignal/constat/liens/reponse')
-    expect(corpsEnvoye(f)).toEqual({ jeton: JETON, reponse })
-    expect(await envoyerReponseLienConstat(JETON, reponse, reponseDe({ error: 'utilise' }, 409))).toEqual({ ok: false, code: 'utilise' })
+    expect(corpsEnvoye(f)).toEqual({ jeton: JETON, identifiant: CABINET, reponse })
+    expect(await envoyerReponseLienConstat(JETON, CABINET, reponse, reponseDe({ error: 'utilise' }, 409))).toEqual({ ok: false, code: 'utilise' })
     const g = reponseDe({ statut: 'ok' }, 201)
-    expect(await envoyerReponseLienConstat(JETON, { ...reponse, valeurs: { b_adr: SIGNATURE } }, g)).toEqual({ ok: false, code: 'image_refusee' })
+    expect(await envoyerReponseLienConstat(JETON, CABINET, { ...reponse, valeurs: { b_adr: SIGNATURE } }, g)).toEqual({ ok: false, code: 'image_refusee' })
     expect(g).not.toHaveBeenCalled()
   })
 })

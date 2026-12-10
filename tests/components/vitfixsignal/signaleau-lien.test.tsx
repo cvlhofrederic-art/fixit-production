@@ -325,6 +325,43 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN)
   })
 
+  it.each([
+    ['une réponse commune (origine de la fuite)', 'cause', () => fireEvent.click(screen.getByLabelText('Chez A (chez moi)'))],
+    ['une réponse du résident (son téléphone)', 'a_identite', () => fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '0699999999' } })],
+  ])('copie, puis %s changée (arbitrage 40 : l’invité a signé tout le constat) : sa signature est retirée, une note le dit ; aucune reprise', async (_cas, cle, changer) => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    auRecap({ ...VOISIN, c_orig: 'B' }, LIEN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(ETAPES.findIndex((e) => e.cle === cle))
+    changer()
+    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    allerA(RECAP)
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    const [, signatures] = simul.remplir.mock.lastCall as [ValeursSignalEau, Record<string, string | null | undefined>]
+    expect(signatures.B ?? null).toBeNull()
+    expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
+  })
+
+  it('copie, puis une réponse remise à l’identique (rien de changé) : la signature importée reste', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    auRecap({ ...VOISIN, c_orig: 'B' }, LIEN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(ETAPES.findIndex((e) => e.cle === 'cause'))
+    fireEvent.click(screen.getByLabelText('Chez B (chez le voisin)'))
+    expect(screen.queryByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeNull()
+  })
+
+  it('textes de la copie (arbitrage 40) : toute réponse changée retire la signature importée, la note le dit', () => {
+    expect(T.lien.copiee).toMatch(/une réponse du constat/)
+    expect(T.lien.signatureRetiree).toMatch(/^Une réponse du constat a changé après la signature de la partie \{partie\}/)
+    expect(T.lien.partage).toMatch(/Avant de signer, elle voit vos réponses/)
+  })
+
   it('lien expiré au suivi : oublié, la phrase le dit', async () => {
     reponses = { suivi: ok({ etat: 'expire' }) }
     auRecap(VOISIN, LIEN)

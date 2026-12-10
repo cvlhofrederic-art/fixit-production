@@ -95,15 +95,28 @@ const vaut = (id: string, valeur: string) => (v: ValeursSignalEau): boolean => v
 const coche = (id: string) => (v: ValeursSignalEau): boolean => Boolean(v[id])
 
 /**
- * Les trois étapes d'une partie (v2 partySteps), titres et libellés résolus avec `v`. `invitee` : page de la personne
- * qui remplit cette partie par un lien (sa question de qualité se lit toujours « Vous êtes »).
+ * Qui lit les étapes : le résident (lieu de chaque partie vu de chez lui, « Vous êtes » pour sa partie), la personne
+ * invitée qui remplit sa partie par un lien (« Vous êtes » pour celle-ci), ou personne en particulier — `neutre` :
+ * déclarations du résident montrées à la personne invitée avant sa signature (arbitrage 41), sans lieu (« chez moi »
+ * serait faux pour elle) ni « Vous êtes », chaque partie désignée par sa lettre.
  */
-function etapesPartie(partie: PartieSignalEau, v: ValeursSignalEau, invitee: boolean): EtapeSignalEau[] {
+type RegardSignalEau = 'resident' | 'invitee' | 'neutre'
+
+/** Lieu d'une partie selon l'origine choisie ; '' sans origine connue, ou pour le regard neutre. */
+function lieuVu(v: ValeursSignalEau, partie: PartieSignalEau, regard: RegardSignalEau): string {
+  return regard === 'neutre' ? '' : lieuPartie(v, partie)
+}
+
+/**
+ * Les trois étapes d'une partie (v2 partySteps), titres et libellés résolus avec `v` et lus selon `regard`. La personne
+ * invitée lit toujours « Vous êtes » pour sa partie ; le regard neutre, « Qualité » pour les deux.
+ */
+function etapesPartie(partie: PartieSignalEau, v: ValeursSignalEau, regard: RegardSignalEau): EtapeSignalEau[] {
   const k = (nom: string): string => `${partie.toLowerCase()}_${nom}`
-  const lieu = lieuPartie(v, partie)
+  const lieu = lieuVu(v, partie, regard)
   const precision = lieu ? ` : ${lieu}` : ''
   const titre = (rubrique: string): string => `Partie ${partie}${precision} — ${rubrique}`
-  const qualite = invitee || partieResident(v) === partie ? 'Vous êtes' : 'Qualité'
+  const qualite = regard === 'invitee' || (regard === 'resident' && partieResident(v) === partie) ? 'Vous êtes' : 'Qualité'
   const locataire = vaut(k('qual'), 'locataire')
   return [
     {
@@ -151,9 +164,9 @@ function etapesPartie(partie: PartieSignalEau, v: ValeursSignalEau, invitee: boo
   ]
 }
 
-/** « Chez A (chez moi) » : le lieu de la partie s'il est connu (option de « Origine de la fuite »). */
-const chez = (partie: PartieSignalEau, v: ValeursSignalEau): string => {
-  const lieu = lieuPartie(v, partie)
+/** « Chez A (chez moi) » : le lieu de la partie s'il est connu, selon le regard (option de « Origine de la fuite »). */
+const chez = (partie: PartieSignalEau, v: ValeursSignalEau, regard: RegardSignalEau): string => {
+  const lieu = lieuVu(v, partie, regard)
   return lieu ? `Chez ${partie} (${lieu})` : `Chez ${partie}`
 }
 
@@ -161,9 +174,10 @@ const chez = (partie: PartieSignalEau, v: ValeursSignalEau): string => {
  * Étapes du constat rempli par le résident (v2 buildConstatSteps), sans l'étape des photos. Titres, libellés et options
  * sont résolus avec `v` (lieu des parties selon l'origine, « Vous êtes » pour la partie du résident, « Qualité » pour
  * l'autre) : à rappeler quand l'origine ou la partie du résident change. Les conditions d'affichage se lisent avec
- * champVisibleSignalEau.
+ * champVisibleSignalEau. Regard neutre : les mêmes étapes et les mêmes champs, sans lieu ni « Vous êtes » (déclarations
+ * du résident montrées à la personne invitée).
  */
-export function etapesSignalEau(v: ValeursSignalEau): EtapeSignalEau[] {
+export function etapesSignalEau(v: ValeursSignalEau, regard: 'resident' | 'neutre' = 'resident'): EtapeSignalEau[] {
   return [
     {
       cle: 'sinistre', titre: 'Le sinistre',
@@ -182,8 +196,8 @@ export function etapesSignalEau(v: ValeursSignalEau): EtapeSignalEau[] {
       cle: 'syndic', titre: 'Syndic ou gérant',
       champs: [champ('syn_nom', 'text', 'Nom'), champ('syn_adr', 'textarea', 'Adresse'), champ('syn_tel', 'tel', 'Téléphone')],
     },
-    ...etapesPartie('A', v, false),
-    ...etapesPartie('B', v, false),
+    ...etapesPartie('A', v, regard),
+    ...etapesPartie('B', v, regard),
     {
       cle: 'cause', titre: 'Cause du sinistre',
       champs: [
@@ -192,7 +206,7 @@ export function etapesSignalEau(v: ValeursSignalEau): EtapeSignalEau[] {
         champ('c_ident', 'radio', 'La cause est-elle identifiée ?', { options: OUI_NON }),
         champ('c_rep', 'radio', 'La fuite est-elle réparée ?', { options: OUI_NON, visible: vaut('c_ident', 'oui') }),
         champ('c_orig', 'radio', 'Origine de la fuite', {
-          colonne: true, options: [['A', chez('A', v)], ['B', chez('B', v)], ['ailleurs', 'Ailleurs']],
+          colonne: true, options: [['A', chez('A', v, regard)], ['B', chez('B', v, regard)], ['ailleurs', 'Ailleurs']],
         }),
         champ('c_orig_prec', 'text', 'Préciser', { visible: vaut('c_orig', 'ailleurs') }),
       ],
@@ -239,7 +253,7 @@ export function etapesSignalEau(v: ValeursSignalEau): EtapeSignalEau[] {
  * signature (tenue par l'écran, sans champ).
  */
 export function etapesPartieInvitee(partie: PartieSignalEau, v: ValeursSignalEau): EtapeSignalEau[] {
-  return [...etapesPartie(partie, v, true), { cle: 'recvsign', titre: 'Signature', champs: [] }]
+  return [...etapesPartie(partie, v, 'invitee'), { cle: 'recvsign', titre: 'Signature', champs: [] }]
 }
 
 /**

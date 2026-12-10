@@ -585,7 +585,12 @@
   font-size: 12.5px;
 }
 
-/* Récapitulatif */
+/* Récapitulatif ; déclarations du résident, ouvertes au-dessus de la signature de la personne invitée (arbitrage 41) */
+.declarations > summary {
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
 .recap {
   border: 1px solid var(--line);
   border-radius: 12px;
