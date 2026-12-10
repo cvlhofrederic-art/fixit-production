@@ -104,7 +104,7 @@ export function AgElectiveModule() {
       <PageHead
         eyebrow="Mission essentielle du syndic judiciaire"
         title="Assemblée générale élective"
-        lede="Convocation de l'AG appelée à désigner un syndic — au plus tard deux mois avant la fin de la mission (art. 17 loi 1965)."
+        lede="Convocation de l'AG appelée à désigner un syndic — deux mois avant la fin de ses fonctions pour le syndic désigné par le juge (art. 46 du décret du 17 mars 1967), dans les délais fixés par l'ordonnance pour l'administrateur provisoire faute de syndic (art. 47)."
         actions={
           <>
             <button

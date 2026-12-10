@@ -64,7 +64,7 @@ export const DILIGENCES_TAXATION_DEMO: DiligenceTaxation[] = [
 ]
 
 /**
- * Honoraires & taxation (CPC art. 704 à 718) : cycle de taxation de la copropriété choisie (« LM » à défaut),
+ * Honoraires & taxation (rémunération fixée par le président du TJ : D. 1967 art. 61-1-5 et 61-1-4 et arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc, C. com. R. 814-27 sinon ; recours : CPC art. 714 à 718) : cycle de taxation de la copropriété choisie (« LM » à défaut),
  * relevé des diligences (HT = Σ heures × taux, TVA 20 % arrondie, TTC) et documents simulés.
  */
 export function HonorairesTaxationModule() {
@@ -82,7 +82,7 @@ export function HonorairesTaxationModule() {
       <PageHead
         eyebrow="Mandat judiciaire"
         title="Honoraires & taxation"
-        lede="En auxiliaire de justice, la rémunération ne suit pas le contrat-type syndic mais les articles 704 à 718 du CPC : état de frais soumis à la taxation du président du tribunal."
+        lede="Rémunération fixée par le président du tribunal judiciaire qui a désigné le cabinet : décret de 1967 et barème de l'arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc (sous 500 lots), sinon sur justification de la mission (C. com. art. R. 814-27). Recours d'un mois devant le premier président de la cour d'appel (CPC art. 714 à 718)."
         actions={
           <>
             <SelecteurCopropriete value={code} onChange={choisirCopro} />
@@ -200,7 +200,7 @@ export function HonorairesTaxationModule() {
             icon: 'scale',
             num: ETAPES_TAXATION[etapeCourante],
             lbl: 'Étape en cours',
-            sub: 'CPC 704-718',
+            sub: 'Fixation par le président du TJ',
             accent: 'amber',
           },
           {
@@ -214,7 +214,7 @@ export function HonorairesTaxationModule() {
       />
       <Panel
         title="Relevé des diligences"
-        sub="Base de l'état de frais soumis au juge taxateur"
+        sub="Justification des diligences, remise au président du TJ"
         icon="clipboard"
         controlesALaLigne
         right={

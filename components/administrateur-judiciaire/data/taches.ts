@@ -57,7 +57,7 @@ export const DEMO_TACHES: TacheDemo[] = [
     role: 'Comptabilité',
     code: 'LM',
     title: "Établir l'état de frais et honoraires",
-    basis: 'CPC art. 704 à 718',
+    basis: 'C. com. R. 814-27 · recours : CPC art. 714 à 718',
     due: '30/06/2026',
     kind: 'doc',
     tpl: 'etatfrais',
