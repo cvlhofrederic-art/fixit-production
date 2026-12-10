@@ -124,6 +124,25 @@ describe('corps des requêtes du constat retiré des événements du serveur', (
     expect(rendu.request).toEqual({ method: 'POST' })
   })
 
+  // Tâche 6 : la route de suivi du résident reçoit dans son corps l'identifiant du lien et la clé de suivi, qui ouvrent la
+  // réponse de l'invité ; elle est sous /api/vitfixsignal/constat/ : son corps est retiré comme celui des autres.
+  const SUIVI: ReadonlyArray<readonly [string, { url?: string; transaction?: string }]> = [
+    ['adresse de la requête', { url: 'https://vitfix.io/api/vitfixsignal/constat/suivi' }],
+    ['nom de la transaction, sans adresse', { transaction: 'POST /api/vitfixsignal/constat/suivi' }],
+  ]
+  it.each(SUIVI)('suivi du lien par le résident (%s) : identifiant et clé de suivi retirés avec le corps et les cookies', (_cas, { url, transaction }) => {
+    const cle = 'f0'.repeat(32)
+    const corps = { id: 'd1000000-0000-4000-8000-000000000001', suivi: cle, action: 'lire' }
+    const rendu = effacerJetonsServeurSentryQr({ transaction, request: { url, method: 'POST', data: JSON.stringify(corps), cookies: COOKIES } })
+    expect(rendu.request).not.toHaveProperty('data')
+    expect(rendu.request).not.toHaveProperty('cookies')
+    expect(rendu.request.method).toBe('POST')
+    const texte = JSON.stringify(rendu)
+    expect(texte).not.toContain(cle)
+    expect(texte).not.toContain(corps.id)
+    expectSansCorps(rendu)
+  })
+
   it.each([
     ['dépôt d’un signalement', 'https://vitfix.io/api/vitfixsignal/signalements'],
     ['réglage du constat du cabinet', 'https://vitfix.io/api/vitfixsignal/cabinets/ca000000-0000-4000-8000-000000000001/constat-dde'],

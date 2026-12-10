@@ -29,7 +29,15 @@
 // champs de la partie invitée sont gardées (les autres écartées en silence), taille mesurée comme la base, mise à jour
 // conditionnelle ; rien d'écrit → ligne relue pour rendre son statut. Journal : jamais le jeton, son empreinte, une
 // réponse, un nom ni une signature.
+// Tâche 6 (suivi par le résident et purge, décisions du 10/12/2026) : le résident qui a créé le lien le suit avec son
+// identifiant et sa clé de suivi — UNE lecture par l'identifiant, empreinte de la clé comparée à temps constant
+// (identifiant inconnu ou mauvaise clé : la même réponse, introuvable) ; il lit l'état et la réponse de l'invité, la fait
+// effacer du serveur une fois reprise, ou annule le lien (la réponse est effacée aussi), par des mises à jour
+// conditionnelles ; rien d'écrit → ligne relue, état courant rendu. Purge quotidienne des liens expirés, annulés ou
+// repris par la fonction SQL de la migration, depuis la route du cron des purges. Journal : jamais la clé ni son
+// empreinte.
 
+import { timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { randomHex } from '@/lib/crypto-compat'
@@ -51,7 +59,7 @@ import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import {
   DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE,
   LIENS_SYNDIC_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE, TAILLE_MAX_REPONSE, instantanePourLien, roleLienAutorise,
-  tailleJsonEnBaseQr, type CreationLienQr, type ReponseLienQr, type RoleLienConstatQr,
+  reponseLienSchema, suiviLienSchema, tailleJsonEnBaseQr, type CreationLienQr, type ReponseLienQr, type RoleLienConstatQr, type SuiviLienQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
 import {
@@ -494,8 +502,9 @@ export type LectureLienConstatQr = ({ statut: 'ok' } & LienConstatInviteQr) | { 
 export type ReponseLienResultatQr = 'ok' | LienFiniQr | LienIndisponibleQr | 'trop_lourd'
 
 /**
- * En-têtes de toute réponse des routes de l'invité, erreurs comprises : jamais en cache (navigateur, Cloudflare) ; le
- * jeton est dans le chemin : aucun en-tête Referer ne doit le porter ailleurs.
+ * En-têtes de toute réponse des routes de l'invité et de la route de suivi du résident, erreurs comprises : jamais en
+ * cache (navigateur, Cloudflare) ; le jeton de l'invité est dans le chemin : aucun en-tête Referer ne doit le porter
+ * ailleurs.
  */
 export function entetesInviteLienQr<R extends Response>(reponse: R): R {
   reponse.headers.set('Cache-Control', 'private, no-store')
@@ -557,8 +566,8 @@ const empreinteLienQr = async (jeton: string): Promise<string | null> =>
   (FORMAT_JETON_LIEN_CONSTAT.test(jeton) ? empreinteJetonQr(jeton) : null)
 
 /**
- * Erreur de la base sur une route de l'invité : structure absente → introuvable (aucun lien ne peut exister ; repli
- * journalisé une fois) ; toute autre → serveur, le code seul au journal.
+ * Erreur de la base sur une route de l'invité ou du suivi : structure absente → introuvable (aucun lien ne peut exister ;
+ * repli journalisé une fois) ; toute autre → serveur, le code seul au journal.
  */
 function erreurBaseInvite(
   operation: string, etape: string, erreur: ErreurBase, journaliserRepli: (operation: string, erreur: ErreurBase) => void,
@@ -687,4 +696,148 @@ export async function repondreLienConstatQr(jeton: string, reponse: ReponseLienQ
   }
   if (Array.isArray(ecriture.data) && ecriture.data.length > 0) return 'ok'
   return statutApresEcritureVaine(empreinte, operation)
+}
+
+// ── Suivi par le résident (tâche 6) ──────────────────────────────────────────
+
+/** État d'un lien pour le résident qui l'a créé. */
+export type EtatSuiviLienQr = 'en_attente' | 'repondu' | 'repris' | 'expire' | 'annule' | 'introuvable'
+/** Ce que le suivi rend : l'état, et la réponse de l'invité dans l'état « repondu » ; `serveur` : erreur de la base. */
+export type SuiviLienResultatQr = { etat: EtatSuiviLienQr; reponse?: ReponseLienQr } | { etat: 'serveur' }
+
+/** Colonnes lues pour le suivi : l'empreinte de la clé, les dates d'état et la réponse de l'invité. */
+const COLONNES_LIEN_SUIVI = 'suivi_empreinte, reponse, expire_le, annule_le, repondu_le, repris_le'
+
+/** Une ligne, telle que le suivi s'en sert. */
+interface LigneLienSuiviQr {
+  /** Échéance, en millisecondes. */
+  expireLe: number
+  annule: boolean
+  repris: boolean
+  repondu: boolean
+  /** Réponse de l'invité (jsonb), telle que lue. */
+  reponse: unknown
+}
+
+const encodeurEmpreintes = new TextEncoder()
+
+/**
+ * L'empreinte lue en base est-elle celle de la clé reçue ? Comparaison à temps constant (timingSafeEqual, comme le
+ * secret des tâches planifiées : lib/cron/autorisation.ts) de deux textes de 64 hexadécimaux ; empreinte lue hors
+ * forme : jamais égale.
+ */
+function empreintesEgalesQr(lue: unknown, attendue: string): boolean {
+  if (typeof lue !== 'string' || !FORMAT_JETON_LIEN_CONSTAT.test(lue)) return false
+  return timingSafeEqual(encodeurEmpreintes.encode(lue), encodeurEmpreintes.encode(attendue))
+}
+
+/**
+ * La ligne d'un lien, par son identifiant (une lecture), si la clé de suivi est la sienne. Identifiant inconnu ou
+ * mauvaise clé : introuvable, sans différence. Échéance illisible (écart entre le code et la base) : serveur.
+ */
+async function lireLigneSuivi(
+  id: string, empreinte: string, operation: string,
+): Promise<{ ligne: LigneLienSuiviQr } | { etat: 'introuvable' | 'serveur' }> {
+  const { data, error } = await supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select(COLONNES_LIEN_SUIVI).eq('id', id).maybeSingle()
+  if (error) return { etat: erreurBaseInvite(operation, 'lecture du lien', error, journaliserRepliSignalEauQr) }
+  const lue = data as Record<string, unknown> | null
+  if (!lue || !empreintesEgalesQr(lue.suivi_empreinte, empreinte)) return { etat: 'introuvable' }
+  const expireLe = typeof lue.expire_le === 'string' ? Date.parse(lue.expire_le) : Number.NaN
+  if (!Number.isFinite(expireLe)) {
+    logger.error(`${CONTEXTE} ${operation} : ligne du lien illisible`)
+    return { etat: 'serveur' }
+  }
+  return { ligne: { expireLe, annule: posee(lue.annule_le), repris: posee(lue.repris_le), repondu: posee(lue.repondu_le), reponse: lue.reponse } }
+}
+
+/** État d'une ligne pour le résident, dans cet ordre : annulé, repris, expiré, répondu ; sinon en attente. */
+function etatLigneSuivi(ligne: LigneLienSuiviQr): Exclude<EtatSuiviLienQr, 'introuvable'> {
+  if (ligne.annule) return 'annule'
+  if (ligne.repris) return 'repris'
+  if (ligne.expireLe <= Date.now()) return 'expire'
+  return ligne.repondu ? 'repondu' : 'en_attente'
+}
+
+/**
+ * Ce que le résident reçoit d'une ligne : son état ; la réponse de l'invité dans l'état « repondu » seulement, relue par
+ * le schéma qui l'a admise (ses réponses, sa signature PNG) ; illisible : serveur.
+ */
+function resultatSuivi(ligne: LigneLienSuiviQr, operation: string): SuiviLienResultatQr {
+  const etat = etatLigneSuivi(ligne)
+  if (etat !== 'repondu') return { etat }
+  const reponse = reponseLienSchema.safeParse(ligne.reponse)
+  if (reponse.success) return { etat, reponse: reponse.data }
+  logger.error(`${CONTEXTE} ${operation} : réponse de l’invité illisible`)
+  return { etat: 'serveur' }
+}
+
+/**
+ * Mise à jour conditionnelle d'une action du résident, par l'identifiant de la ligne. Reprise : repris_le posé et la
+ * réponse effacée, si elle a été reçue, ni reprise ni annulée, et le lien pas expiré. Annulation : annule_le posé et la
+ * réponse effacée aussi (minimisation), si le lien n'est ni annulé ni repris.
+ */
+function ecritureSuivi(id: string, action: Exclude<SuiviLienQr['action'], 'lire'>, maintenant: string) {
+  const liens = supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR)
+  if (action === 'annuler') {
+    return liens.update({ annule_le: maintenant, reponse: null }).eq('id', id).is('annule_le', null).is('repris_le', null).select('id')
+  }
+  return liens.update({ repris_le: maintenant, reponse: null }).eq('id', id)
+    .not('repondu_le', 'is', null).is('repris_le', null).is('annule_le', null).gt('expire_le', maintenant)
+    .select('id')
+}
+
+/**
+ * Suivi d'un lien par le résident qui l'a créé (POST /api/vitfixsignal/constat/suivi), avec la clé de suivi rendue à
+ * la création. Identifiant, clé et action hors forme : introuvable, sans requête. Sinon UNE lecture de la ligne, par
+ * son identifiant, puis l'empreinte de la clé comparée à temps constant : identifiant inconnu ou mauvaise clé,
+ * introuvable (la même réponse). Puis, selon l'action :
+ *   - lire : l'état (annule > repris > expire > repondu > en_attente), la réponse de l'invité dans l'état repondu seul ;
+ *   - reprise : la réponse effacée du serveur (ecritureSuivi) → repris ; lire rend ensuite repris, jusqu'à la purge ;
+ *   - annuler : le lien annulé, la réponse effacée (ecritureSuivi) → annule.
+ * Rien d'écrit (état qui ne s'y prête pas, ou changé entre la lecture et l'écriture) : ligne relue, son état courant
+ * rendu, sans erreur. Le cabinet n'est pas relu : le résident garde la main sur son lien même si le cabinet a éteint le
+ * lien. Table absente : introuvable (repli journalisé une fois) ; toute autre erreur de la base : serveur, code seul au
+ * journal. Ni la clé ni son empreinte ne vont au journal ni dans un filtre. Ne lève pas sur une erreur de la base.
+ */
+export async function suivreLienConstatQr(id: string, suivi: string, action: SuiviLienQr['action']): Promise<SuiviLienResultatQr> {
+  const operation = 'suivi du lien du constat par le résident'
+  if (!suiviLienSchema.safeParse({ id, suivi, action }).success) return { etat: 'introuvable' }
+  const empreinte = await empreinteJetonQr(suivi)
+  const lecture = await lireLigneSuivi(id, empreinte, operation)
+  if ('etat' in lecture) return lecture
+  if (action === 'lire') return resultatSuivi(lecture.ligne, operation)
+
+  const ecriture = await ecritureSuivi(id, action, new Date().toISOString())
+  if (ecriture.error) {
+    const etape = action === 'reprise' ? 'reprise de la réponse' : 'annulation du lien'
+    return { etat: erreurBaseInvite(operation, etape, ecriture.error, journaliserRepliSignalEauQr) }
+  }
+  if (Array.isArray(ecriture.data) && ecriture.data.length > 0) return { etat: action === 'reprise' ? 'repris' : 'annule' }
+  const relue = await lireLigneSuivi(id, empreinte, operation)
+  return 'etat' in relue ? relue : resultatSuivi(relue.ligne, operation)
+}
+
+// ── Purge quotidienne (tâche 6) ──────────────────────────────────────────────
+
+/**
+ * Supprime les liens qui ne servent plus — expirés, annulés ou repris (fonction SQL signalements_qr_constat_liens_purger
+ * de la migration 20261209, clé service) — et rend leur nombre. Appelée chaque jour par la route du cron des purges
+ * (app/api/cron/vitfixsignal-purge-cloture), après la purge des clôtures. Migration absente (fonction inconnue) : 0,
+ * repli journalisé une fois. Toute autre erreur de la base : code seul au journal, puis une exception sans détail (la
+ * route du cron répond 500 : son job échoue et se voit).
+ */
+export async function purgerLiensConstatQr(): Promise<number> {
+  const operation = 'purge des liens du constat'
+  const { data, error } = await supabaseAdmin.rpc('signalements_qr_constat_liens_purger')
+  if (error) {
+    if (structureAbsenteQr(error)) {
+      journaliserRepliSignalEauQr(operation, error)
+      return 0
+    }
+    logger.error(`${CONTEXTE} ${operation} impossible`, { code: error.code })
+    throw new Error(`${operation} impossible`)
+  }
+  const liens = typeof data === 'number' ? data : 0
+  if (liens > 0) logger.info(`${CONTEXTE} ${operation}`, { liens })
+  return liens
 }
