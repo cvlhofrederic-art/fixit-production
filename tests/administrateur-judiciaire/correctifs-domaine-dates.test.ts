@@ -225,10 +225,12 @@ describe('constat 13 — Fixy interrogé sur une copropriété sans mandat', () 
     expect(repondreDemandeFixy(intention('LM', lm.vue.nom), donnees(invalide)).lignes[1]).toMatch(/^Ordonnance du · · /)
   })
 
-  it('une ordonnance valide reste lue via toISOString (veille UTC), comme dans la maquette', () => {
+  // Décision du 09/12/2026 (#986 · c6 A) : date lue en heure locale, comme à l'écran, et non plus via toISOString (la
+  // maquette donnait la veille, 11/03/2026). Détail : fixy-date-ordonnance.test.ts.
+  it('une ordonnance valide est datée comme à l’écran (12/03/2026), plus à la veille', () => {
     const lm = fiche('LM')
     expect(repondreDemandeFixy(intention('LM', lm.vue.nom), donnees(lm)).lignes[1]).toMatch(
-      /^Ordonnance du 11\/03\/2026 · 12 mois · /,
+      /^Ordonnance du 12\/03\/2026 · 12 mois · /,
     )
   })
 })
