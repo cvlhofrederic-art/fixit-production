@@ -291,9 +291,11 @@ export function DoleancesModule() {
             </div>
           )
         })}
+        {/* Classe vfx-ligne-doleance-demo : sous 340 px, les détails (priorité, statut, copropriété) passent à la ligne et la
+            date reste entière, à droite (aj-correctifs.css ; décision du 09/12/2026, #989 · c1 B). */}
         {doleancesDemo.map((doleance, index) => (
           <div
-            className="list-row"
+            className="list-row vfx-ligne-doleance-demo"
             onClick={() => setDoleanceOuverte(doleance)}
             onKeyDown={surActivationClavier(() => setDoleanceOuverte(doleance))}
             role="button"
