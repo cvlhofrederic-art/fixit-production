@@ -86,6 +86,61 @@ describe('événement Sentry du serveur : jeton du constat et jeton un clic effa
   })
 })
 
+// Corps de la requête (ajout du tour 1) : ni sendDefaultPii ni la taille de corps capturée ne sont fixés ; selon la
+// version du SDK, un événement du serveur peut emporter request.data. Celui des routes du constat porte les réponses,
+// les noms et la signature : il est retiré, avec les cookies ; les autres routes gardent le leur.
+
+/** Corps d'une réponse d'invité tel que Sentry pourrait le joindre : noms et signature. */
+const CORPS_REPONSE = { valeurs: { b_nom: 'Voisin Exemple', a_nom: 'Résident Exemple' }, signature: 'data:image/png;base64,AAAA' }
+const COOKIES = { 'sb-session': 'valeur-de-session' }
+
+function expectSansCorps(rendu: unknown): void {
+  const texte = JSON.stringify(rendu)
+  for (const fragment of ['Voisin Exemple', 'Résident Exemple', 'data:image/png', 'valeur-de-session']) expect(texte).not.toContain(fragment)
+}
+
+describe('corps des requêtes du constat retiré des événements du serveur', () => {
+  it.each([
+    ['réponse de l’invité, corps en texte', `https://vitfix.io${REPONSE}`, JSON.stringify(CORPS_REPONSE)],
+    ['réponse de l’invité, corps en objet', `https://vitfix.io${REPONSE}`, CORPS_REPONSE],
+    ['lecture par l’invité', `https://vitfix.io${API}`, CORPS_REPONSE],
+    ['création du lien', 'https://vitfix.io/api/vitfixsignal/constat/liens', { createurNom: 'Résident Exemple' }],
+    ['ancienne adresse de l’API', `https://vitfix.io${ANCIEN_PREFIXE_API_QR}/constat/liens/${JETON}/reponse/`, CORPS_REPONSE],
+  ])('%s : request.data et request.cookies retirés, le reste de la requête gardé', (_cas, url, data) => {
+    const rendu = effacerJetonsServeurSentryQr({
+      request: { url, method: 'POST', data, cookies: COOKIES, headers: { 'content-type': 'application/json' } },
+    })
+    expect(rendu.request).not.toHaveProperty('data')
+    expect(rendu.request).not.toHaveProperty('cookies')
+    expect(rendu.request).toMatchObject({ method: 'POST', headers: { 'content-type': 'application/json' } })
+    expectSansCorps(rendu)
+    expectSansJeton(JSON.stringify(rendu))
+  })
+
+  it('transaction de la route de réponse sans adresse de requête : corps retiré aussi (nom de la transaction)', () => {
+    const rendu = effacerJetonsServeurSentryQr({
+      transaction: 'POST /api/vitfixsignal/constat/liens/[jeton]/reponse', request: { method: 'POST', data: CORPS_REPONSE },
+    })
+    expect(rendu.request).toEqual({ method: 'POST' })
+  })
+
+  it.each([
+    ['dépôt d’un signalement', 'https://vitfix.io/api/vitfixsignal/signalements'],
+    ['réglage du constat du cabinet', 'https://vitfix.io/api/vitfixsignal/cabinets/ca000000-0000-4000-8000-000000000001/constat-dde'],
+    ['autre route du site', 'https://vitfix.io/api/devis/send-email'],
+  ])('témoin, %s : request.data et request.cookies gardés tels quels', (_cas, url) => {
+    const requete = { url, method: 'POST', data: { description: 'fuite sous l’évier' }, cookies: { a: 'b' } }
+    const rendu = effacerJetonsServeurSentryQr({ request: structuredClone(requete) })
+    expect(rendu.request).toEqual(requete)
+  })
+
+  it('événement sans requête, ou valeur qui n’est pas un objet : rendu tel quel, sans exception', () => {
+    expect(effacerJetonsServeurSentryQr({ message: 'rien' })).toEqual({ message: 'rien' })
+    expect(effacerJetonsServeurSentryQr({ request: null })).toEqual({ request: null })
+    expect(effacerJetonsServeurSentryQr(null)).toBeNull()
+  })
+})
+
 describe('Sentry du navigateur : jeton du constat et jeton de diffusion effacés', () => {
   it('fil d’Ariane « navigation » de la page de l’invité et fil « fetch » de sa réponse', () => {
     expect(effacerJetonsNavigateurSentryQr({ category: 'navigation', data: { from: PAGE, to: '/cabinet-exemple/constat/' } }))
@@ -139,6 +194,20 @@ describe('configurations Sentry du serveur et de l’edge : beforeSend et before
     }, {}) as { transaction: string }
     expectSansJeton(JSON.stringify(renduTransaction))
     expect(renduTransaction.transaction).toBe(`GET ${API_EFFACEE}`)
+  })
+
+  it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : corps de la route de réponse retiré (erreur et transaction) ; témoin : celui d’une autre route gardé', async (fichier) => {
+    const { erreur, transaction } = await crochets(fichier)
+    for (const crochet of [erreur, transaction]) {
+      const rendu = crochet({ request: { url: `https://vitfix.io${REPONSE}`, method: 'POST', data: JSON.stringify(CORPS_REPONSE), cookies: { ...COOKIES } } }, {}) as
+        { request: Record<string, unknown> }
+      expect(rendu.request).toEqual({ url: `https://vitfix.io${REPONSE_EFFACEE}`, method: 'POST' })
+      expectSansCorps(rendu)
+
+      const temoin = crochet({ request: { url: 'https://vitfix.io/api/vitfixsignal/signalements', method: 'POST', data: { description: 'fuite' } } }, {}) as
+        { request: Record<string, unknown> }
+      expect(temoin.request).toEqual({ url: 'https://vitfix.io/api/vitfixsignal/signalements', method: 'POST', data: { description: 'fuite' } })
+    }
   })
 
   it('sentry.server.config : le caviardage des adresses e-mail et des numéros reste actif après l’effacement du jeton', async () => {

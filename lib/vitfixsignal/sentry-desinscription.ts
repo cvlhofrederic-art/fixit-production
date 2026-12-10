@@ -20,6 +20,8 @@
 // le segment de 64 hexadécimaux qui suit « /constat/liens/ » ou « /constat/ » devient « [jeton] », côté serveur comme côté
 // navigateur ; le reste du chemin reste lisible. Il est effacé AVANT le caviardage des numéros de téléphone (beforeSend du
 // serveur et du navigateur), qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
+// Serveur et edge : un événement d'une route de l'API du constat perd aussi request.data et request.cookies (réponses,
+// noms, signature), quelle que soit la version du SDK ; les autres routes gardent les leurs.
 //
 // Module pur, sans dépendance serveur : importé par sentry.server.config.ts, sentry.edge.config.ts (beforeSend et
 // beforeSendTransaction : effacerJetonsServeurSentryQr), instrumentation-client.ts (beforeBreadcrumb, beforeSend,
@@ -87,10 +89,34 @@ function parcourir(valeur: unknown, effacer: (texte: string) => string, vus: Wea
 }
 
 /**
+ * Routes de l'API du constat, adresse actuelle et ancienne : leur corps porte les réponses du résident ou de l'invité,
+ * des noms et une signature.
+ */
+const ROUTES_API_CONSTAT = ['/vitfixsignal/constat/', `${ANCIEN_PREFIXE_API_QR}/constat/`] as const
+
+/**
+ * Corps et cookies de la requête retirés d'un événement d'une route de l'API du constat (adresse de la requête, ou nom
+ * de la transaction à défaut) : ni sendDefaultPii ni la taille de corps capturée ne sont fixés, et selon la version du
+ * SDK un événement du serveur peut emporter request.data. Tout autre événement est laissé tel quel.
+ */
+function retirerCorpsRequeteConstat(evenement: unknown): void {
+  if (typeof evenement !== 'object' || evenement === null) return
+  const { request, transaction } = evenement as { request?: unknown; transaction?: unknown }
+  if (typeof request !== 'object' || request === null) return
+  const requete = request as Record<string, unknown>
+  const adresses = [requete.url, transaction].filter((adresse): adresse is string => typeof adresse === 'string')
+  if (!adresses.some((adresse) => ROUTES_API_CONSTAT.some((route) => adresse.includes(route)))) return
+  delete requete.data
+  delete requete.cookies
+}
+
+/**
  * Serveur et edge : événement Sentry (erreur ou transaction) modifié EN PLACE puis rendu ; chaque chaîne, à toute
- * profondeur (structure cyclique comprise), a son jeton un clic et son jeton du constat effacés. Jamais d'exception.
+ * profondeur (structure cyclique comprise), a son jeton un clic et son jeton du constat effacés, et l'événement d'une
+ * route de l'API du constat perd le corps et les cookies de sa requête. Jamais d'exception.
  */
 export function effacerJetonsServeurSentryQr<E>(evenement: E): E {
+  retirerCorpsRequeteConstat(evenement)
   return parcourir(evenement, effacerJetonsServeurQr, new WeakSet<object>(), 0) as E
 }
 
