@@ -161,6 +161,13 @@ describe('demande de devis', () => {
     expect(await demanderDevisConstat(DEMANDE, reponseDe(corps, status))).toEqual({ ok: false, code })
   })
 
+  // Revue finale (I2) : devis éteint pour le service alors que la page, ouverte avant, propose encore la carte. La route
+  // répond 404 sans corps : c'est le service qui n'est pas disponible, pas « un lien » (phrase du code introuvable).
+  it('404 sans corps (devis éteint depuis l’ouverture de la page) : indisponible', async () => {
+    const f = vi.fn(async () => new Response(null, { status: 404 })) as unknown as typeof fetch
+    expect(await demanderDevisConstat(DEMANDE, f)).toEqual({ ok: false, code: 'indisponible' })
+  })
+
   it('image collée dans un champ : refusée sans requête ; réseau coupé : reseau', async () => {
     const f = reponseDe({ ok: true }, 201)
     expect(await demanderDevisConstat({ ...DEMANDE, dommages: SIGNATURE }, f)).toEqual({ ok: false, code: 'image_refusee' })

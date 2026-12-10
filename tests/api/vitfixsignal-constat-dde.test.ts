@@ -462,7 +462,7 @@ describe('lireConstatDdePageQr : ce que la page publique reçoit', () => {
 
   it('activé : nom et adresse du cabinet, accord du logo, couleurs et lien ; rien d’autre', async () => {
     Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE })
-    const page = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, couleurPrincipale: null, couleurAccent: null, lien: false }
+    const page = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, couleurPrincipale: null, couleurAccent: null, lien: false, devis: false }
     expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ ...page, logo: false })
     cabinet(CAB).constat_dde_logo_le = DATE
     expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ ...page, logo: true })
@@ -474,8 +474,27 @@ describe('lireConstatDdePageQr : ce que la page publique reçoit', () => {
     Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE, constat_dde_lien_active_le: DATE })
     baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
     expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({
-      cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, logo: false, couleurPrincipale: null, couleurAccent: null, lien: false,
+      cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, logo: false, couleurPrincipale: null, couleurAccent: null, lien: false, devis: false,
     })
+  })
+
+  // Revue finale de la branche (I2, décision 70) : la demande de devis est un interrupteur du SERVICE (variable serveur
+  // VITFIXSIGNAL_DEVIS_ACTIF, seule la valeur exacte « 1 » l'allume), pas un réglage du cabinet. Elle est lue à chaque
+  // page, hors de la mémoire du réglage.
+  it('devis : éteint sans la variable ou avec une autre valeur que « 1 » ; lu à chaque page, hors de la mémoire du réglage', async () => {
+    Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE })
+    try {
+      for (const valeur of ['', '0', 'true', '1 ']) {
+        vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', valeur)
+        expect(await lireConstatDdePageQr(CABINET, 'fr')).toMatchObject({ devis: false })
+      }
+      vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '1')
+      expect(await lireConstatDdePageQr(CABINET, 'fr')).toMatchObject({ devis: true, lien: false })
+      vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '')
+      expect(await lireConstatDdePageQr(CABINET, 'fr')).toMatchObject({ devis: false })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('page en portugais : rien, sans aucune lecture', async () => {

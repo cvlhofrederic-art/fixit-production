@@ -14,18 +14,17 @@
 // chaque erreur et chaque transaction par effacerJetonsNavigateurSentryQr : tout jeton de lien de diffusion (forme
 // fixe <32 hexadécimaux>.<64 hexadécimaux>), où qu'il soit, devient « [jeton] » ; le chemin de la page reste lisible.
 //
-// Constat Signal'Eau (plan du 09/12/2026, tâche 5, correction du tour 1) : le jeton d'un lien du constat ouvre, sans
-// compte, la lecture des réponses du résident et l'envoi de la partie invitée. Il est dans le CHEMIN des routes de
-// l'invité (/api/vitfixsignal/constat/liens/<jeton>/, …/<jeton>/reponse/) et de sa page (/<identifiant>/constat/<jeton>/) :
-// le segment de 64 hexadécimaux qui suit « /constat/liens/ » ou « /constat/ » devient « [jeton] », côté serveur comme côté
-// navigateur ; le reste du chemin reste lisible. Il est effacé AVANT le caviardage des numéros de téléphone (beforeSend du
-// serveur et du navigateur), qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
-// Serveur et edge : un événement d'une route de l'API du constat perd aussi request.data et request.cookies (réponses,
-// noms, signature), quelle que soit la version du SDK ; les autres routes gardent les leurs.
-// Vague de correction du lot 1 (10/12/2026) : le jeton a quitté les chemins. La page de l'invité le lit dans le FRAGMENT
-// de son adresse (/<identifiant>/constat/#<jeton>), que le SDK du navigateur joint à l'adresse de la page : il y est
-// effacé aussi. Ses routes (…/constat/liens/lire et …/constat/liens/reponse) le reçoivent dans leur CORPS, retiré comme
-// celui des autres routes du constat. L'effacement des chemins est gardé (défense en profondeur).
+// Constat Signal'Eau (plan du 09/12/2026, tâche 5 ; état du 10/12/2026) : le jeton d'un lien du constat (64
+// hexadécimaux) ouvre, sans compte, la lecture des réponses du résident et l'envoi de la partie invitée. Il n'est dans
+// aucun chemin : la page de l'invité le lit dans le FRAGMENT de son adresse (/<identifiant>/constat/#<jeton>), que le
+// SDK du navigateur joint à l'adresse de la page, et ses routes (…/constat/liens/lire, …/constat/liens/reponse) le
+// reçoivent dans leur CORPS. Deux protections, côté serveur comme côté navigateur : les 64 hexadécimaux qui suivent
+// « /constat/# » deviennent « [jeton] », ainsi que ceux qui suivent « /constat/liens/ » ou « /constat/ » (forme des
+// adresses d'avant le 10/12/2026, quand le jeton était dans le chemin : effacement gardé en défense en profondeur) ; le
+// reste de l'adresse reste lisible. Et, serveur et edge, un événement d'une route de l'API du constat perd request.data
+// et request.cookies (jeton, réponses, noms, signature), quelle que soit la version du SDK ; les autres routes gardent
+// les leurs. Le jeton est effacé AVANT le caviardage des numéros de téléphone (beforeSend du serveur et du navigateur),
+// qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
 //
 // Module pur, sans dépendance serveur : importé par sentry.server.config.ts, sentry.edge.config.ts (beforeSend et
 // beforeSendTransaction : effacerJetonsServeurSentryQr), instrumentation-client.ts (beforeBreadcrumb, beforeSend,

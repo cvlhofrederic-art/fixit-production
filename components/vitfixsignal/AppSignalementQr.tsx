@@ -171,6 +171,7 @@ export default function AppSignalementQr({
             preuve={preuveConstat}
             habillage={{ couleurPrincipale: constatDde.couleurPrincipale, couleurAccent: constatDde.couleurAccent }}
             lienActif={constatDde.lien}
+            devisActif={constatDde.devis}
             retour={confirmation ? 'confirmation' : 'signalement'}
             onRetour={() => { setConstatOuvert(false); setConstatEnCours(constatDdeCommence(jeton)); enHaut() }}
             onEfface={() => setConstatEnCours(false)}

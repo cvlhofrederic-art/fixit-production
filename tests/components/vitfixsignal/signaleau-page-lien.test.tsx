@@ -212,6 +212,19 @@ describe('ouverture du lien', () => {
     expect(bouton0.compareDocumentPosition(politique) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  // Revue finale de la branche (D1) : « numéro et rue » porte souvent l'adresse entière de l'immeuble (pré-remplie).
+  it('présentation, adresse entière dans « numéro et rue », code postal et ville remplis : « 75000 Paris » une seule fois', async () => {
+    reponses['liens/lire'] = ok({ ...LIEN_VOISIN, instantane: { ...INSTANTANE_VOISIN, s_adr: '12 rue Fictive, 75000 Paris' } })
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.intro.titre })
+    const demande = screen.getByText(remplir(TI.intro.demande, {
+      nom: NOM, date: remplir(T.lien.messageDate, { date: '08/12/2026' }),
+      adresse: remplir(T.lien.messageAdresse, { adresse: '12 rue Fictive, 75000 Paris' }), partie: 'B',
+    }))
+    expect((demande.textContent ?? '').split('75000 Paris')).toHaveLength(2)
+    expect(document.body.textContent ?? '').not.toContain('75000 Paris, 75000 Paris')
+  })
+
   it('cabinet sans contact ni politique valables : les droits sans adresse, aucun lien', async () => {
     reponses['liens/lire'] = ok({ ...LIEN_VOISIN, contact: null, politiqueUrl: null })
     ouvrir()

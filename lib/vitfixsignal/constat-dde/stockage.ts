@@ -171,7 +171,15 @@ function retirer(stockage: Storage, cle: string): boolean {
 function retirerConstat(stockage: Storage, cle: string, lienBrut: unknown, maintenant: number): void {
   if (!retirer(stockage, cle)) return
   const lien = lireLien(lienBrut)
-  if (lien && Date.parse(lien.expireLe) > maintenant) void Promise.resolve().then(() => annulerLienConstatQr(lien.id, lien.suivi))
+  if (lien) annulerAuMieux(lien, maintenant)
+}
+
+/**
+ * Annule au mieux, juste après (jamais pendant un rendu), un lien qui court encore et dont l'appareil perd la clé de
+ * suivi : sans réponse attendue, sans rien dire à l'écran.
+ */
+function annulerAuMieux(lien: LienBrouillonConstatDde, maintenant: number): void {
+  if (Date.parse(lien.expireLe) > maintenant) void Promise.resolve().then(() => annulerLienConstatQr(lien.id, lien.suivi))
 }
 
 /** Efface le constat de ce QR code de l'appareil. Faux si un stockage a refusé l'effacement. */
@@ -284,21 +292,32 @@ function evincerLesPlusAnciens(stockage: Storage, cle: string, maintenant: numbe
 }
 
 /**
+ * Ce qu'une réponse modifiée enregistre. La preuve et le lien ne se donnent que pour être POSÉS : ni l'un ni l'autre
+ * n'accepte `null`. Sans eux, ceux qui sont déjà gardés sur l'appareil restent (revue finale de la branche, I1) ; un
+ * lien ne s'oublie que par oublierLienConstatDde, qui le nomme, et une preuve qu'avec tout le constat (effacerConstatDde).
+ */
+export type BrouillonAEnregistrerConstatDde = Readonly<
+  Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'> & { preuve?: string; lien?: LienBrouillonConstatDde }
+>
+
+/**
  * Enregistre les réponses sur l'appareil après la MODIFICATION d'une réponse : c'est elle qui date le constat. Faux si
  * le navigateur refuse (stockage plein ou interdit).
+ * La preuve et le lien que l'appelant ne donne pas sont ceux du constat déjà gardé, relu ici (I1, deux onglets : la page
+ * qui enregistre peut ne pas connaître le lien créé depuis par une autre page ouverte sur le même constat ; son
+ * identifiant et sa clé de suivi ne vivent que là, et sans eux plus personne ne peut lire la réponse de l'invité ni
+ * annuler le lien). Un constat gardé périmé ou illisible ne donne rien (il est retiré, son lien annulé au mieux).
  */
-export function enregistrerBrouillonConstatDde(
-  brouillon: Readonly<Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'> & Partial<Pick<BrouillonConstatDde, 'preuve' | 'lien'>>>,
-  maintenant: number = Date.now(),
-): boolean {
+export function enregistrerBrouillonConstatDde(brouillon: BrouillonAEnregistrerConstatDde, maintenant: number = Date.now()): boolean {
   const stockage = stockageLocal()
   if (!stockage) return false
   try {
     const cle = cleBrouillonConstatDde(brouillon.jeton)
     evincerLesPlusAnciens(stockage, cle, maintenant)
+    const garde = lireCle(stockage, cle, maintenant)
     const contenu: BrouillonConstatDde = {
       format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: brouillon.jeton, etape: brouillon.etape, modifieLe: maintenant,
-      valeurs: sansSignatures(brouillon.valeurs), preuve: brouillon.preuve ?? null, lien: brouillon.lien ?? null,
+      valeurs: sansSignatures(brouillon.valeurs), preuve: brouillon.preuve ?? garde?.preuve ?? null, lien: brouillon.lien ?? garde?.lien ?? null,
     }
     stockage.setItem(cle, JSON.stringify(contenu))
     return true
@@ -332,7 +351,9 @@ export function garderPreuveConstatDde(jeton: string, preuve: string, maintenant
  * Change l'étape ou le lien du constat enregistré de ce QR code SANS toucher à sa date de modification. Vrai si c'est
  * écrit ; null sans constat enregistré (rien n'est créé) ; faux si le navigateur refuse l'écriture.
  */
-function modifierSansDater(jeton: string, champs: Partial<Pick<BrouillonConstatDde, 'etape' | 'lien'>>, maintenant: number): boolean | null {
+function modifierSansDater(
+  jeton: string, champs: Readonly<{ etape: number } | { lien: LienBrouillonConstatDde }>, maintenant: number,
+): boolean | null {
   const stockage = stockageLocal()
   if (!stockage) return false
   try {
@@ -340,6 +361,9 @@ function modifierSansDater(jeton: string, champs: Partial<Pick<BrouillonConstatD
     const brouillon = lireCle(stockage, cle, maintenant)
     if (!brouillon) return null
     stockage.setItem(cle, JSON.stringify({ ...brouillon, ...champs }))
+    // Lien écrit par-dessus un autre (page qui n'a pas su qu'une autre en avait créé un) : la clé de suivi du lien
+    // remplacé est perdue, il est annulé au mieux, comme celui d'un constat retiré de l'appareil.
+    if ('lien' in champs && brouillon.lien && brouillon.lien.id !== champs.lien.id) annulerAuMieux(brouillon.lien, maintenant)
     return true
   } catch {
     return false
@@ -356,12 +380,31 @@ export function enregistrerEtapeConstatDde(jeton: string, etape: number, mainten
 }
 
 /**
- * Garde le lien d'invitation de l'autre partie (créé), ou l'oublie (null : reprise faite après le PDF, annulation, lien
- * qui ne sert plus), SANS toucher à la date de modification : seule une réponse modifiée date le constat (plan
- * Signal'Eau, tâche 13). Sans constat enregistré, rien n'est créé : un lien ne peut pas être gardé (faux), l'oublier
- * réussit. Faux si le navigateur refuse l'écriture.
+ * Garde le lien d'invitation de l'autre partie, qui vient d'être créé, SANS toucher à la date de modification : seule
+ * une réponse modifiée date le constat (plan Signal'Eau, tâche 13). Sans constat enregistré, rien n'est créé : le lien
+ * ne peut pas être gardé (faux). Faux aussi si le navigateur refuse l'écriture. Un AUTRE lien déjà gardé là, qui court
+ * encore, est annulé au mieux : remplacé, plus personne ne pourrait lire sa réponse ni l'annuler (revue finale, I1).
  */
-export function enregistrerLienConstatDde(jeton: string, lien: LienBrouillonConstatDde | null, maintenant: number = Date.now()): boolean {
-  const ecrit = modifierSansDater(jeton, { lien }, maintenant)
-  return ecrit === true || (ecrit === null && lien === null)
+export function enregistrerLienConstatDde(jeton: string, lien: LienBrouillonConstatDde, maintenant: number = Date.now()): boolean {
+  return modifierSansDater(jeton, { lien }, maintenant) === true
+}
+
+/**
+ * Oublie VOLONTAIREMENT le lien `id` du constat de ce QR code (reprise faite après le PDF, annulation, lien expiré,
+ * nouveau constat), sans toucher à la date de modification. Seul ce lien est oublié : si le constat en garde un autre
+ * (créé depuis par une autre page ouverte sur le même constat), il reste, avec sa clé de suivi (revue finale, I1).
+ * Vrai si plus rien n'est à faire (lien oublié, autre lien, aucun lien, aucun constat) ; faux si le navigateur refuse
+ * l'écriture.
+ */
+export function oublierLienConstatDde(jeton: string, id: string, maintenant: number = Date.now()): boolean {
+  const stockage = stockageLocal()
+  if (!stockage) return false
+  try {
+    const cle = cleBrouillonConstatDde(jeton)
+    const brouillon = lireCle(stockage, cle, maintenant)
+    if (brouillon?.lien?.id === id) stockage.setItem(cle, JSON.stringify({ ...brouillon, lien: null }))
+    return true
+  } catch {
+    return false
+  }
 }

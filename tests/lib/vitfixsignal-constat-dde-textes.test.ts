@@ -66,7 +66,7 @@ describe('constat dégât des eaux : textes', () => {
   it('carte de reprise et lien en cours : jamais « sur ce téléphone seulement » ; ce qui est gardé en ligne, et jusqu’à quand', () => {
     expect(T.reprise.texte).toBe('Vos réponses sont enregistrées sur ce téléphone. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Si vous avez créé un lien pour l’autre partie, celles qu’elle peut lire sont aussi gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.')
     expect(T.lienEnCours.effacement).toBe('Le lien envoyé pour l’autre partie sera aussi annulé, et les réponses gardées en ligne effacées.')
-    expect(T.lienEnCours.annulationEchouee).toBe('Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable, et les réponses envoyées avec lui restent gardées en ligne, jusqu’au {echeance}.')
+    expect(T.lienEnCours.annulationEchouee).toBe('Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}, et les réponses envoyées avec lui restent gardées en ligne jusqu’au lendemain de cette date au plus tard.')
     for (const t of TOUS) expect(t).not.toMatch(/sur ce téléphone seulement/)
   })
 

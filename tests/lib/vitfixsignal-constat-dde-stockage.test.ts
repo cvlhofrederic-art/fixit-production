@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DUREE_CONSTAT_DDE_JOURS, NB_MAX_CONSTATS_DDE, PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, constatDdeCommence,
-  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde,
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde, oublierLienConstatDde,
   lireBrouillonConstatDde, purgerConstatDdePerime,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 
@@ -173,7 +173,7 @@ describe('constat dégât des eaux : enregistrement local', () => {
 
   it('lien du syndic : jeton null ; sans preuve ni lien, null pour les deux', () => {
     const syndic = { ...LIEN, role: 'syndic' as const, jeton: null }
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: VALEURS, preuve: null, lien: syndic }, T0)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: VALEURS, lien: syndic }, T0)
     expect(lireBrouillonConstatDde(JETON, T0)).toEqual(complet(JETON, 0, T0, VALEURS, null, syndic))
     enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 0, valeurs: VALEURS }, T0)
     expect(lireBrouillonConstatDde(AUTRE, T0)).toEqual(complet(AUTRE, 0, T0, VALEURS, null, null))
@@ -328,24 +328,104 @@ describe('constat Signal’Eau : lien d’invitation gardé sans dater le consta
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0)
     expect(enregistrerLienConstatDde(JETON, LIEN, T0 + JOUR)).toBe(true)
     expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN))
-    expect(enregistrerLienConstatDde(JETON, null, T0 + 2 * JOUR)).toBe(true)
+    expect(oublierLienConstatDde(JETON, ID_LIEN, T0 + 2 * JOUR)).toBe(true)
     expect(lireBrouillonConstatDde(JETON, T0 + 2 * JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, null))
   })
 
   it('aucun constat enregistré : un lien ne peut pas être gardé (faux, rien n’est créé) ; le retirer réussit', () => {
     expect(enregistrerLienConstatDde(JETON, LIEN, T0)).toBe(false)
     expect(clesOutil()).toEqual([])
-    expect(enregistrerLienConstatDde(JETON, null, T0)).toBe(true)
+    expect(oublierLienConstatDde(JETON, ID_LIEN, T0)).toBe(true)
     expect(clesOutil()).toEqual([])
+  })
+
+  // Revue finale de la branche (I1, deux onglets) : l'identifiant, la clé de suivi et le jeton d'un lien ne vivent que
+  // dans le brouillon. Un onglet resté ouvert, qui ne connaît pas le lien créé depuis par un autre, réécrivait le
+  // brouillon sans lui : plus personne ne pouvait lire la réponse de l'invité ni annuler le lien.
+  it('deux onglets : une réponse enregistrée sans lien ni preuve garde ceux qui sont déjà sur l’appareil', () => {
+    // Onglet A : constat commencé, sans preuve ni lien. Onglet B : la preuve arrive, puis le lien est créé.
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: COMMENCE }, T0)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0 + 1000)
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0 + 2000)).toBe(true)
+    // Onglet A, resté ouvert : une réponse modifiée y réenregistre le brouillon.
+    const suivantes = { ...COMMENCE, a_nom: 'Camille Exemple' }
+    expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: suivantes }, T0 + JOUR)).toBe(true)
+    const garde = lireBrouillonConstatDde(JETON, T0 + JOUR)
+    expect(garde).toEqual(complet(JETON, 2, T0 + JOUR, suivantes, PREUVE, LIEN))
+    expect(garde?.lien?.suivi).toBe(LIEN.suivi)
+  })
+
+  it('un lien ou une preuve donnés à l’enregistrement remplacent ceux qui sont gardés', () => {
+    const autreLien = { ...LIEN, id: 'autre-lien', suivi: 'f'.repeat(64) }
+    const autrePreuve = PREUVE.replace(/c{64}$/, 'd'.repeat(64))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: autrePreuve, lien: autreLien }, T0 + 1000)
+    expect(lireBrouillonConstatDde(JETON, T0 + 1000)).toEqual(complet(JETON, 3, T0 + 1000, COMMENCE, autrePreuve, autreLien))
+  })
+
+  it('oubli voulu d’un lien : celui qui est nommé seulement ; le lien créé depuis par un autre onglet reste', () => {
+    const autreLien = { ...LIEN, id: 'autre-lien', suivi: 'f'.repeat(64) }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: autreLien }, T0)
+    expect(oublierLienConstatDde(JETON, ID_LIEN, T0 + 1000)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + 1000)?.lien).toEqual(autreLien)
+    expect(oublierLienConstatDde(JETON, 'autre-lien', T0 + 2000)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + 2000)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, null))
+    // Oublié pour de bon : une réponse modifiée ensuite ne le fait pas revenir.
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE }, T0 + 3000)
+    expect(lireBrouillonConstatDde(JETON, T0 + 3000)?.lien).toBeNull()
+  })
+
+  // Un lien écrit par-dessus un autre (page qui n'a pas su qu'une autre en avait créé un) : la clé de suivi du premier
+  // serait perdue, sa réponse en ligne sans plus personne pour la lire. Il est annulé au mieux, comme le lien d'un
+  // constat retiré de l'appareil.
+  it('lien gardé par-dessus un autre lien encore valable : le lien remplacé est annulé au mieux, une fois ; le même lien regardé de nouveau, aucune requête', async () => {
+    const autreLien = { ...LIEN, id: '99999999-2222-4333-8444-555555555555', suivi: 'f'.repeat(64), jeton: 'a'.repeat(64) }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0)
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0 + 1000)).toBe(true)
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0 + 2000)).toBe(true)
+    await Promise.resolve()
+    expect(reseau).not.toHaveBeenCalled()
+    expect(enregistrerLienConstatDde(JETON, autreLien, T0 + 3000)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + 3000)?.lien).toEqual(autreLien)
+    await Promise.resolve()
+    expect(reseau.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['/api/vitfixsignal/constat/suivi', { id: ID_LIEN, suivi: LIEN.suivi, action: 'annuler' }],
+    ])
+  })
+
+  it('lien gardé par-dessus un lien déjà expiré, ou écriture refusée : aucune annulation', async () => {
+    const expire = { ...LIEN, expireLe: new Date(T0 + 500).toISOString() }
+    const autreLien = { ...LIEN, id: '99999999-2222-4333-8444-555555555555', suivi: 'f'.repeat(64) }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: expire }, T0)
+    expect(enregistrerLienConstatDde(JETON, autreLien, T0 + 1000)).toBe(true)
+    await Promise.resolve()
+    expect(reseau).not.toHaveBeenCalled()
+    const refus = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0 + 2000)).toBe(false)
+    refus.mockRestore()
+    await Promise.resolve()
+    expect(reseau).not.toHaveBeenCalled()
+    expect(lireBrouillonConstatDde(JETON, T0 + 2000)?.lien).toEqual(autreLien)
+  })
+
+  it('constat gardé périmé : son lien n’est pas repris par le constat qui le remplace', async () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, T0 + 31 * JOUR)
+    expect(lireBrouillonConstatDde(JETON, T0 + 31 * JOUR)).toEqual(complet(JETON, 0, T0 + 31 * JOUR, COMMENCE, null, null))
+    await Promise.resolve()
   })
 
   it('stockage refusé : faux, sans exception', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: COMMENCE }, T0)
     const ecrire = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
     expect(enregistrerLienConstatDde(JETON, LIEN, T0)).toBe(false)
-    expect(enregistrerLienConstatDde(JETON, null, T0)).toBe(false)
     ecrire.mockRestore()
     expect(lireBrouillonConstatDde(JETON, T0)?.lien).toBeNull()
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0)).toBe(true)
+    const refus = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+    expect(oublierLienConstatDde(JETON, ID_LIEN, T0)).toBe(false)
+    refus.mockRestore()
+    expect(lireBrouillonConstatDde(JETON, T0)?.lien).toEqual(LIEN)
   })
 
   // Tâche 14, correction du tour 2 (arbitrages 42 et 44) : l'empreinte des déclarations vues par l'invité, posée à la

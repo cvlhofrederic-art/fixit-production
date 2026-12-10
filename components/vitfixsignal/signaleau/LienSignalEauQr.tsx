@@ -42,7 +42,7 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
 import {
-  etapesSignalEau, partieAutre, partieResident, questionSignalEau, type PartieSignalEau, type ValeursSignalEau,
+  cpVilleDejaEcritsSignalEau, etapesSignalEau, partieAutre, partieResident, questionSignalEau, type PartieSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
@@ -61,9 +61,18 @@ const texte = (v: ValeursSignalEau, cle: string): string => {
   const valeur = v[cle]
   return typeof valeur === 'string' ? valeur.trim() : ''
 }
-/** Adresse du sinistre sur une ligne (v2 addrSinistre) : « numéro et rue, code postal ville ». */
-export const adresseSinistreSignalEau = (v: ValeursSignalEau): string =>
-  [texte(v, 's_adr'), [texte(v, 's_cp'), texte(v, 's_ville')].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+/**
+ * Adresse du sinistre sur une ligne (v2 addrSinistre) : « numéro et rue, code postal ville », sans répéter le code
+ * postal et la ville déjà écrits dans « numéro et rue », pré-rempli avec l'adresse entière de l'immeuble (revue finale
+ * de la branche, D1 : même contrôle que le PDF). Sert au message au voisin, à la page de l'invité et au devis.
+ */
+export function adresseSinistreSignalEau(v: ValeursSignalEau): string {
+  const rue = texte(v, 's_adr')
+  const cp = texte(v, 's_cp')
+  const ville = texte(v, 's_ville')
+  if (cpVilleDejaEcritsSignalEau(rue, cp, ville)) return rue
+  return [rue, [cp, ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+}
 
 /** Nom du résident, montré à la personne invitée. */
 const nomResident = (v: ValeursSignalEau): string => texte(v, `${partieResident(v).toLowerCase()}_nom`)

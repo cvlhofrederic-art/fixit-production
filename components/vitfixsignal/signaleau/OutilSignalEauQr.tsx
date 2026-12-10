@@ -52,8 +52,8 @@ import {
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
 import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import {
-  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde,
-  lireBrouillonConstatDde, type LienBrouillonConstatDde,
+  cleBrouillonConstatDde, effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde,
+  garderPreuveConstatDde, lireBrouillonConstatDde, oublierLienConstatDde, type LienBrouillonConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
@@ -84,6 +84,8 @@ export interface PropsOutilSignalEauQr {
   habillage: HabillageSignalEauQr
   /** Le cabinet a ouvert le lien d'invitation de l'autre partie. */
   lienActif: boolean
+  /** La demande de devis est allumée pour le service (interrupteur lu par la page serveur). */
+  devisActif: boolean
 }
 
 type Effacement = 'repos' | 'question' | 'fait' | 'incomplet'
@@ -150,6 +152,7 @@ export function copiePourLien(
 
 export default function OutilSignalEauQr({
   jeton, cabinetNom, cabinetAdresse, adresseImmeuble, logoAffiche, retour, onRetour, onEfface, preuve: preuveRecue, habillage, lienActif,
+  devisActif,
 }: Readonly<PropsOutilSignalEauQr>) {
   const idBase = useId()
   const jetons = { cabinet: cabinetNom, jours: JOURS_ANNONCES_CONSTAT_DDE }
@@ -201,6 +204,31 @@ export default function OutilSignalEauQr({
     if (preuveRecue !== null) garderPreuveConstatDde(jeton, preuveRecue)
   }, [jeton, preuveRecue])
 
+  // Autre page ouverte sur le même constat (revue finale de la branche, I1) : le navigateur annonce ici ce qu'elle
+  // écrit sur l'appareil. Cette page y prend ce qu'elle n'a pas, sans rien remplacer de ce qu'elle a : la preuve gardée ;
+  // le lien, si elle n'en suit aucun (elle le suit alors, au lieu de proposer d'en créer un second) ; et, tant qu'aucun
+  // constat n'est commencé ici, le constat entier, proposé à la reprise. Les réponses d'un constat commencé ici ne
+  // sont jamais changées.
+  useEffect(() => {
+    const cle = cleBrouillonConstatDde(jeton)
+    const suivre = (e: StorageEvent) => {
+      if (e.storageArea !== window.localStorage || e.key !== cle) return
+      const garde = lireBrouillonConstatDde(jeton)
+      if (!garde) return
+      if (origine === null) {
+        setValeurs(garde.valeurs)
+        setEtape(Math.min(Math.max(garde.etape, 0), DERNIERE))
+      }
+      if (garde.preuve !== null) setPreuveGardee(garde.preuve)
+      if (lienRef.current === null && garde.lien !== null) {
+        lienRef.current = garde.lien
+        setLien(garde.lien)
+      }
+    }
+    window.addEventListener('storage', suivre)
+    return () => window.removeEventListener('storage', suivre)
+  }, [jeton, origine])
+
   // Le titre de l'écran reçoit le focus à l'ouverture et à chaque changement d'écran ou d'étape (lecteurs d'écran,
   // clavier) et après un effacement ; la question « constat déjà en cours » aussi, quand elle paraît.
   useEffect(() => {
@@ -222,17 +250,24 @@ export default function OutilSignalEauQr({
   }, [effacement, nouveau])
 
   const enHaut = () => window.scrollTo({ top: 0 })
-  // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle).
+  // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle). Le lien n'est
+  // jamais écrit d'ici, et la preuve seulement si elle vient du dépôt fait sur cette page : ceux qui sont gardés sur
+  // l'appareil restent (revue finale, I1 : une autre page ouverte sur le même constat peut avoir créé le lien, ou reçu
+  // une preuve plus récente, depuis).
   const garder = (v: ValeursSignalEau, e: number) =>
-    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, preuve, lien: lienRef.current }))
+    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, ...(preuveRecue === null ? {} : { preuve: preuveRecue }) }))
   const poserLien = (l: LienBrouillonConstatDde | null) => {
     lienRef.current = l
     setLien(l)
   }
-  // Lien créé ou oublié : gardé avec le constat sans dater celui-ci (seule une réponse modifiée le date).
+  // Lien créé, ou oublié parce qu'il est fini (repris, annulé, expiré) : gardé avec le constat sans dater celui-ci
+  // (seule une réponse modifiée le date). L'oubli nomme le lien que cette page connaissait : un autre, créé ailleurs
+  // depuis, reste gardé.
   const changerLien = (l: LienBrouillonConstatDde | null) => {
+    const connu = lienRef.current
     poserLien(l)
-    setStockageRefuse(!enregistrerLienConstatDde(jeton, l))
+    if (l) setStockageRefuse(!enregistrerLienConstatDde(jeton, l))
+    else if (connu) setStockageRefuse(!oublierLienConstatDde(jeton, connu.id))
   }
   // Réponse de l'invité : elle remplace les réponses de sa partie ; sa signature reste dans la page, jamais gardée. Elle
   // n'est importée que si ce qu'il a lu (empreinte du lien, posée à sa création) est encore ce que dit le constat
@@ -247,16 +282,20 @@ export default function OutilSignalEauQr({
     setCopie(l ? { id: l.id, role: l.role, partie, signature: aJour ? 'importee' : 'anterieure', image: aJour ? signature : '' } : null)
     garder(suivantes, etape)
   }
-  /** Annule au serveur le lien en cours (s'il y en a un), puis `suite` ; un échec n'empêche pas `suite`, il est annoncé. */
-  const annulerLienPuis = async (suite: () => void) => {
-    const l = lienRef.current
+  /**
+   * Annule au serveur le lien en cours (s'il y en a un), puis `suite`, qui reçoit ce lien ; un échec n'empêche pas
+   * `suite`, il est annoncé. Le lien est celui gardé sur l'appareil, relu ici : une autre page ouverte sur le même
+   * constat peut l'avoir créé sans que celle-ci le sache (revue finale, I1) ; à défaut, celui que cette page connaît.
+   */
+  const annulerLienPuis = async (suite: (annule: LienBrouillonConstatDde | null) => void) => {
+    const l = lireBrouillonConstatDde(jeton)?.lien ?? lienRef.current
     let echec: string | null = null
     if (l) {
       setAnnulation('en_cours')
       const r = await suivreLienConstat(l.id, l.suivi, 'annuler')
       if (!r.ok) echec = l.expireLe
     }
-    suite()
+    suite(l)
     setAnnulation(echec === null ? 'repos' : { echec })
   }
   const annulationEnCours = annulation === 'en_cours'
@@ -299,9 +338,11 @@ export default function OutilSignalEauQr({
     enHaut()
   }
 
-  // Nouveau constat pour cette origine : des réponses de départ, sans lien ni signature ; la preuve reste.
-  const demarrer = (k: OrigineSignalEau) => {
+  // Nouveau constat pour cette origine : des réponses de départ, sans lien ni signature ; la preuve reste. `annule` :
+  // le lien de l'ancien constat, que la personne vient de faire annuler ; lui seul est oublié de l'appareil.
+  const demarrer = (k: OrigineSignalEau, annule: LienBrouillonConstatDde | null = null) => {
     const v = choisirOrigineSignalEau(initiales(), k)
+    if (annule) oublierLienConstatDde(jeton, annule.id)
     poserLien(null)
     setCopie(null)
     setValeurs(v)
@@ -442,7 +483,7 @@ export default function OutilSignalEauQr({
               </button>
               <button
                 type="button" className={bouton(styles.ghost)} disabled={annulationEnCours}
-                onClick={() => { void annulerLienPuis(() => demarrer(nouveau)) }}
+                onClick={() => { void annulerLienPuis((annule) => demarrer(nouveau, annule)) }}
               >
                 {T.nouveau.commencer}
               </button>
@@ -531,7 +572,7 @@ export default function OutilSignalEauQr({
         <>
           <RecapSignalEauQr etapes={etapes} valeurs={valeurs} signatures={signatures} onModifier={allerEtape} />
           <FinSignalEauQr
-            etapes={etapes} valeurs={valeurs} signatures={signatures} cabinetNom={cabinetNom} preuve={preuve} lienActif={lienActif}
+            etapes={etapes} valeurs={valeurs} signatures={signatures} cabinetNom={cabinetNom} preuve={preuve} lienActif={lienActif} devisActif={devisActif}
             lien={lien} onLien={changerLien} onReponse={reprendrePartie} dernierSuivi={dernierSuivi} copie={copieDuLien}
           />
         </>

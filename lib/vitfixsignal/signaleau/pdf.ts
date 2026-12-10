@@ -13,7 +13,7 @@ import {
   CASES_CONSTAT_DDE, DECALAGE_B_CONSTAT_DDE, ecrireOperationsConstatDde,
   type DocumentConstatDde, type OperationConstatDde, type SignaturesConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/pdf'
-import type { PartieSignalEau, ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { cpVilleDejaEcritsSignalEau, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Texte à écrire et question d'où il vient. */
 interface Reponse { texte: string; cle: string }
@@ -30,38 +30,16 @@ function joindre(separateur: string, ...morceaux: readonly Reponse[]): Reponse {
   return { texte: ecrits.map((m) => m.texte).join(separateur), cle: ecrits[0]?.cle ?? '' }
 }
 
-/** Mots d'un texte, sans casse ; la ponctuation sépare, le trait d'union et l'apostrophe restent dans le mot. */
-const mots = (texte: string): string[] => texte.toLocaleLowerCase('fr').split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean)
-
-/** `morceau` (un ou plusieurs mots) est écrit dans `texte`, par mots entiers et à la suite. */
-function motsEcrits(texte: readonly string[], morceau: string): boolean {
-  const cherches = mots(morceau)
-  if (cherches.length === 0) return false
-  for (let i = 0; i + cherches.length <= texte.length; i++) {
-    if (cherches.every((m, j) => texte[i + j] === m)) return true
-  }
-  return false
-}
-
-/**
- * Code postal (et ville, s'il y en a une) déjà écrits dans « numéro et rue », par mots entiers : c'est l'adresse
- * entière de l'immeuble, pré-remplie là (tâche 12). Le code postal est exigé : une ville seule peut être le nom de la
- * rue (« rue de Paris »).
- */
-function cpVilleDejaEcrits(rue: string, cp: string, ville: string): boolean {
-  const r = mots(rue)
-  return cp !== '' && motsEcrits(r, cp) && (ville === '' || motsEcrits(r, ville))
-}
-
 /**
  * Adresse du sinistre (v2 addrSinistre) : « numéro et rue, code postal ville », sans séparateur pour une partie vide,
- * sans répéter le code postal et la ville déjà écrits dans « numéro et rue ».
+ * sans répéter le code postal et la ville déjà écrits dans « numéro et rue » (contrôle du modèle, le même que celui des
+ * écrans : message au voisin, page de l'invité, devis).
  */
 function adresseSinistre(v: ValeursSignalEau): Reponse {
   const rue = reponse(v, 's_adr')
   const cp = reponse(v, 's_cp')
   const ville = reponse(v, 's_ville')
-  if (cpVilleDejaEcrits(rue.texte, cp.texte, ville.texte)) return rue
+  if (cpVilleDejaEcritsSignalEau(rue.texte, cp.texte, ville.texte)) return rue
   return joindre(', ', rue, joindre(' ', cp, ville))
 }
 

@@ -45,10 +45,11 @@ export const TEXTES_CONSTAT_DDE = {
    */
   lienEnCours: {
     // Relecture juridique de la tâche 16 (m2) : l'annulation efface ce qui est gardé en ligne ; après un échec, tout y
-    // reste jusqu'à l'échéance (la clé de suivi est perdue avec les réponses).
+    // reste jusqu'à l'échéance (la clé de suivi est perdue avec les réponses). Revue finale de la branche : le lien
+    // s'ouvre jusqu'à {echeance}, mais sa ligne n'est supprimée qu'au nettoyage quotidien qui suit, d'où « lendemain ».
     effacement: 'Le lien envoyé pour l’autre partie sera aussi annulé, et les réponses gardées en ligne effacées.',
     annulation: 'Annulation du lien en cours…',
-    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable, et les réponses envoyées avec lui restent gardées en ligne, jusqu’au {echeance}.',
+    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}, et les réponses envoyées avec lui restent gardées en ligne jusqu’au lendemain de cette date au plus tard.',
   },
   /** Page d'aide, avant les questions. */
   aide: {

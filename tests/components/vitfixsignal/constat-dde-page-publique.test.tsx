@@ -47,6 +47,7 @@ const AUTRE_SINISTRE = 'Incendie ou autre sinistre (bris de glace, tempête…)'
 const COPRO = { nom: 'Résidence Les Tilleuls', adresse: '12 rue Fictive, 75000 Paris' }
 const CONSTAT = {
   cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: false, couleurPrincipale: null, couleurAccent: null, lien: false,
+  devis: false,
 }
 const LOGO = { src: '/api/vitfixsignal/logo/cabinet-exemple/?v=0123456789abcdef', alt: 'Cabinet Exemple', largeur: 800, hauteur: 296 }
 const DESCRIPTION = 'Fuite sous l’évier de la cuisine depuis ce matin'
@@ -576,6 +577,30 @@ describe('enregistrement sur l’appareil et effacement', () => {
     await screen.findAllByRole('heading', { name: tq.titre })
     expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
   })
+})
+
+// Revue finale de la branche (I2, décision 70) : la demande de devis est derrière un interrupteur du service, lu par la
+// page serveur et passé par les props jusqu'à l'écran de fin.
+describe('demande de devis : interrupteur du service', () => {
+  /** Constat resté au récapitulatif, dommages déclarés par le résident, preuve de signalement valable gardée. */
+  async function auRecapAvecDommages(devis: boolean) {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...COMMENCE, s_adr: COPRO.adresse, a_nom: 'Camille Exemple', a_dom: 'oui' }, preuve: PREUVE })
+    rendre({ constat: { ...CONSTAT, devis } })
+    fireEvent.click(await screen.findByRole('button', { name: T.reprise.reprendre }))
+    await screen.findByRole('heading', { name: ACCUEIL_OUTIL }, { timeout: 20_000 })
+    fireEvent.click(screen.getByRole('button', { name: TS.accueil.reprendre }))
+    await titreEtape(RECAP)
+  }
+
+  it('éteint (valeur par défaut du service) : la carte « Demander un devis » n’est pas proposée', async () => {
+    await auRecapAvecDommages(false)
+    expect(screen.queryByRole('button', { name: TS.devis.ouvrir })).toBeNull()
+  }, 60_000)
+
+  it('allumé : la carte est proposée, comme avant', async () => {
+    await auRecapAvecDommages(true)
+    expect(screen.getByRole('button', { name: TS.devis.ouvrir })).toBeInTheDocument()
+  }, 60_000)
 })
 
 describe('logo du cabinet sur la page du constat', () => {

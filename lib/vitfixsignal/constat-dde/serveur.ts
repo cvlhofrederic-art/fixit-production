@@ -19,6 +19,7 @@
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { TABLE_CABINETS_QR, colonneInconnue, structureAbsenteQr, type ErreurBase } from '@/lib/vitfixsignal/serveur'
+import { devisConstatActifQr } from '@/lib/vitfixsignal/variables'
 import {
   COLONNES_CONSTAT_DDE_QR, COLONNES_CONTACT_CABINET_QR, COLONNES_SIGNALEAU_QR, contactCabinetDepuisLigneQr, manqueLienConstatQr,
   reglageConstatDdeDepuisLigneQr, type ConstatDdePageQr, type ManqueLienConstatQr, type ReglageConstatDdeQr,
@@ -119,6 +120,8 @@ export async function lireManqueLienConstatDdeQr(
  * Page publique du QR code : la proposition du constat pour ce cabinet, ou null — page qui n'est pas en français (sans
  * lecture), proposition inactive, cabinet sans nom, migration absente (repli journalisé une fois), erreur de la base
  * (code seul) ou exception (nom seul). Ne lève jamais.
+ * `devis` n'est pas un réglage du cabinet : c'est l'interrupteur du service, lu ici à chaque page (la page du QR code
+ * est rendue à la requête), hors de la mémoire du réglage.
  */
 export async function lireConstatDdePageQr(cabinet: Readonly<{ id: string; nom: string | null }>, langue: string): Promise<ConstatDdePageQr | null> {
   if (langue !== 'fr') return null
@@ -133,7 +136,7 @@ export async function lireConstatDdePageQr(cabinet: Readonly<{ id: string; nom: 
     const nom = (cabinet.nom ?? '').trim()
     if (!lecture.reglage?.active || !nom) return null
     const { adresse, logo, couleurPrincipale, couleurAccent, lien } = lecture.reglage
-    return { cabinetNom: nom, cabinetAdresse: adresse, logo, couleurPrincipale, couleurAccent, lien }
+    return { cabinetNom: nom, cabinetAdresse: adresse, logo, couleurPrincipale, couleurAccent, lien, devis: devisConstatActifQr() }
   } catch (e: unknown) {
     logger.warn(`${CONTEXTE} ${operation} non lu (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
     return null

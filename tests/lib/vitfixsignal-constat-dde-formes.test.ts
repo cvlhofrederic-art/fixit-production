@@ -141,6 +141,25 @@ describe('règles en double : une seule copie', () => {
     }
   })
 
+  // Revue finale de la branche (D1) : le message au voisin, la page de l'invité et le devis écrivaient l'adresse du
+  // sinistre sans le contrôle du PDF, et répétaient le code postal et la ville déjà écrits dans « numéro et rue ».
+  it('« code postal et ville déjà écrits dans numéro et rue » : écrit dans le modèle Signal’Eau seulement, repris par le PDF et par les écrans', () => {
+    const modeleSignalEau = source('lib/vitfixsignal/signaleau/modele.ts')
+    expect(modeleSignalEau.split('export function cpVilleDejaEcritsSignalEau(')).toHaveLength(2)
+    for (const chemin of ['lib/vitfixsignal/signaleau/pdf.ts', 'components/vitfixsignal/signaleau/LienSignalEauQr.tsx']) {
+      const texte = source(chemin)
+      for (const copie of ['function cpVilleDejaEcrits', 'function motsEcrits', 'const mots = ', '.toLocaleLowerCase(']) expect(texte).not.toContain(copie)
+      expect(texte).toContain('cpVilleDejaEcritsSignalEau(')
+    }
+    // Les deux autres écrans passent par la fonction de LienSignalEauQr, sans composer l'adresse eux-mêmes.
+    for (const chemin of ['components/vitfixsignal/signaleau/PageLienSignalEauQr.tsx', 'components/vitfixsignal/signaleau/DevisSignalEauQr.tsx']) {
+      const texte = source(chemin)
+      expect(texte).toContain('adresseSinistreSignalEau(')
+      expect(texte).not.toContain("'s_cp'")
+      expect(texte).not.toContain('s_ville')
+    }
+  })
+
   it('« une ligne de texte saisie » : composée dans liens.ts seulement (texteUneLigneQr), reprise par le devis', () => {
     const composition = 'UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v)'
     expect(source('lib/vitfixsignal/constat-dde/liens.ts').split(composition)).toHaveLength(2)

@@ -169,12 +169,16 @@ export async function suivreLienConstat(
   return reponse.success ? { ok: true, etat, reponse: reponse.data } : echec('serveur')
 }
 
-/** Demande de devis à Vitfix ; 201 → ok. */
+/**
+ * Demande de devis à Vitfix ; 201 → ok. 404 : le devis est éteint pour le service (interrupteur de la route), alors que
+ * la page, ouverte avant, propose encore la carte : « indisponible », pas « introuvable » (phrase d'un lien).
+ */
 export async function demanderDevisConstat(demande: Readonly<DemandeDevisEnvoyeeQr>, fetchImpl: Fetch = fetch): Promise<ResultatEnvoiConstat> {
   if (porteImage({ ...demande, preuve: '' })) return echec('image_refusee')
   const r = await poster('devis', demande, fetchImpl)
   if (!r) return echec('reseau')
-  return r.status === 201 ? { ok: true } : echec(codeEchec(r))
+  if (r.status === 201) return { ok: true }
+  return echec(r.status === 404 ? 'indisponible' : codeEchec(r))
 }
 
 /** Lecture d'un lien par l'invité, depuis la page de `identifiant` (son chemin) ; réponse d'une autre forme : serveur. */

@@ -17,6 +17,9 @@
 // Tour 2 du lot 1 (10/12/2026) : le plafond global est LU avant l'envoi et décompté seulement une fois l'e-mail parti
 // (un envoi refusé ne l'entame pas) ; plafond de la copropriété ou du service atteint : avertissement à Sentry, le nom
 // du plafond seul ; en production sans stockage partagé des débits : 503 indisponible, rien lu ni envoyé.
+// Revue finale de la branche (I2, décision 70) : le devis est derrière un interrupteur du service, éteint par défaut.
+// Variable serveur VITFIXSIGNAL_DEVIS_ACTIF : seule la valeur exacte « 1 » l'allume ; sans elle, 404 sans corps, comme
+// une route absente, avant toute limite, toute lecture du corps ou de la base et tout envoi.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -63,6 +66,7 @@ const { MIGRATION_CONSTAT_DDE_QR, reinitialiserReplisConstatDdeQr } = await impo
 const { signerPreuveConstatQr } = await import('@/lib/vitfixsignal/constat-dde/preuve')
 const { reinitialiserPlafondsConstatQr } = await import('@/lib/vitfixsignal/constat-dde/plafonds')
 const { ANCIENS_NOMS_VARIABLES_QR } = await import('@/lib/vitfixsignal/ancien-nom')
+const { VARIABLE_DEVIS_CONSTAT_QR, devisConstatActifQr } = await import('@/lib/vitfixsignal/variables')
 const Sentry = await import('@sentry/nextjs')
 
 const CHEMIN = '/api/vitfixsignal/constat/devis'
@@ -151,6 +155,8 @@ beforeEach(async () => {
   vi.unstubAllEnvs()
   vi.stubEnv('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', CLE)
   vi.stubEnv(ANCIENS_NOMS_VARIABLES_QR.VITFIXSIGNAL_CLE_LIENS_DIFFUSION, '')
+  // Devis allumé pour tous les cas ci-dessous ; l'interrupteur éteint a son bloc, en fin de fichier.
+  vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '1')
   const t = baseQr.etat.tables
   t.signalements_qr_cabinets = [{
     id: CAB, nom: 'Cabinet Exemple', identifiant: 'cabinet-exemple', langue: 'fr',
@@ -662,5 +668,84 @@ describe('POST …/constat/devis : plafond global après l’envoi, alertes, sto
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
     expect((await demander()).status).toBe(201)
     expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+})
+
+// Revue finale de la branche (I2, décision 70 du coordinateur) : tant que la demande de devis n'est pas décidée, elle
+// est éteinte pour tout le service. Ce n'est pas un réglage de cabinet.
+describe('POST …/constat/devis : interrupteur du service (VITFIXSIGNAL_DEVIS_ACTIF)', () => {
+  /** Rien n'a été lu, compté ni envoyé. */
+  const rienFait = () => {
+    expect(limiteur.appels).toEqual([])
+    expect(limiteur.lectures).toEqual([])
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(baseQr.etat.ecritures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.emailsSimples).toEqual([])
+  }
+
+  it('le nom de la variable ; seule la valeur exacte « 1 » allume le devis', () => {
+    expect(VARIABLE_DEVIS_CONSTAT_QR).toBe('VITFIXSIGNAL_DEVIS_ACTIF')
+    expect(devisConstatActifQr({ VITFIXSIGNAL_DEVIS_ACTIF: '1' })).toBe(true)
+    for (const valeur of [undefined, '', '0', 'true', 'oui', 'on', '01', '1 ', ' 1', '1\n', '11', 'TRUE']) {
+      expect(devisConstatActifQr({ VITFIXSIGNAL_DEVIS_ACTIF: valeur })).toBe(false)
+    }
+    expect(devisConstatActifQr({})).toBe(false)
+  })
+
+  it('variable absente → 404 sans corps ni détail, jamais en cache ; rien lu, compté ni envoyé', async () => {
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '')
+    baseQr.etat.lectures = []
+    const res = await demander()
+    expect(res.status).toBe(404)
+    expect(await res.text()).toBe('')
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    rienFait()
+    // Ni journal (une route absente n'en écrit pas), ni donnée du résident.
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+    expect(simulQr.logger.warn).not.toHaveBeenCalled()
+    const journal = texteJournalServeurQr()
+    for (const donnee of DONNEES_RESIDENT) expect(journal).not.toContain(donnee)
+  })
+
+  it.each(['0', 'true', 'oui', '1 ', ' 1', '01'])('valeur « %s » → 404 : le devis reste éteint', async (valeur) => {
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', valeur)
+    baseQr.etat.lectures = []
+    expect((await demander()).status).toBe(404)
+    rienFait()
+  })
+
+  it('éteint : le corps n’est pas lu (envoi par morceaux, corps intact), même au-delà de 16 Kio', async () => {
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '')
+    const { requete, morceauxTires } = requeteParMorceaux(JSON.stringify(corps({ dommages: 'x'.repeat(64 * 1024) })))
+    const res = await POST(requete)
+    expect(res.status).toBe(404)
+    expect(await res.text()).toBe('')
+    // Le flux prépare de lui-même un morceau d'avance à sa création ; la route n'en demande aucun (5 morceaux à lire).
+    expect(requete.bodyUsed).toBe(false)
+    expect(morceauxTires()).toBeLessThanOrEqual(1)
+    rienFait()
+  })
+
+  it('éteint, en production sans stockage partagé des débits : 404 quand même, pas 503 (rien ne distingue la route d’une route absente)', async () => {
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '')
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
+    baseQr.etat.lectures = []
+    const res = await demander()
+    expect(res.status).toBe(404)
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+    rienFait()
+  })
+
+  it('la variable est lue à chaque requête : éteinte puis allumée sans recharger la route → 404 puis 201', async () => {
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '')
+    expect((await demander()).status).toBe(404)
+    vi.stubEnv('VITFIXSIGNAL_DEVIS_ACTIF', '1')
+    const res = await demander()
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(messagesEnvoyesQr()).toHaveLength(1)
   })
 })

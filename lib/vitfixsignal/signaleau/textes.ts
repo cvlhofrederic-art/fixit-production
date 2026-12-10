@@ -99,7 +99,7 @@ export const TEXTES_SIGNALEAU = {
         'L’outil prépare un document sur votre téléphone. Il n’envoie vos réponses que si vous le demandez : en créant un lien pour l’autre partie, en invitant {cabinet} à remplir sa partie, ou en demandant un devis. Tant qu’un lien est en cours, il vérifie de lui-même si l’autre partie a répondu, sans envoyer vos réponses. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
         // Relecture juridique de la tâche 16 (I1) : avec un lien, les réponses lues par l'autre partie sont aussi en ligne.
         // Correction du tour 1 : ce qui part est dit pour chaque envoi ; la ligne d'un lien expiré n'est supprimée qu'à la
-        // purge quotidienne qui suit, d'où « au lendemain de son expiration ».
+        // purge quotidienne qui suit, d'où « au plus tard jusqu'au lendemain de son expiration ».
         'Avec un lien, seules les réponses que l’autre partie doit lire sont envoyées ; avec une demande de devis, seules celles du formulaire. Les réponses envoyées pour un lien sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
         // m4 : « Il ne le vérifie pas » suivait la phrase sur l'invitation du cabinet, qui, invité, lit avant de signer.
         '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie. Dans tous les cas, il ne vérifie pas ce que vous déclarez. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
@@ -251,18 +251,20 @@ export const TEXTES_SIGNALEAU = {
     signatureAnterieure: 'La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien.',
     /**
      * Suite des trois notes ci-dessus. Lien en cours : il faut l'annuler avant d'en créer un autre, et la première
-     * réponse, signature comprise, reste gardée en ligne jusque-là ({echeance} : la fin du lien). Cabinet invité : une
+     * réponse, signature comprise, reste gardée en ligne jusque-là, et au plus tard jusqu'au lendemain de {echeance},
+     * la fin du lien (revue finale de la branche : la ligne d'un lien expiré n'est supprimée qu'au nettoyage quotidien
+     * qui suit, comme le disent déjà sections et lien.partage). Cabinet invité : une
      * seule invitation par signalement, annulée comprise (refus syndic_deja_invite) : il ne reste que le papier.
      * « SansLien » : le lien a été annulé depuis. « Papier » (correction du tour 1) : aucun nouveau lien ne peut être
      * créé (réglage du cabinet, preuve du signalement) ; sinon la limite du signalement est dite, que l'écran ne connaît
      * pas d'avance (refus trop_de_liens).
      */
     signerDeNouveau: {
-      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
-      syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au lendemain du {echeance} au plus tard.',
+      syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au lendemain du {echeance} au plus tard.',
       voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif (trois liens au plus par signalement).',
       syndicSansLien: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement.',
-      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au lendemain du {echeance} au plus tard.',
       voisinSansLienPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé.',
     },
     ferme: 'Le PDF téléchargé porte la partie {partie} et sa signature. Le lien est fermé : la réponse n’est plus gardée en ligne.',

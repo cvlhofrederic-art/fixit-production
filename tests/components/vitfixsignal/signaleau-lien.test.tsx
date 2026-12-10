@@ -26,10 +26,12 @@ vi.mock('@/lib/vitfixsignal/signaleau/pdf', async (importOriginal) => ({
 
 import { remplir } from '@/lib/coproprietaire/textes'
 import OutilSignalEauQr, { copiePourLien } from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
-import { INTERVALLE_SUIVI_LIEN_MS, dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
+import { INTERVALLE_SUIVI_LIEN_MS, adresseSinistreSignalEau, dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
 import { empreintePourLien } from '@/lib/vitfixsignal/constat-dde/liens'
-import { enregistrerBrouillonConstatDde, lireBrouillonConstatDde, type LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
+import {
+  cleBrouillonConstatDde, enregistrerBrouillonConstatDde, enregistrerLienConstatDde, lireBrouillonConstatDde, type LienBrouillonConstatDde,
+} from '@/lib/vitfixsignal/constat-dde/stockage'
 import { ORIGINES_SIGNALEAU, etapesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
@@ -82,14 +84,14 @@ function rendre(sur: Partial<Props> = {}) {
     <OutilSignalEauQr
       jeton={JETON} cabinetNom={CABINET} cabinetAdresse="1 place Fictive, 75000 Paris" adresseImmeuble={ADRESSE}
       logoAffiche={false} retour="confirmation" onRetour={vi.fn()} onEfface={vi.fn()}
-      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif {...sur}
+      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif devisActif {...sur}
     />,
   )
 }
 
 /** Constat resté au récapitulatif, avec une preuve valable gardée, repris depuis l'accueil de l'outil. */
 function auRecap(valeurs: ValeursSignalEau = VOISIN, lien: LienBrouillonConstatDde | null = null, sur: Partial<Props> = {}) {
-  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs, preuve: PREUVE, lien })
+  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs, preuve: PREUVE, ...(lien ? { lien } : {}) })
   rendre(sur)
   fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
 }
@@ -218,6 +220,34 @@ describe('lien de l’autre partie : création', () => {
     expect(screen.getByText(remplir(T.lien.dates, {
       cree: dateHeureLienSignalEau(brouillon?.lien?.creeLe ?? ''), echeance: dateHeureLienSignalEau(brouillon?.lien?.expireLe ?? ''),
     }))).toBeInTheDocument()
+  })
+
+  // Revue finale de la branche (D1) : « numéro et rue » est pré-rempli avec l'adresse ENTIÈRE de l'immeuble ; le code
+  // postal et la ville saisis ensuite ne sont pas répétés (même contrôle que le PDF, une seule fonction).
+  it('adresse du sinistre sur une ligne : code postal et ville déjà écrits dans « numéro et rue » jamais répétés', () => {
+    const entiere = '12 rue Fictive, 75000 Paris'
+    expect(adresseSinistreSignalEau({ s_adr: entiere, s_cp: '75000', s_ville: 'Paris' })).toBe(entiere)
+    expect(adresseSinistreSignalEau({ s_adr: ` ${entiere} `, s_cp: ' 75000 ', s_ville: 'PARIS' })).toBe(entiere)
+    expect(adresseSinistreSignalEau({ s_adr: entiere, s_cp: '75000' })).toBe(entiere)
+    // Comme avant : parties vides sans séparateur, code postal et ville ajoutés quand ils manquent.
+    expect(adresseSinistreSignalEau({ s_adr: '12 rue Fictive', s_cp: '75000', s_ville: 'Paris' })).toBe(entiere)
+    expect(adresseSinistreSignalEau({ s_adr: '12 rue Fictive' })).toBe('12 rue Fictive')
+    expect(adresseSinistreSignalEau({ s_cp: '75000', s_ville: 'Paris' })).toBe('75000 Paris')
+    expect(adresseSinistreSignalEau({})).toBe('')
+    // Une ville seule peut être le nom de la rue ; le code postal d'une autre ville n'est pas « déjà écrit ».
+    expect(adresseSinistreSignalEau({ s_adr: '12 rue de Paris', s_cp: '75001', s_ville: 'Paris' })).toBe('12 rue de Paris, 75001 Paris')
+    expect(adresseSinistreSignalEau({ s_adr: entiere, s_cp: '69000', s_ville: 'Lyon' })).toBe(`${entiere}, 69000 Lyon`)
+  })
+
+  it('message au voisin, adresse entière dans « numéro et rue », code postal et ville remplis : « 75000 Paris » une seule fois', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI, expireLe: '2027-01-05T08:59:00.000Z' }, 201) }
+    auRecap({ ...VOISIN, s_adr: '12 rue Fictive, 75000 Paris', s_cp: '75000', s_ville: 'Paris' })
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    const message = screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement
+    expect(message.value).toContain('dégât des eaux du 08/12/2026 (12 rue Fictive, 75000 Paris) et vous propose')
+    expect(message.value.split('75000 Paris')).toHaveLength(2)
   })
 
   it('échéance absente de la réponse (page ouverte avant la mise en ligne) : estimée sur l’horloge du téléphone, 30 jours moins une heure', async () => {
@@ -636,18 +666,27 @@ describe('lien de l’autre partie : suivi et reprise', () => {
   // cours à annuler d'abord ; une seule invitation du cabinet par signalement), et la première réponse reste en ligne.
   it('signature à refaire : comment, selon le rôle du lien et selon qu’il est encore en cours ; la première réponse reste en ligne jusqu’à l’annulation', () => {
     expect(T.lien.signerDeNouveau).toEqual({
-      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
-      syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au lendemain du {echeance} au plus tard.',
+      syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au lendemain du {echeance} au plus tard.',
       voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif (trois liens au plus par signalement).',
       syndicSansLien: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement.',
       // Correction du tour 1 : aucun nouveau lien ne peut être créé (lien éteint par le cabinet, preuve expirée).
-      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au lendemain du {echeance} au plus tard.',
       voisinSansLienPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé.',
     })
     expect(T.lien.annulerQuestionSignature).toBe('Annuler le lien ? La première réponse de la partie {partie}, gardée en ligne, sera effacée. Ce qu’elle a répondu reste dans votre constat.')
     for (const t of [T.lien.signatureRetiree, T.lien.signatureRetireeParVous, T.lien.signatureAnterieure, ...Object.values(T.lien.signerDeNouveau)]) {
       expect(t).not.toMatch(/par un nouveau lien/)
     }
+  })
+
+  // Revue finale de la branche : la ligne d'un lien expiré n'est supprimée qu'au nettoyage quotidien qui suit. La durée
+  // de garde annoncée est donc partout « au plus tard le lendemain de l'expiration », jamais l'échéance elle-même.
+  it('durée de garde en ligne : aucune phrase ne l’arrête à l’échéance du lien', () => {
+    const phrases = [...Object.values(T.lien.signerDeNouveau), T.lien.annulationEchouee, TC.lienEnCours.annulationEchouee, T.lien.partage.voisin, T.lien.partage.syndic]
+    for (const t of phrases) expect(t).not.toMatch(/gardées? en ligne,? jusqu’au \{echeance\}/)
+    for (const t of phrases.filter((p) => /gardées? en ligne/.test(p))) expect(t).toMatch(/lendemain/)
+    expect(T.lien.annulationEchouee).toBe(TC.lienEnCours.annulationEchouee)
   })
 
   it('textes d’avant la création du lien (I2, I5, I8, I10) et de son annulation (m1)', () => {
@@ -824,6 +863,148 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
     expect(envois('suivi').at(-1)).toEqual({ id: ID, suivi: SUIVI, action: 'annuler' })
     expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+})
+
+// Revue finale de la branche (I1) : le lien et sa clé de suivi ne vivent que dans le brouillon gardé sur l'appareil. Un
+// onglet resté ouvert ne connaît pas le lien créé depuis par un autre ; il ne doit ni l'écraser, ni le laisser ouvert
+// quand il efface tout.
+describe('deux onglets sur le même constat', () => {
+  const NOM = 'Nom et prénom'
+  /** L'onglet A est ouvert sur un constat sans lien ; l'onglet B, lui, crée le lien (écrit sur l'appareil). */
+  function ongletAPuisLienCreeAilleurs() {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: PREUVE })
+    rendre()
+    fireEvent.click(bouton(T.accueil.reprendre))
+    expect(enregistrerLienConstatDde(JETON, LIEN_VOISIN)).toBe(true)
+  }
+
+  it('l’onglet B crée un lien, puis l’onglet A change une réponse : le lien et sa clé de suivi restent sur l’appareil', () => {
+    ongletAPuisLienCreeAilleurs()
+    allerA(ETAPES.findIndex((e) => e.cle === 'a_identite'))
+    fireEvent.change(screen.getByLabelText(NOM), { target: { value: 'Camille Exemple-Autre' } })
+    const garde = lireBrouillonConstatDde(JETON)
+    expect(garde?.valeurs.a_nom).toBe('Camille Exemple-Autre')
+    expect(garde?.lien).toEqual(LIEN_VOISIN)
+    expect(garde?.lien?.suivi).toBe(SUIVI)
+    expect(garde?.preuve).toBe(PREUVE)
+    expect(reseau).not.toHaveBeenCalled()
+  })
+
+  it('preuve reçue par l’onglet B seulement : une réponse changée dans l’onglet A ne l’efface pas', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN })
+    rendre()
+    fireEvent.click(bouton(T.accueil.reprendre))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: PREUVE })
+    allerA(ETAPES.findIndex((e) => e.cle === 'a_identite'))
+    fireEvent.change(screen.getByLabelText(NOM), { target: { value: 'Camille Exemple-Autre' } })
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
+  })
+
+  it('preuve plus récente écrite par l’onglet B : l’onglet A, ouvert avec l’ancienne, ne la remplace pas', () => {
+    const recente = PREUVE.replace(/a{64}$/, 'b'.repeat(64))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: PREUVE })
+    rendre()
+    fireEvent.click(bouton(T.accueil.reprendre))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: recente })
+    allerA(ETAPES.findIndex((e) => e.cle === 'a_identite'))
+    fireEvent.change(screen.getByLabelText(NOM), { target: { value: 'Camille Exemple-Autre' } })
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(recente)
+  })
+
+  /** Ce que le navigateur annonce aux AUTRES pages quand une page écrit le constat (jsdom ne le fait pas de lui-même). */
+  const annoncerEcriture = (cle: string | null = cleBrouillonConstatDde(JETON)) =>
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: cle, storageArea: window.localStorage })) })
+
+  it('l’onglet B crée un lien pendant que l’onglet A est au récapitulatif : A le suit aussitôt et ne propose plus d’en créer un', async () => {
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    ongletAPuisLienCreeAilleurs()
+    expect(bouton(T.lien.ouvrir)).toBeInTheDocument()
+    annoncerEcriture()
+    expect(await screen.findByText(T.lien.enAttente)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: T.lien.ouvrir })).toBeNull()
+    expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'lire' }])
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+  })
+
+  it('écriture d’une autre clé (autre QR code, autre donnée du site) : rien ne change, aucune requête', () => {
+    ongletAPuisLienCreeAilleurs()
+    annoncerEcriture(cleBrouillonConstatDde('f'.repeat(32)))
+    annoncerEcriture('fixit_devis')
+    expect(bouton(T.lien.ouvrir)).toBeInTheDocument()
+    expect(reseau).not.toHaveBeenCalled()
+  })
+
+  it('l’onglet A suit déjà un lien : un autre lien écrit ailleurs ne le remplace pas à l’écran, et sa fin ici n’oublie que lui', async () => {
+    const autre: LienBrouillonConstatDde = { ...LIEN_VOISIN, id: '99999999-2222-4333-8444-555555555555', suivi: 'c'.repeat(64) }
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    auRecap(VOISIN, LIEN_VOISIN)
+    await screen.findByText(T.lien.enAttente)
+    const avant = envois('suivi').length
+    act(() => { localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify({ ...lireBrouillonConstatDde(JETON), lien: autre })) })
+    annoncerEcriture()
+    expect(screen.getByText(T.lien.enAttente)).toBeInTheDocument()
+    expect(envois('suivi').slice(avant).every((e) => e.id === ID)).toBe(true)
+  })
+
+  it('onglet A resté à l’accueil sans constat ; l’onglet B commence un constat et crée un lien : A propose de le reprendre, avec son lien', async () => {
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    rendre()
+    expect(screen.queryByRole('button', { name: T.accueil.reprendre })).toBeNull()
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: PREUVE, lien: LIEN_VOISIN })
+    annoncerEcriture()
+    fireEvent.click(await screen.findByRole('button', { name: T.accueil.reprendre }))
+    expect(await screen.findByText(T.lien.enAttente)).toBeInTheDocument()
+    expect(screen.getByText('Camille Exemple', { exact: false })).toBeInTheDocument()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+  })
+
+  it('« Effacer mes réponses » dans l’onglet A : le lien créé par l’onglet B est annulé au serveur avant l’effacement', async () => {
+    reponses = { suivi: ok({ etat: 'annule' }) }
+    ongletAPuisLienCreeAilleurs()
+    fireEvent.click(bouton(TC.effacement.bouton))
+    fireEvent.click(bouton(TC.effacement.confirmer))
+    await waitFor(() => expect(lireBrouillonConstatDde(JETON)).toBeNull())
+    expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'annuler' }])
+  })
+
+  it('« Commencer un nouveau constat » dans l’onglet A : le lien créé par l’onglet B est annulé, puis oublié', async () => {
+    reponses = { suivi: ok({ etat: 'annule' }) }
+    ongletAPuisLienCreeAilleurs()
+    allerA(0)
+    fireEvent.click(bouton(T.etapes.precedent))
+    fireEvent.click(bouton(ORIGINES_SIGNALEAU.voisin.titre))
+    fireEvent.click(within(screen.getByRole('group', { name: T.nouveau.titre })).getByRole('button', { name: T.nouveau.commencer }))
+    await waitFor(() => expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'annuler' }]))
+    await waitFor(() => expect(lireBrouillonConstatDde(JETON)?.valeurs.a_nom).toBeUndefined())
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('annulation voulue du lien : il est effacé de l’appareil, et une réponse changée ensuite ne le fait pas revenir', async () => {
+    reponses = { suivi: [ok({ etat: 'en_attente' }), ok({ etat: 'annule' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    await screen.findByText(T.lien.enAttente)
+    fireEvent.click(bouton(T.lien.annuler))
+    fireEvent.click(within(screen.getByRole('group', { name: T.lien.annulerQuestion })).getByRole('button', { name: T.lien.annulerConfirmer }))
+    expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+    allerA(ETAPES.findIndex((e) => e.cle === 'a_identite'))
+    fireEvent.change(screen.getByLabelText(NOM), { target: { value: 'Camille Exemple-Autre' } })
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.a_nom).toBe('Camille Exemple-Autre')
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('lien annulé ici alors qu’un autre onglet en a créé un autre depuis : seul le lien annulé est oublié', async () => {
+    const autre: LienBrouillonConstatDde = { ...LIEN_VOISIN, id: '99999999-2222-4333-8444-555555555555', suivi: 'c'.repeat(64) }
+    reponses = { suivi: [ok({ etat: 'en_attente' }), ok({ etat: 'annule' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    await screen.findByText(T.lien.enAttente)
+    expect(enregistrerLienConstatDde(JETON, autre)).toBe(true)
+    fireEvent.click(bouton(T.lien.annuler))
+    fireEvent.click(within(screen.getByRole('group', { name: T.lien.annulerQuestion })).getByRole('button', { name: T.lien.annulerConfirmer }))
+    expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
+    expect(envois('suivi').at(-1)).toEqual({ id: ID, suivi: SUIVI, action: 'annuler' })
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(autre)
   })
 })
 
@@ -1061,6 +1242,30 @@ describe('demande de devis', () => {
     expect(screen.queryByRole('button', { name: T.devis.ouvrir })).toBeNull()
   })
 
+  // Revue finale de la branche (I2, décision 70) : interrupteur du service, éteint tant que la variable serveur
+  // VITFIXSIGNAL_DEVIS_ACTIF ne vaut pas « 1 ». Les autres cas de ce bloc sont rendus devis allumé.
+  it('devis éteint pour le service : dommages déclarés, preuve valable, aucune carte de devis ni requête ; le lien reste proposé', () => {
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché' }, null, { devisActif: false })
+    expect(screen.queryByRole('button', { name: T.devis.ouvrir })).toBeNull()
+    expect(screen.queryByText(T.devis.intro)).toBeNull()
+    expect(bouton(T.lien.ouvrir)).toBeInTheDocument()
+    expect(reseau).not.toHaveBeenCalled()
+  })
+
+  it('devis éteint, lien éteint par le cabinet, sans preuve : rien n’est proposé, donc aucune phrase n’invite à déposer un signalement', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, a_dom: 'oui' } })
+    rendre({ lienActif: false, devisActif: false })
+    fireEvent.click(bouton(T.accueil.reprendre))
+    expect(screen.queryByText(T.sansPreuve)).toBeNull()
+  })
+
+  it('devis allumé, lien éteint par le cabinet, sans preuve : la phrase invite à déposer un signalement (comme avant)', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, a_dom: 'oui' } })
+    rendre({ lienActif: false, devisActif: true })
+    fireEvent.click(bouton(T.accueil.reprendre))
+    expect(screen.getByText(T.sansPreuve)).toBeInTheDocument()
+  })
+
   it('dommages déclarés : formulaire pré-rempli et modifiable ; envoyé à Vitfix, sans rien de l’autre partie ; confirmation', async () => {
     reponses = { devis: ok({ ok: true }, 201) }
     auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_meme: true, s_cp: '75000', s_ville: 'Paris', a_ass: 'Assureur Fictif', a_contrat: 'C-123', b_nom: 'Dominique Exemple', b_tel: '0611111111' })
@@ -1088,6 +1293,16 @@ describe('demande de devis', () => {
     expect(JSON.stringify(corps)).not.toContain('Dominique')
     expect(JSON.stringify(corps)).not.toContain('C-123')
     expect(Object.keys(corps).some((cle) => cle.startsWith('b_'))).toBe(false)
+  })
+
+  it('devis pré-rempli, « même adresse que le sinistre », adresse entière dans « numéro et rue » : « 75000 Paris » une seule fois, à l’écran et dans l’envoi (D1)', async () => {
+    reponses = { devis: ok({ ok: true }, 201) }
+    auRecap({ ...VOISIN, s_adr: '12 rue Fictive, 75000 Paris', s_cp: '75000', s_ville: 'Paris', a_meme: true, a_dom: 'oui', a_dom_nat: 'Plafond taché' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    expect(screen.getByLabelText(T.devis.champs.adresse)).toHaveValue('12 rue Fictive, 75000 Paris')
+    fireEvent.click(bouton(T.devis.envoyer))
+    await waitFor(() => expect(envois('devis')).toHaveLength(1))
+    expect(envois('devis')[0].adresse).toBe('12 rue Fictive, 75000 Paris')
   })
 
   it('contrôle à l’écran avec le schéma de la route : champ vide ou e-mail faux, aucune requête ; erreur reliée au champ, focus sur le premier', async () => {

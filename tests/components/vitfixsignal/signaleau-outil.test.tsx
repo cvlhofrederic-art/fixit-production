@@ -63,7 +63,7 @@ function rendre(sur: Partial<Props> = {}) {
     <OutilSignalEauQr
       jeton={JETON} cabinetNom={CABINET} cabinetAdresse={ADRESSE_CABINET} adresseImmeuble={ADRESSE}
       logoAffiche={false} retour="confirmation" onRetour={onRetour} onEfface={onEfface}
-      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif={false} {...sur}
+      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif={false} devisActif {...sur}
     />,
   )
 }
@@ -78,7 +78,7 @@ const choisirOrigine = (cle: keyof typeof ORIGINES_SIGNALEAU) => fireEvent.click
 
 /** Constat resté au récapitulatif, repris depuis l'accueil de l'outil. */
 function reprendreAuRecap(valeurs: ValeursSignalEau, preuve: string | null, sur: Partial<Props> = {}) {
-  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, s_adr: ADRESSE, ...valeurs }, preuve })
+  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, s_adr: ADRESSE, ...valeurs }, ...(preuve === null ? {} : { preuve }) })
   const rendu = rendre(sur)
   fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
   expect(titre(RECAP)).toBeInTheDocument()

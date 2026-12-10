@@ -15,6 +15,12 @@
 // Filet contre cette erreur (retour de relecture du 26/11/2026) : lireAncienneVariableQr donne la valeur encore posée
 // sous l'ancien nom ; diffusion-lien.ts la vérifie comme clé précédente quand elle diffère de la clé courante.
 //
+// Une quatrième, qui n'est pas un secret et n'a pas d'ancien nom (revue finale du constat Signal'Eau, I2, 10/12/2026) :
+//   - VITFIXSIGNAL_DEVIS_ACTIF                     interrupteur de la demande de devis du constat Signal'Eau, pour tout
+//     le service ; seule la valeur exacte « 1 » l'allume. Absente de wrangler.toml : le devis reste éteint tant qu'elle
+//     n'est pas posée sur le Worker. Usage : devisConstatActifQr, lue par la page du QR code (carte de devis) et par la
+//     route POST /api/vitfixsignal/constat/devis (404 sinon).
+//
 // Module pur (aucune dépendance serveur) : l'environnement est passé par l'appelant (process.env par défaut ; un objet
 // dans les tests). Aucune valeur n'est journalisée ici.
 
@@ -33,6 +39,16 @@ export type VariableVitfixSignalQr = (typeof VARIABLES_VITFIXSIGNAL_QR)[number]
 export type EnvVitfixSignalQr = Readonly<Record<string, string | undefined>>
 
 const renseignee = (valeur: string | undefined): valeur is string => typeof valeur === 'string' && valeur.trim() !== ''
+
+/** Interrupteur de la demande de devis du constat Signal'Eau (variable du serveur, jamais dans wrangler.toml). */
+export const VARIABLE_DEVIS_CONSTAT_QR = 'VITFIXSIGNAL_DEVIS_ACTIF'
+
+/**
+ * La demande de devis du constat Signal'Eau est-elle allumée pour le service ? Seule la valeur exacte « 1 » l'allume :
+ * absente, vide, « true », « 1 » suivi d'une espace… elle reste éteinte. Lue à chaque appel (jamais gardée en mémoire) :
+ * l'appelant est une page rendue à la requête ou une route.
+ */
+export const devisConstatActifQr = (env: EnvVitfixSignalQr = process.env): boolean => env[VARIABLE_DEVIS_CONSTAT_QR] === '1'
 
 /**
  * Valeur d'un secret ou d'une variable, telle que posée (non rognée) : sous son nom actuel, sinon sous son ancien nom ;

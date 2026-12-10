@@ -60,6 +60,11 @@ export interface ConstatDdePageQr extends HabillageSignalEauQr {
   logo: boolean
   /** Le résident peut inviter l'autre partie par un lien. */
   lien: boolean
+  /**
+   * La demande de devis est allumée pour le service (variable du serveur, lib/vitfixsignal/variables.ts) : ce n'est pas
+   * un réglage du cabinet. Éteinte, la carte de devis n'est pas proposée.
+   */
+  devis: boolean
 }
 
 const dateOuNull = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)

@@ -105,6 +105,31 @@ export function reponsesVisiblesSignalEau(etapes: readonly EtapeSignalEau[], v: 
   })
 }
 
+/** Mots d'un texte, sans casse ; la ponctuation sépare, le trait d'union et l'apostrophe restent dans le mot. */
+const mots = (texte: string): string[] => texte.toLocaleLowerCase('fr').split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean)
+
+/** `morceau` (un ou plusieurs mots) est écrit dans `texte`, par mots entiers et à la suite. */
+function motsEcrits(texte: readonly string[], morceau: string): boolean {
+  const cherches = mots(morceau)
+  if (cherches.length === 0) return false
+  for (let i = 0; i + cherches.length <= texte.length; i++) {
+    if (cherches.every((m, j) => texte[i + j] === m)) return true
+  }
+  return false
+}
+
+/**
+ * Code postal (et ville, s'il y en a une) déjà écrits dans « numéro et rue », par mots entiers : c'est l'adresse
+ * entière de l'immeuble, pré-remplie là (tâche 12). Le code postal est exigé : une ville seule peut être le nom de la
+ * rue (« rue de Paris »). Seule copie de ce contrôle (revue finale de la branche, D1) : le PDF (signaleau/pdf.ts) et
+ * l'adresse sur une ligne des écrans (message au voisin, page de l'invité, devis) s'en servent, pour ne pas répéter le
+ * code postal et la ville. Les trois textes sont attendus sans espaces de bord.
+ */
+export function cpVilleDejaEcritsSignalEau(rue: string, cp: string, ville: string): boolean {
+  const r = mots(rue)
+  return cp !== '' && motsEcrits(r, cp) && (ville === '' || motsEcrits(r, ville))
+}
+
 /**
  * « titre de l'étape : question » de la réponse `cle`, pour la nommer à l'écran (réponse coupée dans le document,
  * réponse refusée par un lien) sans jamais montrer son identifiant ; null si la question n'est pas dans ces étapes.

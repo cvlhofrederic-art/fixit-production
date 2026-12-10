@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesDeclareesSignalEau, etapesPartieInvitee, etapesSignalEau,
+  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, cpVilleDejaEcritsSignalEau, etapesDeclareesSignalEau, etapesPartieInvitee,
+  etapesSignalEau,
   partieAutre, partieResident, questionSignalEau, reponseVideSignalEau, reponsesVisiblesSignalEau, valeursInitialesSignalEau,
   type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
@@ -448,5 +449,22 @@ describe('Signal’Eau : déclarations montrées à la partie invitée (arbitrag
     expect(questionSignalEau(etapes, 'a_nom')).toBe(`${etape(etapes, 'a_identite').titre} : Nom et prénom`)
     expect(questionSignalEau(etapes, 'inconnue')).toBeNull()
     expect(questionSignalEau([], 's_adr')).toBeNull()
+  })
+
+  // Revue finale de la branche (D1) : contrôle unique, pour le PDF, le message au voisin, la page de l'invité et le devis.
+  it('cpVilleDejaEcritsSignalEau : code postal (exigé) et ville déjà écrits dans « numéro et rue », par mots entiers, sans casse', () => {
+    const entiere = '12 rue Fictive, 75000 Paris'
+    expect(cpVilleDejaEcritsSignalEau(entiere, '75000', 'Paris')).toBe(true)
+    expect(cpVilleDejaEcritsSignalEau(entiere, '75000', 'PARIS')).toBe(true)
+    expect(cpVilleDejaEcritsSignalEau(entiere, '75000', '')).toBe(true)
+    expect(cpVilleDejaEcritsSignalEau('3 rue Fictive, 13100 Aix-en-Provence', '13100', 'aix-en-provence')).toBe(true)
+    // Le code postal est exigé : une ville seule peut être le nom de la rue.
+    expect(cpVilleDejaEcritsSignalEau('12 rue de Paris', '', 'Paris')).toBe(false)
+    expect(cpVilleDejaEcritsSignalEau('12 rue de Paris', '75001', 'Paris')).toBe(false)
+    expect(cpVilleDejaEcritsSignalEau(entiere, '69000', 'Lyon')).toBe(false)
+    expect(cpVilleDejaEcritsSignalEau(entiere, '75000', 'Lyon')).toBe(false)
+    // Par mots entiers, jamais par morceau de mot.
+    expect(cpVilleDejaEcritsSignalEau('12 avenue Parisienne, BP 175000', '75000', 'Paris')).toBe(false)
+    expect(cpVilleDejaEcritsSignalEau('', '75000', 'Paris')).toBe(false)
   })
 })

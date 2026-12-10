@@ -23,6 +23,10 @@
 // dépasser 50 de quelques unités : la borne reste de cet ordre. Les limites du signalement et de la copropriété
 // restent prises avant l'envoi. Plafond de la copropriété ou du service atteint : le nom du plafond part à Sentry.
 // Rien n'est écrit en base. Journal : jamais le nom, le téléphone, l'adresse ni l'e-mail du résident.
+// Interrupteur du service (revue finale de la branche, I2 ; décision 70 du coordinateur, 10/12/2026) : la demande de
+// devis est éteinte tant que la variable serveur VITFIXSIGNAL_DEVIS_ACTIF ne vaut pas exactement « 1 »
+// (lib/vitfixsignal/variables.ts ; jamais dans wrangler.toml). Éteinte, la route répond comme une route absente : 404
+// sans corps, avant toute limite, toute lecture du corps ou de la base, tout journal et tout envoi.
 // Toute réponse, erreurs comprises : Cache-Control private, no-store.
 
 import { type NextRequest } from 'next/server'
@@ -32,6 +36,7 @@ import { logger } from '@/lib/logger'
 import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr, sansCacheQr } from '@/lib/vitfixsignal/serveur'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
+import { devisConstatActifQr } from '@/lib/vitfixsignal/variables'
 import { demandeDevisSchema } from '@/lib/vitfixsignal/constat-dde/devis'
 import { signalerPlafondConstatQr, stockageDebitsAbsentQr } from '@/lib/vitfixsignal/constat-dde/plafonds'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
@@ -129,5 +134,7 @@ async function demander(request: NextRequest): Promise<Response> {
 }
 
 export async function POST(request: NextRequest) {
+  // Devis éteint pour le service : rien n'est lu, compté ni journalisé.
+  if (!devisConstatActifQr()) return sansCacheQr(new Response(null, { status: 404 }))
   return sansCacheQr(await demander(request))
 }

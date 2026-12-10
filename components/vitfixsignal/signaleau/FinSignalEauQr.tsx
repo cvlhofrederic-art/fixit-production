@@ -12,6 +12,8 @@
 //   - le document ne survit pas à cet écran (adresse locale libérée quand il est quitté ou refait) ;
 //   - lien de l'autre partie et devis (tâche 13) : créés seulement avec une preuve de signalement encore valable ; sans
 //     elle, la phrase sansPreuve les remplace, quand l'un des deux serait proposé. Un lien déjà créé reste suivi. Le
+//     devis n'est proposé que si le service l'a allumé (devisActif : interrupteur lu par la page serveur, éteint par
+//     défaut ; revue finale, I2). Le
 //     nombre de téléchargements d'un PDF signé est passé au lien : la reprise de la réponse de l'invité (qui l'efface
 //     du serveur) ne part qu'à l'appui sur « Télécharger », jamais à la seule création du document, qui ne survit pas à
 //     cet écran (audit de sécurité du lot 2, M1) ; une réponse reprise rend le document affiché périmé (il est retiré).
@@ -50,6 +52,8 @@ export interface PropsFinSignalEauQr {
   preuve: string | null
   /** Le cabinet a ouvert le lien d'invitation de l'autre partie. */
   lienActif: boolean
+  /** La demande de devis est allumée pour le service ; éteinte, la carte de devis n'est jamais proposée. */
+  devisActif: boolean
   /** Lien d'invitation en cours (gardé avec le constat), son enregistrement et la reprise de sa réponse. */
   lien: PropsLienSignalEauQr['lien']
   onLien: PropsLienSignalEauQr['onLien']
@@ -60,7 +64,7 @@ export interface PropsFinSignalEauQr {
 }
 
 export default function FinSignalEauQr({
-  etapes, valeurs, signatures, cabinetNom, preuve, lienActif, lien, onLien, onReponse, dernierSuivi, copie,
+  etapes, valeurs, signatures, cabinetNom, preuve, lienActif, devisActif, lien, onLien, onReponse, dernierSuivi, copie,
 }: Readonly<PropsFinSignalEauQr>) {
   const [doc, setDoc] = useState<EtatDocument>({ etat: 'attente' })
   // Téléchargements d'un PDF signé depuis cet écran : la reprise de la réponse de l'invité attend le premier qui suit
@@ -102,10 +106,10 @@ export default function FinSignalEauQr({
   const coupes = doc.etat === 'pret'
     ? doc.coupes.map((cle) => questionSignalEau(etapes, cle)).map((q) => (q === null ? T.fin.coupeSansTitre : `« ${q} »`)).join(', ')
     : ''
-  // Lien (si le cabinet l'a ouvert) ou devis (dommages déclarés par le résident) : tâche 13.
-  const dommages = valeurs[`${partieResident(valeurs).toLowerCase()}_dom`] === 'oui'
+  // Lien (si le cabinet l'a ouvert) ou devis (service allumé, dommages déclarés par le résident) : tâche 13.
+  const devisPropose = devisActif && valeurs[`${partieResident(valeurs).toLowerCase()}_dom`] === 'oui'
   const preuveValable = preuveConstatEncoreValide(preuve)
-  const offre = (lienActif && lien === null) || dommages
+  const offre = (lienActif && lien === null) || devisPropose
   // Réponse de l'invité reprise : le document affiché ne la porte pas, il est retiré.
   const reprendre: PropsLienSignalEauQr['onReponse'] = (partie, reponses, signature) => {
     generation.current += 1
@@ -159,7 +163,7 @@ export default function FinSignalEauQr({
           valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuveValable ? preuve : null} lienActif={lienActif} lien={lien}
           onLien={onLien} onReponse={reprendre} pdfEnregistres={pdfEnregistres} pdfEnCours={enCreation} copie={copie} dernierSuivi={dernierSuivi}
         />
-        {dommages && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}
+        {devisPropose && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}
       </div>
       {offre && !preuveValable && <p className={styles.box}>{T.sansPreuve}</p>}
     </>
