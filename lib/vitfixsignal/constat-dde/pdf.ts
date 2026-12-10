@@ -7,7 +7,8 @@
 // décalée vers la droite.
 // Tout se passe dans le navigateur : pdf-lib est chargé à la demande (import dynamique), le document n'est envoyé
 // nulle part. Aucune métadonnée ne porte le jeton, le numéro du signalement ni le cabinet ; le nom du fichier non plus.
-// planConstatDde (pur) dit QUOI écrire ; remplirConstatDde l'écrit. Les erreurs ne portent jamais de valeur saisie.
+// Un plan (pur) dit QUOI écrire : planConstatDde ici, planSignalEau pour les réponses Signal'Eau ;
+// ecrireOperationsConstatDde l'écrit. Les erreurs ne portent jamais de valeur saisie.
 
 import {
   CHAMPS_CONSTAT_DDE, PARTIES_CONSTAT_DDE, casesConstatDde, champVisibleConstatDde, dateFrConstatDde, texteConstatDde,
@@ -52,7 +53,7 @@ export const CASES_CONSTAT_DDE: Readonly<Record<string, Readonly<Record<string, 
 }
 
 /** Décalage de la partie B par rapport à la partie A : textes, cases. */
-const DECALAGE_B = { texte: 270.5, cases: 270.6 } as const
+export const DECALAGE_B_CONSTAT_DDE = { texte: 270.5, cases: 270.6 } as const
 /** Date du dégât : trois cellules (jour, mois, année), [x de début, x de fin]. */
 const CELLULES_DATE: readonly Point[] = [[93.2, 105.7], [105.7, 118.2], [118.2, 143.3]]
 /** Signatures : bord gauche de la boîte de chaque partie. */
@@ -85,7 +86,7 @@ export function planConstatDde(valeurs: ValeursConstatDde): OperationConstatDde[
     if (champ.type === 'choix' || champ.type === 'cases') {
       const cochees = champ.type === 'cases' ? casesConstatDde(valeurs, champ.cle) : [texteConstatDde(valeurs, champ.cle)]
       for (const valeur of cochees) {
-        if (valeur && CASES_CONSTAT_DDE[nom]?.[valeur]) plan.push({ genre: 'case', groupe: nom, valeur, dx: partie === 'B' ? DECALAGE_B.cases : 0 })
+        if (valeur && CASES_CONSTAT_DDE[nom]?.[valeur]) plan.push({ genre: 'case', groupe: nom, valeur, dx: partie === 'B' ? DECALAGE_B_CONSTAT_DDE.cases : 0 })
       }
       continue
     }
@@ -98,7 +99,7 @@ export function planConstatDde(valeurs: ValeursConstatDde): OperationConstatDde[
       const date = dateFrConstatDde(texte)
       if (date) plan.push({ genre: 'date-signature', texte: date })
     } else if (ZONES_CONSTAT_DDE[nom]) {
-      plan.push({ genre: 'texte', cle: champ.cle, zone: nom, texte, dx: partie === 'B' ? DECALAGE_B.texte : 0 })
+      plan.push({ genre: 'texte', cle: champ.cle, zone: nom, texte, dx: partie === 'B' ? DECALAGE_B_CONSTAT_DDE.texte : 0 })
     }
   }
   return plan
@@ -148,6 +149,17 @@ export interface DocumentConstatDde {
 export async function remplirConstatDde(
   modele: ArrayBuffer | Uint8Array, valeurs: ValeursConstatDde, signatures: Readonly<SignaturesConstatDde> = {},
 ): Promise<DocumentConstatDde> {
+  return ecrireOperationsConstatDde(planConstatDde(valeurs), signatures, modele)
+}
+
+/**
+ * Écrit un plan (planConstatDde, planSignalEau) sur le modèle, ses trois exemplaires, avec les signatures. Rend les
+ * octets du PDF et les clés des textes coupés (`cle` de leurs opérations). Lève « constat_non_cree » (code seul) si le
+ * modèle, une signature ou une opération est illisible.
+ */
+export async function ecrireOperationsConstatDde(
+  operations: readonly OperationConstatDde[], signatures: Readonly<SignaturesConstatDde>, modele: ArrayBuffer | Uint8Array,
+): Promise<DocumentConstatDde> {
   try {
     const { PDFDocument, PDFName, StandardFonts, rgb } = await import('pdf-lib')
     const doc = await PDFDocument.load(modele, { updateMetadata: false })
@@ -171,7 +183,6 @@ export async function remplirConstatDde(
       const image = signatures[partie]
       if (image) images[partie] = await doc.embedPng(image)
     }
-    const plan = planConstatDde(valeurs)
     const coupes = new Set<string>()
 
     for (const page of doc.getPages()) {
@@ -215,7 +226,7 @@ export async function remplirConstatDde(
         page.drawLine({ start: { x: x + 1.2, y: y + 5.6 }, end: { x: x + 5.6, y: y + 1.2 }, thickness: 1.2, color: encre })
       }
 
-      for (const operation of plan) {
+      for (const operation of operations) {
         if (operation.genre === 'texte') {
           if (ecrire(ZONES_CONSTAT_DDE[operation.zone], operation.texte, operation.dx)) coupes.add(operation.cle)
         } else if (operation.genre === 'case') {
@@ -227,9 +238,10 @@ export async function remplirConstatDde(
             page.drawText(parties[i], { x: (debut + fin) / 2 - l / 2, y: HAUTEUR - 115.6, size: 7.5, font: police, color: encre })
           })
         } else {
-          // Le modèle porte des pointillés à cet endroit : ils sont couverts avant d'écrire la date.
+          // Le modèle porte des pointillés à cet endroit : ils sont couverts avant d'écrire la date. Le texte est réduit à
+          // ce que la police sait écrire (la v2 le passait aussi par son `clean`) : un plan peut rendre une date non ISO.
           page.drawRectangle({ x: 53, y: HAUTEUR - 814.5, width: 66, height: 13, color: rgb(1, 1, 1) })
-          page.drawText(operation.texte, { x: 56, y: HAUTEUR - 810.5, size: 8.5, font: police, color: encre })
+          page.drawText(propre(operation.texte), { x: 56, y: HAUTEUR - 810.5, size: 8.5, font: police, color: encre })
         }
       }
       for (const partie of PARTIES_CONSTAT_DDE) {

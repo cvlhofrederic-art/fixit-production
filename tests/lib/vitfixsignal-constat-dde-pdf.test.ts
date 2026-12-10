@@ -6,8 +6,8 @@ import { PDFDocument, PDFName } from 'pdf-lib'
 import { lirePdf, type Texte } from '../helpers/lecture-pdf'
 import { CHAMPS_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/formulaire'
 import {
-  CASES_CONSTAT_DDE, NOM_FICHIER_CONSTAT_DDE, ZONES_CONSTAT_DDE, planConstatDde, positionChampConstatDde, remplirConstatDde,
-  texteEcrivableConstatDde,
+  CASES_CONSTAT_DDE, NOM_FICHIER_CONSTAT_DDE, ZONES_CONSTAT_DDE, ecrireOperationsConstatDde, planConstatDde, positionChampConstatDde,
+  remplirConstatDde, texteEcrivableConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/pdf'
 
 // Décision du 07/12/2026 : le document est le modèle d'origine rempli (trois exemplaires), sans logo, sans page de
@@ -163,4 +163,27 @@ describe('constat dégât des eaux : document produit', () => {
     await expect(remplirConstatDde(new Uint8Array([1, 2, 3]), VALEURS)).rejects.toThrow(/^constat_non_cree$/)
     await expect(remplirConstatDde(MODELE, VALEURS, { A: 'data:image/png;base64,AAAA' })).rejects.toThrow(/^constat_non_cree$/)
   })
+})
+
+describe('constat dégât des eaux : écriture d’une liste d’opérations', () => {
+  it('remplirConstatDde = son plan écrit par ecrireOperationsConstatDde : même document lu, mêmes coupes', async () => {
+    const valeurs = { ...VALEURS, A_assureur: 'Compagnie Fictive d’Assurances Mutuelles du Grand Ouest et du Centre' }
+    const direct = await remplirConstatDde(MODELE, valeurs, { A: PNG })
+    const ecrit = await ecrireOperationsConstatDde(planConstatDde(valeurs), { A: PNG }, new Uint8Array(MODELE))
+    expect(ecrit.coupes).toEqual(['A_assureur'])
+    expect(ecrit.coupes).toEqual(direct.coupes)
+    expect(await lirePdf(ecrit.octets)).toEqual(await lirePdf(direct.octets))
+  }, 60_000)
+
+  it('aucune opération : aucun texte ajouté au modèle', async () => {
+    const { octets, coupes } = await ecrireOperationsConstatDde([], {}, new Uint8Array(MODELE))
+    expect(coupes).toEqual([])
+    expect(await lirePdf(octets)).toEqual(await lirePdf(new Uint8Array(MODELE)))
+  }, 60_000)
+
+  it('date des signatures reçue telle quelle : réduite à ce que la police sait écrire, comme les autres textes', async () => {
+    const { octets } = await ecrireOperationsConstatDde([{ genre: 'date-signature', texte: 'Le 9 décembre 😀' }], {}, new Uint8Array(MODELE))
+    const [page] = await lirePdf(octets)
+    expect(trouver(page, 'Le 9 décembre')?.x).toBeCloseTo(56, 0)
+  }, 60_000)
 })
