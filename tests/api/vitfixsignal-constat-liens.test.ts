@@ -20,6 +20,14 @@
 // compte pas) — une par signalement (409 syndic_deja_invite), cinq par copropriété sur une heure glissante (429
 // plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée au-delà, avant tout envoi) ; fiches des
 // gestionnaires illisibles → 500 (jamais d'envoi sans l'exclusion RG-06 bis) ; copropriété lue une fois ; refus partiel.
+// Tâche 5 (lecture et réponse de l'invité, sans compte) : GET /api/vitfixsignal/constat/liens/<jeton>/ et POST
+// …/<jeton>/reponse/. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
+// instantané sans clé de la partie invitée) ; 404 introuvable (jeton hors forme : sans requête ; cabinet qui a éteint le
+// constat ou le lien, copropriété désactivée) ; 410 expire | annule | utilise, sans donnée. Réponse : une seule
+// (mise à jour conditionnelle, ligne relue si rien n'est écrit) ; seules les clés des champs de la partie invitée sont
+// gardées ; 201 / 404 / 409 utilise / 410 / 413 trop_lourd. Une seule lecture de la table des liens, par l'empreinte du
+// jeton. En-têtes private, no-store et no-referrer sur toute réponse. Débit : 30 lectures et 5 réponses par IP et par
+// 10 minutes. Journal : ni jeton, ni empreinte, ni réponse, ni nom, ni signature.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -35,6 +43,9 @@ vi.mock('@/lib/logger', async () => (await import('../helpers/vitfixsignal-route
 const { baseQr } = await import('../helpers/vitfixsignal-base')
 const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
 const { POST } = await import('@/app/api/vitfixsignal/constat/liens/route')
+const { GET: LIRE } = await import('@/app/api/vitfixsignal/constat/liens/[jeton]/route')
+const { POST: REPONDRE } = await import('@/app/api/vitfixsignal/constat/liens/[jeton]/reponse/route')
+const { checkRateLimit } = await import('@/lib/rate-limit')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { MIGRATION_LIENS_CONSTAT_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
 const { TABLE_LIENS_CONSTAT_QR } = await import('@/lib/vitfixsignal/constat-dde/serveur-liens')
@@ -803,5 +814,371 @@ describe('POST …/constat/liens : base sans la migration du 09/12/2026, autres 
   it('nom de la table des liens : celui de la migration', () => {
     expect(TABLE_LIENS_CONSTAT_QR).toBe(TABLE)
     expect(MIGRATION_LIENS_CONSTAT_QR).toBe('20261209_signalements_qr_constat_liens.sql')
+  })
+})
+
+// ── Tâche 5 : lecture et réponse de l'invité ─────────────────────────────────
+
+const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+const VALEURS_B = { b_nom: 'Voisin Exemple', b_meme: true, b_tel: '0611111111', b_qual: 'locataire' }
+const DIX_MINUTES = 600_000
+const contexteJeton = (jeton: string) => ({ params: Promise.resolve({ jeton }) })
+const lireLien = (jeton: string) => LIRE(requeteQr(`/api/vitfixsignal/constat/liens/${jeton}/`), contexteJeton(jeton))
+const reponseB = (sur: Record<string, unknown> = {}) => ({ valeurs: VALEURS_B, signature: SIGNATURE, ...sur })
+const repondre = (jeton: string, c: unknown = reponseB()) =>
+  REPONDRE(requeteQr(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, 'POST', c), contexteJeton(jeton))
+/** Lien du voisin créé par la route de création (une ligne de plus) : son jeton. */
+const creerLien = async (c: unknown = corps()): Promise<string> => {
+  const res = await creer(c)
+  expect(res.status).toBe(201)
+  return (await res.json()).jeton as string
+}
+const ligneLien = () => lignes()[0]
+const ilYA = (ms: number) => new Date(Date.now() - ms).toISOString()
+
+/** Tables nommées par chaque requête (from) ; rend la fonction qui rétablit le client. */
+function suivreRequetes(tables: string[]): () => void {
+  const client = baseQr.client as unknown as { from: (table: string) => unknown }
+  const origine = client.from
+  client.from = (table: string) => {
+    tables.push(table)
+    return origine(table)
+  }
+  return () => { client.from = origine }
+}
+
+/** En-têtes de toute réponse des routes de l'invité. */
+function expectEntetesInvite(res: Response): void {
+  expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(res.headers.get('Referrer-Policy')).toBe('no-referrer')
+}
+
+/** États d'un lien qui n'est plus valable, posés sur sa ligne. */
+const ETATS_FINIS: ReadonlyArray<readonly [string, () => void, string]> = [
+  ['expiré', () => { ligneLien().expire_le = ilYA(1000) }, 'expire'],
+  ['annulé', () => { ligneLien().annule_le = ilYA(1000) }, 'annule'],
+  ['répondu', () => { Object.assign(ligneLien(), { repondu_le: ilYA(1000), reponse: { valeurs: { b_nom: 'Premier' }, signature: SIGNATURE } }) }, 'utilise'],
+  ['repris par le résident', () => { Object.assign(ligneLien(), { repondu_le: ilYA(2000), repris_le: ilYA(1000), reponse: null }) }, 'utilise'],
+]
+
+/** Le cabinet ne propose plus le lien, ou la copropriété n'est plus servie. */
+const CABINET_INACTIF: ReadonlyArray<readonly [string, () => void]> = [
+  ['lien éteint au cabinet', () => { cabinet().constat_dde_lien_active_le = null }],
+  ['constat éteint au cabinet', () => { cabinet().constat_dde_active_le = null }],
+  ['copropriété désactivée', () => { baseQr.table('signalements_qr_coproprietes')[0].actif = false }],
+]
+
+describe('GET /api/vitfixsignal/constat/liens/<jeton>/ : lecture par l’invité (tâche 5)', () => {
+  it('lien valable → 200 ; ce que l’écran affiche seulement, instantané sans clé de la partie invitée, aucun identifiant interne', async () => {
+    const jeton = await creerLien()
+    // Une clé de la partie invitée glissée dans la ligne n'en sort pas non plus.
+    ligneLien().instantane = { ...INSTANTANE_SANS_B, b_tel: '0622222222' }
+    Object.assign(cabinet(), { constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100' })
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(200)
+    expectEntetesInvite(res)
+    const texte = await res.text()
+    expect(JSON.parse(texte)).toEqual({
+      partie: 'B', role: 'voisin', createurNom: NOM, instantane: INSTANTANE_SANS_B,
+      expireLe: new Date(String(ligneLien().expire_le)).toISOString(),
+      habillage: { couleurPrincipale: '#1565c0', couleurAccent: '#e65100' }, cabinetNom: 'Cabinet Exemple', logo: false,
+    })
+    for (const interne of [String(ligneLien().id), SIG, COPRO, CAB, String(ligneLien().jeton_empreinte), '0622222222']) expect(texte).not.toContain(interne)
+  })
+
+  it('une seule lecture de la table des liens, par l’empreinte du jeton', async () => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    expect((await lireLien(jeton)).status).toBe(200)
+    const lectures = baseQr.etat.lectures.filter((l) => l.table === TABLE)
+    expect(lectures).toHaveLength(1)
+    expect(lectures[0].filtres).toEqual([`jeton_empreinte=eq.${await empreinte(jeton)}`])
+  })
+
+  it('résident en partie B : la partie A invitée lit les réponses du résident, sans aucune clé « a_ »', async () => {
+    const jeton = await creerLien(corps({ partie: 'A', instantane: { origin: 'chezmoi', me: 'B', c_orig: 'B', b_nom: NOM, a_nom: 'Voisin Exemple' } }))
+    const rendu = await (await lireLien(jeton)).json()
+    expect(rendu).toMatchObject({ partie: 'A', instantane: { origin: 'chezmoi', me: 'B', c_orig: 'B', b_nom: NOM } })
+    expect(Object.keys(rendu.instantane).filter((cle) => cle.startsWith('a_'))).toEqual([])
+  })
+
+  it.each(ETATS_FINIS)('lien %s → 410, son statut seul, aucune donnée', async (_cas, poser, statut) => {
+    const jeton = await creerLien()
+    poser()
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(410)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: statut })
+  })
+
+  it.each(CABINET_INACTIF)('%s → 404 introuvable, aucune donnée', async (_cas, poser) => {
+    const jeton = await creerLien()
+    poser()
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+  })
+
+  it.each([
+    ['logo et accord du cabinet → vrai', true, true, true],
+    ['accord sans logo → faux', true, false, false],
+    ['logo sans accord → faux', false, true, false],
+  ])('logo : %s (comme la page du QR code)', async (_cas, accord, avecLogo, attendu) => {
+    const jeton = await creerLien()
+    cabinet().constat_dde_logo_le = accord ? DATE : null
+    if (avecLogo) Object.assign(cabinet(), { logo_version: '0123456789abcdef', logo_largeur: 200, logo_hauteur: 100 })
+    expect((await (await lireLien(jeton)).json()).logo).toBe(attendu)
+  })
+
+  it.each(['xyz', 'A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}0`])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
+    const tables: string[] = []
+    retablir = suivreRequetes(tables)
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(404)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(tables).toEqual([])
+    expect(baseQr.etat.appelsRpc).toEqual([])
+  })
+
+  it('jeton bien formé mais inconnu → 404 introuvable, une lecture', async () => {
+    const res = await lireLien('c'.repeat(64))
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(1)
+  })
+
+  it('limite de 30 lectures par adresse IP et par 10 minutes ; refus → 429 sans lecture, mêmes en-têtes', async () => {
+    const jeton = await creerLien()
+    await lireLien(jeton)
+    expect(checkRateLimit).toHaveBeenCalledWith('qr_constat_lecture_203.0.113.7', 30, DIX_MINUTES)
+    simulQr.refuser = ['qr_constat_lecture_']
+    baseQr.etat.lectures = []
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(429)
+    expectEntetesInvite(res)
+    expect(baseQr.etat.lectures).toEqual([])
+  })
+
+  it('table des liens absente → 404 introuvable, repli journalisé', async () => {
+    baseQr.etat.tablesAbsentes = [TABLE]
+    baseQr.etat.codeTableAbsente = 'PGRST205'
+    const res = await lireLien('c'.repeat(64))
+    expect(res.status).toBe(404)
+    expect(simulQr.logger.warn.mock.calls.some((c) => String(c[0]).includes('migration du 09/12/2026 absente'))).toBe(true)
+  })
+
+  it('autre erreur de la base → 500 serveur, code seul au journal : ni jeton, ni empreinte', async () => {
+    const jeton = await creerLien()
+    baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: `panne simulée ${NOM}` }
+    const res = await lireLien(jeton)
+    expect(res.status).toBe(500)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    const texte = texteJournalServeurQr()
+    for (const secret of [jeton, await empreinte(jeton), NOM, 'panne simulée']) expect(texte).not.toContain(secret)
+  })
+})
+
+describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l’invité (tâche 5)', () => {
+  it('réponse → 201 ; une seconde → 409 utilise, la première gardée ; le lien se lit ensuite 410 utilise', async () => {
+    const jeton = await creerLien()
+    const avant = Date.now()
+    const res = await repondre(jeton)
+    expect(res.status).toBe(201)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ statut: 'ok' })
+    expect(ligneLien().reponse).toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })
+    expect(Date.parse(String(ligneLien().repondu_le))).toBeGreaterThanOrEqual(avant)
+
+    const seconde = await repondre(jeton, reponseB({ valeurs: { b_nom: 'Autre Personne' } }))
+    expect(seconde.status).toBe(409)
+    expectEntetesInvite(seconde)
+    expect(await seconde.json()).toEqual({ error: 'utilise' })
+    expect(ligneLien().reponse).toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toHaveLength(1)
+    expect((await lireLien(jeton)).status).toBe(410)
+  })
+
+  it('réponse portant a_nom (et d’autres clés hors de la partie B) → 201, la ligne garde les seules clés de la partie B', async () => {
+    const jeton = await creerLien()
+    const valeurs = { ...VALEURS_B, a_nom: 'Autre Nom', s_adr: '1 rue Ailleurs', origin: 'chezmoi', b_inconnue: 'x', c_orig: 'A' }
+    expect((await repondre(jeton, reponseB({ valeurs }))).status).toBe(201)
+    const gardees = (ligneLien().reponse as { valeurs: Record<string, unknown> }).valeurs
+    expect(gardees).toEqual(VALEURS_B)
+    expect(Object.keys(gardees)).not.toContain('a_nom')
+  })
+
+  it('partie A invitée (résident en partie B) : seules ses clés « a_ » sont gardées', async () => {
+    const jeton = await creerLien(corps({ partie: 'A', instantane: { origin: 'chezmoi', me: 'B', b_nom: NOM } }))
+    const valeurs = { a_nom: 'Voisin Exemple', a_ass: 'Assureur Fictif', b_nom: 'Autre Nom' }
+    expect((await repondre(jeton, reponseB({ valeurs }))).status).toBe(201)
+    expect(ligneLien().reponse).toEqual({ valeurs: { a_nom: 'Voisin Exemple', a_ass: 'Assureur Fictif' }, signature: SIGNATURE })
+  })
+
+  it('une lecture par l’empreinte, puis une mise à jour conditionnelle de la ligne (reponse et repondu_le seulement)', async () => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    const avant = Date.now()
+    await repondre(jeton)
+    const apres = Date.now()
+    const lectures = baseQr.etat.lectures.filter((l) => l.table === TABLE)
+    expect(lectures).toHaveLength(1)
+    expect(lectures[0].filtres).toEqual([`jeton_empreinte=eq.${await empreinte(jeton)}`])
+    const [ecriture] = baseQr.ecrituresDe(TABLE, 'update')
+    expect(Object.keys(ecriture.valeurs as Record<string, unknown>).sort((a, b) => a.localeCompare(b))).toEqual(['repondu_le', 'reponse'])
+    expect(ecriture.filtres).toEqual(expect.arrayContaining([`id=eq.${String(ligneLien().id)}`, 'repondu_le=is.null', 'annule_le=is.null']))
+    const echeance = Date.parse(ecriture.filtres.find((f) => f.startsWith('expire_le=gt.'))?.slice('expire_le=gt.'.length) ?? '')
+    expect(echeance).toBeGreaterThanOrEqual(avant)
+    expect(echeance).toBeLessThanOrEqual(apres)
+  })
+
+  it.each([
+    ['répondue (double appui, deux onglets)', 409, 'utilise', () => { Object.assign(ligneLien(), { repondu_le: new Date().toISOString(), reponse: { valeurs: { b_nom: 'Premier' }, signature: SIGNATURE } }) }],
+    ['annulée', 410, 'annule', () => { ligneLien().annule_le = new Date().toISOString() }],
+    ['expirée', 410, 'expire', () => { ligneLien().expire_le = ilYA(1) }],
+  ])('ligne %s entre la lecture et l’écriture : rien écrit, ligne relue → %s %s', async (_cas, status, statut, poser) => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    // Requêtes de la réponse sur la table des liens : lecture (0), mise à jour (1), relecture (2).
+    retablir = surLiens((n) => { if (n === 1) poser() })
+    const res = await repondre(jeton)
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: statut })
+    expect(ligneLien().reponse).not.toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toHaveLength(1)
+    expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(2)
+  })
+
+  it.each(ETATS_FINIS)('lien %s → statut rendu, rien écrit', async (_cas, poser, statut) => {
+    const jeton = await creerLien()
+    poser()
+    const res = await repondre(jeton)
+    expect(res.status).toBe(statut === 'utilise' ? 409 : 410)
+    expect(await res.json()).toEqual({ error: statut })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+  })
+
+  it.each(CABINET_INACTIF)('%s → 404 introuvable, rien écrit', async (_cas, poser) => {
+    const jeton = await creerLien()
+    poser()
+    const res = await repondre(jeton)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+  })
+
+  /** Réponse dont le texte du jsonb gardé fait exactement `taille` octets, écrit ici sans le module testé. */
+  function reponseDeTaille(taille: number) {
+    const prefixe = 'data:image/png;base64,'
+    const texte = (signature: string) => `{"valeurs": {"b_nom": "Voisin Exemple"}, "signature": "${signature}"}`
+    const signature = prefixe + 'A'.repeat(taille - Buffer.byteLength(texte(prefixe)))
+    expect(Buffer.byteLength(texte(signature))).toBe(taille)
+    return { valeurs: { b_nom: 'Voisin Exemple' }, signature }
+  }
+
+  it('réponse de 80 001 octets (texte du jsonb) → 413 trop_lourd, rien écrit ; 80 000 octets → 201', async () => {
+    const jeton = await creerLien()
+    const res = await repondre(jeton, reponseDeTaille(80_001))
+    expect(res.status).toBe(413)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+    expect((await repondre(jeton, reponseDeTaille(80_000))).status).toBe(201)
+  })
+
+  it('clés écartées avant la mesure : une réponse lourde de clés hors de la partie B passe', async () => {
+    const jeton = await creerLien()
+    const horsPartie = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`x_${i}`, 'x'.repeat(2000)]))
+    const res = await repondre(jeton, { valeurs: { b_nom: 'Voisin Exemple', ...horsPartie }, signature: SIGNATURE })
+    expect(res.status).toBe(201)
+    expect(ligneLien().reponse).toEqual({ valeurs: { b_nom: 'Voisin Exemple' }, signature: SIGNATURE })
+  })
+
+  it('taille refusée par la base (23514, contrainte de la réponse) → 413 trop_lourd ; rien de la ligne au journal', async () => {
+    const jeton = await creerLien()
+    retablir = surLiens((n) => { if (n === 1) baseQr.etat.erreursPonctuelles[TABLE] = violation('signalements_qr_constat_liens_reponse_taille') })
+    const res = await repondre(jeton)
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(texteJournalServeurQr()).not.toMatch(/Résident Exemple|0600000000|Failing row|new row/)
+  })
+
+  it('autre contrainte, ou autre erreur de la base → 500 serveur, code seul', async () => {
+    const jeton = await creerLien()
+    retablir = surLiens((n) => { if (n === 1) baseQr.etat.erreursPonctuelles[TABLE] = violation('signalements_qr_constat_liens_duree') })
+    expect((await repondre(jeton)).status).toBe(500)
+    retablir()
+    retablir = surLiens((n) => { if (n === 0) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée' } })
+    const res = await repondre(jeton)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+  })
+
+  it('journal : ni jeton, ni empreinte, ni réponse, ni nom, ni signature', async () => {
+    const jeton = await creerLien()
+    retablir = surLiens((n) => { if (n === 1) baseQr.etat.erreursPonctuelles[TABLE] = violation('signalements_qr_constat_liens_reponse_taille') })
+    await repondre(jeton)
+    retablir()
+    retablir = null
+    await repondre(jeton)
+    await repondre(jeton)
+    const texte = texteJournalServeurQr()
+    for (const secret of [jeton, await empreinte(jeton), NOM, 'Voisin Exemple', '0611111111', SIGNATURE.slice(-24)]) expect(texte).not.toContain(secret)
+  })
+
+  it.each(['xyz', 'A'.repeat(64)])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
+    const tables: string[] = []
+    retablir = suivreRequetes(tables)
+    const res = await repondre(jeton)
+    expect(res.status).toBe(404)
+    expectEntetesInvite(res)
+    expect(await res.json()).toEqual({ error: 'introuvable' })
+    expect(tables).toEqual([])
+  })
+
+  it('limite de 5 réponses par adresse IP et par 10 minutes ; refus → 429 sans lecture', async () => {
+    const jeton = await creerLien()
+    await repondre(jeton)
+    expect(checkRateLimit).toHaveBeenCalledWith('qr_constat_reponse_203.0.113.7', 5, DIX_MINUTES)
+    simulQr.refuser = ['qr_constat_reponse_']
+    baseQr.etat.lectures = []
+    const res = await repondre(jeton)
+    expect(res.status).toBe(429)
+    expectEntetesInvite(res)
+    expect(baseQr.etat.lectures).toEqual([])
+  })
+
+  it.each([
+    ['corps non JSON', 'pas du json'],
+    ['signature absente', { valeurs: VALEURS_B }],
+    ['signature JPEG', reponseB({ signature: 'data:image/jpeg;base64,AAAA' })],
+    ['signature dans les réponses', reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } })],
+    ['clé inconnue', reponseB({ partie: 'B' })],
+  ])('%s → 400 invalide, rien lu ni écrit', async (_cas, c) => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    const chemin = `https://vitfix.io/api/vitfixsignal/constat/liens/${jeton}/reponse/`
+    const requete = typeof c === 'string' ? new NextRequest(chemin, { method: 'POST', body: c }) : requeteQr(new URL(chemin).pathname, 'POST', c)
+    const res = await REPONDRE(requete, contexteJeton(jeton))
+    expect(res.status).toBe(400)
+    expectEntetesInvite(res)
+    expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(baseQr.ecrituresDe(TABLE, 'update')).toEqual([])
+  })
+
+  it('corps annoncé trop lourd → 413 trop_lourd sans lecture', async () => {
+    const jeton = await creerLien()
+    baseQr.etat.lectures = []
+    const requete = new NextRequest(`https://vitfix.io/api/vitfixsignal/constat/liens/${jeton}/reponse/`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(200 * 1024) }, body: JSON.stringify(reponseB()),
+    })
+    const res = await REPONDRE(requete, contexteJeton(jeton))
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.etat.lectures).toEqual([])
   })
 })

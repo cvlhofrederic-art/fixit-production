@@ -21,6 +21,14 @@
 // copropriété sur une heure glissante (429 plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée
 // au-delà, avant tout envoi). Fiches des gestionnaires illisibles : 500, jamais d'envoi sans l'exclusion RG-06 bis.
 // La copropriété est lue une fois (état du lien, nom et adresses ensemble).
+// Tâche 5 (lecture et réponse de l'invité, sans compte ; décisions du 10/12/2026) : le jeton seul ouvre le lien ;
+// hors forme, introuvable sans requête ; sinon UNE lecture de la table des liens, par son empreinte. L'invité reçoit ce
+// que son écran affiche, rien d'autre (aucun identifiant interne ; instantané sans clé de sa partie) ; lien expiré,
+// annulé ou déjà répondu : le statut seul. Le cabinet qui a éteint le constat ou le lien, ou la copropriété désactivée :
+// introuvable (le cabinet a retiré son accord : plus rien n'est montré ni reçu). Réponse unique : seules les clés des
+// champs de la partie invitée sont gardées (les autres écartées en silence), taille mesurée comme la base, mise à jour
+// conditionnelle ; rien d'écrit → ligne relue pour rendre son statut. Journal : jamais le jeton, son empreinte, une
+// réponse, un nom ni une signature.
 
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
@@ -38,12 +46,18 @@ import { adresseDestinataireDiffusionValideQr } from '@/lib/vitfixsignal/email'
 import { envoyerInvitationSyndicConstatQr } from '@/lib/vitfixsignal/email-constat'
 import { emailCanoniqueQr } from '@/lib/vitfixsignal/gestionnaires'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
+import { lireMetaLogoCabinetQr } from '@/lib/vitfixsignal/serveur-logo'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import {
-  DUREE_LIEN_CONSTAT_JOURS, LIENS_MAX_PAR_SIGNALEMENT, LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE, LIENS_SYNDIC_MAX_PAR_SIGNALEMENT,
-  TAILLE_MAX_INSTANTANE, instantanePourLien, roleLienAutorise, tailleJsonEnBaseQr, type CreationLienQr,
+  DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE,
+  LIENS_SYNDIC_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE, TAILLE_MAX_REPONSE, instantanePourLien, roleLienAutorise,
+  tailleJsonEnBaseQr, type CreationLienQr, type ReponseLienQr, type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
+import {
+  COLONNES_CONSTAT_DDE_QR, COLONNES_SIGNALEAU_QR, reglageConstatDdeDepuisLigneQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
+} from '@/lib/vitfixsignal/constat-dde/reglage'
+import { etapesPartieInvitee, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
 export const TABLE_LIENS_CONSTAT_QR = 'signalements_qr_constat_liens'
@@ -302,18 +316,26 @@ async function refusAvantInsertion(
   return role === 'syndic' ? refusPlafondsAvantInsertion(signalementId, preuve.coproprieteId) : null
 }
 
+/**
+ * Contrainte CHECK de la table des liens violée (23514) : taille → trop_lourd (avertissement) ; toute autre → serveur
+ * (erreur) ; null : pas une 23514. Au journal, le code et le nom de la contrainte seuls (`objet` : ce qui est refusé).
+ */
+function refusContrainteLien(erreur: ErreurBase, objet: string): 'trop_lourd' | 'serveur' | null {
+  if (erreur.code !== CODE_CONTRAINTE_CHECK) return null
+  const contrainte = contrainteLienVioleeQr(erreur)
+  if (CONTRAINTES_TAILLE_LIENS.includes(contrainte)) {
+    logger.warn(`${CONTEXTE} ${objet} refusé par la base (taille)`, { code: erreur.code, contrainte })
+    return 'trop_lourd'
+  }
+  // Durée (expire_le) ou autre règle que le code contrôle déjà : un écart entre le code et la base, pas la saisie.
+  logger.error(`${CONTEXTE} ${objet} refusé par la base (contrainte)`, { code: erreur.code, contrainte })
+  return 'serveur'
+}
+
 /** Insertion refusée par la base : taille → 413 ; structure absente → lien inactif (repli) ; toute autre → 500. */
 function refusInsertion(erreur: ErreurBase): CreationLienResultatQr {
-  if (erreur.code === CODE_CONTRAINTE_CHECK) {
-    const contrainte = contrainteLienVioleeQr(erreur)
-    if (CONTRAINTES_TAILLE_LIENS.includes(contrainte)) {
-      logger.warn(`${CONTEXTE} lien du constat refusé par la base (taille)`, { code: erreur.code, contrainte })
-      return refus('trop_lourd')
-    }
-    // Durée (expire_le) ou autre règle que le code contrôle déjà : un écart entre le code et la base, pas la saisie.
-    logger.error(`${CONTEXTE} lien du constat refusé par la base (contrainte)`, { code: erreur.code, contrainte })
-    return refus('serveur')
-  }
+  const contrainte = refusContrainteLien(erreur, 'lien du constat')
+  if (contrainte) return refus(contrainte)
   if (!structureAbsenteQr(erreur)) return panne('écriture du lien', erreur)
   journaliserRepliSignalEauQr('liens du constat', erreur)
   return refus('lien_inactif')
@@ -391,4 +413,227 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
   const echec = await inviterSyndic(preparation.invitation, lien)
   if (echec) return echec
   return { ok: true, id, jeton: entree.role === 'voisin' ? jeton : null, suivi }
+}
+
+// ── Lecture et réponse de l'invité (tâche 5) ─────────────────────────────────
+
+/** Lien qui ne sert plus : déjà répondu (ou repris par le résident), annulé, expiré. Rendu sans aucune donnée. */
+export type LienFiniQr = 'utilise' | 'annule' | 'expire'
+/** Jeton hors forme ou inconnu, cabinet qui ne propose plus le lien ; ou erreur de la base. */
+export type LienIndisponibleQr = 'introuvable' | 'serveur'
+
+/** Ce que l'écran de l'invité reçoit d'un lien valable, rien d'autre (aucun identifiant interne). */
+export interface LienConstatInviteQr {
+  /** La partie que l'invité remplit. */
+  partie: PartieSignalEau
+  role: RoleLienConstatQr
+  /** Nom du résident qui a créé le lien. */
+  createurNom: string
+  /** Réponses du résident montrées à l'invité : aucune clé de la partie invitée, ni signature ni photo. */
+  instantane: ValeursSignalEau
+  /** Échéance du lien (ISO). */
+  expireLe: string
+  habillage: HabillageSignalEauQr
+  cabinetNom: string
+  /** Logo du cabinet sur la page : comme la page du QR code, un logo présent ET l'accord du cabinet pour le constat. */
+  logo: boolean
+}
+
+export type LectureLienConstatQr = ({ statut: 'ok' } & LienConstatInviteQr) | { statut: LienFiniQr | LienIndisponibleQr }
+export type ReponseLienResultatQr = 'ok' | LienFiniQr | LienIndisponibleQr | 'trop_lourd'
+
+/**
+ * En-têtes de toute réponse des routes de l'invité, erreurs comprises : jamais en cache (navigateur, Cloudflare) ; le
+ * jeton est dans le chemin : aucun en-tête Referer ne doit le porter ailleurs.
+ */
+export function entetesInviteLienQr<R extends Response>(reponse: R): R {
+  reponse.headers.set('Cache-Control', 'private, no-store')
+  reponse.headers.set('Referrer-Policy', 'no-referrer')
+  return reponse
+}
+
+/** Colonnes lues pour l'invité : ni suivi_empreinte, ni signalement_id, ni la réponse. */
+const COLONNES_LIEN_INVITE = 'id, copropriete_id, role, partie, createur_nom, instantane, expire_le, annule_le, repondu_le, repris_le'
+
+/** Une ligne, telle que les routes de l'invité s'en servent. */
+interface LigneLienInviteQr {
+  id: string
+  coproprieteId: string
+  role: RoleLienConstatQr
+  partie: PartieSignalEau
+  createurNom: string
+  instantane: ValeursSignalEau
+  /** Échéance, en millisecondes. */
+  expireLe: number
+  annule: boolean
+  /** Réponse déjà reçue (repondu_le), ou reprise par le résident (repris_le). */
+  utilise: boolean
+}
+
+const posee = (valeur: unknown): boolean => valeur !== null && valeur !== undefined
+const estRoleLien = (valeur: unknown): valeur is RoleLienConstatQr =>
+  typeof valeur === 'string' && (ROLES_LIEN_CONSTAT as readonly string[]).includes(valeur)
+const estPartie = (valeur: unknown): valeur is PartieSignalEau => valeur === 'A' || valeur === 'B'
+
+/** Réponses lues dans un jsonb : textes, cases et listes de textes seulement ; tout autre contenu est ignoré. */
+function valeursDepuisJsonQr(json: unknown): ValeursSignalEau {
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) return {}
+  return Object.fromEntries(Object.entries(json).filter(([, v]) =>
+    typeof v === 'string' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'string'))))
+}
+
+/** Ligne lue → ce que les routes de l'invité en gardent ; null : ligne illisible (écart entre le code et la base). */
+function ligneLienInvite(ligne: Readonly<Record<string, unknown>>): LigneLienInviteQr | null {
+  const { id, copropriete_id: coproprieteId, role, partie, createur_nom: createurNom } = ligne
+  const expireLe = typeof ligne.expire_le === 'string' ? Date.parse(ligne.expire_le) : Number.NaN
+  if (typeof id !== 'string' || typeof coproprieteId !== 'string' || typeof createurNom !== 'string') return null
+  if (!estRoleLien(role) || !estPartie(partie) || !Number.isFinite(expireLe)) return null
+  return {
+    id, coproprieteId, role, partie, createurNom, instantane: valeursDepuisJsonQr(ligne.instantane), expireLe,
+    annule: posee(ligne.annule_le), utilise: posee(ligne.repondu_le) || posee(ligne.repris_le),
+  }
+}
+
+/** État d'une ligne pour l'invité, dans cet ordre : réponse déjà reçue, annulé, expiré ; sinon valable. */
+function statutLigneLien(ligne: LigneLienInviteQr): 'ok' | LienFiniQr {
+  if (ligne.utilise) return 'utilise'
+  if (ligne.annule) return 'annule'
+  return ligne.expireLe > Date.now() ? 'ok' : 'expire'
+}
+
+/** Empreinte d'un jeton bien formé (64 hexadécimaux minuscules) ; null : hors forme, aucune requête à faire. */
+const empreinteLienQr = async (jeton: string): Promise<string | null> =>
+  (FORMAT_JETON_LIEN_CONSTAT.test(jeton) ? empreinteJetonQr(jeton) : null)
+
+/**
+ * Erreur de la base sur une route de l'invité : structure absente → introuvable (aucun lien ne peut exister ; repli
+ * journalisé une fois) ; toute autre → serveur, le code seul au journal.
+ */
+function erreurBaseInvite(
+  operation: string, etape: string, erreur: ErreurBase, journaliserRepli: (operation: string, erreur: ErreurBase) => void,
+): LienIndisponibleQr {
+  if (structureAbsenteQr(erreur)) {
+    journaliserRepli(operation, erreur)
+    return 'introuvable'
+  }
+  logger.error(`${CONTEXTE} ${operation} : ${etape} impossible`, { code: erreur.code })
+  return 'serveur'
+}
+
+/** La ligne d'un lien, par l'empreinte de son jeton (une lecture) ; absente : introuvable. */
+async function lireLigneLien(empreinte: string, operation: string): Promise<{ ligne: LigneLienInviteQr } | { statut: LienIndisponibleQr }> {
+  const { data, error } = await supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select(COLONNES_LIEN_INVITE)
+    .eq('jeton_empreinte', empreinte).maybeSingle()
+  if (error) return { statut: erreurBaseInvite(operation, 'lecture du lien', error, journaliserRepliSignalEauQr) }
+  if (!data) return { statut: 'introuvable' }
+  const ligne = ligneLienInvite(data as Record<string, unknown>)
+  if (ligne) return { ligne }
+  logger.error(`${CONTEXTE} ${operation} : ligne du lien illisible`)
+  return { statut: 'serveur' }
+}
+
+/** Ce que l'invité peut lire du cabinet qui propose encore le lien. */
+interface CabinetDuLienQr { cabinetId: string; cabinetNom: string; reglage: ReglageConstatDdeQr }
+
+/**
+ * Le cabinet propose-t-il encore le lien ? Copropriété active et rattachée, constat ET lien actifs au cabinet (ses deux
+ * accords datés), nom du cabinet lisible : sinon introuvable — le cabinet qui retire son accord arrête aussi la lecture
+ * et la réponse des liens en cours. Une lecture de la copropriété, une du cabinet (nom et réglage ensemble).
+ */
+async function cabinetDuLien(coproprieteId: string, operation: string): Promise<CabinetDuLienQr | { statut: LienIndisponibleQr }> {
+  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('cabinet_id, actif').eq('id', coproprieteId).maybeSingle()
+  if (copro.error) return { statut: erreurBaseInvite(operation, 'lecture de la copropriété', copro.error, journaliserRepliGestionQr) }
+  const ligneCopro = copro.data as { cabinet_id?: unknown; actif?: unknown } | null
+  if (ligneCopro?.actif !== true || typeof ligneCopro.cabinet_id !== 'string') return { statut: 'introuvable' }
+
+  const cabinet = await supabaseAdmin.from(TABLE_CABINETS_QR).select(`nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
+    .eq('id', ligneCopro.cabinet_id).maybeSingle()
+  if (cabinet.error) return { statut: erreurBaseInvite(operation, 'lecture du cabinet', cabinet.error, journaliserRepliConstatDdeQr) }
+  const ligneCabinet = cabinet.data as Record<string, unknown> | null
+  const reglage = ligneCabinet ? reglageConstatDdeDepuisLigneQr(ligneCabinet) : null
+  const cabinetNom = typeof ligneCabinet?.nom === 'string' ? ligneCabinet.nom.trim() : ''
+  if (!reglage?.active || !reglage.lien || !cabinetNom) return { statut: 'introuvable' }
+  return { cabinetId: ligneCopro.cabinet_id, cabinetNom, reglage }
+}
+
+/**
+ * Lien ouvert par l'invité (GET …/constat/liens/<jeton>/) : ce que son écran affiche, rien d'autre — aucun identifiant
+ * interne, instantané relu sans clé de la partie invitée ni signature (instantanePourLien). Lien expiré, annulé ou déjà
+ * répondu : son statut seul. Introuvable : jeton hors forme (sans requête), inconnu, ou cabinet qui ne propose plus le
+ * lien. Une lecture de la table des liens (par l'empreinte), puis la copropriété, le cabinet et, si le cabinet a accordé
+ * son logo pour la page du constat, les métadonnées du logo. Ne lève pas sur une erreur de la base (serveur).
+ */
+export async function lireLienConstatQr(jeton: string): Promise<LectureLienConstatQr> {
+  const operation = 'lien du constat lu par l’invité'
+  const empreinte = await empreinteLienQr(jeton)
+  if (!empreinte) return { statut: 'introuvable' }
+  const lecture = await lireLigneLien(empreinte, operation)
+  if ('statut' in lecture) return lecture
+  const { ligne } = lecture
+  const statut = statutLigneLien(ligne)
+  if (statut !== 'ok') return { statut }
+  const cabinet = await cabinetDuLien(ligne.coproprieteId, operation)
+  if ('statut' in cabinet) return cabinet
+  const { reglage } = cabinet
+  return {
+    statut: 'ok', partie: ligne.partie, role: ligne.role, createurNom: ligne.createurNom,
+    instantane: instantanePourLien(ligne.instantane, ligne.partie), expireLe: new Date(ligne.expireLe).toISOString(),
+    habillage: { couleurPrincipale: reglage.couleurPrincipale, couleurAccent: reglage.couleurAccent },
+    cabinetNom: cabinet.cabinetNom,
+    logo: reglage.logo && (await lireMetaLogoCabinetQr({ id: cabinet.cabinetId })) !== null,
+  }
+}
+
+/**
+ * Réponse gardée : celles des seuls champs de la partie invitée (etapesPartieInvitee, sur l'instantané de la ligne),
+ * toute autre clé écartée en silence ; et la signature (déjà contrôlée par le schéma : PNG en data URL).
+ */
+function reponseGardee(reponse: ReponseLienQr, ligne: LigneLienInviteQr): ReponseLienQr {
+  const champs = new Set(etapesPartieInvitee(ligne.partie, ligne.instantane).flatMap((etape) => etape.champs.map((champ) => champ.id)))
+  return { valeurs: Object.fromEntries(Object.entries(reponse.valeurs).filter(([cle]) => champs.has(cle))), signature: reponse.signature }
+}
+
+/** Rien d'écrit : la ligne relue dit pourquoi (réponse déjà reçue, annulé, expiré, ligne retirée) ; encore valable : serveur. */
+async function statutApresEcritureVaine(empreinte: string, operation: string): Promise<ReponseLienResultatQr> {
+  const relue = await lireLigneLien(empreinte, operation)
+  if ('statut' in relue) return relue.statut
+  const statut = statutLigneLien(relue.ligne)
+  if (statut !== 'ok') return statut
+  logger.error(`${CONTEXTE} ${operation} : rien d’écrit, lien encore valable`)
+  return 'serveur'
+}
+
+/**
+ * Réponse de l'invité (POST …/constat/liens/<jeton>/reponse/), une seule fois. Dans cet ordre : jeton (hors forme :
+ * introuvable, sans requête) ; ligne lue par l'empreinte ; lien encore valable (sinon son statut) ; cabinet qui propose
+ * encore le lien ; réponses réduites aux champs de la partie invitée ; taille de ce qui serait gardé mesurée comme la
+ * base (au-delà de 80 000 octets : trop_lourd, rien d'écrit) ; mise à jour conditionnelle de reponse et repondu_le
+ * ensemble (repondu_le et annule_le nuls, expire_le à venir). Rien d'écrit (réponse simultanée, annulation ou
+ * expiration entre la lecture et l'écriture) : ligne relue pour rendre son statut. Contrainte de taille de la base →
+ * trop_lourd. Ne lève pas sur une erreur de la base (serveur).
+ */
+export async function repondreLienConstatQr(jeton: string, reponse: ReponseLienQr): Promise<ReponseLienResultatQr> {
+  const operation = 'réponse de l’invité au lien du constat'
+  const empreinte = await empreinteLienQr(jeton)
+  if (!empreinte) return 'introuvable'
+  const lecture = await lireLigneLien(empreinte, operation)
+  if ('statut' in lecture) return lecture.statut
+  const { ligne } = lecture
+  const statut = statutLigneLien(ligne)
+  if (statut !== 'ok') return statut
+  const cabinet = await cabinetDuLien(ligne.coproprieteId, operation)
+  if ('statut' in cabinet) return cabinet.statut
+
+  const gardee = reponseGardee(reponse, ligne)
+  if (tailleJsonEnBaseQr(gardee) > TAILLE_MAX_REPONSE) return 'trop_lourd'
+  const maintenant = new Date().toISOString()
+  const ecriture = await supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).update({ reponse: gardee, repondu_le: maintenant })
+    .eq('id', ligne.id).is('repondu_le', null).is('annule_le', null).gt('expire_le', maintenant)
+    .select('id')
+  if (ecriture.error) {
+    return refusContrainteLien(ecriture.error, 'lien du constat (réponse de l’invité)')
+      ?? erreurBaseInvite(operation, 'écriture de la réponse', ecriture.error, journaliserRepliSignalEauQr)
+  }
+  if (Array.isArray(ecriture.data) && ecriture.data.length > 0) return 'ok'
+  return statutApresEcritureVaine(empreinte, operation)
 }
