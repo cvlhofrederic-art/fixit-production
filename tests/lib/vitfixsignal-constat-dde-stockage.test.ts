@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DUREE_CONSTAT_DDE_JOURS, NB_MAX_CONSTATS_DDE, PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, constatDdeCommence,
-  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, garderPreuveConstatDde, lireBrouillonConstatDde,
-  purgerConstatDdePerime,
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde,
+  lireBrouillonConstatDde, purgerConstatDdePerime,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 
 // Enregistrement local des réponses du constat (relecture du 07/12/2026, corrections du 08/12/2026) : clés hors du miroir
@@ -308,5 +308,35 @@ describe('constat Signal’Eau : preuve gardée à l’ouverture, constat commen
     expect(constatDdeCommence(JETON, T0)).toBe(false)
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, T0)
     expect(constatDdeCommence(JETON, T0)).toBe(true)
+  })
+})
+
+// Plan Signal'Eau du 09/12/2026, tâche 13 : le lien d'invitation de l'autre partie se garde (ou s'oublie : reprise faite
+// après le PDF, annulation) sans dater le constat ; seule une réponse modifiée le date.
+describe('constat Signal’Eau : lien d’invitation gardé sans dater le constat', () => {
+  const COMMENCE = { origin: 'voisin', me: 'A', s_adr: '12 rue Fictive' }
+
+  it('lien posé puis retiré : ni la date de modification, ni les réponses, ni l’étape, ni la preuve ne changent', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0)
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0 + JOUR)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN))
+    expect(enregistrerLienConstatDde(JETON, null, T0 + 2 * JOUR)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + 2 * JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, null))
+  })
+
+  it('aucun constat enregistré : un lien ne peut pas être gardé (faux, rien n’est créé) ; le retirer réussit', () => {
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0)).toBe(false)
+    expect(clesOutil()).toEqual([])
+    expect(enregistrerLienConstatDde(JETON, null, T0)).toBe(true)
+    expect(clesOutil()).toEqual([])
+  })
+
+  it('stockage refusé : faux, sans exception', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: COMMENCE }, T0)
+    const ecrire = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+    expect(enregistrerLienConstatDde(JETON, LIEN, T0)).toBe(false)
+    expect(enregistrerLienConstatDde(JETON, null, T0)).toBe(false)
+    ecrire.mockRestore()
+    expect(lireBrouillonConstatDde(JETON, T0)?.lien).toBeNull()
   })
 })

@@ -21,11 +21,16 @@
 //     (effacer, constat déjà en cours) quand elle s'ouvre, puis sur le bouton qui l'a ouverte quand elle se ferme sans
 //     suite ; une étiquette par champ ;
 //   - aucune valeur saisie dans la console, un message d'erreur ou un attribut ; la mention sur le rôle du cabinet
-//     accompagne son logo (affiché par la page) en tête de chaque écran.
+//     accompagne son logo (affiché par la page) en tête de chaque écran ;
+//   - lien de l'autre partie (tâche 13, LienSignalEauQr) : gardé avec le constat sans le dater ; la réponse reprise
+//     remplace les réponses de la partie invitée, sa signature reste dans la page. « Effacer mes réponses » et
+//     « Commencer un nouveau constat » le disent dans leur question, puis annulent le lien au serveur AVANT d'effacer ;
+//     un échec (réseau) n'empêche pas l'effacement, l'écran le dit avec l'échéance du lien.
 // Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts). Textes : textes.ts seulement
 // (tâche 12, ceux de l'ancien outil compris), propositions à relire.
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
@@ -34,12 +39,13 @@ import FinSignalEauQr from '@/components/vitfixsignal/signaleau/FinSignalEauQr'
 import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
 import { styleHabillageSignalEau } from '@/components/vitfixsignal/signaleau/habillage'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
+import { suivreLienConstat } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
 import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import {
-  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, garderPreuveConstatDde, lireBrouillonConstatDde,
-  type LienBrouillonConstatDde,
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde,
+  lireBrouillonConstatDde, type LienBrouillonConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
@@ -120,8 +126,14 @@ export default function OutilSignalEauQr({
   const [effacements, setEffacements] = useState(0)
   // Preuve gardée avec le constat (reprise sans nouveau signalement) ; oubliée avec lui par « Effacer mes réponses ».
   const [preuveGardee, setPreuveGardee] = useState<string | null>(() => brouillon?.preuve ?? null)
-  // Lien d'invitation de l'autre partie (tâche 13) : gardé tel quel à chaque enregistrement, oublié avec le constat.
-  const lien = useRef<LienBrouillonConstatDde | null>(brouillon?.lien ?? null)
+  // Lien d'invitation de l'autre partie (tâche 13) : gardé tel quel à chaque enregistrement, oublié avec le constat. La
+  // référence suit l'état, pour les enregistrements faits avant le prochain affichage.
+  const [lien, setLien] = useState<LienBrouillonConstatDde | null>(() => brouillon?.lien ?? null)
+  const lienRef = useRef<LienBrouillonConstatDde | null>(lien)
+  // Annulation du lien avant un effacement : en cours, ou échouée (échéance du lien, à annoncer).
+  const [annulation, setAnnulation] = useState<'repos' | 'en_cours' | { echec: string }>('repos')
+  // Dernière lecture du suivi du lien, gardée d'un affichage du récapitulatif à l'autre (une lecture par 15 s au plus).
+  const dernierSuivi = useRef(0)
   const titre = useRef<HTMLHeadingElement | null>(null)
   // Questions de confirmation et boutons qui les ouvrent (focus à l'ouverture, puis au retour).
   const questionNouveau = useRef<HTMLDivElement | null>(null)
@@ -165,7 +177,37 @@ export default function OutilSignalEauQr({
   const enHaut = () => window.scrollTo({ top: 0 })
   // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle).
   const garder = (v: ValeursSignalEau, e: number) =>
-    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, preuve, lien: lien.current }))
+    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, preuve, lien: lienRef.current }))
+  const poserLien = (l: LienBrouillonConstatDde | null) => {
+    lienRef.current = l
+    setLien(l)
+  }
+  // Lien créé ou oublié : gardé avec le constat sans dater celui-ci (seule une réponse modifiée le date).
+  const changerLien = (l: LienBrouillonConstatDde | null) => {
+    poserLien(l)
+    setStockageRefuse(!enregistrerLienConstatDde(jeton, l))
+  }
+  // Réponse de l'invité : elle remplace les réponses de sa partie ; sa signature reste dans la page, jamais gardée.
+  const reprendrePartie = (partie: PartieSignalEau, reponses: ValeursSignalEau, signature: string) => {
+    const prefixe = `${partie.toLowerCase()}_`
+    const suivantes = { ...Object.fromEntries(Object.entries(valeurs).filter(([cle]) => !cle.startsWith(prefixe))), ...reponses }
+    setValeurs(suivantes)
+    setSignatures((s) => ({ ...s, [partie]: signature }))
+    garder(suivantes, etape)
+  }
+  /** Annule au serveur le lien en cours (s'il y en a un), puis `suite` ; un échec n'empêche pas `suite`, il est annoncé. */
+  const annulerLienPuis = async (suite: () => void) => {
+    const l = lienRef.current
+    let echec: string | null = null
+    if (l) {
+      setAnnulation('en_cours')
+      const r = await suivreLienConstat(l.id, l.suivi, 'annuler')
+      if (!r.ok) echec = l.expireLe
+    }
+    suite()
+    setAnnulation(echec === null ? 'repos' : { echec })
+  }
+  const annulationEnCours = annulation === 'en_cours'
 
   const changer = (id: string, valeur: ValeurSignalEau) => {
     // Image collée dans un texte (data URL) : refusée ici, comme le feraient les routes du lien ; rien n'est gardé.
@@ -174,6 +216,7 @@ export default function OutilSignalEauQr({
       return
     }
     setRefus((r) => (r[id] ? { ...r, [id]: false } : r))
+    setAnnulation('repos')
     const suivantes: Record<string, ValeurSignalEau> = { ...valeurs }
     if (vide(valeur)) delete suivantes[id]
     else suivantes[id] = valeur
@@ -187,6 +230,7 @@ export default function OutilSignalEauQr({
     setEcran('etapes')
     setNouveau(null)
     setEffacement('repos')
+    setAnnulation('repos')
     // L'étape est gardée sans toucher à la date de modification ; sans constat enregistré, rien n'est créé.
     setStockageRefuse(!enregistrerEtapeConstatDde(jeton, e))
     enHaut()
@@ -200,7 +244,7 @@ export default function OutilSignalEauQr({
   // Nouveau constat pour cette origine : des réponses de départ, sans lien ni signature ; la preuve reste.
   const demarrer = (k: OrigineSignalEau) => {
     const v = choisirOrigineSignalEau(initiales(), k)
-    lien.current = null
+    poserLien(null)
     setValeurs(v)
     setSignatures({})
     setRefus({})
@@ -219,7 +263,7 @@ export default function OutilSignalEauQr({
   const effacer = () => {
     // Le constat de ce QR code seulement ; le modèle, qui n'est pas une donnée de la personne, reste en mémoire.
     const complet = effacerConstatDde(jeton)
-    lien.current = null
+    poserLien(null)
     setValeurs(initiales())
     setSignatures({})
     setRefus({})
@@ -241,12 +285,19 @@ export default function OutilSignalEauQr({
   }
   // La question reçoit le focus à son ouverture : son texte est lu, sans annonce en double.
   const blocEffacement = effacement === 'question' ? (
-    <div ref={questionEffacer} tabIndex={-1} role="group" aria-labelledby={`${idBase}-effacer`} className={parEspaces(styles.box, styles.warn)}>
+    <div
+      ref={questionEffacer} tabIndex={-1} role="group" aria-labelledby={`${idBase}-effacer`}
+      aria-describedby={lien ? `${idBase}-effacer-lien` : undefined} className={parEspaces(styles.box, styles.warn)}
+    >
       <p id={`${idBase}-effacer`}>{T.effacement.question}</p>
+      {lien && <p id={`${idBase}-effacer-lien`}>{T.lien.effacementAnnule}</p>}
       <div className={styles.row2}>
-        <button type="button" className={bouton(styles.danger)} onClick={effacer}>{T.effacement.confirmer}</button>
-        <button type="button" className={bouton(styles.ghost)} onClick={annulerEffacement}>{T.effacement.annuler}</button>
+        <button type="button" className={bouton(styles.danger)} disabled={annulationEnCours} onClick={() => { void annulerLienPuis(effacer) }}>
+          {T.effacement.confirmer}
+        </button>
+        <button type="button" className={bouton(styles.ghost)} disabled={annulationEnCours} onClick={annulerEffacement}>{T.effacement.annuler}</button>
       </div>
+      {annulationEnCours && <p role="status" className={parEspaces(styles.small, styles.muted)}>{T.lien.annulation}</p>}
     </div>
   ) : (
     <button ref={boutonEffacer} type="button" className={parEspaces(styles.link, styles.del)} onClick={() => setEffacement('question')}>{T.effacement.bouton}</button>
@@ -267,6 +318,11 @@ export default function OutilSignalEauQr({
       {effacement === 'fait' && <p role="status" className={parEspaces(styles.box, styles.ok)}>{T.effacement.fait}</p>}
       {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{T.effacement.incomplet}</p>}
       {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{T.erreurs.enregistrement}</p>}
+      {typeof annulation === 'object' && (
+        <p role="alert" className={parEspaces(styles.box, styles.warn)}>
+          {remplir(T.lien.annulationEchouee, { echeance: dateHeureLienSignalEau(annulation.echec) })}
+        </p>
+      )}
     </>
   )
 
@@ -326,11 +382,20 @@ export default function OutilSignalEauQr({
             <h3 id={`${idBase}-nouveau`}>{T.nouveau.titre}</h3>
             <p id={`${idBase}-nouveau-question`} className={styles.sub}>{T.nouveau.question}</p>
             <div className={styles.stack}>
-              <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape)}>{T.nouveau.continuer}</button>
-              <button type="button" className={bouton(styles.ghost)} onClick={() => demarrer(nouveau)}>{T.nouveau.commencer}</button>
-              <p className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
+              <button type="button" className={bouton(styles.primary)} disabled={annulationEnCours} onClick={() => allerEtape(etape)}>
+                {T.nouveau.continuer}
+              </button>
               <button
-                type="button" className={bouton(styles.ghost)}
+                type="button" className={bouton(styles.ghost)} disabled={annulationEnCours}
+                onClick={() => { void annulerLienPuis(() => demarrer(nouveau)) }}
+              >
+                {T.nouveau.commencer}
+              </button>
+              <p className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
+              {lien && <p className={parEspaces(styles.small, styles.muted)}>{T.lien.effacementAnnule}</p>}
+              {annulationEnCours && <p role="status" className={parEspaces(styles.small, styles.muted)}>{T.lien.annulation}</p>}
+              <button
+                type="button" className={bouton(styles.ghost)} disabled={annulationEnCours}
                 onClick={() => { rendreFocus.current = nouveau; setNouveau(null) }}
               >
                 {T.nouveau.annuler}
@@ -420,7 +485,10 @@ export default function OutilSignalEauQr({
       {courante.cle === 'recap' && (
         <>
           <RecapSignalEauQr etapes={etapes} valeurs={valeurs} signatures={signatures} onModifier={allerEtape} />
-          <FinSignalEauQr etapes={etapes} valeurs={valeurs} signatures={signatures} cabinetNom={cabinetNom} preuve={preuve} lienActif={lienActif} />
+          <FinSignalEauQr
+            etapes={etapes} valeurs={valeurs} signatures={signatures} cabinetNom={cabinetNom} preuve={preuve} lienActif={lienActif}
+            lien={lien} onLien={changerLien} onReponse={reprendrePartie} dernierSuivi={dernierSuivi}
+          />
         </>
       )}
       {blocEffacement}

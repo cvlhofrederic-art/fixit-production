@@ -10,12 +10,16 @@
 //   - réponses trop longues pour leur case : nommées par « titre de l'étape : question », jamais par leur identifiant ;
 //   - erreurs : texte fixe à l'écran ; l'erreur d'origine (un code) n'est ni affichée ni journalisée ;
 //   - le document ne survit pas à cet écran (adresse locale libérée quand il est quitté ou refait) ;
-//   - lien de l'autre partie et devis (tâche 13) : seulement avec une preuve de signalement encore valable ; sans elle,
-//     la phrase sansPreuve les remplace, quand l'un des deux serait proposé.
+//   - lien de l'autre partie et devis (tâche 13) : créés seulement avec une preuve de signalement encore valable ; sans
+//     elle, la phrase sansPreuve les remplace, quand l'un des deux serait proposé. Un lien déjà créé reste suivi. Le
+//     nombre de PDF signés créés est passé au lien : la reprise de la réponse de l'invité (qui l'efface du serveur) ne
+//     part qu'après ; une réponse reprise rend le document affiché périmé (il est retiré).
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import DevisSignalEauQr from '@/components/vitfixsignal/signaleau/DevisSignalEauQr'
+import LienSignalEauQr, { type PropsLienSignalEauQr } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { preuveConstatEncoreValide } from '@/lib/vitfixsignal/constat-dde/liens'
 import { NOM_FICHIER_CONSTAT_DDE, type SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
@@ -52,10 +56,19 @@ export interface PropsFinSignalEauQr {
   preuve: string | null
   /** Le cabinet a ouvert le lien d'invitation de l'autre partie. */
   lienActif: boolean
+  /** Lien d'invitation en cours (gardé avec le constat), son enregistrement et la reprise de sa réponse. */
+  lien: PropsLienSignalEauQr['lien']
+  onLien: PropsLienSignalEauQr['onLien']
+  onReponse: PropsLienSignalEauQr['onReponse']
+  dernierSuivi: PropsLienSignalEauQr['dernierSuivi']
 }
 
-export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom, preuve, lienActif }: Readonly<PropsFinSignalEauQr>) {
+export default function FinSignalEauQr({
+  etapes, valeurs, signatures, cabinetNom, preuve, lienActif, lien, onLien, onReponse, dernierSuivi,
+}: Readonly<PropsFinSignalEauQr>) {
   const [doc, setDoc] = useState<EtatDocument>({ etat: 'attente' })
+  // PDF signés créés sur cet écran : la reprise de la réponse de l'invité attend le premier qui suit sa copie.
+  const [pdfSignes, setPdfSignes] = useState(0)
   const url = useRef<string | null>(null)
   // Écran quitté : une création encore en cours ne fait plus d'adresse locale (elle ne serait jamais libérée).
   const demonte = useRef(false)
@@ -76,6 +89,7 @@ export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom
       if (demonte.current) return
       url.current = URL.createObjectURL(new Blob([octets as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }))
       setDoc({ etat: 'pret', url: url.current, coupes, signe })
+      if (signe) setPdfSignes((n) => n + 1)
     } catch (e) {
       // Texte fixe à l'écran ; l'erreur (un code, jamais une valeur saisie) n'est ni affichée ni journalisée.
       if (demonte.current) return
@@ -88,8 +102,15 @@ export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom
     ? doc.coupes.map((cle) => questionDe(etapes, cle)).map((q) => (q === null ? T.fin.coupeSansTitre : `« ${q} »`)).join(', ')
     : ''
   // Lien (si le cabinet l'a ouvert) ou devis (dommages déclarés par le résident) : tâche 13.
-  const offre = lienActif || valeurs[`${partieResident(valeurs).toLowerCase()}_dom`] === 'oui'
+  const dommages = valeurs[`${partieResident(valeurs).toLowerCase()}_dom`] === 'oui'
   const preuveValable = preuveConstatEncoreValide(preuve)
+  const offre = (lienActif && lien === null) || dommages
+  // Réponse de l'invité reprise : le document affiché ne la porte pas, il est retiré.
+  const reprendre: PropsLienSignalEauQr['onReponse'] = (partie, reponses, signature) => {
+    liberer(url)
+    setDoc({ etat: 'attente' })
+    onReponse(partie, reponses, signature)
+  }
 
   return (
     <>
@@ -124,6 +145,15 @@ export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom
             </>
           )}
         </div>
+      </div>
+      <div className={styles.stack}>
+        {(lienActif || lien !== null) && (
+          <LienSignalEauQr
+            valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuveValable ? preuve : null} lienActif={lienActif} lien={lien}
+            onLien={onLien} onReponse={reprendre} pdfSignes={pdfSignes} dernierSuivi={dernierSuivi}
+          />
+        )}
+        {dommages && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}
       </div>
       {offre && !preuveValable && <p className={styles.box}>{T.sansPreuve}</p>}
     </>

@@ -301,19 +301,39 @@ export function garderPreuveConstatDde(jeton: string, preuve: string, maintenant
 }
 
 /**
- * Garde l'étape affichée, SANS toucher à la date de modification : changer d'étape ou reprendre un constat ne repousse
- * pas son effacement. Sans constat enregistré (aucune réponse modifiée, ou constat périmé), rien n'est créé. Faux si le
- * navigateur refuse l'écriture.
+ * Change l'étape ou le lien du constat enregistré de ce QR code SANS toucher à sa date de modification. Vrai si c'est
+ * écrit ; null sans constat enregistré (rien n'est créé) ; faux si le navigateur refuse l'écriture.
  */
-export function enregistrerEtapeConstatDde(jeton: string, etape: number, maintenant: number = Date.now()): boolean {
+function modifierSansDater(jeton: string, champs: Partial<Pick<BrouillonConstatDde, 'etape' | 'lien'>>, maintenant: number): boolean | null {
   const stockage = stockageLocal()
   if (!stockage) return false
   try {
     const cle = cleBrouillonConstatDde(jeton)
     const brouillon = lireCle(stockage, cle, maintenant)
-    if (brouillon) stockage.setItem(cle, JSON.stringify({ ...brouillon, etape }))
+    if (!brouillon) return null
+    stockage.setItem(cle, JSON.stringify({ ...brouillon, ...champs }))
     return true
   } catch {
     return false
   }
+}
+
+/**
+ * Garde l'étape affichée, SANS toucher à la date de modification : changer d'étape ou reprendre un constat ne repousse
+ * pas son effacement. Sans constat enregistré (aucune réponse modifiée, ou constat périmé), rien n'est créé. Faux si le
+ * navigateur refuse l'écriture.
+ */
+export function enregistrerEtapeConstatDde(jeton: string, etape: number, maintenant: number = Date.now()): boolean {
+  return modifierSansDater(jeton, { etape }, maintenant) !== false
+}
+
+/**
+ * Garde le lien d'invitation de l'autre partie (créé), ou l'oublie (null : reprise faite après le PDF, annulation, lien
+ * qui ne sert plus), SANS toucher à la date de modification : seule une réponse modifiée date le constat (plan
+ * Signal'Eau, tâche 13). Sans constat enregistré, rien n'est créé : un lien ne peut pas être gardé (faux), l'oublier
+ * réussit. Faux si le navigateur refuse l'écriture.
+ */
+export function enregistrerLienConstatDde(jeton: string, lien: LienBrouillonConstatDde | null, maintenant: number = Date.now()): boolean {
+  const ecrit = modifierSansDater(jeton, { lien }, maintenant)
+  return ecrit === true || (ecrit === null && lien === null)
 }

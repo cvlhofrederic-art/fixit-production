@@ -1,0 +1,435 @@
+'use client'
+
+// ── Vitfix Signal — constat Signal'Eau : lien de l'autre partie ─────────────────────────────────────────────────────
+//
+// Plan Signal'Eau du 09/12/2026, tâche 13 (arbitrages 30 et 34). Port des écrans « lien » et « lienShare » de la v2,
+// sous le document du récapitulatif :
+//   - choix de la personne invitée (partie partieAutre) : le voisin, ou « {cabinet}, qui gère l'immeuble » seulement
+//     quand la fuite vient des parties communes (rôle « syndic » de la route) ; avant la création, le résident est
+//     prévenu que la réponse ne se reprend que depuis ce téléphone et ce navigateur ;
+//   - création (api-liens.ts) : voisin → écran d'envoi (message rédigé, SMS, WhatsApp, e-mail, copie, partage) ;
+//     cabinet → « Invitation envoyée par e-mail à {cabinet}. » ; le lien est gardé avec le constat (stockage.ts) ;
+//   - suivi : lecture au plus toutes les 15 secondes (la route en admet 60 par 10 minutes), seulement quand l'écran est
+//     affiché et la page visible, jamais en même temps qu'un autre envoi ; échéance affichée ;
+//   - « Reprendre la partie {partie} » : lecture (« lire »), puis les réponses de cette partie et sa signature passent
+//     dans le constat (onReponse) ; la reprise, qui efface la réponse du serveur, n'est envoyée qu'APRÈS la création
+//     d'un PDF signé (pdfSignes) ; avant, relire reste possible. Le lien est oublié ensuite, ou après son annulation,
+//     son expiration, ou s'il est introuvable ;
+//   - chaque bouton qui envoie est désactivé pendant l'envoi ; échecs : phrases fixes (T.erreursEnvoi), jamais le texte
+//     du serveur.
+
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { remplir } from '@/lib/coproprietaire/textes'
+import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
+import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
+import {
+  adresseLienConstat, creerLienConstat, echeanceLienConstat, suivreLienConstat, type CodeLienConstatQr, type EtatSuiviLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/api-liens'
+import {
+  TAILLE_MAX_INSTANTANE, creationLienSchema, instantanePourLien, reponseSignatureOuPhoto, roleLienAutorise, tailleJsonEnBaseQr,
+  type RoleLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/liens'
+import type { LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { partieAutre, partieResident, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
+
+/** Intervalle des lectures automatiques du suivi (au moins 10 secondes, arbitrage 34). */
+export const INTERVALLE_SUIVI_LIEN_MS = 15_000
+/** Après un échec d'une lecture automatique (réseau, limite par adresse IP) : une minute d'attente. */
+const ATTENTE_APRES_ECHEC_MS = 60_000
+
+/** Phrases des échecs, une par code (le contrôle de types tient la liste complète). */
+export const ERREURS_ENVOI_SIGNALEAU: Readonly<Record<CodeLienConstatQr, string>> = T.erreursEnvoi
+
+const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+/** Date et heure d'un lien (création, échéance), à l'heure du téléphone. */
+export const dateHeureLienSignalEau = (iso: string): string => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : DATE_HEURE.format(date)
+}
+
+const texte = (v: ValeursSignalEau, cle: string): string => {
+  const valeur = v[cle]
+  return typeof valeur === 'string' ? valeur.trim() : ''
+}
+/** Adresse du sinistre sur une ligne (v2 addrSinistre) : « numéro et rue, code postal ville ». */
+export const adresseSinistreSignalEau = (v: ValeursSignalEau): string =>
+  [texte(v, 's_adr'), [texte(v, 's_cp'), texte(v, 's_ville')].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+
+/** Nom du résident, montré à la personne invitée. */
+const nomResident = (v: ValeursSignalEau): string => texte(v, `${partieResident(v).toLowerCase()}_nom`)
+
+type Fin = 'ferme' | 'annule' | 'expire' | 'introuvable' | 'repris'
+type Occupation = 'creation' | 'suivi' | 'lecture' | 'reprise' | 'annulation'
+type Cible = 'ouvrir' | 'choix' | 'envoi' | 'suivi' | 'fin' | 'question' | 'annuler' | 'confirmation'
+
+export interface PropsLienSignalEauQr {
+  valeurs: ValeursSignalEau
+  cabinetNom: string
+  /** Preuve de signalement encore valable ; null : aucune (pas de création, le suivi d'un lien créé continue). */
+  preuve: string | null
+  /** Le cabinet a ouvert le lien d'invitation. */
+  lienActif: boolean
+  /** Lien en cours, gardé avec le constat ; null : aucun. */
+  lien: LienBrouillonConstatDde | null
+  /** Lien créé, ou oublié (null). */
+  onLien: (lien: LienBrouillonConstatDde | null) => void
+  /** Réponse de l'invité : les réponses de sa partie seulement, et sa signature. */
+  onReponse: (partie: PartieSignalEau, valeurs: ValeursSignalEau, signature: string) => void
+  /** Nombre de PDF signés créés depuis l'ouverture de cet écran. */
+  pdfSignes: number
+  /** Heure de la dernière lecture du suivi (millisecondes), gardée par l'outil d'un affichage à l'autre. */
+  dernierSuivi: RefObject<number>
+}
+
+export default function LienSignalEauQr({
+  valeurs, cabinetNom, preuve, lienActif, lien, onLien, onReponse, pdfSignes, dernierSuivi,
+}: Readonly<PropsLienSignalEauQr>) {
+  const idBase = useId()
+  const jetons = { cabinet: cabinetNom }
+  const cabinetPossible = roleLienAutorise('syndic', valeurs)
+  const nom = nomResident(valeurs)
+  const [vue, setVue] = useState<'repos' | 'choix' | 'envoi'>('repos')
+  const [role, setRole] = useState<RoleLienConstatQr>('voisin')
+  const [occupe, setOccupe] = useState<Occupation | null>(null)
+  const occupeRef = useRef(false)
+  const [erreur, setErreur] = useState<CodeLienConstatQr | null>(null)
+  const [etat, setEtat] = useState<EtatSuiviLienConstatQr | null>(null)
+  const [fin, setFin] = useState<Fin | null>(null)
+  const [confirmation, setConfirmation] = useState(false)
+  const [question, setQuestion] = useState(false)
+  const [copiee, setCopiee] = useState(false)
+  const [fermetureEchouee, setFermetureEchouee] = useState(false)
+  const [copie, setCopie] = useState<'repos' | 'ok' | 'copie_echec' | 'partage_echec'>('repos')
+  const [tours, setTours] = useState(0)
+  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
+  // Nombre de PDF signés au moment de la copie de la réponse ; null : aucune copie en attente de reprise.
+  const copieA = useRef<number | null>(null)
+  const dernierPdf = useRef(pdfSignes)
+  const aFocaliser = useRef<Cible | null>(null)
+  /** Identifiant d'un élément qui peut recevoir le focus. */
+  const cible = (nom: Cible) => `${idBase}-${nom}`
+
+  // Focus demandé par une action (nouvel écran, question, message de fin), après l'affichage.
+  useEffect(() => {
+    const nom = aFocaliser.current
+    if (nom === null) return
+    aFocaliser.current = null
+    document.getElementById(cible(nom))?.focus()
+  })
+
+  useEffect(() => {
+    const changer = () => setVisible(document.visibilityState !== 'hidden')
+    document.addEventListener('visibilitychange', changer)
+    return () => document.removeEventListener('visibilitychange', changer)
+  }, [])
+
+  /** Un envoi à la fois ; null si un autre est en cours. */
+  async function executer<R>(nature: Occupation, action: () => Promise<R>): Promise<R | null> {
+    if (occupeRef.current) return null
+    occupeRef.current = true
+    setOccupe(nature)
+    if (nature !== 'suivi') setErreur(null)
+    try {
+      return await action()
+    } finally {
+      occupeRef.current = false
+      setOccupe(null)
+    }
+  }
+
+  const terminer = (f: Fin) => {
+    setFin(f)
+    setEtat(null)
+    setVue('repos')
+    setQuestion(false)
+    setCopiee(false)
+    setConfirmation(false)
+    setFermetureEchouee(false)
+    copieA.current = null
+    aFocaliser.current = 'fin'
+    onLien(null)
+  }
+  const appliquer = (e: EtatSuiviLienConstatQr) => {
+    if (e === 'en_attente' || e === 'repondu') setEtat(e)
+    else terminer(e)
+  }
+
+  // Suivi automatique tant que la réponse est attendue, écran affiché et page visible ; au plus un tous les 15 s.
+  const attente = lien !== null && (etat === null || etat === 'en_attente')
+  useEffect(() => {
+    if (!lien || !attente || !visible) return
+    const delai = Math.max(0, dernierSuivi.current + INTERVALLE_SUIVI_LIEN_MS - Date.now())
+    const minuterie = setTimeout(() => {
+      dernierSuivi.current = Date.now()
+      void executer('suivi', () => suivreLienConstat(lien.id, lien.suivi, 'lire')).then((r) => {
+        if (r?.ok) appliquer(r.etat)
+        else if (r) dernierSuivi.current = Date.now() + ATTENTE_APRES_ECHEC_MS - INTERVALLE_SUIVI_LIEN_MS
+        setTours((n) => n + 1)
+      })
+    }, delai)
+    return () => clearTimeout(minuterie)
+    // executer et appliquer changent à chaque affichage ; la minuterie ne dépend que de ces quatre valeurs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lien, attente, visible, tours])
+
+  const fermer = async (l: LienBrouillonConstatDde) => {
+    const r = await executer('reprise', () => suivreLienConstat(l.id, l.suivi, 'reprise'))
+    if (!r?.ok || r.etat === 'repondu' || r.etat === 'en_attente') {
+      setFermetureEchouee(true)
+      return
+    }
+    terminer(r.etat === 'repris' ? 'ferme' : r.etat)
+  }
+
+  // PDF signé créé après la copie de la réponse : la reprise peut partir (la signature de l'invité est dans le PDF).
+  useEffect(() => {
+    if (copieA.current !== null && pdfSignes > copieA.current && lien) {
+      copieA.current = null
+      void fermer(lien)
+    }
+    dernierPdf.current = pdfSignes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfSignes])
+
+  const creer = async () => {
+    if (!preuve) return
+    const partie = partieAutre(valeurs)
+    const controle = creationLienSchema.safeParse({ preuve, role, partie, createurNom: nom, instantane: instantanePourLien(valeurs, partie) })
+    if (!controle.success) {
+      setErreur(controle.error.issues.some((i) => i.message === 'ni signature ni photo') ? 'image_refusee' : 'invalide')
+      return
+    }
+    if (tailleJsonEnBaseQr(controle.data.instantane) > TAILLE_MAX_INSTANTANE) {
+      setErreur('trop_lourd')
+      return
+    }
+    const maintenant = Date.now()
+    const r = await executer('creation', () => creerLienConstat(controle.data))
+    if (!r) return
+    if (!r.ok) {
+      setErreur(r.code)
+      return
+    }
+    dernierSuivi.current = Date.now()
+    setFin(null)
+    setEtat('en_attente')
+    setVue(role === 'voisin' ? 'envoi' : 'repos')
+    setConfirmation(role === 'syndic')
+    setCopie('repos')
+    aFocaliser.current = role === 'voisin' ? 'envoi' : 'confirmation'
+    onLien({ id: r.id, suivi: r.suivi, role, partie, jeton: r.jeton, creeLe: new Date(maintenant).toISOString(), expireLe: echeanceLienConstat(maintenant) })
+  }
+
+  const reprendre = async (l: LienBrouillonConstatDde) => {
+    const r = await executer('lecture', () => suivreLienConstat(l.id, l.suivi, 'lire'))
+    if (!r) return
+    if (!r.ok) {
+      setErreur(r.code)
+      return
+    }
+    if (r.etat !== 'repondu' || r.reponse === null) {
+      appliquer(r.etat)
+      return
+    }
+    // Les réponses de la partie invitée seulement (la route n'en garde pas d'autres), jamais une image.
+    const prefixe = `${l.partie.toLowerCase()}_`
+    const sienne = Object.fromEntries(Object.entries(r.reponse.valeurs).filter(([cle, v]) => cle.startsWith(prefixe) && !reponseSignatureOuPhoto(cle, v)))
+    onReponse(l.partie, sienne, r.reponse.signature)
+    copieA.current = dernierPdf.current
+    setCopiee(true)
+  }
+
+  const annuler = async (l: LienBrouillonConstatDde) => {
+    const r = await executer('annulation', () => suivreLienConstat(l.id, l.suivi, 'annuler'))
+    if (!r) return
+    if (!r.ok || r.etat === 'en_attente' || r.etat === 'repondu') {
+      setErreur(r.ok ? 'serveur' : r.code)
+      return
+    }
+    terminer(r.etat)
+  }
+
+  const bouton = (variante: string) => parEspaces(styles.btn, variante)
+  const alerte = erreur && <p role="alert" className={parEspaces(styles.box, styles.red)}>{remplir(ERREURS_ENVOI_SIGNALEAU[erreur], jetons)}</p>
+  const enCours = occupe !== null && occupe !== 'suivi' && (
+    <p role="status" className={parEspaces(styles.small, styles.muted)}>
+      {occupe === 'annulation' ? T.lien.annulation : occupe === 'lecture' ? T.lien.lecture : T.lien.creation}
+    </p>
+  )
+  const messageFin = fin && (
+    <p id={cible('fin')} tabIndex={-1} role="status" className={parEspaces(styles.box, fin === 'ferme' ? styles.ok : undefined)}>
+      {fin === 'ferme' ? remplir(T.lien.ferme, { partie: partieAutre(valeurs) }) : T.lien[fin]}
+    </p>
+  )
+
+  // ── Aucun lien en cours : proposition, puis choix ──
+  if (!lien) {
+    if (!preuve || !lienActif) return messageFin || null
+    const partie = partieAutre(valeurs)
+    if (vue !== 'choix') {
+      return (
+        <>
+          {messageFin}
+          <button
+            id={cible('ouvrir')} type="button" className={bouton(styles.ghost)}
+            onClick={() => { setRole(cabinetPossible ? 'syndic' : 'voisin'); setErreur(null); setVue('choix'); aFocaliser.current = 'choix' }}
+          >
+            {T.lien.ouvrir}
+          </button>
+        </>
+      )
+    }
+    const idNom = `${idBase}-nom`
+    const option = (valeur: RoleLienConstatQr, libelle: string) => (
+      <label className={styles.chip}>
+        <input type="radio" name={`${idBase}-role`} value={valeur} checked={role === valeur} onChange={() => setRole(valeur)} />
+        <span>{libelle}</span>
+      </label>
+    )
+    return (
+      <div className={parEspaces(styles.card, styles.acc)}>
+        <h3 id={cible('choix')} tabIndex={-1}>{T.lien.ouvrir}</h3>
+        <fieldset className={styles.field}>
+          <legend className={styles.lbl}>{remplir(T.lien.question, { partie })}</legend>
+          <div className={parEspaces(styles.chips, styles.col)}>
+            {cabinetPossible && option('syndic', remplir(T.lien.cabinet, jetons))}
+            {option('voisin', T.lien.voisin)}
+          </div>
+        </fieldset>
+        <p className={styles.box}>{T.lien.unique}</p>
+        <p className={styles.small}>{T.lien.partage}</p>
+        <p className={parEspaces(styles.box, styles.warn)}>{T.lien.appareil}</p>
+        {nom === '' && <p id={idNom} className={parEspaces(styles.box, styles.warn)}>{T.lien.nomRequis}</p>}
+        <div className={styles.stack}>
+          <button
+            type="button" className={bouton(styles.primary)} disabled={nom === '' || occupe !== null}
+            aria-describedby={nom === '' ? idNom : undefined} onClick={() => { void creer() }}
+          >
+            {role === 'syndic' ? remplir(T.lien.inviter, jetons) : T.lien.creer}
+          </button>
+          <button
+            type="button" className={bouton(styles.ghost)} disabled={occupe !== null}
+            onClick={() => { setVue('repos'); setErreur(null); aFocaliser.current = 'ouvrir' }}
+          >
+            {T.lien.retour}
+          </button>
+        </div>
+        {enCours}
+        {alerte}
+      </div>
+    )
+  }
+
+  // ── Écran d'envoi (voisin) ──
+  if (vue === 'envoi' && lien.jeton) {
+    const url = adresseLienConstat(lien.jeton)
+    if (!url) return <p role="alert" className={parEspaces(styles.box, styles.red)}>{T.lien.adresseIndisponible}</p>
+    const date = typeof valeurs.s_date === 'string' && valeurs.s_date ? remplir(T.lien.messageDate, { date: dateFrSignalEau(valeurs.s_date) }) : ''
+    const adresse = adresseSinistreSignalEau(valeurs)
+    const message = remplir(T.lien.message, {
+      nom, date, adresse: adresse ? remplir(T.lien.messageAdresse, { adresse }) : '', echeance: dateHeureLienSignalEau(lien.expireLe), url,
+    })
+    const corps = encodeURIComponent(message)
+    const idMessage = `${idBase}-message`
+    const copier = () => {
+      navigator.clipboard.writeText(message).then(() => setCopie('ok'), () => setCopie('copie_echec'))
+    }
+    const partager = () => {
+      navigator.share({ text: message }).catch((e: unknown) => {
+        // Partage abandonné par la personne : rien à dire ; autre échec : la phrase propose les autres moyens.
+        if (!(e instanceof DOMException && e.name === 'AbortError')) setCopie('partage_echec')
+      })
+    }
+    return (
+      <div className={parEspaces(styles.card, styles.acc)}>
+        <h3 id={cible('envoi')} tabIndex={-1}>{T.lien.envoiTitre}</h3>
+        <p className={styles.sub}>{T.lien.envoiSous}</p>
+        <div className={styles.field}>
+          <label htmlFor={idMessage}>{T.lien.messageLibelle}</label>
+          <textarea id={idMessage} readOnly value={message} />
+        </div>
+        <div className={styles.stack}>
+          <a className={bouton(styles.primary)} href={`sms:?&body=${corps}`}>{T.lien.sms}</a>
+          <a className={bouton(styles.ghost)} href={`https://wa.me/?text=${corps}`} target="_blank" rel="noopener noreferrer">{T.lien.whatsapp}</a>
+          <a className={bouton(styles.ghost)} href={`mailto:?subject=${encodeURIComponent(T.lien.sujet)}&body=${corps}`}>{T.lien.email}</a>
+          <button type="button" className={bouton(styles.ghost)} onClick={copier}>{T.lien.copier}</button>
+          {typeof navigator.share === 'function' && <button type="button" className={bouton(styles.ghost)} onClick={partager}>{T.lien.partager}</button>}
+          <p role="status" className={styles.small}>
+            {copie === 'ok' && T.lien.copie}
+            {copie === 'copie_echec' && T.lien.copieImpossible}
+            {copie === 'partage_echec' && T.lien.partageImpossible}
+          </p>
+          <button type="button" className={bouton(styles.primary)} onClick={() => { setVue('repos'); aFocaliser.current = 'suivi' }}>{T.lien.termine}</button>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Suivi du lien ──
+  const echeance = dateHeureLienSignalEau(lien.expireLe)
+  const occupeEnvoi = occupe !== null && occupe !== 'suivi'
+  const idQuestion = `${idBase}-annuler-question`
+  return (
+    <div className={parEspaces(styles.card, styles.acc)}>
+      <h3 id={cible('suivi')} tabIndex={-1}>{remplir(T.lien.suiviTitre, { partie: lien.partie })}</h3>
+      {confirmation && (
+        <p id={cible('confirmation')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.ok)}>
+          {remplir(T.lien.invitationEnvoyee, jetons)}
+        </p>
+      )}
+      <p className={parEspaces(styles.small, styles.muted)}>{remplir(T.lien.dates, { cree: dateHeureLienSignalEau(lien.creeLe), echeance })}</p>
+      {etat === 'repondu' ? (
+        <>
+          <p role="status" className={parEspaces(styles.box, styles.ok)}>{remplir(T.lien.repondu, { partie: lien.partie })}</p>
+          <p className={parEspaces(styles.box, styles.warn)}>{remplir(T.lien.avantEcheance, { echeance })}</p>
+          {copiee && <p role="status" className={styles.box}>{remplir(T.lien.copiee, { partie: lien.partie })}</p>}
+          <button type="button" className={bouton(styles.primary)} disabled={occupe !== null} onClick={() => { void reprendre(lien) }}>
+            {remplir(T.lien.reprendre, { partie: lien.partie })}
+          </button>
+        </>
+      ) : (
+        etat === 'en_attente' && <p className={styles.box}>{T.lien.enAttente}</p>
+      )}
+      {fermetureEchouee && (
+        <div role="alert" className={parEspaces(styles.box, styles.red)}>
+          <p>{remplir(T.lien.fermetureEchouee, { echeance })}</p>
+          <button type="button" className={bouton(styles.ghost)} disabled={occupe !== null} onClick={() => { void fermer(lien) }}>{T.lien.fermer}</button>
+        </div>
+      )}
+      <div className={styles.stack}>
+        {lien.role === 'voisin' && lien.jeton && etat !== 'repondu' && (
+          <button type="button" className={bouton(styles.ghost)} onClick={() => { setCopie('repos'); setVue('envoi'); aFocaliser.current = 'envoi' }}>
+            {T.lien.renvoyer}
+          </button>
+        )}
+        {question ? (
+          <div id={cible('question')} tabIndex={-1} role="group" aria-labelledby={idQuestion} className={parEspaces(styles.box, styles.warn)}>
+            <p id={idQuestion}>{T.lien.annulerQuestion}</p>
+            <div className={styles.row2}>
+              <button type="button" className={bouton(styles.danger)} disabled={occupe !== null} onClick={() => { void annuler(lien) }}>
+                {T.lien.annulerConfirmer}
+              </button>
+              <button
+                type="button" className={bouton(styles.ghost)} disabled={occupeEnvoi}
+                onClick={() => { setQuestion(false); aFocaliser.current = 'annuler' }}
+              >
+                {T.lien.annulerGarder}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            id={cible('annuler')} type="button" className={parEspaces(styles.link, styles.del)}
+            onClick={() => { setQuestion(true); aFocaliser.current = 'question' }}
+          >
+            {T.lien.annuler}
+          </button>
+        )}
+      </div>
+      {enCours}
+      {alerte}
+    </div>
+  )
+}

@@ -1,0 +1,377 @@
+// tests/components/vitfixsignal/signaleau-lien.test.tsx
+//
+// Constat Signal'Eau (plan du 09/12/2026, tâche 13, arbitrages 30 et 34) : lien de l'autre partie et demande de devis
+// sur les écrans du résident.
+//   - choix de la personne invitée : le cabinet seulement quand la fuite vient des parties communes ;
+//   - création : écran d'envoi (message, SMS, WhatsApp, e-mail, copie), adresse /<identifiant>/constat/#<jeton> ;
+//   - suivi : au plus toutes les 10 secondes, seulement page visible ; échéance affichée ; « Reprendre la partie B »
+//     lit la réponse, la reprise (qui l'efface du serveur) n'est envoyée qu'APRÈS le PDF ; lien oublié ensuite ;
+//   - « Effacer mes réponses » et « Commencer un nouveau constat » annulent le lien avant d'effacer ;
+//   - devis : seulement avec des dommages déclarés ; formulaire contrôlé à l'écran, corps sans rien de l'autre partie.
+// Remplissage du PDF simulé ; réseau simulé (fetch) ; données fictives.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+
+const simul = vi.hoisted(() => ({ remplir: vi.fn() }))
+vi.mock('@/lib/vitfixsignal/signaleau/pdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vitfixsignal/signaleau/pdf')>()), remplirSignalEau: simul.remplir,
+}))
+
+import { remplir } from '@/lib/coproprietaire/textes'
+import OutilSignalEauQr from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
+import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
+import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
+import { enregistrerBrouillonConstatDde, lireBrouillonConstatDde, type LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { ORIGINES_SIGNALEAU, etapesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
+
+const JETON = '0123456789abcdef0123456789abcdef'
+const CABINET = 'Cabinet Exemple'
+const ADRESSE = '12 rue Fictive'
+const PREUVE = `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaaaaaaaaaaa.4102444800.${'a'.repeat(64)}`
+const ID = '11111111-2222-4333-8444-555555555555'
+const JETON_LIEN = 'e'.repeat(64)
+const SUIVI = 'd'.repeat(64)
+const SIGNATURE_B = 'data:image/png;base64,QkJC'
+const RECAP = etapesSignalEau({ origin: 'voisin', me: 'A' }).length - 1
+const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A', s_adr: ADRESSE, s_date: '2026-12-08', a_nom: 'Camille Exemple', a_tel: '0600000000' }
+const LIEN: LienBrouillonConstatDde = {
+  id: ID, suivi: SUIVI, role: 'voisin', partie: 'B', jeton: JETON_LIEN, creeLe: '2026-12-09T10:00:00.000Z', expireLe: '2027-01-08T09:00:00.000Z',
+}
+
+type Reponse = { status: number; corps: unknown }
+/** Réponses simulées, par route (fin du chemin après /constat/) ; une liste se consomme dans l'ordre, la dernière reste. */
+let reponses: Record<string, Reponse | Reponse[]> = {}
+const ok = (corps: unknown, status = 200): Reponse => ({ status, corps })
+
+function routeur(url: string): Reponse {
+  const route = url.replace('/api/vitfixsignal/constat/', '')
+  const r = reponses[route]
+  if (Array.isArray(r)) return r.length > 1 ? (r.shift() as Reponse) : r[0]
+  return r ?? ok({ error: 'serveur' }, 500)
+}
+const reseau = vi.fn(async (url: string) => {
+  const { status, corps } = routeur(url)
+  return new Response(JSON.stringify(corps), { status, headers: { 'content-type': 'application/json' } })
+})
+/** Corps envoyés à une route, dans l'ordre. */
+const envois = (route: string): Array<Record<string, unknown>> =>
+  reseau.mock.calls.filter(([url]) => url === `/api/vitfixsignal/constat/${route}`).map((appel) => JSON.parse(String((appel as unknown as [string, RequestInit])[1].body)))
+
+type Props = Parameters<typeof OutilSignalEauQr>[0]
+function rendre(sur: Partial<Props> = {}) {
+  return render(
+    <OutilSignalEauQr
+      jeton={JETON} cabinetNom={CABINET} cabinetAdresse="1 place Fictive, 75000 Paris" adresseImmeuble={ADRESSE}
+      logoAffiche={false} retour="confirmation" onRetour={vi.fn()} onEfface={vi.fn()}
+      preuve={null} habillage={{ couleurPrincipale: null, couleurAccent: null }} lienActif {...sur}
+    />,
+  )
+}
+
+/** Constat resté au récapitulatif, avec une preuve valable gardée, repris depuis l'accueil de l'outil. */
+function auRecap(valeurs: ValeursSignalEau = VOISIN, lien: LienBrouillonConstatDde | null = null, sur: Partial<Props> = {}) {
+  enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs, preuve: PREUVE, lien })
+  rendre(sur)
+  fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+}
+const bouton = (nom: string | RegExp) => screen.getByRole('button', { name: nom })
+const ouvrirLien = () => fireEvent.click(bouton(T.lien.ouvrir))
+const choixCabinet = remplir(T.lien.cabinet, { cabinet: CABINET })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  sessionStorage.clear()
+  reponses = {}
+  vi.stubGlobal('fetch', reseau)
+  window.history.replaceState(null, '', `/cabinet-exemple/signalement/${JETON}/`)
+  simul.remplir.mockResolvedValue({ octets: new Uint8Array([37, 80, 68, 70]), coupes: [] })
+  URL.createObjectURL = vi.fn(() => 'blob:constat-exemple')
+  URL.revokeObjectURL = vi.fn()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
+})
+
+describe('lien de l’autre partie : création', () => {
+  it('fuite chez le voisin : pas de choix du cabinet ; aucune requête avant « Créer le lien » ; prévenu que la reprise ne se fait que depuis ce téléphone', () => {
+    auRecap()
+    ouvrirLien()
+    expect(screen.queryByRole('radio', { name: choixCabinet })).toBeNull()
+    expect(screen.getByRole('radio', { name: T.lien.voisin })).toBeChecked()
+    expect(screen.getByText(T.lien.appareil)).toBeInTheDocument()
+    expect(screen.getByText(T.lien.unique)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: T.lien.ouvrir })).toHaveFocus()
+    expect(reseau).not.toHaveBeenCalled()
+  })
+
+  it('création pour le voisin : écran d’envoi, adresse /<identifiant>/constat/#<jeton>, SMS, WhatsApp, e-mail ; partie B, sans aucune réponse de la partie B', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    auRecap({ ...VOISIN, b_nom: 'Nom saisi pour B' })
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    expect(await screen.findByRole('heading', { name: T.lien.envoiTitre })).toHaveFocus()
+    const adresse = `${window.location.origin}/cabinet-exemple/constat/#${JETON_LIEN}`
+    const message = screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement
+    expect(message.value).toContain(adresse)
+    expect(message.value).toContain('Camille Exemple vous envoie le constat amiable du dégât des eaux du 08/12/2026 (12 rue Fictive)')
+    expect(screen.getByRole('link', { name: T.lien.sms }).getAttribute('href')).toBe(`sms:?&body=${encodeURIComponent(message.value)}`)
+    expect(screen.getByRole('link', { name: T.lien.whatsapp }).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(message.value)}`)
+    expect(screen.getByRole('link', { name: T.lien.email }).getAttribute('href')).toContain('mailto:?subject=')
+    const [corps] = envois('liens')
+    expect(corps).toMatchObject({ preuve: PREUVE, role: 'voisin', partie: 'B', createurNom: 'Camille Exemple' })
+    expect(Object.keys(corps.instantane as object).filter((cle) => cle.startsWith('b_'))).toHaveLength(0)
+    // Lien gardé avec le constat, sans changer sa date de dernière modification.
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.lien).toMatchObject({ id: ID, suivi: SUIVI, role: 'voisin', partie: 'B', jeton: JETON_LIEN })
+    fireEvent.click(bouton(T.lien.termine))
+    expect(screen.getByRole('heading', { name: remplir(T.lien.suiviTitre, { partie: 'B' }) })).toHaveFocus()
+    expect(screen.getByText(remplir(T.lien.dates, {
+      cree: dateHeureLienSignalEau(brouillon?.lien?.creeLe ?? ''), echeance: dateHeureLienSignalEau(brouillon?.lien?.expireLe ?? ''),
+    }))).toBeInTheDocument()
+  })
+
+  it('fuite chez moi : le lien invite la partie A', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    auRecap({ origin: 'chezmoi', me: 'B', s_adr: ADRESSE, b_nom: 'Camille Exemple' })
+    ouvrirLien()
+    expect(screen.getByRole('group', { name: remplir(T.lien.question, { partie: 'A' }) })).toBeInTheDocument()
+    fireEvent.click(bouton(T.lien.creer))
+    await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    expect(envois('liens')[0]).toMatchObject({ partie: 'A', createurNom: 'Camille Exemple' })
+    expect(lireBrouillonConstatDde(JETON)?.lien?.partie).toBe('A')
+  })
+
+  it('parties communes : « {cabinet}, qui gère l’immeuble » proposé ; invitation envoyée par e-mail, confirmée à l’écran', async () => {
+    reponses = { liens: ok({ id: ID, jeton: null, suivi: SUIVI }, 201) }
+    auRecap({ origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' })
+    ouvrirLien()
+    fireEvent.click(screen.getByRole('radio', { name: choixCabinet }))
+    fireEvent.click(bouton(remplir(T.lien.inviter, { cabinet: CABINET })))
+    expect(await screen.findByText(`Invitation envoyée par e-mail à ${CABINET}.`)).toBeInTheDocument()
+    expect(envois('liens')[0]).toMatchObject({ role: 'syndic', partie: 'B' })
+    expect(screen.queryByRole('heading', { name: T.lien.envoiTitre })).toBeNull()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toMatchObject({ role: 'syndic', jeton: null })
+  })
+
+  it('cabinet injoignable : phrase de repli (autre personne ou impression) ; rien de gardé', async () => {
+    reponses = { liens: ok({ error: 'syndic_injoignable' }, 409) }
+    auRecap({ origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' })
+    ouvrirLien()
+    fireEvent.click(bouton(remplir(T.lien.inviter, { cabinet: CABINET })))
+    expect(await screen.findByRole('alert')).toHaveTextContent(remplir(T.erreursEnvoi.syndic_injoignable, { cabinet: CABINET }))
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('invitation du cabinet déjà enregistrée : dite « enregistrée », pas « partie »', async () => {
+    reponses = { liens: ok({ error: 'syndic_deja_invite' }, 409) }
+    auRecap({ origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' })
+    ouvrirLien()
+    fireEvent.click(bouton(remplir(T.lien.inviter, { cabinet: CABINET })))
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Une invitation à ${CABINET} est déjà enregistrée pour ce signalement.`)
+  })
+
+  it('sans nom du résident : création impossible, la phrase l’explique', () => {
+    auRecap({ ...VOISIN, a_nom: '' })
+    ouvrirLien()
+    expect(screen.getByText(T.lien.nomRequis)).toBeInTheDocument()
+    expect(bouton(T.lien.creer)).toBeDisabled()
+  })
+
+  it('bouton désactivé pendant l’envoi : un seul envoi', async () => {
+    let liberer: (r: Response) => void = () => undefined
+    reseau.mockImplementationOnce(() => new Promise<Response>((r) => { liberer = r }))
+    auRecap()
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    expect(bouton(T.lien.creer)).toBeDisabled()
+    fireEvent.click(bouton(T.lien.creer))
+    expect(reseau).toHaveBeenCalledTimes(1)
+    await act(async () => { liberer(new Response(JSON.stringify({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }), { status: 201 })) })
+    expect(await screen.findByRole('heading', { name: T.lien.envoiTitre })).toBeInTheDocument()
+  })
+})
+
+describe('lien de l’autre partie : suivi et reprise', () => {
+  it('réponse reçue : « Reprendre la partie B » copie ses réponses et sa signature ; la reprise n’est envoyée qu’après le PDF, puis le lien est oublié', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple', b_tel: '0611111111', a_nom: 'Ignoré' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
+    auRecap(VOISIN, LIEN)
+    expect(await screen.findByText(remplir(T.lien.repondu, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.getByText(remplir(T.lien.avantEcheance, { echeance: dateHeureLienSignalEau(LIEN.expireLe) }))).toBeInTheDocument()
+    fireEvent.click(bouton(remplir(T.lien.reprendre, { partie: 'B' })))
+    expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.valeurs).toMatchObject({ b_nom: 'Dominique Exemple', b_tel: '0611111111', a_nom: 'Camille Exemple' })
+    // Signature jamais gardée sur l'appareil ; lien encore là, aucune reprise envoyée.
+    expect(JSON.stringify(brouillon)).not.toContain(SIGNATURE_B)
+    expect(brouillon?.lien).toEqual(LIEN)
+    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire'])
+    fireEvent.click(bouton(T.fin.creer))
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(simul.remplir).toHaveBeenCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
+    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
+    expect(envois('suivi')[2]).toEqual({ id: ID, suivi: SUIVI, action: 'reprise' })
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('PDF « à signer à la main » (sans signature) : aucune reprise', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: ok({ etat: 'repondu', reponse }) }
+    auRecap(VOISIN, LIEN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(bouton(T.fin.imprimer))
+    await screen.findByText(T.fin.pretSansSignature)
+    expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN)
+  })
+
+  it('lien expiré au suivi : oublié, la phrase le dit', async () => {
+    reponses = { suivi: ok({ etat: 'expire' }) }
+    auRecap(VOISIN, LIEN)
+    expect(await screen.findByText(T.lien.expire)).toBeInTheDocument()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('suivi : une lecture à l’ouverture, puis au plus une toutes les 10 secondes, et seulement page visible', async () => {
+    vi.useFakeTimers()
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    auRecap(VOISIN, LIEN)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(envois('suivi')).toHaveLength(1)
+    expect(screen.getByText(T.lien.enAttente)).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_999) })
+    expect(envois('suivi')).toHaveLength(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(envois('suivi')).toHaveLength(2)
+    // Page masquée : plus aucune lecture ; à son retour, la lecture reprend.
+    const visibilite = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(envois('suivi')).toHaveLength(2)
+    visibilite.mockReturnValue('visible')
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(envois('suivi')).toHaveLength(3)
+  })
+
+  it('« Annuler le lien » : question, puis annulation au serveur ; lien oublié', async () => {
+    reponses = { suivi: [ok({ etat: 'en_attente' }), ok({ etat: 'annule' })] }
+    auRecap(VOISIN, LIEN)
+    await screen.findByText(T.lien.enAttente)
+    fireEvent.click(bouton(T.lien.annuler))
+    const question = screen.getByRole('group', { name: T.lien.annulerQuestion })
+    expect(question).toHaveFocus()
+    fireEvent.click(within(question).getByRole('button', { name: T.lien.annulerConfirmer }))
+    expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
+    expect(envois('suivi').at(-1)).toEqual({ id: ID, suivi: SUIVI, action: 'annuler' })
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+})
+
+describe('effacer ou recommencer avec un lien en cours', () => {
+  it('« Effacer mes réponses » : la question annonce l’annulation ; le lien est annulé au serveur AVANT l’effacement', async () => {
+    reponses = { suivi: ok({ etat: 'annule' }) }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: VOISIN, preuve: PREUVE, lien: LIEN })
+    rendre()
+    fireEvent.click(bouton(TC.effacement.bouton))
+    expect(screen.getByText(T.lien.effacementAnnule)).toBeInTheDocument()
+    fireEvent.click(bouton(TC.effacement.confirmer))
+    expect(bouton(TC.effacement.confirmer)).toBeDisabled()
+    // Tant que l'annulation n'a pas répondu, rien n'est effacé.
+    expect(lireBrouillonConstatDde(JETON)).not.toBeNull()
+    await waitFor(() => expect(lireBrouillonConstatDde(JETON)).toBeNull())
+    expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'annuler' }])
+    expect(screen.queryByText(remplir(T.lien.annulationEchouee, { echeance: dateHeureLienSignalEau(LIEN.expireLe) }))).toBeNull()
+  })
+
+  it('réseau coupé : l’effacement se fait quand même, et l’écran dit que le lien reste utilisable jusqu’à son échéance', async () => {
+    reseau.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch') })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: VOISIN, preuve: PREUVE, lien: LIEN })
+    rendre()
+    fireEvent.click(bouton(TC.effacement.bouton))
+    fireEvent.click(bouton(TC.effacement.confirmer))
+    expect(await screen.findByText(remplir(T.lien.annulationEchouee, { echeance: dateHeureLienSignalEau(LIEN.expireLe) }))).toBeInTheDocument()
+    expect(lireBrouillonConstatDde(JETON)).toBeNull()
+  })
+
+  it('« Commencer un nouveau constat » : l’avertissement annonce l’annulation ; annulation puis nouveau constat sans lien', async () => {
+    reponses = { suivi: ok({ etat: 'annule' }) }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: VOISIN, preuve: PREUVE, lien: LIEN })
+    rendre()
+    fireEvent.click(bouton(ORIGINES_SIGNALEAU.voisin.titre))
+    const groupe = screen.getByRole('group', { name: T.nouveau.titre })
+    expect(within(groupe).getByText(T.lien.effacementAnnule)).toBeInTheDocument()
+    fireEvent.click(within(groupe).getByRole('button', { name: T.nouveau.commencer }))
+    await waitFor(() => expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'annuler' }]))
+    await waitFor(() => expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull())
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.a_nom).toBeUndefined()
+  })
+})
+
+describe('demande de devis', () => {
+  it('pas de dommages déclarés par le résident : pas de bloc devis', () => {
+    auRecap({ ...VOISIN, a_dom: 'non' })
+    expect(screen.queryByRole('button', { name: T.devis.ouvrir })).toBeNull()
+  })
+
+  it('dommages déclarés : formulaire pré-rempli et modifiable ; envoyé à Vitfix, sans rien de l’autre partie ; confirmation', async () => {
+    reponses = { devis: ok({ ok: true }, 201) }
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_meme: true, s_cp: '75000', s_ville: 'Paris', a_ass: 'Assureur Fictif', b_nom: 'Dominique Exemple', b_tel: '0611111111' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    expect(screen.getByText(remplir(T.devis.destinataire, { cabinet: CABINET }))).toBeInTheDocument()
+    expect(screen.getByLabelText(T.devis.champs.nom)).toHaveValue('Camille Exemple')
+    expect(screen.getByLabelText(T.devis.champs.telephone)).toHaveValue('0600000000')
+    expect(screen.getByLabelText(T.devis.champs.adresse)).toHaveValue('12 rue Fictive, 75000 Paris')
+    expect(screen.getByLabelText(T.devis.champs.dommages)).toHaveValue('Plafond taché')
+    expect(screen.getByLabelText(T.devis.champs.assureur)).toHaveValue('Assureur Fictif')
+    fireEvent.change(screen.getByLabelText(T.devis.champs.dommages), { target: { value: 'Plafond taché, parquet gonflé' } })
+    fireEvent.click(bouton(T.devis.envoyer))
+    expect(await screen.findByText(T.devis.envoyee)).toHaveFocus()
+    const [corps] = envois('devis')
+    expect(corps).toEqual({
+      preuve: PREUVE, nom: 'Camille Exemple', telephone: '0600000000', adresse: '12 rue Fictive, 75000 Paris',
+      dommages: 'Plafond taché, parquet gonflé', assureur: 'Assureur Fictif',
+    })
+    expect(JSON.stringify(corps)).not.toContain('Dominique')
+    expect(Object.keys(corps).some((cle) => cle.startsWith('b_'))).toBe(false)
+  })
+
+  it('contrôle à l’écran avec le schéma de la route : champ vide ou e-mail faux, aucune requête ; erreur reliée au champ, focus sur le premier', () => {
+    auRecap({ ...VOISIN, a_dom: 'oui', a_tel: '' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    fireEvent.change(screen.getByLabelText(T.devis.champs.email), { target: { value: 'pas-une-adresse' } })
+    fireEvent.click(bouton(T.devis.envoyer))
+    expect(reseau).not.toHaveBeenCalled()
+    const telephone = screen.getByLabelText(T.devis.champs.telephone)
+    expect(telephone).toHaveFocus()
+    expect(telephone).toHaveAttribute('aria-invalid', 'true')
+    expect(telephone).toHaveAccessibleDescription(T.devis.aRemplir)
+    expect(screen.getByLabelText(T.devis.champs.email)).toHaveAccessibleDescription(T.devis.emailInvalide)
+  })
+
+  it('limite du jour atteinte : la phrase le dit, sans le texte du serveur', async () => {
+    reponses = { devis: ok({ error: 'plafond_devis' }, 429) }
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_adr: '3 allée Fictive' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    fireEvent.click(bouton(T.devis.envoyer))
+    expect(await screen.findByRole('alert')).toHaveTextContent(T.erreursEnvoi.plafond_devis)
+    expect(T.erreursEnvoi.plafond_devis).toMatch(/par jour/)
+  })
+
+  it('service momentanément indisponible (503) : phrase fixe qui propose d’imprimer le constat', async () => {
+    reponses = { devis: ok({ error: 'indisponible' }, 503) }
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_adr: '3 allée Fictive' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    fireEvent.click(bouton(T.devis.envoyer))
+    expect(await screen.findByRole('alert')).toHaveTextContent(T.erreursEnvoi.indisponible)
+    expect(T.erreursEnvoi.indisponible).toMatch(/imprimez le constat/)
+  })
+})

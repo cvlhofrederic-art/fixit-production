@@ -141,8 +141,11 @@ const sansAdresseWeb = (texte: string): boolean => {
   return !MARQUES_ADRESSE_WEB.some((marque) => minuscules.includes(marque))
 }
 
-/** Réponses du constat : texte, case cochée, ou liste des réponses d'un champ à plusieurs choix ; ni signature ni photo. */
-const valeursSignalEauSchema = z.record(
+/**
+ * Réponses du constat : texte, case cochée, ou liste des réponses d’un champ à plusieurs choix ; ni signature ni photo.
+ * Exporté pour l’écran (lecture de l’instantané par la page de l’invité, api-liens.ts).
+ */
+export const valeursSignalEauSchema = z.record(
   z.string().regex(FORMAT_CLE_REPONSE),
   z.union([texteReponseSchema(TEXTE_REPONSE_MAX), z.boolean(), z.array(texteReponseSchema(CHOIX_LONGUEUR_MAX)).max(CHOIX_MAX)]),
 )
