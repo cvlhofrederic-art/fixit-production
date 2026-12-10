@@ -12,12 +12,19 @@
 //     (AppSignalementQr), jamais ailleurs sur le site : passé le délai, les réponses restent donc sur l'appareil jusqu'à
 //     cette ouverture — les textes d'écran le disent — et le navigateur peut les effacer plus tôt de lui-même ;
 //   - « Effacer mes réponses » efface le constat du QR code ouvert : plus aucune clé pour lui ensuite ;
+//   - format Signal'Eau (plan du 09/12/2026, tâche 11) : les réponses sont celles du modèle de questions Signal'Eau, avec la
+//     preuve de signalement (qui permet de créer un lien ou de demander un devis sans nouveau signalement) et le lien
+//     d'invitation en cours ; un brouillon de l'ancien questionnaire est lu comme absent puis effacé ;
 //   - les signatures ne sont PAS enregistrées (elles restent dans la page ouverte) : une image de signature ne doit pas
 //     traîner sur un téléphone partagé ;
 //   - aucune erreur de stockage ne porte de valeur saisie : les fonctions rendent vrai, faux ou null, sans rien écrire
 //     dans la console.
 
-import { nettoyerValeursConstatDde, type ValeursConstatDde } from '@/lib/vitfixsignal/constat-dde/formulaire'
+import {
+  FORMAT_JETON_LIEN_CONSTAT, ROLES_LIEN_CONSTAT, type RoleLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/liens'
+import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+import type { ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Préfixe de toutes les clés de l'outil. */
 export const PREFIXE_CLES_CONSTAT_DDE = 'vitfixsignal.constat-dde.'
@@ -31,14 +38,75 @@ export const NB_MAX_CONSTATS_DDE = 3
 export const DUREE_CONSTAT_DDE_JOURS = 30
 const DUREE_MS = DUREE_CONSTAT_DDE_JOURS * 24 * 60 * 60 * 1000
 
+/** Format des brouillons Signal'Eau : tout autre brouillon est celui de l'ancien questionnaire. */
+export const FORMAT_BROUILLON_CONSTAT_DDE = 'signaleau-1'
+
+/** Lien d'invitation en cours pour l'autre partie (jeton : celui du lien, 64 hex ; null pour le syndic, invité par e-mail). */
+export interface LienBrouillonConstatDde {
+  id: string
+  /** Clé de suivi du lien (64 hex). */
+  suivi: string
+  role: RoleLienConstatQr
+  partie: 'A' | 'B'
+  jeton: string | null
+  creeLe: string
+  expireLe: string
+}
+
 export interface BrouillonConstatDde {
+  format: typeof FORMAT_BROUILLON_CONSTAT_DDE
   /** Jeton du QR code d'où le constat a été commencé (déjà dans l'adresse de la page ; jamais dans le document). */
   jeton: string
   /** Index de l'étape affichée. */
   etape: number
   /** Dernière modification d'une réponse (millisecondes). */
   modifieLe: number
-  valeurs: ValeursConstatDde
+  valeurs: ValeursSignalEau
+  /** Preuve de signalement reçue au dépôt du signalement (encore valable ou non : la reprise en décide) ; null : aucune. */
+  preuve: string | null
+  /** Lien d'invitation en cours ; null : aucun. */
+  lien: LienBrouillonConstatDde | null
+}
+
+const estSignature = (cle: string, valeur: unknown): boolean =>
+  cle === 'sig' || cle === 'signature' || (typeof valeur === 'string' && valeur.startsWith('data:image/'))
+
+/** Réponses sans aucune signature (clés « sig » et « signature », images « data:image/ ») ; ne modifie pas l'original. */
+function sansSignatures(valeurs: ValeursSignalEau): ValeursSignalEau {
+  const sortie: Record<string, string | boolean | readonly string[]> = {}
+  for (const [cle, valeur] of Object.entries(valeurs)) {
+    if (estSignature(cle, valeur)) continue
+    sortie[cle] = Array.isArray(valeur) ? valeur.filter((v: string) => !estSignature('', v)) : valeur
+  }
+  return sortie
+}
+
+/** Réponses lues : valeurs de forme string, boolean ou liste de strings seulement ; null sinon. */
+function lireValeurs(brut: unknown): ValeursSignalEau | null {
+  if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return null
+  const entrees = Object.entries(brut as Record<string, unknown>)
+  for (const [, valeur] of entrees) {
+    const bon = typeof valeur === 'string' || typeof valeur === 'boolean' || (Array.isArray(valeur) && valeur.every((v) => typeof v === 'string'))
+    if (!bon) return null
+  }
+  return sansSignatures(brut as ValeursSignalEau)
+}
+
+const dateLisible = (valeur: unknown): valeur is string => typeof valeur === 'string' && valeur !== '' && Number.isFinite(Date.parse(valeur))
+
+/** Lien lu ; undefined : forme inattendue. */
+function lireLien(brut: unknown): LienBrouillonConstatDde | null | undefined {
+  if (brut === null) return null
+  if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return undefined
+  const l = brut as Record<string, unknown>
+  const role = ROLES_LIEN_CONSTAT.find((r) => r === l.role)
+  const partie = l.partie === 'A' || l.partie === 'B' ? l.partie : null
+  const jetonBon = role === 'syndic' ? l.jeton === null : typeof l.jeton === 'string' && FORMAT_JETON_LIEN_CONSTAT.test(l.jeton)
+  if (
+    typeof l.id !== 'string' || l.id === '' || typeof l.suivi !== 'string' || !FORMAT_JETON_LIEN_CONSTAT.test(l.suivi) ||
+    !role || !partie || !jetonBon || !dateLisible(l.creeLe) || !dateLisible(l.expireLe)
+  ) return undefined
+  return { id: l.id, suivi: l.suivi, role, partie, jeton: l.jeton as string | null, creeLe: l.creeLe, expireLe: l.expireLe }
 }
 
 function stockages(): Storage[] {
@@ -106,8 +174,15 @@ function lireCle(stockage: Storage, cle: string, maintenant: number): BrouillonC
     retirer(stockage, cle)
     return null
   }
+  const valeurs = b.format === FORMAT_BROUILLON_CONSTAT_DDE ? lireValeurs(b.valeurs) : null
+  const preuve = typeof b.preuve === 'string' && FORMAT_PREUVE_CONSTAT_QR.test(b.preuve) ? b.preuve : b.preuve === null ? null : undefined
+  const lien = lireLien(b.lien)
+  if (!valeurs || preuve === undefined || lien === undefined) {
+    retirer(stockage, cle)
+    return null
+  }
   const etape = typeof b.etape === 'number' && Number.isInteger(b.etape) && b.etape >= 0 ? b.etape : 0
-  return { jeton: b.jeton, etape, modifieLe, valeurs: nettoyerValeursConstatDde(b.valeurs) }
+  return { format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: b.jeton, etape, modifieLe, valeurs, preuve, lien }
 }
 
 function stockageLocal(): Storage | null {
@@ -167,14 +242,18 @@ function evincerLesPlusAnciens(stockage: Storage, cle: string, maintenant: numbe
  * le navigateur refuse (stockage plein ou interdit).
  */
 export function enregistrerBrouillonConstatDde(
-  brouillon: Readonly<Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'>>, maintenant: number = Date.now(),
+  brouillon: Readonly<Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'> & Partial<Pick<BrouillonConstatDde, 'preuve' | 'lien'>>>,
+  maintenant: number = Date.now(),
 ): boolean {
   const stockage = stockageLocal()
   if (!stockage) return false
   try {
     const cle = cleBrouillonConstatDde(brouillon.jeton)
     evincerLesPlusAnciens(stockage, cle, maintenant)
-    const contenu: BrouillonConstatDde = { jeton: brouillon.jeton, etape: brouillon.etape, modifieLe: maintenant, valeurs: brouillon.valeurs }
+    const contenu: BrouillonConstatDde = {
+      format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: brouillon.jeton, etape: brouillon.etape, modifieLe: maintenant,
+      valeurs: sansSignatures(brouillon.valeurs), preuve: brouillon.preuve ?? null, lien: brouillon.lien ?? null,
+    }
     stockage.setItem(cle, JSON.stringify(contenu))
     return true
   } catch {

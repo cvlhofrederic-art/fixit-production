@@ -13,7 +13,13 @@ const JETON = 'a'.repeat(32)
 const AUTRE = 'b'.repeat(32)
 const JOUR = 24 * 60 * 60 * 1000
 const T0 = Date.UTC(2026, 11, 7, 10)
-const VALEURS = { adresse: '12 rue des Tilleuls', A_qual: 'loc', nat: ['canal'] }
+const VALEURS = { s_adr: '12 rue des Tilleuls', a_qual: 'loc', n_nat: ['canal'], a_ok: true }
+const ID_LIEN = '11111111-2222-4333-8444-555555555555'
+const PREUVE = `${ID_LIEN}.66666666-7777-4888-8999-aaaaaaaaaaaa.${Math.floor(T0 / 1000) + 30 * 86400}.${'c'.repeat(64)}`
+const LIEN = { id: ID_LIEN, suivi: 'd'.repeat(64), role: 'voisin' as const, partie: 'B' as const, jeton: 'e'.repeat(64), creeLe: '2026-12-07T10:00:00.000Z', expireLe: '2027-01-06T10:00:00.000Z' }
+/** Brouillon complet tel que le stockage doit le rendre. */
+const complet = (jeton: string, etape: number, modifieLe: number, valeurs: object, preuve: string | null = null, lien: object | null = null) =>
+  ({ format: 'signaleau-1', jeton, etape, modifieLe, valeurs, preuve, lien })
 
 const clesOutil = (): string[] =>
   [localStorage, sessionStorage].flatMap((s) => Array.from({ length: s.length }, (_, i) => s.key(i) ?? '')).filter((c) => c.startsWith(PREFIXE_CLES_CONSTAT_DDE))
@@ -37,15 +43,15 @@ describe('constat dégât des eaux : enregistrement local', () => {
 
   it('enregistre puis relit les réponses et l’étape', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 4, valeurs: VALEURS }, T0)
-    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual({ jeton: JETON, etape: 4, modifieLe: T0, valeurs: VALEURS })
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 4, T0, VALEURS))
   })
 
   it('deux immeubles, deux constats : aucun n’écrase l’autre, chacun se relit par son QR code', () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: { adresse: 'Immeuble A' } }, T0)
-    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 3, valeurs: { adresse: 'Immeuble B' } }, T0 + JOUR)
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { adresse: 'Immeuble A', faita: 'Paris' } }, T0 + 2 * JOUR)
-    expect(lireBrouillonConstatDde(JETON, T0 + 3 * JOUR)).toEqual({ jeton: JETON, etape: 2, modifieLe: T0 + 2 * JOUR, valeurs: { adresse: 'Immeuble A', faita: 'Paris' } })
-    expect(lireBrouillonConstatDde(AUTRE, T0 + 3 * JOUR)).toEqual({ jeton: AUTRE, etape: 3, modifieLe: T0 + JOUR, valeurs: { adresse: 'Immeuble B' } })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: { s_adr: 'Immeuble A' } }, T0)
+    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 3, valeurs: { s_adr: 'Immeuble B' } }, T0 + JOUR)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { s_adr: 'Immeuble A', s_faita: 'Paris' } }, T0 + 2 * JOUR)
+    expect(lireBrouillonConstatDde(JETON, T0 + 3 * JOUR)).toEqual(complet(JETON, 2, T0 + 2 * JOUR, { s_adr: 'Immeuble A', s_faita: 'Paris' }))
+    expect(lireBrouillonConstatDde(AUTRE, T0 + 3 * JOUR)).toEqual(complet(AUTRE, 3, T0 + JOUR, { s_adr: 'Immeuble B' }))
     expect(clesOutil()).toEqual([cleBrouillonConstatDde(JETON), cleBrouillonConstatDde(AUTRE)])
   })
 
@@ -78,14 +84,14 @@ describe('constat dégât des eaux : enregistrement local', () => {
 
   it('une modification d’une réponse repousse l’effacement', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: VALEURS }, T0)
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VALEURS, faita: 'Paris' } }, T0 + 20 * JOUR)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VALEURS, s_faita: 'Paris' } }, T0 + 20 * JOUR)
     expect(lireBrouillonConstatDde(JETON, T0 + 45 * JOUR)?.etape).toBe(2)
   })
 
   it('changer d’étape ne repousse pas l’effacement : l’étape est gardée, la date de modification reste', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: VALEURS }, T0)
     expect(enregistrerEtapeConstatDde(JETON, 5, T0 + 20 * JOUR)).toBe(true)
-    expect(lireBrouillonConstatDde(JETON, T0 + 20 * JOUR)).toEqual({ jeton: JETON, etape: 5, modifieLe: T0, valeurs: VALEURS })
+    expect(lireBrouillonConstatDde(JETON, T0 + 20 * JOUR)).toEqual(complet(JETON, 5, T0, VALEURS))
     expect(lireBrouillonConstatDde(JETON, T0 + 30 * JOUR + 1)).toBeNull()
   })
 
@@ -148,9 +154,73 @@ describe('constat dégât des eaux : enregistrement local', () => {
     expect(localStorage.getItem('fixit_devis')).toBe('conserve')
   })
 
-  it('réponses relues nettoyées : une clé inconnue glissée dans le stockage n’entre pas dans l’outil', () => {
-    localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify({ jeton: JETON, etape: -3, modifieLe: T0, valeurs: { adresse: 'a', pirate: 'b', A_qual: 'x' } }))
-    expect(lireBrouillonConstatDde(JETON, T0)).toEqual({ jeton: JETON, etape: 0, modifieLe: T0, valeurs: { adresse: 'a' } })
+  it('brouillon Signal’Eau : réponses, preuve et lien d’invitation relus à l’identique ; l’étape garde preuve et lien', () => {
+    expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: VALEURS, preuve: PREUVE, lien: LIEN }, T0)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0)).toEqual(complet(JETON, 3, T0, VALEURS, PREUVE, LIEN))
+    expect(JSON.parse(localStorage.getItem(cleBrouillonConstatDde(JETON)) ?? '{}').format).toBe('signaleau-1')
+    enregistrerEtapeConstatDde(JETON, 6, T0 + JOUR)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 6, T0, VALEURS, PREUVE, LIEN))
+  })
+
+  it('lien du syndic : jeton null ; sans preuve ni lien, null pour les deux', () => {
+    const syndic = { ...LIEN, role: 'syndic' as const, jeton: null }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: VALEURS, preuve: null, lien: syndic }, T0)
+    expect(lireBrouillonConstatDde(JETON, T0)).toEqual(complet(JETON, 0, T0, VALEURS, null, syndic))
+    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 0, valeurs: VALEURS }, T0)
+    expect(lireBrouillonConstatDde(AUTRE, T0)).toEqual(complet(AUTRE, 0, T0, VALEURS, null, null))
+  })
+
+  it('une preuve expirée reste dans le brouillon (la reprise décide) ; la date du lien ne purge rien', () => {
+    const expiree = `${ID_LIEN}.66666666-7777-4888-8999-aaaaaaaaaaaa.1000000000.${'c'.repeat(64)}`
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: VALEURS, preuve: expiree }, T0)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)?.preuve).toBe(expiree)
+  })
+
+  it('aucune signature n’est jamais écrite : clés sig et signature, images data:image/', () => {
+    const valeurs = {
+      ...VALEURS, sig: 'data:image/png;base64,AAAA', signature: 'x', a_sig: 'data:image/png;base64,BBBB', b_sig_img: 'data:image/svg+xml;base64,CCCC',
+      liste: ['ok', 'data:image/png;base64,DDDD'],
+    }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs }, T0)
+    const texte = localStorage.getItem(cleBrouillonConstatDde(JETON)) ?? ''
+    expect(texte).not.toContain('data:image/')
+    expect(texte).not.toContain('"sig"')
+    expect(texte).not.toContain('"signature"')
+    expect(lireBrouillonConstatDde(JETON, T0)?.valeurs).toEqual({ ...VALEURS, liste: ['ok'] })
+  })
+
+  it('une signature glissée dans un brouillon déjà stocké est retirée à la lecture', () => {
+    localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify(complet(JETON, 0, T0, { ...VALEURS, sig: 'x', autre: 'data:image/png;base64,E' })))
+    expect(lireBrouillonConstatDde(JETON, T0)?.valeurs).toEqual(VALEURS)
+  })
+
+  it('brouillon à l’ancien format (sans « signaleau-1 ») : lu comme absent et effacé ; la purge l’efface aussi', () => {
+    const ancien = JSON.stringify({ jeton: JETON, etape: 1, modifieLe: T0, valeurs: { adresse: 'a' } })
+    localStorage.setItem(cleBrouillonConstatDde(JETON), ancien)
+    expect(lireBrouillonConstatDde(JETON, T0)).toBeNull()
+    expect(clesOutil()).toEqual([])
+    localStorage.setItem(cleBrouillonConstatDde(JETON), ancien)
+    localStorage.setItem(cleBrouillonConstatDde(AUTRE), JSON.stringify({ ...JSON.parse(ancien), format: 'v1', jeton: AUTRE }))
+    expect(purgerConstatDdePerime(T0)).toBe(false)
+    expect(clesOutil()).toEqual([])
+  })
+
+  it('forme inattendue : null et clé effacée (valeur, preuve, lien mal formés, rôle inconnu)', () => {
+    const base = complet(JETON, 1, T0, VALEURS)
+    const mauvais: object[] = [
+      { ...base, valeurs: { ...VALEURS, n: 3 } }, { ...base, valeurs: { ...VALEURS, n: null } }, { ...base, valeurs: { ...VALEURS, n: [1] } },
+      { ...base, valeurs: { ...VALEURS, n: { a: 'b' } } }, { ...base, valeurs: ['a'] }, { ...base, valeurs: null }, { ...base, valeurs: undefined },
+      { ...base, preuve: 12 }, { ...base, preuve: 'pas-une-preuve' }, { ...base, preuve: undefined },
+      { ...base, lien: 'x' }, { ...base, lien: { ...LIEN, role: 'proprietaire' } }, { ...base, lien: { ...LIEN, suivi: 'court' } },
+      { ...base, lien: { ...LIEN, jeton: 'zz' } }, { ...base, lien: { ...LIEN, jeton: null } }, { ...base, lien: { ...LIEN, role: 'syndic', jeton: 'e'.repeat(64) } },
+      { ...base, lien: { ...LIEN, partie: 'C' } }, { ...base, lien: { ...LIEN, id: '' } }, { ...base, lien: { ...LIEN, creeLe: 'hier' } },
+      { ...base, lien: { ...LIEN, expireLe: 5 } }, { ...base, lien: { ...LIEN, expireLe: undefined } },
+    ]
+    for (const brouillon of mauvais) {
+      localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify(brouillon))
+      expect(lireBrouillonConstatDde(JETON, T0)).toBeNull()
+      expect(clesOutil()).toEqual([])
+    }
   })
 
   it('stockage refusé par le navigateur : faux, sans exception', () => {

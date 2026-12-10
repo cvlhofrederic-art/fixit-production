@@ -155,7 +155,7 @@ export default function OutilConstatDdeQr({
   // Lu une fois, à l'ouverture : l'outil n'est rendu que dans le navigateur (jamais par le serveur).
   const [brouillon] = useState(() => lireBrouillonConstatDde(jeton))
   const initiales = () => valeursInitialesConstatDde({ adresseImmeuble, cabinetNom, cabinetAdresse })
-  const [valeurs, setValeurs] = useState<ValeursConstatDde>(() => brouillon?.valeurs ?? initiales())
+  const [valeurs, setValeurs] = useState<ValeursConstatDde>(() => (brouillon?.valeurs as ValeursConstatDde | undefined) ?? initiales())
   const [etape, setEtape] = useState(() => Math.min(brouillon?.etape ?? 0, DERNIERE_ETAPE))
   const [phase, setPhase] = useState<Phase>('aide')
   const [enCours, setEnCours] = useState(brouillon !== null)
