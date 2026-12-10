@@ -4,13 +4,17 @@
 //   - lireConstatDdePageQr : ce que la page publique du QR code reçoit quand le cabinet a activé la proposition (nom et
 //     adresse du cabinet, accord pour le logo, couleurs de l'outil, lien d'invitation), sinon null. Page en portugais : null SANS lecture (la proposition
 //     n'existe qu'en français). Ne lève jamais : la proposition ne casse aucune page ;
-//   - lireReglageConstatDdeQr : le réglage complet d'un cabinet, pour la route du super admin.
+//   - lireReglageConstatDdeQr : le réglage complet d'un cabinet (route du super admin, dépôt d'un signalement, création
+//     d'un lien d'invitation).
 // Migration absente (colonnes inconnues 42703 ou PGRST204) : aucune proposition, repli journalisé une fois par isolat ;
 // toute autre erreur est journalisée avec son code seul. Rien n'est écrit par ces lectures, et rien n'est enregistré
 // sur l'usage de l'outil (ni affichage, ni clic, ni document créé).
 // Plan Signal'Eau du 09/12/2026 (tâche 3) : le réglage porte aussi les couleurs de l'outil et le lien d'invitation de
 // l'autre partie (migration 20261209). Ces colonnes absentes : réglage relu sans elles (couleurs par défaut, lien
-// éteint), repli journalisé une fois, absence retenue dix minutes par isolat (aucun essai voué à l'échec à chaque page).
+// éteint), repli journalisé une fois, absence retenue dix minutes par isolat. Seule la page publique se sert de cette
+// mémoire (aucun essai voué à l'échec à chaque page) : la lecture du super admin, celle qui précède une écriture et celle
+// qui fabrique la réponse d'une écriture font toujours l'essai complet, pour ne jamais prendre des couleurs et un lien
+// réglés pour absents (correction de la tâche 8 : la fenêtre renverrait couleurs par défaut et lien éteint).
 
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
@@ -69,10 +73,15 @@ function lectureReglage({ data, error }: { data: unknown; error: ErreurBase | nu
  * Réglage d'un cabinet ; { ok: true, reglage: null } : cabinet inconnu ; { ok: false } : erreur de la base, rendue.
  * Colonnes du 09/12/2026 absentes (42703 ou PGRST204) : relu sans elles ; si cette seconde lecture réussit, absence
  * journalisée une fois et retenue dix minutes ; sinon son erreur est rendue (migration du 07/12/2026 absente aussi,
- * journalisée par l'appelant comme avant), rien n'est retenu.
+ * journalisée par l'appelant comme avant), rien n'est retenu. memoire : absence retenue lue (page publique seulement) ;
+ * par défaut, toujours l'essai complet.
  */
-export async function lireReglageConstatDdeQr(cabinetId: string): Promise<LectureReglageConstatDdeQr> {
-  if (Date.now() < colonnesSignalEauAbsentesJusqua) return lectureReglage(await lireColonnesCabinet(cabinetId, COLONNES_CONSTAT_DDE_QR))
+export async function lireReglageConstatDdeQr(
+  cabinetId: string, options: Readonly<{ memoire?: boolean }> = {},
+): Promise<LectureReglageConstatDdeQr> {
+  if (options.memoire === true && Date.now() < colonnesSignalEauAbsentesJusqua) {
+    return lectureReglage(await lireColonnesCabinet(cabinetId, COLONNES_CONSTAT_DDE_QR))
+  }
   const complet = await lireColonnesCabinet(cabinetId, `${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
   if (!complet.error || !colonneInconnue(complet.error)) return lectureReglage(complet)
   const sansSignalEau = await lireColonnesCabinet(cabinetId, COLONNES_CONSTAT_DDE_QR)
@@ -92,7 +101,7 @@ export async function lireConstatDdePageQr(cabinet: Readonly<{ id: string; nom: 
   if (langue !== 'fr') return null
   const operation = 'constat dégât des eaux de la page publique'
   try {
-    const lecture = await lireReglageConstatDdeQr(cabinet.id)
+    const lecture = await lireReglageConstatDdeQr(cabinet.id, { memoire: true })
     if (!lecture.ok) {
       if (structureAbsenteQr(lecture.erreur)) journaliserRepliConstatDdeQr(operation, lecture.erreur)
       else logger.error(`${CONTEXTE} ${operation} non lu`, { code: lecture.erreur.code })

@@ -284,6 +284,8 @@ describe('PUT …/cabinets/[id]/constat-dde : couleurs de l’outil et lien (pla
       args: { p_cabinet: CAB, p_couleur_principale: '#1565c0', p_couleur_accent: '#e65100', p_lien: true, p_acteur: ADMIN_QR.id },
     }])
     expect(appels()).toHaveLength(1)
+    // Ordre : couleurs et lien d'abord (un 409 migration_requise n'écrit rien), puis le réglage du 07/12/2026.
+    expect(baseQr.etat.appelsRpc.map((a) => a.nom).filter((nom) => nom === FONCTION || nom === FONCTION_SIGNALEAU)).toEqual([FONCTION_SIGNALEAU, FONCTION])
     expect(cabinet(CAB)).toMatchObject({ constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE_LIEN })
     expect(cabinet(CAB_AUTRE).constat_dde_couleur_principale).toBeNull()
   })
@@ -486,26 +488,57 @@ describe('lireReglageConstatDdeQr : couleurs de l’outil et lien (migration du 
     expect(simulQr.logger.error).not.toHaveBeenCalled()
   })
 
-  it('absence retenue dix minutes : aucun nouvel essai des colonnes absentes, puis un essai complet', async () => {
+  it('absence retenue dix minutes pour la page publique (memoire) : aucun nouvel essai des colonnes absentes, puis un essai complet', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(Date.UTC(2026, 11, 10, 8, 0, 0))
       baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
-      expect((await lireReglageConstatDdeQr(CAB)).ok).toBe(true)
+      expect((await lireReglageConstatDdeQr(CAB, { memoire: true })).ok).toBe(true)
       baseQr.etat.lectures = []
-      expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: true, reglage: expect.objectContaining(SANS_HABILLAGE) })
+      expect(await lireReglageConstatDdeQr(CAB, { memoire: true })).toEqual({ ok: true, reglage: expect.objectContaining(SANS_HABILLAGE) })
       expect(lecturesReglage().map((l) => l.colonnes)).toEqual(['id, constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'])
-      // Migration appliquée entre-temps : vue au plus dix minutes plus tard, sans redéploiement.
+      // Migration appliquée entre-temps : la page garde sa mémoire ; sans memoire (super admin, lecture avant une
+      // écriture), l'essai complet voit tout de suite les colonnes.
       baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = []
       cabinet(CAB).constat_dde_lien_active_le = DATE
+      baseQr.etat.lectures = []
+      expect(await lireReglageConstatDdeQr(CAB, { memoire: true })).toEqual({ ok: true, reglage: expect.objectContaining(SANS_HABILLAGE) })
+      expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: true, reglage: expect.objectContaining({ lien: true, lienLe: DATE }) })
+      expect(lecturesReglage().map((l) => l.colonnes.includes('constat_dde_lien_active_le'))).toEqual([false, true])
+      // La page la voit au plus dix minutes plus tard, sans redéploiement.
       vi.setSystemTime(Date.UTC(2026, 11, 10, 8, 0, 0) + MEMOIRE_COLONNES_SIGNALEAU_ABSENTES_MS)
       baseQr.etat.lectures = []
-      expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: true, reglage: expect.objectContaining({ lien: true, lienLe: DATE }) })
+      expect(await lireReglageConstatDdeQr(CAB, { memoire: true })).toEqual({ ok: true, reglage: expect.objectContaining({ lien: true, lienLe: DATE }) })
       expect(lecturesReglage()).toHaveLength(1)
       expect(lecturesReglage()[0].colonnes).toContain('constat_dde_lien_active_le')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('mémoire « absentes » posée par la page, migration appliquée depuis : la fenêtre lit couleurs et lien, un PUT du logo seul ne les remet pas à zéro', async () => {
+    const page = { id: CAB, nom: 'Cabinet Exemple' }
+    const HABILLAGE_BASE = { constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE_LIEN }
+    Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE })
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
+    expect(await lireConstatDdePageQr(page, 'fr')).toEqual(expect.objectContaining({ lien: false }))
+    // Migration appliquée entre-temps, couleurs et lien réglés : la page garde sa mémoire (lecture sans ces colonnes).
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = []
+    Object.assign(cabinet(CAB), HABILLAGE_BASE)
+    baseQr.etat.lectures = []
+    expect(await lireConstatDdePageQr(page, 'fr')).toEqual(expect.objectContaining({ lien: false, couleurPrincipale: null }))
+    expect(lecturesReglage().map((l) => l.colonnes)).toEqual(['id, constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'])
+    // Fenêtre du super admin : lecture complète.
+    const lu = (await (await lire(CAB)).json()).reglage
+    expect(lu).toMatchObject({ couleurPrincipale: '#1565c0', couleurAccent: '#e65100', lien: true, lienLe: DATE_LIEN })
+    // La fenêtre renvoie l'état lu, logo seul changé : couleurs et lien inchangés en base et dans la réponse.
+    const fenetre = await regler(CAB, { ...ACTIVER, logo: true, couleurPrincipale: lu.couleurPrincipale, couleurAccent: lu.couleurAccent, lien: lu.lien })
+    expect(await fenetre.json()).toEqual({ reglage: { ...lu, logo: true, logoLe: DATE }, modifie: true })
+    expect(cabinet(CAB)).toMatchObject(HABILLAGE_BASE)
+    // Corps du 07/12/2026 (logo seul) : la réponse rend les couleurs et le lien de la base.
+    const ancien = await regler(CAB, ACTIVER)
+    expect(await ancien.json()).toEqual({ reglage: { ...lu, logo: false, logoLe: null }, modifie: true })
+    expect(cabinet(CAB)).toMatchObject(HABILLAGE_BASE)
   })
 
   it('colonnes du 07/12/2026 absentes aussi : erreur rendue, rien retenu ni journalisé pour le 09/12/2026', async () => {

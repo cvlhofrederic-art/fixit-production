@@ -16,7 +16,8 @@
 //   cette fonction (42883, PGRST202), couleurs ou lien demandés → 409 migration_requise sans rien écrire ; couleurs par
 //   défaut et lien éteint → le réglage du 07/12/2026 passe seul. Sans ces trois champs : réglage du 07/12/2026 seul.
 //   La réponse rend ce que la base a enregistré : couleurs et lien rendus par la fonction du 09/12/2026, sinon lus
-//   avant l'écriture (le réglage du 07/12/2026 n'y touche pas).
+//   avant l'écriture (le réglage du 07/12/2026 n'y touche pas). GET et lecture avant écriture : essai complet, jamais la
+//   mémoire « colonnes absentes » de la page publique.
 // Cabinet inconnu ou id hors format → 404 ; corps refusé → 400 invalide ; migration absente → 503 base_absente
 // (journalisé une fois). Jamais en cache. Cette route ne voit ni ne reçoit AUCUNE donnée d'un constat.
 

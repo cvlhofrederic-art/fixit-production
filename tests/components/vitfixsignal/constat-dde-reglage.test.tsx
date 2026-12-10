@@ -11,7 +11,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
+import { messageErreurTableauQr } from '@/lib/vitfixsignal/affichage'
 import type { CabinetQr } from '@/lib/vitfixsignal/types'
+import type { ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
@@ -193,10 +195,13 @@ describe('couleurs de l’outil et lien d’invitation (plan du 09/12/2026, tâc
     expect(Array.from(titreApercu().style)).toEqual(['color'])
   })
 
-  it('libellés et phrase repris du plan', () => {
+  it('libellés et phrase repris du plan ; phrase du lien sans « syndic » (relecture juridique du 07/12/2026)', () => {
     expect(t.lien).toBe('Lien pour faire remplir l’autre partie')
-    expect(t.lienAide).toBe('Les réponses du voisin ou du syndic sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.')
+    expect(t.lienAide).toBe('Les réponses de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes) sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.')
     expect(t.couleursDefaut).toBe('Couleurs par défaut')
+    // Avec le lien, les réponses de l'autre partie passent par le service du cabinet : l'introduction le dit.
+    expect(t.intro).toContain('Sans le lien, l’outil n’envoie rien : ni au cabinet, ni à Vitfix.')
+    expect(t.intro).not.toMatch(/(^|\. )L’outil n’envoie rien/)
   })
 
   it('cocher le lien puis enregistrer envoie lien: true', async () => {
@@ -327,6 +332,70 @@ describe('couleurs de l’outil et lien d’invitation (plan du 09/12/2026, tâc
     enregistrer()
     expect(await screen.findByText(t.migrationRequise)).toBeInTheDocument()
     expect(champPrincipale()).toHaveValue('#1565c0')
+  })
+
+  it('écriture partielle (couleurs et lien écrits, réglage du 07/12 en échec) : réglage relu, lien actif montré, message gardé', async () => {
+    let base: ReglageConstatDdeQr = INACTIF
+    simulerFetch((a) => {
+      if (a.methode === 'GET') return json({ reglage: base, langue: 'fr' })
+      // La fonction du 09/12 a écrit le lien, puis celle du 07/12 a échoué : la route rend 500.
+      base = { ...INACTIF, lien: true, lienLe: DATE_LIEN }
+      return json({ error: 'serveur' }, 500)
+    })
+    rendre()
+    await pret()
+    fireEvent.click(caseLien())
+    enregistrer()
+    expect(await screen.findByText(messageErreurTableauQr('serveur'))).toBeInTheDocument()
+    await waitFor(() => expect(appels.map((a) => a.methode)).toEqual(['GET', 'PUT', 'GET']))
+    expect(caseLien()).toBeChecked()
+    expect(screen.getByText(messageErreurTableauQr('serveur'))).toBeInTheDocument()
+    // Le réglage relu fait foi : décocher le lien est bien un changement, envoyé.
+    fireEvent.click(caseLien())
+    enregistrer()
+    await waitFor(() => expect(ecritures()).toHaveLength(2))
+    expect(ecritures()[1].corps).toEqual({ active: false, logo: false, adresse: '', accordEcrit: false, ...ENVOI_SANS_HABILLAGE })
+  })
+
+  it('échec après une écriture partielle : un champ changé en base prend la valeur relue, les autres gardent la saisie', async () => {
+    let base: ReglageConstatDdeQr = INACTIF
+    simulerFetch((a) => {
+      if (a.methode === 'GET') return json({ reglage: base, langue: 'fr' })
+      base = { ...INACTIF, couleurPrincipale: '#1565c0', lien: true, lienLe: DATE_LIEN }
+      return json({ error: 'a_reverifier' }, 409)
+    })
+    rendre()
+    await pret()
+    fireEvent.change(champAdresse(), { target: { value: ADRESSE } })
+    fireEvent.change(champPrincipale(), { target: { value: '#1565C0' } })
+    fireEvent.click(caseLien())
+    enregistrer()
+    await waitFor(() => expect(appels.map((a) => a.methode)).toEqual(['GET', 'PUT', 'GET']))
+    await waitFor(() => expect(champPrincipale()).toHaveValue('#1565c0'))
+    expect(champAdresse()).toHaveValue(ADRESSE)
+    expect(caseLien()).toBeChecked()
+    expect(screen.getByText(t.inactive)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('relecture après un échec impossible : saisie et message gardés', async () => {
+    let lectures = 0
+    simulerFetch((a) => {
+      if (a.methode === 'GET') {
+        lectures += 1
+        return lectures === 1 ? json({ reglage: INACTIF, langue: 'fr' }) : json({ error: 'serveur' }, 500)
+      }
+      return json({ error: 'serveur' }, 500)
+    })
+    rendre()
+    await pret()
+    fireEvent.change(champAdresse(), { target: { value: ADRESSE } })
+    fireEvent.click(caseLien())
+    enregistrer()
+    await waitFor(() => expect(appels.map((a) => a.methode)).toEqual(['GET', 'PUT', 'GET']))
+    expect(await screen.findByText(messageErreurTableauQr('serveur'))).toBeInTheDocument()
+    expect(champAdresse()).toHaveValue(ADRESSE)
+    expect(caseLien()).toBeChecked()
   })
 
   it('couleur refusée par le serveur (400 couleur_illisible) : message à l’écran', async () => {

@@ -14,6 +14,9 @@
 //     champ) puis par la route ; l'aperçu (un titre, un bouton) n'applique que la couleur normalisée, jamais la saisie,
 //     par un style en ligne limité à color et background-color ;
 //   - la case du lien d'invitation de l'autre partie, décrite par la phrase sur la conservation des réponses.
+// Échec d'un enregistrement : couleurs et lien ont pu être écrits avant l'échec du réglage du 07/12/2026. Le réglage est
+// donc relu : il devient l'état de référence (badges, « rien à enregistrer »), chaque champ que la base a changé prend la
+// valeur relue, les autres gardent la saisie ; le message d'erreur reste.
 // Écran sur le modèle de ReglagesDiffusionCabinetQr (mêmes composants, mêmes classes) : aucune apparence nouvelle.
 // Textes : propositions à valider (lib/vitfixsignal/constat-dde/textes.ts).
 
@@ -66,6 +69,17 @@ const CHAMPS_COULEUR = {
 const saisieDepuis = (r: ReglageConstatDdeQr): Saisie => ({
   adresse: r.adresse, accord: false, logo: r.logo, couleurPrincipale: r.couleurPrincipale ?? '', couleurAccent: r.couleurAccent ?? '', lien: r.lien,
 })
+
+/** Après un échec, réglage relu : un champ que la base a changé (relu ≠ avant) prend la valeur relue ; les autres, la saisie. */
+function saisieApresEchec(s: Saisie, avant: ReglageConstatDdeQr, relu: ReglageConstatDdeQr): Saisie {
+  const a = saisieDepuis(avant)
+  const b = saisieDepuis(relu)
+  const champ = <K extends keyof Saisie>(k: K): Saisie[K] => (a[k] === b[k] ? s[k] : b[k])
+  return {
+    adresse: champ('adresse'), accord: s.accord, logo: champ('logo'),
+    couleurPrincipale: champ('couleurPrincipale'), couleurAccent: champ('couleurAccent'), lien: champ('lien'),
+  }
+}
 
 function messageEchec(code: CodeReglageConstatDdeQr): string {
   if (code === 'interdit' || code === 'non_authentifie') return t.refuse
@@ -165,8 +179,18 @@ export default function ReglageConstatDdeCabinetQr({ cabinet, onFermer }: Readon
     const resultat = await reglerConstatDdeQr(cabinet.id, {
       active, logo: saisie.logo, adresse, accordEcrit: active, couleurPrincipale, couleurAccent, lien: saisie.lien,
     })
+    if (!resultat.ok) {
+      const message = resultat.code === 'base_absente' ? t.indisponible : messageEchec(resultat.code)
+      // Une partie a pu être écrite : la fenêtre montre ce que la base porte (relecture impossible : rien ne change).
+      const relu = await chargerReglageConstatDdeQr(cabinet.id)
+      setOccupe(false)
+      if (relu.ok) {
+        setLecture({ etat: 'pret', reglage: relu.reglage, langue: relu.langue })
+        setSaisie((s) => saisieApresEchec(s, r, relu.reglage))
+      }
+      return setErreur(message)
+    }
     setOccupe(false)
-    if (!resultat.ok) return setErreur(resultat.code === 'base_absente' ? t.indisponible : messageEchec(resultat.code))
     setLecture({ etat: 'pret', reglage: resultat.reglage, langue: lecture.langue })
     setSaisie(saisieDepuis(resultat.reglage))
     if (activation === true) setSucces(t.activee)

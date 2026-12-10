@@ -142,7 +142,7 @@ export const TEXTES_CONSTAT_DDE = {
   reglage: {
     bouton: 'Constat dégât des eaux',
     titre: 'Constat amiable dégât des eaux — {cabinet}',
-    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. L’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
+    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. Sans le lien, l’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
     chargement: 'Chargement du réglage…',
     indisponible: 'Ce réglage n’est pas encore disponible : la base de données n’a pas reçu sa mise à jour.',
     active: 'Proposition activée le {date}',
@@ -168,7 +168,9 @@ export const TEXTES_CONSTAT_DDE = {
     erreur: 'Le réglage n’a pas pu être enregistré. Réessayez.',
     refuse: 'Vous n’avez pas le droit de modifier ce réglage.',
     // Couleurs de l'outil et lien d'invitation (plan Signal'Eau du 09/12/2026, tâche 8). Bouton « Couleurs par défaut »,
-    // libellé et phrase du lien repris du plan ; « au moins 4,5 contre le blanc » et « au moins 3 » : règles du plan.
+    // libellé du lien repris du plan ; « au moins 4,5 contre le blanc » et « au moins 3 » : règles du plan. Phrase du lien :
+    // « autre partie », jamais « syndic » (relecture juridique du 07/12/2026 : le cabinet peut être administrateur
+    // provisoire, et c'est lui qui est invité pour les parties communes).
     couleurPrincipale: 'Couleur principale de l’outil',
     couleurPrincipaleAide: 'Fond des boutons, sous un texte blanc. Vide : couleur de l’outil.',
     couleurAccent: 'Couleur d’accent de l’outil',
@@ -184,7 +186,7 @@ export const TEXTES_CONSTAT_DDE = {
     apercuTitre: 'Dégât des eaux : que faire ?',
     apercuBouton: 'Suivant',
     lien: 'Lien pour faire remplir l’autre partie',
-    lienAide: 'Les réponses du voisin ou du syndic sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.',
+    lienAide: 'Les réponses de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes) sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.',
     migrationRequise: 'Les couleurs et le lien ne sont pas encore disponibles : la base de données n’a pas reçu sa mise à jour. Remettez les couleurs par défaut et décochez le lien pour enregistrer le reste.',
   },
 } as const
