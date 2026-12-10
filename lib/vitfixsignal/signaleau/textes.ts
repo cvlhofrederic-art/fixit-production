@@ -212,6 +212,53 @@ export const TEXTES_SIGNALEAU = {
     effacementAnnule: TC.lienEnCours.effacement,
     annulationEchouee: TC.lienEnCours.annulationEchouee,
   },
+  /**
+   * Page de la personne invitée par un lien (tâche 14, v2 écrans « recv ») : le voisin, ou le cabinet qui gère l'immeuble
+   * (parties communes). {nom} : le nom que le résident a indiqué en créant le lien, jamais vérifié, donc présenté comme
+   * le sien (« {nom}, qui déclare… ») ; {partie} : une lettre ; {date} et {adresse} : lien.messageDate et
+   * lien.messageAdresse remplis, ou vides. Liens finis (expiré, annulé, utilisé) et coupure : textes de la v2 (recvErr).
+   */
+  invite: {
+    lecture: 'Ouverture du constat…',
+    intro: {
+      titre: 'Votre partie du constat amiable',
+      demande: '{nom}, qui déclare un dégât des eaux{date}{adresse}, vous invite à remplir et à signer la partie {partie} du constat amiable.',
+      /** Carte des informations de l'autre partie utiles à la personne invitée (v2 recvIntro). */
+      partieResident: 'Partie {partie} : {nom}',
+      resume: { qual: 'Qualité', etage: 'Étage', ass: 'Assureur', contrat: 'N° de contrat' },
+      /** Information de la personne invitée (RGPD, art. 13), à relire (tâche 16). */
+      information: 'Vos réponses et votre signature sont enregistrées par Vitfix pour la personne qui vous a envoyé ce lien, seulement pour établir ce constat amiable, sur lequel elles figureront. Elles sont effacées de Vitfix dès qu’elle les reprend dans son constat ou annule le lien, sinon après l’échéance du lien, le {echeance}. Cette page ne garde rien sur votre appareil.',
+      commencer: 'Voir et remplir ma partie',
+    },
+    etapes: {
+      /** Bouton de gauche de la première étape : retour à la présentation (v2 : « Précédent »). */
+      retour: 'Retour',
+      envoyer: 'Envoyer ma partie',
+      envoi: 'Envoi en cours…',
+      /** À la place de signature.aide (« laisser cette case vide ») : la partie ne s'envoie pas sans signature. */
+      aideSignature: 'Tracez votre signature avec le doigt ou la souris : elle est nécessaire pour envoyer votre partie. Pour signer plutôt à la main, demandez à la personne qui vous a envoyé ce lien d’imprimer le constat.',
+      signatureRequise: 'Signez avant d’envoyer votre partie.',
+      tropLourd: 'Votre partie est trop lourde pour être envoyée, le plus souvent à cause de la signature. Effacez-la, tracez-la de nouveau plus simplement et raccourcissez les textes les plus longs, puis renvoyez : vos réponses sont gardées.',
+    },
+    envoyee: {
+      titre: 'Votre partie est envoyée',
+      texte: 'Elle n’est pas encore dans le constat : la personne qui vous a envoyé ce lien la reprend, puis crée le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.',
+    },
+    /** Écrans d'un lien qui ne s'ouvre pas, ou plus ; « Réessayer » sous les trois derniers (débit, coupure, service). */
+    erreurs: {
+      non_valable: { titre: 'Lien non valable', texte: 'Ce lien est incomplet. Ouvrez de nouveau le lien reçu, en entier, ou demandez-en un nouveau à la personne qui vous l’a envoyé.' },
+      expire: { titre: 'Ce lien a expiré', texte: 'Il était valable 30 jours. Demandez un nouveau lien à la personne qui vous l’a envoyé.' },
+      annule: { titre: 'Ce lien a été annulé', texte: 'La personne qui vous l’a envoyé l’a annulé. Contactez-la si besoin.' },
+      utilise: { titre: 'Ce lien a déjà été utilisé', texte: 'La partie du constat a déjà été remplie avec ce lien.' },
+      introuvable: { titre: 'Lien introuvable', texte: 'Vérifiez que le lien est complet, ou demandez-en un nouveau. Un lien expiré peut aussi ne plus être reconnu.' },
+      /** Envoi refusé : une réponse est déjà arrivée par ce lien (double appui, autre onglet ou appareil). */
+      deja: { titre: 'Votre partie a déjà été envoyée', texte: 'Une réponse est déjà arrivée par ce lien, peut-être depuis un autre onglet ou un autre appareil : elle ne peut pas être remplacée. Pour la corriger, contactez la personne qui vous a envoyé le lien.' },
+      debit: { titre: 'Trop de demandes', texte: 'Trop de demandes depuis cette connexion. Patientez quelques minutes, puis réessayez.' },
+      reseau: { titre: 'Pas de connexion', texte: 'Le constat ne peut pas s’ouvrir sans Internet. Réessayez dans un instant.' },
+      serveur: { titre: 'Constat indisponible', texte: 'Le service ne répond pas. Réessayez dans quelques minutes.' },
+    },
+    reessayer: 'Réessayer',
+  },
   /** Demande de devis (tâche 13) : transmise à Vitfix, jamais au cabinet. */
   devis: {
     ouvrir: 'Demander un devis',

@@ -33,6 +33,10 @@ export interface PropsChampSignalEauQr {
 /** Noms joints par des espaces (classes, identifiants de aria-describedby), sans les vides. */
 export const parEspaces = (...noms: ReadonlyArray<string | false | undefined>): string => noms.filter(Boolean).join(' ')
 
+/** Réponse vide (texte vide, case décochée, aucun choix) : retirée des réponses gardées ou envoyées. */
+export const reponseVideSignalEau = (valeur: ValeurSignalEau): boolean =>
+  valeur === '' || valeur === false || (Array.isArray(valeur) && valeur.length === 0)
+
 export default function ChampSignalEauQr({ champ, idBase, valeurs, imageRefusee, onChange }: Readonly<PropsChampSignalEauQr>) {
   const id = `${idBase}-${champ.id}`
   const valeur = valeurs[champ.id]

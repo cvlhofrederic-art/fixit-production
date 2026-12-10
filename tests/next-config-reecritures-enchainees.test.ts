@@ -238,6 +238,8 @@ describe('réécritures beforeFiles : next start (CI E2E) et OpenNext (productio
       '/fr/auth/login/', '/fr/contact/', '/pt/contacto/', '/fr/blog/exemple/', '/admin/login/',
       // Nouveau segment (lot 6) : chemins internes d'une règle de langue, page interne sous chaque langue.
       '/fr/tracking/desinscription/', '/pt/auth/desinscription/', '/fr/cabinet/exemple/desinscription/',
+      // Page interne de la partie invitée du constat (tâche 14), rangée comme la désinscription.
+      '/fr/cabinet/exemple/constat/',
     ]) expect(chemins, attendu).toContain(attendu)
     for (const attendu of ['/fr/auth/suivi/', '/pt/coproprietaire/confirmation-adresse/', `/nl/tracking/signalement/${JETON}/`]) {
       expect(chemins, attendu).toContain(attendu)

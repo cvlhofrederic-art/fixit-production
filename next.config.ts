@@ -402,6 +402,16 @@ const nextConfig: NextConfig = {
         source,
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
       })),
+      // Page de la partie invitée d'un constat (plan Signal'Eau du 09/12/2026, tâche 14 ; audit du lot 1, I-3) : son jeton
+      // est dans le fragment. Aucun cache, aucun en-tête Referer : règle placée après celle de tout le site, qu'elle
+      // remplace pour ces clés (la dernière règle l'emporte). Le middleware pose aussi un Cache-Control privé.
+      {
+        source: `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat/:path*`,
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+        ],
+      },
     ]
   },
 };

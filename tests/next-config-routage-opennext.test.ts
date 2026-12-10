@@ -557,13 +557,14 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
   })
 
   // Constat Signal'Eau (10/12/2026) : page de la partie invitée, jeton du lien après le « # » ; paire exacte, comme la
-  // désinscription. Sa page interne arrive avec les écrans (tâche 14 du plan) : seule la réécriture est gardée ici.
+  // désinscription. Page interne rangée dans app/(sans-coquille)/ (tâche 14 du plan), même adresse interne /cabinet/<id>/….
   it.each([
     ['/cabinet-exemple/constat/', '/cabinet/cabinet-exemple/constat'],
     ['/cabinet-exemple/constat', '/cabinet/cabinet-exemple/constat'],
   ])('constat : %s est servi par %s', async (chemin, page) => {
     const [avantFichiers] = await reecritures()
     expect(sansBarreFinale(resoudre(avantFichiers, chemin))).toBe(page)
+    expect(routeExiste(page)).toBe(true)
     expect(cheminPublicCabinetQr(chemin)).not.toBeNull()
   })
 

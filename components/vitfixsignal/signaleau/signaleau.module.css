@@ -72,6 +72,7 @@
   color: var(--se-principale);
 }
 .name {
+  margin: 0;
   font-weight: 700;
   font-size: 17px;
   letter-spacing: -0.2px;
@@ -644,6 +645,15 @@
 .mention {
   color: var(--muted);
   font-size: 13.5px;
+}
+/* Logo du cabinet, en tête de la page de la personne invitée (tâche 14) : taille réelle inconnue, cadre borné. */
+.logo {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 200px;
+  max-height: 64px;
+  margin: 0 0 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

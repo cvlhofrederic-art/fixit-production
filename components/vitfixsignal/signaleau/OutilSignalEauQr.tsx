@@ -29,18 +29,19 @@
 //     réponse (arbitrage 38) : gardé ici en mémoire, comme la dernière lecture du suivi (il survit aux changements
 //     d'écran, pas à un rechargement) ; une réponse de la partie copiée changée ensuite retire sa signature importée,
 //     et une note le dit sur chaque écran (un constat signé ne porte pas de réponse modifiée après la signature).
-// Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts). Textes : textes.ts seulement
-// (tâche 12, ceux de l'ancien outil compris), propositions à relire.
+// Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts) ; cadre, navigation et questions
+// d'une étape dans EtapeSignalEauQr.tsx, communs avec la page de la personne invitée (tâche 14). Textes : textes.ts
+// seulement (tâche 12, ceux de l'ancien outil compris), propositions à relire.
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { dateHeureLienSignalEau, type CopieReponseLienQr } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
-import ChampSignalEauQr, { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import { parEspaces, reponseVideSignalEau, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
+import EtapeSignalEauQr, { CadreSignalEauQr, GOUTTE_SIGNALEAU } from '@/components/vitfixsignal/signaleau/EtapeSignalEauQr'
 import FinSignalEauQr from '@/components/vitfixsignal/signaleau/FinSignalEauQr'
 import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
-import { styleHabillageSignalEau } from '@/components/vitfixsignal/signaleau/habillage'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { suivreLienConstat } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
@@ -52,7 +53,7 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
-  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, estOrigineSignalEau, etapesSignalEau, partieAutre,
+  ORIGINES_SIGNALEAU, choisirOrigineSignalEau, estOrigineSignalEau, etapesSignalEau, partieAutre,
   valeursInitialesSignalEau,
   type OrigineSignalEau, type PartieSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
@@ -72,14 +73,6 @@ type Effacement = 'repos' | 'question' | 'fait' | 'incomplet'
 /** Index du récapitulatif : le nombre d'étapes ne dépend pas des réponses. */
 const DERNIERE = etapesSignalEau({}).length - 1
 const ORDRE_ORIGINES: readonly OrigineSignalEau[] = ['voisin', 'communes', 'chezmoi', 'inconnu']
-
-/** Goutte de l'en-tête et de l'accueil (v2, symbole « drop »), à la couleur principale. */
-const GOUTTE = (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M12 2.5C12 2.5 5 10.2 5 14.8a7 7 0 0 0 14 0C19 10.2 12 2.5 12 2.5z" fill="currentColor" />
-    <path d="M8.6 14.6a3.5 3.5 0 0 0 2.6 3.4" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-)
 
 /** Icônes des origines (v2 ICON). */
 const TRAIT = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
@@ -106,8 +99,6 @@ const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
   ),
 }
 
-/** Réponse vide : retirée des réponses gardées. */
-const vide = (valeur: ValeurSignalEau): boolean => valeur === '' || valeur === false || (Array.isArray(valeur) && valeur.length === 0)
 /** Même réponse (texte, case, liste de choix) ; absente = vide. */
 const memeReponse = (a: ValeurSignalEau | undefined, b: ValeurSignalEau | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
@@ -229,7 +220,7 @@ export default function OutilSignalEauQr({
     setRefus((r) => (r[id] ? { ...r, [id]: false } : r))
     setAnnulation('repos')
     const suivantes: Record<string, ValeurSignalEau> = { ...valeurs }
-    if (vide(valeur)) delete suivantes[id]
+    if (reponseVideSignalEau(valeur)) delete suivantes[id]
     else suivantes[id] = valeur
     setValeurs(suivantes)
     setEffacement('repos')
@@ -321,14 +312,6 @@ export default function OutilSignalEauQr({
     <button ref={boutonEffacer} type="button" className={parEspaces(styles.link, styles.del)} onClick={() => setEffacement('question')}>{T.effacement.bouton}</button>
   )
 
-  const enTete = (
-    <header className={styles.top}>
-      <div className={styles.appId}>
-        {GOUTTE}
-        <div className={styles.name}>{T.entete.nom}<span>{T.entete.complement}</span></div>
-      </div>
-    </header>
-  )
   // Le logo du cabinet est au-dessus de l'outil (page) : la mention sur son rôle l'accompagne sur chaque écran.
   const annonces = (
     <>
@@ -348,14 +331,10 @@ export default function OutilSignalEauQr({
   )
 
   const racine = (contenu: ReactNode, barre: ReactNode = null) => (
-    <div className={styles.app} style={styleHabillageSignalEau(habillage)} data-signaleau="">
-      {enTete}
-      <div className={styles.main}>
-        {annonces}
-        {contenu}
-      </div>
-      {barre}
-    </div>
+    <CadreSignalEauQr habillage={habillage} barre={barre}>
+      {annonces}
+      {contenu}
+    </CadreSignalEauQr>
   )
 
   if (ecran === 'accueil') {
@@ -367,7 +346,7 @@ export default function OutilSignalEauQr({
           <span aria-hidden="true">‹ </span>{retour === 'confirmation' ? T.aide.retour : T.aide.retourSignalement}
         </button>
         <div className={styles.hero}>
-          {GOUTTE}
+          {GOUTTE_SIGNALEAU}
           <h2 ref={titre} tabIndex={-1} className={styles.heroTitre}>{T.accueil.titre} <em>{T.accueil.titreAccent}</em></h2>
           <p>{T.accueil.intro}</p>
         </div>
@@ -459,41 +438,15 @@ export default function OutilSignalEauQr({
 
   return racine(
     <>
-      <nav aria-label={T.etapes.navigation}>
-        <ol className={styles.dots}>
-          {etapes.map((e, j) => (
-            <li key={e.cle}>
-              <button
-                type="button" className={parEspaces(j === etape && styles.cur, j < etape && styles.done)}
-                aria-label={remplir(T.etapes.aller, { n: j + 1, titre: e.titre })} aria-current={j === etape ? 'step' : undefined}
-                onClick={() => allerEtape(j)}
-              >
-                <span aria-hidden="true">{j + 1}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <div className={styles.progress} aria-hidden="true" style={{ '--se-progression': `${Math.round(((etape + 1) / etapes.length) * 100)}%` } as CSSProperties}>
-        <i />
-      </div>
-      <div className={styles.stephead}>
-        <span>{remplir(T.etapes.progression, { n: etape + 1, total: etapes.length })}</span>
-        {courante.partie && <span className={parEspaces(styles.pill, courante.partie === 'B' && styles.b)} aria-hidden="true">{courante.partie}</span>}
-      </div>
-      <h2 ref={titre} tabIndex={-1}>{courante.titre}</h2>
-      {(courante.sousTitre || etape === 0) && <p className={styles.sub}>{courante.sousTitre ?? T.etapes.facultatif}</p>}
-      {etape === premiereAutre && (
-        <div className={parEspaces(styles.card, styles.acc)}>
-          <p className={styles.small}>{remplir(T.etapes.autrePartie, { qui })}</p>
-          <button type="button" className={bouton(styles.ghost)} onClick={() => allerEtape(apresAutre)}>{remplir(T.etapes.passer, { n: apresAutre + 1 })}</button>
-        </div>
-      )}
-      <div className={styles.fields}>
-        {courante.champs.filter((c) => champVisibleSignalEau(c, valeurs)).map((champ) => (
-          <ChampSignalEauQr key={champ.id} champ={champ} idBase={idBase} valeurs={valeurs} imageRefusee={refus[champ.id] === true} onChange={changer} />
-        ))}
-      </div>
+      <EtapeSignalEauQr
+        etapes={etapes} etape={etape} valeurs={valeurs} idBase={idBase} refus={refus} onChange={changer} onAller={allerEtape} refTitre={titre}
+        avantChamps={etape === premiereAutre && (
+          <div className={parEspaces(styles.card, styles.acc)}>
+            <p className={styles.small}>{remplir(T.etapes.autrePartie, { qui })}</p>
+            <button type="button" className={bouton(styles.ghost)} onClick={() => allerEtape(apresAutre)}>{remplir(T.etapes.passer, { n: apresAutre + 1 })}</button>
+          </div>
+        )}
+      />
       {courante.cle === 'sign' && (
         <>
           <p className={parEspaces(styles.small, styles.muted)}>{T.signature.aide}</p>
