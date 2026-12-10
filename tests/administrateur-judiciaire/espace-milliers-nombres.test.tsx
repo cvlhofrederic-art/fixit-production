@@ -1,12 +1,13 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEMO_COPROPRIETAIRES, type CoproprietaireDemo } from '@/components/administrateur-judiciaire/data/coproprietaires'
 import { ImpayesRecouvrementModule } from '@/components/administrateur-judiciaire/modules/finances/ImpayesRecouvrementModule'
+import { MessagesCoproprietairesModule } from '@/components/administrateur-judiciaire/modules/extranet/MessagesCoproprietairesModule'
 import { CalculateurMajorite } from '@/components/administrateur-judiciaire/modules/mandat/CalculateurMajorite'
 import { CoproprietesModule } from '@/components/administrateur-judiciaire/modules/patrimoine/CoproprietesModule'
 import { FicheLotDetail } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheLotDetail'
@@ -24,6 +25,7 @@ import { lireReleveCfonb120 } from '@/lib/administrateur-judiciaire/domain/impor
 import { calculerMajoriteAG } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { DOSSIERS, RACINE, espaces, fichiersDuModule } from './aide-espaces'
 
 /**
  * Espace des milliers dans les autres nombres du module, réponses du référent métier du 09/12/2026, #990 · c4, choix B :
@@ -35,22 +37,6 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * (SEPARATEUR_MILLIERS, #990). Les tantièmes de démonstration et ceux d'une donnée (liste importée, fiche saisie) sont
  * mis en forme à l'affichage : les textes enregistrés ne changent pas.
  */
-
-const RACINE = resolve(__dirname, '../..')
-const DOSSIERS = ['components/administrateur-judiciaire', 'lib/administrateur-judiciaire']
-
-/** Rend visibles les espaces d'un texte : « ⍽ » pour U+00A0, « ⎵ » pour U+202F, « · » pour l'espace ordinaire. */
-const espaces = (texte: string | null | undefined) =>
-  (texte ?? '').replaceAll('\u00a0', '⍽').replaceAll('\u202f', '⎵').replaceAll(' ', '·')
-
-function fichiersDuModule(dossier: string, trouves: string[] = []): string[] {
-  for (const entree of readdirSync(dossier, { withFileTypes: true })) {
-    const chemin = join(dossier, entree.name)
-    if (entree.isDirectory()) fichiersDuModule(chemin, trouves)
-    else if (/\.tsx?$/.test(entree.name)) trouves.push(chemin)
-  }
-  return trouves
-}
 
 const etat = () => useDonneesStore.getState()
 
@@ -145,10 +131,17 @@ describe('#990 · c4 — textes calculés', () => {
     expect(lireReleveCfonb120('0'.repeat(1_250)).erreurs.map(espaces)).toContain(
       'Fichier·sans·séparateur·de·ligne·de·1⍽250·caractères·:·pas·un·multiple·de·120,·fichier·tronqué·?',
     )
+    expect(lireReleveCfonb120(`${'0'.repeat(1_250)}\n`).erreurs.map(espaces).join(' ')).toContain('1⍽250·caractères·au·lieu·de·120.')
   })
 })
 
 describe('#990 · c4 — écrans', () => {
+  it('Messages aux copropriétaires : compteur « 1 234 caractères » sous le message', async () => {
+    await rendre(<MessagesCoproprietairesModule />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'x'.repeat(1_234) } })
+    expect(espaces(screen.getByText(/caractères$/).textContent)).toBe('1⍽234·caractères')
+  })
+
   it('Lots & copropriétaires : chiffre « Tantièmes (total) » et colonne « Tantièmes » du registre', async () => {
     await rendre(<LotsCoproprietairesModule />)
     const kpi = screen.getByText('Tantièmes (total)').parentElement as HTMLElement

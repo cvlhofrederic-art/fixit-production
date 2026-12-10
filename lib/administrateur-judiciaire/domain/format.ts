@@ -63,7 +63,7 @@ export interface Tantiemes {
  * « 308/10 000 » (réponses du référent métier du 09/12/2026, #990 · c4).
  */
 export const formatTantiemes = (tantiemes: Tantiemes | null | undefined): string =>
-  tantiemes && tantiemes.denominateur
+  tantiemes?.denominateur
     ? `${formatNombre(tantiemes.numerateur)}/${formatNombre(tantiemes.denominateur)}`
     : '·'
 
