@@ -11,12 +11,13 @@
 // 404 introuvable (jeton hors forme, sans requête à la base ; jeton inconnu ; cabinet qui ne propose plus le lien) ·
 // 410 expire | annule | utilise, sans donnée · 413 trop_lourd (corps de plus de 1 Kio) · 429 · 500 serveur. Toute
 // réponse, erreurs comprises : Cache-Control private, no-store et Referrer-Policy no-referrer.
-// Limite : 30 lectures par adresse IP et par 10 minutes, contrôlée avant toute lecture du corps.
+// Limite : 30 lectures par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
+import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide } from '@/lib/vitfixsignal/serveur'
 import { lectureLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { entetesInviteLienQr, lireLienConstatQr, type LectureLienConstatQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
@@ -37,7 +38,7 @@ const STATUT_ERREUR: Readonly<Record<Exclude<LectureLienConstatQr['statut'], 'ok
 
 export async function POST(request: NextRequest) {
   try {
-    if (!(await checkRateLimit(`qr_constat_lecture_${getClientIP(request)}`, LECTURES_PAR_IP, FENETRE_LECTURES_MS))) {
+    if (!(await checkRateLimit(`qr_constat_lecture_${ipDebitConstatQr(request)}`, LECTURES_PAR_IP, FENETRE_LECTURES_MS))) {
       return entetesInviteLienQr(rateLimitResponse())
     }
     const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)

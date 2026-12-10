@@ -10,13 +10,14 @@
 // dans l'état repondu seulement) · 400 invalide · 404 { etat: 'introuvable' } (identifiant inconnu ou mauvaise clé : la
 // même réponse) · 413 trop_lourd (corps de plus de 2 Kio, annoncé ou lu par morceaux : lireJsonBorneQr) · 429 · 500
 // serveur. Toute réponse, erreurs comprises : Cache-Control private, no-store.
-// Limite : 60 suivis par adresse IP et par 10 minutes, contrôlée avant toute lecture du corps.
+// Limite : 60 suivis par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.
 // Journal : jamais la clé, son empreinte ni la réponse.
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
+import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide } from '@/lib/vitfixsignal/serveur'
 import { suiviLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { entetesInviteLienQr, suivreLienConstatQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
@@ -29,7 +30,7 @@ const CORPS_MAX_OCTETS = 2 * 1024
 
 export async function POST(request: NextRequest) {
   try {
-    if (!(await checkRateLimit(`qr_constat_suivi_${getClientIP(request)}`, SUIVIS_PAR_IP, FENETRE_SUIVIS_MS))) {
+    if (!(await checkRateLimit(`qr_constat_suivi_${ipDebitConstatQr(request)}`, SUIVIS_PAR_IP, FENETRE_SUIVIS_MS))) {
       return entetesInviteLienQr(rateLimitResponse())
     }
     const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)

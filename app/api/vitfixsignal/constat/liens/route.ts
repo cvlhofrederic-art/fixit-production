@@ -7,15 +7,18 @@
 // résident), createurNom, instantane (réponses du résident, ni signature ni photo) }.
 // Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
 // copropriété, jamais au navigateur ; tâche 4) · 400 invalide | role_refuse · 403 preuve_invalide | lien_inactif ·
-// 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement) · 413 trop_lourd ·
-// 429 (limite par adresse IP) | plafond_syndic (cinq invitations du syndic par copropriété sur une heure glissante) ·
-// 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré).
-// Limite : 5 créations par adresse IP et par 10 minutes, contrôlée avant toute lecture du corps.
+// 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement, déjà partie) |
+// reessayer (double appui : deux invitations simultanées se sont retirées, aucune n'est partie) · 413 trop_lourd ·
+// 429 (limite par adresse IP) | plafond_liens (30 liens par copropriété sur 24 heures glissantes, 500 par jour pour tout
+// le service) | plafond_syndic (cinq invitations du syndic par copropriété sur une heure glissante, 20 par cabinet et
+// par heure) · 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré).
+// Limite : 5 créations par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.
 
 import { type NextRequest } from 'next/server'
-import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
+import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
 import { creationLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { creerLienConstatQr, type ErreurCreationLienQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
@@ -36,6 +39,8 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
   trop_de_liens: 409,
   syndic_injoignable: 409,
   syndic_deja_invite: 409,
+  reessayer: 409,
+  plafond_liens: 429,
   plafond_syndic: 429,
   trop_lourd: 413,
   serveur: 500,
@@ -44,7 +49,7 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = getClientIP(request)
+    const ip = ipDebitConstatQr(request)
     if (!(await checkRateLimit(`qr_constat_lien_${ip}`, CREATIONS_PAR_IP, FENETRE_CREATIONS_MS))) return rateLimitResponse()
 
     const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)

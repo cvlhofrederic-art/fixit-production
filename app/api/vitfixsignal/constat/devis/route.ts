@@ -9,16 +9,19 @@
 // Corps (demandeDevisSchema, lib/vitfixsignal/constat-dde/devis.ts) : { preuve, nom, telephone, email?, adresse,
 // dommages, assureur?, contrat? } ; tout autre champ est écarté et n'atteint jamais l'e-mail.
 // Réponses : 201 { ok: true } · 400 invalide · 403 preuve_invalide · 413 trop_lourd (corps de plus de 16 Kio, annoncé
-// ou lu par morceaux : lireJsonBorneQr) · 429 (limite par adresse IP) | plafond_devis (limite du signalement) · 500
-// serveur · 502 envoi_impossible.
-// Limites, toutes deux avant l'envoi : 3 demandes par adresse IP et par heure, contrôlées avant toute lecture du corps ;
-// 2 par signalement et par jour, contrôlées une fois la preuve reconnue (une preuve refusée n'en consomme aucune).
+// ou lu par morceaux : lireJsonBorneQr) · 429 (limite par adresse IP) | plafond_devis (limite du signalement, de la
+// copropriété ou de tout le service) · 500 serveur · 502 envoi_impossible.
+// Limites, toutes avant l'envoi : 3 demandes par adresse IP (préfixe /64 en IPv6) et par heure, contrôlées avant toute
+// lecture du corps ; puis, une fois la preuve reconnue (une preuve refusée n'en consomme aucune), 2 par signalement,
+// 5 par copropriété et 50 pour tout le service, sur 24 heures (vague de correction du lot 1, 10/12/2026 : chaque
+// demande est un e-mail à la société Vitfix), de la plus étroite à la plus large.
 // Rien n'est écrit en base. Journal : jamais le nom, le téléphone, l'adresse ni l'e-mail du résident.
 
 import { type NextRequest } from 'next/server'
-import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
+import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
 import { demandeDevisSchema } from '@/lib/vitfixsignal/constat-dde/devis'
@@ -30,16 +33,38 @@ const CONTEXTE = '[VITFIX SIGNAL]'
 const DEMANDES_PAR_IP = 3
 const FENETRE_IP_MS = 60 * 60_000
 const DEMANDES_PAR_SIGNALEMENT = 2
-const FENETRE_SIGNALEMENT_MS = 24 * 60 * 60_000
+const DEMANDES_PAR_COPROPRIETE = 5
+const DEMANDES_DU_SERVICE = 50
+const FENETRE_JOUR_MS = 24 * 60 * 60_000
 /**
  * Corps refusé au-delà (413) : sans lecture s'il est annoncé plus lourd, sinon lecture arrêtée à la limite (envoi par
  * morceaux) ; un corps valable tient en moins de 4 Kio.
  */
 const CORPS_MAX_OCTETS = 16 * 1024
 
+/**
+ * Plafonds de volume d'une demande dont la preuve est reconnue, du plus étroit au plus large (un refus n'entame pas les
+ * suivants) : signalement, copropriété, tout le service. Rend faux, refus journalisé, dès que l'un est atteint.
+ */
+async function sousLesPlafonds(preuve: { signalementId: string; coproprieteId: string }): Promise<boolean> {
+  if (!(await checkRateLimit(`qr_constat_devis_sig_${preuve.signalementId}`, DEMANDES_PAR_SIGNALEMENT, FENETRE_JOUR_MS))) {
+    logger.warn(`${CONTEXTE} demande de devis refusée : limite du signalement atteinte`, { signalement: preuve.signalementId })
+    return false
+  }
+  if (!(await checkRateLimit(`qr_constat_devis_copro_${preuve.coproprieteId}`, DEMANDES_PAR_COPROPRIETE, FENETRE_JOUR_MS))) {
+    logger.warn(`${CONTEXTE} demande de devis refusée : limite de la copropriété atteinte`, { copropriete: preuve.coproprieteId })
+    return false
+  }
+  if (!(await checkRateLimit('qr_constat_devis_global', DEMANDES_DU_SERVICE, FENETRE_JOUR_MS))) {
+    logger.warn(`${CONTEXTE} demande de devis refusée : plafond global du jour atteint`)
+    return false
+  }
+  return true
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const ip = getClientIP(request)
+    const ip = ipDebitConstatQr(request)
     if (!(await checkRateLimit(`qr_constat_devis_ip_${ip}`, DEMANDES_PAR_IP, FENETRE_IP_MS))) return rateLimitResponse()
 
     const corps = await lireJsonBorneQr(request, CORPS_MAX_OCTETS)
@@ -53,10 +78,7 @@ export async function POST(request: NextRequest) {
     const ouvert = await constatOuvertParPreuveQr(preuve, 'demande de devis')
     if (!ouvert.ok) return ouvert.erreur === 'serveur' ? reponseErreur('serveur', 500) : reponseErreur('preuve_invalide', 403)
 
-    if (!(await checkRateLimit(`qr_constat_devis_sig_${preuve.signalementId}`, DEMANDES_PAR_SIGNALEMENT, FENETRE_SIGNALEMENT_MS))) {
-      logger.warn(`${CONTEXTE} demande de devis refusée : limite du signalement atteinte`, { signalement: preuve.signalementId })
-      return reponseErreur('plafond_devis', 429)
-    }
+    if (!(await sousLesPlafonds(preuve))) return reponseErreur('plafond_devis', 429)
 
     const envoi = await envoyerDemandeDevisQr({
       numeroSignalement: numeroSignalementQr(preuve.signalementId),

@@ -20,6 +20,11 @@
 // compte pas) — une par signalement (409 syndic_deja_invite), cinq par copropriété sur une heure glissante (429
 // plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée au-delà, avant tout envoi) ; fiches des
 // gestionnaires illisibles → 500 (jamais d'envoi sans l'exclusion RG-06 bis) ; copropriété lue une fois ; refus partiel.
+// Vague de correction du lot 1 (10/12/2026), plafonds de volume : 30 liens par copropriété sur 24 heures glissantes
+// (comptés en base avant l'insertion, relus après) et 500 par jour pour tout le service (429 plafond_liens) ;
+// 20 invitations par cabinet et par heure (429 plafond_syndic) ; double appui vu au recompte → 409 reessayer ; adresse
+// IPv6 ramenée à son préfixe /64 dans la clé de débit ; invitation envoyée aux mêmes adresses qu'un signalement
+// (adresses de la copropriété ET gestionnaires actifs, moins RG-06 bis ; à défaut le contact du cabinet).
 // Tâche 5 (lecture et réponse de l'invité, sans compte), adresses de la vague de correction du lot 1 (10/12/2026) : le
 // jeton n'est plus dans aucun chemin — POST /api/vitfixsignal/constat/liens/lire, corps { jeton }, et POST
 // …/constat/liens/reponse, corps { jeton, reponse }. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
@@ -55,7 +60,7 @@ const { POST } = await import('@/app/api/vitfixsignal/constat/liens/route')
 const { POST: LIRE } = await import('@/app/api/vitfixsignal/constat/liens/lire/route')
 const { POST: REPONDRE } = await import('@/app/api/vitfixsignal/constat/liens/reponse/route')
 const { POST: SUIVRE } = await import('@/app/api/vitfixsignal/constat/suivi/route')
-const { checkRateLimit } = await import('@/lib/rate-limit')
+const { checkRateLimit, getClientIP } = await import('@/lib/rate-limit')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { MIGRATION_LIENS_CONSTAT_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
 const { TABLE_LIENS_CONSTAT_QR } = await import('@/lib/vitfixsignal/constat-dde/serveur-liens')
@@ -103,15 +108,23 @@ const lienExistant = (signalementId: string, n: number) => ({
   createur_nom: 'Autre', instantane: {}, expire_le: DATE,
 })
 
-/** Requêtes d'une création sur la table des liens, dans l'ordre : compte (0), insertion, compte relu, retrait éventuel. */
-const INSERTION = 1
-const COMPTE_RELU = 2
-const RETRAIT = 3
 /**
- * Requêtes d'une invitation du syndic sur la table des liens : compte (0), invitations du signalement (1) et de l'heure
- * (2), insertion (3), compte relu (4), invitations relues du signalement (5) et de l'heure (6), retrait éventuel (7).
+ * Requêtes d'une création sur la table des liens, dans l'ordre : compte du signalement (0), compte de la copropriété
+ * sur 24 heures (1), insertion (2), compte relu du signalement (3) ; au-delà de la limite, retrait (4) ; sinon compte
+ * relu de la copropriété (4) et, au-delà du plafond, retrait (5).
  */
-const SYNDIC = { COMPTE_SIGNALEMENT: 1, COMPTE_HEURE: 2, COMPTE_RELU: 4, SIGNALEMENT_RELU: 5, HEURE_RELU: 6, RETRAIT: 7 } as const
+const COMPTE_COPRO = 1
+const INSERTION = 2
+const COMPTE_RELU = 3
+const RETRAIT = 4
+const COPRO_RELU = 4
+const RETRAIT_APRES_COPRO = 5
+/**
+ * Requêtes d'une invitation du syndic sur la table des liens : compte du signalement (0) et de la copropriété (1),
+ * invitations du signalement (2) et de l'heure (3), insertion (4), comptes relus du signalement (5) et de la copropriété
+ * (6), invitations relues du signalement (7) et de l'heure (8), retrait éventuel (9).
+ */
+const SYNDIC = { COMPTE_SIGNALEMENT: 2, COMPTE_HEURE: 3, COMPTE_RELU: 5, SIGNALEMENT_RELU: 7, HEURE_RELU: 8, RETRAIT: 9 } as const
 
 /**
  * Appelle `avant(n)` juste avant la n-ième requête sur la table `nom` (0 = la première), le temps de poser une erreur
@@ -247,7 +260,7 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
 
   it('limite de débit par adresse IP, avant toute lecture ; refus → 429, rien lu ni écrit', async () => {
     await creer()
-    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7', 'qr_constat_liens_global'])
     simulQr.refuser = ['qr_constat_lien_']
     baseQr.etat.lectures = []
     const res = await creer()
@@ -393,12 +406,35 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
     expect(lignes()).toHaveLength(1)
   })
 
-  it('gestionnaire actif de la copropriété absent des saisies : pas invité (adresses de la copropriété seulement)', async () => {
+  // Ruling 29 (10/12/2026) : l'invitation part aux mêmes adresses qu'un signalement de la copropriété.
+  it('gestionnaire actif de la copropriété absent des saisies : invité aussi, après les adresses saisies (comme pour un signalement)', async () => {
     baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
       data: [{ gestionnaire_id: 'a1000000-0000-4000-8000-000000000002', email: 'gestionnaire@exemple.test', acces_ouvert: true, exclu: false }],
     })
     expect((await creer(syndic())).status).toBe(201)
-    expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
+    expect(destinatairesEnvoyes()).toEqual([...ADRESSES_SYNDIC, 'gestionnaire@exemple.test'])
+  })
+
+  it('copropriété sans adresse saisie mais avec un gestionnaire actif : invitation au gestionnaire seul, contact du cabinet ni lu ni ajouté', async () => {
+    copro().emails_destinataires = []
+    cabinet().diffusion_contact_email = CONTACT_CABINET
+    baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
+      data: [{ gestionnaire_id: 'a1000000-0000-4000-8000-000000000002', email: 'Gestionnaire@Exemple.test', acces_ouvert: true, exclu: false }],
+    })
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual(['gestionnaire@exemple.test'])
+    expect(baseQr.etat.lectures.some((l) => l.colonnes.includes('diffusion_contact_email'))).toBe(false)
+  })
+
+  it('gestionnaire actif dont l’adresse est aussi saisie : un seul message ; fiche contestée : ni sa saisie ni sa fiche', async () => {
+    baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
+      data: [
+        { gestionnaire_id: 'a1000000-0000-4000-8000-000000000002', email: ADRESSES_SYNDIC[1], acces_ouvert: true, exclu: false },
+        { gestionnaire_id: 'a1000000-0000-4000-8000-000000000001', email: ADRESSES_SYNDIC[0], acces_ouvert: false, exclu: true },
+      ],
+    })
+    expect((await creer(syndic())).status).toBe(201)
+    expect(destinatairesEnvoyes()).toEqual([ADRESSES_SYNDIC[1]])
   })
 
   it('copropriété sans adresse, cabinet avec une adresse de contact (repli des signalements) → invitation à cette adresse seule', async () => {
@@ -551,7 +587,8 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
     const avant = Date.now()
     await creer(syndic())
     const apres = Date.now()
-    const heure = baseQr.etat.lectures.filter((l) => l.table === TABLE && l.filtres.some((f) => f.startsWith('cree_le=gt.')))
+    const heure = baseQr.etat.lectures
+      .filter((l) => l.table === TABLE && l.filtres.includes('role=eq.syndic') && l.filtres.some((f) => f.startsWith('cree_le=gt.')))
     expect(heure).toHaveLength(2) // avant l'insertion, puis relu après
     for (const lecture of heure) {
       expect(lecture.filtres).toEqual(expect.arrayContaining([`copropriete_id=eq.${COPRO}`, 'role=eq.syndic']))
@@ -578,14 +615,70 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
     expect(simulQr.lots).toEqual([])
   })
 
-  it('deuxième invitation du même signalement vue au recompte → 409 syndic_deja_invite ; sa ligne retirée, aucun e-mail', async () => {
+  // Double appui (vague de correction du lot 1) : deux créations simultanées se voient l'une l'autre au recompte et se
+  // retirent toutes deux. « syndic_deja_invite » dirait à tort qu'une invitation est partie : le résident doit réessayer.
+  it('deuxième invitation du même signalement vue au recompte (double appui) → 409 reessayer ; sa ligne retirée, aucun e-mail', async () => {
     const concurrente = { ...lienExistant(SIG, 1), role: 'syndic' }
     retablir = surLiens((n) => { if (n === SYNDIC.SIGNALEMENT_RELU) baseQr.table(TABLE).push(concurrente) })
     const res = await creer(syndic())
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
+    expect(await res.json()).toEqual({ error: 'reessayer' })
     expect(lignes()).toEqual([concurrente])
     expect(simulQr.lots).toEqual([])
+  })
+
+  it('double appui : les deux créations se retirent (409 reessayer chacune), aucun e-mail ; le nouvel essai passe', async () => {
+    // La seconde création insère sa ligne juste avant le recompte de la première, puis fait son propre recompte.
+    const jumelle = { ...lienExistant(SIG, 1), role: 'syndic' }
+    retablir = surLiens((n) => { if (n === SYNDIC.SIGNALEMENT_RELU) baseQr.table(TABLE).push(jumelle) })
+    expect(await (await creer(syndic())).json()).toEqual({ error: 'reessayer' })
+    retablir()
+    retablir = null
+    // La jumelle a relu deux invitations elle aussi : elle s'est retirée.
+    lignes().splice(0)
+    expect(simulQr.lots).toEqual([])
+    const essai = await creer(syndic())
+    expect(essai.status).toBe(201)
+    expect(simulQr.lots).toHaveLength(1)
+  })
+
+  it('invitation déjà partie (ligne présente avant la création) → 409 syndic_deja_invite, inchangé', async () => {
+    baseQr.table(TABLE).push({ ...lienExistant(SIG, 1), role: 'syndic' })
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toEqual([])
+  })
+
+  // Budget RG-06 ter écarté (il compte les signalements créés depuis une heure et écrit sur eux) : plafond propre aux
+  // invitations, 20 par cabinet et par heure, pris juste avant l'insertion.
+  it('plafond de 20 invitations par cabinet et par heure : pris avant l’insertion ; atteint → 429 plafond_syndic, ni ligne ni e-mail', async () => {
+    expect((await creer(syndic())).status).toBe(201)
+    expect(checkRateLimit).toHaveBeenCalledWith(`qr_constat_invitations_cabinet_${CAB}`, 20, HEURE)
+    lignes().splice(0)
+    simulQr.lots = []
+    simulQr.limites = []
+    simulQr.refuser = ['qr_constat_invitations_cabinet_']
+    const res = await creer(syndic())
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_syndic' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    // Le plafond global n'est pas entamé par une invitation refusée.
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7', `qr_constat_invitations_cabinet_${CAB}`])
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond'), { cabinet: CAB })
+  })
+
+  it('lien du voisin : le plafond des invitations du cabinet n’est ni lu ni entamé', async () => {
+    expect((await creer()).status).toBe(201)
+    expect(simulQr.limites.some((cle) => cle.startsWith('qr_constat_invitations_cabinet_'))).toBe(false)
+  })
+
+  it('invitation refusée par un plafond de la base (déjà invité) : aucun budget entamé', async () => {
+    baseQr.table(TABLE).push({ ...lienExistant(SIG, 1), role: 'syndic' })
+    expect((await creer(syndic())).status).toBe(409)
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
   })
 
   it.each([
@@ -621,6 +714,180 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
     delete baseQr.etat.fonctions.signalements_qr_emails_gestionnaires
     expect((await creer(syndic())).status).toBe(201)
     expect(messagesEnvoyesQr().map((m) => m.to)).toEqual(ADRESSES_SYNDIC)
+  })
+})
+
+describe('POST …/constat/liens : plafonds de volume (vague de correction du lot 1)', () => {
+  const HEURE = 3_600_000
+  /** Lien déjà créé il y a `heures` heures sur un autre signalement de la copropriété fictive (rôle et état quelconques). */
+  const lienDeCopro = (n: number, heures: number, sur: Record<string, unknown> = {}) => ({
+    ...lienExistant(SIG, 100 + n), signalement_id: `5f000000-0000-4000-8000-${String(200 + n).padStart(12, '0')}`,
+    cree_le: new Date(Date.now() - heures * HEURE).toISOString(), ...sur,
+  })
+  const liensDeCopro = (nombre: number, heures: number, sur: Record<string, unknown> = {}) =>
+    Array.from({ length: nombre }, (_, i) => lienDeCopro(i + 1, heures, sur))
+  /** cree_le : la base le pose (défaut now()), pas le simulateur ; la ligne de la création le reçoit ici. */
+  const dater = () => { for (const l of lignes()) l.cree_le ??= new Date().toISOString() }
+  const PANNE = { code: 'XX000', message: 'panne simulée : declarant@exemple.test' }
+
+  it.each([
+    ['29 dans les 24 heures : le trentième passe', 29, 23, {}, 201],
+    ['30 dans les 24 heures', 30, 23, {}, 429],
+    ['30 de plus de 24 heures', 30, 25, {}, 201],
+    ['30 d’une autre copropriété', 30, 1, { copropriete_id: COPRO_AUTRE }, 201],
+    ['30 dans les 24 heures, annulés, repris ou du syndic : comptés jusqu’à leur purge', 30, 1, { annule_le: DATE, role: 'syndic' }, 429],
+  ])('plafond de 30 liens par copropriété sur 24 heures glissantes — %s', async (_cas, nombre, heures, sur, statut) => {
+    baseQr.table(TABLE).push(...liensDeCopro(nombre, heures, sur))
+    const res = await creer()
+    expect(res.status).toBe(statut)
+    if (statut === 201) return
+    expect(await res.json()).toEqual({ error: 'plafond_liens' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toEqual([])
+    expect(lignes()).toHaveLength(nombre)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond'), { copropriete: COPRO })
+    // Refusé par la base : le plafond global n'est pas entamé.
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+  })
+
+  it('compté en base : copropriété, cree_le postérieur à « maintenant moins 24 heures », tous rôles ; avant l’insertion puis relu après', async () => {
+    const avant = Date.now()
+    expect((await creer()).status).toBe(201)
+    const apres = Date.now()
+    const comptes = baseQr.etat.lectures.filter((l) => l.table === TABLE && l.filtres.some((f) => f.startsWith('cree_le=gt.')))
+    expect(comptes).toHaveLength(2)
+    for (const lecture of comptes) {
+      expect(lecture.filtres).toHaveLength(2)
+      expect(lecture.filtres).toContain(`copropriete_id=eq.${COPRO}`)
+      const depuis = Date.parse(lecture.filtres.find((f) => f.startsWith('cree_le=gt.'))?.slice('cree_le=gt.'.length) ?? '')
+      expect(depuis).toBeGreaterThanOrEqual(avant - 24 * HEURE)
+      expect(depuis).toBeLessThanOrEqual(apres - 24 * HEURE)
+    }
+    // L'insertion est entre les deux comptes.
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+  })
+
+  it('plafond franchi au recompte (créations simultanées) → 429 plafond_liens ; sa ligne retirée (par son identifiant)', async () => {
+    baseQr.table(TABLE).push(...liensDeCopro(29, 2))
+    retablir = surLiens((n) => {
+      if (n !== COPRO_RELU) return
+      dater()
+      baseQr.table(TABLE).push(lienDeCopro(30, 0))
+    })
+    const res = await creer()
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_liens' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    const retraits = baseQr.ecrituresDe(TABLE, 'delete')
+    expect(retraits).toHaveLength(1)
+    expect(retraits[0].filtres).toEqual([expect.stringMatching(/^id=eq\.[0-9a-f-]{36}$/)])
+    expect(lignes()).toHaveLength(30)
+    expect(lignes().some((l) => l.signalement_id === SIG)).toBe(false)
+  })
+
+  it('recompte à 30 (plafond atteint, pas dépassé) → 201, la ligne reste', async () => {
+    baseQr.table(TABLE).push(...liensDeCopro(29, 2))
+    retablir = surLiens((n) => { if (n === COPRO_RELU) dater() })
+    expect((await creer()).status).toBe(201)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toEqual([])
+    expect(lignes()).toHaveLength(30)
+  })
+
+  it.each([
+    ['avant l’insertion', COMPTE_COPRO, 0],
+    ['relu après l’insertion', COPRO_RELU, 1],
+  ])('compte de la copropriété illisible (%s) → 500 serveur, code seul au journal ; aucune ligne ne reste', async (_cas, rang, ecritures) => {
+    retablir = surLiens((n) => { if (n === rang) baseQr.etat.erreursPonctuelles[TABLE] = { ...PANNE } })
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(ecritures)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toHaveLength(ecritures)
+    expect(lignes()).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|declarant@exemple/)
+  })
+
+  it('retrait impossible après le recompte de la copropriété → 500 serveur, code seul au journal', async () => {
+    baseQr.table(TABLE).push(...liensDeCopro(29, 2))
+    retablir = surLiens((n) => {
+      if (n === COPRO_RELU) {
+        dater()
+        baseQr.table(TABLE).push(lienDeCopro(30, 0))
+      }
+      if (n === RETRAIT_APRES_COPRO) baseQr.etat.erreursPonctuelles[TABLE] = { ...PANNE }
+    })
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|declarant@exemple/)
+  })
+
+  it('plafond global : 500 liens par jour pour tout le service, pris juste avant l’insertion ; atteint → 429 plafond_liens, rien écrit', async () => {
+    expect((await creer()).status).toBe(201)
+    expect(checkRateLimit).toHaveBeenCalledWith('qr_constat_liens_global', 500, 24 * HEURE)
+    simulQr.refuser = ['qr_constat_liens_global']
+    const res = await creer()
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_liens' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    expect(lignes()).toHaveLength(1)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond'))
+  })
+
+  it.each([
+    ['preuve invalide', () => corps({ preuve: 'x' }), 403],
+    ['rôle refusé', () => corps({ role: 'syndic' }), 400],
+  ])('création refusée plus tôt (%s) : le plafond global n’est pas entamé', async (_cas, fabriquer, statut) => {
+    expect((await creer(fabriquer())).status).toBe(statut)
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+  })
+
+  it('limite du signalement atteinte : ni compte de la copropriété, ni plafond global', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2), lienExistant(SIG, 3))
+    baseQr.etat.lectures = []
+    expect(await (await creer()).json()).toEqual({ error: 'trop_de_liens' })
+    expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(1)
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+  })
+})
+
+describe('routes publiques du constat : clé de débit par adresse IP (IPv6 ramenée à son préfixe /64)', () => {
+  const IPV6 = '2001:db8:aaaa:bbbb:1:2:3:4'
+  const PREFIXE = '2001:db8:aaaa:bbbb::/64'
+  const jetonQuelconque = 'c'.repeat(64)
+  const APPELS: ReadonlyArray<readonly [string, string, () => Promise<Response>]> = [
+    ['création du lien', 'qr_constat_lien_', () => creer()],
+    ['lecture par l’invité', 'qr_constat_lecture_', () => LIRE(requeteQr('/api/vitfixsignal/constat/liens/lire', 'POST', { jeton: jetonQuelconque }))],
+    ['réponse de l’invité', 'qr_constat_reponse_', () => REPONDRE(requeteQr('/api/vitfixsignal/constat/liens/reponse', 'POST', { jeton: jetonQuelconque, reponse: {} }))],
+    ['suivi par le résident', 'qr_constat_suivi_', () => SUIVRE(requeteQr('/api/vitfixsignal/constat/suivi', 'POST', {}))],
+  ]
+
+  it.each(APPELS)('%s : IPv6 → préfixe /64 ; une autre adresse du même /64 partage la limite', async (_cas, prefixeCle, appeler) => {
+    vi.mocked(getClientIP).mockReturnValueOnce(IPV6)
+    await appeler()
+    vi.mocked(getClientIP).mockReturnValueOnce('2001:0DB8:AAAA:BBBB:ffff:ffff:ffff:ffff')
+    await appeler()
+    expect(simulQr.limites.filter((cle) => cle.startsWith(prefixeCle))).toEqual([`${prefixeCle}${PREFIXE}`, `${prefixeCle}${PREFIXE}`])
+  })
+
+  it.each(APPELS)('%s : IPv4 inchangée', async (_cas, prefixeCle, appeler) => {
+    await appeler()
+    expect(simulQr.limites.filter((cle) => cle.startsWith(prefixeCle))).toEqual([`${prefixeCle}203.0.113.7`])
+  })
+
+  it('aucune route publique du constat ne lit l’adresse IP sans passer par l’aide du préfixe /64', async () => {
+    const { readFileSync, readdirSync } = await import('fs')
+    const { join } = await import('path')
+    const racine = join(process.cwd(), 'app/api/vitfixsignal/constat')
+    const routes = (dossier: string): string[] => readdirSync(dossier, { withFileTypes: true })
+      .flatMap((e) => (e.isDirectory() ? routes(join(dossier, e.name)) : e.name === 'route.ts' ? [join(dossier, e.name)] : []))
+    const fichiers = routes(racine)
+    expect(fichiers).toHaveLength(5)
+    for (const fichier of fichiers) {
+      const source = readFileSync(fichier, 'utf-8')
+      expect(source, fichier).not.toContain('getClientIP')
+      expect(source, fichier).toContain('ipDebitConstatQr(request)')
+    }
   })
 })
 

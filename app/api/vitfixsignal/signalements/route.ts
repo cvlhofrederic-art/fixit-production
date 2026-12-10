@@ -70,13 +70,11 @@ import { CHEMIN_TABLEAU_QR, numeroSignalementQr, type LangueSignalementQr, type 
 import { batimentsProposesQr } from '@/lib/vitfixsignal/batiments'
 import { TEXTES_SIGNALEMENT_QR } from '@/lib/vitfixsignal/textes'
 import {
-  cabinetDeCoproprieteQr, coproprieteActiveQr, corrigerEmailsEnvoyesQr, enregistrerEtatEmailsQr, identifiantCabinetDuSuiviQr,
-  insererSignalementQr, lireGestionnairesDestinatairesQr, lireRepliSansDestinataireQr, lireSemblablesQr, reponseErreurBase, reponseErreur,
+  cabinetDeCoproprieteQr, coproprieteActiveQr, corrigerEmailsEnvoyesQr, destinatairesDepotQr, enregistrerEtatEmailsQr,
+  identifiantCabinetDuSuiviQr, insererSignalementQr, lireGestionnairesDestinatairesQr, lireSemblablesQr, reponseErreurBase, reponseErreur,
   reserverEmailsQr, signalementDepuisLigne, structureAbsenteQr, type LigneCoproprieteQr,
 } from '@/lib/vitfixsignal/serveur'
-import {
-  SANS_CABINET_QR, aucunDestinataireDirectQr, destinatairesSignalementQr, situationAttenteQr,
-} from '@/lib/vitfixsignal/destinataires'
+import { situationAttenteQr } from '@/lib/vitfixsignal/destinataires'
 import type { CalculDestinatairesQr, SituationAttenteQr } from '@/lib/vitfixsignal/types'
 import { urlSuiviCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 import {
@@ -174,9 +172,7 @@ const lienTableauQr = (origine: string | undefined): string => `${(origine ?? 'h
  * → après l'envoi, alerte SANS AUCUNE DONNÉE à VitFix, qui dit qui l'a reçu ; aucune si la limite d'envoi l'a retenu.
  */
 async function envoyerAuxDestinataires(copropriete: LigneCoproprieteQr, signalement: SignalementQr): Promise<EtatEmailsQr> {
-  const lignes = await lireGestionnairesDestinatairesQr(copropriete.id)
-  const repli = aucunDestinataireDirectQr(copropriete, lignes) ? await lireRepliSansDestinataireQr(copropriete.id) : SANS_CABINET_QR
-  const calcul = destinatairesSignalementQr(copropriete, lignes, repli)
+  const { calcul, repli } = await destinatairesDepotQr(copropriete, await lireGestionnairesDestinatairesQr(copropriete.id))
   const { etat, retenuParLaLimite } = await envoyerSignalementQr(copropriete, signalement, calcul)
   if (calcul.enAttente && !retenuParLaLimite) {
     const situation = situationAttenteQr(repli, calcul.destinataires.length, etat.emailEnvoyeLe !== null)

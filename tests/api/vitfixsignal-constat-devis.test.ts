@@ -11,6 +11,9 @@
 //     adresse IP et par heure, avant toute lecture ; 2 par signalement et par jour, plafond_devis, avant tout envoi) ·
 //     500 serveur · 502 envoi_impossible ;
 //   - journal sans nom, téléphone, adresse ni e-mail.
+// Vague de correction du lot 1 (10/12/2026), plafonds de volume en plus des deux limites ci-dessus, avant tout envoi :
+// 5 demandes par copropriété et 50 pour tout le service, sur 24 heures (429 plafond_devis) ; du plus étroit au plus
+// large, pour qu'un refus n'entame pas les plafonds plus larges. Adresse IPv6 ramenée à son préfixe /64.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -69,6 +72,8 @@ const CONTRAT = 'CT-0042'
 const DONNEES_RESIDENT = [NOM, TEL, EMAIL, ADRESSE, '12 rue Fictive', DOMMAGES, ASSUREUR, CONTRAT]
 const CLE_IP = 'qr_constat_devis_ip_'
 const CLE_SIGNALEMENT = 'qr_constat_devis_sig_'
+const CLE_COPRO = 'qr_constat_devis_copro_'
+const CLE_GLOBALE = 'qr_constat_devis_global'
 
 let preuve = ''
 const env = { VITFIXSIGNAL_CLE_LIENS_DIFFUSION: CLE }
@@ -242,6 +247,63 @@ describe('POST …/constat/devis : refus', () => {
     limiteur.ip = '203.0.113.4'
     expect((await demander(corps({ preuve: await signer(SIG_AUTRE, COPRO_AUTRE) }))).status).toBe(201)
     expect(messagesEnvoyesQr()).toHaveLength(3)
+  })
+
+  it('plafond de 5 demandes par copropriété sur 24 heures : la sixième → 429 plafond_devis, rien envoyé ; une autre copropriété n’est pas touchée', async () => {
+    // Cinq autres signalements de la même copropriété, chacun depuis une autre adresse IP.
+    const signalements = Array.from({ length: 6 }, (_, i) => `5f000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`)
+    baseQr.table('signalements_qr').push(...signalements.map((id) => ({ id, copropriete_id: COPRO })))
+    for (const [i, id] of signalements.slice(0, 5).entries()) {
+      limiteur.ip = `203.0.113.${10 + i}`
+      expect((await demander(corps({ preuve: await signer(id, COPRO) }))).status, `demande ${i + 1}`).toBe(201)
+    }
+    limiteur.ip = '203.0.113.20'
+    const res = await demander(corps({ preuve: await signer(signalements[5], COPRO) }))
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_devis' })
+    expect(messagesEnvoyesQr()).toHaveLength(5)
+    expect(appelsDe(CLE_COPRO)).toEqual(Array.from({ length: 6 }, () => ({ cle: `${CLE_COPRO}${COPRO}`, limite: 5, fenetre: JOUR })))
+    // Refusée par le plafond de la copropriété : le plafond global n'est pas entamé.
+    expect(appelsDe(CLE_GLOBALE)).toHaveLength(5)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('copropriété'), { copropriete: COPRO })
+
+    limiteur.ip = '203.0.113.21'
+    expect((await demander(corps({ preuve: await signer(SIG_AUTRE, COPRO_AUTRE) }))).status).toBe(201)
+    expect(messagesEnvoyesQr()).toHaveLength(6)
+  })
+
+  it('plafond global de 50 demandes sur 24 heures : la cinquante et unième → 429 plafond_devis, rien envoyé', async () => {
+    expect((await demander()).status).toBe(201)
+    expect(appelsDe(CLE_GLOBALE)).toEqual([{ cle: CLE_GLOBALE, limite: 50, fenetre: JOUR }])
+    limiteur.comptes.set(CLE_GLOBALE, 50)
+    limiteur.ip = '203.0.113.30'
+    const res = await demander(corps({ preuve: await signer(SIG_AUTRE, COPRO_AUTRE) }))
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_devis' })
+    expect(messagesEnvoyesQr()).toHaveLength(1)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond global'))
+  })
+
+  it('ordre des plafonds : signalement, copropriété, puis global ; un refus n’entame pas les suivants ; une preuve refusée n’en entame aucun', async () => {
+    expect((await demander()).status).toBe(201)
+    expect(limiteur.appels.map((a) => a.cle)).toEqual([`${CLE_IP}203.0.113.7`, `${CLE_SIGNALEMENT}${SIG}`, `${CLE_COPRO}${COPRO}`, CLE_GLOBALE])
+
+    limiteur.appels = []
+    limiteur.comptes.set(`${CLE_SIGNALEMENT}${SIG}`, 2)
+    expect((await demander()).status).toBe(429)
+    expect(limiteur.appels.map((a) => a.cle)).toEqual([`${CLE_IP}203.0.113.7`, `${CLE_SIGNALEMENT}${SIG}`])
+
+    limiteur.appels = []
+    expect((await demander(corps({ preuve: 'pas-une-preuve' }))).status).toBe(403)
+    expect(limiteur.appels.map((a) => a.cle)).toEqual([`${CLE_IP}203.0.113.7`])
+  })
+
+  it('adresse IPv6 : la limite par adresse IP porte sur son préfixe /64 (une autre adresse du même /64 la partage)', async () => {
+    limiteur.ip = '2001:db8:aaaa:bbbb:1:2:3:4'
+    await demander()
+    limiteur.ip = '2001:0DB8:AAAA:BBBB:ffff::1'
+    await demander(corps({ preuve: await signer(SIG_AUTRE, COPRO_AUTRE) }))
+    expect(appelsDe(CLE_IP).map((a) => a.cle)).toEqual(Array.from({ length: 2 }, () => `${CLE_IP}2001:db8:aaaa:bbbb::/64`))
   })
 
   it('quatrième demande de la même adresse IP dans l’heure → 429, avant toute lecture de la base ou du plafond du signalement', async () => {

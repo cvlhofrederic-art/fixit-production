@@ -30,7 +30,7 @@ import {
   estQualiteDeclarantQr, gestionCoproprieteQrVide,
   type AdresseProposeeQr, type CabinetResumeQr, type CabinetsDesDomainesQr, type CoproprieteDoublonQr, type CoproprieteQr,
   type CreateurCoproprieteQr, type GestionnaireResumeQr, type GestionnaireSuiviQr, type LangueCabinetQr, type LangueSignalementQr,
-  type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
+  type CalculDestinatairesQr, type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
   type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr, type ClotureSignalementQr,
   type StatutSignalementQr, type TableauQr, type TypeProfilQr,
 } from '@/lib/vitfixsignal/types'
@@ -39,7 +39,7 @@ import {
   COLONNES_SEMBLABLES_QR, SEMBLABLES_LUS_MAX, dateLimiteSemblablesQr, selectionnerSemblablesQr, variantesZoneQr,
   type LigneSemblableQr, type RechercheSemblablesQr,
 } from '@/lib/vitfixsignal/semblables'
-import { SANS_CABINET_QR, adressesDeFichesQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
+import { SANS_CABINET_QR, adressesDeFichesQr, aucunDestinataireDirectQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
 import { boiteEmailQr, emailCanoniqueQr, partiesBoiteQr } from '@/lib/vitfixsignal/gestionnaires'
 import { porteeGestionnaireQr } from '@/lib/vitfixsignal/acces-espace'
 import { validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
@@ -1704,6 +1704,19 @@ export async function lireGestionnairesDestinatairesOuErreurQr(
     logger.error(`${CONTEXTE} gestionnaires destinataires non lus (exception)`, { copropriete: coproprieteId, message: e instanceof Error ? e.name : 'inconnue' })
     return { ok: false }
   }
+}
+
+/**
+ * Destinataires d'un dépôt, depuis les fiches déjà lues (`lignes`) : (adresses saisies moins RG-06 bis) ∪ gestionnaires
+ * actifs (destinatairesSignalementQr). D9 : le cabinet de la copropriété et son adresse de contact ne sont lus que si
+ * elle n'a aucun destinataire direct ; `repli` dit ce qui a été lu. Même règle pour le dépôt d'un signalement et pour
+ * l'invitation du cabinet à un constat (décision du 10/12/2026). Ne lève jamais.
+ */
+export async function destinatairesDepotQr(
+  copropriete: { id: string; emails_destinataires?: readonly string[] | null }, lignes: readonly LigneEmailGestionnaireQr[],
+): Promise<{ calcul: CalculDestinatairesQr; repli: RepliSansDestinataireQr }> {
+  const repli = aucunDestinataireDirectQr(copropriete, lignes) ? await lireRepliSansDestinataireQr(copropriete.id) : SANS_CABINET_QR
+  return { calcul: destinatairesSignalementQr(copropriete, lignes, repli), repli }
 }
 
 /**
