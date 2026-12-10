@@ -8,6 +8,8 @@
 // simple ; seules les conditions d'affichage restent des fonctions de `v`. La page de la personne invitée par un lien
 // (la v2 testait `S.doc === 'recv'`) a sa propre fonction, etapesPartieInvitee.
 
+import { estOrigineSignalEau, type CleOrigineSignalEau } from '@/lib/vitfixsignal/constat-dde/formes'
+
 /** Réponses : clé du champ → texte ou choix, case cochée (booléen), ou liste des réponses d'un champ `checks`. */
 export type ValeursSignalEau = Readonly<Record<string, string | boolean | readonly string[]>>
 
@@ -44,20 +46,23 @@ export interface EtapeSignalEau {
   champs: readonly ChampSignalEau[]
 }
 
-/** Origines du dégât (écran « D'où vient l'eau ? »), dans l'ordre de la v2 : lieu de chaque partie, partie du résident. */
+/**
+ * Origines du dégât (écran « D'où vient l'eau ? »), dans l'ordre de la v2 : lieu de chaque partie, partie du résident.
+ * Clés : celles de CLES_ORIGINES_SIGNALEAU (constat-dde/formes.ts, module sans dépendance que la page du QR code charge),
+ * ni plus ni moins (`satisfies` sur un objet littéral refuse une clé en trop ; garde de l'ordre :
+ * tests/lib/vitfixsignal-constat-dde-formes.test.ts).
+ */
 export const ORIGINES_SIGNALEAU = {
   voisin: { titre: 'De chez un voisin', A: 'chez moi', B: 'chez le voisin', resident: 'A' },
   communes: { titre: 'Des parties communes', A: 'chez moi', B: 'parties communes', resident: 'A' },
   chezmoi: { titre: 'De chez moi', A: 'chez le voisin', B: 'chez moi', resident: 'B' },
   inconnu: { titre: 'Je ne sais pas', A: '', B: '', resident: 'A' },
-} as const satisfies Readonly<Record<string, { titre: string; A: string; B: string; resident: PartieSignalEau }>>
+} as const satisfies Readonly<Record<CleOrigineSignalEau, { titre: string; A: string; B: string; resident: PartieSignalEau }>>
 
-export type OrigineSignalEau = keyof typeof ORIGINES_SIGNALEAU
+export type OrigineSignalEau = CleOrigineSignalEau
 
-/** Origine connue (clé de ORIGINES_SIGNALEAU) ; toute autre valeur, même gardée sur l'appareil, n'en est pas une. */
-export function estOrigineSignalEau(valeur: unknown): valeur is OrigineSignalEau {
-  return typeof valeur === 'string' && Object.hasOwn(ORIGINES_SIGNALEAU, valeur)
-}
+// Origine connue (clé de ORIGINES_SIGNALEAU) : le contrôle de formes.ts, rendu ici sous son nom (une seule copie).
+export { estOrigineSignalEau }
 
 /** Lieu d'une partie selon l'origine choisie (« chez moi », « parties communes »…) ; '' sans origine connue. */
 function lieuPartie(v: ValeursSignalEau, partie: PartieSignalEau): string {

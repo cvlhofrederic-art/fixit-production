@@ -27,9 +27,12 @@
 //     dans la console.
 
 import {
-  FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConstatQr,
+  FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, ROLES_LIEN_CONSTAT, estOrigineSignalEau, reponseSignatureOuPhoto,
+  type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/formes'
-import { estOrigineSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+// Type seul : le modèle Signal'Eau n'entre pas dans le paquet de la page du QR code (garde :
+// tests/lib/vitfixsignal-constat-dde-formes.test.ts).
+import type { ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Préfixe de toutes les clés de l'outil. */
 export const PREFIXE_CLES_CONSTAT_DDE = 'vitfixsignal.constat-dde.'

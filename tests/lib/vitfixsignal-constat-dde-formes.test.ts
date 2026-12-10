@@ -12,6 +12,7 @@ import * as formes from '@/lib/vitfixsignal/constat-dde/formes'
 import * as liens from '@/lib/vitfixsignal/constat-dde/liens'
 import * as preuve from '@/lib/vitfixsignal/constat-dde/preuve'
 import { FORMAT_UUID_QR, depuisHexQr, enHexQr } from '@/lib/vitfixsignal/hex'
+import * as modele from '@/lib/vitfixsignal/signaleau/modele'
 
 const RACINE = process.cwd()
 const source = (chemin: string): string => readFileSync(join(RACINE, chemin), 'utf8')
@@ -97,6 +98,15 @@ describe('constat : formes communes dans un module sans dépendance', () => {
     expect(preuve.FORMAT_PREUVE_CONSTAT_QR).toBe(formes.FORMAT_PREUVE_CONSTAT_QR)
     // Borne du corps reçu : au-dessus de la longueur exacte d'une preuve (149 caractères).
     expect(formes.PREUVE_LONGUEUR_MAX).toBe(200)
+  })
+
+  it('origines du dégât : les clés de formes.ts sont exactement celles du modèle, dans le même ordre, et un seul contrôle', () => {
+    expect([...formes.CLES_ORIGINES_SIGNALEAU]).toEqual(Object.keys(modele.ORIGINES_SIGNALEAU))
+    expect(modele.estOrigineSignalEau).toBe(formes.estOrigineSignalEau)
+    for (const cle of formes.CLES_ORIGINES_SIGNALEAU) expect(formes.estOrigineSignalEau(cle)).toBe(true)
+    for (const autre of ['constructor', '__proto__', 'toString', '', 'Voisin', null, undefined, 1, ['voisin']]) {
+      expect(formes.estOrigineSignalEau(autre)).toBe(false)
+    }
   })
 })
 

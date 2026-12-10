@@ -2,9 +2,23 @@
 //
 // Vague de correction du lot 1 (10/12/2026). Ce que la page publique du QR code doit connaître du constat sans charger
 // ni zod (schémas de lib/vitfixsignal/constat-dde/liens.ts), ni le modèle Signal'Eau, ni la dérivation de clé
-// (lib/vitfixsignal/constat-dde/preuve.ts) : la forme d'une preuve, celle d'un jeton de lien, les rôles d'un lien et la
-// règle « signature ou photo ». Module sans aucun import (garde : tests/lib/vitfixsignal-constat-dde-formes.test.ts) ;
-// liens.ts et preuve.ts rendent les mêmes objets sous leurs noms d'origine.
+// (lib/vitfixsignal/constat-dde/preuve.ts) : la forme d'une preuve, celle d'un jeton de lien, les rôles d'un lien, la
+// règle « signature ou photo » et les clés des origines du dégât. Module sans aucun import (garde :
+// tests/lib/vitfixsignal-constat-dde-formes.test.ts) ; liens.ts, preuve.ts et le modèle Signal'Eau rendent les mêmes
+// objets sous leurs noms d'origine.
+
+/**
+ * Origines du dégât (écran « D'où vient l'eau ? »), dans l'ordre de la v2. Le modèle Signal'Eau
+ * (lib/vitfixsignal/signaleau/modele.ts, ORIGINES_SIGNALEAU) décrit chacune sous ces mêmes clés et porte seul leurs
+ * libellés ; ici, de quoi reconnaître un constat commencé (stockage.ts) sans charger le modèle dans la page du QR code.
+ */
+export const CLES_ORIGINES_SIGNALEAU = ['voisin', 'communes', 'chezmoi', 'inconnu'] as const
+export type CleOrigineSignalEau = (typeof CLES_ORIGINES_SIGNALEAU)[number]
+
+/** Origine connue ; toute autre valeur, même gardée sur l'appareil (« constructor », '' …), n'en est pas une. */
+export function estOrigineSignalEau(valeur: unknown): valeur is CleOrigineSignalEau {
+  return typeof valeur === 'string' && (CLES_ORIGINES_SIGNALEAU as readonly string[]).includes(valeur)
+}
 
 /** Qui peut être invité à remplir l'autre partie. */
 export const ROLES_LIEN_CONSTAT = ['voisin', 'syndic'] as const
