@@ -281,8 +281,11 @@ describe('Signal’Eau : partie remplie par la personne invitée', () => {
     ])
     expect(champ(communes, 'c_orig').options).toEqual([['A', 'Chez A'], ['B', 'Chez B (parties communes)'], ['ailleurs', 'Ailleurs']])
     expect(JSON.stringify(communes.map((e) => [e.titre, e.champs.map((c) => [c.libelle, c.options ?? []])]))).not.toMatch(/chez moi|chez le voisin|Vous êtes/)
+    // Correction du tour 1 : la personne invitée lit la question du tiers sous « Ce que … a indiqué » ; « vous » y serait faux.
+    expect(champ(etapesSignalEau(VOISIN, 'neutre'), 't_oui').libelle).toBe('Un entrepreneur, un installateur ou un vendeur lui paraît-il être à l’origine du sinistre ?')
     // Le regard du résident, par défaut, ne change pas.
     expect(champ(etapesSignalEau(VOISIN), 'a_qual').libelle).toBe('Vous êtes')
+    expect(champ(etapesSignalEau(VOISIN), 't_oui').libelle).toBe('Un entrepreneur, un installateur ou un vendeur vous paraît-il être à l’origine du sinistre ?')
   })
 })
 

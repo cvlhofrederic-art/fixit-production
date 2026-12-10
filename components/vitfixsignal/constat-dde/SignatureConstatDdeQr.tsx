@@ -12,10 +12,12 @@
 // Tracé repris de l'outil public existant (événements pointer, trait rond de 2,4 px).
 // Vague de correction de la tâche 16 du constat Signal'Eau (audit du lot 2) : densité de la zone bornée (B4), et zone en
 // lecture seule quand elle porte la signature reçue par un lien (M2) : ni tracé ni effacement, seulement son retrait.
+// Correction du tour 1 (S1) : l'image est réduite quand son tracé dépasse le plafond d'une signature de lien (zone plus
+// haute que 112 px avec une grande police) ; sans cela l'envoi de la personne invitée était refusé à chaque essai.
 
 import { useEffect, useRef } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import { DENSITE_SIGNATURE_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
+import { DENSITE_SIGNATURE_MAX, SIGNATURE_HAUTEUR_MAX, SIGNATURE_LARGEUR_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
 import type { PartieSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import { CLASSES_LIEN_QR } from '@/components/vitfixsignal/apparence'
@@ -24,7 +26,11 @@ const t = TEXTES_CONSTAT_DDE.signature
 const ENCRE = '#0a2a6b'
 const MARGE = 6
 
-/** Image PNG du tracé, rognée à son contour ; null si rien n'est tracé (ou si le navigateur ne sait pas lire la zone). */
+/**
+ * Image PNG du tracé, rognée à son contour, puis réduite dans ses proportions si elle dépasse le plafond d'une
+ * signature (SIGNATURE_LARGEUR_MAX × SIGNATURE_HAUTEUR_MAX), jamais agrandie ; null si rien n'est tracé (ou si le
+ * navigateur ne sait pas lire la zone).
+ */
 export function imageSignatureConstatDde(zone: HTMLCanvasElement): string | null {
   const contexte = zone.getContext('2d')
   if (!contexte || zone.width === 0 || zone.height === 0) return null
@@ -48,12 +54,15 @@ export function imageSignatureConstatDde(zone: HTMLCanvasElement): string | null
   y0 = Math.max(0, y0 - MARGE)
   x1 = Math.min(l, x1 + MARGE)
   y1 = Math.min(h, y1 + MARGE)
+  const largeur = x1 - x0
+  const hauteur = y1 - y0
+  const echelle = Math.min(1, SIGNATURE_LARGEUR_MAX / largeur, SIGNATURE_HAUTEUR_MAX / hauteur)
   const rognee = document.createElement('canvas')
-  rognee.width = x1 - x0
-  rognee.height = y1 - y0
+  rognee.width = Math.min(SIGNATURE_LARGEUR_MAX, Math.max(1, Math.round(largeur * echelle)))
+  rognee.height = Math.min(SIGNATURE_HAUTEUR_MAX, Math.max(1, Math.round(hauteur * echelle)))
   const sortie = rognee.getContext('2d')
   if (!sortie) return null
-  sortie.drawImage(zone, x0, y0, rognee.width, rognee.height, 0, 0, rognee.width, rognee.height)
+  sortie.drawImage(zone, x0, y0, largeur, hauteur, 0, 0, rognee.width, rognee.height)
   return rognee.toDataURL('image/png')
 }
 

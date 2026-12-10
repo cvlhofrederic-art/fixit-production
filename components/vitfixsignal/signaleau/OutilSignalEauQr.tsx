@@ -190,6 +190,9 @@ export default function OutilSignalEauQr({
   // Preuve du dépôt qui vient d'être fait ; sinon celle gardée avec le constat (repris sans nouveau signalement).
   const preuve = preuveRecue ?? preuveGardee
   const origine = estOrigineSignalEau(valeurs.origin) ? valeurs.origin : null
+  // Un lien peut-il encore être créé : réglage du cabinet et preuve du signalement (la limite du signalement, elle, n'est
+  // connue qu'au refus de la création).
+  const nouveauLienPossible = lienActif && preuveConstatEncoreValide(preuve)
 
   // Constat repris qui reçoit une nouvelle preuve : elle est écrite tout de suite (la reprise en aura besoin), sans
   // changer la date de dernière modification. Sans constat commencé, rien n'est écrit : la preuve reste dans la page et
@@ -370,7 +373,7 @@ export default function OutilSignalEauQr({
       {/* Lien de la copie encore en cours, ou annulé depuis ; un autre lien créé ensuite : la note n'a plus lieu d'être. */}
       {copie?.signature === 'retiree' && !signatures[copie.partie] && (lien === null || lien.id === copie.id) && (
         <p role="status" className={parEspaces(styles.box, styles.warn)}>
-          {noteSignatureARefaire(copie.parRetrait ? 'signatureRetireeParVous' : 'signatureRetiree', copie.partie, copie.role, cabinetNom, lien?.expireLe ?? null)}
+          {noteSignatureARefaire(copie.parRetrait ? 'signatureRetireeParVous' : 'signatureRetiree', copie.partie, copie.role, cabinetNom, lien?.expireLe ?? null, nouveauLienPossible)}
         </p>
       )}
       {typeof annulation === 'object' && (
@@ -471,7 +474,7 @@ export default function OutilSignalEauQr({
   const premiereAutre = etapes.findIndex((e) => e.partie === autre)
   const apresAutre = premiereAutre + etapes.filter((e) => e.partie === autre).length
   // Première étape de l'autre partie : ce que la personne peut en faire ; le lien n'est cité que s'il existe ou peut être créé.
-  const lienPossible = lien !== null || (lienActif && preuveConstatEncoreValide(preuve))
+  const lienPossible = lien !== null || nouveauLienPossible
   const autrePartie = T.etapes.autrePartie[`${origine === 'communes' ? 'cabinet' : 'personne'}${lienPossible ? '' : 'SansLien'}`]
   const notes = origine && origine !== 'inconnu' ? T.signatures[origine] : null
   const derniere = etape === DERNIERE

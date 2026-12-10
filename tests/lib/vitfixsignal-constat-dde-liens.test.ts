@@ -95,6 +95,19 @@ describe('instantanePourLien : ce que l’invité voit', () => {
     expect(instantanePourLien({ origin: 'data:image/png;base64,AAAA', me: 'A' }, 'B')).toEqual({ me: 'A' })
   })
 
+  // Correction du tour 1 (S3) : ces deux réponses ne sont pas des questions ; un texte libre y passait (2000 caractères).
+  it('origine hors de celles de l’outil, partie du résident autre que A ou B : non posées', () => {
+    for (const origin of ['constructor', 'Voisin', ' voisin', 'x'.repeat(2000)]) {
+      expect(instantanePourLien({ s_adr: '12 rue Fictive', origin, me: 'A' }, 'B')).toEqual({ s_adr: '12 rue Fictive', me: 'A' })
+    }
+    for (const me of ['C', 'a', 'AB', 'x'.repeat(2000)]) {
+      expect(instantanePourLien({ s_adr: '12 rue Fictive', origin: 'voisin', me }, 'B')).toEqual({ s_adr: '12 rue Fictive', origin: 'voisin' })
+    }
+    for (const origin of ['voisin', 'communes', 'chezmoi', 'inconnu']) {
+      for (const me of ['A', 'B']) expect(instantanePourLien({ origin, me }, 'B')).toEqual({ origin, me })
+    }
+  })
+
   it('partie A invitée (résident en partie B) : aucune réponse « a_ », celles de B gardées', () => {
     const instantane = instantanePourLien(A_ET_B, 'A')
     expect(Object.keys(instantane).filter((cle) => cle.startsWith('a_'))).toEqual([])
@@ -361,12 +374,20 @@ describe('texteUneLigneQr : une ligne de texte saisie, bornée (tour 2 du lot 1)
 const enPng = (octets: readonly number[]): string => `data:image/png;base64,${Buffer.from(octets).toString('base64')}`
 const ENTETE_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 const quatre = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
-/** Début d'un PNG : en-tête, bloc IHDR (largeur, hauteur, profondeur, type de couleur, entrelacement), puis quelques octets. */
-function debutPng(sur: Partial<{ largeur: number; hauteur: number; profondeur: number; couleur: number; entrelace: number; bloc: string; longueur: number; entete: number[] }> = {}): string {
-  const p = { largeur: 300, hauteur: 120, profondeur: 8, couleur: 6, entrelace: 0, bloc: 'IHDR', longueur: 13, entete: ENTETE_PNG, ...sur }
+const lettres = (nom: string): number[] => [...nom].map((c) => c.charCodeAt(0))
+/** Un bloc de PNG : longueur (celle des données, ou `annoncee`), nom, données, contrôle (jamais vérifié : quatre zéros). */
+const blocPng = (nom: string, donnees: readonly number[] = [], annoncee = donnees.length): number[] => [...quatre(annoncee), ...lettres(nom), ...donnees, 0, 0, 0, 0]
+const IDAT = blocPng('IDAT', [1, 2, 3, 4, 5, 6])
+const IEND = blocPng('IEND')
+/**
+ * Un PNG : en-tête, bloc IHDR (largeur, hauteur, profondeur, type de couleur, entrelacement), puis `suite` — par défaut
+ * un bloc IDAT et le bloc IEND, comme tout PNG entier (les données d'image ne sont jamais décompressées par le contrôle).
+ */
+function pngDe(sur: Partial<{ largeur: number; hauteur: number; profondeur: number; couleur: number; entrelace: number; bloc: string; longueur: number; entete: number[]; suite: number[] }> = {}): string {
+  const p = { largeur: 300, hauteur: 120, profondeur: 8, couleur: 6, entrelace: 0, bloc: 'IHDR', longueur: 13, entete: ENTETE_PNG, suite: [...IDAT, ...IEND], ...sur }
   return enPng([
-    ...p.entete, ...quatre(p.longueur), ...[...p.bloc].map((c) => c.charCodeAt(0)), ...quatre(p.largeur), ...quatre(p.hauteur),
-    p.profondeur, p.couleur, 0, 0, p.entrelace, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6,
+    ...p.entete, ...quatre(p.longueur), ...lettres(p.bloc), ...quatre(p.largeur), ...quatre(p.hauteur),
+    p.profondeur, p.couleur, 0, 0, p.entrelace, 0, 0, 0, 0, ...p.suite,
   ])
 }
 
@@ -374,8 +395,8 @@ function debutPng(sur: Partial<{ largeur: number; hauteur: number; profondeur: n
 describe('signaturePngAdmiseQr : un vrai PNG, aux dimensions de la zone de signature', () => {
   it('PNG tracé dans la zone (RVBA, 8 bits) : admis, jusqu’aux dimensions maximales comprises', () => {
     expect(signaturePngAdmiseQr(PNG)).toBe(true)
-    expect(signaturePngAdmiseQr(debutPng())).toBe(true)
-    expect(signaturePngAdmiseQr(debutPng({ largeur: SIGNATURE_LARGEUR_MAX, hauteur: SIGNATURE_HAUTEUR_MAX }))).toBe(true)
+    expect(signaturePngAdmiseQr(pngDe())).toBe(true)
+    expect(signaturePngAdmiseQr(pngDe({ largeur: SIGNATURE_LARGEUR_MAX, hauteur: SIGNATURE_HAUTEUR_MAX }))).toBe(true)
     // Zone de 112 px de haut, large de l'outil au plus (480 px), à la densité d'écran 5 au plus (marge : 4 sur les téléphones).
     expect([SIGNATURE_LARGEUR_MAX, SIGNATURE_HAUTEUR_MAX]).toEqual([2400, 560])
   })
@@ -386,9 +407,9 @@ describe('signaturePngAdmiseQr : un vrai PNG, aux dimensions de la zone de signa
     ['GIF sous l’étiquette PNG', enPng([...[...'GIF89a'].map((c) => c.charCodeAt(0)), ...Array.from({ length: 40 }, () => 0)])],
     ['quatre caractères', 'data:image/png;base64,AAAA'],
     ['en-tête PNG seul', enPng(ENTETE_PNG)],
-    ['en-tête abîmé', debutPng({ entete: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x00] })],
-    ['premier bloc qui n’est pas IHDR', debutPng({ bloc: 'IDAT' })],
-    ['IHDR d’une autre longueur', debutPng({ longueur: 14 })],
+    ['en-tête abîmé', pngDe({ entete: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x00] })],
+    ['premier bloc qui n’est pas IHDR', pngDe({ bloc: 'IDAT' })],
+    ['IHDR d’une autre longueur', pngDe({ longueur: 14 })],
     ['autre type de fichier', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgK'],
     ['data URL sans base64', 'data:image/png,AAAA'],
     ['vide', ''],
@@ -404,14 +425,47 @@ describe('signaturePngAdmiseQr : un vrai PNG, aux dimensions de la zone de signa
     ['largeur nulle', { largeur: 0 }],
     ['hauteur nulle', { hauteur: 0 }],
   ])('dimensions hors de la zone de signature (%s) : refusé', (_cas, sur) => {
-    expect(signaturePngAdmiseQr(debutPng(sur))).toBe(false)
+    expect(signaturePngAdmiseQr(pngDe(sur))).toBe(false)
+  })
+
+  // Correction du tour 1 (S2) : un PNG sans données d'image ou sans fin passait, puis faisait échouer « Créer le PDF »
+  // du résident tant que la signature n'était pas retirée. Les blocs sont parcourus, jamais décompressés.
+  it.each([
+    ['IHDR seul, puis quelques octets', [1, 2, 3, 4, 5, 6]],
+    ['IHDR seul', []],
+    ['sans IDAT', IEND],
+    ['sans IEND', IDAT],
+    ['IEND avant IDAT', [...IEND, ...IDAT]],
+    ['octets après IEND', [...IDAT, ...IEND, 0]],
+    ['IEND qui porte des données', [...IDAT, ...blocPng('IEND', [1])]],
+    ['IDAT annoncé plus long que le fichier', [...blocPng('IDAT', [1, 2, 3], 4000), ...IEND]],
+    ['IDAT annoncé à 4 Gio', [...blocPng('IDAT', [1, 2, 3], 0xffffffff), ...IEND]],
+    ['dernier bloc coupé', [...IDAT, ...IEND.slice(0, 11)]],
+  ])('PNG incomplet (%s) : refusé', (_cas, suite) => {
+    expect(signaturePngAdmiseQr(pngDe({ suite }))).toBe(false)
+  })
+
+  it('PNG entier : plusieurs IDAT et d’autres blocs entre IHDR et IEND, admis ; quelle que soit la fin du base64', () => {
+    const autres = [...blocPng('pHYs', [0, 0, 11, 19, 0, 0, 11, 19, 1]), ...blocPng('tEXt', lettres('Exemple'))]
+    expect(signaturePngAdmiseQr(pngDe({ suite: [...autres, ...IDAT, ...IDAT, ...IEND] }))).toBe(true)
+    expect(signaturePngAdmiseQr(pngDe({ suite: [...blocPng('IDAT'), ...IEND] }))).toBe(true)
+    // Les trois fins possibles d'un base64 : sans « = », avec un, avec deux.
+    const fins = [0, 1, 2].map((n) => pngDe({ suite: [...blocPng('IDAT', Array.from({ length: n }, () => 7)), ...IEND] }))
+    expect(new Set(fins.map((image) => image.length - image.replace(/=+$/, '').length))).toEqual(new Set([0, 1, 2]))
+    for (const image of fins) expect(signaturePngAdmiseQr(image)).toBe(true)
+  })
+
+  it('image plus lourde que la réponse qui peut être gardée : refusée sans être lue', () => {
+    const lourde = pngDe({ suite: [...blocPng('IDAT', Array.from({ length: TAILLE_MAX_REPONSE }, () => 0)), ...IEND] })
+    expect(lourde.length).toBeGreaterThan(TAILLE_MAX_REPONSE)
+    expect(signaturePngAdmiseQr(lourde)).toBe(false)
   })
 
   it('types de couleur : RVBA, RVB, gris avec ou sans transparence, 8 bits, non entrelacé ; rien d’autre', () => {
-    for (const couleur of [0, 2, 4, 6]) expect(signaturePngAdmiseQr(debutPng({ couleur }))).toBe(true)
-    for (const couleur of [1, 3, 5, 7]) expect(signaturePngAdmiseQr(debutPng({ couleur }))).toBe(false)
-    for (const profondeur of [1, 2, 4, 16]) expect(signaturePngAdmiseQr(debutPng({ profondeur }))).toBe(false)
-    expect(signaturePngAdmiseQr(debutPng({ entrelace: 1 }))).toBe(false)
+    for (const couleur of [0, 2, 4, 6]) expect(signaturePngAdmiseQr(pngDe({ couleur }))).toBe(true)
+    for (const couleur of [1, 3, 5, 7]) expect(signaturePngAdmiseQr(pngDe({ couleur }))).toBe(false)
+    for (const profondeur of [1, 2, 4, 16]) expect(signaturePngAdmiseQr(pngDe({ profondeur }))).toBe(false)
+    expect(signaturePngAdmiseQr(pngDe({ entrelace: 1 }))).toBe(false)
   })
 })
 
@@ -421,10 +475,10 @@ describe('reponseLienSchema : réponse de l’invité', () => {
   })
 
   it('signature qui n’est pas un vrai PNG, ou trop grande pour la zone de signature : refusée (B4)', () => {
-    for (const signature of ['data:image/png;base64,AAAA', debutPng({ bloc: 'IDAT' }), debutPng({ largeur: SIGNATURE_LARGEUR_MAX + 1 })]) {
+    for (const signature of ['data:image/png;base64,AAAA', pngDe({ bloc: 'IDAT' }), pngDe({ largeur: SIGNATURE_LARGEUR_MAX + 1 })]) {
       expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple' }, signature }).success).toBe(false)
     }
-    expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple' }, signature: debutPng() }).success).toBe(true)
+    expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple' }, signature: pngDe() }).success).toBe(true)
   })
 
   it.each([

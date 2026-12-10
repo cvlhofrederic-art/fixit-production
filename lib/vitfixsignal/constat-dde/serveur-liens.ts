@@ -87,7 +87,8 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/serveur'
 import { signalerPlafondConstatQr, stockageDebitsAbsentQr } from '@/lib/vitfixsignal/constat-dde/plafonds'
 import {
-  COLONNES_CONSTAT_DDE_QR, COLONNES_CONTACT_CABINET_QR, COLONNES_SIGNALEAU_QR, contactCabinetDepuisLigneQr, reglageConstatDdeDepuisLigneQr,
+  COLONNES_CONSTAT_DDE_QR, COLONNES_CONTACT_CABINET_QR, COLONNES_SIGNALEAU_QR, contactCabinetDepuisLigneQr, manqueLienConstatQr,
+  reglageConstatDdeDepuisLigneQr,
   type ContactCabinetQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { etapesPartieInvitee, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -763,7 +764,11 @@ async function lienDuCabinetQr(
  * Lien lisible par l'invité depuis la page de `identifiant` : jeton et identifiant en forme (sinon introuvable, sans
  * requête), lien de ce cabinet (lienDuCabinetQr), encore valable (sinon son statut), proposé par le cabinet — constat ET
  * lien actifs (ses deux accords datés), nom lisible : sinon introuvable ; le cabinet qui retire son accord arrête aussi
- * la lecture et la réponse des liens en cours.
+ * la lecture et la réponse des liens en cours. Introuvable aussi quand l'adresse de contact ou la politique de
+ * confidentialité du cabinet manque ou n'a plus sa forme (correction du tour 1 de la tâche 16, S4, décision 63) :
+ * exigées pour activer le lien, elles peuvent avoir été retirées depuis, et la page ne pourrait plus donner à l'invité
+ * l'information qui lui est due (RGPD, art. 13). Lues avec le cabinet : aucune lecture de plus, et rien ne distingue ce
+ * cas d'un lien éteint.
  */
 async function lienValableDuCabinetQr(
   jeton: string, identifiant: string, operation: string,
@@ -775,7 +780,7 @@ async function lienValableDuCabinetQr(
   if ('statut' in lu) return lu
   const statut = statutLigneLien(lu.ligne)
   if (statut !== 'ok') return { statut }
-  if (!reglageProposeLien(lu.cabinet.reglage) || !lu.cabinet.cabinetNom) return { statut: 'introuvable' }
+  if (!reglageProposeLien(lu.cabinet.reglage) || !lu.cabinet.cabinetNom || manqueLienConstatQr(lu.cabinet).length > 0) return { statut: 'introuvable' }
   return { ...lu, empreinte }
 }
 
@@ -788,7 +793,7 @@ async function lienValableDuCabinetQr(
  * (lienValableDuCabinetQr). Lectures : la ligne du lien (par l'empreinte) et le cabinet (par l'identifiant), la
  * copropriété, puis, si le cabinet a accordé son logo pour la page du constat, les métadonnées du logo. Contact et
  * politique de confidentialité du cabinet (exigés pour activer le lien) : rendus pour l'information due à l'invité
- * (RGPD, art. 13), null si la valeur en base n'a pas la forme attendue. Ne lève pas sur
+ * (RGPD, art. 13) ; l'un des deux absent ou hors de sa forme : introuvable (lienValableDuCabinetQr). Ne lève pas sur
  * une erreur de la base (serveur).
  */
 export async function lireLienConstatQr(jeton: string, identifiant: string): Promise<LectureLienConstatQr> {

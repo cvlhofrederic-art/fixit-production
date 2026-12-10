@@ -83,15 +83,20 @@ export type CopieReponseLienQr = 'signee' | 'retiree' | 'anterieure' | null
 /**
  * Note d'une signature reçue par le lien puis retirée, ou non reprise (relecture juridique de la tâche 16, I3) : la
  * cause, puis comment faire signer de nouveau, selon le rôle du lien. `echeance` : la fin du lien encore en cours (sa
- * première réponse reste en ligne jusque-là, sauf annulation) ; null : le lien a été annulé depuis.
+ * première réponse reste en ligne jusque-là, sauf annulation) ; null : le lien a été annulé depuis. `nouveauLien` : un
+ * lien peut encore être créé (réglage du cabinet et preuve du signalement) ; sinon la note du voisin n'en promet pas
+ * (correction du tour 1). Celle du cabinet invité n'en promet jamais : une seule invitation par signalement.
  */
 export function noteSignatureARefaire(
   cause: 'signatureRetiree' | 'signatureRetireeParVous' | 'signatureAnterieure', partie: string, role: RoleLienConstatQr,
-  cabinetNom: string, echeance: string | null,
+  cabinetNom: string, echeance: string | null, nouveauLien: boolean,
 ): string {
   const suites = T.lien.signerDeNouveau
-  const sansLien = role === 'syndic' ? suites.syndicSansLien : suites.voisinSansLien
-  const suite = echeance === null ? sansLien : suites[role]
+  const voisin = nouveauLien
+    ? { enCours: suites.voisin, sansLien: suites.voisinSansLien }
+    : { enCours: suites.voisinPapier, sansLien: suites.voisinSansLienPapier }
+  const selon = role === 'syndic' ? { enCours: suites.syndic, sansLien: suites.syndicSansLien } : voisin
+  const suite = echeance === null ? selon.sansLien : selon.enCours
   const jetons = { cabinet: cabinetNom, echeance: echeance === null ? '' : dateHeureLienSignalEau(echeance) }
   return `${remplir(T.lien[cause], { partie })} ${remplir(suite, jetons)}`
 }
@@ -466,7 +471,7 @@ export default function LienSignalEauQr({
       )}
       {copieReponse === 'anterieure' && (
         <p id={cible('copiee')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.warn)}>
-          {noteSignatureARefaire('signatureAnterieure', lien.partie, lien.role, cabinetNom, lien.expireLe)}
+          {noteSignatureARefaire('signatureAnterieure', lien.partie, lien.role, cabinetNom, lien.expireLe, lienActif && preuve !== null)}
         </p>
       )}
       {copieReponse === null && etat === 'repondu' && (

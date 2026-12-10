@@ -97,6 +97,7 @@ const COLONNES_SIGNALEAU = ['constat_dde_couleur_principale', 'constat_dde_coule
 /** Adresses de réception de la copropriété fictive (signalements_qr_coproprietes.emails_destinataires). */
 const ADRESSES_SYNDIC = ['syndic.un@exemple.test', 'syndic.deux@exemple.test']
 const CONTACT_CABINET = 'contact@cabinet-exemple.test'
+const POLITIQUE_CABINET = 'https://cabinet-exemple.test/confidentialite'
 
 /**
  * Réponses du résident (partie A, fuite venue de chez le voisin), avec ce que le serveur doit retirer : une réponse de B,
@@ -244,6 +245,8 @@ beforeEach(async () => {
     id: CAB, nom: 'Cabinet Exemple', identifiant: 'cabinet-exemple', langue: 'fr',
     constat_dde_active_le: DATE, constat_dde_logo_le: null, constat_dde_adresse: '1 place Fictive, 75000 Paris',
     constat_dde_couleur_principale: null, constat_dde_couleur_accent: null, constat_dde_lien_active_le: DATE,
+    // Exigés pour activer le lien (route du réglage) : la page de l'invité les affiche.
+    diffusion_contact_email: CONTACT_CABINET, diffusion_politique_url: POLITIQUE_CABINET,
   }]
   t.signalements_qr_coproprietes = [
     { id: COPRO, nom: 'Résidence Test', adresse: '12 rue Fictive', jeton: JETON_QR, actif: true, cabinet_id: CAB, emails_destinataires: [...ADRESSES_SYNDIC] },
@@ -415,6 +418,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
 
   it('copropriété sans adresse, cabinet sans adresse de contact → 409 syndic_injoignable ; ni compte, ni ligne, ni envoi', async () => {
     copro().emails_destinataires = []
+    cabinet().diffusion_contact_email = null
     const res = await creer(syndic())
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'syndic_injoignable' })
@@ -425,6 +429,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
   })
 
   it('adresses nettoyées : invalides écartées, doublons (casse, blancs) envoyés une fois ; aucune valide → 409', async () => {
+    cabinet().diffusion_contact_email = null
     copro().emails_destinataires = ['pas-une-adresse', ' Syndic.Un@Exemple.test ', 'syndic.un@exemple.test', 'a@b.test, c@d.test', ADRESSES_SYNDIC[1]]
     expect((await creer(syndic())).status).toBe(201)
     expect(destinatairesEnvoyes()).toEqual(ADRESSES_SYNDIC)
@@ -439,6 +444,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
   })
 
   it('adresse d’une fiche inactive ou contestée restée dans les saisies (comme pour un signalement) : jamais invitée ; seule → 409', async () => {
+    cabinet().diffusion_contact_email = null
     baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({
       data: [{ gestionnaire_id: 'a1000000-0000-4000-8000-000000000001', email: ADRESSES_SYNDIC[0], acces_ouvert: false, exclu: true }],
     })
@@ -1358,9 +1364,18 @@ const ETATS_FINIS: ReadonlyArray<readonly [string, () => void, string]> = [
   ['repris par le résident', () => { Object.assign(ligneLien(), { repondu_le: ilYA(2000), repris_le: ilYA(1000), reponse: null }) }, 'utilise'],
 ]
 
-/** Le cabinet ne propose plus le lien, ou la copropriété n'est plus servie. */
+/**
+ * Le cabinet ne propose plus le lien, ou la copropriété n'est plus servie. Correction du tour 1 de la tâche 16 (S4) :
+ * un cabinet dont l'adresse de contact ou la politique de confidentialité manque (retirée après l'activation, ou hors
+ * de sa forme) ne peut plus donner à l'invité l'information qui lui est due : son lien est traité comme éteint.
+ */
 const CABINET_INACTIF: ReadonlyArray<readonly [string, () => void]> = [
   ['lien éteint au cabinet', () => { cabinet().constat_dde_lien_active_le = null }],
+  ['adresse de contact du cabinet vidée depuis l’activation', () => { cabinet().diffusion_contact_email = null }],
+  ['politique de confidentialité du cabinet vidée depuis l’activation', () => { cabinet().diffusion_politique_url = null }],
+  ['adresse de contact du cabinet hors de sa forme', () => { cabinet().diffusion_contact_email = 'Contact <contact@cabinet-exemple.test>' }],
+  ['politique de confidentialité du cabinet qui n’est pas une adresse https', () => { cabinet().diffusion_politique_url = 'http://cabinet-exemple.test/confidentialite' }],
+  ['colonnes du contact absentes de la ligne', () => { Reflect.deleteProperty(cabinet(), 'diffusion_contact_email'); Reflect.deleteProperty(cabinet(), 'diffusion_politique_url') }],
   ['constat éteint au cabinet', () => { cabinet().constat_dde_active_le = null }],
   ['copropriété désactivée', () => { baseQr.table('signalements_qr_coproprietes')[0].actif = false }],
 ]
@@ -1406,7 +1421,7 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
       },
       expireLe: new Date(String(ligneLien().expire_le)).toISOString(),
       habillage: { couleurPrincipale: '#1565c0', couleurAccent: '#e65100' }, cabinetNom: 'Cabinet Exemple', logo: false,
-      contact: null, politiqueUrl: null,
+      contact: CONTACT_CABINET, politiqueUrl: POLITIQUE_CABINET,
     })
     for (const interne of [String(ligneLien().id), SIG, COPRO, CAB, String(ligneLien().jeton_empreinte), '0633333333', 'Ancienne adresse', 'Ville Exemple', 'sig_']) {
       expect(texte).not.toContain(interne)
@@ -1426,14 +1441,33 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
 
   // Relecture juridique de la tâche 16 (B1) : l'information due à l'invité (RGPD, art. 13) nomme le contact du cabinet
   // et renvoie à sa politique de confidentialité ; la lecture les rend, jamais une valeur hors de leur forme.
-  it('contact et politique de confidentialité du cabinet rendus à l’invité ; valeur hors forme : null', async () => {
+  it('contact et politique de confidentialité du cabinet rendus à l’invité ; valeur hors forme : lien traité comme éteint, rien de rendu', async () => {
     const jeton = await creerLien()
-    Object.assign(cabinet(), { diffusion_contact_email: CONTACT_CABINET, diffusion_politique_url: 'https://cabinet-exemple.test/confidentialite' })
-    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: CONTACT_CABINET, politiqueUrl: 'https://cabinet-exemple.test/confidentialite' })
-    Object.assign(cabinet(), { diffusion_contact_email: 'Contact <contact@cabinet-exemple.test>', diffusion_politique_url: 'javascript:alert(1)' })
-    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: null, politiqueUrl: null })
-    Object.assign(cabinet(), { diffusion_contact_email: 3, diffusion_politique_url: 'http://cabinet-exemple.test/confidentialite' })
-    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: null, politiqueUrl: null })
+    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: CONTACT_CABINET, politiqueUrl: POLITIQUE_CABINET })
+    Object.assign(cabinet(), { diffusion_contact_email: 'autre@cabinet-exemple.test', diffusion_politique_url: 'https://cabinet-exemple.test/donnees' })
+    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: 'autre@cabinet-exemple.test', politiqueUrl: 'https://cabinet-exemple.test/donnees' })
+    for (const sur of [
+      { diffusion_contact_email: 'Contact <contact@cabinet-exemple.test>', diffusion_politique_url: 'javascript:alert(1)' },
+      { diffusion_contact_email: 3, diffusion_politique_url: 'http://cabinet-exemple.test/confidentialite' },
+    ]) {
+      Object.assign(cabinet(), sur)
+      const res = await lireLien(jeton)
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'introuvable' })
+    }
+  })
+
+  // Correction du tour 1 de la tâche 16 (S4, décision 63) : rien ne distingue ce cas d'un lien éteint par le cabinet.
+  it('contact vidé après l’activation : même statut, même corps, mêmes lectures que lorsque le cabinet a éteint le lien ; rétabli : le lien se lit de nouveau', async () => {
+    const jeton = await creerLien()
+    cabinet().constat_dde_lien_active_le = null
+    const eteint = await traceAppel(() => lireLien(jeton))
+    cabinet().constat_dde_lien_active_le = DATE
+    cabinet().diffusion_contact_email = null
+    expect(await traceAppel(() => lireLien(jeton))).toEqual(eteint)
+    expect(eteint.slice(0, 2)).toEqual([404, { error: 'introuvable' }])
+    cabinet().diffusion_contact_email = CONTACT_CABINET
+    expect((await lireLien(jeton)).status).toBe(200)
   })
 
   it('une seule lecture de la table des liens, par l’empreinte du jeton', async () => {
@@ -1759,12 +1793,18 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
 
   /** Réponse dont le texte du jsonb gardé fait exactement `taille` octets, écrit ici sans le module testé. */
   function reponseDeTaille(taille: number) {
-    // Début d'un vrai PNG (en-tête et bloc IHDR, 44 caractères), puis du remplissage : le contrôle de l'image ne lit que lui.
-    const prefixe = SIGNATURE.slice(0, 'data:image/png;base64,'.length + 44)
-    const texte = (signature: string) => `{"valeurs": {"b_nom": "Voisin Exemple"}, "signature": "${signature}"}`
-    const signature = prefixe + 'A'.repeat(taille - Buffer.byteLength(texte(prefixe)))
-    expect(Buffer.byteLength(texte(signature))).toBe(taille)
-    return { valeurs: { b_nom: 'Voisin Exemple' }, signature }
+    // Un PNG entier : l'en-tête et le bloc IHDR d'un vrai PNG (33 octets), un bloc IDAT de remplissage (le contrôle de
+    // l'image lit les blocs sans rien décompresser), puis le bloc IEND. Le base64 avance de 4 caractères pour 3 octets :
+    // le nom absorbe le reste (0 à 3 caractères).
+    const debut = Buffer.from(SIGNATURE.slice('data:image/png;base64,'.length), 'base64').subarray(0, 33)
+    const bloc = (nom: string, octets: number) => Buffer.concat([Buffer.from([(octets >>> 24) & 255, (octets >>> 16) & 255, (octets >>> 8) & 255, octets & 255]), Buffer.from(nom, 'latin1'), Buffer.alloc(octets + 4)])
+    const png = (triplets: number) => `data:image/png;base64,${Buffer.concat([debut, bloc('IDAT', 3 * triplets), bloc('IEND', 0)]).toString('base64')}`
+    const texte = (nom: string, signature: string) => `{"valeurs": {"b_nom": "${nom}"}, "signature": "${signature}"}`
+    const reste = taille - Buffer.byteLength(texte('Voisin Exemple', png(0)))
+    const nom = `Voisin Exemple${'x'.repeat(reste % 4)}`
+    const signature = png(Math.floor(reste / 4))
+    expect(Buffer.byteLength(texte(nom, signature))).toBe(taille)
+    return { valeurs: { b_nom: nom }, signature }
   }
 
   it('réponse de 80 001 octets (texte du jsonb) → 413 trop_lourd, rien écrit ; 80 000 octets → 201', async () => {

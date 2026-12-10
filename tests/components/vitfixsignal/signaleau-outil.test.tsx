@@ -499,7 +499,8 @@ describe('textes', () => {
     expect(premier).toBe('L’outil prépare un document sur votre téléphone. Il n’envoie vos réponses que si vous le demandez : en créant un lien pour l’autre partie, en invitant {cabinet} à remplir sa partie, ou en demandant un devis. Tant qu’un lien est en cours, il vérifie de lui-même si l’autre partie a répondu, sans envoyer vos réponses. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.')
     for (const t of TOUS) expect(t).not.toMatch(/sans une action de votre part/)
     // Relecture des tournures (tâche 16) : le moment de l'envoi est dit une fois, par le premier paragraphe.
-    expect(deuxieme).toBe('Pour un lien ou une demande de devis, seules les réponses nécessaires sont envoyées. Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.')
+    // Correction du tour 1 : ce qui part est dit pour chaque envoi ; la garde en ligne va jusqu'à la purge qui suit l'expiration.
+    expect(deuxieme).toBe('Avec un lien, seules les réponses que l’autre partie doit lire sont envoyées ; avec une demande de devis, seules celles du formulaire. Les réponses envoyées pour un lien sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.')
     // Trois paragraphes propres à cet outil, puis la durée de garde et le pré-remplissage, communs avec la page du QR code.
     expect(paragraphes).toHaveLength(5)
     expect(paragraphes[3]).toContain('Vos réponses restent enregistrées sur ce téléphone, sauf les signatures.')
@@ -515,7 +516,7 @@ describe('textes', () => {
     // Relecture juridique de la tâche 16 : m4 (il ne vérifie rien, invité ou non) et I1 (ce qui est gardé en ligne).
     expect(outil).toContain('ou si vous l’invitez par un lien à remplir sa partie. Dans tous les cas, il ne vérifie pas ce que vous déclarez.')
     expect(outil).not.toContain('Il ne le vérifie pas.')
-    expect(outil).toContain('Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.')
+    expect(outil).toContain('Les réponses envoyées pour un lien sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.')
     expect(outil).not.toContain('{cabinet} ne voit pas ce que vous écrivez')
     expect(outil).toContain('{cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie.')
   })

@@ -636,10 +636,13 @@ describe('lien de l’autre partie : suivi et reprise', () => {
   // cours à annuler d'abord ; une seule invitation du cabinet par signalement), et la première réponse reste en ligne.
   it('signature à refaire : comment, selon le rôle du lien et selon qu’il est encore en cours ; la première réponse reste en ligne jusqu’à l’annulation', () => {
     expect(T.lien.signerDeNouveau).toEqual({
-      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau. Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
+      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
       syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
-      voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif.',
+      voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif (trois liens au plus par signalement).',
       syndicSansLien: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement.',
+      // Correction du tour 1 : aucun nouveau lien ne peut être créé (lien éteint par le cabinet, preuve expirée).
+      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisinSansLienPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé.',
     })
     expect(T.lien.annulerQuestionSignature).toBe('Annuler le lien ? La première réponse de la partie {partie}, gardée en ligne, sera effacée. Ce qu’elle a répondu reste dans votre constat.')
     for (const t of [T.lien.signatureRetiree, T.lien.signatureRetireeParVous, T.lien.signatureAnterieure, ...Object.values(T.lien.signerDeNouveau)]) {
@@ -649,11 +652,11 @@ describe('lien de l’autre partie : suivi et reprise', () => {
 
   it('textes d’avant la création du lien (I2, I5, I8, I10) et de son annulation (m1)', () => {
     expect(T.lien.partage.voisin).toBe(
-      'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois le lien créé, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne, pour le compte de {cabinet}, jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+      'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois le lien créé, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne, pour le compte de {cabinet}, jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
     )
     // Le cabinet invité reçoit un e-mail : il ne « remplit pas sur son téléphone », et c'est lui qui lit les réponses.
     expect(T.lien.partage.syndic).toBe(
-      '{cabinet} reçoit l’invitation par e-mail. Avant de signer, il voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois l’invitation envoyée, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+      '{cabinet} reçoit l’invitation par e-mail. Avant de signer, il voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois l’invitation envoyée, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
     )
     expect(T.lien.unique).toBe('Le lien est unique, valable 30 jours, pour une seule personne. Il n’ouvre que ce constat. N’attendez pas sa réponse pour déclarer le sinistre à votre assureur.')
     expect(T.lien.envoiSous).toBe('À l’autre personne, par le moyen de votre choix. Le message est déjà rédigé. Le lien est pour elle : ne remplissez pas et ne signez pas à sa place.')
@@ -683,6 +686,25 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(actionsSuivi().at(-1)).toBe('annuler')
     // Lien annulé : la note ne parle plus de l'annuler ni d'une réponse gardée en ligne.
     expect(screen.getByText(noteEntiere('signatureRetiree', 'voisinSansLien'))).toBeInTheDocument()
+  })
+
+  // Correction du tour 1 : la note ne promet un nouveau lien que s'il peut être créé (réglage du cabinet, preuve valable).
+  it('signature retirée, lien éteint par le cabinet depuis : la note ne propose plus de créer un lien, en cours comme annulé', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'annule' })] }
+    auRecap(VOISIN, LIEN_VOISIN, { lienActif: false })
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple-Corrigé' } })
+    const note = screen.getByText(noteEntiere('signatureRetiree', 'voisinPapier'))
+    expect(note).not.toHaveTextContent(/créez/)
+    allerA(RECAP)
+    const question = screen.getByRole('group', { name: remplir(T.lien.annulerQuestionSignature, { partie: 'B' }) })
+    fireEvent.click(within(question).getByRole('button', { name: T.lien.annulerConfirmer }))
+    expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
+    expect(screen.getByText(noteEntiere('signatureRetiree', 'voisinSansLienPapier'))).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/créez un nouveau lien|créez-en un nouveau/)
   })
 
   it('signature retirée : « Garder le lien » referme la proposition, « Annuler le lien » la rouvre avec la même phrase', async () => {

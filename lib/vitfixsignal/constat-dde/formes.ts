@@ -42,10 +42,21 @@ export const PREUVE_LONGUEUR_MAX = 200
 
 /**
  * Densité d'écran au plus prise par la zone de signature (SignatureConstatDdeQr). Un téléphone ne dépasse pas 4 ; un zoom
- * fort du navigateur va au-delà. Bornée ici pour que l'image tracée tienne toujours sous le plafond d'une signature de
- * lien (liens.ts, SIGNATURE_LARGEUR_MAX et SIGNATURE_HAUTEUR_MAX ; audit du lot 2, B4).
+ * fort du navigateur va au-delà. Bornée ici pour que l'image tracée tienne sous le plafond d'une signature de lien
+ * (SIGNATURE_LARGEUR_MAX et SIGNATURE_HAUTEUR_MAX ; audit du lot 2, B4).
  */
 export const DENSITE_SIGNATURE_MAX = 5
+
+/**
+ * Dimensions d'une signature, au plus (pixels) : une zone de 112 px de haut et, au plus, de la largeur de l'outil
+ * (480 px), à la densité la plus forte, soit 2400 × 560. La hauteur de la zone suit la taille de la police (rem) : avec
+ * une grande police, la zone dépasse ces 112 px ; l'image tracée est alors réduite pour tenir sous ce plafond
+ * (imageSignatureConstatDde), jamais agrandie. Contrôlé sur toute signature reçue par un lien (liens.ts,
+ * signaturePngAdmiseQr). Ici, et non dans liens.ts, pour que la zone de signature ne charge pas zod (correction du
+ * tour 1 de la tâche 16, S1).
+ */
+export const SIGNATURE_LARGEUR_MAX = 480 * DENSITE_SIGNATURE_MAX
+export const SIGNATURE_HAUTEUR_MAX = 112 * DENSITE_SIGNATURE_MAX
 
 /** Champs de l'étape « Signatures » du modèle (« Fait à », « Le ») : du texte, pas une signature. */
 const CHAMPS_ETAPE_SIGNATURES: ReadonlySet<string> = new Set(['sig_lieu', 'sig_date'])

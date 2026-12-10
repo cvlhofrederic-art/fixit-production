@@ -741,14 +741,18 @@ describe('textes et sources', () => {
     expect(info.voisin).toEqual([
       'Vos réponses et votre signature servent à établir ce constat amiable, et à rien d’autre. Rien ne vous oblige à répondre.',
       '{cabinet}, qui gère l’immeuble, propose cet outil : il est responsable du traitement de vos données. Vitfix fait fonctionner l’outil pour lui. {cabinet} n’a pas accès à vos réponses par cet outil. Ce traitement repose sur l’intérêt de {cabinet} à aider les occupants de l’immeuble à établir un constat.',
-      'Vos réponses et votre signature sont remises à la personne qui vous a invité. Elle les garde sur son téléphone et dans le constat, qu’elle transmet aux assureurs.',
+      // Correction du tour 1 : le résident est invité à remettre un exemplaire au cabinet, qui est donc un destinataire.
+      'Vos réponses et votre signature sont remises à la personne qui vous a invité. Elle les garde sur son téléphone et dans le constat, qu’elle transmet aux assureurs et, en copropriété, à {cabinet}.',
       'En ligne, elles sont effacées dès que cette personne enregistre le constat avec votre signature, ou annule le lien. Sinon, le lien expire le {echeance} : elles ne peuvent plus être lues, puis elles sont supprimées lors du nettoyage quotidien. Cette page ne garde rien sur votre appareil.',
     ])
     expect(info.syndic).toEqual([
       'Vos réponses et votre signature servent à établir ce constat amiable. Elles sont remises à la personne qui a commencé le constat. Elle les garde sur son téléphone et dans le document, qu’elle transmet aux assureurs.',
       info.voisin[3],
     ])
-    expect(info.droits).toBe('Vous pouvez demander à {cabinet} l’accès à vos données, leur correction ou leur effacement, ou vous opposer à leur traitement : {contact}. Vous pouvez aussi saisir la CNIL (cnil.fr).')
+    // Correction du tour 1 : le droit à la limitation est dû aussi (RGPD, art. 13, § 2, b) ; la portabilité ne l'est pas
+    // (art. 20 : la base n'est ni le consentement ni un contrat).
+    expect(info.droits).toBe('Vous pouvez demander à {cabinet} l’accès à vos données, leur correction, leur effacement ou la limitation de leur traitement, ou vous opposer à leur traitement : {contact}. Vous pouvez aussi saisir la CNIL (cnil.fr).')
+    expect(`${info.droits} ${info.droitsSansContact}`).not.toMatch(/portabilité/)
     expect(info.droitsSansContact).toBe(info.droits.replace(' : {contact}', ''))
     expect(info.politique).toBe('Politique de confidentialité de {cabinet}')
     // L'effacement suit la reprise, qui part quand le PDF signé est enregistré (audit de sécurité du lot 2, M1) : jamais
@@ -756,8 +760,8 @@ describe('textes et sources', () => {
     for (const t of [...info.voisin, ...info.syndic]) expect(t).not.toMatch(/crée le constat/)
   })
 
-  it('fin : la personne qui invite crée le constat signé ; une copie est à lui demander, sans promesse d’envoi', () => {
-    expect(TI.envoyee.texte).toBe('Elle n’est pas encore dans le constat : la personne qui vous a invité la reprend, puis crée le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.')
+  it('fin : la personne qui invite enregistre le constat signé ; une copie est à lui demander, sans promesse d’envoi', () => {
+    expect(TI.envoyee.texte).toBe('Elle n’est pas encore dans le constat : la personne qui vous a invité la reprend, puis enregistre le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.')
     // Relecture juridique de la tâche 16 (I5) : le délai de déclaration de la personne invitée court aussi.
     expect(TI.envoyee.assureur).toBe('Si vous êtes assuré, prévenez aussi votre propre assureur sans attendre : le délai est celui de votre contrat.')
     expect(TI.envoyee.texte).toMatch(/demandez-lui une copie/)

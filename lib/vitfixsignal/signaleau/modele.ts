@@ -274,7 +274,8 @@ export function etapesSignalEau(v: ValeursSignalEau, regard: 'resident' | 'neutr
       // du déclarant, jamais une mise en cause ; c'est ce que la personne invitée lit dans « Ce que {nom} a indiqué ».
       cle: 'tiers', titre: 'Tiers à l’origine du sinistre',
       champs: [
-        champ('t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur vous paraît-il être à l’origine du sinistre ?', { options: OUI_NON }),
+        // Correction du tour 1 : en regard neutre, la personne invitée lit ce que le déclarant a répondu ; « vous » y serait faux.
+        champ('t_oui', 'radio', `Un entrepreneur, un installateur ou un vendeur ${regard === 'neutre' ? 'lui' : 'vous'} paraît-il être à l’origine du sinistre ?`, { options: OUI_NON }),
         champ('t_pq', 'textarea', 'Pourquoi ?', { visible: vaut('t_oui', 'oui') }),
         champ('t_nom', 'text', 'Nom', { visible: vaut('t_oui', 'oui') }),
         champ('t_adr', 'textarea', 'Adresse', { visible: vaut('t_oui', 'oui') }),

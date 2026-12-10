@@ -98,7 +98,9 @@ export const TEXTES_SIGNALEAU = {
         // devis). Tâche 16 : une fois le lien créé, il interroge le service de lui-même (suivi), sans aucune réponse.
         'L’outil prépare un document sur votre téléphone. Il n’envoie vos réponses que si vous le demandez : en créant un lien pour l’autre partie, en invitant {cabinet} à remplir sa partie, ou en demandant un devis. Tant qu’un lien est en cours, il vérifie de lui-même si l’autre partie a répondu, sans envoyer vos réponses. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
         // Relecture juridique de la tâche 16 (I1) : avec un lien, les réponses lues par l'autre partie sont aussi en ligne.
-        'Pour un lien ou une demande de devis, seules les réponses nécessaires sont envoyées. Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+        // Correction du tour 1 : ce qui part est dit pour chaque envoi ; la ligne d'un lien expiré n'est supprimée qu'à la
+        // purge quotidienne qui suit, d'où « au lendemain de son expiration ».
+        'Avec un lien, seules les réponses que l’autre partie doit lire sont envoyées ; avec une demande de devis, seules celles du formulaire. Les réponses envoyées pour un lien sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
         // m4 : « Il ne le vérifie pas » suivait la phrase sur l'invitation du cabinet, qui, invité, lit avant de signer.
         '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie. Dans tous les cas, il ne vérifie pas ce que vous déclarez. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
         // Durée de garde et pré-remplissage : paragraphes de l'ancien outil, inchangés.
@@ -185,8 +187,8 @@ export const TEXTES_SIGNALEAU = {
     // la tâche 16 (I2) : dit avant la création ce qui est gardé en ligne, pour qui, jusqu'à quand, et la règle de retrait
     // de la signature. Selon l'invité choisi : le cabinet reçoit un e-mail, et c'est lui qui lit les réponses.
     partage: {
-      voisin: 'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois le lien créé, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne, pour le compte de {cabinet}, jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
-      syndic: '{cabinet} reçoit l’invitation par e-mail. Avant de signer, il voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois l’invitation envoyée, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+      voisin: 'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois le lien créé, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne, pour le compte de {cabinet}, jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
+      syndic: '{cabinet} reçoit l’invitation par e-mail. Avant de signer, il voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois l’invitation envoyée, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
     },
     appareil: 'Gardez ce téléphone et ce navigateur : la réponse ne pourra être reprise dans votre constat que depuis eux.',
     nomRequis: 'Indiquez d’abord votre nom dans votre partie : il est montré à la personne invitée.',
@@ -251,13 +253,17 @@ export const TEXTES_SIGNALEAU = {
      * Suite des trois notes ci-dessus. Lien en cours : il faut l'annuler avant d'en créer un autre, et la première
      * réponse, signature comprise, reste gardée en ligne jusque-là ({echeance} : la fin du lien). Cabinet invité : une
      * seule invitation par signalement, annulée comprise (refus syndic_deja_invite) : il ne reste que le papier.
-     * « SansLien » : le lien a été annulé depuis.
+     * « SansLien » : le lien a été annulé depuis. « Papier » (correction du tour 1) : aucun nouveau lien ne peut être
+     * créé (réglage du cabinet, preuve du signalement) ; sinon la limite du signalement est dite, que l'écran ne connaît
+     * pas d'avance (refus trop_de_liens).
      */
     signerDeNouveau: {
-      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau. Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
+      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau (trois liens au plus par signalement). Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
       syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
-      voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif.',
+      voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif (trois liens au plus par signalement).',
       syndicSansLien: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement.',
+      voisinPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisinSansLienPapier: 'Pour qu’elle signe de nouveau, imprimez le constat : un nouveau lien n’est plus proposé.',
     },
     ferme: 'Le PDF téléchargé porte la partie {partie} et sa signature. Le lien est fermé : la réponse n’est plus gardée en ligne.',
     fermetureEchouee: 'Le lien n’a pas pu être fermé. Réessayez ; sinon, il se fermera seul le {echeance}.',
@@ -317,15 +323,19 @@ export const TEXTES_SIGNALEAU = {
         voisin: [
           'Vos réponses et votre signature servent à établir ce constat amiable, et à rien d’autre. Rien ne vous oblige à répondre.',
           '{cabinet}, qui gère l’immeuble, propose cet outil : il est responsable du traitement de vos données. Vitfix fait fonctionner l’outil pour lui. {cabinet} n’a pas accès à vos réponses par cet outil. Ce traitement repose sur l’intérêt de {cabinet} à aider les occupants de l’immeuble à établir un constat.',
-          'Vos réponses et votre signature sont remises à la personne qui vous a invité. Elle les garde sur son téléphone et dans le constat, qu’elle transmet aux assureurs.',
+          // Correction du tour 1 : l'outil demande au résident de remettre un exemplaire au cabinet (document.transmettre,
+          // sections) : le cabinet est un destinataire. « Par cet outil », plus haut, reste exact : il ne lit rien en ligne.
+          'Vos réponses et votre signature sont remises à la personne qui vous a invité. Elle les garde sur son téléphone et dans le constat, qu’elle transmet aux assureurs et, en copropriété, à {cabinet}.',
           EFFACEMENT_EN_LIGNE,
         ],
         syndic: [
           'Vos réponses et votre signature servent à établir ce constat amiable. Elles sont remises à la personne qui a commencé le constat. Elle les garde sur son téléphone et dans le document, qu’elle transmet aux assureurs.',
           EFFACEMENT_EN_LIGNE,
         ],
-        droits: 'Vous pouvez demander à {cabinet} l’accès à vos données, leur correction ou leur effacement, ou vous opposer à leur traitement : {contact}. Vous pouvez aussi saisir la CNIL (cnil.fr).',
-        droitsSansContact: 'Vous pouvez demander à {cabinet} l’accès à vos données, leur correction ou leur effacement, ou vous opposer à leur traitement. Vous pouvez aussi saisir la CNIL (cnil.fr).',
+        // Correction du tour 1 : la limitation du traitement est due aussi (RGPD, art. 13, § 2, b) ; pas la portabilité
+        // (art. 20 : elle suppose le consentement ou un contrat, la base est ici l'intérêt légitime).
+        droits: 'Vous pouvez demander à {cabinet} l’accès à vos données, leur correction, leur effacement ou la limitation de leur traitement, ou vous opposer à leur traitement : {contact}. Vous pouvez aussi saisir la CNIL (cnil.fr).',
+        droitsSansContact: 'Vous pouvez demander à {cabinet} l’accès à vos données, leur correction, leur effacement ou la limitation de leur traitement, ou vous opposer à leur traitement. Vous pouvez aussi saisir la CNIL (cnil.fr).',
         politique: 'Politique de confidentialité de {cabinet}',
       },
       commencer: 'Voir et remplir ma partie',
@@ -363,7 +373,7 @@ export const TEXTES_SIGNALEAU = {
     },
     envoyee: {
       titre: 'Votre partie est envoyée',
-      texte: 'Elle n’est pas encore dans le constat : la personne qui vous a invité la reprend, puis crée le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.',
+      texte: 'Elle n’est pas encore dans le constat : la personne qui vous a invité la reprend, puis enregistre le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.',
       /** Voisin invité seulement (relecture juridique de la tâche 16, I5 ; Code des assurances, art. L. 113-2). */
       assureur: 'Si vous êtes assuré, prévenez aussi votre propre assureur sans attendre : le délai est celui de votre contrat.',
     },

@@ -164,11 +164,14 @@ function retirer(stockage: Storage, cle: string): boolean {
  * Retire un constat de l'appareil sans que la personne l'ait demandé (périmé, mal formé, manque de place) ; si son lien
  * d'invitation (`lienBrut`, tel que stocké) se lit et court encore, il est annulé au mieux : sans réponse attendue, sans
  * rien dire à l'écran. Un stockage qui refuse le retrait garde le constat : son lien n'est pas annulé.
+ * La requête d'annulation ne part pas d'ici même, mais juste après (correction du tour 1 de la tâche 16, S5) : l'outil
+ * lit le constat pendant son rendu (état initial), et une requête n'a pas à partir d'un rendu. Le constat, lui, est
+ * retiré tout de suite : une lecture refaite aussitôt (rendu refait) ne trouve plus rien, donc n'annule pas deux fois.
  */
 function retirerConstat(stockage: Storage, cle: string, lienBrut: unknown, maintenant: number): void {
   if (!retirer(stockage, cle)) return
   const lien = lireLien(lienBrut)
-  if (lien && Date.parse(lien.expireLe) > maintenant) void annulerLienConstatQr(lien.id, lien.suivi)
+  if (lien && Date.parse(lien.expireLe) > maintenant) void Promise.resolve().then(() => annulerLienConstatQr(lien.id, lien.suivi))
 }
 
 /** Efface le constat de ce QR code de l'appareil. Faux si un stockage a refusé l'effacement. */

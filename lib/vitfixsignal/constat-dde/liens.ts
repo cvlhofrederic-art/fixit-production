@@ -14,8 +14,8 @@
 
 import { z } from 'zod'
 import {
-  DENSITE_SIGNATURE_MAX, FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, PREUVE_LONGUEUR_MAX, ROLES_LIEN_CONSTAT,
-  reponseSignatureOuPhoto, type RoleLienConstatQr,
+  FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, PREUVE_LONGUEUR_MAX, ROLES_LIEN_CONSTAT, SIGNATURE_HAUTEUR_MAX,
+  SIGNATURE_LARGEUR_MAX, estOrigineSignalEau, reponseSignatureOuPhoto, type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/formes'
 import { UNE_LIGNE_SANS_CONTROLE_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 import {
@@ -24,7 +24,9 @@ import {
 
 // Formes communes (rôles, jeton, signature ou photo) : lib/vitfixsignal/constat-dde/formes.ts, sans dépendance, pour la
 // page publique ; rendues ici sous les mêmes noms.
-export { FORMAT_JETON_LIEN_CONSTAT, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConstatQr }
+export {
+  FORMAT_JETON_LIEN_CONSTAT, ROLES_LIEN_CONSTAT, SIGNATURE_HAUTEUR_MAX, SIGNATURE_LARGEUR_MAX, reponseSignatureOuPhoto, type RoleLienConstatQr,
+}
 
 /** Validité d'un lien, depuis sa création (contrainte expire_le <= cree_le + 30 jours de la base). */
 export const DUREE_LIEN_CONSTAT_JOURS = 30
@@ -102,21 +104,29 @@ export function projectionPourLien(valeurs: ValeursSignalEau, partieInvitee: Par
   return reponsesVisiblesSignalEau(etapesDeclareesSignalEau(partieInvitee, gardees), gardees).sort(parCle)
 }
 
-/** Réponses qui ne sont pas des questions, gardées avec la projection : l'origine du dégât et la partie du résident. */
-const CLES_HORS_QUESTIONS = ['origin', 'me'] as const
+/**
+ * Réponses qui ne sont pas des questions, gardées avec la projection : l'origine du dégât et la partie du résident, et
+ * ce que chacune peut valoir. Toute autre valeur n'est pas posée (correction du tour 1 de la tâche 16, S3 : un texte
+ * libre de 2000 caractères passait sous ces deux clés, gardé en ligne puis rendu à l'invité).
+ */
+const VALEURS_HORS_QUESTIONS: ReadonlyArray<readonly [string, (valeur: unknown) => boolean]> = [
+  ['origin', estOrigineSignalEau],
+  ['me', (valeur) => (PARTIES_SIGNALEAU as readonly unknown[]).includes(valeur)],
+]
 
 /**
  * Instantané d'un lien : ce qui part au serveur, y est gardé, puis est rendu à la personne invitée. C'est la projection
  * (projectionPourLien : ce qu'elle voit avant de signer, rien de plus), avec l'origine du dégât (`origin` : libellés
- * des étapes, rôle autorisé) et la partie du résident (`me` : la partie invitée est l'autre). Une réponse masquée
+ * des étapes, rôle autorisé ; l'une de celles de l'outil) et la partie du résident (`me`, A ou B : la partie invitée
+ * est l'autre). Une réponse masquée
  * (adresse du propriétaire après « propriétaire », tiers après « non »…), « Fait à » et « Le » n'y sont jamais (audit
  * de sécurité du lot 2, M3 : minimisation). Même fonction dans le navigateur et sur le serveur ; l'appliquer deux fois
  * ne change rien. Les réponses reçues ne sont pas modifiées.
  */
 export function instantanePourLien(valeurs: ValeursSignalEau, partieInvitee: PartieSignalEau): ValeursSignalEau {
-  const hors = CLES_HORS_QUESTIONS.flatMap((cle): Array<[string, string]> => {
+  const hors = VALEURS_HORS_QUESTIONS.flatMap(([cle, admise]): Array<[string, string]> => {
     const valeur = valeurs[cle]
-    return typeof valeur === 'string' && valeur !== '' && !reponseSignatureOuPhoto(cle, valeur) ? [[cle, valeur]] : []
+    return typeof valeur === 'string' && admise(valeur) ? [[cle, valeur]] : []
   })
   return Object.fromEntries([...projectionPourLien(valeurs, partieInvitee), ...hors])
 }
@@ -248,53 +258,68 @@ export type CreationLienQr = z.infer<typeof creationLienSchema>
 const FORMAT_SIGNATURE_PNG = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/
 const PREFIXE_SIGNATURE_PNG = 'data:image/png;base64,'
 
-/**
- * Dimensions d'une signature, au plus (pixels). La zone où elle est tracée (SignatureConstatDdeQr) fait 112 px de haut
- * et, au plus, la largeur de l'outil (480 px), multipliés par la densité de l'écran (4 au plus sur un téléphone, bornée
- * par la zone à DENSITE_SIGNATURE_MAX) ; l'image est rognée au tracé, jamais agrandie. Plafond : cette zone à la densité
- * la plus forte, soit 2400 × 560.
- */
-export const SIGNATURE_LARGEUR_MAX = 480 * DENSITE_SIGNATURE_MAX
-export const SIGNATURE_HAUTEUR_MAX = 112 * DENSITE_SIGNATURE_MAX
-
 /** Les huit octets qui ouvrent tout fichier PNG. */
 const ENTETE_PNG: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 /** Premier bloc d'un PNG : sa longueur (13) puis son nom, « IHDR ». */
 const DEBUT_IHDR: readonly number[] = [0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]
-/** En-tête et bloc IHDR complet (longueur, nom, 13 octets, contrôle) : 33 octets, soit 44 caractères de base64. */
-const BASE64_DEBUT_PNG = 44
+/** En-tête et bloc IHDR complet (longueur, nom, 13 octets, contrôle) : 33 octets. */
+const OCTETS_DEBUT_PNG = 33
+/** Autour des données d'un bloc : sa longueur (4 octets), son nom (4) et son contrôle (4). */
+const OCTETS_AUTOUR_BLOC = 12
 /** Types de couleur admis, à 8 bits par canal : gris (0), RVB (2), gris et transparence (4), RVBA (6, celui d'un canvas). */
 const COULEURS_PNG_ADMISES: readonly number[] = [0, 2, 4, 6]
 
-/** Entier de quatre octets, poids fort en tête (jamais négatif : pas d'opérateur binaire). */
-const entier32 = (o: readonly number[], i: number): number => ((o[i] * 256 + o[i + 1]) * 256 + o[i + 2]) * 256 + o[i + 3]
+/** Entier de quatre octets du fichier, poids fort en tête (jamais négatif : pas d'opérateur binaire). */
+const entier32 = (binaire: string, i: number): number =>
+  ((binaire.charCodeAt(i) * 256 + binaire.charCodeAt(i + 1)) * 256 + binaire.charCodeAt(i + 2)) * 256 + binaire.charCodeAt(i + 3)
 
 /**
- * La signature est-elle un vrai PNG, aux dimensions d'une signature tracée dans la zone ? Lu dans ses 33 premiers
- * octets, sans décoder l'image : en-tête PNG, bloc IHDR en premier, largeur et hauteur de 1 pixel au plafond, 8 bits
- * par canal, type de couleur admis, compression et filtre du format, non entrelacé. Audit de sécurité du lot 2, B4 :
- * l'étiquette « image/png » seule laissait passer un autre fichier, ou une image démesurée (bombe de décompression),
- * jusqu'à l'écran et au PDF du résident. Même contrôle sur le serveur (réponse de l'invité) et dans le navigateur
- * (réponse relue au suivi, avant tout affichage). Ne lève jamais.
+ * Le fichier est-il fait de blocs entiers, avec au moins un bloc de données d'image (IDAT), puis le bloc de fin (IEND,
+ * vide) à la fin exacte du fichier ? Seuls la longueur et le nom de chaque bloc sont lus, du premier (IHDR) au
+ * dernier : rien n'est décompressé, et aucun contrôle de bloc n'est recalculé. Une longueur annoncée plus grande que
+ * le fichier arrête la lecture (chaque tour avance d'au moins douze octets).
+ */
+function blocsPngEntiers(binaire: string): boolean {
+  let position = ENTETE_PNG.length
+  let donnees = false
+  while (position + OCTETS_AUTOUR_BLOC <= binaire.length) {
+    const longueur = entier32(binaire, position)
+    const nom = binaire.slice(position + 4, position + 8)
+    position += OCTETS_AUTOUR_BLOC + longueur
+    if (nom === 'IEND') return donnees && longueur === 0 && position === binaire.length
+    if (nom === 'IDAT') donnees = true
+  }
+  return false
+}
+
+/**
+ * La signature est-elle un vrai PNG, entier, aux dimensions d'une signature tracée dans la zone ? Sans décoder l'image :
+ * en-tête PNG, bloc IHDR en premier, largeur et hauteur de 1 pixel au plafond, 8 bits par canal, type de couleur admis,
+ * compression et filtre du format, non entrelacé ; puis des blocs entiers, dont des données d'image et la fin
+ * (blocsPngEntiers). Audit de sécurité du lot 2, B4 : l'étiquette « image/png » seule laissait passer un autre fichier,
+ * ou une image démesurée (bombe de décompression), jusqu'à l'écran et au PDF du résident. Correction du tour 1 (S2) :
+ * un PNG sans données ni fin passait, puis faisait échouer la création du PDF tant que la signature n'était pas
+ * retirée. Une image plus lourde que la réponse qui peut être gardée (TAILLE_MAX_REPONSE) est refusée sans être lue.
+ * Même contrôle sur le serveur (réponse de l'invité) et dans le navigateur (réponse relue au suivi, avant tout
+ * affichage). Ne lève jamais.
  */
 export function signaturePngAdmiseQr(image: string): boolean {
-  if (!FORMAT_SIGNATURE_PNG.test(image)) return false
-  const debut = image.slice(PREFIXE_SIGNATURE_PNG.length, PREFIXE_SIGNATURE_PNG.length + BASE64_DEBUT_PNG)
-  if (debut.length < BASE64_DEBUT_PNG || debut.includes('=')) return false
+  if (image.length > TAILLE_MAX_REPONSE || !FORMAT_SIGNATURE_PNG.test(image)) return false
   let binaire: string
   try {
-    binaire = atob(debut)
+    binaire = atob(image.slice(PREFIXE_SIGNATURE_PNG.length))
   } catch {
     // Base64 illisible : ce n'est pas une image.
     return false
   }
-  const o = Array.from(binaire, (c) => c.charCodeAt(0))
-  if (!ENTETE_PNG.every((octet, i) => o[i] === octet) || !DEBUT_IHDR.every((octet, i) => o[8 + i] === octet)) return false
-  const largeur = entier32(o, 16)
-  const hauteur = entier32(o, 20)
-  const [profondeur, couleur, compression, filtre, entrelacement] = o.slice(24, 29)
+  if (binaire.length < OCTETS_DEBUT_PNG) return false
+  const octet = (i: number): number => binaire.charCodeAt(i)
+  if (!ENTETE_PNG.every((attendu, i) => octet(i) === attendu) || !DEBUT_IHDR.every((attendu, i) => octet(8 + i) === attendu)) return false
+  const largeur = entier32(binaire, 16)
+  const hauteur = entier32(binaire, 20)
   return largeur >= 1 && largeur <= SIGNATURE_LARGEUR_MAX && hauteur >= 1 && hauteur <= SIGNATURE_HAUTEUR_MAX
-    && profondeur === 8 && COULEURS_PNG_ADMISES.includes(couleur) && compression === 0 && filtre === 0 && entrelacement === 0
+    && octet(24) === 8 && COULEURS_PNG_ADMISES.includes(octet(25)) && octet(26) === 0 && octet(27) === 0 && octet(28) === 0
+    && blocsPngEntiers(binaire)
 }
 
 /** Réponse de l'invité : ses réponses et sa signature (la route garde seulement les clés de sa partie). */
