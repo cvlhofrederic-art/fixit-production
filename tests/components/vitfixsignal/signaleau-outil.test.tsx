@@ -7,9 +7,13 @@
 //   - couleurs du cabinet posées en variables sur la racine de l'outil ;
 //   - sans preuve de signalement valable, ni lien ni devis : une phrase l'explique ;
 //   - aucune requête réseau à l'ouverture (relecture juridique du 07/12/2026, condition 14) ;
-//   - à l'écran, le libellé des questions, jamais leur identifiant.
+//   - à l'écran, le libellé des questions, jamais leur identifiant ;
+//   - correction du 10/12/2026 : un brouillon qui ne garde que la preuve n'est pas un constat en cours et ne prend la
+//     place d'aucun autre ; textes repris de l'ancien outil soumis aux mêmes gardes ; focus des questions de confirmation.
 // Remplissage du PDF simulé ici (il a ses propres tests) ; données fictives.
 
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
@@ -42,6 +46,12 @@ const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A' }
 const ETAPES = etapesSignalEau(VOISIN)
 const RECAP = ETAPES.length - 1
 const SIGNATURE = 'data:image/png;base64,AAAA'
+const JOUR = 24 * 60 * 60 * 1000
+/** Lien d'invitation de l'autre partie, de forme valable (tâche 13). */
+const LIEN = {
+  id: '11111111-2222-4333-8444-555555555555', suivi: 'd'.repeat(64), role: 'voisin' as const, partie: 'B' as const,
+  jeton: 'e'.repeat(64), creeLe: '2026-12-07T10:00:00.000Z', expireLe: '2027-01-06T10:00:00.000Z',
+}
 const onRetour = vi.fn()
 const onEfface = vi.fn()
 let journal: unknown[][] = []
@@ -59,6 +69,7 @@ function rendre(sur: Partial<Props> = {}) {
 
 const clesOutil = (): string[] =>
   [localStorage, sessionStorage].flatMap((s) => Array.from({ length: s.length }, (_, i) => s.key(i) ?? '')).filter((c) => c.startsWith(PREFIXE_CLES_CONSTAT_DDE))
+    .sort((a, b) => a.localeCompare(b))
 const titre = (n: number) => screen.getByRole('heading', { name: ETAPES[n].titre })
 const recapitulatif = () => document.querySelector<HTMLElement>('[data-recap]') as HTMLElement
 const suivant = () => fireEvent.click(screen.getByRole('button', { name: TC.etapes.suivant }))
@@ -107,9 +118,12 @@ describe('ouverture et parcours', () => {
   })
 
   it('adresse de l’immeuble et rubrique du syndic remplies ; « Créer le PDF » au récapitulatif fait le document avec les réponses', async () => {
-    rendre()
+    const { container } = rendre()
     choisirOrigine('voisin')
     expect(titre(0)).toHaveFocus()
+    // Avancement par une variable CSS, jamais par une largeur écrite dans la page.
+    expect(container.querySelector<HTMLElement>('[style*="--se-progression"]')?.style.getPropertyValue('--se-progression')).toBe('8%')
+    expect(container.querySelector('[style*="width"]')).toBeNull()
     expect(screen.getByLabelText('Adresse (numéro et rue)')).toHaveValue(ADRESSE)
     expect(screen.getByLabelText('Immeuble en copropriété')).toBeChecked()
     expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
@@ -135,6 +149,7 @@ describe('ouverture et parcours', () => {
     const lien = await screen.findByRole('link', { name: TC.document.telecharger })
     expect(lien).toHaveAttribute('href', 'blob:constat-exemple')
     expect(lien).toHaveAttribute('download', NOM_FICHIER_CONSTAT_DDE)
+    expect(screen.getByText(T.fin.pret)).toBeInTheDocument()
     expect(simul.remplir).toHaveBeenCalledTimes(1)
     expect(simul.remplir).toHaveBeenCalledWith(
       expect.objectContaining({ origin: 'voisin', me: 'A', s_adr: ADRESSE, s_type: 'copro', syn_nom: CABINET, syn_adr: ADRESSE_CABINET, a_nom: 'Camille Exemple' }),
@@ -172,6 +187,18 @@ describe('ouverture et parcours', () => {
     expect(alerte.textContent).toContain('« Le sinistre : Adresse (numéro et rue) »')
     expect(alerte.textContent).toContain(`« ${ETAPES[2].titre} : Nom et prénom »`)
     expect(alerte.textContent).not.toMatch(/s_adr|a_nom/)
+  })
+
+  it('écran quitté pendant la création du document : aucune adresse locale n’est créée (rien ne resterait à libérer)', async () => {
+    let finir: (resultat: { octets: Uint8Array; coupes: string[] }) => void = () => undefined
+    simul.remplir.mockReturnValue(new Promise((ok) => { finir = ok }))
+    const { unmount } = reprendreAuRecap({}, null)
+    fireEvent.click(screen.getByRole('button', { name: T.fin.creer }))
+    unmount()
+    finir({ octets: new Uint8Array([37, 80, 68, 70]), coupes: [] })
+    await new Promise((ok) => setTimeout(ok, 0))
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    expect(journal).toEqual([])
   })
 
   it('création impossible : texte fixe à l’écran, rien dans la console', async () => {
@@ -214,17 +241,90 @@ describe('ouverture et parcours', () => {
 })
 
 describe('constat en cours', () => {
-  it('la preuve est enregistrée dans le brouillon dès l’ouverture', () => {
-    rendre({ preuve: PREUVE })
+  it('la preuve est enregistrée dans le brouillon dès l’ouverture ; sans réponse, l’accueil n’annonce aucun constat en cours', () => {
+    const { unmount } = rendre({ preuve: PREUVE })
     expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
+    unmount()
+    rendre({ preuve: PREUVE })
+    expect(screen.queryByRole('button', { name: T.accueil.reprendre })).toBeNull()
+    expect(screen.queryByText(T.accueil.enCours)).toBeNull()
+  })
+
+  it('preuve reçue sur un constat déjà commencé : ajoutée sans changer la date de dernière modification', () => {
+    const debut = Date.now() - 5 * JOUR
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN, a_nom: 'Camille Exemple' } }, debut)
+    rendre({ preuve: PREUVE })
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.preuve).toBe(PREUVE)
+    expect(brouillon?.modifieLe).toBe(debut)
+    expect(brouillon?.valeurs.a_nom).toBe('Camille Exemple')
+  })
+
+  it('appareil plein (trois constats d’autres QR codes) : une ouverture sans réponse n’écrit rien et ne retire aucun constat', () => {
+    for (const lettre of ['c', 'd', 'e']) enregistrerBrouillonConstatDde({ jeton: lettre.repeat(32), etape: 1, valeurs: { ...VOISIN, a_nom: 'Voisin Fictif' } })
+    const avant = clesOutil()
+    rendre({ preuve: PREUVE })
+    expect(clesOutil()).toEqual(avant)
+    expect(lireBrouillonConstatDde(JETON)).toBeNull()
+    // La preuve sert quand même : une réponse donnée l'enregistre avec le constat.
+    choisirOrigine('voisin')
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
+  })
+
+  it('stockage plein (écriture refusée) : une ouverture sans réponse ne retire aucun constat', () => {
+    for (const lettre of ['c', 'd']) enregistrerBrouillonConstatDde({ jeton: lettre.repeat(32), etape: 1, valeurs: { ...VOISIN, a_nom: 'Voisin Fictif' } })
+    const avant = clesOutil()
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+    rendre({ preuve: PREUVE })
+    expect(clesOutil()).toEqual(avant)
+    expect(journal).toEqual([])
+  })
+
+  it('lien d’invitation du brouillon gardé quand une réponse change', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN }, preuve: PREUVE, lien: LIEN })
+    rendre()
+    fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Camille Exemple' } })
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.valeurs.a_nom).toBe('Camille Exemple')
+    expect(brouillon?.lien).toEqual(LIEN)
+    expect(brouillon?.preuve).toBe(PREUVE)
+  })
+
+  it('« Effacer mes réponses » oublie la preuve gardée avec le constat effacé', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN }, preuve: PREUVE })
+    rendre()
+    fireEvent.click(screen.getByRole('button', { name: TC.effacement.bouton }))
+    fireEvent.click(screen.getByRole('button', { name: TC.effacement.confirmer }))
+    choisirOrigine('voisin')
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBeNull()
+  })
+
+  it('questions de confirmation : le focus va à la question, puis revient au bouton qui l’a ouverte', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN, a_nom: 'Camille Exemple' } })
+    rendre()
+    choisirOrigine('chezmoi')
+    const nouveau = screen.getByRole('group', { name: T.nouveau.titre })
+    expect(nouveau).toHaveFocus()
+    expect(nouveau).toHaveAccessibleDescription(T.nouveau.question)
+    fireEvent.click(screen.getByRole('button', { name: T.nouveau.annuler }))
+    expect(screen.getByRole('button', { name: ORIGINES_SIGNALEAU.chezmoi.titre })).toHaveFocus()
+    // « Effacer mes réponses », depuis l'accueil puis depuis une étape.
+    for (const ecran of ['accueil', 'etape'] as const) {
+      if (ecran === 'etape') fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+      fireEvent.click(screen.getByRole('button', { name: TC.effacement.bouton }))
+      expect(screen.getByRole('group', { name: TC.effacement.question })).toHaveFocus()
+      fireEvent.click(screen.getByRole('button', { name: TC.effacement.annuler }))
+      expect(screen.getByRole('button', { name: TC.effacement.bouton })).toHaveFocus()
+    }
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.a_nom).toBe('Camille Exemple')
   })
 
   it('autre origine choisie avec un constat en cours : confirmation ; un nouveau constat repart des réponses de départ et garde la preuve', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...VOISIN, s_adr: ADRESSE, s_type: 'copro', a_nom: 'Camille Exemple' }, preuve: PREUVE })
     rendre()
     choisirOrigine('communes')
-    const question = screen.getByRole('heading', { name: T.nouveau.titre })
-    expect(question).toHaveFocus()
+    expect(screen.getByRole('group', { name: T.nouveau.titre })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: T.nouveau.commencer }))
     const etapes = etapesSignalEau({ origin: 'communes', me: 'A' })
     expect(screen.getByRole('heading', { name: etapes[0].titre })).toHaveFocus()
@@ -260,6 +360,8 @@ describe('constat en cours', () => {
     expect(screen.getByRole('heading', { name: `${T.accueil.titre} ${T.accueil.titreAccent}` })).toHaveFocus()
     choisirOrigine('voisin')
     expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
+    // La preuve du dépôt qui vient d'être fait sur cette page reste.
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
   })
 })
 
@@ -333,6 +435,27 @@ describe('textes', () => {
 
   it('le cabinet « gère l’immeuble » : « syndic » ne reste que dans « syndic ou gérant »', () => {
     for (const t of TOUS) for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant/i)
+  })
+
+  it('les écrans Signal’Eau ne prennent leurs textes que dans TEXTES_SIGNALEAU : les gardes valent pour tous ceux affichés', () => {
+    const dossier = join(process.cwd(), 'components/vitfixsignal/signaleau')
+    const ecrans = readdirSync(dossier).filter((nom) => nom.endsWith('.tsx'))
+    expect(ecrans.length).toBeGreaterThanOrEqual(4)
+    for (const nom of ecrans) expect(readFileSync(join(dossier, nom), 'utf8'), nom).not.toContain('TEXTES_CONSTAT_DDE')
+    // Zone de signature reprise de l'ancien outil : elle affiche les textes de T.signature.
+    expect(T.signature).toBe(TC.signature)
+  })
+
+  it('mention du logo propre à Signal’Eau : le rôle de fournisseur de l’outil, rien sur le remplissage, la signature ou la copie', () => {
+    expect(T.entete.mentionLogo).toBe('Outil mis à disposition par {cabinet}, qui gère l’immeuble. Son logo ne vaut ni accord ni avis sur ce que vous déclarez.')
+  })
+
+  it('ni « rien n’a été envoyé », ni négation sur ce que fait le cabinet : vrai aussi quand un lien ou un devis part', () => {
+    for (const t of TOUS) {
+      expect(t).not.toMatch(/rien n[’']a été envoyé|rien n[’']est envoyé|n[’']envoie rien\s*[:.]/)
+      expect(t).not.toMatch(/ne (le )?remplit pas|ne (le )?signe pas|n[’']en reçoit pas copie|ne voit pas/)
+    }
+    expect(T.fin.pret).toBe('Le document est prêt, sur votre téléphone.')
   })
 
   it('« {cabinet} ne voit pas ce que vous écrivez » : reformulé, vrai aussi quand il est invité par un lien', () => {

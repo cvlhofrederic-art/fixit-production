@@ -19,7 +19,6 @@ import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr
 import { remplir } from '@/lib/coproprietaire/textes'
 import { preuveConstatEncoreValide } from '@/lib/vitfixsignal/constat-dde/liens'
 import { NOM_FICHIER_CONSTAT_DDE, type SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
-import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
 import { partieResident, type EtapeSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { remplirSignalEau } from '@/lib/vitfixsignal/signaleau/pdf'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
@@ -58,18 +57,28 @@ export interface PropsFinSignalEauQr {
 export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom, preuve, lienActif }: Readonly<PropsFinSignalEauQr>) {
   const [doc, setDoc] = useState<EtatDocument>({ etat: 'attente' })
   const url = useRef<string | null>(null)
+  // Écran quitté : une création encore en cours ne fait plus d'adresse locale (elle ne serait jamais libérée).
+  const demonte = useRef(false)
   // Le document créé ne survit pas à l'écran qui l'a créé.
-  useEffect(() => () => liberer(url), [])
+  useEffect(() => {
+    demonte.current = false
+    return () => {
+      demonte.current = true
+      liberer(url)
+    }
+  }, [])
 
   const creer = async (signe: boolean) => {
     liberer(url)
     setDoc({ etat: 'creation' })
     try {
       const { octets, coupes } = await remplirSignalEau(valeurs, signe ? signatures : {})
+      if (demonte.current) return
       url.current = URL.createObjectURL(new Blob([octets as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }))
       setDoc({ etat: 'pret', url: url.current, coupes, signe })
     } catch (e) {
       // Texte fixe à l'écran ; l'erreur (un code, jamais une valeur saisie) n'est ni affichée ni journalisée.
+      if (demonte.current) return
       setDoc({ etat: 'erreur', cause: e instanceof Error && e.message === 'modele_indisponible' ? 'modele' : 'creation', signe })
     }
   }
@@ -84,9 +93,9 @@ export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom
 
   return (
     <>
-      <h3>{TC.document.titre}</h3>
+      <h3>{T.document.titre}</h3>
       <div className={styles.card}>
-        <p>{TC.document.intro}</p>
+        <p>{T.document.intro}</p>
         <div className={styles.stack}>
           <button type="button" className={parEspaces(styles.btn, styles.primary)} disabled={enCreation} onClick={() => { void creer(true) }}>
             {T.fin.creer}
@@ -96,22 +105,22 @@ export default function FinSignalEauQr({ etapes, valeurs, signatures, cabinetNom
           </button>
         </div>
         <div className={styles.stack} aria-live="polite">
-          {enCreation && <p role="status" className={styles.muted}>{TC.document.enCours}</p>}
+          {enCreation && <p role="status" className={styles.muted}>{T.document.enCours}</p>}
           {doc.etat === 'erreur' && (
             <div role="alert" className={parEspaces(styles.box, styles.red)}>
-              <p>{doc.cause === 'modele' ? TC.erreurs.modele : TC.erreurs.creation}</p>
+              <p>{doc.cause === 'modele' ? T.erreurs.modele : T.erreurs.creation}</p>
               <button type="button" className={parEspaces(styles.btn, styles.ghost, styles.petit)} onClick={() => { void creer(doc.signe) }}>
-                {TC.erreurs.reessayer}
+                {T.erreurs.reessayer}
               </button>
             </div>
           )}
           {doc.etat === 'pret' && (
             <>
-              <p role="status" className={parEspaces(styles.box, styles.ok)}>{doc.signe ? TC.document.pret : T.fin.pretSansSignature}</p>
-              {coupes !== '' && <p role="alert" className={parEspaces(styles.box, styles.warn)}>{remplir(TC.document.coupes, { liste: coupes })}</p>}
-              <a className={parEspaces(styles.btn, styles.primary)} href={doc.url} download={NOM_FICHIER_CONSTAT_DDE}>{TC.document.telecharger}</a>
-              <p>{remplir(TC.document.transmettre, { cabinet: cabinetNom })}</p>
-              <p><b>{TC.document.apresTransmission}</b></p>
+              <p role="status" className={parEspaces(styles.box, styles.ok)}>{doc.signe ? T.fin.pret : T.fin.pretSansSignature}</p>
+              {coupes !== '' && <p role="alert" className={parEspaces(styles.box, styles.warn)}>{remplir(T.document.coupes, { liste: coupes })}</p>}
+              <a className={parEspaces(styles.btn, styles.primary)} href={doc.url} download={NOM_FICHIER_CONSTAT_DDE}>{T.document.telecharger}</a>
+              <p>{remplir(T.document.transmettre, { cabinet: cabinetNom })}</p>
+              <p><b>{T.document.apresTransmission}</b></p>
             </>
           )}
         </div>

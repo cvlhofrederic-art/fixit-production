@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  DUREE_CONSTAT_DDE_JOURS, NB_MAX_CONSTATS_DDE, PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, effacerConstatDde,
-  enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime,
+  DUREE_CONSTAT_DDE_JOURS, NB_MAX_CONSTATS_DDE, PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, constatDdeCommence,
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, garderPreuveConstatDde, lireBrouillonConstatDde,
+  purgerConstatDdePerime,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 
 // Enregistrement local des réponses du constat (relecture du 07/12/2026, corrections du 08/12/2026) : clés hors du miroir
@@ -250,5 +251,50 @@ describe('constat dégât des eaux : enregistrement local', () => {
     expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: VALEURS }, T0)).toBe(false)
     expect(enregistrerEtapeConstatDde(JETON, 2, T0)).toBe(false)
     pose.mockRestore()
+  })
+})
+
+// Plan Signal'Eau du 09/12/2026, tâche 12, correction du 10/12/2026 : la preuve de signalement est gardée dès l'ouverture
+// de l'outil, mais un brouillon sans réponse n'est pas un constat commencé, et il ne prend jamais la place d'un autre.
+describe('constat Signal’Eau : preuve gardée à l’ouverture, constat commencé', () => {
+  const COMMENCE = { origin: 'voisin', me: 'A', s_adr: '12 rue Fictive' }
+
+  it('constat commencé : la preuve s’ajoute sans changer la date de modification, les réponses, l’étape ni le lien', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, lien: LIEN }, T0)
+    expect(garderPreuveConstatDde(JETON, PREUVE, { s_adr: 'Autre adresse' }, T0 + JOUR)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN))
+  })
+
+  it('aucun constat pour ce QR code : brouillon sans réponse créé (réponses de départ, étape 0, sans lien), non « commencé »', () => {
+    expect(garderPreuveConstatDde(JETON, PREUVE, { s_adr: '12 rue Fictive' }, T0)).toBe(true)
+    expect(lireBrouillonConstatDde(JETON, T0)).toEqual(complet(JETON, 0, T0, { s_adr: '12 rue Fictive' }, PREUVE, null))
+    expect(constatDdeCommence(JETON, T0)).toBe(false)
+  })
+
+  it(`${NB_MAX_CONSTATS_DDE} constats d’autres QR codes déjà sur l’appareil : rien n’est écrit, aucun n’est retiré`, () => {
+    const autres = ['c', 'd', 'e'].map((l) => l.repeat(32))
+    autres.forEach((j, i) => enregistrerBrouillonConstatDde({ jeton: j, etape: 1, valeurs: COMMENCE }, T0 + i))
+    const avant = clesOutil()
+    expect(garderPreuveConstatDde(JETON, PREUVE, {}, T0 + JOUR)).toBe(false)
+    expect(clesOutil()).toEqual(avant)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toBeNull()
+  })
+
+  it('stockage plein (écriture refusée) : faux, sans exception, aucun constat retiré', () => {
+    const autres = ['c', 'd'].map((l) => l.repeat(32))
+    autres.forEach((j, i) => enregistrerBrouillonConstatDde({ jeton: j, etape: 1, valeurs: COMMENCE }, T0 + i))
+    const avant = clesOutil()
+    const ecrire = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+    expect(garderPreuveConstatDde(JETON, PREUVE, {}, T0 + JOUR)).toBe(false)
+    ecrire.mockRestore()
+    expect(clesOutil()).toEqual(avant)
+  })
+
+  it('constat commencé = une origine choisie ; ni un brouillon sans origine, ni l’absence de constat', () => {
+    expect(constatDdeCommence(JETON, T0)).toBe(false)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: { s_adr: '12 rue Fictive', origin: '' }, preuve: PREUVE }, T0)
+    expect(constatDdeCommence(JETON, T0)).toBe(false)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, T0)
+    expect(constatDdeCommence(JETON, T0)).toBe(true)
   })
 })

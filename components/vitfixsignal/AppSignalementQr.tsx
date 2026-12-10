@@ -48,7 +48,7 @@ import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
 import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
-import { effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { constatDdeCommence, effacerConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
 
 /** Message de la carte « Copropriété » selon l'état de la géolocalisation ; '' pendant la demande au navigateur. */
@@ -105,12 +105,13 @@ export default function AppSignalementQr({
   const [preuveConstat, setPreuveConstat] = useState<string | null>(null)
   const constatPropose = constatDde !== null && langue === 'fr'
   // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
-  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il en reste un
-  // pour ce QR code, la page propose de le reprendre. Aucune autre page du site ne fait cette purge.
+  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il reste un
+  // constat commencé (origine choisie) pour ce QR code, la page propose de le reprendre — un brouillon qui ne garde que
+  // la preuve de signalement n'en est pas un. Aucune autre page du site ne fait cette purge.
   useEffect(() => {
     purgerConstatDdePerime()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture du stockage de l'appareil, absent au rendu serveur
-    setConstatEnCours(constatPropose && lireBrouillonConstatDde(jeton) !== null)
+    setConstatEnCours(constatPropose && constatDdeCommence(jeton))
   }, [constatPropose, jeton])
 
   const enHaut = () => {
@@ -152,7 +153,7 @@ export default function AppSignalementQr({
             habillage={{ couleurPrincipale: constatDde.couleurPrincipale, couleurAccent: constatDde.couleurAccent }}
             lienActif={constatDde.lien}
             retour={confirmation ? 'confirmation' : 'signalement'}
-            onRetour={() => { setConstatOuvert(false); setConstatEnCours(lireBrouillonConstatDde(jeton) !== null); enHaut() }}
+            onRetour={() => { setConstatOuvert(false); setConstatEnCours(constatDdeCommence(jeton)); enHaut() }}
             onEfface={() => setConstatEnCours(false)}
           />
         )}

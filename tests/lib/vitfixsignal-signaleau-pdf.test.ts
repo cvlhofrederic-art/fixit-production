@@ -195,6 +195,18 @@ describe('constat Signal’Eau : adresse du sinistre (addrSinistre)', () => {
       .toEqual(texte('s_adr', 'adresse', '12 rue Fictive, 75000 Paris, 69000 Lyon'))
   })
 
+  it('code postal et ville comparés par mots entiers, jamais par morceau de mot', () => {
+    // « Paris » n'est pas écrit dans « Parisienne », ni « 75000 » dans « 175000 » : rien n'est retiré.
+    expect(adresse({ s_adr: '12 avenue Parisienne, BP 75000', s_cp: '75000', s_ville: 'Paris' }))
+      .toEqual(texte('s_adr', 'adresse', '12 avenue Parisienne, BP 75000, 75000 Paris'))
+    expect(adresse({ s_adr: '3 rue Fictive 175000', s_cp: '75000' })).toEqual(texte('s_adr', 'adresse', '3 rue Fictive 175000, 75000'))
+    // Ville en plusieurs mots, après une virgule : écrite en entier, elle n'est pas répétée.
+    const entiere = '5 rue Fictive, 93200 Saint-Denis'
+    expect(adresse({ s_adr: entiere, s_cp: '93200', s_ville: 'saint-denis' })).toEqual(texte('s_adr', 'adresse', entiere))
+    expect(adresse({ s_adr: '5 rue Fictive 13100 Aix en Provence', s_cp: '13100', s_ville: 'Aix-en-Provence' }))
+      .toEqual(texte('s_adr', 'adresse', '5 rue Fictive 13100 Aix en Provence, 13100 Aix-en-Provence'))
+  })
+
   it('« même adresse que le sinistre » : l’adresse d’une partie est celle du sinistre ; sinon la sienne', () => {
     const v: ValeursSignalEau = { s_adr: '12 rue Fictive, 75000 Paris', a_meme: true, a_adr: 'non retenue', b_adr: '7 rue Fictive' }
     const plan = planSignalEau(v)

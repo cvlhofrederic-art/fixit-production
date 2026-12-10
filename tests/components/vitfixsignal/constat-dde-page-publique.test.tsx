@@ -12,6 +12,8 @@
 //   - réponses gardées sur l'appareil, hors du préfixe « fixit_ », un constat par QR code ; « Effacer mes réponses » ne
 //     laisse aucune clé pour ce QR code ; 30 jours après la dernière modification : retirées à l'ouverture de la page ;
 //   - le titre de l'outil reçoit le focus à son ouverture ;
+//   - la preuve de signalement rendue au dépôt est gardée avec le constat dès l'ouverture de l'outil ; sans réponse, ce
+//     n'est pas un constat en cours : la page ne propose pas de le reprendre (correction du 10/12/2026) ;
 // Depuis le plan Signal'Eau du 09/12/2026 (tâche 12), l'outil ouvert est celui des écrans Signal'Eau : accueil
 // « D'où vient l'eau ? », puis les étapes de lib/vitfixsignal/signaleau/modele.ts (origine « De chez un voisin » ici).
 //   - le logo du cabinet ne reste au-dessus de l'outil que s'il l'a accordé, avec la mention sur son rôle ;
@@ -54,6 +56,12 @@ type Appel = { url: string; init?: RequestInit }
 let appels: Appel[] = []
 const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status, headers: { 'content-type': 'application/json' } })
 const REPONSE_OK = { signalement: { id: 'b1c2d3e4-0000-4000-8000-000000000000', numero: 'B1C2D3E4', creeLe: '2026-12-07T14:05:00.000Z', emailEnvoye: true } }
+/** Preuve de signalement de forme valable (sa signature n'est vérifiée que par le serveur). */
+const PREUVE = `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaaaaaaaaaaa.4102444800.${'a'.repeat(64)}`
+/** Réponse du serveur au dépôt ; certains tests y ajoutent la preuve du constat. */
+let reponseDepot: object = REPONSE_OK
+/** Constat commencé (origine choisie) : seul un constat commencé est proposé à la reprise. */
+const COMMENCE = { origin: 'voisin', me: 'A' }
 
 const xhr = vi.fn()
 const balise = vi.fn(() => true)
@@ -63,6 +71,7 @@ let journal: unknown[][] = []
 beforeEach(() => {
   appels = []
   journal = []
+  reponseDepot = REPONSE_OK
   localStorage.clear()
   sessionStorage.clear()
   oublierModeleConstatDde()
@@ -70,7 +79,7 @@ beforeEach(() => {
     appels.push({ url, init })
     if (url === CHEMIN_MODELE_CONSTAT_DDE) return new Response(MODELE.buffer.slice(MODELE.byteOffset, MODELE.byteOffset + MODELE.byteLength) as ArrayBuffer)
     if (url.startsWith('/api/vitfixsignal/similaires')) return json({ semblables: [] })
-    return json(REPONSE_OK)
+    return json(reponseDepot)
   }))
   vi.stubGlobal('XMLHttpRequest', xhr)
   Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: balise })
@@ -234,7 +243,7 @@ describe('rien n’est envoyé', () => {
     const [blob] = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0] as [Blob]
     expect(blob.type).toBe('application/pdf')
     expect(blob.size).toBeGreaterThan(MODELE.byteLength)
-    expect(screen.getByText(T.document.pret)).toBeInTheDocument()
+    expect(screen.getByText(TS.fin.pret)).toBeInTheDocument()
     expect(screen.getByText(/C’est vous qui le transmettez : à votre assureur, à l’autre partie, et à Cabinet Exemple/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: T.effacement.bouton })).toBeInTheDocument()
 
@@ -372,6 +381,46 @@ describe('enregistrement sur l’appareil et effacement', () => {
     expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
   }, 120_000)
 
+  it('dépôt qui porte une preuve : l’outil la garde sur l’appareil dès son ouverture ; sans réponse, aucune carte de reprise ensuite', async () => {
+    reponseDepot = { ...REPONSE_OK, constatDde: { preuve: PREUVE } }
+    const { unmount } = rendre()
+    await signaler()
+    await ouvrirOutil()
+    // Chaîne serveur → page → outil → appareil : la preuve rendue au dépôt est dans le brouillon, sans aucune réponse.
+    const garde = JSON.parse(localStorage.getItem(CLE_BROUILLON_CONSTAT_DDE) ?? '{}')
+    expect(garde.preuve).toBe(PREUVE)
+    expect(garde.valeurs.origin).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: T.aide.retour }))
+    fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
+    await screen.findAllByRole('heading', { name: tq.titre })
+    expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
+    // Page rouverte : toujours pas de carte ; la preuve reste gardée.
+    unmount()
+    rendre()
+    await screen.findAllByRole('heading', { name: tq.titre })
+    expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
+    expect(clesOutil()).toEqual([CLE_BROUILLON_CONSTAT_DDE])
+  }, 60_000)
+
+  it('« Effacer mes réponses » dans l’outil, puis retour et réouverture : la carte de reprise ne revient pas', async () => {
+    reponseDepot = { ...REPONSE_OK, constatDde: { preuve: PREUVE } }
+    rendre()
+    await signaler()
+    await ouvrirOutil()
+    await commencer()
+    fireEvent.change(screen.getByLabelText('Date du sinistre'), { target: { value: '2026-12-01' } })
+    fireEvent.click(screen.getByRole('button', { name: T.effacement.bouton }))
+    fireEvent.click(screen.getByRole('button', { name: T.effacement.confirmer }))
+    expect(clesOutil()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: T.aide.retour }))
+    await ouvrirOutil()
+    expect(screen.queryByRole('button', { name: TS.accueil.reprendre })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: T.aide.retour }))
+    fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
+    await screen.findAllByRole('heading', { name: tq.titre })
+    expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
+  }, 60_000)
+
   it('constat resté en cours : la page du QR code propose de le reprendre ou de l’effacer', async () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { s_adr: COPRO.adresse, origin: 'voisin', me: 'A', a_nom: 'Camille Exemple' } })
     rendre()
@@ -386,7 +435,7 @@ describe('enregistrement sur l’appareil et effacement', () => {
   }, 60_000)
 
   it('reprendre le constat puis revenir : le signalement en cours de saisie n’est pas perdu, et rien n’est demandé au serveur', async () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { a_nom: 'Camille Exemple' } })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
     rendre()
     await screen.findByRole('heading', { name: T.reprise.titre })
     await waitFor(() => expect(appelsModele()).toHaveLength(1))
@@ -407,8 +456,8 @@ describe('enregistrement sur l’appareil et effacement', () => {
 
   it('« Effacer mes réponses » depuis la page du QR code : plus aucune clé pour ce QR code, la carte disparaît ; le constat d’un autre immeuble reste', async () => {
     const AUTRE = 'e'.repeat(32)
-    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 1, valeurs: { a_nom: 'Voisin Fictif' } })
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { a_nom: 'Camille Exemple' } })
+    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 1, valeurs: { ...COMMENCE, a_nom: 'Voisin Fictif' } })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
     rendre()
     await screen.findByRole('heading', { name: T.reprise.titre })
     fireEvent.click(screen.getByRole('button', { name: T.reprise.effacer }))
@@ -418,7 +467,7 @@ describe('enregistrement sur l’appareil et effacement', () => {
   })
 
   it('appareil qui refuse l’effacement : la carte reste, la personne est prévenue', async () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { a_nom: 'Camille Exemple' } })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
     rendre()
     await screen.findByRole('heading', { name: T.reprise.titre })
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('refus', 'SecurityError') })
@@ -430,8 +479,8 @@ describe('enregistrement sur l’appareil et effacement', () => {
   })
 
   it('plus de 30 jours après la dernière modification : retiré à l’ouverture de la page (constats des autres QR codes compris), même si le cabinet a désactivé la proposition', async () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { a_nom: 'Camille Exemple' } }, Date.now() - 31 * JOUR)
-    enregistrerBrouillonConstatDde({ jeton: 'd'.repeat(32), etape: 2, valeurs: { a_nom: 'Voisin Fictif' } }, Date.now() - 40 * JOUR)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } }, Date.now() - 31 * JOUR)
+    enregistrerBrouillonConstatDde({ jeton: 'd'.repeat(32), etape: 2, valeurs: { ...COMMENCE, a_nom: 'Voisin Fictif' } }, Date.now() - 40 * JOUR)
     expect(clesOutil()).toHaveLength(2)
     rendre({ constat: null })
     await waitFor(() => expect(clesOutil()).toEqual([]))
@@ -439,13 +488,13 @@ describe('enregistrement sur l’appareil et effacement', () => {
   })
 
   it('constat récent mais proposition désactivée, ou commencé depuis un autre QR code : pas de carte de reprise', async () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { a_nom: 'Camille Exemple' } })
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
     const { unmount } = rendre({ constat: null })
     await screen.findAllByRole('heading', { name: tq.titre })
     expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
     unmount()
     localStorage.clear()
-    enregistrerBrouillonConstatDde({ jeton: 'f'.repeat(32), etape: 2, valeurs: { a_nom: 'Camille Exemple' } })
+    enregistrerBrouillonConstatDde({ jeton: 'f'.repeat(32), etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
     rendre()
     await screen.findAllByRole('heading', { name: tq.titre })
     expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
@@ -459,7 +508,7 @@ describe('logo du cabinet sur la page du constat', () => {
     await ouvrirOutil()
     expect(screen.getByRole('img', { name: 'Cabinet Exemple' })).toBeInTheDocument()
     const mention = container.querySelector('[data-mention-logo]')
-    expect(mention?.textContent).toBe('Outil mis à disposition par Cabinet Exemple, qui gère l’immeuble. Cabinet Exemple ne remplit pas le constat, ne le vérifie pas, ne le signe pas et n’en reçoit pas copie. Son logo ne vaut ni accord ni avis sur les causes du sinistre.')
+    expect(mention?.textContent).toBe('Outil mis à disposition par Cabinet Exemple, qui gère l’immeuble. Son logo ne vaut ni accord ni avis sur ce que vous déclarez.')
   }, 60_000)
 
   it('sans accord : pas de logo au-dessus de l’outil (ni mention) ; il revient avec la page de signalement', async () => {

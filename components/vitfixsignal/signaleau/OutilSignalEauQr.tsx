@@ -11,17 +11,20 @@
 //     résident ;
 //   - réponses gardées sur l'appareil seulement (stockage.ts), un constat par QR code, 30 jours au plus après la
 //     dernière MODIFICATION d'une réponse ; la preuve de signalement y est enregistrée dès l'ouverture, sans changer
-//     cette date ; « Effacer mes réponses » à chaque étape ; les signatures restent dans la page ouverte ;
+//     cette date, et sans prendre la place d'un autre constat ; tant qu'aucune origine n'est choisie, ce n'est pas un
+//     constat en cours ; « Effacer mes réponses » à chaque étape ; les signatures restent dans la page ouverte ;
 //   - réponses de départ limitées à l'adresse de l'immeuble, « immeuble en copropriété », nom et adresse du cabinet ;
 //     changer d'origine repart de ces réponses (choisirOrigineSignalEau) ;
 //   - titres, libellés et options rappelés depuis etapesSignalEau(valeurs) à chaque changement de réponse ;
-//   - focus sur le titre de l'écran à l'ouverture et à chaque changement d'étape ; une étiquette par champ ;
+//   - focus sur le titre de l'écran à l'ouverture et à chaque changement d'étape ; sur la question d'une confirmation
+//     (effacer, constat déjà en cours) quand elle s'ouvre, puis sur le bouton qui l'a ouverte quand elle se ferme sans
+//     suite ; une étiquette par champ ;
 //   - aucune valeur saisie dans la console, un message d'erreur ou un attribut ; la mention sur le rôle du cabinet
 //     accompagne son logo (affiché par la page) en tête de chaque écran.
-// Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts). Textes : textes.ts (tâche 12)
-// et ceux de l'ancien outil (constat-dde/textes.ts), propositions à relire.
+// Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts). Textes : textes.ts seulement
+// (tâche 12, ceux de l'ancien outil compris), propositions à relire.
 
-import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
@@ -34,10 +37,10 @@ import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
 import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import {
-  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, lireBrouillonConstatDde,
+  effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, garderPreuveConstatDde, lireBrouillonConstatDde,
   type LienBrouillonConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
-import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
+import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
   ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesSignalEau, partieAutre, valeursInitialesSignalEau,
   type OrigineSignalEau, type PartieSignalEau, type ValeursSignalEau,
@@ -114,28 +117,30 @@ export default function OutilSignalEauQr({
   const [effacement, setEffacement] = useState<Effacement>('repos')
   // Compteur des effacements : le titre de l'accueil reprend le focus après chacun (le bouton cliqué a disparu).
   const [effacements, setEffacements] = useState(0)
+  // Preuve gardée avec le constat (reprise sans nouveau signalement) ; oubliée avec lui par « Effacer mes réponses ».
+  const [preuveGardee, setPreuveGardee] = useState<string | null>(() => brouillon?.preuve ?? null)
   // Lien d'invitation de l'autre partie (tâche 13) : gardé tel quel à chaque enregistrement, oublié avec le constat.
   const lien = useRef<LienBrouillonConstatDde | null>(brouillon?.lien ?? null)
   const titre = useRef<HTMLHeadingElement | null>(null)
-  const titreNouveau = useRef<HTMLHeadingElement | null>(null)
+  // Questions de confirmation et boutons qui les ouvrent (focus à l'ouverture, puis au retour).
+  const questionNouveau = useRef<HTMLDivElement | null>(null)
+  const questionEffacer = useRef<HTMLDivElement | null>(null)
+  const boutonEffacer = useRef<HTMLButtonElement | null>(null)
+  const boutonsOrigine = useRef<Partial<Record<OrigineSignalEau, HTMLButtonElement | null>>>({})
+  // Bouton à qui rendre le focus après le prochain affichage (confirmation fermée sans suite).
+  const rendreFocus = useRef<'effacer' | OrigineSignalEau | null>(null)
   const etapes = useMemo(() => etapesSignalEau(valeurs), [valeurs])
   // Preuve du dépôt qui vient d'être fait ; sinon celle gardée avec le constat (repris sans nouveau signalement).
-  const preuve = preuveRecue ?? brouillon?.preuve ?? null
+  const preuve = preuveRecue ?? preuveGardee
   const origine = estOrigine(valeurs.origin) ? valeurs.origin : null
 
   // La preuve reçue est gardée avec le constat dès l'ouverture (la reprise en aura besoin), sans changer la date de
-  // dernière modification d'un constat déjà commencé : seule une réponse modifiée la repousse.
+  // dernière modification d'un constat déjà commencé : seule une réponse modifiée la repousse. Sans constat, un
+  // brouillon sans réponse la garde s'il reste de la place (jamais à la place d'un autre constat) ; il n'est pas
+  // annoncé comme constat en cours. Refusée (place, stockage) : la preuve sert quand même dans la page ouverte.
   useEffect(() => {
     if (preuveRecue === null) return
-    const garde = lireBrouillonConstatDde(jeton)
-    if (garde?.preuve === preuveRecue) return
-    enregistrerBrouillonConstatDde(
-      {
-        jeton, etape: garde?.etape ?? 0, preuve: preuveRecue, lien: garde?.lien ?? null,
-        valeurs: garde?.valeurs ?? valeursInitialesSignalEau({ adresseImmeuble, cabinetNom, cabinetAdresse }),
-      },
-      garde?.modifieLe ?? Date.now(),
-    )
+    garderPreuveConstatDde(jeton, preuveRecue, valeursInitialesSignalEau({ adresseImmeuble, cabinetNom, cabinetAdresse }))
   }, [jeton, preuveRecue, adresseImmeuble, cabinetNom, cabinetAdresse])
 
   // Le titre de l'écran reçoit le focus à l'ouverture et à chaque changement d'écran ou d'étape (lecteurs d'écran,
@@ -144,8 +149,19 @@ export default function OutilSignalEauQr({
     titre.current?.focus()
   }, [ecran, etape, effacements])
   useEffect(() => {
-    if (nouveau) titreNouveau.current?.focus()
+    if (nouveau) questionNouveau.current?.focus()
   }, [nouveau])
+  useEffect(() => {
+    if (effacement === 'question') questionEffacer.current?.focus()
+  }, [effacement])
+  // Confirmation fermée sans suite : le focus revient au bouton qui l'avait ouverte (sinon il tomberait sur la page).
+  useEffect(() => {
+    const cible = rendreFocus.current
+    if (cible === null) return
+    rendreFocus.current = null
+    if (cible === 'effacer') boutonEffacer.current?.focus()
+    else boutonsOrigine.current[cible]?.focus()
+  }, [effacement, nouveau])
 
   const enHaut = () => window.scrollTo({ top: 0 })
   // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle).
@@ -214,21 +230,27 @@ export default function OutilSignalEauQr({
     setStockageRefuse(false)
     setEffacement(complet ? 'fait' : 'incomplet')
     setEffacements((n) => n + 1)
+    setPreuveGardee(null)
     onEfface()
     enHaut()
   }
 
   const bouton = (variante: string) => parEspaces(styles.btn, variante)
+  const annulerEffacement = () => {
+    rendreFocus.current = 'effacer'
+    setEffacement('repos')
+  }
+  // La question reçoit le focus à son ouverture : son texte est lu, sans annonce en double.
   const blocEffacement = effacement === 'question' ? (
-    <div role="alert" className={parEspaces(styles.box, styles.warn)}>
-      <p>{TC.effacement.question}</p>
+    <div ref={questionEffacer} tabIndex={-1} role="group" aria-labelledby={`${idBase}-effacer`} className={parEspaces(styles.box, styles.warn)}>
+      <p id={`${idBase}-effacer`}>{T.effacement.question}</p>
       <div className={styles.row2}>
-        <button type="button" className={bouton(styles.danger)} onClick={effacer}>{TC.effacement.confirmer}</button>
-        <button type="button" className={bouton(styles.ghost)} onClick={() => setEffacement('repos')}>{TC.effacement.annuler}</button>
+        <button type="button" className={bouton(styles.danger)} onClick={effacer}>{T.effacement.confirmer}</button>
+        <button type="button" className={bouton(styles.ghost)} onClick={annulerEffacement}>{T.effacement.annuler}</button>
       </div>
     </div>
   ) : (
-    <button type="button" className={parEspaces(styles.link, styles.del)} onClick={() => setEffacement('question')}>{TC.effacement.bouton}</button>
+    <button ref={boutonEffacer} type="button" className={parEspaces(styles.link, styles.del)} onClick={() => setEffacement('question')}>{T.effacement.bouton}</button>
   )
 
   const enTete = (
@@ -242,10 +264,10 @@ export default function OutilSignalEauQr({
   // Le logo du cabinet est au-dessus de l'outil (page) : la mention sur son rôle l'accompagne sur chaque écran.
   const annonces = (
     <>
-      {logoAffiche && <p data-mention-logo className={styles.mention}>{remplir(TC.aide.mentionLogo, jetons)}</p>}
-      {effacement === 'fait' && <p role="status" className={parEspaces(styles.box, styles.ok)}>{TC.effacement.fait}</p>}
-      {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{TC.effacement.incomplet}</p>}
-      {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{TC.erreurs.enregistrement}</p>}
+      {logoAffiche && <p data-mention-logo className={styles.mention}>{remplir(T.entete.mentionLogo, jetons)}</p>}
+      {effacement === 'fait' && <p role="status" className={parEspaces(styles.box, styles.ok)}>{T.effacement.fait}</p>}
+      {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{T.effacement.incomplet}</p>}
+      {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{T.erreurs.enregistrement}</p>}
     </>
   )
 
@@ -261,12 +283,12 @@ export default function OutilSignalEauQr({
   )
 
   if (ecran === 'accueil') {
-    const preRempli = remplir(adresseImmeuble.trim() ? TC.aide.preRempli.immeubleEtCabinet : TC.aide.preRempli.cabinetSeul, jetons)
+    const preRempli = remplir(adresseImmeuble.trim() ? T.aide.preRempli.immeubleEtCabinet : T.aide.preRempli.cabinetSeul, jetons)
     const dateSinistre = typeof valeurs.s_date === 'string' && valeurs.s_date ? dateFrSignalEau(valeurs.s_date) : ''
     return racine(
       <>
         <button type="button" className={parEspaces(styles.link, styles.back)} onClick={onRetour}>
-          <span aria-hidden="true">‹ </span>{retour === 'confirmation' ? TC.aide.retour : TC.aide.retourSignalement}
+          <span aria-hidden="true">‹ </span>{retour === 'confirmation' ? T.aide.retour : T.aide.retourSignalement}
         </button>
         <div className={styles.hero}>
           {GOUTTE}
@@ -289,18 +311,31 @@ export default function OutilSignalEauQr({
         <h3>{T.accueil.origineTitre}</h3>
         <div className={styles.origin}>
           {ORDRE_ORIGINES.map((k) => (
-            <button key={k} type="button" onClick={() => choisirOrigine(k)}>{ICONES[k]}{ORIGINES_SIGNALEAU[k].titre}</button>
+            <button
+              key={k} type="button" onClick={() => choisirOrigine(k)}
+              ref={(element) => { boutonsOrigine.current[k] = element }}
+            >
+              {ICONES[k]}{ORIGINES_SIGNALEAU[k].titre}
+            </button>
           ))}
         </div>
         {nouveau && (
-          <div className={parEspaces(styles.card, styles.acc)} role="group" aria-labelledby={`${idBase}-nouveau`}>
-            <h3 ref={titreNouveau} tabIndex={-1} id={`${idBase}-nouveau`}>{T.nouveau.titre}</h3>
-            <p className={styles.sub}>{T.nouveau.question}</p>
+          <div
+            ref={questionNouveau} tabIndex={-1} role="group" aria-labelledby={`${idBase}-nouveau`}
+            aria-describedby={`${idBase}-nouveau-question`} className={parEspaces(styles.card, styles.acc)}
+          >
+            <h3 id={`${idBase}-nouveau`}>{T.nouveau.titre}</h3>
+            <p id={`${idBase}-nouveau-question`} className={styles.sub}>{T.nouveau.question}</p>
             <div className={styles.stack}>
               <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape)}>{T.nouveau.continuer}</button>
               <button type="button" className={bouton(styles.ghost)} onClick={() => demarrer(nouveau)}>{T.nouveau.commencer}</button>
               <p className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
-              <button type="button" className={bouton(styles.ghost)} onClick={() => setNouveau(null)}>{T.nouveau.annuler}</button>
+              <button
+                type="button" className={bouton(styles.ghost)}
+                onClick={() => { rendreFocus.current = nouveau; setNouveau(null) }}
+              >
+                {T.nouveau.annuler}
+              </button>
             </div>
           </div>
         )}
@@ -310,7 +345,7 @@ export default function OutilSignalEauQr({
             {section.paragraphes.map((p) => <p key={p}>{remplir(p, { ...jetons, preRempli })}</p>)}
           </div>
         ))}
-        <p className={styles.foot}>{remplir(TC.aide.mentionFinale, jetons)}</p>
+        <p className={styles.foot}>{remplir(T.aide.mentionFinale, jetons)}</p>
       </>,
     )
   }
@@ -326,8 +361,8 @@ export default function OutilSignalEauQr({
   const barre = (
     <div className={styles.bar}>
       <div className={parEspaces(styles.barIn, derniere && styles.seul)}>
-        <button type="button" className={bouton(styles.ghost)} onClick={() => (etape === 0 ? allerAccueil() : allerEtape(etape - 1))}>{TC.etapes.precedent}</button>
-        {!derniere && <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape + 1)}>{TC.etapes.suivant}</button>}
+        <button type="button" className={bouton(styles.ghost)} onClick={() => (etape === 0 ? allerAccueil() : allerEtape(etape - 1))}>{T.etapes.precedent}</button>
+        {!derniere && <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(etape + 1)}>{T.etapes.suivant}</button>}
       </div>
     </div>
   )
@@ -349,13 +384,15 @@ export default function OutilSignalEauQr({
           ))}
         </ol>
       </nav>
-      <div className={styles.progress} aria-hidden="true"><i style={{ width: `${Math.round(((etape + 1) / etapes.length) * 100)}%` }} /></div>
+      <div className={styles.progress} aria-hidden="true" style={{ '--se-progression': `${Math.round(((etape + 1) / etapes.length) * 100)}%` } as CSSProperties}>
+        <i />
+      </div>
       <div className={styles.stephead}>
-        <span>{remplir(TC.etapes.progression, { n: etape + 1, total: etapes.length })}</span>
+        <span>{remplir(T.etapes.progression, { n: etape + 1, total: etapes.length })}</span>
         {courante.partie && <span className={parEspaces(styles.pill, courante.partie === 'B' && styles.b)} aria-hidden="true">{courante.partie}</span>}
       </div>
       <h2 ref={titre} tabIndex={-1}>{courante.titre}</h2>
-      {(courante.sousTitre || etape === 0) && <p className={styles.sub}>{courante.sousTitre ?? TC.etapes.facultatif}</p>}
+      {(courante.sousTitre || etape === 0) && <p className={styles.sub}>{courante.sousTitre ?? T.etapes.facultatif}</p>}
       {etape === premiereAutre && (
         <div className={parEspaces(styles.card, styles.acc)}>
           <p className={styles.small}>{remplir(T.etapes.autrePartie, { qui })}</p>
@@ -369,7 +406,7 @@ export default function OutilSignalEauQr({
       </div>
       {courante.cle === 'sign' && (
         <>
-          <p className={parEspaces(styles.small, styles.muted)}>{TC.signature.aide}</p>
+          <p className={parEspaces(styles.small, styles.muted)}>{T.signature.aide}</p>
           {(['A', 'B'] as const).map((partie) => (
             <div key={partie} className={styles.sigbox}>
               <SignatureConstatDdeQr

@@ -30,16 +30,27 @@ function joindre(separateur: string, ...morceaux: readonly Reponse[]): Reponse {
   return { texte: ecrits.map((m) => m.texte).join(separateur), cle: ecrits[0]?.cle ?? '' }
 }
 
-/** Texte comparé sans casse ni espaces en trop. */
-const comparable = (texte: string): string => texte.toLocaleLowerCase('fr').split(/\s+/).filter(Boolean).join(' ')
+/** Mots d'un texte, sans casse ; la ponctuation sépare, le trait d'union et l'apostrophe restent dans le mot. */
+const mots = (texte: string): string[] => texte.toLocaleLowerCase('fr').split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean)
+
+/** `morceau` (un ou plusieurs mots) est écrit dans `texte`, par mots entiers et à la suite. */
+function motsEcrits(texte: readonly string[], morceau: string): boolean {
+  const cherches = mots(morceau)
+  if (cherches.length === 0) return false
+  for (let i = 0; i + cherches.length <= texte.length; i++) {
+    if (cherches.every((m, j) => texte[i + j] === m)) return true
+  }
+  return false
+}
 
 /**
- * Code postal (et ville, s'il y en a une) déjà écrits dans « numéro et rue » : c'est l'adresse entière de l'immeuble,
- * pré-remplie là (tâche 12). Le code postal est exigé : une ville seule peut être le nom de la rue (« rue de Paris »).
+ * Code postal (et ville, s'il y en a une) déjà écrits dans « numéro et rue », par mots entiers : c'est l'adresse
+ * entière de l'immeuble, pré-remplie là (tâche 12). Le code postal est exigé : une ville seule peut être le nom de la
+ * rue (« rue de Paris »).
  */
 function cpVilleDejaEcrits(rue: string, cp: string, ville: string): boolean {
-  const r = comparable(rue)
-  return cp !== '' && r.includes(comparable(cp)) && (ville === '' || r.includes(comparable(ville)))
+  const r = mots(rue)
+  return cp !== '' && motsEcrits(r, cp) && (ville === '' || motsEcrits(r, ville))
 }
 
 /**

@@ -12,13 +12,12 @@ import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
-import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
   champVisibleSignalEau, type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
-const TS = TEXTES_CONSTAT_DDE.signature
+const TS = T.signature
 const DATE_ISO = /^(\d{4})-(\d{2})-(\d{2})/
 
 /** Date « aaaa-mm-jj » en « jj/mm/aaaa » (v2 `fr`) ; autre texte rendu tel quel. */

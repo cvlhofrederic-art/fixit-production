@@ -10,12 +10,17 @@
 //   - « {cabinet} ne voit pas ce que vous écrivez » est reformulé : le cabinet voit les réponses quand le résident l'invite
 //     par un lien à remplir sa partie (parties communes) ; l'information due (RGPD, art. 13) doit le dire ;
 //   - ni le nom de la convention entre assureurs, ni seuil en euros ; {cabinet} est le nom du cabinet, jamais une personne.
+// Les textes de l'ancien outil affichés par ces écrans passent tous par ici (aide, etapes, signature, effacement,
+// document, erreurs) : les gardes du test valent pour eux aussi, et les écrans n'importent rien d'autre. Écrits pour
+// l'ancien outil, deux ne tenaient plus quand un lien ou un devis part (correction du 10/12/2026) : la mention du logo
+// (« {cabinet} ne remplit pas le constat, ne le signe pas et n'en reçoit pas copie ») et « rien n'a été envoyé ».
 // Pas de texte de l'écran « guide » de la v2 (délais affirmatifs, convention nommée), ni de ses modes déclaration et
 // contestation, ni de son rappel d'agenda.
 
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 
-const AIDE = TEXTES_CONSTAT_DDE.aide
+const TC = TEXTES_CONSTAT_DDE
+const AIDE = TC.aide
 const TITRE_OUTIL = 'L’outil de constat'
 const ANCIEN_OUTIL = AIDE.sections.find((s) => s.titre === TITRE_OUTIL)
 
@@ -23,7 +28,22 @@ export const TEXTES_SIGNALEAU = {
   /** À la place du lien et du devis, quand la page n'a pas de preuve de signalement valable (absente ou expirée). */
   sansPreuve: 'Pour faire remplir l’autre partie ou demander un devis, déposez d’abord votre signalement sur cette page.',
   /** En-tête de l'outil (v2). */
-  entete: { nom: 'Constat amiable', complement: 'dégât des eaux' },
+  entete: {
+    nom: 'Constat amiable',
+    complement: 'dégât des eaux',
+    /**
+     * Accompagne le logo du cabinet (au-dessus de l'outil, sur la page) : son seul rôle de fournisseur de l'outil. Rien
+     * sur le remplissage, la signature ou la copie, que le lien de l'autre partie rend possibles.
+     */
+    mentionLogo: 'Outil mis à disposition par {cabinet}, qui gère l’immeuble. Son logo ne vaut ni accord ni avis sur ce que vous déclarez.',
+  },
+  /** Ancien outil : retour à la page, pré-remplissage annoncé, mention de bas de page. */
+  aide: {
+    retour: AIDE.retour,
+    retourSignalement: AIDE.retourSignalement,
+    preRempli: AIDE.preRempli,
+    mentionFinale: AIDE.mentionFinale,
+  },
   /** Écran d'accueil : « D'où vient l'eau ? » (v2). */
   accueil: {
     titre: 'Dégât des eaux :',
@@ -70,8 +90,13 @@ export const TEXTES_SIGNALEAU = {
       ],
     },
   ],
-  /** Étapes des questions. */
+  /** Étapes des questions (navigation de l'ancien outil, puis textes de la v2). */
   etapes: {
+    progression: TC.etapes.progression,
+    precedent: TC.etapes.precedent,
+    suivant: TC.etapes.suivant,
+    retirerReponse: TC.etapes.retirerReponse,
+    facultatif: TC.etapes.facultatif,
     navigation: 'Étapes du constat',
     aller: 'Aller à l’étape {n} : {titre}',
     /** Première étape de l'autre partie (v2 : carte « Partager le constat », sans le partage, qui vient avec le lien). */
@@ -84,6 +109,8 @@ export const TEXTES_SIGNALEAU = {
     /** Texte libre qui commence par une image collée (data URL) : refusé par les routes des liens. */
     imageRefusee: 'Ce champ n’accepte que du texte : une image ne peut pas y être collée.',
   },
+  /** Zones de signature (SignatureConstatDdeQr, reprise de l'ancien outil, affiche ces textes-là). */
+  signature: TC.signature,
   /** Sous chaque zone de signature, selon l'origine (v2) ; chacun trace la sienne. */
   signatures: {
     voisin: { A: 'Vous signez ici.', B: 'Votre voisin signe ici.' },
@@ -96,10 +123,24 @@ export const TEXTES_SIGNALEAU = {
     vide: 'Rien de renseigné.',
     oui: 'Oui',
   },
+  effacement: TC.effacement,
+  /** Document : textes de l'ancien outil, sauf « prêt » (fin.pret). */
+  document: {
+    titre: TC.document.titre,
+    intro: TC.document.intro,
+    enCours: TC.document.enCours,
+    telecharger: TC.document.telecharger,
+    coupes: TC.document.coupes,
+    transmettre: TC.document.transmettre,
+    apresTransmission: TC.document.apresTransmission,
+  },
+  erreurs: TC.erreurs,
   /** Fin du récapitulatif : le document. */
   fin: {
     creer: 'Créer le PDF',
     imprimer: 'Imprimer pour signer à la main',
+    /** Ancien outil : « … rien n'a été envoyé », faux quand un lien ou un devis est parti. */
+    pret: 'Le document est prêt, sur votre téléphone.',
     pretSansSignature: 'Le document est prêt, sans signature : imprimez-le, puis chaque partie le signe à la main.',
     /** Réponse coupée dont la question n'est plus à l'écran (réponses changées depuis) : jamais son identifiant. */
     coupeSansTitre: 'une réponse',

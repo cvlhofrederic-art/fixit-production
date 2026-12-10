@@ -96,9 +96,10 @@
   line-height: 1.25;
   color: var(--se-principale-fonce);
 }
-/* Titres qui reçoivent le focus par programme (changement d'écran), jamais par la touche Tab. */
+/* Titres et questions de confirmation qui reçoivent le focus par programme, jamais par la touche Tab. */
 .app h2:focus,
-.app h3:focus {
+.app h3:focus,
+.app [role='group'][tabindex='-1']:focus {
   outline: none;
 }
 .app h3 {
@@ -413,6 +414,8 @@
 }
 .progress i {
   display: block;
+  /* Avancement posé par l'écran en variable (--se-progression), jamais en largeur écrite dans la page. */
+  width: var(--se-progression, 0%);
   height: 100%;
   background: var(--se-accent);
   transition: width 0.25s;

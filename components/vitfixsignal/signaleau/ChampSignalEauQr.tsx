@@ -13,13 +13,12 @@
 import type { MouseEvent } from 'react'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { TEXTE_REPONSE_MAX } from '@/lib/vitfixsignal/constat-dde/liens'
-import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import type { ChampSignalEau, ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
 export type ValeurSignalEau = ValeursSignalEau[string]
 
-const RETIRER = TEXTES_CONSTAT_DDE.etapes.retirerReponse
+const RETIRER = T.etapes.retirerReponse
 
 export interface PropsChampSignalEauQr {
   champ: ChampSignalEau
