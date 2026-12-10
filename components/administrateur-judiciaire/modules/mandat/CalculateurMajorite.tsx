@@ -6,18 +6,26 @@ import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import {
   MAJORITES_AG,
   calculerMajoriteAG,
+  membresSaisisCoherents,
+  type ResultatMajorite,
   type TypeMajorite,
 } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 
-/** Champs saisis du calculateur (chaînes brutes des inputs numériques). */
-export type ChampVoteCalculateur = 'pour' | 'contre' | 'abstention' | 'membresPour'
+/**
+ * Champs saisis du calculateur (chaînes brutes des inputs numériques). membresSyndicat (nombre total de copropriétaires)
+ * et membresVotants (présents, représentés ou votants par correspondance) : décision du 02/12/2026, #927 · 2, réponse A.
+ */
+export type ChampVoteCalculateur = 'pour' | 'contre' | 'abstention' | 'membresPour' | 'membresSyndicat' | 'membresVotants'
 
 export type SaisieVoteCalculateur = Record<ChampVoteCalculateur, string>
 
 export interface CalculateurMajoriteProps {
   /** Tantièmes totaux de la copropriété (10 000 par défaut). */
   voixTotales?: number
-  /** Nombre de copropriétaires enregistrés, peut-être moins que le syndicat (0 par défaut, affiché « ? »). */
+  /**
+   * Nombre de fiches de copropriétaires enregistrés (0 par défaut, affiché « ? ») ; une fiche ne vaut pas un membre, le
+   * syndicat peut compter plus ou moins de membres que de fiches (décision du 08/12/2026).
+   */
   membresTotaux?: number
   /** Origine des chiffres, ajoutée au sous-titre. */
   source?: string
@@ -28,6 +36,27 @@ const SAISIE_VIDE: SaisieVoteCalculateur = {
   contre: '',
   abstention: '',
   membresPour: '',
+  membresSyndicat: '',
+  membresVotants: '',
+}
+
+/**
+ * Affiché sous les champs de l'art. 26 quand les nombres de copropriétaires saisis sont incohérents (#927 · 2 A ; total
+ * d'au moins un copropriétaire : relecture de la branche). Paragraphe à part : typographie du module (espaces insécables).
+ */
+export const TEXTE_MEMBRES_INCOHERENTS =
+  'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total\u00A0; le total compte au moins un copropriétaire et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
+
+/**
+ * Pastille du résultat. « À vérifier » (ambre) : art. 26 sans nombre total, quand les deux tiers des voix sont atteints
+ * avec au moins un copropriétaire pour, qu'ils aient ou non la majorité des fiches enregistrées (aVerifier ; L. 1965
+ * art. 26, al. 1 : majorité des membres du syndicat ; une fiche ne vaut pas un membre, décision du 08/12/2026 ; voir
+ * majorites-ag.ts).
+ */
+function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: string; texte: string } {
+  if (adopte) return { kind: 'sage', texte: 'Adoptée' }
+  if (aVerifier) return { kind: 'amber', texte: 'À vérifier' }
+  return { kind: 'rust', texte: 'Rejetée' }
 }
 
 /**
@@ -35,26 +64,58 @@ const SAISIE_VIDE: SaisieVoteCalculateur = {
  * qu'une fois des voix « pour » ou « contre » saisies ; le nombre de copropriétaires pour n'est demandé qu'en art. 26.
  *
  * Décision du 30/11/2026 (questions produit, F20) : les passerelles affichées suivent la règle du module des résolutions
- * (majorites-ag.ts, resolutions-ag.ts). Le calculateur ne demande ni la nature de la décision ni le nombre de membres
- * présents, représentés ou ayant voté par correspondance, et ne reçoit que les copropriétaires enregistrés : sous le tiers
- * (art. 25-1) et une fois le tiers des voix atteint (art. 26-1), le texte énonce la condition au lieu de conclure.
+ * (majorites-ag.ts, resolutions-ag.ts). Sans les données de la décision suivante, le calculateur ne connaît ni la nature
+ * de la décision ni le nombre de membres présents, représentés ou ayant voté par correspondance, et ne reçoit que les
+ * copropriétaires enregistrés : sous le tiers (art. 25-1) et une fois le tiers des voix atteint (art. 26-1), le texte
+ * énonce la condition au lieu de conclure.
+ *
+ * Décision du 02/12/2026 (page « Décisions du 30/11 », point #927 · 2, réponse A) : en art. 25, la case « Travaux du f de
+ * l'art. 25 » (L. 1965 art. 25-1, al. 2) ; en art. 26, le nombre total de copropriétaires (membres du syndicat, base de
+ * la majorité en nombre de l'art. 26) et celui des présents, représentés ou votants par correspondance (base de la moitié
+ * de l'art. 26-1). Avec eux, le calculateur conclut (règles dans majorites-ag.ts). Champs vides et case non cochée par
+ * défaut : comportement de F20, sauf le résultat de l'art. 26. Le total n'est pas pré-rempli avec le nombre de fiches des
+ * copropriétaires enregistrés (`membresTotaux`), plus ou moins nombreuses que les membres du syndicat (une fiche ne vaut
+ * pas un membre : décision du 08/12/2026). Nombres incohérents (membresSaisisCoherents) : le total et les présents sont
+ * ignorés, et un message le dit.
+ *
+ * Contrôle juridique de la branche (L. 1965 art. 26, al. 1) : sans total, la majorité des seuls copropriétaires
+ * enregistrés ne vaut pas celle des membres du syndicat ; l'art. 26 n'affiche plus « Adoptée » sur eux, mais « À
+ * vérifier » et la condition, jusqu'à la saisie du total (règle la plus prudente, soumise au référent métier).
+ * Décision du 08/12/2026 (vérification de droit) : une fiche ne vaut pas un membre (une personne à plusieurs lots, une
+ * indivision ont plusieurs fiches) ; sans total, « Rejetée » seulement sous les deux tiers des voix ou sans copropriétaire
+ * pour, « À vérifier » dès les deux tiers, et le résultat n'affiche plus le nombre de fiches comme un nombre de membres.
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),
     [saisie, setSaisie] = useState<SaisieVoteCalculateur>(SAISIE_VIDE),
+    [travauxArt25f, setTravauxArt25f] = useState(false),
     nombre = (champ: ChampVoteCalculateur) => Number(String(saisie[champ]).replace(',', '.')) || 0,
+    /** Champ facultatif : null s'il est vide, sinon le nombre lu (NaN si illisible, refusé par membresSaisisCoherents). */
+    nombreOuVide = (champ: ChampVoteCalculateur) => (saisie[champ].trim() === '' ? null : Number(saisie[champ].replace(',', '.'))),
+    membresSaisis = {
+      membresPour: nombre('membresPour'),
+      membresSyndicat: nombreOuVide('membresSyndicat'),
+      membresVotants: nombreOuVide('membresVotants'),
+    },
+    membresIncoherents = majorite === 'art26' && !membresSaisisCoherents(membresSaisis),
+    membresSyndicat = membresIncoherents ? null : membresSaisis.membresSyndicat,
     resultat = calculerMajoriteAG(
       {
         voixTotales,
-        membresTotaux,
-        membresEnregistres: true,
+        membresTotaux: membresSyndicat ?? membresTotaux,
+        membresEnregistres: membresSyndicat === null,
         pour: nombre('pour'),
         contre: nombre('contre'),
         abstention: nombre('abstention'),
         membresPour: nombre('membresPour'),
       },
       majorite,
+      {
+        travauxArt25f,
+        membresVotants: membresIncoherents ? null : membresSaisis.membresVotants,
+      },
     ),
+    pastille = pastilleResultat(resultat),
     voteSaisi = saisie.pour !== '' || saisie.contre !== '',
     champVoix = (champ: ChampVoteCalculateur, libelle: string) => (
       <label
@@ -123,7 +184,35 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
         {champVoix('contre', 'Voix contre')}
         {champVoix('abstention', 'Abstentions')}
         {majorite === 'art26' && champVoix('membresPour', 'Copropriétaires pour (nombre)')}
+        {majorite === 'art26' && champVoix('membresSyndicat', 'Copropriétaires au total (nombre)')}
+        {majorite === 'art26' && champVoix('membresVotants', 'Présents, représentés ou votants par correspondance (nombre)')}
       </div>
+      {majorite === 'art25' && (
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            marginTop: 10,
+            cursor: 'pointer',
+          }}
+        >
+          <input type="checkbox" checked={travauxArt25f} onChange={(evenement) => setTravauxArt25f(evenement.target.checked)} />
+          {"Travaux du f de l'art. 25"}
+        </label>
+      )}
+      {membresIncoherents && (
+        <p
+          style={{
+            fontSize: 12,
+            color: 'var(--rust-700)',
+            margin: '8px 0 0',
+          }}
+        >
+          {TEXTE_MEMBRES_INCOHERENTS}
+        </p>
+      )}
       <p
         style={{
           fontSize: 12,
@@ -143,8 +232,8 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
             background: 'var(--paper)',
           }}
         >
-          <Pill kind={resultat.adopte ? 'sage' : 'rust'} noDot>
-            {resultat.adopte ? 'Adoptée' : 'Rejetée'}
+          <Pill kind={pastille.kind} noDot>
+            {pastille.texte}
           </Pill>
           <span
             style={{
