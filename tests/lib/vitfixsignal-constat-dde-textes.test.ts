@@ -60,10 +60,12 @@ describe('constat dégât des eaux : textes', () => {
   it('le cabinet « gère l’immeuble » : jamais « syndic de l’immeuble » (il peut être administrateur provisoire)', () => {
     expect(T.aide.mentionLogo.startsWith('Outil mis à disposition par {cabinet}, qui gère l’immeuble. ')).toBe(true)
     expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('et {cabinet}, qui gère l’immeuble, si les parties communes sont concernées.')
-    // « syndic » ne reste que là où c'est la rubrique du modèle : « syndic ou gérant », rubrique « syndic ».
+    // « syndic » ne reste que là où c'est la rubrique du modèle : « syndic ou gérant », rubrique « syndic » ; et, dans
+    // le réglage du cabinet, le rôle de l'autre partie invitée par le lien (« du voisin ou du syndic », phrase imposée par
+    // la tâche 8 du plan Signal'Eau du 09/12/2026), distinct du service du cabinet.
     for (const t of TOUS) expect(t).not.toMatch(/syndic de l[’']immeuble/i)
     for (const t of feuilles(T)) {
-      for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant|rubrique « syndic »/i)
+      for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant|rubrique « syndic »|^Les réponses du voisin ou du syndic sont gardées par le service du cabinet /i)
     }
   })
 
@@ -87,6 +89,6 @@ describe('constat dégât des eaux : textes', () => {
 
   it('les seuls jetons à remplir sont connus', () => {
     const jetons = new Set(TOUS.flatMap((t) => t.match(/\{[a-zA-Z]+\}/g) ?? []))
-    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{total}'])
+    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{ratio}', '{total}'])
   })
 })

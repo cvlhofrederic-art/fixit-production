@@ -3,21 +3,41 @@
 // Écran du super admin (fenêtre « Constat dégât des eaux » de la vue Cabinets) : lecture et écriture du réglage par
 // GET et PUT /api/vitfixsignal/cabinets/[id]/constat-dde (cookies de session, jamais en cache). Un échec rend un code,
 // jamais une exception ; une réponse dont la forme n'est pas celle attendue est un échec « serveur ».
-// Ces appels sont ceux de l'ESPACE du cabinet. L'outil de constat de la page publique, lui, n'appelle jamais le serveur.
+// Ces appels sont ceux de l'ESPACE du cabinet ; l'outil de constat de la page publique ne s'en sert pas.
+// Plan Signal'Eau du 09/12/2026 (tâche 8) : l'état envoyé porte aussi les couleurs de l'outil et le lien d'invitation ;
+// deux refus propres à ce réglage : couleur_illisible (400, contraste refusé par le serveur) et migration_requise (409,
+// fonction du 09/12/2026 absente alors que des couleurs ou le lien sont demandés).
 
 import { URL_API_QR, codeDepuisReponseQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
 import { FORMAT_COULEUR_SIGNALEAU, type ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 
+/** Codes d'échec : ceux de toutes les routes, et les deux refus propres au réglage des couleurs et du lien. */
+export type CodeReglageConstatDdeQr = CodeErreurQr | 'couleur_illisible' | 'migration_requise'
+
 export type ResultatReglageConstatDdeQr =
   | { ok: true; reglage: ReglageConstatDdeQr; langue: 'fr' | 'pt'; modifie: boolean }
-  | { ok: false; code: CodeErreurQr }
+  | { ok: false; code: CodeReglageConstatDdeQr }
 
-/** État complet demandé ; accordEcrit : l'accord écrit du cabinet est déclaré (exigé pour activer). */
+/**
+ * État complet demandé ; accordEcrit : l'accord écrit du cabinet est déclaré (exigé pour activer). Couleurs en
+ * « #rrggbb » minuscules ou null (couleur de l'outil) ; lien : le résident peut inviter l'autre partie.
+ */
 export interface SaisieReglageConstatDdeQr {
   active: boolean
   logo: boolean
   adresse: string
   accordEcrit: boolean
+  couleurPrincipale: string | null
+  couleurAccent: string | null
+  lien: boolean
+}
+
+/** Code d'une réponse en échec : les deux refus propres à ce réglage, sinon le code commun. */
+function codeEchec(status: number, corps: unknown): CodeReglageConstatDdeQr {
+  const erreur = corps && typeof corps === 'object' ? (corps as { error?: unknown }).error : undefined
+  if (status === 400 && erreur === 'couleur_illisible') return 'couleur_illisible'
+  if (status === 409 && erreur === 'migration_requise') return 'migration_requise'
+  return codeDepuisReponseQr(status, corps)
 }
 
 const dateOuNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
@@ -45,7 +65,7 @@ async function appeler(fetchImpl: typeof fetch, cabinetId: string, init: Request
     return { ok: false, code: 'reseau' }
   }
   const corps: unknown = await reponse.json().catch(() => null)
-  if (!reponse.ok) return { ok: false, code: codeDepuisReponseQr(reponse.status, corps) }
+  if (!reponse.ok) return { ok: false, code: codeEchec(reponse.status, corps) }
   const c = (corps && typeof corps === 'object' ? corps : {}) as Record<string, unknown>
   const reglage = reglageDepuisCorps(c.reglage)
   if (!reglage) return { ok: false, code: 'serveur' }

@@ -13,6 +13,7 @@ import {
 import { validerDomaineCabinetQr } from './vitfixsignal/gestionnaires'
 import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './vitfixsignal/logo'
 import { ADRESSE_CONSTAT_DDE_MAX, adresseConstatDdeValideQr } from './vitfixsignal/constat-dde/reglage'
+import { normaliserCouleurQr } from './vitfixsignal/constat-dde/couleurs'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
@@ -704,17 +705,37 @@ export const logoCabinetQrSchema = z.strictObject({
     .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'PNG en base64 attendu'),
 })
 
+// Couleur de l'outil Signal'Eau réglée par un cabinet (plan du 09/12/2026, tâche 8) : « #rgb » ou « #rrggbb », en
+// capitales ou non, rendue en « #rrggbb » minuscules (seule forme acceptée par la base) ; null : couleur par défaut de
+// l'outil. Le contraste est contrôlé ensuite par la route (refus distinct : 400 couleur_illisible).
+const couleurConstatDdeQrSchema = z.string().max(16).nullable().transform((v, ctx) => {
+  if (v === null) return null
+  const couleur = normaliserCouleurQr(v)
+  if (couleur === null) {
+    ctx.addIssue({ code: 'custom', message: 'couleur « #rrggbb » attendue' })
+    return z.NEVER
+  }
+  return couleur
+})
+
 // Constat amiable dégât des eaux (décision du 07/12/2026), super admin : réglage complet d'un cabinet. Activer exige
 // l'adresse du cabinet et la déclaration de son accord écrit ; l'adresse tient sur une ligne (10 à 200 caractères).
+// Tâche 8 du plan Signal'Eau : couleurs de l'outil et lien d'invitation de l'autre partie, les trois ensemble ou aucun
+// (absents : seul le réglage du 07/12/2026 est écrit, couleurs et lien inchangés).
 export const constatDdeCabinetQrSchema = z.strictObject({
   active: z.boolean(),
   logo: z.boolean(),
   adresse: z.string().max(ADRESSE_CONSTAT_DDE_MAX + 20).transform((v) => v.trim()),
   accordEcrit: z.boolean().optional().default(false),
+  couleurPrincipale: couleurConstatDdeQrSchema.optional(),
+  couleurAccent: couleurConstatDdeQrSchema.optional(),
+  lien: z.boolean().optional(),
 }).superRefine((v, ctx) => {
   if (!adresseConstatDdeValideQr(v.adresse)) ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse sur une ligne, de 10 à 200 caractères' })
   if (v.active && v.adresse === '') ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse requise pour activer' })
   if (v.active && !v.accordEcrit) ctx.addIssue({ code: 'custom', path: ['accordEcrit'], message: 'accord écrit du cabinet requis pour activer' })
+  const habillage = [v.couleurPrincipale, v.couleurAccent, v.lien].filter((x) => x !== undefined)
+  if (habillage.length !== 0 && habillage.length !== 3) ctx.addIssue({ code: 'custom', path: ['lien'], message: 'couleurs et lien ensemble, ou aucun' })
 })
 
 // P1-R23 : rattachement définitif ; doublon avec le cabinet (RG-08) refusé sauf confirmation (probable) ou « Ce n'est

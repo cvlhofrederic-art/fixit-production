@@ -18,9 +18,9 @@ describe('réglage du constat dégât des eaux : appels du navigateur', () => {
     expect(f).toHaveBeenCalledWith(`/api/vitfixsignal/cabinets/${K1}/constat-dde`, { cache: 'no-store', credentials: 'same-origin', method: 'GET' })
   })
 
-  it('écriture : PUT de l’état complet', async () => {
+  it('écriture : PUT de l’état complet, couleurs et lien compris (tâche 8)', async () => {
     const f = vi.fn(async () => json({ reglage: REGLAGE, modifie: true }))
-    const saisie = { active: true, logo: false, adresse: REGLAGE.adresse, accordEcrit: true }
+    const saisie = { active: true, logo: false, adresse: REGLAGE.adresse, accordEcrit: true, couleurPrincipale: '#1565c0', couleurAccent: null, lien: true }
     expect(await reglerConstatDdeQr(K1, saisie, f as unknown as typeof fetch)).toEqual({ ok: true, reglage: REGLAGE, langue: 'fr', modifie: true })
     expect(f).toHaveBeenCalledWith(`/api/vitfixsignal/cabinets/${K1}/constat-dde`, {
       cache: 'no-store', credentials: 'same-origin', method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saisie),
@@ -36,6 +36,19 @@ describe('réglage du constat dégât des eaux : appels du navigateur', () => {
     [500, { error: 'serveur' }, 'serveur'],
   ])('réponse %i : code %s', async (status, corps, code) => {
     expect(await chargerReglageConstatDdeQr(K1, (async () => json(corps, status)) as unknown as typeof fetch)).toEqual({ ok: false, code })
+  })
+
+  it.each([
+    // Tâche 8 : couleur refusée par le contrôle du contraste du serveur ; fonction du 09/12/2026 absente.
+    [400, { error: 'couleur_illisible' }, 'couleur_illisible'],
+    [409, { error: 'migration_requise' }, 'migration_requise'],
+    // Les autres réponses gardent leur code commun.
+    [409, { error: 'a_reverifier' }, 'a_reverifier'],
+    [400, { error: 'migration_requise' }, 'invalide'],
+    [409, { error: 'couleur_illisible' }, 'invalide'],
+  ])('écriture, réponse %i %j : code %s', async (status, corps, code) => {
+    const saisie = { active: false, logo: false, adresse: '', accordEcrit: false, couleurPrincipale: '#ffff00', couleurAccent: null, lien: false }
+    expect(await reglerConstatDdeQr(K1, saisie, (async () => json(corps, status)) as unknown as typeof fetch)).toEqual({ ok: false, code })
   })
 
   it('réseau coupé : code reseau, jamais d’exception ; réponse d’une autre forme : serveur', async () => {

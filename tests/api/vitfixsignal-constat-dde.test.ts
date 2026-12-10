@@ -9,6 +9,8 @@
 // Plan Signal'Eau du 09/12/2026, tâche 3 : le réglage lu porte aussi les couleurs de l'outil et le lien d'invitation
 // (migration 20261209) ; colonnes absentes → couleurs par défaut (null) et pas de lien, repli journalisé une fois et
 // retenu dix minutes (aucun essai voué à l'échec à chaque page).
+// Tâche 8 : le PUT écrit aussi les couleurs et le lien (signalements_qr_regler_constat_signaleau_cabinet, simulée ici),
+// contraste revérifié par le serveur ; sa réponse rend ce que la base a enregistré, couleurs et lien compris.
 // Cabinets « cabinet-exemple », adresses fictives.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -39,7 +41,9 @@ const COLONNES_SIGNALEAU = ['constat_dde_couleur_principale', 'constat_dde_coule
 const SANS_HABILLAGE = { couleurPrincipale: null, couleurAccent: null, lien: false, lienLe: null }
 const ADRESSE = '1 place Fictive, 75000 Paris'
 const FONCTION = 'signalements_qr_regler_constat_dde_cabinet'
+const FONCTION_SIGNALEAU = 'signalements_qr_regler_constat_signaleau_cabinet'
 const DATE = '2026-12-07T10:00:00+00:00'
+const DATE_LIEN = '2026-12-09T10:00:00+00:00'
 
 const cabinet = (id: string) => {
   const ligne = baseQr.table('signalements_qr_cabinets').find((c) => c.id === id)
@@ -74,6 +78,20 @@ beforeEach(() => {
     Object.assign(ligne, { constat_dde_active_le: active, constat_dde_logo_le: logo, constat_dde_adresse: adresse })
     if (champs.length > 0) baseQr.table('signalements_qr_journal').push({ cabinet_id: a.p_cabinet, action: 'cabinet.modifie', champs })
     return { data: { active_le: active, logo_le: logo, adresse, modifie: champs.length > 0 } }
+  }
+  // Fonction du 09/12/2026, même réduction : couleur '' ou null = défaut, contrainte « #rrggbb » minuscules (23514),
+  // date du lien gardée tant qu'il reste actif.
+  baseQr.etat.fonctions[FONCTION_SIGNALEAU] = (a) => {
+    const ligne = baseQr.table('signalements_qr_cabinets').find((c) => c.id === a.p_cabinet)
+    if (!ligne) return { error: { code: 'P0001', message: 'a_reverifier' } }
+    const principale = String(a.p_couleur_principale ?? '').trim() || null
+    const accent = String(a.p_couleur_accent ?? '').trim() || null
+    if ([principale, accent].some((c) => c !== null && !/^#[0-9a-f]{6}$/.test(c))) {
+      return { error: { code: '23514', message: 'violates check constraint "signalements_qr_cabinets_constat_dde_couleurs"' } }
+    }
+    const lienLe = a.p_lien ? (ligne.constat_dde_lien_active_le ?? DATE_LIEN) : null
+    Object.assign(ligne, { constat_dde_couleur_principale: principale, constat_dde_couleur_accent: accent, constat_dde_lien_active_le: lienLe })
+    return { data: { couleur_principale: principale, couleur_accent: accent, lien_le: lienLe } }
   }
 })
 
@@ -241,6 +259,158 @@ describe('PUT …/cabinets/[id]/constat-dde', () => {
     const avertissements = simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('07/12/2026'))
     expect(avertissements).toHaveLength(1)
     expect(avertissements[0][1]).toEqual({ migration: MIGRATION_CONSTAT_DDE_QR, code: 'PGRST202' })
+  })
+})
+
+describe('PUT …/cabinets/[id]/constat-dde : couleurs de l’outil et lien (plan du 09/12/2026, tâche 8)', () => {
+  const appelsSignalEau = () => baseQr.etat.appelsRpc.filter((a) => a.nom === FONCTION_SIGNALEAU)
+  const HABILLAGE = { couleurPrincipale: '#1565C0', couleurAccent: '#E65100', lien: true }
+  const PAR_DEFAUT = { couleurPrincipale: null, couleurAccent: null, lien: false }
+  const replis0912 = () => simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('migration du 09/12/2026 absente'))
+
+  it('couleurs normalisées en minuscules, lien : fonction du 09/12 appelée avec l’acteur de la session ; réponse = ce que la base a enregistré', async () => {
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await res.json()).toEqual({
+      reglage: {
+        active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE,
+        couleurPrincipale: '#1565c0', couleurAccent: '#e65100', lien: true, lienLe: DATE_LIEN,
+      },
+      modifie: true,
+    })
+    expect(appelsSignalEau()).toEqual([{
+      nom: FONCTION_SIGNALEAU,
+      args: { p_cabinet: CAB, p_couleur_principale: '#1565c0', p_couleur_accent: '#e65100', p_lien: true, p_acteur: ADMIN_QR.id },
+    }])
+    expect(appels()).toHaveLength(1)
+    expect(cabinet(CAB)).toMatchObject({ constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE_LIEN })
+    expect(cabinet(CAB_AUTRE).constat_dde_couleur_principale).toBeNull()
+  })
+
+  it('« #RGB » développé ; couleurs par défaut (null) et lien éteint envoyés tels quels', async () => {
+    await regler(CAB, { ...ACTIVER, couleurPrincipale: '#036', couleurAccent: null, lien: false })
+    expect(appelsSignalEau()[0].args).toMatchObject({ p_couleur_principale: '#003366', p_couleur_accent: null, p_lien: false })
+    baseQr.etat.appelsRpc = []
+    const res = await regler(CAB, { ...ACTIVER, ...PAR_DEFAUT })
+    expect((await res.json()).reglage).toEqual({ active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE, ...SANS_HABILLAGE })
+    expect(appelsSignalEau()[0].args).toMatchObject({ p_couleur_principale: null, p_couleur_accent: null, p_lien: false })
+  })
+
+  it.each([
+    ['principale jaune (#ffff00)', { couleurPrincipale: '#ffff00', couleurAccent: null, lien: false }],
+    ['principale à 3,7 contre le blanc (#1e88e5 : accent possible, pas principale)', { couleurPrincipale: '#1e88e5', couleurAccent: null, lien: false }],
+    ['principale à 4,48, jamais arrondie à 4,5 (#777777)', { couleurPrincipale: '#777777', couleurAccent: null, lien: false }],
+    ['accent jaune en capitales (#FFFF00)', { couleurPrincipale: '#1565c0', couleurAccent: '#FFFF00', lien: true }],
+  ])('couleur illisible, %s → 400 couleur_illisible, aucune fonction appelée', async (_cas, habillage) => {
+    const res = await regler(CAB, { ...ACTIVER, ...habillage })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'couleur_illisible' })
+    expect(appelsSignalEau()).toEqual([])
+    expect(appels()).toEqual([])
+    expect(cabinet(CAB).constat_dde_active_le).toBeNull()
+  })
+
+  it('accent à 3,03 contre le blanc (#949494) : accepté', async () => {
+    const res = await regler(CAB, { ...ACTIVER, couleurPrincipale: null, couleurAccent: '#949494', lien: false })
+    expect(res.status).toBe(200)
+    expect((await res.json()).reglage.couleurAccent).toBe('#949494')
+  })
+
+  it.each([
+    ['couleur hors format', { ...PAR_DEFAUT, couleurPrincipale: 'bleu' }],
+    ['couleur à quatre chiffres', { ...PAR_DEFAUT, couleurAccent: '#1234' }],
+    ['style injecté', { ...PAR_DEFAUT, couleurPrincipale: 'red;background:url(x)' }],
+    ['couleur trop longue', { ...PAR_DEFAUT, couleurPrincipale: `#1565c0${' '.repeat(40)}` }],
+    ['lien seul, sans les couleurs', { lien: true }],
+    ['couleurs sans le lien', { couleurPrincipale: null, couleurAccent: null }],
+    ['lien en texte', { ...PAR_DEFAUT, lien: 'true' }],
+    ['couleur en nombre', { ...PAR_DEFAUT, couleurAccent: 0x1565c0 }],
+  ])('%s → 400 invalide, aucune fonction appelée', async (_cas, habillage) => {
+    const res = await regler(CAB, { ...ACTIVER, ...habillage })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalide')
+    expect(appelsSignalEau()).toEqual([])
+    expect(appels()).toEqual([])
+  })
+
+  it('corps sans couleurs ni lien : réglage du 07/12 seul ; la réponse rend les couleurs et le lien déjà en base', async () => {
+    Object.assign(cabinet(CAB), { constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE_LIEN })
+    const res = await regler(CAB, ACTIVER)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      reglage: {
+        active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE,
+        couleurPrincipale: '#1565c0', couleurAccent: '#e65100', lien: true, lienLe: DATE_LIEN,
+      },
+      modifie: true,
+    })
+    expect(appelsSignalEau()).toEqual([])
+    expect(appels()).toHaveLength(1)
+  })
+
+  it('modifie : faux pour le même état, vrai quand seules les couleurs ou le lien changent', async () => {
+    await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect((await (await regler(CAB, { ...ACTIVER, ...HABILLAGE })).json()).modifie).toBe(false)
+    expect((await (await regler(CAB, { ...ACTIVER, ...HABILLAGE, couleurAccent: '#1e88e5' })).json()).modifie).toBe(true)
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE, couleurAccent: '#1e88e5', lien: false })
+    expect(await res.json()).toEqual({
+      reglage: expect.objectContaining({ couleurPrincipale: '#1565c0', couleurAccent: '#1e88e5', lien: false, lienLe: null }), modifie: true,
+    })
+  })
+
+  it.each([
+    ['PGRST202 (fonction inconnue de PostgREST)', 'PGRST202'],
+    ['42883 (fonction inconnue de PostgreSQL)', '42883'],
+  ])('fonction du 09/12 absente, %s, couleurs ou lien demandés : 409 migration_requise, rien d’écrit, repli journalisé une fois', async (_cas, code) => {
+    if (code === 'PGRST202') delete baseQr.etat.fonctions[FONCTION_SIGNALEAU]
+    else baseQr.etat.fonctions[FONCTION_SIGNALEAU] = () => ({ error: { code, message: 'function does not exist' } })
+    for (const habillage of [HABILLAGE, { ...PAR_DEFAUT, lien: true }, { ...PAR_DEFAUT, couleurAccent: '#1565c0' }]) {
+      const res = await regler(CAB, { ...ACTIVER, ...habillage })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'migration_requise' })
+    }
+    expect(appels()).toEqual([])
+    expect(cabinet(CAB).constat_dde_active_le).toBeNull()
+    expect(replis0912()).toHaveLength(1)
+    expect(replis0912()[0][1]).toEqual({ migration: MIGRATION_LIENS_CONSTAT_QR, code })
+    expect(texteJournalServeurQr()).not.toContain('does not exist')
+  })
+
+  it('fonction du 09/12 absente, couleurs par défaut et lien éteint : le réglage du 07/12 passe seul', async () => {
+    delete baseQr.etat.fonctions[FONCTION_SIGNALEAU]
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
+    const res = await regler(CAB, { ...ACTIVER, ...PAR_DEFAUT })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ reglage: { active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE, ...SANS_HABILLAGE }, modifie: true })
+    expect(appels()).toHaveLength(1)
+  })
+
+  it.each([
+    ['contrainte de la base (23514)', 400, 'invalide', { code: '23514', message: 'violates check constraint "signalements_qr_cabinets_constat_dde_couleurs"' }],
+    ['paramètre refusé (22023)', 400, 'invalide', { code: '22023', message: 'parametre_invalide' }],
+    ['cabinet disparu entre-temps (P0001 a_reverifier)', 409, 'a_reverifier', { code: 'P0001', message: 'a_reverifier' }],
+    ['autre erreur (57014)', 500, 'serveur', { code: '57014', message: 'canceling statement due to statement timeout' }],
+  ])('fonction du 09/12 en erreur, %s : %i %s, réglage du 07/12 non écrit, jamais le message', async (_cas, status, code, erreur) => {
+    baseQr.etat.fonctions[FONCTION_SIGNALEAU] = () => ({ error: erreur })
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect(res.status).toBe(status)
+    expect((await res.json()).error).toBe(code)
+    expect(appels()).toEqual([])
+    expect(texteJournalServeurQr()).not.toContain(erreur.message)
+  })
+
+  it.each([
+    ['rien', null],
+    ['couleur hors forme', { couleur_principale: 'red', couleur_accent: null, lien_le: null }],
+    ['couleur en capitales', { couleur_principale: '#1565C0', couleur_accent: null, lien_le: null }],
+    ['date du lien d’un autre type', { couleur_principale: null, couleur_accent: null, lien_le: 3 }],
+    ['champ manquant', { couleur_principale: null, lien_le: null }],
+  ])('réponse inattendue de la fonction du 09/12 (%s) : 500, rien d’inventé', async (_cas, data) => {
+    baseQr.etat.fonctions[FONCTION_SIGNALEAU] = () => ({ data })
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
   })
 })
 
