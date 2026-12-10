@@ -9,6 +9,10 @@
 // provisoire ; même règle que tests/lib/vitfixsignal-constat-dde-textes.test.ts).
 // Envoi : un message par adresse (personne ne voit les autres), jamais sendEmail (qui écrit l'erreur brute du service
 // dans la console) ; résultat et journal sans adresse ni lien. Données fictives.
+// Tâche 7 (demande de devis, décisions du 10/12/2026) : un message à l'adresse de contact de Vitfix, réponse au résident
+// s'il a donné une adresse e-mail valide ; objet « Demande de devis – dégât des eaux – <ville ou adresse> » sur une
+// ligne ; corps fait des seuls champs du formulaire et du numéro du signalement (ni preuve, ni cabinet, ni copropriété,
+// ni donnée de l'autre partie) ; aucune pièce jointe ; journal sans nom, téléphone, adresse ni e-mail.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -22,7 +26,10 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/email', () => ({ sendEmail: h.sendEmail, sendBatchEmails: h.sendBatchEmails }))
 vi.mock('@/lib/logger', () => ({ logger: h.logger }))
 
-import { envoyerInvitationSyndicConstatQr, templateInvitationSyndicConstatQr } from '@/lib/vitfixsignal/email-constat'
+import {
+  ADRESSE_DEVIS_VITFIX_QR, envoyerDemandeDevisQr, envoyerInvitationSyndicConstatQr, lieuDemandeDevisQr, templateDemandeDevisQr,
+  templateInvitationSyndicConstatQr,
+} from '@/lib/vitfixsignal/email-constat'
 
 const JETON = 'ab'.repeat(32)
 const LIEN = `https://vitfix.io/cabinet-exemple/constat/${JETON}/`
@@ -153,5 +160,188 @@ describe('envoyerInvitationSyndicConstatQr', () => {
     expect(h.logger.warn).toHaveBeenCalledWith(expect.stringContaining('invitation du syndic'), { refuses: 1, total: 2 })
     const journal = JSON.stringify(h.logger.warn.mock.calls)
     for (const secret of [...ADRESSES, LIEN, JETON]) expect(journal).not.toContain(secret)
+  })
+})
+
+// ── Tâche 7 : demande de devis adressée à Vitfix ──────────────────────────────
+
+const DEVIS = {
+  numeroSignalement: '5F000000',
+  nom: 'Résident Exemple',
+  telephone: '06 00 00 00 00',
+  email: 'resident@exemple.test',
+  adresse: '12 rue Fictive, 75000 Paris',
+  dommages: 'Plafond de la cuisine taché.\nPeinture qui cloque.',
+  assureur: 'Assurance Exemple',
+  contrat: 'CT-0042',
+}
+type ParametresDevis = Parameters<typeof templateDemandeDevisQr>[0]
+const devis = (sur: Partial<ParametresDevis> = {}): ParametresDevis => ({ ...DEVIS, ...sur })
+/** Données du résident qui ne doivent jamais entrer au journal. */
+const DONNEES_RESIDENT = [DEVIS.nom, DEVIS.telephone, DEVIS.email, DEVIS.adresse, 'Plafond de la cuisine', DEVIS.assureur, DEVIS.contrat]
+/** Longueur maximale du lieu dans l'objet (ville, ou adresse coupée). */
+const LIEU_MAX = 80
+
+describe('lieuDemandeDevisQr : ville ou adresse de l’objet', () => {
+  it.each([
+    ['12 rue Fictive, 75000 Paris', 'Paris'],
+    ['Bâtiment B, 3 allée Exemple, 13001 Marseille', 'Marseille'],
+    ['12 rue Fictive 69003 Lyon', 'Lyon'],
+    ['12 rue Fictive,  33000   Bordeaux  ', 'Bordeaux'],
+    ['5 chemin Fictif, 74400 Chamonix-Mont-Blanc', 'Chamonix-Mont-Blanc'],
+    ['12 rue Fictive\n75000 Paris', 'Paris'],
+  ])('« %s » → ville « %s » (code postal à cinq chiffres puis la ville, après la dernière virgule)', (adresse, ville) => {
+    expect(lieuDemandeDevisQr(adresse)).toBe(ville)
+  })
+
+  it.each([
+    ['12 rue Fictive', '12 rue Fictive'],
+    ['12 rue Fictive, Paris', '12 rue Fictive, Paris'],
+    ['12 rue Fictive, 75000', '12 rue Fictive, 75000'],
+    ['75000 Paris, France', '75000 Paris, France'],
+    ['12 rue Fictive, 7500 Paris', '12 rue Fictive, 7500 Paris'],
+  ])('« %s » : ville incertaine → l’adresse entière', (adresse, lieu) => {
+    expect(lieuDemandeDevisQr(adresse)).toBe(lieu)
+  })
+
+  it('sur une ligne : sauts de ligne, tabulations et caractères de contrôle deviennent une espace (aucune injection d’en-tête)', () => {
+    const lieu = lieuDemandeDevisQr('12 rue Fictive\r\nBcc: espion@exemple.test \t\u0007Bâtiment B')
+    expect(lieu).toBe('12 rue Fictive Bcc: espion@exemple.test Bâtiment B')
+    const { subject } = templateDemandeDevisQr(devis({ adresse: '12 rue Fictive\r\nBcc: espion@exemple.test' }))
+    expect(subject).toBe('Demande de devis – dégât des eaux – 12 rue Fictive Bcc: espion@exemple.test')
+    expect(subject).not.toMatch(/[\r\n]/)
+  })
+
+  it('adresse longue : coupée à la fin d’un mot, « … » ajouté, 80 caractères au plus', () => {
+    const adresse = `Résidence Exemple, ${'bâtiment des Tilleuls '.repeat(12)}escalier C`
+    const lieu = lieuDemandeDevisQr(adresse)
+    expect(Array.from(lieu).length).toBeLessThanOrEqual(LIEU_MAX)
+    expect(lieu.endsWith('…')).toBe(true)
+    const debut = lieu.slice(0, -1)
+    expect(adresse.startsWith(debut)).toBe(true)
+    expect(adresse[debut.length]).toBe(' ')
+  })
+
+  it('coupe juste après une virgule : la virgule finale est retirée', () => {
+    expect(lieuDemandeDevisQr(`Résidence ${'x'.repeat(60)}, ${'y'.repeat(30)}`)).toBe(`Résidence ${'x'.repeat(60)}…`)
+  })
+
+  it('mot plus long que la borne, caractères hors du plan de base : coupe nette, jamais au milieu d’un caractère', () => {
+    expect(lieuDemandeDevisQr('A'.repeat(200))).toBe(`${'A'.repeat(LIEU_MAX - 1)}…`)
+    const emoji = lieuDemandeDevisQr('😀'.repeat(200))
+    expect(Array.from(emoji)).toHaveLength(LIEU_MAX)
+    expect(() => encodeURIComponent(emoji)).not.toThrow()
+  })
+})
+
+describe('templateDemandeDevisQr', () => {
+  it('objet : « Demande de devis – dégât des eaux – <ville> »', () => {
+    expect(templateDemandeDevisQr(devis()).subject).toBe('Demande de devis – dégât des eaux – Paris')
+  })
+
+  it('corps formel et sobre : formule d’appel, demande, numéro du signalement, champs, dommages, réponse, formule de politesse ; sans remerciement', () => {
+    const { html } = templateDemandeDevisQr(devis())
+    const texte = texteVisible(html)
+    const debut = [
+      'Madame, Monsieur,',
+      'Un résident demande un devis pour réparer les dommages qu’un dégât des eaux a causés chez lui. Il a fait cette demande depuis le constat amiable de Vitfix Signal (signalement n° 5F000000).',
+      'Nom Résident Exemple',
+      'Téléphone 06 00 00 00 00',
+      'E-mail resident@exemple.test',
+      'Adresse 12 rue Fictive, 75000 Paris',
+      'Assureur Assurance Exemple',
+      'N° de contrat CT-0042',
+      'Dommages Plafond de la cuisine taché.',
+    ].join(' ')
+    const fin = [
+      'Peinture qui cloque.',
+      'Répondre à cet e-mail écrit directement au résident.',
+      'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.',
+    ].join(' ')
+    expect(texte).toContain(debut)
+    expect(texte).toContain(fin)
+    // Les deux lignes des dommages, séparées par un saut de ligne.
+    expect(html).toContain('Plafond de la cuisine taché.<br/>Peinture qui cloque.')
+    expect(texte.indexOf(debut)).toBeLessThan(texte.indexOf(fin))
+    expect(html).toContain('<html lang="fr">')
+    expect(texte).not.toMatch(/merci|remerci/i)
+    expect(texte).not.toContain('Bonjour')
+  })
+
+  it('champs facultatifs absents : ni ligne E-mail, ni assureur, ni contrat ; la réponse passe par le téléphone', () => {
+    const texte = texteVisible(templateDemandeDevisQr(devis({ email: undefined, assureur: undefined, contrat: undefined })).html)
+    expect(texte).not.toMatch(/\bE-mail\b/)
+    expect(texte).not.toContain('Assureur')
+    expect(texte).not.toContain('N° de contrat')
+    expect(texte).not.toContain('Répondre à cet e-mail')
+    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.')
+  })
+
+  it('adresse sur plusieurs lignes : chaque ligne gardée dans le corps', () => {
+    expect(templateDemandeDevisQr(devis({ adresse: '12 rue Fictive\n75000 Paris' })).html).toContain('12 rue Fictive<br/>75000 Paris')
+  })
+
+  it('valeurs échappées : « <b>x</b> » apparaît en texte, jamais en balise, quel que soit le champ', () => {
+    for (const champ of ['numeroSignalement', 'nom', 'telephone', 'adresse', 'dommages', 'assureur', 'contrat'] as const) {
+      const { html } = templateDemandeDevisQr(devis({ [champ]: '<b>x</b>' }))
+      expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
+      expect(html).not.toContain('<b>x</b>')
+    }
+    // Une adresse e-mail valide peut porter une apostrophe : échappée elle aussi.
+    const { html } = templateDemandeDevisQr(devis({ email: "o'resident@exemple.test" }))
+    expect(html).toContain('o&#39;resident@exemple.test')
+    expect(html).not.toContain("o'resident")
+  })
+
+  it('adresse e-mail invalide : traitée comme absente (ni ligne, ni phrase de réponse)', () => {
+    const texte = texteVisible(templateDemandeDevisQr(devis({ email: 'pas-une-adresse' })).html)
+    expect(texte).not.toContain('pas-une-adresse')
+    expect(texte).toContain('Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.')
+  })
+
+  it('seulement les champs du formulaire et le numéro : ni la preuve, ni une réponse de l’autre partie, ni cabinet, ni copropriété, ni lien, ni image', () => {
+    const preuve = `${'5f000000-0000-4000-8000-000000000001'}.${'c0000000-0000-4000-8000-000000000001'}.1799999999.${'ab'.repeat(32)}`
+    const enTrop = { ...devis(), preuve, b_nom: 'Voisin Exemple', b_tel: '07 11 11 11 11', cabinetNom: 'Cabinet Exemple', coproprieteNom: 'Résidence Test' }
+    const { subject, html } = templateDemandeDevisQr(enTrop as ParametresDevis)
+    for (const valeur of [preuve, 'ab'.repeat(32), 'Voisin Exemple', '07 11 11 11 11', 'Cabinet Exemple', 'Résidence Test']) {
+      expect(subject).not.toContain(valeur)
+      expect(html).not.toContain(valeur)
+    }
+    expect(html).not.toContain('href=')
+    expect(html).not.toContain('<img')
+  })
+})
+
+describe('envoyerDemandeDevisQr', () => {
+  it('un seul message, à l’adresse de contact de Vitfix, réponse au résident ; ni pièce jointe, ni sendEmail', async () => {
+    expect(ADRESSE_DEVIS_VITFIX_QR).toBe('contact@vitfix.io')
+    const resultat = await envoyerDemandeDevisQr(devis())
+    expect(resultat).toEqual({ success: true })
+    expect(h.sendEmail).not.toHaveBeenCalled()
+    expect(h.sendBatchEmails).toHaveBeenCalledTimes(1)
+    const { subject, html } = templateDemandeDevisQr(devis())
+    expect(h.sendBatchEmails.mock.calls[0][0]).toEqual([{
+      to: 'contact@vitfix.io', subject, html, replyTo: 'resident@exemple.test', tags: [{ name: 'type', value: 'vitfixsignal-constat-devis' }],
+    }])
+  })
+
+  it.each([
+    ['absente', undefined],
+    ['vide', ''],
+    ['invalide', 'pas-une-adresse'],
+    ['avec un saut de ligne', 'resident@exemple.test\r\nBcc: espion@exemple.test'],
+  ])('adresse du résident %s : aucune adresse de réponse', async (_cas, email) => {
+    await envoyerDemandeDevisQr(devis({ email }))
+    const [message] = h.sendBatchEmails.mock.calls[0][0]
+    expect(message.to).toBe('contact@vitfix.io')
+    expect('replyTo' in message).toBe(false)
+  })
+
+  it('refus du service : échec fait de nombres, rien au journal qui nomme le résident', async () => {
+    h.sendBatchEmails.mockImplementation(async (lot) => ({ sent: 0, failed: lot.length, errors: [`refus pour ${DEVIS.email}`] }))
+    const resultat = await envoyerDemandeDevisQr(devis())
+    expect(resultat).toEqual({ success: false, error: '1 envoi(s) sur 1 refusé(s) par le service d’e-mail' })
+    const journal = JSON.stringify([h.logger.error.mock.calls, h.logger.warn.mock.calls, h.logger.info.mock.calls])
+    for (const donnee of DONNEES_RESIDENT) expect(journal).not.toContain(donnee)
   })
 })

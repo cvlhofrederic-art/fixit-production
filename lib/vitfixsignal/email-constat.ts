@@ -1,4 +1,4 @@
-// ── Vitfix Signal — constat Signal'Eau : invitation du syndic par e-mail ───────────────────────────────────────────
+// ── Vitfix Signal — constat Signal'Eau : invitation du syndic et demande de devis, par e-mail ───────────────────────
 //
 // Plan Signal'Eau du 09/12/2026, tâche 4. Module serveur (il importe Resend par email.ts). Quand la fuite vient des
 // parties communes, le résident qui a rempli la partie A du constat invite le syndic : l'e-mail part aux adresses de
@@ -13,10 +13,18 @@
 // l'immeuble » : jamais appelé « syndic » (il peut être administrateur provisoire, relecture juridique du 07/12/2026).
 // Envoi : un message par adresse (envoyerParLotQr : personne ne voit les autres adresses, aucun texte du service
 // d'e-mail ni adresse au journal) ; ni adresse de réponse, ni pièce jointe, ni image.
+// Tâche 7 (demande de devis, décisions du 10/12/2026) : un message à l'adresse de contact de la société Vitfix
+// (ADRESSE_DEVIS_VITFIX_QR), réponse au résident s'il a donné une adresse e-mail valide (EMAIL_DEVIS_SCHEMA). Objet
+// « Demande de devis – dégât des eaux – <ville ou adresse> », sur une ligne. Corps : les seuls champs du formulaire
+// (lib/vitfixsignal/constat-dde/devis.ts, sans la preuve) et le numéro du signalement ; ni cabinet, ni copropriété, ni
+// donnée de l'autre partie, ni lien, ni pièce jointe. Même ton que l'invitation, sans remerciement.
 
+import { CONTACT_EMAIL } from '@/lib/constants'
 import type { EmailResult } from '@/lib/email'
 import { logger } from '@/lib/logger'
-import { cadreEmailQr, echapperHtml, envoyerParLotQr, resumeErreurEnvoiQr } from '@/lib/vitfixsignal/email'
+import { texteSurUneLigne } from '@/lib/sanitize'
+import { EMAIL_DEVIS_SCHEMA, type DemandeDevisQr } from '@/lib/vitfixsignal/constat-dde/devis'
+import { blocDescription, cadreEmailQr, echapperHtml, envoyerParLotQr, ligne, resumeErreurEnvoiQr } from '@/lib/vitfixsignal/email'
 
 export interface ParametresInvitationSyndicConstatQr {
   cabinetNom: string
@@ -39,6 +47,12 @@ function jourParisJjMmAaaa(date: Date): string {
   return `${partie('day')}/${partie('month')}/${partie('year')}`
 }
 
+/** Paragraphe du corps (contenu déjà échappé). */
+const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
+
+/** Formule de politesse finale des e-mails du constat (vouvoiement, relecture du 10/12/2026). */
+const FORMULE_POLITESSE = 'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.'
+
 /**
  * Invitation du syndic. Objet : « Constat amiable dégât des eaux à compléter – signalement <numéro> » (texte brut).
  * Corps : qui l'envoie (le résident, pour quel signalement et quelle copropriété, au cabinet qui gère l'immeuble),
@@ -47,7 +61,6 @@ function jourParisJjMmAaaa(date: Date): string {
  */
 export function templateInvitationSyndicConstatQr(p: ParametresInvitationSyndicConstatQr): { subject: string; html: string } {
   const e = echapperHtml
-  const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
   const corps = `${paragraphe('Madame, Monsieur,')}
           ${paragraphe(`<strong>${e(p.createurNom)}</strong> a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° ${e(p.numeroSignalement)} (copropriété <strong>${e(p.coproprieteNom)}</strong>) et l’envoie à <strong>${e(p.cabinetNom)}</strong>, qui gère l’immeuble.`)}
           ${paragraphe('La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.')}
@@ -55,7 +68,7 @@ export function templateInvitationSyndicConstatQr(p: ParametresInvitationSyndicC
             <a href="${e(p.lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Remplir la partie B</a>
           </p>
           ${paragraphe(`Ce lien expire le ${e(jourParisJjMmAaaa(p.expireLe))}.`)}
-          ${paragraphe('Veuillez agréer, Madame, Monsieur, nos salutations distinguées.', '0')}`
+          ${paragraphe(FORMULE_POLITESSE, '0')}`
   const html = cadreEmailQr({
     langue: 'fr',
     titreHtml: 'Constat amiable à compléter',
@@ -79,5 +92,115 @@ export async function envoyerInvitationSyndicConstatQr(
   const bilan = await envoyerParLotQr(p.destinataires.map((to) => ({ to, subject, html, tags: [{ name: 'type', value: 'vitfixsignal-constat-syndic' }] })))
   if (bilan.envoyes === 0) return { success: false, error: resumeErreurEnvoiQr(bilan) ?? 'aucun envoi' }
   if (bilan.refuses > 0) logger.warn('[VITFIX SIGNAL] invitation du syndic : une partie des envois refusée', { refuses: bilan.refuses, total: bilan.total })
+  return { success: true }
+}
+
+// ── Demande de devis adressée à Vitfix (tâche 7) ─────────────────────────────
+
+/** Adresse de contact de la société Vitfix (déjà publique : page et route de contact), qui reçoit les demandes de devis. */
+export const ADRESSE_DEVIS_VITFIX_QR = CONTACT_EMAIL
+
+/** Ce que porte l'e-mail : les champs du formulaire, sans la preuve, et le numéro du signalement. */
+export type ParametresDemandeDevisQr = Omit<DemandeDevisQr, 'preuve'> & {
+  /** Numéro du signalement tel que le cabinet le lit (numeroSignalementQr). */
+  numeroSignalement: string
+}
+
+const OBJET_DEVIS = 'Demande de devis – dégât des eaux'
+/** Longueur maximale du lieu dans l'objet (ville, ou adresse coupée), « … » compris. */
+const LIEU_OBJET_DEVIS_MAX = 80
+const CODE_POSTAL = /^\d{5}$/
+const PONCTUATION_FINALE = new Set([',', ';', ':'])
+
+/**
+ * Ville d'une adresse tenue sur une ligne, quand c'est simple et fiable : après la dernière virgule, les mots qui
+ * suivent le dernier code postal à cinq chiffres (« 12 rue Fictive, 75000 Paris » → « Paris »). Null sinon (aucun code
+ * postal, ou rien qui ressemble à un nom après lui).
+ */
+function villeDeLAdresse(adresse: string): string | null {
+  const mots = (adresse.split(',').at(-1) ?? '').split(' ').filter(Boolean)
+  const rang = mots.findLastIndex((mot) => CODE_POSTAL.test(mot))
+  const ville = rang < 0 ? '' : mots.slice(rang + 1).join(' ')
+  return /\p{L}/u.test(ville) ? ville : null
+}
+
+/**
+ * Texte de `max` caractères au plus, « … » compris : coupé à la fin d'un mot quand la coupe garde au moins la moitié du
+ * texte permis (ponctuation finale retirée), sinon net ; jamais au milieu d'un caractère hors du plan de base.
+ */
+function couperProprement(texte: string, max: number): string {
+  const caracteres = Array.from(texte)
+  if (caracteres.length <= max) return texte
+  const debut = caracteres.slice(0, max - 1).join('')
+  const espace = debut.lastIndexOf(' ')
+  let coupe = (espace >= (max - 1) / 2 ? debut.slice(0, espace) : debut).trimEnd()
+  while (PONCTUATION_FINALE.has(coupe.slice(-1))) coupe = coupe.slice(0, -1).trimEnd()
+  return `${coupe}…`
+}
+
+/**
+ * Lieu de l'objet : la ville si l'adresse saisie la donne simplement, sinon l'adresse entière ; toujours sur une ligne
+ * (sauts de ligne, tabulations et caractères de contrôle deviennent une espace : aucune injection d'en-tête), espaces
+ * resserrées, 80 caractères au plus.
+ */
+export function lieuDemandeDevisQr(adresse: string): string {
+  const ligneUnique = texteSurUneLigne(adresse).split(/\s+/).filter(Boolean).join(' ')
+  return couperProprement(villeDeLAdresse(ligneUnique) ?? ligneUnique, LIEU_OBJET_DEVIS_MAX)
+}
+
+/** Adresse e-mail du résident si le schéma Zod `email` l'accepte, null sinon : seule celle-ci sert de réponse. */
+function adresseReponseDevis(email: string | undefined): string | null {
+  return typeof email === 'string' && EMAIL_DEVIS_SCHEMA.safeParse(email).success ? email : null
+}
+
+/**
+ * Demande de devis. Objet : « Demande de devis – dégât des eaux – <ville ou adresse> » (texte brut, une ligne). Corps :
+ * la demande et le numéro du signalement, les coordonnées (e-mail, assureur et contrat seulement s'ils sont donnés),
+ * les dommages, comment répondre, formule de politesse. Aucun lien, aucune image ; valeurs échappées. Ne lit que les
+ * champs nommés : une propriété en trop (preuve, réponse de l'autre partie) n'y entre jamais.
+ */
+export function templateDemandeDevisQr(p: ParametresDemandeDevisQr): { subject: string; html: string } {
+  const e = echapperHtml
+  const surPlusieursLignes = (texte: string) => e(texte).replace(/\r\n|\r|\n/g, '<br/>')
+  const email = adresseReponseDevis(p.email)
+  const lignes = [
+    ligne('Nom', e(p.nom)),
+    ligne('Téléphone', e(p.telephone)),
+    email ? ligne('E-mail', e(email)) : '',
+    ligne('Adresse', surPlusieursLignes(p.adresse)),
+    p.assureur ? ligne('Assureur', e(p.assureur)) : '',
+    p.contrat ? ligne('N° de contrat', e(p.contrat)) : '',
+  ].join('')
+  const reponse = email
+    ? 'Répondre à cet e-mail écrit directement au résident.'
+    : 'Le résident n’a pas donné d’adresse e-mail : seul son téléphone permet de lui répondre.'
+  const corps = `${paragraphe('Madame, Monsieur,')}
+          ${paragraphe(`Un résident demande un devis pour réparer les dommages qu’un dégât des eaux a causés chez lui. Il a fait cette demande depuis le constat amiable de Vitfix Signal (signalement n° ${e(p.numeroSignalement)}).`)}
+          <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${lignes}</table>
+          ${blocDescription('Dommages', surPlusieursLignes(p.dommages))}
+          ${paragraphe(reponse, '20px 0 14px')}
+          ${paragraphe(FORMULE_POLITESSE, '0')}`
+  const html = cadreEmailQr({
+    langue: 'fr',
+    titreHtml: 'Demande de devis',
+    corpsHtml: corps,
+    piedHtml: 'Vitfix Signal. Cet e-mail a été envoyé automatiquement.',
+  })
+  const lieu = lieuDemandeDevisQr(p.adresse)
+  return { subject: lieu ? `${OBJET_DEVIS} – ${lieu}` : OBJET_DEVIS, html }
+}
+
+/**
+ * Envoie la demande à ADRESSE_DEVIS_VITFIX_QR : un message (envoyerParLotQr, jamais sendEmail qui écrit l'erreur brute
+ * du service dans la console), réponse au résident si son adresse est valide, ni pièce jointe ni copie. Échec :
+ * `error` fait de nombres, jamais une donnée du résident ni le texte du service. Ne lève jamais.
+ */
+export async function envoyerDemandeDevisQr(p: ParametresDemandeDevisQr): Promise<EmailResult> {
+  const { subject, html } = templateDemandeDevisQr(p)
+  const replyTo = adresseReponseDevis(p.email)
+  const bilan = await envoyerParLotQr([{
+    to: ADRESSE_DEVIS_VITFIX_QR, subject, html, ...(replyTo ? { replyTo } : {}), tags: [{ name: 'type', value: 'vitfixsignal-constat-devis' }],
+  }])
+  if (bilan.envoyes === 0) return { success: false, error: resumeErreurEnvoiQr(bilan) ?? 'aucun envoi' }
   return { success: true }
 }

@@ -118,8 +118,9 @@ type OuRefusQr<T> = { refus: CreationLienResultatQr } | T
 /** Ce que l'invitation du syndic lit de la copropriété, avec l'état du lien (une seule lecture). */
 interface CoproprieteLueQr { nom?: unknown; emails_destinataires?: unknown }
 
-// Règle commune à la création d'un lien et à sa lecture ou sa réponse par l'invité : le lien n'est proposé que pour une
-// copropriété active rattachée à un cabinet, dont le réglage a le constat ET le lien actifs (ses deux accords datés).
+// Règles communes à la création d'un lien, à sa lecture ou sa réponse par l'invité, et à la demande de devis (tâche 7) :
+// le constat n'est ouvert que pour une copropriété active rattachée à un cabinet, dont le réglage a le constat actif ;
+// le lien demande en plus son propre accord (constat ET lien actifs, ses deux accords datés).
 
 /** Cabinet (uuid) de la copropriété lue si elle est active et rattachée, sinon null. */
 function cabinetDeCoproprieteServie(ligne: unknown): string | null {
@@ -127,34 +128,74 @@ function cabinetDeCoproprieteServie(ligne: unknown): string | null {
   return copro?.actif === true && typeof copro.cabinet_id === 'string' ? copro.cabinet_id : null
 }
 
+/** Le réglage du cabinet propose-t-il le constat (son accord daté). */
+const reglageProposeConstat = (reglage: ReglageConstatDdeQr | null | undefined): reglage is ReglageConstatDdeQr =>
+  reglage?.active === true
+
 /** Le réglage du cabinet propose-t-il le lien : constat ET lien actifs. */
 const reglageProposeLien = (reglage: ReglageConstatDdeQr | null | undefined): reglage is ReglageConstatDdeQr =>
-  reglage?.active === true && reglage.lien
+  reglageProposeConstat(reglage) && reglage.lien
+
+/** Ce qu'une preuve vérifiée ouvre : le constat est-il proposé pour son signalement ? */
+export type ConstatOuvertParPreuveQr =
+  | { ok: true; cabinetId: string; reglage: ReglageConstatDdeQr; copropriete: Record<string, unknown> }
+  | { ok: false; erreur: 'preuve_invalide' | 'inactif' | 'serveur' }
 
 /**
- * Le cabinet de la copropriété propose-t-il le lien ? Copropriété désactivée ou sans cabinet : non. Rend l'identifiant
- * (uuid) du cabinet, et le nom et les adresses de réception de la copropriété, lus en même temps.
+ * Contrôle commun aux routes qu'ouvre une preuve DÉJÀ VÉRIFIÉE (verifierPreuveConstatQr) : lien de l'autre partie
+ * (tâche 3) et demande de devis (tâche 7, décision du 10/12/2026). Le signalement de la preuve existe et appartient à sa
+ * copropriété, sinon preuve_invalide ; la copropriété est servie (cabinetDeCoproprieteServie) et le réglage de son
+ * cabinet propose le constat (reglageProposeConstat), sinon inactif (l'appelant choisit sa réponse). Rend le réglage
+ * lu, pour qu'un appelant applique sa règle en plus (le lien : reglageProposeLien). Copropriété lue une fois, avec
+ * `colonnesEnPlus` (noms écrits dans le code, jamais une saisie), rendues dans `copropriete`.
+ * Migration absente : inactif, repli journalisé une fois sous `operation` ; toute autre erreur de la base : serveur,
+ * code seul au journal. N'écrit rien ; ne lève pas sur une erreur de la base.
  */
-async function lienActifPourCopropriete(coproprieteId: string): Promise<OuRefusQr<{ cabinetId: string; copro: CoproprieteLueQr }>> {
-  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('id, cabinet_id, actif, nom, emails_destinataires')
-    .eq('id', coproprieteId).maybeSingle()
-  if (copro.error) {
-    if (!structureAbsenteQr(copro.error)) return { refus: panne('lecture de la copropriété', copro.error) }
-    journaliserRepliGestionQr('lien du constat', copro.error)
-    return { refus: refus('lien_inactif') }
+export async function constatOuvertParPreuveQr(
+  preuve: { signalementId: string; coproprieteId: string }, operation: string, colonnesEnPlus = '',
+): Promise<ConstatOuvertParPreuveQr> {
+  const enPanne = (lecture: string, erreur: ErreurBase | null | undefined): ConstatOuvertParPreuveQr => {
+    logger.error(`${CONTEXTE} ${operation} : ${lecture} impossible`, { code: erreur?.code })
+    return { ok: false, erreur: 'serveur' }
   }
-  const ligne = copro.data as CoproprieteLueQr | null
+  const inactif: ConstatOuvertParPreuveQr = { ok: false, erreur: 'inactif' }
+
+  const signalement = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('id, copropriete_id').eq('id', preuve.signalementId).maybeSingle()
+  if (signalement.error) return enPanne('lecture du signalement', signalement.error)
+  if ((signalement.data as { copropriete_id?: unknown } | null)?.copropriete_id !== preuve.coproprieteId) return { ok: false, erreur: 'preuve_invalide' }
+
+  const colonnes = ['id, cabinet_id, actif', colonnesEnPlus].filter(Boolean).join(', ')
+  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select(colonnes).eq('id', preuve.coproprieteId).maybeSingle()
+  if (copro.error) {
+    if (!structureAbsenteQr(copro.error)) return enPanne('lecture de la copropriété', copro.error)
+    journaliserRepliGestionQr(operation, copro.error)
+    return inactif
+  }
+  const ligne = copro.data as Record<string, unknown> | null
   const cabinetId = cabinetDeCoproprieteServie(ligne)
-  if (!ligne || !cabinetId) return { refus: refus('lien_inactif') }
+  if (!ligne || !cabinetId) return inactif
 
   const lecture = await lireReglageConstatDdeQr(cabinetId)
   if (!lecture.ok) {
-    if (!structureAbsenteQr(lecture.erreur)) return { refus: panne('lecture du réglage', lecture.erreur) }
-    journaliserRepliConstatDdeQr('lien du constat', lecture.erreur)
-    return { refus: refus('lien_inactif') }
+    if (!structureAbsenteQr(lecture.erreur)) return enPanne('lecture du réglage', lecture.erreur)
+    journaliserRepliConstatDdeQr(operation, lecture.erreur)
+    return inactif
   }
-  if (!reglageProposeLien(lecture.reglage)) return { refus: refus('lien_inactif') }
-  return { cabinetId, copro: { nom: ligne.nom, emails_destinataires: ligne.emails_destinataires } }
+  if (!reglageProposeConstat(lecture.reglage)) return inactif
+  return { ok: true, cabinetId, reglage: lecture.reglage, copropriete: ligne }
+}
+
+/**
+ * Le constat est-il ouvert pour le signalement de la preuve (constatOuvertParPreuveQr), et son cabinet propose-t-il le
+ * lien (reglageProposeLien) ? Rend l'identifiant (uuid) du cabinet, et le nom et les adresses de réception de la
+ * copropriété, lus en même temps.
+ */
+async function lienActifPourPreuve(preuve: { signalementId: string; coproprieteId: string }): Promise<OuRefusQr<{ cabinetId: string; copro: CoproprieteLueQr }>> {
+  const ouvert = await constatOuvertParPreuveQr(preuve, 'lien du constat', 'nom, emails_destinataires')
+  if (!ouvert.ok) return { refus: refus(ouvert.erreur === 'inactif' ? 'lien_inactif' : ouvert.erreur) }
+  if (!reglageProposeLien(ouvert.reglage)) return { refus: refus('lien_inactif') }
+  const { nom, emails_destinataires } = ouvert.copropriete
+  return { cabinetId: ouvert.cabinetId, copro: { nom, emails_destinataires } }
 }
 
 // ── Invitation du syndic (tâche 4) ───────────────────────────────────────────
@@ -389,11 +430,7 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
   const instantane = instantanePourLien(entree.instantane, entree.partie)
   if (tailleJsonEnBaseQr(instantane) > TAILLE_MAX_INSTANTANE) return refus('trop_lourd')
 
-  const signalement = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('id, copropriete_id').eq('id', preuve.signalementId).maybeSingle()
-  if (signalement.error) return panne('lecture du signalement', signalement.error)
-  if ((signalement.data as { copropriete_id?: unknown } | null)?.copropriete_id !== preuve.coproprieteId) return refus('preuve_invalide')
-
-  const actif = await lienActifPourCopropriete(preuve.coproprieteId)
+  const actif = await lienActifPourPreuve(preuve)
   if ('refus' in actif) return actif.refus
   // Syndic : ses adresses sont lues avant toute écriture (aucune → aucune ligne) ; voisin : invitation null.
   const preparation = entree.role === 'syndic' ? await preparerInvitationSyndic(preuve.coproprieteId, actif.cabinetId, actif.copro) : { invitation: null }

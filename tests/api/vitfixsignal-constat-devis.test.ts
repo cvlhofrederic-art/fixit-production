@@ -1,0 +1,323 @@
+// tests/api/vitfixsignal-constat-devis.test.ts
+//
+// POST /api/vitfixsignal/constat/devis — demande de devis adressée à Vitfix depuis le constat Signal'Eau (plan du
+// 09/12/2026, tâche 7 ; décisions du 10/12/2026). Route publique, sans compte ni pièce jointe : seule la preuve de
+// signalement rendue par le dépôt l'ouvre ; elle doit désigner un signalement existant de sa copropriété, dont le cabinet
+// a activé le constat (aucun autre réglage : le lien d'invitation n'y est pour rien). Base simulée, données fictives.
+//   - 201 { ok: true } : un message à contact@vitfix.io, réponse au résident s'il a donné une adresse e-mail valide,
+//     fait des seuls champs du formulaire et du numéro du signalement ; rien n'est écrit en base ;
+//   - 400 invalide · 403 preuve_invalide (preuve fausse ou expirée, signalement inconnu ou d'une autre copropriété,
+//     copropriété désactivée ou sans cabinet, constat inactif au cabinet : même réponse) · 413 trop_lourd · 429 (3 par
+//     adresse IP et par heure, avant toute lecture ; 2 par signalement et par jour, plafond_devis, avant tout envoi) ·
+//     500 serveur · 502 envoi_impossible ;
+//   - journal sans nom, téléphone, adresse ni e-mail.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NextRequest } from 'next/server'
+
+/** Limiteur qui compte vraiment : chaque clé a la limite et la fenêtre que la route lui donne. */
+const limiteur = vi.hoisted(() => ({
+  ip: '203.0.113.7',
+  appels: [] as Array<{ cle: string; limite: number; fenetre: number }>,
+  comptes: new Map<string, number>(),
+}))
+
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
+vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-base')).baseQr.client }))
+vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
+vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
+vi.mock('@/lib/rate-limit', async () => ({
+  ...(await import('../helpers/vitfixsignal-routes')).mockLimites(),
+  checkRateLimit: vi.fn(async (cle: string, limite = 20, fenetre = 60_000) => {
+    limiteur.appels.push({ cle, limite, fenetre })
+    const n = (limiteur.comptes.get(cle) ?? 0) + 1
+    limiteur.comptes.set(cle, n)
+    return n <= limite
+  }),
+  getClientIP: vi.fn(() => limiteur.ip),
+}))
+vi.mock('@/lib/email', async () => (await import('../helpers/vitfixsignal-routes')).mockEmail())
+vi.mock('@/lib/logger', async () => (await import('../helpers/vitfixsignal-routes')).mockLogger())
+
+const { baseQr } = await import('../helpers/vitfixsignal-base')
+const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
+const { POST } = await import('@/app/api/vitfixsignal/constat/devis/route')
+const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
+const { MIGRATION_CONSTAT_DDE_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
+const { signerPreuveConstatQr } = await import('@/lib/vitfixsignal/constat-dde/preuve')
+const { ANCIENS_NOMS_VARIABLES_QR } = await import('@/lib/vitfixsignal/ancien-nom')
+
+const CHEMIN = '/api/vitfixsignal/constat/devis'
+const CLE = 'cle-de-test-pour-les-liens-du-constat-dde'
+const CAB = 'ca000000-0000-4000-8000-000000000001'
+const COPRO = 'c0000000-0000-4000-8000-000000000001'
+const COPRO_AUTRE = 'c0000000-0000-4000-8000-000000000002'
+const SIG = '5f000000-0000-4000-8000-000000000001'
+const SIG_AUTRE = '5f000000-0000-4000-8000-000000000002'
+const JETON_QR = '0123456789abcdef0123456789abcdef'
+const DATE = '2026-12-07T10:00:00+00:00'
+const JOUR = 86_400_000
+const HEURE = 3_600_000
+const NOM = 'Résident Exemple'
+const TEL = '06 00 00 00 00'
+const EMAIL = 'resident@exemple.test'
+const ADRESSE = '12 rue Fictive, 75000 Paris'
+const DOMMAGES = 'Plafond de la cuisine taché.'
+const ASSUREUR = 'Assurance Exemple'
+const CONTRAT = 'CT-0042'
+/** Données du résident : jamais au journal. */
+const DONNEES_RESIDENT = [NOM, TEL, EMAIL, ADRESSE, '12 rue Fictive', DOMMAGES, ASSUREUR, CONTRAT]
+const CLE_IP = 'qr_constat_devis_ip_'
+const CLE_SIGNALEMENT = 'qr_constat_devis_sig_'
+
+let preuve = ''
+const env = { VITFIXSIGNAL_CLE_LIENS_DIFFUSION: CLE }
+const signer = async (signalementId: string, coproprieteId: string, maintenant?: number) =>
+  (await signerPreuveConstatQr({ signalementId, coproprieteId, maintenant }, env)) ?? ''
+
+const corps = (sur: Record<string, unknown> = {}) => ({
+  preuve, nom: NOM, telephone: TEL, email: EMAIL, adresse: ADRESSE, dommages: DOMMAGES, assureur: ASSUREUR, contrat: CONTRAT, ...sur,
+})
+const demander = (c: unknown = corps()) => POST(requeteQr(CHEMIN, 'POST', c))
+const cabinet = () => baseQr.table('signalements_qr_cabinets')[0]
+const appelsDe = (prefixe: string) => limiteur.appels.filter((a) => a.cle.startsWith(prefixe))
+
+beforeEach(async () => {
+  reinitialiserSimulQr()
+  simulQr.user = null
+  limiteur.ip = '203.0.113.7'
+  limiteur.appels = []
+  limiteur.comptes.clear()
+  reinitialiserReplisQr()
+  reinitialiserReplisConstatDdeQr()
+  baseQr.reinitialiser()
+  vi.unstubAllEnvs()
+  vi.stubEnv('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', CLE)
+  vi.stubEnv(ANCIENS_NOMS_VARIABLES_QR.VITFIXSIGNAL_CLE_LIENS_DIFFUSION, '')
+  const t = baseQr.etat.tables
+  t.signalements_qr_cabinets = [{
+    id: CAB, nom: 'Cabinet Exemple', identifiant: 'cabinet-exemple', langue: 'fr',
+    constat_dde_active_le: DATE, constat_dde_logo_le: null, constat_dde_adresse: '1 place Fictive, 75000 Paris',
+    constat_dde_couleur_principale: null, constat_dde_couleur_accent: null, constat_dde_lien_active_le: DATE,
+  }]
+  t.signalements_qr_coproprietes = [
+    { id: COPRO, nom: 'Résidence Test', adresse: '12 rue Fictive', jeton: JETON_QR, actif: true, cabinet_id: CAB, emails_destinataires: ['syndic.un@exemple.test'] },
+    { id: COPRO_AUTRE, nom: 'Résidence Deux', adresse: '3 rue Fictive', jeton: 'f'.repeat(32), actif: true, cabinet_id: CAB, emails_destinataires: [] },
+  ]
+  t.signalements_qr = [{ id: SIG, copropriete_id: COPRO }, { id: SIG_AUTRE, copropriete_id: COPRO_AUTRE }]
+  preuve = await signer(SIG, COPRO)
+})
+
+describe('POST /api/vitfixsignal/constat/devis : envoi', () => {
+  it('preuve valable, constat actif → 201 { ok: true } ; un message à contact@vitfix.io, réponse au résident, seuls champs du formulaire ; rien écrit', async () => {
+    const res = await demander()
+    expect(res.status).toBe(201)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await res.json()).toEqual({ ok: true })
+
+    expect(simulQr.lots).toHaveLength(1)
+    expect(simulQr.emailsSimples).toEqual([])
+    const [message] = messagesEnvoyesQr()
+    expect(message.to).toBe('contact@vitfix.io')
+    expect(message.replyTo).toBe(EMAIL)
+    expect(message.subject).toBe('Demande de devis – dégât des eaux – Paris')
+    expect(message.tags).toEqual([{ name: 'type', value: 'vitfixsignal-constat-devis' }])
+    expect('attachments' in message).toBe(false)
+    for (const valeur of [NOM, TEL, EMAIL, ADRESSE, DOMMAGES, ASSUREUR, CONTRAT, 'signalement n° 5F000000']) expect(message.html).toContain(valeur)
+    // Ni la preuve, ni le cabinet, ni la copropriété.
+    for (const valeur of [preuve, preuve.split('.')[3], 'Cabinet Exemple', 'Résidence Test', JETON_QR]) {
+      expect(message.subject).not.toContain(valeur)
+      expect(message.html).not.toContain(valeur)
+    }
+    expect(baseQr.etat.ecritures).toEqual([])
+  })
+
+  it('un champ b_nom (ou tout autre champ hors du formulaire) ajouté au corps n’apparaît pas dans l’e-mail', async () => {
+    const res = await demander(corps({
+      b_nom: 'Voisin Exemple', b_tel: '07 11 11 11 11', instantane: { b_nom: 'Voisin Exemple' }, cabinetNom: 'Cabinet Pirate',
+    }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    for (const valeur of ['Voisin Exemple', '07 11 11 11 11', 'Cabinet Pirate', 'b_nom']) {
+      expect(message.subject).not.toContain(valeur)
+      expect(message.html).not.toContain(valeur)
+    }
+  })
+
+  it('champs facultatifs vides ou absents : envoyé, sans adresse de réponse ni ligne vide', async () => {
+    const res = await demander(corps({ email: '', assureur: '  ', contrat: undefined }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    expect('replyTo' in message).toBe(false)
+    expect(message.html).not.toContain('Assureur')
+    expect(message.html).not.toContain('N° de contrat')
+  })
+
+  it('bornes du formulaire atteintes, sans les dépasser → 201', async () => {
+    const res = await demander(corps({
+      nom: 'n'.repeat(120), telephone: '0'.repeat(30), adresse: 'a'.repeat(300), dommages: 'd'.repeat(1000),
+      assureur: 'a'.repeat(120), contrat: 'c'.repeat(60),
+    }))
+    expect(res.status).toBe(201)
+  })
+
+  it('le lien d’invitation éteint au cabinet n’empêche pas la demande (aucun réglage du cabinet pour le devis)', async () => {
+    cabinet().constat_dde_lien_active_le = null
+    expect((await demander()).status).toBe(201)
+  })
+})
+
+describe('POST …/constat/devis : refus', () => {
+  it.each([
+    ['texte quelconque', async () => 'pas-une-preuve'],
+    ['jeton du QR code seul', async () => JETON_QR],
+    ['preuve signée par une autre clé', async () => (await signerPreuveConstatQr({ signalementId: SIG, coproprieteId: COPRO }, {
+      VITFIXSIGNAL_CLE_LIENS_DIFFUSION: 'autre-cle-de-test-pour-les-liens-du-constat',
+    })) ?? ''],
+    ['preuve expirée (dépôt d’il y a 31 jours)', async () => signer(SIG, COPRO, Date.now() - 31 * JOUR)],
+    ['signalement inconnu', async () => signer('5f000000-0000-4000-8000-0000000000ff', COPRO)],
+    ['signalement d’une autre copropriété', async () => signer(SIG_AUTRE, COPRO)],
+  ])('preuve invalide (%s) → 403 preuve_invalide, rien envoyé, plafond du signalement intact', async (_cas, fabriquer) => {
+    const res = await demander(corps({ preuve: await fabriquer() }))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+    expect(simulQr.lots).toEqual([])
+    expect(appelsDe(CLE_SIGNALEMENT)).toEqual([])
+  })
+
+  it.each([
+    ['constat inactif au cabinet', () => { cabinet().constat_dde_active_le = null }],
+    ['copropriété désactivée', () => { baseQr.table('signalements_qr_coproprietes')[0].actif = false }],
+    ['copropriété sans cabinet', () => { baseQr.table('signalements_qr_coproprietes')[0].cabinet_id = null }],
+    ['cabinet introuvable', () => { baseQr.etat.tables.signalements_qr_cabinets = [] }],
+  ])('%s → 403 preuve_invalide (même réponse : l’état du cabinet n’est pas révélé), rien envoyé', async (_cas, poser) => {
+    poser()
+    const res = await demander()
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+    expect(simulQr.lots).toEqual([])
+    expect(appelsDe(CLE_SIGNALEMENT)).toEqual([])
+  })
+
+  it('troisième demande du même signalement le même jour → 429 plafond_devis, rien envoyé ; un autre signalement n’est pas touché', async () => {
+    for (const [i, ip] of ['203.0.113.1', '203.0.113.2'].entries()) {
+      limiteur.ip = ip
+      expect((await demander()).status, `demande ${i + 1}`).toBe(201)
+    }
+    limiteur.ip = '203.0.113.3'
+    const res = await demander()
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_devis' })
+    expect(messagesEnvoyesQr()).toHaveLength(2)
+    // Une clé par signalement : 2 demandes sur 24 heures.
+    expect(appelsDe(CLE_SIGNALEMENT)).toEqual(Array.from({ length: 3 }, () => ({ cle: `${CLE_SIGNALEMENT}${SIG}`, limite: 2, fenetre: JOUR })))
+
+    limiteur.ip = '203.0.113.4'
+    expect((await demander(corps({ preuve: await signer(SIG_AUTRE, COPRO_AUTRE) }))).status).toBe(201)
+    expect(messagesEnvoyesQr()).toHaveLength(3)
+  })
+
+  it('quatrième demande de la même adresse IP dans l’heure → 429, avant toute lecture de la base ou du plafond du signalement', async () => {
+    const preuveAutre = await signer(SIG_AUTRE, COPRO_AUTRE)
+    for (const p of [preuve, preuveAutre, preuve]) expect((await demander(corps({ preuve: p }))).status).toBe(201)
+    const lectures = baseQr.etat.lectures.length
+    const plafondsSignalement = appelsDe(CLE_SIGNALEMENT).length
+
+    const res = await demander(corps({ preuve: preuveAutre }))
+    expect(res.status).toBe(429)
+    expect(messagesEnvoyesQr()).toHaveLength(3)
+    expect(baseQr.etat.lectures).toHaveLength(lectures)
+    expect(appelsDe(CLE_SIGNALEMENT)).toHaveLength(plafondsSignalement)
+    expect(appelsDe(CLE_IP)).toEqual(Array.from({ length: 4 }, () => ({ cle: `${CLE_IP}203.0.113.7`, limite: 3, fenetre: HEURE })))
+  })
+
+  it.each([
+    ['nom absent', { nom: undefined }],
+    ['nom vide', { nom: '   ' }],
+    ['nom de 121 caractères', { nom: 'n'.repeat(121) }],
+    ['nom sur deux lignes', { nom: 'Résident\nExemple' }],
+    ['téléphone absent', { telephone: undefined }],
+    ['téléphone de 31 caractères', { telephone: '0'.repeat(31) }],
+    ['e-mail invalide', { email: 'pas-une-adresse' }],
+    ['e-mail avec un saut de ligne', { email: 'resident@exemple.test\r\nBcc: espion@exemple.test' }],
+    ['adresse absente', { adresse: undefined }],
+    ['adresse de 301 caractères', { adresse: 'a'.repeat(301) }],
+    ['dommages absents', { dommages: undefined }],
+    ['dommages de 1 001 caractères', { dommages: 'd'.repeat(1001) }],
+    ['caractère de contrôle dans les dommages', { dommages: 'Fuite\u0007' }],
+    ['assureur de 121 caractères', { assureur: 'a'.repeat(121) }],
+    ['contrat de 61 caractères', { contrat: 'c'.repeat(61) }],
+    ['contrat sur deux lignes', { contrat: 'CT\n0042' }],
+    ['preuve absente', { preuve: undefined }],
+    ['champ d’un type inattendu', { nom: 42 }],
+  ])('%s → 400 invalide, rien lu ni envoyé', async (_cas, sur) => {
+    const res = await demander(corps(sur))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('corps non JSON → 400 invalide, rien lu', async () => {
+    const res = await POST(new NextRequest(`https://vitfix.io${CHEMIN}`, { method: 'POST', body: 'pas du json' }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+  })
+
+  it('corps annoncé trop lourd → 413 trop_lourd sans lecture', async () => {
+    const res = await POST(new NextRequest(`https://vitfix.io${CHEMIN}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(20 * 1024) }, body: JSON.stringify(corps()),
+    }))
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+  })
+})
+
+describe('POST …/constat/devis : envoi refusé, base en panne ou incomplète', () => {
+  it('envoi refusé par le service d’e-mail → 502 envoi_impossible ; journal sans donnée du résident', async () => {
+    simulQr.resultatsLots = [{ sent: 0, failed: 1, errors: [`refus pour ${EMAIL}`] }]
+    const res = await demander()
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'envoi_impossible' })
+    expect(simulQr.logger.error.mock.calls.some((c) => String(c[0]).includes('demande de devis'))).toBe(true)
+    const journal = texteJournalServeurQr()
+    for (const donnee of DONNEES_RESIDENT) expect(journal).not.toContain(donnee)
+  })
+
+  it('demande envoyée : rien au journal qui nomme le résident', async () => {
+    expect((await demander()).status).toBe(201)
+    const journal = texteJournalServeurQr()
+    for (const donnee of DONNEES_RESIDENT) expect(journal).not.toContain(donnee)
+  })
+
+  it.each([
+    ['lecture du signalement', 'signalements_qr'],
+    ['lecture de la copropriété', 'signalements_qr_coproprietes'],
+    ['lecture du réglage', 'signalements_qr_cabinets'],
+  ])('autre erreur de la base (%s) → 500 serveur, code seul au journal, rien envoyé', async (_cas, table) => {
+    baseQr.etat.erreursPonctuelles[table] = { code: 'XX000', message: `panne simulée : ${EMAIL}` }
+    const res = await demander()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|resident@exemple/)
+  })
+
+  it('colonnes du constat absentes (migration du 07/12/2026) → 403 preuve_invalide, repli journalisé une fois, rien envoyé', async () => {
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = ['constat_dde_active_le', 'constat_dde_logo_le', 'constat_dde_adresse']
+    for (let i = 0; i < 2; i += 1) {
+      limiteur.ip = `203.0.113.${10 + i}`
+      const res = await demander()
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+    }
+    expect(simulQr.lots).toEqual([])
+    const replis = simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('migration du 07/12/2026 absente'))
+    expect(replis).toHaveLength(1)
+    expect(replis[0][1]).toEqual({ migration: MIGRATION_CONSTAT_DDE_QR, code: '42703' })
+  })
+})
