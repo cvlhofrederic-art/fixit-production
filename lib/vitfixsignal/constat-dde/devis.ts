@@ -10,9 +10,9 @@
 // Module pur, partagé par le navigateur (écran de la demande) et le serveur : bornes et schéma du corps.
 
 import { z } from 'zod'
-import { UNE_LIGNE_SANS_CONTROLE_QR, plusieursLignesSansControleQr, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
+import { plusieursLignesSansControleQr, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 import { PREUVE_LONGUEUR_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
-import { texteSansInvisiblesQr, texteStockableQr } from '@/lib/vitfixsignal/constat-dde/liens'
+import { texteSansInvisiblesQr, texteStockableQr, texteUneLigneQr } from '@/lib/vitfixsignal/constat-dde/liens'
 
 export const DEVIS_NOM_MAX = 120
 export const DEVIS_TELEPHONE_MAX = 30
@@ -22,16 +22,12 @@ export const DEVIS_ADRESSE_MAX = 300
 export const DEVIS_DOMMAGES_MAX = 1000
 export const DEVIS_ASSUREUR_MAX = 120
 export const DEVIS_CONTRAT_MAX = 60
-/** Preuve de signalement : bornée ici ; sa forme et sa signature sont vérifiées par le serveur (403, jamais 400). */
 
 /**
  * Adresse e-mail du résident (schéma Zod `email` : ni espace ni saut de ligne). Seule une adresse qu'il accepte devient
  * l'adresse de réponse de l'e-mail.
  */
 export const EMAIL_DEVIS_SCHEMA = z.email().max(DEVIS_EMAIL_MAX)
-
-const uneLigne = (max: number) => texteSansInvisiblesQr(z.string().trim().min(1).max(max)
-  .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }))
 
 const plusieursLignes = (max: number) => texteSansInvisiblesQr(z.string().trim().min(1).max(max)
   .refine((v) => plusieursLignesSansControleQr(v) && texteStockableQr(v), { message: 'sans caractère de contrôle' }))
@@ -46,12 +42,12 @@ const facultatif = <T extends z.ZodType>(schema: T) => z.preprocess(absentSiVide
 /** Demande de devis (POST /api/vitfixsignal/constat/devis). */
 export const demandeDevisSchema = z.object({
   preuve: z.string().max(PREUVE_LONGUEUR_MAX),
-  nom: uneLigne(DEVIS_NOM_MAX),
-  telephone: uneLigne(DEVIS_TELEPHONE_MAX),
+  nom: texteUneLigneQr(DEVIS_NOM_MAX),
+  telephone: texteUneLigneQr(DEVIS_TELEPHONE_MAX),
   email: facultatif(z.string().trim().pipe(EMAIL_DEVIS_SCHEMA)),
   adresse: plusieursLignes(DEVIS_ADRESSE_MAX),
   dommages: plusieursLignes(DEVIS_DOMMAGES_MAX),
-  assureur: facultatif(uneLigne(DEVIS_ASSUREUR_MAX)),
-  contrat: facultatif(uneLigne(DEVIS_CONTRAT_MAX)),
+  assureur: facultatif(texteUneLigneQr(DEVIS_ASSUREUR_MAX)),
+  contrat: facultatif(texteUneLigneQr(DEVIS_CONTRAT_MAX)),
 })
 export type DemandeDevisQr = z.infer<typeof demandeDevisSchema>

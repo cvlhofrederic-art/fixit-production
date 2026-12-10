@@ -3,7 +3,7 @@
 //
 // Relecture du TEXTE de la migration 20261209_signalements_qr_constat_liens.sql (Vitfix Signal, constat amiable dégât
 // des eaux, conception validée le 09/12/2026 : lien d'invitation de l'autre partie, couleurs du cabinet) :
-//   - additive et rejouable : CREATE TABLE / INDEX IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, contrainte de la table des
+//   - additive et rejouable : CREATE TABLE / INDEX / UNIQUE INDEX IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, contrainte de la table des
 //     cabinets créée seulement si absente de pg_constraint, en NOT VALID puis VALIDATE, CREATE OR REPLACE FUNCTION ; ni
 //     DROP ni trigger ; aucune écriture de données à l'application ;
 //   - table des liens : RLS activée SANS politique, tous les droits retirés à PUBLIC, anon et authenticated (clé service
@@ -70,9 +70,9 @@ describe(`migration ${FICHIER} : forme rejouable`, () => {
     expect(code).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/)
   })
 
-  it('toute création est rejouable : TABLE / INDEX IF NOT EXISTS, OR REPLACE FUNCTION, ADD COLUMN IF NOT EXISTS', () => {
+  it('toute création est rejouable : TABLE / INDEX / UNIQUE INDEX IF NOT EXISTS, OR REPLACE FUNCTION, ADD COLUMN IF NOT EXISTS', () => {
     expect(code.match(/\bCREATE\b/g)?.length).toBeGreaterThan(0)
-    expect(code).not.toMatch(/\bCREATE\b(?!\s+(?:TABLE IF NOT EXISTS|INDEX IF NOT EXISTS|OR REPLACE FUNCTION)\b)/)
+    expect(code).not.toMatch(/\bCREATE\b(?!\s+(?:TABLE IF NOT EXISTS|INDEX IF NOT EXISTS|UNIQUE INDEX IF NOT EXISTS|OR REPLACE FUNCTION)\b)/)
     expect(code.match(/\bADD COLUMN\b/g)).toHaveLength(3)
     expect(code.match(/\bADD COLUMN IF NOT EXISTS\b/g)).toHaveLength(3)
   })
@@ -140,6 +140,21 @@ describe('table des liens', () => {
     const index = [...code.matchAll(/CREATE INDEX IF NOT EXISTS (\w+)\s+ON (\w+) \((\w+)\);/g)].map((m) => [m[2], m[3]])
     expect(index).toEqual([[TABLE, 'signalement_id'], [TABLE, 'copropriete_id'], [TABLE, 'expire_le']])
     expect(code).not.toMatch(/CONCURRENTLY/i)
+  })
+
+  // Tour 2 du lot 1 (10/12/2026) : l'unicité de l'invitation du syndic est garantie par la base, pas par un recompte.
+  it('une invitation du syndic par signalement : index unique partiel, créé seulement s’il manque, dit dans l’en-tête', () => {
+    const INDEX = 'idx_signalements_qr_constat_liens_syndic_unique'
+    expect(code.replace(/\s+/g, ' ')).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${INDEX} ON ${TABLE} (signalement_id) WHERE role = 'syndic';`)
+    expect(code.match(/\bUNIQUE INDEX\b/g)).toHaveLength(1)
+    expect(entete).toContain(INDEX)
+    expect(entete).toMatch(/23505/)
+    expect(entete).toMatch(/syndic_deja_invite/)
+  })
+
+  it('conservation dite dans l’en-tête : à l’annulation ou à la reprise, réponse, instantané et nom du créateur vidés', () => {
+    const texte = entete.replace(/\n--\s+/g, ' ')
+    expect(texte).toMatch(/réponse à NULL, instantané à \{\}, nom du créateur à ''/)
   })
 
   it('RLS activée, aucune politique, tous les droits retirés à PUBLIC, anon et authenticated', () => {

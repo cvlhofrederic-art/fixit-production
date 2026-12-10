@@ -10,22 +10,30 @@
 // dommages, assureur?, contrat? } ; tout autre champ est écarté et n'atteint jamais l'e-mail.
 // Réponses : 201 { ok: true } · 400 invalide · 403 preuve_invalide · 413 trop_lourd (corps de plus de 16 Kio, annoncé
 // ou lu par morceaux : lireJsonBorneQr) · 429 (limite par adresse IP) | plafond_devis (limite du signalement, de la
-// copropriété ou de tout le service) · 500 serveur · 502 envoi_impossible.
+// copropriété ou de tout le service) · 500 serveur · 502 envoi_impossible · 503 indisponible (en production sans
+// stockage partagé des débits : les plafonds ci-dessous ne tiendraient pas ; lib/vitfixsignal/constat-dde/plafonds.ts ;
+// rien n'est lu ni compté).
 // Limites, toutes avant l'envoi : 3 demandes par adresse IP (préfixe /64 en IPv6) et par heure, contrôlées avant toute
 // lecture du corps ; puis, une fois la preuve reconnue (une preuve refusée n'en consomme aucune), 2 par signalement,
 // 5 par copropriété et 50 pour tout le service, sur 24 heures (vague de correction du lot 1, 10/12/2026 : chaque
 // demande est un e-mail à la société Vitfix), de la plus étroite à la plus large.
+// Tour 2 du lot 1 (10/12/2026) : le plafond du service est LU avant l'envoi (rateLimitDisponible) et décompté seulement
+// une fois l'e-mail parti : un envoi refusé par le service d'e-mail ne l'entame pas, sinon une panne de ce service
+// fermerait le devis à tous pour 24 heures. Des demandes simultanées peuvent lire « il reste une place » ensemble et
+// dépasser 50 de quelques unités : la borne reste de cet ordre. Les limites du signalement et de la copropriété
+// restent prises avant l'envoi. Plafond de la copropriété ou du service atteint : le nom du plafond part à Sentry.
 // Rien n'est écrit en base. Journal : jamais le nom, le téléphone, l'adresse ni l'e-mail du résident.
 // Toute réponse, erreurs comprises : Cache-Control private, no-store.
 
 import { type NextRequest } from 'next/server'
-import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
+import { checkRateLimit, rateLimitDisponible, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
 import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr, sansCacheQr } from '@/lib/vitfixsignal/serveur'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
 import { demandeDevisSchema } from '@/lib/vitfixsignal/constat-dde/devis'
+import { signalerPlafondConstatQr, stockageDebitsAbsentQr } from '@/lib/vitfixsignal/constat-dde/plafonds'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import { constatOuvertParPreuveQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
 import { envoyerDemandeDevisQr } from '@/lib/vitfixsignal/email-constat'
@@ -36,6 +44,7 @@ const FENETRE_IP_MS = 60 * 60_000
 const DEMANDES_PAR_SIGNALEMENT = 2
 const DEMANDES_PAR_COPROPRIETE = 5
 const DEMANDES_DU_SERVICE = 50
+const CLE_PLAFOND_SERVICE = 'qr_constat_devis_global'
 const FENETRE_JOUR_MS = 24 * 60 * 60_000
 /**
  * Corps refusé au-delà (413) : sans lecture s'il est annoncé plus lourd, sinon lecture arrêtée à la limite (envoi par
@@ -45,7 +54,8 @@ const CORPS_MAX_OCTETS = 16 * 1024
 
 /**
  * Plafonds de volume d'une demande dont la preuve est reconnue, du plus étroit au plus large (un refus n'entame pas les
- * suivants) : signalement, copropriété, tout le service. Rend faux, refus journalisé, dès que l'un est atteint.
+ * suivants) : signalement, copropriété, tout le service. Rend faux, refus journalisé, dès que l'un est atteint. Le
+ * plafond du service est seulement LU ici : il est décompté après l'envoi (compterDemandeEnvoyee).
  */
 async function sousLesPlafonds(preuve: { signalementId: string; coproprieteId: string }): Promise<boolean> {
   if (!(await checkRateLimit(`qr_constat_devis_sig_${preuve.signalementId}`, DEMANDES_PAR_SIGNALEMENT, FENETRE_JOUR_MS))) {
@@ -54,17 +64,33 @@ async function sousLesPlafonds(preuve: { signalementId: string; coproprieteId: s
   }
   if (!(await checkRateLimit(`qr_constat_devis_copro_${preuve.coproprieteId}`, DEMANDES_PAR_COPROPRIETE, FENETRE_JOUR_MS))) {
     logger.warn(`${CONTEXTE} demande de devis refusée : limite de la copropriété atteinte`, { copropriete: preuve.coproprieteId })
+    signalerPlafondConstatQr('devis_copropriete')
     return false
   }
-  if (!(await checkRateLimit('qr_constat_devis_global', DEMANDES_DU_SERVICE, FENETRE_JOUR_MS))) {
+  if (!(await rateLimitDisponible(CLE_PLAFOND_SERVICE, DEMANDES_DU_SERVICE, FENETRE_JOUR_MS))) {
     logger.warn(`${CONTEXTE} demande de devis refusée : plafond global du jour atteint`)
+    signalerPlafondConstatQr('devis_service')
     return false
   }
   return true
 }
 
+/**
+ * Demande envoyée : elle entre dans le plafond du service (mêmes arguments que sa lecture). Ne lève pas : l'e-mail est
+ * parti, la réponse reste 201 ; un décompte impossible va au journal.
+ */
+async function compterDemandeEnvoyee(): Promise<void> {
+  try {
+    await checkRateLimit(CLE_PLAFOND_SERVICE, DEMANDES_DU_SERVICE, FENETRE_JOUR_MS)
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} demande de devis envoyée : décompte du plafond global impossible`, { exception: e instanceof Error ? e.name : 'inconnue' })
+  }
+}
+
 async function demander(request: NextRequest): Promise<Response> {
   try {
+    // Chaque demande est un e-mail, sous des plafonds comptés hors de la base : sans stockage partagé, tout est refusé.
+    if (stockageDebitsAbsentQr()) return reponseErreur('indisponible', 503)
     const ip = ipDebitConstatQr(request)
     if (!(await checkRateLimit(`qr_constat_devis_ip_${ip}`, DEMANDES_PAR_IP, FENETRE_IP_MS))) return rateLimitResponse()
 
@@ -95,6 +121,7 @@ async function demander(request: NextRequest): Promise<Response> {
       logger.error(`${CONTEXTE} demande de devis refusée par le service d’e-mail`, { signalement: preuve.signalementId })
       return reponseErreur('envoi_impossible', 502)
     }
+    await compterDemandeEnvoyee()
     return reponsePriveeQr({ ok: true }, 201)
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} demande de devis (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })

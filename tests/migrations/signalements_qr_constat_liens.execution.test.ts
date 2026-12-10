@@ -87,10 +87,15 @@ describe('ordres d’application, chacun joué deux fois', () => {
       expect(couleurs).toBeDefined()
       expect(couleurs).not.toContain('NON VALIDÉE')
 
-      // Index : signalement, copropriété (clé étrangère), expiration.
+      // Index : signalement, copropriété (clé étrangère), expiration ; unique et partiel : une invitation du syndic par
+      // signalement (tour 2 du lot 1).
       const index = Object.values(filtrer(premiere, 'index idx_signalements_qr_constat_liens_'))
-      expect(index.map((i) => /\((\w+)\)$/.exec(i)?.[1]).sort((a, b) => String(a).localeCompare(String(b))))
+      const uniques = index.filter((i) => i.startsWith('CREATE UNIQUE INDEX '))
+      expect(index.filter((i) => !uniques.includes(i)).map((i) => /\((\w+)\)$/.exec(i)?.[1]).sort((a, b) => String(a).localeCompare(String(b))))
         .toEqual(['copropriete_id', 'expire_le', 'signalement_id'])
+      expect(uniques).toHaveLength(1)
+      expect(uniques[0]).toContain('CREATE UNIQUE INDEX idx_signalements_qr_constat_liens_syndic_unique ON ')
+      expect(uniques[0]).toContain("(signalement_id) WHERE (role = 'syndic'::text)")
 
       // RLS activée ; ni anon ni authenticated (ni PUBLIC) dans les droits de la table, service_role oui.
       const table = premiere.get(`table ${TABLE}`) ?? ''
@@ -223,6 +228,24 @@ describe('table des liens : règles', () => {
     expect((await lien({ partie: null })).erreur?.code).toBe('23502')
   })
 
+  // Tour 2 du lot 1 (10/12/2026) : garantie par la base (index unique partiel), même pour deux créations simultanées.
+  it('une seule invitation du syndic par signalement (23505, index nommé), annulée comprise ; les liens du voisin ne sont pas touchés', async () => {
+    expect((await lien({ role: 'voisin' })).erreur).toBeNull()
+    expect((await lien({ role: 'syndic', annule: true })).erreur).toBeNull()
+    const seconde = await lien({ role: 'syndic' })
+    expect(seconde.erreur?.code).toBe('23505')
+    expect(seconde.erreur?.message).toContain('"idx_signalements_qr_constat_liens_syndic_unique"')
+    expect((await lien({ role: 'voisin' })).erreur).toBeNull()
+    expect((await lien({ role: 'voisin' })).erreur).toBeNull()
+    // Un autre signalement de la même copropriété garde son invitation.
+    const autre = await db.query<{ id: string }>(
+      `INSERT INTO signalements_qr (copropriete_id, prenom, nom, telephone, email, etage, num_lot, type_intervention, description)
+       VALUES ($1, 'Prénom', 'Déclarant', '0600000000', 'declarant@exemple.test', '2', '9', 'Plomberie', 'Fuite d’eau au plafond') RETURNING id`,
+      [copropriete])
+    expect((await lien({ role: 'syndic', signalementId: autre.rows[0].id })).erreur).toBeNull()
+    expect((await lien({ role: 'syndic', signalementId: autre.rows[0].id })).erreur?.code).toBe('23505')
+  })
+
   it('nom du créateur : 120 caractères au plus (émojis comptés pour un), obligatoire', async () => {
     expect((await lien({ createurNom: 'a'.repeat(120) })).erreur).toBeNull()
     expect((await lien({ createurNom: '🙂'.repeat(120) })).erreur).toBeNull()
@@ -328,11 +351,11 @@ describe('purge des liens', () => {
     expect(await restants()).toEqual([])
   })
 
-  it('instantané vidé par le serveur à l’annulation ou à la reprise : « {} » est admis par la table', async () => {
-    const vide = await lien({ annule: true, instantane: '{}' })
+  it('ligne vidée par le serveur à l’annulation ou à la reprise : instantané « {} » et nom du créateur vide admis par la table', async () => {
+    const vide = await lien({ annule: true, instantane: '{}', createurNom: '' })
     expect(vide.erreur).toBeNull()
-    const { rows } = await db.query<{ instantane: unknown }>(`SELECT instantane FROM ${TABLE} WHERE id = $1`, [vide.id])
-    expect(rows).toEqual([{ instantane: {} }])
+    const { rows } = await db.query<{ instantane: unknown; createur_nom: string }>(`SELECT instantane, createur_nom FROM ${TABLE} WHERE id = $1`, [vide.id])
+    expect(rows).toEqual([{ instantane: {}, createur_nom: '' }])
   })
 
   it('un lien qui expire à l’instant même est expiré ; celui qui expire dans une seconde reste', async () => {

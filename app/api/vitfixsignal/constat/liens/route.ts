@@ -7,11 +7,13 @@
 // résident), createurNom, instantane (réponses du résident, ni signature ni photo) }.
 // Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
 // copropriété, jamais au navigateur ; tâche 4) · 400 invalide | role_refuse · 403 preuve_invalide | lien_inactif ·
-// 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement, déjà partie) |
-// reessayer (double appui : deux invitations simultanées se sont retirées, aucune n'est partie) · 413 trop_lourd ·
+// 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement, garantie par
+// un index unique de la base : elle est déjà enregistrée, pas forcément déjà partie) · 413 trop_lourd ·
 // 429 (limite par adresse IP) | plafond_liens (30 liens par copropriété sur 24 heures glissantes, 500 par jour pour tout
 // le service) | plafond_syndic (cinq invitations du syndic par copropriété sur une heure glissante, 20 par cabinet et
-// par heure) · 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré).
+// par heure) · 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré) ·
+// 503 indisponible (invitation du syndic, en production sans stockage partagé des débits : ses plafonds ne tiendraient
+// pas ; lib/vitfixsignal/constat-dde/plafonds.ts ; le lien du voisin reste servi).
 // Limite : 5 créations par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.
 // Toute réponse, erreurs comprises : Cache-Control private, no-store.
 
@@ -40,12 +42,12 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
   trop_de_liens: 409,
   syndic_injoignable: 409,
   syndic_deja_invite: 409,
-  reessayer: 409,
   plafond_liens: 429,
   plafond_syndic: 429,
   trop_lourd: 413,
   serveur: 500,
   envoi_impossible: 502,
+  indisponible: 503,
 }
 
 async function creer(request: NextRequest): Promise<Response> {

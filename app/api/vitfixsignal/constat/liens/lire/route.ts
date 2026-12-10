@@ -7,8 +7,10 @@
 // lot 1, 10/12/2026) : la page de l'invité le lit dans le fragment de la sienne, et il n'est ainsi ni journalisé par le
 // réseau de diffusion ni porté par un en-tête Referer. D'où POST pour une lecture.
 // Réponses : 200 { partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo }, rien d'autre (aucun
-// identifiant interne ; instantané sans clé de la partie invitée) · 400 invalide (corps illisible, jeton absent) ·
-// 404 introuvable (jeton hors forme, sans requête à la base ; jeton inconnu ; cabinet qui ne propose plus le lien) ·
+// identifiant interne ; instantané sans clé de la partie invitée) · 400 invalide (corps illisible, jeton absent, jeton
+// qui n'est pas un texte ou qui passe 200 caractères) · 404 introuvable (jeton d'au plus 200 caractères mais hors
+// forme, soit autre chose que 64 hexadécimaux : sans requête à la base ; jeton inconnu ; cabinet qui ne propose plus
+// le lien) ·
 // 410 expire | annule | utilise, sans donnée · 413 trop_lourd (corps de plus de 1 Kio) · 429 · 500 serveur. Toute
 // réponse, erreurs comprises : Cache-Control private, no-store et Referrer-Policy no-referrer.
 // Limite : 30 lectures par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.

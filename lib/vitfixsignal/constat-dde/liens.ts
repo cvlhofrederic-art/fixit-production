@@ -123,6 +123,23 @@ export const texteSansInvisiblesQr = <T extends z.ZodType<string, string>>(regle
 
 const texteReponseSchema = (max: number) => texteSansInvisiblesQr(z.string().max(max).refine(texteStockableQr, { message: 'caractère refusé' }))
 
+/**
+ * Une ligne de texte saisie (nom, téléphone, assureur…), `max` caractères au plus : caractères invisibles retirés,
+ * espaces de bord aussi, puis ni vide, ni saut de ligne, ni caractère de contrôle. Seule copie de cette règle, pour le
+ * nom du résident (lien) et pour la demande de devis (devis.ts).
+ */
+export const texteUneLigneQr = (max: number) => texteSansInvisiblesQr(z.string().trim().min(1).max(max)
+  .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }))
+
+/** Ce qui fait d'un texte une adresse web cliquable dans un e-mail ou une page : cherché sans tenir compte de la casse. */
+const MARQUES_ADRESSE_WEB: readonly string[] = ['://', 'www.']
+
+/** Le texte (déjà sans caractère invisible) ne porte-t-il aucune adresse web ? */
+const sansAdresseWeb = (texte: string): boolean => {
+  const minuscules = texte.toLowerCase()
+  return !MARQUES_ADRESSE_WEB.some((marque) => minuscules.includes(marque))
+}
+
 /** Réponses du constat : texte, case cochée, ou liste des réponses d'un champ à plusieurs choix ; ni signature ni photo. */
 const valeursSignalEauSchema = z.record(
   z.string().regex(FORMAT_CLE_REPONSE),
@@ -133,15 +150,16 @@ const valeursSignalEauSchema = z.record(
 
 /**
  * Création d'un lien (POST /api/vitfixsignal/constat/liens). `partie` : la partie invitée, forcément l'autre que celle
- * du résident (partieAutre de l'instantané) ; `createurNom` : nom du résident montré à l'invité, une ligne. Textes
- * (nom, réponses) gardés sans leurs caractères invisibles.
+ * du résident (partieAutre de l'instantané) ; `createurNom` : nom du résident montré à l'invité et écrit dans l'e-mail
+ * au syndic, une ligne, sans adresse web (« :// » ou « www. », quelle que soit la casse : un nom n'en porte pas, et il
+ * ne doit pas servir à glisser un lien sous l'en-tête du cabinet). Textes (nom, réponses) gardés sans leurs caractères
+ * invisibles.
  */
 export const creationLienSchema = z.strictObject({
   preuve: z.string().max(PREUVE_LONGUEUR_MAX),
   role: z.enum(ROLES_LIEN_CONSTAT),
   partie: z.enum(PARTIES_SIGNALEAU),
-  createurNom: texteSansInvisiblesQr(z.string().trim().min(1).max(CREATEUR_NOM_MAX)
-    .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' })),
+  createurNom: texteUneLigneQr(CREATEUR_NOM_MAX).refine(sansAdresseWeb, { message: 'aucune adresse web' }),
   instantane: valeursSignalEauSchema,
 }).superRefine((v, ctx) => {
   if (v.partie !== partieAutre(v.instantane)) {

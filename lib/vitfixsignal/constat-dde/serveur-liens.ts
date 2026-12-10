@@ -22,9 +22,8 @@
 // au-delà, avant tout envoi). Fiches des gestionnaires illisibles : 500, jamais d'envoi sans l'exclusion RG-06 bis.
 // La copropriété est lue une fois (état du lien, nom et adresses ensemble).
 // Vague de correction du lot 1 (10/12/2026) : l'invitation part aux mêmes adresses qu'un signalement (adresses de la
-// copropriété ET gestionnaires actifs, moins RG-06 bis ; à défaut le contact du cabinet : destinatairesDepotQr) ; deux
-// invitations simultanées du même signalement (double appui) se retirent et rendent 409 reessayer, syndic_deja_invite
-// restant pour une invitation déjà partie. Plafonds de volume : 30 liens par copropriété sur 24 heures glissantes,
+// copropriété ET gestionnaires actifs, moins RG-06 bis ; à défaut le contact du cabinet : destinatairesDepotQr).
+// Plafonds de volume : 30 liens par copropriété sur 24 heures glissantes,
 // comptés en base avant l'insertion et relus après, et 500 par jour pour tout le service (429 plafond_liens) ;
 // 20 invitations par cabinet et par heure (429 plafond_syndic). Le budget d'e-mails RG-06 ter n'est pas utilisé pour
 // elles : sa fonction ne compte que les signalements créés depuis une heure et écrit sur le signalement (nombre d'e-mails
@@ -48,6 +47,13 @@
 // Vague de correction du lot 1 (10/12/2026) : un lien annulé ou repris n'est plus supprimé avant son expiration (il
 // reste compté dans les plafonds : annuler ne rend ni un lien ni l'invitation) ; l'annulation et la reprise vident donc
 // aussi l'instantané ({}), en plus de la réponse.
+// Tour 2 du lot 1 (10/12/2026) : l'annulation et la reprise vident aussi le nom du résident ('') ; une invitation du
+// syndic par signalement est garantie par la base (index unique partiel de la migration 20261209 : deux créations
+// simultanées, l'insertion de la seconde échoue en 23505 → 409 syndic_deja_invite, l'invitation étant déjà
+// ENREGISTRÉE, pas forcément déjà partie) : les invitations du signalement ne sont donc plus relues après l'insertion
+// et le 409 reessayer n'existe plus ; seul le plafond horaire de la copropriété est relu. En production sans stockage
+// partagé des débits, l'invitation du syndic est refusée (503 indisponible, plafonds.ts) ; plafond de la copropriété
+// ou du service atteint : le nom du plafond part à Sentry, sans identifiant.
 
 import { timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -76,6 +82,7 @@ import {
 import {
   fonctionSignalEauAbsenteQr, journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/serveur'
+import { signalerPlafondConstatQr, stockageDebitsAbsentQr } from '@/lib/vitfixsignal/constat-dde/plafonds'
 import {
   COLONNES_CONSTAT_DDE_QR, COLONNES_SIGNALEAU_QR, reglageConstatDdeDepuisLigneQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/reglage'
@@ -97,6 +104,10 @@ const HEURE_MS = 3_600_000
 const MARGE_EXPIRATION_MS = 60_000
 /** Violation d'une contrainte CHECK. */
 const CODE_CONTRAINTE_CHECK = '23514'
+/** Clé en double (contrainte ou index unique). */
+const CODE_CLE_EN_DOUBLE = '23505'
+/** Index unique partiel de la migration 20261209 : une invitation du syndic par signalement. */
+const INDEX_INVITATION_SYNDIC_UNIQUE = 'idx_signalements_qr_constat_liens_syndic_unique'
 /** Contraintes CHECK de taille de la table des liens (migration 20261209) : leur violation → 413 trop_lourd. */
 const CONTRAINTES_TAILLE_LIENS: readonly string[] = [
   'signalements_qr_constat_liens_instantane_taille', 'signalements_qr_constat_liens_reponse_taille',
@@ -110,8 +121,8 @@ const CONTRAINTES_CHECK_LIENS: readonly string[] = [
 ]
 
 export type ErreurCreationLienQr =
-  | 'preuve_invalide' | 'lien_inactif' | 'role_refuse' | 'trop_de_liens' | 'plafond_liens' | 'syndic_deja_invite' | 'reessayer'
-  | 'plafond_syndic' | 'syndic_injoignable' | 'trop_lourd' | 'envoi_impossible' | 'serveur'
+  | 'preuve_invalide' | 'lien_inactif' | 'role_refuse' | 'trop_de_liens' | 'plafond_liens' | 'syndic_deja_invite'
+  | 'plafond_syndic' | 'syndic_injoignable' | 'trop_lourd' | 'envoi_impossible' | 'indisponible' | 'serveur'
 
 export type CreationLienResultatQr =
   | { ok: true; id: string; jeton: string | null; suivi: string }
@@ -293,60 +304,65 @@ async function preparerInvitationSyndic(
   return { invitation: { destinataires, cabinetNom, identifiant, coproprieteNom } }
 }
 
-// ── Plafonds des invitations du syndic (relecture du 10/12/2026) ─────────────
+// ── Plafonds des invitations du syndic (relecture du 10/12/2026, tour 2 du lot 1) ─────────────
 
-/** Invitations du syndic déjà en base : du signalement (annulées comprises, jusqu'à leur expiration), de l'heure écoulée. */
-interface ComptesInvitationsQr { signalement: number; heure: number }
+/** Liens du rôle « syndic », à compter (annulés compris, jusqu'à leur expiration). */
+const invitationsSyndic = () => supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select('id', { count: 'exact', head: true }).eq('role', 'syndic')
 
-/**
- * Compte les liens du rôle « syndic » : ceux du signalement, puis ceux de la copropriété créés depuis une heure (cree_le,
- * posé par la base). L'un après l'autre. Erreur de la base, ou compte absent : { erreur }.
- */
-async function compterInvitationsSyndic(signalementId: string, coproprieteId: string): Promise<ComptesInvitationsQr | { erreur: ErreurBase }> {
-  const invitations = () => supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select('id', { count: 'exact', head: true }).eq('role', 'syndic')
-  const duSignalement = await invitations().eq('signalement_id', signalementId)
-  if (duSignalement.error || typeof duSignalement.count !== 'number') return { erreur: duSignalement.error ?? { code: 'sans_compte' } }
-  const deLHeure = await invitations().eq('copropriete_id', coproprieteId).gt('cree_le', new Date(Date.now() - HEURE_MS).toISOString())
-  if (deLHeure.error || typeof deLHeure.count !== 'number') return { erreur: deLHeure.error ?? { code: 'sans_compte' } }
-  return { signalement: duSignalement.count, heure: deLHeure.count }
-}
+/** Nombre lu par un compte, ou l'erreur de la base (compte absent : « sans_compte »). */
+const nombreOuErreur = (compte: CompteQr): number | { erreur: ErreurBase } =>
+  compte.error || typeof compte.count !== 'number' ? { erreur: compte.error ?? { code: 'sans_compte' } } : compte.count
 
-/**
- * Plafonds : une invitation par signalement, cinq par copropriété sur une heure glissante (429 plafond_syndic,
- * copropriété au journal). `ajoutee` : la ligne de cette création, pas encore écrite avant l'insertion (1), déjà comptée
- * après (0). Une invitation du signalement vue AVANT l'insertion est déjà partie : 409 syndic_deja_invite. Vue au
- * recompte seulement, c'est une création simultanée (double appui) : chacune voit l'autre et se retire, aucune ne part ;
- * 409 reessayer (le nouvel essai passe, ou trouve l'invitation partie entre-temps). Rend null sous les plafonds.
- */
-function refusPlafondSyndic(comptes: ComptesInvitationsQr, ajoutee: 0 | 1, coproprieteId: string): CreationLienResultatQr | null {
-  if (comptes.signalement + ajoutee > LIENS_SYNDIC_MAX_PAR_SIGNALEMENT) return refus(ajoutee === 1 ? 'syndic_deja_invite' : 'reessayer')
-  if (comptes.heure + ajoutee <= LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE) return null
+/** Invitations du syndic du signalement. */
+const compterInvitationsSignalement = async (signalementId: string) =>
+  nombreOuErreur(await invitationsSyndic().eq('signalement_id', signalementId))
+
+/** Invitations du syndic de la copropriété créées depuis une heure (cree_le, posé par la base). */
+const compterInvitationsHeure = async (coproprieteId: string) =>
+  nombreOuErreur(await invitationsSyndic().eq('copropriete_id', coproprieteId).gt('cree_le', new Date(Date.now() - HEURE_MS).toISOString()))
+
+/** Plafond horaire de la copropriété atteint : 429 plafond_syndic, copropriété au journal, nom du plafond à Sentry. */
+function refusPlafondHoraireSyndic(coproprieteId: string): CreationLienResultatQr {
   logger.warn(`${CONTEXTE} invitation du syndic refusée : plafond horaire de la copropriété atteint`, { copropriete: coproprieteId })
+  signalerPlafondConstatQr('invitations_copropriete')
   return refus('plafond_syndic')
 }
 
-/** Avant l'insertion : plafond atteint → 409 / 429 ; structure absente → lien inactif (repli) ; compte illisible → 500. */
-async function refusPlafondsAvantInsertion(signalementId: string, coproprieteId: string): Promise<CreationLienResultatQr | null> {
-  const comptes = await compterInvitationsSyndic(signalementId, coproprieteId)
-  if (!('erreur' in comptes)) return refusPlafondSyndic(comptes, 1, coproprieteId)
-  if (!structureAbsenteQr(comptes.erreur)) return panne('compte des invitations du syndic', comptes.erreur)
-  journaliserRepliSignalEauQr('liens du constat', comptes.erreur)
+/** Compte des invitations illisible avant l'insertion : structure absente → lien inactif (repli) ; sinon 500. */
+function refusCompteInvitations(erreur: ErreurBase): CreationLienResultatQr {
+  if (!structureAbsenteQr(erreur)) return panne('compte des invitations du syndic', erreur)
+  journaliserRepliSignalEauQr('liens du constat', erreur)
   return refus('lien_inactif')
 }
 
 /**
- * Après l'insertion, avant tout envoi : invitations relues (créations simultanées, comme pour la limite de trois
- * liens). Plafond dépassé → la ligne se retire elle-même (par son identifiant), 409 / 429 ; compte relu illisible →
- * retirée aussi, 500 ; retrait impossible → 500, code seul. Rend null quand la ligne reste.
+ * Avant l'insertion, l'un après l'autre : une invitation du syndic déjà enregistrée pour le signalement → 409
+ * syndic_deja_invite ; cinq pour la copropriété depuis une heure → 429 plafond_syndic ; structure absente → lien
+ * inactif (repli) ; compte illisible → 500. Rend null sous les plafonds.
  */
-async function retirerSiPlafondSyndicDepasse(lien: { id: string; signalementId: string; coproprieteId: string }): Promise<CreationLienResultatQr | null> {
-  const comptes = await compterInvitationsSyndic(lien.signalementId, lien.coproprieteId)
-  const plafond = 'erreur' in comptes ? refus('serveur') : refusPlafondSyndic(comptes, 0, lien.coproprieteId)
-  if (!plafond) return null
-  if ('erreur' in comptes) logger.error(`${CONTEXTE} lien du constat : invitations du syndic relues impossible`, { code: comptes.erreur.code })
+async function refusPlafondsAvantInsertion(signalementId: string, coproprieteId: string): Promise<CreationLienResultatQr | null> {
+  const duSignalement = await compterInvitationsSignalement(signalementId)
+  if (typeof duSignalement !== 'number') return refusCompteInvitations(duSignalement.erreur)
+  if (duSignalement >= LIENS_SYNDIC_MAX_PAR_SIGNALEMENT) return refus('syndic_deja_invite')
+  const deLHeure = await compterInvitationsHeure(coproprieteId)
+  if (typeof deLHeure !== 'number') return refusCompteInvitations(deLHeure.erreur)
+  return deLHeure >= LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE ? refusPlafondHoraireSyndic(coproprieteId) : null
+}
+
+/**
+ * Après l'insertion, avant tout envoi : invitations de l'heure relues (créations simultanées sur plusieurs signalements
+ * de la copropriété, comme pour la limite de trois liens). Plafond dépassé → la ligne se retire elle-même (par son
+ * identifiant), 429 ; compte relu illisible → retirée aussi, 500 ; retrait impossible → 500, code seul. Rend null quand
+ * la ligne reste. Les invitations du SIGNALEMENT ne sont pas relues : l'index unique de la base n'en laisse entrer
+ * qu'une (refusInsertion).
+ */
+async function retirerSiPlafondSyndicDepasse(lien: { id: string; coproprieteId: string }): Promise<CreationLienResultatQr | null> {
+  const deLHeure = await compterInvitationsHeure(lien.coproprieteId)
+  if (typeof deLHeure === 'number' && deLHeure <= LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE) return null
+  if (typeof deLHeure !== 'number') logger.error(`${CONTEXTE} lien du constat : invitations du syndic relues impossible`, { code: deLHeure.erreur.code })
   const retrait = await supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).delete().eq('id', lien.id)
   if (retrait.error) return panne('retrait d’une invitation au-delà du plafond', retrait.error)
-  return plafond
+  return typeof deLHeure === 'number' ? refusPlafondHoraireSyndic(lien.coproprieteId) : refus('serveur')
 }
 
 /** Ligne écrite, ce que l'invitation du syndic en dit (le jeton n'en sort que dans l'e-mail). */
@@ -390,9 +406,10 @@ const compterLiensCopropriete = (coproprieteId: string) =>
   supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select('id', { count: 'exact', head: true })
     .eq('copropriete_id', coproprieteId).gt('cree_le', new Date(Date.now() - JOUR_MS).toISOString())
 
-/** Plafond des liens de la copropriété atteint : 429 plafond_liens, copropriété au journal. */
+/** Plafond des liens de la copropriété atteint : 429 plafond_liens, copropriété au journal, nom du plafond à Sentry. */
 function refusPlafondCopropriete(coproprieteId: string): CreationLienResultatQr {
   logger.warn(`${CONTEXTE} lien du constat refusé : plafond de la copropriété sur 24 heures atteint`, { copropriete: coproprieteId })
+  signalerPlafondConstatQr('liens_copropriete')
   return refus('plafond_liens')
 }
 
@@ -434,7 +451,8 @@ async function refusAvantInsertion(
  * Budgets tenus hors de la base (checkRateLimit), pris juste avant l'insertion, du plus étroit au plus large : une
  * création refusée plus tôt n'en consomme aucun, et une invitation refusée n'entame pas le plafond du service.
  * Syndic : 20 invitations par cabinet et par heure (429 plafond_syndic, cabinet au journal) ; puis, pour tout lien,
- * 500 par jour pour tout le service (429 plafond_liens). Rend null quand l'insertion peut suivre.
+ * 500 par jour pour tout le service (429 plafond_liens, nom du plafond à Sentry). Rend null quand l'insertion peut
+ * suivre.
  */
 async function refusBudgets(role: CreationLienQr['role'], cabinetId: string): Promise<CreationLienResultatQr | null> {
   if (role === 'syndic' && !(await checkRateLimit(`qr_constat_invitations_cabinet_${cabinetId}`, LIENS_SYNDIC_MAX_PAR_CABINET_HEURE, HEURE_MS))) {
@@ -443,6 +461,7 @@ async function refusBudgets(role: CreationLienQr['role'], cabinetId: string): Pr
   }
   if (!(await checkRateLimit('qr_constat_liens_global', LIENS_MAX_DU_SERVICE_JOUR, JOUR_MS))) {
     logger.warn(`${CONTEXTE} lien du constat refusé : plafond global du jour atteint`)
+    signalerPlafondConstatQr('liens_service')
     return refus('plafond_liens')
   }
   return null
@@ -464,8 +483,15 @@ function refusContrainteLien(erreur: ErreurBase, objet: string): 'trop_lourd' | 
   return 'serveur'
 }
 
-/** Insertion refusée par la base : taille → 413 ; structure absente → lien inactif (repli) ; toute autre → 500. */
+/**
+ * Insertion refusée par la base : seconde invitation du syndic pour le signalement (23505 de l'index unique partiel,
+ * reconnu par son nom dans le message, jamais journalisé) → 409 syndic_deja_invite ; taille → 413 ; structure absente
+ * → lien inactif (repli) ; toute autre → 500. L'index tranche entre deux créations simultanées (double appui) : celle
+ * qui échoue ici trouve l'invitation déjà ENREGISTRÉE, pas forcément déjà partie — si l'envoi de l'autre échoue, sa
+ * ligne est retirée et un nouvel essai du résident passe.
+ */
 function refusInsertion(erreur: ErreurBase): CreationLienResultatQr {
+  if (erreur.code === CODE_CLE_EN_DOUBLE && (erreur.message ?? '').includes(`"${INDEX_INVITATION_SYNDIC_UNIQUE}"`)) return refus('syndic_deja_invite')
   const contrainte = refusContrainteLien(erreur, 'lien du constat')
   if (contrainte) return refus(contrainte)
   if (!structureAbsenteQr(erreur)) return panne('écriture du lien', erreur)
@@ -506,13 +532,15 @@ async function retirerSiLimiteDepassee(preuve: { signalementId: string; copropri
 /**
  * Crée le lien qui invite l'autre partie (`entree.partie`) à remplir et signer sa partie du constat. Dans cet ordre :
  * preuve (signature, expiration) ; rôle permis par l'origine de la fuite ; taille de l'instantané gardé (réponses du
- * résident sans celles de la partie invitée, ni signature ni photo), mesurée comme la base ; signalement existant de
+ * résident sans celles de la partie invitée, ni signature ni photo), mesurée comme la base ; syndic, en production
+ * sans stockage partagé des débits : 503 indisponible, rien lu en base ; signalement existant de
  * la copropriété de la preuve ; constat et lien actifs au cabinet ; syndic : ses adresses (aucune → 409, rien
- * d'écrit) ; au plus trois liens par signalement, trente par copropriété sur 24 heures et, pour le syndic, une
- * invitation par signalement et cinq par copropriété sur une heure, contrôlés avant l'insertion puis relus après ;
- * budgets du cabinet (invitations) et du service, pris juste avant l'insertion ; syndic : l'e-mail qui porte le lien
- * (refusé → ligne retirée, 502). Rend le jeton (voisin seulement) et la clé de suivi ; seules leurs empreintes sont
- * écrites. Ne lève pas sur une erreur de la base.
+ * d'écrit) ; au plus trois liens par signalement, trente par copropriété sur 24 heures et, pour le syndic, cinq
+ * invitations par copropriété sur une heure, contrôlés avant l'insertion puis relus après ; une invitation du syndic par
+ * signalement, comptée avant l'insertion et garantie par l'index unique de la base ; budgets du cabinet (invitations)
+ * et du service, pris juste avant l'insertion ; syndic : l'e-mail qui porte le lien (refusé → ligne retirée, 502).
+ * Rend le jeton (voisin seulement) et la clé de suivi ; seules leurs empreintes sont écrites. Ne lève pas sur une
+ * erreur de la base.
  */
 export async function creerLienConstatQr(entree: CreationLienQr): Promise<CreationLienResultatQr> {
   const preuve = await verifierPreuveConstatQr(entree.preuve)
@@ -520,6 +548,8 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
   if (!roleLienAutorise(entree.role, entree.instantane)) return refus('role_refuse')
   const instantane = instantanePourLien(entree.instantane, entree.partie)
   if (tailleJsonEnBaseQr(instantane) > TAILLE_MAX_INSTANTANE) return refus('trop_lourd')
+  // L'invitation envoie un e-mail sous des plafonds comptés hors de la base : sans stockage partagé, elle est refusée.
+  if (entree.role === 'syndic' && stockageDebitsAbsentQr()) return refus('indisponible')
 
   const actif = await lienActifPourPreuve(preuve)
   if ('refus' in actif) return actif.refus
@@ -586,8 +616,7 @@ export type ReponseLienResultatQr = 'ok' | LienFiniQr | LienIndisponibleQr | 'tr
 
 /**
  * En-têtes de toute réponse des routes de l'invité et de la route de suivi du résident, erreurs comprises : jamais en
- * cache (navigateur, Cloudflare) ; le jeton de l'invité est dans le chemin : aucun en-tête Referer ne doit le porter
- * ailleurs.
+ * cache (navigateur, Cloudflare), et aucun en-tête Referer envoyé depuis ces réponses.
  */
 export function entetesInviteLienQr<R extends Response>(reponse: R): R {
   sansCacheQr(reponse).headers.set('Referrer-Policy', 'no-referrer')
@@ -854,16 +883,16 @@ function resultatSuivi(ligne: LigneLienSuiviQr, operation: string): SuiviLienRes
 }
 
 /**
- * Ce qu'une annulation ou une reprise efface de la ligne (minimisation) : la réponse de l'invité et l'instantané des
- * réponses du résident (« {} » : la colonne est NOT NULL). La ligne, elle, reste jusqu'à son expiration, comptée dans
- * les plafonds.
+ * Ce qu'une annulation ou une reprise efface de la ligne (minimisation) : la réponse de l'invité, l'instantané des
+ * réponses du résident (« {} » : la colonne est NOT NULL) et le nom du résident ('' : NOT NULL aussi ; la contrainte de
+ * la base ne fixe qu'un maximum). La ligne, elle, reste jusqu'à son expiration, comptée dans les plafonds.
  */
-const LIGNE_VIDEE = { reponse: null, instantane: {} } as const
+const LIGNE_VIDEE = { reponse: null, instantane: {}, createur_nom: '' } as const
 
 /**
- * Mise à jour conditionnelle d'une action du résident, par l'identifiant de la ligne. Reprise : repris_le posé, la
- * réponse effacée et l'instantané vidé, si elle a été reçue, ni reprise ni annulée, et le lien pas expiré. Annulation :
- * annule_le posé, la réponse effacée et l'instantané vidé aussi, si le lien n'est ni annulé ni repris.
+ * Mise à jour conditionnelle d'une action du résident, par l'identifiant de la ligne. Reprise : repris_le posé et la
+ * ligne vidée (LIGNE_VIDEE), si la réponse a été reçue, ni reprise ni annulée, et le lien pas expiré. Annulation :
+ * annule_le posé et la ligne vidée aussi, si le lien n'est ni annulé ni repris.
  */
 function ecritureSuivi(id: string, action: Exclude<SuiviLienQr['action'], 'lire'>, maintenant: string) {
   const liens = supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR)

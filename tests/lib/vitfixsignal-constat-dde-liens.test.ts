@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE,
   TAILLE_MAX_REPONSE, creationLienSchema, instantanePourLien, preuveConstatEncoreValide, reponseLienSchema, roleLienAutorise,
-  suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr,
+  suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr, texteUneLigneQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { signerPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import { choisirOrigineSignalEau, valeursInitialesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -194,6 +194,49 @@ describe('creationLienSchema : corps de la création d’un lien', () => {
     expect(creationLienSchema.safeParse(corps({ createurNom: `${'n'.repeat(120)}${ZERO}` })).success).toBe(true)
     expect(creationLienSchema.safeParse(corps({ createurNom: `${ZERO}${INVERSION}` })).success).toBe(false)
     expect(creationLienSchema.safeParse(corps({ instantane: { me: 'A', s_adr: `${'x'.repeat(2000)}${ZERO}` } })).success).toBe(true)
+  })
+})
+
+describe('nom du résident : aucune adresse web (tour 2 du lot 1)', () => {
+  const INVISIBLE = String.fromCodePoint(0x200b)
+
+  it.each([
+    ['« :// »', 'Voir https://exemple.test'],
+    ['« :// » sans protocole connu', 'x://y'],
+    ['« www. »', 'Résident www.exemple.test'],
+    ['« WWW. » en capitales', 'WWW.EXEMPLE.TEST'],
+    ['« Www. » en casse mêlée', 'Résident Www.exemple.test'],
+    ['« www. » coupé par un caractère invisible', `w${INVISIBLE}ww.exemple.test`],
+    ['« :// » coupé par un caractère invisible', `https:${INVISIBLE}//exemple.test`],
+  ])('%s : refusé, sur le champ createurNom', (_cas, createurNom) => {
+    const r = creationLienSchema.safeParse(corps({ createurNom }))
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toEqual(['createurNom'])
+  })
+
+  it.each(['Résident Exemple', 'M. et Mme Exemple', 'Exemple (3e étage) : porte 12', 'Résident Exemple-WWW', 'Exemple / Exemple'])('« %s » : accepté', (createurNom) => {
+    expect(creationLienSchema.safeParse(corps({ createurNom })).success).toBe(true)
+  })
+})
+
+describe('texteUneLigneQr : une ligne de texte saisie, bornée (tour 2 du lot 1)', () => {
+  const INVISIBLE = String.fromCodePoint(0x202e)
+
+  it('espaces de bord et caractères invisibles retirés, longueur comptée ensuite', () => {
+    expect(texteUneLigneQr(5).parse(`  ab${INVISIBLE}c `)).toBe('abc')
+    expect(texteUneLigneQr(5).safeParse(`abcde${INVISIBLE}`).success).toBe(true)
+    expect(texteUneLigneQr(5).safeParse('abcdef').success).toBe(false)
+  })
+
+  it.each([
+    ['vide', '   '],
+    ['saut de ligne', 'a\nb'],
+    ['tabulation', 'a\tb'],
+    ['séparateur de ligne Unicode', `a${String.fromCodePoint(0x2028)}b`],
+    ['caractère nul', `a${String.fromCodePoint(0)}b`],
+    ['nombre', 12],
+  ])('%s : refusé', (_cas, valeur) => {
+    expect(texteUneLigneQr(20).safeParse(valeur).success).toBe(false)
   })
 })
 

@@ -17,14 +17,18 @@
 --    gardée jusqu'à sa reprise par la partie A. Tailles comptées en octets du texte du jsonb (espace après chaque « : »
 --    et chaque « , »). Validité : 30 jours au plus (expire_le) ; annulable (annule_le) ; une seule réponse
 --    (repondu_le) ; reprise (repris_le, la réponse effacée par le serveur). Signalement ou copropriété supprimés : leurs
---    liens partent avec eux (ON DELETE CASCADE).
+--    liens partent avec eux (ON DELETE CASCADE). Une seule invitation du syndic par signalement, annulée ou reprise
+--    comprise : index unique partiel idx_signalements_qr_constat_liens_syndic_unique (signalement_id, pour les lignes
+--    dont le rôle est « syndic »). De deux créations simultanées, la seconde échoue en 23505 et le serveur répond 409
+--    syndic_deja_invite : l'invitation est déjà enregistrée. Les liens du voisin ne sont pas touchés par cet index
+--    (trois liens par signalement, comptés par le serveur).
 -- 3. Conservation : signalements_qr_constat_liens_purger() supprime les liens expirés (expire_le <= now()), eux seuls,
 --    et rend leur nombre ; lancée chaque jour par le serveur (route du cron des purges de Vitfix Signal), relancée, elle
 --    ne trouve plus rien. Une réponse reste donc 30 jours au plus, plus l'attente de la purge suivante. Un lien annulé
 --    ou repris reste jusqu'à son expiration, pour rester compté dans les plafonds de création (un signalement ne
 --    retrouve ni ses liens ni son invitation en annulant) ; le serveur le vide à l'annulation ou à la reprise : réponse
---    à NULL, instantané à {}. Elle n'écrit pas de ligne au journal (liste fermée des actions non touchée) ; le serveur
---    note le nombre.
+--    à NULL, instantané à {}, nom du créateur à '' (la contrainte du nom ne fixe qu'un maximum). Elle n'écrit pas de
+--    ligne au journal (liste fermée des actions non touchée) ; le serveur note le nombre.
 -- 4. Réglage : signalements_qr_regler_constat_signaleau_cabinet(cabinet, couleur principale, couleur accent, lien,
 --    acteur) écrit les trois colonnes en une transaction avec son journal, comme signalements_qr_regler_constat_dde_cabinet
 --    (20261207d) : couleur '' ou NULL = couleur par défaut ; date du lien gardée si le lien est déjà actif ; rien de
@@ -39,7 +43,7 @@
 -- retirés de nouveau à anon et authenticated (redit pour les colonnes nouvelles). Les deux fonctions sont SECURITY
 -- INVOKER, retirées à PUBLIC, anon et authenticated, ouvertes à service_role seul.
 --
--- Additive et rejouable : CREATE TABLE / INDEX IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, contrainte de la table des
+-- Additive et rejouable : CREATE TABLE / INDEX / UNIQUE INDEX IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, contrainte de la table des
 -- cabinets créée seulement si absente de pg_constraint, en NOT VALID puis VALIDATE (les lignes existantes ont ces
 -- colonnes à NULL), CREATE OR REPLACE FUNCTION ; ni DROP, ni trigger, ni écriture de données. Ni BEGIN ni COMMIT :
 -- l'outil qui l'applique ouvre la transaction ; délai de verrou borné (la clé étrangère vers signalements_qr y pose un
@@ -86,7 +90,7 @@ CREATE TABLE IF NOT EXISTS signalements_qr_constat_liens (
   copropriete_id   UUID NOT NULL REFERENCES signalements_qr_coproprietes(id) ON DELETE CASCADE,
   role             TEXT NOT NULL,                          -- l'invité : le voisin ou le syndic
   partie           TEXT NOT NULL,                          -- la partie du constat qu'il remplit
-  createur_nom     TEXT NOT NULL,                          -- nom de la partie A, montré à l'invité
+  createur_nom     TEXT NOT NULL,                          -- nom de la partie A, montré à l'invité ; '' une fois vidé
   instantane       JSONB NOT NULL,                         -- réponses de la partie A montrées à l'invité
   reponse          JSONB,                                  -- réponse de l'invité, jusqu'à sa reprise
   cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -112,6 +116,11 @@ CREATE INDEX IF NOT EXISTS idx_signalements_qr_constat_liens_copropriete
   ON signalements_qr_constat_liens (copropriete_id);
 CREATE INDEX IF NOT EXISTS idx_signalements_qr_constat_liens_expire
   ON signalements_qr_constat_liens (expire_le);
+-- Une seule invitation du syndic par signalement, quel que soit son état (annulée ou reprise, elle reste jusqu'à son
+-- expiration) : la base tranche entre deux créations simultanées (23505 pour la seconde). La table naît dans cette
+-- migration : elle est vide quand l'index est créé.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_signalements_qr_constat_liens_syndic_unique
+  ON signalements_qr_constat_liens (signalement_id) WHERE role = 'syndic';
 
 COMMENT ON TABLE signalements_qr_constat_liens IS 'Vitfix Signal : liens d''invitation de l''autre partie du constat amiable dégât des eaux (empreintes du jeton et de la clé de suivi, jamais les valeurs) ; 30 jours au plus, supprimés à leur expiration ; annulés ou repris : vidés (réponse, instantané) et gardés jusque-là.';
 COMMENT ON COLUMN signalements_qr_constat_liens.instantane IS 'Réponses de la partie A montrées à l''invité (20 000 octets au plus, texte du jsonb) ; vidé ({}) à l''annulation ou à la reprise.';

@@ -14,6 +14,9 @@
 // Vague de correction du lot 1 (10/12/2026), plafonds de volume en plus des deux limites ci-dessus, avant tout envoi :
 // 5 demandes par copropriété et 50 pour tout le service, sur 24 heures (429 plafond_devis) ; du plus étroit au plus
 // large, pour qu'un refus n'entame pas les plafonds plus larges. Adresse IPv6 ramenée à son préfixe /64.
+// Tour 2 du lot 1 (10/12/2026) : le plafond global est LU avant l'envoi et décompté seulement une fois l'e-mail parti
+// (un envoi refusé ne l'entame pas) ; plafond de la copropriété ou du service atteint : avertissement à Sentry, le nom
+// du plafond seul ; en production sans stockage partagé des débits : 503 indisponible, rien lu ni envoyé.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -22,10 +25,14 @@ import { NextRequest } from 'next/server'
 const limiteur = vi.hoisted(() => ({
   ip: '203.0.113.7',
   appels: [] as Array<{ cle: string; limite: number; fenetre: number }>,
+  /** Clés lues sans être décomptées (rateLimitDisponible). */
+  lectures: [] as string[],
   comptes: new Map<string, number>(),
+  /** Clé dont le décompte lève (limiteur en panne), ou null. */
+  panne: null as string | null,
 }))
 
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn(), captureMessage: vi.fn() }))
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-base')).baseQr.client }))
 vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
 vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
@@ -33,9 +40,15 @@ vi.mock('@/lib/rate-limit', async () => ({
   ...(await import('../helpers/vitfixsignal-routes')).mockLimites(),
   checkRateLimit: vi.fn(async (cle: string, limite = 20, fenetre = 60_000) => {
     limiteur.appels.push({ cle, limite, fenetre })
+    if (cle === limiteur.panne) throw new Error('limiteur en panne')
     const n = (limiteur.comptes.get(cle) ?? 0) + 1
     limiteur.comptes.set(cle, n)
     return n <= limite
+  }),
+  // Lecture sans décompte : reste-t-il une place sous la limite ?
+  rateLimitDisponible: vi.fn(async (cle: string, limite = 20) => {
+    limiteur.lectures.push(cle)
+    return (limiteur.comptes.get(cle) ?? 0) < limite
   }),
   getClientIP: vi.fn(() => limiteur.ip),
 }))
@@ -48,7 +61,9 @@ const { POST } = await import('@/app/api/vitfixsignal/constat/devis/route')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { MIGRATION_CONSTAT_DDE_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
 const { signerPreuveConstatQr } = await import('@/lib/vitfixsignal/constat-dde/preuve')
+const { reinitialiserPlafondsConstatQr } = await import('@/lib/vitfixsignal/constat-dde/plafonds')
 const { ANCIENS_NOMS_VARIABLES_QR } = await import('@/lib/vitfixsignal/ancien-nom')
+const Sentry = await import('@sentry/nextjs')
 
 const CHEMIN = '/api/vitfixsignal/constat/devis'
 const CLE = 'cle-de-test-pour-les-liens-du-constat-dde'
@@ -86,6 +101,8 @@ const corps = (sur: Record<string, unknown> = {}) => ({
 const demander = (c: unknown = corps()) => POST(requeteQr(CHEMIN, 'POST', c))
 const cabinet = () => baseQr.table('signalements_qr_cabinets')[0]
 const appelsDe = (prefixe: string) => limiteur.appels.filter((a) => a.cle.startsWith(prefixe))
+/** Avertissements envoyés à Sentry (message, options). */
+const alertes = () => vi.mocked(Sentry.captureMessage).mock.calls
 
 /**
  * Requête POST dont le corps part par morceaux de 16 Kio, SANS Content-Length (envoi « chunked ») ; morceauxTires compte
@@ -119,7 +136,11 @@ beforeEach(async () => {
   simulQr.user = null
   limiteur.ip = '203.0.113.7'
   limiteur.appels = []
+  limiteur.lectures = []
   limiteur.comptes.clear()
+  limiteur.panne = null
+  vi.mocked(Sentry.captureMessage).mockClear()
+  reinitialiserPlafondsConstatQr()
   reinitialiserReplisQr()
   reinitialiserReplisConstatDdeQr()
   baseQr.reinitialiser()
@@ -504,5 +525,125 @@ describe('POST …/constat/devis : saisie, preuve et cache (vague de correction 
     const res = await appeler()
     expect(res.status).toBe(statut)
     expect(res.headers.get('Cache-Control')).toBe(PRIVE)
+  })
+})
+
+describe('POST …/constat/devis : plafond global après l’envoi, alertes, stockage partagé des débits (tour 2 du lot 1)', () => {
+  const REFUS_ENVOI = { sent: 0, failed: 1, errors: ['refus simulé'] }
+  const alerte = (plafond: string) => [
+    `Vitfix Signal, constat : plafond atteint (${plafond})`, { level: 'warning', tags: { module: 'vitfixsignal-constat', plafond } },
+  ]
+
+  it('plafond global : lu avant l’envoi, décompté une fois l’e-mail parti', async () => {
+    expect((await demander()).status).toBe(201)
+    expect(limiteur.lectures).toEqual([CLE_GLOBALE])
+    expect(limiteur.appels.at(-1)).toEqual({ cle: CLE_GLOBALE, limite: 50, fenetre: JOUR })
+    expect(limiteur.comptes.get(CLE_GLOBALE)).toBe(1)
+  })
+
+  it('envoi refusé → 502 : le plafond global, lu, n’est pas entamé', async () => {
+    simulQr.resultatsLots = [{ ...REFUS_ENVOI }]
+    expect((await demander()).status).toBe(502)
+    expect(limiteur.lectures).toEqual([CLE_GLOBALE])
+    expect(appelsDe(CLE_GLOBALE)).toEqual([])
+    expect(limiteur.comptes.has(CLE_GLOBALE)).toBe(false)
+  })
+
+  it('plafond global atteint → 429 : lu, jamais décompté ; aucun envoi', async () => {
+    limiteur.comptes.set(CLE_GLOBALE, 50)
+    expect((await demander()).status).toBe(429)
+    expect(limiteur.lectures).toEqual([CLE_GLOBALE])
+    expect(appelsDe(CLE_GLOBALE)).toEqual([])
+    expect(limiteur.comptes.get(CLE_GLOBALE)).toBe(50)
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('décompte impossible après l’envoi (limiteur en panne) → 201 quand même : l’e-mail est parti ; avertissement au journal', async () => {
+    limiteur.panne = CLE_GLOBALE
+    const res = await demander()
+    expect(res.status).toBe(201)
+    expect(messagesEnvoyesQr()).toHaveLength(1)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('décompte'), { exception: 'Error' })
+  })
+
+  it('plafond de la copropriété atteint → avertissement à Sentry : le nom du plafond, aucun identifiant', async () => {
+    limiteur.comptes.set(`${CLE_COPRO}${COPRO}`, 5)
+    expect((await demander()).status).toBe(429)
+    expect(alertes()).toEqual([alerte('devis_copropriete')])
+    const texte = JSON.stringify(alertes())
+    for (const identifiant of [COPRO, SIG, CAB, '203.0.113.7', ...DONNEES_RESIDENT]) expect(texte).not.toContain(identifiant)
+  })
+
+  it('plafond global atteint → avertissement à Sentry (devis_service)', async () => {
+    limiteur.comptes.set(CLE_GLOBALE, 50)
+    expect((await demander()).status).toBe(429)
+    expect(alertes()).toEqual([alerte('devis_service')])
+  })
+
+  it('même plafond atteint plusieurs fois de suite : une seule alerte', async () => {
+    limiteur.comptes.set(CLE_GLOBALE, 50)
+    for (let i = 0; i < 3; i += 1) {
+      limiteur.ip = `203.0.113.${40 + i}`
+      expect((await demander()).status).toBe(429)
+    }
+    expect(alertes()).toHaveLength(1)
+  })
+
+  it('limite du signalement ou de l’adresse IP, envoi réussi ou refusé : aucune alerte', async () => {
+    expect((await demander()).status).toBe(201)
+    simulQr.resultatsLots = [{ ...REFUS_ENVOI }]
+    expect((await demander()).status).toBe(502)
+    expect((await demander()).status).toBe(429) // signalement : 2 par jour
+    limiteur.comptes.set(`${CLE_IP}203.0.113.7`, 3)
+    expect((await demander()).status).toBe(429)
+    expect(alertes()).toEqual([])
+  })
+
+  /** Worker de production : NODE_ENV production, variables du stockage partagé des débits telles que données. */
+  const enProduction = (adresse: string, jeton: string) => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', adresse)
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', jeton)
+  }
+  const ADRESSE_STOCKAGE = 'https://stockage.exemple.test'
+  const JETON_STOCKAGE = 'jeton-fictif'
+
+  it.each([
+    ['aucune variable', '', ''],
+    ['adresse seule', ADRESSE_STOCKAGE, ''],
+    ['jeton seul', '', JETON_STOCKAGE],
+  ])('production, stockage partagé des débits absent (%s) → 503 indisponible ; rien lu, compté ni envoyé', async (_cas, adresse, jeton) => {
+    enProduction(adresse, jeton)
+    baseQr.etat.lectures = []
+    const res = await demander()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'indisponible' })
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(limiteur.appels).toEqual([])
+    expect(limiteur.lectures).toEqual([])
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error).toHaveBeenCalledWith(expect.stringContaining('stockage partagé des débits'))
+    const journal = texteJournalServeurQr()
+    for (const donnee of [...DONNEES_RESIDENT, ADRESSE_STOCKAGE, JETON_STOCKAGE]) expect(journal).not.toContain(donnee)
+  })
+
+  it('production, stockage absent : l’erreur n’est écrite qu’une fois au journal', async () => {
+    enProduction('', '')
+    for (let i = 0; i < 3; i += 1) expect((await demander()).status).toBe(503)
+    expect(simulQr.logger.error.mock.calls.filter((c) => String(c[0]).includes('stockage partagé des débits'))).toHaveLength(1)
+  })
+
+  it('production, stockage partagé configuré → 201', async () => {
+    enProduction(ADRESSE_STOCKAGE, JETON_STOCKAGE)
+    expect((await demander()).status).toBe(201)
+    expect(messagesEnvoyesQr()).toHaveLength(1)
+  })
+
+  it('hors production, sans stockage partagé → 201 : rien ne change', async () => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
+    expect((await demander()).status).toBe(201)
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
   })
 })

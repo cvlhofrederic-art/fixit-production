@@ -131,6 +131,15 @@ describe('règles en double : une seule copie', () => {
     }
   })
 
+  it('« une ligne de texte saisie » : composée dans liens.ts seulement (texteUneLigneQr), reprise par le devis', () => {
+    const composition = 'UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v)'
+    expect(source('lib/vitfixsignal/constat-dde/liens.ts').split(composition)).toHaveLength(2)
+    expect(source('lib/vitfixsignal/constat-dde/liens.ts')).toContain('export const texteUneLigneQr = ')
+    const devis = source('lib/vitfixsignal/constat-dde/devis.ts')
+    expect(devis).not.toContain('UNE_LIGNE_SANS_CONTROLE_QR')
+    expect(devis).toContain('texteUneLigneQr(')
+  })
+
   it('fonction du 09/12/2026 absente (42883 ou cache de PostgREST) : une seule règle, pour le réglage et pour la purge', () => {
     for (const chemin of ['lib/vitfixsignal/constat-dde/serveur-liens.ts', 'app/api/vitfixsignal/cabinets/[id]/constat-dde/route.ts']) {
       expect(source(chemin)).not.toContain("'42883'")

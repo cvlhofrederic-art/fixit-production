@@ -7,7 +7,7 @@
 // Module sans dépendance serveur : importé par la route, par la page publique et par l'écran de réglage.
 // L'adresse tient sur une ligne, dans le navigateur, dans la route et dans la base : règle commune de regles-saisie.ts.
 
-import { UNE_LIGNE_SANS_CONTROLE_QR } from '@/lib/vitfixsignal/regles-saisie'
+import { UNE_LIGNE_SANS_CONTROLE_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 
 export const ADRESSE_CONSTAT_DDE_MIN = 10
 export const ADRESSE_CONSTAT_DDE_MAX = 200
@@ -75,7 +75,8 @@ export function reglageConstatDdeDepuisLigneQr(ligne: Readonly<Record<string, un
   const lienLe = dateOuNull(ligne.constat_dde_lien_active_le)
   return {
     active: activeLe !== null, activeLe, logo: logoLe !== null, logoLe,
-    adresse: typeof ligne.constat_dde_adresse === 'string' ? ligne.constat_dde_adresse : '',
+    // Imprimée dans le constat et montrée à l'invité : sans caractère invisible (tour 2 du lot 1, 10/12/2026).
+    adresse: typeof ligne.constat_dde_adresse === 'string' ? retirerInvisiblesQr(ligne.constat_dde_adresse) : '',
     couleurPrincipale: couleurLue(ligne.constat_dde_couleur_principale),
     couleurAccent: couleurLue(ligne.constat_dde_couleur_accent),
     lien: lienLe !== null, lienLe,

@@ -6,8 +6,10 @@
 // Corps (reponseInviteLienSchema) : { jeton, reponse: { valeurs (réponses, ni signature ni photo), signature (PNG en
 // data URL) } } ; seules les clés des champs de la partie invitée sont gardées, les autres sont écartées sans erreur.
 // Le jeton est dans le corps, jamais dans l'adresse (vague de correction du lot 1, 10/12/2026).
-// Réponses : 201 { statut: 'ok' } · 400 invalide · 404 introuvable (jeton hors forme, sans requête à la base ; jeton
-// inconnu ; cabinet qui ne propose plus le lien) · 409 utilise (réponse déjà reçue) · 410 expire | annule ·
+// Réponses : 201 { statut: 'ok' } · 400 invalide (dont un jeton qui n'est pas un texte ou qui passe 200 caractères) ·
+// 404 introuvable (jeton d'au plus 200 caractères mais hors forme, soit autre chose que 64 hexadécimaux : sans requête
+// à la base ; jeton inconnu ; cabinet qui ne propose plus le lien) · 409 utilise (réponse déjà reçue) ·
+// 410 expire | annule ·
 // 413 trop_lourd (plus de 80 000 octets gardés : la signature peut être retracée) · 429 · 500 serveur. Toute réponse,
 // erreurs comprises : Cache-Control private, no-store et Referrer-Policy no-referrer.
 // Limite : 5 réponses par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.

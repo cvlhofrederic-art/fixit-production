@@ -22,9 +22,14 @@
 // gestionnaires illisibles → 500 (jamais d'envoi sans l'exclusion RG-06 bis) ; copropriété lue une fois ; refus partiel.
 // Vague de correction du lot 1 (10/12/2026), plafonds de volume : 30 liens par copropriété sur 24 heures glissantes
 // (comptés en base avant l'insertion, relus après) et 500 par jour pour tout le service (429 plafond_liens) ;
-// 20 invitations par cabinet et par heure (429 plafond_syndic) ; double appui vu au recompte → 409 reessayer ; adresse
+// 20 invitations par cabinet et par heure (429 plafond_syndic) ; adresse
 // IPv6 ramenée à son préfixe /64 dans la clé de débit ; invitation envoyée aux mêmes adresses qu'un signalement
 // (adresses de la copropriété ET gestionnaires actifs, moins RG-06 bis ; à défaut le contact du cabinet).
+// Tour 2 du lot 1 (10/12/2026) : une invitation du syndic par signalement, garantie par la base (index unique partiel :
+// le 23505 de l'insertion → 409 syndic_deja_invite ; plus de 409 reessayer, les invitations du signalement ne sont plus
+// relues après l'insertion) ; nom du résident vidé à l'annulation et à la reprise ; nom qui porte une adresse web →
+// 400 ; plafond de la copropriété ou du service atteint : avertissement à Sentry, le nom du plafond seul ; en
+// production sans stockage partagé des débits, l'invitation du syndic → 503 indisponible (le lien du voisin reste servi).
 // Tâche 5 (lecture et réponse de l'invité, sans compte), adresses de la vague de correction du lot 1 (10/12/2026) : le
 // jeton n'est plus dans aucun chemin — POST /api/vitfixsignal/constat/liens/lire, corps { jeton }, et POST
 // …/constat/liens/reponse, corps { jeton, reponse }. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
@@ -46,7 +51,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn(), captureMessage: vi.fn() }))
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-base')).baseQr.client }))
 vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
 vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
@@ -65,7 +70,14 @@ const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 const { MIGRATION_LIENS_CONSTAT_QR, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
 const { TABLE_LIENS_CONSTAT_QR } = await import('@/lib/vitfixsignal/constat-dde/serveur-liens')
 const { signerPreuveConstatQr } = await import('@/lib/vitfixsignal/constat-dde/preuve')
+const { reinitialiserPlafondsConstatQr } = await import('@/lib/vitfixsignal/constat-dde/plafonds')
 const { ANCIENS_NOMS_VARIABLES_QR } = await import('@/lib/vitfixsignal/ancien-nom')
+const Sentry = await import('@sentry/nextjs')
+/** Avertissements envoyés à Sentry (message, options). */
+const alertes = () => vi.mocked(Sentry.captureMessage).mock.calls
+const alerte = (plafond: string) => [
+  `Vitfix Signal, constat : plafond atteint (${plafond})`, { level: 'warning', tags: { module: 'vitfixsignal-constat', plafond } },
+]
 
 const TABLE = 'signalements_qr_constat_liens'
 const CLE = 'cle-de-test-pour-les-liens-du-constat-dde'
@@ -122,9 +134,18 @@ const RETRAIT_APRES_COPRO = 5
 /**
  * Requêtes d'une invitation du syndic sur la table des liens : compte du signalement (0) et de la copropriété (1),
  * invitations du signalement (2) et de l'heure (3), insertion (4), comptes relus du signalement (5) et de la copropriété
- * (6), invitations relues du signalement (7) et de l'heure (8), retrait éventuel (9).
+ * (6), invitations relues de l'heure (7), retrait éventuel (8). Les invitations du signalement ne sont pas relues :
+ * l'index unique de la base en garantit une seule (tour 2 du lot 1).
  */
-const SYNDIC = { COMPTE_SIGNALEMENT: 2, COMPTE_HEURE: 3, COMPTE_RELU: 5, SIGNALEMENT_RELU: 7, HEURE_RELU: 8, RETRAIT: 9 } as const
+const SYNDIC = { COMPTE_SIGNALEMENT: 2, COMPTE_HEURE: 3, INSERTION: 4, COMPTE_RELU: 5, HEURE_RELU: 7, RETRAIT: 8 } as const
+/** Index unique partiel de la migration 20261209 : une invitation du syndic par signalement. */
+const INDEX_SYNDIC_UNIQUE = 'idx_signalements_qr_constat_liens_syndic_unique'
+/** Message de PostgreSQL pour une clé en double (le détail porte la clé : jamais au journal). */
+const doublon = (contrainte: string) => ({
+  code: '23505',
+  message: `duplicate key value violates unique constraint "${contrainte}"`,
+  details: `Key (signalement_id)=(${SIG}) already exists.`,
+})
 
 /**
  * Appelle `avant(n)` juste avant la n-ième requête sur la table `nom` (0 = la première), le temps de poser une erreur
@@ -196,6 +217,8 @@ beforeEach(async () => {
   simulQr.user = null
   reinitialiserReplisQr()
   reinitialiserReplisConstatDdeQr()
+  reinitialiserPlafondsConstatQr()
+  vi.mocked(Sentry.captureMessage).mockClear()
   baseQr.reinitialiser()
   vi.unstubAllEnvs()
   vi.stubEnv('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', CLE)
@@ -615,34 +638,38 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
     expect(simulQr.lots).toEqual([])
   })
 
-  // Double appui (vague de correction du lot 1) : deux créations simultanées se voient l'une l'autre au recompte et se
-  // retirent toutes deux. « syndic_deja_invite » dirait à tort qu'une invitation est partie : le résident doit réessayer.
-  it('deuxième invitation du même signalement vue au recompte (double appui) → 409 reessayer ; sa ligne retirée, aucun e-mail', async () => {
-    const concurrente = { ...lienExistant(SIG, 1), role: 'syndic' }
-    retablir = surLiens((n) => { if (n === SYNDIC.SIGNALEMENT_RELU) baseQr.table(TABLE).push(concurrente) })
+  // Double appui (tour 2 du lot 1) : la base tranche. L'index unique partiel de la migration 20261209 ne laisse entrer
+  // qu'une invitation du syndic par signalement : l'insertion de la seconde échoue (23505), rien n'est à retirer.
+  it('double appui : l’insertion refusée par l’index unique (23505) → 409 syndic_deja_invite ; ni ligne, ni e-mail, clé hors du journal', async () => {
+    retablir = surLiens((n) => { if (n === SYNDIC.INSERTION) baseQr.etat.erreursPonctuelles[TABLE] = doublon(INDEX_SYNDIC_UNIQUE) })
     const res = await creer(syndic())
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'reessayer' })
-    expect(lignes()).toEqual([concurrente])
+    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
+    expect(lignes()).toEqual([])
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toEqual([])
     expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+    expect(texteJournalServeurQr()).not.toMatch(/already exists|duplicate key/)
   })
 
-  it('double appui : les deux créations se retirent (409 reessayer chacune), aucun e-mail ; le nouvel essai passe', async () => {
-    // La seconde création insère sa ligne juste avant le recompte de la première, puis fait son propre recompte.
-    const jumelle = { ...lienExistant(SIG, 1), role: 'syndic' }
-    retablir = surLiens((n) => { if (n === SYNDIC.SIGNALEMENT_RELU) baseQr.table(TABLE).push(jumelle) })
-    expect(await (await creer(syndic())).json()).toEqual({ error: 'reessayer' })
-    retablir()
-    retablir = null
-    // La jumelle a relu deux invitations elle aussi : elle s'est retirée.
-    lignes().splice(0)
+  it('clé en double sur une autre contrainte (empreinte du jeton) → 500 serveur, code seul au journal', async () => {
+    retablir = surLiens((n) => { if (n === SYNDIC.INSERTION) baseQr.etat.erreursPonctuelles[TABLE] = doublon('signalements_qr_constat_liens_jeton_unique') })
+    const res = await creer(syndic())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
     expect(simulQr.lots).toEqual([])
-    const essai = await creer(syndic())
-    expect(essai.status).toBe(201)
-    expect(simulQr.lots).toHaveLength(1)
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === '23505')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/already exists|duplicate key/)
   })
 
-  it('invitation déjà partie (ligne présente avant la création) → 409 syndic_deja_invite, inchangé', async () => {
+  it('les invitations du signalement sont comptées avant l’insertion, jamais relues après : l’index unique en répond', async () => {
+    expect((await creer(syndic())).status).toBe(201)
+    const duSignalement = baseQr.etat.lectures
+      .filter((l) => l.table === TABLE && l.filtres.includes('role=eq.syndic') && l.filtres.includes(`signalement_id=eq.${SIG}`))
+    expect(duSignalement).toHaveLength(1)
+  })
+
+  it('invitation déjà enregistrée (ligne présente avant la création) → 409 syndic_deja_invite, inchangé', async () => {
     baseQr.table(TABLE).push({ ...lienExistant(SIG, 1), role: 'syndic' })
     const res = await creer(syndic())
     expect(res.status).toBe(409)
@@ -684,7 +711,6 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
   it.each([
     ['invitations du signalement, avant l’insertion', SYNDIC.COMPTE_SIGNALEMENT, 0],
     ['invitations de l’heure, avant l’insertion', SYNDIC.COMPTE_HEURE, 0],
-    ['invitations du signalement, relues', SYNDIC.SIGNALEMENT_RELU, 1],
     ['invitations de l’heure, relues', SYNDIC.HEURE_RELU, 1],
   ])('compte illisible (%s) → 500 serveur, code seul au journal ; aucune ligne ne reste, aucun e-mail', async (_cas, rang, retraits) => {
     retablir = surLiens((n) => { if (n === rang) baseQr.etat.erreursPonctuelles[TABLE] = { ...PANNE } })
@@ -714,6 +740,79 @@ describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4,
     delete baseQr.etat.fonctions.signalements_qr_emails_gestionnaires
     expect((await creer(syndic())).status).toBe(201)
     expect(messagesEnvoyesQr().map((m) => m.to)).toEqual(ADRESSES_SYNDIC)
+  })
+
+  it('plafond horaire de la copropriété atteint → avertissement à Sentry : le nom du plafond, aucun identifiant', async () => {
+    baseQr.table(TABLE).push(...Array.from({ length: 5 }, (_, i) => invitationExistante(i + 1, 10)))
+    expect((await creer(syndic())).status).toBe(429)
+    expect(alertes()).toEqual([alerte('invitations_copropriete')])
+    const texte = JSON.stringify(alertes())
+    for (const identifiant of [COPRO, SIG, CAB, NOM, ...ADRESSES_SYNDIC]) expect(texte).not.toContain(identifiant)
+  })
+
+  it('invitation déjà enregistrée ou envoyée : aucune alerte', async () => {
+    expect((await creer(syndic())).status).toBe(201)
+    expect((await creer(syndic())).status).toBe(409)
+    expect(alertes()).toEqual([])
+  })
+})
+
+describe('POST …/constat/liens : stockage partagé des débits absent en production (tour 2 du lot 1)', () => {
+  const syndic = () => corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } })
+  /** Worker de production : NODE_ENV production, variables du stockage partagé des débits telles que données. */
+  const enProduction = (adresse: string, jeton: string) => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', adresse)
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', jeton)
+  }
+  const ADRESSE_STOCKAGE = 'https://stockage.exemple.test'
+  const JETON_STOCKAGE = 'jeton-fictif'
+
+  it.each([
+    ['aucune variable', '', ''],
+    ['adresse seule', ADRESSE_STOCKAGE, ''],
+    ['jeton seul', '', JETON_STOCKAGE],
+  ])('invitation du syndic, %s → 503 indisponible ; rien lu en base, rien écrit, aucun e-mail, aucun budget entamé', async (_cas, adresse, jeton) => {
+    enProduction(adresse, jeton)
+    baseQr.etat.lectures = []
+    const res = await creer(syndic())
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'indisponible' })
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+    expect(simulQr.logger.error).toHaveBeenCalledWith(expect.stringContaining('stockage partagé des débits'))
+    const journal = texteJournalServeurQr()
+    for (const donnee of [NOM, ADRESSE_STOCKAGE, JETON_STOCKAGE, ...ADRESSES_SYNDIC]) expect(journal).not.toContain(donnee)
+  })
+
+  it('invitation du syndic, preuve fausse → 403 preuve_invalide, comme hors production', async () => {
+    enProduction('', '')
+    const res = await creer({ ...syndic(), preuve: 'x' })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+  })
+
+  it('lien du voisin : toujours servi (ses limites sont comptées en base, il n’envoie aucun e-mail)', async () => {
+    enProduction('', '')
+    expect((await creer()).status).toBe(201)
+    expect(lignes()).toHaveLength(1)
+  })
+
+  it('stockage partagé configuré : invitation du syndic envoyée', async () => {
+    enProduction(ADRESSE_STOCKAGE, JETON_STOCKAGE)
+    expect((await creer(syndic())).status).toBe(201)
+    expect(simulQr.lots).toHaveLength(1)
+  })
+
+  it('hors production, sans stockage partagé : invitation du syndic envoyée, rien ne change', async () => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
+    expect((await creer(syndic())).status).toBe(201)
+    expect(simulQr.lots).toHaveLength(1)
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
   })
 })
 
@@ -832,6 +931,25 @@ describe('POST …/constat/liens : plafonds de volume (vague de correction du lo
     expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
     expect(lignes()).toHaveLength(1)
     expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond'))
+    // Tour 2 du lot 1 : le nom du plafond part à Sentry, sans identifiant.
+    expect(alertes()).toEqual([alerte('liens_service')])
+  })
+
+  it('plafond de la copropriété atteint → avertissement à Sentry (liens_copropriete), une fois, sans identifiant', async () => {
+    baseQr.table(TABLE).push(...liensDeCopro(30, 1))
+    for (let i = 0; i < 3; i += 1) expect((await creer()).status).toBe(429)
+    expect(alertes()).toEqual([alerte('liens_copropriete')])
+    const texte = JSON.stringify(alertes())
+    for (const identifiant of [COPRO, SIG, CAB, NOM]) expect(texte).not.toContain(identifiant)
+  })
+
+  it('limite par signalement ou par adresse IP, création réussie : aucune alerte', async () => {
+    expect((await creer()).status).toBe(201)
+    baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2))
+    expect((await creer()).status).toBe(409)
+    simulQr.refuser = ['qr_constat_lien_']
+    expect((await creer()).status).toBe(429)
+    expect(alertes()).toEqual([])
   })
 
   it.each([
@@ -1283,7 +1401,7 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
     expect((await (await lireLien(jeton)).json()).logo).toBe(attendu)
   })
 
-  it.each(['xyz', 'A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}0`])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
+  it.each(['xyz', 'A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}0`, 'a'.repeat(200)])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
     const tables: string[] = []
     retablir = suivreRequetes(tables)
     const res = await lireLien(jeton)
@@ -1307,6 +1425,7 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
     ['corps vide', ''],
     ['jeton absent', {}],
     ['jeton qui n’est pas un texte', { jeton: 12 }],
+    ['jeton de 201 caractères', { jeton: 'a'.repeat(201) }],
     ['clé inconnue', { jeton: 'c'.repeat(64), autre: 1 }],
     ['liste', ['c'.repeat(64)]],
   ])('%s → 400 invalide, aucune requête à la base, mêmes en-têtes', async (_cas, c) => {
@@ -1548,7 +1667,7 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
     for (const secret of [jeton, await empreinte(jeton), NOM, 'Voisin Exemple', '0611111111', SIGNATURE.slice(-24)]) expect(texte).not.toContain(secret)
   })
 
-  it.each(['xyz', 'A'.repeat(64)])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
+  it.each(['xyz', 'A'.repeat(64), 'a'.repeat(200)])('jeton hors forme (%s) → 404 introuvable, aucune requête à la base', async (jeton) => {
     const tables: string[] = []
     retablir = suivreRequetes(tables)
     const res = await repondre(jeton)
@@ -1580,6 +1699,7 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
     ['jeton absent (réponse seule, comme avant le 10/12/2026)', () => reponseB()],
     ['réponse absente', (jeton: string) => ({ jeton })],
     ['jeton qui n’est pas un texte', () => ({ jeton: 12, reponse: reponseB() })],
+    ['jeton de 201 caractères', () => ({ jeton: 'a'.repeat(201), reponse: reponseB() })],
   ])('%s → 400 invalide, rien lu ni écrit', async (_cas, fabriquer) => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
@@ -1799,6 +1919,8 @@ describe('POST /api/vitfixsignal/constat/suivi : reprise de la réponse (tâche 
     expect(ligneLien().reponse).toBeNull()
     // Minimisation (vague de correction du lot 1) : la ligne reste jusqu'à son expiration, sans les réponses du résident.
     expect(ligneLien().instantane).toEqual({})
+    // Ni son nom (tour 2 du lot 1).
+    expect(ligneLien().createur_nom).toBe('')
     expect(Date.parse(String(ligneLien().repris_le))).toBeGreaterThanOrEqual(avant)
     expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'repris' } })
     const invite = await lireLien(lien.jeton)
@@ -1815,7 +1937,7 @@ describe('POST /api/vitfixsignal/constat/suivi : reprise de la réponse (tâche 
     expect(lecturesLiens()).toHaveLength(1)
     expect(lecturesLiens()[0].filtres).toEqual([`id=eq.${lien.id}`])
     const [, ecriture] = baseQr.ecrituresDe(TABLE, 'update') // la première : la réponse de l'invité
-    expect(ecriture.valeurs).toEqual({ repris_le: expect.any(String), reponse: null, instantane: {} })
+    expect(ecriture.valeurs).toEqual({ repris_le: expect.any(String), reponse: null, instantane: {}, createur_nom: '' })
     const echeance = ecriture.filtres.find((f) => f.startsWith('expire_le=gt.')) ?? ''
     expect(filtresTries(ecriture.filtres)).toEqual(filtresTries([
       `id=eq.${lien.id}`, 'repondu_le=not.is.null', 'repris_le=is.null', 'annule_le=is.null', echeance,
@@ -1876,6 +1998,7 @@ describe('POST /api/vitfixsignal/constat/suivi : annulation du lien (tâche 6)',
     expect(await suiviRendu(lien, 'annuler')).toEqual({ status: 200, corps: { etat: 'annule' } })
     expect(ligneLien().reponse).toBeNull()
     expect(ligneLien().instantane).toEqual({})
+    expect(ligneLien().createur_nom).toBe('')
     expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'annule' } })
   })
 
@@ -1883,7 +2006,7 @@ describe('POST /api/vitfixsignal/constat/suivi : annulation du lien (tâche 6)',
     const lien = await creerLienRendu()
     expect(await suiviRendu(lien, 'annuler')).toEqual({ status: 200, corps: { etat: 'annule' } })
     expect(lignes()).toHaveLength(1)
-    expect(ligneLien()).toMatchObject({ id: lien.id, reponse: null })
+    expect(ligneLien()).toMatchObject({ id: lien.id, reponse: null, createur_nom: '' })
     expect(ligneLien().instantane).toEqual({})
   })
 
@@ -1911,7 +2034,7 @@ describe('POST /api/vitfixsignal/constat/suivi : annulation du lien (tâche 6)',
     const lien = await creerLienRendu()
     await suivreLien(lien, 'annuler')
     const [ecriture] = baseQr.ecrituresDe(TABLE, 'update')
-    expect(ecriture.valeurs).toEqual({ annule_le: expect.any(String), reponse: null, instantane: {} })
+    expect(ecriture.valeurs).toEqual({ annule_le: expect.any(String), reponse: null, instantane: {}, createur_nom: '' })
     expect(filtresTries(ecriture.filtres)).toEqual(filtresTries([`id=eq.${lien.id}`, 'annule_le=is.null', 'repris_le=is.null']))
   })
 
@@ -1955,6 +2078,23 @@ describe('saisie : caractères invisibles retirés (vague de correction du lot 1
     const res = await creer(corps({ createurNom: ' \u200b\u202e\ufeff ' }))
     expect(res.status).toBe(400)
     expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(lignes()).toEqual([])
+  })
+
+  // Le nom est montré à l'invité et écrit dans l'e-mail au syndic : il ne doit pas y porter un lien (tour 2 du lot 1).
+  it.each([
+    ['« :// »', 'Voir https://exemple.test'],
+    ['« www. »', 'Résident www.exemple.test'],
+    ['« WWW. » en capitales', 'Résident WWW.EXEMPLE.TEST'],
+    ['« www. » coupé par un caractère invisible', `Résident w${String.fromCodePoint(0x200b)}ww.exemple.test`],
+  ])('nom du résident qui porte une adresse web (%s) → 400 invalide sur le champ, rien lu ni écrit', async (_cas, createurNom) => {
+    baseQr.etat.lectures = []
+    const res = await creer(corps({ createurNom }))
+    expect(res.status).toBe(400)
+    const rendu = await res.json()
+    expect(rendu.error).toBe('invalide')
+    expect(rendu.details).toMatch(/^createurNom: /)
     expect(baseQr.etat.lectures).toEqual([])
     expect(lignes()).toEqual([])
   })
