@@ -14,7 +14,7 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { soldeCompteBancaireCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
-import { soldeBanquePropose, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { soldeBanquePropose, type ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -52,7 +52,7 @@ export interface NouvelArreteModalProps {
   /** Écritures du journal de banque de la copropriété : solde compta montré. */
   ecrituresBanque: readonly EcritureSolde[]
   /** Relevés importés gardés de la copropriété : solde banque proposé (ceux du compte seulement). */
-  relevesImportes: readonly ReleveImporte[]
+  relevesImportes: readonly ImportGarde[]
   onClose: () => void
   /** Contrôle et enregistre ; renvoie vrai si la modale peut se fermer. Ne rejette jamais (l'écran signale l'échec). */
   onEnregistrer: (valeurs: ValeursArrete) => Promise<boolean>

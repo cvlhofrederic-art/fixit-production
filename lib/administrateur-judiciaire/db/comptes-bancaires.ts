@@ -5,6 +5,7 @@ import { arretesSurs, controlerClotureCompteBancaire } from '@/lib/administrateu
 import { repoBanques, repoCabinets, repoCoproprietes, repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type Banque, type Cabinet, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
+import { creerReglagePlafondEmploiFonds, type ReglagePlafondEmploiFonds } from '@/lib/administrateur-judiciaire/domain/avis-appel'
 import {
   NATURES_COMPTE_BANCAIRE,
   creerReglagesComptesCabinet,
@@ -34,7 +35,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 /**
  * Comptes bancaires d'une copropriété et modes de tenue (D-BANQUE), écrits par l'écran « Banque et recouvrement » :
  * - comptes : table locale existante « banques » (création, modification, clôture = actif à false) ;
- * - réglage du cabinet : table « cabinets », une seule ligne (la base locale est celle d'un cabinet) ;
+ * - réglage du cabinet : table « cabinets », une seule ligne (la base locale est celle d'un cabinet) ; elle porte aussi
+ *   le plafond d'emploi du fonds de travaux par tranche (décision du 02/12/2026, #928 · 4 A), champ non indexé, qu'aucun
+ *   écran n'écrit pour l'instant (décision du 09/12/2026, #988 · c1 A : revient avec l'écran de l'opération de travaux) ;
  * - choix du mandat : Mandat.modeComptesBancaires (null = comme le cabinet), puis l'état chargé du store est mis à jour.
  * Aucun changement de schéma ni de version : les marques du fonds de travaux (J71) sont des champs non indexés.
  * Solde d'ouverture d'un compte (décision du 26/11/2026, PR 799, point 2, choix A) : deux champs non indexés de plus
@@ -240,6 +243,35 @@ export async function enregistrerModeComptesCabinet(mode: ModeTenueComptes, opti
     return existant
       ? repoCabinets.update(existant.id, { modeComptesBancaires: modeParDefaut }, ecriture)
       : repoCabinets.create({ modeComptesBancaires: modeParDefaut }, ecriture)
+  })
+  return enregistre
+}
+
+/**
+ * Plafond d'emploi du fonds de travaux par tranche, réglage du cabinet (décision du 02/12/2026, #928 · 4 A) ; null :
+ * aucun réglage. Valeur enregistrée illisible (écrite hors de l'écran) : refusée par le domaine (promesse rejetée),
+ * jamais lue comme « aucun réglage ».
+ */
+export async function lireReglagePlafondEmploiFonds(): Promise<ReglagePlafondEmploiFonds | null> {
+  const plafond = (await ligneCabinet())?.plafondEmploiFondsTrancheCentimes
+  return plafond === undefined || plafond === null ? null : creerReglagePlafondEmploiFonds(plafond)
+}
+
+/**
+ * Enregistre le plafond d'emploi du fonds de travaux par tranche du cabinet (décision du 02/12/2026, #928 · 4 A), en
+ * centimes ; null : retire le réglage. Montant refusé par le domaine (centimes entiers positifs ou nuls) : rien n'est
+ * écrit. Sur la ligne du cabinet (créée à la première écriture), sans toucher au mode de tenue des comptes ; lecture et
+ * écriture dans une seule transaction, comme le mode.
+ */
+export async function enregistrerPlafondEmploiFondsCabinet(centimes: number | null, options: OptionsEcriture = {}): Promise<Cabinet> {
+  // Montant refusé par le domaine : promesse rejetée (fonction asynchrone), jamais une erreur levée à l'appel.
+  const plafond = centimes === null ? null : creerReglagePlafondEmploiFonds(centimes).plafondParTrancheCentimes
+  const ecriture = { actor: options.actor ?? null }
+  const enregistre = await ajDb.transaction('rw', ajDb.cabinets, ajDb.activityLog, async () => {
+    const existant = await ligneCabinet()
+    return existant
+      ? repoCabinets.update(existant.id, { plafondEmploiFondsTrancheCentimes: plafond }, ecriture)
+      : repoCabinets.create({ plafondEmploiFondsTrancheCentimes: plafond }, ecriture)
   })
   return enregistre
 }

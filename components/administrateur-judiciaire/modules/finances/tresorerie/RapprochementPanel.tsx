@@ -27,7 +27,7 @@ import {
 } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { useArretesRapprochement, type ArretesLusEcran } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
-import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import type { ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { etatArrete, refusArretesIllisibles, type ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -379,7 +379,7 @@ export interface RapprochementPanelProps {
   /** Écritures du journal de banque de la copropriété : solde compta montré dans « Nouvel arrêté ». */
   ecrituresBanque: readonly EcritureSolde[]
   /** Relevés importés gardés de la copropriété : solde banque proposé dans « Nouvel arrêté ». */
-  relevesImportes: readonly ReleveImporte[]
+  relevesImportes: readonly ImportGarde[]
 }
 
 export function RapprochementPanel({ comptes, etatComptes, ecrituresBanque, relevesImportes }: Readonly<RapprochementPanelProps>) {

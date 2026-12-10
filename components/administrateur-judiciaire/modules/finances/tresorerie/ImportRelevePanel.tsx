@@ -36,7 +36,7 @@ import type { Ecriture } from '@/lib/administrateur-judiciaire/db/schema'
 import { arretesConnus, useArretesRapprochement } from '@/lib/administrateur-judiciaire/db/use-arretes'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import type { PersonneCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
-import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import type { FichierCsv, ImportGarde, ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -80,6 +80,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * « Aucun compte bancaire actif … » est dit près du bouton « Importer N lignes », là où l'on est bloqué, dans le bandeau
  * « Import impossible » des autres motifs, et plus sous la liste « Compte bancaire du relevé », qui affiche déjà « Aucun
  * compte actif » (cr-03 B). Il n'est toujours dit qu'une fois dans le panneau (rb-c08).
+ * Décision du 02/12/2026 du référent métier (point #913 · 5, choix A) : un import CSV est gardé lui aussi, avec le nom
+ * du fichier choisi, et s'annule depuis la liste « Relevés importés » comme un relevé. Le nom n'est gardé que si le texte
+ * importé est celui du fichier : « Exemple », un texte collé ou retouché à la main n'en a pas (🔵 choix à valider).
  */
 
 /** Fichiers proposés : CSV, CFONB 120 (.txt, .cfonb) et camt.053 (.xml, .053). */
@@ -108,6 +111,10 @@ const compteDeLImport = (actifs: readonly CompteAffiche[], choix: string): Compt
 const selectionsProposees = (analyse: AnalyseReleve): SelectionsImputation =>
   Object.fromEntries(analyse.rapprochements.map((rapprochement, index): [number, string] => [index, rapprochement.candidat?.id ?? '']))
 
+/** Ce que l'import garde avec ses lignes : les relevés nouveaux d'un fichier structuré, ou l'import CSV et son fichier. */
+const aGarder = (analyse: AnalyseReleve, nomFichier: string | null): readonly ReleveRepris[] | FichierCsv =>
+  analyse.format === 'csv' ? { format: 'csv', nomFichier } : analyse.relevesAImporter
+
 /**
  * Importe les lignes retenues sur le sous-compte 512 du compte, puis impute les encaissements choisis, chacun à son tour
  * dans la file des écritures de l'écran. Renvoie le nombre de lignes enregistrées et d'encaissements imputés.
@@ -115,10 +122,10 @@ const selectionsProposees = (analyse: AnalyseReleve): SelectionsImputation =>
 async function importerEtImputer(
   coproprieteId: string,
   compte: CompteAffiche,
-  analyse: AnalyseReleve,
+  { analyse, nomFichier }: { analyse: AnalyseReleve; nomFichier: string | null },
   selections: SelectionsImputation,
 ): Promise<{ lignes: number; imputes: number }> {
-  const ecrituresCreees = await importerReleveSurCompte(coproprieteId, compte.id, analyse.retenues, analyse.relevesAImporter)
+  const ecrituresCreees = await importerReleveSurCompte(coproprieteId, compte.id, analyse.retenues, aGarder(analyse, nomFichier))
   let imputes = 0
   for (const [index, ecriture] of ecrituresCreees.entries()) {
     const coproprietaireId = selections[index]
@@ -241,8 +248,11 @@ export interface ImportRelevePanelProps {
   personnes: readonly PersonneCopropriete[]
   /** Écritures de banque (« 512 » et sous-comptes) du journal de la copropriété. */
   lignesBanque: readonly Ecriture[]
-  /** Relevés importés gardés de la copropriété (toutes ses fiches de compte) : un relevé déjà importé est reconnu à l'analyse. */
-  relevesImportes: readonly ReleveImporte[]
+  /**
+   * Relevés et imports CSV gardés de la copropriété (toutes ses fiches de compte) : un relevé déjà importé est reconnu à
+   * l'analyse ; tous sont listés dans « Relevés importés ».
+   */
+  relevesImportes: readonly ImportGarde[]
   /** Relit les relevés gardés, après un import. */
   relireReleves: () => void
 }
@@ -258,6 +268,8 @@ export function ImportRelevePanel({
 }: Readonly<ImportRelevePanelProps>) {
   const { push } = useToast()
   const [texteReleve, setTexteReleve] = useState('')
+  /** Nom du fichier dont vient le texte du relevé ; null : texte d'exemple, collé ou retouché à la main. */
+  const [nomFichier, setNomFichier] = useState<string | null>(null)
   const [analyse, setAnalyse] = useState<AnalyseReleve | null>(null)
   const [selections, setSelections] = useState<SelectionsImputation>({})
   const [importEnCours, setImportEnCours] = useState(false)
@@ -319,6 +331,7 @@ export function ImportRelevePanel({
       fichier,
       (texte) => {
         setTexteReleve(texte)
+        setNomFichier(fichier.name)
         setAnalyse(null)
       },
       (motif) => push({ kind: 'warn', title: 'Fichier non lu', desc: motif }),
@@ -329,9 +342,10 @@ export function ImportRelevePanel({
     if (!copro || !analyse || !compteChoisi) return
     setImportEnCours(true)
     try {
-      const { lignes, imputes } = await importerEtImputer(copro.id, compteChoisi, analyse, selections)
+      const { lignes, imputes } = await importerEtImputer(copro.id, compteChoisi, { analyse, nomFichier }, selections)
       push(toastImport(compteChoisi, analyse, lignes, imputes))
       setTexteReleve('')
+      setNomFichier(null)
       setAnalyse(null)
       setSelections({})
     } catch (erreur) {
@@ -375,6 +389,7 @@ export function ImportRelevePanel({
           className="btn"
           onClick={() => {
             setTexteReleve(EXEMPLE_RELEVE_BANCAIRE_CSV)
+            setNomFichier(null)
             setAnalyse(null)
           }}
         >
@@ -390,6 +405,7 @@ export function ImportRelevePanel({
         value={texteReleve}
         onChange={(evenement) => {
           setTexteReleve(evenement.target.value)
+          setNomFichier(null)
           setAnalyse(null)
         }}
         rows={5}
