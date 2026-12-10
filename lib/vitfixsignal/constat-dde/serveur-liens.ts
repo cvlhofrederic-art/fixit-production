@@ -14,14 +14,15 @@
 // la copropriété, valides et dédoublonnées, moins celles des fiches inactives ou contestées (RG-06 bis) ; à défaut,
 // l'adresse de contact du cabinet (repli D9 des signalements). Aucune → 409 syndic_injoignable, aucune ligne. Puis
 // insertion et recompte comme pour le voisin ; enfin l'e-mail (lib/vitfixsignal/email-constat.ts), lien
-// /<identifiant>/constat/<jeton>/. Envoi refusé → ligne retirée, 502 envoi_impossible. Journal : jamais le lien, le
-// jeton ni une adresse.
+// /<identifiant>/constat/#<jeton> (jeton après le « # » depuis le 10/12/2026 : il n'est dans aucun chemin). Envoi refusé
+// → ligne retirée, 502 envoi_impossible. Journal : jamais le lien, le jeton ni une adresse.
 // Relecture du 10/12/2026 (tâche 4, tour 1) : le budget d'e-mails des signalements (RG-06 ter) ne compte pas ces
 // invitations ; elles ont leurs plafonds, sans migration — une par signalement (409 syndic_deja_invite), cinq par
 // copropriété sur une heure glissante (429 plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée
 // au-delà, avant tout envoi). Fiches des gestionnaires illisibles : 500, jamais d'envoi sans l'exclusion RG-06 bis.
 // La copropriété est lue une fois (état du lien, nom et adresses ensemble).
-// Tâche 5 (lecture et réponse de l'invité, sans compte ; décisions du 10/12/2026) : le jeton seul ouvre le lien ;
+// Tâche 5 (lecture et réponse de l'invité, sans compte ; décisions du 10/12/2026) : le jeton seul ouvre le lien ; les
+// routes le reçoivent dans le corps de la requête, jamais dans leur adresse (vague de correction du lot 1) ;
 // hors forme, introuvable sans requête ; sinon UNE lecture de la table des liens, par son empreinte. L'invité reçoit ce
 // que son écran affiche, rien d'autre (aucun identifiant interne ; instantané sans clé de sa partie) ; lien expiré,
 // annulé ou déjà répondu : le statut seul. Le cabinet qui a éteint le constat ou le lien, ou la copropriété désactivée :
@@ -617,7 +618,7 @@ async function cabinetDuLien(coproprieteId: string, operation: string): Promise<
 }
 
 /**
- * Lien ouvert par l'invité (GET …/constat/liens/<jeton>/) : ce que son écran affiche, rien d'autre — aucun identifiant
+ * Lien ouvert par l'invité (POST …/constat/liens/lire, jeton dans le corps) : ce que son écran affiche, rien d'autre — aucun identifiant
  * interne, instantané relu sans clé de la partie invitée ni signature (instantanePourLien). Lien expiré, annulé ou déjà
  * répondu : son statut seul. Introuvable : jeton hors forme (sans requête), inconnu, ou cabinet qui ne propose plus le
  * lien. Une lecture de la table des liens (par l'empreinte), puis la copropriété, le cabinet et, si le cabinet a accordé
@@ -664,7 +665,7 @@ async function statutApresEcritureVaine(empreinte: string, operation: string): P
 }
 
 /**
- * Réponse de l'invité (POST …/constat/liens/<jeton>/reponse/), une seule fois. Dans cet ordre : jeton (hors forme :
+ * Réponse de l'invité (POST …/constat/liens/reponse, jeton dans le corps), une seule fois. Dans cet ordre : jeton (hors forme :
  * introuvable, sans requête) ; ligne lue par l'empreinte ; lien encore valable (sinon son statut) ; cabinet qui propose
  * encore le lien ; réponses réduites aux champs de la partie invitée ; taille de ce qui serait gardé mesurée comme la
  * base (au-delà de 80 000 octets : trop_lourd, rien d'écrit) ; mise à jour conditionnelle de reponse et repondu_le

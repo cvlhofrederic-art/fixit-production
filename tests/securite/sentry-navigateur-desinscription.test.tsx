@@ -159,4 +159,22 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     expect(tout).not.toContain('fedcba')
     window.history.replaceState(null, '', `/${ID}/desinscription/`)
   })
+
+  // Vague de correction du lot 1 (10/12/2026) : le jeton est dans le FRAGMENT de l'adresse de la page de l'invité, que le
+  // SDK joint à request.url, et dans le corps de ses appels (jamais dans leur adresse).
+  it('constat : page de l’invité (jeton dans le fragment) et appels sans jeton dans l’adresse → aucun envoi ne porte le jeton', async () => {
+    const jeton = 'fedcba9876543210'.repeat(4)
+    window.history.replaceState(null, '', `/${ID}/constat/#${jeton}`)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({ category: 'fetch', type: 'http', data: { method: 'POST', url: '/api/vitfixsignal/constat/liens/lire', status_code: 500 } })
+    Sentry.addBreadcrumb({ category: 'navigation', data: { from: `/${ID}/constat/#${jeton}`, to: `/${ID}/constat/` } })
+    Sentry.captureException(new Error('échec de /api/vitfixsignal/constat/liens/lire'))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain(`/${ID}/constat/#[jeton]`)
+    expect(tout).toContain('/api/vitfixsignal/constat/liens/lire')
+    expect(tout).not.toContain(jeton)
+    expect(tout).not.toContain('fedcba')
+    window.history.replaceState(null, '', `/${ID}/desinscription/`)
+  })
 })

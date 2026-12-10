@@ -556,6 +556,17 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
     expect(cheminEspaceCabinetQr(chemin)).not.toBeNull()
   })
 
+  // Constat Signal'Eau (10/12/2026) : page de la partie invitée, jeton du lien après le « # » ; paire exacte, comme la
+  // désinscription. Sa page interne arrive avec les écrans (tâche 14 du plan) : seule la réécriture est gardée ici.
+  it.each([
+    ['/cabinet-exemple/constat/', '/cabinet/cabinet-exemple/constat'],
+    ['/cabinet-exemple/constat', '/cabinet/cabinet-exemple/constat'],
+  ])('constat : %s est servi par %s', async (chemin, page) => {
+    const [avantFichiers] = await reecritures()
+    expect(sansBarreFinale(resoudre(avantFichiers, chemin))).toBe(page)
+    expect(cheminPublicCabinetQr(chemin)).not.toBeNull()
+  })
+
   it.each([
     `/api/signalement/${jeton}/`,
     `/admin/signalement/${jeton}/`,
@@ -574,6 +585,10 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
     '/cabinet-exemple/desinscription/autre/',
     '/Cabinet-Exemple/desinscription/',
     '/api/desinscription/',
+    '/cabinet-exemple/constat/autre/',
+    `/cabinet-exemple/constat/${jeton}${jeton}/`,
+    '/Cabinet-Exemple/constat/',
+    '/api/constat/',
     '/cabinet-exemple/',
     '/cabinet-exemple',
   ])('%s : aucune réécriture du chemin client', async (chemin) => {
@@ -594,7 +609,7 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
     }
   })
 
-  it('onze règles en tête de beforeFiles (QR code, puis paires exactes de la confirmation, de l’invitation, de la connexion, du suivi et de la désinscription) : jamais de destination littérale', async () => {
+  it('treize règles en tête de beforeFiles (QR code, puis paires exactes de la confirmation, de l’invitation, de la connexion, du suivi, de la désinscription et du constat) : jamais de destination littérale', async () => {
     const regles = await reglesCabinet()
     // En tête : next start enchaîne les règles beforeFiles ; après une règle de langue, une règle de cabinet captait le
     // chemin interne produit (/fr/vitfixsignal/connexion/ → /cabinet/vitfixsignal/connexion). Les deux moteurs sont
@@ -612,10 +627,13 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
       `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/suivi/`,
       `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/desinscription`,
       `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/desinscription/`,
+      `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat`,
+      `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat/`,
     ])
     const exemples = [`/cabinet-exemple/signalement/${jeton}/`, '/cabinet-exemple/confirmation-adresse/', '/cabinet-exemple/confirmation-adresse',
       '/cabinet-exemple/invitation/', '/cabinet-exemple/invitation', '/cabinet-exemple/connexion/', '/cabinet-exemple/connexion',
-      '/cabinet-exemple/suivi/', '/cabinet-exemple/suivi', '/cabinet-exemple/desinscription/', '/cabinet-exemple/desinscription']
+      '/cabinet-exemple/suivi/', '/cabinet-exemple/suivi', '/cabinet-exemple/desinscription/', '/cabinet-exemple/desinscription',
+      '/cabinet-exemple/constat/', '/cabinet-exemple/constat']
     for (const regle of regles) {
       for (const exemple of exemples) expect(resoudre([regle], exemple) ?? '').not.toContain(':')
     }
@@ -626,7 +644,7 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
     for (const chemin of [
       `/cabinet-exemple/signalement/${jeton}/`, '/cabinet-exemple/confirmation-adresse/', '/cabinet-exemple/invitation/', '/cabinet-exemple/invitation',
       '/cabinet-exemple/', '/cabinet-exemple/connexion/', '/cabinet-exemple/suivi/', '/cabinet-exemple/desinscription/',
-      '/cabinet-exemple/desinscription',
+      '/cabinet-exemple/desinscription', '/cabinet-exemple/constat/', '/cabinet-exemple/constat',
     ]) {
       expect(resoudre(regles, chemin), chemin).toBeNull()
     }
@@ -644,6 +662,8 @@ describe('chemin public d’un cabinet client (vitfix.io/<identifiant>/…, Vitf
     expect(resoudre(avantFichiers, '/fr/cabinet/cabinet-exemple/desinscription/')).toBeNull()
     expect(resoudre(avantFichiers, '/fr/cabinet-exemple/desinscription/')).toBeNull()
     expect(resoudre(avantFichiers, '/pt/cabinet-exemple/desinscription/')).toBeNull()
+    expect(resoudre(avantFichiers, '/fr/cabinet/cabinet-exemple/constat/')).toBeNull()
+    expect(resoudre(avantFichiers, '/fr/cabinet-exemple/constat/')).toBeNull()
   })
 })
 

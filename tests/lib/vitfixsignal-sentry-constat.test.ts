@@ -7,6 +7,10 @@
 // sentry.edge.config.ts : beforeSend et beforeSendTransaction) ni du navigateur (instrumentation-client.ts : éprouvé
 // avec le vrai SDK dans tests/securite/sentry-navigateur-desinscription.test.tsx). Le segment de 64 hexadécimaux qui suit
 // « /constat/liens/ » ou « /constat/ » devient « [jeton] » ; le reste du chemin reste lisible.
+// Vague de correction du lot 1 (10/12/2026) : le jeton a quitté les chemins. La page de l'invité le lit dans le FRAGMENT
+// de son adresse (/<identifiant>/constat/#<jeton>) et l'envoie dans le CORPS des routes …/constat/liens/lire et
+// …/constat/liens/reponse. L'effacement des chemins est gardé (défense en profondeur) ; s'y ajoutent le fragment, que le
+// SDK du navigateur joint à l'adresse de la page, et le corps des deux nouvelles routes, retiré comme celui des autres.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +31,10 @@ const REPONSE = `/api/vitfixsignal/constat/liens/${JETON}/reponse/`
 const REPONSE_EFFACEE = '/api/vitfixsignal/constat/liens/[jeton]/reponse/'
 const PAGE = `/cabinet-exemple/constat/${JETON}/`
 const PAGE_EFFACEE = '/cabinet-exemple/constat/[jeton]/'
+const FRAGMENT = `/cabinet-exemple/constat/#${JETON}`
+const FRAGMENT_EFFACE = '/cabinet-exemple/constat/#[jeton]'
+const LIRE = '/api/vitfixsignal/constat/liens/lire'
+const REPONDRE = '/api/vitfixsignal/constat/liens/reponse'
 const JETON_DIFFUSION = `${'a1'.repeat(16)}.${'b2'.repeat(32)}`
 const UN_CLIC = `/api/vitfixsignal/desinscription/un-clic/${JETON_DIFFUSION}`
 
@@ -34,6 +42,7 @@ const UN_CLIC = `/api/vitfixsignal/desinscription/un-clic/${JETON_DIFFUSION}`
 const TEMOINS = [
   '/api/vitfixsignal/constat/liens', 'POST /api/vitfixsignal/constat/liens/', 'GET /api/vitfixsignal/constat/liens/[jeton]',
   'POST /api/vitfixsignal/constat/liens/[jeton]/reponse', '/cabinet-exemple/constat/', '/cabinet-exemple/constat/nouveau/',
+  LIRE, `POST ${REPONDRE}`, '/cabinet-exemple/constat/#haut', '/cabinet-exemple/constat/#',
   '/api/vitfixsignal/cabinets/ca000000-0000-4000-8000-000000000001/constat-dde', `empreinte ${'f'.repeat(64)}`, 'rien à voir', '',
 ]
 
@@ -52,6 +61,12 @@ describe('effacement du jeton d’un lien du constat (texte)', () => {
     expect(effacerJetonsConstatQr(`${API} puis ${PAGE}`)).toBe(`${API_EFFACEE} puis ${PAGE_EFFACEE}`)
     // Ancienne adresse de l'API (réécrite vers la même route : l'événement porte l'adresse d'origine).
     expect(effacerJetonsConstatQr(`${ANCIEN_PREFIXE_API_QR}/constat/liens/${JETON}`)).toBe(`${ANCIEN_PREFIXE_API_QR}/constat/liens/[jeton]`)
+  })
+
+  it('page de l’invité, jeton dans le fragment de l’adresse (/<identifiant>/constat/#<jeton>) : le jeton devient [jeton]', () => {
+    expect(effacerJetonsConstatQr(`https://vitfix.io${FRAGMENT}`)).toBe(`https://vitfix.io${FRAGMENT_EFFACE}`)
+    expect(effacerJetonsConstatQr(FRAGMENT.toUpperCase())).toBe('/CABINET-EXEMPLE/CONSTAT/#[jeton]')
+    expect(effacerJetonsConstatQr(`de ${FRAGMENT} vers ${PAGE}`)).toBe(`de ${FRAGMENT_EFFACE} vers ${PAGE_EFFACEE}`)
   })
 
   it.each(TEMOINS)('chemin sans jeton gardé tel quel : « %s »', (texte) => {
@@ -106,6 +121,11 @@ describe('corps des requêtes du constat retiré des événements du serveur', (
     ['lecture par l’invité', `https://vitfix.io${API}`, CORPS_REPONSE],
     ['création du lien', 'https://vitfix.io/api/vitfixsignal/constat/liens', { createurNom: 'Résident Exemple' }],
     ['ancienne adresse de l’API', `https://vitfix.io${ANCIEN_PREFIXE_API_QR}/constat/liens/${JETON}/reponse/`, CORPS_REPONSE],
+    // Vague de correction du lot 1 : le jeton est dans le corps des deux routes de l'invité.
+    ['lecture par l’invité, jeton dans le corps (texte)', `https://vitfix.io${LIRE}`, JSON.stringify({ jeton: JETON })],
+    ['lecture par l’invité, jeton dans le corps (objet)', `https://vitfix.io${LIRE}/`, { jeton: JETON }],
+    ['réponse de l’invité, jeton dans le corps', `https://vitfix.io${REPONDRE}`, { jeton: JETON, reponse: CORPS_REPONSE }],
+    ['ancienne adresse de l’API, jeton dans le corps', `https://vitfix.io${ANCIEN_PREFIXE_API_QR}/constat/liens/lire`, { jeton: JETON }],
   ])('%s : request.data et request.cookies retirés, le reste de la requête gardé', (_cas, url, data) => {
     const rendu = effacerJetonsServeurSentryQr({
       request: { url, method: 'POST', data, cookies: COOKIES, headers: { 'content-type': 'application/json' } },
@@ -122,6 +142,12 @@ describe('corps des requêtes du constat retiré des événements du serveur', (
       transaction: 'POST /api/vitfixsignal/constat/liens/[jeton]/reponse', request: { method: 'POST', data: CORPS_REPONSE },
     })
     expect(rendu.request).toEqual({ method: 'POST' })
+  })
+
+  it.each([LIRE, REPONDRE])('transaction de %s sans adresse de requête : corps (jeton compris) retiré aussi', (route) => {
+    const rendu = effacerJetonsServeurSentryQr({ transaction: `POST ${route}`, request: { method: 'POST', data: { jeton: JETON, reponse: CORPS_REPONSE } } })
+    expect(rendu.request).toEqual({ method: 'POST' })
+    expect(rendu.transaction).toBe(`POST ${route}`)
   })
 
   // Tâche 6 : la route de suivi du résident reçoit dans son corps l'identifiant du lien et la clé de suivi, qui ouvrent la
@@ -166,6 +192,17 @@ describe('Sentry du navigateur : jeton du constat et jeton de diffusion effacés
       .toEqual({ category: 'navigation', data: { from: PAGE_EFFACEE, to: '/cabinet-exemple/constat/' } })
     expect(effacerJetonsNavigateurSentryQr({ category: 'fetch', data: { method: 'POST', url: REPONSE, status_code: 201 } }))
       .toEqual({ category: 'fetch', data: { method: 'POST', url: REPONSE_EFFACEE, status_code: 201 } })
+  })
+
+  it('jeton dans le fragment : adresse de la page (request.url), fil « navigation » de son effacement, exception', () => {
+    const rendu = effacerJetonsNavigateurSentryQr({
+      request: { url: `https://vitfix.io${FRAGMENT}`, headers: { Referer: `https://vitfix.io${FRAGMENT}` } },
+      exception: { values: [{ value: `échec sur ${FRAGMENT}` }] },
+      breadcrumbs: [{ category: 'navigation', data: { from: FRAGMENT, to: '/cabinet-exemple/constat/' } }],
+    })
+    expectSansJeton(JSON.stringify(rendu))
+    expect(rendu.request.url).toBe(`https://vitfix.io${FRAGMENT_EFFACE}`)
+    expect(rendu.breadcrumbs[0].data).toEqual({ from: FRAGMENT_EFFACE, to: '/cabinet-exemple/constat/' })
   })
 
   it('erreur : adresse de la page, exception ; le jeton de diffusion (fragment) reste effacé', () => {

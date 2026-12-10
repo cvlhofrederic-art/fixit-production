@@ -32,7 +32,7 @@ import {
 } from '@/lib/vitfixsignal/email-constat'
 
 const JETON = 'ab'.repeat(32)
-const LIEN = `https://vitfix.io/cabinet-exemple/constat/${JETON}/`
+const LIEN = `https://vitfix.io/cabinet-exemple/constat/#${JETON}`
 /** 8 janvier 2027 à 23 h 30 UTC : déjà le 9 janvier à Paris. */
 const EXPIRE_LE = new Date('2027-01-08T23:30:00Z')
 

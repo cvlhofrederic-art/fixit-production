@@ -165,6 +165,22 @@ export const reponseLienSchema = z.strictObject({
 })
 export type ReponseLienQr = z.infer<typeof reponseLienSchema>
 
+/**
+ * Jeton reçu dans le corps d'une route de l'invité : un texte borné. Sa forme (FORMAT_JETON_LIEN_CONSTAT) est contrôlée
+ * par les règles du serveur, qui répondent 404 sans requête à la base (jamais 400 : rien ne distingue un jeton mal formé
+ * d'un jeton inconnu).
+ */
+const jetonRecuSchema = z.string().max(PREUVE_LONGUEUR_MAX)
+
+/**
+ * Lecture d'un lien par l'invité (POST /api/vitfixsignal/constat/liens/lire) : son jeton, lu dans le fragment de
+ * l'adresse de sa page, envoyé dans le corps et jamais dans une adresse.
+ */
+export const lectureLienSchema = z.strictObject({ jeton: jetonRecuSchema })
+
+/** Réponse de l'invité (POST /api/vitfixsignal/constat/liens/reponse) : son jeton et sa réponse. */
+export const reponseInviteLienSchema = z.strictObject({ jeton: jetonRecuSchema, reponse: reponseLienSchema })
+
 /** Suivi d'un lien par le résident : identifiant de la ligne, clé de suivi, action. */
 export const suiviLienSchema = z.strictObject({
   id: z.uuid(),

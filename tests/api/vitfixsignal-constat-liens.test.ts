@@ -14,14 +14,15 @@
 // Tâche 4 (invitation du syndic par e-mail) : adresses lues AVANT toute écriture (adresses de la copropriété, valides et
 // dédoublonnées, sans celles des fiches inactives ou contestées ; à défaut, l'adresse de contact du cabinet, comme pour
 // un signalement) ; aucune → 409 syndic_injoignable sans ligne ; insertion et recompte inchangés ; puis un message par
-// adresse avec le lien /<identifiant>/constat/<jeton>/ ; envoi refusé → ligne retirée, 502 envoi_impossible. Ni le
+// adresse avec le lien /<identifiant>/constat/#<jeton> ; envoi refusé → ligne retirée, 502 envoi_impossible. Ni le
 // jeton ni le lien ne reviennent au navigateur ; ni le lien, ni le jeton, ni une adresse au journal.
 // Tâche 4, relecture du 10/12/2026 (tour 1) : plafonds des invitations (le budget d'e-mails des signalements ne les
 // compte pas) — une par signalement (409 syndic_deja_invite), cinq par copropriété sur une heure glissante (429
 // plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée au-delà, avant tout envoi) ; fiches des
 // gestionnaires illisibles → 500 (jamais d'envoi sans l'exclusion RG-06 bis) ; copropriété lue une fois ; refus partiel.
-// Tâche 5 (lecture et réponse de l'invité, sans compte) : GET /api/vitfixsignal/constat/liens/<jeton>/ et POST
-// …/<jeton>/reponse/. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
+// Tâche 5 (lecture et réponse de l'invité, sans compte), adresses de la vague de correction du lot 1 (10/12/2026) : le
+// jeton n'est plus dans aucun chemin — POST /api/vitfixsignal/constat/liens/lire, corps { jeton }, et POST
+// …/constat/liens/reponse, corps { jeton, reponse }. Lecture : 200 avec ce que l'écran de l'invité affiche, rien d'autre (aucun identifiant interne,
 // instantané sans clé de la partie invitée) ; 404 introuvable (jeton hors forme : sans requête ; cabinet qui a éteint le
 // constat ou le lien, copropriété désactivée) ; 410 expire | annule | utilise, sans donnée. Réponse : une seule
 // (mise à jour conditionnelle, ligne relue si rien n'est écrit) ; seules les clés des champs de la partie invitée sont
@@ -51,8 +52,8 @@ vi.mock('@/lib/logger', async () => (await import('../helpers/vitfixsignal-route
 const { baseQr } = await import('../helpers/vitfixsignal-base')
 const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
 const { POST } = await import('@/app/api/vitfixsignal/constat/liens/route')
-const { GET: LIRE } = await import('@/app/api/vitfixsignal/constat/liens/[jeton]/route')
-const { POST: REPONDRE } = await import('@/app/api/vitfixsignal/constat/liens/[jeton]/reponse/route')
+const { POST: LIRE } = await import('@/app/api/vitfixsignal/constat/liens/lire/route')
+const { POST: REPONDRE } = await import('@/app/api/vitfixsignal/constat/liens/reponse/route')
 const { POST: SUIVRE } = await import('@/app/api/vitfixsignal/constat/suivi/route')
 const { checkRateLimit } = await import('@/lib/rate-limit')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
@@ -290,13 +291,13 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
 describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', () => {
   const syndic = () => corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } })
   const copro = () => baseQr.table('signalements_qr_coproprietes')[0]
-  const LIEN_CONSTAT = /href="https:\/\/vitfix\.io\/cabinet-exemple\/constat\/([0-9a-f]{64})\/"/
+  const LIEN_CONSTAT = /href="https:\/\/vitfix\.io\/cabinet-exemple\/constat\/#([0-9a-f]{64})"/
   const destinatairesEnvoyes = () => messagesEnvoyesQr().map((m) => m.to)
   const REFUS_ENVOI = { sent: 0, failed: 1, errors: ['refus du service pour syndic.un@exemple.test'] }
   /** Le service refuse tout : le lot, puis chaque renvoi un par un. */
   const refuserTousLesEnvois = () => { simulQr.resultatsLots = Array.from({ length: 5 }, () => ({ ...REFUS_ENVOI })) }
 
-  it('201 sans jeton ni lien dans la réponse ; un message à chacune des deux adresses de la copropriété, lien /<identifiant>/constat/<64 hex>/ qui ouvre la ligne', async () => {
+  it('201 sans jeton ni lien dans la réponse ; un message à chacune des deux adresses de la copropriété, lien /<identifiant>/constat/#<64 hex> qui ouvre la ligne', async () => {
     const res = await creer(syndic())
     expect(res.status).toBe(201)
     const texte = await res.text()
@@ -319,6 +320,11 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
     expect(lignes()[0]).toMatchObject({ id: rendu.id, role: 'syndic', partie: 'B', jeton_empreinte: await empreinte(jeton) })
     expect(texte).not.toContain(jeton)
     expect(texte).not.toContain('/constat/')
+    // Jeton après le « # » : ni dans le chemin ni dans la requête de l'adresse (jamais envoyé au serveur, ni au Referer).
+    const adresse = new URL(/href="([^"]+\/constat\/[^"]*)"/.exec(premier.html)?.[1] ?? 'https://absent.test/')
+    expect(adresse.pathname).toBe('/cabinet-exemple/constat/')
+    expect(adresse.search).toBe('')
+    expect(adresse.hash).toBe(`#${jeton}`)
   })
 
   it('e-mail : cabinet, copropriété, numéro, résident, expiration (jj/mm/aaaa) ; aucune réponse du constat', async () => {
@@ -879,11 +885,11 @@ describe('POST …/constat/liens : base sans la migration du 09/12/2026, autres 
 const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const VALEURS_B = { b_nom: 'Voisin Exemple', b_meme: true, b_tel: '0611111111', b_qual: 'locataire' }
 const DIX_MINUTES = 600_000
-const contexteJeton = (jeton: string) => ({ params: Promise.resolve({ jeton }) })
-const lireLien = (jeton: string) => LIRE(requeteQr(`/api/vitfixsignal/constat/liens/${jeton}/`), contexteJeton(jeton))
+const CHEMIN_LIRE = '/api/vitfixsignal/constat/liens/lire'
+const CHEMIN_REPONDRE = '/api/vitfixsignal/constat/liens/reponse'
+const lireLien = (jeton: string) => LIRE(requeteQr(CHEMIN_LIRE, 'POST', { jeton }))
 const reponseB = (sur: Record<string, unknown> = {}) => ({ valeurs: VALEURS_B, signature: SIGNATURE, ...sur })
-const repondre = (jeton: string, c: unknown = reponseB()) =>
-  REPONDRE(requeteQr(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, 'POST', c), contexteJeton(jeton))
+const repondre = (jeton: string, c: unknown = reponseB()) => REPONDRE(requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, reponse: c }))
 /** Lien du voisin créé par la route de création (une ligne de plus) : ce que la route rend (identifiant, jeton, clé de suivi). */
 const creerLienRendu = async (c: unknown = corps()): Promise<{ id: string; jeton: string; suivi: string }> => {
   const res = await creer(c)
@@ -927,7 +933,28 @@ const CABINET_INACTIF: ReadonlyArray<readonly [string, () => void]> = [
   ['copropriété désactivée', () => { baseQr.table('signalements_qr_coproprietes')[0].actif = false }],
 ]
 
-describe('GET /api/vitfixsignal/constat/liens/<jeton>/ : lecture par l’invité (tâche 5)', () => {
+describe('routes de l’invité : le jeton n’est dans aucun chemin (vague de correction du lot 1)', () => {
+  it('aucune route du constat n’a de segment dynamique : ni liens/[jeton], ni liens/[jeton]/reponse', async () => {
+    const { existsSync, readdirSync } = await import('fs')
+    const { join } = await import('path')
+    const racine = join(process.cwd(), 'app/api/vitfixsignal/constat')
+    const dossiers = (dossier: string): string[] => readdirSync(dossier, { withFileTypes: true })
+      .filter((e) => e.isDirectory()).flatMap((e) => [join(dossier, e.name), ...dossiers(join(dossier, e.name))])
+    expect(dossiers(racine).filter((d) => d.includes('['))).toEqual([])
+    for (const route of ['liens/lire/route.ts', 'liens/reponse/route.ts']) expect(existsSync(join(racine, route)), route).toBe(true)
+  })
+
+  it('le jeton d’un lien valable n’apparaît dans l’adresse d’aucune requête de l’invité', async () => {
+    const jeton = await creerLien()
+    const lecture = requeteQr(CHEMIN_LIRE, 'POST', { jeton })
+    const reponse = requeteQr(CHEMIN_REPONDRE, 'POST', { jeton, reponse: reponseB() })
+    for (const requete of [lecture, reponse]) expect(requete.url).not.toContain(jeton)
+    expect((await LIRE(lecture)).status).toBe(200)
+    expect((await REPONDRE(reponse)).status).toBe(201)
+  })
+})
+
+describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (tâche 5)', () => {
   it('lien valable → 200 ; ce que l’écran affiche seulement, instantané sans clé de la partie invitée, aucun identifiant interne', async () => {
     const jeton = await creerLien()
     // Une clé de la partie invitée glissée dans la ligne n'en sort pas non plus.
@@ -1008,6 +1035,40 @@ describe('GET /api/vitfixsignal/constat/liens/<jeton>/ : lecture par l’invité
     expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toHaveLength(1)
   })
 
+  it.each([
+    ['corps non JSON', 'pas du json'],
+    ['corps vide', ''],
+    ['jeton absent', {}],
+    ['jeton qui n’est pas un texte', { jeton: 12 }],
+    ['clé inconnue', { jeton: 'c'.repeat(64), autre: 1 }],
+    ['liste', ['c'.repeat(64)]],
+  ])('%s → 400 invalide, aucune requête à la base, mêmes en-têtes', async (_cas, c) => {
+    const tables: string[] = []
+    retablir = suivreRequetes(tables)
+    const requete = typeof c === 'string' ? new NextRequest(`https://vitfix.io${CHEMIN_LIRE}`, { method: 'POST', body: c }) : requeteQr(CHEMIN_LIRE, 'POST', c)
+    const res = await LIRE(requete)
+    expect(res.status).toBe(400)
+    expectEntetesInvite(res)
+    expect((await res.json()).error).toBe('invalide')
+    expect(tables).toEqual([])
+  })
+
+  it('corps de plus de 1 Kio (annoncé, ou envoyé par morceaux) → 413 trop_lourd, aucune requête à la base', async () => {
+    const tables: string[] = []
+    retablir = suivreRequetes(tables)
+    const annonce = new NextRequest(`https://vitfix.io${CHEMIN_LIRE}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(4096) }, body: JSON.stringify({ jeton: 'c'.repeat(64) }),
+    })
+    const { requete } = requeteParMorceaux(CHEMIN_LIRE, JSON.stringify({ jeton: UN_MIO }))
+    for (const r of [annonce, requete]) {
+      const res = await LIRE(r)
+      expect(res.status).toBe(413)
+      expectEntetesInvite(res)
+      expect(await res.json()).toEqual({ error: 'trop_lourd' })
+    }
+    expect(tables).toEqual([])
+  })
+
   it('limite de 30 lectures par adresse IP et par 10 minutes ; refus → 429 sans lecture, mêmes en-têtes', async () => {
     const jeton = await creerLien()
     await lireLien(jeton)
@@ -1041,7 +1102,7 @@ describe('GET /api/vitfixsignal/constat/liens/<jeton>/ : lecture par l’invité
   })
 })
 
-describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l’invité (tâche 5)', () => {
+describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité (tâche 5)', () => {
   it('réponse → 201 ; une seconde → 409 utilise, la première gardée ; le lien se lit ensuite 410 utilise', async () => {
     const jeton = await creerLien()
     const avant = Date.now()
@@ -1242,17 +1303,21 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
   })
 
   it.each([
-    ['corps non JSON', 'pas du json'],
-    ['signature absente', { valeurs: VALEURS_B }],
-    ['signature JPEG', reponseB({ signature: 'data:image/jpeg;base64,AAAA' })],
-    ['signature dans les réponses', reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } })],
-    ['clé inconnue', reponseB({ partie: 'B' })],
-  ])('%s → 400 invalide, rien lu ni écrit', async (_cas, c) => {
+    ['corps non JSON', () => 'pas du json'],
+    ['signature absente', (jeton: string) => ({ jeton, reponse: { valeurs: VALEURS_B } })],
+    ['signature JPEG', (jeton: string) => ({ jeton, reponse: reponseB({ signature: 'data:image/jpeg;base64,AAAA' }) })],
+    ['signature dans les réponses', (jeton: string) => ({ jeton, reponse: reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } }) })],
+    ['clé inconnue dans la réponse', (jeton: string) => ({ jeton, reponse: reponseB({ partie: 'B' }) })],
+    ['clé inconnue à côté du jeton', (jeton: string) => ({ jeton, reponse: reponseB(), partie: 'B' })],
+    ['jeton absent (réponse seule, comme avant le 10/12/2026)', () => reponseB()],
+    ['réponse absente', (jeton: string) => ({ jeton })],
+    ['jeton qui n’est pas un texte', () => ({ jeton: 12, reponse: reponseB() })],
+  ])('%s → 400 invalide, rien lu ni écrit', async (_cas, fabriquer) => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
-    const chemin = `https://vitfix.io/api/vitfixsignal/constat/liens/${jeton}/reponse/`
-    const requete = typeof c === 'string' ? new NextRequest(chemin, { method: 'POST', body: c }) : requeteQr(new URL(chemin).pathname, 'POST', c)
-    const res = await REPONDRE(requete, contexteJeton(jeton))
+    const c = fabriquer(jeton)
+    const requete = typeof c === 'string' ? new NextRequest(`https://vitfix.io${CHEMIN_REPONDRE}`, { method: 'POST', body: c }) : requeteQr(CHEMIN_REPONDRE, 'POST', c)
+    const res = await REPONDRE(requete)
     expect(res.status).toBe(400)
     expectEntetesInvite(res)
     expect((await res.json()).error).toBe('invalide')
@@ -1263,10 +1328,10 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
   it('corps annoncé trop lourd → 413 trop_lourd sans lecture', async () => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
-    const requete = new NextRequest(`https://vitfix.io/api/vitfixsignal/constat/liens/${jeton}/reponse/`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(200 * 1024) }, body: JSON.stringify(reponseB()),
+    const requete = new NextRequest(`https://vitfix.io${CHEMIN_REPONDRE}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(200 * 1024) }, body: JSON.stringify({ jeton, reponse: reponseB() }),
     })
-    const res = await REPONDRE(requete, contexteJeton(jeton))
+    const res = await REPONDRE(requete)
     expect(res.status).toBe(413)
     expectEntetesInvite(res)
     expect(await res.json()).toEqual({ error: 'trop_lourd' })
@@ -1276,9 +1341,9 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
   it('corps envoyé par morceaux, sans Content-Length, au-delà de 96 Kio → 413 trop_lourd sans lecture en base ; lecture arrêtée', async () => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
-    const texte = JSON.stringify(reponseB({ valeurs: { ...VALEURS_B, b_obs: UN_MIO } }))
-    const { requete, morceauxTires } = requeteParMorceaux(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, texte)
-    const res = await REPONDRE(requete, contexteJeton(jeton))
+    const texte = JSON.stringify({ jeton, reponse: reponseB({ valeurs: { ...VALEURS_B, b_obs: UN_MIO } }) })
+    const { requete, morceauxTires } = requeteParMorceaux(CHEMIN_REPONDRE, texte)
+    const res = await REPONDRE(requete)
     expect(res.status).toBe(413)
     expectEntetesInvite(res)
     expect(await res.json()).toEqual({ error: 'trop_lourd' })
@@ -1290,8 +1355,8 @@ describe('POST /api/vitfixsignal/constat/liens/<jeton>/reponse/ : réponse de l�
 
   it('réponse valable envoyée par morceaux, sans Content-Length → 201, réponse gardée', async () => {
     const jeton = await creerLien()
-    const { requete } = requeteParMorceaux(`/api/vitfixsignal/constat/liens/${jeton}/reponse/`, JSON.stringify(reponseB()))
-    const res = await REPONDRE(requete, contexteJeton(jeton))
+    const { requete } = requeteParMorceaux(CHEMIN_REPONDRE, JSON.stringify({ jeton, reponse: reponseB() }))
+    const res = await REPONDRE(requete)
     expect(res.status).toBe(201)
     expectEntetesInvite(res)
     expect(ligneLien().reponse).toEqual({ valeurs: VALEURS_B, signature: SIGNATURE })

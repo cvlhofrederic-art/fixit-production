@@ -64,6 +64,11 @@ const nextConfig: NextConfig = {
         // adresse interne /cabinet/<id>/…, mais une mise en page racine propre, sans la coquille de VitFix (cahier § 7.5, F3).
         { source: `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/desinscription`, destination: '/cabinet/:identifiant/desinscription' },
         { source: `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/desinscription/`, destination: '/cabinet/:identifiant/desinscription/' },
+        // Constat Signal'Eau (10/12/2026) : page de la partie invitée d'un constat amiable dégât des eaux, publique, SANS
+        // session, reconnue par le motif figé du middleware ; même paire exacte. Le jeton du lien est après le « # » :
+        // il n'arrive jamais jusqu'ici. Sa page interne (/cabinet/<id>/constat) vient avec les écrans du constat.
+        { source: `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat`, destination: '/cabinet/:identifiant/constat' },
+        { source: `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat/`, destination: '/cabinet/:identifiant/constat/' },
         // ── Shared root pages accessible via /fr/ prefix ──
         { source: '/fr/auth/:path*', destination: '/auth/:path*' },
         { source: '/fr/pro/:path*', destination: '/pro/:path*' },
@@ -390,6 +395,8 @@ const nextConfig: NextConfig = {
         `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/suivi/:path*`,
         // Désinscription des messages de diffusion (PR 3, lot 6).
         `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/desinscription/:path*`,
+        // Partie invitée d'un constat amiable dégât des eaux (constat Signal'Eau, 10/12/2026).
+        `/:identifiant(${SOURCE_IDENTIFIANT_CABINET_QR})/constat/:path*`,
         '/cabinet/:path*',
       ].map((source) => ({
         source,

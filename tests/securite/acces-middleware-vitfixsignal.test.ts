@@ -306,6 +306,10 @@ describe('chemin public d’un cabinet client', () => {
     // cabinet est sous session (PR 2).
     '/cabinet-exemple/desinscription/',
     '/cabinet-exemple/desinscription',
+    // Partie invitée d'un constat amiable dégât des eaux (constat Signal'Eau, 10/12/2026) : lien de l'e-mail ou transmis
+    // au voisin, publique SANS session ; le jeton est après le « # », le middleware ne le voit jamais.
+    '/cabinet-exemple/constat/',
+    '/cabinet-exemple/constat',
   ])('%s : servie telle quelle (réécriture ensuite), sans Supabase ni cookie de langue, non indexable, privée', async (chemin) => {
     const r = await document(chemin)
     expect(r.statut).toBe(200)
@@ -358,6 +362,11 @@ describe('chemin public d’un cabinet client', () => {
     '/cabinet-exemple/desinscription/autre/',
     '/Cabinet-Exemple/desinscription/',
     '/cabinet/cabinet-exemple/desinscription/',
+    // Constat (10/12/2026) : sous-chemin (un jeton dans le chemin compris), casse, page interne jamais servie directement.
+    '/cabinet-exemple/constat/autre/',
+    `/cabinet-exemple/constat/${JETON}${JETON}/`,
+    '/Cabinet-Exemple/constat/',
+    '/cabinet/cabinet-exemple/constat/',
   ])('%s : hors du motif, 302 de langue comme avant (puis 404 s’il n’y a pas de page)', async (chemin) => {
     const r = await document(chemin)
     expect(r.statut).toBe(302)

@@ -28,8 +28,8 @@ try {
 
     // Vitfix Signal (PR 3, cahier § 8.2) : la page /<identifiant>/desinscription/ porte un jeton dans le fragment de son
     // adresse, qu'elle efface (history.replaceState) ; le fil d'Ariane « navigation » de cet effacement garde l'adresse
-    // d'avant. Constat Signal'Eau : la page de l'invité (/<identifiant>/constat/<jeton>/) et ses appels aux routes du lien
-    // portent son jeton dans le chemin. Tout jeton de lien de diffusion et tout jeton du constat sont effacés de chaque
+    // d'avant. Constat Signal'Eau : la page de l'invité (/<identifiant>/constat/#<jeton>) porte son jeton dans le fragment
+    // de son adresse, comme la désinscription. Tout jeton de lien de diffusion et tout jeton du constat sont effacés de chaque
     // fil d'Ariane dès son enregistrement, puis de chaque erreur et de chaque transaction avant l'envoi
     // (lib/vitfixsignal/sentry-desinscription.ts). Aucun autre réglage n'est changé.
     beforeBreadcrumb(breadcrumb) {

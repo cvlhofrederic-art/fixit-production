@@ -3,7 +3,8 @@
 // Plan Signal'Eau du 09/12/2026, tâche 4. Module serveur (il importe Resend par email.ts). Quand la fuite vient des
 // parties communes, le résident qui a rempli la partie A du constat invite le syndic : l'e-mail part aux adresses de
 // réception de la copropriété (lib/vitfixsignal/constat-dde/serveur-liens.ts les choisit), avec le lien de la partie B
-// (/<identifiant>/constat/<jeton>/). Le lien n'est jamais rendu au résident : seul cet e-mail le porte.
+// (/<identifiant>/constat/#<jeton>, jeton après le « # »). Le lien n'est jamais rendu au résident : seul cet e-mail
+// le porte.
 // Ce que l'e-mail contient, et rien d'autre (décision du 10/12/2026) : nom du cabinet, nom de la copropriété, numéro du
 // signalement, nom du résident, lien, date d'expiration (jj/mm/aaaa, heure de Paris), et la phrase qui dit que la fuite
 // vient des parties communes et que le syndic remplit la partie B au nom du syndicat des copropriétaires et signe.
@@ -33,7 +34,7 @@ export interface ParametresInvitationSyndicConstatQr {
   numeroSignalement: string
   /** Nom que le résident a donné dans le constat. */
   createurNom: string
-  /** https://vitfix.io/<identifiant>/constat/<jeton>/ (urlConstatCabinetQr). */
+  /** https://vitfix.io/<identifiant>/constat/#<jeton> (urlConstatCabinetQr). */
   lien: string
   expireLe: Date
 }

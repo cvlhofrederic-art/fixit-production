@@ -22,6 +22,10 @@
 // serveur et du navigateur), qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
 // Serveur et edge : un événement d'une route de l'API du constat perd aussi request.data et request.cookies (réponses,
 // noms, signature), quelle que soit la version du SDK ; les autres routes gardent les leurs.
+// Vague de correction du lot 1 (10/12/2026) : le jeton a quitté les chemins. La page de l'invité le lit dans le FRAGMENT
+// de son adresse (/<identifiant>/constat/#<jeton>), que le SDK du navigateur joint à l'adresse de la page : il y est
+// effacé aussi. Ses routes (…/constat/liens/lire et …/constat/liens/reponse) le reçoivent dans leur CORPS, retiré comme
+// celui des autres routes du constat. L'effacement des chemins est gardé (défense en profondeur).
 //
 // Module pur, sans dépendance serveur : importé par sentry.server.config.ts, sentry.edge.config.ts (beforeSend et
 // beforeSendTransaction : effacerJetonsServeurSentryQr), instrumentation-client.ts (beforeBreadcrumb, beforeSend,
@@ -45,11 +49,12 @@ const MOTIF_JETON_UN_CLIC = new RegExp(
 const MOTIF_JETON_DIFFUSION = /[a-f0-9]{32}\.[a-f0-9]{64}/gi
 
 /**
- * Jeton d'un lien du constat (64 hexadécimaux) dans le chemin d'une route de l'invité (« /constat/liens/<jeton> ») ou de
- * sa page (« /<identifiant>/constat/<jeton>/ ») ; préfixe gardé. Quantificateurs fixes : aucun retour arrière.
- * Insensible à la casse ; sur-effacer est sans risque.
+ * Jeton d'un lien du constat (64 hexadécimaux) dans le fragment de la page de l'invité
+ * (« /<identifiant>/constat/#<jeton> ») ou, avant le 10/12/2026, dans le chemin d'une route de l'invité
+ * (« /constat/liens/<jeton> ») ou de sa page (« /<identifiant>/constat/<jeton>/ ») ; préfixe gardé. Quantificateurs
+ * fixes : aucun retour arrière. Insensible à la casse ; sur-effacer est sans risque.
  */
-const MOTIF_JETON_CONSTAT = /(\/constat\/(?:liens\/)?)[a-f0-9]{64}/gi
+const MOTIF_JETON_CONSTAT = /(\/constat\/(?:liens\/|#)?)[a-f0-9]{64}/gi
 
 /** Profondeur au-delà de laquelle l'événement n'est plus parcouru (un événement Sentry est peu profond). */
 const PROFONDEUR_MAX = 64
