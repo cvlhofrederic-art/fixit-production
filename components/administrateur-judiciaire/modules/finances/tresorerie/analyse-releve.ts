@@ -18,7 +18,13 @@ import {
   type PropositionImputation,
 } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { designationReleve, formaterMontantMineur, type ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
-import { dejaImporteSurCompte, type ReleveImporte, type ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import {
+  dejaImporteSurCompte,
+  sansEmpreinte,
+  type ImportGarde,
+  type ReleveImporte,
+  type ReleveRepris,
+} from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { lignesEnPeriodeArretee, motifPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
@@ -70,7 +76,8 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  *   suivre de son motif ; il n'est plus dit « déjà dans le fichier », réservé au même relevé répété. `aVerifierDansLeFichier`
  *   compte ces relevés, pour l'annonce aux lecteurs d'écran.
  * - Lignes sans relevé gardé (CSV, import antérieur à la table : aucune empreinte, et aucune n'est inventée) : un relevé
- *   qui les contient n'est pas reconnu ; l'analyse d'un relevé structuré le dit (`limiteEmpreintes`), en distinguant les
+ *   qui les contient n'est pas reconnu. Une ligne d'un import CSV gardé (décision du 02/12/2026, point #913 · 5 A) en est
+ *   une aussi : elle cite son import, mais n'a pas d'empreinte (sansEmpreinte) ; l'analyse d'un relevé structuré le dit (`limiteEmpreintes`), en distinguant les
  *   lignes du compte choisi des lignes non rattachées à un compte (« 512 » seul). Un mouvement de même date, montant et
  *   libellé qu'une telle ligne est gardé, avec un avertissement, comme avant. Réponse du référent métier du 28/11/2026
  *   (point #858 · 6, choix A) : la limite n'est dite que « si la période du relevé analysé recouvre la date de ces
@@ -243,8 +250,11 @@ export interface EntreeAnalyseReleve {
   /** Écritures de banque (« 512 » et sous-comptes) du journal de la copropriété, avec leur origine (`releve`) si elles en ont une. */
   lignesBanque: readonly Pick<Ecriture, 'compte' | 'date' | 'libelle' | 'montant' | 'sens' | 'releve'>[]
   personnes: readonly CoproprietaireImputable[]
-  /** Relevés importés gardés de la copropriété, toutes ses fiches de compte : tous sont comparés. Absent : aucun. */
-  relevesImportes?: readonly ReleveImporte[]
+  /**
+   * Relevés importés gardés de la copropriété, toutes ses fiches de compte : tous sont comparés. Les imports CSV gardés
+   * peuvent y être : sans empreinte, ils ne sont comparés à rien. Absent : aucun.
+   */
+  relevesImportes?: readonly ImportGarde[]
   /**
    * Fiches de compte de la copropriété, actives et clôturées : pour dire sur laquelle un relevé a été importé, et pour lire
    * les lignes des autres fiches du même IBAN que le compte choisi. Absent : aucune.
@@ -480,7 +490,7 @@ function limiteDesEmpreintes(
   nouveaux: readonly ReleveCompte[],
 ): LimiteEmpreintes | null {
   if (sousComptes === null) return null
-  const sansReleve = entree.lignesBanque.filter((ecriture) => !ecriture.releve && dansUnePeriode(ecriture.date, nouveaux)),
+  const sansReleve = entree.lignesBanque.filter((ecriture) => sansEmpreinte(ecriture.releve) && dansUnePeriode(ecriture.date, nouveaux)),
     duCompte = sansReleve.some((ecriture) => sousComptes.has(ecriture.compte)),
     nonRattachees = sansReleve.some((ecriture) => ecriture.compte === COMPTE_BANQUE_NON_RATTACHE)
   if (duCompte) return nonRattachees ? 'compte_et_non_rattachees' : 'compte'
@@ -506,15 +516,14 @@ function lectureStructuree(
   sousComptes: ReadonlySet<string> | null,
 ): ResultatLecture {
   const gardes = entree.compte ? (entree.relevesImportes ?? []) : [],
-    resultat = dedoublonnerRelevesStructures(
-      lecture.releves,
-      // Seules les lignes venues d'un de ces relevés gardés donnent une empreinte, sur quelque fiche qu'elles soient.
-      dejaImporteSurCompte(
-        gardes,
-        entree.lignesBanque.map((ecriture) => ({ date: dateVersIso(ecriture.date) || '', releve: ecriture.releve })),
-      ),
+    // Seules les lignes venues d'un de ces relevés gardés donnent une empreinte, sur quelque fiche qu'elles soient ; les
+    // relevés en place sont rendus, sans les imports CSV ni les relevés annulés.
+    deja = dejaImporteSurCompte(
+      gardes,
+      entree.lignesBanque.map((ecriture) => ({ date: dateVersIso(ecriture.date) || '', releve: ecriture.releve })),
     ),
-    reconnus = classerReconnus(resultat.reconnus, gardes),
+    resultat = dedoublonnerRelevesStructures(lecture.releves, deja),
+    reconnus = classerReconnus(resultat.reconnus, deja.releves),
     // Relevés d'un import précédent : dits à part, avec la date et le compte de cet import, et non dans les avertissements.
     importesAvant = reconnus.filter(({ reconnu, garde }) => garde !== null && reconnu.comparaison === 'identique'),
     // Relevés à vérifier (même identifiant, ou même période sans identifiant commun), dans l'ordre du fichier : face à un

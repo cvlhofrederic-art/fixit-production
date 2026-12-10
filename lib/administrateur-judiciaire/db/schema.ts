@@ -191,10 +191,11 @@ export interface Ecriture extends EntiteEnregistree {
   /**
    * Ligne de banque importée d'un relevé CFONB 120 ou camt.053 (décision du 26/11/2026, PR 799, point 11 B) : le relevé
    * gardé dont elle vient et les informations de son mouvement (référence de la banque, date de valeur, payeur… :
-   * domain/import/releves-importes.ts). Non indexé : aucun index ne change. Absent d'une ligne importée d'un CSV, d'une
-   * ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
+   * domain/import/releves-importes.ts). Ligne d'un import CSV gardé (décision du 02/12/2026, point #913 · 5 A) : l'import
+   * dont elle vient, seul (OrigineCsv, format « csv »). Non indexé : aucun index ne change. Absent d'une ligne importée
+   * d'un CSV avant cette décision, d'une ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
    */
-  releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineReleve
+  releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineImport
   /**
    * Écriture contraire passée par l'annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) :
    * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation, qui est aussi la date de l'écriture
@@ -595,6 +596,18 @@ export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/a
  */
 export type ReleveImporteEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ReleveImporte
 
+/**
+ * Import CSV gardé dans la même table (décision du 02/12/2026 du référent métier, point #913 · 5, choix A ;
+ * domain/import/releves-importes.ts) : compte bancaire, syndicat, nom du fichier, jour de l'import, période et nombre de
+ * ses lignes, sans empreinte ni solde. Mêmes règles d'écriture qu'un relevé gardé : écrit dans la transaction de ses
+ * lignes, jamais supprimé, seule modification son annulation. Champs non indexés (`format`, `nomFichier`) : la table et
+ * ses index ne changent pas, aucune version de la base.
+ */
+export type ImportCsvEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ImportCsvGarde
+
+/** Ligne de la table « relevesImportes » : un relevé structuré gardé, ou un import CSV gardé (champ `format`). */
+export type ImportGardeEnregistre = ReleveImporteEnregistre | ImportCsvEnregistre
+
 // ─── Demandes (version 6) ─────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -679,7 +692,7 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare echeancesAppel: Table<EcheanceAppelEnregistree, [string, string]>
   declare traitements: Table<PieceTraitementEnregistree, string>
   declare encaissements: Table<EncaissementCoproprietaireEnregistre, string>
-  declare relevesImportes: Table<ReleveImporteEnregistre, string>
+  declare relevesImportes: Table<ImportGardeEnregistre, string>
   declare demandes: Table<DemandeEnregistree, string>
 
   constructor() {

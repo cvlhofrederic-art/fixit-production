@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import type { ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
+import type { ImportGardeEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
 
 /**
  * Lecture des relevés importés gardés d'une copropriété (db/releves-importes.ts), sur le modèle de
@@ -16,14 +16,14 @@ export interface RelevesImportesLus {
   /** Vrai tant que les relevés de la copropriété n'ont pas été lus. */
   chargement: boolean
   erreur: string | null
-  /** Relevés gardés de la copropriété (tous ses comptes bancaires), dans l'ordre de leur enregistrement. */
-  releves: ReleveImporteEnregistre[]
+  /** Relevés et imports CSV gardés de la copropriété (tous ses comptes bancaires), dans l'ordre de leur enregistrement. */
+  releves: ImportGardeEnregistre[]
   relire: () => void
 }
 
 interface Lecture {
   coproprieteId: string | null
-  releves: ReleveImporteEnregistre[]
+  releves: ImportGardeEnregistre[]
   erreur: string | null
 }
 

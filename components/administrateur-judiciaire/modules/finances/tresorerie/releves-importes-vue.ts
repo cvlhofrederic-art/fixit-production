@@ -5,7 +5,7 @@ import type { ControleAnnulationImport } from '@/lib/administrateur-judiciaire/d
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { ConstatAnnulation } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
 import { formaterMontantMineur } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
-import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 
 /**
  * Liste « Relevés importés » du panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point
@@ -23,14 +23,28 @@ import { estReleveAnnule, MOTIFS_ANNULATION_RELEVE, type ReleveImporte } from '@
  *   même jour sur le même compte ne se distinguaient pas.
  * - Décisions du 03/12/2026 : la confirmation dit pourquoi des lignes ne comptaient pas dans le solde du compte (point
  *   913 · b3, choix B) ; « …7849 » ne se coupe plus dans la fenêtre ni dans le message de réussite (point 913 · b5, choix A).
- * 🔵 Choix à valider : ordre, colonnes, dix relevés montrés d'abord, relevés annulés montrés.
+ * - Décision du 02/12/2026 (point #913 · 5, choix A) : un import CSV gardé est une ligne de la liste comme un relevé :
+ *   format « CSV » et nom du fichier (`fichier`, dit sous le format), période de ses lignes, nombre de lignes, jour de
+ *   l'import, même bouton, même confirmation, mêmes messages. Il n'a pas de solde : « — » dans les deux colonnes.
+ * 🔵 Choix à valider : ordre, colonnes, dix relevés montrés d'abord, relevés annulés montrés ; pour un CSV, nom du
+ *   fichier sous le format, « — » pour les soldes, rien pour un texte collé.
  */
 
 /** Nombre de relevés montrés avant « Voir les N relevés ». */
 export const RELEVES_MONTRES = 10
 
-/** Relevé gardé tel que l'écran le reçoit : avec l'instant de son enregistrement quand il vient de la base. */
-export type ReleveListe = ReleveImporte & { createdAt?: string }
+/**
+ * Jour depuis lequel un import CSV fait depuis l'écran est gardé, au format ISO : la phrase sous le titre de la liste
+ * le dit en JJ/MM/AAAA (réponse du 09/12/2026 du référent métier, point #985 · c1, choix B).
+ * Date de mise en ligne de #985, à ajuster le jour de la fusion.
+ */
+export const DATE_DEBUT_CONSERVATION_CSV = '2026-12-10'
+
+/** Relevé ou import CSV gardé tel que l'écran le reçoit : avec l'instant de son enregistrement quand il vient de la base. */
+export type ReleveListe = ImportGarde & { createdAt?: string }
+
+/** Solde d'un import CSV, qui n'en porte pas. */
+const SANS_SOLDE = '—'
 
 /** Ligne de la liste : les textes d'un relevé gardé. */
 export interface LigneReleveImporte {
@@ -40,6 +54,8 @@ export interface LigneReleveImporte {
   /** « du 01/10/2026 au 31/10/2026 ». */
   periode: string
   format: string
+  /** Nom du fichier d'un import CSV, dit sous son format ; null : relevé structuré, ou CSV collé sans fichier. */
+  fichier: string | null
   /** « 12 », « 10 sur 12 » pour un relevé repris en partie, « aucune ». */
   lignes: string
   ancienSolde: string
@@ -59,25 +75,35 @@ export interface LigneReleveImporte {
 const montant = (montantMineur: number, decimales: number, devise: string): string =>
   formaterMontantMineur(montantMineur, decimales, devise).replace(/ EUR$/, ' €')
 
-function nombreDeLignes(releve: ReleveImporte): string {
+function nombreDeLignes(releve: Pick<ImportGarde, 'nombreMouvements' | 'nombreMouvementsRepris'>): string {
   if (releve.nombreMouvementsRepris < releve.nombreMouvements) return `${releve.nombreMouvementsRepris} sur ${releve.nombreMouvements}`
   return releve.nombreMouvements === 0 ? 'aucune' : String(releve.nombreMouvements)
 }
 
-function nomDeLaFiche(releve: ReleveImporte, comptes: readonly CompteAffiche[]): string {
+function nomDeLaFiche(releve: Pick<ImportGarde, 'banqueId'>, comptes: readonly CompteAffiche[]): string {
   const fiche = comptes.find((compte) => compte.id === releve.banqueId)
   if (!fiche) return 'Compte inconnu'
   return fiche.actif ? libelleCompte(fiche) : `${libelleCompte(fiche)} · clôturé`
 }
 
 /** « du 01/10/2026 au 31/10/2026 ». */
-export const periodeDuReleve = (releve: Pick<ReleveImporte, 'dateOuverture' | 'dateCloture'>): string =>
+export const periodeDuReleve = (releve: Pick<ImportGarde, 'dateOuverture' | 'dateCloture'>): string =>
   `du ${dateIsoVersFr(releve.dateOuverture)} au ${dateIsoVersFr(releve.dateCloture)}`
 
 /** Période couverte par des relevés, au moins un : de la première ouverture à la dernière clôture. */
-function periodeCouverte(releves: readonly ReleveImporte[]): string {
+function periodeCouverte(releves: readonly Pick<ImportGarde, 'dateOuverture' | 'dateCloture'>[]): string {
   const dates = releves.flatMap((releve) => [releve.dateOuverture, releve.dateCloture]).sort((a, b) => a.localeCompare(b))
   return dates.length > 0 ? periodeDuReleve({ dateOuverture: dates[0], dateCloture: dates[dates.length - 1] }) : ''
+}
+
+/** Nom du fichier et soldes : ceux d'un relevé structuré ; pour un import CSV, son fichier et aucun solde. */
+function fichierEtSoldes(releve: ImportGarde): Pick<LigneReleveImporte, 'fichier' | 'ancienSolde' | 'nouveauSolde'> {
+  if (releve.format === 'csv') return { fichier: releve.nomFichier, ancienSolde: SANS_SOLDE, nouveauSolde: SANS_SOLDE }
+  return {
+    fichier: null,
+    ancienSolde: montant(releve.soldeOuvertureMineur, releve.decimales, releve.devise),
+    nouveauSolde: montant(releve.soldeClotureMineur, releve.decimales, releve.devise),
+  }
 }
 
 function ligne(releve: ReleveListe, comptes: readonly CompteAffiche[]): LigneReleveImporte {
@@ -90,8 +116,7 @@ function ligne(releve: ReleveListe, comptes: readonly CompteAffiche[]): LigneRel
     periode,
     format: LIBELLES_FORMAT_RELEVE[releve.format],
     lignes: nombreDeLignes(releve),
-    ancienSolde: montant(releve.soldeOuvertureMineur, releve.decimales, releve.devise),
-    nouveauSolde: montant(releve.soldeClotureMineur, releve.decimales, releve.devise),
+    ...fichierEtSoldes(releve),
     importeLe: dateIsoVersFr(releve.dateImport),
     annulation: annulation && {
       le: dateIsoVersFr(annulation.le),
@@ -145,7 +170,8 @@ export function resumeDuReleve({ format, releve, importeLe }: LigneReleveImporte
   return `${format} · ${compterLignes(constat.lignes)} · importé le ${importeLe}${reprisEnPartie(releve) ? ' (repris en partie)' : ''}`
 }
 
-const reprisEnPartie = (releve: ReleveImporte): boolean => releve.nombreMouvementsRepris < releve.nombreMouvements
+const reprisEnPartie = (releve: Pick<ImportGarde, 'nombreMouvements' | 'nombreMouvementsRepris'>): boolean =>
+  releve.nombreMouvementsRepris < releve.nombreMouvements
 
 /** « aucune ligne », « 1 ligne », « 12 lignes ». */
 function compterLignes(nombre: number): string {
@@ -257,7 +283,7 @@ function reperesImport(constat: ControleAnnulationImport, comptes: readonly Comp
 }
 
 /** « · dont 2 relevés repris en partie » ; vide : aucun. */
-function dontReprisEnPartie(releves: readonly ReleveImporte[]): string {
+function dontReprisEnPartie(releves: readonly ImportGarde[]): string {
   const nombre = releves.filter(reprisEnPartie).length
   if (nombre === 0) return ''
   return ` · dont ${nombre} ${nombre > 1 ? 'relevés repris' : 'relevé repris'} en partie`

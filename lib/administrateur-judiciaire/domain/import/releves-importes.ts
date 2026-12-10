@@ -40,6 +40,18 @@ import type { FormatReleveStructure, MouvementReleve, ReleveCompte } from '@/lib
  * l'import (décision du 02/12/2026, point 913 · 4 A ; annulation-import.ts). Les deux champs sont facultatifs et non indexés : aucune version de la base.
  * 🔵 À valider (lien avec le point #858 · 2 A) : un relevé annulé n'est plus comparé non plus pour « même identifiant »
  * ni « même période » ; un relevé corrigé par la banque peut donc être importé après l'annulation du relevé gardé.
+ *
+ * Décision du 02/12/2026 du référent métier (point #913 · 5, choix A : « garder une trace de chaque import CSV pour
+ * pouvoir l'annuler ») : un import CSV fait depuis l'écran est gardé lui aussi, dans la même table (ImportCsvGarde,
+ * format « csv ») : compte bancaire, copropriété, nom du fichier, jour de l'import, période de ses lignes (première et
+ * dernière date) et nombre de lignes écrites. Chacune de ses lignes de banque le cite (OrigineCsv, dans le champ
+ * `releve` de l'écriture), comme une ligne d'un relevé cite son relevé : il s'annule donc par le même mécanisme et avec
+ * les mêmes refus (annulation-releve.ts). Rien n'est inventé pour lui : un CSV n'a ni identifiant de relevé, ni compte
+ * en banque lu, ni solde, ni référence de mouvement. Il ne fait donc jamais reconnaître un relevé (dejaImporteSurCompte,
+ * reconnaissance à l'écriture), n'est jamais le dernier relevé d'un compte (dernierReleveAu), et ses lignes restent des
+ * lignes sans relevé gardé pour l'analyse d'un relevé structuré (sansEmpreinte). Chaque fonction l'écarte elle-même. Le
+ * dédoublonnage d'un CSV reste celui de releve-bancaire.ts. Les imports CSV faits avant cette décision n'ont pas de
+ * trace, et aucune n'est reconstituée. Les champs `format` et `nomFichier` ne sont pas indexés : aucune version de la base.
  */
 
 /** Motifs proposés pour l'annulation d'un relevé importé par erreur (les raisons citées par la décision, et « autre »). */
@@ -95,8 +107,109 @@ export interface ReleveImporte extends EmpreinteReleve {
   annulation?: AnnulationReleve | null
 }
 
-/** Vrai pour un relevé annulé : il reste gardé, mais ne compte plus. */
-export const estReleveAnnule = (releve: Pick<ReleveImporte, 'annulation'>): boolean => releve.annulation != null
+/**
+ * Import CSV gardé (décision du 02/12/2026, point #913 · 5 A ; voir l'en-tête). Mêmes champs de suivi qu'un relevé gardé
+ * (compte bancaire, copropriété, jour de l'import, import, annulation, nombre de lignes, période), sans empreinte ni solde.
+ */
+export interface ImportCsvGarde {
+  id: string
+  coproprieteId: string
+  banqueId: string
+  format: 'csv'
+  /** Nom du fichier choisi ; null : texte collé ou retouché à la main, dont aucun nom de fichier n'est sûr. */
+  nomFichier: string | null
+  /** Toujours 1 : un fichier CSV est un seul import gardé. */
+  rang: 1
+  /** Date de la première et de la dernière ligne écrite (AAAA-MM-JJ) : la période de l'import. */
+  dateOuverture: string
+  dateCloture: string
+  /**
+   * Lignes écrites. Les deux nombres sont égaux : un CSV n'est jamais repris en partie (ses doublons, écartés à
+   * l'analyse, ne sont pas des lignes de l'import).
+   */
+  nombreMouvements: number
+  nombreMouvementsRepris: number
+  /** Jour de l'import (AAAA-MM-JJ, jour courant de l'application). */
+  dateImport: string
+  importId?: string
+  /** Import annulé (importé par erreur) ; absent ou null : import en place. */
+  annulation?: AnnulationReleve | null
+}
+
+/** Ce que garde la table des relevés importés : un relevé structuré, ou un import CSV. */
+export type ImportGarde = ReleveImporte | ImportCsvGarde
+
+/** Vrai pour un import CSV gardé. */
+export const estImportCsv = (garde: ImportGarde): garde is ImportCsvGarde => garde.format === 'csv'
+
+/** Relevés structurés parmi les imports gardés, dans l'ordre reçu (les imports CSV n'ont ni empreinte ni solde). */
+export function relevesStructures<G extends ImportGarde>(gardes: readonly G[]): Extract<G, ReleveImporte>[] {
+  return gardes.filter((garde): garde is Extract<G, ReleveImporte> => garde.format !== 'csv')
+}
+
+/** Ligne écrite par un import CSV gardé : l'import dont elle vient, rien d'autre (le CSV ne porte aucune information de mouvement). */
+export interface OrigineCsv {
+  /** Identifiant de l'import CSV gardé (table « relevesImportes ») : le même champ que pour un relevé. */
+  releveId: string
+  format: 'csv'
+}
+
+/** Origine d'une ligne de banque importée : un relevé gardé et son mouvement, ou un import CSV gardé. */
+export type OrigineImport = OrigineReleve | OrigineCsv
+
+export const origineCsv = (releveId: string): OrigineCsv => ({ releveId, format: 'csv' })
+
+/** Vrai pour une ligne d'un import CSV gardé. */
+export const estOrigineCsv = (origine: OrigineImport): origine is OrigineCsv => 'format' in origine && origine.format === 'csv'
+
+/**
+ * Vrai pour une ligne sans relevé gardé : sans origine (import CSV d'avant la décision du 02/12/2026, import antérieur
+ * à la table), ou venue d'un import CSV gardé. Aucune empreinte de mouvement ne vient d'elle.
+ */
+export const sansEmpreinte = (origine: OrigineImport | null | undefined): boolean => !origine || estOrigineCsv(origine)
+
+/** Marque d'un import CSV à garder, telle que l'écran la donne avec ses lignes : le nom du fichier choisi (null : aucun). */
+export interface FichierCsv {
+  format: 'csv'
+  nomFichier: string | null
+}
+
+/** Ce que l'import CSV gardé reprend de l'import : où, quand, et le nom du fichier. */
+export interface ContexteImportCsv {
+  id: string
+  coproprieteId: string
+  banqueId: string
+  dateImport: string
+  importId?: string
+  /** Nom du fichier choisi ; null ou vide : aucun. */
+  nomFichier: string | null
+}
+
+/**
+ * Import CSV à garder pour ces lignes écrites (dates AAAA-MM-JJ) : période de la première à la dernière date, nombre de
+ * lignes, nom du fichier rogné (vide : null). Lève une erreur, rien n'étant inventé, pour un import sans ligne ou une date
+ * illisible.
+ */
+export function importCsvGarde(contexte: ContexteImportCsv, lignes: readonly Pick<LigneReleve, 'date'>[]): ImportCsvGarde {
+  if (lignes.length === 0) throw new Error('Import CSV sans ligne : rien à garder.')
+  const illisible = lignes.find((ligne) => !estDateIsoValide(ligne.date))
+  if (illisible) throw new Error(`Import CSV : date de ligne illisible (« ${illisible.date} »).`)
+  const dates = lignes.map((ligne) => ligne.date).sort((a, b) => a.localeCompare(b)),
+    nomFichier = contexte.nomFichier?.trim() || null
+  return {
+    ...contexte,
+    format: 'csv',
+    nomFichier,
+    rang: 1,
+    dateOuverture: dates[0],
+    dateCloture: dates.at(-1) ?? dates[0],
+    nombreMouvements: lignes.length,
+    nombreMouvementsRepris: lignes.length,
+  }
+}
+
+/** Vrai pour un relevé ou un import CSV annulé : il reste gardé, mais ne compte plus. */
+export const estReleveAnnule = (releve: Pick<ImportGarde, 'annulation'>): boolean => releve.annulation != null
 
 /** Relevé retenu à l'analyse, avec ceux de ses mouvements qui sont repris (lignes à écrire). */
 export interface ReleveRepris {
@@ -133,36 +246,39 @@ export function origineDuMouvement(releveId: string, mouvement: MouvementReleve)
   return { releveId, ...informations }
 }
 
-/** Ligne de banque déjà enregistrée : sa date (AAAA-MM-JJ) et, si elle vient d'un relevé gardé, son origine. */
+/** Ligne de banque déjà enregistrée : sa date (AAAA-MM-JJ) et, si elle vient d'un relevé ou d'un import CSV gardé, son origine. */
 export interface LigneImportee {
   date: string
-  releve?: OrigineReleve | null
+  releve?: OrigineImport | null
 }
 
 /**
  * Ce qui a déjà été importé, relu de ce qui est gardé : les relevés gardés (rendus tels quels, pour que l'appelant les
- * retrouve) et les mouvements des lignes qui en viennent. Une ligne sans origine (CSV, import antérieur à la table) ou
- * dont le relevé n'est pas parmi les relevés reçus ne donne aucune empreinte : rien n'est inventé pour elle.
+ * retrouve) et les mouvements des lignes qui en viennent. Une ligne sans origine (CSV d'avant la décision du 02/12/2026,
+ * import antérieur à la table), venue d'un import CSV gardé, ou dont le relevé n'est pas parmi les relevés reçus ne
+ * donne aucune empreinte : rien n'est inventé pour elle. Les imports CSV gardés ne sont pas rendus (aucune empreinte).
  * Un relevé annulé (décision du 28/11/2026, point #858 · 9 A) n'est pas rendu, et ses lignes ne donnent aucune empreinte :
  * le relevé peut être importé de nouveau, sur la même fiche ou sur une autre.
  */
-export function dejaImporteSurCompte<R extends ReleveImporte>(
+export function dejaImporteSurCompte<R extends ImportGarde>(
   releves: readonly R[],
   lignes: readonly LigneImportee[],
-): DejaImporte & { releves: readonly R[] } {
-  const enPlace = releves.filter((releve) => !estReleveAnnule(releve))
-  const parId = new Map(enPlace.map((releve) => [releve.id, releve]))
+): DejaImporte & { releves: readonly Extract<R, ReleveImporte>[] } {
+  const enPlace = relevesStructures(releves).filter((releve) => !estReleveAnnule(releve))
+  const parId = new Map<string, ReleveImporte>(enPlace.map((releve) => [releve.id, releve]))
   const mouvements: EmpreinteMouvement[] = []
   for (const ligne of lignes) {
-    const releve = ligne.releve ? parId.get(ligne.releve.releveId) : undefined
-    if (!ligne.releve || !releve) continue
+    const origine = ligne.releve
+    if (!origine || estOrigineCsv(origine)) continue
+    const releve = parId.get(origine.releveId)
+    if (!releve) continue
     mouvements.push({
       compte: releve.compte,
       devise: releve.devise,
       date: ligne.date,
-      montantMineur: ligne.releve.montantMineur,
-      referenceBanque: ligne.releve.referenceBanque,
-      numeroEcriture: ligne.releve.numeroEcriture,
+      montantMineur: origine.montantMineur,
+      referenceBanque: origine.referenceBanque,
+      numeroEcriture: origine.numeroEcriture,
     })
   }
   return { releves: enPlace, mouvements }
@@ -176,12 +292,12 @@ const DECIMALES_COMPTABLES = 2
  * Dernier relevé importé du compte à une date (AAAA-MM-JJ, ce jour compris) : clos au plus tard ce jour-là, à la date de
  * clôture la plus récente ; à dates égales, le dernier de la liste (ordre d'enregistrement de la base). Null sans relevé,
  * ou si la date est illisible. Un relevé d'une autre devise, à la date ou au solde de clôture illisibles, est ignoré, comme
- * un relevé annulé (son solde de clôture n'est plus proposé).
+ * un relevé annulé (son solde de clôture n'est plus proposé) et comme un import CSV gardé (il n'a pas de solde).
  */
-export function dernierReleveAu<R extends ReleveImporte>(releves: readonly R[], banqueId: string, dateIso: string): R | null {
+export function dernierReleveAu<R extends ImportGarde>(releves: readonly R[], banqueId: string, dateIso: string): Extract<R, ReleveImporte> | null {
   if (!estDateIsoValide(dateIso)) return null
-  let dernier: R | null = null
-  for (const releve of releves) {
+  let dernier: Extract<R, ReleveImporte> | null = null
+  for (const releve of relevesStructures(releves)) {
     if (releve.banqueId !== banqueId || estReleveAnnule(releve)) continue
     if (releve.devise !== DEVISE_COMPTABLE || releve.decimales !== DECIMALES_COMPTABLES) continue
     if (!estDateIsoValide(releve.dateCloture) || !Number.isSafeInteger(releve.soldeClotureMineur)) continue
@@ -202,7 +318,7 @@ export interface SoldeBanquePropose {
 }
 
 /** Solde banque proposé pour un arrêté du compte à cette date ; null : rien à proposer (voir dernierReleveAu). */
-export function soldeBanquePropose(releves: readonly ReleveImporte[], banqueId: string, dateArrete: string): SoldeBanquePropose | null {
+export function soldeBanquePropose(releves: readonly ImportGarde[], banqueId: string, dateArrete: string): SoldeBanquePropose | null {
   const releve = dernierReleveAu(releves, banqueId, dateArrete)
   if (!releve) return null
   return { centimes: releve.soldeClotureMineur, dateReleve: releve.dateCloture, anterieur: releve.dateCloture < dateArrete }
@@ -226,13 +342,17 @@ const ancienSoldeLisible = (releve: ReleveImporte): boolean =>
  * solde d'ouverture du compte se propose à partir de lui) : montant et date tels que lus sur le relevé (#848 · 2, choix
  * B : le solde d'ouverture est un solde de fin de journée, recopié tel quel). Le premier relevé est celui dont l'ancien
  * solde est le plus ancien, quel que soit l'ordre des imports : c'est l'ancien solde qui manque au solde du compte, fait
- * des seules lignes importées. Un relevé annulé ne compte pas. Null, rien à proposer : aucun relevé en place sur le
- * compte ; une date d'ancien solde illisible sur l'un d'eux (le premier ne se reconnaît plus) ; premier relevé sans
- * ancien solde lisible (autre devise, autres décimales, montant illisible), sans passer au relevé suivant ; deux premiers
- * relevés du même jour aux anciens soldes différents. À anciens soldes égaux, le premier enregistré est rendu.
+ * des seules lignes importées. Un relevé annulé ne compte pas, ni un import CSV gardé (#913 · 5 A : il n'a pas d'ancien
+ * solde, comme pour dernierReleveAu). Null, rien à proposer : aucun relevé en place sur le compte ; une date d'ancien
+ * solde illisible sur l'un d'eux (le premier ne se reconnaît plus) ; premier relevé sans ancien solde lisible (autre
+ * devise, autres décimales, montant illisible), sans passer au relevé suivant ; deux premiers relevés du même jour aux
+ * anciens soldes différents. À anciens soldes égaux, le premier enregistré est rendu.
  */
-export function ancienSoldePremierReleve<R extends ReleveImporte>(releves: readonly R[], banqueId: string): AncienSoldePremierReleve<R> | null {
-  const duCompte = releves.filter((releve) => releve.banqueId === banqueId && !estReleveAnnule(releve))
+export function ancienSoldePremierReleve<R extends ImportGarde>(
+  releves: readonly R[],
+  banqueId: string,
+): AncienSoldePremierReleve<Extract<R, ReleveImporte>> | null {
+  const duCompte = relevesStructures(releves).filter((releve) => releve.banqueId === banqueId && !estReleveAnnule(releve))
   if (duCompte.length === 0 || duCompte.some((releve) => !estDateIsoValide(releve.dateOuverture))) return null
   const jour = duCompte.reduce((min, releve) => (releve.dateOuverture < min ? releve.dateOuverture : min), duCompte[0].dateOuverture)
   const premiers = duCompte.filter((releve) => releve.dateOuverture === jour)

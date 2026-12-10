@@ -18,6 +18,7 @@ import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releve
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
+import { estImportCsv, relevesStructures } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
@@ -149,7 +150,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     expect(boutonImporter()).toBeEnabled()
     await importerALEcran()
     expect(await lignesDuCompte()).toHaveLength(5)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.format, garde.dateCloture, garde.soldeClotureMineur])).toEqual([
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.format, garde.dateCloture, garde.soldeClotureMineur])).toEqual([
       ['camt053', '2026-10-05', 47_294],
       ['cfonb120', '2026-10-06', -12_706],
     ])
@@ -196,7 +197,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
       })
       // Aucune ligne de plus ; le relevé sans mouvement est gardé avec son solde de clôture.
       expect(await lignesDuCompte()).toHaveLength(4)
-      expect((await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur, garde.nombreMouvements])).toEqual([
+      expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur, garde.nombreMouvements])).toEqual([
         ['2026-10-05', 47_294, 4],
         ['2026-10-06', 47_294, 0],
       ])
@@ -309,7 +310,9 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   it('même identifiant qu’un relevé gardé, contenu différent : bandeau et pastille « à vérifier », jamais « déjà importé »', async () => {
     await importerHorsEcran(CAMT_UN_RELEVE)
     // Relevé gardé d'un contenu différent (comme un relevé corrigé depuis par la banque sous le même identifiant).
-    await ajDb.relevesImportes.toCollection().modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes.toCollection().modify((garde) => {
+      if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+    })
     await rendre()
     analyser(CAMT_UN_RELEVE)
     expect(titresAlertes()).toEqual(['Relevé non repris, à vérifier'])
@@ -334,7 +337,9 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   it('CFONB 120, même période qu’un relevé gardé mais autre solde (réponse du 28/11/2026, point #858 · 2 A) : bandeau « à vérifier » et marche à suivre de ce motif', async () => {
     await importerHorsEcran(CFONB_UN_COMPTE)
     // Relevé gardé de la période du 30/09 au 05/10/2026 avec un autre nouveau solde (comme un relevé corrigé depuis par la banque).
-    await ajDb.relevesImportes.filter((garde) => garde.rang === 1).modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes.filter((garde) => garde.rang === 1).modify((garde) => {
+      if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+    })
     await rendre()
     analyser(CFONB_UN_COMPTE)
     expect(titresAlertes()).toEqual(['Relevé déjà importé', 'Relevé non repris, à vérifier'])
@@ -390,7 +395,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     )
     await importerALEcran()
     expect(await lignesDuCompte()).toHaveLength(4)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur])).toEqual([['2026-10-05', 47_294]])
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur])).toEqual([['2026-10-05', 47_294]])
   })
 
   it('fichier d’un relevé déjà importé et d’un relevé à vérifier : deux bandeaux, et aucun ne dit que tout est déjà enregistré', async () => {
@@ -398,7 +403,11 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     const deuxReleves = CAMT.replace('FR7612345000100008765432121', 'FR7612345000100001234567849')
     await importerHorsEcran(deuxReleves)
     // Le relevé gardé sous cet identifiant a un autre contenu (comme un relevé corrigé depuis par la banque).
-    await ajDb.relevesImportes.filter((garde) => garde.identifiant === 'RELEVE-2026-10-05-B').modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes
+      .filter((garde) => !estImportCsv(garde) && garde.identifiant === 'RELEVE-2026-10-05-B')
+      .modify((garde) => {
+        if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+      })
     await rendre()
     analyser(deuxReleves)
     // « 1 avertissement » : celui de la lecture (les soldes fictifs des deux relevés ne s'enchaînent pas), sans rapport.
