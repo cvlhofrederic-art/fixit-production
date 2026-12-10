@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesPartieInvitee, etapesSignalEau,
-  optionsChampSignalEau, partieAutre, partieResident, texteSignalEau, valeursInitialesSignalEau,
+  partieAutre, partieResident, valeursInitialesSignalEau,
   type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 
@@ -62,6 +62,21 @@ const LIBELLES_V2: ReadonlyArray<readonly [string, ChampSignalEau['type'], strin
 ]
 
 const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A' }
+const CHEZ_MOI: ValeursSignalEau = { origin: 'chezmoi', me: 'B' }
+
+/** Titres, libellés et options sont des données simples, prêtes à afficher : jamais une fonction. */
+function attendreTextesResolus(etapes: readonly EtapeSignalEau[]): void {
+  for (const e of etapes) {
+    expect(typeof e.titre, e.cle).toBe('string')
+    for (const c of e.champs) {
+      expect(typeof c.libelle, c.id).toBe('string')
+      if (c.options !== undefined) {
+        expect(Array.isArray(c.options), c.id).toBe(true)
+        for (const [valeur, libelle] of c.options) expect([typeof valeur, typeof libelle], c.id).toEqual(['string', 'string'])
+      }
+    }
+  }
+}
 
 describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
   it('les clés de champs sont exactement celles de la v2, dans son ordre, sans doublon', () => {
@@ -70,13 +85,17 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
     expect(new Set(cles).size).toBe(cles.length)
   })
 
+  it('titres, libellés et options rendus déjà résolus avec les réponses, en texte simple', () => {
+    for (const v of [VOISIN, CHEZ_MOI, { origin: 'communes' }, { origin: 'inconnu' }, {}]) attendreTextesResolus(etapesSignalEau(v))
+  })
+
   it('les étapes de la v2, sans celle des photos', () => {
     const etapes = etapesSignalEau(VOISIN)
     expect(etapes.map((e) => e.cle)).toEqual([
       'sinistre', 'syndic', 'a_identite', 'a_assurance', 'a_situation', 'b_identite', 'b_assurance', 'b_situation',
       'cause', 'nature', 'tiers', 'sign', 'recap',
     ])
-    expect(etapes.map((e) => texteSignalEau(e.titre, VOISIN))).toEqual([
+    expect(etapes.map((e) => e.titre)).toEqual([
       'Le sinistre', 'Syndic ou gérant',
       'Partie A : chez moi — identité', 'Partie A : chez moi — assurance', 'Partie A : chez moi — situation',
       'Partie B : chez le voisin — identité', 'Partie B : chez le voisin — assurance', 'Partie B : chez le voisin — situation',
@@ -92,11 +111,11 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
     const etapes = etapesSignalEau(VOISIN)
     for (const [id, type, libelle] of LIBELLES_V2) {
       const c = champ(etapes, id)
-      expect([c.type, texteSignalEau(c.libelle, VOISIN)], id).toEqual([type, libelle])
+      expect([c.type, c.libelle], id).toEqual([type, libelle])
       if (id.startsWith('a_')) {
         const b = champ(etapes, `b_${id.slice(2)}`)
         expect(b.type, b.id).toBe(type)
-        if (id !== 'a_qual') expect(texteSignalEau(b.libelle, VOISIN), b.id).toBe(libelle)
+        if (id !== 'a_qual') expect(b.libelle, b.id).toBe(libelle)
       }
     }
     expect(LIBELLES_V2.filter(([id]) => !id.startsWith('a_')).length + 2 * LIBELLES_V2.filter(([id]) => id.startsWith('a_')).length)
@@ -119,7 +138,7 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
 
   it('options des questions à choix', () => {
     const etapes = etapesSignalEau(VOISIN)
-    const options = (id: string) => optionsChampSignalEau(champ(etapes, id), VOISIN)
+    const options = (id: string) => champ(etapes, id).options ?? []
     const ouiNon = [['oui', 'Oui'], ['non', 'Non']]
     for (const id of ['s_moins10', 'a_habit', 'a_resil', 'a_meuble', 'a_dom', 'b_dom', 'c_rech', 'c_ident', 'c_rep', 't_oui']) {
       expect(options(id), id).toEqual(ouiNon)
@@ -131,21 +150,22 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
     expect(options('n_canal_f')).toEqual([['alimentation', 'Alimentation'], ['evacuation', 'Évacuation']])
     expect(options('n_canal_a')).toEqual([['accessible', 'Accessible'], ['non_accessible', 'Non accessible']])
     expect(options('n_infil_t')).toEqual([['toiture', 'Toiture'], ['terrasse', 'Terrasse'], ['facade', 'Façade'], ['fenetre', 'Fenêtre'], ['joint', 'Joint']])
-    expect(options('s_adr')).toEqual([])
+    expect(champ(etapes, 's_adr').options).toBeUndefined()
   })
 
   it('origine de la fuite : le lieu de chaque partie suit l’origine choisie', () => {
-    const c = champ(etapesSignalEau({}), 'c_orig')
-    expect(optionsChampSignalEau(c, VOISIN)).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (chez le voisin)'], ['ailleurs', 'Ailleurs']])
-    expect(optionsChampSignalEau(c, { origin: 'communes' })).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (parties communes)'], ['ailleurs', 'Ailleurs']])
-    expect(optionsChampSignalEau(c, { origin: 'inconnu' })).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
-    expect(optionsChampSignalEau(c, {})).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
+    const options = (v: ValeursSignalEau) => champ(etapesSignalEau(v), 'c_orig').options
+    expect(options(VOISIN)).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (chez le voisin)'], ['ailleurs', 'Ailleurs']])
+    expect(options(CHEZ_MOI)).toEqual([['A', 'Chez A (chez le voisin)'], ['B', 'Chez B (chez moi)'], ['ailleurs', 'Ailleurs']])
+    expect(options({ origin: 'communes' })).toEqual([['A', 'Chez A (chez moi)'], ['B', 'Chez B (parties communes)'], ['ailleurs', 'Ailleurs']])
+    expect(options({ origin: 'inconnu' })).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
+    expect(options({})).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
   })
 
   it('titres des parties : lieu selon l’origine, rien sans origine connue', () => {
-    const titre = (cle: string, v: ValeursSignalEau) => texteSignalEau(etape(etapesSignalEau(v), cle).titre, v)
-    expect(titre('a_identite', { origin: 'chezmoi', me: 'B' })).toBe('Partie A : chez le voisin — identité')
-    expect(titre('b_situation', { origin: 'chezmoi', me: 'B' })).toBe('Partie B : chez moi — situation')
+    const titre = (cle: string, v: ValeursSignalEau) => etape(etapesSignalEau(v), cle).titre
+    expect(titre('a_identite', CHEZ_MOI)).toBe('Partie A : chez le voisin — identité')
+    expect(titre('b_situation', CHEZ_MOI)).toBe('Partie B : chez moi — situation')
     expect(titre('b_identite', { origin: 'communes' })).toBe('Partie B : parties communes — identité')
     expect(titre('a_assurance', { origin: 'inconnu' })).toBe('Partie A — assurance')
     expect(titre('b_assurance', {})).toBe('Partie B — assurance')
@@ -153,10 +173,12 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
   })
 
   it('« Vous êtes » pour la partie du résident, « Qualité » pour l’autre', () => {
-    const qualite = (id: string, v: ValeursSignalEau) => texteSignalEau(champ(etapesSignalEau(v), id).libelle, v)
-    expect([qualite('a_qual', VOISIN), qualite('b_qual', VOISIN)]).toEqual(['Vous êtes', 'Qualité'])
-    expect([qualite('a_qual', { origin: 'chezmoi', me: 'B' }), qualite('b_qual', { origin: 'chezmoi', me: 'B' })]).toEqual(['Qualité', 'Vous êtes'])
-    expect([qualite('a_qual', {}), qualite('b_qual', {})]).toEqual(['Vous êtes', 'Qualité'])
+    const qualites = (v: ValeursSignalEau) => [champ(etapesSignalEau(v), 'a_qual').libelle, champ(etapesSignalEau(v), 'b_qual').libelle]
+    expect(qualites({ me: 'A' })).toEqual(['Vous êtes', 'Qualité'])
+    expect(qualites({ me: 'B' })).toEqual(['Qualité', 'Vous êtes'])
+    expect(qualites(VOISIN)).toEqual(['Vous êtes', 'Qualité'])
+    expect(qualites(CHEZ_MOI)).toEqual(['Qualité', 'Vous êtes'])
+    expect(qualites({})).toEqual(['Vous êtes', 'Qualité'])
   })
 })
 
@@ -202,25 +224,31 @@ describe('Signal’Eau : conditions d’affichage', () => {
 describe('Signal’Eau : partie remplie par la personne invitée', () => {
   it('etapesPartieInvitee(B) : les trois étapes de B puis la signature, rien que des champs b_', () => {
     const etapes = etapesPartieInvitee('B', VOISIN)
+    attendreTextesResolus(etapes)
     expect(etapes.map((e) => e.cle)).toEqual(['b_identite', 'b_assurance', 'b_situation', 'recvsign'])
     const ids = champs(etapes).map((c) => c.id)
     expect(ids).toEqual(CLES_V2.filter((id) => id.startsWith('b_')))
     expect(ids.every((id) => id.startsWith('b_'))).toBe(true)
-    expect(texteSignalEau(etape(etapes, 'recvsign').titre, VOISIN)).toBe('Signature')
+    expect(etapes.map((e) => e.titre)).toEqual([
+      'Partie B : chez le voisin — identité', 'Partie B : chez le voisin — assurance', 'Partie B : chez le voisin — situation', 'Signature',
+    ])
     expect(etape(etapes, 'recvsign').champs).toHaveLength(0)
-    expect(texteSignalEau(etape(etapes, 'b_identite').titre, VOISIN)).toBe('Partie B : chez le voisin — identité')
+  })
+
+  it('etapesPartieInvitee(A) : rien que des champs a_, titres selon l’origine', () => {
+    const etapes = etapesPartieInvitee('A', CHEZ_MOI)
+    attendreTextesResolus(etapes)
+    expect(champs(etapes).map((c) => c.id)).toEqual(CLES_V2.filter((id) => id.startsWith('a_')))
+    expect(etapes.map((e) => e.titre)).toEqual([
+      'Partie A : chez le voisin — identité', 'Partie A : chez le voisin — assurance', 'Partie A : chez le voisin — situation', 'Signature',
+    ])
   })
 
   it('la personne invitée lit « Vous êtes », quelle que soit la partie du résident', () => {
-    const b = champ(etapesPartieInvitee('B', VOISIN), 'b_qual')
-    expect(texteSignalEau(b.libelle, VOISIN)).toBe('Vous êtes')
-    const a = champ(etapesPartieInvitee('A', { origin: 'chezmoi', me: 'B' }), 'a_qual')
-    expect(texteSignalEau(a.libelle, { origin: 'chezmoi', me: 'B' })).toBe('Vous êtes')
-  })
-
-  it('etapesPartieInvitee(A) : rien que des champs a_', () => {
-    const ids = champs(etapesPartieInvitee('A', { origin: 'chezmoi', me: 'B' })).map((c) => c.id)
-    expect(ids).toEqual(CLES_V2.filter((id) => id.startsWith('a_')))
+    for (const v of [VOISIN, CHEZ_MOI, {}]) {
+      expect(champ(etapesPartieInvitee('B', v), 'b_qual').libelle).toBe('Vous êtes')
+      expect(champ(etapesPartieInvitee('A', v), 'a_qual').libelle).toBe('Vous êtes')
+    }
   })
 })
 

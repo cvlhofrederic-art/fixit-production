@@ -4,8 +4,9 @@
 // conditions d'affichage, repris tels quels (buildConstatSteps, partySteps, ORIG, startConstat). Sans l'étape des photos,
 // ni les modes déclaration et contestation.
 // Module pur, sans état global : ce que la v2 lisait dans l'état de la page (l'origine du dégât, la partie du résident)
-// se lit dans les réponses `v`, d'où les textes et options qui sont des fonctions de `v` ; la page de la personne
-// invitée par un lien (la v2 testait `S.doc === 'recv'`) a sa propre fonction, etapesPartieInvitee.
+// se lit dans les réponses `v` passées à etapesSignalEau, qui rend titres, libellés et options déjà résolus, en texte
+// simple ; seules les conditions d'affichage restent des fonctions de `v`. La page de la personne invitée par un lien
+// (la v2 testait `S.doc === 'recv'`) a sa propre fonction, etapesPartieInvitee.
 
 /** Réponses : clé du champ → texte ou choix, case cochée (booléen), ou liste des réponses d'un champ `checks`. */
 export type ValeursSignalEau = Readonly<Record<string, string | boolean | readonly string[]>>
@@ -13,16 +14,13 @@ export type ValeursSignalEau = Readonly<Record<string, string | boolean | readon
 export type PartieSignalEau = 'A' | 'B'
 /** Option d'une question à choix : [valeur enregistrée, libellé affiché]. */
 export type OptionSignalEau = readonly [string, string]
-/** Texte fixe, ou qui dépend des réponses (origine du dégât, partie du résident). */
-export type TexteSignalEau = string | ((v: ValeursSignalEau) => string)
-export type OptionsSignalEau = readonly OptionSignalEau[] | ((v: ValeursSignalEau) => readonly OptionSignalEau[])
 
 export interface ChampSignalEau {
   id: string
   /** `check` : une case (booléen) ; `checks` : plusieurs réponses parmi les options (liste) ; `radio` : une seule. */
   type: 'text' | 'textarea' | 'check' | 'checks' | 'radio' | 'date' | 'tel' | 'email'
-  libelle: TexteSignalEau
-  options?: OptionsSignalEau
+  libelle: string
+  options?: readonly OptionSignalEau[]
   /** Condition d'affichage ; absente : toujours affiché. */
   visible?: (v: ValeursSignalEau) => boolean
   /** Demi-largeur (v2 `half`). */
@@ -39,7 +37,7 @@ export interface ChampSignalEau {
 export interface EtapeSignalEau {
   /** Clé de l'étape : celle de la v2 quand elle en a une (`syndic`, `sign`, `recap`, `recvsign`). */
   cle: string
-  titre: TexteSignalEau
+  titre: string
   sousTitre?: string
   partie?: PartieSignalEau
   /** Vide pour les étapes tenues par l'écran (récapitulatif, signature de la personne invitée). */
@@ -75,15 +73,6 @@ export function partieAutre(v: ValeursSignalEau): PartieSignalEau {
   return partieResident(v) === 'B' ? 'A' : 'B'
 }
 
-export function texteSignalEau(texte: TexteSignalEau, v: ValeursSignalEau): string {
-  return typeof texte === 'function' ? texte(v) : texte
-}
-
-export function optionsChampSignalEau(champ: ChampSignalEau, v: ValeursSignalEau): readonly OptionSignalEau[] {
-  const options = champ.options
-  return typeof options === 'function' ? options(v) : (options ?? [])
-}
-
 export function champVisibleSignalEau(champ: ChampSignalEau, v: ValeursSignalEau): boolean {
   return !champ.visible || champ.visible(v)
 }
@@ -91,7 +80,7 @@ export function champVisibleSignalEau(champ: ChampSignalEau, v: ValeursSignalEau
 const OUI_NON: readonly OptionSignalEau[] = [['oui', 'Oui'], ['non', 'Non']]
 
 type PrecisionsChamp = Omit<ChampSignalEau, 'id' | 'type' | 'libelle'>
-function champ(id: string, type: ChampSignalEau['type'], libelle: TexteSignalEau, precisions: PrecisionsChamp = {}): ChampSignalEau {
+function champ(id: string, type: ChampSignalEau['type'], libelle: string, precisions: PrecisionsChamp = {}): ChampSignalEau {
   return { id, type, libelle, ...precisions }
 }
 /** Visible si la réponse à `id` vaut `valeur` (v2 `eq`). */
@@ -99,15 +88,16 @@ const vaut = (id: string, valeur: string) => (v: ValeursSignalEau): boolean => v
 /** Visible si la case `id` est cochée. */
 const coche = (id: string) => (v: ValeursSignalEau): boolean => Boolean(v[id])
 
-/** Les trois étapes d'une partie (v2 partySteps). `invitee` : page de la personne qui remplit cette partie par un lien. */
-function etapesPartie(partie: PartieSignalEau, invitee: boolean): EtapeSignalEau[] {
+/**
+ * Les trois étapes d'une partie (v2 partySteps), titres et libellés résolus avec `v`. `invitee` : page de la personne
+ * qui remplit cette partie par un lien (sa question de qualité se lit toujours « Vous êtes »).
+ */
+function etapesPartie(partie: PartieSignalEau, v: ValeursSignalEau, invitee: boolean): EtapeSignalEau[] {
   const k = (nom: string): string => `${partie.toLowerCase()}_${nom}`
-  const titre = (rubrique: string) => (v: ValeursSignalEau): string => {
-    const lieu = lieuPartie(v, partie)
-    const precision = lieu ? ` : ${lieu}` : ''
-    return `Partie ${partie}${precision} — ${rubrique}`
-  }
-  const qualite: TexteSignalEau = invitee ? 'Vous êtes' : (v) => (partieResident(v) === partie ? 'Vous êtes' : 'Qualité')
+  const lieu = lieuPartie(v, partie)
+  const precision = lieu ? ` : ${lieu}` : ''
+  const titre = (rubrique: string): string => `Partie ${partie}${precision} — ${rubrique}`
+  const qualite = invitee || partieResident(v) === partie ? 'Vous êtes' : 'Qualité'
   const locataire = vaut(k('qual'), 'locataire')
   return [
     {
@@ -115,7 +105,7 @@ function etapesPartie(partie: PartieSignalEau, invitee: boolean): EtapeSignalEau
       champs: [
         champ(k('nom'), 'text', 'Nom et prénom', { autocomplete: 'name' }),
         champ(k('meme'), 'check', 'Même adresse que le sinistre'),
-        champ(k('adr'), 'textarea', 'Adresse', { visible: (v) => !v[k('meme')] }),
+        champ(k('adr'), 'textarea', 'Adresse', { visible: (valeurs) => !valeurs[k('meme')] }),
         champ(k('bat'), 'text', 'Bâtiment', { demi: true }),
         champ(k('etage'), 'text', 'Étage', { demi: true }),
         champ(k('mail'), 'email', 'Adresse e-mail'),
@@ -162,11 +152,12 @@ const chez = (partie: PartieSignalEau, v: ValeursSignalEau): string => {
 }
 
 /**
- * Étapes du constat rempli par le résident (v2 buildConstatSteps), sans l'étape des photos. Comme dans la v2, la liste
- * ne dépend pas des réponses : ce qui en dépend (titres des parties, « Vous êtes », options de l'origine de la fuite,
- * champs conditionnels) se lit avec texteSignalEau, optionsChampSignalEau et champVisibleSignalEau.
+ * Étapes du constat rempli par le résident (v2 buildConstatSteps), sans l'étape des photos. Titres, libellés et options
+ * sont résolus avec `v` (lieu des parties selon l'origine, « Vous êtes » pour la partie du résident, « Qualité » pour
+ * l'autre) : à rappeler quand l'origine ou la partie du résident change. Les conditions d'affichage se lisent avec
+ * champVisibleSignalEau.
  */
-export function etapesSignalEau(_valeurs: ValeursSignalEau): EtapeSignalEau[] {
+export function etapesSignalEau(v: ValeursSignalEau): EtapeSignalEau[] {
   return [
     {
       cle: 'sinistre', titre: 'Le sinistre',
@@ -185,8 +176,8 @@ export function etapesSignalEau(_valeurs: ValeursSignalEau): EtapeSignalEau[] {
       cle: 'syndic', titre: 'Syndic ou gérant',
       champs: [champ('syn_nom', 'text', 'Nom'), champ('syn_adr', 'textarea', 'Adresse'), champ('syn_tel', 'tel', 'Téléphone')],
     },
-    ...etapesPartie('A', false),
-    ...etapesPartie('B', false),
+    ...etapesPartie('A', v, false),
+    ...etapesPartie('B', v, false),
     {
       cle: 'cause', titre: 'Cause du sinistre',
       champs: [
@@ -195,7 +186,7 @@ export function etapesSignalEau(_valeurs: ValeursSignalEau): EtapeSignalEau[] {
         champ('c_ident', 'radio', 'La cause est-elle identifiée ?', { options: OUI_NON }),
         champ('c_rep', 'radio', 'La fuite est-elle réparée ?', { options: OUI_NON, visible: vaut('c_ident', 'oui') }),
         champ('c_orig', 'radio', 'Origine de la fuite', {
-          colonne: true, options: (v) => [['A', chez('A', v)], ['B', chez('B', v)], ['ailleurs', 'Ailleurs']],
+          colonne: true, options: [['A', chez('A', v)], ['B', chez('B', v)], ['ailleurs', 'Ailleurs']],
         }),
         champ('c_orig_prec', 'text', 'Préciser', { visible: vaut('c_orig', 'ailleurs') }),
       ],
@@ -238,10 +229,11 @@ export function etapesSignalEau(_valeurs: ValeursSignalEau): EtapeSignalEau[] {
 
 /**
  * Étapes de la personne invitée par un lien à remplir une partie (v2 RECV_STEPS) : les trois étapes de cette partie,
- * où la question de la qualité se lit « Vous êtes », puis sa signature (tenue par l'écran, sans champ).
+ * titres résolus avec `v` (l'origine reçue avec le lien) et question de la qualité libellée « Vous êtes », puis sa
+ * signature (tenue par l'écran, sans champ).
  */
-export function etapesPartieInvitee(partie: PartieSignalEau, _valeurs: ValeursSignalEau): EtapeSignalEau[] {
-  return [...etapesPartie(partie, true), { cle: 'recvsign', titre: 'Signature', champs: [] }]
+export function etapesPartieInvitee(partie: PartieSignalEau, v: ValeursSignalEau): EtapeSignalEau[] {
+  return [...etapesPartie(partie, v, true), { cle: 'recvsign', titre: 'Signature', champs: [] }]
 }
 
 /**
@@ -273,7 +265,8 @@ function dateDuJour(): string {
  * signatures, et ce que la v2 déduit de ce choix (origine de la fuite chez B, qualité « syndic » de B et immeuble en
  * copropriété pour les parties communes, cause non identifiée si l'origine est inconnue). Ce sont des déductions de la
  * réponse du résident, pas un pré-remplissage venu du signalement.
- * `v` : réponses de départ d'un nouveau constat (valeursInitialesSignalEau) ; la v2 repartait d'un constat vide.
+ * Précondition : appeler sur les réponses de départ (`valeursInitialesSignalEau`) ; changer d'origine repart de ces
+ * réponses, sinon les déductions de l'origine précédente restent (la v2 repartait d'un constat vide).
  * Origine inconnue de la v2 : réponses rendues telles quelles. Les réponses reçues ne sont jamais modifiées.
  */
 export function choisirOrigineSignalEau(v: ValeursSignalEau, origine: string, aujourdhui: string = dateDuJour()): ValeursSignalEau {
