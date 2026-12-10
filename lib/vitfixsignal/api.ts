@@ -50,6 +50,7 @@ import {
   type StatutSignalementQr, type SuccessionDepartQr, type SuitePageQr, type TableauQr, type VerificationImportQr,
 } from '@/lib/vitfixsignal/types'
 import type { BureauQr, BureauResumeQr } from '@/lib/vitfixsignal/bureaux'
+import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
 import type { BilanClotureQr } from '@/lib/vitfixsignal/cloture'
 import { analyserPngQr, base64DepuisOctetsQr, cheminLogoCabinetQr, metaLogoDepuisLigneQr } from '@/lib/vitfixsignal/logo'
 import type { LogoAfficheQr } from '@/lib/vitfixsignal/qr'
@@ -127,8 +128,12 @@ export interface RefusTexteDiffusionQr {
   conseil?: ConseilTexteDiffusionQr
 }
 
+/**
+ * Dépôt réussi. `preuveConstat` : preuve de signalement du constat amiable dégât des eaux (plan Signal'Eau, tâche 2),
+ * rendue seulement quand le constat est proposé ; null sinon, ou si elle n'a pas la forme attendue (serveur d'avant).
+ */
 export type ResultatEnvoiQr =
-  | { ok: true; id: string; numero: string; creeLe: string; emailEnvoye: boolean; confirmationEnvoyee: boolean }
+  | { ok: true; id: string; numero: string; creeLe: string; emailEnvoye: boolean; confirmationEnvoyee: boolean; preuveConstat: string | null }
   | EchecQr
 export type ResultatTableauQr = { ok: true; tableau: TableauQr } | EchecQr
 export type ResultatCoproprieteQr = { ok: true; copropriete: CoproprieteQr } | EchecQr
@@ -300,11 +305,14 @@ export async function envoyerSignalementQr(saisie: SaisieSignalementQr, fetchImp
     method: 'POST', headers: entetes(null, true), body: JSON.stringify(saisie),
   })
   if (!r.ok) return r
-  const s = (r.corps as { signalement?: Record<string, unknown> } | null)?.signalement
+  const corps = r.corps as { signalement?: Record<string, unknown>; constatDde?: unknown } | null
+  const s = corps?.signalement
   if (!s || typeof s.id !== 'string') return { ok: false, code: 'serveur' }
+  const preuve = estObjet(corps?.constatDde) ? corps.constatDde.preuve : null
   return {
     ok: true, id: s.id, numero: chaine(s.numero), creeLe: chaine(s.creeLe),
     emailEnvoye: s.emailEnvoye === true, confirmationEnvoyee: s.confirmationEnvoyee === true,
+    preuveConstat: typeof preuve === 'string' && FORMAT_PREUVE_CONSTAT_QR.test(preuve) ? preuve : null,
   }
 }
 

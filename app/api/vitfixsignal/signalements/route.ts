@@ -55,6 +55,12 @@
 // (400 batiment_inconnu, message de la page dans sa langue, ni la liste ni la saisie, rien d'écrit ni d'envoyé), la
 // comparaison ignore la casse et les espaces en trop, et le nom enregistré (puis envoyé) est celui saisi par le cabinet
 // (batimentListeQrSchema). Copropriété sans bâtiment, ou colonne absente (migration du 11/11/2026) : dépôt d'avant.
+// Constat amiable dégât des eaux (plan Signal'Eau du 09/12/2026, tâche 2) : la réponse porte `constatDde`, la preuve de
+// signalement ({ preuve }, lib/vitfixsignal/constat-dde/preuve.ts) que le lien d'invitation et la demande de devis
+// exigeront, seulement quand la page proposera le constat (proposerConstatDde : page en français, logement, plomberie
+// ou dégât des eaux, réglage du cabinet de la copropriété actif) ; sinon null. Le réglage n'est lu que si la page, le
+// lieu et le type s'y prêtent. Réglage illisible, clé des liens absente ou exception : null, problème au journal, le
+// dépôt reste acquis (jamais d'échec à cause de la preuve).
 
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
@@ -64,9 +70,9 @@ import { CHEMIN_TABLEAU_QR, numeroSignalementQr, type LangueSignalementQr, type 
 import { batimentsProposesQr } from '@/lib/vitfixsignal/batiments'
 import { TEXTES_SIGNALEMENT_QR } from '@/lib/vitfixsignal/textes'
 import {
-  coproprieteActiveQr, corrigerEmailsEnvoyesQr, enregistrerEtatEmailsQr, identifiantCabinetDuSuiviQr, insererSignalementQr,
-  lireGestionnairesDestinatairesQr, lireRepliSansDestinataireQr, lireSemblablesQr, reponseErreurBase, reponseErreur, reserverEmailsQr,
-  signalementDepuisLigne, type LigneCoproprieteQr,
+  cabinetDeCoproprieteQr, coproprieteActiveQr, corrigerEmailsEnvoyesQr, enregistrerEtatEmailsQr, identifiantCabinetDuSuiviQr,
+  insererSignalementQr, lireGestionnairesDestinatairesQr, lireRepliSansDestinataireQr, lireSemblablesQr, reponseErreurBase, reponseErreur,
+  reserverEmailsQr, signalementDepuisLigne, structureAbsenteQr, type LigneCoproprieteQr,
 } from '@/lib/vitfixsignal/serveur'
 import {
   SANS_CABINET_QR, aucunDestinataireDirectQr, destinatairesSignalementQr, situationAttenteQr,
@@ -82,6 +88,9 @@ import {
 } from '@/lib/vitfixsignal/email'
 import { annonceDiffusionFaiteQr, annonceDiffusionQr, politiqueCabinetDeCoproprieteQr } from '@/lib/vitfixsignal/serveur-information'
 import { lireLogoEmailDeCoproprieteQr } from '@/lib/vitfixsignal/serveur-logo'
+import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
+import { signerPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
+import { journaliserRepliConstatDdeQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
 
@@ -238,6 +247,41 @@ async function envoyerSignalementQr(
   return { etat: { emailEnvoyeLe: bilan.envoyes > 0 ? new Date().toISOString() : null, emailErreur }, retenuParLaLimite: false }
 }
 
+/**
+ * Preuve de signalement du constat amiable dégât des eaux, ou null quand le constat n'est pas proposé. Les conditions de
+ * la page (langue, lieu, type) sont vues d'abord, sans lecture ; le cabinet de la copropriété et son réglage ne sont lus
+ * qu'ensuite. Ne lève jamais : copropriété sans cabinet ou constat inactif → null sans journal ; réglage illisible
+ * (migration 20261207d absente : repli journalisé une fois ; autre erreur : code seul), clé des liens absente ou
+ * exception (nom seul) → null, au journal. Aucune donnée du déclarant n'est journalisée.
+ */
+async function preuveConstatDuDepotQr(
+  saisie: Readonly<{ langue: string; estPartieCommune: boolean; typeIntervention: string }>, coproprieteId: string, signalementId: string,
+): Promise<{ preuve: string } | null> {
+  const page = { langue: saisie.langue, lieu: saisie.estPartieCommune ? 'communes' : 'logement', type: saisie.typeIntervention }
+  if (!proposerConstatDde({ ...page, active: true })) return null
+  const operation = 'preuve de signalement du constat'
+  try {
+    const cabinetId = await cabinetDeCoproprieteQr(coproprieteId)
+    if (!cabinetId) return null
+    const lecture = await lireReglageConstatDdeQr(cabinetId)
+    if (!lecture.ok) {
+      if (structureAbsenteQr(lecture.erreur)) journaliserRepliConstatDdeQr(operation, lecture.erreur)
+      else logger.error(`${CONTEXTE} ${operation} : réglage du cabinet non lu`, { code: lecture.erreur.code, signalement: signalementId })
+      return null
+    }
+    if (!proposerConstatDde({ ...page, active: lecture.reglage?.active === true })) return null
+    const preuve = await signerPreuveConstatQr({ signalementId, coproprieteId })
+    if (!preuve) {
+      logger.error(`${CONTEXTE} ${operation} non signée : clé des liens absente`, { signalement: signalementId })
+      return null
+    }
+    return { preuve }
+  } catch (e: unknown) {
+    logger.error(`${CONTEXTE} ${operation} (exception)`, { exception: e instanceof Error ? e.name : 'inconnue', signalement: signalementId })
+    return null
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const ip = getClientIP(request)
@@ -294,6 +338,9 @@ export async function POST(request: NextRequest) {
       copropriete.nom ?? '',
     )
 
+    // Constat amiable dégât des eaux : preuve de signalement, le dépôt une fois enregistré ; ne lève jamais.
+    const constatDde = await preuveConstatDuDepotQr(saisie, copropriete.id, data.id)
+
     // E-mails aux destinataires : l'échec n'annule pas le dépôt (le tableau de bord le montre, email_erreur le garde).
     const { emailEnvoyeLe, emailErreur } = await envoyerAuxDestinataires(copropriete, signalement)
     // Récapitulatif au déclarant, après l'e-mail de l'administrateur ; même règle : le dépôt reste acquis.
@@ -315,6 +362,7 @@ export async function POST(request: NextRequest) {
         emailEnvoye: emailEnvoyeLe !== null,
         confirmationEnvoyee: confirmation.envoyeeLe !== null,
       },
+      constatDde,
     })
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} dépôt`, { message: e instanceof Error ? e.message : String(e) }, e)
