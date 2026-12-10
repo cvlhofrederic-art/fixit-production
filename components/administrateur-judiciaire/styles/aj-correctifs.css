@@ -451,3 +451,17 @@
  * et 768 px) ; à partir de 769 px, elle ne s'applique pas.
  */
 @media (max-width: 768px){#aj-root .vfx-acte-express-texte{overflow-wrap:anywhere}}
+
+/*
+ * Croix de fermeture des fenêtres du module (réponses du référent métier du 07/12/2026, #956 · c2, option A) ; test :
+ * correctifs-croix-fenetre.test.tsx. Sur téléphone, un titre de fenêtre long serrait la croix : elle restait visible
+ * mais rétrécissait, et le × avec elle (« État de frais & honoraires » : 21 px de large à 320 px, 24 px à 375 px, 25 px
+ * à 414 px ; « Assistant de mandat — auto-planification » : 23, 26 et 28 px ; 32 px dès 768 px ; mesuré dans Chrome le
+ * 07/12/2026). Cause : l'en-tête de fenêtre (.modal-head) est en flex, et la croix (.modal-close, 32 × 32 px dans
+ * aj.css) gardait le rétrécissement par défaut. Elle ne rétrécit plus : 32 px dans toutes les fenêtres (la croix de
+ * ModalHeader est la seule du module), et le titre passe à la ligne un peu plus tôt. Valeur de la simulation montrée au
+ * référent métier (capture 956-5, option A) : dans les deux fenêtres essayées, la croix garde 32 px à 320, 375 et 414 px,
+ * et le titre ne prend aucune ligne de plus (état de frais : 4 lignes à 320 px, 2 à 375 et 414 px ; assistant : 2).
+ * Quand la croix avait déjà ses 32 px (ordinateur, tablette, titre court), rien ne change.
+ */
+#aj-root .modal-close{flex-shrink:0}
