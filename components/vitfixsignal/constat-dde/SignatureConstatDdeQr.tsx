@@ -13,7 +13,7 @@
 
 import { useEffect, useRef } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
-import type { PartieConstatDde } from '@/lib/vitfixsignal/constat-dde/formulaire'
+import type { PartieSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import { CLASSES_LIEN_QR } from '@/components/vitfixsignal/apparence'
 
@@ -55,7 +55,7 @@ export function imageSignatureConstatDde(zone: HTMLCanvasElement): string | null
 }
 
 export interface PropsSignatureConstatDdeQr {
-  partie: PartieConstatDde
+  partie: PartieSignalEau
   /** Une signature est tracée pour cette partie. */
   signee: boolean
   /** Image déjà tracée (celle rendue par onChange), à redessiner quand la zone est remontée ou change de taille. */

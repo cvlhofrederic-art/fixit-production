@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ETAPES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/formulaire'
 import { DUREE_CONSTAT_DDE_JOURS } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as T } from '@/lib/vitfixsignal/constat-dde/textes'
 
@@ -11,7 +10,7 @@ const feuilles = (v: unknown): string[] => {
   if (v && typeof v === 'object') return Object.values(v).flatMap(feuilles)
   return []
 }
-const TOUS = [...feuilles(T), ...feuilles(ETAPES_CONSTAT_DDE)]
+const TOUS = feuilles(T)
 const phrases = TOUS.flatMap((t) => t.split(/(?<=[.?!])\s+/))
 
 describe('constat dégât des eaux : textes', () => {
@@ -62,7 +61,6 @@ describe('constat dégât des eaux : textes', () => {
   })
 
   it('le cabinet « gère l’immeuble » : jamais « syndic de l’immeuble » (il peut être administrateur provisoire)', () => {
-    expect(T.aide.mentionLogo.startsWith('Outil mis à disposition par {cabinet}, qui gère l’immeuble. ')).toBe(true)
     expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('et {cabinet}, qui gère l’immeuble, si les parties communes sont concernées.')
     // « syndic » ne reste que là où c'est la rubrique du modèle : « syndic ou gérant », rubrique « syndic ».
     for (const t of TOUS) expect(t).not.toMatch(/syndic de l[’']immeuble/i)
@@ -85,7 +83,6 @@ describe('constat dégât des eaux : textes', () => {
     expect(aide).toContain('{cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas')
     expect(aide).toContain('laissez la question sans réponse')
     expect(aide).toContain('Locataire, prévenez aussi votre propriétaire.')
-    expect(T.aide.mentionLogo).toContain('Son logo ne vaut ni accord ni avis sur les causes du sinistre.')
     expect(T.aide.mentionFinale).toContain('ni édité ni validé par un assureur ou par l’administration')
   })
 

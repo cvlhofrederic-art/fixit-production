@@ -7,13 +7,13 @@
 // décalée vers la droite.
 // Tout se passe dans le navigateur : pdf-lib est chargé à la demande (import dynamique), le document n'est envoyé
 // nulle part. Aucune métadonnée ne porte le jeton, le numéro du signalement ni le cabinet ; le nom du fichier non plus.
-// Un plan (pur) dit QUOI écrire : planConstatDde ici, planSignalEau pour les réponses Signal'Eau ;
+// Un plan (pur) dit QUOI écrire : planSignalEau (lib/vitfixsignal/signaleau/pdf.ts) pour les réponses Signal'Eau ;
 // ecrireOperationsConstatDde l'écrit. Les erreurs ne portent jamais de valeur saisie.
 
-import {
-  CHAMPS_CONSTAT_DDE, PARTIES_CONSTAT_DDE, casesConstatDde, champVisibleConstatDde, dateFrConstatDde, texteConstatDde,
-  type PartieConstatDde, type ValeursConstatDde,
-} from '@/lib/vitfixsignal/constat-dde/formulaire'
+import type { PartieSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+
+/** Les deux parties du constat, dans l'ordre d'écriture. */
+const PARTIES_CONSTAT_DDE: readonly PartieSignalEau[] = ['A', 'B']
 
 /** Nom du fichier remis à la personne : aucun jeton, aucun numéro, aucun nom. */
 export const NOM_FICHIER_CONSTAT_DDE = 'constat-amiable-degat-des-eaux.pdf'
@@ -57,7 +57,7 @@ export const DECALAGE_B_CONSTAT_DDE = { texte: 270.5, cases: 270.6 } as const
 /** Date du dégât : trois cellules (jour, mois, année), [x de début, x de fin]. */
 const CELLULES_DATE: readonly Point[] = [[93.2, 105.7], [105.7, 118.2], [118.2, 143.3]]
 /** Signatures : bord gauche de la boîte de chaque partie. */
-const SIGNATURES_X: Readonly<Record<PartieConstatDde, number>> = { A: 272, B: 418 }
+const SIGNATURES_X: Readonly<Record<PartieSignalEau, number>> = { A: 272, B: 418 }
 
 export type OperationConstatDde =
   | { genre: 'texte'; cle: string; zone: string; texte: string; dx: number }
@@ -65,48 +65,8 @@ export type OperationConstatDde =
   | { genre: 'date-sinistre'; jour: string; mois: string; annee: string }
   | { genre: 'date-signature'; texte: string }
 
-/** Zone ou groupe de cases d'un champ : la clé sans la partie ; l'adresse d'une partie a sa propre zone. */
-export function positionChampConstatDde(cle: string): { nom: string; partie: PartieConstatDde | null } {
-  const partie = PARTIES_CONSTAT_DDE.find((p) => cle.startsWith(`${p}_`)) ?? null
-  if (!partie) return { nom: cle, partie: null }
-  const nom = cle.slice(2)
-  return { nom: nom === 'adresse' ? 'adr' : nom, partie }
-}
-
-/**
- * Ce qui s'écrit sur le modèle pour ces réponses, dans l'ordre des questions. Un champ dont la condition n'est pas
- * remplie n'est pas écrit, même s'il garde une ancienne réponse (ex. « propriétaire » après être passé de locataire à
- * propriétaire) ; une question sans réponse n'écrit rien.
- */
-export function planConstatDde(valeurs: ValeursConstatDde): OperationConstatDde[] {
-  const plan: OperationConstatDde[] = []
-  for (const champ of CHAMPS_CONSTAT_DDE) {
-    if (!champVisibleConstatDde(champ, valeurs)) continue
-    const { nom, partie } = positionChampConstatDde(champ.cle)
-    if (champ.type === 'choix' || champ.type === 'cases') {
-      const cochees = champ.type === 'cases' ? casesConstatDde(valeurs, champ.cle) : [texteConstatDde(valeurs, champ.cle)]
-      for (const valeur of cochees) {
-        if (valeur && CASES_CONSTAT_DDE[nom]?.[valeur]) plan.push({ genre: 'case', groupe: nom, valeur, dx: partie === 'B' ? DECALAGE_B_CONSTAT_DDE.cases : 0 })
-      }
-      continue
-    }
-    const texte = texteConstatDde(valeurs, champ.cle).trim()
-    if (!texte) continue
-    if (champ.cle === 'date') {
-      const [annee, mois, jour] = dateFrConstatDde(texte) ? texte.split('-') : []
-      if (annee && mois && jour) plan.push({ genre: 'date-sinistre', jour, mois, annee })
-    } else if (champ.cle === 'le') {
-      const date = dateFrConstatDde(texte)
-      if (date) plan.push({ genre: 'date-signature', texte: date })
-    } else if (ZONES_CONSTAT_DDE[nom]) {
-      plan.push({ genre: 'texte', cle: champ.cle, zone: nom, texte, dx: partie === 'B' ? DECALAGE_B_CONSTAT_DDE.texte : 0 })
-    }
-  }
-  return plan
-}
-
 /** Signatures tracées à l'écran : image PNG (« data:image/png;base64,… ») par partie ; absente : la case reste vide. */
-export type SignaturesConstatDde = Partial<Record<PartieConstatDde, string | null>>
+export type SignaturesConstatDde = Partial<Record<PartieSignalEau, string | null>>
 
 /**
  * Lettres sans décomposition Unicode que la police du modèle (Helvetica standard, jeu WinAnsi) ne sait pas écrire : leur
@@ -138,26 +98,14 @@ export interface DocumentConstatDde {
   octets: Uint8Array
   /**
    * Clés (`cle`) des opérations de texte du plan dont le texte est coupé dans le document, sans doublon, dans l'ordre du
-   * plan : la clé du champ pour planConstatDde, celle de la première réponse écrite dans la zone pour planSignalEau.
+   * plan : la clé de la première réponse écrite dans la zone (planSignalEau).
    * Vide : tout est écrit.
    */
   coupes: string[]
 }
 
 /**
- * Remplit le modèle (ses trois exemplaires) avec les réponses et les signatures, dans le navigateur. Rend les octets du
- * PDF et la liste des réponses coupées (la case du modèle est plus courte que la saisie autorisée : l'écran le dit, pour
- * que la personne raccourcisse ou complète à la main). Lève « constat_non_cree » (code seul) si le modèle ou une
- * signature est illisible.
- */
-export async function remplirConstatDde(
-  modele: ArrayBuffer | Uint8Array, valeurs: ValeursConstatDde, signatures: Readonly<SignaturesConstatDde> = {},
-): Promise<DocumentConstatDde> {
-  return ecrireOperationsConstatDde(planConstatDde(valeurs), signatures, modele)
-}
-
-/**
- * Écrit un plan (planConstatDde, planSignalEau) sur le modèle, ses trois exemplaires, avec les signatures. Rend les
+ * Écrit un plan (planSignalEau) sur le modèle, ses trois exemplaires, avec les signatures. Rend les
  * octets du PDF et les clés des textes coupés (`cle` de leurs opérations). Lève « constat_non_cree » (code seul) si le
  * modèle, une signature ou une opération est illisible.
  */
@@ -182,7 +130,7 @@ export async function ecrireOperationsConstatDde(
     const propre = (texte: string): string => texteEcrivableConstatDde(texte, sait)
     const largeur = (texte: string, taille: number): number => police.widthOfTextAtSize(texte, taille)
 
-    const images: Partial<Record<PartieConstatDde, Awaited<ReturnType<typeof doc.embedPng>>>> = {}
+    const images: Partial<Record<PartieSignalEau, Awaited<ReturnType<typeof doc.embedPng>>>> = {}
     for (const partie of PARTIES_CONSTAT_DDE) {
       const image = signatures[partie]
       if (image) images[partie] = await doc.embedPng(image)

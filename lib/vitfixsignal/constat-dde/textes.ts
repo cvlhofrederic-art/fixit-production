@@ -50,9 +50,6 @@ export const TEXTES_CONSTAT_DDE = {
   aide: {
     retour: 'Retour à la confirmation',
     retourSignalement: 'Retour au signalement',
-    titre: 'Préparer le constat amiable dégât des eaux',
-    // Écrite pour le document dans la relecture (section 2) ; le logo ne paraît que sur la page : elle l'accompagne ici.
-    mentionLogo: 'Outil mis à disposition par {cabinet}, qui gère l’immeuble. {cabinet} ne remplit pas le constat, ne le vérifie pas, ne le signe pas et n’en reçoit pas copie. Son logo ne vaut ni accord ni avis sur les causes du sinistre.',
     sections: [
       {
         titre: 'Quand déclarer ?',
@@ -97,16 +94,12 @@ export const TEXTES_CONSTAT_DDE = {
       cabinetSeul: 'Les coordonnées de {cabinet} sont déjà remplies : vérifiez-les.',
     },
     mentionFinale: 'Cet outil est proposé par {cabinet} et réalisé par Vitfix. Il n’est ni édité ni validé par un assureur ou par l’administration. Les informations données sont générales et ne remplacent pas le conseil de votre assureur ou d’un avocat.',
-    commencer: 'Remplir le constat',
-    reprendre: 'Reprendre le constat',
   },
   /** Questions, étape par étape. */
   etapes: {
     progression: 'Étape {n} sur {total}',
     precedent: 'Précédent',
     suivant: 'Suivant',
-    versDocument: 'Créer le document',
-    retourAide: 'Retour aux explications',
     retirerReponse: 'Retirer ma réponse',
     facultatif: 'Aucune réponse n’est obligatoire.',
     chargement: 'Chargement du constat…',
@@ -130,16 +123,12 @@ export const TEXTES_CONSTAT_DDE = {
   document: {
     titre: 'Votre constat',
     intro: 'Le document reprend le modèle de constat amiable en trois exemplaires : un pour chaque partie et un pour le syndic ou le gérant de l’immeuble.',
-    creer: 'Créer le document',
     enCours: 'Création du document…',
-    pret: 'Le document est prêt. Il est sur votre téléphone seulement : rien n’a été envoyé.',
     telecharger: 'Télécharger le constat (PDF)',
-    recreer: 'Créer de nouveau le document',
     /** Avertissement quand une réponse ne tient pas dans sa case du modèle ; {liste} : les questions concernées. */
     coupes: 'Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.',
     transmettre: 'C’est vous qui le transmettez : à votre assureur, à l’autre partie, et à {cabinet} pour l’exemplaire destiné au syndic ou au gérant de l’immeuble. Vous pouvez l’imprimer pour le signer à la main.',
     apresTransmission: 'Une fois le constat transmis, effacez vos réponses de ce téléphone.',
-    modifier: 'Modifier mes réponses',
   },
   erreurs: {
     modele: 'Le modèle du constat n’a pas pu être chargé. Vérifiez votre connexion, puis réessayez.',

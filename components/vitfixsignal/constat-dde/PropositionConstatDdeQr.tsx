@@ -11,7 +11,7 @@
 //     réponses y sont gardées 30 jours) : reprendre, ou effacer (si l'appareil refuse l'effacement, la carte reste et le dit) ;
 //     avec un lien de l'autre partie en cours (Signal'Eau, arbitrage 39), la question annonce son annulation, faite
 //     avant l'effacement (boutons désactivés pendant ce temps) ; AnnulationLienEchoueeQr dit l'échec de l'annulation ;
-//   - ChargeurOutilConstatDdeQr : ouvre l'outil dans la page (code déjà chargé par la proposition ; sinon chargé ici,
+//   - ChargeurOutilConstatDdeQr : ouvre l'outil Signal'Eau dans la page (code déjà chargé par la proposition ; sinon chargé ici,
 //     avec un message et « Réessayer » si le réseau manque).
 // Rien n'est enregistré ni compté côté serveur : ni l'affichage de la carte, ni le clic.
 // Composants du module (Carte, Bouton, Encadre) : aucune apparence nouvelle. Textes : propositions à valider.

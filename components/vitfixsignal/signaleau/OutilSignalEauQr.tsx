@@ -4,7 +4,7 @@
 //
 // Plan Signal'Eau du 09/12/2026, tâche 12. Port des écrans de l'outil Signal'Eau (v2) : accueil « D'où vient l'eau ? »,
 // puis les étapes du modèle de questions (lib/vitfixsignal/signaleau/modele.ts), le récapitulatif et le document.
-// Ouvert DANS la page du QR code (chargementConstatDde.ts), comme l'ancien outil, dont il garde les conditions de la
+// Ouvert DANS la page du QR code (chargementConstatDde.ts), dans les conditions de la
 // relecture juridique du 07/12/2026 :
 //   - aucune requête : ni à l'ouverture, ni pendant la saisie, ni à la création du document (code, pdf-lib et modèle
 //     préchargés par la page) ; le lien de l'autre partie et le devis (tâche 13) sont les seuls envois, au choix du
@@ -34,12 +34,11 @@
 //     constat (arbitrages 42 et 44) ; sinon, ou sans empreinte (brouillon d'avant), ses réponses sont copiées sans elle.
 // Apparence : signaleau.module.css (port de la v2) aux couleurs du cabinet (habillage.ts) ; cadre, navigation et questions
 // d'une étape dans EtapeSignalEauQr.tsx, communs avec la page de la personne invitée (tâche 14). Textes : textes.ts
-// seulement (tâche 12, ceux de l'ancien outil compris), propositions à relire.
+// seulement (tâche 12, ceux de l'outil précédent, retiré à la tâche 15, compris), propositions à relire.
 
 import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { dateHeureLienSignalEau, type CopieReponseLienQr } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
-import type { PropsOutilConstatDdeQr } from '@/components/vitfixsignal/constat-dde/OutilConstatDdeQr'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
 import { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import EtapeSignalEauQr, { CadreSignalEauQr, GOUTTE_SIGNALEAU } from '@/components/vitfixsignal/signaleau/EtapeSignalEauQr'
@@ -62,7 +61,21 @@ import {
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
-export type PropsOutilSignalEauQr = PropsOutilConstatDdeQr & {
+export interface PropsOutilSignalEauQr {
+  /** Jeton du QR code : il lie les réponses enregistrées à cette page ; jamais écrit dans le document. */
+  jeton: string
+  cabinetNom: string
+  /** Adresse du cabinet (réglage) ; '' : seul son nom est inscrit dans la rubrique du syndic. */
+  cabinetAdresse: string
+  /** Adresse de l'immeuble ; '' : la copropriété n'en a pas. */
+  adresseImmeuble: string
+  /** Le logo du cabinet est affiché par la page, au-dessus de l'outil : la mention sur son rôle l'accompagne. */
+  logoAffiche: boolean
+  /** D'où l'outil a été ouvert : libellé du lien de retour. */
+  retour: 'confirmation' | 'signalement'
+  onRetour: () => void
+  /** Les réponses viennent d'être effacées de l'appareil. */
+  onEfface: () => void
   /** Preuve du signalement qui vient d'être déposé sur cette page ; null : aucun (la preuve gardée avec le constat sert). */
   preuve: string | null
   /** Couleurs du cabinet ; null : celles de l'outil. */
