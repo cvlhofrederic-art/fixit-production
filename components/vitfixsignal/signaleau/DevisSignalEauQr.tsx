@@ -59,7 +59,7 @@ function messageChamp(champ: ChampDevis, issue: Readonly<{ code: string }>): str
   if (issue.code === 'too_small') return T.devis.aRemplir
   if (issue.code === 'too_big') return remplir(T.devis.tropLong, { max: MAX[champ] })
   if (champ === 'email') return T.devis.emailInvalide
-  return T.devis.refuse
+  return SAISIE[champ].lignes ? T.devis.refuseLignes : T.devis.refuse
 }
 
 export interface PropsDevisSignalEauQr {

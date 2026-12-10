@@ -426,6 +426,21 @@ describe('envoi de la partie', () => {
     expect(envois('liens/reponse')).toHaveLength(0)
   })
 
+  it('même refus deux fois de suite : la demande de focus ne reste pas en attente, elle ne déplace rien plus tard (tâche 16)', async () => {
+    await commencer()
+    jusquALaSignature('B', INSTANTANE_VOISIN)
+    fireEvent.click(bouton(TI.etapes.envoyer))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(bouton(TI.etapes.envoyer)).toHaveFocus())
+    // Même phrase : rien ne change à l'écran. Le focus, déjà sur le bouton, n'a pas à y être ramené plus tard.
+    fireEvent.click(bouton(TI.etapes.envoyer))
+    const precedent = bouton(T.etapes.precedent)
+    precedent.focus()
+    signer('B')
+    expect(precedent).toHaveFocus()
+    expect(envois('liens/reponse')).toHaveLength(0)
+  })
+
   it('envoi : seules les clés de la partie B des questions affichées, et la signature ; écran de fin, focus sur son titre ; rien sur l’appareil', async () => {
     await commencer()
     fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple' } })

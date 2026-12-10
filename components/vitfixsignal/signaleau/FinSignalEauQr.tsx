@@ -154,12 +154,11 @@ export default function FinSignalEauQr({
         </div>
       </div>
       <div className={styles.stack}>
-        {(lienActif || lien !== null) && (
-          <LienSignalEauQr
-            valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuveValable ? preuve : null} lienActif={lienActif} lien={lien}
-            onLien={onLien} onReponse={reprendre} pdfEnregistres={pdfEnregistres} pdfEnCours={enCreation} copie={copie} dernierSuivi={dernierSuivi}
-          />
-        )}
+        {/* Toujours rendue : lien éteint par le cabinet et lien en cours terminé, elle annonce encore sa fin (tâche 16). */}
+        <LienSignalEauQr
+          valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuveValable ? preuve : null} lienActif={lienActif} lien={lien}
+          onLien={onLien} onReponse={reprendre} pdfEnregistres={pdfEnregistres} pdfEnCours={enCreation} copie={copie} dernierSuivi={dernierSuivi}
+        />
         {dommages && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}
       </div>
       {offre && !preuveValable && <p className={styles.box}>{T.sansPreuve}</p>}

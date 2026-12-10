@@ -52,9 +52,12 @@ export interface EtapeSignalEau {
  * ni plus ni moins (`satisfies` sur un objet littéral refuse une clé en trop ; garde de l'ordre :
  * tests/lib/vitfixsignal-constat-dde-formes.test.ts).
  */
+/** Seul lieu qui se lit de la même façon par tous ; les autres sont vus de chez le résident. */
+const PARTIES_COMMUNES = 'parties communes'
+
 export const ORIGINES_SIGNALEAU = {
   voisin: { titre: 'De chez un voisin', A: 'chez moi', B: 'chez le voisin', resident: 'A' },
-  communes: { titre: 'Des parties communes', A: 'chez moi', B: 'parties communes', resident: 'A' },
+  communes: { titre: 'Des parties communes', A: 'chez moi', B: PARTIES_COMMUNES, resident: 'A' },
   chezmoi: { titre: 'De chez moi', A: 'chez le voisin', B: 'chez moi', resident: 'B' },
   inconnu: { titre: 'Je ne sais pas', A: '', B: '', resident: 'A' },
 } as const satisfies Readonly<Record<CleOrigineSignalEau, { titre: string; A: string; B: string; resident: PartieSignalEau }>>
@@ -128,14 +131,19 @@ const coche = (id: string) => (v: ValeursSignalEau): boolean => Boolean(v[id])
 /**
  * Qui lit les étapes : le résident (lieu de chaque partie vu de chez lui, « Vous êtes » pour sa partie), la personne
  * invitée qui remplit sa partie par un lien (« Vous êtes » pour celle-ci), ou personne en particulier — `neutre` :
- * déclarations du résident montrées à la personne invitée avant sa signature (arbitrage 41), sans lieu (« chez moi »
- * serait faux pour elle) ni « Vous êtes », chaque partie désignée par sa lettre.
+ * déclarations du résident montrées à la personne invitée avant sa signature (arbitrage 41), sans « Vous êtes ». Hors
+ * du regard du résident, aucun lieu vu de chez lui (« chez moi » serait faux pour un autre) : chaque partie est désignée
+ * par sa lettre, « parties communes » excepté.
  */
 type RegardSignalEau = 'resident' | 'invitee' | 'neutre'
 
-/** Lieu d'une partie selon l'origine choisie ; '' sans origine connue, ou pour le regard neutre. */
+/**
+ * Lieu d'une partie selon l'origine choisie, pour qui lit : « chez moi » et « chez le voisin » sont vus de chez le
+ * résident et ne sont montrés qu'à lui ; « parties communes » l'est à tous (tâche 16). '' sinon, ou sans origine connue.
+ */
 function lieuVu(v: ValeursSignalEau, partie: PartieSignalEau, regard: RegardSignalEau): string {
-  return regard === 'neutre' ? '' : lieuPartie(v, partie)
+  const lieu = lieuPartie(v, partie)
+  return regard === 'resident' || lieu === PARTIES_COMMUNES ? lieu : ''
 }
 
 /**

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesDeclareesSignalEau, etapesPartieInvitee, etapesSignalEau,
@@ -229,18 +231,23 @@ describe('Signal’Eau : partie remplie par la personne invitée', () => {
     const ids = champs(etapes).map((c) => c.id)
     expect(ids).toEqual(CLES_V2.filter((id) => id.startsWith('b_')))
     expect(ids.every((id) => id.startsWith('b_'))).toBe(true)
-    expect(etapes.map((e) => e.titre)).toEqual([
-      'Partie B : chez le voisin — identité', 'Partie B : chez le voisin — assurance', 'Partie B : chez le voisin — situation', 'Signature',
-    ])
+    // Tâche 16 : « chez le voisin » est le lieu vu de chez le résident ; la personne invitée lit sa partie par sa lettre.
+    expect(etapes.map((e) => e.titre)).toEqual(['Partie B — identité', 'Partie B — assurance', 'Partie B — situation', 'Signature'])
     expect(etape(etapes, 'recvsign').champs).toHaveLength(0)
   })
 
-  it('etapesPartieInvitee(A) : rien que des champs a_, titres selon l’origine', () => {
+  it('etapesPartieInvitee(A) : rien que des champs a_ ; « parties communes », vrai pour tous, reste dans les titres', () => {
     const etapes = etapesPartieInvitee('A', CHEZ_MOI)
     attendreTextesResolus(etapes)
     expect(champs(etapes).map((c) => c.id)).toEqual(CLES_V2.filter((id) => id.startsWith('a_')))
-    expect(etapes.map((e) => e.titre)).toEqual([
-      'Partie A : chez le voisin — identité', 'Partie A : chez le voisin — assurance', 'Partie A : chez le voisin — situation', 'Signature',
+    expect(etapes.map((e) => e.titre)).toEqual(['Partie A — identité', 'Partie A — assurance', 'Partie A — situation', 'Signature'])
+    for (const v of [VOISIN, CHEZ_MOI, { origin: 'communes', me: 'A' }, { origin: 'inconnu' }, {}]) {
+      for (const partie of ['A', 'B'] as const) {
+        expect(JSON.stringify(etapesPartieInvitee(partie, v).map((e) => e.titre))).not.toMatch(/chez moi|chez le voisin/)
+      }
+    }
+    expect(etapesPartieInvitee('B', { origin: 'communes', me: 'A' }).map((e) => e.titre)).toEqual([
+      'Partie B : parties communes — identité', 'Partie B : parties communes — assurance', 'Partie B : parties communes — situation', 'Signature',
     ])
   })
 
@@ -251,8 +258,8 @@ describe('Signal’Eau : partie remplie par la personne invitée', () => {
     }
   })
 
-  it('regard neutre (déclarations du résident montrées à la personne invitée, arbitrage 41) : mêmes étapes et champs, ni lieu ni « Vous êtes »', () => {
-    for (const v of [VOISIN, CHEZ_MOI, { origin: 'communes', me: 'A' }, {}]) {
+  it('regard neutre (déclarations du résident montrées à la personne invitée, arbitrage 41) : mêmes étapes et champs, ni lieu vu de chez le résident ni « Vous êtes »', () => {
+    for (const v of [VOISIN, CHEZ_MOI, {}]) {
       const neutres = etapesSignalEau(v, 'neutre')
       attendreTextesResolus(neutres)
       expect(neutres.map((e) => e.cle)).toEqual(etapesSignalEau(v).map((e) => e.cle))
@@ -265,8 +272,61 @@ describe('Signal’Eau : partie remplie par la personne invitée', () => {
       expect(champ(neutres, 'c_orig').options).toEqual([['A', 'Chez A'], ['B', 'Chez B'], ['ailleurs', 'Ailleurs']])
       expect([champ(neutres, 'a_qual').libelle, champ(neutres, 'b_qual').libelle]).toEqual(['Qualité', 'Qualité'])
     }
+    // Tâche 16 : « parties communes » n'est pas un lieu vu de chez le résident ; il reste, « chez moi » non.
+    const communes = etapesSignalEau({ origin: 'communes', me: 'A' }, 'neutre')
+    attendreTextesResolus(communes)
+    expect(communes.filter((e) => e.partie).map((e) => e.titre)).toEqual([
+      'Partie A — identité', 'Partie A — assurance', 'Partie A — situation',
+      'Partie B : parties communes — identité', 'Partie B : parties communes — assurance', 'Partie B : parties communes — situation',
+    ])
+    expect(champ(communes, 'c_orig').options).toEqual([['A', 'Chez A'], ['B', 'Chez B (parties communes)'], ['ailleurs', 'Ailleurs']])
+    expect(JSON.stringify(communes.map((e) => [e.titre, e.champs.map((c) => [c.libelle, c.options ?? []])]))).not.toMatch(/chez moi|chez le voisin|Vous êtes/)
     // Le regard du résident, par défaut, ne change pas.
     expect(champ(etapesSignalEau(VOISIN), 'a_qual').libelle).toBe('Vous êtes')
+  })
+})
+
+// Garde des textes étendue au modèle (tâche 16, points reportés des tâches 12 et 15) : les règles de fond des textes du
+// constat (tests/lib/vitfixsignal-constat-dde-textes.test.ts) valent aussi pour les titres, libellés, aides, exemples et
+// options des questions, quels que soient l'origine et le regard, et pour toute chaîne écrite dans modele.ts.
+describe('Signal’Eau : textes du modèle', () => {
+  const ORIGINES: ValeursSignalEau[] = [VOISIN, CHEZ_MOI, { origin: 'communes', me: 'A' }, { origin: 'inconnu' }, {}]
+  const textesEtapes = (etapes: readonly EtapeSignalEau[]): string[] => etapes.flatMap((e) => [
+    e.titre, e.sousTitre ?? '', ...e.champs.flatMap((c) => [c.libelle, c.aide ?? '', c.exemple ?? '', ...(c.options ?? []).map(([, libelle]) => libelle)]),
+  ]).filter((t) => t !== '')
+  const AFFICHES = Array.from(new Set([
+    ...Object.values(ORIGINES_SIGNALEAU).flatMap((o) => [o.titre, o.A, o.B]),
+    ...ORIGINES.flatMap((v) => [
+      ...textesEtapes(etapesSignalEau(v)), ...textesEtapes(etapesSignalEau(v, 'neutre')),
+      ...textesEtapes(etapesPartieInvitee('A', v)), ...textesEtapes(etapesPartieInvitee('B', v)),
+    ]),
+  ])).filter((t) => t !== '')
+  // Chaînes écrites dans le fichier, commentaires retirés (les apostrophes des textes sont typographiques).
+  const source = readFileSync(join(process.cwd(), 'lib/vitfixsignal/signaleau/modele.ts'), 'utf8')
+  const sansCommentaires = source.split('*/').map((bloc) => bloc.split('/*')[0]).join('\n').split('\n').map((ligne) => ligne.split('//')[0]).join('\n')
+  const ECRITES = Array.from(sansCommentaires.matchAll(/'([^'\n]*)'/g), (m) => m[1])
+
+  it('la garde lit bien les textes : questions de toutes les étapes, chaînes du fichier', () => {
+    expect(AFFICHES.length).toBeGreaterThan(80)
+    expect(AFFICHES).toEqual(expect.arrayContaining(['Syndic ou gérant', 'Récapitulatif et document', 'Tiers à l’origine du sinistre', 'Vous êtes', 'Qualité', 'Chez B (parties communes)']))
+    expect(ECRITES).toEqual(expect.arrayContaining(['Nom et prénom', 'Assureur', 'Signature']))
+    // Tout texte affiché vient d'une chaîne du fichier (ou d'un gabarit résolu, lu par AFFICHES).
+    expect(ECRITES.length).toBeGreaterThan(150)
+  })
+
+  it('ni devis, ni promesse d’envoi, ni partenaire, ni statistique, ni convention, ni seuil ; jamais « effacées automatiquement »', () => {
+    for (const t of [...AFFICHES, ...ECRITES]) {
+      expect(t).not.toMatch(/devis/i)
+      expect(t).not.toMatch(/partenaire|artisan recommandé|statisti/i)
+      expect(t).not.toMatch(/nous (envoyons|transmettons)|sera (envoyé|transmis)|rien n[’']est envoyé|n[’']envoie rien/i)
+      expect(t).not.toMatch(/effacées? automatiquement|sans modification/)
+      expect(t).not.toMatch(/irsi|convention|€|euros?\b/i)
+      expect(t).not.toMatch(/sous 5 jours|dans les 5 jours/)
+    }
+  })
+
+  it('le cabinet n’y est jamais nommé « syndic » : le mot ne reste que dans la rubrique « Syndic ou gérant »', () => {
+    for (const t of AFFICHES) if (/syndic/i.test(t)) expect(t).toBe('Syndic ou gérant')
   })
 })
 

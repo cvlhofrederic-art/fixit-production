@@ -4,7 +4,7 @@
 // sur les écrans du résident.
 //   - choix de la personne invitée : le cabinet seulement quand la fuite vient des parties communes ;
 //   - création : écran d'envoi (message, SMS, WhatsApp, e-mail, copie), adresse /<identifiant>/constat/#<jeton> ;
-//   - suivi : au plus toutes les 10 secondes, seulement page visible ; échéance affichée ; « Reprendre la partie B »
+//   - suivi : au plus toutes les 15 secondes, seulement page visible ; échéance affichée ; « Reprendre la partie B »
 //     lit la réponse ; la reprise (qui l'efface du serveur) n'est envoyée qu'au téléchargement du PDF signé qui la
 //     porte, jamais à sa seule création (audit du lot 2, M1) ; lien oublié ensuite ;
 //   - signature reçue par le lien : zone en lecture seule, « Retirer la signature reçue » ; aucune reprise si la
@@ -26,7 +26,7 @@ vi.mock('@/lib/vitfixsignal/signaleau/pdf', async (importOriginal) => ({
 
 import { remplir } from '@/lib/coproprietaire/textes'
 import OutilSignalEauQr, { copiePourLien } from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
-import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
+import { INTERVALLE_SUIVI_LIEN_MS, dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
 import { empreintePourLien } from '@/lib/vitfixsignal/constat-dde/liens'
 import { enregistrerBrouillonConstatDde, lireBrouillonConstatDde, type LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
@@ -181,7 +181,7 @@ describe('lien de l’autre partie : création', () => {
   })
 
   it('création pour le voisin : écran d’envoi, adresse /<identifiant>/constat/#<jeton>, SMS, WhatsApp, e-mail ; partie B, sans aucune réponse de la partie B', async () => {
-    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI, expireLe: '2027-01-05T08:59:00.000Z' }, 201) }
     auRecap({ ...VOISIN, b_nom: 'Nom saisi pour B' })
     ouvrirLien()
     fireEvent.click(bouton(T.lien.creer))
@@ -209,6 +209,8 @@ describe('lien de l’autre partie : création', () => {
     // Lien gardé avec le constat, sans changer sa date de dernière modification.
     const brouillon = lireBrouillonConstatDde(JETON)
     expect(brouillon?.lien).toMatchObject({ id: ID, suivi: SUIVI, role: 'voisin', partie: 'B', jeton: JETON_LIEN })
+    // Échéance : celle que la route a écrite, plus une estimation faite sur l'horloge du téléphone (tâche 16).
+    expect(brouillon?.lien?.expireLe).toBe('2027-01-05T08:59:00.000Z')
     // Empreinte de ce que l'invité voit, calculée sur les réponses de la création (jamais sur l'instantané relu).
     expect(brouillon?.lien?.empreinte).toBe(empreintePourLien({ ...VOISIN, b_nom: 'Nom saisi pour B' }, 'B'))
     fireEvent.click(bouton(T.lien.termine))
@@ -216,6 +218,18 @@ describe('lien de l’autre partie : création', () => {
     expect(screen.getByText(remplir(T.lien.dates, {
       cree: dateHeureLienSignalEau(brouillon?.lien?.creeLe ?? ''), echeance: dateHeureLienSignalEau(brouillon?.lien?.expireLe ?? ''),
     }))).toBeInTheDocument()
+  })
+
+  it('échéance absente de la réponse (page ouverte avant la mise en ligne) : estimée sur l’horloge du téléphone, 30 jours moins une heure', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    auRecap()
+    ouvrirLien()
+    const avant = Date.now()
+    fireEvent.click(bouton(T.lien.creer))
+    await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    const expire = Date.parse(lireBrouillonConstatDde(JETON)?.lien?.expireLe ?? '')
+    expect(expire).toBeGreaterThanOrEqual(avant + 30 * 24 * 3_600_000 - 3_600_000)
+    expect(expire).toBeLessThanOrEqual(Date.now() + 30 * 24 * 3_600_000 - 3_600_000)
   })
 
   it('partage natif disponible : « WhatsApp » et « Envoyer avec une autre appli » passent par lui, aucun lien vers un site ; échec annoncé, abandon tu', async () => {
@@ -716,6 +730,37 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(document.body.innerHTML).not.toContain(signature.slice(0, 40))
   })
 
+  it('lien en cours alors que le cabinet a éteint le lien depuis : sa fin est annoncée quand même (tâche 16)', async () => {
+    reponses = { suivi: ok({ etat: 'expire' }) }
+    auRecap(VOISIN, LIEN, { lienActif: false })
+    expect(await screen.findByText(T.lien.expire)).toBeInTheDocument()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+    // Lien éteint : rien n'en propose un nouveau.
+    expect(screen.queryByRole('button', { name: T.lien.ouvrir })).toBeNull()
+  })
+
+  it('« Reprendre », puis écran quitté avant la fin de la lecture : rien n’est copié, la saisie faite entre-temps est gardée, la réponse reste à reprendre (tâche 16)', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: ok({ etat: 'repondu', reponse }) }
+    auRecap(VOISIN, LIEN_VOISIN)
+    const reprendre = await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })
+    let finir: (r: Response) => void = () => undefined
+    reseau.mockImplementationOnce(() => new Promise<Response>((r) => { finir = r }))
+    fireEvent.click(reprendre)
+    allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Nom saisi pendant la lecture' } })
+    await act(async () => { finir(new Response(JSON.stringify({ etat: 'repondu', reponse }), { status: 200 })) })
+    expect(screen.getByLabelText('Nom et prénom')).toHaveValue('Nom saisi pendant la lecture')
+    expect(lireBrouillonConstatDde(JETON)?.valeurs.b_nom).toBe('Nom saisi pendant la lecture')
+    // De retour au récapitulatif : rien n'a été copié ; au suivi suivant, la réponse reçue est de nouveau proposée.
+    vi.useFakeTimers()
+    allerA(RECAP)
+    expect(screen.queryByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(INTERVALLE_SUIVI_LIEN_MS) })
+    expect(bouton(remplir(T.lien.reprendre, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.queryByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeNull()
+  })
+
   it('lien expiré au suivi : oublié, la phrase le dit', async () => {
     reponses = { suivi: ok({ etat: 'expire' }) }
     auRecap(VOISIN, LIEN)
@@ -723,16 +768,17 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
   })
 
-  it('suivi : une lecture à l’ouverture, puis au plus une toutes les 10 secondes, et seulement page visible', async () => {
+  it('suivi : une lecture à l’ouverture, puis au plus une toutes les 15 secondes, et seulement page visible', async () => {
+    expect(INTERVALLE_SUIVI_LIEN_MS).toBe(15_000)
     vi.useFakeTimers()
     reponses = { suivi: ok({ etat: 'en_attente' }) }
     auRecap(VOISIN, LIEN)
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(envois('suivi')).toHaveLength(1)
     expect(screen.getByText(T.lien.enAttente)).toBeInTheDocument()
-    await act(async () => { await vi.advanceTimersByTimeAsync(9_999) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(INTERVALLE_SUIVI_LIEN_MS - 1) })
     expect(envois('suivi')).toHaveLength(1)
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(envois('suivi')).toHaveLength(2)
     // Page masquée : plus aucune lecture ; à son retour, la lecture reprend.
     const visibilite = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
@@ -978,6 +1024,8 @@ describe('effacer ou recommencer avec un lien en cours', () => {
     fireEvent.click(bouton(ORIGINES_SIGNALEAU.voisin.titre))
     const groupe = screen.getByRole('group', { name: T.nouveau.titre })
     expect(within(groupe).getByText(T.lien.effacementAnnule)).toBeInTheDocument()
+    // Tâche 16 : la phrase du lien fait partie de ce qui décrit la question.
+    expect(groupe).toHaveAccessibleDescription(`${T.nouveau.question} ${T.nouveau.avertissement} ${T.lien.effacementAnnule}`)
     fireEvent.click(within(groupe).getByRole('button', { name: T.nouveau.commencer }))
     await waitFor(() => expect(envois('suivi')).toEqual([{ id: ID, suivi: SUIVI, action: 'annuler' }]))
     await waitFor(() => expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull())
@@ -1031,6 +1079,18 @@ describe('demande de devis', () => {
     expect(telephone).toHaveAttribute('aria-invalid', 'true')
     expect(telephone).toHaveAccessibleDescription(T.devis.aRemplir)
     expect(screen.getByLabelText(T.devis.champs.email)).toHaveAccessibleDescription(T.devis.emailInvalide)
+  })
+
+  it('texte refusé : « retour à la ligne » n’est cité que pour un champ d’une seule ligne (tâche 16)', async () => {
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché' })
+    fireEvent.click(bouton(T.devis.ouvrir))
+    fireEvent.change(screen.getByLabelText(T.devis.champs.nom), { target: { value: 'Camille\u0007 Exemple' } })
+    fireEvent.change(screen.getByLabelText(T.devis.champs.dommages), { target: { value: 'Plafond\u0007 taché\nParquet gonflé' } })
+    fireEvent.click(bouton(T.devis.envoyer))
+    expect(reseau).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByLabelText(T.devis.champs.nom)).toHaveAccessibleDescription(T.devis.refuse))
+    // Adresse et dommages s'écrivent sur plusieurs lignes : leur phrase ne reproche pas un retour à la ligne.
+    expect(screen.getByLabelText(T.devis.champs.dommages)).toHaveAccessibleDescription('Ce texte contient un caractère refusé.')
   })
 
   it('limite du jour atteinte : la phrase le dit, sans le texte du serveur', async () => {

@@ -143,6 +143,12 @@ export default function LienSignalEauQr({
   // Nombre de téléchargements au dernier affichage : un nombre plus grand = un PDF signé vient d'être téléchargé.
   const dernierPdf = useRef(pdfEnregistres)
   const aFocaliser = useRef<Cible | null>(null)
+  // Carte encore à l'écran ? Une lecture qui revient après son départ ne copie rien (tâche 16).
+  const affichee = useRef(true)
+  useEffect(() => {
+    affichee.current = true
+    return () => { affichee.current = false }
+  }, [])
   /** Identifiant d'un élément qui peut recevoir le focus. */
   const cible = (nom: Cible) => `${idBase}-${nom}`
 
@@ -269,16 +275,19 @@ export default function LienSignalEauQr({
     setConfirmation(role === 'syndic')
     setCopie('repos')
     aFocaliser.current = role === 'voisin' ? 'envoi' : 'confirmation'
-    // Empreinte de ce que l'invité verra, calculée ici sur les réponses envoyées à la création (jamais relue du serveur).
+    // Empreinte de ce que l'invité verra, calculée ici sur les réponses gardées sur ce téléphone, avant le nettoyage du
+    // schéma d'envoi (jamais sur ce qui est parti, ni relue du serveur) : c'est à ces mêmes réponses qu'elle sera comparée.
     onLien({
-      id: r.id, suivi: r.suivi, role, partie, jeton: r.jeton, creeLe: new Date(maintenant).toISOString(), expireLe: echeanceLienConstat(maintenant),
+      id: r.id, suivi: r.suivi, role, partie, jeton: r.jeton, creeLe: new Date(maintenant).toISOString(), expireLe: r.expireLe ?? echeanceLienConstat(maintenant),
       empreinte: empreintePourLien(valeurs, partie),
     })
   }
 
   const reprendre = async (l: LienBrouillonConstatDde) => {
     const r = await executer('lecture', () => suivreLienConstat(l.id, l.suivi, 'lire'))
-    if (!r) return
+    // Écran quitté pendant la lecture : la personne a pu saisir entre-temps, et la copie écraserait sa saisie avec les
+    // réponses lues au moment de l'appui. Rien n'est copié ; la réponse, restée en ligne, se reprend au retour.
+    if (!r || !affichee.current) return
     if (!r.ok) {
       setErreur(r.code)
       return

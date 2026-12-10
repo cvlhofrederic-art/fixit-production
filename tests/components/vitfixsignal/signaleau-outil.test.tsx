@@ -335,7 +335,8 @@ describe('constat en cours', () => {
     choisirOrigine('chezmoi')
     const nouveau = screen.getByRole('group', { name: T.nouveau.titre })
     expect(nouveau).toHaveFocus()
-    expect(nouveau).toHaveAccessibleDescription(T.nouveau.question)
+    // Tâche 16 : le groupe est décrit par la question et par ce que « Commencer un nouveau constat » efface.
+    expect(nouveau).toHaveAccessibleDescription(`${T.nouveau.question} ${T.nouveau.avertissement}`)
     fireEvent.click(screen.getByRole('button', { name: T.nouveau.annuler }))
     expect(screen.getByRole('button', { name: ORIGINES_SIGNALEAU.chezmoi.titre })).toHaveFocus()
     // « Effacer mes réponses », depuis l'accueil puis depuis une étape.
@@ -489,6 +490,24 @@ describe('textes', () => {
       expect(t).not.toMatch(/ne (le )?remplit pas|ne (le )?signe pas|n[’']en reçoit pas copie|ne voit pas/)
     }
     expect(T.fin.pret).toBe('Le document est prêt, sur votre téléphone.')
+  })
+
+  it('« L’outil de constat » : ce que l’outil envoie, vrai aussi avec le suivi automatique d’un lien (tâche 16)', () => {
+    const paragraphes = T.sections.find((s) => s.titre === 'L’outil de constat')?.paragraphes ?? []
+    const [premier, deuxieme] = paragraphes
+    // Une fois le lien créé, l'outil interroge le service de lui-même : « rien sans une action de votre part » était faux.
+    expect(premier).toBe('L’outil prépare un document sur votre téléphone. Il n’envoie vos réponses que si vous le demandez : en créant un lien pour l’autre partie, en invitant {cabinet} à remplir sa partie, ou en demandant un devis. Tant qu’un lien est en cours, il vérifie de lui-même si l’autre partie a répondu, sans envoyer vos réponses. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.')
+    for (const t of TOUS) expect(t).not.toMatch(/sans une action de votre part/)
+    // Relecture des tournures (tâche 16) : le moment de l'envoi est dit une fois, par le premier paragraphe.
+    expect(deuxieme).toBe('Pour un lien ou une demande de devis, seules les réponses nécessaires sont envoyées. Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.')
+    // Trois paragraphes propres à cet outil, puis la durée de garde et le pré-remplissage, communs avec la page du QR code.
+    expect(paragraphes).toHaveLength(5)
+    expect(paragraphes[3]).toContain('Vos réponses restent enregistrées sur ce téléphone, sauf les signatures.')
+    expect(paragraphes[4]).toBe('{preRempli}')
+  })
+
+  it('aucune phrase sans écran : le code « reessayer », que les routes ne rendent plus, n’a plus de texte (tâche 16)', () => {
+    expect(T.erreursEnvoi).not.toHaveProperty('reessayer')
   })
 
   it('« {cabinet} ne voit pas ce que vous écrivez » : reformulé, vrai aussi quand il est invité par un lien', () => {

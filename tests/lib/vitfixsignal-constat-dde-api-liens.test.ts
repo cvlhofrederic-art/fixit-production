@@ -27,6 +27,9 @@ const CREATION = { preuve: PREUVE, role: 'voisin' as const, partie: 'B' as const
 const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status, headers: { 'content-type': 'application/json' } })
 const reponseDe = (corps: unknown, status = 200) => vi.fn(async () => json(corps, status)) as unknown as typeof fetch & ReturnType<typeof vi.fn>
 const coupe = (async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch
+/** Échéance telle que la route la rend (30 jours moins une minute après la création). */
+const ECHEANCE = '2027-01-09T08:59:00.000Z'
+
 /** Corps envoyé au n-ième appel. */
 const corpsEnvoye = (f: ReturnType<typeof vi.fn>, n = 0): unknown => JSON.parse(String((f.mock.calls[n][1] as RequestInit).body))
 
@@ -36,9 +39,9 @@ afterEach(() => {
 })
 
 describe('création du lien', () => {
-  it('POST de la route des liens, corps tel quel, jamais en cache ni avec les cookies de session ; 201 → identifiant, jeton, clé de suivi', async () => {
-    const f = reponseDe({ id: ID, jeton: JETON, suivi: SUIVI }, 201)
-    expect(await creerLienConstat(CREATION, f)).toEqual({ ok: true, id: ID, jeton: JETON, suivi: SUIVI })
+  it('POST de la route des liens, corps tel quel, jamais en cache ni avec les cookies de session ; 201 → identifiant, jeton, clé de suivi, échéance', async () => {
+    const f = reponseDe({ id: ID, jeton: JETON, suivi: SUIVI, expireLe: ECHEANCE }, 201)
+    expect(await creerLienConstat(CREATION, f)).toEqual({ ok: true, id: ID, jeton: JETON, suivi: SUIVI, expireLe: ECHEANCE })
     expect(f).toHaveBeenCalledTimes(1)
     const [url, init] = f.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/vitfixsignal/constat/liens')
@@ -46,9 +49,17 @@ describe('création du lien', () => {
     expect(corpsEnvoye(f)).toEqual(CREATION)
   })
 
+  it('échéance rendue par la route (tâche 16) : gardée si c’est une date lisible, écrite en ISO ; absente ou illisible : null, l’écran prend son estimation', async () => {
+    const cree = (expireLe: unknown) => creerLienConstat(CREATION, reponseDe({ id: ID, jeton: JETON, suivi: SUIVI, ...(expireLe === undefined ? {} : { expireLe }) }, 201))
+    expect(await cree('2027-01-09T08:59:00+00:00')).toEqual({ ok: true, id: ID, jeton: JETON, suivi: SUIVI, expireLe: ECHEANCE })
+    for (const illisible of [undefined, null, '', 'bientôt', 1_800_000_000_000, { date: ECHEANCE }]) {
+      expect(await cree(illisible), JSON.stringify(illisible)).toEqual({ ok: true, id: ID, jeton: JETON, suivi: SUIVI, expireLe: null })
+    }
+  })
+
   it('cabinet invité : jeton null (le lien part par e-mail) ; un jeton rendu pour lui est une réponse d’une autre forme', async () => {
     const syndic = { ...CREATION, role: 'syndic' as const }
-    expect(await creerLienConstat(syndic, reponseDe({ id: ID, jeton: null, suivi: SUIVI }, 201))).toEqual({ ok: true, id: ID, jeton: null, suivi: SUIVI })
+    expect(await creerLienConstat(syndic, reponseDe({ id: ID, jeton: null, suivi: SUIVI, expireLe: ECHEANCE }, 201))).toEqual({ ok: true, id: ID, jeton: null, suivi: SUIVI, expireLe: ECHEANCE })
     expect(await creerLienConstat(syndic, reponseDe({ id: ID, jeton: JETON, suivi: SUIVI }, 201))).toEqual({ ok: false, code: 'serveur' })
     expect(await creerLienConstat(CREATION, reponseDe({ id: ID, jeton: null, suivi: SUIVI }, 201))).toEqual({ ok: false, code: 'serveur' })
     expect(await creerLienConstat(CREATION, reponseDe({ id: ID, jeton: 'court', suivi: SUIVI }, 201))).toEqual({ ok: false, code: 'serveur' })
@@ -77,6 +88,8 @@ describe('création du lien', () => {
     [400, { error: 'invalide', details: 'instantane: ni signature ni photo' }, 'image_refusee'],
     [503, null, 'serveur'],
     [418, { error: 'inconnu' }, 'invalide'],
+    // « reessayer » : les routes ne le rendent plus (lot 1) ; ce n'est plus un code connu (tâche 16).
+    [409, { error: 'reessayer' }, 'invalide'],
   ])('réponse %i %j : code %s', async (status, corps, code) => {
     expect(await creerLienConstat(CREATION, reponseDe(corps, status))).toEqual({ ok: false, code })
   })

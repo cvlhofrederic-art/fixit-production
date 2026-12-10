@@ -21,6 +21,8 @@
 // ligne ; corps fait des seuls champs du formulaire et du numéro du signalement (ni preuve, ni cabinet, ni copropriété,
 // ni donnée de l'autre partie) ; aucune pièce jointe ; journal sans nom, téléphone, adresse ni e-mail.
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Lot = Array<{ to: string | string[]; subject: string; html: string; replyTo?: string; tags?: Array<{ name: string; value: string }>; attachments?: unknown }>
@@ -69,6 +71,15 @@ beforeEach(() => {
   h.sendBatchEmails.mockClear()
   h.sendBatchEmails.mockImplementation(async (lot) => ({ sent: lot.length, failed: 0, errors: [] }))
   for (const f of Object.values(h.logger)) f.mockClear()
+})
+
+describe('ce fichier de test', () => {
+  // Point reporté de la tâche 7 (tâche 16) : un caractère invisible ou de sens d'écriture écrit en clair ne se voit ni à
+  // la relecture ni dans un diff. Tous s'écrivent \uXXXX.
+  it('aucun caractère invisible en clair : chacun est écrit par son code', () => {
+    const source = readFileSync(join(process.cwd(), 'tests/lib/vitfixsignal-email-constat.test.ts'), 'utf8')
+    expect(source.match(/[\p{Cf}\u00ad\u115f\u1160\u3164\u2028\u2029]/gu) ?? []).toEqual([])
+  })
 })
 
 describe('templateInvitationSyndicConstatQr', () => {

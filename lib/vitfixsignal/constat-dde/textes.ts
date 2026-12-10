@@ -13,7 +13,7 @@
 //     été lue (relecture, section 7) ;
 //   - le délai de déclaration n'est jamais donné comme « vous avez 5 jours ouvrés » (R6) : le délai est celui du
 //     contrat, la loi lui fixe un minimum (Code des assurances, art. L. 113-2, lu sur Légifrance le 07/12/2026) ;
-//   - aucune promesse d'envoi : l'outil n'envoie rien, à personne ;
+//   - aucune promesse d'envoi ; ce que l'outil envoie (lien, invitation, devis) est dit par signaleau/textes.ts ;
 //   - {cabinet} est le nom du cabinet, jamais une personne.
 // Français seulement : la proposition n'existe pas sur une page en portugais (declenchement.ts).
 
@@ -85,8 +85,10 @@ export const TEXTES_CONSTAT_DDE = {
       {
         titre: 'L’outil de constat',
         paragraphes: [
-          'L’outil prépare un document sur votre téléphone. Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix. C’est vous qui transmettez le document. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
-          '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
+          // Durée de garde et pré-remplissage seulement. Ce que l'outil envoie et ce que le cabinet voit du constat sont
+          // écrits par Signal'Eau (signaleau/textes.ts), qui place ses paragraphes avant ceux-ci : les deux de l'ancien
+          // outil (« il n'envoie rien », « {cabinet} ne voit pas ce que vous écrivez »), faux depuis le lien et le devis et
+          // affichés par aucun écran, sont retirés (tâche 16).
           'Vos réponses restent enregistrées sur ce téléphone, sauf les signatures. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Vous pouvez les effacer tout de suite avec le bouton « Effacer mes réponses ». Elles peuvent contenir les coordonnées de votre voisin : effacez-les une fois le constat transmis.',
           '{preRempli}',
         ],

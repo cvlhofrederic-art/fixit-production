@@ -119,6 +119,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
   const [etape, setEtape] = useState(0)
   const [refus, setRefus] = useState<Readonly<Record<string, boolean>>>({})
   const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null)
+  const [, setRefusEnvoi] = useState(0)
   const [envoi, setEnvoi] = useState(false)
   const envoiEnCours = useRef(false)
   // Élément à qui donner le focus après le prochain affichage (titre d'écran, bouton d'envoi) ; gardé tant qu'il manque.
@@ -191,8 +192,11 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     })
   }
 
+  // Chaque refus compte : le même refus deux fois de suite ne changerait rien d'autre à l'écran, et la demande de focus
+  // resterait en attente jusqu'à un affichage sans rapport (tâche 16).
   const echecEnvoi = (phrase: string) => {
     setErreurEnvoi(phrase)
+    setRefusEnvoi((n) => n + 1)
     aFocaliser.current = idEnvoyer
   }
 

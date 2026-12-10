@@ -30,11 +30,12 @@ import type { PartieSignalEau, ValeursSignalEau } from '@/lib/vitfixsignal/signa
 /**
  * Codes d'échec rendus par les routes du constat, repris tels quels. « indisponible » (503) : demande de devis ou
  * invitation du cabinet quand le service ne peut pas garantir ses limites d'envoi (seconde vague de correction du
- * 10/12/2026) ; « reessayer » n'est plus rendu (unicité de l'invitation du cabinet garantie par la base), gardé sans effet.
+ * 10/12/2026). « reessayer », que les routes ne rendent plus (unicité de l'invitation du cabinet garantie par la base),
+ * n'est plus un code connu (tâche 16).
  */
 const CODES_ROUTES_CONSTAT = [
   'invalide', 'preuve_invalide', 'lien_inactif', 'role_refuse', 'trop_de_liens', 'plafond_liens', 'plafond_syndic',
-  'syndic_deja_invite', 'syndic_injoignable', 'reessayer', 'trop_lourd', 'envoi_impossible', 'plafond_devis',
+  'syndic_deja_invite', 'syndic_injoignable', 'trop_lourd', 'envoi_impossible', 'plafond_devis',
   'migration_requise', 'introuvable', 'expire', 'annule', 'utilise', 'indisponible', 'serveur',
 ] as const
 
@@ -49,7 +50,8 @@ export type EchecLienConstatQr = { ok: false; code: CodeLienConstatQr }
 export const ETATS_SUIVI_LIEN_CONSTAT = ['en_attente', 'repondu', 'repris', 'expire', 'annule', 'introuvable'] as const
 export type EtatSuiviLienConstatQr = (typeof ETATS_SUIVI_LIEN_CONSTAT)[number]
 
-export type ResultatCreationLien = { ok: true; id: string; jeton: string | null; suivi: string } | EchecLienConstatQr
+/** expireLe : l'échéance écrite par la route (ISO) ; null si la réponse ne la porte pas sous une forme lisible. */
+export type ResultatCreationLien = { ok: true; id: string; jeton: string | null; suivi: string; expireLe: string | null } | EchecLienConstatQr
 /** `reponse` : celle de l'invité, dans l'état « repondu » seulement ; null sinon. */
 export type ResultatSuiviLien = { ok: true; etat: EtatSuiviLienConstatQr; reponse: ReponseLienQr | null } | EchecLienConstatQr
 export type ResultatEnvoiConstat = { ok: true } | EchecLienConstatQr
@@ -129,7 +131,8 @@ async function poster(chemin: string, corps: unknown, fetchImpl: Fetch): Promise
 
 /**
  * Crée le lien qui invite l'autre partie. Réponse 201 relue : identifiant, clé de suivi (64 hex) et jeton (64 hex pour
- * le voisin ; null pour le cabinet, à qui le lien part par e-mail) ; toute autre forme : serveur.
+ * le voisin ; null pour le cabinet, à qui le lien part par e-mail) ; toute autre forme : serveur. L'échéance est celle
+ * de la route quand elle se lit comme une date ; sinon null, et l'écran l'estime (echeanceLienConstat).
  */
 export async function creerLienConstat(entree: Readonly<CreationLienQr>, fetchImpl: Fetch = fetch): Promise<ResultatCreationLien> {
   if (porteImage(entree.instantane)) return echec('image_refusee')
@@ -141,7 +144,8 @@ export async function creerLienConstat(entree: Readonly<CreationLienQr>, fetchIm
   if (typeof c.id !== 'string' || c.id === '' || typeof c.suivi !== 'string' || !FORMAT_JETON_LIEN_CONSTAT.test(c.suivi) || !jetonBon) {
     return echec('serveur')
   }
-  return { ok: true, id: c.id, jeton: c.jeton as string | null, suivi: c.suivi }
+  const expire = typeof c.expireLe === 'string' ? Date.parse(c.expireLe) : Number.NaN
+  return { ok: true, id: c.id, jeton: c.jeton as string | null, suivi: c.suivi, expireLe: Number.isFinite(expire) ? new Date(expire).toISOString() : null }
 }
 
 const estEtatSuivi = (v: unknown): v is EtatSuiviLienConstatQr =>
@@ -220,9 +224,9 @@ export function adresseLienConstat(jeton: string, emplacement: Pick<Location, 'o
 
 const HEURE_MS = 3_600_000
 /**
- * Échéance affichée d'un lien créé à `creeLe` (millisecondes, horloge du téléphone) : 30 jours, moins une heure de
- * prudence. La route ne rend pas l'échéance qu'elle pose (30 jours moins une minute, horloge du serveur) : l'écran ne
- * doit jamais annoncer une date plus tardive.
+ * Échéance estimée d'un lien créé à `creeLe` (millisecondes, horloge du téléphone) : 30 jours, moins une heure de
+ * prudence. Repli seulement : la route rend l'échéance qu'elle pose (30 jours moins une minute, horloge du serveur) ;
+ * sans elle, l'écran ne doit jamais annoncer une date plus tardive.
  */
 export const echeanceLienConstat = (creeLe: number): string =>
   new Date(creeLe + DUREE_LIEN_CONSTAT_JOURS * 24 * HEURE_MS - HEURE_MS).toISOString()

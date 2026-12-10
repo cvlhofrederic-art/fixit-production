@@ -4,7 +4,7 @@
 // du 09/12/2026, tâche 3). Route publique, sans session : seule la preuve de signalement rendue par le dépôt l'ouvre
 // (le jeton du QR code ne suffit jamais) ; elle doit désigner un signalement existant de sa copropriété, dont le cabinet
 // a activé le constat ET le lien. Base simulée (migration 20261209 appliquée sauf mention), données fictives.
-//   - 201 { id, jeton, suivi } : une ligne, empreintes SHA-256 seulement, instantané sans la partie invitée,
+//   - 201 { id, jeton, suivi, expireLe } (expireLe : l'échéance écrite, tâche 16) : une ligne, empreintes SHA-256 seulement, instantané sans la partie invitée,
 //     expire_le = création + 30 jours (cree_le laissé à la base) ; syndic (parties communes) : ligne écrite, jeton non rendu ;
 //   - 403 preuve_invalide | lien_inactif ; 400 invalide | role_refuse ; 409 trop_de_liens ; 413 trop_lourd ; 429 ;
 //   - colonnes ou table du 09/12/2026 absentes : lien_inactif, repli journalisé une fois ; autre erreur : 500, code seul.
@@ -267,7 +267,7 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     expect(res.status).toBe(201)
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     const rendu = await res.json()
-    expect(rendu).toEqual({ id: expect.any(String), jeton: expect.stringMatching(HEX_64), suivi: expect.stringMatching(HEX_64) })
+    expect(rendu).toEqual({ id: expect.any(String), jeton: expect.stringMatching(HEX_64), suivi: expect.stringMatching(HEX_64), expireLe: expect.any(String) })
     expect(rendu.jeton).not.toBe(rendu.suivi)
 
     expect(lignes()).toHaveLength(1)
@@ -289,6 +289,8 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     // expire_le = heure de la requête + 30 jours - 1 minute ; cree_le, posé par la base, ne précède pas l'envoi de la
     // requête : la contrainte expire_le <= cree_le + 30 jours tient.
     const expire = Date.parse(String(ligne.expire_le))
+    // L'échéance rendue est celle de la ligne : l'écran du résident n'a plus à l'estimer (tâche 16).
+    expect(rendu.expireLe).toBe(ligne.expire_le)
     expect(expire).toBeGreaterThanOrEqual(avant + 30 * JOUR - 60_000)
     expect(expire).toBeLessThanOrEqual(apres + 30 * JOUR - 60_000)
     expect(expire).toBeLessThanOrEqual(avant + 30 * JOUR)
@@ -332,7 +334,7 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     const res = await creer(corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } }))
     expect(res.status).toBe(201)
     const rendu = await res.json()
-    expect(rendu).toEqual({ id: expect.any(String), jeton: null, suivi: expect.stringMatching(HEX_64) })
+    expect(rendu).toEqual({ id: expect.any(String), jeton: null, suivi: expect.stringMatching(HEX_64), expireLe: expect.any(String) })
     expect(lignes()).toHaveLength(1)
     expect(lignes()[0]).toMatchObject({ role: 'syndic', partie: 'B', jeton_empreinte: expect.stringMatching(HEX_64) })
   })
@@ -359,7 +361,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
     expect(res.status).toBe(201)
     const texte = await res.text()
     const rendu = JSON.parse(texte)
-    expect(rendu).toEqual({ id: expect.any(String), jeton: null, suivi: expect.stringMatching(HEX_64) })
+    expect(rendu).toEqual({ id: expect.any(String), jeton: null, suivi: expect.stringMatching(HEX_64), expireLe: expect.any(String) })
 
     // Un appel du service, un message par adresse (personne ne voit l'autre adresse) ; jamais sendEmail.
     expect(simulQr.lots).toHaveLength(1)

@@ -41,7 +41,9 @@ describe('constat dégât des eaux : textes', () => {
       expect(t).not.toMatch(/partenaire|artisan recommandé|statisti/i)
       expect(t).not.toMatch(/nous (envoyons|transmettons)|sera (envoyé|transmis)/i)
     }
-    expect(T.aide.sections.flatMap((s) => s.paragraphes).join(' ')).toContain('Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix.')
+    // Ce que l'outil envoie est dit par les textes de Signal'Eau (lien, invitation, devis) : plus aucune phrase de
+    // l'ancien outil, que rien n'affichait plus, ne dit ici « il n'envoie rien » (tâche 16).
+    for (const t of TOUS) expect(t).not.toMatch(/n[’']envoie rien/)
   })
 
   it('carte de proposition : un seul texte, sans question ni phrase sur l’incendie (liste séparée le 09/12/2026)', () => {
@@ -85,11 +87,11 @@ describe('constat dégât des eaux : textes', () => {
     expect(T.document.coupes).toBe('Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.')
   })
 
-  it('le cabinet peut être concerné et ne voit rien ; son logo ne vaut pas avis', () => {
+  it('aide : ce que le cabinet voit du constat n’est plus dit ici (faux quand il est invité par un lien) ; l’outil n’est validé par personne', () => {
     const aide = T.aide.sections.flatMap((s) => s.paragraphes).join(' ')
-    expect(aide).toContain('la copropriété peut être concernée par le sinistre')
-    expect(aide).toContain('{cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas')
-    expect(aide).toContain('laissez la question sans réponse')
+    // Paragraphes de l'ancien outil que plus aucun écran n'affichait (tâche 16) : Signal'Eau écrit les siens.
+    expect(aide).not.toMatch(/ne voit pas ce que vous écrivez|ne le vérifie pas/)
+    expect(T.aide.sections.find((s) => s.titre === 'L’outil de constat')?.paragraphes).toHaveLength(2)
     expect(aide).toContain('Locataire, prévenez aussi votre propriétaire.')
     expect(T.aide.mentionFinale).toContain('ni édité ni validé par un assureur ou par l’administration')
   })

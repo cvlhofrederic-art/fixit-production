@@ -3,7 +3,8 @@
 // Plan Signal'Eau du 09/12/2026, tâche 12. TOUS SONT DES PROPOSITIONS, à relire avec ceux de l'ancien outil (tâche 16).
 // Repris de l'outil Signal'Eau (v2) quand ils tiennent les règles de la relecture juridique du 07/12/2026, sinon
 // réécrits ; les explications de l'ancien outil (lib/vitfixsignal/constat-dde/textes.ts, déjà relues) sont reprises
-// telles quelles, sauf le bloc « L’outil de constat », réécrit pour rester vrai quand un lien ou un devis part.
+// telles quelles, sauf le bloc « L’outil de constat », dont les premiers paragraphes sont écrits ici pour rester vrais
+// quand un lien ou un devis part (l'ancien outil n'en garde que la durée de garde et le pré-remplissage).
 // Règles tenues par tests/components/vitfixsignal/signaleau-outil.test.tsx :
 //   - « 5 jours ouvrés » n'est jamais le délai : seulement le minimum que la loi impose au contrat (R6) ;
 //   - le cabinet « gère l'immeuble » ; « syndic » ne reste que dans « syndic ou gérant » (rubrique du modèle) ;
@@ -93,14 +94,15 @@ export const TEXTES_SIGNALEAU = {
     {
       titre: TITRE_OUTIL,
       paragraphes: [
-        // Tâche 13 : l'outil envoie désormais, mais seulement sur une action du résident (lien, invitation, devis).
-        'L’outil prépare un document sur votre téléphone. Il n’envoie rien sans une action de votre part : créer un lien pour l’autre partie, inviter {cabinet} à remplir sa partie, ou demander un devis. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
+        // Tâche 13 : l'outil envoie désormais les réponses, mais seulement sur une demande du résident (lien, invitation,
+        // devis). Tâche 16 : une fois le lien créé, il interroge le service de lui-même (suivi), sans aucune réponse.
+        'L’outil prépare un document sur votre téléphone. Il n’envoie vos réponses que si vous le demandez : en créant un lien pour l’autre partie, en invitant {cabinet} à remplir sa partie, ou en demandant un devis. Tant qu’un lien est en cours, il vérifie de lui-même si l’autre partie a répondu, sans envoyer vos réponses. C’est vous qui transmettez le document à votre assureur. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
         // Relecture juridique de la tâche 16 (I1) : avec un lien, les réponses lues par l'autre partie sont aussi en ligne.
-        'Si vous choisissez de faire remplir l’autre partie par un lien, ou de demander un devis, les réponses nécessaires sont envoyées à ce moment-là, et seulement à ce moment-là. Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+        'Pour un lien ou une demande de devis, seules les réponses nécessaires sont envoyées. Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
         // m4 : « Il ne le vérifie pas » suivait la phrase sur l'invitation du cabinet, qui, invité, lit avant de signer.
         '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie. Dans tous les cas, il ne vérifie pas ce que vous déclarez. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
         // Durée de garde et pré-remplissage : paragraphes de l'ancien outil, inchangés.
-        ...(ANCIEN_OUTIL?.paragraphes.slice(2) ?? []),
+        ...(ANCIEN_OUTIL?.paragraphes ?? []),
       ],
     },
   ],
@@ -402,6 +404,8 @@ export const TEXTES_SIGNALEAU = {
     tropLong: 'Ce texte est trop long : {max} caractères au plus.',
     emailInvalide: 'Cette adresse e-mail n’est pas valable.',
     refuse: 'Ce texte contient un retour à la ligne ou un caractère refusé.',
+    /** Adresse et dommages, qui s'écrivent sur plusieurs lignes : le retour à la ligne y est permis. */
+    refuseLignes: 'Ce texte contient un caractère refusé.',
   },
   /** Échecs d'un envoi (lien, suivi, devis) : phrases fixes, jamais le texte du serveur. Un code par clé (api-liens.ts). */
   erreursEnvoi: {
@@ -413,7 +417,6 @@ export const TEXTES_SIGNALEAU = {
     plafond_syndic: 'Trop d’invitations ont été envoyées à {cabinet} dans l’heure. Réessayez plus tard.',
     syndic_deja_invite: 'Une invitation à {cabinet} est déjà enregistrée pour ce signalement.',
     syndic_injoignable: '{cabinet} ne peut pas recevoir l’invitation par e-mail. Faites remplir la partie par une autre personne avec un lien, ou imprimez le constat pour le faire signer à la main.',
-    reessayer: 'Une demande est déjà en cours. Patientez quelques secondes, puis réessayez.',
     migration_requise: 'Ce service n’est pas encore disponible. Réessayez plus tard.',
     trop_lourd: 'Vos réponses sont trop longues pour être envoyées. Raccourcissez les textes les plus longs, puis réessayez.',
     envoi_impossible: 'L’envoi n’a pas abouti. Réessayez dans quelques minutes.',

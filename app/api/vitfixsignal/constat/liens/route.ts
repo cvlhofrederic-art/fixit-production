@@ -5,7 +5,7 @@
 // code ne suffit jamais) ; règles et écriture dans lib/vitfixsignal/constat-dde/serveur-liens.ts.
 // Corps (creationLienSchema) : { preuve, role: 'voisin' | 'syndic', partie (la partie invitée, l'autre que celle du
 // résident), createurNom, instantane (réponses du résident, ni signature ni photo) }.
-// Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
+// Réponses : 201 { id, jeton, suivi, expireLe } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
 // copropriété, jamais au navigateur ; tâche 4) · 400 invalide | role_refuse · 403 preuve_invalide | lien_inactif ·
 // 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement, garantie par
 // un index unique de la base : elle est déjà enregistrée, pas forcément déjà partie) · 413 trop_lourd ·
@@ -62,7 +62,7 @@ async function creer(request: NextRequest): Promise<Response> {
 
     const resultat = await creerLienConstatQr(validation.data)
     if (!resultat.ok) return reponseErreur(resultat.erreur, STATUT_ERREUR[resultat.erreur])
-    return reponsePriveeQr({ id: resultat.id, jeton: resultat.jeton, suivi: resultat.suivi }, 201)
+    return reponsePriveeQr({ id: resultat.id, jeton: resultat.jeton, suivi: resultat.suivi, expireLe: resultat.expireLe }, 201)
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} création d’un lien du constat (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
     return reponseErreur('serveur', 500)

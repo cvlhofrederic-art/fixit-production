@@ -128,8 +128,9 @@ export type ErreurCreationLienQr =
   | 'preuve_invalide' | 'lien_inactif' | 'role_refuse' | 'trop_de_liens' | 'plafond_liens' | 'syndic_deja_invite'
   | 'plafond_syndic' | 'syndic_injoignable' | 'trop_lourd' | 'envoi_impossible' | 'indisponible' | 'serveur'
 
+/** expireLe : l'échéance écrite sur la ligne (ISO), que l'écran du résident affiche telle quelle. */
 export type CreationLienResultatQr =
-  | { ok: true; id: string; jeton: string | null; suivi: string }
+  | { ok: true; id: string; jeton: string | null; suivi: string; expireLe: string }
   | { ok: false; erreur: ErreurCreationLienQr }
 
 /**
@@ -546,8 +547,8 @@ async function retirerSiLimiteDepassee(preuve: { signalementId: string; copropri
  * invitations par copropriété sur une heure, contrôlés avant l'insertion puis relus après ; une invitation du syndic par
  * signalement, comptée avant l'insertion et garantie par l'index unique de la base ; budgets du cabinet (invitations)
  * et du service, pris juste avant l'insertion ; syndic : l'e-mail qui porte le lien (refusé → ligne retirée, 502).
- * Rend le jeton (voisin seulement) et la clé de suivi ; seules leurs empreintes sont écrites. Ne lève pas sur une
- * erreur de la base.
+ * Rend le jeton (voisin seulement), la clé de suivi et l'échéance ; des deux premiers, seules les empreintes sont
+ * écrites. Ne lève pas sur une erreur de la base.
  */
 export async function creerLienConstatQr(entree: CreationLienQr): Promise<CreationLienResultatQr> {
   const preuve = await verifierPreuveConstatQr(entree.preuve)
@@ -591,7 +592,7 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
   const lien = { id, jeton, expireLe, signalementId: preuve.signalementId, coproprieteId: preuve.coproprieteId, createurNom: entree.createurNom }
   const echec = await inviterSyndic(preparation.invitation, lien)
   if (echec) return echec
-  return { ok: true, id, jeton: entree.role === 'voisin' ? jeton : null, suivi }
+  return { ok: true, id, jeton: entree.role === 'voisin' ? jeton : null, suivi, expireLe: expireLe.toISOString() }
 }
 
 // ── Lecture et réponse de l'invité (tâche 5) ─────────────────────────────────

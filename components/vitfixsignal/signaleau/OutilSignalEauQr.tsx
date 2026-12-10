@@ -428,7 +428,8 @@ export default function OutilSignalEauQr({
         {nouveau && (
           <div
             ref={questionNouveau} tabIndex={-1} role="group" aria-labelledby={`${idBase}-nouveau`}
-            aria-describedby={`${idBase}-nouveau-question`} className={parEspaces(styles.card, styles.acc)}
+            aria-describedby={parEspaces(`${idBase}-nouveau-question`, `${idBase}-nouveau-avertissement`, lien ? `${idBase}-nouveau-lien` : undefined)}
+            className={parEspaces(styles.card, styles.acc)}
           >
             <h3 id={`${idBase}-nouveau`}>{T.nouveau.titre}</h3>
             <p id={`${idBase}-nouveau-question`} className={styles.sub}>{T.nouveau.question}</p>
@@ -442,8 +443,8 @@ export default function OutilSignalEauQr({
               >
                 {T.nouveau.commencer}
               </button>
-              <p className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
-              {lien && <p className={parEspaces(styles.small, styles.muted)}>{T.lien.effacementAnnule}</p>}
+              <p id={`${idBase}-nouveau-avertissement`} className={parEspaces(styles.small, styles.muted)}>{T.nouveau.avertissement}</p>
+              {lien && <p id={`${idBase}-nouveau-lien`} className={parEspaces(styles.small, styles.muted)}>{T.lien.effacementAnnule}</p>}
               {annulationEnCours && <p role="status" className={parEspaces(styles.small, styles.muted)}>{T.lien.annulation}</p>}
               <button
                 type="button" className={bouton(styles.ghost)} disabled={annulationEnCours}
