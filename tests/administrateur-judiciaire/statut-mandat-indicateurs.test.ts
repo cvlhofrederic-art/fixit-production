@@ -5,11 +5,11 @@ import {
   conversionsStatutsMandats,
   convertirStatutMaquette,
   etatEcheanceDeLaVue,
+  estStatutArchive,
   etatEcheanceMission,
   indicateursDeLaVue,
   indicateursMandat,
   indicateursSansStatut,
-  indicateursSansStatutDeLaVue,
   INDICATEURS_MANDAT,
   JOURS_ECHEANCE_PROCHE,
   LIBELLES_INDICATEURS_MANDAT,
@@ -192,14 +192,15 @@ describe('mandat « Archivé » : aucun indicateur (décision du 03/12/2026, #92
     expect(() => indicateursMandat({ echeanceLe: '22/07/2026', statut: 'Archivé' }, AUJOURDHUI)).toThrow(/Échéance de la mission invalide/)
   })
 
-  it('hors affichage (filtre, automatisation) : indicateursSansStatut garde les faits d’un mandat archivé, comme avant', () => {
+  it('indicateursSansStatut : les faits du mandat sans son statut, base d’indicateursMandat', () => {
     for (const statut of ['Archivé', '  Archivé ', 'En gestion', null, undefined])
       expect(indicateursSansStatut({ ...TROIS_FAITS, statut }, AUJOURDHUI), String(statut)).toEqual([...INDICATEURS_MANDAT])
-    const vue = { echeance: '22/07/2026', prorogationDemandeeLe: '20/04/2026', notifOrdonnance: 'En cours' }
-    expect(indicateursSansStatutDeLaVue({ ...vue, statut: 'Archivé' }, AUJOURDHUI)).toEqual([...INDICATEURS_MANDAT])
-    expect(
-      indicateursSansStatutDeLaVue({ echeance: '12/03/2027', prorogationDemandeeLe: '20/04/2026', statut: 'Archivé' }, AUJOURDHUI),
-    ).toEqual(['prorogation_demandee'])
+  })
+
+  it('estStatutArchive : la seule valeur « Archivé » du référentiel, aux espaces près (décision du 07/12/2026, #960 · c2 C)', () => {
+    for (const statut of ['Archivé', '  Archivé ']) expect(estStatutArchive(statut), statut).toBe(true)
+    for (const statut of ['Prospect', 'En gestion', 'En clôture', 'En gestion, en clôture', 'archivé', 'Archivée', '', null, undefined])
+      expect(estStatutArchive(statut), String(statut)).toBe(false)
   })
 
   it('hors « Archivé », indicateursSansStatut et indicateursMandat disent la même chose ; mêmes dates refusées', () => {
@@ -308,14 +309,26 @@ describe('en-tête de statut-mandat.ts — décision F30', () => {
     expect(texte).not.toMatch(/aucun indicateur n'est borné par le statut/)
   })
 
-  it('décision du 03/12/2026 : l’affichage seul ; filtre et automatisation lisent les faits sans le statut, comme avant', () => {
+  it('décision du 03/12/2026 : plus rien de « non tranché » sur un mandat archivé', () => {
     const decision = item('Décision du 03/12/2026 (#927 · c2 A)')
-    expect(decision).not.toMatch(/ne le retiennent plus/)
-    expect(decision).toMatch(/La décision ne porte que sur l'affichage/)
+    expect(decision).not.toMatch(/non tranché|n'est pas tranché/)
+    expect(decision).not.toMatch(/retiennent un mandat archivé comme avant/)
+    expect(texte).not.toMatch(/indicateursSansStatutDeLaVue/)
+  })
+
+  it('porte la décision du 07/12/2026 (#960 · c1 B, c2 C, c3 A) : échéance sans couleur, mandat archivé hors des alertes', () => {
+    const decision = item('Décision du 07/12/2026 (#960 · c1 B, c2 C, c3 A)')
     expect(decision).toMatch(
-      /le filtre « Échéance \/ prorogation » \(Ordonnances & missions\) et l'automatisation « Notifier les ordonnances en attente » lisent les mêmes faits sans le statut \(indicateursSansStatut\) et retiennent un mandat archivé comme avant/,
+      /la pastille « Échéance » de la fiche « Détails » d'un mandat « Archivé » est sans couleur \(fond crème\), quelle que soit la date/,
     )
-    expect(decision).toMatch(/leur cas n'est pas tranché par le référent métier/)
+    expect(decision).toMatch(
+      /sort du filtre « Échéance \/ prorogation » et de son nombre, des chiffres « Échéance la plus proche » et « Mission expirée », et de l'alerte/,
+    )
+    expect(decision).toMatch(/ses boutons « Demander la prorogation » et « Convoquer l'AG » ne s'affichent plus/)
+    expect(decision).toMatch(/Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article/)
+    expect(decision).toMatch(/l'automatisation « Notifier les ordonnances en attente » ne le compte plus, comme le filtre/)
+    expect(decision).toMatch(/un mandat « Prospect » garde ses pastilles/)
+    expect(decision).toMatch(/estStatutArchive/)
   })
 
   it('la question du champ distinct n’est plus ouverte', () => {
