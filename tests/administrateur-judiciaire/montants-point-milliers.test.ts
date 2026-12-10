@@ -30,9 +30,9 @@ const REFUS_INDEMNITE_IMMEDIATE = 'Indemnité immédiate illisible : montant en 
 const REFUS_INDEMNITE_DIFFEREE = 'Indemnité différée illisible : montant en euros positif, deux décimales au plus.'
 
 /** Point suivi de trois chiffres, sans virgule : refusé (lu jusqu'ici 1,50 € ou 12,00 €). */
-const REFUSES = ['1.500', '12.000 €', '1.500 €']
+const REFUSES = ['1.500', '12.000 €', '1.500 €', '0.500', '1.000', '1500.000']
 /** Le même, négatif : seuls les soldes acceptent un montant négatif (découvert). */
-const REFUSES_NEGATIFS = ['-1.500', '1.500-', '(1.500)']
+const REFUSES_NEGATIFS = ['-1.500', '1.500-', '(1.500)', '-0.500']
 
 /** Formes acceptées avant la correction, lues de même après : saisie → centimes. */
 const INCHANGES: ReadonlyArray<readonly [string, number]> = [
