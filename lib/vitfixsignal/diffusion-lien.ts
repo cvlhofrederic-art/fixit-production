@@ -37,10 +37,17 @@
 //
 // Module sans dépendance serveur (Web Crypto seulement) : routes de diffusion, routes publiques de désinscription,
 // tests. Il ne lit la base nulle part : etatLienDiffusionQr reçoit la ligne de signalements_qr_diffusion_lien.
+// La dérivation HKDF et la lecture de la clé courante sont dans lib/vitfixsignal/cle-hkdf.ts (partagées avec la preuve
+// de signalement du constat, sous un autre contexte HKDF).
 
 import { ANCIENNE_INFO_HKDF_LIENS_QR, ANCIENS_USAGES_SIGNES_QR } from '@/lib/vitfixsignal/ancien-nom'
 import { FORMAT_IDENTIFIANT_CABINET_QR } from '@/lib/vitfixsignal/chemin-cabinet'
+import { cleHmacHkdfQr, secretCourantLiensQr, secretUtilisableQr } from '@/lib/vitfixsignal/cle-hkdf'
+import { FORMAT_UUID_QR, depuisHexQr, enHexQr } from '@/lib/vitfixsignal/hex'
 import { lireAncienneVariableQr, lireVariableQr, type EnvVitfixSignalQr } from '@/lib/vitfixsignal/variables'
+
+/** Longueur minimale du secret (lib/vitfixsignal/cle-hkdf.ts) : en dessous, il est traité comme absent. */
+export { LONGUEUR_MIN_CLE_LIENS_DIFFUSION_QR } from '@/lib/vitfixsignal/cle-hkdf'
 
 /** Les deux usages d'un lien (cahier § 8.1). */
 export type UsageLienDiffusionQr = 'page' | 'un_clic'
@@ -50,9 +57,6 @@ export const FORMAT_JETON_DIFFUSION_QR = /^[a-f0-9]{32}\.[a-f0-9]{64}$/
 
 /** Durée de validité du lien de la page, depuis la création de la diffusion (H5). */
 export const VALIDITE_LIEN_DIFFUSION_JOURS = 365
-
-/** Longueur minimale du secret : en dessous, il est traité comme absent (une clé courte se devine hors ligne). */
-export const LONGUEUR_MIN_CLE_LIENS_DIFFUSION_QR = 32
 
 /** Origine des liens (cahier § 5.1, § 5.2) : fixe, pour qu'un lot rejoué produise exactement le même message. */
 export const ORIGINE_LIENS_DIFFUSION_QR = 'https://vitfix.io'
@@ -78,49 +82,13 @@ const FORMES_VERIFIEES: readonly FormeLienSigne[] = [
   { info: ANCIENNE_INFO_HKDF_LIENS_QR, usages: ANCIENS_USAGES_SIGNES_QR },
 ]
 
-const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const JOUR_MS = 24 * 60 * 60 * 1000
 const encodeur = new TextEncoder()
 
-// ── Clés ──
-
-/** Secret utilisable (rogné, 32 caractères au moins), sinon null. */
-function secretDe(valeur: string | undefined): string | null {
-  const secret = (valeur ?? '').trim()
-  return secret.length >= LONGUEUR_MIN_CLE_LIENS_DIFFUSION_QR ? secret : null
-}
-
-// Clés dérivées, par contexte et par secret (la clé courante, la précédente et, pendant la transition, celle encore
-// posée sous l'ancien nom du secret, sous les deux formes vérifiées : six au plus). Une dérivation échouée n'est pas
-// gardée.
-const clesEnCache = new Map<string, Promise<CryptoKey>>()
-const TAILLE_MAX_CACHE = 8
-
-function cleHmac(secret: string, info: string): Promise<CryptoKey> {
-  // Le contexte ne contient jamais de saut de ligne : la clé du cache est sans ambiguïté.
-  const entree = `${info}\n${secret}`
-  const enCache = clesEnCache.get(entree)
-  if (enCache) return enCache
-  if (clesEnCache.size >= TAILLE_MAX_CACHE) clesEnCache.clear()
-  const cle = crypto.subtle
-    .importKey('raw', encodeur.encode(secret), 'HKDF', false, ['deriveKey'])
-    .then((base) => crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: encodeur.encode('vitfix'), info: encodeur.encode(info) },
-      base,
-      { name: 'HMAC', hash: 'SHA-256', length: 256 },
-      false,
-      ['sign', 'verify'],
-    ))
-  cle.catch(() => clesEnCache.delete(entree))
-  clesEnCache.set(entree, cle)
-  return cle
-}
-
-/** Clé courante (rognée, 32 caractères au moins), sinon null. */
-const cleCourante = (env: EnvLiensDiffusionQr) => secretDe(lireVariableQr('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', env))
+// ── Clés (dérivation et clé courante : lib/vitfixsignal/cle-hkdf.ts) ──
 
 /** Clé précédente, pendant une rotation (facultative), sinon null. */
-const clePrecedente = (env: EnvLiensDiffusionQr) => secretDe(lireVariableQr('VITFIXSIGNAL_CLE_LIENS_DIFFUSION_PRECEDENTE', env))
+const clePrecedente = (env: EnvLiensDiffusionQr) => secretUtilisableQr(lireVariableQr('VITFIXSIGNAL_CLE_LIENS_DIFFUSION_PRECEDENTE', env))
 
 /**
  * Clés vérifiées comme « précédentes », dans l'ordre, sans doublon et sans la clé courante : la clé précédente déclarée
@@ -128,13 +96,13 @@ const clePrecedente = (env: EnvLiensDiffusionQr) => secretDe(lireVariableQr('VIT
  * a signé les liens des messages déjà envoyés). Aucune ne signe.
  */
 function clesPrecedentes(env: EnvLiensDiffusionQr, courante: string): string[] {
-  const candidates = [clePrecedente(env), secretDe(lireAncienneVariableQr('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', env))]
+  const candidates = [clePrecedente(env), secretUtilisableQr(lireAncienneVariableQr('VITFIXSIGNAL_CLE_LIENS_DIFFUSION', env))]
   return [...new Set(candidates.filter((cle): cle is string => cle !== null && cle !== courante))]
 }
 
 /** La clé de signature est-elle configurée (D-R3, D-R4, D-C1 : 503 configuration_incomplete sinon) ? */
 export function cleLiensDiffusionConfigureeQr(env: EnvLiensDiffusionQr = process.env): boolean {
-  return cleCourante(env) !== null
+  return secretCourantLiensQr(env) !== null
 }
 
 // ── Signature ──
@@ -142,14 +110,6 @@ export function cleLiensDiffusionConfigureeQr(env: EnvLiensDiffusionQr = process
 /** Message signé : tableau JSON, sans ambiguïté (cahier § 8.1). */
 const message = (forme: FormeLienSigne, usage: UsageLienDiffusionQr, destinataireId: string) =>
   encodeur.encode(JSON.stringify(['v1', forme.usages[usage], destinataireId]))
-
-const enHex = (octets: ArrayBuffer) => Array.from(new Uint8Array(octets), (o) => o.toString(16).padStart(2, '0')).join('')
-
-function depuisHex(hex: string) {
-  const octets = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < octets.length; i++) octets[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  return octets
-}
 
 /** « 3f2b8c1d4e5a… » (32 hex) → « 3f2b8c1d-4e5a-… » (UUID, forme de la base). */
 const uuidDepuisHex = (hex: string) => `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
@@ -164,17 +124,17 @@ export type SignatureLiensDiffusionQr =
  * (aucune exception pour ces deux cas ; seule une panne de Web Crypto rejetterait la promesse).
  */
 export async function signerLiensDiffusionQr(destinataireId: string, env: EnvLiensDiffusionQr = process.env): Promise<SignatureLiensDiffusionQr> {
-  const secret = cleCourante(env)
+  const secret = secretCourantLiensQr(env)
   if (!secret) return { ok: false, code: 'configuration_incomplete' }
   const id = destinataireId.toLowerCase()
-  if (!FORMAT_UUID.test(id)) return { ok: false, code: 'identifiant_invalide' }
-  const cle = await cleHmac(secret, FORME_ACTUELLE.info)
+  if (!FORMAT_UUID_QR.test(id)) return { ok: false, code: 'identifiant_invalide' }
+  const cle = await cleHmacHkdfQr(secret, FORME_ACTUELLE.info)
   const hex = id.replaceAll('-', '')
   const [page, unClic] = await Promise.all([
     crypto.subtle.sign('HMAC', cle, message(FORME_ACTUELLE, 'page', id)),
     crypto.subtle.sign('HMAC', cle, message(FORME_ACTUELLE, 'un_clic', id)),
   ])
-  return { ok: true, page: `${hex}.${enHex(page)}`, unClic: `${hex}.${enHex(unClic)}` }
+  return { ok: true, page: `${hex}.${enHexQr(page)}`, unClic: `${hex}.${enHexQr(unClic)}` }
 }
 
 // ── Vérification ──
@@ -200,16 +160,16 @@ export async function verifierJetonDiffusionQr(
   usages: readonly UsageLienDiffusionQr[],
   env: EnvLiensDiffusionQr = process.env,
 ): Promise<VerificationJetonDiffusionQr> {
-  const courante = cleCourante(env)
+  const courante = secretCourantLiensQr(env)
   if (!courante) return { statut: 'configuration_incomplete' }
   if (!FORMAT_JETON_DIFFUSION_QR.test(jeton)) return { statut: 'inconnu' }
   const destinataireId = uuidDepuisHex(jeton.slice(0, 32))
-  const signature = depuisHex(jeton.slice(33))
+  const signature = depuisHexQr(jeton.slice(33))
   const cles: Array<[JetonSigneDiffusionQr['cle'], string]> = [['courante', courante]]
   for (const precedente of clesPrecedentes(env, courante)) cles.push(['precedente', precedente])
   for (const [nom, secret] of cles) {
     for (const forme of FORMES_VERIFIEES) {
-      const cle = await cleHmac(secret, forme.info)
+      const cle = await cleHmacHkdfQr(secret, forme.info)
       for (const usage of usages) {
         if (await crypto.subtle.verify('HMAC', cle, signature, message(forme, usage, destinataireId))) {
           return { statut: 'signe', destinataireId, usage, cle: nom }

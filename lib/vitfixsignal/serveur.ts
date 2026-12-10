@@ -30,7 +30,7 @@ import {
   estQualiteDeclarantQr, gestionCoproprieteQrVide,
   type AdresseProposeeQr, type CabinetResumeQr, type CabinetsDesDomainesQr, type CoproprieteDoublonQr, type CoproprieteQr,
   type CreateurCoproprieteQr, type GestionnaireResumeQr, type GestionnaireSuiviQr, type LangueCabinetQr, type LangueSignalementQr,
-  type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
+  type CalculDestinatairesQr, type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
   type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr, type ClotureSignalementQr,
   type StatutSignalementQr, type TableauQr, type TypeProfilQr,
 } from '@/lib/vitfixsignal/types'
@@ -39,7 +39,7 @@ import {
   COLONNES_SEMBLABLES_QR, SEMBLABLES_LUS_MAX, dateLimiteSemblablesQr, selectionnerSemblablesQr, variantesZoneQr,
   type LigneSemblableQr, type RechercheSemblablesQr,
 } from '@/lib/vitfixsignal/semblables'
-import { SANS_CABINET_QR, adressesDeFichesQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
+import { SANS_CABINET_QR, adressesDeFichesQr, aucunDestinataireDirectQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
 import { boiteEmailQr, emailCanoniqueQr, partiesBoiteQr } from '@/lib/vitfixsignal/gestionnaires'
 import { porteeGestionnaireQr } from '@/lib/vitfixsignal/acces-espace'
 import { validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
@@ -231,18 +231,60 @@ export const reponseErreur = (code: string, status: number): NextResponse => Nex
 export const reponseErreurBase = (erreur: { code?: string } | null | undefined): NextResponse =>
   (baseAbsente(erreur) ? reponseErreur('base_absente', 503) : reponseErreur('serveur', 500))
 
-/** Réponse JSON d'une lecture authentifiée : jamais en cache (ni navigateur, ni Cloudflare). */
-export function reponsePriveeQr(corps: unknown, status = 200): NextResponse {
-  const reponse = NextResponse.json(corps, { status })
+/**
+ * Pose « jamais en cache » (ni navigateur, ni Cloudflare) sur une réponse déjà faite — erreur, limite de débit — et la
+ * rend. Routes publiques du constat : toute réponse, erreurs comprises (vague de correction du lot 1, 10/12/2026).
+ */
+export function sansCacheQr<R extends Response>(reponse: R): R {
   reponse.headers.set('Cache-Control', 'private, no-store')
   return reponse
 }
+
+/** Réponse JSON d'une lecture authentifiée, ou qui porte un secret (preuve, jeton) : jamais en cache. */
+export const reponsePriveeQr = (corps: unknown, status = 200): NextResponse => sansCacheQr(NextResponse.json(corps, { status }))
 
 /** Corps 400 d'une validation refusée (détail Zod : noms de champs et règles, jamais une donnée de la base). */
 export const reponseInvalide = (details: string): NextResponse => NextResponse.json({ error: 'invalide', details }, { status: 400 })
 
 /** Paramètres de requête d'un GET, pour un schéma strict (un paramètre inconnu donne 400). */
 export const parametresQr = (request: NextRequest): Record<string, string> => Object.fromEntries(request.nextUrl.searchParams)
+
+/** Corps JSON lu sous une limite d'octets : trop lourd (413 à rendre), ou la valeur lue (null : vide ou illisible). */
+export type CorpsJsonBorneQr = { trop: true } | { trop: false; corps: unknown }
+
+/**
+ * Corps JSON d'une route publique, jamais lu au-delà de `max` octets. Content-Length annoncé au-delà : refus sans
+ * lecture. Sinon le flux est lu morceau par morceau, octets comptés : un envoi par morceaux (sans Content-Length) qui
+ * dépasse la limite est arrêté au morceau qui la franchit, flux annulé, sans être chargé en entier ; l'annulation peut
+ * être rejetée (flux déjà en erreur, connexion coupée) : le corps reste trop lourd (413, jamais 400). Corps vide, flux
+ * interrompu ou JSON invalide : corps null, que la validation refuse (400), comme request.json().catch(() => null).
+ */
+export async function lireJsonBorneQr(request: Request, max: number): Promise<CorpsJsonBorneQr> {
+  const annonce = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(annonce) && annonce > max) return { trop: true }
+  if (!request.body) return { trop: false, corps: null }
+  const lecteur = request.body.getReader()
+  const decodeur = new TextDecoder()
+  let texte = ''
+  let octets = 0
+  let depasse = false
+  try {
+    for (let morceau = await lecteur.read(); !morceau.done && !depasse; morceau = depasse ? morceau : await lecteur.read()) {
+      octets += morceau.value.byteLength
+      if (octets > max) depasse = true
+      else texte += decodeur.decode(morceau.value, { stream: true })
+    }
+    if (!depasse) return { trop: false, corps: JSON.parse(texte + decodeur.decode()) }
+  } catch {
+    return { trop: false, corps: null }
+  }
+  try {
+    await lecteur.cancel()
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} corps trop lourd : annulation du flux refusée`, { exception: e instanceof Error ? e.name : 'inconnue' })
+  }
+  return { trop: true }
+}
 
 // ── Erreurs de la base → codes publics ───────────────────────────────────────
 
@@ -1641,20 +1683,50 @@ interface LigneEmailGestionnaireSqlQr { gestionnaire_id: string; email: string |
  * (exclu). En cas d'erreur (fonction absente, base indisponible) : aucune ligne, journalisé — le dépôt reste acquis.
  */
 export async function lireGestionnairesDestinatairesQr(coproprieteId: string): Promise<LigneEmailGestionnaireQr[]> {
+  const lecture = await lireGestionnairesDestinatairesOuErreurQr(coproprieteId)
+  return lecture.ok ? lecture.lignes : []
+}
+
+/**
+ * Même lecture, qui distingue une erreur de l'absence de fiche (invitation du syndic au constat, relecture du
+ * 10/12/2026 : jamais d'envoi sans l'exclusion RG-06 bis). Fonction absente (migration du 11/11/2026 non appliquée) :
+ * aucune fiche, repli journalisé une fois, comme pour le dépôt ; toute autre erreur ou exception : { ok: false },
+ * journalisée ici (code et copropriété seulement). Ne lève jamais.
+ */
+export async function lireGestionnairesDestinatairesOuErreurQr(
+  coproprieteId: string,
+): Promise<{ ok: true; lignes: LigneEmailGestionnaireQr[] } | { ok: false }> {
   try {
     const { data, error } = await supabaseAdmin.rpc('signalements_qr_emails_gestionnaires', { p_copropriete: coproprieteId })
     if (error) {
-      if (structureAbsenteQr(error)) journaliserRepliGestionQr('destinataires gestionnaires', error)
-      else logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
-      return []
+      if (!structureAbsenteQr(error)) {
+        logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
+        return { ok: false }
+      }
+      journaliserRepliGestionQr('destinataires gestionnaires', error)
+      return { ok: true, lignes: [] }
     }
-    return ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
+    const lignes = ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
       .filter((l) => typeof l.email === 'string')
       .map((l) => ({ gestionnaireId: l.gestionnaire_id, email: l.email as string, accesOuvert: l.acces_ouvert === true, exclu: l.exclu === true }))
+    return { ok: true, lignes }
   } catch (e) {
     logger.error(`${CONTEXTE} gestionnaires destinataires non lus (exception)`, { copropriete: coproprieteId, message: e instanceof Error ? e.name : 'inconnue' })
-    return []
+    return { ok: false }
   }
+}
+
+/**
+ * Destinataires d'un dépôt, depuis les fiches déjà lues (`lignes`) : (adresses saisies moins RG-06 bis) ∪ gestionnaires
+ * actifs (destinatairesSignalementQr). D9 : le cabinet de la copropriété et son adresse de contact ne sont lus que si
+ * elle n'a aucun destinataire direct ; `repli` dit ce qui a été lu. Même règle pour le dépôt d'un signalement et pour
+ * l'invitation du cabinet à un constat (décision du 10/12/2026). Ne lève jamais.
+ */
+export async function destinatairesDepotQr(
+  copropriete: { id: string; emails_destinataires?: readonly string[] | null }, lignes: readonly LigneEmailGestionnaireQr[],
+): Promise<{ calcul: CalculDestinatairesQr; repli: RepliSansDestinataireQr }> {
+  const repli = aucunDestinataireDirectQr(copropriete, lignes) ? await lireRepliSansDestinataireQr(copropriete.id) : SANS_CABINET_QR
+  return { calcul: destinatairesSignalementQr(copropriete, lignes, repli), repli }
 }
 
 /**

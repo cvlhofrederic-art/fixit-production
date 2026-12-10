@@ -8,8 +8,11 @@
 
 import { chargerModeleConstatDde } from '@/lib/vitfixsignal/constat-dde/modele'
 
-/** Code de l'écran de l'outil (fichier à part : il ne pèse pas sur la page du QR code tant qu'il n'est pas proposé). */
-export const chargerOutilConstatDde = () => import('@/components/vitfixsignal/constat-dde/OutilConstatDdeQr')
+/**
+ * Code de l'écran de l'outil (fichier à part : il ne pèse pas sur la page du QR code tant qu'il n'est pas proposé) :
+ * les écrans Signal'Eau depuis le plan du 09/12/2026 (tâche 12).
+ */
+export const chargerOutilConstatDde = () => import('@/components/vitfixsignal/signaleau/OutilSignalEauQr')
 
 /**
  * Charge d'avance l'écran de l'outil, pdf-lib et le modèle. Vrai si tout est prêt ; faux si un chargement a échoué

@@ -48,8 +48,11 @@ import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
 import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
-import { effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
-import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
+import { constatDdeCommence, effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { annulerLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
+import {
+  AnnulationLienEchoueeQr, ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr,
+} from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
 
 /** Message de la carte « Copropriété » selon l'état de la géolocalisation ; '' pendant la demande au navigateur. */
 function messageAdresse(a: AdresseProposeeEtat, tq: TextesSignalementQr): string {
@@ -100,14 +103,20 @@ export default function AppSignalementQr({
   // Constat dégât des eaux : l'outil est-il ouvert ; un constat est-il resté en cours sur cet appareil.
   const [constatOuvert, setConstatOuvert] = useState(false)
   const [constatEnCours, setConstatEnCours] = useState(false)
+  // Preuve du dernier signalement déposé sur cette page (constat Signal'Eau : lien de l'autre partie, devis). Gardée
+  // après « Faire un autre signalement » ; l'outil l'enregistre avec le constat dès qu'il s'ouvre.
+  const [preuveConstat, setPreuveConstat] = useState<string | null>(null)
+  // Échéance du lien de l'autre partie que « Effacer mes réponses » (carte de reprise) n'a pas pu annuler : dite à l'écran.
+  const [lienNonAnnule, setLienNonAnnule] = useState<string | null>(null)
   const constatPropose = constatDde !== null && langue === 'fr'
   // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
-  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il en reste un
-  // pour ce QR code, la page propose de le reprendre. Aucune autre page du site ne fait cette purge.
+  // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il reste un
+  // constat commencé (origine choisie) pour ce QR code, la page propose de le reprendre — un brouillon qui ne garde que
+  // la preuve de signalement n'en est pas un. Aucune autre page du site ne fait cette purge.
   useEffect(() => {
     purgerConstatDdePerime()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture du stockage de l'appareil, absent au rendu serveur
-    setConstatEnCours(constatPropose && lireBrouillonConstatDde(jeton) !== null)
+    setConstatEnCours(constatPropose && constatDdeCommence(jeton))
   }, [constatPropose, jeton])
 
   const enHaut = () => {
@@ -117,6 +126,20 @@ export default function AppSignalementQr({
     setConfirmation(null)
     setCle((c) => c + 1)
     enHaut()
+  }
+
+  // « Effacer mes réponses » depuis la carte de reprise (arbitrage 39) : un lien de l'autre partie en cours est annulé
+  // au serveur AVANT l'effacement. Un échec (réseau) n'empêche pas l'effacement ; il est dit, avec l'échéance du lien.
+  // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
+  const effacerDepuisLaPage = async (): Promise<boolean> => {
+    const lien = lireBrouillonConstatDde(jeton)?.lien ?? null
+    const annule = lien === null || await annulerLienConstatQr(lien.id, lien.suivi)
+    const complet = effacerConstatDde(jeton)
+    if (complet) {
+      setConstatEnCours(false)
+      setLienNonAnnule(annule || lien === null ? null : lien.expireLe)
+    }
+    return complet
   }
 
   const ouvrirConstat = () => {
@@ -145,8 +168,12 @@ export default function AppSignalementQr({
             cabinetAdresse={constatDde.cabinetAdresse}
             adresseImmeuble={copropriete.adresse}
             logoAffiche={logoAffiche}
+            preuve={preuveConstat}
+            habillage={{ couleurPrincipale: constatDde.couleurPrincipale, couleurAccent: constatDde.couleurAccent }}
+            lienActif={constatDde.lien}
+            devisActif={constatDde.devis}
             retour={confirmation ? 'confirmation' : 'signalement'}
-            onRetour={() => { setConstatOuvert(false); setConstatEnCours(lireBrouillonConstatDde(jeton) !== null); enHaut() }}
+            onRetour={() => { setConstatOuvert(false); setConstatEnCours(constatDdeCommence(jeton)); enHaut() }}
             onEfface={() => setConstatEnCours(false)}
           />
         )}
@@ -182,14 +209,11 @@ export default function AppSignalementQr({
               <RepriseConstatDdeQr
                 className="mb-6"
                 onReprendre={ouvrirConstat}
-                onEffacer={() => {
-                  // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
-                  const complet = effacerConstatDde(jeton)
-                  if (complet) setConstatEnCours(false)
-                  return complet
-                }}
+                onEffacer={effacerDepuisLaPage}
+                lienEnCours={() => Boolean(lireBrouillonConstatDde(jeton)?.lien)}
               />
             )}
+            {lienNonAnnule !== null && <AnnulationLienEchoueeQr echeance={lienNonAnnule} className="mb-6" />}
             <h2 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl">{tq.titre}</h2>
             <p className="mb-5 mt-2 text-base">{remplir(tq.accroche, { copropriete: copropriete.nom })}</p>
             <Carte titre={tq.copropriete} className="mb-6">
@@ -212,7 +236,11 @@ export default function AppSignalementQr({
               adresseProposee={adresse.etat === 'proposee' ? adresse.adresse : ''}
               information={information}
               batiments={copropriete.batiments}
-              onEnvoye={(c) => { setConfirmation(c); enHaut() }}
+              onEnvoye={(c) => {
+                setConfirmation(c)
+                if (c.preuve) setPreuveConstat(c.preuve)
+                enHaut()
+              }}
             />
           </BlocMasquableQr>
         )}

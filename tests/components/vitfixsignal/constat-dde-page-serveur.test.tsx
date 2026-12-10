@@ -31,7 +31,10 @@ vi.mock('@/components/vitfixsignal/AppSignalementQr', () => ({
 }))
 
 const JETON = '0123456789abcdef0123456789abcdef'
-const CONSTAT = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: true }
+const CONSTAT = {
+  cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: true, couleurPrincipale: null, couleurAccent: null, lien: false,
+  devis: true,
+}
 const copro = { id: 'c1', nom: 'Résidence Les Tilleuls', adresse: '12 rue Fictive, 75000 Paris', jeton: JETON, emails_destinataires: [], actif: true, created_at: null, cabinet_id: 'k1' }
 const cabinet = (identifiant: string, langue: string | null = 'fr') => ({ id: 'k1', nom: 'Cabinet Exemple', identifiant, langue })
 
@@ -47,6 +50,15 @@ beforeEach(() => {
 })
 
 describe('page du chemin client', () => {
+  // Revue finale (I2) : l'interrupteur du devis est une variable du serveur, lue avec le réglage. La page doit être
+  // rendue à chaque requête : pré-rendue, elle figerait au build la valeur lue ce jour-là.
+  it('rendue à la requête, jamais pré-rendue : ce que le serveur lit (réglage, interrupteur du devis) est celui du moment', async () => {
+    const page = await import('@/app/(commun)/cabinet/[identifiant]/signalement/[jeton]/page')
+    expect(page.dynamic).toBe('force-dynamic')
+    expect('revalidate' in page).toBe(false)
+    expect('generateStaticParams' in page).toBe(false)
+  })
+
   it('cabinet qui a activé la proposition : le réglage lu est passé au composant, tel quel', async () => {
     simul.lire.mockResolvedValue({ ok: true, copropriete: copro, cabinet: cabinet('cabinet-exemple') })
     simul.lireConstat.mockResolvedValue(CONSTAT)

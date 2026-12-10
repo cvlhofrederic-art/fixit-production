@@ -19,6 +19,7 @@ import {
 import {
   TABLE_CABINETS_QR, codeDepuisErreurSqlQr, journaliserRepliDiffusionQr, structureAbsenteQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
+import { contactSurQr, politiqueSureQr } from '@/lib/vitfixsignal/regles-saisie'
 import type { LangueSignalementQr } from '@/lib/vitfixsignal/types'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
@@ -194,13 +195,8 @@ export interface CabinetDesinscriptionQr {
   politiqueUrl: string | null
 }
 
-/** Politique recopiée dans un href : https et alphabet sûr seulement (même langage que le CHECK de la base). */
-const FORMAT_POLITIQUE = /^https:\/\/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]{4,500}$/
-export const politiqueSureQr = (url: string | null | undefined): string | null => (url && FORMAT_POLITIQUE.test(url) ? url : null)
-
-/** Contact du cabinet affiché : même langage que le CHECK signalements_qr_cabinets_diffusion_contact_format. */
-const FORMAT_CONTACT = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/
-export const contactSurQr = (email: string | null | undefined): string | null => (email && FORMAT_CONTACT.test(email) ? email : null)
+// Politique (href) et contact du cabinet : règles communes avec la page de l'invité du constat (regles-saisie.ts).
+export { contactSurQr, politiqueSureQr }
 
 export const langueDesinscriptionQr = (langue: unknown): LangueSignalementQr => (langue === 'pt' ? 'pt' : 'fr')
 
