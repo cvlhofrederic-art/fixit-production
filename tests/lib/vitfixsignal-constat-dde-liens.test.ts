@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE,
   TAILLE_MAX_REPONSE, creationLienSchema, instantanePourLien, preuveConstatEncoreValide, reponseLienSchema, roleLienAutorise,
-  suiviLienSchema, tailleJsonEnBaseQr,
+  suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { signerPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import { choisirOrigineSignalEau, valeursInitialesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -156,7 +156,6 @@ describe('creationLienSchema : corps de la création d’un lien', () => {
     ['texte de 2 001 caractères', { instantane: { me: 'A', s_adr: 'x'.repeat(2001) } }],
     ['liste de 21 réponses', { instantane: { me: 'A', n_infil_t: Array.from({ length: 21 }, () => 'x') } }],
     ['caractère nul', { instantane: { me: 'A', s_adr: 'rue\u0000Fictive' } }],
-    ['demi-caractère isolé', { instantane: { me: 'A', s_adr: 'rue \ud83d Fictive' } }],
     ['plus de 200 réponses', { instantane: Object.fromEntries([['me', 'A'], ...Array.from({ length: 200 }, (_, i) => [`p${i}`, 'x'])]) }],
   ])('%s : refusé', (_cas, sur) => {
     expect(creationLienSchema.safeParse(corps(sur)).success).toBe(false)
@@ -168,12 +167,33 @@ describe('creationLienSchema : corps de la création d’un lien', () => {
   })
 
   it.each([
-    ['moitié basse en tête', '\ude00 rue'],
-    ['moitié haute en fin', 'rue \ud83d'],
-    ['deux moitiés hautes', '\ud83d\ud83d\ude00'],
-    ['moitié basse de trop après un emoji', '🌳\ude00'],
-  ])('%s : refusé', (_cas, s_adr) => {
-    expect(creationLienSchema.safeParse(corps({ instantane: { me: 'A', s_adr } })).success).toBe(false)
+    ['moitié basse en tête', '\ude00 rue', ' rue'],
+    ['moitié haute en fin', 'rue \ud83d', 'rue '],
+    ['deux moitiés hautes', '\ud83d\ud83d\ude00', '😀'],
+    ['moitié basse de trop après un emoji', '🌳\ude00', '🌳'],
+    ['demi-caractère isolé au milieu', 'rue \ud83d Fictive', 'rue  Fictive'],
+  ])('%s : retiré (caractère invisible de la règle commune), le reste du texte gardé', (_cas, s_adr, attendu) => {
+    const lu = creationLienSchema.safeParse(corps({ instantane: { me: 'A', s_adr } }))
+    expect(lu.success).toBe(true)
+    expect(lu.data?.instantane.s_adr).toBe(attendu)
+    // Ce que la base peut garder dans un jsonb : plus aucune moitié isolée.
+    expect(texteStockableQr(String(lu.data?.instantane.s_adr))).toBe(true)
+  })
+
+  // Vague de correction du lot 1 (10/12/2026) : règle des caractères invisibles de lib/vitfixsignal/regles-saisie.ts.
+  it('caractères invisibles retirés du nom, des textes et des choix ; longueur comptée après le retrait', () => {
+    const ZERO = String.fromCodePoint(0x200b)
+    const INVERSION = String.fromCodePoint(0x202e)
+    const lu = creationLienSchema.safeParse(corps({
+      createurNom: `${INVERSION}Rési${ZERO}dent Exemple`,
+      instantane: { me: 'A', s_adr: `12 rue${ZERO} Fictive`, n_infil_t: [`toi${INVERSION}ture`], a_meme: true },
+    }))
+    expect(lu.success).toBe(true)
+    expect(lu.data?.createurNom).toBe('Résident Exemple')
+    expect(lu.data?.instantane).toEqual({ me: 'A', s_adr: '12 rue Fictive', n_infil_t: ['toiture'], a_meme: true })
+    expect(creationLienSchema.safeParse(corps({ createurNom: `${'n'.repeat(120)}${ZERO}` })).success).toBe(true)
+    expect(creationLienSchema.safeParse(corps({ createurNom: `${ZERO}${INVERSION}` })).success).toBe(false)
+    expect(creationLienSchema.safeParse(corps({ instantane: { me: 'A', s_adr: `${'x'.repeat(2000)}${ZERO}` } })).success).toBe(true)
   })
 })
 

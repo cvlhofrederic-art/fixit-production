@@ -16,13 +16,14 @@
 // 5 par copropriété et 50 pour tout le service, sur 24 heures (vague de correction du lot 1, 10/12/2026 : chaque
 // demande est un e-mail à la société Vitfix), de la plus étroite à la plus large.
 // Rien n'est écrit en base. Journal : jamais le nom, le téléphone, l'adresse ni l'e-mail du résident.
+// Toute réponse, erreurs comprises : Cache-Control private, no-store.
 
 import { type NextRequest } from 'next/server'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
-import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
+import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr, sansCacheQr } from '@/lib/vitfixsignal/serveur'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
 import { demandeDevisSchema } from '@/lib/vitfixsignal/constat-dde/devis'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
@@ -62,7 +63,7 @@ async function sousLesPlafonds(preuve: { signalementId: string; coproprieteId: s
   return true
 }
 
-export async function POST(request: NextRequest) {
+async function demander(request: NextRequest): Promise<Response> {
   try {
     const ip = ipDebitConstatQr(request)
     if (!(await checkRateLimit(`qr_constat_devis_ip_${ip}`, DEMANDES_PAR_IP, FENETRE_IP_MS))) return rateLimitResponse()
@@ -99,4 +100,8 @@ export async function POST(request: NextRequest) {
     logger.error(`${CONTEXTE} demande de devis (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
     return reponseErreur('serveur', 500)
   }
+}
+
+export async function POST(request: NextRequest) {
+  return sansCacheQr(await demander(request))
 }

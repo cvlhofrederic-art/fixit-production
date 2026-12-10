@@ -5,16 +5,12 @@
 // juridique du 07/12/2026, R7) : proposer le constat ; montrer son logo sur la PAGE du constat (jamais sur le
 // document). L'adresse du cabinet, inscrite avec son nom dans la rubrique « syndic » du constat, est exigée pour activer.
 // Module sans dépendance serveur : importé par la route, par la page publique et par l'écran de réglage.
+// L'adresse tient sur une ligne, dans le navigateur, dans la route et dans la base : règle commune de regles-saisie.ts.
+
+import { UNE_LIGNE_SANS_CONTROLE_QR } from '@/lib/vitfixsignal/regles-saisie'
 
 export const ADRESSE_CONSTAT_DDE_MIN = 10
 export const ADRESSE_CONSTAT_DDE_MAX = 200
-/**
- * Aucun caractère de contrôle ni séparateur de ligne ou de paragraphe Unicode (U+2028, U+2029 : correction du
- * 08/12/2026) : l'adresse tient sur une ligne, dans le navigateur, dans la route et dans la base. M\u00eame r\u00e8gle pour le nom
- * du r\u00e9sident montr\u00e9 \u00e0 l'invit\u00e9 d'un lien du constat (liens.ts).
- */
-export const UNE_LIGNE_SANS_CONTROLE_QR = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/
-
 /** Colonnes du réglage sur signalements_qr_cabinets ; absentes tant que la migration 20261207d manque. */
 export const COLONNES_CONSTAT_DDE_QR = 'constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'
 /**

@@ -429,3 +429,80 @@ describe('POST …/constat/devis : envoi refusé, base en panne ou incomplète',
     expect(replis[0][1]).toEqual({ migration: MIGRATION_CONSTAT_DDE_QR, code: '42703' })
   })
 })
+
+describe('POST …/constat/devis : saisie, preuve et cache (vague de correction du lot 1)', () => {
+  const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad\u3164]/
+  const PRIVE = 'private, no-store'
+
+  it('caractères invisibles retirés de tous les champs : ni dans l’objet ni dans le corps de l’e-mail', async () => {
+    const res = await demander(corps({
+      nom: 'Rési\u202edent\u200b Exemple', telephone: '06\u200b 00 00 00 00', adresse: '12 rue Fictive,\u2066 75000 Pa\u202eris\u2069',
+      dommages: 'Plafond de la cuisine\u200d taché\ufeff.', assureur: 'Assurance\u00ad Exemple', contrat: 'CT-\u200b0042',
+    }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    expect(message.subject).toBe('Demande de devis – dégât des eaux – Paris')
+    expect(message.subject).not.toMatch(INVISIBLE)
+    expect(message.html).not.toMatch(INVISIBLE)
+    for (const valeur of [NOM, TEL, '12 rue Fictive, 75000 Paris', DOMMAGES, ASSUREUR, CONTRAT]) expect(message.html).toContain(valeur)
+  })
+
+  it.each([
+    ['nom', { nom: '\u200b\u202e' }],
+    ['téléphone', { telephone: ' \ufeff ' }],
+    ['adresse', { adresse: '\u200b\u202e' }],
+    ['dommages', { dommages: '\u2066\u2069' }],
+  ])('champ obligatoire fait de ces seuls caractères (%s) → 400 invalide, rien lu ni envoyé', async (_cas, sur) => {
+    const res = await demander(corps(sur))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('champ facultatif fait de ces seuls caractères : absent, la demande part', async () => {
+    const res = await demander(corps({ assureur: '\u200b', contrat: ' \u202e ' }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    expect(message.html).not.toContain('Assureur')
+    expect(message.html).not.toContain('N° de contrat')
+  })
+
+  it('longueur comptée après le retrait : 120 caractères visibles et un invisible → 201', async () => {
+    expect((await demander(corps({ nom: `${'n'.repeat(120)}\u200b` }))).status).toBe(201)
+  })
+
+  it('signalement au statut « annulee » → 403 preuve_invalide, rien envoyé, aucun plafond entamé', async () => {
+    baseQr.table('signalements_qr')[0].statut = 'annulee'
+    const res = await demander()
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+    expect(simulQr.lots).toEqual([])
+    expect(limiteur.appels.map((a) => a.cle)).toEqual([`${CLE_IP}203.0.113.7`])
+  })
+
+  it.each(['en_attente', 'en_cours', 'terminee'])('signalement au statut « %s » → 201', async (statut) => {
+    baseQr.table('signalements_qr')[0].statut = statut
+    expect((await demander()).status).toBe(201)
+  })
+
+  const CAS: ReadonlyArray<readonly [string, number, () => Promise<Response>]> = [
+    ['demande envoyée', 201, () => demander()],
+    ['corps invalide', 400, () => demander(corps({ nom: '' }))],
+    ['preuve invalide', 403, () => demander(corps({ preuve: 'pas-une-preuve' }))],
+    ['corps trop lourd', 413, () => POST(new NextRequest(`https://vitfix.io${CHEMIN}`, {
+      method: 'POST', headers: { 'content-length': String(17 * 1024) }, body: '{}',
+    }))],
+    ['limite par adresse IP', 429, () => { limiteur.comptes.set(`${CLE_IP}203.0.113.7`, 3); return demander() }],
+    ['plafond du signalement', 429, () => { limiteur.comptes.set(`${CLE_SIGNALEMENT}${SIG}`, 2); return demander() }],
+    ['plafond global', 429, () => { limiteur.comptes.set(CLE_GLOBALE, 50); return demander() }],
+    ['base en panne', 500, () => { baseQr.etat.erreursPonctuelles.signalements_qr = { code: 'XX000', message: 'panne simulée' }; return demander() }],
+    ['envoi refusé', 502, () => { simulQr.resultatsLots = [{ sent: 0, failed: 1, errors: ['refus simulé'] }]; return demander() }],
+  ]
+
+  it.each(CAS)('aucune réponse en cache — %s (%i) : Cache-Control private, no-store', async (_cas, statut, appeler) => {
+    const res = await appeler()
+    expect(res.status).toBe(statut)
+    expect(res.headers.get('Cache-Control')).toBe(PRIVE)
+  })
+})

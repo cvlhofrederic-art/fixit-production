@@ -1425,7 +1425,8 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
   it.each([
     ['répondue (double appui, deux onglets)', 409, 'utilise', () => { Object.assign(ligneLien(), { repondu_le: new Date().toISOString(), reponse: { valeurs: { b_nom: 'Premier' }, signature: SIGNATURE } }) }],
     ['annulée', 410, 'annule', () => { ligneLien().annule_le = new Date().toISOString() }],
-    ['expirée', 410, 'expire', () => { ligneLien().expire_le = ilYA(1) }],
+    // Une seconde, pas une milliseconde : l'instant « maintenant » de la route est pris avant cette écriture.
+    ['expirée', 410, 'expire', () => { ligneLien().expire_le = ilYA(1000) }],
   ])('ligne %s entre la lecture et l’écriture : rien écrit, ligne relue → %s %s', async (_cas, status, statut, poser) => {
     const jeton = await creerLien()
     baseQr.etat.lectures = []
@@ -1937,5 +1938,124 @@ describe('POST /api/vitfixsignal/constat/suivi : annulation du lien (tâche 6)',
     for (const action of ['lire', 'reprise', 'annuler']) await suivreLien(lien, action)
     const texte = texteJournalServeurQr()
     for (const secret of [lien.suivi, await empreinte(lien.suivi), lien.jeton, VALEURS_B.b_nom, SIGNATURE.slice(-24)]) expect(texte).not.toContain(secret)
+  })
+})
+
+describe('saisie : caractères invisibles retirés (vague de correction du lot 1)', () => {
+  const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad\u3164]/
+
+  it('nom du résident : invisibles retirés avant d’être gardé, puis montré à l’invité', async () => {
+    const jeton = await creerLien(corps({ createurNom: '\u202eRési\u200bdent Exemple\ufeff' }))
+    expect(ligneLien().createur_nom).toBe('Résident Exemple')
+    expect((await (await lireLien(jeton)).json()).createurNom).toBe('Résident Exemple')
+  })
+
+  it('nom fait de ces seuls caractères → 400 invalide, rien lu ni écrit', async () => {
+    baseQr.etat.lectures = []
+    const res = await creer(corps({ createurNom: ' \u200b\u202e\ufeff ' }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalide')
+    expect(baseQr.etat.lectures).toEqual([])
+    expect(lignes()).toEqual([])
+  })
+
+  it('longueur comptée après le retrait : 120 caractères visibles et des invisibles → 201 ; 121 visibles → 400', async () => {
+    expect((await creer(corps({ createurNom: `${'n'.repeat(60)}\u200b${'n'.repeat(60)}\u202e` }))).status).toBe(201)
+    expect(ligneLien().createur_nom).toBe('n'.repeat(120))
+    expect((await creer(corps({ createurNom: 'n'.repeat(121) }))).status).toBe(400)
+  })
+
+  it('réponses du résident (instantané) : textes et choix sans invisibles en base et chez l’invité', async () => {
+    const jeton = await creerLien(corps({
+      instantane: { ...INSTANTANE, s_adr: '12 rue\u202e Fictive\u200b', n_infil_t: ['toi\u200bture', 'facade\u2066'] },
+    }))
+    const garde = ligneLien().instantane as Record<string, unknown>
+    expect(garde.s_adr).toBe('12 rue Fictive')
+    expect(garde.n_infil_t).toEqual(['toiture', 'facade'])
+    expect(JSON.stringify(garde)).not.toMatch(INVISIBLE)
+    expect(JSON.stringify(await (await lireLien(jeton)).json())).not.toMatch(INVISIBLE)
+  })
+
+  it('réponse de l’invité : textes sans invisibles en base, puis chez le résident ; la signature n’est pas touchée', async () => {
+    const lien = await creerLienRendu()
+    expect((await repondre(lien.jeton, reponseB({ valeurs: { ...VALEURS_B, b_nom: 'Voi\u202esin\u200b Exemple' } }))).status).toBe(201)
+    const garde = ligneLien().reponse as { valeurs: Record<string, unknown>; signature: string }
+    expect(garde.valeurs.b_nom).toBe('Voisin Exemple')
+    expect(garde.signature).toBe(SIGNATURE)
+    const suivi = await (await suivreLien(lien, 'lire')).json()
+    expect(suivi.reponse.valeurs.b_nom).toBe('Voisin Exemple')
+  })
+
+  it('invitation du syndic : le nom écrit dans l’e-mail est sans invisibles, et présenté comme déclaré par le résident', async () => {
+    const res = await creer(corps({ role: 'syndic', createurNom: 'Rési\u202edent\u200b Exemple', instantane: { ...INSTANTANE, origin: 'communes' } }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    expect(message.html).not.toMatch(INVISIBLE)
+    expect(message.html).toContain('Nom déclaré par le résident')
+    expect(message.html).toContain('Résident Exemple')
+  })
+})
+
+describe('preuve d’un signalement annulé (vague de correction du lot 1)', () => {
+  const signalement = () => baseQr.table('signalements_qr')[0]
+
+  it('signalement au statut « annulee » → 403 preuve_invalide, rien écrit, aucun plafond entamé', async () => {
+    signalement().statut = 'annulee'
+    const res = await creer()
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'preuve_invalide' })
+    expect(lignes()).toEqual([])
+    expect(baseQr.etat.lectures.filter((l) => l.table === TABLE)).toEqual([])
+    expect(simulQr.limites).toEqual(['qr_constat_lien_203.0.113.7'])
+  })
+
+  it.each(['en_attente', 'acceptee', 'en_cours', 'terminee'])('signalement au statut « %s » → 201', async (statut) => {
+    signalement().statut = statut
+    expect((await creer()).status).toBe(201)
+  })
+
+  it('le statut est lu avec le signalement, en une requête', async () => {
+    baseQr.etat.lectures = []
+    await creer()
+    const lectures = baseQr.etat.lectures.filter((l) => l.table === 'signalements_qr')
+    expect(lectures).toHaveLength(1)
+    expect(lectures[0].colonnes).toBe('id, copropriete_id, statut')
+  })
+
+  it('le résident garde le suivi d’un lien créé avant l’annulation du signalement', async () => {
+    const lien = await creerLienRendu()
+    signalement().statut = 'annulee'
+    expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'en_attente' } })
+  })
+})
+
+describe('POST …/constat/liens : aucune réponse en cache, erreurs comprises (vague de correction du lot 1)', () => {
+  const PRIVE = 'private, no-store'
+  const CAS: ReadonlyArray<readonly [string, number, () => Promise<Response>]> = [
+    ['création', 201, () => creer()],
+    ['corps invalide', 400, () => creer({ preuve })],
+    ['rôle refusé', 400, () => creer(corps({ role: 'syndic' }))],
+    ['preuve invalide', 403, () => creer(corps({ preuve: 'x' }))],
+    ['lien éteint au cabinet', 403, () => { cabinet().constat_dde_lien_active_le = null; return creer() }],
+    ['trois liens déjà créés', 409, () => { baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2), lienExistant(SIG, 3)); return creer() }],
+    ['corps trop lourd', 413, () => POST(new NextRequest('https://vitfix.io/api/vitfixsignal/constat/liens', {
+      method: 'POST', headers: { 'content-length': String(65 * 1024) }, body: '{}',
+    }))],
+    ['limite par adresse IP', 429, () => { simulQr.refuser = ['qr_constat_lien_']; return creer() }],
+    ['plafond global', 429, () => { simulQr.refuser = ['qr_constat_liens_global']; return creer() }],
+    ['base en panne', 500, () => { baseQr.etat.erreursPonctuelles.signalements_qr = { code: 'XX000', message: 'panne simulée' }; return creer() }],
+  ]
+
+  it.each(CAS)('%s (%i) : Cache-Control private, no-store', async (_cas, statut, appeler) => {
+    const res = await appeler()
+    expect(res.status).toBe(statut)
+    expect(res.headers.get('Cache-Control')).toBe(PRIVE)
+  })
+
+  it('exception inattendue → 500, private, no-store', async () => {
+    vi.mocked(checkRateLimit).mockRejectedValueOnce(new Error('limiteur en panne'))
+    const res = await creer()
+    expect(res.status).toBe(500)
+    expect(res.headers.get('Cache-Control')).toBe(PRIVE)
   })
 })

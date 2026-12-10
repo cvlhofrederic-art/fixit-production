@@ -13,7 +13,7 @@
 
 import { z } from 'zod'
 import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
-import { UNE_LIGNE_SANS_CONTROLE_QR } from '@/lib/vitfixsignal/constat-dde/reglage'
+import { UNE_LIGNE_SANS_CONTROLE_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 import { partieAutre, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Qui peut être invité à remplir l'autre partie. */
@@ -135,7 +135,14 @@ export function tailleJsonEnBaseQr(valeur: unknown): number {
 }
 
 // ── Schémas des corps ──
-const texteReponseSchema = (max: number) => z.string().max(max).refine(texteStockableQr, { message: 'caractère refusé' })
+/**
+ * Texte saisi par le résident ou par l'invité : ses caractères invisibles (regles-saisie.ts) sont retirés AVANT les
+ * contrôles de `regle` (longueur comprise) ; c'est le texte nettoyé qui est gardé, montré et envoyé (vague de correction
+ * du lot 1, 10/12/2026). Une valeur qui n'est pas un texte est refusée.
+ */
+export const texteSansInvisiblesQr = <T extends z.ZodType<string, string>>(regle: T) => z.string().transform(retirerInvisiblesQr).pipe(regle)
+
+const texteReponseSchema = (max: number) => texteSansInvisiblesQr(z.string().max(max).refine(texteStockableQr, { message: 'caractère refusé' }))
 
 /** Réponses du constat : texte, case cochée, ou liste des réponses d'un champ à plusieurs choix ; ni signature ni photo. */
 const valeursSignalEauSchema = z.record(
@@ -147,14 +154,15 @@ const valeursSignalEauSchema = z.record(
 
 /**
  * Création d'un lien (POST /api/vitfixsignal/constat/liens). `partie` : la partie invitée, forcément l'autre que celle
- * du résident (partieAutre de l'instantané) ; `createurNom` : nom du résident montré à l'invité, une ligne.
+ * du résident (partieAutre de l'instantané) ; `createurNom` : nom du résident montré à l'invité, une ligne. Textes
+ * (nom, réponses) gardés sans leurs caractères invisibles.
  */
 export const creationLienSchema = z.strictObject({
   preuve: z.string().max(PREUVE_LONGUEUR_MAX),
   role: z.enum(ROLES_LIEN_CONSTAT),
   partie: z.enum(PARTIES_SIGNALEAU),
-  createurNom: z.string().trim().min(1).max(CREATEUR_NOM_MAX)
-    .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }),
+  createurNom: texteSansInvisiblesQr(z.string().trim().min(1).max(CREATEUR_NOM_MAX)
+    .refine((v) => UNE_LIGNE_SANS_CONTROLE_QR.test(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' })),
   instantane: valeursSignalEauSchema,
 }).superRefine((v, ctx) => {
   if (v.partie !== partieAutre(v.instantane)) {

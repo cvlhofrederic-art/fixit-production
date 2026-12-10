@@ -56,7 +56,7 @@ import { checkRateLimit } from '@/lib/rate-limit'
 import { randomHex } from '@/lib/crypto-compat'
 import {
   TABLE_CABINETS_QR, TABLE_COPROPRIETES_QR, TABLE_SIGNALEMENTS_QR, destinatairesDepotQr, journaliserRepliGestionQr,
-  lireGestionnairesDestinatairesOuErreurQr, structureAbsenteQr, type ErreurBase,
+  lireGestionnairesDestinatairesOuErreurQr, sansCacheQr, structureAbsenteQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
 import { empreinteJetonQr } from '@/lib/vitfixsignal/serveur-acces'
 import { origineLiensQr } from '@/lib/vitfixsignal/serveur-gestion'
@@ -65,7 +65,7 @@ import { identifiantCabinetLienValideQr } from '@/lib/vitfixsignal/diffusion-lie
 import { adresseDestinataireDiffusionValideQr } from '@/lib/vitfixsignal/email'
 import { envoyerInvitationSyndicConstatQr } from '@/lib/vitfixsignal/email-constat'
 import { emailCanoniqueQr } from '@/lib/vitfixsignal/gestionnaires'
-import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
+import { numeroSignalementQr, type StatutSignalementQr } from '@/lib/vitfixsignal/types'
 import { lireMetaLogoCabinetQr } from '@/lib/vitfixsignal/serveur-logo'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import {
@@ -156,6 +156,9 @@ const reglageProposeConstat = (reglage: ReglageConstatDdeQr | null | undefined):
 const reglageProposeLien = (reglage: ReglageConstatDdeQr | null | undefined): reglage is ReglageConstatDdeQr =>
   reglageProposeConstat(reglage) && reglage.lien
 
+/** Signalement classé sans suite par le cabinet : sa preuve n'ouvre plus ni lien ni demande de devis. */
+const STATUT_SIGNALEMENT_ANNULE: StatutSignalementQr = 'annulee'
+
 /** Ce qu'une preuve vérifiée ouvre : le constat est-il proposé pour son signalement ? */
 export type ConstatOuvertParPreuveQr =
   | { ok: true; cabinetId: string; reglage: ReglageConstatDdeQr; copropriete: Record<string, unknown> }
@@ -163,8 +166,9 @@ export type ConstatOuvertParPreuveQr =
 
 /**
  * Contrôle commun aux routes qu'ouvre une preuve DÉJÀ VÉRIFIÉE (verifierPreuveConstatQr) : lien de l'autre partie
- * (tâche 3) et demande de devis (tâche 7, décision du 10/12/2026). Le signalement de la preuve existe et appartient à sa
- * copropriété, sinon preuve_invalide ; la copropriété est servie (cabinetDeCoproprieteServie) et le réglage de son
+ * (tâche 3) et demande de devis (tâche 7, décision du 10/12/2026). Le signalement de la preuve existe, appartient à sa
+ * copropriété et n'est pas classé sans suite (statut « annulee » : sa preuve n'ouvre plus rien, vague de correction
+ * du lot 1), sinon preuve_invalide ; la copropriété est servie (cabinetDeCoproprieteServie) et le réglage de son
  * cabinet propose le constat (reglageProposeConstat), sinon inactif (l'appelant choisit sa réponse). Rend le réglage
  * lu, pour qu'un appelant applique sa règle en plus (le lien : reglageProposeLien). Copropriété lue une fois, avec
  * `colonnesEnPlus` (noms écrits dans le code, jamais une saisie), rendues dans `copropriete`.
@@ -180,9 +184,10 @@ export async function constatOuvertParPreuveQr(
   }
   const inactif: ConstatOuvertParPreuveQr = { ok: false, erreur: 'inactif' }
 
-  const signalement = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('id, copropriete_id').eq('id', preuve.signalementId).maybeSingle()
+  const signalement = await supabaseAdmin.from(TABLE_SIGNALEMENTS_QR).select('id, copropriete_id, statut').eq('id', preuve.signalementId).maybeSingle()
   if (signalement.error) return enPanne('lecture du signalement', signalement.error)
-  if ((signalement.data as { copropriete_id?: unknown } | null)?.copropriete_id !== preuve.coproprieteId) return { ok: false, erreur: 'preuve_invalide' }
+  const depose = signalement.data as { copropriete_id?: unknown; statut?: unknown } | null
+  if (depose?.copropriete_id !== preuve.coproprieteId || depose.statut === STATUT_SIGNALEMENT_ANNULE) return { ok: false, erreur: 'preuve_invalide' }
 
   const colonnes = ['id, cabinet_id, actif', colonnesEnPlus].filter(Boolean).join(', ')
   const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select(colonnes).eq('id', preuve.coproprieteId).maybeSingle()
@@ -583,8 +588,7 @@ export type ReponseLienResultatQr = 'ok' | LienFiniQr | LienIndisponibleQr | 'tr
  * ailleurs.
  */
 export function entetesInviteLienQr<R extends Response>(reponse: R): R {
-  reponse.headers.set('Cache-Control', 'private, no-store')
-  reponse.headers.set('Referrer-Policy', 'no-referrer')
+  sansCacheQr(reponse).headers.set('Referrer-Policy', 'no-referrer')
   return reponse
 }
 

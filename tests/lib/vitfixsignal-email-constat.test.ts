@@ -2,8 +2,11 @@
 //
 // Constat Signal'Eau (plan du 09/12/2026, tâche 4) : invitation du syndic par e-mail, quand la fuite vient des parties
 // communes. L'e-mail nomme le cabinet, la copropriété, le numéro du signalement et le résident, donne le lien et sa date
-// d'expiration (jj/mm/aaaa, heure de Paris), et dit que le syndic remplit la partie B au nom du syndicat des
-// copropriétaires et signe. Rien d'autre : aucune réponse du constat. Valeurs échappées, cadre commun des e-mails.
+// d'expiration (jj/mm/aaaa, heure de Paris), et dit que le destinataire est invité à remplir la partie B au nom du
+// syndicat des copropriétaires et à signer. Rien d'autre : aucune réponse du constat. Valeurs échappées, cadre commun.
+// Vague de correction du lot 1 (10/12/2026) : le nom du résident, que personne n'a vérifié, est présenté comme « nom
+// déclaré par le résident » ; les caractères invisibles (règle de lib/vitfixsignal/regles-saisie.ts) sont retirés de ce
+// que le résident a saisi, dans l'objet comme dans le corps. Dans ce fichier, ils sont tous écrits en \uXXXX.
 // Relecture du 10/12/2026 : vouvoiement (« Madame, Monsieur, », « Vous êtes invité… », formule de politesse finale),
 // « l'envoie à <cabinet>, qui gère l'immeuble » : le cabinet n'est jamais appelé « syndic » (il peut être administrateur
 // provisoire ; même règle que tests/lib/vitfixsignal-constat-dde-textes.test.ts).
@@ -73,7 +76,8 @@ describe('templateInvitationSyndicConstatQr', () => {
     const texte = texteVisible(templateInvitationSyndicConstatQr(parametres()).html)
     const corps = [
       'Madame, Monsieur,',
-      'Résident Exemple a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° QR-0042 (copropriété Résidence Test) et l’envoie à Cabinet Exemple, qui gère l’immeuble.',
+      'Un résident a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° QR-0042 (copropriété Résidence Test) et l’envoie à Cabinet Exemple, qui gère l’immeuble.',
+      'Nom déclaré par le résident : Résident Exemple.',
       'La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.',
       'Remplir la partie B',
       'Ce lien expire le 09/01/2027.',
@@ -114,6 +118,19 @@ describe('templateInvitationSyndicConstatQr', () => {
     }
     const { html } = templateInvitationSyndicConstatQr(parametres({ lien: 'https://vitfix.io/x/constat/a/?b=1&c="d"' }))
     expect(html).toContain('href="https://vitfix.io/x/constat/a/?b=1&amp;c=&quot;d&quot;"')
+  })
+
+  it('le nom du résident n’est jamais donné comme un fait : il suit « Nom déclaré par le résident », et ne commence aucune phrase', () => {
+    const texte = texteVisible(templateInvitationSyndicConstatQr(parametres({ createurNom: 'Le gardien de l’immeuble' })).html)
+    expect(texte).toContain('Nom déclaré par le résident : Le gardien de l’immeuble.')
+    expect(texte.split('Le gardien de l’immeuble')).toHaveLength(2)
+    expect(texte).not.toContain('Le gardien de l’immeuble a rempli')
+  })
+
+  it('caractères invisibles du nom déclaré : retirés du corps', () => {
+    const { html, subject } = templateInvitationSyndicConstatQr(parametres({ createurNom: '\u202eRési\u200bdent Exemple\ufeff' }))
+    expect(texteVisible(html)).toContain('Nom déclaré par le résident : Résident Exemple.')
+    for (const texte of [html, subject]) expect(texte).not.toMatch(/\p{Cf}/u)
   })
 
   it('rien d’autre que ce qui est demandé : ni réponse du constat, ni adresse, ni téléphone, ni remerciement', () => {
@@ -205,7 +222,7 @@ describe('lieuDemandeDevisQr : ville ou adresse de l’objet', () => {
   })
 
   it('sur une ligne : sauts de ligne, tabulations et caractères de contrôle deviennent une espace (aucune injection d’en-tête)', () => {
-    const lieu = lieuDemandeDevisQr('12 rue Fictive\r\nBcc: espion@exemple.test \t\u0007Bâtiment B')
+    const lieu = lieuDemandeDevisQr('12 rue Fictive\r\nBcc: espion@exemple.test\u2028\t\u0007Bâtiment B')
     expect(lieu).toBe('12 rue Fictive Bcc: espion@exemple.test Bâtiment B')
     const { subject } = templateDemandeDevisQr(devis({ adresse: '12 rue Fictive\r\nBcc: espion@exemple.test' }))
     expect(subject).toBe('Demande de devis – dégât des eaux – 12 rue Fictive Bcc: espion@exemple.test')
@@ -213,13 +230,13 @@ describe('lieuDemandeDevisQr : ville ou adresse de l’objet', () => {
   })
 
   it('caractères de format (catégorie Unicode Cf) retirés : inversion bidirectionnelle, espace et liant sans chasse, BOM, isolats', () => {
-    expect(lieuDemandeDevisQr('12 rue Fictive, 75000 Pa‮ris​')).toBe('Paris')
-    expect(lieuDemandeDevisQr('﻿Résidence⁦ Les‍ Pins⁩­')).toBe('Résidence Les Pins')
-    const { subject } = templateDemandeDevisQr(devis({ adresse: '12 rue Fictive, 75000 ‮sira‬P' }))
+    expect(lieuDemandeDevisQr('12 rue Fictive, 75000 Pa\u202eris\u200b')).toBe('Paris')
+    expect(lieuDemandeDevisQr('\ufeffRésidence\u2066 Les\u200d Pins\u2069\u00ad')).toBe('Résidence Les Pins')
+    const { subject } = templateDemandeDevisQr(devis({ adresse: '12 rue Fictive, 75000 \u202esira\u202cP' }))
     expect(subject).toBe('Demande de devis – dégât des eaux – siraP')
     expect(subject).not.toMatch(/\p{Cf}/u)
-    // Adresse faite de ces seuls caractères (le schéma l'accepte : trim ne les retire pas) : objet sans lieu.
-    expect(templateDemandeDevisQr(devis({ adresse: '​‮' })).subject).toBe('Demande de devis – dégât des eaux')
+    // Adresse faite de ces seuls caractères (le schéma de la route la refuse ; le gabarit, lui, ne lève pas) : objet sans lieu.
+    expect(templateDemandeDevisQr(devis({ adresse: '\u200b\u202e' })).subject).toBe('Demande de devis – dégât des eaux')
   })
 
   it('adresse longue : coupée à la fin d’un mot, « … » ajouté, 80 caractères au plus', () => {
@@ -245,6 +262,19 @@ describe('lieuDemandeDevisQr : ville ou adresse de l’objet', () => {
 })
 
 describe('templateDemandeDevisQr', () => {
+  it('caractères invisibles retirés de chaque champ du résident, dans l’objet comme dans le corps', () => {
+    const { subject, html } = templateDemandeDevisQr(devis({
+      nom: 'Rési\u202edent\u200b Exemple', telephone: '06\u200b 00 00 00 00', adresse: '12 rue Fictive,\u2066 75000 Pa\u202eris\u2069',
+      dommages: 'Plafond\u200d taché\ufeff.', assureur: 'Assurance\u00ad Exemple', contrat: 'CT-\u200b0042', email: 'resident@exemple.test',
+    }))
+    expect(subject).toBe('Demande de devis – dégât des eaux – Paris')
+    const texte = texteVisible(html)
+    for (const ligne of ['Nom Résident Exemple', 'Téléphone 06 00 00 00 00', 'Adresse 12 rue Fictive, 75000 Paris', 'Assureur Assurance Exemple', 'N° de contrat CT-0042', 'Plafond taché.']) {
+      expect(texte).toContain(ligne)
+    }
+    for (const sortie of [subject, html]) expect(sortie).not.toMatch(/[\p{Cf}\u3164]/u)
+  })
+
   it('objet : « Demande de devis – dégât des eaux – <ville> »', () => {
     expect(templateDemandeDevisQr(devis()).subject).toBe('Demande de devis – dégât des eaux – Paris')
   })

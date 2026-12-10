@@ -13,13 +13,14 @@
 // le service) | plafond_syndic (cinq invitations du syndic par copropriété sur une heure glissante, 20 par cabinet et
 // par heure) · 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré).
 // Limite : 5 créations par adresse IP (préfixe /64 en IPv6) et par 10 minutes, contrôlée avant toute lecture du corps.
+// Toute réponse, erreurs comprises : Cache-Control private, no-store.
 
 import { type NextRequest } from 'next/server'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { ipDebitConstatQr } from '@/lib/vitfixsignal/constat-dde/cle-ip'
-import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr } from '@/lib/vitfixsignal/serveur'
+import { lireJsonBorneQr, reponseErreur, reponseInvalide, reponsePriveeQr, sansCacheQr } from '@/lib/vitfixsignal/serveur'
 import { creationLienSchema } from '@/lib/vitfixsignal/constat-dde/liens'
 import { creerLienConstatQr, type ErreurCreationLienQr } from '@/lib/vitfixsignal/constat-dde/serveur-liens'
 
@@ -47,7 +48,7 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
   envoi_impossible: 502,
 }
 
-export async function POST(request: NextRequest) {
+async function creer(request: NextRequest): Promise<Response> {
   try {
     const ip = ipDebitConstatQr(request)
     if (!(await checkRateLimit(`qr_constat_lien_${ip}`, CREATIONS_PAR_IP, FENETRE_CREATIONS_MS))) return rateLimitResponse()
@@ -64,4 +65,8 @@ export async function POST(request: NextRequest) {
     logger.error(`${CONTEXTE} création d’un lien du constat (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
     return reponseErreur('serveur', 500)
   }
+}
+
+export async function POST(request: NextRequest) {
+  return sansCacheQr(await creer(request))
 }

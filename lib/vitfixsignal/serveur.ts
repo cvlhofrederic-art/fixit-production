@@ -231,12 +231,17 @@ export const reponseErreur = (code: string, status: number): NextResponse => Nex
 export const reponseErreurBase = (erreur: { code?: string } | null | undefined): NextResponse =>
   (baseAbsente(erreur) ? reponseErreur('base_absente', 503) : reponseErreur('serveur', 500))
 
-/** Réponse JSON d'une lecture authentifiée : jamais en cache (ni navigateur, ni Cloudflare). */
-export function reponsePriveeQr(corps: unknown, status = 200): NextResponse {
-  const reponse = NextResponse.json(corps, { status })
+/**
+ * Pose « jamais en cache » (ni navigateur, ni Cloudflare) sur une réponse déjà faite — erreur, limite de débit — et la
+ * rend. Routes publiques du constat : toute réponse, erreurs comprises (vague de correction du lot 1, 10/12/2026).
+ */
+export function sansCacheQr<R extends Response>(reponse: R): R {
   reponse.headers.set('Cache-Control', 'private, no-store')
   return reponse
 }
+
+/** Réponse JSON d'une lecture authentifiée, ou qui porte un secret (preuve, jeton) : jamais en cache. */
+export const reponsePriveeQr = (corps: unknown, status = 200): NextResponse => sansCacheQr(NextResponse.json(corps, { status }))
 
 /** Corps 400 d'une validation refusée (détail Zod : noms de champs et règles, jamais une donnée de la base). */
 export const reponseInvalide = (details: string): NextResponse => NextResponse.json({ error: 'invalide', details }, { status: 400 })
@@ -250,7 +255,8 @@ export type CorpsJsonBorneQr = { trop: true } | { trop: false; corps: unknown }
 /**
  * Corps JSON d'une route publique, jamais lu au-delà de `max` octets. Content-Length annoncé au-delà : refus sans
  * lecture. Sinon le flux est lu morceau par morceau, octets comptés : un envoi par morceaux (sans Content-Length) qui
- * dépasse la limite est arrêté au morceau qui la franchit, flux annulé, sans être chargé en entier. Corps vide, flux
+ * dépasse la limite est arrêté au morceau qui la franchit, flux annulé, sans être chargé en entier ; l'annulation peut
+ * être rejetée (flux déjà en erreur, connexion coupée) : le corps reste trop lourd (413, jamais 400). Corps vide, flux
  * interrompu ou JSON invalide : corps null, que la validation refuse (400), comme request.json().catch(() => null).
  */
 export async function lireJsonBorneQr(request: Request, max: number): Promise<CorpsJsonBorneQr> {
@@ -261,19 +267,23 @@ export async function lireJsonBorneQr(request: Request, max: number): Promise<Co
   const decodeur = new TextDecoder()
   let texte = ''
   let octets = 0
+  let depasse = false
   try {
-    for (let morceau = await lecteur.read(); !morceau.done; morceau = await lecteur.read()) {
+    for (let morceau = await lecteur.read(); !morceau.done && !depasse; morceau = depasse ? morceau : await lecteur.read()) {
       octets += morceau.value.byteLength
-      if (octets > max) {
-        await lecteur.cancel()
-        return { trop: true }
-      }
-      texte += decodeur.decode(morceau.value, { stream: true })
+      if (octets > max) depasse = true
+      else texte += decodeur.decode(morceau.value, { stream: true })
     }
-    return { trop: false, corps: JSON.parse(texte + decodeur.decode()) }
+    if (!depasse) return { trop: false, corps: JSON.parse(texte + decodeur.decode()) }
   } catch {
     return { trop: false, corps: null }
   }
+  try {
+    await lecteur.cancel()
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} corps trop lourd : annulation du flux refusée`, { exception: e instanceof Error ? e.name : 'inconnue' })
+  }
+  return { trop: true }
 }
 
 // ── Erreurs de la base → codes publics ───────────────────────────────────────

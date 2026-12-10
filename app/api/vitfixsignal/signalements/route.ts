@@ -72,7 +72,7 @@ import { TEXTES_SIGNALEMENT_QR } from '@/lib/vitfixsignal/textes'
 import {
   cabinetDeCoproprieteQr, coproprieteActiveQr, corrigerEmailsEnvoyesQr, destinatairesDepotQr, enregistrerEtatEmailsQr,
   identifiantCabinetDuSuiviQr, insererSignalementQr, lireGestionnairesDestinatairesQr, lireSemblablesQr, reponseErreurBase, reponseErreur,
-  reserverEmailsQr, signalementDepuisLigne, structureAbsenteQr, type LigneCoproprieteQr,
+  reponsePriveeQr, reserverEmailsQr, signalementDepuisLigne, structureAbsenteQr, type LigneCoproprieteQr,
 } from '@/lib/vitfixsignal/serveur'
 import { situationAttenteQr } from '@/lib/vitfixsignal/destinataires'
 import type { CalculDestinatairesQr, SituationAttenteQr } from '@/lib/vitfixsignal/types'
@@ -350,7 +350,8 @@ export async function POST(request: NextRequest) {
       confirmation_erreur: confirmation.erreur,
     })
 
-    return NextResponse.json({
+    // Jamais en cache : la réponse porte la preuve de signalement du constat (vague de correction du lot 1).
+    return reponsePriveeQr({
       signalement: {
         id: data.id,
         numero: numeroSignalementQr(data.id),

@@ -6,7 +6,8 @@
 // (/<identifiant>/constat/#<jeton>, jeton après le « # »). Le lien n'est jamais rendu au résident : seul cet e-mail
 // le porte.
 // Ce que l'e-mail contient, et rien d'autre (décision du 10/12/2026) : nom du cabinet, nom de la copropriété, numéro du
-// signalement, nom du résident, lien, date d'expiration (jj/mm/aaaa, heure de Paris), et la phrase qui dit que la fuite
+// signalement, nom déclaré par le résident (personne ne l'a vérifié : l'e-mail le dit, vague de correction du lot 1),
+// lien, date d'expiration (jj/mm/aaaa, heure de Paris), et la phrase qui dit que la fuite
 // vient des parties communes et que le syndic remplit la partie B au nom du syndicat des copropriétaires et signe.
 // Aucune réponse du constat (ni adresse, ni téléphone, ni assureur, ni dommages). Français seul (le constat n'existe
 // qu'en français). Tout ce qui vient de la base ou du résident est échappé. Vouvoiement, formule d'appel « Madame,
@@ -14,6 +15,8 @@
 // l'immeuble » : jamais appelé « syndic » (il peut être administrateur provisoire, relecture juridique du 07/12/2026).
 // Envoi : un message par adresse (envoyerParLotQr : personne ne voit les autres adresses, aucun texte du service
 // d'e-mail ni adresse au journal) ; ni adresse de réponse, ni pièce jointe, ni image.
+// Ce que le résident a saisi (son nom, les champs de la demande de devis) est écrit sans ses caractères invisibles
+// (lib/vitfixsignal/regles-saisie.ts), dans l'objet comme dans le corps.
 // Tâche 7 (demande de devis, décisions du 10/12/2026) : un message à l'adresse de contact de la société Vitfix
 // (ADRESSE_DEVIS_VITFIX_QR), réponse au résident s'il a donné une adresse e-mail valide (EMAIL_DEVIS_SCHEMA). Objet
 // « Demande de devis – dégât des eaux – <ville ou adresse> », sur une ligne. Corps : les seuls champs du formulaire
@@ -26,13 +29,14 @@ import { logger } from '@/lib/logger'
 import { texteSurUneLigne } from '@/lib/sanitize'
 import { EMAIL_DEVIS_SCHEMA, type DemandeDevisQr } from '@/lib/vitfixsignal/constat-dde/devis'
 import { blocDescription, cadreEmailQr, echapperHtml, envoyerParLotQr, ligne, resumeErreurEnvoiQr } from '@/lib/vitfixsignal/email'
+import { retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 
 export interface ParametresInvitationSyndicConstatQr {
   cabinetNom: string
   coproprieteNom: string
   /** Numéro du signalement tel que le cabinet le lit (numeroSignalementQr). */
   numeroSignalement: string
-  /** Nom que le résident a donné dans le constat. */
+  /** Nom que le résident a donné dans le constat : déclaré, jamais vérifié. */
   createurNom: string
   /** https://vitfix.io/<identifiant>/constat/#<jeton> (urlConstatCabinetQr). */
   lien: string
@@ -51,19 +55,24 @@ function jourParisJjMmAaaa(date: Date): string {
 /** Paragraphe du corps (contenu déjà échappé). */
 const paragraphe = (texte: string, marge = '0 0 14px') => `<p style="margin:${marge};font-size:15px;line-height:1.55;color:#0D0D0D;">${texte}</p>`
 
+/** Texte saisi par le résident, prêt pour le corps : sans caractères invisibles, puis échappé. */
+const saisieEchappee = (texte: string): string => echapperHtml(retirerInvisiblesQr(texte))
+
 /** Formule de politesse finale des e-mails du constat (vouvoiement, relecture du 10/12/2026). */
 const FORMULE_POLITESSE = 'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.'
 
 /**
  * Invitation du syndic. Objet : « Constat amiable dégât des eaux à compléter – signalement <numéro> » (texte brut).
- * Corps : qui l'envoie (le résident, pour quel signalement et quelle copropriété, au cabinet qui gère l'immeuble),
- * parties communes, partie B au nom du syndicat des copropriétaires et signature, bouton du lien, date d'expiration,
- * formule de politesse. Seul lien : le bouton.
+ * Corps : qui l'envoie (un résident, pour quel signalement et quelle copropriété, au cabinet qui gère l'immeuble), le
+ * nom qu'il a déclaré (présenté comme tel : personne ne l'a vérifié, il ne commence aucune phrase), parties communes,
+ * partie B au nom du syndicat des copropriétaires et signature, bouton du lien, date d'expiration, formule de
+ * politesse. Seul lien : le bouton.
  */
 export function templateInvitationSyndicConstatQr(p: ParametresInvitationSyndicConstatQr): { subject: string; html: string } {
   const e = echapperHtml
   const corps = `${paragraphe('Madame, Monsieur,')}
-          ${paragraphe(`<strong>${e(p.createurNom)}</strong> a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° ${e(p.numeroSignalement)} (copropriété <strong>${e(p.coproprieteNom)}</strong>) et l’envoie à <strong>${e(p.cabinetNom)}</strong>, qui gère l’immeuble.`)}
+          ${paragraphe(`Un résident a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° ${e(p.numeroSignalement)} (copropriété <strong>${e(p.coproprieteNom)}</strong>) et l’envoie à <strong>${e(p.cabinetNom)}</strong>, qui gère l’immeuble.`)}
+          ${paragraphe(`Nom déclaré par le résident : <strong>${saisieEchappee(p.createurNom)}</strong>.`)}
           ${paragraphe('La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.')}
           <p style="margin:20px 0;">
             <a href="${e(p.lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Remplir la partie B</a>
@@ -113,13 +122,6 @@ const LIEU_OBJET_DEVIS_MAX = 80
 const CODE_POSTAL = /^\d{5}$/
 const PONCTUATION_FINALE = new Set([',', ';', ':'])
 /**
- * Caractères de format (catégorie Unicode Cf : inversion ou isolat bidirectionnel, espace ou liant sans chasse, BOM,
- * trait d'union conditionnel…) : invisibles, ils peuvent retourner ou masquer le texte de l'objet. Un caractère à la
- * fois, sans quantificateur : aucun retour arrière.
- */
-const CARACTERE_DE_FORMAT = /\p{Cf}/gu
-
-/**
  * Ville d'une adresse tenue sur une ligne, quand c'est simple et fiable : après la dernière virgule, les mots qui
  * suivent le dernier code postal à cinq chiffres (« 12 rue Fictive, 75000 Paris » → « Paris »). Null sinon (aucun code
  * postal, ou rien qui ressemble à un nom après lui).
@@ -148,10 +150,11 @@ function couperProprement(texte: string, max: number): string {
 /**
  * Lieu de l'objet : la ville si l'adresse saisie la donne simplement, sinon l'adresse entière ; toujours sur une ligne
  * (sauts de ligne, tabulations et caractères de contrôle deviennent une espace : aucune injection d'en-tête), sans
- * caractère de format (retirés), espaces resserrées, 80 caractères au plus.
+ * caractère invisible (retirés : ils peuvent retourner ou masquer le texte de l'objet), espaces resserrées,
+ * 80 caractères au plus.
  */
 export function lieuDemandeDevisQr(adresse: string): string {
-  const ligneUnique = texteSurUneLigne(adresse).replace(CARACTERE_DE_FORMAT, '').split(/\s+/).filter(Boolean).join(' ')
+  const ligneUnique = retirerInvisiblesQr(texteSurUneLigne(adresse)).split(/\s+/).filter(Boolean).join(' ')
   return couperProprement(villeDeLAdresse(ligneUnique) ?? ligneUnique, LIEU_OBJET_DEVIS_MAX)
 }
 
@@ -163,11 +166,11 @@ function adresseReponseDevis(email: string | undefined): string | null {
 /**
  * Demande de devis. Objet : « Demande de devis – dégât des eaux – <ville ou adresse> » (texte brut, une ligne). Corps :
  * la demande et le numéro du signalement, les coordonnées (e-mail, assureur et contrat seulement s'ils sont donnés),
- * les dommages, comment répondre, formule de politesse. Aucun lien, aucune image ; valeurs échappées. Ne lit que les
- * champs nommés : une propriété en trop (preuve, réponse de l'autre partie) n'y entre jamais.
+ * les dommages, comment répondre, formule de politesse. Aucun lien, aucune image ; valeurs sans caractères invisibles,
+ * échappées. Ne lit que les champs nommés : une propriété en trop (preuve, réponse de l'autre partie) n'y entre jamais.
  */
 export function templateDemandeDevisQr(p: ParametresDemandeDevisQr): { subject: string; html: string } {
-  const e = echapperHtml
+  const e = saisieEchappee
   const surPlusieursLignes = (texte: string) => e(texte).replace(/\r\n|\r|\n/g, '<br/>')
   const email = adresseReponseDevis(p.email)
   const lignes = [

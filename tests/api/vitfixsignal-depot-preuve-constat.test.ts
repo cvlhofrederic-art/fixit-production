@@ -118,6 +118,22 @@ describe('dépôt : preuve rendue quand le constat est proposé', () => {
   })
 })
 
+describe('dépôt : la réponse n’est jamais mise en cache (vague de correction du lot 1)', () => {
+  it('réponse qui porte la preuve → Cache-Control private, no-store', async () => {
+    const res = await deposer(CORPS)
+    expect(res.status).toBe(200)
+    expect((await res.json()).constatDde).toEqual({ preuve: expect.any(String) })
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+
+  it('réponse sans preuve (parties communes) → même en-tête', async () => {
+    const res = await deposer({ ...CORPS, estPartieCommune: true, zoneSignalee: 'Hall' })
+    expect(res.status).toBe(200)
+    expect((await res.json()).constatDde).toBeNull()
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+})
+
 describe('dépôt : aucune preuve quand le constat n’est pas proposé', () => {
   it('parties communes → constatDde: null, réglage non lu', async () => {
     const res = await deposer({ ...CORPS, estPartieCommune: true, zoneSignalee: 'Escalier' })
