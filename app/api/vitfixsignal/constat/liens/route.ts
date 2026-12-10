@@ -7,8 +7,9 @@
 // résident), createurNom, instantane (réponses du résident, ni signature ni photo) }.
 // Réponses : 201 { id, jeton, suivi } (jeton null pour le syndic : le lien part par e-mail aux adresses de la
 // copropriété, jamais au navigateur ; tâche 4) · 400 invalide | role_refuse · 403 preuve_invalide | lien_inactif ·
-// 409 trop_de_liens | syndic_injoignable · 413 trop_lourd · 429 · 500 serveur · 502 envoi_impossible (e-mail au syndic
-// refusé par le service : le lien est retiré).
+// 409 trop_de_liens | syndic_injoignable | syndic_deja_invite (une invitation du syndic par signalement) · 413 trop_lourd ·
+// 429 (limite par adresse IP) | plafond_syndic (cinq invitations du syndic par copropriété sur une heure glissante) ·
+// 500 serveur · 502 envoi_impossible (e-mail au syndic refusé par le service : le lien est retiré).
 // Limite : 5 créations par adresse IP et par 10 minutes, contrôlée avant toute lecture du corps.
 
 import { type NextRequest } from 'next/server'
@@ -31,6 +32,8 @@ const STATUT_ERREUR: Readonly<Record<ErreurCreationLienQr, number>> = {
   role_refuse: 400,
   trop_de_liens: 409,
   syndic_injoignable: 409,
+  syndic_deja_invite: 409,
+  plafond_syndic: 429,
   trop_lourd: 413,
   serveur: 500,
   envoi_impossible: 502,

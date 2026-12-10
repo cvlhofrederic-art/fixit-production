@@ -4,6 +4,9 @@
 // communes. L'e-mail nomme le cabinet, la copropriété, le numéro du signalement et le résident, donne le lien et sa date
 // d'expiration (jj/mm/aaaa, heure de Paris), et dit que le syndic remplit la partie B au nom du syndicat des
 // copropriétaires et signe. Rien d'autre : aucune réponse du constat. Valeurs échappées, cadre commun des e-mails.
+// Relecture du 10/12/2026 : vouvoiement (« Madame, Monsieur, », « Vous êtes invité… », formule de politesse finale),
+// « l'envoie à <cabinet>, qui gère l'immeuble » : le cabinet n'est jamais appelé « syndic » (il peut être administrateur
+// provisoire ; même règle que tests/lib/vitfixsignal-constat-dde-textes.test.ts).
 // Envoi : un message par adresse (personne ne voit les autres), jamais sendEmail (qui écrit l'erreur brute du service
 // dans la console) ; résultat et journal sans adresse ni lien. Données fictives.
 
@@ -59,13 +62,25 @@ describe('templateInvitationSyndicConstatQr', () => {
     expect(templateInvitationSyndicConstatQr(parametres()).subject).toBe('Constat amiable dégât des eaux à compléter – signalement QR-0042')
   })
 
-  it('corps : résident, signalement, copropriété, cabinet, parties communes, partie B au nom du syndicat, signature, expiration', () => {
+  it('corps vouvoyé : formule d’appel, résident, signalement, copropriété, cabinet, parties communes, partie B au nom du syndicat, signature, expiration, formule de politesse', () => {
     const texte = texteVisible(templateInvitationSyndicConstatQr(parametres()).html)
-    expect(texte).toContain('Bonjour,')
-    expect(texte).toContain('Résident Exemple a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° QR-0042 (copropriété Résidence Test) et l’adresse à Cabinet Exemple, syndic de la copropriété.')
-    expect(texte).toContain('La fuite vient des parties communes : le syndic remplit la partie B au nom du syndicat des copropriétaires et signe le constat.')
-    expect(texte).toContain('Remplir la partie B')
-    expect(texte).toContain('Ce lien expire le 09/01/2027.')
+    const corps = [
+      'Madame, Monsieur,',
+      'Résident Exemple a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° QR-0042 (copropriété Résidence Test) et l’envoie à Cabinet Exemple, qui gère l’immeuble.',
+      'La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.',
+      'Remplir la partie B',
+      'Ce lien expire le 09/01/2027.',
+      'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.',
+    ].join(' ')
+    expect(texte).toContain(corps)
+    expect(texte).not.toContain('Bonjour')
+    expect(texte).not.toContain('l’adresse à')
+  })
+
+  it('le cabinet « gère l’immeuble » : jamais appelé « syndic » (il peut être administrateur provisoire), ni dans l’objet ni dans le corps', () => {
+    const { subject, html } = templateInvitationSyndicConstatQr(parametres())
+    // « syndicat des copropriétaires » reste : c'est la partie au nom de laquelle la partie B est remplie.
+    for (const texte of [subject, texteVisible(html)]) expect(texte).not.toMatch(/\bsyndic\b/i)
   })
 
   it('date d’expiration au format jj/mm/aaaa, à l’heure de Paris (heure d’été comprise)', () => {

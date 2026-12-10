@@ -1641,19 +1641,36 @@ interface LigneEmailGestionnaireSqlQr { gestionnaire_id: string; email: string |
  * (exclu). En cas d'erreur (fonction absente, base indisponible) : aucune ligne, journalisé — le dépôt reste acquis.
  */
 export async function lireGestionnairesDestinatairesQr(coproprieteId: string): Promise<LigneEmailGestionnaireQr[]> {
+  const lecture = await lireGestionnairesDestinatairesOuErreurQr(coproprieteId)
+  return lecture.ok ? lecture.lignes : []
+}
+
+/**
+ * Même lecture, qui distingue une erreur de l'absence de fiche (invitation du syndic au constat, relecture du
+ * 10/12/2026 : jamais d'envoi sans l'exclusion RG-06 bis). Fonction absente (migration du 11/11/2026 non appliquée) :
+ * aucune fiche, repli journalisé une fois, comme pour le dépôt ; toute autre erreur ou exception : { ok: false },
+ * journalisée ici (code et copropriété seulement). Ne lève jamais.
+ */
+export async function lireGestionnairesDestinatairesOuErreurQr(
+  coproprieteId: string,
+): Promise<{ ok: true; lignes: LigneEmailGestionnaireQr[] } | { ok: false }> {
   try {
     const { data, error } = await supabaseAdmin.rpc('signalements_qr_emails_gestionnaires', { p_copropriete: coproprieteId })
     if (error) {
-      if (structureAbsenteQr(error)) journaliserRepliGestionQr('destinataires gestionnaires', error)
-      else logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
-      return []
+      if (!structureAbsenteQr(error)) {
+        logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
+        return { ok: false }
+      }
+      journaliserRepliGestionQr('destinataires gestionnaires', error)
+      return { ok: true, lignes: [] }
     }
-    return ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
+    const lignes = ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
       .filter((l) => typeof l.email === 'string')
       .map((l) => ({ gestionnaireId: l.gestionnaire_id, email: l.email as string, accesOuvert: l.acces_ouvert === true, exclu: l.exclu === true }))
+    return { ok: true, lignes }
   } catch (e) {
     logger.error(`${CONTEXTE} gestionnaires destinataires non lus (exception)`, { copropriete: coproprieteId, message: e instanceof Error ? e.name : 'inconnue' })
-    return []
+    return { ok: false }
   }
 }
 

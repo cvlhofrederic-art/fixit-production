@@ -16,6 +16,10 @@
 // un signalement) ; aucune → 409 syndic_injoignable sans ligne ; insertion et recompte inchangés ; puis un message par
 // adresse avec le lien /<identifiant>/constat/<jeton>/ ; envoi refusé → ligne retirée, 502 envoi_impossible. Ni le
 // jeton ni le lien ne reviennent au navigateur ; ni le lien, ni le jeton, ni une adresse au journal.
+// Tâche 4, relecture du 10/12/2026 (tour 1) : plafonds des invitations (le budget d'e-mails des signalements ne les
+// compte pas) — une par signalement (409 syndic_deja_invite), cinq par copropriété sur une heure glissante (429
+// plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée au-delà, avant tout envoi) ; fiches des
+// gestionnaires illisibles → 500 (jamais d'envoi sans l'exclusion RG-06 bis) ; copropriété lue une fois ; refus partiel.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -82,6 +86,11 @@ const lienExistant = (signalementId: string, n: number) => ({
 const INSERTION = 1
 const COMPTE_RELU = 2
 const RETRAIT = 3
+/**
+ * Requêtes d'une invitation du syndic sur la table des liens : compte (0), invitations du signalement (1) et de l'heure
+ * (2), insertion (3), compte relu (4), invitations relues du signalement (5) et de l'heure (6), retrait éventuel (7).
+ */
+const SYNDIC = { COMPTE_SIGNALEMENT: 1, COMPTE_HEURE: 2, COMPTE_RELU: 4, SIGNALEMENT_RELU: 5, HEURE_RELU: 6, RETRAIT: 7 } as const
 
 /**
  * Appelle `avant(n)` juste avant la n-ième requête sur la table `nom` (0 = la première), le temps de poser une erreur
@@ -276,8 +285,9 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
     await creer(syndic())
     const [{ html }] = messagesEnvoyesQr()
     const jeton = LIEN_CONSTAT.exec(html)?.[1] ?? 'jeton-absent'
+    lignes().splice(0) // une seule invitation par signalement : la première est oubliée
     refuserTousLesEnvois()
-    await creer(syndic())
+    expect((await creer(syndic())).status).toBe(502)
     const texte = texteJournalServeurQr()
     for (const secret of [jeton, '/constat/', ...ADRESSES_SYNDIC, NOM]) expect(texte).not.toContain(secret)
   })
@@ -349,12 +359,19 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
     expect(baseQr.etat.lectures.some((l) => l.colonnes.includes('diffusion_contact_email'))).toBe(false)
   })
 
+  it('copropriété lue une seule fois (état du lien, nom et adresses ensemble) quand elle a des adresses', async () => {
+    expect((await creer(syndic())).status).toBe(201)
+    const lectures = baseQr.etat.lectures.filter((l) => l.table === 'signalements_qr_coproprietes')
+    expect(lectures).toHaveLength(1)
+    for (const colonne of ['cabinet_id', 'actif', 'nom', 'emails_destinataires']) expect(lectures[0].colonnes).toContain(colonne)
+  })
+
   it.each([
-    ['adresses de la copropriété', 'signalements_qr_coproprietes', 1],
-    ['nom et identifiant du cabinet', 'signalements_qr_cabinets', 1],
-    ['adresse de contact du cabinet (copropriété sans adresse)', 'signalements_qr_cabinets', 2],
-  ])('lecture impossible (%s) → 500 serveur, code seul au journal ; ni ligne ni envoi', async (_cas, table, rang) => {
-    copro().emails_destinataires = rang === 2 ? [] : copro().emails_destinataires
+    ['nom et identifiant du cabinet', 'signalements_qr_cabinets', 1, false],
+    ['cabinet de la copropriété (copropriété sans adresse)', 'signalements_qr_coproprietes', 1, true],
+    ['adresse de contact du cabinet (copropriété sans adresse)', 'signalements_qr_cabinets', 2, true],
+  ])('lecture impossible (%s) → 500 serveur, code seul au journal ; ni ligne ni envoi', async (_cas, table, rang, sansAdresse) => {
+    if (sansAdresse) copro().emails_destinataires = []
     retablir = surTable(table, (n) => {
       if (n === rang) baseQr.etat.erreursPonctuelles[table] = { code: 'XX000', message: 'panne simulée : syndic.un@exemple.test' }
     })
@@ -378,7 +395,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
 
   it('limite dépassée au recompte → 409 trop_de_liens, aucun e-mail (l’envoi suit le recompte)', async () => {
     baseQr.table(TABLE).push(lienExistant(SIG, 1), lienExistant(SIG, 2))
-    retablir = surLiens((n) => { if (n === COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 3)) })
+    retablir = surLiens((n) => { if (n === SYNDIC.COMPTE_RELU) baseQr.table(TABLE).push(lienExistant(SIG, 3)) })
     const res = await creer(syndic())
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'trop_de_liens' })
@@ -401,7 +418,7 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
   it('envoi refusé puis retrait impossible → 502 envoi_impossible ; code et identifiant de la ligne au journal', async () => {
     refuserTousLesEnvois()
     retablir = surLiens((n) => {
-      if (n === RETRAIT) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée' }
+      if (n === SYNDIC.RETRAIT) baseQr.etat.erreursPonctuelles[TABLE] = { code: 'XX000', message: 'panne simulée' }
     })
     const res = await creer(syndic())
     expect(res.status).toBe(502)
@@ -412,6 +429,142 @@ describe('POST …/constat/liens : invitation du syndic par e-mail (tâche 4)', 
       const contexte = c[1] as { code?: string; id?: string } | undefined
       return contexte?.code === 'XX000' && contexte.id === id
     })).toBe(true)
+  })
+
+  it('refus partiel (une adresse refuse, l’autre accepte) → 201, ligne gardée ; avertissement fait de nombres seulement', async () => {
+    const refus = { sent: 0, failed: 1, errors: ['refus du service pour syndic.deux@exemple.test'] }
+    // Le lot est refusé, puis renvoi un par un : la première adresse accepte, la seconde refuse.
+    simulQr.resultatsLots = [{ sent: 0, failed: 2, errors: refus.errors }, { sent: 1, failed: 0, errors: [] }, refus]
+    const res = await creer(syndic())
+    expect(res.status).toBe(201)
+    expect(lignes()).toHaveLength(1)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toEqual([])
+    expect(simulQr.lots).toHaveLength(3)
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('invitation du syndic'), { refuses: 1, total: 2 })
+    expect(texteJournalServeurQr()).not.toMatch(/refus du service|syndic\.(un|deux)@exemple|\/constat\//)
+  })
+})
+
+describe('POST …/constat/liens : plafonds des invitations du syndic (tâche 4, tour 1)', () => {
+  const syndic = () => corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } })
+  const MINUTE = 60_000
+  const HEURE = 60 * MINUTE
+  /** Invitation du syndic déjà créée il y a `minutes` minutes, sur un autre signalement de la copropriété fictive. */
+  const invitationExistante = (n: number, minutes: number, sur: Record<string, unknown> = {}) => ({
+    ...lienExistant(SIG, 10 + n), signalement_id: `5f000000-0000-4000-8000-${String(100 + n).padStart(12, '0')}`, role: 'syndic',
+    cree_le: new Date(Date.now() - minutes * MINUTE).toISOString(), ...sur,
+  })
+  /** cree_le : la base le pose (défaut now()), pas le simulateur ; la ligne de la création le reçoit ici. */
+  const dater = () => { for (const l of lignes()) l.cree_le ??= new Date().toISOString() }
+  const PANNE = { code: 'XX000', message: 'panne simulée : syndic.un@exemple.test' }
+
+  it('une invitation par signalement : la deuxième → 409 syndic_deja_invite ; ni ligne, ni e-mail (un lien voisin ne compte pas)', async () => {
+    baseQr.table(TABLE).push(lienExistant(SIG, 1))
+    expect((await creer(syndic())).status).toBe(201)
+    expect(simulQr.lots).toHaveLength(1)
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    expect(lignes()).toHaveLength(2)
+    expect(simulQr.lots).toHaveLength(1)
+  })
+
+  it.each([
+    ['quatre dans l’heure : la cinquième passe', 4, 59, {}, 201],
+    ['cinq dans l’heure', 5, 59, {}, 429],
+    ['cinq de plus d’une heure', 5, 61, {}, 201],
+    ['cinq d’une autre copropriété', 5, 10, { copropriete_id: COPRO_AUTRE }, 201],
+    ['cinq liens voisin', 5, 10, { role: 'voisin' }, 201],
+  ])('plafond de cinq invitations par copropriété sur une heure glissante — %s', async (_cas, nombre, minutes, sur, statut) => {
+    baseQr.table(TABLE).push(...Array.from({ length: nombre }, (_, i) => invitationExistante(i + 1, minutes, sur)))
+    const res = await creer(syndic())
+    expect(res.status).toBe(statut)
+    if (statut === 201) {
+      expect(simulQr.lots).toHaveLength(1)
+      return
+    }
+    expect(await res.json()).toEqual({ error: 'plafond_syndic' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toEqual([])
+    expect(lignes()).toHaveLength(nombre)
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.warn).toHaveBeenCalledWith(expect.stringContaining('plafond'), { copropriete: COPRO })
+  })
+
+  it('heure glissante comptée en base : copropriété, rôle syndic, cree_le postérieur à « maintenant moins une heure »', async () => {
+    const avant = Date.now()
+    await creer(syndic())
+    const apres = Date.now()
+    const heure = baseQr.etat.lectures.filter((l) => l.table === TABLE && l.filtres.some((f) => f.startsWith('cree_le=gt.')))
+    expect(heure).toHaveLength(2) // avant l'insertion, puis relu après
+    for (const lecture of heure) {
+      expect(lecture.filtres).toEqual(expect.arrayContaining([`copropriete_id=eq.${COPRO}`, 'role=eq.syndic']))
+      const depuis = Date.parse(lecture.filtres.find((f) => f.startsWith('cree_le=gt.'))?.slice('cree_le=gt.'.length) ?? '')
+      expect(depuis).toBeGreaterThanOrEqual(avant - HEURE)
+      expect(depuis).toBeLessThanOrEqual(apres - HEURE)
+    }
+  })
+
+  it('plafond franchi au recompte (créations simultanées) → 429 plafond_syndic ; sa ligne retirée, aucun e-mail', async () => {
+    baseQr.table(TABLE).push(...[1, 2, 3, 4].map((n) => invitationExistante(n, 30)))
+    retablir = surLiens((n) => {
+      if (n !== SYNDIC.HEURE_RELU) return
+      dater()
+      baseQr.table(TABLE).push(invitationExistante(5, 0))
+    })
+    const res = await creer(syndic())
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'plafond_syndic' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(1)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toHaveLength(1)
+    expect(lignes()).toHaveLength(5)
+    expect(lignes().some((l) => l.signalement_id === SIG)).toBe(false)
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it('deuxième invitation du même signalement vue au recompte → 409 syndic_deja_invite ; sa ligne retirée, aucun e-mail', async () => {
+    const concurrente = { ...lienExistant(SIG, 1), role: 'syndic' }
+    retablir = surLiens((n) => { if (n === SYNDIC.SIGNALEMENT_RELU) baseQr.table(TABLE).push(concurrente) })
+    const res = await creer(syndic())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
+    expect(lignes()).toEqual([concurrente])
+    expect(simulQr.lots).toEqual([])
+  })
+
+  it.each([
+    ['invitations du signalement, avant l’insertion', SYNDIC.COMPTE_SIGNALEMENT, 0],
+    ['invitations de l’heure, avant l’insertion', SYNDIC.COMPTE_HEURE, 0],
+    ['invitations du signalement, relues', SYNDIC.SIGNALEMENT_RELU, 1],
+    ['invitations de l’heure, relues', SYNDIC.HEURE_RELU, 1],
+  ])('compte illisible (%s) → 500 serveur, code seul au journal ; aucune ligne ne reste, aucun e-mail', async (_cas, rang, retraits) => {
+    retablir = surLiens((n) => { if (n === rang) baseQr.etat.erreursPonctuelles[TABLE] = { ...PANNE } })
+    const res = await creer(syndic())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(baseQr.ecrituresDe(TABLE, 'insert')).toHaveLength(retraits)
+    expect(baseQr.ecrituresDe(TABLE, 'delete')).toHaveLength(retraits)
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|syndic\.un@exemple/)
+  })
+
+  it('fiches des gestionnaires illisibles (erreur de la base) → 500 serveur, code seul au journal ; jamais d’envoi sans l’exclusion RG-06 bis', async () => {
+    baseQr.etat.fonctions.signalements_qr_emails_gestionnaires = () => ({ error: { ...PANNE } })
+    const res = await creer(syndic())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'serveur' })
+    expect(lignes()).toEqual([])
+    expect(simulQr.lots).toEqual([])
+    expect(simulQr.logger.error.mock.calls.some((c) => (c[1] as { code?: string } | undefined)?.code === 'XX000')).toBe(true)
+    expect(texteJournalServeurQr()).not.toMatch(/panne simulée|syndic\.un@exemple/)
+  })
+
+  it('fonction des fiches absente (migration du 11/11/2026 non appliquée) : aucune fiche à écarter, invitation envoyée', async () => {
+    delete baseQr.etat.fonctions.signalements_qr_emails_gestionnaires
+    expect((await creer(syndic())).status).toBe(201)
+    expect(messagesEnvoyesQr().map((m) => m.to)).toEqual(ADRESSES_SYNDIC)
   })
 })
 

@@ -30,6 +30,13 @@ export const TAILLE_MAX_INSTANTANE = 20_000
 export const TAILLE_MAX_REPONSE = 80_000
 /** Liens créés au plus pour un même signalement (annulés compris, jusqu'à leur purge). */
 export const LIENS_MAX_PAR_SIGNALEMENT = 3
+/**
+ * Invitations du syndic (rôle « syndic », un e-mail chacune) : une par signalement au plus (annulées comprises, jusqu'à
+ * leur purge), et cinq par copropriété sur une heure glissante. Le budget d'e-mails des signalements (RG-06 ter) ne les
+ * compte pas : sans ces plafonds, chaque preuve de dépôt (valable 30 jours) ferait partir trois e-mails au cabinet.
+ */
+export const LIENS_SYNDIC_MAX_PAR_SIGNALEMENT = 1
+export const LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE = 5
 /** Nom du résident montré à l'invité (contrainte char_length <= 120 de la base). */
 export const CREATEUR_NOM_MAX = 120
 

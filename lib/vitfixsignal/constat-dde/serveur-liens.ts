@@ -16,13 +16,18 @@
 // insertion et recompte comme pour le voisin ; enfin l'e-mail (lib/vitfixsignal/email-constat.ts), lien
 // /<identifiant>/constat/<jeton>/. Envoi refusé → ligne retirée, 502 envoi_impossible. Journal : jamais le lien, le
 // jeton ni une adresse.
+// Relecture du 10/12/2026 (tâche 4, tour 1) : le budget d'e-mails des signalements (RG-06 ter) ne compte pas ces
+// invitations ; elles ont leurs plafonds, sans migration — une par signalement (409 syndic_deja_invite), cinq par
+// copropriété sur une heure glissante (429 plafond_syndic), comptés avant l'insertion puis relus après (ligne retirée
+// au-delà, avant tout envoi). Fiches des gestionnaires illisibles : 500, jamais d'envoi sans l'exclusion RG-06 bis.
+// La copropriété est lue une fois (état du lien, nom et adresses ensemble).
 
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { randomHex } from '@/lib/crypto-compat'
 import {
-  TABLE_CABINETS_QR, TABLE_COPROPRIETES_QR, TABLE_SIGNALEMENTS_QR, journaliserRepliGestionQr, lireGestionnairesDestinatairesQr,
-  lireRepliSansDestinataireQr, structureAbsenteQr, type ErreurBase,
+  TABLE_CABINETS_QR, TABLE_COPROPRIETES_QR, TABLE_SIGNALEMENTS_QR, journaliserRepliGestionQr,
+  lireGestionnairesDestinatairesOuErreurQr, lireRepliSansDestinataireQr, structureAbsenteQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
 import { empreinteJetonQr } from '@/lib/vitfixsignal/serveur-acces'
 import { origineLiensQr } from '@/lib/vitfixsignal/serveur-gestion'
@@ -35,8 +40,8 @@ import { emailCanoniqueQr } from '@/lib/vitfixsignal/gestionnaires'
 import { numeroSignalementQr } from '@/lib/vitfixsignal/types'
 import { verifierPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import {
-  DUREE_LIEN_CONSTAT_JOURS, LIENS_MAX_PAR_SIGNALEMENT, TAILLE_MAX_INSTANTANE, instantanePourLien, roleLienAutorise, tailleJsonEnBaseQr,
-  type CreationLienQr,
+  DUREE_LIEN_CONSTAT_JOURS, LIENS_MAX_PAR_SIGNALEMENT, LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE, LIENS_SYNDIC_MAX_PAR_SIGNALEMENT,
+  TAILLE_MAX_INSTANTANE, instantanePourLien, roleLienAutorise, tailleJsonEnBaseQr, type CreationLienQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/serveur'
 
@@ -46,6 +51,8 @@ export const TABLE_LIENS_CONSTAT_QR = 'signalements_qr_constat_liens'
 /** Octets aléatoires du jeton d'un lien et de la clé de suivi (64 caractères hexadécimaux). */
 const OCTETS_JETON_LIEN = 32
 const JOUR_MS = 86_400_000
+/** Fenêtre glissante du plafond des invitations du syndic par copropriété. */
+const HEURE_MS = 3_600_000
 /**
  * expire_le est calculé ici, avant que la base ne pose cree_le (now() de la transaction, un instant plus tard) : une
  * minute de moins que 30 jours, pour que la contrainte expire_le <= cree_le + 30 jours tienne même avec un léger
@@ -67,8 +74,8 @@ const CONTRAINTES_CHECK_LIENS: readonly string[] = [
 ]
 
 export type ErreurCreationLienQr =
-  | 'preuve_invalide' | 'lien_inactif' | 'role_refuse' | 'trop_de_liens' | 'syndic_injoignable' | 'trop_lourd' | 'envoi_impossible'
-  | 'serveur'
+  | 'preuve_invalide' | 'lien_inactif' | 'role_refuse' | 'trop_de_liens' | 'syndic_deja_invite' | 'plafond_syndic' | 'syndic_injoignable'
+  | 'trop_lourd' | 'envoi_impossible' | 'serveur'
 
 export type CreationLienResultatQr =
   | { ok: true; id: string; jeton: string | null; suivi: string }
@@ -94,18 +101,22 @@ function panne(operation: string, erreur: ErreurBase | null | undefined): Creati
 /** Refus à rendre tel quel, ou la valeur attendue. */
 type OuRefusQr<T> = { refus: CreationLienResultatQr } | T
 
+/** Ce que l'invitation du syndic lit de la copropriété, avec l'état du lien (une seule lecture). */
+interface CoproprieteLueQr { nom?: unknown; emails_destinataires?: unknown }
+
 /**
  * Le cabinet de la copropriété propose-t-il le lien ? Copropriété désactivée ou sans cabinet : non. Rend l'identifiant
- * (uuid) du cabinet.
+ * (uuid) du cabinet, et le nom et les adresses de réception de la copropriété, lus en même temps.
  */
-async function lienActifPourCopropriete(coproprieteId: string): Promise<OuRefusQr<{ cabinetId: string }>> {
-  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('id, cabinet_id, actif').eq('id', coproprieteId).maybeSingle()
+async function lienActifPourCopropriete(coproprieteId: string): Promise<OuRefusQr<{ cabinetId: string; copro: CoproprieteLueQr }>> {
+  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('id, cabinet_id, actif, nom, emails_destinataires')
+    .eq('id', coproprieteId).maybeSingle()
   if (copro.error) {
     if (!structureAbsenteQr(copro.error)) return { refus: panne('lecture de la copropriété', copro.error) }
     journaliserRepliGestionQr('lien du constat', copro.error)
     return { refus: refus('lien_inactif') }
   }
-  const ligne = copro.data as { cabinet_id?: unknown; actif?: unknown } | null
+  const ligne = copro.data as ({ cabinet_id?: unknown; actif?: unknown } & CoproprieteLueQr) | null
   if (ligne?.actif !== true || typeof ligne.cabinet_id !== 'string') return { refus: refus('lien_inactif') }
 
   const lecture = await lireReglageConstatDdeQr(ligne.cabinet_id)
@@ -115,7 +126,7 @@ async function lienActifPourCopropriete(coproprieteId: string): Promise<OuRefusQ
     return { refus: refus('lien_inactif') }
   }
   if (!lecture.reglage?.active || !lecture.reglage.lien) return { refus: refus('lien_inactif') }
-  return { cabinetId: ligne.cabinet_id }
+  return { cabinetId: ligne.cabinet_id, copro: { nom: ligne.nom, emails_destinataires: ligne.emails_destinataires } }
 }
 
 // ── Invitation du syndic (tâche 4) ───────────────────────────────────────────
@@ -142,31 +153,33 @@ const adressesEnvoyables = (valeurs: readonly unknown[]): string[] =>
  * Adresses de l'invitation, selon la règle d'un signalement (destinatairesSignalementQr) mais sans y ajouter les
  * gestionnaires (décision du 10/12/2026 : adresses de la copropriété) : adresses de réception de la copropriété,
  * valides et dédoublonnées, MOINS celles des fiches inactives ou contestées restées dans la liste (RG-06 bis) ; aucune :
- * l'adresse de contact du cabinet (repli D9), lue seulement dans ce cas. Contact illisible (erreur de la base, déjà
- * journalisée par la lecture) : null.
+ * l'adresse de contact du cabinet (repli D9), lue seulement dans ce cas. Fiches illisibles (le dépôt, lui, les ignore)
+ * ou contact illisible : null (erreur déjà journalisée par la lecture, code seul).
  */
 async function adressesDuSyndic(coproprieteId: string, saisies: unknown): Promise<string[] | null> {
   const copro = { emails_destinataires: adressesEnvoyables(Array.isArray(saisies) ? saisies : []) }
-  const exclues = (await lireGestionnairesDestinatairesQr(coproprieteId)).filter((g) => g.exclu)
+  const fiches = await lireGestionnairesDestinatairesOuErreurQr(coproprieteId)
+  if (!fiches.ok) return null
+  const exclues = fiches.lignes.filter((g) => g.exclu)
   const repli = aucunDestinataireDirectQr(copro, exclues) ? await lireRepliSansDestinataireQr(coproprieteId) : SANS_CABINET_QR
   const adresses = adressesEnvoyables(destinatairesSignalementQr(copro, exclues, repli).destinataires.map((d) => d.email))
   return adresses.length === 0 && repli.etat === 'illisible' ? null : adresses
 }
 
 /**
- * Prépare l'invitation : noms de la copropriété et du cabinet, identifiant du chemin du cabinet, adresses. Erreur de la
- * base → 500 (code seul) ; nom ou identifiant illisible → 500 ; aucune adresse → 409 syndic_injoignable. Rien n'est écrit.
+ * Prépare l'invitation : noms de la copropriété (déjà lue) et du cabinet, identifiant du chemin du cabinet, adresses.
+ * Erreur de la base → 500 (code seul) ; nom ou identifiant illisible → 500 ; aucune adresse → 409 syndic_injoignable.
+ * Rien n'est écrit.
  */
-async function preparerInvitationSyndic(coproprieteId: string, cabinetId: string): Promise<OuRefusQr<{ invitation: InvitationSyndicQr }>> {
-  const copro = await supabaseAdmin.from(TABLE_COPROPRIETES_QR).select('nom, emails_destinataires').eq('id', coproprieteId).maybeSingle()
-  if (copro.error) return { refus: panne('lecture des adresses du syndic', copro.error) }
+async function preparerInvitationSyndic(
+  coproprieteId: string, cabinetId: string, copro: CoproprieteLueQr,
+): Promise<OuRefusQr<{ invitation: InvitationSyndicQr }>> {
   const cabinet = await supabaseAdmin.from(TABLE_CABINETS_QR).select('nom, identifiant').eq('id', cabinetId).maybeSingle()
   if (cabinet.error) return { refus: panne('lecture du cabinet', cabinet.error) }
 
-  const ligneCopro = copro.data as { nom?: unknown; emails_destinataires?: unknown } | null
   const ligneCabinet = cabinet.data as { nom?: unknown; identifiant?: unknown } | null
   const texte = (valeur: unknown): string => (typeof valeur === 'string' ? valeur.trim() : '')
-  const coproprieteNom = texte(ligneCopro?.nom)
+  const coproprieteNom = texte(copro.nom)
   const cabinetNom = texte(ligneCabinet?.nom)
   const identifiant = texte(ligneCabinet?.identifiant)
   if (!coproprieteNom || !cabinetNom || !identifiantCabinetLienValideQr(identifiant)) {
@@ -174,7 +187,7 @@ async function preparerInvitationSyndic(coproprieteId: string, cabinetId: string
     return { refus: refus('serveur') }
   }
 
-  const destinataires = await adressesDuSyndic(coproprieteId, ligneCopro?.emails_destinataires)
+  const destinataires = await adressesDuSyndic(coproprieteId, copro.emails_destinataires)
   if (destinataires === null) return { refus: refus('serveur') }
   if (destinataires.length === 0) {
     logger.info(`${CONTEXTE} invitation du syndic impossible : aucune adresse de réception`, { copropriete: coproprieteId })
@@ -183,15 +196,73 @@ async function preparerInvitationSyndic(coproprieteId: string, cabinetId: string
   return { invitation: { destinataires, cabinetNom, identifiant, coproprieteNom } }
 }
 
+// ── Plafonds des invitations du syndic (relecture du 10/12/2026) ─────────────
+
+/** Invitations du syndic déjà en base : du signalement (annulées comprises, jusqu'à leur purge), de l'heure écoulée. */
+interface ComptesInvitationsQr { signalement: number; heure: number }
+
 /**
- * Envoie l'invitation : seul cet e-mail porte le lien. Envoi refusé : la ligne est retirée (par son identifiant) et
- * envoi_impossible rendu (502) ; retrait impossible : code et identifiant de la ligne au journal, 502 aussi. Rend null
- * quand l'invitation est partie, ou quand il n'y en a aucune à envoyer (voisin).
+ * Compte les liens du rôle « syndic » : ceux du signalement, puis ceux de la copropriété créés depuis une heure (cree_le,
+ * posé par la base). L'un après l'autre. Erreur de la base, ou compte absent : { erreur }.
  */
-async function inviterSyndic(
-  invitation: InvitationSyndicQr | null, lien: { id: string; jeton: string; expireLe: Date; signalementId: string; createurNom: string },
-): Promise<CreationLienResultatQr | null> {
+async function compterInvitationsSyndic(signalementId: string, coproprieteId: string): Promise<ComptesInvitationsQr | { erreur: ErreurBase }> {
+  const invitations = () => supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select('id', { count: 'exact', head: true }).eq('role', 'syndic')
+  const duSignalement = await invitations().eq('signalement_id', signalementId)
+  if (duSignalement.error || typeof duSignalement.count !== 'number') return { erreur: duSignalement.error ?? { code: 'sans_compte' } }
+  const deLHeure = await invitations().eq('copropriete_id', coproprieteId).gt('cree_le', new Date(Date.now() - HEURE_MS).toISOString())
+  if (deLHeure.error || typeof deLHeure.count !== 'number') return { erreur: deLHeure.error ?? { code: 'sans_compte' } }
+  return { signalement: duSignalement.count, heure: deLHeure.count }
+}
+
+/**
+ * Plafonds : une invitation par signalement (409 syndic_deja_invite), cinq par copropriété sur une heure glissante
+ * (429 plafond_syndic, copropriété au journal). `ajoutee` : la ligne de cette création, pas encore écrite avant
+ * l'insertion (1), déjà comptée après (0). Rend null sous les plafonds.
+ */
+function refusPlafondSyndic(comptes: ComptesInvitationsQr, ajoutee: 0 | 1, coproprieteId: string): CreationLienResultatQr | null {
+  if (comptes.signalement + ajoutee > LIENS_SYNDIC_MAX_PAR_SIGNALEMENT) return refus('syndic_deja_invite')
+  if (comptes.heure + ajoutee <= LIENS_SYNDIC_MAX_PAR_COPROPRIETE_HEURE) return null
+  logger.warn(`${CONTEXTE} invitation du syndic refusée : plafond horaire de la copropriété atteint`, { copropriete: coproprieteId })
+  return refus('plafond_syndic')
+}
+
+/** Avant l'insertion : plafond atteint → 409 / 429 ; structure absente → lien inactif (repli) ; compte illisible → 500. */
+async function refusPlafondsAvantInsertion(signalementId: string, coproprieteId: string): Promise<CreationLienResultatQr | null> {
+  const comptes = await compterInvitationsSyndic(signalementId, coproprieteId)
+  if (!('erreur' in comptes)) return refusPlafondSyndic(comptes, 1, coproprieteId)
+  if (!structureAbsenteQr(comptes.erreur)) return panne('compte des invitations du syndic', comptes.erreur)
+  journaliserRepliSignalEauQr('liens du constat', comptes.erreur)
+  return refus('lien_inactif')
+}
+
+/**
+ * Après l'insertion, avant tout envoi : invitations relues (créations simultanées, comme pour la limite de trois
+ * liens). Plafond dépassé → la ligne se retire elle-même (par son identifiant), 409 / 429 ; compte relu illisible →
+ * retirée aussi, 500 ; retrait impossible → 500, code seul. Rend null quand la ligne reste.
+ */
+async function retirerSiPlafondSyndicDepasse(lien: { id: string; signalementId: string; coproprieteId: string }): Promise<CreationLienResultatQr | null> {
+  const comptes = await compterInvitationsSyndic(lien.signalementId, lien.coproprieteId)
+  const plafond = 'erreur' in comptes ? refus('serveur') : refusPlafondSyndic(comptes, 0, lien.coproprieteId)
+  if (!plafond) return null
+  if ('erreur' in comptes) logger.error(`${CONTEXTE} lien du constat : invitations du syndic relues impossible`, { code: comptes.erreur.code })
+  const retrait = await supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).delete().eq('id', lien.id)
+  if (retrait.error) return panne('retrait d’une invitation au-delà du plafond', retrait.error)
+  return plafond
+}
+
+/** Ligne écrite, ce que l'invitation du syndic en dit (le jeton n'en sort que dans l'e-mail). */
+interface LienEcritQr { id: string; jeton: string; expireLe: Date; signalementId: string; coproprieteId: string; createurNom: string }
+
+/**
+ * Envoie l'invitation : seul cet e-mail porte le lien. D'abord les plafonds relus (ligne retirée au-delà, aucun envoi).
+ * Envoi refusé : la ligne est retirée (par son identifiant) et envoi_impossible rendu (502) ; retrait impossible : code
+ * et identifiant de la ligne au journal, 502 aussi. Rend null quand l'invitation est partie, ou quand il n'y en a
+ * aucune à envoyer (voisin).
+ */
+async function inviterSyndic(invitation: InvitationSyndicQr | null, lien: LienEcritQr): Promise<CreationLienResultatQr | null> {
   if (!invitation) return null
+  const plafond = await retirerSiPlafondSyndicDepasse(lien)
+  if (plafond) return plafond
   const envoi = await envoyerInvitationSyndicConstatQr({
     cabinetNom: invitation.cabinetNom,
     coproprieteNom: invitation.coproprieteNom,
@@ -214,9 +285,12 @@ const compterLiens = (signalementId: string) =>
 
 /**
  * Compte avant l'insertion : limite atteinte → 409 ; table absente → lien inactif (repli) ; compte illisible → 500.
- * Rend null quand l'insertion peut suivre.
+ * Syndic : puis ses plafonds (refusPlafondsAvantInsertion). Rend null quand l'insertion peut suivre.
  */
-async function refusAvantInsertion(signalementId: string): Promise<CreationLienResultatQr | null> {
+async function refusAvantInsertion(
+  preuve: { signalementId: string; coproprieteId: string }, role: CreationLienQr['role'],
+): Promise<CreationLienResultatQr | null> {
+  const signalementId = preuve.signalementId
   const compte = await compterLiens(signalementId)
   if (compte.error) {
     if (!structureAbsenteQr(compte.error)) return panne('compte des liens', compte.error)
@@ -225,7 +299,7 @@ async function refusAvantInsertion(signalementId: string): Promise<CreationLienR
   }
   if (typeof compte.count !== 'number') return panne('compte des liens', { code: 'sans_compte' })
   if (compte.count >= LIENS_MAX_PAR_SIGNALEMENT) return refus('trop_de_liens')
-  return null
+  return role === 'syndic' ? refusPlafondsAvantInsertion(signalementId, preuve.coproprieteId) : null
 }
 
 /** Insertion refusée par la base : taille → 413 ; structure absente → lien inactif (repli) ; toute autre → 500. */
@@ -267,9 +341,10 @@ async function retirerSiLimiteDepassee(signalementId: string, id: string): Promi
  * preuve (signature, expiration) ; rôle permis par l'origine de la fuite ; taille de l'instantané gardé (réponses du
  * résident sans celles de la partie invitée, ni signature ni photo), mesurée comme la base ; signalement existant de
  * la copropriété de la preuve ; constat et lien actifs au cabinet ; syndic : ses adresses (aucune → 409, rien
- * d'écrit) ; au plus trois liens par signalement, contrôlé avant l'insertion puis relu après ; syndic : l'e-mail qui
- * porte le lien (refusé → ligne retirée, 502). Rend le jeton (voisin seulement) et la clé de suivi ; seules leurs
- * empreintes sont écrites. Ne lève pas sur une erreur de la base.
+ * d'écrit) ; au plus trois liens par signalement et, pour le syndic, une invitation par signalement et cinq par
+ * copropriété sur une heure, contrôlés avant l'insertion puis relus après ; syndic : l'e-mail qui porte le lien
+ * (refusé → ligne retirée, 502). Rend le jeton (voisin seulement) et la clé de suivi ; seules leurs empreintes sont
+ * écrites. Ne lève pas sur une erreur de la base.
  */
 export async function creerLienConstatQr(entree: CreationLienQr): Promise<CreationLienResultatQr> {
   const preuve = await verifierPreuveConstatQr(entree.preuve)
@@ -285,9 +360,9 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
   const actif = await lienActifPourCopropriete(preuve.coproprieteId)
   if ('refus' in actif) return actif.refus
   // Syndic : ses adresses sont lues avant toute écriture (aucune → aucune ligne) ; voisin : invitation null.
-  const preparation = entree.role === 'syndic' ? await preparerInvitationSyndic(preuve.coproprieteId, actif.cabinetId) : { invitation: null }
+  const preparation = entree.role === 'syndic' ? await preparerInvitationSyndic(preuve.coproprieteId, actif.cabinetId, actif.copro) : { invitation: null }
   if ('refus' in preparation) return preparation.refus
-  const limite = await refusAvantInsertion(preuve.signalementId)
+  const limite = await refusAvantInsertion(preuve, entree.role)
   if (limite) return limite
 
   const jeton = randomHex(OCTETS_JETON_LIEN)
@@ -312,7 +387,8 @@ export async function creerLienConstatQr(entree: CreationLienQr): Promise<Creati
 
   const depasse = await retirerSiLimiteDepassee(preuve.signalementId, id)
   if (depasse) return depasse
-  const echec = await inviterSyndic(preparation.invitation, { id, jeton, expireLe, signalementId: preuve.signalementId, createurNom: entree.createurNom })
+  const lien = { id, jeton, expireLe, signalementId: preuve.signalementId, coproprieteId: preuve.coproprieteId, createurNom: entree.createurNom }
+  const echec = await inviterSyndic(preparation.invitation, lien)
   if (echec) return echec
   return { ok: true, id, jeton: entree.role === 'voisin' ? jeton : null, suivi }
 }
